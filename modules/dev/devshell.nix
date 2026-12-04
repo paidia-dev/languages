@@ -179,6 +179,12 @@
             # so each pushes alone. cachix skips what cache.nixos.org holds.
             command = ''
               set -euo pipefail
+              # cachix takes its token from CACHIX_AUTH_TOKEN or from what `cachix
+              # authtoken' stored: fail before the build when there is neither.
+              if [ -z "''${CACHIX_AUTH_TOKEN:-}" ] && [ ! -e "''${XDG_CONFIG_HOME:-$HOME/.config}/cachix/cachix.dhall" ]; then
+                echo "cache-push: no Cachix token: set CACHIX_AUTH_TOKEN for this run" >&2
+                exit 1
+              fi
               cd "$PRJ_ROOT"
               jj util snapshot >/dev/null 2>&1 || true
               drv=$(nix eval --raw .#packages.${pkgs.stdenv.hostPlatform.system}.playgrounds.drvPath)
