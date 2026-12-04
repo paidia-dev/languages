@@ -139,8 +139,9 @@ WebAssembly backend). `nix flake update --flake ./nix/inputs` moves the second; 
 both.
 
 `nix build .#site` builds the site of examples (`site/`). `cache-push` pushes what a site
-fetches to the binary cache, after `main` moves (`docs/plan.md` L7). It needs a Cachix token
-with write access, in `CACHIX_AUTH_TOKEN` or stored with `cachix authtoken`.
+fetches to the binary cache, after `main` moves (`docs/plan.md` L7), then checks that each path
+is there and names any that is not. It needs a Cachix token with write access, in
+`CACHIX_AUTH_TOKEN` or stored with `cachix authtoken`.
 
 Version control is Jujutsu. `docs/plan.md` records this repository's decisions; `AGENTS.md` is
 for coding agents.

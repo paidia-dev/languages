@@ -113,6 +113,10 @@ element. The author pushes them from a machine that has built them, with `cache-
 - **Only what a site fetches.** `cache-push` pushes `packages.playgrounds` and the outputs of
   its direct inputs. None of them names the store (L6), so each pushes alone, and the whole is
   about 350 MiB compressed. Compilers, toolchains and sources are not pushed.
+- **Checked after the push** (2026-12-05). Twice `cache-push` finished without the four paths
+  that had changed reaching the cache; pushing them by name with `cachix push` worked. The cause
+  is not known. It now asks each cache for every path afterwards (this one, or cache.nixos.org
+  for what cachix skips) and fails, naming the paths, when one is missing.
 - **A site hits the cache only on this flake's nixpkgs:** `inputs.nixpkgs.follows =
   "<this input>/nixpkgs"` in the site. A language the site enables with no arguments is then
   the same derivation as `packages.<id>` here, and is fetched. A language with arguments of

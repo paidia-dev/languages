@@ -193,6 +193,23 @@
               paths=$(nix build --no-link --print-out-paths --max-jobs auto "$drv^out" $parts)
               # shellcheck disable=SC2086
               cachix push playgroundkit $paths
+              # Every path must now be in a cache a site reads: this one, or
+              # cache.nixos.org for what cachix skipped. A push that left one out
+              # fails here, naming it. Nix's memory of a missing path is not used.
+              missing=""
+              for p in $paths; do
+                for cache in https://playgroundkit.cachix.org https://cache.nixos.org; do
+                  if nix path-info --option narinfo-cache-negative-ttl 0 --store "$cache" "$p" >/dev/null 2>&1; then
+                    continue 2
+                  fi
+                done
+                missing="$missing $p"
+              done
+              if [ -n "$missing" ]; then
+                echo "cache-push: not in the cache after the push:$missing" >&2
+                exit 1
+              fi
+              echo "cache-push: every path is in the cache"
             '';
           }
         ];
