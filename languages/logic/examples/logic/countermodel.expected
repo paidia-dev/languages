@@ -1,0 +1,5 @@
+not valid in classical logic
+no proof: not valid in classical logic
+A Kripke model of 1 world. An arrow points from a world to a world above it, which forces everything the world below forces.
+World 0, the model's world, forces a.
+World 0 makes every formula left of ⊢ true and every formula right of it false, so ⊢ a → b is not valid in classical logic.

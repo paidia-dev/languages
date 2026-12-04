@@ -1,0 +1,12 @@
+cabal-version: 3.0
+name: linear-demo
+version: 0.1.0
+synopsis: A tiny local package for the Haskell package's checks
+license: GPL-3.0-or-later
+build-type: Simple
+
+library
+  hs-source-dirs: src
+  exposed-modules: Linear.Demo
+  build-depends: base, linear-base
+  default-language: GHC2024

@@ -1,0 +1,3 @@
+val greeting = "Hello, world!" : string
+Hello, world!
+val answer = 42 : int

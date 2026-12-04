@@ -1,0 +1,30 @@
+{
+  "name": "playgroundkit-languages",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ready-made language packages for code-playgrounds: OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard ML and Typst, and the logics of deduxit",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/playgroundkit/languages.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@shikijs/langs": "4.6.0",
+    "@types/node": "24.19.2",
+    "code-playgrounds": "file:.playgrounds",
+    "sql.js": "1.16.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "goals",
+    "title": "Goals",
+    "triggers": ["demand"],
+    "needs": "position",
+    "timeoutMs": 60000,
+    "kinds": ["text/plain"]
+  },
+  {
+    "id": "run",
+    "title": "Output",
+    "triggers": ["run"],
+    "timeoutMs": 120000,
+    "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"]
+  }
+]

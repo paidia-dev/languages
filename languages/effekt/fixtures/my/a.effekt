@@ -1,0 +1,3 @@
+module my/a
+
+def double(n: Int): Int = n + n

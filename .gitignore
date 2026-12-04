@@ -1,0 +1,35 @@
+# Local work: caches, progress notes. Never tracked.
+/.cache/
+
+# What nix, direnv, npm, Vite, Astro and Playwright leave in the tree.
+/result
+/result-*
+/.direnv/
+node_modules/
+/dist/
+/dist-*/
+/.astro/
+/playwright-report/
+/test-results/
+
+# dune's build directory.
+_build/
+
+# direnv's entry point is the repo's own, kept against a global ignore.
+!.envrc
+
+# Personal Claude Code grants, and Python caches of the hook tests.
+/.claude/settings.local.json
+__pycache__/
+
+# Notes about the projects that use this one: never public (AGENTS.md).
+/private/
+
+# The framework's npm package, linked by `nix build code-playgrounds#npm
+# --out-link .playgrounds' (the lock only; nix installs it), for the root
+# package and for the site.
+/.playgrounds
+/site/.playgrounds
+/site/node_modules/
+/site/dist/
+/site/.astro/

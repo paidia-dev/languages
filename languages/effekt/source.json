@@ -1,0 +1,62 @@
+{
+  "name": "Effekt",
+  "version": "0.82.0",
+  "aliases": [],
+  "description": "Effekt: a language with lexical effect handlers and a type system that tracks effects. The compiler and the language server run in your browser as JavaScript.",
+  "extensions": [".effekt"],
+  "grammar": { "scopeName": "source.effekt", "path": "effekt.tmLanguage.json" },
+  "editor": {
+    "comments": { "line": "//", "block": ["/*", "*/"] },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  "
+  },
+  "workers": [
+    {
+      "id": "compiler",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "js",
+          "entry": "compiler.js",
+          "files": ["compiler.js", "effekt-compiler.js", "modules.json"],
+          "policy": "wasm"
+        }
+      ]
+    },
+    {
+      "id": "lsp",
+      "serves": ["lsp"],
+      "variants": [
+        {
+          "runtime": "js",
+          "entry": "lsp.js",
+          "files": ["lsp.js", "effekt-compiler.js", "modules.json"],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Output",
+      "triggers": ["run"],
+      "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
+    }
+  ],
+  "examples": [
+    { "name": "Hello", "path": "examples/hello.effekt", "expected": "examples/hello.expected" },
+    {
+      "name": "An effect handler",
+      "path": "examples/handler.effekt",
+      "expected": "examples/handler.expected"
+    },
+    {
+      "name": "Exceptions",
+      "path": "examples/exceptions.effekt",
+      "expected": "examples/exceptions.expected"
+    }
+  ],
+  "license": "GPL-3.0-or-later AND MIT AND MPL-2.0 AND Apache-2.0"
+}

@@ -1,0 +1,217 @@
+/**
+ * Runs the Agda package's outputs on fixed programs, under Node.js in the
+ * world the sandbox frame gives the worker (the conformance kit's host). Run
+ * by the `agda-examples` check:
+ *
+ *   node languages/agda/verify.ts <package-dir> <examples-dir>
+ *
+ * Every `<name>.agda` of the examples directory is checked twice (a second run
+ * shows that runs do not affect each other). A program that checks prints its
+ * text, which must equal `<name>.expected`. A name ending in `error` must fail
+ * instead: its `.expected` lists the diagnostics, one per line, as
+ * `line:column severity: first line of the message`. (The conformance kit
+ * takes only examples that run, so these are checked here.) The fixed
+ * programs after that cover `goals`, `normalise`, a syntax error, an unsolved
+ * meta variable, and a program whose module is named by a path.
+ */
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { printedText } from "code-playgrounds/conformance";
+import { startNodeWorker } from "code-playgrounds/conformance";
+import { Client } from "code-playgrounds/conformance";
+import {
+  checkItem,
+  type Item,
+  type Manifest,
+  METHODS,
+  type ProduceResult,
+  type Range,
+} from "code-playgrounds/protocol";
+
+const [dir, examples] = process.argv.slice(2);
+if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
+
+const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
+const variant = manifest.workers.find((w) => w.serves.includes("outputs"))?.variants[0];
+if (!variant) throw new Error("the package has no worker serving outputs");
+
+const worker = startNodeWorker(dir, variant);
+await worker.ready;
+const client = new Client(worker.channel);
+const streamed = new Map<string | number, Item[]>();
+client.onNotification(METHODS.items, (p) => {
+  const params = p as { request: string | number; items: unknown[] };
+  const list = streamed.get(params.request) ?? [];
+  for (const raw of params.items) {
+    const item = checkItem(raw);
+    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
+    list.push(item);
+  }
+  streamed.set(params.request, list);
+});
+await client.request(
+  "initialize",
+  { processId: null, rootUri: null, capabilities: {} },
+  { timeoutMs: 120_000 },
+).result;
+
+interface Run {
+  status: string;
+  text: string;
+  diagnostics: string[];
+}
+
+let count = 0;
+async function produce(
+  output: string,
+  code: string,
+  trigger: "run" | "demand" = "run",
+  range?: Range,
+): Promise<Run> {
+  const uri = `playground:///check/p${++count}.agda`;
+  client.notify("textDocument/didOpen", {
+    textDocument: { uri, languageId: "agda", version: 1, text: code },
+  });
+  const pending = client.request<ProduceResult>(
+    METHODS.produce,
+    { output, textDocument: { uri }, trigger, ...(range ? { range } : {}) },
+    { timeoutMs: 300_000 },
+  );
+  const result = await pending.result;
+  const items = [...(streamed.get(pending.id) ?? [])];
+  for (const raw of result.items ?? []) {
+    const item = checkItem(raw);
+    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
+    items.push(item);
+  }
+  const diagnostics = items
+    .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
+    .flatMap(
+      (i) =>
+        i.data as {
+          range: { start: { line: number; character: number } };
+          severity: number;
+          message: string;
+        }[],
+    )
+    .map(
+      (d) =>
+        `${d.range.start.line + 1}:${d.range.start.character + 1} ${["", "error", "warning", "info"][d.severity]}: ${d.message.split("\n")[0]}`,
+    );
+  return { status: result.status, text: printedText(items), diagnostics };
+}
+
+let failed = 0;
+function expect(name: string, condition: boolean, detail: () => string) {
+  if (condition) console.log(`ok   ${name}`);
+  else {
+    failed++;
+    console.log(`FAIL ${name}\n${detail()}`);
+  }
+}
+
+/** The range of `needle`'s first occurrence in `code`. */
+function select(code: string, needle: string): Range {
+  const at = code.indexOf(needle);
+  if (at < 0) throw new Error(`no ${needle} in the program`);
+  const position = (offset: number) => {
+    const before = code.slice(0, offset).split("\n");
+    return { line: before.length - 1, character: (before.at(-1) ?? "").length };
+  };
+  return { start: position(at), end: position(at + needle.length) };
+}
+
+const names = (await readdir(examples))
+  .filter((f) => f.endsWith(".agda"))
+  .map((f) => f.slice(0, -5));
+for (const name of names.sort()) {
+  const code = await readFile(join(examples, `${name}.agda`), "utf8");
+  const fails = name.endsWith("error");
+  const expected = await readFile(join(examples, `${name}.expected`), "utf8").catch(() => "");
+  for (const round of [1, 2]) {
+    const got = await produce("run", code);
+    // Goals are diagnostics too: only the text of a program that checks is compared.
+    const shown = fails ? `${got.diagnostics.join("\n")}\n` : got.text;
+    expect(
+      `examples/${name} (run ${round})`,
+      shown === expected && got.status === (fails ? "error" : "ok"),
+      () =>
+        `status ${got.status}, got ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`,
+    );
+  }
+}
+
+{
+  const code = await readFile(join(examples, "hole.agda"), "utf8");
+  const hole = select(code, "?\n");
+  const here = await produce("goals", code, "demand", { start: hole.start, end: hole.start });
+  expect(
+    "goals: the goal under the cursor, with its context",
+    here.status === "ok" &&
+      here.text.includes("Goal: suc (n + zero) ≡ suc n") &&
+      here.text.includes("n : ℕ"),
+    () => JSON.stringify(here),
+  );
+  const elsewhere = await produce("goals", code, "demand", {
+    start: { line: 0, character: 0 },
+    end: { line: 0, character: 0 },
+  });
+  expect(
+    "goals: away from any goal, all of them",
+    elsewhere.status === "ok" && elsewhere.text.startsWith("?0 at line 16"),
+    () => JSON.stringify(elsewhere),
+  );
+}
+{
+  const code = await readFile(join(examples, "nat.agda"), "utf8");
+  const expression = "suc (suc zero) + suc zero";
+  const got = await produce("normalise", `${code}\n-- ${expression}\n`, "demand", undefined);
+  expect(
+    "normalise: with no selection, says so",
+    got.status === "ok" && /Select/.test(got.text),
+    () => JSON.stringify(got),
+  );
+  const text = `${code}\n-- ${expression}\n`;
+  const normal = await produce("normalise", text, "demand", select(text, expression));
+  expect(
+    "normalise: the selected expression",
+    normal.status === "ok" && normal.text === "suc (suc (suc zero))\n",
+    () => JSON.stringify(normal),
+  );
+  const bad = await produce("normalise", text, "demand", select(text, "suc (suc zero)"));
+  expect(
+    "normalise: a name that is in scope, a type that is not an error",
+    bad.status === "ok",
+    () => JSON.stringify(bad),
+  );
+}
+{
+  const got = await produce("run", "module Syntax where\ndata : Set where\n");
+  expect("a syntax error", got.status === "error" && got.diagnostics.length > 0, () =>
+    JSON.stringify(got),
+  );
+}
+{
+  const got = await produce(
+    "run",
+    "module Meta where\nopen import Agda.Builtin.Nat\nx : Nat\nx = _\n",
+  );
+  expect(
+    "an unsolved meta variable",
+    got.status === "error" && got.diagnostics.some((d) => d.startsWith("4:5 error")),
+    () => JSON.stringify(got),
+  );
+}
+{
+  const got = await produce(
+    "run",
+    "module Deep.Path.Name where\nopen import Agda.Builtin.Unit\nu : ⊤\nu = tt\n",
+  );
+  expect("a module with a dotted name", got.status === "ok", () => JSON.stringify(got));
+}
+
+await worker.terminate();
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}

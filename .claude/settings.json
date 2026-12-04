@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git *)",
+      "Edit(/flake.lock)",
+      "Edit(/package-lock.json)",
+      "Bash(npm ci *)",
+      "Bash(npx *)",
+      "Bash(npm exec *)",
+      "Bash(npm x *)"
+    ],
+    "ask": [
+      "Bash(jj git push *)",
+      "Bash(jj bookmark advance *)",
+      "Bash(jj bookmark a *)",
+      "Bash(jj bookmark create *)",
+      "Bash(jj bookmark c *)",
+      "Bash(jj bookmark delete *)",
+      "Bash(jj bookmark d *)",
+      "Bash(jj bookmark forget *)",
+      "Bash(jj bookmark f *)",
+      "Bash(jj bookmark move *)",
+      "Bash(jj bookmark m *)",
+      "Bash(jj bookmark rename *)",
+      "Bash(jj bookmark r *)",
+      "Bash(jj bookmark set *)",
+      "Bash(jj bookmark s *)",
+      "Bash(jj bookmark track *)",
+      "Bash(jj bookmark t *)",
+      "Bash(jj bookmark untrack *)",
+      "Bash(jj b advance *)",
+      "Bash(jj b a *)",
+      "Bash(jj b create *)",
+      "Bash(jj b c *)",
+      "Bash(jj b delete *)",
+      "Bash(jj b d *)",
+      "Bash(jj b forget *)",
+      "Bash(jj b f *)",
+      "Bash(jj b move *)",
+      "Bash(jj b m *)",
+      "Bash(jj b rename *)",
+      "Bash(jj b r *)",
+      "Bash(jj b set *)",
+      "Bash(jj b s *)",
+      "Bash(jj b track *)",
+      "Bash(jj b t *)",
+      "Bash(jj b untrack *)",
+      "Bash(wrangler deploy)",
+      "Bash(wrangler deploy *)",
+      "Bash(wrangler versions deploy *)",
+      "Bash(wrangler secret *)",
+      "Bash(deploy)",
+      "Bash(deploy *)",
+      "Bash(nix run .#deploy *)",
+      "Bash(jj git remote *)",
+      "Bash(gh repo *)",
+      "Bash(gh pr *)",
+      "Bash(gh release *)",
+      "Bash(npm publish *)",
+      "Bash(gh api * -X *)",
+      "Bash(gh api * --method *)",
+      "Bash(gh api * -f *)",
+      "Bash(gh api * -F *)",
+      "Bash(gh api * --field *)",
+      "Bash(gh api * --raw-field *)",
+      "Bash(gh api * --input *)"
+    ],
+    "allow": [
+      "Bash(jj status *)",
+      "Bash(jj st *)",
+      "Bash(jj log *)",
+      "Bash(jj bookmark list *)",
+      "Bash(jj bookmark l *)",
+      "Bash(jj b list *)",
+      "Bash(jj b l *)",
+      "Bash(jj diff *)",
+      "Bash(jj show *)",
+      "Bash(jj evolog *)",
+      "Bash(jj interdiff *)",
+      "Bash(jj op log *)",
+      "Bash(jj op show *)",
+      "Bash(jj file list *)",
+      "Bash(jj file show *)",
+      "Bash(jj file annotate *)",
+      "Bash(jj file search *)",
+      "Bash(jj workspace list *)",
+      "Bash(jj git remote list *)",
+      "Bash(jj config list *)",
+      "Bash(jj config get *)",
+      "Bash(jj root *)",
+      "Bash(jj commit *)",
+      "Bash(jj describe *)",
+      "Bash(jj new *)",
+      "Bash(nix flake check *)",
+      "Bash(nix flake show *)",
+      "Bash(nix flake metadata *)",
+      "Bash(nix eval *)",
+      "Bash(nix log *)",
+      "Bash(nix path-info *)",
+      "Bash(nix derivation show *)",
+      "Bash(nix build *)",
+      "Bash(nix fmt *)",
+      "Bash(python3 .claude/hooks/test_hooks.py)",
+      "Bash(tests *)",
+      "Bash(lint *)",
+      "Bash(check *)",
+      "Bash(vitest run *)",
+      "Bash(tsc --noEmit *)",
+      "Bash(biome lint *)",
+      "Bash(biome format *)",
+      "Bash(node packages/protocol/write-schemas.ts)",
+      "Bash(node packages/conformance/cli.ts *)",
+      "Bash(playgrounds check *)",
+      "Bash(playgrounds exercises *)",
+      "Bash(playgrounds compose *)",
+      "Bash(gh api *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/outward-guard.py",
+            "args": [],
+            "timeout": 10,
+            "statusMessage": "Checking for commands that reach outside this machine"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/format-edits.py",
+            "args": [],
+            "timeout": 180,
+            "statusMessage": "Formatting with treefmt"
+          }
+        ]
+      }
+    ],
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "claude-jj-worktree",
+            "args": [],
+            "statusMessage": "Creating jj workspace",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "claude-jj-worktree",
+            "args": [],
+            "statusMessage": "Removing jj workspace",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "env": {
+    "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1"
+  }
+}

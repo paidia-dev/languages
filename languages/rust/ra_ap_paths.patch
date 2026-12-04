@@ -1,0 +1,40 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -66,7 +66,7 @@
+ impl TryFrom<Utf8PathBuf> for AbsPathBuf {
+     type Error = Utf8PathBuf;
+     fn try_from(path_buf: Utf8PathBuf) -> Result<AbsPathBuf, Utf8PathBuf> {
+-        if !path_buf.is_absolute() {
++        if !is_absolute(&path_buf) {
+             return Err(path_buf);
+         }
+         Ok(AbsPathBuf(path_buf))
+@@ -193,7 +193,7 @@
+ impl<'a> TryFrom<&'a Utf8Path> for &'a AbsPath {
+     type Error = &'a Utf8Path;
+     fn try_from(path: &'a Utf8Path) -> Result<&'a AbsPath, &'a Utf8Path> {
+-        if !path.is_absolute() {
++        if !is_absolute(path) {
+             return Err(path);
+         }
+         Ok(AbsPath::assert(path))
+@@ -207,7 +207,7 @@
+     ///
+     /// Panics if `path` is not absolute.
+     pub fn assert(path: &Utf8Path) -> &AbsPath {
+-        assert!(path.is_absolute(), "{path} is not absolute");
++        assert!(is_absolute(path), "{path} is not absolute");
+         unsafe { &*(path as *const Utf8Path as *const AbsPath) }
+     }
+ 
+@@ -435,3 +435,10 @@
+     }
+     ret
+ }
++
++/// `Utf8Path::is_absolute`, which on `wasm32-unknown-unknown` is false for every
++/// path (std there has no prefixes and no `unix` family), so a path that starts
++/// at the root counts as absolute too.
++fn is_absolute(path: &Utf8Path) -> bool {
++    path.is_absolute() || path.as_str().starts_with('/')
++}

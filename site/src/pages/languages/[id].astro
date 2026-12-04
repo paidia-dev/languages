@@ -1,0 +1,26 @@
+---
+import Page from "../../layouts/Page.astro";
+import { type LanguageInfo, languages } from "../../lib/playgrounds.ts";
+
+export function getStaticPaths() {
+  return languages().map((language) => ({ params: { id: language.id }, props: { language } }));
+}
+
+const { language } = Astro.props as { language: LanguageInfo };
+---
+<Page title={language.name}>
+  <h1>{language.name}</h1>
+  <p class="lead">{language.description}</p>
+  <p>
+    In Markdown, a fenced block labelled <code>{language.id} playground</code> becomes one of
+    these.
+  </p>
+  {language.examples.map((example) => (
+    <section>
+      <h2>{example.name}{example.error ? " (an error)" : ""}</h2>
+      <code-playground language={language.id} base="/playgrounds/" label={example.name}>
+        <pre class="pg-static"><code set:html={example.html} /></pre>
+      </code-playground>
+    </section>
+  ))}
+</Page>

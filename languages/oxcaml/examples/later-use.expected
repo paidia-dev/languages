@@ -1,0 +1,4 @@
+3
+val apply : ('a @ local -> 'b) -> 'a @ local -> 'b = <fun>
+val length : int list @ local -> int = <fun>
+val total : unit -> int = <fun>

@@ -1,0 +1,9 @@
+?- append([1, 2], [3, 4], List).
+?- append(Front, [3], [1, 2, 3]).
+?- append(Front, Back, [a, b, c]).
+?- append(_, [Last], [a, b, c]).
+?- forall(member(X, [1, 2, 3]), (Y is X * X, format("~w squared is ~w~n", [X, Y]))).
+1 squared is 1
+2 squared is 4
+3 squared is 9
+true.

@@ -1,0 +1,103 @@
+import { expect, test } from "@playwright/test";
+import { FULL, hasPackage } from "./sites.ts";
+
+const SITE = FULL;
+const URI = "playground:///gleam/main.gleam";
+const PROGRAM = [
+  "import gleam/int",
+  "import gleam/io",
+  "import gleam/list",
+  "",
+  "pub fn main() {",
+  "  let total = list.fold([1, 2, 3], 0, fn(sum, n) { sum + n })",
+  '  io.println("Hello from Gleam: " <> int.to_string(total))',
+  "}",
+  "",
+].join("\n");
+
+test.skip(
+  !hasPackage("gleam"),
+  "the Gleam package is not in the e2e directory (PLAYGROUND_PACKAGES)",
+);
+
+test("Gleam runs a program, answers hover, and shows a type error", async ({ page }) => {
+  test.setTimeout(180_000);
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
+    const text = m.text();
+    if (
+      /Content.Security.Policy|Refused to/i.test(text) &&
+      !/Ignoring .x-frame-options./i.test(text)
+    )
+      violations.push(text);
+  });
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("gleam"));
+
+  await page.evaluate(({ uri, text }) => window.harness.editor("gleam", uri, text), {
+    uri: URI,
+    text: PROGRAM,
+  });
+  const editor = page.locator("#editor-gleam");
+  // The grammar colours the text before and after activation.
+  await expect(editor.locator(".pg-t-keyword, .pg-t-storage").first()).toBeAttached();
+
+  // Run: compiled to JavaScript, imported from a blob: URL, and printed.
+  await editor.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(editor).toHaveAttribute("data-ran", /Hello from Gleam: 6/, { timeout: 120_000 });
+  const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
+  expect(ran.status).toBe("ok");
+
+  // A panic: status error, with what Gleam says of it.
+  const boom = await page.evaluate(async () => {
+    const uri = "playground:///gleam/boom.gleam";
+    window.harness.open(
+      "gleam",
+      uri,
+      'import gleam/io\n\npub fn main() {\n  io.println("before")\n  panic as "boom"\n}\n',
+    );
+    const { streamed, result } = await window.harness.run("gleam", uri);
+    return { status: result.status, text: JSON.stringify(streamed) };
+  });
+  expect(boom.status).toBe("error");
+  expect(boom.text).toContain("before");
+  expect(boom.text).toContain("error: panic");
+  expect(boom.text).toContain("boom");
+
+  // A compile error: no run, the diagnostics, status error.
+  const bad = await page.evaluate(async () => {
+    const uri = "playground:///gleam/bad.gleam";
+    window.harness.open("gleam", uri, 'pub fn main() {\n  let n: Int = "one"\n  n\n}\n');
+    const { result } = await window.harness.run("gleam", uri);
+    return { status: result.status, text: JSON.stringify(result) };
+  });
+  expect(bad.status).toBe("error");
+  expect(bad.text).toContain("Type mismatch");
+
+  // The `javascript` and `erlang` outputs: what the compiler generated.
+  const js = await page.evaluate(async (uri) => {
+    const { result } = await window.harness.run("gleam", uri, "javascript");
+    return JSON.stringify(result);
+  }, URI);
+  expect(js).toContain("export function main()");
+  const erlang = await page.evaluate(async (uri) => {
+    const { result } = await window.harness.run("gleam", uri, "erlang");
+    return JSON.stringify(result);
+  }, URI);
+  expect(erlang).toContain("-module(main).");
+
+  // Hover: the type and the documentation of `io.println`.
+  const hover = await page.evaluate((uri) => window.harness.hover("gleam", uri, 6, 5), URI);
+  expect(JSON.stringify(hover)).toContain("fn(String) -> Nil");
+  expect(JSON.stringify(hover)).toContain("Writes a string to standard output");
+
+  // A type error: the compiler's diagnostic under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText('pub fn broken() {\n  let n: Int = "one"\n  n\n}\n');
+  await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  expect(violations, violations.join("\n")).toEqual([]);
+});

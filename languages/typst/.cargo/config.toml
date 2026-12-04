@@ -1,0 +1,4 @@
+# Typst's layout recurses deeply; the default 1 MiB stack of a WebAssembly module overflows
+# on nested content. 16 MiB leaves room.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=16777216"]

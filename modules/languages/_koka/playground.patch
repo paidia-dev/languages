@@ -1,0 +1,15 @@
+--- a/src/Main/playground/Main.hs
++++ b/src/Main/playground/Main.hs
+@@ -68,10 +68,11 @@
+          let entryStr = if null (mainEntryName flags) then "main" else mainEntryName flags
+          (buildc2, entryInfo) <- buildcCompileEntry False (qualify root (newName entryStr)) buildc1
+          buildcThrowOnError buildc2
++         buildcFlushErrors buildc2  -- warnings: ThrowOnError flushes only when there is an error
+          return (buildc2, ())
+   errs <- readIORef errRef
+   case mbResult of
+-    Just _  -> return "{\"success\": true}"
++    Just _  -> return ("{\"success\": true, \"errors\": " ++ show (reverse errs) ++ "}")
+     Nothing -> return ("{\"success\": false, \"errors\": " ++ show (reverse errs) ++ "}")
+ 
+ #else

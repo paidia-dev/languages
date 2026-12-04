@@ -1,0 +1,3 @@
+inhabited: ⊢ λx. λy. x : a → (b → a)
+1 term up to βη-equality: λx. λy. x
+no countermodel: the type has a term

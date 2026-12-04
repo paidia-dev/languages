@@ -1,0 +1,5 @@
+exception Negative of int
+val checked = fn : int -> int
+val fine = 3 : int
+before
+uncaught exception Negative ~1

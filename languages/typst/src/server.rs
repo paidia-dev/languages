@@ -1,0 +1,636 @@
+//! Typst's server: LSP for the editor and two outputs, by hand (the framework's docs/protocol.md §3–§5).
+//! `Server::handle` takes one JSON-RPC message and returns the messages to send, in order:
+//! no I/O, so `cargo test` drives it as the host would.
+//!
+//! Requests are answered at once, one after another, so a `$/cancelRequest` always comes
+//! after its answer and is ignored. A compile that takes too long is the host's timeout,
+//! which restarts the worker.
+
+use std::collections::HashMap;
+
+use serde_json::{Value, json};
+use typst::diag::{Severity, SourceDiagnostic};
+use typst_layout::PagedDocument;
+use typst::syntax::{
+    DiagSpanKind, FileId, LinkedNode, Side, Source, SyntaxKind, ast, ast::AstNode,
+};
+use typst::text::Font;
+use typst::{World, WorldExt};
+use typst_ide::{CompletionKind, Tooltip, autocomplete, tooltip};
+
+use crate::world::{PlaygroundWorld, Shared, file_id};
+
+const NAME: &str = "typst";
+/// The manifest, whose outputs `initialize` answers: one list, so the two cannot differ.
+const SOURCE: &str = include_str!("../source.json");
+const PROTOCOL_VERSION: u32 = 1;
+
+const METHOD_NOT_FOUND: i64 = -32601;
+const INVALID_PARAMS: i64 = -32602;
+const SERVER_NOT_INITIALIZED: i64 = -32002;
+
+/// The result of compiling a document: its pages, if it has any, and what Typst said.
+struct Compiled {
+    document: Option<PagedDocument>,
+    diagnostics: Vec<SourceDiagnostic>,
+    world: PlaygroundWorld,
+}
+
+struct Document {
+    version: i64,
+    source: Source,
+    /// The compile of the current text, without hidden files; dropped by every change.
+    compiled: Option<Compiled>,
+}
+
+#[derive(Default)]
+pub struct Server {
+    documents: HashMap<String, Document>,
+    fonts: Vec<Font>,
+    aliases: Vec<(String, String)>,
+    shared: Option<Shared>,
+    initialized: bool,
+}
+
+type Answer = Result<Value, (i64, String)>;
+
+/// The file name of a document's uri: `playground:///id/name.typ` is `name.typ`.
+fn file_name(uri: &str) -> &str {
+    let name = uri.rsplit('/').next().unwrap_or_default();
+    if name.is_empty() { "main.typ" } else { name }
+}
+
+fn position(source: &Source, byte: usize) -> Value {
+    let lines = source.lines();
+    let line = lines.byte_to_line(byte).unwrap_or(0);
+    let start = lines.line_to_byte(line).unwrap_or(0);
+    let character = match (lines.byte_to_utf16(byte), lines.byte_to_utf16(start)) {
+        (Some(at), Some(from)) => at - from,
+        _ => 0,
+    };
+    json!({ "line": line, "character": character })
+}
+
+fn range(source: &Source, bytes: std::ops::Range<usize>) -> Value {
+    json!({ "start": position(source, bytes.start), "end": position(source, bytes.end) })
+}
+
+/// A byte offset in the source for an LSP position (UTF-16 columns), clamped to its line.
+fn offset(source: &Source, position: &Value) -> usize {
+    let lines = source.lines();
+    let len = source.text().len();
+    let line = position["line"].as_u64().unwrap_or(0) as usize;
+    let character = position["character"].as_u64().unwrap_or(0) as usize;
+    let Some(start) = lines.line_to_byte(line) else { return len };
+    let end = lines.line_to_byte(line + 1).unwrap_or(len);
+    let base = lines.byte_to_utf16(start).unwrap_or(0);
+    let at = lines.utf16_to_byte(base + character).unwrap_or(end);
+    at.clamp(start, end)
+}
+
+fn notification(method: &str, params: Value) -> String {
+    json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string()
+}
+
+fn done(status: &str, items: Vec<Value>) -> Value {
+    json!({ "status": status, "items": items })
+}
+
+fn plain(text: &str) -> Value {
+    json!({ "kind": "text/plain", "data": text })
+}
+
+/// Typst's own warnings about a font family the package does not have: the defaults of the
+/// language (a body, a monospace and a math font) are not in the fonts a package may ship.
+fn is_font_default_warning(d: &SourceDiagnostic) -> bool {
+    d.severity == Severity::Warning
+        && d.message.strip_prefix("unknown font family: ").is_some_and(|family| {
+            ["libertinus serif", "new computer modern", "dejavu sans mono", "new computer modern math"]
+                .contains(&family)
+        })
+}
+
+/// Compiles the main file with its hidden files.
+fn compile(world: PlaygroundWorld) -> Compiled {
+    let typst::diag::Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
+    let mut diagnostics: Vec<SourceDiagnostic> = Vec::new();
+    let document = match output {
+        Ok(document) => Some(document),
+        Err(errors) => {
+            diagnostics.extend(errors);
+            None
+        }
+    };
+    diagnostics.extend(warnings.into_iter().filter(|w| !is_font_default_warning(w)));
+    Compiled { document, diagnostics, world }
+}
+
+/// A diagnostic as LSP's: in the main file at its range, elsewhere at the top with its
+/// file's name in front.
+fn lsp_diagnostic(world: &PlaygroundWorld, d: &SourceDiagnostic) -> Value {
+    let source = world.main_source();
+    let file: Option<FileId> = match d.span.get() {
+        DiagSpanKind::Detached => None,
+        DiagSpanKind::Number { id, .. } | DiagSpanKind::Range { id, .. } => Some(id),
+    };
+    let mut message = d.message.to_string();
+    for hint in &d.hints {
+        message.push_str("\nhint: ");
+        message.push_str(&hint.v);
+    }
+    if d.message == "no font could be found" {
+        message.push_str("\nhint: this package has no font for it (maths needs a font with a MATH table)");
+    }
+    let bytes = match file {
+        Some(id) if id == world.main() => world.range(d.span),
+        Some(id) => {
+            message = format!("{}: {message}", id.vpath().get_without_slash());
+            None
+        }
+        None => None,
+    };
+    let bytes = bytes.unwrap_or(0..0);
+    let severity = if d.severity == Severity::Error { 1 } else { 2 };
+    json!({ "range": range(&source, bytes), "severity": severity, "message": message, "source": NAME })
+}
+
+fn completion_kind(kind: &CompletionKind) -> u32 {
+    match kind {
+        CompletionKind::Syntax => 14,
+        CompletionKind::Func => 3,
+        CompletionKind::Type => 7,
+        CompletionKind::Param => 5,
+        CompletionKind::Constant => 21,
+        CompletionKind::Path => 17,
+        CompletionKind::Package => 9,
+        CompletionKind::Label => 18,
+        CompletionKind::Font => 1,
+        CompletionKind::Symbol(_) => 12,
+    }
+}
+
+fn lsp_diagnostics(compiled: &Compiled) -> Vec<Value> {
+    compiled.diagnostics.iter().map(|d| lsp_diagnostic(&compiled.world, d)).collect()
+}
+
+/// The headings of a document, nested by depth.
+fn outline(source: &Source) -> Vec<Value> {
+    fn walk(node: &LinkedNode, found: &mut Vec<(usize, String, std::ops::Range<usize>)>) {
+        if node.kind() == SyntaxKind::Heading {
+            if let Some(heading) = node.cast::<ast::Heading>() {
+                let label = heading.body().to_untyped().full_text();
+                found.push((heading.depth().get(), label.trim().to_string(), node.range()));
+            }
+        }
+        for child in node.children() {
+            walk(&child, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(&LinkedNode::new(source.root()), &mut found);
+
+    // A stack of open headings: a deeper heading is a child of the last shallower one.
+    struct Open {
+        depth: usize,
+        label: String,
+        range: std::ops::Range<usize>,
+        children: Vec<Value>,
+    }
+    fn close(open: Open, source: &Source) -> Value {
+        let mut node = json!({ "label": open.label, "range": range(source, open.range) });
+        if !open.children.is_empty() {
+            node["children"] = Value::Array(open.children);
+        }
+        node
+    }
+    let mut roots: Vec<Value> = Vec::new();
+    let mut stack: Vec<Open> = Vec::new();
+    let pop = |stack: &mut Vec<Open>, roots: &mut Vec<Value>| {
+        if let Some(top) = stack.pop() {
+            let node = close(top, source);
+            match stack.last_mut() {
+                Some(parent) => parent.children.push(node),
+                None => roots.push(node),
+            }
+        }
+    };
+    for (depth, label, bytes) in found {
+        while stack.last().is_some_and(|top| top.depth >= depth) {
+            pop(&mut stack, &mut roots);
+        }
+        stack.push(Open { depth, label, range: bytes, children: Vec::new() });
+    }
+    while !stack.is_empty() {
+        pop(&mut stack, &mut roots);
+    }
+    roots
+}
+
+impl Server {
+    pub fn add_font(&mut self, data: Vec<u8>) {
+        self.fonts.extend(Font::iter(typst::foundations::Bytes::new(data)));
+        self.shared = None;
+    }
+
+    /// `name` also names the fonts of `family` (see `Shared::new`).
+    pub fn add_alias(&mut self, name: &str, family: &str) {
+        self.aliases.push((name.to_string(), family.to_string()));
+        self.shared = None;
+    }
+
+    fn shared(&mut self) -> Shared {
+        let (fonts, aliases) = (&self.fonts, &self.aliases);
+        self.shared.get_or_insert_with(|| Shared::new(fonts.clone(), aliases)).clone()
+    }
+
+    /// One message in, the messages to send out.
+    pub fn handle(&mut self, message: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let Ok(message) = serde_json::from_str::<Value>(message) else {
+            return out;
+        };
+        let params = &message["params"];
+        match (message["method"].as_str(), message.get("id")) {
+            (Some(method), Some(id)) => {
+                let answer = match self.request(method, params) {
+                    Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                    Err((code, text)) => json!({
+                        "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text },
+                    }),
+                };
+                out.push(answer.to_string());
+            }
+            (Some(method), None) => self.notification(method, params, &mut out),
+            // A response: this server sends no requests.
+            _ => {}
+        }
+        out
+    }
+
+    fn world(&mut self, uri: &str, extra: Vec<Source>) -> Option<PlaygroundWorld> {
+        let shared = self.shared();
+        let document = self.documents.get(uri)?;
+        Some(PlaygroundWorld::new(shared, document.source.clone(), extra))
+    }
+
+    /// The compile of a document's current text, made once per text.
+    fn compiled(&mut self, uri: &str) -> Option<&Compiled> {
+        if self.documents.get(uri)?.compiled.is_none() {
+            let world = self.world(uri, Vec::new())?;
+            self.documents.get_mut(uri)?.compiled = Some(compile(world));
+        }
+        self.documents.get(uri)?.compiled.as_ref()
+    }
+
+    fn publish(&mut self, uri: &str, out: &mut Vec<String>) {
+        let Some(version) = self.documents.get(uri).map(|d| d.version) else { return };
+        let Some(compiled) = self.compiled(uri) else { return };
+        let params =
+            json!({ "uri": uri, "version": version, "diagnostics": lsp_diagnostics(compiled) });
+        out.push(notification("textDocument/publishDiagnostics", params));
+    }
+
+    fn notification(&mut self, method: &str, params: &Value, out: &mut Vec<String>) {
+        let document = &params["textDocument"];
+        let uri = document["uri"].as_str().unwrap_or_default().to_string();
+        match method {
+            "textDocument/didOpen" => {
+                let text = document["text"].as_str().unwrap_or_default().to_string();
+                let version = document["version"].as_i64().unwrap_or(0);
+                let source = Source::new(file_id(file_name(&uri)), text);
+                self.documents.insert(uri.clone(), Document { version, source, compiled: None });
+                self.publish(&uri, out);
+            }
+            // Full sync (`textDocumentSync: 1`): the last change is the whole text.
+            "textDocument/didChange" => {
+                let text = params["contentChanges"].as_array().and_then(|c| c.last());
+                let text = text.and_then(|c| c["text"].as_str());
+                let (Some(old), Some(text)) = (self.documents.get_mut(&uri), text) else { return };
+                old.version = document["version"].as_i64().unwrap_or(old.version + 1);
+                // An in-place edit keeps what Typst has cached of the file.
+                old.source.replace(text);
+                old.compiled = None;
+                self.publish(&uri, out);
+            }
+            "textDocument/didClose" => {
+                self.documents.remove(&uri);
+            }
+            _ => {}
+        }
+    }
+
+    fn request(&mut self, method: &str, params: &Value) -> Answer {
+        if method == "initialize" {
+            self.initialized = true;
+            let source: Value = serde_json::from_str(SOURCE).expect("source.json is JSON");
+            return Ok(json!({
+                "capabilities": {
+                    "textDocumentSync": 1,
+                    "hoverProvider": true,
+                    "completionProvider": { "triggerCharacters": ["#", ".", "@", "(", ":", "$"] },
+                    "experimental": {
+                        "playground": { "version": PROTOCOL_VERSION, "outputs": source["outputs"] },
+                    },
+                },
+                "serverInfo": { "name": NAME, "version": env!("CARGO_PKG_VERSION") },
+            }));
+        }
+        if !self.initialized {
+            return Err((SERVER_NOT_INITIALIZED, "not initialized".into()));
+        }
+        match method {
+            "shutdown" | "playground/reset" => Ok(Value::Null),
+            "textDocument/hover" => self.hover(params),
+            "textDocument/completion" => self.completion(params),
+            "playground/produce" => self.produce(params),
+            _ => Err((METHOD_NOT_FOUND, format!("unknown method {method}"))),
+        }
+    }
+
+    fn uri<'a>(&self, params: &'a Value) -> Result<&'a str, (i64, String)> {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+        if self.documents.contains_key(uri) {
+            Ok(uri)
+        } else {
+            Err((INVALID_PARAMS, format!("no open document {uri}")))
+        }
+    }
+
+    fn hover(&mut self, params: &Value) -> Answer {
+        let uri = self.uri(params)?;
+        let Some(source) = self.documents.get(uri).map(|d| d.source.clone()) else {
+            return Ok(Value::Null);
+        };
+        let cursor = offset(&source, &params["position"]);
+        let Some(compiled) = self.compiled(uri) else { return Ok(Value::Null) };
+        let found = tooltip(&compiled.world, compiled.document.as_ref(), &source, cursor, Side::After);
+        Ok(match found {
+            Some(Tooltip::Text(text)) => {
+                json!({ "contents": { "kind": "markdown", "value": text.as_str() } })
+            }
+            Some(Tooltip::Code(code)) => {
+                let value = format!("```typ\n{code}\n```");
+                json!({ "contents": { "kind": "markdown", "value": value } })
+            }
+            None => Value::Null,
+        })
+    }
+
+    fn completion(&mut self, params: &Value) -> Answer {
+        let uri = self.uri(params)?;
+        let Some(source) = self.documents.get(uri).map(|d| d.source.clone()) else {
+            return Ok(Value::Null);
+        };
+        let cursor = offset(&source, &params["position"]);
+        let explicit = params["context"]["triggerKind"].as_u64() == Some(1);
+        let Some(compiled) = self.compiled(uri) else { return Ok(Value::Null) };
+        let Some((from, completions)) =
+            autocomplete(&compiled.world, compiled.document.as_ref(), &source, cursor, explicit)
+        else {
+            return Ok(Value::Null);
+        };
+        let replace = range(&source, from..cursor);
+        let items: Vec<Value> = completions
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let apply = c.apply.as_ref().unwrap_or(&c.label);
+                let snippet = c.apply.as_ref().is_some_and(|a| a.contains("${"));
+                let mut item = json!({
+                    "label": c.label.as_str(),
+                    "kind": completion_kind(&c.kind),
+                    "sortText": format!("{i:05}"),
+                    "textEdit": { "range": replace, "newText": apply.as_str() },
+                    "insertTextFormat": if snippet { 2 } else { 1 },
+                });
+                if let Some(detail) = &c.detail {
+                    item["detail"] = json!(detail.as_str());
+                }
+                item
+            })
+            .collect();
+        Ok(json!({ "isIncomplete": false, "items": items }))
+    }
+
+    fn produce(&mut self, params: &Value) -> Answer {
+        let uri = self.uri(params)?;
+        match params["output"].as_str().unwrap_or_default() {
+            "outline" => {
+                let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
+                // Half-typed markup parses into a tree with error nodes, whose headings are
+                // not the document's: an error with Typst's own reasons, so that a host keeps
+                // the last outline (the framework's docs/protocol.md §5.2).
+                if document.source.root().diagnosis().errors {
+                    let Some(compiled) = self.compiled(uri) else { return Ok(done("ok", vec![])) };
+                    let errors: Vec<Value> = compiled
+                        .diagnostics
+                        .iter()
+                        .filter(|d| d.severity == Severity::Error)
+                        .map(|d| lsp_diagnostic(&compiled.world, d))
+                        .collect();
+                    return Ok(done("error", vec![json!({
+                        "kind": "application/vnd.playground.diagnostics+json", "data": errors,
+                    })]));
+                }
+                let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
+                let mut roots = outline(&document.source);
+                let tree = match roots.len() {
+                    0 => return Ok(done("ok", vec![plain("No headings.\n")])),
+                    1 => roots.remove(0),
+                    _ => json!({ "label": "Document", "children": roots }),
+                };
+                Ok(done("ok", vec![json!({
+                    "kind": "application/vnd.playground.tree+json", "data": tree,
+                })]))
+            }
+            "run" => {
+                let hidden = hidden_files(&params["context"]);
+                if hidden.is_empty() {
+                    let Some(compiled) = self.compiled(uri) else { return Ok(done("ok", vec![])) };
+                    Ok(render(compiled))
+                } else {
+                    let Some(world) = self.world(uri, hidden) else { return Ok(done("ok", vec![])) };
+                    Ok(render(&compile(world)))
+                }
+            }
+            output => Err((INVALID_PARAMS, format!("no output {output}"))),
+        }
+    }
+}
+
+/// The page's hidden files from a `playground/produce` request's `context`.
+fn hidden_files(context: &Value) -> Vec<Source> {
+    let files = context.as_array().map(Vec::as_slice).unwrap_or_default();
+    files
+        .iter()
+        .filter_map(|f| {
+            let (name, text) = (f["name"].as_str()?, f["text"].as_str()?);
+            Some(Source::new(file_id(name), text.to_string()))
+        })
+        .collect()
+}
+
+/// The pages as SVG, and what Typst said; an error with no pages when it failed.
+fn render(compiled: &Compiled) -> Value {
+    let diagnostics = lsp_diagnostics(compiled);
+    let report = (!diagnostics.is_empty()).then(|| json!({
+        "kind": "application/vnd.playground.diagnostics+json", "data": diagnostics,
+    }));
+    match &compiled.document {
+        Some(document) => {
+            let options = typst_svg::SvgOptions::default();
+            let mut items: Vec<Value> = document
+                .pages()
+                .iter()
+                .map(|page| json!({
+                    "kind": "image/svg+xml",
+                    "data": typst_svg::svg(page, &options),
+                }))
+                .collect();
+            items.extend(report);
+            done("ok", items)
+        }
+        None => done("error", report.into_iter().collect()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exchange(server: &mut Server, message: Value) -> Vec<Value> {
+        let out = server.handle(&message.to_string());
+        out.iter().map(|m| serde_json::from_str(m).unwrap()).collect()
+    }
+
+    fn started(text: &str) -> Server {
+        let mut server = Server::default();
+        exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }));
+        exchange(&mut server, json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": { "uri": "playground:///a/a.typ", "version": 1, "text": text } },
+        }));
+        server
+    }
+
+    fn produce(server: &mut Server, output: &str) -> Vec<Value> {
+        exchange(server, json!({
+            "jsonrpc": "2.0", "id": 2, "method": "playground/produce",
+            "params": { "output": output, "textDocument": { "uri": "playground:///a/a.typ" }, "trigger": "run" },
+        }))
+    }
+
+    #[test]
+    fn initialize_answers_the_manifest_outputs() {
+        let mut server = Server::default();
+        let out = exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" }));
+        let source: Value = serde_json::from_str(SOURCE).unwrap();
+        let playground = &out[0]["result"]["capabilities"]["experimental"]["playground"];
+        assert_eq!(playground["outputs"], source["outputs"]);
+    }
+
+    #[test]
+    fn requests_before_initialize_fail() {
+        let mut server = Server::default();
+        let out = exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "shutdown" }));
+        assert_eq!(out[0]["error"]["code"], SERVER_NOT_INITIALIZED);
+    }
+
+    #[test]
+    fn a_syntax_error_is_a_diagnostic_with_a_range() {
+        let mut server = Server::default();
+        exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" }));
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": { "uri": "playground:///a/a.typ", "version": 3, "text": "= A\n#let x = (1, 2\n" } },
+        }));
+        assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
+        assert_eq!(out[0]["params"]["version"], 3);
+        assert_eq!(out[0]["params"]["diagnostics"][0]["severity"], 1);
+    }
+
+    #[test]
+    fn headings_nest_by_depth() {
+        let mut server = started("= One\n== Two\n=== Three\n== Four\n= Five\n");
+        let out = produce(&mut server, "outline");
+        let tree = &out[0]["result"]["items"][0]["data"];
+        assert_eq!(tree["label"], "Document");
+        assert_eq!(tree["children"][0]["children"].as_array().unwrap().len(), 2);
+        assert_eq!(tree["children"][0]["children"][0]["children"][0]["label"], "Three");
+    }
+
+    #[test]
+    fn a_document_that_does_not_parse_has_no_outline_but_an_error() {
+        let mut server = started("= One\n#let x = (1, 2\n");
+        let result = &produce(&mut server, "outline")[0]["result"];
+        assert_eq!(result["status"], "error");
+        assert_eq!(result["items"][0]["kind"], "application/vnd.playground.diagnostics+json");
+        assert_eq!(result["items"][0]["data"][0]["severity"], 1);
+    }
+
+    #[test]
+    fn without_fonts_a_document_still_compiles() {
+        let mut server = started("= Hello\n");
+        let out = produce(&mut server, "run");
+        assert_eq!(out[0]["result"]["status"], "ok");
+        assert_eq!(out[0]["result"]["items"][0]["kind"], "image/svg+xml");
+    }
+
+    #[test]
+    fn an_empty_document_compiles() {
+        let mut server = started("");
+        let out = produce(&mut server, "run");
+        assert_eq!(out[0]["result"]["status"], "ok");
+        let outline = produce(&mut server, "outline");
+        assert_eq!(outline[0]["result"]["items"][0]["kind"], "text/plain");
+    }
+
+    #[test]
+    fn each_page_is_an_item() {
+        let mut server = started("a\n#pagebreak()\nb\n#pagebreak()\nc\n");
+        let items = produce(&mut server, "run")[0]["result"]["items"].clone();
+        assert_eq!(items.as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn columns_count_utf16_units() {
+        let source = Source::new(file_id("a.typ"), "😀é\nx".into());
+        // The emoji is two units and four bytes; é is one unit and two bytes.
+        assert_eq!(position(&source, 4)["character"], 2);
+        assert_eq!(position(&source, 6)["character"], 3);
+        assert_eq!(position(&source, 7), json!({ "line": 1, "character": 0 }));
+        assert_eq!(offset(&source, &json!({ "line": 0, "character": 3 })), 6);
+        // Past the end of a line, or inside a surrogate pair, stays on the line.
+        assert_eq!(offset(&source, &json!({ "line": 0, "character": 99 })), 7);
+        assert!(offset(&source, &json!({ "line": 0, "character": 1 })) <= 4);
+        assert_eq!(offset(&source, &json!({ "line": 9, "character": 0 })), 8);
+    }
+
+    #[test]
+    fn hidden_files_are_importable_in_run_only() {
+        let mut server = started("#import \"setup.typ\": greeting\n#greeting\n");
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "id": 3, "method": "playground/produce",
+            "params": {
+                "output": "run", "textDocument": { "uri": "playground:///a/a.typ" },
+                "context": [{ "name": "setup.typ", "text": "#let greeting = [Hi]", "role": "setup" }],
+            },
+        }));
+        assert_eq!(out[0]["result"]["status"], "ok");
+        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "error");
+    }
+
+    #[test]
+    fn a_bad_request_is_an_error_not_a_panic() {
+        let mut server = started("a");
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "id": 4, "method": "playground/produce",
+            "params": { "output": "nothing", "textDocument": { "uri": "playground:///a/a.typ" } },
+        }));
+        assert_eq!(out[0]["error"]["code"], INVALID_PARAMS);
+        let out = exchange(&mut server, json!({
+            "jsonrpc": "2.0", "id": 5, "method": "textDocument/hover", "params": {},
+        }));
+        assert_eq!(out[0]["error"]["code"], INVALID_PARAMS);
+    }
+}

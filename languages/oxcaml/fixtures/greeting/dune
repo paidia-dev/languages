@@ -1,0 +1,3 @@
+; A local dune library for `sources' (checks.oxcaml-sources, checks.ocaml-sources).
+(library
+ (name greeting))

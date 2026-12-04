@@ -1,0 +1,3 @@
+ERROR: main.pl:4:32: Syntax error: Operator expected
+?- likes(Who, wine).
+?- likes(sue, What).

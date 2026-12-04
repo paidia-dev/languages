@@ -1,0 +1,4 @@
+# rust-analyzer's crates spawn a thread to drop syntax trees unless this is set;
+# wasm32-unknown-unknown has no threads (rust-analyzer sets it for its own web builds).
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "no_salsa_async_drops"]

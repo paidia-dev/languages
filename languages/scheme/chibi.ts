@@ -1,0 +1,114 @@
+/**
+ * Starts Chibi-Scheme, built to WebAssembly (modules/languages/_scheme/chibi.nix),
+ * from the package's own files, for both workers (`run.ts`, `lsp.ts`):
+ *
+ *   chibi.js    Emscripten's loader, a classic script that defines `createChibi`
+ *   chibi.wasm  the interpreter
+ *   lib.json    the Scheme libraries, path to text
+ *
+ * The libraries are written into the module's in-memory file system, where
+ * the interpreter looks for them; so are the files a program writes, which
+ * live and die with the module. The driver (`driver.scm`) is part of this
+ * bundle, as text. It answers one JSON string to each request string.
+ */
+import DRIVER from "./driver.scm?raw";
+
+interface Emscripten {
+  FS: {
+    mkdir(path: string): void;
+    writeFile(path: string, data: string): void;
+  };
+  ccall(name: string, returns: "string", types: string[], args: unknown[]): string;
+}
+
+declare function createChibi(options: {
+  instantiateWasm(
+    imports: WebAssembly.Imports,
+    done: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void,
+  ): object;
+  print(text: string): void;
+  printErr(text: string): void;
+}): Promise<Emscripten>;
+
+/** The driver's answer; which fields are there depends on the request (`driver.scm`). */
+export interface Answer {
+  out?: string;
+  err?: string;
+  value?: string;
+  error?: string;
+  /** The code of `(exit code)`. */
+  exit?: number;
+  /** An expanded form. */
+  text?: string;
+  /** The global names a form uses that nothing defines. */
+  unbound?: string[];
+  /** An exception no Scheme handler caught (the stack or heap ran out); `error` says which. */
+  recovered?: boolean;
+  /** The driver itself failed: the module is unusable. */
+  fatal?: boolean;
+}
+
+export interface Chibi {
+  /** One request: an operation character and its text, as `driver.scm` documents. */
+  call(operation: "r" | "e" | "s" | "a" | "d" | "x", text?: string): Answer;
+}
+
+/** Where the interpreter finds its libraries. */
+const LIBRARY_ROOT = "/share/chibi";
+
+/** The tree of a library's directories, made once each. */
+function writeFiles(fs: Emscripten["FS"], root: string, files: Record<string, string>): void {
+  const made = new Set<string>();
+  const mkdirs = (directory: string) => {
+    if (made.has(directory)) return;
+    const parent = directory.slice(0, directory.lastIndexOf("/"));
+    if (parent) mkdirs(parent);
+    fs.mkdir(directory);
+    made.add(directory);
+  };
+  mkdirs(root);
+  for (const [path, text] of Object.entries(files)) {
+    const file = `${root}/${path}`;
+    mkdirs(file.slice(0, file.lastIndexOf("/")));
+    fs.writeFile(file, text);
+  }
+}
+
+export async function startChibi(): Promise<Chibi> {
+  // The loader asks for the worker's location; a worker made from a blob: URL
+  // has one, the kit's Node world does not.
+  const scope = globalThis as unknown as { location?: unknown };
+  if (scope.location === undefined)
+    Object.defineProperty(scope, "location", { value: { href: "blob:null/chibi" } });
+  importScripts("chibi.js");
+
+  const [wasm, library] = await Promise.all([
+    fetch("chibi.wasm").then((r) => r.arrayBuffer()),
+    fetch("lib.json").then((r) => r.json() as Promise<Record<string, string>>),
+  ]);
+  const module = await createChibi({
+    instantiateWasm(imports, done) {
+      WebAssembly.instantiate(wasm, imports).then((r) => done(r.instance, r.module));
+      return {};
+    },
+    // What the interpreter itself writes (warnings of its own) goes nowhere:
+    // a program's output is what the driver captures.
+    print() {},
+    printErr() {},
+  });
+  writeFiles(module.FS, LIBRARY_ROOT, library);
+  module.FS.writeFile("/driver.scm", DRIVER);
+
+  const started = module.ccall("pg_init", "string", [], []);
+  if (started !== "") throw new Error(`Chibi did not start: ${started}`);
+
+  return {
+    call(operation, text = "") {
+      const answer = JSON.parse(
+        module.ccall("pg_call", "string", ["string"], [operation + text]),
+      ) as Answer;
+      if (answer.fatal) throw new Error(`Chibi failed: ${answer.error ?? "no reason"}`);
+      return answer;
+    },
+  };
+}

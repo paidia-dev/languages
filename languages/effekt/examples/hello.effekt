@@ -1,0 +1,5 @@
+def main() = {
+  println("Hello from Effekt")
+  val squares = [1, 2, 3, 4].map { n => n * n }
+  println("sum of squares: " ++ show(squares.foldLeft(0) { (a, b) => a + b }))
+}

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SQL (SQLite)",
+  "scopeName": "source.sql",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#quoted-names" },
+    { "include": "#numbers" },
+    { "include": "#parameters" },
+    { "include": "#types" },
+    { "include": "#constants" },
+    { "include": "#keywords" },
+    { "include": "#functions" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-dash.sql",
+          "match": "--.*$"
+        },
+        {
+          "name": "comment.block.sql",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.single.sql",
+      "begin": "'",
+      "end": "'(?!')",
+      "patterns": [{ "name": "constant.character.escape.sql", "match": "''" }]
+    },
+    "quoted-names": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.sql",
+          "begin": "\"",
+          "end": "\"(?!\")",
+          "patterns": [{ "name": "constant.character.escape.sql", "match": "\"\"" }]
+        },
+        { "name": "string.quoted.other.sql", "begin": "`", "end": "`" },
+        { "name": "string.quoted.other.sql", "match": "\\[[^\\]\\n]*\\]" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.sql",
+          "match": "\\b0[xX][0-9a-fA-F]+\\b"
+        },
+        {
+          "name": "constant.numeric.sql",
+          "match": "(?<![\\w$])(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?(?![\\w$])"
+        }
+      ]
+    },
+    "parameters": {
+      "name": "variable.parameter.sql",
+      "match": "\\?\\d*|[:@$][A-Za-z_]\\w*"
+    },
+    "types": {
+      "name": "storage.type.sql",
+      "match": "(?i)\\b(?:integer|int|bigint|smallint|tinyint|text|varchar|char|clob|real|double|float|numeric|decimal|boolean|date|datetime|timestamp|blob|any)\\b"
+    },
+    "constants": {
+      "name": "constant.language.sql",
+      "match": "(?i)\\b(?:null|true|false|current_date|current_time|current_timestamp)\\b"
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.other.dml.sql",
+          "match": "(?i)\\b(?:select|insert|update|delete|replace|values|returning|with|recursive)\\b"
+        },
+        {
+          "name": "keyword.other.ddl.sql",
+          "match": "(?i)\\b(?:create|alter|drop|table|view|index|trigger|virtual|temp|temporary|rename|add|column|pragma|vacuum|attach|detach|reindex|analyze|explain|query|plan)\\b"
+        },
+        {
+          "name": "keyword.control.sql",
+          "match": "(?i)\\b(?:begin|commit|rollback|savepoint|release|transaction|case|when|then|else|end|if|for|each|row|raise|abort|fail|ignore|do|nothing)\\b"
+        },
+        {
+          "name": "keyword.operator.word.sql",
+          "match": "(?i)\\b(?:and|or|not|in|is|isnull|notnull|like|glob|regexp|match|between|exists|escape|collate|cast|distinct|all|any|union|intersect|except)\\b"
+        },
+        {
+          "name": "keyword.other.sql",
+          "match": "(?i)\\b(?:from|where|group|by|having|order|asc|desc|limit|offset|join|inner|left|right|full|outer|cross|natural|on|using|as|into|set|over|partition|window|filter|rows|range|groups|unbounded|preceding|following|current|exclude|ties|others|nulls|first|last|primary|key|foreign|references|unique|check|default|constraint|autoincrement|without|rowid|strict|generated|always|stored|conflict|cascade|restrict|action|deferrable|deferred|immediate|initially|exclusive|before|after|instead|of|to|database|indexed|materialized|if)\\b"
+        }
+      ]
+    },
+    "functions": {
+      "name": "support.function.sql",
+      "match": "\\b[A-Za-z_]\\w*(?=\\()"
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.sql",
+          "match": "->>?|<=|>=|<>|!=|==|\\|\\||<<|>>|[-+*/%<>=&|~]"
+        },
+        { "name": "punctuation.terminator.statement.sql", "match": ";" },
+        { "name": "punctuation.separator.sql", "match": "[,.]" }
+      ]
+    }
+  }
+}

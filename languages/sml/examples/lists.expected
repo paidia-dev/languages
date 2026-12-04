@@ -1,0 +1,7 @@
+val sum = fn : int list -> int
+val rev = fn : 'a list -> 'a list
+val numbers = [1, 2, 3, 4, 5] : int list
+val total = 15 : int
+val backwards = [5, 4, 3, 2, 1] : int list
+val squares = [1, 4, 9, 16, 25] : int list
+sum = 15

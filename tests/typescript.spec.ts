@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+import { FULL, hasPackage } from "./sites.ts";
+
+const SITE = FULL;
+const URI = "playground:///typescript/main.ts";
+const PROGRAM = [
+  "const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));",
+  "await sleep(5);",
+  'const greeting: string = "Hello from TypeScript";',
+  "console.log(greeting);",
+  "",
+].join("\n");
+
+test.skip(
+  !hasPackage("typescript"),
+  "the TypeScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
+);
+
+test("TypeScript runs a program, answers hover, and shows a type error", async ({ page }) => {
+  test.setTimeout(120_000);
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
+    const text = m.text();
+    if (
+      /Content.Security.Policy|Refused to/i.test(text) &&
+      !/Ignoring .x-frame-options./i.test(text)
+    )
+      violations.push(text);
+  });
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("typescript"));
+
+  await page.evaluate(({ uri, text }) => window.harness.editor("typescript", uri, text), {
+    uri: URI,
+    text: PROGRAM,
+  });
+  const editor = page.locator("#editor-typescript");
+  // The grammar colours the text before and after activation.
+  await expect(editor.locator(".pg-t-keyword, .pg-t-storage").first()).toBeAttached();
+
+  // Run: transpiled, imported from a blob: URL, and printed.
+  await editor.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(editor).toHaveAttribute("data-ran", /Hello from TypeScript/, { timeout: 60_000 });
+  const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
+  expect(ran.status).toBe("ok");
+
+  // An uncaught exception: status error, and its message.
+  const boom = await page.evaluate(async () => {
+    const uri = "playground:///typescript/boom.ts";
+    window.harness.open("typescript", uri, 'console.log("before");\nthrow new Error("boom");\n');
+    const { streamed, result } = await window.harness.run("typescript", uri);
+    return { status: result.status, text: JSON.stringify(streamed) };
+  });
+  expect(boom.status).toBe("error");
+  expect(boom.text).toContain("Uncaught Error: boom");
+
+  // The `js` output: the program without its types.
+  const js = await page.evaluate(async (uri) => {
+    const { result } = await window.harness.run("typescript", uri, "js");
+    return JSON.stringify(result);
+  }, URI);
+  expect(js).toContain("const greeting = ");
+  expect(js).not.toContain(": string");
+
+  // Hover: the language service's answer for `console`.
+  const hover = await page.evaluate((uri) => window.harness.hover("typescript", uri, 3, 2), URI);
+  expect(JSON.stringify(hover)).toContain("console");
+
+  // A type error: the service's diagnostic under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText('const n: number = "one";\n');
+  await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  expect(violations, violations.join("\n")).toEqual([]);
+});

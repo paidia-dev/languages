@@ -1,0 +1,2 @@
+sum = 10
+val sum : int list @ local -> int = <fun>

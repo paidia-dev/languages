@@ -1,0 +1,47 @@
+---
+import "code-playgrounds/solid/playground.css";
+import "../styles/site.css";
+
+interface Props {
+  title: string;
+  frontmatter?: { title?: string };
+}
+const title = Astro.props.frontmatter?.title ?? Astro.props.title;
+const path = Astro.url.pathname;
+const links = [
+  ["/", "Home"],
+  ["/languages/", "Languages"],
+];
+// The framework's documents, which its repository holds.
+const docs = "https://github.com/playgroundkit/code-playgrounds/blob/main/docs";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title === "code-playgrounds" ? title : `${title} · code-playgrounds`}</title>
+    <script is:inline type="module" src="/playgrounds/element/define.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="site-name" href="/">code-playgrounds</a>
+      <nav aria-label="Site">
+        {links.map(([href, label]) => (
+          <a href={href} aria-current={path === href ? "page" : undefined}>{label}</a>
+        ))}
+        <a href={`${docs}/guide.md`}>Add a language</a>
+        <a href={`${docs}/protocol.md`}>Protocol</a>
+        <a href={`${docs}/hosts.md`}>Hosts</a>
+        <a href="https://github.com/playgroundkit/languages">Source</a>
+      </nav>
+    </header>
+    <main class="site-main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      GPL-3.0-or-later. Every program runs in your browser, in a sandbox, and only when you press
+      Run.
+    </footer>
+  </body>
+</html>

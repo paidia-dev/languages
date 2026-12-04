@@ -1,0 +1,2 @@
+% fragment: NJ
+((a -> b) -> a) -> a

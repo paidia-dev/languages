@@ -1,0 +1,82 @@
+{
+  "name": "Agda",
+  "version": "2.8.0",
+  "description": "Agda: a dependently typed language and proof assistant. Agda 2.8.0 runs in your browser as WebAssembly: it type-checks the module, shows the goals and normalises expressions, with part of the standard library.",
+  "aliases": [],
+  "extensions": [".agda"],
+  "grammar": { "scopeName": "source.agda", "path": "agda.tmLanguage.json" },
+  "editor": {
+    "comments": { "line": "--", "block": ["{-", "-}"] },
+    "brackets": [["{", "}"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "-'+*!?<>=^≡∘"
+  },
+  "workers": [
+    {
+      "id": "check",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "check.js",
+          "files": ["check.js", "agda.wasm", "stdlib.bin"],
+          "probes": ["simd"],
+          "policy": "wasm"
+        }
+      ]
+    },
+    {
+      "id": "lsp",
+      "serves": ["lsp"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "lsp.js",
+          "files": ["lsp.js", "agda.wasm", "stdlib.bin"],
+          "probes": ["simd"],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Check",
+      "triggers": ["run"],
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
+    },
+    {
+      "id": "goals",
+      "title": "Goals",
+      "triggers": ["demand"],
+      "needs": "position",
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
+    },
+    {
+      "id": "normalise",
+      "title": "Normal form",
+      "triggers": ["demand"],
+      "needs": "selection",
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
+    }
+  ],
+  "examples": [
+    { "name": "Natural numbers", "path": "examples/nat.agda", "expected": "examples/nat.expected" },
+    {
+      "name": "A hole",
+      "path": "examples/hole.agda",
+      "expected": "examples/hole.expected"
+    },
+    {
+      "name": "The standard library",
+      "path": "examples/stdlib.agda",
+      "expected": "examples/stdlib.expected"
+    },
+    { "name": "A type error", "path": "examples/error.agda", "status": "error" }
+  ],
+  "license": "MIT AND BSD-3-Clause AND LGPL-3.0-or-later"
+}

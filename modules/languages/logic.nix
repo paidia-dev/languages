@@ -1,0 +1,573 @@
+# The logic packages, built on deduxit (github:deduxit/deduxit, EUPL-1.2;
+# languages/logic, the framework's docs/plan.md D37): five language packages from one build.
+#
+#   packages.logic            ordinary logic: classical, intuitionistic and
+#                             minimal, propositional and first-order
+#   packages.linear-logic     linear logic: classical, intuitionistic, affine,
+#                             Mix, cyclic, the Lambek calculus
+#   packages.modal-logic      the modal systems K to S5
+#   packages.lambda           untyped, simply typed and System F λ-terms, and
+#                             the terms of a type
+#   packages.calculus         calculi given as rule files: natural deduction
+#                             (as trees and Fitch proofs), LK, LJ, LM, LL
+#   engines.<id> pkgs { fragment ? ; id ? ; name ? ; aliases ? }
+#                             for each of those ids: the same package with
+#                             another default
+#                             fragment, which a cell's `% fragment:' line
+#                             overrides; the fragments are those of
+#                             languages/logic/src/fragments.ts
+#   packages.logic-server     server.js, the one worker, bundled, and
+#                             deduxit_web_bg.wasm
+#   packages.deduxit-web      deduxit's WebAssembly build, from its flake
+#   checks.<id>-conformance   the conformance kit on each package
+#   checks.<id>-examples      the examples again
+#   checks.logic-default-fragment
+#                             an engine's default fragment reaches its config.json
+#
+# The packages differ by `config.json': the package's id, its default
+# fragment and its outputs (the server keys its handlers by output id), and by
+# the grammar and the examples. The worker loads deduxit's module with
+# `fetch', so its policy is `wasm'. Not shipped: deduxit's PNG and PDF
+# renderers (deduxit_web_render), which nothing here calls.
+#
+# deduxit's flake follows this one's nixpkgs and Rust inputs (flake.nix), so
+# one wasm-bindgen CLI serves both; deduxit fails its own build if the
+# nixpkgs here has none that matches its lock.
+{
+  inputs,
+  lib,
+  self,
+  cp,
+  ...
+}:
+let
+  root = ../../languages/logic;
+
+  kinds = {
+    text = "text/plain";
+    code = "application/vnd.playground.code+json";
+    tree = "application/vnd.playground.tree+json";
+    graph = "application/vnd.playground.graph+json";
+    table = "application/vnd.playground.table+json";
+    svg = "image/svg+xml";
+    diagnostics = "application/vnd.playground.diagnostics+json";
+  };
+
+  output =
+    {
+      id,
+      title,
+      trigger ? "demand",
+      carries ? [ ],
+      timeoutMs ? 30000,
+    }:
+    {
+      inherit id title timeoutMs;
+      triggers = [ trigger ];
+      kinds = map (k: kinds.${k}) (
+        carries
+        ++ [
+          "text"
+          "diagnostics"
+        ]
+      );
+    };
+
+  # Run's outputs (D56): the verdict, and beside it the evidence, each a pane.
+  run = output {
+    id = "run";
+    title = "Verdict";
+    trigger = "run";
+  };
+  proof = output {
+    id = "proof";
+    title = "Proof";
+    trigger = "run";
+    carries = [ "tree" ];
+  };
+  countermodel = output {
+    id = "countermodel";
+    title = "Countermodel";
+    trigger = "run";
+    carries = [
+      "graph"
+      "table"
+    ];
+  };
+  steps = output {
+    id = "steps";
+    title = "Step by step";
+    carries = [ "tree" ];
+  };
+  drawing = output {
+    id = "drawing";
+    title = "Drawing";
+    carries = [ "svg" ];
+  };
+  export = output {
+    id = "export";
+    title = "Export";
+    carries = [ "code" ];
+  };
+
+  languages = {
+    logic = {
+      name = "Logic";
+      description = "Ordinary logic by deduxit: classical, intuitionistic and minimal, propositional and first-order, with equality. Proofs as trees, step by step, countermodels, truth tables and tableaux.";
+      aliases = [ "fol" ];
+      extensions = [ ".logic" ];
+      ext = "logic";
+      scope = "source.deduxit.logic";
+      fragment = "classical";
+      outputs = [
+        run
+        proof
+        countermodel
+        steps
+        (output {
+          id = "table";
+          title = "Truth table";
+          carries = [ "table" ];
+        })
+        (output {
+          id = "tableau";
+          title = "Tableau";
+          carries = [ "tree" ];
+        })
+        drawing
+        export
+      ];
+      examples = [
+        {
+          name = "A proof";
+          file = "chain";
+        }
+        {
+          name = "Peirce's law, intuitionistically";
+          file = "peirce";
+        }
+        {
+          name = "A countermodel";
+          file = "countermodel";
+        }
+        {
+          name = "Quantifiers";
+          file = "quantifiers";
+        }
+        {
+          name = "A finite structure";
+          file = "structure";
+        }
+        {
+          name = "A syntax error";
+          file = "error";
+          status = "error";
+        }
+      ];
+    };
+
+    linear-logic = {
+      name = "Linear logic";
+      description = "Linear logic by deduxit: classical, intuitionistic, affine, Mix, cyclic and the Lambek calculus, propositional and first-order. Proofs as trees, step by step, proof nets, λ-terms.";
+      aliases = [ "ll" ];
+      extensions = [ ".ll" ];
+      ext = "ll";
+      scope = "source.deduxit.linear-logic";
+      fragment = "classical";
+      outputs = [
+        run
+        proof
+        steps
+        (output {
+          id = "net";
+          title = "Proof net";
+          carries = [ "svg" ];
+        })
+        (output {
+          id = "term";
+          title = "λ-term";
+          carries = [ "code" ];
+        })
+        drawing
+        export
+      ];
+      examples = [
+        {
+          name = "A proof";
+          file = "modus-ponens";
+        }
+        {
+          name = "Resources are not copied";
+          file = "no-copy";
+        }
+        {
+          name = "An exponential";
+          file = "exponential";
+        }
+        {
+          name = "Intuitionistic linear logic";
+          file = "intuitionistic";
+        }
+        {
+          name = "The Lambek calculus";
+          file = "lambek";
+        }
+        {
+          name = "A syntax error";
+          file = "error";
+          status = "error";
+        }
+      ];
+    };
+
+    modal-logic = {
+      name = "Modal logic";
+      description = "Modal logic by deduxit, the systems K to S5: derivations in labelled calculi, and Kripke countermodels.";
+      aliases = [ "modal" ];
+      extensions = [ ".modal" ];
+      ext = "modal";
+      scope = "source.deduxit.modal-logic";
+      fragment = "K";
+      outputs = [
+        run
+        proof
+        countermodel
+        drawing
+        export
+      ];
+      examples = [
+        {
+          name = "The axiom K";
+          file = "k-axiom";
+        }
+        {
+          name = "Axiom 4 fails in K";
+          file = "four-in-k";
+        }
+        {
+          name = "Axiom 4 holds in S4";
+          file = "four-in-s4";
+        }
+        {
+          name = "A syntax error";
+          file = "error";
+          status = "error";
+        }
+      ];
+    };
+
+    lambda = {
+      name = "λ-calculus";
+      description = "Untyped, simply typed and System F λ-terms by deduxit: types, normal forms, reduction steps, typing derivations, and the terms of a type.";
+      aliases = [ "lambda-calculus" ];
+      extensions = [ ".lambda" ];
+      ext = "lambda";
+      scope = "source.deduxit.lambda";
+      fragment = "system-f";
+      outputs = [
+        (run // { title = "Result"; })
+        countermodel
+        (output {
+          id = "steps";
+          title = "Reduction";
+          carries = [ "code" ];
+        })
+        (output {
+          id = "derivation";
+          title = "Typing";
+          carries = [ "tree" ];
+        })
+        drawing
+        export
+      ];
+      examples = [
+        {
+          name = "A typed term";
+          file = "constant";
+        }
+        {
+          name = "An ill-typed term";
+          file = "ill-typed";
+          status = "error";
+        }
+        {
+          name = "Terms of a type";
+          file = "inhabited";
+        }
+        {
+          name = "A type without terms";
+          file = "empty";
+        }
+        {
+          name = "An untyped term";
+          file = "untyped";
+        }
+        {
+          name = "A polymorphic term";
+          file = "polymorphic";
+        }
+      ];
+    };
+
+    calculus = {
+      name = "Calculi";
+      description = "Natural deduction and sequent calculi given as rule files, by deduxit: proofs as trees or Fitch proofs, built step by step.";
+      aliases = [ "nd" ];
+      extensions = [ ".calculus" ];
+      ext = "calculus";
+      scope = "source.deduxit.calculus";
+      fragment = "NK";
+      outputs = [
+        run
+        proof
+        steps
+        drawing
+        (output {
+          id = "fitch";
+          title = "Fitch proof";
+          carries = [ "svg" ];
+        })
+        export
+      ];
+      examples = [
+        {
+          name = "Peirce's law in natural deduction";
+          file = "peirce";
+        }
+        {
+          name = "Not derivable in NJ";
+          file = "peirce-intuitionistic";
+        }
+        {
+          name = "Assumptions";
+          file = "assumptions";
+        }
+        {
+          name = "A syntax error";
+          file = "error";
+          status = "error";
+        }
+      ];
+    };
+  };
+
+  ids = builtins.attrNames languages;
+
+  # The package of `id', its default fragment `fragment'.
+  mkPackage =
+    pkgs: id:
+    {
+      fragment ? languages.${id}.fragment,
+    }:
+    let
+      l = languages.${id};
+      system = pkgs.stdenv.hostPlatform.system;
+      inherit (self.packages.${system}) logic-server;
+      web = inputs.deduxit.packages.${system}.deduxit-web;
+      source = {
+        inherit (l)
+          name
+          description
+          aliases
+          extensions
+          outputs
+          ;
+        version = web.version;
+        grammar = {
+          scopeName = l.scope;
+          path = "${id}.tmLanguage.json";
+        };
+        editor = {
+          comments = {
+            line = "%";
+          };
+          brackets = [
+            [
+              "("
+              ")"
+            ]
+          ];
+          indentUnit = "  ";
+        };
+        workers = [
+          {
+            id = "server";
+            serves = [
+              "lsp"
+              "outputs"
+            ];
+            variants = [
+              {
+                runtime = "wasm";
+                entry = "server.js";
+                files = [
+                  "server.js"
+                  "deduxit_web_bg.wasm"
+                  "config.json"
+                ];
+                policy = "wasm";
+              }
+            ];
+          }
+        ];
+        examples = map (
+          e:
+          {
+            inherit (e) name;
+            path = "examples/${e.file}.${l.ext}";
+            expected = "examples/${e.file}.expected";
+          }
+          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+        ) l.examples;
+        # The server and the grammars are this repository's; the module and its
+        # notices are deduxit's (EUPL-1.2) and the crates linked into it.
+        license = "GPL-3.0-or-later AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Unicode-3.0 AND Zlib";
+      };
+      src = pkgs.runCommand "playground-${id}-files" { } ''
+        mkdir -p $out/examples
+        cp ${logic-server}/{server.js,deduxit_web_bg.wasm} $out/
+        cp ${
+          pkgs.writeText "config.json" (
+            builtins.toJSON {
+              inherit id fragment;
+              inherit (l) outputs;
+            }
+          )
+        } $out/config.json
+        cp ${web}/LICENSE $out/deduxit.LICENSE
+        cp ${web}/THIRD-PARTY-NOTICES.txt $out/deduxit.THIRD-PARTY-NOTICES.txt
+        cp ${root}/${id}.tmLanguage.json $out/
+        cp ${root}/examples/${id}/* $out/examples/
+      '';
+    in
+    cp.mkLanguage pkgs { inherit id src source; };
+
+  # What each package's conformance probes: a diagnostic, hover and completion.
+  probes = {
+    logic = {
+      diagnostic.text = "a -> |- b\n";
+      hover = {
+        text = "a -> b |- b\n";
+        line = 0;
+        character = 2;
+        contains = "implication";
+      };
+      completion = {
+        text = "a |- \n";
+        line = 0;
+        character = 5;
+        label = "forall";
+      };
+    };
+    linear-logic = {
+      diagnostic.text = "A -o\n";
+      hover = {
+        text = "A -o B |- B\n";
+        line = 0;
+        character = 2;
+        contains = "linear implication";
+      };
+      completion = {
+        text = "A |- \n";
+        line = 0;
+        character = 5;
+        label = "par";
+      };
+    };
+    modal-logic = {
+      diagnostic.text = "[]p ->\n";
+      hover = {
+        text = "[]p -> p\n";
+        line = 0;
+        character = 0;
+        contains = "necessarily";
+      };
+      completion = {
+        text = "p |- \n";
+        line = 0;
+        character = 5;
+        label = "<>";
+      };
+    };
+    lambda = {
+      diagnostic.text = "\\x:a. x x\n";
+      hover = {
+        text = "\\x:a. x\n";
+        line = 0;
+        character = 0;
+        contains = "abstraction";
+      };
+      completion = {
+        text = "x : a |- \n";
+        line = 0;
+        character = 9;
+        label = "fst";
+      };
+    };
+    calculus = {
+      diagnostic.text = "a -> b ->\n";
+      hover = {
+        text = "a /\\ b |- a\n";
+        line = 0;
+        character = 3;
+        contains = "conjunction";
+      };
+      completion = {
+        text = "% fragment: \n";
+        line = 0;
+        character = 12;
+        label = "NJ";
+      };
+    };
+  };
+in
+{
+  config = {
+    flake.engines = lib.genAttrs ids (id: cp.mkEngine id (pkgs: mkPackage pkgs id));
+
+    perSystem =
+      {
+        config,
+        pkgs,
+        system,
+        ...
+      }:
+      let
+        packages = lib.genAttrs ids (id: mkPackage pkgs id { });
+      in
+      {
+        packages = {
+          deduxit-web = inputs.deduxit.packages.${system}.deduxit-web;
+          logic-server = config.npmTask {
+            name = "logic-server";
+            files = [
+              (lib.fileset.fileFilter (f: !lib.hasSuffix ".test.ts" f.name && f.hasExt "ts") root)
+              (root + "/deduxit-web.d.ts")
+            ];
+            script = ''
+              node languages/logic/build.ts $TMPDIR/server ${config.packages.deduxit-web}
+            '';
+            installPhase = "cp -r $TMPDIR/server $out";
+          };
+        }
+        // packages;
+
+        checks = {
+          # An engine with another default fragment writes it to config.json.
+          logic-default-fragment =
+            pkgs.runCommand "check-logic-default-fragment" { nativeBuildInputs = [ pkgs.jq ]; }
+              ''
+                jq -e '.id == "logic" and .fragment == "intuitionistic"' \
+                  ${self.engines.logic pkgs { fragment = "intuitionistic"; }}/config.json
+                jq -e '.fragment == "S5"' \
+                  ${self.engines.modal-logic pkgs { fragment = "S5"; }}/config.json
+                touch $out
+              '';
+        }
+        // lib.concatMapAttrs (id: _: {
+          "${id}-conformance" = cp.checkLanguage pkgs packages.${id} probes.${id};
+          "${id}-examples" = cp.checkLanguage pkgs packages.${id} { };
+        }) packages;
+      };
+  };
+}

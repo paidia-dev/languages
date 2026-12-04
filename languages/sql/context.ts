@@ -1,0 +1,214 @@
+/**
+ * Hover and completion for a script: what the name at the cursor stands for,
+ * and what could be typed there, from the schema the script has built so far
+ * (analysis.ts) and the statement the cursor is in.
+ */
+import { type Analysis, type Column, type Entry, schemaAt } from "./analysis.ts";
+import { FUNCTIONS, KEYWORDS, TYPES } from "./keywords.ts";
+import { significant } from "./script.ts";
+import { nameOf, type Token, tokenize } from "./text.ts";
+
+const RESERVED = new Set(KEYWORDS.map((k) => k.toLowerCase()));
+
+/** A table a statement reads or writes, and the name it goes by there. */
+export interface Reference {
+  alias: string;
+  table: string;
+}
+
+const lower = (t: Token | undefined): string => (t?.kind === "word" ? t.text.toLowerCase() : "");
+
+/** The tables named after FROM, JOIN, INTO and UPDATE, with their aliases. */
+export function references(tokens: Token[]): Reference[] {
+  const found: Reference[] = [];
+  /** `[schema.]name [[AS] alias]` at `at`; the index after it. */
+  const item = (at: number): number => {
+    const first = tokens[at];
+    if (!first || nameOf(first) === undefined) return at;
+    let name = nameOf(first) ?? "";
+    let i = at + 1;
+    const second = tokens[i + 1];
+    if (tokens[i]?.text === "." && second && nameOf(second) !== undefined) {
+      name = nameOf(second) ?? name;
+      i += 2;
+    }
+    let alias = name;
+    const next = tokens[i];
+    if (lower(next) === "as" && tokens[i + 1] && nameOf(tokens[i + 1] as Token) !== undefined) {
+      alias = nameOf(tokens[i + 1] as Token) ?? name;
+      i += 2;
+    } else if (
+      next &&
+      nameOf(next) !== undefined &&
+      !(next.kind === "word" && RESERVED.has(lower(next)))
+    ) {
+      alias = nameOf(next) ?? name;
+      i++;
+    }
+    found.push({ alias, table: name });
+    return i;
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const word = lower(tokens[i]);
+    if (!["from", "join", "into", "update"].includes(word)) continue;
+    let at = item(i + 1);
+    while (word === "from" && tokens[at]?.text === ",") at = item(at + 1);
+    i = Math.max(i, at - 1);
+  }
+  return found;
+}
+
+const isRelation = (e: Entry) => e.kind === "table" || e.kind === "view";
+
+/** The table or view a name stands for in a statement: an alias first, then the schema's. */
+function resolve(name: string, refs: Reference[], entries: Entry[]): Entry | undefined {
+  const table = refs.find((r) => r.alias === name)?.table ?? name;
+  return entries.find((e) => isRelation(e) && e.name.toLowerCase() === table);
+}
+
+/** The statement a cursor is in: after its start, up to its end (a `;` included). */
+function statementAt(analysis: Analysis, offset: number) {
+  return analysis.statements.find((s) => s.start <= offset && offset <= s.end);
+}
+
+function declared(column: Column): string {
+  const parts = [column.type || "no declared type"];
+  if (column.primaryKey > 0) parts.push("primary key");
+  if (column.notNull) parts.push("not null");
+  if (column.default !== null) parts.push(`default ${column.default}`);
+  return parts.join(", ");
+}
+
+function columnHover(table: Entry, column: Column): string {
+  return `**column** \`${table.name}.${column.name}\`: ${declared(column)}`;
+}
+
+function tableHover(table: Entry): string {
+  const columns = table.columns.map((c) => `- \`${c.name}\`: ${declared(c)}`);
+  return [`**${table.kind}** \`${table.name}\``, ...columns].join("\n");
+}
+
+/** What the name under the cursor is, as Markdown, or null. */
+export function hover(analysis: Analysis, offset: number): string | null {
+  const st = statementAt(analysis, offset);
+  if (!st) return null;
+  const tokens = significant(analysis.text, st.start, st.end);
+  const at = tokens.findIndex(
+    (t) => t.start <= offset && offset <= t.end && nameOf(t) !== undefined,
+  );
+  const token = tokens[at];
+  const name = token ? nameOf(token) : undefined;
+  if (!token || name === undefined) return null;
+  // The schema once this statement has run: hovering inside CREATE TABLE finds the table.
+  const entries = [...schemaAt(analysis, st.end).values()];
+  const refs = references(tokens);
+
+  const before = tokens[at - 1];
+  const qualifier = before?.text === "." && at >= 2 ? nameOf(tokens[at - 2] as Token) : undefined;
+  if (qualifier !== undefined) {
+    const table = resolve(qualifier, refs, entries);
+    const column = table?.columns.find((c) => c.name.toLowerCase() === name);
+    if (table && column) return columnHover(table, column);
+    // `main.users`: a table behind a schema name.
+    const behind = entries.find((e) => isRelation(e) && e.name.toLowerCase() === name);
+    return behind ? tableHover(behind) : null;
+  }
+
+  const table = resolve(name, refs, entries);
+  if (table) return tableHover(table);
+
+  const scope = refs.length
+    ? refs.flatMap((r) => entries.filter((e) => isRelation(e) && e.name.toLowerCase() === r.table))
+    : entries.filter(isRelation);
+  const lines = scope.flatMap((t) =>
+    t.columns.filter((c) => c.name.toLowerCase() === name).map((c) => columnHover(t, c)),
+  );
+  return lines.length ? lines.join("\n\n") : null;
+}
+
+export interface Completion {
+  label: string;
+  kind: number;
+  detail?: string;
+}
+
+// LSP's CompletionItemKind.
+const FUNCTION = 3;
+const FIELD = 5;
+const CLASS = 7;
+const KEYWORD = 14;
+const TYPE = 25;
+
+const KEYWORD_ITEMS: Completion[] = [
+  ...KEYWORDS.map((label) => ({ label, kind: KEYWORD })),
+  ...TYPES.map((label) => ({ label, kind: TYPE, detail: "type" })),
+  ...FUNCTIONS.map(([name, signature]) => ({
+    label: name,
+    kind: FUNCTION,
+    detail: signature,
+  })),
+];
+
+/** What could be typed at an offset. */
+export function complete(analysis: Analysis, offset: number): Completion[] {
+  const { text } = analysis;
+  // An unfinished statement goes on past its last token, through whitespace.
+  const last = analysis.statements.findLast((s) => s.start <= offset);
+  const open =
+    last &&
+    last.end < offset &&
+    !text.slice(last.start, last.end).endsWith(";") &&
+    !text.slice(last.end, offset).trim();
+  const st = open ? last : statementAt(analysis, offset);
+  const from = st?.start ?? offset;
+  const all = tokenize(text, from, st ? Math.max(st.end, offset) : offset);
+  // No names in a string or a comment.
+  const inside = all.find((t) =>
+    t.kind === "comment"
+      ? t.start < offset && offset <= t.end
+      : t.kind === "string" &&
+        t.start < offset &&
+        (offset < t.end || !/^'(?:[^']|'')*'$/.test(t.text)),
+  );
+  if (inside) return [];
+
+  const tokens = all.filter((t) => t.kind !== "comment");
+  const entries = [...schemaAt(analysis, from).values()];
+  const relations = entries.filter(isRelation);
+  const refs = references(tokens);
+
+  // The word being typed ends at the cursor; what is before it may be `qualifier.`.
+  const upto = tokens.filter((t) => t.start < offset);
+  const typing = upto.at(-1);
+  const word = typing && typing.end >= offset && nameOf(typing) !== undefined ? typing : undefined;
+  const before = word ? upto.slice(0, -1) : upto;
+  if (before.at(-1)?.text === ".") {
+    const q = before.at(-2);
+    const table =
+      q && nameOf(q) !== undefined ? resolve(nameOf(q) ?? "", refs, entries) : undefined;
+    return (table?.columns ?? []).map((c) => ({
+      label: c.name,
+      kind: FIELD,
+      detail: `${table?.name}: ${c.type || "no declared type"}`,
+    }));
+  }
+
+  const scope = refs.length
+    ? refs.flatMap((r) => relations.filter((e) => e.name.toLowerCase() === r.table))
+    : relations;
+  const seen = new Set<string>();
+  const columns: Completion[] = [];
+  for (const table of scope)
+    for (const c of table.columns) {
+      const key = `${table.name}.${c.name}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      columns.push({
+        label: c.name,
+        kind: FIELD,
+        detail: `${table.name}: ${c.type || "no declared type"}`,
+      });
+    }
+  const tables = relations.map((e) => ({ label: e.name, kind: CLASS, detail: e.kind }));
+  return [...columns, ...tables, ...KEYWORD_ITEMS];
+}

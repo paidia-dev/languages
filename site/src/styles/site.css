@@ -1,0 +1,150 @@
+/* The site's own look, on the playgrounds' tokens (playground.css), so the
+   pages and the playgrounds share colours and both follow the reader's
+   colour scheme. */
+:root {
+  color-scheme: light dark;
+  --site-bg: #ffffff;
+  --site-fg: #1f2328;
+  --site-muted: #59636e;
+  --site-border: #d0d7de;
+  --site-accent: #0969da;
+  --site-code-bg: #f6f8fa;
+  --site-width: 46rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --site-bg: #0d1117;
+    --site-fg: #e6edf3;
+    --site-muted: #9198a1;
+    --site-border: #30363d;
+    --site-accent: #4493f8;
+    --site-code-bg: #161b22;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--site-bg);
+  color: var(--site-fg);
+  font:
+    1rem / 1.6 system-ui,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  /* A long word breaks rather than push a phone's page sideways. */
+  overflow-wrap: break-word;
+}
+a {
+  color: var(--site-accent);
+}
+.site-header,
+.site-main,
+.site-footer {
+  max-width: var(--site-width);
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--site-border);
+}
+.site-name {
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: inherit;
+  text-decoration: none;
+}
+.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.site-header nav a {
+  text-decoration: none;
+  padding-block: 0.25rem;
+}
+.site-header nav a[aria-current="page"] {
+  color: inherit;
+  font-weight: 600;
+}
+.site-main {
+  padding-block: 1.5rem 3rem;
+}
+.site-main h1 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+  margin-top: 0;
+}
+.site-main h2 {
+  margin-top: 2.5rem;
+  font-size: 1.25rem;
+}
+.site-main pre:not(.pg-static) {
+  overflow-x: auto;
+  padding: 0.75rem;
+  background: var(--site-code-bg);
+  border-radius: 6px;
+}
+.site-main code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.9em;
+}
+/* Long names in running text break rather than push a phone's page sideways. */
+.site-main :is(p, li, td, th) code {
+  overflow-wrap: anywhere;
+}
+.site-main table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.site-main th,
+.site-main td {
+  border: 1px solid var(--site-border);
+  padding: 0.25rem 0.5rem;
+  text-align: start;
+  vertical-align: top;
+}
+code-playground {
+  display: block;
+  margin-block: 1rem 1.5rem;
+}
+.languages {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem;
+}
+.languages li {
+  border: 1px solid var(--site-border);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  min-width: 0;
+}
+.languages li > a {
+  font-weight: 600;
+}
+.languages p {
+  margin: 0.25rem 0 0;
+  color: var(--site-muted);
+  font-size: 0.9rem;
+}
+.lead {
+  font-size: 1.125rem;
+  color: var(--site-muted);
+}
+.site-footer {
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--site-border);
+  color: var(--site-muted);
+  font-size: 0.875rem;
+}

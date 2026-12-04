@@ -1,0 +1,52 @@
+; The toplevel compiled to WebAssembly, the variant a browser takes when it
+; can. The same toplevel.ml as the JavaScript one (../toplevel), linked with
+; wasm_of_ocaml's dynlink library where that links js_of_ocaml's, and compiled
+; whole-program by wasm_of_ocaml: --toplevel embeds the interfaces of the
+; units ../toplevel/export.txt names; --effects=cps makes effect handlers work
+; without JSPI, which not every browser has. Each phrase is compiled to
+; WebAssembly in the worker, so its frame needs 'wasm-unsafe-eval', not
+; 'unsafe-eval'.
+
+(copy_files# ../toplevel/{toplevel.ml,init.common.ml,init.jsoo.ml})
+
+; Init, as in ../toplevel/dune.
+
+(rule
+ (target init.ml)
+ (deps init.common.ml init.jsoo.ml)
+ (action
+  (system
+   "if ls \"$(%{bin:ocamlfind} query js_of_ocaml-toplevel.common)\"/*Direct.cmi >/dev/null 2>&1; then cp init.common.ml init.ml; else cp init.jsoo.ml init.ml; fi")))
+
+(executable
+ (name toplevel)
+ (modules toplevel init)
+ (modes byte)
+ (link_flags
+  (:standard -linkall))
+ (libraries
+  js_of_ocaml
+  js_of_ocaml-toplevel.common
+  wasm_of_ocaml-compiler.dynlink
+  program
+  qcheck-core
+  ; @libraries@
+  ))
+
+; ocaml-wasm.js is the loader and ocaml-wasm.assets/ holds its one module,
+; which the loader fetches by that relative path. compile.sh checks that it is
+; one: two would need a worker that fetches both.
+
+(rule
+ (targets
+  ocaml-wasm.js
+  (dir ocaml-wasm.assets))
+ (action
+  (run
+   bash
+   %{dep:compile.sh}
+   %{bin:wasm_of_ocaml}
+   %{dep:../toplevel/export.txt}
+   %{cmi:../check/check}
+   %{dep:toplevel.bc}
+   ocaml-wasm.js)))

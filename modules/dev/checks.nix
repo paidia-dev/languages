@@ -1,0 +1,133 @@
+# What `nix flake check' covers beyond the `treefmt' check treefmt-nix adds
+# on its own and `playwright-version' (playwright.nix). Each check is also a
+# target of its own: `nix build --no-link .#checks.x86_64-linux.<name>'.
+#
+#   unit        vitest: the logic under languages/ (*.test.ts)
+#   typecheck   tsc --noEmit: strict TypeScript over the repository
+#   lint        biome lint, from biome.json
+#   deadnix     no unused nix bindings or arguments
+#   docs-languages   every language under languages/ is in README.md's table
+#               (`nix build .#<id>`) and in docs/guide.md's table of routes,
+#               the two lists that drift when a language is added
+#   remote-sources   no language name in the framework's remote, wire, hosted
+#               world or engine writer (its D1)
+#
+# Elsewhere: claude-hooks (claude-hooks.nix), e2e (e2e.nix), site (site.nix),
+# playgrounds, flake-module, flake-module-names, flake-module-merge and
+# partition-pins (playgrounds.nix), module-sources (engine-arguments.nix), and
+# each language's own (modules/languages/<id>.nix).
+{ inputs, ... }:
+{
+  perSystem =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      inherit (config) fileSets;
+
+      languageIds = lib.attrNames (
+        lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../../languages)
+      );
+
+      nixSources = lib.fileset.toSource {
+        root = ../../.;
+        fileset = lib.fileset.fileFilter (file: file.hasExt "nix") ../../.;
+      };
+
+      # Biome enables a rule domain when package.json depends on its library,
+      # so the manifest comes along; only the files Biome reads otherwise.
+      biomeSources = lib.fileset.toSource {
+        root = ../../.;
+        fileset = lib.fileset.unions [
+          ../../biome.json
+          ../../package.json
+          (lib.fileset.fileFilter (
+            f:
+            lib.any f.hasExt [
+              "ts"
+              "tsx"
+              "css"
+              "json"
+              "jsonc"
+            ]
+          ) ../../.)
+        ];
+      };
+
+      # Everything TypeScript reads: the sources with their tests.
+      typescriptSources = lib.fileset.unions [
+        fileSets.npm
+        # The TypeScript and JSON of the language packages, not their OCaml.
+        (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../../languages)
+        ../../tests
+        ../../vitest.config.ts
+        ../../playwright.config.ts
+      ];
+    in
+    {
+      checks = {
+        unit = config.npmTask {
+          name = "unit";
+          script = ''
+            export HOME=$TMPDIR
+            npm test
+          '';
+          sources = typescriptSources;
+        };
+
+        typecheck = config.npmTask {
+          name = "typecheck";
+          script = "npm run typecheck";
+          sources = typescriptSources;
+        };
+
+        lint = pkgs.runCommand "check-lint" { nativeBuildInputs = [ pkgs.biome ]; } ''
+          cd ${biomeSources}
+          biome lint --error-on-warnings
+          touch $out
+        '';
+
+        docs-languages = pkgs.runCommand "check-docs-languages" { } ''
+          fail=0
+          for id in ${lib.escapeShellArgs languageIds}; do
+            grep -qF ".#$id" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
+            grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the table of routes"; fail=1; }
+          done
+          [ $fail = 0 ] && touch $out
+        '';
+
+        # D1 of the framework (its docs/plan.md): no language name in its
+        # remote, the wire, the hosted world or the engine writer, whose
+        # commands are data. The names are this repository's languages.
+        remote-sources =
+          let
+            languageNames = languageIds ++ [
+              "ghc"
+              "coq"
+              "javascript"
+              "lean"
+              "merlin"
+            ];
+          in
+          pkgs.runCommand "check-remote-sources" { } ''
+            cd ${inputs.code-playgrounds}
+            if grep -rniwE '${lib.concatStringsSep "|" languageNames}' --include='*.ts' \
+              packages/remote packages/conformance/remote-host.ts packages/conformance/world-host.ts \
+              packages/build/engines.ts packages/protocol/remote.ts packages/protocol/framing.ts; then
+              echo "a language name in the framework's remote, the wire, the hosted world or the engine writer (its D1)" >&2
+              exit 1
+            fi
+            touch $out
+          '';
+
+        deadnix = pkgs.runCommand "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
+          cd ${nixSources}
+          deadnix --fail .
+          touch $out
+        '';
+      };
+    };
+}

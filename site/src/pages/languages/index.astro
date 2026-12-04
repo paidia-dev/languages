@@ -1,0 +1,22 @@
+---
+import Page from "../../layouts/Page.astro";
+import { languages } from "../../lib/playgrounds.ts";
+
+const list = languages();
+---
+<Page title="Languages">
+  <h1>Languages</h1>
+  <p class="lead">
+    Each language is a package: its compiler or interpreter, built for the browser, and a
+    language server for the editor. A package downloads when you press Run on one of its
+    playgrounds, once for the whole page.
+  </p>
+  <ul class="languages">
+    {list.map((l) => (
+      <li>
+        <a href={`/languages/${l.id}/`}>{l.name}</a>
+        <p>{l.description}</p>
+      </li>
+    ))}
+  </ul>
+</Page>

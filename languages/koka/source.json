@@ -1,0 +1,82 @@
+{
+  "name": "Koka",
+  "version": "3.3.0-dev",
+  "description": "Koka: a functional language with effect types and handlers. The compiler and the language server run in your browser as WebAssembly.",
+  "aliases": ["kk"],
+  "extensions": [".kk"],
+  "grammar": { "scopeName": "source.koka", "path": "koka.tmLanguage.json" },
+  "editor": {
+    "comments": { "line": "//", "block": ["/*", "*/"] },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "-'?"
+  },
+  "workers": [
+    {
+      "id": "compiler",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "compiler.js",
+          "files": ["compiler.js", "koka.wasm", "stdlib.json"],
+          "probes": ["simd"],
+          "policy": "wasm"
+        }
+      ]
+    },
+    {
+      "id": "lsp",
+      "serves": ["lsp"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "lsp.js",
+          "files": ["lsp.js", "jsffi.js", "koka-lsp.wasm", "stdlib.json"],
+          "probes": ["simd"],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Output",
+      "triggers": ["run"],
+      "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 20000
+    },
+    {
+      "id": "compile",
+      "title": "Compiler",
+      "triggers": ["demand"],
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 20000
+    }
+  ],
+  "examples": [
+    { "name": "Hello", "path": "examples/hello.kk", "expected": "examples/hello.expected" },
+    {
+      "name": "An effect handler",
+      "path": "examples/handler.kk",
+      "expected": "examples/handler.expected"
+    },
+    {
+      "name": "Reusing memory with fip",
+      "path": "examples/fip.kk",
+      "expected": "examples/fip.expected"
+    },
+    {
+      "name": "A function that is not fip",
+      "path": "examples/fip-warning.kk",
+      "expected": "examples/fip-warning.expected"
+    },
+    {
+      "name": "Exceptions",
+      "path": "examples/exceptions.kk",
+      "expected": "examples/exceptions.expected"
+    }
+  ],
+  "license": "Apache-2.0 AND GPL-3.0-or-later"
+}

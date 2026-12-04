@@ -1,0 +1,154 @@
+--- a/koka.cabal
++++ b/koka.cabal
+@@ -256,10 +256,11 @@
+       Paths_koka
+   hs-source-dirs:
+       src/Main/langserver
+-  ghc-options: -O2
++  ghc-options: -O2 -no-hs-main -optl-mexec-model=reactor "-optl-Wl,--export=start,--export=handleMessage"
+   cpp-options: -DKOKA_WASM
+   build-depends:
+-      FloatingHex >=0.5
++      ghc-experimental
++    , FloatingHex >=0.5
+     , aeson
+     , array
+     , async
+--- a/src/Main/langserver/LanguageServer/Run.hs
++++ b/src/Main/langserver/LanguageServer/Run.hs
+@@ -13,7 +13,8 @@
+ {-# LANGUAGE RankNTypes #-}
+ {-# LANGUAGE KindSignatures #-}
+ {-# LANGUAGE DataKinds #-}
+-module LanguageServer.Run (runLanguageServer) where
++{-# LANGUAGE JavaScriptFFI #-}
++module LanguageServer.Run (runLanguageServer, receiveMessage) where
+ 
+ import System.Exit            ( exitFailure, die )
+ import GHC.IO.IOMode (IOMode(ReadWriteMode))
+@@ -23,11 +24,14 @@
+ import System.IO (hPutStrLn)
+ import Control.Monad (void, forever, when, guard)
+ #if defined(KOKA_WASM)
+-import Control.Concurrent (threadDelay)
++import Control.Concurrent (Chan, newChan, readChan, writeChan)
+ import qualified Data.ByteString as BS
+-import qualified Data.ByteString.Lazy as BSL
+-import Data.ByteString.Builder.Extra (defaultChunkSize)
+-import System.IO (hFlush, utf8, hSetEncoding)
++import qualified Data.ByteString.Char8 as BC
++import qualified Data.Text.Encoding as TE
++import qualified Data.Text.Lazy as TL
++import qualified Data.Text.Lazy.Encoding as TLE
++import GHC.Wasm.Prim (JSString(..), toJSString)
++import System.IO.Unsafe (unsafePerformIO)
+ #else
+ import Network.Simple.TCP ( connect )
+ import Network.Socket ( socketToHandle )
+@@ -58,28 +62,24 @@
+   hSetBuffering stderr NoBuffering
+   hSetBuffering stdin NoBuffering
+ #if defined(KOKA_WASM)
+-  -- WASM/WASI: use stdio with a retrying stdin reader.
+-  -- On WASI, fd_read may return 0 bytes (no data yet) rather than blocking.
+-  -- The LSP parser (attoparsec) treats 0 bytes as end-of-input and fails.
+-  -- We retry with a short delay until real data is available.
+-  let wasiStdinRead = do
+-        bs <- BS.hGetSome stdin defaultChunkSize
+-        if BS.null bs
+-          then do threadDelay 10000  -- 10ms, yields to GHC scheduler
+-                  wasiStdinRead
+-          else return bs
++  -- WebAssembly reactor (no stdin to block on): the host feeds each message
++  -- to `receiveMessage` and the server answers through `js_post`. The server
++  -- runs on its own thread, which GHC's scheduler resumes whenever the host
++  -- calls in or a timer fires.
+   state <- newLSStateVar flags
+   messageChan <- liftIO $ messages <$> readMVar state
+   progressChan <- liftIO $ progress <$> readMVar state
+   rin <- atomically newTChan :: IO (TChan ReactorInput)
+-  hSetEncoding stdout utf8
+-  let clientOut out = BSL.hPut stdout out >> hFlush stdout
+-  void $
+-    runServerWith
+-      (kokaIoLogger True)
+-      kokaLspLogger
+-      wasiStdinRead
+-      clientOut
++  void $ forkIO $ void $
++    runServerWithConfig
++      ServerConfig
++        { ioLogger = kokaIoLogger True
++        , lspLogger = kokaLspLogger
++        , inwards = readChan inbox
++        , outwards = js_post . toJSString . TL.unpack . TLE.decodeUtf8
++        , prepareOutwards = id
++        , parseInwards = parseHeaders
++        }
+       (serverDef flags rin state messageChan progressChan)
+ #else
+   let useStdio = languageServerStdio flags
+@@ -109,6 +109,26 @@
+       (serverDef flags rin state messageChan progressChan)
+ #endif
+ 
++#if defined(KOKA_WASM)
++-- ── WebAssembly reactor ─────────────────────────────────────────────────
++
++-- | Whole messages from the host, each framed as the stdio transport frames it.
++{-# NOINLINE inbox #-}
++inbox :: Chan BS.ByteString
++inbox = unsafePerformIO newChan
++
++-- | One message (JSON text) from the host.
++receiveMessage :: String -> IO ()
++receiveMessage json = writeChan inbox (BS.append header body)
++  where
++    body = TE.encodeUtf8 (T.pack json)
++    header = BC.pack ("Content-Length: " ++ show (BS.length body) ++ "\r\n\r\n")
++
++-- | One message (JSON text) to the host.
++foreign import javascript unsafe "globalThis.kokaPost($1)"
++  js_post :: JSString -> IO ()
++#endif
++
+ -- ── Shared server definition ────────────────────────────────────────────
+ 
+ serverDef :: Flags -> TChan ReactorInput -> MVar LSState
+--- a/src/Main/langserver/Main.hs
++++ b/src/Main/langserver/Main.hs
+@@ -9,11 +9,34 @@
+     Main module.
+ -}
+ -----------------------------------------------------------------------------
++{-# LANGUAGE CPP #-}
++{-# LANGUAGE JavaScriptFFI #-}
+ module Main where
+ 
++#if defined(KOKA_WASM)
++import GHC.Wasm.Prim ( JSString(..), fromJSString )
++import LanguageServer.Run( runLanguageServer, receiveMessage )
++#else
+ import LanguageServer.Run( runLanguageServer )
++#endif
+ import Main.Run( runWithLS )
+ 
++#if defined(KOKA_WASM)
++-- A reactor: the host calls `start` once (with the command line as the WASI
++-- arguments), then `handleMessage` for each message of the client.
++main :: IO ()
++main = return ()
++
++start :: IO ()
++start = runWithLS (\p flags files -> runLanguageServer flags files)
++
++handleMessage :: JSString -> IO ()
++handleMessage = receiveMessage . fromJSString
++
++foreign export javascript "start" start :: IO ()
++foreign export javascript "handleMessage" handleMessage :: JSString -> IO ()
++#else
+ main :: IO ()
+ main
+   = runWithLS (\p flags files -> runLanguageServer flags files)
++#endif

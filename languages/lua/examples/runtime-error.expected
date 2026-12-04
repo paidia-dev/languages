@@ -1,0 +1,5 @@
+3
+lua: main.lua:3: attempt to divide by zero
+stack traceback:
+	main.lua:3: in local 'divide'
+	main.lua:7: in main chunk

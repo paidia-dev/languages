@@ -1,0 +1,7 @@
+; The checks a package's `tests` context files run after the document, each
+; with its verdict.
+
+(library
+ (name check)
+ (public_name playground-check)
+ (libraries qcheck-core))

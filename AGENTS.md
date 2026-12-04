@@ -1,0 +1,119 @@
+# AGENTS.md
+
+Instructions for coding agents working in this repository. People start with `README.md`.
+
+<!-- Maintainers: keep under 200 lines (Claude Code's guidance, code.claude.com/docs/en/memory,
+checked 2026-11-30). Area conventions go in .claude/rules/, procedures in .claude/skills/.
+Block comments like this one are stripped before an agent sees the file. -->
+
+## What this is
+
+**languages** is the ready-made language packages for **code-playgrounds**, the framework that
+runs code playgrounds in the reader's browser (`github.com/playgroundkit/code-playgrounds`):
+OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,
+Rocq, Agda, Rust (check only), Gleam, SQL, Standard ML, Typst and deduxit's logics. Each is a
+package (a manifest, a TextMate grammar, workers speaking LSP plus `playground/*` methods),
+built with Nix from the upstream project, with its checks, and a flake module that puts them
+on a site. `site/` is a demo site on them.
+
+The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
+and the docs. This repository was split from it (framework D72) and depends on it two ways: the
+flake input `code-playgrounds`, and its npm package, installed from the store
+(`.playgrounds`, `lib.npmOverrides`). Read the framework's `docs/plan.md` before changing
+anything structural; its decisions are numbered (D1, D2, …) and the languages' are there too
+(D22 to D31, D37, D42 to D48). This repository's `docs/plan.md` holds what came after.
+
+- `docs/guide.md`: the table of routes and what a language touches here. The framework's
+  `docs/guide.md` is the route to a package; its `docs/protocol.md` is the protocol.
+- The security baseline binds: a strict CSP sent as a header, no `style` attributes,
+  inline scripts only by hash, never `'unsafe-eval'` or `'wasm-unsafe-eval'` in a page's
+  policy (only in the sandbox frame's own).
+
+## Status
+
+Every language in README's table is built with its checks (conformance, examples, behaviour),
+its engine (`engines.<id>`), its spec in three browsers, and its page on the site. Not built:
+Lean (framework D21: every browser build needs threads). The languages' inputs are in
+`nix/inputs/` (the partition `full`, as in the framework's D70). Next: nothing planned;
+fix-ups as consuming sites report them.
+
+## Hard rules
+
+1. **Jujutsu, never a git write.** Commit with `jj commit -m "area: Subject" PATHS…`, one
+   theme per commit. Never `jj new -m`. A machine-wide hook signs commits.
+2. **Never push, move a bookmark, publish or deploy** unless the author asks in this
+   session. The remote is `git@github.com:playgroundkit/languages.git`.
+3. **This repository is public.** A tracked file or commit message may name the author's
+   other projects only if they are public repositories meant for anyone to use (as a flake
+   input, say); never their sites, private projects, people, a local path, or a particular
+   conversation. Standing decisions are stated in their own terms. Notes for the projects
+   that use this one go in `private/` (git-ignored). Change nothing outside this repository.
+4. **Work through the plan without asking** (the author, 2026-11-30). Take its next step
+   and any fix-up as soon as it is ready. Choose the best current, idiomatic solution;
+   research when unsure; record each decision in `docs/plan.md` with its date and reason.
+   Ask only before reversing a decision the author made, or an outward action they have
+   not asked for in the session.
+5. **Containment is not negotiable:** a package never needs `allow-same-origin` beside
+   `allow-scripts`, a network, or a run without the reader's action (the framework's D5).
+6. **Latest standard.** Each language defaults to its newest edition or standard.
+7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible:
+   MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
+   permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
+   fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
+   GPL-2.0-only and any other: ask first. A vendored file's licence sits beside it.
+
+## Writing
+
+All text, for people and for agents, follows `.claude/rules/writing.md`: concise, plain,
+self-contained, no narration, ordered for the reader.
+
+**Every doc stays current** (the author's standing instruction, 2026-12-04). A change fixes
+each text it makes wrong in the same commit: README, `docs/`, comments, module headers, this
+file, rules. Search for what changed (`rg <name>`) rather than recalling where it is listed;
+`.claude/rules/writing.md` lists the texts that repeat a list. `checks.docs-languages` catches
+a language missing from README or the guide.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs, flake-parts and the framework (`flake-module.nix`: `flakeModules.default`, `lib`, the id list; `node-modules.nix`, `ocaml-check.nix`); `modules/languages/` (each language package and its engine) and `modules/dev/` (dev shell, formatter, checks, site, e2e) are the partition `full` |
+| `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs, flake-parts and the framework |
+| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
+| `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
+| `site/` | the demo site, an Astro site on the framework's npm package |
+| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `harness.d.ts`, `module-sources/` |
+| `docs/` | `plan.md`, `guide.md`, `logo/` |
+| `.playgrounds` | git-ignored link to the framework's npm package (`nix build code-playgrounds#npm --out-link .playgrounds`): the lock only |
+
+## Commands
+
+Run inside the dev shell (direnv loads it; otherwise `nix develop -c <cmd>`). `menu` lists
+them.
+
+| Command | Does |
+|---|---|
+| `tests [file]` | Vitest unit tests |
+| `lint` | Biome lint, then `tsc --noEmit` |
+| `check` | every flake check: the gate before a commit |
+| `up` | update `flake.lock` and `nix/inputs/flake.lock` (`nix flake update --flake ./nix/inputs` moves the second alone) and commit both with jj |
+| `nix fmt` | format everything (a hook formats each edited file) |
+| `playgrounds check <dir>` | the framework's command, from its npm package: check a built language package |
+| `e2e [file]` | Playwright in three browsers on the built playgrounds directory and the framework's harness |
+| `nix build .#<id>` | one built package (checks: `<id>-conformance`, `<id>-examples`, and the language's own) |
+| `nix build .#site` | the demo site |
+| `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
+
+## Conventions
+
+- TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
+- Import the framework as its npm package (`code-playgrounds/worker`, `/protocol`, `/core`,
+  `/conformance`), never by a relative path.
+- npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
+  at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
+  2027-01-15, any version released before 2027 may be taken whatever its age (`before=` in
+  the `.npmrc` files); versions released in 2027 keep the gate. On or after 2027-01-15, the
+  `before=` lines, the dev shell's reminder and these notes go.
+- Every Nix module opens with a header comment (`.claude/rules/nix.md`).
+- After a change in the framework that this repository depends on, move the lock
+  (`nix flake update code-playgrounds`), and the npm lock if its dependencies changed.

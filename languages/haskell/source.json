@@ -1,0 +1,73 @@
+{
+  "name": "Haskell",
+  "version": "9.14.1",
+  "description": "Haskell: GHC 9.14 compiled to WebAssembly runs in your browser. It compiles your program and runs it in its bytecode interpreter.",
+  "aliases": ["hs"],
+  "extensions": [".hs"],
+  "grammar": {
+    "scopeName": "source.haskell",
+    "path": "haskell.tmLanguage.json"
+  },
+  "editor": {
+    "comments": {
+      "line": "--",
+      "block": ["{-", "-}"]
+    },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "'"
+  },
+  "workers": [
+    {
+      "id": "ghc",
+      "serves": ["lsp", "outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "worker.js",
+          "files": [
+            "worker.js",
+            "ghc.mjs",
+            "rootfs.json",
+            "rootfs.pack",
+            "packages.json",
+            "packages.pack",
+            "ghc-options.json",
+            "so/*.so"
+          ],
+          "probes": ["simd"],
+          "policy": "eval"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Output",
+      "triggers": ["run"],
+      "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
+    },
+    {
+      "id": "compile",
+      "title": "Compile",
+      "triggers": ["demand"],
+      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 120000
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hello",
+      "path": "examples/hello.hs",
+      "expected": "examples/hello.expected"
+    },
+    {
+      "name": "A type class",
+      "path": "examples/classes.hs",
+      "expected": "examples/classes.expected"
+    }
+  ],
+  "license": "BSD-3-Clause AND MIT AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later"
+}

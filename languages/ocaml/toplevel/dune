@@ -1,0 +1,74 @@
+; The toplevel compiled to JavaScript: the fallback for a browser that cannot
+; run the WebAssembly one (../toplevel-wasm). A bytecode executable linked
+; with QCheck, Check and the libraries the build adds (../libraries.txt, one
+; findlib name per line), compiled by js_of_ocaml. --toplevel embeds the
+; interfaces of the units --export names, so the worker fetches nothing;
+; --effects=cps makes effect handlers work, in the phrases it compiles too.
+; --enable use-js-string is js_of_ocaml's default; OxCaml's build turns it off,
+; and its toplevel then fails as it starts (the runtime hands the toplevel the
+; name of each unit it links as a JavaScript string).
+
+(executable
+ (name toplevel)
+ (modules toplevel init)
+ (modes byte)
+ (link_flags
+  (:standard -linkall))
+ (libraries
+  js_of_ocaml
+  js_of_ocaml-toplevel.common
+  js_of_ocaml-toplevel
+  program
+  qcheck-core
+  ; @libraries@
+  ))
+
+; Init, the toplevel's initialisation, is init.common.ml where the installed
+; js_of_ocaml-toplevel.common has the backend-neutral Direct (js_of_ocaml
+; 6.5.0 and later), else init.jsoo.ml (OxCaml's 6.3.x, which has JsooTop).
+
+(rule
+ (target init.ml)
+ (deps init.common.ml init.jsoo.ml)
+ (action
+  (system
+   "if ls \"$(%{bin:ocamlfind} query js_of_ocaml-toplevel.common)\"/*Direct.cmi >/dev/null 2>&1; then cp init.common.ml init.ml; else cp init.jsoo.ml init.ml; fi")))
+
+; What a document can use: the standard library, QCheck, the extra libraries
+; and Check. The worker's own modules and the compiler stay out of reach.
+; The WebAssembly worker exports the same list.
+
+(rule
+ (target units.txt)
+ (action
+  (run
+   jsoo_listunits
+   -o
+   %{target}
+   stdlib
+   qcheck-core
+   %{read-lines:../libraries.txt})))
+
+(rule
+ (target export.txt)
+ (action
+  (with-stdout-to
+   %{target}
+   (progn
+    (cat %{dep:units.txt})
+    (echo "Check\n")))))
+
+(rule
+ (target toplevel.js)
+ (action
+  (run
+   %{bin:js_of_ocaml}
+   --toplevel
+   --effects=cps
+   --enable
+   use-js-string
+   --export=%{dep:export.txt}
+   --no-sourcemap
+   %{dep:toplevel.bc}
+   -o
+   %{target})))

@@ -1,0 +1,431 @@
+/**
+ * The Haskell package's one worker: GHC 9.14 compiled to WebAssembly (the GHC
+ * API, linked by `dyld.mjs`, plus a small driver module) behind the host's
+ * JSON-RPC. It serves `run` (compile and run `Main` in GHC's bytecode
+ * interpreter), diagnostics while typing (the same driver with `-fno-code`),
+ * hover (the type at a position) and completion (the names in scope, with
+ * their types). A classic worker (a module worker made from a blob: URL does
+ * not start in Chromium inside the frame's opaque origin) that loads the
+ * compiler in the background and holds readiness until it is up
+ * (`playground.starting`).
+ *
+ * The driver (./driver/Playground.hs) is `myMain(libdir)`, which answers an
+ * object of async functions, `run`, `hover` and `complete`: each writes
+ * `/tmp/Main.hs`, loads it with GHC's arguments, and runs `Main.main` or
+ * answers from the typechecked module. GHC's messages come out of its stderr,
+ * one JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
+ * every request, one at a time (the queue below): the compiler is not
+ * reentrant. A compile cannot be interrupted; the host's timeout restarts the
+ * worker (the framework's docs/protocol.md §4.4).
+ *
+ * Template Haskell splices run whenever GHC typechecks the module, so also
+ * while typing (diagnostics, hover, completion), inside the sandbox's
+ * interpreter: no network and an in-memory file system, but a splice that
+ * does not end blocks the worker until a `run` times out and restarts it.
+ *
+ * File system: `rootfs.json` and `rootfs.pack` give GHC's libraries and
+ * interface files (./rootfs.ts); each library's bytes stay in its own file
+ * and are compiled straight from it.
+ */
+import type { Diagnostic, Item, OutputDecl } from "code-playgrounds/protocol";
+import { type CompletionItem, serve } from "code-playgrounds/worker";
+import {
+  diagnosticsOf,
+  type GhcDiagnostic,
+  lineMessage,
+  programError,
+  toColumn,
+} from "./messages.ts";
+
+const OUTPUTS: OutputDecl[] = [
+  {
+    id: "run",
+    title: "Output",
+    triggers: ["run"],
+    kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
+    timeoutMs: 120_000,
+  },
+  {
+    id: "compile",
+    title: "Compile",
+    triggers: ["demand"],
+    kinds: ["text/plain", "application/vnd.playground.diagnostics+json"],
+    timeoutMs: 120_000,
+  },
+];
+
+const MAIN_FILE = "/tmp/Main.hs";
+const LIBDIR = "/tmp/hslib/lib";
+const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
+/** The package's language and extensions (`mkHaskellEngine`'s), for every compile. */
+let options: string[] = [];
+/** The name GHC's messages call the document (`fileName` of the package's engine; native checks use it too). */
+let fileName = "Main.hs";
+
+interface RootIndex {
+  libs: Record<string, string>;
+  files: { path: string; offset: number; length: number }[];
+}
+
+interface Shim {
+  File: new (data: Uint8Array) => unknown;
+  Directory: new (contents: Map<string, unknown>) => { contents: Map<string, unknown> };
+  PreopenDirectory: new (name: string, contents: Map<string, unknown>) => unknown;
+}
+interface Ghc extends Shim {
+  ConsoleStdout: {
+    new (write: (bytes: Uint8Array) => void): unknown;
+    lineBuffered: (write: (text: string) => void) => unknown;
+  };
+  DyLDBrowserHost: new (options: {
+    rootfs: unknown;
+    stdout: (text: string) => void;
+    stderr: (text: string) => void;
+  }) => {
+    fetchWasm(path: string): Promise<Response>;
+  };
+  main(options: {
+    rpc: unknown;
+    searchDirs: string[];
+    mainSoPath: string;
+    args: string[];
+    isIserv: boolean;
+  }): Promise<{ exportFuncs: { myMain(libdir: string): Promise<Driver> } }>;
+}
+/**
+ * The driver's functions (languages/haskell/driver/Playground.hs), all async
+ * and not to be called at once. Lines and columns count from 0.
+ */
+interface Driver {
+  run(ghcArgs: string, source: string): Promise<void>;
+  /** Compile, run nothing. */
+  compile(ghcArgs: string, source: string): Promise<void>;
+  /** Markdown: the type at a position, or "". */
+  hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
+  /** A JSON array of `{ label, kind, detail? }`. */
+  complete(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
+}
+
+const scope = globalThis as unknown as {
+  playground: { url(path: string): string };
+};
+
+/** Import an ES module of the package: from a blob: URL in a browser, a file URL under Node. */
+async function importModule(path: string): Promise<Ghc> {
+  // Under the conformance kit's Node world (the framework's docs/protocol.md §3.1); never in a browser.
+  const node = (
+    globalThis as { playground?: { node?: { getBuiltinModule: typeof process.getBuiltinModule } } }
+  ).playground?.node?.getBuiltinModule;
+  const vm = node?.("node:vm");
+  if (vm) {
+    return (
+      vm.runInThisContext("(url) => import(url)", {
+        importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+      }) as (url: string) => Promise<Ghc>
+    )(scope.playground.url(path));
+  }
+  const blob = await (await fetch(path)).blob();
+  const url = URL.createObjectURL(new Blob([blob], { type: "text/javascript" }));
+  try {
+    return (await import(/* @vite-ignore */ url)) as Ghc;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** One request's view of GHC's output: text as it is written. */
+interface Sink {
+  stdout(text: string): void;
+  stderr(text: string): void;
+}
+let sink: Sink | undefined;
+
+async function start(): Promise<Driver> {
+  // The compiler's files, then the packages' laid over them (rootfs.nix).
+  const part = (name: string) =>
+    Promise.all([
+      fetch(`${name}.json`).then((r) => r.json() as Promise<RootIndex>),
+      fetch(`${name}.pack`).then((r) => r.arrayBuffer()),
+    ]);
+  const [ghc, [index, pack], [packagesIndex, packagesPack], ghcOptions] = await Promise.all([
+    importModule("ghc.mjs"),
+    part("rootfs"),
+    part("packages"),
+    fetch("ghc-options.json").then(
+      (r) => r.json() as Promise<{ flags?: unknown; fileName?: unknown }>,
+    ),
+  ]);
+  options = Array.isArray(ghcOptions.flags)
+    ? ghcOptions.flags.filter((f): f is string => typeof f === "string" && /^-X\w+$/.test(f))
+    : [];
+  if (typeof ghcOptions.fileName === "string" && /^[\w.-]+\.l?hs$/.test(ghcOptions.fileName))
+    fileName = ghcOptions.fileName;
+
+  // The file system: the packed files (views of one buffer), and an empty
+  // placeholder for each library, which the host below serves from its file.
+  const root = new Map<string, unknown>();
+  const put = (path: string, data: Uint8Array) => {
+    const parts = path.split("/").filter(Boolean);
+    let dir = root;
+    for (const part of parts.slice(0, -1)) {
+      let next = dir.get(part) as { contents: Map<string, unknown> } | undefined;
+      if (next === undefined) {
+        next = new ghc.Directory(new Map());
+        dir.set(part, next);
+      }
+      dir = next.contents;
+    }
+    dir.set(parts.at(-1) as string, new ghc.File(data));
+  };
+  const libraries = new Map<string, Blob>();
+  for (const [part, data] of [
+    [index, pack],
+    [packagesIndex, packagesPack],
+  ] as const) {
+    for (const f of part.files) put(f.path, new Uint8Array(data, f.offset, f.length));
+    for (const [path, file] of Object.entries(part.libs)) {
+      put(path, new Uint8Array());
+      libraries.set(path, await (await fetch(file)).blob());
+    }
+  }
+
+  // The linker gives GHC's stdout and stderr to the shim as `lineBuffered`,
+  // which holds back the last line until a newline comes: a program's
+  // `putStr "x"` would appear in the next run's output. Pass the text on as
+  // it is written instead.
+  ghc.ConsoleStdout.lineBuffered = (write) => {
+    const decoder = new TextDecoder();
+    return new ghc.ConsoleStdout((bytes) => write(decoder.decode(bytes, { stream: true })));
+  };
+  const rpc = new ghc.DyLDBrowserHost({
+    rootfs: new ghc.PreopenDirectory("/", root),
+    stdout: (text) => sink?.stdout(text),
+    stderr: (text) => sink?.stderr(text),
+  });
+  rpc.fetchWasm = async (path) => {
+    // A package's entry names its library directory as `${pkgroot}/../lib/…`.
+    const blob = libraries.get(new URL(path, "file:///").pathname);
+    if (blob === undefined) throw new Error(`no library ${path}`);
+    return new Response(blob, { headers: { "Content-Type": "application/wasm" } });
+  };
+
+  const ghcLib = Object.keys(index.libs).find((p) => p.startsWith(`${LIBDIR}/`));
+  if (ghcLib === undefined) throw new Error("the package has no GHC libraries");
+  const dyld = await ghc.main({
+    rpc,
+    searchDirs: ["/tmp/clib", ghcLib.slice(0, ghcLib.lastIndexOf("/"))],
+    mainSoPath: "/tmp/libplayground.so",
+    args: ["libplayground.so", "+RTS", "-c", "-RTS"],
+    isIserv: false,
+  });
+  return dyld.exportFuncs.myMain(LIBDIR);
+}
+
+const driver = start();
+// Not ready before GHC is up; unavailable if it does not start.
+(
+  globalThis as unknown as { playground: { starting(p: PromiseLike<unknown>): void } }
+).playground.starting(driver);
+
+/** One GHC call at a time. */
+let queue: Promise<unknown> = Promise.resolve();
+function exclusive<T>(job: () => Promise<T>): Promise<T> {
+  const result = queue.then(job);
+  queue = result.catch(() => {});
+  return result;
+}
+
+interface Outcome {
+  ok: boolean;
+  /** GHC's diagnostics. */
+  diagnostics: GhcDiagnostic[];
+  /** Why the driver stopped, when it threw something other than a compile error. */
+  failure: string | undefined;
+  /** What the driver's function answered. */
+  value: unknown;
+}
+
+/**
+ * Call the driver (`call`, by default `run`) on `text` with GHC's flags `args`,
+ * giving stdout lines to `onOut` and stderr text to `onErr`.
+ */
+function ghc(
+  args: string[],
+  text: string,
+  onOut: (line: string) => void,
+  onErr: (line: string) => void,
+  call: (api: Driver, flags: string, text: string) => Promise<unknown> = (api, flags, source) =>
+    api.run(flags, source),
+): Promise<Outcome> {
+  return exclusive(async () => {
+    const api = await driver;
+    const diagnostics: GhcDiagnostic[] = [];
+    // stderr arrives in pieces; GHC's messages are whole lines.
+    let partial = "";
+    const line = (l: string) => {
+      const parsed = lineMessage(l);
+      if (parsed === undefined) onErr(l);
+      else diagnostics.push(parsed);
+    };
+    sink = {
+      // GHC's progress line ("[1 of 2] Compiling Main (…, interpreted)") is not the program's.
+      stdout: (chunk) => {
+        const text = chunk.replace(/^\[\d+ of \d+\] Compiling [^\n]*\n/gm, "");
+        if (text !== "") onOut(text);
+      },
+      stderr: (chunk) => {
+        const lines = (partial + chunk).split("\n");
+        partial = lines.pop() ?? "";
+        for (const l of lines) line(l);
+      },
+    };
+    let failure: string | undefined;
+    let value: unknown;
+    try {
+      value = await call(api, [...FLAGS, ...options, ...args].join(" "), text);
+    } catch (error) {
+      failure = String(error instanceof Error ? error.message : error);
+    } finally {
+      sink = undefined;
+      if (partial !== "") line(partial);
+    }
+    const errors = diagnostics.some((d) => d.severity === "error");
+    return { ok: failure === undefined && !errors, diagnostics, failure, value };
+  });
+}
+
+/** The newest version of each document seen by `diagnose`. */
+const latest = new Map<string, number>();
+
+/** The column GHC counts (from 0) at an LSP position of `text`. */
+function ghcColumn(text: string, position: { line: number; character: number }): number {
+  return toColumn(text.split("\n")[position.line] ?? "", position.character);
+}
+
+/**
+ * A module that is `Main` must define `main`, or GHC stops before it answers;
+ * a document being written often does not yet. Add one at the end, so that no
+ * position moves.
+ */
+function withMain(text: string): string {
+  const named = /^module\s+(?!Main\b)/m.test(text);
+  return named || /^main\b/m.test(text) ? text : `${text}\nmain :: IO ()\nmain = undefined\n`;
+}
+
+serve({
+  name: "ghc",
+  outputs: OUTPUTS,
+  diagnose: async (document) => {
+    latest.set(document.uri, document.version);
+    const outcome = await ghc(
+      ["-fno-code", "-Wall"],
+      document.text,
+      () => {},
+      () => {},
+      // A newer version that arrived while this one waited its turn makes it pointless.
+      (api, flags, text) =>
+        latest.get(document.uri) === document.version ? api.run(flags, text) : Promise.resolve(),
+    );
+    if (latest.get(document.uri) !== document.version) return [];
+    return diagnosticsOf(outcome.diagnostics, document.text);
+  },
+  // The type at a position, from the typechecked module's interface-file tree.
+  hover: async (document, position) => {
+    const outcome = await ghc(
+      ["-fno-code"],
+      withMain(document.text),
+      () => {},
+      () => {},
+      (api, flags, text) =>
+        api.hover(flags, text, position.line, ghcColumn(document.text, position)),
+    );
+    return typeof outcome.value === "string" && outcome.value !== "" ? outcome.value : null;
+  },
+  // The names in scope there, each with its type.
+  completion: async (document, position) => {
+    const outcome = await ghc(
+      ["-fno-code"],
+      withMain(document.text),
+      () => {},
+      () => {},
+      (api, flags, text) =>
+        api.complete(flags, text, position.line, ghcColumn(document.text, position)),
+    );
+    if (typeof outcome.value !== "string") return [];
+    try {
+      return JSON.parse(outcome.value) as CompletionItem[];
+    } catch {
+      return [];
+    }
+  },
+  produce: {
+    // `ghc -c -v0 -Wall`: GHC's own words, unchanged, for texts that quote them.
+    compile: async ({ document }) => {
+      const outcome = await ghc(
+        ["-v0", "-Wall"],
+        document.text,
+        () => {},
+        () => {},
+        (api, flags, text) => api.compile(flags, text),
+      );
+      // GHC prints a blank line after each message; `rendered` ends at its last line.
+      const text = outcome.diagnostics.map((d) => `${d.rendered ?? `${d.message}\n`}\n`).join("");
+      const diagnostics = diagnosticsOf(outcome.diagnostics, document.text);
+      const items: Item[] = [
+        { kind: "text/plain", data: text.replaceAll(`${MAIN_FILE}:`, `${fileName}:`) },
+      ];
+      if (diagnostics.length > 0)
+        items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
+      return { status: outcome.ok ? "ok" : "error", items };
+    },
+    run: async ({ document, emit }) => {
+      let pending = "";
+      let flushed = performance.now();
+      const flush = () => {
+        if (pending === "") return;
+        const item: Item = { kind: "text/x-ansi", data: { stream: "stdout", text: pending } };
+        pending = "";
+        flushed = performance.now();
+        emit([item]);
+      };
+      const stderr: string[] = [];
+      const outcome = await ghc(
+        // As the editor's -Wall: a run that compiles shows its warnings too.
+        ["-Wall"],
+        document.text,
+        (text) => {
+          pending += text;
+          if (performance.now() - flushed > 40) flush();
+        },
+        (line) => stderr.push(line),
+      );
+      flush();
+      const items: Item[] = [];
+      const diagnostics: Diagnostic[] = diagnosticsOf(outcome.diagnostics, document.text);
+      let said = programError(stderr.join("\n")).trim();
+      // The driver asks for `Main.main` after loading; without one, GHC's answer has no position.
+      if (/Not in scope: .Main\.main./.test(said)) {
+        diagnostics.push(
+          ...diagnosticsOf(
+            [{ severity: "error", message: "The program has no `main` function" }],
+            "",
+          ),
+        );
+        said = "";
+      }
+      // After a compile error the driver also says "load returned Failed".
+      const text =
+        diagnostics.length > 0 && /^user error \(load returned Failed\)$/.test(said) ? "" : said;
+      if (text !== "")
+        items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: `${text}\n` } });
+      else if (outcome.failure !== undefined && diagnostics.length === 0)
+        items.push({
+          kind: "text/x-ansi",
+          data: { stream: "stderr", text: `${outcome.failure}\n` },
+        });
+      if (diagnostics.length > 0)
+        items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
+      return { status: outcome.ok ? "ok" : "error", items };
+    },
+  },
+});

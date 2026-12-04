@@ -1,0 +1,58 @@
+{
+  "name": "deduxit linear logic",
+  "scopeName": "source.deduxit.linear-logic",
+  "patterns": [
+    { "include": "#pragma" },
+    { "include": "#comment" },
+    { "include": "#turnstile" },
+    { "include": "#quantifier" },
+    { "include": "#unit" },
+    { "include": "#connective" },
+    { "include": "#exponential" },
+    { "include": "#predicate" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "pragma": {
+      "match": "^[ \\t]*(%)[ \\t]*(fragment)[ \\t]*(:)(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.comment.deduxit" },
+        "2": { "name": "keyword.control.pragma.deduxit" },
+        "3": { "name": "punctuation.separator.deduxit" },
+        "4": { "name": "support.constant.fragment.deduxit" }
+      }
+    },
+    "comment": {
+      "match": "^[ \\t]*%.*$",
+      "name": "comment.line.percentage.deduxit"
+    },
+    "turnstile": {
+      "match": "\\|-|⊢",
+      "name": "keyword.operator.turnstile.deduxit"
+    },
+    "quantifier": {
+      "match": "\\b(?:forall|exists)\\b|[∀∃]",
+      "name": "keyword.control.quantifier.deduxit"
+    },
+    "unit": {
+      "match": "\\b(?:bot|top)\\b|(?<![A-Za-z0-9_'])[01](?![A-Za-z0-9_'])|[⊥⊤]",
+      "name": "constant.language.unit.deduxit"
+    },
+    "connective": {
+      "match": "\\bpar\\b|-o|[*&+|\\\\/⊗⅋⊕⊸]",
+      "name": "keyword.operator.logical.deduxit"
+    },
+    "exponential": {
+      "match": "[!?~^]",
+      "name": "keyword.operator.exponential.deduxit"
+    },
+    "predicate": {
+      "match": "\\b[A-Za-z_][A-Za-z0-9_']*(?=\\()",
+      "name": "entity.name.function.deduxit"
+    },
+    "punctuation": {
+      "match": "[(),.]",
+      "name": "punctuation.deduxit"
+    }
+  }
+}

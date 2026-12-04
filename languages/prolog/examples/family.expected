@@ -1,0 +1,6 @@
+?- parent(tom, Child).
+?- grandparent(tom, Who).
+?- ancestor(Who, jim).
+?- sibling(ann, Sibling).
+?- parent(jim, _).
+false.

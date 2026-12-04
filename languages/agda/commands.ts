@@ -1,0 +1,39 @@
+/**
+ * What Agda reads: where a document goes in the file system and the commands
+ * of its interaction loop (./engine.ts runs them). Nothing here needs the
+ * WebAssembly or WASI side, so unit tests import it.
+ */
+
+export const HOME = "/home/playground";
+
+/** Where a document goes: Agda wants a module `A.B` in `A/B.agda`. */
+export function documentPath(text: string): { module: string; path: string } {
+  // The first `module` at the start of a line, outside a comment's first line.
+  const header = /^module\s+([^\s()]+)/m.exec(
+    text.replace(/\{-[\s\S]*?-\}/g, (c) => " ".repeat(c.length)),
+  );
+  const name = header?.[1] ?? "Main";
+  // `module _` and an unusual name stand for the file's own.
+  const module = /^[\p{L}\p{N}_'.-]+$/u.test(name) && name !== "_" ? name : "Main";
+  return { module, path: `${HOME}/${module.replaceAll(".", "/")}.agda` };
+}
+
+/** One command for the interaction loop. */
+export function command(file: string, body: string): string {
+  return `IOTCM ${JSON.stringify(file)} None Direct (${body})`;
+}
+
+/** A Haskell string literal; JSON's escapes are Haskell's, apart from `\u`, which Haskell has no use for. */
+export function haskellString(text: string): string {
+  return JSON.stringify(text);
+}
+
+export const commands = {
+  load: (file: string) => command(file, `Cmd_load ${haskellString(file)} []`),
+  goalContext: (file: string, id: number) =>
+    command(file, `Cmd_goal_type_context Normalised ${id} noRange ""`),
+  infer: (file: string, expression: string) =>
+    command(file, `Cmd_infer_toplevel Normalised ${haskellString(expression)}`),
+  compute: (file: string, expression: string) =>
+    command(file, `Cmd_compute_toplevel DefaultCompute ${haskellString(expression)}`),
+};

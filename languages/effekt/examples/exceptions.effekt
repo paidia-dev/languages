@@ -1,0 +1,16 @@
+// Exceptions are effects too: `fail` is an operation, and `try ... with`
+// decides what it means: here, to stop and give a message instead.
+interface Fail { def fail(reason: String): Nothing }
+
+def divide(a: Int, b: Int): Int / Fail =
+  if (b == 0) do fail("division by zero") else a / b
+
+def attempt(a: Int, b: Int): String =
+  try { "ok: " ++ show(divide(a, b)) } with Fail {
+    def fail(reason) = "failed: " ++ reason
+  }
+
+def main() = {
+  println(attempt(10, 2))
+  println(attempt(1, 0))
+}

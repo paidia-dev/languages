@@ -1,0 +1,74 @@
+{
+  "id": "typst",
+  "name": "Typst",
+  "version": "0.15.1",
+  "description": "Typst, compiled in your browser: the document as pages, errors and warnings with ranges, hover and completion from Typst's own IDE library, and the headings as an outline.",
+  "aliases": ["typ"],
+  "extensions": [".typ"],
+  "grammar": {
+    "scopeName": "source.typst",
+    "path": "typst.tmLanguage.json"
+  },
+  "editor": {
+    "comments": {
+      "line": "//",
+      "block": ["/*", "*/"]
+    },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "-"
+  },
+  "workers": [
+    {
+      "id": "server",
+      "serves": ["lsp", "outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "server.js",
+          "files": ["server.js", "typst_playground_bg.wasm"],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Document",
+      "triggers": ["run", "change"],
+      "kinds": ["image/svg+xml", "application/vnd.playground.diagnostics+json", "text/plain"],
+      "timeoutMs": 30000
+    },
+    {
+      "id": "outline",
+      "title": "Outline",
+      "triggers": ["change"],
+      "kinds": [
+        "application/vnd.playground.tree+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "name": "Headings and a list",
+      "path": "examples/headings.typ"
+    },
+    {
+      "name": "A formula",
+      "path": "examples/formula.typ"
+    },
+    {
+      "name": "Functions and a table",
+      "path": "examples/table.typ"
+    },
+    {
+      "name": "An error",
+      "path": "examples/error.typ",
+      "status": "error"
+    }
+  ],
+  "license": "GPL-3.0-or-later AND Apache-2.0 AND MIT AND BSD-2-Clause AND Zlib AND Unicode-3.0 AND CC0-1.0 AND LicenseRef-W3C-Document"
+}

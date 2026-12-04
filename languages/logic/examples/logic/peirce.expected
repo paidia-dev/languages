@@ -1,0 +1,8 @@
+not valid in intuitionistic logic
+no proof: not valid in intuitionistic logic
+A Kripke model of 4 worlds. An arrow points from a world to a world above it, which forces everything the world below forces.
+World 0, the model's world, forces nothing; worlds 1 and 2 are above it.
+World 1 forces a; world 3 is above it.
+World 2 forces nothing; world 3 is above it.
+World 3 forces a.
+World 0 forces each formula left of ⊢ and not the one right of it, so ⊢ ((a → b) → a) → a is not valid in intuitionistic logic.

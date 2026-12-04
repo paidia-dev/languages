@@ -1,0 +1,1 @@
+lua: main.lua:6: 'end' expected (to close 'for' at line 3) near <eof>

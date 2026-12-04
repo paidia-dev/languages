@@ -1,0 +1,139 @@
+/**
+ * What both workers do with a program's forms beyond reading them: which
+ * names it defines, and how to make an interpreter know its macros and
+ * imports without running anything else of it (`prepare`).
+ */
+import type { Chibi } from "./chibi.ts";
+import { type Atom, atoms, type Datum, type List } from "./reader.ts";
+
+/** The head symbol of a form such as `(define ...)`, if it has one. */
+export function headOf(form: Datum): string | undefined {
+  if (form.type !== "list" || form.open !== "(") return undefined;
+  const [head] = form.items;
+  return head?.type === "atom" ? head.text : undefined;
+}
+
+/** Forms with no effect beyond binding a macro, a record type or a library: safe to evaluate to learn their names. */
+const DECLARATIONS = new Set(["import", "define-syntax", "define-record-type"]);
+
+export const isDeclaration = (form: Datum): boolean => DECLARATIONS.has(headOf(form) ?? "");
+
+const MACRO_BINDERS = new Set(["define-syntax", "let-syntax", "letrec-syntax"]);
+
+/** Whether a form binds a macro (`define-syntax`, `let-syntax`, `letrec-syntax`), at any depth. */
+function bindsMacro(form: Datum): boolean {
+  if (form.type === "quoted") return form.datum !== undefined && bindsMacro(form.datum);
+  if (form.type !== "list") return false;
+  return MACRO_BINDERS.has(headOf(form) ?? "") || form.items.some(bindsMacro);
+}
+
+/** `(define-syntax name (syntax-rules ...))`: binds a macro and runs nothing of the program. */
+export function isRulesDefinition(form: Datum): boolean {
+  if (form.type !== "list" || headOf(form) !== "define-syntax") return false;
+  const spec = form.items[2];
+  return spec?.type === "list" && spec.open === "(" && headOf(spec) === "syntax-rules";
+}
+
+/** The names `define-syntax` binds in a form, at any depth. */
+function macroNames(form: Datum, into: Set<string>): void {
+  if (form.type === "quoted") {
+    if (form.datum) macroNames(form.datum, into);
+  } else if (form.type === "list") {
+    const name = form.items[1];
+    if (headOf(form) === "define-syntax" && name?.type === "atom") into.add(name.text);
+    for (const item of form.items) macroNames(item, into);
+  }
+}
+
+function formals(datum: Datum | undefined, into: Atom[]): void {
+  if (datum === undefined) return;
+  if (datum.type === "atom") into.push(datum);
+  else if (datum.type === "list") for (const item of datum.items) formals(item, into);
+}
+
+/** A name a top-level form binds, and for a procedure the pattern that defines it, `(name . formals)`. */
+export interface Definition {
+  atom: Atom;
+  pattern?: List;
+}
+
+/** What a top-level form binds with `define` or `define-values`, `begin` included. */
+export function definitions(form: Datum): Definition[] {
+  const found: Definition[] = [];
+  const visit = (f: Datum) => {
+    const head = headOf(f);
+    const items = (f as List).items;
+    if (head === "begin") {
+      for (const item of items.slice(1)) visit(item);
+    } else if (head === "define") {
+      // (define name ...), (define (name . formals) ...), (define ((name a) b) ...)
+      const pattern = items[1]?.type === "list" ? items[1] : undefined;
+      let target = items[1];
+      while (target?.type === "list") target = target.items[0];
+      if (target?.type === "atom") found.push({ atom: target, ...(pattern ? { pattern } : {}) });
+    } else if (head === "define-values") {
+      const atoms: Atom[] = [];
+      formals(items[1], atoms);
+      for (const atom of atoms) if (atom.text !== ".") found.push({ atom });
+    }
+  };
+  visit(form);
+  return found;
+}
+
+/** What an interpreter was told about a program, form by form. */
+export interface Prepared {
+  /** For each form that failed, the interpreter's message. */
+  errors: Map<Datum, string>;
+  /** For each other form that is not a declaration, the global names it uses that nothing defines. Forms left alone (see `prepare`) are in neither map. */
+  unbound: Map<Datum, string[]>;
+}
+
+/**
+ * Makes `chibi` a fresh program environment that knows `forms`: every
+ * definition is declared as a placeholder (so that a use before the
+ * definition is not unbound), then each declaration (import, macro, record
+ * type) is evaluated, and each other form is expanded and analysed, not run.
+ *
+ * Left alone, with no diagnostics: a form that is not closed, and what would
+ * expand one of the program's own macros. Chibi cannot be interrupted, and a
+ * macro can expand forever (`(define-syntax f (syntax-rules () ((_) (f))))`),
+ * or be a procedure (`er-macro-transformer`) that runs the program's code
+ * while the reader types. So a `define-syntax` is evaluated only if its
+ * transformer is `syntax-rules` (that defines the macro and expands nothing),
+ * and a form that binds a macro of its own (`let-syntax`) or mentions a
+ * macro the program defines is not analysed.
+ */
+export function prepare(chibi: Chibi, text: string, forms: readonly Datum[]): Prepared {
+  const errors = new Map<Datum, string>();
+  const unbound = new Map<Datum, string[]>();
+  chibi.call("r");
+  const names = new Set<string>();
+  const macros = new Set<string>();
+  for (const form of forms) {
+    for (const { atom } of definitions(form)) names.add(atom.text);
+    macroNames(form, macros);
+  }
+  chibi.call("d", [...names].join("\n"));
+  for (const form of forms) {
+    if (form.type === "list" && !form.closed) continue;
+    const source = text.slice(form.start, form.end);
+    if (headOf(form) === "define-syntax") {
+      if (!isRulesDefinition(form)) continue;
+    } else if (
+      bindsMacro(form) ||
+      (macros.size > 0 && [...atoms(form)].some(({ atom }) => macros.has(atom.text)))
+    ) {
+      continue;
+    }
+    if (isDeclaration(form)) {
+      const answer = chibi.call("s", source);
+      if (answer.error !== undefined) errors.set(form, answer.error);
+    } else {
+      const answer = chibi.call("a", source);
+      if (answer.error !== undefined) errors.set(form, answer.error);
+      else if (answer.unbound?.length) unbound.set(form, answer.unbound);
+    }
+  }
+  return { errors, unbound };
+}

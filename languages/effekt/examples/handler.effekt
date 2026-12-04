@@ -1,0 +1,15 @@
+// An effect handler: `ask` is an operation the handler answers, and
+// `sum3` says in its type that it uses it.
+effect ask(): Int
+
+def sum3(): Int / ask =
+  do ask() + do ask() + do ask()
+
+def main() = {
+  var n = 0
+  val total = try { sum3() } with ask { () =>
+    n = n + 1
+    resume(n)
+  }
+  println("total = " ++ show(total))
+}

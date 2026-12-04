@@ -1,0 +1,3 @@
+⊢ ΛX. λx:X. x : ∀X. X → X
+normal form: ΛX. λx. x  (0 steps)
+no countermodel: a countermodel is for a type without terms

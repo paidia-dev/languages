@@ -1,0 +1,5 @@
+/@virtual/main.kk(5, 9): warning: fip fun stutter: not all branches use the same variables:
+  (Cons(x, xx)) -> (ys/1)
+  (Nil) -> ()
+
+/@virtual/main.kk(5, 9): warning: fip fun stutter: function allocates unlimited but was declared as allocating nothing

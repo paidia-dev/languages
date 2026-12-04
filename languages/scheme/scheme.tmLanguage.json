@@ -1,0 +1,309 @@
+{
+  "name": "Scheme",
+  "scopeName": "source.scheme",
+  "fileTypes": ["scm", "sld", "ss"],
+  "patterns": [
+    {
+      "include": "#expression"
+    }
+  ],
+  "repository": {
+    "expression": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#character"
+        },
+        {
+          "include": "#boolean"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#label"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#quote"
+        },
+        {
+          "include": "#definition-procedure"
+        },
+        {
+          "include": "#definition-name"
+        },
+        {
+          "include": "#binding"
+        },
+        {
+          "include": "#control"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "include": "#vector"
+        },
+        {
+          "include": "#bar-symbol"
+        },
+        {
+          "include": "#list"
+        },
+        {
+          "include": "#stray"
+        }
+      ]
+    },
+    "comment": {
+      "patterns": [
+        {
+          "name": "comment.line.semicolon.scheme",
+          "match": ";.*$",
+          "captures": {
+            "0": {
+              "name": "punctuation.definition.comment.scheme"
+            }
+          }
+        },
+        {
+          "name": "comment.block.scheme",
+          "begin": "#\\|",
+          "end": "\\|#",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.scheme"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.scheme"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment-block-nested"
+            }
+          ]
+        },
+        {
+          "include": "#datum-comment"
+        }
+      ]
+    },
+    "comment-block-nested": {
+      "begin": "#\\|",
+      "end": "\\|#",
+      "patterns": [
+        {
+          "include": "#comment-block-nested"
+        }
+      ]
+    },
+    "datum-comment": {
+      "patterns": [
+        {
+          "name": "comment.block.datum.scheme",
+          "begin": "#;\\s*(?:['`,@]*)\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#datum-comment-body"
+            }
+          ]
+        },
+        {
+          "name": "comment.block.datum.scheme",
+          "match": "#;\\s*['`,@]*\"(?:[^\"\\\\]|\\\\.)*\""
+        },
+        {
+          "name": "comment.block.datum.scheme",
+          "match": "#;\\s*['`,@]*[^\\s()\\[\\]\";]+"
+        }
+      ]
+    },
+    "datum-comment-body": {
+      "patterns": [
+        {
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+        },
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#datum-comment-body"
+            }
+          ]
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.scheme",
+      "begin": "\"",
+      "end": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.scheme"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.scheme"
+        }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.scheme",
+          "match": "\\\\(?:x[0-9a-fA-F]+;|[abtnr\"\\\\|]|[ \\t]*\\n[ \\t]*)"
+        }
+      ]
+    },
+    "character": {
+      "name": "constant.character.scheme",
+      "match": "#\\\\(?:x[0-9a-fA-F]+(?![^\\s()\\[\\]\";'])|alarm|backspace|delete|escape|newline|null|return|space|tab|[^\\s])"
+    },
+    "boolean": {
+      "name": "constant.language.boolean.scheme",
+      "match": "#(?:true|false|t|f)(?![^\\s()\\[\\]\";'])"
+    },
+    "directive": {
+      "name": "meta.preprocessor.scheme",
+      "match": "#![^\\s()\\[\\]\";]+"
+    },
+    "label": {
+      "name": "entity.name.label.scheme",
+      "match": "#[0-9]+[=#]"
+    },
+    "number": {
+      "name": "constant.numeric.scheme",
+      "match": "(?<![^\\s()\\[\\]'`,;\"])(?:#[xXbBoOdDeEiI]){0,2}(?:[+-](?:inf\\.0|nan\\.0)|[+-]?(?:[0-9]+/[0-9]+|(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?:[+-](?:(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|inf\\.0|nan\\.0)?i)?)(?![^\\s()\\[\\]\";'])"
+    },
+    "quote": {
+      "name": "keyword.operator.quote.scheme",
+      "match": ",@|[',`]|#'"
+    },
+    "binding": {
+      "name": "storage.type.scheme",
+      "match": "(?<=[(\\[])(?:lambda|case-lambda|let\\*-values|let-values|let-syntax|letrec-syntax|letrec\\*|letrec|let\\*|let|parameterize|guard|syntax-rules|er-macro-transformer|sc-macro-transformer|rsc-macro-transformer|import|export|include-ci|include-library-declarations|include|cond-expand|only|except|prefix|rename)(?![^\\s()\\[\\]\";'])"
+    },
+    "control": {
+      "patterns": [
+        {
+          "name": "keyword.control.scheme",
+          "match": "(?<=[(\\[])(?:if|cond|case|and|or|when|unless|do|begin|set!|quote|quasiquote|unquote-splicing|unquote|delay-force|delay|make-promise|assert|syntax-error|raise-continuable|raise|error|with-exception-handler|dynamic-wind|call-with-current-continuation|call/cc|call-with-values|values|apply)(?![^\\s()\\[\\]\";'])"
+        },
+        {
+          "name": "keyword.control.scheme",
+          "match": "(?<![^\\s()\\[\\]'`,;\"])(?:else|=>)(?![^\\s()\\[\\]\";'])"
+        }
+      ]
+    },
+    "constant": {
+      "name": "constant.language.scheme",
+      "match": "(?<![^\\s()\\[\\]'`,;\"])(?:\\.\\.\\.|_)(?![^\\s()\\[\\]\";'])"
+    },
+    "vector": {
+      "begin": "(#u8|#)(\\()",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.vector.scheme"
+        },
+        "2": {
+          "name": "punctuation.section.vector.begin.scheme"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.vector.end.scheme"
+        }
+      },
+      "name": "meta.vector.scheme",
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "bar-symbol": {
+      "name": "constant.other.symbol.scheme",
+      "begin": "\\|",
+      "end": "\\|",
+      "patterns": [
+        {
+          "match": "\\\\."
+        }
+      ]
+    },
+    "list": {
+      "begin": "[(\\[]",
+      "end": "[)\\]]",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.list.begin.scheme"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.list.end.scheme"
+        }
+      },
+      "name": "meta.list.scheme",
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "stray": {
+      "name": "invalid.illegal.parenthesis.scheme",
+      "match": "[)\\]]"
+    },
+    "definition-procedure": {
+      "begin": "(?<=[(\\[])(define-record-type|define-values|define-syntax|define)(\\s+)([(\\[])\\s*([^\\s()\\[\\]\";']+)?",
+      "end": "[)\\]]",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.scheme"
+        },
+        "3": {
+          "name": "punctuation.section.list.begin.scheme"
+        },
+        "4": {
+          "name": "entity.name.function.scheme"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.list.end.scheme"
+        }
+      },
+      "name": "meta.list.scheme",
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "definition-name": {
+      "match": "(?<=[(\\[])(define-record-type|define-values|define-syntax|define-library|define)(?![^\\s()\\[\\]\";'])(?:[ \\t]+([^\\s()\\[\\]\";'#][^\\s()\\[\\]\";']*))?",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.scheme"
+        },
+        "2": {
+          "name": "entity.name.function.scheme"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,132 @@
+/*
+ * The entry points of the Scheme package's WebAssembly module. Chibi-Scheme's
+ * own `main.c` is concatenated before this file, so that it reaches the
+ * static set-up functions of the interpreter's command line:
+ *
+ *   pg_init()      starts Chibi, loads the driver (driver.scm, from the
+ *                  module's in-memory file system) and keeps its `pg-call`;
+ *                  answers "" or, if that fails, an error as below
+ *   pg_call(text)  `pg-call` of the driver on a request, answered as a string
+ *
+ * Both run to completion and return: no main loop, no blocking read. An
+ * exception that escapes the driver is answered as a JSON object with an
+ * `error` (see `pg_error`). Built by modules/languages/_scheme/chibi.nix.
+ */
+
+#include <emscripten.h>
+
+/* The heap size past which the interpreter stops asking for more. It is a soft
+   limit: a program that allocates without end is not stopped by it but by the
+   host's timeout (docs/plan.md D48). */
+#define PG_MAXIMUM_HEAP (384u * 1024 * 1024)
+
+static sexp pg_ctx = NULL;
+static sexp pg_proc = NULL;
+static char *pg_answer = NULL;
+
+/*
+ * Sets `pg_answer` to {<field>:true,"error":"<the exception, printed>"}: the
+ * field is "fatal" if the driver could not start, and "recovered" if a request
+ * ended in an exception that no Scheme handler caught (the stack ran out, the
+ * heap did), which the caller reports as the error of that request.
+ */
+static void pg_error(sexp ctx, sexp exn, const char *field) {
+  sexp_gc_var2(out, str);
+  sexp_gc_preserve2(ctx, out, str);
+  out = sexp_open_output_string(ctx);
+  sexp_print_exception(ctx, exn, out);
+  str = sexp_get_output_string(ctx, out);
+  free(pg_answer);
+  pg_answer = NULL;
+  if (sexp_stringp(str)) {
+    char prefix[64];
+    const char *text = sexp_string_data(str);
+    size_t n = sexp_string_size(str), i, j;
+    char *buf;
+    /* The message without its "ERROR: " and its line break. */
+    if (strncmp(text, "ERROR: ", 7) == 0) {
+      text += 7;
+      n -= 7;
+    }
+    while (n > 0 && text[n - 1] == '\n') n--;
+    j = sprintf(prefix, "{\"%s\":true,\"error\":\"", field);
+    buf = malloc(j + 6 * n + 3);
+    memcpy(buf, prefix, j);
+    for (i = 0; i < n; i++) {
+      unsigned char c = (unsigned char)text[i];
+      if (c == '"' || c == '\\') {
+        buf[j++] = '\\';
+        buf[j++] = c;
+      } else if (c < 0x20) {
+        j += sprintf(buf + j, "\\u%04x", c);
+      } else {
+        buf[j++] = c;
+      }
+    }
+    buf[j++] = '"';
+    buf[j++] = '}';
+    buf[j] = 0;
+    pg_answer = buf;
+  } else {
+    pg_answer = strdup("{\"fatal\":true,\"error\":\"unknown\"}");
+  }
+  sexp_gc_release2(ctx);
+}
+
+EMSCRIPTEN_KEEPALIVE const char *pg_init(void) {
+  sexp ctx, env, tmp, proc;
+  sexp_scheme_init();
+  do_init_context(&ctx, &env, 0, PG_MAXIMUM_HEAP, 0);
+  pg_ctx = ctx;
+  env = sexp_load_standard_repl_env(ctx, env, SEXP_SEVEN, 0, 0);
+  if (sexp_exceptionp(env)) {
+    pg_error(ctx, env, "fatal");
+    return pg_answer;
+  }
+  /* The driver's own environment: Scheme's standard libraries, the
+     interpreter's meta library and its AST library. */
+  env = sexp_eval_string(
+      ctx, "(mutable-environment '(scheme small) '(meta) '(chibi ast) '(chibi))",
+      -1, sexp_global(ctx, SEXP_G_META_ENV));
+  if (sexp_exceptionp(env)) {
+    pg_error(ctx, env, "fatal");
+    return pg_answer;
+  }
+  tmp = sexp_c_string(ctx, "/driver.scm", -1);
+  tmp = sexp_load(ctx, tmp, env);
+  if (sexp_exceptionp(tmp)) {
+    pg_error(ctx, tmp, "fatal");
+    return pg_answer;
+  }
+  proc = sexp_env_ref(ctx, env, tmp = sexp_intern(ctx, "pg-call", -1), SEXP_FALSE);
+  if (!sexp_procedurep(proc)) return "{\"fatal\":true,\"error\":\"no pg-call\"}";
+  pg_proc = proc;
+  sexp_preserve_object(ctx, pg_proc);
+  return "";
+}
+
+EMSCRIPTEN_KEEPALIVE const char *pg_call(const char *request) {
+  sexp ctx = pg_ctx;
+  /* An exception that escapes leaves the interpreter's stack where it ended:
+     without putting it back, every later request would run out of stack too. */
+  sexp_sint_t top = sexp_stack_top(sexp_context_stack(ctx));
+  sexp_gc_var2(arg, res);
+  sexp_gc_preserve2(ctx, arg, res);
+  arg = sexp_c_string(ctx, request, -1);
+  res = sexp_apply1(ctx, pg_proc, arg);
+  if (sexp_exceptionp(res)) {
+    sexp_stack_top(sexp_context_stack(ctx)) = top;
+    sexp_context_top(ctx) = top;
+    pg_error(ctx, res, "recovered");
+  } else if (sexp_stringp(res)) {
+    free(pg_answer);
+    pg_answer = malloc(sexp_string_size(res) + 1);
+    memcpy(pg_answer, sexp_string_data(res), sexp_string_size(res));
+    pg_answer[sexp_string_size(res)] = 0;
+  } else {
+    free(pg_answer);
+    pg_answer = strdup("{\"fatal\":true,\"error\":\"no answer\"}");
+  }
+  sexp_gc_release2(ctx);
+  return pg_answer;
+}

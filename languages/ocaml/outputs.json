@@ -1,0 +1,23 @@
+[
+  {
+    "id": "run",
+    "title": "Output",
+    "triggers": ["run"],
+    "kinds": [
+      "application/vnd.playground.code+json",
+      "text/x-ansi",
+      "application/vnd.playground.diagnostics+json"
+    ],
+    "timeoutMs": 5000
+  },
+  {
+    "id": "check",
+    "title": "Checks",
+    "triggers": ["demand"],
+    "kinds": [
+      "application/vnd.playground.verdicts+json",
+      "application/vnd.playground.diagnostics+json"
+    ],
+    "timeoutMs": 10000
+  }
+]

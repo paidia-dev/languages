@@ -1,0 +1,243 @@
+/**
+ * The run worker of the Scheme package: serves the outputs `run` and `expand`
+ * with Chibi-Scheme built to WebAssembly (`chibi.ts`).
+ *
+ * `run` reads the whole program first. If the reader finds an error (an
+ * unclosed parenthesis, an unterminated string) nothing runs: the errors are
+ * the output. Otherwise each top-level form is evaluated in order in a fresh
+ * environment, as a read-eval-print loop does: what the form writes is
+ * printed, then its value as `=> value` unless it has none (a `define`, a
+ * `display`). An error ends the run with its message on stderr, status
+ * `error` and a diagnostic at the form that failed. `(exit)` ends it, and its
+ * code decides the status. Nothing can interrupt a program that never ends
+ * (no SharedArrayBuffer, no threads): that is the host's timeout, which
+ * restarts the worker (the framework's docs/protocol.md §4.4).
+ *
+ * `expand` shows the top-level forms at the cursor with their macros
+ * expanded, in Chibi's core forms: `let` is a `lambda` applied, `cond` is
+ * `if`. The program's own macros, imports and record types are evaluated
+ * first, as the editor's diagnostics do (`program.ts`); nothing else of it is.
+ */
+import type { Item, OutputDecl } from "code-playgrounds/protocol";
+import { serve } from "code-playgrounds/worker";
+import { type Chibi, startChibi } from "./chibi.ts";
+import { definitions, isDeclaration } from "./program.ts";
+import { type Datum, Lines, read } from "./reader.ts";
+
+interface Config {
+  outputs: OutputDecl[];
+}
+
+const world = (
+  globalThis as unknown as {
+    playground: { starting(promise: PromiseLike<unknown>): void };
+  }
+).playground;
+
+const CODE = "application/vnd.playground.code+json";
+const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
+
+/** One piece of the program: a hidden or visible context file, or the document. */
+interface Part {
+  name: string;
+  text: string;
+  /** Whether what it prints is shown. */
+  shown: boolean;
+  /** Whether a diagnostic can point into it (the document). */
+  editable: boolean;
+}
+
+const stdout = (text: string): Item => ({
+  kind: "text/x-ansi",
+  data: { stream: "stdout", text },
+});
+const stderr = (text: string): Item => ({
+  kind: "text/x-ansi",
+  data: { stream: "stderr", text },
+});
+
+async function start(config: Config): Promise<void> {
+  // A run uses the interpreter and replaces it with a new one (started while
+  // the reader looks at the output): a program that redefines `car` with
+  // `set!` changes the library's own binding, which no environment of its own
+  // contains, and the next run starts clean whatever this one did.
+  let next = startChibi();
+  await next;
+  const take = async (): Promise<Chibi> => {
+    const scheme = await next;
+    next = startChibi();
+    return scheme;
+  };
+
+  serve({
+    name: "scheme",
+    outputs: config.outputs,
+    reset() {},
+    produce: {
+      async run({ document, context, emit, signal }) {
+        const parts: Part[] = [
+          ...context
+            .filter((c) => c.role === "prelude" || c.role === "setup")
+            .map((c) => ({
+              name: c.name,
+              text: c.text,
+              shown: c.role === "prelude",
+              editable: false,
+            })),
+          { name: "the program", text: document.text, shown: true, editable: true },
+        ];
+
+        // Read everything first: a program with a read error does not run.
+        const programs: { part: Part; forms: Datum[]; lines: Lines }[] = [];
+        const failures: Item[] = [];
+        const diagnostics: unknown[] = [];
+        for (const part of parts) {
+          const result = read(part.text);
+          const lines = new Lines(part.text);
+          programs.push({ part, forms: result.forms, lines });
+          for (const e of result.errors) {
+            const where = part.editable ? "" : ` in ${part.name}`;
+            failures.push(
+              stderr(`Error (line ${lines.position(e.start).line + 1}${where}): ${e.message}\n`),
+            );
+            if (part.editable)
+              diagnostics.push({
+                range: lines.range(e),
+                severity: 1,
+                message: e.message,
+                source: "scheme",
+              });
+          }
+        }
+        if (failures.length > 0) {
+          if (diagnostics.length > 0) failures.push({ kind: DIAGNOSTICS, data: diagnostics });
+          return { status: "error", items: failures };
+        }
+
+        const scheme = await take();
+        scheme.call("r");
+        for (const { part, forms, lines } of programs) {
+          for (const form of forms) {
+            if (signal.aborted) return "error";
+            const answer = scheme.call("e", part.text.slice(form.start, form.end));
+            const line = lines.position(form.start).line + 1;
+            let printed = answer.out ?? "";
+            if (answer.value !== undefined) {
+              if (printed !== "" && !printed.endsWith("\n")) printed += "\n";
+              printed += `=> ${answer.value}\n`;
+            }
+            if (part.shown) {
+              if (printed !== "") emit([stdout(printed)]);
+              if (answer.err) emit([stderr(answer.err)]);
+            }
+            if (answer.error !== undefined) {
+              const where = part.editable ? "" : ` in ${part.name}`;
+              const items: Item[] = [stderr(`Error (line ${line}${where}): ${answer.error}\n`)];
+              if (part.editable)
+                items.push({
+                  kind: DIAGNOSTICS,
+                  data: [
+                    {
+                      range: lines.range(form),
+                      severity: 1,
+                      message: answer.error,
+                      source: "scheme",
+                    },
+                  ],
+                });
+              return { status: "error", items };
+            }
+            if (answer.exit !== undefined) {
+              return answer.exit === 0
+                ? "ok"
+                : {
+                    status: "error",
+                    items: [stderr(`The program exited with code ${answer.exit}.\n`)],
+                  };
+            }
+          }
+        }
+        return "ok";
+      },
+
+      async expand({ document, range }) {
+        const { text } = document;
+        const lines = new Lines(text);
+        const { forms } = read(text);
+        const from = range ? lines.offset(range.start) : 0;
+        const to = range ? lines.offset(range.end) : text.length;
+        const targets = forms.filter((f) => f.start <= to && f.end >= from);
+        const [last] = targets.slice(-1);
+        if (!last)
+          return {
+            status: "ok",
+            items: [{ kind: "text/plain", data: "Put the cursor in a top-level form." }],
+          };
+
+        const scheme = await next;
+        scheme.call("r");
+        const names = new Set<string>();
+        for (const form of forms) for (const { atom } of definitions(form)) names.add(atom.text);
+        scheme.call("d", [...names].join("\n"));
+
+        const items: Item[] = [];
+        for (const form of forms) {
+          if (form.start > last.end) break;
+          if (form.type === "list" && !form.closed) continue;
+          const source = text.slice(form.start, form.end);
+          const target = targets.includes(form);
+          if (isDeclaration(form)) scheme.call("s", source);
+          if (!target) continue;
+          if (isDeclaration(form)) {
+            items.push(codeItem(source, form, lines));
+            continue;
+          }
+          const answer = scheme.call("x", source);
+          if (answer.error !== undefined)
+            return {
+              status: "error",
+              items: [
+                {
+                  kind: DIAGNOSTICS,
+                  data: [
+                    {
+                      range: lines.range(form),
+                      severity: 1,
+                      message: answer.error,
+                      source: "scheme",
+                    },
+                  ],
+                },
+              ],
+            };
+          items.push(codeItem(answer.text ?? "", form, lines));
+        }
+        return { status: "ok", items };
+      },
+    },
+  });
+}
+
+/** A code item for the text of an expanded form, linked to the form it came from. */
+function codeItem(text: string, form: Datum, document: Lines): Item {
+  const own = new Lines(text);
+  return {
+    kind: CODE,
+    data: {
+      language: "scheme",
+      text,
+      mappings: [
+        {
+          from: own.range({ start: 0, end: text.length }),
+          to: document.range(form),
+        },
+      ],
+    },
+  };
+}
+
+world.starting(
+  fetch("config.json")
+    .then((r) => r.json() as Promise<Config>)
+    .then(start),
+);
