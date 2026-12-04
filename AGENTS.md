@@ -83,7 +83,7 @@ a language missing from README or the guide.
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `harness.d.ts`, `module-sources/` |
-| `docs/` | `plan.md`, `guide.md`, `logo/` |
+| `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by code-playgrounds' `docs/logo/make.py --all`) |
 | `.playgrounds` | git-ignored link to the framework's npm package (`nix build code-playgrounds#npm --out-link .playgrounds`): the lock only |
 
 ## Commands

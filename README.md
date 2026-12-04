@@ -1,6 +1,9 @@
-<img src="docs/logo/languages.svg" alt="" width="96" align="right">
-
-# languages
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/languages-horizontal-dark.svg">
+    <img src="docs/logo/languages-horizontal.svg" alt="languages" height="64">
+  </picture>
+</h1>
 
 The language packages for [code-playgrounds](https://github.com/playgroundkit/code-playgrounds),
 the framework that runs code playgrounds in the reader's browser: an editor with
