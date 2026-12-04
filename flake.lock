@@ -10,11 +10,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796416395,
-        "narHash": "sha256-/KPFlrhZhsqcX3AnsvIfd3dYCegkiS0M3XAGeAClHxU=",
+        "lastModified": 1796423443,
+        "narHash": "sha256-stB/NIpCQ1laLV4MBeu4y2FwXsfmNZZ9h1jS9lnt3To=",
         "owner": "playgroundkit",
         "repo": "code-playgrounds",
-        "rev": "ac4b598dcd544e19a50068c06bc2606d68018edf",
+        "rev": "05715be81ec252b13b6a8f6db6cba3a9306117ad",
         "type": "github"
       },
       "original": {
