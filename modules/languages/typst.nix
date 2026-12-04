@@ -233,15 +233,23 @@ in
         ];
       };
 
+      cargoVendorDir = craneLib.vendorCargoDeps { src = crateSource; };
+
       commonArgs = {
         pname = "typst-playground";
         version = "0.1.0";
         src = crateSource;
+        inherit cargoVendorDir;
         strictDeps = true;
       };
       wasmArgs = commonArgs // {
         doCheck = false;
         CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+        # `.cargo/config.toml' sets the target's rustflags, which `CARGO_BUILD_RUSTFLAGS' would not
+        # override: this variable replaces them, so it repeats them (D74 of the framework).
+        CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS = "-C link-arg=-zstack-size=16777216 ${
+          cp.rustRemapFlags { inherit toolchain cargoVendorDir; }
+        }";
       };
 
       lockedBindgen =

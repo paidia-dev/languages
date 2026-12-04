@@ -190,7 +190,14 @@ in
       ...
     }:
     let
-      ty = import ./_python/ty.nix { inherit pkgs inputs ruffVersion; };
+      ty = import ./_python/ty.nix {
+        inherit
+          pkgs
+          inputs
+          ruffVersion
+          cp
+          ;
+      };
       python = mkPackage pkgs;
     in
     {

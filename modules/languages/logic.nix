@@ -544,8 +544,16 @@ in
               (lib.fileset.fileFilter (f: !lib.hasSuffix ".test.ts" f.name && f.hasExt "ts") root)
               (root + "/deduxit-web.d.ts")
             ];
+            # A copy of deduxit's build, so the bundle's module comment names a path in the
+            # build, not the store. Its wasm holds the paths of the toolchain and the vendored
+            # crates in its panic messages (deduxit does not remap them: D74 of the framework);
+            # they become the same-length `eeee…' path, which leaves the module valid. Drop the
+            # `sed' when deduxit's build remaps its source paths.
             script = ''
-              node languages/logic/build.ts $TMPDIR/server ${config.packages.deduxit-web}
+              cp -r --no-preserve=mode ${config.packages.deduxit-web} deduxit-web
+              LC_ALL=C sed -i -E 's|/nix/store/[a-z0-9]{32}-|/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-|g' \
+                deduxit-web/deduxit_web_bg.wasm
+              node languages/logic/build.ts $TMPDIR/server $PWD/deduxit-web
             '';
             installPhase = "cp -r $TMPDIR/server $out";
           };

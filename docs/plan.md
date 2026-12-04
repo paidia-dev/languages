@@ -84,3 +84,20 @@ copy is tested there; the specs here test packages.
 `site/` shows every language's examples as playgrounds on pages of this repository. The guide,
 the protocol and the hosts' notes are the framework's: the site links to them. Why: they would
 be copies of files that change there.
+
+### L6. A built directory references no store path (2026-12-04)
+
+The framework's D74 applies to every language here: `packages.playgrounds` lists itself alone in
+`nix path-info -rs`, so copying or substituting it moves no toolchain and no `node_modules`.
+
+- Each Vite build sets `resolve.preserveSymlinks`, so the module comments of an unminified
+  bundle name `node_modules/…`, not the store path it links to.
+- Each Rust crate (`rust-analysis`, `typst-wasm`, `gleam-compiler`, `ty-wasm`) passes
+  `lib.rustRemapFlags` in its rustflags. Rust-analyzer's and Typst's `.cargo/config.toml` set
+  the target's rustflags, which `CARGO_BUILD_RUSTFLAGS` does not override, so those two set
+  `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS` and repeat the flags of the config file.
+- `lib.mkLanguage` and `lib.mkPlaygrounds` fail the build on any reference, so a new language
+  or a new tool that writes a store path is caught when it is added.
+
+Why: a site's CI that substitutes or copies the directory paid for a 3.3 GiB closure to move
+352 MiB of static files.

@@ -258,6 +258,11 @@ in
         strictDeps = true;
         doCheck = false;
         CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+        # `.cargo/config.toml' sets the target's rustflags, which `CARGO_BUILD_RUSTFLAGS' would not
+        # override: this variable replaces them, so it repeats them (D74 of the framework).
+        CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS = "--cfg no_salsa_async_drops ${
+          cp.rustRemapFlags { inherit toolchain cargoVendorDir; }
+        }";
       };
       cargoArtifacts = craneLib.buildDepsOnly commonArgs;
 

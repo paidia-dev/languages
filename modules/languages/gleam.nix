@@ -313,6 +313,7 @@ in
           strictDeps = true;
           doCheck = false;
           CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+          CARGO_BUILD_RUSTFLAGS = cp.rustRemapFlags { inherit toolchain cargoVendorDir; };
           CARGO_TARGET_DIR = "target";
           # `ring' (Hex's signature checks, in `hexpm') has C sources: a clang that
           # targets WebAssembly, not the wrapped host compiler.

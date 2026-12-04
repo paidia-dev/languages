@@ -2,7 +2,7 @@
 # (the framework's docs/plan.md D28): the `ty_wasm` crate of the ruff monorepo at a release tag,
 # compiled by crane with a Rust toolchain that has the wasm32 target, then
 # bound to JavaScript by wasm-bindgen's command-line tool. Called by
-# modules/languages/python.nix with `{ pkgs, inputs, ruffVersion }`; answers
+# modules/languages/python.nix with `{ pkgs, inputs, ruffVersion, cp }` (cp: the framework's lib); answers
 #
 #   ty-wasm   ty_wasm.wasm, the compiler's output
 #   ty-glue   ty_wasm.js and ty_wasm_bg.wasm for a classic worker
@@ -20,6 +20,7 @@
   pkgs,
   inputs,
   ruffVersion,
+  cp,
 }:
 let
   rust = pkgs.extend inputs.rust-overlay.overlays.default;
@@ -61,6 +62,7 @@ let
     inherit src cargoVendorDir;
     cargoArtifacts = null;
     doCheck = false;
+    CARGO_BUILD_RUSTFLAGS = cp.rustRemapFlags { inherit toolchain cargoVendorDir; };
     buildPhaseCargoCommand = "cargo build --release --locked --package ty_wasm --target wasm32-unknown-unknown";
     installPhaseCommand = ''
       mkdir -p $out
