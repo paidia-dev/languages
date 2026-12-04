@@ -115,10 +115,14 @@ author's choice of 2026-12-04: CI fills the cache, and its token is only the rep
   is built, so the next run reuses every compiler, engine and package that did not change, and
   a run that is cancelled or times out keeps what it finished. A run whose result the cache
   holds stops after evaluating.
-- **Every built path is pushed, not only the result.** A site builds its own selection of
-  languages; each language it enables with no arguments is the same derivation as
-  `packages.<id>` here, so it is fetched, and a language with a library of the site's own
-  builds on cached compilers.
+- **Every path the run builds is pushed, not only the result,** but for what a run fetches as
+  fast from its origin: sources and toolchains that are only unpacked (GHC's WebAssembly
+  bindists, Rust's, wasi-sdk, binaryen), left out by the action's `pushFilter`. A full build
+  is then 3.3 GiB compressed, against 20.7 GiB uncompressed with everything (measured
+  2026-12-04), which the 5 GiB would not hold. A site builds its own selection of languages;
+  each language it enables with no arguments is the same derivation as `packages.<id>` here,
+  so it is fetched, and a language with a library of the site's own builds on cached
+  compilers.
 - **A site hits the cache only on this flake's nixpkgs:** `inputs.nixpkgs.follows =
   "<this input>/nixpkgs"` in the site. The reverse (this flake following the site's nixpkgs)
   changes every hash, and the site builds everything. README says so.

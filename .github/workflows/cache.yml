@@ -4,9 +4,10 @@
 #
 # Each run builds only what the cache lacks. Nix fetches every derivation the
 # cache (or cache.nixos.org) already holds, and builds the rest; the Cachix
-# daemon pushes each path as soon as it is built, so a later run reuses every
-# compiler, engine and package that did not change, and a cancelled or
-# timed-out run keeps what it finished. When the cache already holds the
+# daemon pushes each path it builds as soon as it is built (but for the
+# filter below), so a later run reuses every compiler, engine and package
+# that did not change, and a cancelled or timed-out run keeps what it
+# finished. When the cache already holds the
 # result, the run stops after evaluating.
 name: Cache
 
@@ -42,6 +43,13 @@ jobs:
         with:
           name: playgroundkit
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          # What a run fetches as fast from its origin is not pushed: sources
+          # (tarballs, crates, `-source' trees) and toolchains that are only
+          # unpacked (GHC's WebAssembly bindists, Rust's, wasi-sdk, binaryen).
+          # The rest (compilers built from source, engines, packages) fits the
+          # cache's 5 GiB: 3.3 GiB compressed for a full build, measured
+          # 2026-12-04, against 20.7 GiB uncompressed with everything.
+          pushFilter: '(-source$|\.(tar|tar\.[a-z0-9]+|tgz|tbz|tbz2|zip|vsix|crate|whl|patch|diff)$|-vendor|vendor-|cargo-package-|cargo-src-|-wasm32-wasi-ghc-[0-9.]+$|-wasi-sdk$|-(rustc|rust-std|rust-src|rust-minimal|rust-analyzer-preview|rust-docs|cargo|clippy-preview|rustfmt-preview)-[0-9]+\.[0-9]+\.[0-9]+|-binaryen$)'
       - name: Build what the cache lacks
         run: |
           out=$(nix eval --raw .#packages.x86_64-linux.playgrounds.outPath)
