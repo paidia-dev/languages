@@ -9,9 +9,9 @@
 # This is import-from-derivation: evaluating it runs the solver. Nothing but
 # OxCaml's own outputs and checks may evaluate it. Nothing comes from
 # cache.nixos.org or OxCaml's own cache (which serves its CI only): the first
-# build compiles the compiler and every package from source, and this
-# repository's CI pushes them to its own cache (docs/plan.md L7). Each source
-# is fetched from opam's archive cache first (`fromOpamCache' below).
+# build compiles the compiler and every package from source. The binary cache
+# of docs/plan.md L7 holds the language's package, not these. Each source is
+# fetched from opam's archive cache first (`fromOpamCache' below).
 #
 # Exact versions. OxCaml builds each tool for one compiler release, and left to
 # choose among versions opam's solver takes minutes over these repositories,

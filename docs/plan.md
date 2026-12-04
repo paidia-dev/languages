@@ -102,40 +102,35 @@ The framework's D74 applies to every language here: `packages.playgrounds` lists
 Why: a site's CI that substitutes or copies the directory paid for a 3.3 GiB closure to move
 352 MiB of static files.
 
-### L7. CI fills a public binary cache (2026-12-04)
+### L7. A public binary cache holds what a site fetches (2026-12-04)
 
-`.github/workflows/cache.yml` builds `packages.playgrounds` on each push to `main` and pushes
-every path it builds to the Cachix cache `playgroundkit` (<https://playgroundkit.cachix.org>,
-public key `playgroundkit.cachix.org-1:f5CGgy/b4sb3Yo56xjrkPcpCJVZ6ICglwuc8BZltxC4=`). The
-author's choice of 2026-12-04: CI fills the cache, and its token is only the repository secret
-`CACHIX_AUTH_TOKEN`; a site's CI reads the cache with no secret.
+The Cachix cache `playgroundkit` (<https://playgroundkit.cachix.org>, public key
+`playgroundkit.cachix.org-1:f5CGgy/b4sb3Yo56xjrkPcpCJVZ6ICglwuc8BZltxC4=`) holds
+`packages.playgrounds` and what it is made of: each language's package, the frame and the
+element. The author pushes them from a machine that has built them, with `cache-push`, after
+`main` moves (the author's choice of 2026-12-04). A site's CI reads the cache with no secret.
 
-- **Only what the cache lacks is built.** Nix fetches each derivation the cache or
-  cache.nixos.org holds and builds the rest. The Cachix daemon pushes each path as soon as it
-  is built, so the next run reuses every compiler, engine and package that did not change, and
-  a run that is cancelled or times out keeps what it finished. A run whose result the cache
-  holds stops after evaluating.
-- **Every path the run builds is pushed, not only the result,** but for what a run fetches as
-  fast from its origin: sources and toolchains that are only unpacked (GHC's WebAssembly
-  bindists, Rust's, wasi-sdk, binaryen), left out by the action's `pushFilter`. A full build
-  is then 3.3 GiB compressed, against 20.7 GiB uncompressed with everything (measured
-  2026-12-04), which the 5 GiB would not hold. A site builds its own selection of languages;
-  each language it enables with no arguments is the same derivation as `packages.<id>` here,
-  so it is fetched, and a language with a library of the site's own builds on cached
-  compilers.
+- **Only what a site fetches.** `cache-push` pushes `packages.playgrounds` and the outputs of
+  its direct inputs. None of them names the store (L6), so each pushes alone, and the whole is
+  about 350 MiB compressed. Compilers, toolchains and sources are not pushed.
 - **A site hits the cache only on this flake's nixpkgs:** `inputs.nixpkgs.follows =
-  "<this input>/nixpkgs"` in the site. The reverse (this flake following the site's nixpkgs)
-  changes every hash, and the site builds everything. README says so.
+  "<this input>/nixpkgs"` in the site. A language the site enables with no arguments is then
+  the same derivation as `packages.<id>` here, and is fetched. A language with arguments of
+  the site's own (`libraries`, `sources`) is a new derivation, which the site builds,
+  compilers included. The reverse (this flake following the site's nixpkgs) changes every hash.
+- **Not CI.** A hosted GitHub runner has too little disk and time for this build: its inputs
+  are 35 GiB, and the first run would build compilers from source for hours, against a 6-hour
+  limit. Pushing every path a build makes, so that a later run builds only what changed, is
+  20.7 GiB uncompressed (3.3 GiB compressed without sources and unpacked toolchains), more than
+  the cache's 5 GiB should spend on what no site fetches.
 - **Where.** A Cachix organization, `playgroundkit`, with its own storage (5 GiB; Cachix drops
-  the least recently used paths beyond it). Why: a site's CI on GitHub Actions cannot build the
-  engines within its time limits, and the built directory is 352 MiB once nothing in it names
-  the store (L6).
+  the least recently used paths beyond it).
 
 ### L8. opam sources come from opam's archive cache first (2026-12-04)
 
 The OxCaml toolchain's scope (`modules/languages/_oxcaml/toolchain.nix`) fetches every source,
 a package's own and its extra sources, from <https://opam.ocaml.org/cache> first and its
-upstream second, as opam itself does. Why: CI's first run failed when an upstream under
-maintenance answered 200 with a page of its own; the checksum failed, and fetchurl tries the
-next URL only when a download fails. A fixed-output path is named by its checksum and its
-name, and the name stays the upstream's, so no output path changed.
+upstream second, as opam itself does. Why: a build on a fresh machine failed when an
+upstream under maintenance answered 200 with a page of its own; the checksum failed, and
+fetchurl tries the next URL only when a download fails. A fixed-output path is named by its
+checksum and its name, and the name stays the upstream's, so no output path changed.

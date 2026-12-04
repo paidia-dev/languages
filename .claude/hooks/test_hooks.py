@@ -107,6 +107,14 @@ MALFORMED = [
 # outward-guard.py: commands that must ask, and ones that must pass.
 OUTWARD_ASK = [
     "jj git push",
+    # the binary cache: an upload, or the machine's configuration
+    "cache-push",
+    "nix develop -c cache-push",
+    "cachix push playgroundkit /nix/store/x",
+    "cachix authtoken --stdin",
+    "cachix use playgroundkit",
+    "nix run nixpkgs#cachix -- push playgroundkit /nix/store/x",
+    "nix shell nixpkgs#cachix -c cachix push playgroundkit /nix/store/x",
     "jj git push --bookmark main",
     "jj --ignore-working-copy git push",
     "jj -R . git push",
@@ -182,6 +190,8 @@ OUTWARD_ASK = [
     "bash <<'EOF'\njj log\nEOF",
 ]
 OUTWARD_ALLOWED = [
+    "cachix --help",
+    "cachix --version",
     # the everyday read-only commands never prompt
     "jj log",
     "jj status",

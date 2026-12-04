@@ -24,7 +24,10 @@ loaded from the command on PATH, and answers "ask" for:
   `sh -s`, `zsh < file`), which no guard can see;
 - `deploy`, the conventional name of a deploy command (this repo has none
   yet, and gets this guard for when it does);
-- `nix run` of the flake's or nixpkgs' `wrangler`, `deploy` or `jj`
+- `cache-push` and every `cachix` command but `--help` and `--version`: they
+  upload to the public binary cache or change the machine's Nix and Cachix
+  configuration;
+- `nix run` of the flake's or nixpkgs' `wrangler`, `deploy`, `cachix` or `jj`
   (nixpkgs' `jujutsu`), judged on the arguments nix passes it: the words
   after the installable and after `--` (the resolver's `nix_run()`).
 
@@ -69,7 +72,8 @@ WRANGLER_VALUE_OPTIONS = {"-e", "--env", "-c", "--config", "--cwd", "--env-file"
 
 # What `nix run` can start that this hook judges, by the installable's name,
 # and the programs nixpkgs ships under another package name.
-NIX_RUN_PROGRAMS = {"wrangler", "deploy", "jj"}
+NIX_RUN_PROGRAMS = {"wrangler", "deploy", "jj", "cachix", "cache-push"}
+CACHIX_INFO_FLAGS = {"--help", "-h", "--version", "-V"}
 NIX_PACKAGE_PROGRAMS = {"jujutsu": "jj"}
 
 
@@ -143,6 +147,10 @@ def reason_for(program, args, guard):
         return wrangler_reason(args)
     if program == "deploy":
         return "`deploy` publishes a demo or the landing page"
+    if program == "cache-push":
+        return "`cache-push` uploads to the public binary cache"
+    if program == "cachix" and not (len(args) == 1 and args[0] in CACHIX_INFO_FLAGS):
+        return "`cachix` uploads to the binary cache or changes the Nix and Cachix configuration"
     run = guard.nix_run(args) if program == "nix" else None
     if run:
         installable, after = run
@@ -154,7 +162,7 @@ def reason_for(program, args, guard):
 
 
 COARSE = re.compile(
-    r"(?<![\w./-])(jj\s.*\bgit\s+push|jj\s.*\b(bookmark|b)\s+(?!l(ist)?\b)\w|wrangler|deploy)(?![\w./-])"
+    r"(?<![\w./-])(jj\s.*\bgit\s+push|jj\s.*\b(bookmark|b)\s+(?!l(ist)?\b)\w|wrangler|deploy|cachix|cache-push)(?![\w./-])"
 )
 
 

@@ -16,6 +16,7 @@
 #
 #   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
 #   up                   update flake.lock and nix/inputs/flake.lock and commit them with jj
+#   cache-push           push what a site fetches to the binary cache (docs/plan.md L7)
 { inputs, ... }:
 {
   imports = [ inputs.devshell.flakeModule ];
@@ -43,6 +44,7 @@
           config.nodejs
           pkgs.biome
           pkgs.typescript-language-server
+          pkgs.cachix
         ];
 
         # `nix develop' sets PRJ_ROOT to the directory it is run from; every
@@ -166,6 +168,25 @@
                 msg="flake.lock: Update"
               fi
               jj commit -m "$msg"
+            '';
+          }
+          {
+            category = "maintain";
+            name = "cache-push";
+            help = "Build what a site fetches (packages.playgrounds and what it is made of: each language's package, the frame, the element) and push it to the Cachix cache playgroundkit";
+            # The direct inputs of `packages.playgrounds' are what a site's own
+            # selection is made of (docs/plan.md L7); none names the store (L6),
+            # so each pushes alone. cachix skips what cache.nixos.org holds.
+            command = ''
+              set -euo pipefail
+              cd "$PRJ_ROOT"
+              jj util snapshot >/dev/null 2>&1 || true
+              drv=$(nix eval --raw .#packages.${pkgs.stdenv.hostPlatform.system}.playgrounds.drvPath)
+              parts=$(nix-store --query --references "$drv" | grep '\.drv$' | sed 's/$/^out/')
+              # shellcheck disable=SC2086
+              paths=$(nix build --no-link --print-out-paths --max-jobs auto "$drv^out" $parts)
+              # shellcheck disable=SC2086
+              cachix push playgroundkit $paths
             '';
           }
         ];

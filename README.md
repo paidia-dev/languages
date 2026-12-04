@@ -73,11 +73,11 @@ choose languages:
 
 `packages.playgrounds` is then the directory to serve, as the framework's README describes.
 
-**Binary cache.** Every push to `main` builds the packages and pushes them to the public cache
-<https://playgroundkit.cachix.org>, so a site fetches them instead of building compilers for
-hours. A site hits it when its nixpkgs follows this flake's (as above) and it adds the cache
-to its Nix configuration, in its flake or in CI (`cachix/cachix-action` with
-`name: playgroundkit`, no token):
+**Binary cache.** The public cache <https://playgroundkit.cachix.org> holds every language's
+package, built from `main`, so a site fetches them instead of building compilers for hours. A
+site hits it when its nixpkgs follows this flake's (as above) and it adds the cache to its Nix
+configuration, in its flake or in CI (`cachix/cachix-action` with `name: playgroundkit`, no
+token):
 
 ```nix
 nixConfig = {
@@ -86,8 +86,8 @@ nixConfig = {
 };
 ```
 
-A language with arguments of the site's own (`libraries`, `sources`) is built by the site, on
-cached compilers. The
+A language with arguments of the site's own (`libraries`, `sources`) is built by the site,
+compilers included. The
 module only fills the framework's engine registry (`playgrounds.engines`) with the engines of
 this repository, so every option of `playgrounds.languages.<name>` is the framework's.
 
@@ -133,7 +133,9 @@ The flake has two locks: `flake.lock` (nixpkgs, flake-parts and the framework) a
 WebAssembly backend). `nix flake update --flake ./nix/inputs` moves the second; `up` updates
 both.
 
-`nix build .#site` builds the site of examples (`site/`).
+`nix build .#site` builds the site of examples (`site/`). `cache-push` pushes what a site
+fetches to the binary cache, after `main` moves (`docs/plan.md` L7; it needs a Cachix token
+with write access, set once with `cachix authtoken --stdin`).
 
 Version control is Jujutsu. `docs/plan.md` records this repository's decisions; `AGENTS.md` is
 for coding agents.
