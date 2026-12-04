@@ -76,3 +76,24 @@ test("TypeScript runs a program, answers hover, and shows a type error", async (
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("TypeScript shows inlay hints by default: inferred types and parameter names", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("typescript"));
+  await page.evaluate(({ uri, text }) => window.harness.editor("typescript", uri, text), {
+    uri: "playground:///typescript/hints.ts",
+    text: [
+      "const xs = [1, 2];",
+      "function add(a: number, b: number) { return a + b; }",
+      "add(1, 2);",
+      "",
+    ].join("\n"),
+  });
+  const hints = page.locator("#editor-typescript .pg-inlay-hint");
+  // A variable's inferred type, a return type, and the parameters' names at literals.
+  await expect(hints).toHaveText([": number[]", ": number", "a:", "b:"], { timeout: 60_000 });
+});

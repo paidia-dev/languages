@@ -23,7 +23,8 @@
 #
 # Two workers (the framework's docs/protocol.md §3), the same files in both packages:
 #   lsp   TypeScript's language service (lib/typescript.js, loaded as a
-#         script) over an in-memory host: diagnostics, hover, completion.
+#         script) over an in-memory host: diagnostics, hover, completion,
+#         inlay hints (parameter names at literals, inferred types).
 #   run   `transpileModule`, then the program runs by importing a blob: URL,
 #         so the policy is `wasm`, not `eval`. Its console is the output.
 # `config.json` says which language a package is: the language service
@@ -72,7 +73,7 @@ let
   languages = {
     javascript = {
       name = "JavaScript";
-      description = "JavaScript with TypeScript's language service: syntax errors, hover and completion. The program runs in your browser.";
+      description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser.";
       aliases = [ "js" ];
       extensions = [
         ".js"
@@ -278,7 +279,7 @@ in
       packages = lib.genAttrs ids (id: mkPackage pkgs id);
 
       # The kit's probes: a diagnostic (TypeScript's types, JavaScript's
-      # syntax), hover and completion.
+      # syntax), hover, completion and an inlay hint.
       diagnostics = {
         javascript = "let x = ;\n";
         typescript = ''const n: number = "one";'' + "\n";
@@ -299,6 +300,11 @@ in
             line = 0;
             character = 8;
             label = "log";
+          };
+          # An inferred type.
+          inlayHints = {
+            text = "const xs = [1, 2];\n";
+            contains = "number[]";
           };
         };
     in

@@ -1,7 +1,7 @@
 /**
  * The language worker of the JavaScript and TypeScript packages: TypeScript's
  * own language service (typescript.js, loaded as a script) over an in-memory
- * host, serving diagnostics, hover and completion. One build serves both
+ * host, serving diagnostics, hover, completion and inlay hints. One build serves both
  * packages; `config.json` (written beside it by the package's module) says
  * which: TypeScript is checked strictly, JavaScript is not type-checked
  * (`checkJs: false`), so it shows only syntax errors, as an editor does.
@@ -48,8 +48,8 @@ function compilerOptions(language: Config["language"]): TS.CompilerOptions {
 }
 
 /** A file name for a document: its path, with an extension the language service understands. */
-function fileName(document: Document, language: Config["language"]): string {
-  const path = decodeURIComponent(new URL(document.uri).pathname);
+function fileName(uri: string, language: Config["language"]): string {
+  const path = decodeURIComponent(new URL(uri).pathname);
   const ok = language === "typescript" ? /\.[cm]?tsx?$/ : /\.[cm]?jsx?$/;
   return ok.test(path) ? path : `${path}.${language === "typescript" ? "ts" : "js"}`;
 }
@@ -60,6 +60,24 @@ const SEVERITY = {
   [2 /* Suggestion */]: 4,
   [3 /* Message */]: 3,
 } as const;
+
+/**
+ * What the editor shows as inlay hints, with no setting of the reader's: the names of
+ * parameters at literal arguments (`greet(name: "x")`), the types a declaration leaves
+ * inferred (variables, properties, parameters of a callback, return types) and enum
+ * values. Hints that only repeat what is written beside them stay out: an argument that
+ * is the parameter's name, a variable named as its type.
+ */
+const HINTS: TS.UserPreferences = {
+  includeInlayParameterNameHints: "literals",
+  includeInlayParameterNameHintsWhenArgumentMatchesName: false,
+  includeInlayFunctionParameterTypeHints: true,
+  includeInlayVariableTypeHints: true,
+  includeInlayVariableTypeHintsWhenTypeMatchesName: false,
+  includeInlayPropertyDeclarationTypeHints: true,
+  includeInlayFunctionLikeReturnTypeHints: true,
+  includeInlayEnumMemberValueHints: true,
+};
 
 /** LSP's CompletionItemKind for TypeScript's ScriptElementKind. */
 const COMPLETION_KIND: Record<string, number> = {
@@ -124,7 +142,7 @@ function start(config: Config, libs: Record<string, string>) {
 
   /** Makes the language service see the document's current text; its file name. */
   const sync = (document: Document): string => {
-    const name = fileName(document, language);
+    const name = fileName(document.uri, language);
     const known = documents.get(name);
     if (known === undefined) documents.set(name, { text: document.text, version: 1 });
     else if (known.text !== document.text) {
@@ -137,7 +155,7 @@ function start(config: Config, libs: Record<string, string>) {
   serve({
     name: "typescript",
     version: ts.version,
-    capabilities: { completionProvider: { triggerCharacters: ["."] } },
+    capabilities: { completionProvider: { triggerCharacters: ["."] }, inlayHintProvider: true },
     diagnose: (document) => {
       const name = sync(document);
       const starts = lineStarts(document.text);
@@ -180,6 +198,34 @@ function start(config: Config, libs: Record<string, string>) {
         kind: COMPLETION_KIND[entry.kind] ?? 1,
         detail: entry.kind,
       }));
+    },
+    requests: {
+      // The document is the last one `diagnose` saw: the server runs it on every open and change.
+      "textDocument/inlayHint": (params) => {
+        const { textDocument, range } = params as {
+          textDocument: { uri: string };
+          range: { start: Position; end: Position };
+        };
+        const name = fileName(textDocument.uri, language);
+        const text = documents.get(name)?.text;
+        if (text === undefined) return [];
+        const starts = lineStarts(text);
+        const from = offsetAt(text, starts, range.start);
+        const to = offsetAt(text, starts, range.end);
+        return service
+          .provideInlayHints(name, { start: from, length: Math.max(0, to - from) }, HINTS)
+          .map((hint) => ({
+            position: positionAt(starts, hint.position),
+            label: hint.displayParts?.map((part) => part.text).join("") ?? hint.text,
+            ...(hint.kind === ts.InlayHintKind.Type
+              ? { kind: 1 }
+              : hint.kind === ts.InlayHintKind.Parameter
+                ? { kind: 2 }
+                : {}),
+            paddingLeft: hint.whitespaceBefore === true,
+            paddingRight: hint.whitespaceAfter === true,
+          }));
+      },
     },
   });
 }
