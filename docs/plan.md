@@ -101,3 +101,28 @@ The framework's D74 applies to every language here: `packages.playgrounds` lists
 
 Why: a site's CI that substitutes or copies the directory paid for a 3.3 GiB closure to move
 352 MiB of static files.
+
+### L7. CI fills a public binary cache (2026-12-04)
+
+`.github/workflows/cache.yml` builds `packages.playgrounds` on each push to `main` and pushes
+every path it builds to the Cachix cache `playgroundkit` (<https://playgroundkit.cachix.org>,
+public key `playgroundkit.cachix.org-1:f5CGgy/b4sb3Yo56xjrkPcpCJVZ6ICglwuc8BZltxC4=`). The
+author's choice of 2026-12-04: CI fills the cache, and its token is only the repository secret
+`CACHIX_AUTH_TOKEN`; a site's CI reads the cache with no secret.
+
+- **Only what the cache lacks is built.** Nix fetches each derivation the cache or
+  cache.nixos.org holds and builds the rest. The Cachix daemon pushes each path as soon as it
+  is built, so the next run reuses every compiler, engine and package that did not change, and
+  a run that is cancelled or times out keeps what it finished. A run whose result the cache
+  holds stops after evaluating.
+- **Every built path is pushed, not only the result.** A site builds its own selection of
+  languages; each language it enables with no arguments is the same derivation as
+  `packages.<id>` here, so it is fetched, and a language with a library of the site's own
+  builds on cached compilers.
+- **A site hits the cache only on this flake's nixpkgs:** `inputs.nixpkgs.follows =
+  "<this input>/nixpkgs"` in the site. The reverse (this flake following the site's nixpkgs)
+  changes every hash, and the site builds everything. README says so.
+- **Where.** A Cachix organization, `playgroundkit`, with its own storage (5 GiB; Cachix drops
+  the least recently used paths beyond it). Why: a site's CI on GitHub Actions cannot build the
+  engines within its time limits, and the built directory is 352 MiB once nothing in it names
+  the store (L6).

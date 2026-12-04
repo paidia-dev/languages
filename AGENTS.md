@@ -34,7 +34,8 @@ anything structural; its decisions are numbered (D1, D2, …) and the languages'
 Every language in README's table is built with its checks (conformance, examples, behaviour),
 its engine (`engines.<id>`), its spec in three browsers, and its page on the site. Not built:
 Lean (framework D21: every browser build needs threads). The languages' inputs are in
-`nix/inputs/` (the partition `full`, as in the framework's D70). Next: nothing planned;
+`nix/inputs/` (the partition `full`, as in the framework's D70). A push to `main` fills the
+binary cache `playgroundkit.cachix.org` through CI (L7). Next: nothing planned;
 fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -83,6 +84,7 @@ a language missing from README or the guide.
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `harness.d.ts`, `module-sources/` |
+| `.github/workflows/cache.yml` | the only CI: on each push to `main`, builds `packages.playgrounds` and pushes what it built to the Cachix cache `playgroundkit` (L7) |
 | `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by code-playgrounds' `docs/logo/make.py --all`) |
 | `.playgrounds` | git-ignored link to the framework's npm package (`nix build code-playgrounds#npm --out-link .playgrounds`): the lock only |
 

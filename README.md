@@ -53,6 +53,8 @@ choose languages:
 ```nix
 {
   inputs.playgrounds.url = "github:playgroundkit/languages";
+  # This flake's nixpkgs, so the language packages come from the binary cache (below).
+  inputs.nixpkgs.follows = "playgrounds/nixpkgs";
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
     imports = [ inputs.playgrounds.flakeModules.default ];
     systems = [ "x86_64-linux" ];
@@ -69,7 +71,23 @@ choose languages:
 }
 ```
 
-`packages.playgrounds` is then the directory to serve, as the framework's README describes. The
+`packages.playgrounds` is then the directory to serve, as the framework's README describes.
+
+**Binary cache.** Every push to `main` builds the packages and pushes them to the public cache
+<https://playgroundkit.cachix.org>, so a site fetches them instead of building compilers for
+hours. A site hits it when its nixpkgs follows this flake's (as above) and it adds the cache
+to its Nix configuration, in its flake or in CI (`cachix/cachix-action` with
+`name: playgroundkit`, no token):
+
+```nix
+nixConfig = {
+  extra-substituters = [ "https://playgroundkit.cachix.org" ];
+  extra-trusted-public-keys = [ "playgroundkit.cachix.org-1:f5CGgy/b4sb3Yo56xjrkPcpCJVZ6ICglwuc8BZltxC4=" ];
+};
+```
+
+A language with arguments of the site's own (`libraries`, `sources`) is built by the site, on
+cached compilers. The
 module only fills the framework's engine registry (`playgrounds.engines`) with the engines of
 this repository, so every option of `playgrounds.languages.<name>` is the framework's.
 

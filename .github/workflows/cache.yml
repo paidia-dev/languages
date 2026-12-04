@@ -1,0 +1,52 @@
+# Fills the public binary cache https://playgroundkit.cachix.org with what
+# `main` builds (docs/plan.md L7). A site's CI then fetches the language
+# packages instead of building them for hours.
+#
+# Each run builds only what the cache lacks. Nix fetches every derivation the
+# cache (or cache.nixos.org) already holds, and builds the rest; the Cachix
+# daemon pushes each path as soon as it is built, so a later run reuses every
+# compiler, engine and package that did not change, and a cancelled or
+# timed-out run keeps what it finished. When the cache already holds the
+# result, the run stops after evaluating.
+name: Cache
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes a running build obsolete; what it pushed stays.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  playgrounds:
+    name: build and push
+    runs-on: ubuntu-latest
+    # GitHub's limit for a hosted runner. The first run builds everything; if
+    # it runs out of time, the next run goes on from what was pushed.
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          # Fetching the `github:` inputs anonymously runs into rate limits.
+          github_access_token: ${{ github.token }}
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: playgroundkit
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Build what the cache lacks
+        run: |
+          out=$(nix eval --raw .#packages.x86_64-linux.playgrounds.outPath)
+          if nix path-info --store https://playgroundkit.cachix.org "$out" >/dev/null 2>&1; then
+            echo "The cache holds $out: nothing to build."
+          else
+            nix build .#playgrounds --no-link --print-build-logs
+          fi
