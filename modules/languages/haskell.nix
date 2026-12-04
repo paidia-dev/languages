@@ -185,6 +185,7 @@ in
         extraInputs: name: script:
         config.npmTask {
           inherit name script;
+          full = true;
           nativeBuildInputs = extraInputs;
           files = [
             (lib.fileset.fileFilter (

@@ -9,6 +9,10 @@
 #   docs-languages   every language under languages/ is in README.md's table
 #               (`nix build .#<id>`) and in docs/guide.md's table of routes,
 #               the two lists that drift when a language is added
+#   language-inputs   no language package depends on a file of the framework
+#               outside its protocol layer, worker library and builder (its
+#               D77), so that a framework change to the UI rebuilds no
+#               package: evaluation and a read of derivation files
 #   remote-sources   no language name in the framework's remote, wire, hosted
 #               world or engine writer (its D1)
 #
@@ -16,7 +20,12 @@
 # playgrounds, flake-module, flake-module-names, flake-module-merge and
 # partition-pins (playgrounds.nix), module-sources (engine-arguments.nix), and
 # each language's own (modules/languages/<id>.nix).
-{ inputs, ... }:
+{
+  inputs,
+  packageIds,
+  cp,
+  ...
+}:
 {
   perSystem =
     {
@@ -69,8 +78,11 @@
     in
     {
       checks = {
+        language-inputs = cp.checkLanguageInputs pkgs (map (id: config.packages.${id}) packageIds);
+
         unit = config.npmTask {
           name = "unit";
+          full = true;
           script = ''
             export HOME=$TMPDIR
             npm test
@@ -80,6 +92,7 @@
 
         typecheck = config.npmTask {
           name = "typecheck";
+          full = true;
           script = "npm run typecheck";
           sources = typescriptSources;
         };

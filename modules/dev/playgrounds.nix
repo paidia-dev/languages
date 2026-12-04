@@ -215,6 +215,7 @@ in
             lib.hasInfix "oxcaml" name
             || lib.elem name [
               "e2e"
+              "language-inputs"
               "playgrounds"
               "flake-module"
               "site"

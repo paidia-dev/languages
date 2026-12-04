@@ -411,6 +411,7 @@ in
 
         gleam-behaviour = config.npmTask {
           name = "gleam-behaviour";
+          full = true;
           files = [ (root + "/check.ts") ];
           script = "node languages/gleam/check.ts ${gleam}";
         };

@@ -9,9 +9,20 @@
 # ./node_modules (devshell.nix); direnv rebuilds it when the lock moves.
 #
 # The framework is an npm package of the lock (`code-playgrounds' as
-# `file:.playgrounds'), which nix installs from the framework flake's
-# `packages.npm' (`lib.npmOverrides'): the language sources import
-# `code-playgrounds/worker', `/protocol' and the like from it.
+# `file:.playgrounds'), which nix installs from the framework flake: the
+# language sources import `code-playgrounds/worker', `/protocol' and the like
+# from it. Two node_modules differ only in that package (the framework's D77):
+#   packages.node-modules          the whole package (`lib.npmOverrides'): the
+#                                  conformance kit, the `playgrounds' command,
+#                                  the UI; for the checks, the tests, the site
+#                                  and the dev shell
+#   packages.node-modules-workers  only `/protocol' and `/worker'
+#                                  (`lib.npmWorkersOverrides'): what a build
+#                                  that makes part of a package imports. A
+#                                  framework change to anything else leaves
+#                                  those derivations, and so every package,
+#                                  as it was, and its binary-cache entry.
+# `npmTask' uses the second unless it is given `full = true'.
 #
 # Packages for another platform are dropped before fetching. The lock lists
 # every prebuilt binary of esbuild, rolldown, lightningcss, Tailwind's oxide
@@ -99,6 +110,22 @@
         };
       packageLock = forPlatform lock;
 
+      # buildNodeModules takes no packageSourceOverrides: its npmDeps is
+      # replaced by an importNpmLock that has them.
+      nodeModules =
+        overrides:
+        pkgs.importNpmLock.buildNodeModules {
+          inherit package packageLock;
+          inherit (config) nodejs;
+          derivationArgs = {
+            npmDeps = pkgs.importNpmLock {
+              inherit package packageLock;
+              inherit (overrides) packageSourceOverrides;
+            };
+            inherit (overrides) env;
+          };
+        };
+
       # The files each derivation reads, so that a change reruns only what
       # reads it (nix.dev, "Working with local files").
       fileSets = rec {
@@ -143,31 +170,18 @@
           type = lib.types.functionTo lib.types.package;
           readOnly = true;
           description = ''
-            `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { } }`
+            `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { }, full ? false }`
             to a derivation that runs `script` in a copy of `sources` plus `files` (paths or
-            filesets), with node_modules linked from `packages.node-modules`.
+            filesets), with node_modules linked from `packages.node-modules-workers`
+            (the framework's `/protocol` and `/worker` only) or, with `full`, from
+            `packages.node-modules` (all of it: the conformance kit, `playgrounds`).
           '';
         };
       };
 
       config = {
-        packages.node-modules =
-          let
-            overrides = cp.npmOverrides pkgs;
-          in
-          # buildNodeModules takes no packageSourceOverrides: its npmDeps is
-          # replaced by an importNpmLock that has them.
-          pkgs.importNpmLock.buildNodeModules {
-            inherit package packageLock;
-            inherit (config) nodejs;
-            derivationArgs = {
-              npmDeps = pkgs.importNpmLock {
-                inherit package packageLock;
-                inherit (overrides) packageSourceOverrides;
-              };
-              inherit (overrides) env;
-            };
-          };
+        packages.node-modules = nodeModules (cp.npmOverrides pkgs);
+        packages.node-modules-workers = nodeModules (cp.npmWorkersOverrides pkgs);
 
         npmTask =
           {
@@ -178,6 +192,7 @@
             installPhase ? "touch $out",
             nativeBuildInputs ? [ ],
             env ? { },
+            full ? false,
           }:
           pkgs.stdenvNoCC.mkDerivation {
             pname = "${package.name}-${name}";
@@ -195,7 +210,7 @@
               pkgs.importNpmLock.hooks.linkNodeModulesHook
             ]
             ++ nativeBuildInputs;
-            npmDeps = config.packages.node-modules;
+            npmDeps = if full then config.packages.node-modules else config.packages.node-modules-workers;
 
             env = {
               ASTRO_TELEMETRY_DISABLED = "1";

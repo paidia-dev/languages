@@ -46,6 +46,7 @@
 
       checks.e2e = config.npmTask {
         name = "e2e";
+        full = true;
         sources = lib.fileset.unions [
           config.fileSets.npm
           ../../tests

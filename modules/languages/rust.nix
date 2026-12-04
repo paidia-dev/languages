@@ -386,6 +386,7 @@ in
 
         rust-examples = config.npmTask {
           name = "rust-examples";
+          full = true;
           files = [
             (root + "/check.ts")
             (root + "/examples")

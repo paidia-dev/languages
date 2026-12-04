@@ -340,6 +340,7 @@ in
 
         typst-examples = config.npmTask {
           name = "typst-examples";
+          full = true;
           files = [
             (root + "/check.ts")
             (root + "/examples")

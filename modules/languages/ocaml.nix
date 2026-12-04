@@ -380,6 +380,7 @@ in
 
         ocaml-exercises-catch = config.npmTask {
           name = "ocaml-exercises-catch";
+          full = true;
           files = [ (root + "/fixtures/exercises") ];
           script = ''
             exercises() { node node_modules/code-playgrounds/conformance/exercises.js ${ocaml} "$@"; }
@@ -428,18 +429,21 @@ in
 
         ocaml-behaviour = config.npmTask {
           name = "ocaml-behaviour";
+          full = true;
           files = behaviourFiles;
           script = "node languages/ocaml/behaviour.check.ts ${ocaml}";
         };
 
         ocaml-limits = config.npmTask {
           name = "ocaml-limits";
+          full = true;
           files = behaviourFiles;
           script = "node languages/ocaml/limits.check.ts ${ocaml}";
         };
 
         ocaml-messages = config.npmTask {
           name = "ocaml-messages";
+          full = true;
           files = behaviourFiles;
           script = "node languages/ocaml/messages.check.ts ${ocaml} | tee messages.txt";
           installPhase = "cp messages.txt $out";
@@ -449,6 +453,7 @@ in
         # Merlin knows it, in both toplevel variants.
         ocaml-sources = config.npmTask {
           name = "ocaml-sources";
+          full = true;
           files = behaviourFiles;
           script = "node languages/ocaml/sources.check.ts ${
             mkOcamlEngine pkgs { sources.greeting = root + "/fixtures/greeting"; }
@@ -473,6 +478,7 @@ in
           in
           config.npmTask {
             name = "ocaml-engines";
+            full = true;
             files = behaviourFiles;
             script = "node languages/ocaml/engines.check.ts ${strings} ${regex}";
           };

@@ -348,6 +348,7 @@ in
         # follow from a later use, directives, a final expression, errors.
         oxcaml-structure = config.npmTask {
           name = "oxcaml-structure";
+          full = true;
           files = checkFiles;
           script = "node languages/oxcaml/structure.check.ts ${oxcaml}";
         };
@@ -356,6 +357,7 @@ in
         # Merlin knows it, in both toplevel variants.
         oxcaml-sources = config.npmTask {
           name = "oxcaml-sources";
+          full = true;
           files = checkFiles ++ [ (root + "/fixtures") ];
           script = "node languages/oxcaml/sources.check.ts ${
             mkOxcamlEngine pkgs { sources.greeting = root + "/fixtures/greeting"; }

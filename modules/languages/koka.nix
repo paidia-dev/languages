@@ -251,6 +251,7 @@ in
 
         koka-examples = config.npmTask {
           name = "koka-examples";
+          full = true;
           files = [
             (../../languages/koka + "/check.ts")
             (../../languages/koka + "/examples")

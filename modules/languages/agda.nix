@@ -242,6 +242,7 @@ in
 
         agda-examples = config.npmTask {
           name = "agda-examples";
+          full = true;
           files = [
             (../../languages/agda + "/verify.ts")
             (../../languages/agda + "/examples")

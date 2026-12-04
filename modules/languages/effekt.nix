@@ -174,6 +174,7 @@ in
 
         effekt-examples = config.npmTask {
           name = "effekt-examples";
+          full = true;
           files = [
             (../../languages/effekt + "/check.ts")
             (../../languages/effekt + "/examples")
@@ -184,6 +185,7 @@ in
         # `sources': a program imports a module of the site's own.
         effekt-sources = config.npmTask {
           name = "effekt-sources";
+          full = true;
           files = [
             (../../languages/effekt + "/check.ts")
             (../../languages/effekt + "/fixtures")
