@@ -7,9 +7,11 @@
 #       the solved package set (an opam-nix scope) for one system.
 #
 # This is import-from-derivation: evaluating it runs the solver. Nothing but
-# OxCaml's own outputs and checks may evaluate it. Nothing comes from a binary
-# cache (OxCaml's own cache serves its CI only): the first build compiles the
-# compiler and every package from source.
+# OxCaml's own outputs and checks may evaluate it. Nothing comes from
+# cache.nixos.org or OxCaml's own cache (which serves its CI only): the first
+# build compiles the compiler and every package from source, and this
+# repository's CI pushes them to its own cache (docs/plan.md L7). Each source
+# is fetched from opam's archive cache first (`fromOpamCache' below).
 #
 # Exact versions. OxCaml builds each tool for one compiler release, and left to
 # choose among versions opam's solver takes minutes over these repositories,
@@ -57,22 +59,91 @@ let
     ocamlfind = "*";
     wasm_of_ocaml-compiler = "6.3.2+ox";
   };
+  inherit (pkgs) lib;
+
+  # opam's archive cache, which holds each archive of the opam repository by its checksum:
+  # https://opam.ocaml.org/cache/<algo>/<first two hex digits>/<hex>.
+  opamCacheUrl =
+    checksum:
+    let
+      sri = builtins.convertHash (checksum // { toHashFormat = "sri"; });
+      hex = builtins.convertHash {
+        hash = sri;
+        toHashFormat = "base16";
+      };
+    in
+    "https://opam.ocaml.org/cache/${lib.head (lib.splitString "-" sri)}/${builtins.substring 0 2 hex}/${hex}";
+
+  # The checksum of a fetchurl call as opam-nix makes it: `hash' (an md5, as SRI), or
+  # `sha512' or `sha256' (hex).
+  checksumOf =
+    args:
+    if args.hash or "" != "" then
+      { inherit (args) hash; }
+    else if args.sha512 or "" != "" then
+      {
+        hash = args.sha512;
+        hashAlgo = "sha512";
+      }
+    else if args.sha256 or "" != "" then
+      {
+        hash = args.sha256;
+        hashAlgo = "sha256";
+      }
+    else
+      null;
+
+  # Every source of the scope, a package's own and its extra sources, comes from opam's cache
+  # first and its upstream second, as opam itself fetches: opam-nix fetches each with the
+  # scope's `nixpkgs.fetchurl'. Why: an upstream under maintenance can answer 200 with a page
+  # of its own, which fails the checksum, and fetchurl tries the next URL only when a download
+  # fails. A fixed-output path is named by its checksum, so this changes no output path and
+  # rebuilds nothing.
+  fromOpamCache = _: prev: {
+    nixpkgs = prev.nixpkgs.extend (
+      _: super: {
+        fetchurl =
+          args:
+          let
+            checksum = if builtins.isAttrs args then checksumOf args else null;
+          in
+          super.fetchurl (
+            if checksum == null then
+              args
+            else
+              let
+                urls = args.urls or [ args.url ];
+              in
+              removeAttrs args [ "url" ]
+              // {
+                # fetchurl names the file after the first URL; the upstream's name keeps the
+                # output path.
+                name = args.name or (baseNameOf (toString (builtins.head urls)));
+                urls = [ (opamCacheUrl checksum) ] ++ urls;
+              }
+          );
+      }
+    );
+  };
 in
-(opam-nix.queryToScope
-  {
-    repos = [
-      inputs.oxcaml-opam-repository
-      inputs.opam-repository
-    ];
-    resolveArgs.dev = true;
-  }
-  (
+(
+  (opam-nix.queryToScope
     {
-      oxcaml-compiler = release;
+      repos = [
+        inputs.oxcaml-opam-repository
+        inputs.opam-repository
+      ];
+      resolveArgs.dev = true;
     }
-    // tools
-    // libraries
-  )
+    (
+      {
+        oxcaml-compiler = release;
+      }
+      // tools
+      // libraries
+    )
+  ).overrideScope
+    fromOpamCache
 ).overrideScope
   (
     _: prev: {

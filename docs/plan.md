@@ -126,3 +126,12 @@ author's choice of 2026-12-04: CI fills the cache, and its token is only the rep
   the least recently used paths beyond it). Why: a site's CI on GitHub Actions cannot build the
   engines within its time limits, and the built directory is 352 MiB once nothing in it names
   the store (L6).
+
+### L8. opam sources come from opam's archive cache first (2026-12-04)
+
+The OxCaml toolchain's scope (`modules/languages/_oxcaml/toolchain.nix`) fetches every source,
+a package's own and its extra sources, from <https://opam.ocaml.org/cache> first and its
+upstream second, as opam itself does. Why: CI's first run failed when an upstream under
+maintenance answered 200 with a page of its own; the checksum failed, and fetchurl tries the
+next URL only when a download fails. A fixed-output path is named by its checksum and its
+name, and the name stays the upstream's, so no output path changed.
