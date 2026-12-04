@@ -68,7 +68,7 @@ A check that runs Node on a package's worker (the conformance kit, the behaviour
 exercises' catch) is `config.npmTask` with `files = [ … ]` and the installed npm package, not a
 source tree that includes the framework's `packages/`. Why: the framework's sources are an
 input, not a path in this tree, and `node_modules/code-playgrounds` is exactly what a site
-gets.
+gets. A check says `full = true` (L9).
 
 ### L4. The browser tests drive the framework's harness (2026-12-04)
 
@@ -134,3 +134,26 @@ upstream second, as opam itself does. Why: a build on a fresh machine failed whe
 upstream under maintenance answered 200 with a page of its own; the checksum failed, and
 fetchurl tries the next URL only when a download fails. A fixed-output path is named by its
 checksum and its name, and the name stays the upstream's, so no output path changed.
+
+### L9. A package's builds see the framework's protocol and worker only (2026-12-04)
+
+Every package's derivation changed with any file of the framework, a stylesheet included, so
+each framework bump rebuilt every language's workers and pushed them all to the cache again
+(L6, L7), although the packages were byte-identical. The cause was the `node_modules` the
+workers are built in, which installed the framework's whole npm package. The framework's D77
+adds `packages.npm-workers` (only `code-playgrounds/protocol` and `/worker`) and
+`lib.npmWorkersOverrides`.
+
+- **Two `node_modules` from one lock.** `packages.node-modules` installs the whole package
+  (checks, tests, the site, the dev shell); `packages.node-modules-workers` installs the
+  workers' part. `config.npmTask` uses the second unless given `full = true`, which every
+  check does (`-examples`, `-sources`, `-behaviour`, `-limits`, `-messages`, `-structure`,
+  `-engines`, the exercises, `unit`, `typecheck`, `e2e`): they import `code-playgrounds/conformance`
+  or `/core`, or run `playgrounds`. The default is the narrow one so that a build that forgets
+  nothing keeps the cache entry; a check that forgets `full` fails to find its module.
+- **Held by `checks.language-inputs`**, the framework's `lib.checkLanguageInputs` over every
+  package here: no framework file outside its protocol layer, worker library and builder is
+  among a package's inputs.
+- **Verified** with throwaway changes to the framework's stylesheet, elements and core: of the
+  88 packages, only `playgrounds`, `site`, `test-harness` and `node-modules` changed
+  derivation; every language package kept its derivation path and, for `lua`, its bytes.

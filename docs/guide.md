@@ -47,7 +47,8 @@ table of routes above.
 
 The framework's code comes in two ways: the flake input `code-playgrounds` (its `lib`, its
 modules, `packages.npm` and `packages.test-harness`), and the npm package it builds, which
-`node_modules` installs from the store (`lib.npmOverrides`). After a change in the framework
+`node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which
+builds a package's parts, installs `packages.npm-workers`, L9). After a change in the framework
 that this repository depends on, move the lock: `nix flake update code-playgrounds` here, and
 `nix build code-playgrounds#npm --out-link .playgrounds` followed by `npm install` (the lock
 only) if the package's own dependencies changed.
