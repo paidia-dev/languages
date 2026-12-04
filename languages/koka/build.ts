@@ -19,6 +19,7 @@ for (const [name, entry] of [
 ] as const) {
   await build({
     configFile: false,
+    resolve: { preserveSymlinks: true },
     logLevel: "warn",
     build: {
       outDir: out,

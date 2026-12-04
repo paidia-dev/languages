@@ -16,6 +16,7 @@ if (!out) throw new Error("usage: build.ts <out-dir>");
 for (const name of ["lsp", "run"]) {
   await build({
     configFile: false,
+    resolve: { preserveSymlinks: true },
     logLevel: "warn",
     build: {
       outDir: out,

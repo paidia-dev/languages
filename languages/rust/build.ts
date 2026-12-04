@@ -18,6 +18,7 @@ const scratch = mkdtempSync(join(tmpdir(), "rust-worker-"));
 try {
   await build({
     configFile: false,
+    resolve: { preserveSymlinks: true },
     logLevel: "warn",
     build: {
       outDir: scratch,

@@ -18,6 +18,7 @@ if (!out) {
 const bundle = (entry: string, name: string, fileName: string, empty: boolean) =>
   build({
     configFile: false,
+    resolve: { preserveSymlinks: true },
     logLevel: "warn",
     build: {
       outDir: out,

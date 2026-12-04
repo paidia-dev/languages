@@ -51,6 +51,7 @@ writeFileSync(
 
 await build({
   configFile: false,
+  resolve: { preserveSymlinks: true },
   logLevel: "warn",
   build: {
     outDir: out,
@@ -64,6 +65,7 @@ await build({
 
 await build({
   configFile: false,
+  resolve: { preserveSymlinks: true },
   logLevel: "warn",
   build: {
     outDir: out,

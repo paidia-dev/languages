@@ -21,7 +21,7 @@ await mkdir(out, { recursive: true });
 await build({
   configFile: false,
   logLevel: "warn",
-  resolve: { alias: { "deduxit-web": join(web, "deduxit_web.js") } },
+  resolve: { preserveSymlinks: true, alias: { "deduxit-web": join(web, "deduxit_web.js") } },
   plugins: [
     {
       // The glue names its module by `new URL("…_bg.wasm", import.meta.url)` when

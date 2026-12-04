@@ -20,6 +20,7 @@ try {
   for (const name of ["lsp", "run"]) {
     await build({
       configFile: false,
+      resolve: { preserveSymlinks: true },
       logLevel: "warn",
       build: {
         outDir: scratch,
