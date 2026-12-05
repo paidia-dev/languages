@@ -147,7 +147,7 @@ each framework bump rebuilt every language's workers and pushed them all to the 
 (L6, L7), although the packages were byte-identical. The cause was the `node_modules` the
 workers are built in, which installed the framework's whole npm package. The framework's D77
 adds `packages.npm-workers` (only `code-playgrounds/protocol` and `/worker`) and
-`lib.npmWorkersOverrides`.
+`lib.npmWorkersOverrides`. L10 replaces both with the scoped packages and `lib.npmWorkerOverrides`.
 
 - **Two `node_modules` from one lock.** `packages.node-modules` installs the whole package
   (checks, tests, the site, the dev shell); `packages.node-modules-workers` installs the
@@ -166,9 +166,10 @@ adds `packages.npm-workers` (only `code-playgrounds/protocol` and `/worker`) and
 ### L10. The workers import the scoped packages (2026-12-05)
 
 The framework's D82 publishes `@code-playgrounds/protocol` and `@code-playgrounds/worker` as
-packages of their own and keeps `code-playgrounds/protocol` and `/worker` only as re-exports
-for the release-candidate series. Every worker imports the scoped names (the framework's
-`docs/migrating.md` has the `sed`), so nothing a package builds mentions `code-playgrounds`.
+packages of their own; the old names `code-playgrounds/protocol` and `/worker`,
+`packages.npm-workers` and `lib.npmWorkersOverrides` are re-exports the framework removes.
+Every worker imports the scoped names (the framework's `docs/migrating.md` has the `sed`), so
+nothing a package builds mentions `code-playgrounds`, and nothing here uses an old name.
 
 - **Three links in each lock.** The root and `site/` list `@code-playgrounds/protocol`,
   `@code-playgrounds/worker` and `code-playgrounds` as `file:` entries
