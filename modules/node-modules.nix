@@ -145,9 +145,7 @@
             let
               m = lock.packages.${path};
               deps = lib.attrNames (
-                (m.dependencies or { })
-                // (m.optionalDependencies or { })
-                // (m.peerDependencies or { })
+                (m.dependencies or { }) // (m.optionalDependencies or { }) // (m.peerDependencies or { })
               );
             in
             builtins.filter (p: p != null && p != dropped) (map (resolve path) deps);
@@ -251,9 +249,10 @@
 
       config = {
         packages.node-modules = nodeModules { inherit package packageLock; } (cp.npmOverrides pkgs);
-        packages.node-modules-workers = nodeModules { inherit (workers) package; packageLock = workers.lock; } (
-          cp.npmWorkerOverrides pkgs
-        );
+        packages.node-modules-workers = nodeModules {
+          inherit (workers) package;
+          packageLock = workers.lock;
+        } (cp.npmWorkerOverrides pkgs);
 
         npmTask =
           {
