@@ -149,4 +149,7 @@ for coding agents.
 
 ## Licence
 
-GPL-3.0-or-later. See `LICENSE`. Vendored files keep their own licences beside them.
+MIT OR Apache-2.0, at your option: `LICENSE-MIT`, `LICENSE-APACHE`. A file derived from another
+project (the patches of a toolchain, a vendored file) keeps that project's licence, noted in
+`REUSE.toml` or beside it. Each language's bundled toolchain keeps its own licences, listed in the
+package's `license` (a bundle's own code is `MIT OR Apache-2.0`).

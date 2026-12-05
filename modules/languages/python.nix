@@ -29,7 +29,7 @@
 # the editor's diagnostics.
 #
 # Pinned: Pyodide's `pyodide-core` release tarball (MPL-2.0; CPython is under
-# the PSF licence, both GPL-compatible), the ruff tag and every crate by the
+# the PSF licence), the ruff tag and every crate by the
 # checksum in its Cargo.lock (ty is MIT), and wasm-bindgen's tool by version.
 # Moving Pyodide or ty is a decision: edit the versions and hashes here, and
 # the wasm-bindgen version in _python/ty.nix to what Cargo.lock names.
@@ -160,9 +160,9 @@ let
             status = "error";
           }
         ];
-        # The package's own code (GPL), Pyodide (MPL-2.0) and CPython (PSF-2.0),
+        # The package's own code (MIT OR Apache-2.0), Pyodide (MPL-2.0) and CPython (PSF-2.0),
         # ty and its crates (MIT, Apache-2.0 and the like), the grammar (MIT).
-        license = "GPL-3.0-or-later AND MPL-2.0 AND PSF-2.0 AND MIT AND Apache-2.0";
+        license = "(MIT OR Apache-2.0) AND MPL-2.0 AND PSF-2.0 AND MIT AND Apache-2.0";
       };
       src = pkgs.runCommand "playground-python-files" { } ''
         mkdir -p $out/examples

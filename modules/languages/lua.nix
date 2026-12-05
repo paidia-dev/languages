@@ -170,7 +170,7 @@ let
             status = "error";
           }
         ];
-        license = "GPL-3.0-or-later AND MIT";
+        license = "(MIT OR Apache-2.0) AND MIT";
       };
       src = pkgs.runCommand "playground-lua-files" { } ''
         mkdir -p $out/examples

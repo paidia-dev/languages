@@ -151,7 +151,7 @@ let
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
         # The package's own code, sql.js (MIT), SQLite (public domain).
-        license = "GPL-3.0-or-later AND MIT AND blessing";
+        license = "(MIT OR Apache-2.0) AND MIT AND blessing";
       };
       src = pkgs.runCommand "playground-sql-files" { } ''
         mkdir -p $out/examples

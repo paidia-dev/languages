@@ -58,11 +58,15 @@ fix-ups as consuming sites report them.
 5. **Containment is not negotiable:** a package never needs `allow-same-origin` beside
    `allow-scripts`, a network, or a run without the reader's action (the framework's D5).
 6. **Latest standard.** Each language defaults to its newest edition or standard.
-7. **Licence: GPL-3.0-or-later.** A new dependency or vendored file must be compatible:
-   MIT, BSD, Apache-2.0, LGPL, GPL-3.0, EUPL-1.2 (its appendix lists GPL-3.0), MPL-2.0, and
-   permissive ones like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for
-   fonts also OFL-1.1, for data also the W3C Document licence (the author, 2026-12-02). EPL,
-   GPL-2.0-only and any other: ask first. A vendored file's licence sits beside it.
+7. **Licence: MIT OR Apache-2.0** for this repository's own code (the author, 2026-12-05;
+   `LICENSE-MIT`, `LICENSE-APACHE`). A bundled toolchain keeps its own licences, and a package's
+   `license` reads `(MIT OR Apache-2.0) AND <the toolchain's>`. A file derived from another
+   project (a patch of its source, a vendored file) keeps that project's licence, noted in
+   `REUSE.toml` and beside it. A new dependency or vendored file must be one of: MIT, BSD,
+   Apache-2.0, LGPL, GPL-3.0 (a bundled toolchain only), EUPL-1.2, MPL-2.0, and permissive ones
+   like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for fonts also OFL-1.1,
+   for data also the W3C Document licence (the author, 2026-12-02). EPL, GPL-2.0-only and any
+   other: ask first.
 
 ## Writing
 

@@ -58,5 +58,5 @@
       "expected": "examples/exceptions.expected"
     }
   ],
-  "license": "GPL-3.0-or-later AND MIT AND MPL-2.0 AND Apache-2.0"
+  "license": "(MIT OR Apache-2.0) AND MIT AND MPL-2.0 AND Apache-2.0"
 }

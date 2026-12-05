@@ -164,7 +164,7 @@ let
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
         # The package's own code and grammar, and SOSML (GPL-3.0).
-        license = "GPL-3.0-or-later AND GPL-3.0-only";
+        license = "(MIT OR Apache-2.0) AND GPL-3.0-only";
       };
       src = pkgs.runCommand "playground-sml-files" { } ''
         mkdir -p $out/examples

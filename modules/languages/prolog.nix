@@ -175,9 +175,9 @@ let
             status = "error";
           }
         ];
-        # The package's own code (GPL), SWI-Prolog and its libraries (BSD-2-Clause),
+        # The package's own code (MIT OR Apache-2.0), SWI-Prolog and its libraries (BSD-2-Clause),
         # the grammar (MIT).
-        license = "GPL-3.0-or-later AND BSD-2-Clause AND MIT";
+        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND MIT";
       };
       src = pkgs.runCommand "playground-prolog-files" { } ''
         mkdir -p $out/examples

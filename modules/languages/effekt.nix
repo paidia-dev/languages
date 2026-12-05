@@ -47,7 +47,7 @@
 # fetch from the official repository, pinned by hash. The build is not
 # reproducible (each week's rebuild of one tag differs in bytes, not in size),
 # hence one commit per release, the first after it. Its licences: Effekt (MIT),
-# Kiama (MPL-2.0, compatible with GPL-3.0-or-later), the Scala and Scala.js
+# Kiama (MPL-2.0), the Scala and Scala.js
 # libraries (Apache-2.0); the file's header carries them into the package.
 #
 # To move to a newer release: find the website commit "Github Action: update

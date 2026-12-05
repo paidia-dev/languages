@@ -298,7 +298,7 @@ let
         ];
         # The package's own code, OCaml's runtime (LGPL with its linking
         # exception), Merlin (MIT), QCheck (BSD-2-Clause) and the grammar (MIT).
-        license = "GPL-3.0-or-later AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause";
       };
 
       src = pkgs.runCommand "playground-ocaml-files" { } ''

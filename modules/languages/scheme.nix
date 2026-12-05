@@ -168,9 +168,9 @@ let
             status = "error";
           }
         ];
-        # The package's own code (GPL), Chibi-Scheme (BSD-3-Clause), and
+        # The package's own code (MIT OR Apache-2.0), Chibi-Scheme (BSD-3-Clause), and
         # Emscripten's runtime and C library in the module (MIT).
-        license = "GPL-3.0-or-later AND BSD-3-Clause AND MIT";
+        license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND MIT";
       };
       src = pkgs.runCommand "playground-scheme-files" { } ''
         mkdir -p $out/examples

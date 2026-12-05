@@ -2,7 +2,7 @@ cabal-version: 3.0
 name: linear-demo
 version: 0.1.0
 synopsis: A tiny local package for the Haskell package's checks
-license: GPL-3.0-or-later
+license: MIT OR Apache-2.0
 build-type: Simple
 
 library

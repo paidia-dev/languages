@@ -421,7 +421,7 @@ let
         ) l.examples;
         # The server and the grammars are this repository's; the module and its
         # notices are deduxit's (EUPL-1.2) and the crates linked into it.
-        license = "GPL-3.0-or-later AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Unicode-3.0 AND Zlib";
+        license = "(MIT OR Apache-2.0) AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Unicode-3.0 AND Zlib";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples

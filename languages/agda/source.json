@@ -78,5 +78,5 @@
     },
     { "name": "A type error", "path": "examples/error.agda", "status": "error" }
   ],
-  "license": "MIT AND BSD-3-Clause AND LGPL-3.0-or-later"
+  "license": "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND LGPL-3.0-or-later"
 }

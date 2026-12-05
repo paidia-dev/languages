@@ -173,7 +173,7 @@ let
     ];
     # The package's own code; rust-analyzer, wasm-bindgen, hashbrown and the
     # standard library's sources (MIT OR Apache-2.0); the grammar (MIT).
-    license = "GPL-3.0-or-later AND MIT AND Apache-2.0 AND Unicode-3.0 AND Zlib";
+    license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Unicode-3.0 AND Zlib";
   };
 
   mkRustEngine =

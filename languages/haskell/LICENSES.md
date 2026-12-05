@@ -16,10 +16,10 @@ file is in `licenses/<package>/`. The parts and their licences:
 | Hackage packages (`libHS<package>-….so`, `.dyn_hi`; none unless requested) | each package's own: `licenses/` |
 | `browser_wasi_shim` (bundled into `ghc.mjs`; `LICENSE-MIT`, `LICENSE-APACHE`) | MIT OR Apache-2.0 |
 | `dyld.mjs`, `prelude.mjs`, `post-link.mjs` (bundled into `ghc.mjs`) | GHC's (BSD-3-Clause) |
-| `worker.js` and the rest of this package | GPL-3.0-or-later |
+| `worker.js` and the rest of this package | MIT OR Apache-2.0 |
 | The grammar (`haskell.tmLanguage.LICENSE.md`) | BSD-3-Clause, MIT |
 
-All of them are compatible with GPL-3.0-or-later.
+The package's own code is MIT OR Apache-2.0; the other parts keep their licences.
 
 ## GHC's licence (BSD-3-Clause)
 

@@ -223,7 +223,7 @@ let
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) l.examples;
         # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
-        license = "GPL-3.0-or-later AND Apache-2.0 AND MIT";
+        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples

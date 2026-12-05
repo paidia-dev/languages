@@ -1,0 +1,33 @@
+version = 1
+
+# Licences by part. The default is this repository's own code; a file derived from another
+# project keeps that project's licence (AGENTS.md, rule 7). A toolchain a package bundles keeps
+# its own licences, listed in the package's `license` and shipped with its texts.
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# Patches of the OCaml toolchain's runtime sources: js_of_ocaml and wasm_of_ocaml (LGPL-2.1
+# with the linking exception).
+[[annotations]]
+path = "modules/languages/_oxcaml/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The js_of_ocaml and wasm_of_ocaml authors"
+SPDX-License-Identifier = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"
+
+# Patches of Koka's source (Apache-2.0).
+[[annotations]]
+path = "modules/languages/_koka/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Koka authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
+[[annotations]]
+path = "languages/rust/ra_ap_paths.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The rust-analyzer authors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"

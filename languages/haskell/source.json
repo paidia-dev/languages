@@ -69,5 +69,5 @@
       "expected": "examples/classes.expected"
     }
   ],
-  "license": "BSD-3-Clause AND MIT AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later"
+  "license": "BSD-3-Clause AND MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)"
 }

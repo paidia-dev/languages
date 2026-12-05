@@ -198,9 +198,9 @@ let
         ];
     # The package's own code; Gleam and gleam_stdlib (Apache-2.0); the crates
     # the module links (gleam.crates.txt: mostly MIT and Apache-2.0, five of
-    # them MPL-2.0, which GPL-3.0 may be combined with; their licence texts in
+    # them MPL-2.0; their licence texts in
     # gleam.THIRD-PARTY-NOTICES.txt); the grammar (MIT).
-    license = "GPL-3.0-or-later AND Apache-2.0 AND MIT AND MPL-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND Zlib AND BSL-1.0 AND CC0-1.0";
+    license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND MPL-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND Zlib AND BSL-1.0 AND CC0-1.0";
   };
 
   mkGleamEngine =

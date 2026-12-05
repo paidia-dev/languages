@@ -136,7 +136,7 @@ let
           }
         ];
         # The package's own code, coq-lsp, and the grammar (MIT).
-        license = "GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND MIT";
       };
       src = pkgs.runCommand "playground-rocq-files" { } ''
         mkdir -p $out/examples
