@@ -29,7 +29,7 @@ test("the home page's JavaScript playground runs", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${DOCS}/`);
   const js = page.locator('paidia-playground[language="javascript"]');
-  await expect(js.locator(".pg-run")).toHaveText(/^Run \(JavaScript, [\d.]+ (kB|MB)\)$/);
+  await expect(js.locator(".pg-run")).toHaveText(/^Run \([\d.]+ (kB|MB)\)$/);
   await js.locator(".pg-run").click();
   await expect(js.locator(".pg-output")).toContainText("Hello, playgrounds!", { timeout: 60_000 });
   expect(found, found.join("\n")).toEqual([]);
