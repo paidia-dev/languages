@@ -12,7 +12,7 @@
  *   drawing   the proof, or the Kripke model, as SVG
  *   export    the proof as LaTeX, Typst and Rocq, and as text
  */
-import type { Item, Tree } from "code-playgrounds/protocol";
+import type { Item, Tree } from "@code-playgrounds/protocol";
 import type { Doc } from "./document.ts";
 import { treeOf, inferencesOf } from "./derivation.ts";
 import {

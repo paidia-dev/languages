@@ -19,8 +19,8 @@
  * (the framework's docs/protocol.md §4.4).
  */
 import type * as TS from "typescript";
-import type { Item, OutputDecl } from "code-playgrounds/protocol";
-import { type Diagnostic, serve } from "code-playgrounds/worker";
+import type { Item, OutputDecl } from "@code-playgrounds/protocol";
+import { type Diagnostic, serve } from "@code-playgrounds/worker";
 import { format, inspect } from "./inspect.ts";
 import { lineStarts, positionAt } from "./positions.ts";
 

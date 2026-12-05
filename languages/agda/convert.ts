@@ -2,7 +2,7 @@
  * Agda's messages, goals and contexts as what the host shows: LSP diagnostics
  * and the text of the outputs. Shared by the two workers.
  */
-import type { Diagnostic } from "code-playgrounds/worker";
+import type { Diagnostic } from "@code-playgrounds/worker";
 import {
   type Goal,
   type GoalContext,

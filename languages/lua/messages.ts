@@ -4,7 +4,7 @@
  * bytecode listing without addresses. The chunk is named `main.lua`
  * (playground.c), so every message about the program starts `main.lua:LINE:`.
  */
-import type { Range } from "code-playgrounds/protocol";
+import type { Range } from "@code-playgrounds/protocol";
 
 export const CHUNK = "main.lua";
 

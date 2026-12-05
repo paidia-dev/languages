@@ -14,7 +14,7 @@ import { startNodeWorker } from "code-playgrounds/conformance";
 import { Engine } from "code-playgrounds/conformance";
 import { Client, Timeout } from "code-playgrounds/conformance";
 import type { Launcher } from "code-playgrounds/core";
-import { type Item, METHODS } from "code-playgrounds/protocol";
+import { type Item, METHODS } from "@code-playgrounds/protocol";
 import { checker, type Context, loadPackage } from "./harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "limits.check.ts");

@@ -17,8 +17,8 @@
  * `types` checks without evaluating: one `code` item per declaration with
  * its bindings and types, linked to the declaration.
  */
-import type { Item, OutputDecl, Range } from "code-playgrounds/protocol";
-import { serve } from "code-playgrounds/worker";
+import type { Item, OutputDecl, Range } from "@code-playgrounds/protocol";
+import { serve } from "@code-playgrounds/worker";
 import { analyse, type Span } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import { lineStarts, positionAt } from "./positions.ts";

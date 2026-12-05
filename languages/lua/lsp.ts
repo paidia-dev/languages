@@ -12,7 +12,7 @@ import {
   type Diagnostic,
   type Position,
   serve,
-} from "code-playgrounds/worker";
+} from "@code-playgrounds/worker";
 import { type Doc, doc, globals, KEYWORDS, LIBRARIES, members } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
 import { CHUNK, locate, syntaxRange } from "./messages.ts";

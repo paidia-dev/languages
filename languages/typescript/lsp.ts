@@ -13,7 +13,7 @@
  * start in Chromium inside the frame's opaque origin).
  */
 import type * as TS from "typescript";
-import { type Document, type Position, serve } from "code-playgrounds/worker";
+import { type Document, type Position, serve } from "@code-playgrounds/worker";
 import { lineStarts, offsetAt, positionAt } from "./positions.ts";
 
 importScripts("typescript.js");

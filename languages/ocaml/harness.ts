@@ -16,7 +16,7 @@ import {
   METHODS,
   type ProduceResult,
   type Variant,
-} from "code-playgrounds/protocol";
+} from "@code-playgrounds/protocol";
 
 export type Context = { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
 

@@ -19,7 +19,7 @@ import {
   METHODS,
   type ProduceResult,
   type Variant,
-} from "code-playgrounds/protocol";
+} from "@code-playgrounds/protocol";
 
 const dir = process.argv[2];
 if (!dir) {

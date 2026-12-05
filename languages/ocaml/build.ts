@@ -1,6 +1,6 @@
 /**
  * Bundles the workers' glue into classic scripts: the toplevel worker's
- * (./toplevel.ts, with `serve` from code-playgrounds/worker) as `<out>/toplevel.js`,
+ * (./toplevel.ts, with `serve` from @code-playgrounds/worker) as `<out>/toplevel.js`,
  * and the language server's loader (./lsp.ts) as `<out>/lsp.js`. OxCaml's
  * package bundles its own toplevel entry (../oxcaml/toplevel.ts) the same way.
  *

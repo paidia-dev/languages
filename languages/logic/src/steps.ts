@@ -15,7 +15,7 @@
  * and the reasons are shown on demand, since a hint runs a search. The
  * derivation's item has Undo.
  */
-import type { Item } from "code-playgrounds/protocol";
+import type { Item } from "@code-playgrounds/protocol";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { KIND, text } from "./items.ts";
 import {

@@ -13,8 +13,8 @@
  * (the framework's docs/protocol.md §4.4). The standard library is checked once, by the first
  * run, and kept.
  */
-import type { Diagnostic as Reported, Item, OutputDecl } from "code-playgrounds/protocol";
-import { serve } from "code-playgrounds/worker";
+import type { Diagnostic as Reported, Item, OutputDecl } from "@code-playgrounds/protocol";
+import { serve } from "@code-playgrounds/worker";
 import {
   compileErrors,
   type Diagnostic,

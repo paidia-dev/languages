@@ -19,8 +19,8 @@
  * status is `error`, with the diagnostics. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item } from "code-playgrounds/protocol";
-import { type Diagnostic, serve } from "code-playgrounds/worker";
+import type { Item } from "@code-playgrounds/protocol";
+import { type Diagnostic, serve } from "@code-playgrounds/worker";
 import { type Analysis, createCompiler } from "./compiler.ts";
 
 type Stream = "stdout" | "stderr";

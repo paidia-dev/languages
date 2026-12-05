@@ -13,7 +13,7 @@
  * deduxit searches for proofs in the natural deduction files it ships only;
  * the other calculi are built by hand with `steps`.
  */
-import type { Item } from "code-playgrounds/protocol";
+import type { Item } from "@code-playgrounds/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { calculus as vocabulary } from "./fragments.ts";

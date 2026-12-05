@@ -6,7 +6,7 @@
  * outputs a document produces.
  */
 import type { Engine } from "code-playgrounds/conformance";
-import type { Item } from "code-playgrounds/protocol";
+import type { Item } from "@code-playgrounds/protocol";
 
 type Produced = Awaited<ReturnType<Engine["produce"]>>;
 type Acted = Awaited<ReturnType<Engine["action"]>>;

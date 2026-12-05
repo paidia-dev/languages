@@ -1,6 +1,6 @@
 /** The items the server answers with (the framework's docs/protocol.md §5.3), and the diagnostics of a failure. */
-import type { Item, Range, Tree } from "code-playgrounds/protocol";
-import type { Diagnostic } from "code-playgrounds/worker";
+import type { Item, Range, Tree } from "@code-playgrounds/protocol";
+import type { Diagnostic } from "@code-playgrounds/worker";
 import { type Doc, rangeOf } from "./document.ts";
 import type { Failure, Kripke, Structure } from "./wasm.ts";
 

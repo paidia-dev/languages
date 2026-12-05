@@ -15,7 +15,7 @@
  * The last line is the conclusion. deduxit has no structured form of the
  * derivation's text that every suite shares, so this is it (the framework's docs/plan.md D37).
  */
-import type { Tree } from "code-playgrounds/protocol";
+import type { Tree } from "@code-playgrounds/protocol";
 
 export interface Inference {
   number: number;

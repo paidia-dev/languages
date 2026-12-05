@@ -20,7 +20,7 @@ import {
   type Document,
   type Position,
   serve,
-} from "code-playgrounds/worker";
+} from "@code-playgrounds/worker";
 import { fromOffset, type Range, splitLines } from "./positions.ts";
 import { arity, wordAt } from "./lexical.ts";
 import { boot, fresh, type Instance } from "./swipl.ts";

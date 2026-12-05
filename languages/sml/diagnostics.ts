@@ -2,7 +2,7 @@
  * An analysis's failure and warnings as LSP diagnostics, for the language
  * server (live) and the run worker (the items of a failed run).
  */
-import type { Diagnostic } from "code-playgrounds/worker";
+import type { Diagnostic } from "@code-playgrounds/worker";
 import type { Analysis, Span } from "./analyse.ts";
 import { lineStarts, positionAt } from "./positions.ts";
 

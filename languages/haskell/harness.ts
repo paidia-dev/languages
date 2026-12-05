@@ -15,7 +15,7 @@ import {
   type Manifest,
   METHODS,
   type ProduceResult,
-} from "code-playgrounds/protocol";
+} from "@code-playgrounds/protocol";
 
 export interface Run {
   status: string;

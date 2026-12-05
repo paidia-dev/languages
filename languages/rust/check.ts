@@ -14,7 +14,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "code-playgrounds/conformance";
 import { startNodeWorker } from "code-playgrounds/conformance";
-import { checkItem, type Manifest, METHODS, type ProduceResult } from "code-playgrounds/protocol";
+import { checkItem, type Manifest, METHODS, type ProduceResult } from "@code-playgrounds/protocol";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");

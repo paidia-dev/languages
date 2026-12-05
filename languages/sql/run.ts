@@ -14,8 +14,8 @@
  * share nothing.
  */
 import type { Value } from "sql.js";
-import type { Item, OutputDecl } from "code-playgrounds/protocol";
-import { serve } from "code-playgrounds/worker";
+import type { Item, OutputDecl } from "@code-playgrounds/protocol";
+import { serve } from "@code-playgrounds/worker";
 import { analyze, locate } from "./analysis.ts";
 import { load, type Sql } from "./engine.ts";
 import { eachStatement, isDml, messageOf, refusal, significant } from "./script.ts";

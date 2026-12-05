@@ -10,8 +10,8 @@
  * Nothing can interrupt Lua from outside, so a program that never ends is the
  * host's timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "code-playgrounds/protocol";
-import { serve } from "code-playgrounds/worker";
+import type { Item, OutputDecl } from "@code-playgrounds/protocol";
+import { serve } from "@code-playgrounds/worker";
 import { loadEngine } from "./engine.ts";
 import {
   LINE_BREAK,

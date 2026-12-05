@@ -35,7 +35,7 @@ import {
   type Manifest,
   METHODS,
   type ProduceResult,
-} from "code-playgrounds/protocol";
+} from "@code-playgrounds/protocol";
 
 const [dir, examples, verdicts] = process.argv.slice(2);
 if (!dir || !examples)

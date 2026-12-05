@@ -14,7 +14,7 @@
  * classic script. Programs run in the other worker (run.ts), so a program that
  * never ends costs a restart of that one and not of the editor's diagnostics.
  */
-import { serve } from "code-playgrounds/worker";
+import { serve } from "@code-playgrounds/worker";
 import { createCompiler } from "./compiler.ts";
 
 (

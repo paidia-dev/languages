@@ -11,8 +11,8 @@
  * called `halt` with a status other than 0. A query is stopped after 300
  * million inferences, and after the first 100 answers.
  */
-import type { Item, OutputDecl } from "code-playgrounds/protocol";
-import { serve } from "code-playgrounds/worker";
+import type { Item, OutputDecl } from "@code-playgrounds/protocol";
+import { serve } from "@code-playgrounds/worker";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import { boot, fresh, Halted, type Stream } from "./swipl.ts";
 

@@ -23,7 +23,7 @@
  * `goals` asks coq-lsp for `proof/goals` at the cursor. `run` checks the whole
  * document and answers with the messages of its commands.
  */
-import { ErrorCodes, METHODS, PROTOCOL_VERSION } from "code-playgrounds/protocol";
+import { ErrorCodes, METHODS, PROTOCOL_VERSION } from "@code-playgrounds/protocol";
 import { OUTPUTS } from "./outputs.ts";
 import { type Diagnostic, renderGoals, renderRun } from "./render.ts";
 

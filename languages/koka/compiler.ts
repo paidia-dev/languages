@@ -12,8 +12,8 @@
  * every document. A compile cannot be interrupted; the host's timeout
  * restarts the worker (the framework's docs/protocol.md §4.4).
  */
-import type { Diagnostic, Item, OutputDecl } from "code-playgrounds/protocol";
-import { serve } from "code-playgrounds/worker";
+import type { Diagnostic, Item, OutputDecl } from "@code-playgrounds/protocol";
+import { serve } from "@code-playgrounds/worker";
 import { type Bundle, compile, filesOf, MAIN_FILE, run } from "./engine.ts";
 import { type Message, toMessage, withoutModule } from "./messages.ts";
 

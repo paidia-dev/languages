@@ -26,7 +26,7 @@ import {
   METHODS,
   type ProduceResult,
   type Range,
-} from "code-playgrounds/protocol";
+} from "@code-playgrounds/protocol";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
