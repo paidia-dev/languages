@@ -19,13 +19,7 @@ import { join } from "node:path";
 import { Client } from "paidia/conformance";
 import { printedText } from "paidia/conformance";
 import { startNodeWorker } from "paidia/conformance";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-} from "@paidia/protocol";
+import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");

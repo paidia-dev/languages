@@ -7,12 +7,7 @@
  * The run worker is a separate one (run.ts), so that a program that never
  * ends restarts the runner and not the editor.
  */
-import {
-  type CompletionItem,
-  type Diagnostic,
-  type Position,
-  serve,
-} from "@paidia/worker";
+import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
 import { type Doc, doc, globals, KEYWORDS, LIBRARIES, members } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
 import { CHUNK, locate, syntaxRange } from "./messages.ts";

@@ -9,13 +9,7 @@ import { join } from "node:path";
 import { printedText } from "paidia/conformance";
 import { startNodeWorker } from "paidia/conformance";
 import { Client } from "paidia/conformance";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-} from "@paidia/protocol";
+import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
 
 export interface Run {
   status: string;

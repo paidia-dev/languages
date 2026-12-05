@@ -13,13 +13,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startNodeWorker } from "paidia/conformance";
 import { Client } from "paidia/conformance";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-} from "@paidia/protocol";
+import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
