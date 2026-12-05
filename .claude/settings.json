@@ -114,9 +114,9 @@
       "Bash(biome format *)",
       "Bash(node packages/protocol/write-schemas.ts)",
       "Bash(node packages/conformance/cli.ts *)",
-      "Bash(playgrounds check *)",
-      "Bash(playgrounds exercises *)",
-      "Bash(playgrounds compose *)",
+      "Bash(paidia check *)",
+      "Bash(paidia exercises *)",
+      "Bash(paidia compose *)",
       "Bash(gh api *)"
     ]
   },
