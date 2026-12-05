@@ -203,3 +203,7 @@ none of the old ones is kept. What changed here:
   demo site is titled Paidia.
 - **Lock move.** Every language package rebuilds, as the framework's D84 says (the protocol
   layer changed), and the cache is empty (above).
+- **Warm-up.** The host's language-server session waits one second for a document's diagnostics
+  (framework D85), which the first check of Koka, Effekt and Rust exceeded. Rust and Effekt
+  analyse a document of their own at start; Koka's worker answers `initialize` once its server
+  has published diagnostics for an erroneous document of its own (at most 10 s).
