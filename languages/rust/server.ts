@@ -55,7 +55,12 @@ async function create(): Promise<Session> {
     wasm_bindgen({ module_or_path: fetch("rust_analysis_bg.wasm") }),
     fetch("sysroot.json").then((r) => r.text()),
   ]);
-  return new wasm_bindgen.Session(sysroot);
+  const session = new wasm_bindgen.Session(sysroot);
+  // The first analysis loads the sysroot's crates: do it now, so a page's first diagnostics do
+  // not wait for it (the host's session waits one second for a document's diagnostics).
+  session.set_text("fn main() {}\n");
+  session.diagnostics();
+  return session;
 }
 
 function start(created: Session) {

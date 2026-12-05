@@ -72,6 +72,11 @@ function start(engine: Engine) {
     return checked;
   };
 
+  // The first typecheck is the slow one (the compiler's JIT and its library): do it before the
+  // first document, so a page's first diagnostics are not later than the host's session waits.
+  check("def main() = ()\n");
+  checked = null;
+
   const modules = new Map<string, Declaration[]>();
   /** The declarations of the module an `import` names; the compiler looks in common/, js/ and the root. */
   const moduleDeclarations = (name: string): Declaration[] => {

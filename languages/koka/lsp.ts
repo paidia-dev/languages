@@ -93,8 +93,28 @@ async function main(): Promise<void> {
   Object.assign(exports, instance.exports);
   wasi.initialize(instance);
 
+  // The first document the server checks loads the standard library's interfaces, which takes
+  // longer than the host's session waits for a document's diagnostics (D85). So the worker holds
+  // the answer to `initialize` back, opens a document of its own, waits for the server's
+  // diagnostics on it, and only then answers: the host's first document finds the server warm.
+  // The host never sees the warm-up's messages.
+  const warm = "file:///warm-up.kk";
+  let warming: { reply: Record<string, unknown>; done(): void } | undefined;
   scope.kokaPost = (message) => {
-    scope.postMessage(JSON.stringify(rewrite(JSON.parse(message), SERVER, HOST)));
+    const parsed = JSON.parse(message) as Record<string, unknown>;
+    if (warming && "result" in parsed && "id" in parsed && parsed["id"] === initializeId) {
+      warming.reply = parsed;
+      return;
+    }
+    if (
+      warming &&
+      parsed["method"] === "textDocument/publishDiagnostics" &&
+      (parsed["params"] as { uri?: string } | undefined)?.uri === warm
+    ) {
+      warming.done();
+      return;
+    }
+    scope.postMessage(JSON.stringify(rewrite(parsed, SERVER, HOST)));
   };
   const { start, handleMessage } = instance.exports as unknown as {
     start(): Promise<void>;
@@ -102,13 +122,51 @@ async function main(): Promise<void> {
   };
   await start();
 
+  const send = (message: Record<string, unknown>) =>
+    handleMessage(JSON.stringify(message)).catch((error: unknown) => {
+      console.error(error);
+    });
+  let initializeId: unknown;
+
+  /** Answers `initialize` once the server has checked a document of its own (or 10 s have passed). */
+  const initialize = async (message: Record<string, unknown>) => {
+    initializeId = message["id"];
+    const opened = new Promise<void>((resolve) => {
+      warming = { reply: {}, done: resolve };
+      setTimeout(resolve, 10_000);
+    });
+    await send(message);
+    await send({ jsonrpc: "2.0", method: "initialized", params: {} });
+    await send({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: {
+        textDocument: {
+          uri: warm,
+          languageId: "koka",
+          version: 1,
+          // An error, because a server may publish nothing for a document without one.
+          text: 'fun bad() : int\n  1 + "one"\n',
+        },
+      },
+    });
+    await opened;
+    await send({
+      jsonrpc: "2.0",
+      method: "textDocument/didClose",
+      params: { textDocument: { uri: warm } },
+    });
+    const reply = warming?.reply ?? {};
+    warming = undefined;
+    scope.postMessage(JSON.stringify(rewrite(reply, SERVER, HOST)));
+  };
+
   scope.addEventListener("message", (event) => {
     if (typeof event.data !== "string") return;
-    handleMessage(JSON.stringify(rewrite(JSON.parse(event.data), HOST, SERVER))).catch(
-      (error: unknown) => {
-        console.error(error);
-      },
-    );
+    const message = rewrite(JSON.parse(event.data), HOST, SERVER) as Record<string, unknown>;
+    if (message["method"] === "initialize") void initialize(message);
+    // `initialized` went to the server during the warm-up.
+    else if (message["method"] !== "initialized") void send(message);
   });
 }
 
