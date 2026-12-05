@@ -126,10 +126,11 @@ check        # every check, the gate before a commit
 e2e          # the browser tests, in three browsers
 ```
 
-The framework is the flake input `code-playgrounds` and, as an npm package, the link
-`.playgrounds` (`nix build code-playgrounds#npm --out-link .playgrounds`, for the lock only).
-A package's workers are built with only the framework's `code-playgrounds/protocol` and `/worker`
-(`packages.node-modules-workers`; a check that needs the rest says `full = true`), so a framework
+The framework is the flake input `code-playgrounds` and, as three npm packages, the links
+`.playgrounds`, `.playgrounds-protocol` and `.playgrounds-worker` (`nix build
+code-playgrounds#npm --out-link .playgrounds`, and likewise `npm-protocol`, `npm-worker`; for
+the lock only). A package's workers are built with only `@code-playgrounds/protocol` and
+`/worker` (`packages.node-modules-workers`; a check that needs the rest says `full = true`), so a framework
 change to its UI leaves every package, and its binary-cache entry, as it was (`docs/plan.md` L9;
 `checks.language-inputs`).
 

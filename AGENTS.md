@@ -19,7 +19,7 @@ on a site. `site/` is a demo site on them.
 The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
 and the docs. This repository was split from it (framework D72) and depends on it two ways: the
 flake input `code-playgrounds`, and its npm package, installed from the store
-(`.playgrounds`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkersOverrides`, L9). Read the framework's `docs/plan.md` before changing
+(`.playgrounds*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's `docs/plan.md` before changing
 anything structural; its decisions are numbered (D1, D2, …) and the languages' are there too
 (D22 to D31, D37, D42 to D48). This repository's `docs/plan.md` holds what came after.
 
@@ -86,7 +86,7 @@ a language missing from README or the guide.
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `harness.d.ts`, `module-sources/` |
 | `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by code-playgrounds' `docs/logo/make.py --all`) |
-| `.playgrounds` | git-ignored link to the framework's npm package (`nix build code-playgrounds#npm --out-link .playgrounds`): the lock only |
+| `.playgrounds`, `.playgrounds-protocol`, `.playgrounds-worker` | git-ignored links to the framework's npm packages (`nix build code-playgrounds#npm --out-link .playgrounds`; `npm-protocol`, `npm-worker`): the lock only |
 
 ## Commands
 
@@ -110,8 +110,9 @@ them.
 ## Conventions
 
 - TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
-- Import the framework as its npm package (`code-playgrounds/worker`, `/protocol`, `/core`,
-  `/conformance`), never by a relative path.
+- Import the framework as its npm packages (`@code-playgrounds/worker` and `/protocol` in a
+  worker, which imports nothing else of the framework; `code-playgrounds/core` and
+  `/conformance` in checks), never by a relative path.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
   at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
   2027-01-15, any version released before 2027 may be taken whatever its age (`before=` in

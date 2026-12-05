@@ -32,7 +32,7 @@ A language touches these files, besides its own:
 
 | File | What it gets |
 |---|---|
-| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`code-playgrounds/worker`, `/protocol`, `/core`, `/conformance`) |
+| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`@code-playgrounds/worker` and `/protocol` in a worker; `code-playgrounds/core` and `/conformance` in checks) |
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
@@ -48,7 +48,7 @@ table of routes above.
 The framework's code comes in two ways: the flake input `code-playgrounds` (its `lib`, its
 modules, `packages.npm` and `packages.test-harness`), and the npm package it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which
-builds a package's parts, installs `packages.npm-workers`, L9). After a change in the framework
+builds a package's parts, installs the two scoped packages with `lib.npmWorkerOverrides`, L9, L10). After a change in the framework
 that this repository depends on, move the lock: `nix flake update code-playgrounds` here, and
 `nix build code-playgrounds#npm --out-link .playgrounds` followed by `npm install` (the lock
 only) if the package's own dependencies changed.

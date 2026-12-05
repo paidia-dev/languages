@@ -43,8 +43,9 @@ things, and no other path crosses:
 
 - the flake input `code-playgrounds` (its `lib`, `flakeModules.default`, `packages.npm` and
   `packages.test-harness`);
-- its npm package, as `code-playgrounds/*` imports: `worker`, `protocol`, `core` and
-  `conformance` (the engine, client, router and node-worker helpers a package's checks drive);
+- its npm packages: `@code-playgrounds/worker` and `@code-playgrounds/protocol` (L10), and
+  `code-playgrounds/*` imports: `core` and `conformance` (the engine, client, router and
+  node-worker helpers a package's checks drive);
 - the `playgrounds` command, which the npm package installs;
 - the harness page the browser tests drive, and `code-playgrounds/testing/serve.js`.
 
@@ -161,3 +162,21 @@ adds `packages.npm-workers` (only `code-playgrounds/protocol` and `/worker`) and
 - **Verified** with throwaway changes to the framework's stylesheet, elements and core: of the
   88 packages, only `playgrounds`, `site`, `test-harness` and `node-modules` changed
   derivation; every language package kept its derivation path and, for `lua`, its bytes.
+
+### L10. The workers import the scoped packages (2026-12-05)
+
+The framework's D82 publishes `@code-playgrounds/protocol` and `@code-playgrounds/worker` as
+packages of their own and keeps `code-playgrounds/protocol` and `/worker` only as re-exports
+for the release-candidate series. Every worker imports the scoped names (the framework's
+`docs/migrating.md` has the `sed`), so nothing a package builds mentions `code-playgrounds`.
+
+- **Three links in each lock.** The root and `site/` list `@code-playgrounds/protocol`,
+  `@code-playgrounds/worker` and `code-playgrounds` as `file:` entries
+  (`.playgrounds-protocol`, `.playgrounds-worker`, `.playgrounds`, git-ignored).
+- **`packages.node-modules-workers`** is built with `lib.npmWorkerOverrides` (the scoped packages
+  alone) from a lock without `code-playgrounds` and the packages only it needs
+  (`modules/node-modules.nix`, `without`): a `file:` entry nothing overrides cannot be
+  installed, and a package kept only for the full one would move every worker's derivation when
+  its version moved. `packages.node-modules` keeps `lib.npmOverrides`.
+- **Checks and tests** still import `code-playgrounds/core` and `/conformance`, and run in the
+  full `node_modules` (`full = true`).

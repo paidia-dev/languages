@@ -10,9 +10,11 @@ paths:
 - **Strict, erasable TypeScript.** `tsconfig.json` sets `strict`, `exactOptionalPropertyTypes`,
   `noUncheckedIndexedAccess` and `erasableSyntaxOnly`: no enums, namespaces or parameter
   properties. Node runs the files directly (type stripping), so imports name the `.ts` file.
-- **The framework is an npm package.** Import `code-playgrounds/worker`, `/protocol`, `/core`
-  and `/conformance`, never a relative path into its sources. Validate untrusted data with the
-  protocol's validators (`code-playgrounds/protocol`), never zod.
+- **The framework is an npm package.** Import `@code-playgrounds/worker` and
+  `@code-playgrounds/protocol` in a worker (it may import nothing else of the framework), and
+  `code-playgrounds/core` and `/conformance` in a check or test; never a relative path into its
+  sources. Validate untrusted data with the protocol's validators
+  (`@code-playgrounds/protocol`), never zod.
 - **Tests sit beside the code** as `*.test.ts` (Vitest, fast-check for properties). A
   worker's parsing or protocol handling gets a test of what it accepts and what it refuses.
 - **Few dependencies.** Each new npm package is a decision: say why in the commit, and keep
