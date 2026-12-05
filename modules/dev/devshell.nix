@@ -4,7 +4,7 @@
 # Every tool comes from here: jj, Node.js (node-modules.nix's `nodejs'),
 # Biome and the TypeScript language server for Claude Code; treefmt comes
 # from treefmt.nix, Playwright's browsers from playwright.nix. The npm
-# packages' own binaries (vitest, tsc, playwright, and `playgrounds', the
+# packages' own binaries (vitest, tsc, playwright, and `paidia', the
 # framework's command for checking a package) come through node_modules/.bin.
 #
 # On entry the shell links node_modules from the store
@@ -173,7 +173,7 @@
           {
             category = "maintain";
             name = "cache-push";
-            help = "Build what a site fetches (packages.playgrounds and what it is made of: each language's package, the frame, the element) and push it to the Cachix cache playgroundkit";
+            help = "Build what a site fetches (packages.playgrounds and what it is made of: each language's package, the frame, the element) and push it to the Cachix cache paidia";
             # The direct inputs of `packages.playgrounds' are what a site's own
             # selection is made of (docs/plan.md L7); none names the store (L6),
             # so each pushes alone. cachix skips what cache.nixos.org holds.
@@ -192,13 +192,13 @@
               # shellcheck disable=SC2086
               paths=$(nix build --no-link --print-out-paths --max-jobs auto "$drv^out" $parts)
               # shellcheck disable=SC2086
-              cachix push playgroundkit $paths
+              cachix push paidia $paths
               # Every path must now be in a cache a site reads: this one, or
               # cache.nixos.org for what cachix skipped. A push that left one out
               # fails here, naming it. Nix's memory of a missing path is not used.
               missing=""
               for p in $paths; do
-                for cache in https://playgroundkit.cachix.org https://cache.nixos.org; do
+                for cache in https://paidia.cachix.org https://cache.nixos.org; do
                   if nix path-info --option narinfo-cache-negative-ttl 0 --store "$cache" "$p" >/dev/null 2>&1; then
                     continue 2
                   fi
