@@ -9,7 +9,7 @@ paths:
 
 The dendritic pattern: flake-parts, one module per concern, in two parts.
 
-- **`flake.nix` holds the inputs `nixpkgs`, `flake-parts` and `code-playgrounds`, and the lister
+- **`flake.nix` holds the inputs `nixpkgs`, `flake-parts` and `paidia`, and the lister
   of `modules/`.** Every other input is in `nix/inputs/flake.nix`, with its own `flake.lock`,
   read by the flake-parts partition `full`. A project that uses this flake locks the first
   three; the partition's are read when a language is built. `nix flake update --flake

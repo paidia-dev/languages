@@ -8,8 +8,8 @@ Block comments like this one are stripped before an agent sees the file. -->
 
 ## What this is
 
-**languages** is the ready-made language packages for **code-playgrounds**, the framework that
-runs code playgrounds in the reader's browser (`github.com/playgroundkit/code-playgrounds`):
+**languages** is the ready-made language packages for **Paidia**, the framework that
+runs code playgrounds in the reader's browser (`github.com/paidia-dev/paidia`):
 OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,
 Rocq, Agda, Rust (check only), Gleam, SQL, Standard ML, Typst and deduxit's logics. Each is a
 package (a manifest, a TextMate grammar, workers speaking LSP plus `playground/*` methods),
@@ -18,8 +18,8 @@ on a site. `site/` is a demo site on them.
 
 The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
 and the docs. This repository was split from it (framework D72) and depends on it two ways: the
-flake input `code-playgrounds`, and its npm package, installed from the store
-(`.playgrounds*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's `docs/plan.md` before changing
+flake input `paidia`, and its npm package, installed from the store
+(`.paidia*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's `docs/plan.md` before changing
 anything structural; its decisions are numbered (D1, D2, …) and the languages' are there too
 (D22 to D31, D37, D42 to D48). This repository's `docs/plan.md` holds what came after.
 
@@ -35,7 +35,7 @@ Every language in README's table is built with its checks (conformance, examples
 its engine (`engines.<id>`), its spec in three browsers, and its page on the site. Not built:
 Lean (framework D21: every browser build needs threads). The languages' inputs are in
 `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
-`playgroundkit.cachix.org` holds what a site fetches; the author fills it with `cache-push`
+`paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
 (L7). There is no CI. Next: nothing planned;
 fix-ups as consuming sites report them.
 
@@ -44,7 +44,7 @@ fix-ups as consuming sites report them.
 1. **Jujutsu, never a git write.** Commit with `jj commit -m "area: Subject" PATHS…`, one
    theme per commit. Never `jj new -m`. A machine-wide hook signs commits.
 2. **Never push, move a bookmark, publish or deploy** unless the author asks in this
-   session. The remote is `git@github.com:playgroundkit/languages.git`.
+   session. The remote is `git@github.com:paidia-dev/languages.git`.
 3. **This repository is public.** A tracked file or commit message may name the author's
    other projects only if they are public repositories meant for anyone to use (as a flake
    input, say); never their sites, private projects, people, a local path, or a particular
@@ -85,8 +85,8 @@ a language missing from README or the guide.
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `harness.d.ts`, `module-sources/` |
-| `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by code-playgrounds' `docs/logo/make.py --all`) |
-| `.playgrounds`, `.playgrounds-protocol`, `.playgrounds-worker` | git-ignored links to the framework's npm packages (`nix build code-playgrounds#npm --out-link .playgrounds`; `npm-protocol`, `npm-worker`): the lock only |
+| `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
+| `.paidia`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm --out-link .paidia`; `npm-protocol`, `npm-worker`): the lock only |
 
 ## Commands
 
@@ -100,7 +100,7 @@ them.
 | `check` | every flake check: the gate before a commit |
 | `up` | update `flake.lock` and `nix/inputs/flake.lock` (`nix flake update --flake ./nix/inputs` moves the second alone) and commit both with jj |
 | `nix fmt` | format everything (a hook formats each edited file) |
-| `playgrounds check <dir>` | the framework's command, from its npm package: check a built language package |
+| `paidia check <dir>` | the framework's command, from its npm package: check a built language package |
 | `e2e [file]` | Playwright in three browsers on the built playgrounds directory and the framework's harness |
 | `nix build .#<id>` | one built package (checks: `<id>-conformance`, `<id>-examples`, and the language's own) |
 | `nix build .#site` | the demo site |
@@ -110,8 +110,8 @@ them.
 ## Conventions
 
 - TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
-- Import the framework as its npm packages (`@code-playgrounds/worker` and `/protocol` in a
-  worker, which imports nothing else of the framework; `code-playgrounds/core` and
+- Import the framework as its npm packages (`@paidia/worker` and `/protocol` in a
+  worker, which imports nothing else of the framework; `paidia/core` and
   `/conformance` in checks), never by a relative path.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
   at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
@@ -120,4 +120,4 @@ them.
   `before=` lines, the dev shell's reminder and these notes go.
 - Every Nix module opens with a header comment (`.claude/rules/nix.md`).
 - After a change in the framework that this repository depends on, move the lock
-  (`nix flake update code-playgrounds`), and the npm lock if its dependencies changed.
+  (`nix flake update paidia`), and the npm lock if its dependencies changed.

@@ -1,12 +1,12 @@
 # languages: the plan
 
-The ready-made language packages for code-playgrounds. The framework's `docs/plan.md` records
+The ready-made language packages for Paidia. The framework's `docs/plan.md` records
 the architecture and every decision up to the split, the languages' included. This file points
 to them and holds the decisions made here since. Numbers are `L1`, `L2`, … and stay.
 
 ## 1. Decisions made before the split
 
-They are the framework's, under their numbers (`github.com/playgroundkit/code-playgrounds`,
+They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 `docs/plan.md`):
 
 | Language | Decision |
@@ -38,26 +38,26 @@ The partition for the inputs and the engine vocabulary are D70; the split itself
 
 ### L1. A repository of its own, on the framework's published interfaces (2026-12-04)
 
-Split from `code-playgrounds` as its D72 describes. The framework gives this repository four
+Split from `paidia` as its D72 describes. The framework gives this repository four
 things, and no other path crosses:
 
-- the flake input `code-playgrounds` (its `lib`, `flakeModules.default`, `packages.npm` and
+- the flake input `paidia` (its `lib`, `flakeModules.default`, `packages.npm` and
   `packages.test-harness`);
-- its npm packages: `@code-playgrounds/worker` and `@code-playgrounds/protocol` (L10), and
-  `code-playgrounds/*` imports: `core` and `conformance` (the engine, client, router and
+- its npm packages: `@paidia/worker` and `@paidia/protocol` (L10), and
+  `paidia/*` imports: `core` and `conformance` (the engine, client, router and
   node-worker helpers a package's checks drive);
-- the `playgrounds` command, which the npm package installs;
-- the harness page the browser tests drive, and `code-playgrounds/testing/serve.js`.
+- the `paidia` command, which the npm package installs;
+- the harness page the browser tests drive, and `paidia/testing/serve.js`.
 
 Why: a language here is built as a site or any other project would build one, so what the
 framework offers is tested by its own heaviest user. The npm package comes from the store
-through `lib.npmOverrides` and `file:.playgrounds`, as the framework's guide (§6) describes.
+through `lib.npmOverrides` and `file:.paidia`, as the framework's guide (§6) describes.
 
 ### L2. The flake module fills the framework's registry (2026-12-04)
 
-`flakeModules.default` imports the framework's module and sets `playgrounds.engines` to this
+`flakeModules.default` imports the framework's module and sets `paidia.engines` to this
 repository's `engines`; `engines.<id>` is `pkgs: args: package` as before (`lib.mkEngine`), and
-the old `lib.mk<Lang>Engine` names forward to it. The options of `playgrounds.languages.<name>`
+the old `lib.mk<Lang>Engine` names forward to it. The options of `paidia.languages.<name>`
 are the framework's, so a site changes its input and nothing else.
 
 Why: the framework's module stays language-neutral; engines here are an attribute set a site
@@ -68,7 +68,7 @@ may extend with its own (`engines = inputs'.languages.engines // { … }`).
 A check that runs Node on a package's worker (the conformance kit, the behaviour tests, the
 exercises' catch) is `config.npmTask` with `files = [ … ]` and the installed npm package, not a
 source tree that includes the framework's `packages/`. Why: the framework's sources are an
-input, not a path in this tree, and `node_modules/code-playgrounds` is exactly what a site
+input, not a path in this tree, and `node_modules/paidia` is exactly what a site
 gets. A check says `full = true` (L9).
 
 ### L4. The browser tests drive the framework's harness (2026-12-04)
@@ -76,7 +76,7 @@ gets. A check says `full = true` (L9).
 `tests/prepare.ts` builds the directory the specs serve: `packages.playgrounds` (every
 language, the frames, the element), the framework's `packages.test-harness` (the harness page
 and its script) and two small pages (scopes, a chat's items with the logics). The specs call
-`window.harness` (typed in `tests/harness.d.ts`) and use `code-playgrounds/testing/serve.js`
+`window.harness` (typed in `tests/harness.d.ts`) and use `paidia/testing/serve.js`
 for the full and the no-header servers. Why: the harness changes with the framework and one
 copy is tested there; the specs here test packages.
 
@@ -105,8 +105,8 @@ Why: a site's CI that substitutes or copies the directory paid for a 3.3 GiB clo
 
 ### L7. A public binary cache holds what a site fetches (2026-12-04)
 
-The Cachix cache `playgroundkit` (<https://playgroundkit.cachix.org>, public key
-`playgroundkit.cachix.org-1:f5CGgy/b4sb3Yo56xjrkPcpCJVZ6ICglwuc8BZltxC4=`) holds
+The Cachix cache `paidia` (<https://paidia.cachix.org>, public key
+`paidia.cachix.org-1:8nN9nLJeh2GZU7xmBZT16aSqcBaI2wGMNZHVew72TIM=`) holds
 `packages.playgrounds` and what it is made of: each language's package, the frame and the
 element. The author pushes them from a machine that has built them, with `cache-push`, after
 `main` moves (the author's choice of 2026-12-04). A site's CI reads the cache with no secret.
@@ -128,7 +128,7 @@ element. The author pushes them from a machine that has built them, with `cache-
   limit. Pushing every path a build makes, so that a later run builds only what changed, is
   20.7 GiB uncompressed (3.3 GiB compressed without sources and unpacked toolchains), more than
   the cache's 5 GiB should spend on what no site fetches.
-- **Where.** A Cachix organization, `playgroundkit`, with its own storage (5 GiB; Cachix drops
+- **Where.** A Cachix organization, `paidia-dev`, with its own storage (5 GiB; Cachix drops
   the least recently used paths beyond it).
 
 ### L8. opam sources come from opam's archive cache first (2026-12-04)
@@ -146,15 +146,15 @@ Every package's derivation changed with any file of the framework, a stylesheet 
 each framework bump rebuilt every language's workers and pushed them all to the cache again
 (L6, L7), although the packages were byte-identical. The cause was the `node_modules` the
 workers are built in, which installed the framework's whole npm package. The framework's D77
-adds `packages.npm-workers` (only `code-playgrounds/protocol` and `/worker`) and
+adds `packages.npm-workers` (only `paidia/protocol` and `/worker`) and
 `lib.npmWorkersOverrides`. L10 replaces both with the scoped packages and `lib.npmWorkerOverrides`.
 
 - **Two `node_modules` from one lock.** `packages.node-modules` installs the whole package
   (checks, tests, the site, the dev shell); `packages.node-modules-workers` installs the
   workers' part. `config.npmTask` uses the second unless given `full = true`, which every
   check does (`-examples`, `-sources`, `-behaviour`, `-limits`, `-messages`, `-structure`,
-  `-engines`, the exercises, `unit`, `typecheck`, `e2e`): they import `code-playgrounds/conformance`
-  or `/core`, or run `playgrounds`. The default is the narrow one so that a build that forgets
+  `-engines`, the exercises, `unit`, `typecheck`, `e2e`): they import `paidia/conformance`
+  or `/core`, or run `paidia`. The default is the narrow one so that a build that forgets
   nothing keeps the cache entry; a check that forgets `full` fails to find its module.
 - **Held by `checks.language-inputs`**, the framework's `lib.checkLanguageInputs` over every
   package here: no framework file outside its protocol layer, worker library and builder is
@@ -165,19 +165,41 @@ adds `packages.npm-workers` (only `code-playgrounds/protocol` and `/worker`) and
 
 ### L10. The workers import the scoped packages (2026-12-05)
 
-The framework's D82 publishes `@code-playgrounds/protocol` and `@code-playgrounds/worker` as
-packages of their own; the old names `code-playgrounds/protocol` and `/worker`,
+The framework's D82 publishes `@paidia/protocol` and `@paidia/worker` as
+packages of their own; the old names `paidia/protocol` and `/worker`,
 `packages.npm-workers` and `lib.npmWorkersOverrides` are re-exports the framework removes.
 Every worker imports the scoped names (the framework's `docs/migrating.md` has the `sed`), so
-nothing a package builds mentions `code-playgrounds`, and nothing here uses an old name.
+nothing a package builds imports the framework's whole package.
 
-- **Three links in each lock.** The root and `site/` list `@code-playgrounds/protocol`,
-  `@code-playgrounds/worker` and `code-playgrounds` as `file:` entries
-  (`.playgrounds-protocol`, `.playgrounds-worker`, `.playgrounds`, git-ignored).
+- **Three links in each lock.** The root and `site/` list `@paidia/protocol`,
+  `@paidia/worker` and `paidia` as `file:` entries
+  (`.paidia-protocol`, `.paidia-worker`, `.paidia`, git-ignored).
 - **`packages.node-modules-workers`** is built with `lib.npmWorkerOverrides` (the scoped packages
-  alone) from a lock without `code-playgrounds` and the packages only it needs
+  alone) from a lock without `paidia` and the packages only it needs
   (`modules/node-modules.nix`, `without`): a `file:` entry nothing overrides cannot be
   installed, and a package kept only for the full one would move every worker's derivation when
   its version moved. `packages.node-modules` keeps `lib.npmOverrides`.
-- **Checks and tests** still import `code-playgrounds/core` and `/conformance`, and run in the
+- **Checks and tests** still import `paidia/core` and `/conformance`, and run in the
   full `node_modules` (`full = true`).
+
+### L11. The framework's name is Paidia (2026-12-05)
+
+The framework's D104 applies here: every name it renames is renamed in this repository, and
+none of the old ones is kept. What changed here:
+
+- **The flake input** is `paidia` (`github:paidia-dev/paidia`), locked to the framework's
+  `c8ac038`; `follows` and `inputs.paidia` in the modules say so. A consuming flake that imports
+  this one names it `languages`, and its options are `perSystem.paidia.*`.
+- **The npm packages** are `paidia`, `@paidia/protocol` and `@paidia/worker`; the links are
+  `.paidia`, `.paidia-protocol` and `.paidia-worker`; the command is `paidia`; the elements are
+  `<paidia-playground>`, `<paidia-output>` and `<paidia-items>`; the harness page loads
+  `element/define.js`; a language's npm package is `@paidia/lang-<id>` by default.
+- **The Cachix cache** is `paidia` (organisation `paidia-dev`, key in the README); the cache
+  `playgroundkit` is deleted. `cache-push` pushes to `paidia` and the hook tests name it. The new
+  cache starts empty, so the first build of every language is local.
+- **Kept**, as D104 keeps them: `packages.playgrounds`, `checks.playgrounds*`,
+  `lib.mkPlaygrounds`, `PLAYGROUNDS_DIR`, `PLAYGROUND_PACKAGES`, `modules/dev/playgrounds.nix`.
+- **Marks and site.** `docs/logo/languages*.svg` come from the framework's `make.py --all`; the
+  demo site is titled Paidia.
+- **Lock move.** Every language package rebuilds, as the framework's D84 says (the protocol
+  layer changed), and the cache is empty (above).

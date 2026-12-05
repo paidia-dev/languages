@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-The language packages for [code-playgrounds](https://github.com/playgroundkit/code-playgrounds),
+The language packages for [Paidia](https://github.com/paidia-dev/paidia),
 the framework that runs code playgrounds in the reader's browser: an editor with
 language-server support, a Run button and outputs such as a program's output, a tree or a
 graph. Each language here is a package the framework serves: a manifest, a TextMate grammar and
@@ -52,16 +52,16 @@ choose languages:
 
 ```nix
 {
-  inputs.playgrounds.url = "github:playgroundkit/languages";
+  inputs.languages.url = "github:paidia-dev/languages";
   # This flake's nixpkgs, so the language packages come from the binary cache (below).
-  inputs.nixpkgs.follows = "playgrounds/nixpkgs";
+  inputs.nixpkgs.follows = "languages/nixpkgs";
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
-    imports = [ inputs.playgrounds.flakeModules.default ];
+    imports = [ inputs.languages.flakeModules.default ];
     systems = [ "x86_64-linux" ];
     perSystem = { config, ... }: {
-      playgrounds.languages.ocaml.enable = true;
+      paidia.languages.ocaml.enable = true;
       # Another engine of the same language, with a library of the site's own:
-      playgrounds.languages.ocaml-optics = {
+      paidia.languages.ocaml-optics = {
         engine = "ocaml";
         aliases = [ "optics" ];
         libraries = [ config.packages.optics ];
@@ -73,23 +73,23 @@ choose languages:
 
 `packages.playgrounds` is then the directory to serve, as the framework's README describes.
 
-**Binary cache.** The public cache <https://playgroundkit.cachix.org> holds every language's
+**Binary cache.** The public cache <https://paidia.cachix.org> holds every language's
 package, built from `main`, so a site fetches them instead of building compilers for hours. A
 site hits it when its nixpkgs follows this flake's (as above) and it adds the cache to its Nix
-configuration, in its flake or in CI (`cachix/cachix-action` with `name: playgroundkit`, no
+configuration, in its flake or in CI (`cachix/cachix-action` with `name: paidia`, no
 token):
 
 ```nix
 nixConfig = {
-  extra-substituters = [ "https://playgroundkit.cachix.org" ];
-  extra-trusted-public-keys = [ "playgroundkit.cachix.org-1:f5CGgy/b4sb3Yo56xjrkPcpCJVZ6ICglwuc8BZltxC4=" ];
+  extra-substituters = [ "https://paidia.cachix.org" ];
+  extra-trusted-public-keys = [ "paidia.cachix.org-1:8nN9nLJeh2GZU7xmBZT16aSqcBaI2wGMNZHVew72TIM=" ];
 };
 ```
 
 A language with arguments of the site's own (`libraries`, `sources`) is built by the site,
 compilers included. The
-module only fills the framework's engine registry (`playgrounds.engines`) with the engines of
-this repository, so every option of `playgrounds.languages.<name>` is the framework's.
+module only fills the framework's engine registry (`paidia.engines`) with the engines of
+this repository, so every option of `paidia.languages.<name>` is the framework's.
 
 Every language has an engine, `engines.<id> pkgs { … }`, that takes `id`, `name` and `aliases`
 (the package under another name, which gives a site several engines of one language) and,
@@ -126,10 +126,10 @@ check        # every check, the gate before a commit
 e2e          # the browser tests, in three browsers
 ```
 
-The framework is the flake input `code-playgrounds` and, as three npm packages, the links
-`.playgrounds`, `.playgrounds-protocol` and `.playgrounds-worker` (`nix build
-code-playgrounds#npm --out-link .playgrounds`, and likewise `npm-protocol`, `npm-worker`; for
-the lock only). A package's workers are built with only `@code-playgrounds/protocol` and
+The framework is the flake input `paidia` and, as three npm packages, the links
+`.paidia`, `.paidia-protocol` and `.paidia-worker` (`nix build
+paidia#npm --out-link .paidia`, and likewise `npm-protocol`, `npm-worker`; for
+the lock only). A package's workers are built with only `@paidia/protocol` and
 `/worker` (`packages.node-modules-workers`; a check that needs the rest says `full = true`), so a framework
 change to its UI leaves every package, and its binary-cache entry, as it was (`docs/plan.md` L9;
 `checks.language-inputs`).

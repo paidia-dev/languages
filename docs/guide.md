@@ -1,6 +1,6 @@
 # Adding a language
 
-The ready-made languages of [code-playgrounds](https://github.com/playgroundkit/code-playgrounds),
+The ready-made languages of [Paidia](https://github.com/paidia-dev/paidia),
 and how to add one. The framework's `docs/guide.md` is the route to a language package (a
 runtime, the protocol, a grammar, the build, the kit); read it first. This guide is what a
 language in this repository adds to it, and the table of routes: the package on each route is
@@ -32,7 +32,7 @@ A language touches these files, besides its own:
 
 | File | What it gets |
 |---|---|
-| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`@code-playgrounds/worker` and `/protocol` in a worker; `code-playgrounds/core` and `/conformance` in checks) |
+| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`@paidia/worker` and `/protocol` in a worker; `paidia/core` and `/conformance` in checks) |
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
@@ -45,12 +45,12 @@ A language touches these files, besides its own:
 `checks.docs-languages` fails when a language is missing from README's table or from the
 table of routes above.
 
-The framework's code comes in two ways: the flake input `code-playgrounds` (its `lib`, its
+The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm` and `packages.test-harness`), and the npm package it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which
 builds a package's parts, installs the two scoped packages with `lib.npmWorkerOverrides`, L9, L10). After a change in the framework
-that this repository depends on, move the lock: `nix flake update code-playgrounds` here, and
-`nix build code-playgrounds#npm --out-link .playgrounds` followed by `npm install` (the lock
+that this repository depends on, move the lock: `nix flake update paidia` here, and
+`nix build paidia#npm --out-link .paidia` followed by `npm install` (the lock
 only) if the package's own dependencies changed.
 
 ## Two engines of one language
@@ -60,7 +60,7 @@ two packages from the same engine, each under its own id, name and aliases:
 
 ```nix
 perSystem = { config, pkgs, ... }: {
-  playgrounds.languages = {
+  paidia.languages = {
     ocaml-optics = {
       engine = "ocaml";                    # the id is the attribute's name
       name = "OCaml with optics";
@@ -82,8 +82,8 @@ engine takes `id`, `name` and `aliases`: for the languages that have no argument
 take.
 
 ```html
-<code-playground language="optics">…</code-playground>
-<code-playground language="parsers">…</code-playground>
+<paidia-playground language="optics">…</paidia-playground>
+<paidia-playground language="parsers">…</paidia-playground>
 ```
 
 Each package has its own toplevel, interfaces for Merlin and downloads: a program that uses
