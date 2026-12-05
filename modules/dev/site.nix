@@ -12,8 +12,10 @@
 #                   Cloudflare would (the framework's D68; the integration
 #                   verifies it too)
 #
-# To change the site's dependencies: link the framework's `nix build .#npm'
-# to site/.playgrounds and run `npm install' there (the lock only).
+# To change the site's dependencies: link the framework's `npm',
+# `npm-protocol' and `npm-worker' packages to site/.playgrounds,
+# site/.playgrounds-protocol and site/.playgrounds-worker (as the README says
+# for the root) and run `npm install' there (the lock only).
 {
   cp,
   packageIds,

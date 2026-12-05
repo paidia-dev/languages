@@ -21,6 +21,8 @@
     "@playwright/test": "1.64.1",
     "@shikijs/langs": "4.6.0",
     "@types/node": "24.19.2",
+    "@code-playgrounds/protocol": "file:.playgrounds-protocol",
+    "@code-playgrounds/worker": "file:.playgrounds-worker",
     "code-playgrounds": "file:.playgrounds",
     "sql.js": "1.16.0",
     "typescript": "6.0.3",

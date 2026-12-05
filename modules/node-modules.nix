@@ -8,16 +8,18 @@
 # is the whole of a dependency change. The devshell links the result into
 # ./node_modules (devshell.nix); direnv rebuilds it when the lock moves.
 #
-# The framework is an npm package of the lock (`code-playgrounds' as
-# `file:.playgrounds'), which nix installs from the framework flake: the
-# language sources import `code-playgrounds/worker', `/protocol' and the like
-# from it. Two node_modules differ only in that package (the framework's D77):
-#   packages.node-modules          the whole package (`lib.npmOverrides'): the
+# The framework is three npm packages of the lock (`code-playgrounds',
+# `@code-playgrounds/protocol' and `@code-playgrounds/worker', each a `file:'
+# link), which nix installs from the framework flake: the language sources
+# import `@code-playgrounds/worker' and `/protocol', a check imports
+# `code-playgrounds/conformance'. Two node_modules differ only in those
+# packages (the framework's D77, D82):
+#   packages.node-modules          all three (`lib.npmOverrides'): the
 #                                  conformance kit, the `playgrounds' command,
 #                                  the UI; for the checks, the tests, the site
 #                                  and the dev shell
-#   packages.node-modules-workers  only `/protocol' and `/worker'
-#                                  (`lib.npmWorkersOverrides'): what a build
+#   packages.node-modules-workers  only the two scoped packages
+#                                  (`lib.npmWorkerOverrides'): what a build
 #                                  that makes part of a package imports. A
 #                                  framework change to anything else leaves
 #                                  those derivations, and so every package,
@@ -110,9 +112,77 @@
         };
       packageLock = forPlatform lock;
 
+      # The lock and package.json without `code-playgrounds' (a `file:' link
+      # that only the full node_modules overrides) and without what only it
+      # needs: the packages reachable from the remaining root dependencies. A
+      # change to the full package's dependencies then leaves the narrow
+      # node_modules, and every package built in it, as it was.
+      without =
+        name: package: lock:
+        let
+          dropped = "node_modules/${name}";
+          root = lock.packages."";
+          rootDeps = lib.attrNames (
+            removeAttrs (
+              (root.dependencies or { }) // (root.devDependencies or { }) // (root.optionalDependencies or { })
+            ) [ name ]
+          );
+          # npm's resolution: the nearest node_modules/<dep> up from the importer.
+          resolve =
+            from: dep:
+            let
+              nested = "${from}/node_modules/${dep}";
+              up = lib.removeSuffix "/" (lib.removeSuffix "node_modules" (dirOf from));
+            in
+            if from != "" && lock.packages ? ${nested} then
+              nested
+            else if from == "" || !(lib.hasInfix "node_modules/" from) then
+              if lock.packages ? "node_modules/${dep}" then "node_modules/${dep}" else null
+            else
+              resolve up dep;
+          edges =
+            path:
+            let
+              m = lock.packages.${path};
+              deps = lib.attrNames (
+                (m.dependencies or { })
+                // (m.optionalDependencies or { })
+                // (m.peerDependencies or { })
+              );
+            in
+            builtins.filter (p: p != null && p != dropped) (map (resolve path) deps);
+          reachable = map (x: x.key) (
+            builtins.genericClosure {
+              startSet = map (d: { key = "node_modules/${d}"; }) rootDeps;
+              operator = x: map (key: { inherit key; }) (edges x.key);
+            }
+          );
+          keep = lib.listToAttrs (map (k: lib.nameValuePair k true) ([ "" ] ++ reachable));
+          dropDep = attrs: removeAttrs attrs [ name ];
+        in
+        {
+          package = package // {
+            devDependencies = dropDep (package.devDependencies or { });
+            dependencies = dropDep (package.dependencies or { });
+          };
+          lock = lock // {
+            packages = lib.filterAttrs (k: _: keep ? ${k}) lock.packages // {
+              "" = root // {
+                devDependencies = dropDep (root.devDependencies or { });
+                dependencies = dropDep (root.dependencies or { });
+              };
+            };
+          };
+        };
+      workers = without "code-playgrounds" package packageLock;
+
       # buildNodeModules takes no packageSourceOverrides: its npmDeps is
       # replaced by an importNpmLock that has them.
       nodeModules =
+        {
+          package,
+          packageLock,
+        }:
         overrides:
         pkgs.importNpmLock.buildNodeModules {
           inherit package packageLock;
@@ -173,15 +243,17 @@
             `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { }, full ? false }`
             to a derivation that runs `script` in a copy of `sources` plus `files` (paths or
             filesets), with node_modules linked from `packages.node-modules-workers`
-            (the framework's `/protocol` and `/worker` only) or, with `full`, from
+            (`@code-playgrounds/protocol` and `/worker` only) or, with `full`, from
             `packages.node-modules` (all of it: the conformance kit, `playgrounds`).
           '';
         };
       };
 
       config = {
-        packages.node-modules = nodeModules (cp.npmOverrides pkgs);
-        packages.node-modules-workers = nodeModules (cp.npmWorkersOverrides pkgs);
+        packages.node-modules = nodeModules { inherit package packageLock; } (cp.npmOverrides pkgs);
+        packages.node-modules-workers = nodeModules { inherit (workers) package; packageLock = workers.lock; } (
+          cp.npmWorkerOverrides pkgs
+        );
 
         npmTask =
           {

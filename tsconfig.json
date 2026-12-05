@@ -26,6 +26,8 @@
     "dist",
     "result",
     ".playgrounds",
+    ".playgrounds-protocol",
+    ".playgrounds-worker",
     "**/vendor",
     "languages/typescript/examples",
     "site"

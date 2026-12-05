@@ -29,7 +29,11 @@ __pycache__/
 # --out-link .playgrounds' (the lock only; nix installs it), for the root
 # package and for the site.
 /.playgrounds
+/.playgrounds-protocol
+/.playgrounds-worker
 /site/.playgrounds
+/site/.playgrounds-protocol
+/site/.playgrounds-worker
 /site/node_modules/
 /site/dist/
 /site/.astro/
