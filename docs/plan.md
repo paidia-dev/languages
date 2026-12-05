@@ -188,7 +188,7 @@ The framework's D104 applies here: every name it renames is renamed in this repo
 none of the old ones is kept. What changed here:
 
 - **The flake input** is `paidia` (`github:paidia-dev/paidia`), locked to the framework's
-  `c8ac038`; `follows` and `inputs.paidia` in the modules say so. A consuming flake that imports
+  `c8ac038` then (L12 moves it); `follows` and `inputs.paidia` in the modules say so. A consuming flake that imports
   this one names it `languages`, and its options are `perSystem.paidia.*`.
 - **The npm packages** are `paidia`, `@paidia/protocol` and `@paidia/worker`; the links are
   `.paidia`, `.paidia-protocol` and `.paidia-worker`; the command is `paidia`; the elements are
@@ -207,3 +207,23 @@ none of the old ones is kept. What changed here:
   (framework D85), which the first check of Koka, Effekt and Rust exceeded. Rust and Effekt
   analyse a document of their own at start; Koka's worker answers `initialize` once its server
   has published diagnostics for an erroneous document of its own (at most 10 s).
+
+### L12. The lock moves to framework 1a0320c; the code is MIT OR Apache-2.0 (2026-12-05)
+
+- **Lock.** `paidia` is locked to the framework's `1a0320c`. It brings the translation rework
+  (D103), sandbox levels (D105), the toolbar indicator (D106), the Vue, Svelte and Angular
+  wrappers, cells, the remote's page side, and removes the compatibility shims (D78 amended;
+  `docs/migrating.md`). What this repository used stays: `paidia/core`, the engine arguments
+  `modules` and `packages`, `{ output: items }` in `<template data-outputs>`. Run's label is
+  "Run (2 kB)" without the language name (D106), so the site test reads that.
+- **Licence.** This repository's own code is MIT OR Apache-2.0 (the author, 2026-12-05; the
+  framework's D73 amended): sites bundle a language package as they bundle the framework.
+  `LICENSE-MIT` and `LICENSE-APACHE` replace `LICENSE`. A package's `license` reads
+  `(MIT OR Apache-2.0) AND <its toolchain's licences>`; each bundled toolchain keeps its own
+  (SOSML stays GPL-3.0-only, as part of the bundle). No own file was derived from copyleft code:
+  the one derived file, `languages/gleam/compiler/src/filesystem.rs`, is Gleam's (Apache-2.0)
+  and says so in its header. The patches of toolchain sources (js_of_ocaml's and
+  wasm_of_ocaml's runtimes, Koka, rust-analyzer's `paths`) keep their projects' licences, noted
+  in `REUSE.toml`.
+- **Check.** `remote-sources` counts `logic` as a language name only when quoted: the
+  framework's remote comments use the word as English.
