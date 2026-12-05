@@ -1,9 +1,9 @@
-# languages: the ready-made language packages of code-playgrounds (OCaml,
+# languages: the ready-made language packages of Paidia (OCaml,
 # OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog,
 # Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard ML, Typst and the logics of
 # deduxit), each a package the framework's sandboxed frame runs, and the site
-# that shows them. The framework is the input `code-playgrounds'
-# (https://github.com/playgroundkit/code-playgrounds); docs/plan.md here
+# that shows them. The framework is the input `paidia'
+# (https://github.com/paidia-dev/paidia); docs/plan.md here
 # points to its decisions.
 #
 # A flake in the dendritic pattern (flake-parts): every .nix file under
@@ -20,7 +20,7 @@
 # `packages', `checks', `devShells', `apps', `formatter' and `engines' come
 # from it.
 {
-  description = "Ready-made language packages for code-playgrounds: OCaml, OxCaml, Koka, Effekt, Haskell, Python, Rust and more, in the browser";
+  description = "Ready-made language packages for Paidia: OCaml, OxCaml, Koka, Effekt, Haskell, Python, Rust and more, in the browser";
 
   inputs = {
     # The project-hosted channel tarball, not `github:nixos/nixpkgs/...': the
@@ -35,8 +35,8 @@
 
     # The framework: the library that builds a package and a site, the flake
     # module, the conformance kit, the npm package.
-    code-playgrounds = {
-      url = "github:playgroundkit/code-playgrounds";
+    paidia = {
+      url = "github:paidia-dev/paidia";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         flake-parts.follows = "flake-parts";

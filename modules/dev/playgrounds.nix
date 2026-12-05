@@ -75,7 +75,7 @@ in
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = lib.genAttrs packageIds (_: {
+              perSystem.paidia.languages = lib.genAttrs packageIds (_: {
                 enable = true;
               });
             }
@@ -83,16 +83,16 @@ in
           # A consumer's lock: its root, this flake's node, the framework's and
           # the two inputs that follow, never the partition's.
           expectedNodes = [
-            "code-playgrounds"
             "flake-parts"
             "nixpkgs"
+            "paidia"
           ];
         in
         assert lib.assertMsg (lib.sort lib.lessThan rootNodes == expectedNodes)
-          "the root flake.lock holds ${toString rootNodes}, not only nixpkgs, flake-parts and code-playgrounds: a consumer's lock grows";
+          "the root flake.lock holds ${toString rootNodes}, not only nixpkgs, flake-parts and paidia: a consumer's lock grows";
         assert lib.assertMsg (
           lib.attrNames rootLock.nodes.root.inputs == expectedNodes
-        ) "the root flake has inputs beyond nixpkgs, flake-parts and code-playgrounds";
+        ) "the root flake has inputs beyond nixpkgs, flake-parts and paidia";
         pkgs.runCommand "check-flake-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
           sorted() { jq -S '.packages | sort_by(.id)' "$1/index.json"; }
           diff <(sorted ${
@@ -107,7 +107,7 @@ in
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 ocaml.enable = true;
                 ocaml-optics = {
                   engine = "ocaml";
@@ -124,7 +124,7 @@ in
               };
             }
           ];
-          made = site.allSystems.${system}.playgrounds.languagePackages;
+          made = site.allSystems.${system}.paidia.languagePackages;
         in
         assert lib.assertMsg (
           lib.attrNames made == [
@@ -147,14 +147,14 @@ in
         let
           site = consumer [
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 ocaml.libraries = [ "a" ];
                 koka.modules.x = "x.kk";
                 haskell.packages = [ "lens" ];
               };
             }
             {
-              perSystem.playgrounds.languages = {
+              perSystem.paidia.languages = {
                 ocaml.libraries = [ "b" ];
                 koka.modules.y = "y.kk";
                 haskell.packages = _: [ "optics" ];
@@ -162,7 +162,7 @@ in
               };
             }
           ];
-          merged = site.allSystems.${system}.playgrounds.languages;
+          merged = site.allSystems.${system}.paidia.languages;
           got = {
             ocaml = lib.sort lib.lessThan merged.ocaml.libraries;
             koka = merged.koka.modules;

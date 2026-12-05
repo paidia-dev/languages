@@ -1,28 +1,5 @@
 {
   "nodes": {
-    "code-playgrounds": {
-      "inputs": {
-        "flake-parts": [
-          "flake-parts"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796462989,
-        "narHash": "sha256-4tRcwTPpHL+FvYMGtzXDaKhPw+OLx3sNcAGXyv/s6Wc=",
-        "owner": "playgroundkit",
-        "repo": "code-playgrounds",
-        "rev": "68c585f4278cc8e2ca25ab1031dd275fa8d69759",
-        "type": "github"
-      },
-      "original": {
-        "owner": "playgroundkit",
-        "repo": "code-playgrounds",
-        "type": "github"
-      }
-    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -56,11 +33,34 @@
         "url": "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst"
       }
     },
+    "paidia": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796472565,
+        "narHash": "sha256-SGGsI012cE2kDiUlIeTmF7tWKA5p0s3LIJgqC7CHUb4=",
+        "owner": "paidia-dev",
+        "repo": "paidia",
+        "rev": "c8ac03866396bc656d89d1a0ea4d368ff3d20eeb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "paidia-dev",
+        "repo": "paidia",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
-        "code-playgrounds": "code-playgrounds",
         "flake-parts": "flake-parts",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "paidia": "paidia"
       }
     }
   },

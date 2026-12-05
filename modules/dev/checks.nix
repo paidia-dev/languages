@@ -126,7 +126,7 @@
             ];
           in
           pkgs.runCommand "check-remote-sources" { } ''
-            cd ${inputs.code-playgrounds}
+            cd ${inputs.paidia}
             if grep -rniwE '${lib.concatStringsSep "|" languageNames}' --include='*.ts' \
               packages/remote packages/conformance/remote-host.ts packages/conformance/world-host.ts \
               packages/build/engines.ts packages/protocol/remote.ts packages/protocol/framing.ts; then

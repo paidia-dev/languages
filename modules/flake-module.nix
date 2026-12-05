@@ -3,11 +3,11 @@
 # engines are read from the partition, `engines', when a site enables one).
 #
 #   flakeModules.default
-#       The framework's flake module (`playgrounds.languages.<name>', the
-#       `playgrounds' options) with this flake's `engines' set as
-#       `playgrounds.engines', so that
-#         playgrounds.languages.ocaml = { };
-#         playgrounds.languages.ocaml-optics = { engine = "ocaml"; libraries = [ … ]; };
+#       The framework's flake module (`paidia.languages.<name>', the
+#       `paidia' options) with this flake's `engines' set as
+#       `paidia.engines', so that
+#         paidia.languages.ocaml = { };
+#         paidia.languages.ocaml-optics = { engine = "ocaml"; libraries = [ … ]; };
 #       build the languages in this repository. A site that took its engines
 #       from the framework's own flake module imports this one instead.
 #   engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }
@@ -19,7 +19,7 @@
 #       The old names of `engines.<id>'.
 #
 # Two module arguments every module of the partition may name: `cp', the
-# framework's `lib' (code-playgrounds.lib), and `packageIds', the ids of every
+# framework's `lib' (paidia.lib), and `packageIds', the ids of every
 # package this flake builds (`packages.<id>'), which `packages.playgrounds',
 # the site and the browser tests hold.
 {
@@ -66,7 +66,7 @@ in
 
   config = {
     _module.args = {
-      cp = inputs.code-playgrounds.lib;
+      cp = inputs.paidia.lib;
       packageIds = [
         "ocaml"
         "oxcaml"
@@ -103,9 +103,9 @@ in
       # The framework's module, with these languages as its engines.
       flakeModules.default = {
         key = "languages/flakeModules.default";
-        imports = [ inputs.code-playgrounds.flakeModules.default ];
+        imports = [ inputs.paidia.flakeModules.default ];
         perSystem = {
-          playgrounds.engines = self.engines;
+          paidia.engines = self.engines;
         };
       };
 

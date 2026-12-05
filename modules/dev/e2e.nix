@@ -38,7 +38,7 @@
         LIBGL_ALWAYS_SOFTWARE = "1";
       };
 
-      harness = inputs.code-playgrounds.packages.${system}.test-harness;
+      harness = inputs.paidia.packages.${system}.test-harness;
     in
     {
       # The framework's, here so that `nix build .#test-harness' finds it.
