@@ -164,7 +164,7 @@ let
       });
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.haskell` (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.haskell` (modules/playgrounds.nix).
   flake.engines.haskell = cp.mkEngine "haskell" mkHaskellEngine;
 
   perSystem =

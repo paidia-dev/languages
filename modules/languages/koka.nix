@@ -163,7 +163,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.koka` (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.koka` (modules/playgrounds.nix).
   flake.engines.koka = cp.mkEngine "koka" mkKokaEngine;
 
   perSystem =

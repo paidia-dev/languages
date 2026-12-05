@@ -25,9 +25,9 @@
     "node_modules",
     "dist",
     "result",
-    ".playgrounds",
-    ".playgrounds-protocol",
-    ".playgrounds-worker",
+    ".paidia",
+    ".paidia-protocol",
+    ".paidia-worker",
     "**/vendor",
     "languages/typescript/examples",
     "site"

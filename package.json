@@ -1,13 +1,13 @@
 {
-  "name": "playgroundkit-languages",
+  "name": "paidia-languages",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Ready-made language packages for code-playgrounds: OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard ML and Typst, and the logics of deduxit",
+  "description": "Ready-made language packages for Paidia: OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme, Rocq, Agda, Rust, Gleam, SQL, Standard ML and Typst, and the logics of deduxit",
   "license": "GPL-3.0-or-later",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/playgroundkit/languages.git"
+    "url": "git+ssh://git@github.com/paidia-dev/languages.git"
   },
   "engines": {
     "node": ">=24"
@@ -21,9 +21,9 @@
     "@playwright/test": "1.64.1",
     "@shikijs/langs": "4.6.0",
     "@types/node": "24.19.2",
-    "@code-playgrounds/protocol": "file:.playgrounds-protocol",
-    "@code-playgrounds/worker": "file:.playgrounds-worker",
-    "code-playgrounds": "file:.playgrounds",
+    "@paidia/protocol": "file:.paidia-protocol",
+    "@paidia/worker": "file:.paidia-worker",
+    "paidia": "file:.paidia",
     "sql.js": "1.16.0",
     "typescript": "6.0.3",
     "vite": "8.3.8",

@@ -142,7 +142,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.agda` (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.agda` (modules/playgrounds.nix).
   flake.engines.agda = cp.mkEngine "agda" mkAgdaEngine;
 
   perSystem =

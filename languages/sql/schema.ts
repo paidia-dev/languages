@@ -5,7 +5,7 @@
  * problems as diagnostics, never a tree of what came before them (the framework's docs/protocol.md
  * §5.2), so a host that keeps the last good result while the reader types keeps it.
  */
-import type { Item } from "@code-playgrounds/protocol";
+import type { Item } from "@paidia/protocol";
 import type { Analysis, Entry } from "./analysis.ts";
 import { lineStarts, rangeAt } from "./text.ts";
 

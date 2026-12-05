@@ -15,8 +15,8 @@
       "!!**/vendor",
       "!!**/_build",
       "!!**/*.md",
-      "!!.playgrounds",
-      "!!site/.playgrounds"
+      "!!.paidia",
+      "!!site/.paidia"
     ]
   },
   "formatter": {

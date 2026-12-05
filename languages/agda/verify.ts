@@ -16,9 +16,9 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { printedText } from "code-playgrounds/conformance";
-import { startNodeWorker } from "code-playgrounds/conformance";
-import { Client } from "code-playgrounds/conformance";
+import { printedText } from "paidia/conformance";
+import { startNodeWorker } from "paidia/conformance";
+import { Client } from "paidia/conformance";
 import {
   checkItem,
   type Item,
@@ -26,7 +26,7 @@ import {
   METHODS,
   type ProduceResult,
   type Range,
-} from "@code-playgrounds/protocol";
+} from "@paidia/protocol";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");

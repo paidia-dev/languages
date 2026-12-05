@@ -5,13 +5,13 @@
 // none, since the frame must be contained on a host that sends no headers
 // (the framework's docs/plan.md D6). A third serves the site
 // (modules/dev/site.nix) when E2E_DOCS names it. The servers are the
-// framework's (`code-playgrounds/testing').
+// framework's (`paidia/testing').
 import { defineConfig, devices } from "@playwright/test";
 import { DOCS, FULL, NONE, PORTS } from "./tests/sites.ts";
 
 const dir = process.env["E2E_DIR"] ?? ".cache/e2e";
 const docs = process.env["E2E_DOCS"];
-const serve = "node node_modules/code-playgrounds/testing/serve.js";
+const serve = "node node_modules/paidia/testing/serve.js";
 
 export default defineConfig({
   testDir: "tests",
@@ -39,8 +39,8 @@ export default defineConfig({
     ...(docs
       ? [
           {
-            command: `${serve} ${docs} ${PORTS.docs} full /playgrounds/`,
-            url: `${DOCS}/playgrounds/index.json`,
+            command: `${serve} ${docs} ${PORTS.docs} full /paidia/`,
+            url: `${DOCS}/paidia/index.json`,
             reuseExistingServer: !process.env["CI"],
           },
         ]

@@ -25,7 +25,7 @@ import {
   type Document,
   type Position,
   serve,
-} from "@code-playgrounds/worker";
+} from "@paidia/worker";
 import { type Chibi, startChibi } from "./chibi.ts";
 import { definitions, prepare } from "./program.ts";
 import { type Atom, atomAt, atoms, type Datum, Lines, read } from "./reader.ts";

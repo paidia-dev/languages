@@ -9,14 +9,14 @@
  * `config.json`: `{ id, fragment, outputs }`. `fragment` is the default
  * fragment, which a cell's `% fragment: …` pragma overrides.
  */
-import type { OutputDecl } from "@code-playgrounds/protocol";
+import type { OutputDecl } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
   type Document,
   type Position,
   serve,
-} from "@code-playgrounds/worker";
+} from "@paidia/worker";
 import { calculusSuite } from "./calculus.ts";
 import { type Doc, lineStarts, offsetAt, parseDocument } from "./document.ts";
 import { resolve } from "./fragments.ts";

@@ -6,9 +6,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { startNodeWorker } from "code-playgrounds/conformance";
-import { Router } from "code-playgrounds/conformance";
-import { Client } from "code-playgrounds/conformance";
+import { startNodeWorker } from "paidia/conformance";
+import { Router } from "paidia/conformance";
+import { Client } from "paidia/conformance";
 import {
   checkItem,
   type Item,
@@ -16,7 +16,7 @@ import {
   METHODS,
   type ProduceResult,
   type Variant,
-} from "@code-playgrounds/protocol";
+} from "@paidia/protocol";
 
 export type Context = { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
 

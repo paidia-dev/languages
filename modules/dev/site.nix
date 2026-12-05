@@ -2,7 +2,7 @@
 # (the framework's tests/consumer, its docs/plan.md D35, D36), with every
 # language's examples as playgrounds.
 #
-#   packages.site   the built site, with the playgrounds at /playgrounds/ and
+#   packages.site   the built site, with the playgrounds at /paidia/ and
 #                   the headers for Cloudflare or Netlify in _headers
 #   checks.site     a page per language, the strict policy and the frames'
 #                   rules in _headers, no inline script, style element or
@@ -13,8 +13,8 @@
 #                   verifies it too)
 #
 # To change the site's dependencies: link the framework's `npm',
-# `npm-protocol' and `npm-worker' packages to site/.playgrounds,
-# site/.playgrounds-protocol and site/.playgrounds-worker (as the README says
+# `npm-protocol' and `npm-worker' packages to site/.paidia,
+# site/.paidia-protocol and site/.paidia-worker (as the README says
 # for the root) and run `npm install' there (the lock only).
 {
   cp,
@@ -64,17 +64,17 @@
 
       checks.playgrounds-site = cp.checkSite pkgs {
         site = config.packages.site;
-        base = "/playgrounds/";
+        base = "/paidia/";
       };
 
       checks.site = pkgs.runCommand "check-site" { } ''
         site=${config.packages.site}
         fail() { echo "site: $*" >&2; exit 1; }
         for id in ${lib.escapeShellArgs packageIds}; do
-          grep -q "<code-playground language=\"$id\"" $site/languages/$id/index.html \
+          grep -q "<paidia-playground language=\"$id\"" $site/languages/$id/index.html \
             || fail "no playground on /languages/$id/"
         done
-        grep -q '<code-playground' $site/index.html || fail "no playground on the home page"
+        grep -q '<paidia-playground' $site/index.html || fail "no playground on the home page"
         grep -q "default-src 'none'" $site/_headers || fail "no page policy in _headers"
         grep -q 'frame-ancestors' $site/_headers || fail "no frame rules in _headers"
         if grep -l '<script>\|<style\| style=' $site/index.html $site/languages/*/index.html; then

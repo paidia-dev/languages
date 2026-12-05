@@ -207,7 +207,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.rust' (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.rust' (modules/playgrounds.nix).
   flake.engines.rust = cp.mkEngine "rust" mkRustEngine;
 
   perSystem =

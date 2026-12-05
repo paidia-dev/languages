@@ -27,8 +27,8 @@
  * interface files (./rootfs.ts); each library's bytes stay in its own file
  * and are compiled straight from it.
  */
-import type { Diagnostic, Item, OutputDecl } from "@code-playgrounds/protocol";
-import { type CompletionItem, serve } from "@code-playgrounds/worker";
+import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
+import { type CompletionItem, serve } from "@paidia/worker";
 import {
   diagnosticsOf,
   type GhcDiagnostic,

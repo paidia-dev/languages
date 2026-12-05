@@ -4,7 +4,7 @@
  * toplevel runs each part as the structures of a compiled file). It loads the toplevel
  * (toplevel.ml, compiled to WebAssembly or to JavaScript: the variant's
  * files have one of the two scripts) and speaks JSON-RPC for it with `serve`
- * (@code-playgrounds/worker).
+ * (@paidia/worker).
  *
  * A classic worker: Chromium starts no module worker from the frame's blob:
  * URL. The WebAssembly loader finishes after this script returns, so the
@@ -12,8 +12,8 @@
  * calls `playgroundReady`; a module that does not compile or start rejects
  * that, and the host takes the JavaScript variant.
  */
-import type { OutputDecl } from "@code-playgrounds/protocol";
-import { serve } from "@code-playgrounds/worker";
+import type { OutputDecl } from "@paidia/protocol";
+import { serve } from "@paidia/worker";
 import outputs from "./outputs.json" with { type: "json" };
 import { execute, type Toplevel } from "./run.ts";
 

@@ -4,7 +4,7 @@
  * and one handler per output. The five suites (ordinary logic, linear logic,
  * modal logic, λ-terms, calculi given as rule files) each make one.
  */
-import type { Item, Range } from "@code-playgrounds/protocol";
+import type { Item, Range } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import type { Vocabulary } from "./fragments.ts";
 import type { Failure } from "./wasm.ts";

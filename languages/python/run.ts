@@ -14,8 +14,8 @@
  * a program that never ends is the host's timeout, which restarts the worker
  * (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@code-playgrounds/protocol";
-import { serve } from "@code-playgrounds/worker";
+import type { Item, OutputDecl } from "@paidia/protocol";
+import { serve } from "@paidia/worker";
 import RUNNER from "./runner.py?raw";
 
 interface Config {

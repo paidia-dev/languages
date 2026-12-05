@@ -38,7 +38,7 @@ const page = (title: string, body: string[], head: string[] = []) =>
     '<html lang="en">',
     `<head><meta charset="utf-8"><title>${title}</title>`,
     ...head,
-    '<script type="module" src="/element/code-playground.js"></script></head>',
+    '<script type="module" src="/element/define.js"></script></head>',
     "<body><main>",
     ...body,
     "</main></body>",
@@ -50,15 +50,15 @@ const page = (title: string, body: string[], head: string[] = []) =>
 await writeFile(
   join(out, "scope.html"),
   page("Playgrounds scope test", [
-    '<code-playground id="a" language="javascript" base="/" scope="a">',
+    '<paidia-playground id="a" language="javascript" base="/" scope="a">',
     '  Object.prototype.leak = "seen"; console.log("set");',
-    "</code-playground>",
-    '<code-playground id="b" language="javascript" base="/" scope="b">',
+    "</paidia-playground>",
+    '<paidia-playground id="b" language="javascript" base="/" scope="b">',
     "  console.log(String(({}).leak));",
-    "</code-playground>",
-    '<code-playground id="c" language="javascript" base="/" scope="a">',
+    "</paidia-playground>",
+    '<paidia-playground id="c" language="javascript" base="/" scope="a">',
     "  console.log(String(({}).leak));",
-    "</code-playground>",
+    "</paidia-playground>",
   ]),
 );
 
@@ -69,10 +69,10 @@ await writeFile(
   page(
     "Playgrounds chat test",
     [
-      '<code-playground id="proof" language="logic" base="/" chrome="none" scope="chat">',
+      '<paidia-playground id="proof" language="logic" base="/" chrome="none" scope="chat">',
       "  a /\\ b |- b /\\ a",
-      "</code-playground>",
-      '<code-playground-items id="steps" for="proof" output="steps"></code-playground-items>',
+      "</paidia-playground>",
+      '<paidia-items id="steps" for="proof" output="steps"></paidia-items>',
     ],
     ['<link rel="stylesheet" href="/element/playground.css">'],
   ),

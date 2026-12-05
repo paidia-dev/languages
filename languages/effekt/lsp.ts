@@ -18,7 +18,7 @@
  * document or in a module it imports, and says so. Completion is lexical
  * (./declarations.ts), because the compiler's JavaScript build exports none.
  */
-import { serve } from "@code-playgrounds/worker";
+import { serve } from "@paidia/worker";
 import {
   complete,
   type Declaration,

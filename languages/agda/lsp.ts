@@ -12,7 +12,7 @@
  * moment and give up when a newer version has arrived by then, so that typing
  * does not queue a check per key.
  */
-import { serve } from "@code-playgrounds/worker";
+import { serve } from "@paidia/worker";
 import { contains, diagnosticsOf, stoppedDiagnostic } from "./convert.ts";
 import { commands } from "./commands.ts";
 import { loadAgda, run } from "./load.ts";

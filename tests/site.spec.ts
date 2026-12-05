@@ -28,7 +28,7 @@ const violations = (page: Page) => {
 test("the home page's JavaScript playground runs", async ({ page }) => {
   const found = violations(page);
   await page.goto(`${DOCS}/`);
-  const js = page.locator('code-playground[language="javascript"]');
+  const js = page.locator('paidia-playground[language="javascript"]');
   await expect(js.locator(".pg-run")).toHaveText(/^Run \(JavaScript, [\d.]+ (kB|MB)\)$/);
   await js.locator(".pg-run").click();
   await expect(js.locator(".pg-output")).toContainText("Hello, playgrounds!", { timeout: 60_000 });
@@ -42,7 +42,7 @@ test("every language has a page of examples", async ({ page }) => {
   await expect(links).toHaveCount(23);
   for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
     await page.goto(`${DOCS}${href}`);
-    await expect(page.locator("code-playground .pg-run").first()).toBeVisible();
+    await expect(page.locator("paidia-playground .pg-run").first()).toBeVisible();
   }
 });
 
@@ -51,7 +51,7 @@ test("Run fills every output Run produces: a logic's verdict, proof and counterm
 }) => {
   test.setTimeout(120_000);
   await page.goto(`${DOCS}/languages/logic/`);
-  const playground = page.locator("code-playground").first();
+  const playground = page.locator("paidia-playground").first();
   await playground.locator(".pg-run").click();
   await expect(playground.locator(".pg-output")).toContainText("valid in classical logic");
   // The other panes were filled by the same Run, not by their tabs.

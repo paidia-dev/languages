@@ -8,14 +8,14 @@
 # is the whole of a dependency change. The devshell links the result into
 # ./node_modules (devshell.nix); direnv rebuilds it when the lock moves.
 #
-# The framework is three npm packages of the lock (`code-playgrounds',
-# `@code-playgrounds/protocol' and `@code-playgrounds/worker', each a `file:'
+# The framework is three npm packages of the lock (`paidia',
+# `@paidia/protocol' and `@paidia/worker', each a `file:'
 # link), which nix installs from the framework flake: the language sources
-# import `@code-playgrounds/worker' and `/protocol', a check imports
-# `code-playgrounds/conformance'. Two node_modules differ only in those
+# import `@paidia/worker' and `/protocol', a check imports
+# `paidia/conformance'. Two node_modules differ only in those
 # packages (the framework's D77, D82):
 #   packages.node-modules          all three (`lib.npmOverrides'): the
-#                                  conformance kit, the `playgrounds' command,
+#                                  conformance kit, the `paidia' command,
 #                                  the UI; for the checks, the tests, the site
 #                                  and the dev shell
 #   packages.node-modules-workers  only the two scoped packages
@@ -112,7 +112,7 @@
         };
       packageLock = forPlatform lock;
 
-      # The lock and package.json without `code-playgrounds' (a `file:' link
+      # The lock and package.json without `paidia' (a `file:' link
       # that only the full node_modules overrides) and without what only it
       # needs: the packages reachable from the remaining root dependencies. A
       # change to the full package's dependencies then leaves the narrow
@@ -172,7 +172,7 @@
             };
           };
         };
-      workers = without "code-playgrounds" package packageLock;
+      workers = without "paidia" package packageLock;
 
       # buildNodeModules takes no packageSourceOverrides: its npmDeps is
       # replaced by an importNpmLock that has them.
@@ -241,8 +241,8 @@
             `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { }, full ? false }`
             to a derivation that runs `script` in a copy of `sources` plus `files` (paths or
             filesets), with node_modules linked from `packages.node-modules-workers`
-            (`@code-playgrounds/protocol` and `/worker` only) or, with `full`, from
-            `packages.node-modules` (all of it: the conformance kit, `playgrounds`).
+            (`@paidia/protocol` and `/worker` only) or, with `full`, from
+            `packages.node-modules` (all of it: the conformance kit, `paidia`).
           '';
         };
       };

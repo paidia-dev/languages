@@ -1,12 +1,12 @@
 /**
  * `window.harness`, the API of the framework's e2e harness page
- * (`packages.test-harness` of code-playgrounds, built from its
+ * (`packages.test-harness` of Paidia, built from its
  * `tests/pages/harness.ts`), as the specs here call it: a package's engine
  * loaded through the real core, an editor for a document of it, and the
  * outputs a document produces.
  */
-import type { Engine } from "code-playgrounds/conformance";
-import type { Item } from "@code-playgrounds/protocol";
+import type { Engine } from "paidia/conformance";
+import type { Item } from "@paidia/protocol";
 
 type Produced = Awaited<ReturnType<Engine["produce"]>>;
 type Acted = Awaited<ReturnType<Engine["action"]>>;

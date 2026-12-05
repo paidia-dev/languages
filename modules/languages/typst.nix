@@ -199,7 +199,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.typst' (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.typst' (modules/playgrounds.nix).
   flake.engines.typst =
     let
       engine = cp.mkEngine "typst" mkTypstEngine;

@@ -7,7 +7,7 @@
  * Starting means loading the module and analysing the standard library's
  * sources once; after that a program is analysed against its interfaces.
  */
-import type { Position, Range } from "@code-playgrounds/protocol";
+import type { Position, Range } from "@paidia/protocol";
 
 export interface Problem {
   range: Range;

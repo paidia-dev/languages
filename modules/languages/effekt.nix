@@ -116,7 +116,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.effekt` (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.effekt` (modules/playgrounds.nix).
   flake.engines.effekt = cp.mkEngine "effekt" mkEffektEngine;
 
   perSystem =

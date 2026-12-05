@@ -10,11 +10,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { startNodeWorker } from "code-playgrounds/conformance";
-import { Engine } from "code-playgrounds/conformance";
-import { Client, Timeout } from "code-playgrounds/conformance";
-import type { Launcher } from "code-playgrounds/core";
-import { type Item, METHODS } from "@code-playgrounds/protocol";
+import { startNodeWorker } from "paidia/conformance";
+import { Engine } from "paidia/conformance";
+import { Client, Timeout } from "paidia/conformance";
+import type { Launcher } from "paidia/core";
+import { type Item, METHODS } from "@paidia/protocol";
 import { checker, type Context, loadPackage } from "./harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "limits.check.ts");

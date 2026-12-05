@@ -18,9 +18,9 @@ const { language } = Astro.props as { language: LanguageInfo };
   {language.examples.map((example) => (
     <section>
       <h2>{example.name}{example.error ? " (an error)" : ""}</h2>
-      <code-playground language={language.id} base="/playgrounds/" label={example.name}>
+      <paidia-playground language={language.id} base="/paidia/" label={example.name}>
         <pre class="pg-static"><code set:html={example.html} /></pre>
-      </code-playground>
+      </paidia-playground>
     </section>
   ))}
 </Page>

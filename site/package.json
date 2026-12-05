@@ -5,9 +5,9 @@
   "type": "module",
   "description": "The languages' site: every language's examples as playgrounds",
   "dependencies": {
-    "@code-playgrounds/protocol": "file:.playgrounds-protocol",
-    "@code-playgrounds/worker": "file:.playgrounds-worker",
+    "@paidia/protocol": "file:.paidia-protocol",
+    "@paidia/worker": "file:.paidia-worker",
     "astro": "7.4.11",
-    "code-playgrounds": "file:.playgrounds"
+    "paidia": "file:.paidia"
   }
 }

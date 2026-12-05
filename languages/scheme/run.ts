@@ -18,8 +18,8 @@
  * `if`. The program's own macros, imports and record types are evaluated
  * first, as the editor's diagnostics do (`program.ts`); nothing else of it is.
  */
-import type { Item, OutputDecl } from "@code-playgrounds/protocol";
-import { serve } from "@code-playgrounds/worker";
+import type { Item, OutputDecl } from "@paidia/protocol";
+import { serve } from "@paidia/worker";
 import { type Chibi, startChibi } from "./chibi.ts";
 import { definitions, isDeclaration } from "./program.ts";
 import { type Datum, Lines, read } from "./reader.ts";

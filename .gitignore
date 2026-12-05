@@ -25,15 +25,15 @@ __pycache__/
 # Notes about the projects that use this one: never public (AGENTS.md).
 /private/
 
-# The framework's npm package, linked by `nix build code-playgrounds#npm
-# --out-link .playgrounds' (the lock only; nix installs it), for the root
+# The framework's npm package, linked by `nix build paidia#npm
+# --out-link .paidia' (the lock only; nix installs it), for the root
 # package and for the site.
-/.playgrounds
-/.playgrounds-protocol
-/.playgrounds-worker
-/site/.playgrounds
-/site/.playgrounds-protocol
-/site/.playgrounds-worker
+/.paidia
+/.paidia-protocol
+/.paidia-worker
+/site/.paidia
+/site/.paidia-protocol
+/site/.paidia-worker
 /site/node_modules/
 /site/dist/
 /site/.astro/

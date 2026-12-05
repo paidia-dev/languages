@@ -236,7 +236,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.gleam' (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.gleam' (modules/playgrounds.nix).
   flake.engines.gleam = cp.mkEngine "gleam" mkGleamEngine;
 
   perSystem =

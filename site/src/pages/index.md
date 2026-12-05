@@ -1,9 +1,9 @@
 ---
 layout: ../layouts/Page.astro
-title: code-playgrounds
+title: Paidia
 ---
 
-# code-playgrounds
+# Paidia
 
 Code playgrounds for any web page: an editor with diagnostics, hover and completion, a Run
 button, and typed outputs. Every program runs in your browser, in a sandbox that reaches
@@ -27,14 +27,14 @@ each with its own examples on [Languages](/languages/). Rust is checked, not run
 
 ## On your site
 
-- **Any page:** the `<code-playground>` element, from a flake module that builds the
+- **Any page:** the `<paidia-playground>` element, from a flake module that builds the
   languages you choose and the response headers your host needs.
-- **Astro and Solid:** the npm package `code-playgrounds`. In Markdown, a fenced block labelled
+- **Astro and Solid:** the npm package `paidia`. In Markdown, a fenced block labelled
   `<language> playground` becomes a playground; this site is built that way.
 - **Your own language:** a package of workers that speak LSP and a few methods of their own.
   See the framework's
-  [guide](https://github.com/playgroundkit/code-playgrounds/blob/main/docs/guide.md) and
-  [protocol](https://github.com/playgroundkit/code-playgrounds/blob/main/the framework's docs/protocol.md).
+  [guide](https://github.com/paidia-dev/paidia/blob/main/docs/guide.md) and
+  [protocol](https://github.com/paidia-dev/paidia/blob/main/docs/protocol.md).
 
-The framework's [README](https://github.com/playgroundkit/code-playgrounds#readme) says how to
+The framework's [README](https://github.com/paidia-dev/paidia#readme) says how to
 set it up; this repository's says which languages are built.

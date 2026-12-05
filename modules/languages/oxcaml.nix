@@ -32,7 +32,7 @@
 # (_oxcaml/toolchain.nix), and building it compiles OxCaml's compiler and
 # tools from source (nothing comes from a cache), which takes a while the
 # first time. It is evaluated only for OxCaml's own outputs, and for a
-# consumer that enables the language (`playgrounds.languages.oxcaml').
+# consumer that enables the language (`paidia.languages.oxcaml').
 #
 # What is built, from languages/ocaml (a dune project) with the one file
 # OxCaml replaces (languages/oxcaml/lsp/lsp_toolchain.ml):
@@ -287,7 +287,7 @@ let
     };
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.oxcaml' (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.oxcaml' (modules/playgrounds.nix).
   flake.engines.oxcaml = cp.mkEngine "oxcaml" mkOxcamlEngine;
 
   perSystem =

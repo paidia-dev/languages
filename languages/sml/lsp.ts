@@ -15,7 +15,7 @@
  * checked: the Basis library's, the program's own, the structures, and after
  * `Name.` that structure's members.
  */
-import { type CompletionItem, type Document, type Position, serve } from "@code-playgrounds/worker";
+import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
 import { type Analysis, analyse } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import { KEYWORDS, type Token } from "./lex.ts";

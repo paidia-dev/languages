@@ -81,12 +81,12 @@
           "playwright-report/**"
           "test-results/**"
           "package-lock.json"
-          "site/.playgrounds/**"
-          ".playgrounds/**"
-          ".playgrounds-protocol/**"
-          ".playgrounds-worker/**"
-          "site/.playgrounds-protocol/**"
-          "site/.playgrounds-worker/**"
+          "site/.paidia/**"
+          ".paidia/**"
+          ".paidia-protocol/**"
+          ".paidia-worker/**"
+          "site/.paidia-protocol/**"
+          "site/.paidia-worker/**"
         ];
       };
 

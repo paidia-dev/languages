@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type Grammar, Highlighter } from "code-playgrounds/core";
+import { type Grammar, Highlighter } from "paidia/core";
 
 const grammar = JSON.parse(
   await readFile(join(import.meta.dirname, "ocaml.tmLanguage.json"), "utf8"),

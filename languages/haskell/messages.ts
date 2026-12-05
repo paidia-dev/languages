@@ -10,7 +10,7 @@
  * character. GHC counts a column in code points, and advances a tab to the
  * next multiple of 8; LSP counts UTF-16 units (`toCharacter`, `toColumn`).
  */
-import type { Diagnostic } from "@code-playgrounds/worker";
+import type { Diagnostic } from "@paidia/worker";
 
 export interface GhcDiagnostic {
   severity: "error" | "warning";

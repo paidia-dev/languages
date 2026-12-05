@@ -12,7 +12,7 @@
  *   drawing   the typing derivation as SVG
  *   export    the typing derivation as LaTeX and Typst
  */
-import type { Item } from "@code-playgrounds/protocol";
+import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { lambda as vocabulary } from "./fragments.ts";

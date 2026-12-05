@@ -20,7 +20,7 @@ import {
   type Position,
   serve,
   type Server,
-} from "@code-playgrounds/worker";
+} from "@paidia/worker";
 
 interface Session {
   set_text(text: string): void;

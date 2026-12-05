@@ -11,7 +11,7 @@
  * the module with `fetch`, both from the package's own files. Positions are
  * 0-based in the protocol and 1-based in ty; both count UTF-16 code units.
  */
-import { type Diagnostic, type Document, type Position, serve } from "@code-playgrounds/worker";
+import { type Diagnostic, type Document, type Position, serve } from "@paidia/worker";
 
 interface Range {
   start: TyPosition;

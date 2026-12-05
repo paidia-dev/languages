@@ -10,7 +10,7 @@
  *   drawing   the proof as SVG
  *   export    the proof as LaTeX, Typst and Rocq, and as text
  */
-import type { Item } from "@code-playgrounds/protocol";
+import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { linearLogic as vocabulary } from "./fragments.ts";

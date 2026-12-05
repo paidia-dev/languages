@@ -82,7 +82,7 @@ let
   root = ../../languages/ocaml;
 
   # The checks of the toplevel's behaviour and what they import (harness.ts is
-  # shared with OxCaml's checks). They run as npm tasks: `code-playgrounds' is
+  # shared with OxCaml's checks). They run as npm tasks: `paidia' is
   # in node_modules (node-modules.nix).
   behaviourFiles = [
     (root + "/behaviour.check.ts")
@@ -316,7 +316,7 @@ let
 
 in
 {
-  # What flakeModules.default calls for `playgrounds.languages.ocaml` (modules/playgrounds.nix).
+  # What flakeModules.default calls for `paidia.languages.ocaml` (modules/playgrounds.nix).
   flake.engines.ocaml = mkOcamlEngine;
 
   perSystem =
@@ -383,7 +383,7 @@ in
           full = true;
           files = [ (root + "/fixtures/exercises") ];
           script = ''
-            exercises() { node node_modules/code-playgrounds/conformance/exercises.js ${ocaml} "$@"; }
+            exercises() { node node_modules/paidia/conformance/exercises.js ${ocaml} "$@"; }
             if exercises languages/ocaml/fixtures/exercises/template-passes > out.txt; then
               cat out.txt
               echo "the harness passed an exercise whose template passes its checks" >&2

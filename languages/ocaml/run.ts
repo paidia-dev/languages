@@ -4,7 +4,7 @@
  * The toplevel itself (toplevel.ml) reports each phrase as a plain object;
  * this turns the reports into items, with LSP positions.
  */
-import type { Item, Range } from "@code-playgrounds/protocol";
+import type { Item, Range } from "@paidia/protocol";
 
 /** A phrase as toplevel.ml reports it. Lines count from 1, columns from 0 in UTF-8 bytes. */
 export interface PhraseReport {

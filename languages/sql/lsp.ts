@@ -13,7 +13,7 @@ import {
   type Document,
   type Position,
   serve,
-} from "@code-playgrounds/worker";
+} from "@paidia/worker";
 import { type Analysis, analyze } from "./analysis.ts";
 import { complete, hover } from "./context.ts";
 import { load, type Sql } from "./engine.ts";

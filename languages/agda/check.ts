@@ -10,8 +10,8 @@
  * A check cannot be interrupted; the host's timeout restarts the worker
  * (the framework's docs/protocol.md §4.4).
  */
-import type { Diagnostic, Item, OutputDecl } from "@code-playgrounds/protocol";
-import { serve } from "@code-playgrounds/worker";
+import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
+import { serve } from "@paidia/worker";
 import {
   contains,
   diagnosticsOf,

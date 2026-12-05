@@ -10,7 +10,7 @@
  *
  * deduxit's modal suite has no step-by-step session, so there is no `steps`.
  */
-import type { Item } from "@code-playgrounds/protocol";
+import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { modalLogic as vocabulary } from "./fragments.ts";

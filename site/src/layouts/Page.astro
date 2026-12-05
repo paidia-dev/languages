@@ -1,5 +1,5 @@
 ---
-import "code-playgrounds/solid/playground.css";
+import "paidia/solid/playground.css";
 import "../styles/site.css";
 
 interface Props {
@@ -13,19 +13,19 @@ const links = [
   ["/languages/", "Languages"],
 ];
 // The framework's documents, which its repository holds.
-const docs = "https://github.com/playgroundkit/code-playgrounds/blob/main/docs";
+const docs = "https://github.com/paidia-dev/paidia/blob/main/docs";
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title === "code-playgrounds" ? title : `${title} · code-playgrounds`}</title>
-    <script is:inline type="module" src="/playgrounds/element/define.js"></script>
+    <title>{title === "Paidia" ? title : `${title} · Paidia`}</title>
+    <script is:inline type="module" src="/paidia/element/define.js"></script>
   </head>
   <body>
     <header class="site-header">
-      <a class="site-name" href="/">code-playgrounds</a>
+      <a class="site-name" href="/">Paidia</a>
       <nav aria-label="Site">
         {links.map(([href, label]) => (
           <a href={href} aria-current={path === href ? "page" : undefined}>{label}</a>
@@ -33,7 +33,7 @@ const docs = "https://github.com/playgroundkit/code-playgrounds/blob/main/docs";
         <a href={`${docs}/guide.md`}>Add a language</a>
         <a href={`${docs}/protocol.md`}>Protocol</a>
         <a href={`${docs}/hosts.md`}>Hosts</a>
-        <a href="https://github.com/playgroundkit/languages">Source</a>
+        <a href="https://github.com/paidia-dev/languages">Source</a>
       </nav>
     </header>
     <main class="site-main">
