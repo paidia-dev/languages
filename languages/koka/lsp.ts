@@ -99,11 +99,12 @@ async function main(): Promise<void> {
   // diagnostics on it, and only then answers: the host's first document finds the server warm.
   // The host never sees the warm-up's messages.
   const warm = "file:///warm-up.kk";
-  let warming: { reply: Record<string, unknown>; done(): void } | undefined;
+  let initializeId: unknown;
+  let warming: { answered(reply: Record<string, unknown>): void; published(): void } | undefined;
   scope.kokaPost = (message) => {
     const parsed = JSON.parse(message) as Record<string, unknown>;
-    if (warming && "result" in parsed && "id" in parsed && parsed["id"] === initializeId) {
-      warming.reply = parsed;
+    if (warming && parsed["id"] === initializeId && ("result" in parsed || "error" in parsed)) {
+      warming.answered(parsed);
       return;
     }
     if (
@@ -111,7 +112,7 @@ async function main(): Promise<void> {
       parsed["method"] === "textDocument/publishDiagnostics" &&
       (parsed["params"] as { uri?: string } | undefined)?.uri === warm
     ) {
-      warming.done();
+      warming.published();
       return;
     }
     scope.postMessage(JSON.stringify(rewrite(parsed, SERVER, HOST)));
@@ -126,16 +127,30 @@ async function main(): Promise<void> {
     handleMessage(JSON.stringify(message)).catch((error: unknown) => {
       console.error(error);
     });
-  let initializeId: unknown;
 
-  /** Answers `initialize` once the server has checked a document of its own (or 10 s have passed). */
+  /**
+   * Answers `initialize` with the server's own reply, once the server has published diagnostics
+   * for a document of its own (waiting at most 10 s for those, so that the host's own limit on
+   * the request holds). `initialized` and the document follow the reply, as LSP has it.
+   */
   const initialize = async (message: Record<string, unknown>) => {
     initializeId = message["id"];
-    const opened = new Promise<void>((resolve) => {
-      warming = { reply: {}, done: resolve };
-      setTimeout(resolve, 10_000);
+    let answered!: (reply: Record<string, unknown>) => void;
+    let published!: () => void;
+    const answer = new Promise<Record<string, unknown>>((resolve) => {
+      answered = resolve;
     });
+    const diagnosed = new Promise<void>((resolve) => {
+      published = resolve;
+    });
+    warming = { answered, published };
     await send(message);
+    const reply = await answer;
+    if ("error" in reply) {
+      warming = undefined;
+      scope.postMessage(JSON.stringify(rewrite(reply, SERVER, HOST)));
+      return;
+    }
     await send({ jsonrpc: "2.0", method: "initialized", params: {} });
     await send({
       jsonrpc: "2.0",
@@ -150,13 +165,12 @@ async function main(): Promise<void> {
         },
       },
     });
-    await opened;
+    await Promise.race([diagnosed, new Promise((resolve) => setTimeout(resolve, 10_000))]);
     await send({
       jsonrpc: "2.0",
       method: "textDocument/didClose",
       params: { textDocument: { uri: warm } },
     });
-    const reply = warming?.reply ?? {};
     warming = undefined;
     scope.postMessage(JSON.stringify(rewrite(reply, SERVER, HOST)));
   };
