@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { startNodeWorker } from "paidia/conformance";
 import { Engine } from "paidia/conformance";
 import { Client, Timeout } from "paidia/conformance";
-import type { Launcher } from "paidia/core";
+import type { Launcher } from "paidia/conformance";
 import { type Item, METHODS } from "@paidia/protocol";
 import { checker, type Context, loadPackage } from "./harness.ts";
 
