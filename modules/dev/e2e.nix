@@ -22,6 +22,21 @@
       ...
     }:
     let
+      # DejaVu, and fontconfig's own rules that map `serif', `sans-serif', `monospace'
+      # and `system-ui' to an installed family (`makeFontsConf' leaves them out, as the
+      # sandbox has no /etc/fonts/conf.d). Without the rules WebKit gives a generic
+      # family a font with no ascent or descent: text has a width and no height, a
+      # label cannot be clicked, and Playwright calls it hidden.
+      fontsConf = pkgs.writeText "fonts.conf" ''
+        <?xml version="1.0"?>
+        <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+        <fontconfig>
+          <include>${pkgs.fontconfig.out}/etc/fonts/conf.d</include>
+          <dir>${pkgs.dejavu_fonts}</dir>
+          <cachedir prefix="xdg">fontconfig</cachedir>
+        </fontconfig>
+      '';
+
       playwrightEnv = {
         CI = "1";
         PLAYWRIGHT_BROWSERS_PATH = config.playwrightBrowsers;
@@ -29,7 +44,7 @@
         PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
         # Without a fontconfig, headless browsers in the sandbox render no
         # text and may close mid-test.
-        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+        FONTCONFIG_FILE = fontsConf;
         # WebKit (WebKitGTK) needs an EGL display even headless, and the
         # sandbox has no GPU driver: Mesa's software renderer, surfaceless.
         __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
