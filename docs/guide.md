@@ -32,7 +32,7 @@ A language touches these files, besides its own:
 
 | File | What it gets |
 |---|---|
-| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`@paidia/worker` and `/protocol` in a worker; `paidia/core` and `/conformance` in checks) |
+| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`@paidia/worker` and `/protocol` in a worker; `paidia/conformance` and `/highlight` in checks) |
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |

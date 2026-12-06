@@ -115,8 +115,8 @@ them.
 
 - TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
 - Import the framework as its npm packages (`@paidia/worker` and `/protocol` in a
-  worker, which imports nothing else of the framework; `paidia/core` and
-  `/conformance` in checks), never by a relative path.
+  worker, which imports nothing else of the framework; `paidia/conformance` and
+  `/highlight` in checks), never by a relative path.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
   at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
   2027-01-15, any version released before 2027 may be taken whatever its age (`before=` in

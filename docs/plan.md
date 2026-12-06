@@ -44,8 +44,8 @@ things, and no other path crosses:
 - the flake input `paidia` (its `lib`, `flakeModules.default`, `packages.npm` and
   `packages.test-harness`);
 - its npm packages: `@paidia/worker` and `@paidia/protocol` (L10), and
-  `paidia/*` imports: `core` and `conformance` (the engine, client, router and
-  node-worker helpers a package's checks drive);
+  `paidia/*` imports: `conformance` and `highlight` (the engine, client, router and
+  node-worker helpers a package's checks drive; the highlighter);
 - the `paidia` command, which the npm package installs;
 - the harness page the browser tests drive, and `paidia/testing/serve.js`.
 
@@ -179,7 +179,7 @@ nothing a package builds imports the framework's whole package.
   (`modules/node-modules.nix`, `without`): a `file:` entry nothing overrides cannot be
   installed, and a package kept only for the full one would move every worker's derivation when
   its version moved. `packages.node-modules` keeps `lib.npmOverrides`.
-- **Checks and tests** still import `paidia/core` and `/conformance`, and run in the
+- **Checks and tests** still import `paidia/conformance` and `/highlight`, and run in the
   full `node_modules` (`full = true`).
 
 ### L11. The framework's name is Paidia (2026-12-05)
@@ -227,3 +227,20 @@ none of the old ones is kept. What changed here:
   in `REUSE.toml`.
 - **Check.** `remote-sources` counts `logic` as a language name only when quoted: the
   framework's remote comments use the word as English.
+
+### L13. The lock moves to framework e0fb7d8 (2026-12-06)
+
+- **Lock.** `paidia` is locked to the framework's `e0fb7d8` (wave 1 of its modular work:
+  D111 to D116). Two imports moved: `Launcher` is `paidia/conformance`'s (D111), `Highlighter`
+  and `Grammar` are `paidia/highlight`'s (D112). Nothing here imports `paidia/core` now. No
+  package, page or test used a removed name (`configure({ lsp })`, `by: "reader"`, package
+  renderers, `highlighterOf`).
+- **Roles.** Every package that has a worker outside the `outputs` role passes the kit's
+  check 8 (`outputs alone`, D113); a package with one worker is not asked. Run's label counts
+  the `outputs` role, each file once (`variants[].roles.outputs`), so a package whose
+  workers shared files shows about half of what it did: Agda 57.5 MB to 28.8 MB, JavaScript
+  and TypeScript 2.4 MB to 1.2 MB, Koka 6.1 MB to 2.7 MB (its compiler alone), Prolog 3.9 MB to
+  1.9 MB, OCaml 4.9 MB to 1.9 MB (wasm), OxCaml 6.7 MB to 2.6 MB, Python 11.0 MB to 5.5 MB.
+  Single-worker packages are unchanged.
+- **Warm-up.** Rust's session check (the one-second wait, L11) can still miss under load
+  (four checks at once); it passes alone.

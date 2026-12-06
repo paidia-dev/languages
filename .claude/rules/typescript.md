@@ -12,7 +12,7 @@ paths:
   properties. Node runs the files directly (type stripping), so imports name the `.ts` file.
 - **The framework is an npm package.** Import `@paidia/worker` and
   `@paidia/protocol` in a worker (it may import nothing else of the framework), and
-  `paidia/core` and `/conformance` in a check or test; never a relative path into its
+  `paidia/conformance` and `/highlight` in a check or test; never a relative path into its
   sources. Validate untrusted data with the protocol's validators
   (`@paidia/protocol`), never zod.
 - **Tests sit beside the code** as `*.test.ts` (Vitest, fast-check for properties). A
