@@ -48,10 +48,14 @@ table of routes above.
 The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm` and `packages.test-harness`), and the npm package it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which
-builds a package's parts, installs the two scoped packages with `lib.npmWorkerOverrides`, L9, L10). After a change in the framework
+builds a package's parts, installs the two scoped packages with `lib.npmWorkerOverrides`, L9, L10; with
+Shiki's three packages it also compiles each grammar, L14). After a change in the framework
 that this repository depends on, move the lock: `nix flake update paidia` here, and
 `nix build paidia#npm --out-link .paidia` followed by `npm install` (the lock
-only) if the package's own dependencies changed.
+only) if the package's own dependencies changed. npm keeps the lock's entries for the `file:` links
+as they were: delete `node_modules/paidia`, `node_modules/@paidia/protocol` and
+`node_modules/@paidia/worker` from `package-lock.json` (and from `site/`'s) first, with the links
+present, and `npm install` writes them again.
 
 ## Two engines of one language
 

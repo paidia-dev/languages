@@ -244,3 +244,34 @@ none of the old ones is kept. What changed here:
   Single-worker packages are unchanged.
 - **Warm-up.** Rust's session check (the one-second wait, L11) can still miss under load
   (four checks at once); it passes alone.
+
+### L14. The lock moves to framework 47c68b4 (2026-12-06)
+
+- **Lock.** `paidia` is locked to the framework's `47c68b4` (its D117 to D129: the model and its
+  features, the element's `value`, `configure({ defaults })`, `editor="plain"`, `autorun`, plain
+  DOM views, `paidia/solid` as a generated wrapper). No package, page or test used a removed
+  name except `site/src/layouts/Page.astro`, which imported `paidia/solid/playground.css`
+  (gone: the element adopts its own sheet). The page links `paidia/static.css` instead, which
+  draws the static view of a playground that has not mounted yet (without it, a `<pre>` pushed a
+  phone's page sideways). The site looks as it did.
+- **Compiled grammars (D121).** `cp.mkLanguage` takes `nodeModules` to compile each grammar.
+  `modules/flake-module.nix` passes `packages.node-modules-workers` once, in `cp`. That
+  `node_modules` now holds Shiki's `core`, `engine-javascript` and `primitive` (devDependencies
+  of `package.json`, at the version the framework's lock has), so the framework's UI still does
+  not enter a package's derivation (L9). Compiled: agda, calculus, effekt, gleam, lambda,
+  linear-logic, logic, lua, modal-logic, ocaml, oxcaml, prolog, rocq, rust, scheme, sml, sql.
+  Shipped as source, with the translator's note in the build log: haskell, javascript,
+  typescript, python and typst (a `\G` inside an alternative, or a lookbehind construct the
+  compiler cannot make data) and koka (`[^]\s+`, an unclosed class to the translator).
+- **Browser checks.** `makeFontsConf` alone maps no generic family, so WebKit gave text no
+  height; `modules/dev/e2e.nix` writes a `fonts.conf` that includes fontconfig's `conf.d` plus
+  DejaVu, as the framework's does.
+- **Run's label** is unchanged for every language (the same sizes as under L13).
+- **Fixed in the framework, found here.** `paidia-items` ran the first action of an item with
+  the button's id, so every rule button of the logic package (all `apply`, differing in `args`)
+  applied the first: a button now sends its own `args`, by its index in the item
+  (`tests/logic-chat.spec.ts` passes). The kit's compiled-grammar check read up to 5 MB of a
+  package's files and failed once under load; it now holds its sample limit and sets no
+  tokenizer time limit.
+- **Koka's grammar** has `[^]` in a pattern, invalid in Oniguruma too (`]` first in a class is
+  a literal), so the translator is right; the upstream grammar stays as it is.
