@@ -19,9 +19,14 @@
 #       The old names of `engines.<id>'.
 #
 # Two module arguments every module of the partition may name: `cp', the
-# framework's `lib' (paidia.lib), and `packageIds', the ids of every
-# package this flake builds (`packages.<id>'), which `packages.playgrounds',
-# the site and the browser tests hold.
+# framework's `lib' (paidia.lib) with one change, and `packageIds', the ids
+# of every package this flake builds (`packages.<id>'), which
+# `packages.playgrounds', the site and the browser tests hold. The change:
+# `cp.mkLanguage' is given `nodeModules' (`packages.node-modules-workers'),
+# so that `assemble' compiles each grammar (the framework's D121). That
+# node_modules holds Shiki's three packages beside `@paidia/protocol' and
+# `/worker' (package.json), not the framework's UI: a change to the UI
+# leaves every package, and its binary-cache entry, as it was (docs/plan.md L9).
 {
   inputs,
   lib,
@@ -66,7 +71,16 @@ in
 
   config = {
     _module.args = {
-      cp = inputs.paidia.lib;
+      cp = inputs.paidia.lib // {
+        mkLanguage =
+          pkgs: args:
+          inputs.paidia.lib.mkLanguage pkgs (
+            {
+              nodeModules = self.packages.${pkgs.stdenv.hostPlatform.system}.node-modules-workers;
+            }
+            // args
+          );
+      };
       packageIds = [
         "ocaml"
         "oxcaml"

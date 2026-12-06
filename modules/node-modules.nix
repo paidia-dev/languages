@@ -18,8 +18,12 @@
 #                                  conformance kit, the `paidia' command,
 #                                  the UI; for the checks, the tests, the site
 #                                  and the dev shell
-#   packages.node-modules-workers  only the two scoped packages
-#                                  (`lib.npmWorkerOverrides'): what a build
+#   packages.node-modules-workers  the two scoped packages
+#                                  (`lib.npmWorkerOverrides') and what the
+#                                  root's own dependencies need, Shiki's
+#                                  three packages among them (package.json:
+#                                  `assemble' compiles a grammar with them,
+#                                  the framework's D121): what a build
 #                                  that makes part of a package imports. A
 #                                  framework change to anything else leaves
 #                                  those derivations, and so every package,
@@ -241,7 +245,8 @@
             `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { }, full ? false }`
             to a derivation that runs `script` in a copy of `sources` plus `files` (paths or
             filesets), with node_modules linked from `packages.node-modules-workers`
-            (`@paidia/protocol` and `/worker` only) or, with `full`, from
+            (`@paidia/protocol`, `/worker` and Shiki's `core', `engine-javascript` and
+            `primitive`, which `cp.mkLanguage' compiles grammars with) or, with `full`, from
             `packages.node-modules` (all of it: the conformance kit, `paidia`).
           '';
         };
