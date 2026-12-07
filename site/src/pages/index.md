@@ -19,6 +19,15 @@ let rec fib n = if n < 2 then n else fib (n - 1) + fib (n - 2)
 let () = Printf.printf "fib 20 = %d\n" (fib 20)
 ```
 
+A language that reads input shows its fields when the page asks for them (`inputs`):
+
+```python playground inputs
+import sys
+
+name = sys.stdin.readline().strip() or "world"
+print(f"Hello, {name}!", sys.argv[1:])
+```
+
 ## Languages
 
 OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,

@@ -15,11 +15,23 @@ const { language } = Astro.props as { language: LanguageInfo };
     In Markdown, a fenced block labelled <code>{language.id} playground</code> becomes one of
     these.
   </p>
+  {language.takes && (
+    <p>
+      A run of {language.name} takes standard input and arguments: the playground of the input
+      example has the fields below its code (<code>inputs</code>).
+    </p>
+  )}
   {language.examples.map((example) => (
     <section>
       <h2>{example.name}{example.error ? " (an error)" : ""}</h2>
-      <paidia-playground language={language.id} base="/paidia/" label={example.name}>
-        <pre class="pg-static"><code set:html={example.html} /></pre>
+      <paidia-playground
+        language={language.id}
+        base="/paidia/"
+        label={example.name}
+        toolbar={language.toolbar}
+        inputs={example.input ? "" : undefined}
+      >
+        <pre class="pg-static"><code set:html={`${example.html}\n`} /></pre>
       </paidia-playground>
     </section>
   ))}

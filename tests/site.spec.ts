@@ -46,6 +46,37 @@ test("every language has a page of examples", async ({ page }) => {
   }
 });
 
+test("the input example of each language that reads input has fields, and the others have none", {
+  tag: "@cross-browser",
+}, async ({ page }) => {
+  test.setTimeout(180_000);
+  const violations_ = violations(page);
+  await page.goto(`${DOCS}/languages/python/`);
+  const input = page.locator('paidia-playground[label="Input and arguments"]');
+  await input.scrollIntoViewIfNeeded();
+  const fields = input.locator(".pg-input");
+  await expect(fields).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("paidia-playground .pg-input")).toHaveCount(1);
+  await fields.getByLabel("Input").fill("Ada");
+  await fields.getByLabel("Arguments").fill("'two words' three");
+  await input.locator(".pg-run").click();
+  await expect(input.locator(".pg-output")).toContainText("Hello, Ada!", { timeout: 120_000 });
+  await expect(input.locator(".pg-output")).toContainText("['two words', 'three']");
+  expect(violations_, violations_.join("\n")).toEqual([]);
+});
+
+test("a language page names the requests its server answers, and no other", async ({ page }) => {
+  await page.goto(`${DOCS}/languages/koka/`);
+  const toolbar = page.locator("paidia-playground").first().locator(".pg-toolbar");
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Format" })).toHaveCount(0);
+  await expect(toolbar.getByRole("button", { name: "Rename" })).toHaveCount(0);
+  await page.goto(`${DOCS}/languages/python/`);
+  const python = page.locator("paidia-playground").first().locator(".pg-toolbar");
+  await expect(python).toBeVisible();
+  await expect(python.getByRole("button", { name: "Code actions" })).toHaveCount(0);
+});
+
 test("Run fills every output Run produces: a logic's verdict, proof and countermodel (D56)", async ({
   page,
 }) => {
