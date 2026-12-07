@@ -45,6 +45,13 @@ site, and a site of examples.
 Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
 (brotli); data files are gzip, stored that way.
 
+**Input.** The run of Python, Lua, Prolog and Scheme takes standard input and arguments
+(`takes: ["stdin", "argv"]`): a page that sets `inputs` on the playground (or the fence flag
+`inputs`) shows the fields below the code. Python reads them as `sys.stdin` and `sys.argv`, Lua
+with `io.read` and `arg`, Prolog with `read/1` and the flag `argv`, Scheme with `read-line` and
+`(command-line)`. The run of every other language takes neither yet; `docs/plan.md` L15 says
+what each needs.
+
 ## Using it on a site
 
 In a flake built with flake-parts, import this flake's module (it imports the framework's) and

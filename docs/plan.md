@@ -275,3 +275,46 @@ none of the old ones is kept. What changed here:
   tokenizer time limit.
 - **Koka's grammar** has `[^]` in a pattern, invalid in Oniguruma too (`]` first in a class is
   a literal), so the translator is right; the upstream grammar stays as it is.
+
+### L15. The lock moves to the framework's third wave (2026-12-07)
+
+- **Lock.** `paidia` moves to the framework's change `sttmuyom` (commit `7a6018f`: D90, D91,
+  D94, D122, D124, D128, the fix-ups of wave 3). It was built and tested through an input
+  override while the commit was unpushed; `flake.lock` moves to
+  `github:paidia-dev/paidia/7a6018f9d5c79c585c61e8ff221669bce598f5fd` in one commit after the
+  framework's push. Nothing here used a changed name: every package, kit run and page worked.
+- **`takes` (D91).** An output that reads input declares `takes`; the page asks for the fields
+  with `inputs`. The kit only proves a worker accepts `stdin` and `argv`, so each language that
+  declares them has `languages/<id>/input.check.ts` and `checks.<id>-input`: a program reads a
+  line and an argument, and the next run does not see them.
+
+  | Language | `takes` | How the program reads them, or what is missing |
+  |---|---|---|
+  | Python | `stdin`, `argv` | `sys.stdin` (`input()`), `sys.argv` after `main.py` |
+  | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
+  | Scheme | `stdin`, `argv` | the current input port, `(command-line)` after `main.scm`, set by the driver (`i` and `v` requests) |
+  | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
+  | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
+  | JavaScript, TypeScript | none | a browser worker has no input stream: the packages need a convention first (a global the program reads), which the protocol does not name |
+  | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
+  | Haskell | none | `Playground.hs`, the driver, must give `Main.main` a stdin and `getArgs`; the GHC WebAssembly driver rebuilds |
+  | Standard ML | none | SOSML has no `TextIO.stdIn` |
+  | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
+  | SQL, Rocq, Agda, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
+
+  Each declared language has an example `input.<ext>` with a default for an empty input, so the
+  kit runs it as it is; the site shows `inputs` on that example only.
+- **The site.** The pages end their static `<pre>` with a line feed, as the framework's now do.
+  `format` and `rename` are drawn only when a package's server offers them, and none does
+  (read from each server's `initialize` answer); Koka and Rocq offer `code-actions`, so their
+  pages name it in `toolbar`. A control is drawn disabled until the server has started, so a
+  page names only what a server offers (`SERVER_REQUESTS` in `site/src/lib/playgrounds.ts`).
+- **Trusted Types (D122).** The site's page policy carries `require-trusted-types-for 'script'`
+  and `trusted-types paidia paidia-loader`, which `paidia headers --trusted-types` prints (the
+  site's `_headers` is written by hand, with the integration appending the frames' rules). The
+  frames are served, not inline. `tests/serve-docs.ts` serves the site under the same
+  enforcement, and `tests/site.spec.ts` fails on a policy violation in the home page's run,
+  every language page and the input example, in three browsers.
+- **Tests that start the framework.** `e2e` and its dev-shell command build `.#playgrounds`,
+  `.#test-harness` and `.#site` from the lock: with an input override, set `PLAYGROUNDS_DIR`,
+  `E2E_HARNESS` and `E2E_DOCS` from builds that carry the override first.

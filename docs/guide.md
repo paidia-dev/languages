@@ -45,6 +45,14 @@ A language touches these files, besides its own:
 `checks.docs-languages` fails when a language is missing from README's table or from the
 table of routes above.
 
+**Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
+module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python`, `lua`,
+`prolog` and `scheme` do. An interpreter or a toplevel takes both; a compiled language takes both
+on its run step; a checker or a proof assistant takes neither. The kit only proves the worker
+accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python`'s), a
+`checks.<id>-input` that runs a program reading both, and an example named `input.<ext>` that
+defaults to an empty input: the site shows `inputs` on that one.
+
 The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm` and `packages.test-harness`), and the npm package it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which

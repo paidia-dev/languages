@@ -36,7 +36,7 @@ its engine (`engines.<id>`), its spec in three browsers, and its page on the sit
 Lean (framework D21: every browser build needs threads). The languages' inputs are in
 `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
 `paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
-(L7). There is no CI. Next: nothing planned;
+(L7). Python, Lua, Prolog and Scheme take stdin and argv (L15). There is no CI. Next: nothing planned;
 fix-ups as consuming sites report them.
 
 ## Hard rules
@@ -88,7 +88,7 @@ a language missing from README or the guide.
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `site/` | the demo site, an Astro site on the framework's npm package |
-| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `harness.d.ts`, `module-sources/` |
+| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve-docs.ts` (the site's server, Trusted Types enforced), `harness.d.ts`, `module-sources/` |
 | `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
 | `.paidia`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm --out-link .paidia`; `npm-protocol`, `npm-worker`): the lock only |
 
