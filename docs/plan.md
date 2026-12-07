@@ -278,11 +278,12 @@ none of the old ones is kept. What changed here:
 
 ### L15. The lock moves to the framework's third wave (2026-12-07)
 
-- **Lock.** `paidia` moves to the framework's change `qpypktrw` (commit `049c4e3`: D90, D91,
-  D94, D122, D124, D128, D130, the fix-ups of wave 3). It was built and tested through an input
-  override while the commit was unpushed; `flake.lock` moves to
-  `github:paidia-dev/paidia/049c4e3a63ca7da156c17e64219d7f04496e1cb4` in one commit after the
-  framework's push. Nothing here used a changed name: every package, kit run and page worked.
+- **Lock.** `paidia` moves to the framework's change `xqvlpqwy` (commit `2e29ede`: D90, D91,
+  D94, D122, D124, D128, D130, the fix-ups of wave 3, and the static view's height against the
+  mounted one). It was built and tested through an input override while the commit was unpushed;
+  `flake.lock` moved to `github:paidia-dev/paidia/2e29eded50ce97932e05040cc16f6492c05617a1` in
+  one commit after the framework's push. Nothing here used a changed name: every package, kit
+  run and page worked.
 - **`takes` (D91).** An output that reads input declares `takes`; the page asks for the fields
   with `inputs`. The kit only proves a worker accepts `stdin` and `argv`, so each language that
   declares them has `languages/<id>/input.check.ts` and `checks.<id>-input`: a program reads a
