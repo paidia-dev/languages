@@ -64,22 +64,28 @@ async function stdout(text: string, input: { stdin?: string; argv?: string[] }) 
 }
 
 let failed = 0;
-async function expect(name: string, run: () => Promise<{ status: string; printed: string }>, want: string) {
+async function expect(
+  name: string,
+  run: () => Promise<{ status: string; printed: string }>,
+  want: string,
+) {
   const { status, printed } = await run();
   if (status === "ok" && printed === want) console.log(`ok   ${name}`);
   else {
     failed++;
-    console.log(`FAIL ${name}: ${status} ${JSON.stringify(printed)}, wanted ${JSON.stringify(want)}`);
+    console.log(
+      `FAIL ${name}: ${status} ${JSON.stringify(printed)}, wanted ${JSON.stringify(want)}`,
+    );
   }
 }
 
 await expect(
   "a stdin term and arguments reach the program",
   () =>
-    stdout(
-      ":- read(T), write(got(T)), nl.\n:- current_prolog_flag(argv, A), write(A), nl.\n",
-      { stdin: "foo(bar).\nrest.\n", argv: ["two words", "it's"] },
-    ),
+    stdout(":- read(T), write(got(T)), nl.\n:- current_prolog_flag(argv, A), write(A), nl.\n", {
+      stdin: "foo(bar).\nrest.\n",
+      argv: ["two words", "it's"],
+    }),
   "got(foo(bar))\n[swipl,two words,it's]\n",
 );
 await expect(

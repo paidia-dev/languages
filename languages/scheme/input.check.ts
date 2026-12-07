@@ -64,19 +64,25 @@ async function stdout(text: string, input: { stdin?: string; argv?: string[] }) 
 }
 
 let failed = 0;
-async function expect(name: string, run: () => Promise<{ status: string; printed: string }>, want: string) {
+async function expect(
+  name: string,
+  run: () => Promise<{ status: string; printed: string }>,
+  want: string,
+) {
   const { status, printed } = await run();
   if (status === "ok" && printed === want) console.log(`ok   ${name}`);
   else {
     failed++;
-    console.log(`FAIL ${name}: ${status} ${JSON.stringify(printed)}, wanted ${JSON.stringify(want)}`);
+    console.log(
+      `FAIL ${name}: ${status} ${JSON.stringify(printed)}, wanted ${JSON.stringify(want)}`,
+    );
   }
 }
 
 await expect(
   "a stdin line and an argument reach the program",
   () =>
-    stdout('(define name (read-line))\n(write (list name (cdr (command-line))))\n', {
+    stdout("(define name (read-line))\n(write (list name (cdr (command-line))))\n", {
       stdin: "Ada\nrest\n",
       argv: ["two words", 'q"x'],
     }),
