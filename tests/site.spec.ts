@@ -13,11 +13,17 @@ test.skip(!process.env["E2E_DOCS"], "no site (E2E_DOCS)");
 
 const violations = (page: Page) => {
   const found: string[] = [];
+  // A violation of the page's policy, Trusted Types included, in a browser that only reports it as an event.
+  void page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      console.error(`Content-Security-Policy: ${e.violatedDirective} ${e.blockedURI}`);
+    });
+  });
   page.on("console", (m) => {
     // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
     const text = m.text();
     if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
+      /Content.Security.Policy|Refused to|Trusted.?(Types|HTML|Script)/i.test(text) &&
       !/Ignoring .x-frame-options./i.test(text)
     )
       found.push(text);
@@ -35,7 +41,10 @@ test("the home page's JavaScript playground runs", async ({ page }) => {
   expect(found, found.join("\n")).toEqual([]);
 });
 
-test("every language has a page of examples", async ({ page }) => {
+test("every language has a page of examples, and no page reports a policy violation", async ({
+  page,
+}) => {
+  const found = violations(page);
   await page.goto(`${DOCS}/languages/`);
   const links = page.locator(".languages a");
   // Eighteen languages and the five logics: no template, no test package.
@@ -44,6 +53,17 @@ test("every language has a page of examples", async ({ page }) => {
     await page.goto(`${DOCS}${href}`);
     await expect(page.locator("paidia-playground .pg-run").first()).toBeVisible();
   }
+  expect(found, found.join("\n")).toEqual([]);
+  // The server enforces Trusted Types: a plain string into a sink is refused here.
+  const refused = await page.evaluate(() => {
+    try {
+      document.createElement("div").innerHTML = "<b>x</b>";
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  expect(refused, "Trusted Types are not enforced").toBe(true);
 });
 
 test("the input example of each language that reads input has fields, and the others have none", {

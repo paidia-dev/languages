@@ -39,7 +39,7 @@ export default defineConfig({
     ...(docs
       ? [
           {
-            command: `${serve} ${docs} ${PORTS.docs} full /paidia/`,
+            command: `node tests/serve-docs.ts ${docs} ${PORTS.docs} /paidia/`,
             url: `${DOCS}/paidia/index.json`,
             reuseExistingServer: !process.env["CI"],
           },
