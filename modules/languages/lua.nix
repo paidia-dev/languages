@@ -175,6 +175,11 @@ let
             expected = "examples/syntax-error.expected";
             status = "error";
           }
+          {
+            name = "Input and arguments";
+            path = "examples/input.lua";
+            expected = "examples/input.expected";
+          }
         ];
         license = "(MIT OR Apache-2.0) AND MIT";
       };

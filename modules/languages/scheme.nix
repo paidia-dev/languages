@@ -173,6 +173,11 @@ let
             expected = "examples/unbalanced.expected";
             status = "error";
           }
+          {
+            name = "Input and arguments";
+            path = "examples/input.scm";
+            expected = "examples/input.expected";
+          }
         ];
         # The package's own code (MIT OR Apache-2.0), Chibi-Scheme (BSD-3-Clause), and
         # Emscripten's runtime and C library in the module (MIT).

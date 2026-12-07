@@ -180,6 +180,11 @@ let
             expected = "examples/syntax-error.expected";
             status = "error";
           }
+          {
+            name = "Input and arguments";
+            path = "examples/input.pl";
+            expected = "examples/input.expected";
+          }
         ];
         # The package's own code (MIT OR Apache-2.0), SWI-Prolog and its libraries (BSD-2-Clause),
         # the grammar (MIT).

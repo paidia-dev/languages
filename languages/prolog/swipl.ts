@@ -151,8 +151,7 @@ export async function fresh(
   };
   run("consult('/runner.pl')");
   run("pg_playground:setup");
-  if (input.argv !== undefined && input.argv.length > 0)
-    run(`set_prolog_flag(argv, [swipl, ${input.argv.map(atom).join(", ")}])`);
+  run(`set_prolog_flag(argv, [swipl${(input.argv ?? []).map((a) => `, ${atom(a)}`).join("")}])`);
 
   return {
     flush: () => void run("pg_playground:flush"),

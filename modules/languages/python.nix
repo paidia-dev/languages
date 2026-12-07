@@ -165,6 +165,11 @@ let
             expected = "examples/error.expected";
             status = "error";
           }
+          {
+            name = "Input and arguments";
+            path = "examples/input.py";
+            expected = "examples/input.expected";
+          }
         ];
         # The package's own code (MIT OR Apache-2.0), Pyodide (MPL-2.0) and CPython (PSF-2.0),
         # ty and its crates (MIT, Apache-2.0 and the like), the grammar (MIT).
