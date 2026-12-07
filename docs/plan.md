@@ -319,3 +319,13 @@ none of the old ones is kept. What changed here:
 - **Tests that start the framework.** `e2e` and its dev-shell command build `.#playgrounds`,
   `.#test-harness` and `.#site` from the lock: with an input override, set `PLAYGROUNDS_DIR`,
   `E2E_HARNESS` and `E2E_DOCS` from builds that carry the override first.
+
+### L16. The lock moves to framework b6875bd (2026-12-07)
+
+- **Lock.** `paidia` moves to the framework's change `uvuzprrl` (commit `b6875bd`), the later
+  rounds of its fix-up 8, with no API change: the static view's tab row and output pane follow
+  the loaded view's tokens (D80), the static code and the editor agree for any
+  `--pg-line-height`, and the shipped sheets (`playground.css`, `static.css`, the ones the elements
+  embed) are minified with esbuild at build (D130, amended). The npm package's dependencies are
+  unchanged, so `package-lock.json` stays. Nothing here needed a change: every package, kit run,
+  check and browser test passed as it was.
