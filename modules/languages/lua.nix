@@ -11,6 +11,8 @@
 #                           completion, every example, cancellation
 #   checks.lua-examples     the examples again, as the kit does not count
 #                           them separately
+#   checks.lua-input        a stdin line and an argument reach the program
+#                           (languages/lua/input.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
 #   lsp   Lua's own parser for diagnostics; hover and completion from a table
@@ -47,6 +49,10 @@ let
     id = "run";
     title = "Output";
     triggers = [ "run" ];
+    takes = [
+      "stdin"
+      "argv"
+    ];
     kinds = [
       "text/x-ansi"
       "application/vnd.playground.diagnostics+json"
@@ -283,6 +289,13 @@ in
           };
         };
         lua-examples = cp.checkLanguage pkgs lua { };
+
+        lua-input = config.npmTask {
+          name = "lua-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/lua/input.check.ts ${lua}";
+        };
       };
     };
 }

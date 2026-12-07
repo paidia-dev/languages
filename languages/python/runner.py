@@ -1,8 +1,9 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(parts, emit)` executes each (file name, source) of `parts` (a JSON text) in order in one
-fresh namespace, as `__main__`. `emit(stream, text)` receives everything the
-program writes to stdout and stderr, as it is written. The answer is None when
+`run(parts, emit, stdin, argv)` executes each (file name, source) of `parts` (a JSON text) in
+order in one fresh namespace, as `__main__`. `emit(stream, text)` receives everything the
+program writes to stdout and stderr, as it is written. `stdin` is the text `sys.stdin` reads
+(`input()` too) and `argv` (a JSON list) the arguments after `main.py` in `sys.argv`. The answer is None when
 the program ended normally, else a JSON text: {"diagnostics": [...]}, where a
 diagnostic is the LSP's, at the line the exception came from.
 
@@ -153,15 +154,17 @@ def _forget(before):
             sys.modules.pop(name, None)
 
 
-async def run(parts, emit):
+async def run(parts, emit, stdin="", argv="[]"):
     parts = [(name, source) for name, source in json.loads(parts)]
     sources = dict(parts)
     for name, source in parts:
         linecache.cache[name] = (len(source), None, _lines(source), name)
     namespace = {"__name__": "__main__", "__builtins__": builtins, "__doc__": None}
     before = set(sys.modules)
-    saved = sys.stdout, sys.stderr
+    saved = sys.stdout, sys.stderr, sys.stdin, sys.argv
     sys.stdout, sys.stderr = _Stream(emit, "stdout"), _Stream(emit, "stderr")
+    sys.stdin = io.StringIO(stdin)
+    sys.argv = ["main.py", *json.loads(argv)]
     try:
         for name, source in parts:
             result = eval(_compile(source, name), namespace)
@@ -183,7 +186,7 @@ async def run(parts, emit):
         diagnostic = _diagnostic(error, sources)
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:
-        sys.stdout, sys.stderr = saved
+        sys.stdout, sys.stderr, sys.stdin, sys.argv = saved
         for name in sources:
             linecache.cache.pop(name, None)
         _forget(before)

@@ -3,7 +3,9 @@
  * 5.5 built to WebAssembly (lua.wasm, playground.c). `run` executes the
  * program in a fresh state and streams what it writes (`print`, `io.write`)
  * as `text/x-ansi`; a runtime or syntax error ends it with its message and
- * traceback on stderr, status `error`, and a diagnostic at its line.
+ * traceback on stderr, status `error`, and a diagnostic at its line. The reader's
+ * input text is what `io.read`, `io.lines()` and `io.stdin` read, and their
+ * arguments are `arg[1]` on.
  * `bytecode` lists the compiled chunk as `luac -l -l` does, each instruction
  * linked to its line.
  *
@@ -33,6 +35,23 @@ const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
 
+/** A Lua string literal for the UTF-8 bytes of `text`. */
+function luaString(text: string): string {
+  let literal = '"';
+  for (const byte of new TextEncoder().encode(text))
+    literal +=
+      byte >= 32 && byte < 127 && byte !== 34 && byte !== 92
+        ? String.fromCharCode(byte)
+        : `\\${String(byte).padStart(3, "0")}`;
+  return `${literal}"`;
+}
+
+/** The two assignments the prelude reads: what the standard input holds, and the arguments. */
+function inputs(stdin: string | undefined, argv: string[] | undefined): string {
+  const list = (argv ?? []).map(luaString).join(", ");
+  return `__pg_stdin = ${luaString(stdin ?? "")}\n__pg_argv = { ${list} }\n`;
+}
+
 async function start(config: Config) {
   const engine = await loadEngine(await fetch("lua.wasm").then((r) => r.arrayBuffer()));
 
@@ -41,7 +60,7 @@ async function start(config: Config) {
     version: engine.version,
     outputs: config.outputs,
     produce: {
-      run: ({ document, context, emit }) => {
+      run: ({ document, context, emit, stdin, argv }) => {
         // Hidden and visible context files come first, in the same chunk, so
         // that a function they define is the program's. Lua then counts lines
         // from the context's first: `programLines` and `offset` undo that.
@@ -65,7 +84,7 @@ async function start(config: Config) {
         };
         const outcome = (() => {
           try {
-            return engine.run(PRELUDE, code, (stream, text) => {
+            return engine.run(inputs(stdin, argv) + PRELUDE, code, (stream, text) => {
               const name: Stream = stream === 2 ? "stderr" : "stdout";
               if (pending !== undefined && pending.stream !== name) flush();
               pending = { stream: name, text: (pending?.text ?? "") + text };

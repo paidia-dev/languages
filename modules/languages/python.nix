@@ -15,6 +15,8 @@
 #                             completion, every example, cancellation
 #   checks.python-examples    the examples again, as the kit does not count
 #                             them separately
+#   checks.python-input       a stdin line and an argument reach the program
+#                             (languages/python/input.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   ty, Astral's type checker and language server, built to WebAssembly
@@ -51,6 +53,10 @@ let
     id = "run";
     title = "Output";
     triggers = [ "run" ];
+    takes = [
+      "stdin"
+      "argv"
+    ];
     kinds = [
       "text/x-ansi"
       "application/vnd.playground.diagnostics+json"
@@ -277,6 +283,13 @@ in
           };
         };
         python-examples = cp.checkLanguage pkgs python { };
+
+        python-input = config.npmTask {
+          name = "python-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/python/input.check.ts ${python}";
+        };
 
         # The lock file ty is vendored from is the release's own (_python/ty.nix).
         python-ty-lock = pkgs.runCommand "check-python-ty-lock" { } ''

@@ -9,7 +9,8 @@
  * `./runner.py` executes the program in a fresh namespace and streams what it
  * writes; this file turns that into `text/x-ansi` items and a status. An
  * exception ends the run with its traceback on stderr, status `error` and a
- * diagnostics item at its line. Nothing can interrupt Python from outside
+ * diagnostics item at its line. The reader's input text is `sys.stdin` and their
+ * arguments follow `main.py` in `sys.argv`. Nothing can interrupt Python from outside
  * (`KeyboardInterrupt` needs a SharedArrayBuffer, which the sandbox lacks), so
  * a program that never ends is the host's timeout, which restarts the worker
  * (the framework's docs/protocol.md §4.4).
@@ -139,14 +140,19 @@ async function start(config: Config) {
     }),
   );
   pyodide.runPython(RUNNER, { globals: pyodide.globals });
-  const run = pyodide.globals.get("run") as (parts: string, emit: unknown) => Promise<unknown>;
+  const run = pyodide.globals.get("run") as (
+    parts: string,
+    emit: unknown,
+    stdin: string,
+    argv: string,
+  ) => Promise<unknown>;
 
   serve({
     name: "pyodide",
     version: pyodide.version,
     outputs: config.outputs,
     produce: {
-      run: async ({ document, context, emit }) => {
+      run: async ({ document, context, emit, stdin, argv }) => {
         // Hidden and visible context files come first, then the document. A
         // traceback names it `main.py`, whatever the page calls the document.
         const parts: [string, string][] = [
@@ -173,8 +179,11 @@ async function start(config: Config) {
 
         let answer: unknown;
         try {
-          answer = await run(JSON.stringify(parts), (stream: Stream, text: string) =>
-            print(stream, text),
+          answer = await run(
+            JSON.stringify(parts),
+            (stream: Stream, text: string) => print(stream, text),
+            stdin ?? "",
+            JSON.stringify(argv ?? []),
           );
         } finally {
           flush();

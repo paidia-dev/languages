@@ -1,8 +1,13 @@
 -- Runs before every program, in its fresh state. `__pg_write(stream, text)` is
 -- the host's: stream 1 is stdout, 2 is stderr. Output goes to it as the
 -- program writes, not at a newline; `print` and `io.write` have no other path.
+-- The worker puts two assignments before this chunk: `__pg_stdin`, the text the
+-- standard input reads, and `__pg_argv`, the list of arguments (`arg[1]` on).
 local write = __pg_write
 __pg_write = nil
+local input, position = __pg_stdin or "", 1
+local arguments = __pg_argv or {}
+__pg_stdin, __pg_argv = nil, nil
 
 local tostring, select, type, error = tostring, select, type, error
 local stdout, stderr = io.stdout, io.stderr
@@ -39,6 +44,103 @@ function file.write(f, ...)
 end
 
 function io.write(...) return (put(1, stdout, ...)) end
+
+-- The standard input is the text the reader gave: `io.read`, `io.lines()` and the
+-- methods of `io.stdin` read it with the formats of Lua's own `read`.
+local stdin = io.stdin
+local ipairs, tonumber, unpack, pack = ipairs, tonumber, table.unpack, table.pack
+local number_patterns = {
+  "^[+-]?0[xX]%x*%.?%x*[pP][+-]?%d+",
+  "^[+-]?0[xX]%x*%.?%x*",
+  "^[+-]?%d+%.?%d*[eE][+-]?%d+",
+  "^[+-]?%.%d+[eE][+-]?%d+",
+  "^[+-]?%d+%.?%d*",
+  "^[+-]?%.%d+",
+}
+
+local function read_one(format)
+  if type(format) == "number" then
+    if position > #input then return nil end
+    local text = input:sub(position, position + format - 1)
+    position = position + #text
+    return text
+  end
+  if type(format) ~= "string" then error("bad argument to 'read' (invalid format)", 3) end
+  local letter = format:match("^%*?(.)")
+  if letter == "l" or letter == "L" then
+    if position > #input then return nil end
+    local stop = input:find("\n", position, true)
+    local line
+    if stop then
+      line = input:sub(position, letter == "L" and stop or stop - 1)
+      position = stop + 1
+    else
+      line = input:sub(position)
+      position = #input + 1
+    end
+    return line
+  elseif letter == "a" then
+    local rest = input:sub(position)
+    position = #input + 1
+    return rest
+  elseif letter == "n" then
+    local _, blank = input:find("^%s*", position)
+    local start = blank + 1
+    for _, pattern in ipairs(number_patterns) do
+      local first, last = input:find(pattern, start)
+      if first then
+        local value = tonumber(input:sub(first, last))
+        if value then
+          position = last + 1
+          return value
+        end
+      end
+    end
+    position = start
+    return nil
+  end
+  error("bad argument to 'read' (invalid format)", 3)
+end
+
+local function read(...)
+  local count = select("#", ...)
+  if count == 0 then return read_one("l") end
+  local results = {}
+  for i = 1, count do
+    results[i] = read_one((select(i, ...)))
+    if results[i] == nil then
+      count = i
+      break
+    end
+  end
+  return unpack(results, 1, count)
+end
+
+local file_read, file_lines = file.read, file.lines
+function file.read(f, ...)
+  if f == stdin then return read(...) end
+  return file_read(f, ...)
+end
+
+function file.lines(f, ...)
+  if f == stdin then
+    local formats = pack(...)
+    return function() return read(unpack(formats, 1, formats.n)) end
+  end
+  return file_lines(f, ...)
+end
+
+local io_lines = io.lines
+function io.lines(name, ...)
+  if name == nil then return stdin:lines(...) end
+  return io_lines(name, ...)
+end
+
+function io.read(...) return read(...) end
+
+-- `arg` as the standalone interpreter has it: the script's name at 0, then the arguments.
+arg = { [0] = "main.lua" }
+for i, value in ipairs(arguments) do arg[i] = value end
 
 -- There is no process to leave: say so rather than end the worker.
 function os.exit() error("os.exit is not available here", 2) end
