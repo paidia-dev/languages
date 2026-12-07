@@ -6,7 +6,8 @@
     never walks Prolog terms.
 
       setup/0              user_output and user_error go to devices that the
-                           worker reads
+                           worker reads; user_input reads the file /work/stdin
+                           (the reader's input text)
       load(Mode, Files, J) consults the program: Mode `run` executes its
                            directives, `check` only the declarations that
                            change how the rest is read and the bounded
@@ -48,7 +49,11 @@ setup :-
     open('/dev/pgerr', write, Err, [buffer(line), encoding(utf8)]),
     set_stream(Err, alias(user_error)),
     set_stream(Err, tty(false)),
-    set_stream(Out, tty(false)).
+    set_stream(Out, tty(false)),
+    open('/work/stdin', read, In, [encoding(utf8)]),
+    set_stream(In, alias(user_input)),
+    set_stream(In, tty(false)),
+    set_input(In).
 
 flush :-
     flush_output(user_output),

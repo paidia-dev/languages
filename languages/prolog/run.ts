@@ -156,7 +156,7 @@ function start(config: Config) {
     outputs: config.outputs,
     produce: {
       proof: ({ document, context, range: at }) => prove(document, context, at?.start),
-      run: async ({ document, context, emit }) => {
+      run: async ({ document, context, emit, stdin, argv }) => {
         const { files, order } = program(document, context);
 
         let pending: { stream: Stream; text: string } | undefined;
@@ -181,7 +181,7 @@ function start(config: Config) {
         };
 
         try {
-          const prolog = await fresh(files, { write });
+          const prolog = await fresh(files, { write }, { stdin, argv });
           const loaded = prolog.call("load", "run", order) as Loaded;
           if (loaded.errors > 0) failed = true;
           prolog.flush();

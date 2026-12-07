@@ -89,8 +89,16 @@ export function boot(): Promise<void> {
   return ready;
 }
 
-/** A fresh Prolog with `files` (path to text) in its file system. */
-export async function fresh(files: Record<string, string>, sink: Sink): Promise<Instance> {
+/**
+ * A fresh Prolog with `files` (path to text) in its file system. `input` is what the
+ * reader gave a run: `stdin` is the text `user_input` reads, `argv` the arguments after
+ * `swipl` in the flag `argv`.
+ */
+export async function fresh(
+  files: Record<string, string>,
+  sink: Sink,
+  input: { stdin?: string | undefined; argv?: string[] | undefined } = {},
+): Promise<Instance> {
   const { factory, module, image } = await compiled;
   const module_ = await factory({
     instantiateWasm: (imports: WebAssembly.Imports, success: (i: WebAssembly.Instance) => void) => {
@@ -126,6 +134,7 @@ export async function fresh(files: Record<string, string>, sink: Sink): Promise<
   FS.mkdev("/dev/pgerr", FS.makedev(65, 0));
   FS.mkdir("/work");
   FS.writeFile("/runner.pl", RUNNER);
+  FS.writeFile("/work/stdin", input.stdin ?? "");
   // Line ends are `\n`, as `splitLines` and the offsets of `runner.pl` count them.
   for (const [path, text] of Object.entries(files))
     FS.writeFile(path, text.replace(/\r\n?/g, "\n"));
@@ -142,6 +151,8 @@ export async function fresh(files: Record<string, string>, sink: Sink): Promise<
   };
   run("consult('/runner.pl')");
   run("pg_playground:setup");
+  if (input.argv !== undefined && input.argv.length > 0)
+    run(`set_prolog_flag(argv, [swipl, ${input.argv.map(atom).join(", ")}])`);
 
   return {
     flush: () => void run("pg_playground:flush"),
@@ -156,4 +167,16 @@ export async function fresh(files: Record<string, string>, sink: Sink): Promise<
       return answer?.Json === undefined ? undefined : JSON.parse(answer.Json);
     },
   };
+}
+
+/** `text` as a quoted Prolog atom. */
+function atom(text: string): string {
+  let quoted = "'";
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    if (char === "\\" || char === "'") quoted += `\\${char}`;
+    else if (code < 32 || code === 127) quoted += `\\x${code.toString(16)}\\`;
+    else quoted += char;
+  }
+  return `${quoted}'`;
 }

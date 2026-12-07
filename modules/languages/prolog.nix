@@ -10,6 +10,8 @@
 #   checks.prolog-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
 #   checks.prolog-examples    the examples alone
+#   checks.prolog-input       a stdin line and an argument reach the program
+#                             (languages/prolog/input.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), each a fresh SWI-Prolog per request, from
 # the same files:
@@ -42,6 +44,10 @@ let
     id = "run";
     title = "Output";
     triggers = [ "run" ];
+    takes = [
+      "stdin"
+      "argv"
+    ];
     kinds = [
       "text/x-ansi"
       "text/plain"
@@ -284,6 +290,13 @@ in
           };
         };
         prolog-examples = cp.checkLanguage pkgs prolog { };
+
+        prolog-input = config.npmTask {
+          name = "prolog-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/prolog/input.check.ts ${prolog}";
+        };
       };
     };
 }
