@@ -50,7 +50,7 @@ export interface Answer {
 
 export interface Chibi {
   /** One request: an operation character and its text, as `driver.scm` documents. */
-  call(operation: "r" | "e" | "s" | "a" | "d" | "x", text?: string): Answer;
+  call(operation: "i" | "v" | "r" | "e" | "s" | "a" | "d" | "x", text?: string): Answer;
 }
 
 /** Where the interpreter finds its libraries. */

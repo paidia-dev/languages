@@ -9,7 +9,9 @@
  * printed, then its value as `=> value` unless it has none (a `define`, a
  * `display`). An error ends the run with its message on stderr, status
  * `error` and a diagnostic at the form that failed. `(exit)` ends it, and its
- * code decides the status. Nothing can interrupt a program that never ends
+ * code decides the status. The reader's input text is what `(read-line)` and
+ * the like read from the current input port, and their arguments follow
+ * `main.scm` in `(command-line)`. Nothing can interrupt a program that never ends
  * (no SharedArrayBuffer, no threads): that is the host's timeout, which
  * restarts the worker (the framework's docs/protocol.md §4.4).
  *
@@ -56,6 +58,21 @@ const stderr = (text: string): Item => ({
   data: { stream: "stderr", text },
 });
 
+/** `strings` as the list Scheme's reader takes: a string literal for each. */
+function schemeList(strings: string[]): string {
+  const quoted = strings.map((text) => {
+    let literal = '"';
+    for (const char of text) {
+      const code = char.codePointAt(0) ?? 0;
+      if (char === '"' || char === "\\") literal += `\\${char}`;
+      else if (code < 32 || code === 127) literal += `\\x${code.toString(16)};`;
+      else literal += char;
+    }
+    return `${literal}"`;
+  });
+  return `(${quoted.join(" ")})`;
+}
+
 async function start(config: Config): Promise<void> {
   // A run uses the interpreter and replaces it with a new one (started while
   // the reader looks at the output): a program that redefines `car` with
@@ -74,7 +91,7 @@ async function start(config: Config): Promise<void> {
     outputs: config.outputs,
     reset() {},
     produce: {
-      async run({ document, context, emit, signal }) {
+      async run({ document, context, emit, signal, stdin, argv }) {
         const parts: Part[] = [
           ...context
             .filter((c) => c.role === "prelude" || c.role === "setup")
@@ -115,6 +132,8 @@ async function start(config: Config): Promise<void> {
         }
 
         const scheme = await take();
+        scheme.call("i", stdin ?? "");
+        scheme.call("v", schemeList(argv ?? []));
         scheme.call("r");
         for (const { part, forms, lines } of programs) {
           for (const form of forms) {

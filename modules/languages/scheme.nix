@@ -10,6 +10,8 @@
 #                                completion, every example, cancellation
 #   checks.scheme-examples       the examples again, as the kit does not count
 #                                them separately
+#   checks.scheme-input          a stdin line and an argument reach the program
+#                                (languages/scheme/input.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), the same interpreter in both:
 #   lsp   diagnostics, hover and completion: the reader for syntax errors,
@@ -37,6 +39,10 @@ let
     id = "run";
     title = "Output";
     triggers = [ "run" ];
+    takes = [
+      "stdin"
+      "argv"
+    ];
     kinds = [
       "text/x-ansi"
       "application/vnd.playground.diagnostics+json"
@@ -252,6 +258,13 @@ in
           };
         };
         scheme-examples = cp.checkLanguage pkgs scheme { };
+
+        scheme-input = config.npmTask {
+          name = "scheme-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/scheme/input.check.ts ${scheme}";
+        };
       };
     };
 }

@@ -6,6 +6,9 @@
 ;;; A request is an operation character, then its text (one top-level form
 ;;; as the reader wrote it, or names, one per line):
 ;;;
+;;;   i <text>  the text the program's standard input reads (before `r`)
+;;;   v <list>  the arguments, as a list of strings written the Scheme way,
+;;;             for `(command-line)` after `main.scm` (before `r`)
 ;;;   r         a fresh program environment
 ;;;   e <form>  evaluate the form in it, capturing what it writes
 ;;;             -> {"out", "err", "value"?, "error"?, "exit"?}
@@ -35,6 +38,11 @@
 
 (define (program-exit . code)
   (raise (list exit-tag (if (pair? code) (car code) #t))))
+
+;; What the program reads from its standard input, and `(command-line)`.
+(define program-input (open-input-string ""))
+(define program-arguments '("main.scm"))
+(define (program-command-line) program-arguments)
 
 ;; The object that was raised, from the exception `thread-join!` raises again:
 ;; the interpreter wraps an object that is not an exception, in one with no
@@ -71,6 +79,7 @@
   (let ((env (mutable-environment '(scheme small))))
     (env-define! env 'exit program-exit)
     (env-define! env 'emergency-exit program-exit)
+    (env-define! env 'command-line program-command-line)
     env))
 
 ;; `import` of a program: the interpreter's own `import` binds to the
@@ -90,7 +99,8 @@
          (%import env (module-env module) (cdr resolved) #f))))
    (cdr form))
   (env-define! env 'exit program-exit)
-  (env-define! env 'emergency-exit program-exit))
+  (env-define! env 'emergency-exit program-exit)
+  (env-define! env 'command-line program-command-line))
 
 (define (evaluate x env)
   (if (import-form? x)
@@ -187,7 +197,9 @@
   (let* ((out (open-output-string))
          (err (open-output-string))
          (r (try (lambda ()
-                   (parameterize ((current-output-port out) (current-error-port err))
+                   (parameterize ((current-output-port out)
+                                  (current-error-port err)
+                                  (current-input-port program-input))
                      (evaluate (read-form text) program-env)))))
          (ok (car r))
          (e (cdr r))
@@ -346,6 +358,8 @@
         (text (substring request 1 (string-length request))))
     (guard (e (#t (error-answer (describe e))))
       (case op
+        ((#\i) (set! program-input (open-input-string text)) "{}")
+        ((#\v) (set! program-arguments (cons "main.scm" (read-form text))) "{}")
         ((#\r) (set! program-env (new-program-env)) "{}")
         ((#\e) (run-form text))
         ((#\s) (quietly (lambda () (evaluate (read-form text) program-env))))
