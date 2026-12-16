@@ -16,7 +16,11 @@
       "!!**/_build",
       "!!**/*.md",
       "!!.paidia",
-      "!!site/.paidia"
+      "!!.paidia-protocol",
+      "!!.paidia-worker",
+      "!!site/.paidia",
+      "!!site/.paidia-protocol",
+      "!!site/.paidia-worker"
     ]
   },
   "formatter": {
