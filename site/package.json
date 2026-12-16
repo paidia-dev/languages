@@ -7,7 +7,7 @@
   "dependencies": {
     "@paidia/protocol": "file:.paidia-protocol",
     "@paidia/worker": "file:.paidia-worker",
-    "astro": "7.4.11",
+    "astro": "7.5.2",
     "paidia": "file:.paidia"
   }
 }

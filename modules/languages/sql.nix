@@ -21,9 +21,8 @@
 # `config.json` carries the outputs the run worker declares. The policy is
 # `wasm`: sql.js compiles WebAssembly and evaluates no JavaScript.
 #
-# Pinned: sql.js 1.16.0 (MIT) by package-lock.json's hash, SQLite 3.54.1
-# (public domain). 1.17.0 is under 14 days old (.npmrc). The grammar is the
-# package's own.
+# Pinned: sql.js 1.17.0 (MIT) by package-lock.json's hash, SQLite 3.54.1
+# (public domain). The grammar is the package's own.
 {
   lib,
   self,
