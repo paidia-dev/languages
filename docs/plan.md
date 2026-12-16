@@ -330,3 +330,44 @@ none of the old ones is kept. What changed here:
   embed) are minified with esbuild at build (D130, amended). The npm package's dependencies are
   unchanged, so `package-lock.json` stays. Nothing here needed a change: every package, kit run,
   check and browser test passed as it was.
+
+### L17. The languages on the framework's line toward 1.0 (2026-12-16)
+
+- **Lock.** `paidia` moves to the framework's change `zxvlllmx` (commit `f3d0386`): its D131 to
+  D147 (the data layer, the methods' table, the npm package in two trees, the model by concern,
+  the element's small surface, a decision a file, sessions and input during a run, a worker's
+  restarts paused). It was
+  built and tested through `--override-input paidia` while the commit was unpushed;
+  `flake.lock` moves in one commit after the framework's push, as under L15.
+- **Paths of the npm package (D135).** Its scripts moved under `dist/`, and a file path into the
+  package is no interface. `tests/serve.ts` starts the browser tests' three servers with
+  `startTestServer` of `paidia/testing` (it replaces `tests/serve-docs.ts` and the path to
+  `testing/serve.js`); OCaml's exercise check runs the command `paidia exercises`.
+- **Names.** Nothing else here used a name the framework renamed or removed since `b6875bd`
+  (its `docs/migrating.md`): the workers import from `@paidia/protocol` only names it keeps,
+  the checks' names of `paidia/conformance` stayed, the browser tests drive the harness and the
+  element's `run()`, the site loads the elements once (a script tag) and imports only
+  `paidia/static.css`. No package declares `session` or `input`; the logic packages' sessions
+  keep `release.refs`.
+- **npm locks.** Both locks name the npm packages the line builds: the three `file:` entries
+  were written again (`docs/guide.md`), so the stale entry whose command pointed at
+  `build/cli.js` is gone and `node_modules/.bin/paidia` is back. Biome skips all six links.
+- **Dependencies** (2026-12-16, within `.npmrc`'s gate). Moved: Shiki 4.6.1 (the framework's
+  version), `@types/node` 24.19.5, sql.js 1.17.0 (still SQLite 3.54.1), Vite 8.4.4, Vitest
+  5.1.2, Astro 7.5.2 (the site), and every other locked package to the newest release its range
+  takes; no direct dependency changed its major version, and every licence is on AGENTS.md's
+  list. Held: TypeScript 6.0.3 (7.0 has no browser build, which the JavaScript and TypeScript
+  packages bundle; the framework's D21), `@types/node` 24 (Node.js 24 runs everything here),
+  `@playwright/test` 1.64.1 (it must equal nixpkgs' `playwright-driver`).
+- **Compiled grammars (D121)**, the same before and after the framework's highlighter work of
+  this line (`d7879a3`, then `f3d0386`), and as under L14: agda, calculus, effekt, gleam, lambda,
+  linear-logic, logic, lua, modal-logic, ocaml, oxcaml, prolog, rocq, rust, scheme, sml, sql.
+  Shipped as source, each with its reason in the build log: haskell, javascript, typescript,
+  python and typst (a pattern that needs the translator's own `RegExp`, a `\G` inside an
+  alternative say, which is not data; the framework's emulated `RegExp` that would carry
+  Haskell's was not built), koka (`[^]`, an unclosed class, L14).
+- **Input during a run.** Python, Lua, Prolog and Scheme keep their input up front: the fields of
+  the framework's D91, filled before Run. Input while a program runs (its D97, `ctx.input()`)
+  needs a runtime that pauses the program while it waits for a line; in a worker without
+  `SharedArrayBuffer` (D7) that is JSPI. Each language takes it up on its own when its runtime
+  can; none does yet.
