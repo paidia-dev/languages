@@ -44,10 +44,10 @@ things, and no other path crosses:
 - the flake input `paidia` (its `lib`, `flakeModules.default`, `packages.npm` and
   `packages.test-harness`);
 - its npm packages: `@paidia/worker` and `@paidia/protocol` (L10), and
-  `paidia/*` imports: `conformance` and `highlight` (the engine, client, router and
-  node-worker helpers a package's checks drive; the highlighter);
+  `paidia/*` imports: `conformance`, `highlight` and `testing` (the engine, client, router and
+  node-worker helpers a package's checks drive; the highlighter; the test server);
 - the `paidia` command, which the npm package installs;
-- the harness page the browser tests drive, and `paidia/testing/serve.js`.
+- the harness page the browser tests drive.
 
 Why: a language here is built as a site or any other project would build one, so what the
 framework offers is tested by its own heaviest user. The npm package comes from the store
@@ -76,8 +76,8 @@ gets. A check says `full = true` (L9).
 `tests/prepare.ts` builds the directory the specs serve: `packages.playgrounds` (every
 language, the frames, the element), the framework's `packages.test-harness` (the harness page
 and its script) and two small pages (scopes, a chat's items with the logics). The specs call
-`window.harness` (typed in `tests/harness.d.ts`) and use `paidia/testing/serve.js`
-for the full and the no-header servers. Why: the harness changes with the framework and one
+`window.harness` (typed in `tests/harness.d.ts`); `tests/serve.ts` starts the full and the
+no-header servers with `startTestServer` of `paidia/testing`. Why: the harness changes with the framework and one
 copy is tested there; the specs here test packages.
 
 ### L5. The site has no docs pages (2026-12-04)
@@ -313,7 +313,7 @@ none of the old ones is kept. What changed here:
 - **Trusted Types (D122).** The site's page policy carries `require-trusted-types-for 'script'`
   and `trusted-types paidia paidia-loader`, which `paidia headers --trusted-types` prints (the
   site's `_headers` is written by hand, with the integration appending the frames' rules). The
-  frames are served, not inline. `tests/serve-docs.ts` serves the site under the same
+  frames are served, not inline. `tests/serve.ts` (`docs`) serves the site under the same
   enforcement, and `tests/site.spec.ts` fails on a policy violation in the home page's run,
   every language page and the input example, in three browsers.
 - **Tests that start the framework.** `e2e` and its dev-shell command build `.#playgrounds`,

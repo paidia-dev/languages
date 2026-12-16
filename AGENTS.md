@@ -88,7 +88,7 @@ a language missing from README or the guide.
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `site/` | the demo site, an Astro site on the framework's npm package |
-| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve-docs.ts` (the site's server, Trusted Types enforced), `harness.d.ts`, `module-sources/` |
+| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `module-sources/` |
 | `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
 | `.paidia`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm --out-link .paidia`; `npm-protocol`, `npm-worker`): the lock only |
 
@@ -116,7 +116,7 @@ them.
 - TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
 - Import the framework as its npm packages (`@paidia/worker` and `/protocol` in a
   worker, which imports nothing else of the framework; `paidia/conformance` and
-  `/highlight` in checks), never by a relative path.
+  `/highlight` in checks, `/testing` in the browser tests' servers), never by a file path.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
   at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
   2027-01-15, any version released before 2027 may be taken whatever its age (`before=` in

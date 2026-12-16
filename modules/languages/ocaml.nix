@@ -383,7 +383,7 @@ in
           full = true;
           files = [ (root + "/fixtures/exercises") ];
           script = ''
-            exercises() { node node_modules/paidia/conformance/exercises.js ${ocaml} "$@"; }
+            exercises() { node_modules/.bin/paidia exercises ${ocaml} "$@"; }
             if exercises languages/ocaml/fixtures/exercises/template-passes > out.txt; then
               cat out.txt
               echo "the harness passed an exercise whose template passes its checks" >&2
