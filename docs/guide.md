@@ -9,8 +9,8 @@ the example to read beside the framework's templates.
 ## Routes
 
 Each language is `languages/<id>/` and `modules/languages/<id>.nix`, with its decision in the
-framework's `docs/plan.md` (D22 to D31, D37, D42 to D48) or, for a later one, in this
-repository's `docs/plan.md`.
+framework's `docs/decisions/` (D22 to D31, D37, D42 to D48, each `D<n>.md`) or, for a later one,
+in this repository's `docs/plan.md`.
 
 | Route | Packages |
 |---|---|

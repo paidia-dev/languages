@@ -1,13 +1,14 @@
 # languages: the plan
 
-The ready-made language packages for Paidia. The framework's `docs/plan.md` records
-the architecture and every decision up to the split, the languages' included. This file points
+The ready-made language packages for Paidia. The framework's decisions record the architecture
+and every decision up to the split, the languages' included: each is `docs/decisions/D<n>.md`
+there, and its `docs/plan.md` lists them. This file points
 to them and holds the decisions made here since. Numbers are `L1`, `L2`, … and stay.
 
 ## 1. Decisions made before the split
 
 They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
-`docs/plan.md`):
+`docs/decisions/D<n>.md`):
 
 | Language | Decision |
 |---|---|

@@ -1,7 +1,7 @@
 # The in-browser GHC's root file system, as GHC's own packaging script
 # (testsuite/tests/ghc-api-browser/playground001.sh) lays it out, then split
 # into libraries (one file each) and a pack of the rest
-# (languages/haskell/rootfs.ts), in two parts (the framework's docs/plan.md D70, B14): the
+# (languages/haskell/rootfs.ts), in two parts (the framework's docs/decisions/D70.md, "Haskell"): the
 # compiler's files, which no package changes, and the Hackage packages' (their
 # package entries, interface files, libraries and the package database's
 # cache), which the worker lays over them. Two engines with different

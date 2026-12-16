@@ -13,7 +13,7 @@
  *
  * It runs twice (modules/languages/_haskell/rootfs.nix): `rootfs` for the
  * compiler's files, the same for every package that has the compiler, so that
- * a site that serves several keeps one copy (the framework's docs/plan.md D70, B14); and
+ * a site that serves several keeps one copy (the framework's docs/decisions/D70.md, "Haskell"); and
  * `packages` for the Hackage packages' files and their package database
  * cache, which the worker lays over the first. A package without packages
  * has an empty `packages` pack.

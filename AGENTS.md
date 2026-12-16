@@ -19,9 +19,10 @@ on a site. `site/` is a demo site on them.
 The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
 and the docs. This repository was split from it (framework D72) and depends on it two ways: the
 flake input `paidia`, and its npm package, installed from the store
-(`.paidia*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's `docs/plan.md` before changing
-anything structural; its decisions are numbered (D1, D2, …) and the languages' are there too
-(D22 to D31, D37, D42 to D48). This repository's `docs/plan.md` holds what came after.
+(`.paidia*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's decisions before changing
+anything structural: each is `docs/decisions/D<n>.md` there (D1, D2, …), and its `docs/plan.md`
+lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This repository's
+`docs/plan.md` holds what came after.
 
 - `docs/guide.md`: the table of routes and what a language touches here. The framework's
   `docs/guide.md` is the route to a package; its `docs/protocol.md` is the protocol.

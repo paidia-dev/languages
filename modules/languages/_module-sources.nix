@@ -1,5 +1,5 @@
 # A site's own modules for a language that imports them by name (Koka,
-# Effekt; the framework's docs/plan.md D70, B18): `sources' maps a name to a file or a
+# Effekt; the framework's docs/decisions/D70.md, "One engine shape"): `sources' maps a name to a file or a
 # directory. A file is the module of that name. A directory's modules are
 # named by their paths below it, `<name>/<path without the extension>', and a
 # file beside the directory with its name and the extension (`my.kk' beside
