@@ -371,3 +371,18 @@ none of the old ones is kept. What changed here:
   needs a runtime that pauses the program while it waits for a line; in a worker without
   `SharedArrayBuffer` (D7) that is JSPI. Each language takes it up on its own when its runtime
   can; none does yet.
+- **Flake inputs** (2026-12-17), each in its own commit, each kept after the full check passed
+  with it against the framework's line:
+
+  | Input | From | To |
+  |---|---|---|
+  | `nixpkgs` (both locks) | `d947996` (2026-11-29) | `0826434` (2026-12-15), after the framework's line's `898d20e` |
+  | `flake-parts` (both locks) | `ea2630b` | `63bf28d` (2026-12-01) |
+  | `treefmt-nix` | `36bb248` | `a6b1779` (2026-12-07) |
+  | `rust-overlay` | `b444040` | `5c68049` (2026-12-16) |
+  | `crane` | `95e62de` | `d998cec` (2026-12-16) |
+
+  `import-tree` and `devshell` were at their heads. Pinned by their URLs, so not moved: `koka-dev`,
+  `ghc-wasm-meta`, `opam-nix`, `opam-repository`, `oxcaml-opam-repository` (moving one is a
+  decision: the toolchain builds again, `nix/inputs/flake.nix`) and `deduxit`, at its release
+  tag. Playwright's driver stays 1.64.1 and Node.js 24.22.3.
