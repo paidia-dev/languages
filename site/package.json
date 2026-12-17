@@ -5,9 +5,10 @@
   "type": "module",
   "description": "The languages' site: every language's examples as playgrounds",
   "dependencies": {
+    "@paidia/astro": "file:.paidia-astro",
+    "@paidia/core": "file:.paidia-core",
     "@paidia/protocol": "file:.paidia-protocol",
     "@paidia/worker": "file:.paidia-worker",
-    "astro": "7.5.2",
-    "paidia": "file:.paidia"
+    "astro": "7.5.2"
   }
 }

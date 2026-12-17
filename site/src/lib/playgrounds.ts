@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { escapeHtml, type Grammar, Highlighter } from "paidia/highlight";
+import { escapeHtml, type Grammar, Highlighter } from "@paidia/core/highlight";
 
 const dir = process.env["PLAYGROUNDS_DIR"] ?? "";
 

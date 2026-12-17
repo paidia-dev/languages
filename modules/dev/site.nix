@@ -12,10 +12,11 @@
 #                   Cloudflare would (the framework's D68; the integration
 #                   verifies it too)
 #
-# To change the site's dependencies: link the framework's `npm',
-# `npm-protocol' and `npm-worker' packages to site/.paidia,
-# site/.paidia-protocol and site/.paidia-worker (as the README says
-# for the root) and run `npm install' there (the lock only).
+# To change the site's dependencies: link the framework's `npm-core',
+# `npm-astro', `npm-protocol' and `npm-worker' packages to
+# site/.paidia-core, site/.paidia-astro, site/.paidia-protocol and
+# site/.paidia-worker and write the lock as docs/guide.md says for the root
+# (the lock only).
 {
   cp,
   packageIds,
