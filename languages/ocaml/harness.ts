@@ -3,20 +3,10 @@
  * built package, in one toplevel variant, under Node. It opens documents and
  * asks for their outputs through the protocol, as the host does.
  */
-import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { Router } from "@paidia/core/conformance";
-import { Client } from "@paidia/core/conformance";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-  type Variant,
-} from "@paidia/protocol";
+import { startPackage } from "@paidia/core/conformance";
+import type { Item, Manifest } from "@paidia/protocol";
 
 export type Context = { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
 
@@ -45,66 +35,18 @@ export function checker(failures: string[]) {
 
 /** A session on the package with the toplevel variant `variantIndex` (the last one if fewer). */
 export async function session(packageDir: string, manifest: Manifest, variantIndex: number) {
-  const started = manifest.workers.map((worker) => ({
-    worker,
-    node: startNodeWorker(
-      packageDir,
-      worker.variants[Math.min(variantIndex, worker.variants.length - 1)] as Variant,
+  const pkg = await startPackage(packageDir, {
+    variant: Math.min(
+      variantIndex,
+      Math.max(...manifest.workers.map((w) => w.variants.length)) - 1,
     ),
-  }));
-  await Promise.all(started.map((s) => s.node.ready));
-  const router = new Router(
-    started.map((s) => ({ id: s.worker.id, serves: s.worker.serves, channel: s.node.channel })),
-  );
-  const client = new Client(router);
-  const initialized = await client.request<{ capabilities: Record<string, unknown> }>(
-    "initialize",
-    {
-      processId: null,
-      rootUri: null,
-      capabilities: { experimental: { playground: { version: 1, kinds: [] } } },
-    },
-    { timeoutMs: 60_000 },
-  ).result;
-  client.notify("initialized", {});
-  const streamed = new Map<string | number, Item[]>();
-  client.onNotification(METHODS.items, (p) => {
-    const { request, items } = p as { request: string | number; items: unknown[] };
-    const list = streamed.get(request) ?? [];
-    for (const raw of items) {
-      const item = checkItem(raw);
-      assert.ok(typeof item !== "string", `a malformed item: ${String(item)}`);
-      list.push(item as Item);
-    }
-    streamed.set(request, list);
   });
-  const diagnostics = new Map<
-    string,
-    Promise<{ range: unknown; severity: number; message: string }[]>
-  >();
   let counter = 0;
-  const open = (text: string) => {
-    const uri = `playground:///behaviour/doc${++counter}.ml`;
-    const waiting = new Promise<{ range: unknown; severity: number; message: string }[]>(
-      (resolve) => {
-        const off = client.onNotification("textDocument/publishDiagnostics", (p) => {
-          const params = p as { uri: string; diagnostics: never[] };
-          if (params.uri !== uri) return;
-          off();
-          resolve(params.diagnostics);
-        });
-      },
-    );
-    diagnostics.set(uri, waiting);
-    client.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: "ocaml", version: 1, text },
-    });
-    return uri;
-  };
+  const open = (text: string) =>
+    pkg.open(text, { uri: `playground:///behaviour/doc${++counter}.ml` });
   const produce = async (output: string, text: string, context?: Context, firstLine?: number) => {
     const uri = open(text);
-    const pending = client.request<ProduceResult>(
-      METHODS.produce,
+    return pkg.produce(
       {
         output,
         textDocument: { uri },
@@ -114,9 +56,6 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
       },
       { timeoutMs: 60_000 },
     );
-    const result = await pending.result;
-    const items = [...(streamed.get(pending.id) ?? []), ...((result.items ?? []) as Item[])];
-    return { status: result.status, items };
   };
   const text = (items: Item[]) =>
     items
@@ -144,24 +83,22 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
   return {
     produce,
     open,
-    client,
+    /** A request to the servers, by its JSON-RPC method; its answer, unchecked. */
+    request: pkg.request,
+    notify: pkg.notify,
     /** What the servers' `initialize` answered. */
-    capabilities: initialized.capabilities,
+    capabilities: pkg.initialized.capabilities ?? {},
     text,
     diagnosticsItem,
     verdicts,
     published: (uri: string) =>
-      diagnostics.get(uri) as Promise<
+      pkg.diagnostics(uri, { timeoutMs: 120_000 }) as Promise<
         {
           severity: number;
           message: string;
           range: { start: { line: number; character: number } };
         }[]
       >,
-    close: async () => {
-      client.close();
-      router.close();
-      await Promise.all(started.map((s) => s.node.terminate()));
-    },
+    close: pkg.close,
   };
 }

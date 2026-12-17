@@ -4,12 +4,7 @@
  * checks (`check.ts`, `packages.check.ts`): programs to run, and positions to
  * ask about.
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { printedText } from "@paidia/core/conformance";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { Client } from "@paidia/core/conformance";
-import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
+import { printedText, startPackage } from "@paidia/core/conformance";
 
 export interface Run {
   status: string;
@@ -48,120 +43,63 @@ function describe(d: PublishedDiagnostic): string {
 }
 
 export async function openPackage(dir: string): Promise<Harness> {
-  const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-  const compiler = manifest.workers.find((w) => w.serves.includes("outputs"));
-  const variant = compiler?.variants[0];
-  if (!variant) throw new Error("the package has no worker serving outputs");
-
-  const worker = startNodeWorker(dir, variant);
-  await worker.ready;
-  const client = new Client(worker.channel);
-  const streamed = new Map<string | number, Item[]>();
-  client.onNotification(METHODS.items, (p) => {
-    const params = p as { request: string | number; items: unknown[] };
-    const list = streamed.get(params.request) ?? [];
-    for (const raw of params.items) {
-      const item = checkItem(raw);
-      if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-      list.push(item);
-    }
-    streamed.set(params.request, list);
-  });
-  const published = new Map<string, ((d: PublishedDiagnostic[]) => void)[]>();
-  client.onNotification("textDocument/publishDiagnostics", (p) => {
-    const params = p as { uri: string; diagnostics: PublishedDiagnostic[] };
-    for (const waiting of published.get(params.uri) ?? []) waiting(params.diagnostics);
-    published.delete(params.uri);
-  });
-  await client.request(
-    "initialize",
-    { processId: null, rootUri: null, capabilities: {} },
-    { timeoutMs: 120_000 },
-  ).result;
-
+  const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
   let count = 0;
-  const open = (code: string) => {
-    const uri = `playground:///check/p${++count}.hs`;
-    return {
-      uri,
-      open: () =>
-        client.notify("textDocument/didOpen", {
-          textDocument: { uri, languageId: "haskell", version: 1, text: code },
-        }),
-    };
-  };
+  const open = (code: string) => pkg.open(code, { uri: `playground:///check/p${++count}.hs` });
 
   return {
     async run(code) {
-      const doc = open(code);
-      doc.open();
-      const pending = client.request<ProduceResult>(
-        METHODS.produce,
-        { output: "run", textDocument: { uri: doc.uri }, trigger: "run" },
+      const uri = open(code);
+      const { status, items } = await pkg.produce(
+        { output: "run", textDocument: { uri }, trigger: "run" },
         { timeoutMs: 120_000 },
       );
-      const result = await pending.result;
-      const items = [...(streamed.get(pending.id) ?? [])];
-      for (const raw of result.items ?? []) {
-        const item = checkItem(raw);
-        if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-        items.push(item);
-      }
       const diagnostics = items
         .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
         .flatMap((i) => i.data as PublishedDiagnostic[])
         .map(describe);
-      return { status: result.status, text: printedText(items), diagnostics };
+      return { status, text: printedText(items), diagnostics };
     },
     async compile(code) {
-      const doc = open(code);
-      doc.open();
-      const result = await client.request<ProduceResult>(
-        METHODS.produce,
-        { output: "compile", textDocument: { uri: doc.uri }, trigger: "demand" },
+      const uri = open(code);
+      const { status, items } = await pkg.produce(
+        { output: "compile", textDocument: { uri }, trigger: "demand" },
         { timeoutMs: 120_000 },
-      ).result;
-      const text = (result.items ?? [])
-        .map((raw) => checkItem(raw))
-        .filter((i): i is Item => typeof i !== "string" && i.kind === "text/plain")
+      );
+      const text = items
+        .filter((i) => i.kind === "text/plain")
         .map((i) => String(i.data))
         .join("");
-      return { status: result.status, text };
+      return { status, text };
     },
     async typecheck(code) {
-      const doc = open(code);
-      const arrived = new Promise<PublishedDiagnostic[]>((resolve) => {
-        published.set(doc.uri, [...(published.get(doc.uri) ?? []), resolve]);
-      });
-      doc.open();
-      return (await arrived).map(describe);
+      const uri = open(code);
+      return (await pkg.diagnostics(uri, { timeoutMs: 120_000 })).map(describe);
     },
     async hover(code, line, character) {
-      const doc = open(code);
-      doc.open();
-      const answer = await client.request<{ contents?: unknown } | null>(
+      const uri = open(code);
+      const answer = (await pkg.request(
         "textDocument/hover",
-        { textDocument: { uri: doc.uri }, position: { line, character } },
+        { textDocument: { uri }, position: { line, character } },
         { timeoutMs: 120_000 },
-      ).result;
+      )) as { contents?: unknown } | null;
       const contents = answer?.contents;
       if (typeof contents === "string") return contents;
       const value = (contents as { value?: unknown } | undefined)?.value;
       return typeof value === "string" ? value : "";
     },
     async complete(code, line, character) {
-      const doc = open(code);
-      doc.open();
-      const answer = await client.request<unknown>(
+      const uri = open(code);
+      const answer = await pkg.request(
         "textDocument/completion",
-        { textDocument: { uri: doc.uri }, position: { line, character } },
+        { textDocument: { uri }, position: { line, character } },
         { timeoutMs: 120_000 },
-      ).result;
+      );
       const items = Array.isArray(answer)
         ? answer
         : ((answer as { items?: unknown[] } | null)?.items ?? []);
       return items as { label: string; detail?: string }[];
     },
-    terminate: () => worker.terminate(),
+    terminate: () => pkg.close(),
   };
 }

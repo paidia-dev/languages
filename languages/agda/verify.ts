@@ -16,44 +16,13 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { printedText } from "@paidia/core/conformance";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { Client } from "@paidia/core/conformance";
-import {
-  checkItem,
-  type Item,
-  type Manifest,
-  METHODS,
-  type ProduceResult,
-  type Range,
-} from "@paidia/protocol";
+import { printedText, startPackage } from "@paidia/core/conformance";
+import type { Range } from "@paidia/protocol";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const variant = manifest.workers.find((w) => w.serves.includes("outputs"))?.variants[0];
-if (!variant) throw new Error("the package has no worker serving outputs");
-
-const worker = startNodeWorker(dir, variant);
-await worker.ready;
-const client = new Client(worker.channel);
-const streamed = new Map<string | number, Item[]>();
-client.onNotification(METHODS.items, (p) => {
-  const params = p as { request: string | number; items: unknown[] };
-  const list = streamed.get(params.request) ?? [];
-  for (const raw of params.items) {
-    const item = checkItem(raw);
-    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-    list.push(item);
-  }
-  streamed.set(params.request, list);
-});
-await client.request(
-  "initialize",
-  { processId: null, rootUri: null, capabilities: {} },
-  { timeoutMs: 120_000 },
-).result;
+const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
 interface Run {
   status: string;
@@ -68,22 +37,11 @@ async function produce(
   trigger: "run" | "demand" = "run",
   range?: Range,
 ): Promise<Run> {
-  const uri = `playground:///check/p${++count}.agda`;
-  client.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "agda", version: 1, text: code },
-  });
-  const pending = client.request<ProduceResult>(
-    METHODS.produce,
+  const uri = pkg.open(code, { uri: `playground:///check/p${++count}.agda` });
+  const { status, items } = await pkg.produce(
     { output, textDocument: { uri }, trigger, ...(range ? { range } : {}) },
     { timeoutMs: 300_000 },
   );
-  const result = await pending.result;
-  const items = [...(streamed.get(pending.id) ?? [])];
-  for (const raw of result.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-    items.push(item);
-  }
   const diagnostics = items
     .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
     .flatMap(
@@ -98,7 +56,7 @@ async function produce(
       (d) =>
         `${d.range.start.line + 1}:${d.range.start.character + 1} ${["", "error", "warning", "info"][d.severity]}: ${d.message.split("\n")[0]}`,
     );
-  return { status: result.status, text: printedText(items), diagnostics };
+  return { status, text: printedText(items), diagnostics };
 }
 
 let failed = 0;
@@ -210,7 +168,7 @@ for (const name of names.sort()) {
   expect("a module with a dotted name", got.status === "ok", () => JSON.stringify(got));
 }
 
-await worker.terminate();
+await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

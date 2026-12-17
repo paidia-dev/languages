@@ -12,25 +12,13 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client } from "@paidia/core/conformance";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { checkItem, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
+import { startPackage } from "@paidia/core/conformance";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const variant = manifest.workers.find((w) => w.serves.includes("lsp"))?.variants[0];
-if (!variant) throw new Error("the package has no worker serving lsp");
-
-const worker = startNodeWorker(dir, variant);
-await worker.ready;
-const client = new Client(worker.channel);
-await client.request(
-  "initialize",
-  { processId: null, rootUri: null, capabilities: {} },
-  { timeoutMs: 120_000 },
-).result;
+// One worker serves `lsp` and `outputs`.
+const pkg = await startPackage(dir, { variant: 0 });
 
 interface Diagnostic {
   range: { start: { line: number; character: number } };
@@ -41,19 +29,10 @@ interface Diagnostic {
 
 let count = 0;
 /** Opens a document; resolves to its uri and the diagnostics the worker publishes. */
-function open(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
-  const uri = `playground:///check/p${++count}.rs`;
-  return new Promise((resolve) => {
-    const off = client.onNotification("textDocument/publishDiagnostics", (p) => {
-      const params = p as { uri: string; diagnostics: Diagnostic[] };
-      if (params.uri !== uri) return;
-      off();
-      resolve({ uri, diagnostics: params.diagnostics });
-    });
-    client.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: "rust", version: 1, text },
-    });
-  });
+async function open(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
+  const uri = pkg.open(text, { uri: `playground:///check/p${++count}.rs` });
+  const diagnostics = (await pkg.diagnostics(uri, { timeoutMs: 300_000 })) as Diagnostic[];
+  return { uri, diagnostics };
 }
 
 let failed = 0;
@@ -124,11 +103,11 @@ for (const [name, text] of Object.entries({
   const rows = shapes.split("\n");
   const row = rows.findIndex((l) => l.includes("Vec<Box<dyn Shape>>"));
   const column = (rows[row] ?? "").indexOf("Box") + 1;
-  const hover = await client.request<{ contents: { value: string } } | null>(
+  const hover = (await pkg.request(
     "textDocument/hover",
     { textDocument: { uri }, position: { line: row, character: column } },
     { timeoutMs: 60_000 },
-  ).result;
+  )) as { contents: { value: string } } | null;
   const shown = JSON.stringify(hover?.contents ?? null);
   expect("hover on `Box`", shown.includes("Box"), () => shown);
 }
@@ -138,8 +117,7 @@ for (const [name, text] of Object.entries({
   const { uri } = await open(macros);
   const line = macros.split("\n").findIndex((l) => l.includes("square!(4)"));
   const character = (macros.split("\n")[line] ?? "").indexOf("square!") + 2;
-  const produced = await client.request<ProduceResult>(
-    METHODS.produce,
+  const { items } = await pkg.produce(
     {
       output: "expand",
       textDocument: { uri },
@@ -147,18 +125,14 @@ for (const [name, text] of Object.entries({
       range: { start: { line, character }, end: { line, character } },
     },
     { timeoutMs: 60_000 },
-  ).result;
-  const items = (produced.items ?? []).map(checkItem);
-  const code = items.find(
-    (i) => typeof i !== "string" && i.kind === "application/vnd.playground.code+json",
   );
-  const text = typeof code === "object" ? (code.data as { text: string }).text : "";
+  const code = items.find((i) => i.kind === "application/vnd.playground.code+json");
+  const text = code ? (code.data as { text: string }).text : "";
   expect("a macro expands at the cursor", /4\s*\*\s*4/.test(text), () => JSON.stringify(items));
 }
 {
   const { uri } = await open(macros);
-  const produced = await client.request<ProduceResult>(
-    METHODS.produce,
+  const produced = await pkg.produce(
     {
       output: "expand",
       textDocument: { uri },
@@ -166,15 +140,15 @@ for (const [name, text] of Object.entries({
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
     },
     { timeoutMs: 60_000 },
-  ).result;
+  );
   expect(
     "no macro, no expansion",
-    produced.status === "ok" && (produced.items ?? []).every((i) => i.kind === "text/plain"),
+    produced.status === "ok" && produced.items.every((i) => i.kind === "text/plain"),
     () => JSON.stringify(produced),
   );
 }
 
-await worker.terminate();
+await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

@@ -9,31 +9,14 @@
  * prints and fails, that every standard library module links, where an error is
  * underlined, and what hover and completion say.
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { Client } from "@paidia/core/conformance";
-import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
+import { startPackage } from "@paidia/core/conformance";
+import type { Item } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const start = async (serves: "lsp" | "outputs") => {
-  const variant = manifest.workers.find((w) => w.serves.includes(serves))?.variants[0];
-  if (!variant) throw new Error(`the package has no worker serving ${serves}`);
-  const worker = startNodeWorker(dir, variant);
-  await worker.ready;
-  const client = new Client(worker.channel);
-  await client.request(
-    "initialize",
-    { processId: null, rootUri: null, capabilities: {} },
-    { timeoutMs: 120_000 },
-  ).result;
-  return { worker, client };
-};
-const lsp = await start("lsp");
-const run = await start("outputs");
+const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+const run = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
 interface Diagnostic {
   range: { start: { line: number; character: number }; end: { line: number; character: number } };
@@ -42,39 +25,15 @@ interface Diagnostic {
 }
 
 let count = 0;
-const open = (client: Client, text: string): string => {
-  const uri = `playground:///check/p${++count}.gleam`;
-  client.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "gleam", version: 1, text },
-  });
-  return uri;
-};
+const open = (pkg: typeof lsp, text: string): string =>
+  pkg.open(text, { uri: `playground:///check/p${++count}.gleam` });
 
 /** The diagnostics the language worker publishes for `text`. */
-function diagnose(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
-  const uri = `playground:///check/p${count + 1}.gleam`;
-  return new Promise((resolve) => {
-    const off = lsp.client.onNotification("textDocument/publishDiagnostics", (p) => {
-      const params = p as { uri: string; diagnostics: Diagnostic[] };
-      if (params.uri !== uri) return;
-      off();
-      resolve({ uri, diagnostics: params.diagnostics });
-    });
-    open(lsp.client, text);
-  });
+async function diagnose(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
+  const uri = open(lsp, text);
+  const diagnostics = (await lsp.diagnostics(uri, { timeoutMs: 60_000 })) as Diagnostic[];
+  return { uri, diagnostics };
 }
-
-const streamed = new Map<string | number, Item[]>();
-run.client.onNotification(METHODS.items, (p) => {
-  const params = p as { request?: string | number; items?: unknown[] };
-  if (params.request === undefined) return;
-  const list = streamed.get(params.request) ?? [];
-  for (const raw of params.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item !== "string") list.push(item);
-  }
-  streamed.set(params.request, list);
-});
 
 interface Produced {
   status: string;
@@ -85,18 +44,11 @@ interface Produced {
 
 /** Produces `output` for `text` in the run worker. */
 async function produce(text: string, output = "run"): Promise<Produced> {
-  const uri = open(run.client, text);
-  const pending = run.client.request<ProduceResult>(
-    METHODS.produce,
+  const uri = open(run, text);
+  const { status, items } = await run.produce(
     { output, textDocument: { uri }, trigger: output === "run" ? "run" : "change" },
     { timeoutMs: 60_000 },
   );
-  const result = await pending.result;
-  const items = [...(streamed.get(pending.id) ?? [])];
-  for (const raw of result.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item !== "string") items.push(item);
-  }
   const text_ = (stream: string) =>
     items
       .filter((i) => i.kind === "text/x-ansi")
@@ -104,7 +56,7 @@ async function produce(text: string, output = "run"): Promise<Produced> {
       .filter((d) => d.stream === stream)
       .map((d) => d.text)
       .join("");
-  return { status: result.status, stdout: text_("stdout"), stderr: text_("stderr"), items };
+  return { status, stdout: text_("stdout"), stderr: text_("stderr"), items };
 }
 
 let failed = 0;
@@ -337,11 +289,11 @@ const at = (text: string, needle: string, shift = 0) => {
 {
   const text = main("  list.map([1], fn(x) { x + 1 })", "import gleam/list\n");
   const { uri } = await diagnose(text);
-  const hover = await lsp.client.request<{ contents: { value: string } } | null>(
+  const hover = (await lsp.request(
     "textDocument/hover",
     { textDocument: { uri }, position: at(text, "list.map", 6) },
     { timeoutMs: 60_000 },
-  ).result;
+  )) as { contents: { value: string } } | null;
   const value = hover?.contents.value ?? "";
   expect(
     "hover: the type and the documentation of a library function",
@@ -353,22 +305,22 @@ const at = (text: string, needle: string, shift = 0) => {
 {
   const text = main("  let n = 1 + 2\n  n");
   const { uri } = await diagnose(text);
-  const hover = await lsp.client.request<{ contents: { value: string } } | null>(
+  const hover = (await lsp.request(
     "textDocument/hover",
     { textDocument: { uri }, position: at(text, "n = 1", 0) },
     { timeoutMs: 60_000 },
-  ).result;
+  )) as { contents: { value: string } } | null;
   expect("hover: the type of a variable", hover?.contents.value.includes("Int") === true, () =>
     JSON.stringify(hover),
   );
 }
 const complete = async (text: string, position: { line: number; character: number }) => {
   const { uri } = await diagnose(text);
-  const items = await lsp.client.request<{ label: string }[]>(
+  const items = (await lsp.request(
     "textDocument/completion",
     { textDocument: { uri }, position },
     { timeoutMs: 60_000 },
-  ).result;
+  )) as { label: string }[];
   return items.map((i) => i.label);
 };
 {
@@ -402,8 +354,8 @@ const complete = async (text: string, position: { line: number; character: numbe
   );
 }
 
-await lsp.worker.terminate();
-await run.worker.terminate();
+await lsp.close();
+await run.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

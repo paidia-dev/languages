@@ -6,57 +6,22 @@
  *
  *   node languages/python/input.check.ts <package-dir>
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { Client, startNodeWorker } from "@paidia/core/conformance";
-import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
+import { startPackage } from "@paidia/core/conformance";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const variant = manifest.workers.find((w) => w.serves.includes("outputs"))?.variants[0];
-if (!variant) throw new Error("the package has no worker serving outputs");
-const worker = startNodeWorker(dir, variant);
-await worker.ready;
-const client = new Client(worker.channel);
-await client.request(
-  "initialize",
-  { processId: null, rootUri: null, capabilities: {} },
-  { timeoutMs: 120_000 },
-).result;
-
-const streamed = new Map<string | number, Item[]>();
-client.onNotification(METHODS.items, (p) => {
-  const params = p as { request?: string | number; items?: unknown[] };
-  if (params.request === undefined) return;
-  const list = streamed.get(params.request) ?? [];
-  for (const raw of params.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item !== "string") list.push(item);
-  }
-  streamed.set(params.request, list);
-});
+const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
 /** What `text` prints on stdout, run with the reader's input. */
 async function stdout(text: string, input: { stdin?: string; argv?: string[] }) {
-  const uri = "playground:///check/input.py";
-  client.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "python", version: 1, text },
-  });
-  const pending = client.request<ProduceResult>(
-    METHODS.produce,
+  const uri = pkg.open(text, { uri: "playground:///check/input.py" });
+  const result = await pkg.produce(
     { output: "run", textDocument: { uri }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
   );
-  const result = await pending.result;
-  const items = [...(streamed.get(pending.id) ?? [])];
-  for (const raw of result.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item !== "string") items.push(item);
-  }
-  client.notify("textDocument/didClose", { textDocument: { uri } });
-  const printed = items
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  const printed = result.items
     .filter((i) => i.kind === "text/x-ansi")
     .map((i) => (i.data as { stream: string; text: string }).text)
     .join("");
@@ -110,7 +75,7 @@ await expect(
   "'' ['main.py']\n",
 );
 
-await worker.terminate();
+await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

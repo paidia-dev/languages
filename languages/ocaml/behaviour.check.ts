@@ -179,17 +179,17 @@ for (let i = 0; i < count; i++) {
       );
       const published = await s.published(uri);
       assert.ok(published.length > 0);
-      const hover = await s.client.request<{ contents: { value: string } } | null>(
+      const hover = (await s.request(
         "textDocument/hover",
         { textDocument: { uri }, position: { line: 0, character: 15 } },
         { timeoutMs: 30_000 },
-      ).result;
+      )) as { contents: { value: string } } | null;
       assert.match(hover?.contents.value ?? "", /\('a -> 'b\) -> 'a list -> 'b list/);
-      const completion = await s.client.request<{ items: { label: string }[] }>(
+      const completion = (await s.request(
         "textDocument/completion",
         { textDocument: { uri }, position: { line: 1, character: 15 } },
         { timeoutMs: 30_000 },
-      ).result;
+      )) as { items: { label: string }[] };
       const labels = completion.items.map((c) => c.label);
       assert.ok(labels.includes("fold_left") && labels.includes("fold_right"), labels.join());
     });
@@ -212,11 +212,11 @@ for (let i = 0; i < count; i++) {
         assert.equal(errors[0]?.range.start.line, firstLine + 2);
         assert.doesNotMatch(JSON.stringify(published), /Unbound/);
         const column = text.split("\n")[2]?.indexOf("x + 1") ?? -1;
-        const hover = await s.client.request<{ contents: { value: string } } | null>(
+        const hover = (await s.request(
           "textDocument/hover",
           { textDocument: { uri }, position: { line: 2, character: column } },
           { timeoutMs: 30_000 },
-        ).result;
+        )) as { contents: { value: string } } | null;
         assert.match(hover?.contents.value ?? "", /int/);
 
         const run = await s.produce("run", text, undefined, firstLine);
@@ -248,11 +248,11 @@ for (let i = 0; i < count; i++) {
       await s.published(uri);
       const hover = async (line: number, character: number) =>
         (
-          await s.client.request<{ contents: { value: string } } | null>(
+          (await s.request(
             "textDocument/hover",
             { textDocument: { uri }, position: { line, character } },
             { timeoutMs: 30_000 },
-          ).result
+          )) as { contents: { value: string } } | null
         )?.contents.value ?? "";
       assert.match(await hover(0, 15), /passes when/);
       assert.match(await hover(1, 15), /Return the length/);
@@ -269,16 +269,14 @@ for (let i = 0; i < count; i++) {
         "let rec go n = if n = 0 then 0 else go (n - 1)\nlet () = ()\nlet id x = x\n";
       const uri = s.open(text);
       await s.published(uri);
-      const hints = await s.client.request<
-        { position: { line: number; character: number }; label: string; kind: number }[]
-      >(
+      const hints = (await s.request(
         "textDocument/inlayHint",
         {
           textDocument: { uri },
           range: { start: { line: 0, character: 0 }, end: { line: 8, character: 0 } },
         },
         { timeoutMs: 30_000 },
-      ).result;
+      )) as { position: { line: number; character: number }; label: string; kind: number }[];
       assert.deepEqual(
         hints.map((h) => [h.position.line, h.position.character, h.label, h.kind]),
         [
@@ -288,14 +286,14 @@ for (let i = 0; i < count; i++) {
           [6, 6, ": 'a -> 'a", 1],
         ],
       );
-      const some = await s.client.request<{ label: string }[]>(
+      const some = (await s.request(
         "textDocument/inlayHint",
         {
           textDocument: { uri },
           range: { start: { line: 1, character: 0 }, end: { line: 2, character: 0 } },
         },
         { timeoutMs: 30_000 },
-      ).result;
+      )) as { label: string }[];
       assert.deepEqual(
         some.map((h) => h.label),
         [": int -> int"],
@@ -313,7 +311,7 @@ for (let i = 0; i < count; i++) {
       const good = s.open("let a : int = 1\n");
       assert.ok((await s.published(bad)).length > 0);
       assert.deepEqual(await s.published(good), []);
-      s.client.notify("textDocument/didClose", { textDocument: { uri: bad } });
+      s.notify("textDocument/didClose", { textDocument: { uri: bad } });
     });
   } finally {
     await s.close();

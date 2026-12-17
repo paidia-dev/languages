@@ -11,25 +11,14 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client } from "@paidia/core/conformance";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { checkItem, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
+import { type Produced, startPackage } from "@paidia/core/conformance";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const variant = manifest.workers.find((w) => w.serves.includes("lsp"))?.variants[0];
-if (!variant) throw new Error("the package has no worker serving lsp");
-
-const worker = startNodeWorker(dir, variant);
-await worker.ready;
-const client = new Client(worker.channel);
-await client.request(
-  "initialize",
-  { processId: null, rootUri: null, capabilities: {} },
-  { timeoutMs: 120_000 },
-).result;
+// One worker serves `lsp` and `outputs`.
+const pkg = await startPackage(dir, { variant: 0 });
+const { manifest } = pkg;
 
 interface Diagnostic {
   range: { start: { line: number; character: number } };
@@ -39,27 +28,14 @@ interface Diagnostic {
 
 let count = 0;
 /** Opens a document; resolves to its uri and the diagnostics the worker publishes. */
-function open(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
-  const uri = `playground:///check/p${++count}.typ`;
-  return new Promise((resolve) => {
-    const off = client.onNotification("textDocument/publishDiagnostics", (p) => {
-      const params = p as { uri: string; diagnostics: Diagnostic[] };
-      if (params.uri !== uri) return;
-      off();
-      resolve({ uri, diagnostics: params.diagnostics });
-    });
-    client.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: "typst", version: 1, text },
-    });
-  });
+async function open(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
+  const uri = pkg.open(text, { uri: `playground:///check/p${++count}.typ` });
+  const diagnostics = (await pkg.diagnostics(uri, { timeoutMs: 120_000 })) as Diagnostic[];
+  return { uri, diagnostics };
 }
 
-async function produce(uri: string, output: string): Promise<ProduceResult> {
-  return await client.request<ProduceResult>(
-    METHODS.produce,
-    { output, textDocument: { uri }, trigger: "run" },
-    { timeoutMs: 120_000 },
-  ).result;
+function produce(uri: string, output: string): Promise<Produced> {
+  return pkg.produce({ output, textDocument: { uri }, trigger: "run" }, { timeoutMs: 120_000 });
 }
 
 let failed = 0;
@@ -73,8 +49,8 @@ function expect(name: string, condition: boolean, detail: () => string) {
 const show = (ds: Diagnostic[]) =>
   ds.map((d) => `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.message}`);
 const read = (name: string) => readFile(join(examples, name), "utf8");
-const pages = (r: ProduceResult) =>
-  (r.items ?? []).filter((i) => i.kind === "image/svg+xml").map((i) => String(i.data));
+const pages = (r: Produced) =>
+  r.items.filter((i) => i.kind === "image/svg+xml").map((i) => String(i.data));
 /** Typst draws each glyph as a `<use>` of a shared path. */
 const drawsText = (svg: string) => /<use [^>]*xlink:href="#g[0-9A-F]+"/.test(svg);
 
@@ -125,8 +101,7 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
 {
   // A hidden file of the page is reachable by `#import`.
   const { uri } = await open('#import "setup.typ": greeting\n#greeting\n');
-  const result = (await client.request<ProduceResult>(
-    METHODS.produce,
+  const result = await pkg.produce(
     {
       output: "run",
       textDocument: { uri },
@@ -134,7 +109,7 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
       context: [{ name: "setup.typ", text: '#let greeting = "Hello"\n', role: "setup" }],
     },
     { timeoutMs: 120_000 },
-  ).result) as ProduceResult;
+  );
   expect("a setup file is importable", result.status === "ok" && pages(result).length === 1, () =>
     JSON.stringify(result).slice(0, 400),
   );
@@ -159,8 +134,8 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
 {
   const { uri } = await open("= A\n== B\n== C\n= D\n");
   const result = await produce(uri, "outline");
-  const item = (result.items ?? []).map(checkItem)[0];
-  const tree = typeof item === "object" ? JSON.stringify(item.data) : String(item);
+  const item = result.items[0];
+  const tree = item ? JSON.stringify(item.data) : String(item);
   expect(
     "outline: nested headings with ranges",
     ["A", "B", "C", "D", "range"].every((s) => tree.includes(s)),
@@ -171,28 +146,28 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
 // Hover and completion come from Typst's IDE library.
 {
   const { uri } = await open("#lorem(5)\n");
-  const hover = await client.request<{ contents: { value: string } } | null>(
+  const hover = (await pkg.request(
     "textDocument/hover",
     { textDocument: { uri }, position: { line: 0, character: 3 } },
     { timeoutMs: 60_000 },
-  ).result;
+  )) as { contents: { value: string } } | null;
   const shown = JSON.stringify(hover?.contents ?? null);
   expect("hover on `lorem`", shown.includes("blind text"), () => shown);
 }
 {
   const { uri } = await open("#let value = 1\n#val\n");
-  const completion = await client.request<{ items: { label: string }[] } | null>(
+  const completion = (await pkg.request(
     "textDocument/completion",
     { textDocument: { uri }, position: { line: 1, character: 4 } },
     { timeoutMs: 60_000 },
-  ).result;
+  )) as { items: { label: string }[] } | null;
   const labels = (completion?.items ?? []).map((i) => i.label);
   expect("completion of a defined name", labels.includes("value"), () =>
     labels.slice(0, 20).join(),
   );
 }
 
-await worker.terminate();
+await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

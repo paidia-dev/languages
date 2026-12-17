@@ -26,41 +26,13 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client } from "@paidia/core/conformance";
-import { printedText } from "@paidia/core/conformance";
-import { startNodeWorker } from "@paidia/core/conformance";
-import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
+import { printedText, startPackage } from "@paidia/core/conformance";
 
 const [dir, examples, verdicts] = process.argv.slice(2);
 if (!dir || !examples)
   throw new Error("usage: check.ts <package-dir> <examples-dir> [<verdicts-dir>]");
 
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Manifest;
-const compiler = manifest.workers.find((w) => w.serves.includes("outputs"));
-const variant = compiler?.variants[0];
-if (!variant) throw new Error("the package has no worker serving outputs");
-
-const worker = startNodeWorker(dir, variant);
-await worker.ready;
-const client = new Client(worker.channel);
-const streamed = new Map<string | number, Item[]>();
-client.onNotification(METHODS.items, (p) => {
-  const params = p as { request: string | number; items: unknown[] };
-  const list = streamed.get(params.request) ?? [];
-  for (const raw of params.items) {
-    const item = checkItem(raw);
-    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-    list.push(item);
-  }
-  streamed.set(params.request, list);
-});
-await client.request(
-  "initialize",
-  { processId: null, rootUri: null, capabilities: {} },
-  {
-    timeoutMs: 120_000,
-  },
-).result;
+const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
 interface Run {
   status: string;
@@ -76,22 +48,11 @@ const exists = (path: string) =>
 
 let count = 0;
 async function run(code: string, output = "run"): Promise<Run> {
-  const uri = `playground:///check/p${++count}.kk`;
-  client.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "koka", version: 1, text: code },
-  });
-  const pending = client.request<ProduceResult>(
-    METHODS.produce,
+  const uri = pkg.open(code, { uri: `playground:///check/p${++count}.kk` });
+  const { status, items } = await pkg.produce(
     { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand" },
     { timeoutMs: 120_000 },
   );
-  const result = await pending.result;
-  const items = [...(streamed.get(pending.id) ?? [])];
-  for (const raw of result.items ?? []) {
-    const item = checkItem(raw);
-    if (typeof item === "string") throw new Error(`a malformed item: ${item}`);
-    items.push(item);
-  }
   const diagnostics = items
     .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
     .flatMap(
@@ -108,7 +69,7 @@ async function run(code: string, output = "run"): Promise<Run> {
     );
   const plain = items.filter((i) => i.kind === "text/plain").map((i) => i.data as string);
   return {
-    status: result.status,
+    status,
     text: output === "run" ? printedText(items) : plain.join(""),
     diagnostics,
   };
@@ -184,39 +145,17 @@ for (const name of names.sort()) {
 
 // The language server: the `fip` warnings while typing, with the compiler's text.
 {
-  const lspVariant = manifest.workers.find((w) => w.serves.includes("lsp"))?.variants[0];
-  if (!lspVariant) throw new Error("the package has no worker serving lsp");
-  const server = startNodeWorker(dir, lspVariant);
-  await server.ready;
-  const lsp = new Client(server.channel);
-  await lsp.request(
-    "initialize",
-    { processId: null, rootUri: null, capabilities: {} },
-    { timeoutMs: 120_000 },
-  ).result;
-  lsp.notify("initialized", {});
+  const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
   const code = await readFile(join(examples, "fip-warning.kk"), "utf8");
-  const uri = "playground:///check/lsp.kk";
-  const published = new Promise<{ message: string; severity: number }[]>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("no diagnostics published")), 120_000);
-    lsp.onNotification("textDocument/publishDiagnostics", (p) => {
-      const params = p as { uri?: string; diagnostics?: { message: string; severity: number }[] };
-      if (params.uri !== uri) return;
-      clearTimeout(timer);
-      resolve(params.diagnostics ?? []);
-    });
-  });
-  lsp.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "koka", version: 1, text: code },
-  });
-  const got = await published;
+  const uri = lsp.open(code, { uri: "playground:///check/lsp.kk" });
+  const got = await lsp.diagnostics(uri, { timeoutMs: 120_000 });
   const fip = got.filter((d) => d.message.includes("fip fun stutter"));
   expect(
     "the language server reports the fip warnings",
     fip.length === 2 && fip.every((d) => d.severity === 2),
     () => JSON.stringify(got),
   );
-  await server.terminate();
+  await lsp.close();
 }
 
 // Verdicts against native Koka's.
@@ -254,7 +193,7 @@ if (verdicts) {
   }
 }
 
-await worker.terminate();
+await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);
