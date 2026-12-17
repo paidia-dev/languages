@@ -54,6 +54,9 @@ Why: a language here is built as a site or any other project would build one, so
 framework offers is tested by its own heaviest user. The npm package comes from the store
 through `lib.npmOverrides` and `file:.paidia`, as the framework's guide (§6) describes.
 
+**Amended 2026-12-17 (L18).** The npm imports are `@paidia/core/conformance`, `/highlight` and
+`/testing`, from the package `@paidia/core` (`file:.paidia-core`, `packages.npm-core`).
+
 ### L2. The flake module fills the framework's registry (2026-12-04)
 
 `flakeModules.default` imports the framework's module and sets `paidia.engines` to this
@@ -80,6 +83,8 @@ and its script) and two small pages (scopes, a chat's items with the logics). Th
 `window.harness` (typed in `tests/harness.d.ts`); `tests/serve.ts` starts the full and the
 no-header servers with `startTestServer` of `paidia/testing`. Why: the harness changes with the framework and one
 copy is tested there; the specs here test packages.
+
+**Amended 2026-12-17 (L18).** `startTestServer` comes from `@paidia/core/testing`.
 
 ### L5. The site has no docs pages (2026-12-04)
 
@@ -183,6 +188,10 @@ nothing a package builds imports the framework's whole package.
 - **Checks and tests** still import `paidia/conformance` and `/highlight`, and run in the
   full `node_modules` (`full = true`).
 
+**Amended 2026-12-17 (L18).** The third link is `@paidia/core` (`.paidia-core`; `site/` also has
+`@paidia/astro`), and the workers' lock drops every `@paidia/*` package but the protocol and the
+worker library.
+
 ### L11. The framework's name is Paidia (2026-12-05)
 
 The framework's D104 applies here: every name it renames is renamed in this repository, and
@@ -208,6 +217,9 @@ none of the old ones is kept. What changed here:
   (framework D85), which the first check of Koka, Effekt and Rust exceeded. Rust and Effekt
   analyse a document of their own at start; Koka's worker answers `initialize` once its server
   has published diagnostics for an erroneous document of its own (at most 10 s).
+
+**Amended 2026-12-17 (L18).** The npm packages are `@paidia/core`, `@paidia/protocol` and
+`@paidia/worker` (`site/` also `@paidia/astro`); the links are `.paidia-<name>`.
 
 ### L12. The lock moves to framework 1a0320c; the code is MIT OR Apache-2.0 (2026-12-05)
 
@@ -386,3 +398,27 @@ none of the old ones is kept. What changed here:
   `ghc-wasm-meta`, `opam-nix`, `opam-repository`, `oxcaml-opam-repository` (moving one is a
   decision: the toolchain builds again, `nix/inputs/flake.nix`) and `deduxit`, at its release
   tag. Playwright's driver stays 1.64.1 and Node.js 24.22.3.
+
+### L18. The framework's npm packages are scoped (2026-12-17)
+
+The framework publishes `@paidia/core` and one package per framework beside `@paidia/protocol`
+and `@paidia/worker` (its D148: npm refused the unscoped name `paidia`). Every name here moved,
+as its D148 and D72 list them; no old name is kept.
+
+- **Imports.** The checks import `@paidia/core/conformance` and `/highlight`, `tests/serve.ts`
+  `@paidia/core/testing`; the site imports `@paidia/core/highlight` and `/static.css`, and its
+  integration from `@paidia/astro`. The workers still import `@paidia/protocol` and
+  `@paidia/worker` alone.
+- **Links and locks.** The root's lock names `@paidia/core` (`file:.paidia-core`, from
+  `packages.npm-core`) beside the two scoped packages; `site/`'s also `@paidia/astro`
+  (`file:.paidia-astro`). Both were written by the framework's procedure (`docs/guide.md`), and
+  only the framework's entries changed. Git, Biome, TypeScript and treefmt skip `.paidia-*`.
+- **The workers' lock** (`modules/node-modules.nix`, `without`) drops every `@paidia/*` package
+  of `package.json` but the protocol and the worker library: `lib.npmWorkerOverrides` installs
+  those two alone (the framework's D77). `packages.node-modules-workers` kept its derivation path.
+- **Every language package moved its derivation path**, though its inputs from the framework
+  did not: `package.json`, `package-lock.json` and `tsconfig.json` are in every npm task's sources
+  (`fileSets.sources`), and all three changed. The cache takes them again at the next push (L7).
+- **Lock.** Built and tested through `--override-input paidia` against the framework's commit
+  `7cd5eec` (its release candidate) while it was unpushed; `flake.lock` moves to it in one commit
+  after the framework's push, as under L15.
