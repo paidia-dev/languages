@@ -38,12 +38,16 @@ each with its own examples on [Languages](/languages/). Rust is checked, not run
 
 - **Any page:** the `<paidia-playground>` element, from a flake module that builds the
   languages you choose and the response headers your host needs.
-- **Astro and Solid:** the npm package `paidia`. In Markdown, a fenced block labelled
-  `<language> playground` becomes a playground; this site is built that way.
+- **Astro and the frameworks:** the npm package `paidia`, with a wrapper for React, Preact, Vue,
+  Svelte, Solid and Angular
+  ([frameworks](https://github.com/paidia-dev/paidia/blob/main/docs/frameworks.md)). In
+  Markdown, a fenced block labelled `<language> playground` becomes a playground; this site is
+  built that way.
 - **Your own language:** a package of workers that speak LSP and a few methods of their own.
   See the framework's
   [guide](https://github.com/paidia-dev/paidia/blob/main/docs/guide.md) and
   [protocol](https://github.com/paidia-dev/paidia/blob/main/docs/protocol.md).
 
-The framework's [README](https://github.com/paidia-dev/paidia#readme) says how to
-set it up; this repository's says which languages are built.
+The framework's
+[Paidia on a site](https://github.com/paidia-dev/paidia/blob/main/docs/sites.md) says how to set
+it up; this repository's README says which languages are built.

@@ -12,7 +12,7 @@ graph. Each language here is a package the framework serves: a manifest, a TextM
 workers, built with Nix from the upstream compiler or interpreter.
 
 The framework is documented in its own repository: the protocol, the sandbox, the element, the
-hosts. This repository holds the packages, their tests, the flake module that puts them on a
+hosts; a site's author starts at its `docs/sites.md`. This repository holds the packages, their tests, the flake module that puts them on a
 site, and a site of examples.
 
 ## Languages
@@ -78,7 +78,8 @@ choose languages:
 }
 ```
 
-`packages.playgrounds` is then the directory to serve, as the framework's README describes.
+`packages.playgrounds` is then the directory to serve, as the framework's `docs/building.md`
+describes; its `docs/hosts.md` says how each host serves it.
 
 **Binary cache.** The public cache <https://paidia.cachix.org> holds every language's
 package, built from `main`, so a site fetches them instead of building compilers for hours. A
