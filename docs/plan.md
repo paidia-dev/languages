@@ -422,3 +422,23 @@ as its D148 and D72 list them; no old name is kept.
 - **Lock.** Built and tested through `--override-input paidia` against the framework's commit
   `7cd5eec` (its release candidate) while it was unpushed; `flake.lock` moves to it in one commit
   after the framework's push, as under L15.
+
+### L19. Every dependency moved; the checks on startPackage (2026-12-17)
+
+- **Lock.** `paidia` moves to the framework's `6101646` (its D155: the conformance subpath under
+  semver; its dependencies moved), nixpkgs to `1e69be93f906` in both locks, rust-overlay to
+  `d7247da5`; the other inputs were current.
+- **npm.** Both locks take their newest within the age gate; `@playwright/test` is 1.65.2,
+  nixpkgs' playwright-driver. Two majors are kept: TypeScript 6, since the TypeScript package
+  runs TypeScript's JavaScript language service in the browser and TypeScript 7, the native
+  compiler, ships none; and `@types/node` 24, the runtime's major.
+- **Crates.** The Cargo locks of Typst, the Rust analysis and Gleam stay: each holds the crates of
+  the toolchain release its module pins (Typst 0.15.1, the newest; rust-analyzer's crates 0.0.358,
+  where 0.0.372 is out; Gleam 1.19.2's own lock). A new release is a move of that language, with its
+  checks, not of its dependencies.
+- **Checks (the framework's D155).** `@paidia/core/conformance` no longer exports `Client`,
+  `Router` or `startNodeWorker`: each language's own check starts its package with
+  `startPackage` (by role and variant) and reads what `produce`, `diagnostics` and `request`
+  give. The OCaml limits check drives the package's own engine, whose per-step limit and restart
+  are a page's, and reads a timeout as `PlaygroundError` `timeout`. `tests/harness.d.ts` takes
+  `Engine` from `@paidia/core/testing/node`.
