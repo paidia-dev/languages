@@ -26,9 +26,9 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client } from "paidia/conformance";
-import { printedText } from "paidia/conformance";
-import { startNodeWorker } from "paidia/conformance";
+import { Client } from "@paidia/core/conformance";
+import { printedText } from "@paidia/core/conformance";
+import { startNodeWorker } from "@paidia/core/conformance";
 import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
 
 const [dir, examples, verdicts] = process.argv.slice(2);

@@ -32,7 +32,7 @@ A language touches these files, besides its own:
 
 | File | What it gets |
 |---|---|
-| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are the npm package's (`@paidia/worker` and `/protocol` in a worker; `paidia/conformance` and `/highlight` in checks) |
+| `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are its npm packages' (`@paidia/worker` and `/protocol` in a worker; `@paidia/core/conformance` and `/highlight` in checks) |
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
@@ -54,16 +54,22 @@ accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python
 defaults to an empty input: the site shows `inputs` on that one.
 
 The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
-modules, `packages.npm` and `packages.test-harness`), and the npm package it builds, which
+modules, `packages.npm-core` and `packages.test-harness`), and the npm packages it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which
 builds a package's parts, installs the two scoped packages with `lib.npmWorkerOverrides`, L9, L10; with
 Shiki's three packages it also compiles each grammar, L14). After a change in the framework
-that this repository depends on, move the lock: `nix flake update paidia` here, and
-`nix build paidia#npm --out-link .paidia` followed by `npm install` (the lock
-only) if the package's own dependencies changed. npm keeps the lock's entries for the `file:` links
-as they were: delete `node_modules/paidia`, `node_modules/@paidia/protocol` and
-`node_modules/@paidia/worker` from `package-lock.json` (and from `site/`'s) first, with the links
-present, and `npm install` writes them again.
+that this repository depends on, move the lock: `nix flake update paidia` here. If the
+packages' own dependencies changed, write the npm locks again, at the root and in `site/` (the
+framework's procedure, in its `modules/dev/consumer.nix`):
+
+1. Link each framework package the lock names: `nix build paidia#npm-core --out-link
+   .paidia-core`, and so for `npm-protocol` and `npm-worker` (`site/` also `npm-astro`).
+2. `npm install --install-links=false` reads the linked packages again (a plain `npm install`
+   keeps the lock's entries).
+3. `npm install --install-links=true` writes each back as `file:.paidia-<name>`, which
+   `lib.npmOverrides` replaces. `.npmrc` sets `package-lock-only`: both write the lock alone.
+4. Remove the links. `npm ls --package-lock-only --install-links=true` lists one
+   `@paidia/core`, and the lock holds no `/nix/store` path.
 
 ## Two engines of one language
 

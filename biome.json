@@ -15,12 +15,8 @@
       "!!**/vendor",
       "!!**/_build",
       "!!**/*.md",
-      "!!.paidia",
-      "!!.paidia-protocol",
-      "!!.paidia-worker",
-      "!!site/.paidia",
-      "!!site/.paidia-protocol",
-      "!!site/.paidia-worker"
+      "!!.paidia-*",
+      "!!site/.paidia-*"
     ]
   },
   "formatter": {

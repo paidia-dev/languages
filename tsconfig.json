@@ -25,9 +25,7 @@
     "node_modules",
     "dist",
     "result",
-    ".paidia",
-    ".paidia-protocol",
-    ".paidia-worker",
+    ".paidia-*",
     "**/vendor",
     "languages/typescript/examples",
     "site"

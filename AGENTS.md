@@ -18,8 +18,8 @@ on a site. `site/` is a demo site on them.
 
 The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
 and the docs. This repository was split from it (framework D72) and depends on it two ways: the
-flake input `paidia`, and its npm package, installed from the store
-(`.paidia*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's decisions before changing
+flake input `paidia`, and its npm packages, installed from the store
+(`.paidia-*`, `lib.npmOverrides`; the workers' builds use `lib.npmWorkerOverrides`, L9, L10). Read the framework's decisions before changing
 anything structural: each is `docs/decisions/D<n>.md` there (D1, D2, …), and its `docs/plan.md`
 lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This repository's
 `docs/plan.md` holds what came after.
@@ -91,7 +91,7 @@ a language missing from README or the guide.
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `module-sources/` |
 | `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
-| `.paidia`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm --out-link .paidia`; `npm-protocol`, `npm-worker`): the lock only |
+| `.paidia-core`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm-core --out-link .paidia-core`; `npm-protocol`, `npm-worker`; `site/` also `npm-astro`): the lock only |
 
 ## Commands
 
@@ -116,7 +116,7 @@ them.
 
 - TypeScript is strict and erasable; tests sit beside the code (`.claude/rules/typescript.md`).
 - Import the framework as its npm packages (`@paidia/worker` and `/protocol` in a
-  worker, which imports nothing else of the framework; `paidia/conformance` and
+  worker, which imports nothing else of the framework; `@paidia/core/conformance` and
   `/highlight` in checks, `/testing` in the browser tests' servers), never by a file path.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
   at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until

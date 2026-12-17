@@ -82,7 +82,7 @@ let
   root = ../../languages/ocaml;
 
   # The checks of the toplevel's behaviour and what they import (harness.ts is
-  # shared with OxCaml's checks). They run as npm tasks: `paidia' is
+  # shared with OxCaml's checks). They run as npm tasks: `@paidia/core' is
   # in node_modules (node-modules.nix).
   behaviourFiles = [
     (root + "/behaviour.check.ts")

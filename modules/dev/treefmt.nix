@@ -81,12 +81,8 @@
           "playwright-report/**"
           "test-results/**"
           "package-lock.json"
-          "site/.paidia/**"
-          ".paidia/**"
-          ".paidia-protocol/**"
-          ".paidia-worker/**"
-          "site/.paidia-protocol/**"
-          "site/.paidia-worker/**"
+          ".paidia-*/**"
+          "site/.paidia-*/**"
         ];
       };
 

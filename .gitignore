@@ -25,15 +25,11 @@ __pycache__/
 # Notes about the projects that use this one: never public (AGENTS.md).
 /private/
 
-# The framework's npm package, linked by `nix build paidia#npm
-# --out-link .paidia' (the lock only; nix installs it), for the root
-# package and for the site.
-/.paidia
-/.paidia-protocol
-/.paidia-worker
-/site/.paidia
-/site/.paidia-protocol
-/site/.paidia-worker
+# The framework's npm packages, linked by `nix build paidia#npm-core
+# --out-link .paidia-core' and so on (the lock only; nix installs them), for
+# the root package and for the site.
+/.paidia-*
+/site/.paidia-*
 /site/node_modules/
 /site/dist/
 /site/.astro/

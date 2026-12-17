@@ -135,8 +135,8 @@ e2e          # the browser tests, in three browsers
 ```
 
 The framework is the flake input `paidia` and, as three npm packages, the links
-`.paidia`, `.paidia-protocol` and `.paidia-worker` (`nix build
-paidia#npm --out-link .paidia`, and likewise `npm-protocol`, `npm-worker`; for
+`.paidia-core`, `.paidia-protocol` and `.paidia-worker` (`nix build
+paidia#npm-core --out-link .paidia-core`, and likewise `npm-protocol`, `npm-worker`; for
 the lock only). A package's workers are built with only `@paidia/protocol`,
 `/worker` and Shiki's three packages, which compile the grammar (`packages.node-modules-workers`; a check that needs the rest says `full = true`), so a framework
 change to its UI leaves every package, and its binary-cache entry, as it was (`docs/plan.md` L9;

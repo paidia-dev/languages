@@ -5,7 +5,7 @@
 // none, since the frame must be contained on a host that sends no headers
 // (the framework's docs/plan.md D6). A third serves the site
 // (modules/dev/site.nix) when E2E_DOCS names it. The servers are the
-// framework's (`paidia/testing'), started by tests/serve.ts.
+// framework's (`@paidia/core/testing'), started by tests/serve.ts.
 import { defineConfig, devices } from "@playwright/test";
 import { DOCS, FULL, NONE, PORTS } from "./tests/sites.ts";
 

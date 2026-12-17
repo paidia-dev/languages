@@ -9,9 +9,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { startNodeWorker } from "paidia/conformance";
-import { Router } from "paidia/conformance";
-import { Client } from "paidia/conformance";
+import { startNodeWorker } from "@paidia/core/conformance";
+import { Router } from "@paidia/core/conformance";
+import { Client } from "@paidia/core/conformance";
 import {
   checkItem,
   type Item,

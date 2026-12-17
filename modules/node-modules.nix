@@ -8,12 +8,12 @@
 # is the whole of a dependency change. The devshell links the result into
 # ./node_modules (devshell.nix); direnv rebuilds it when the lock moves.
 #
-# The framework is three npm packages of the lock (`paidia',
+# The framework is three npm packages of the lock (`@paidia/core',
 # `@paidia/protocol' and `@paidia/worker', each a `file:'
 # link), which nix installs from the framework flake: the language sources
 # import `@paidia/worker' and `/protocol', a check imports
-# `paidia/conformance'. Two node_modules differ only in those
-# packages (the framework's D77, D82):
+# `@paidia/core/conformance'. Two node_modules differ only in those
+# packages (the framework's D77, D82, D148):
 #   packages.node-modules          all three (`lib.npmOverrides'): the
 #                                  conformance kit, the `paidia' command,
 #                                  the UI; for the checks, the tests, the site
@@ -116,20 +116,20 @@
         };
       packageLock = forPlatform lock;
 
-      # The lock and package.json without `paidia' (a `file:' link
-      # that only the full node_modules overrides) and without what only it
-      # needs: the packages reachable from the remaining root dependencies. A
-      # change to the full package's dependencies then leaves the narrow
-      # node_modules, and every package built in it, as it was.
+      # The lock and package.json without the named packages (`file:' links
+      # that only the full node_modules overrides) and without what only they
+      # need: the packages reachable from the remaining root dependencies. A
+      # change to the core's dependencies then leaves the narrow node_modules,
+      # and every package built in it, as it was.
       without =
-        name: package: lock:
+        names: package: lock:
         let
-          dropped = "node_modules/${name}";
+          dropped = map (name: "node_modules/${name}") names;
           root = lock.packages."";
           rootDeps = lib.attrNames (
             removeAttrs (
               (root.dependencies or { }) // (root.devDependencies or { }) // (root.optionalDependencies or { })
-            ) [ name ]
+            ) names
           );
           # npm's resolution: the nearest node_modules/<dep> up from the importer.
           resolve =
@@ -152,7 +152,7 @@
                 (m.dependencies or { }) // (m.optionalDependencies or { }) // (m.peerDependencies or { })
               );
             in
-            builtins.filter (p: p != null && p != dropped) (map (resolve path) deps);
+            builtins.filter (p: p != null && !builtins.elem p dropped) (map (resolve path) deps);
           reachable = map (x: x.key) (
             builtins.genericClosure {
               startSet = map (d: { key = "node_modules/${d}"; }) rootDeps;
@@ -160,7 +160,7 @@
             }
           );
           keep = lib.listToAttrs (map (k: lib.nameValuePair k true) ([ "" ] ++ reachable));
-          dropDep = attrs: removeAttrs attrs [ name ];
+          dropDep = attrs: removeAttrs attrs names;
         in
         {
           package = package // {
@@ -176,7 +176,12 @@
             };
           };
         };
-      workers = without "paidia" package packageLock;
+      # Every framework package but the protocol and the worker library, which
+      # `lib.npmWorkerOverrides' alone installs (the framework's D77, D148).
+      frameworkOnly = builtins.filter (
+        name: lib.hasPrefix "@paidia/" name && name != "@paidia/protocol" && name != "@paidia/worker"
+      ) (lib.attrNames ((package.dependencies or { }) // (package.devDependencies or { })));
+      workers = without frameworkOnly package packageLock;
 
       # buildNodeModules takes no packageSourceOverrides: its npmDeps is
       # replaced by an importNpmLock that has them.
@@ -247,7 +252,7 @@
             filesets), with node_modules linked from `packages.node-modules-workers`
             (`@paidia/protocol`, `/worker` and Shiki's `core', `engine-javascript` and
             `primitive`, which `cp.mkLanguage' compiles grammars with) or, with `full`, from
-            `packages.node-modules` (all of it: the conformance kit, `paidia`).
+            `packages.node-modules` (all of it: the conformance kit, `@paidia/core`).
           '';
         };
       };

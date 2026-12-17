@@ -18,6 +18,7 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
+    "@paidia/core": "file:.paidia-core",
     "@paidia/protocol": "file:.paidia-protocol",
     "@paidia/worker": "file:.paidia-worker",
     "@playwright/test": "1.64.1",
@@ -26,7 +27,6 @@
     "@shikijs/langs": "4.6.1",
     "@shikijs/primitive": "4.6.1",
     "@types/node": "24.19.5",
-    "paidia": "file:.paidia",
     "sql.js": "1.17.0",
     "typescript": "6.0.3",
     "vite": "8.4.4",

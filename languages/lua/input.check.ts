@@ -8,7 +8,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client, startNodeWorker } from "paidia/conformance";
+import { Client, startNodeWorker } from "@paidia/core/conformance";
 import { checkItem, type Item, type Manifest, METHODS, type ProduceResult } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);

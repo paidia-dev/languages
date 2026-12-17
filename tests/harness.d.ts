@@ -5,7 +5,7 @@
  * loaded through the real core, an editor for a document of it, and the
  * outputs a document produces.
  */
-import type { Engine } from "paidia/conformance";
+import type { Engine } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 
 type Produced = Awaited<ReturnType<Engine["produce"]>>;

@@ -16,9 +16,9 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { printedText } from "paidia/conformance";
-import { startNodeWorker } from "paidia/conformance";
-import { Client } from "paidia/conformance";
+import { printedText } from "@paidia/core/conformance";
+import { startNodeWorker } from "@paidia/core/conformance";
+import { Client } from "@paidia/core/conformance";
 import {
   checkItem,
   type Item,

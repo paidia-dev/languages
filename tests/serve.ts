@@ -1,6 +1,6 @@
 /**
  * The browser tests' servers (playwright.config.ts), each the framework's test server
- * (`startTestServer` of `paidia/testing`):
+ * (`startTestServer` of `@paidia/core/testing`):
  *
  *   node tests/serve.ts <dir> <port> full   the playgrounds directory with the page's strict policy
  *   node tests/serve.ts <dir> <port> none   the same with no headers: the frame must still be
@@ -14,7 +14,7 @@
  *                                           carries), so a page that needs more than the
  *                                           framework's two policies fails its test
  */
-import { startTestServer } from "paidia/testing";
+import { startTestServer } from "@paidia/core/testing";
 
 const [dir = ".", port = "4310", mode = "full", base = "/paidia/"] = process.argv.slice(2);
 if (mode !== "full" && mode !== "none" && mode !== "docs") {
