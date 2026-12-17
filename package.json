@@ -21,7 +21,7 @@
     "@paidia/core": "file:.paidia-core",
     "@paidia/protocol": "file:.paidia-protocol",
     "@paidia/worker": "file:.paidia-worker",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.2",
     "@shikijs/core": "4.6.1",
     "@shikijs/engine-javascript": "4.6.1",
     "@shikijs/langs": "4.6.1",
