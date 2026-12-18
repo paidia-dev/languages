@@ -15,6 +15,7 @@
  */
 
 #include <emscripten.h>
+#include <stdint.h>
 
 /* The heap size past which the interpreter stops asking for more. It is a soft
    limit: a program that allocates without end is not stopped by it but by the
@@ -23,7 +24,29 @@
 
 static sexp pg_ctx = NULL;
 static sexp pg_proc = NULL;
+/* The last answer, on the heap: the next one frees it. */
 static char *pg_answer = NULL;
+/* What a call returns: `pg_answer`, or a static text when there was no memory for it. */
+static const char *pg_reply = "";
+
+/* The longest text `pg_escape` takes, so that its count (at most 6 bytes a byte) and a few
+   bytes around it stay within `size_t`. */
+#define PG_ESCAPABLE ((SIZE_MAX - 64) / 6)
+
+/*
+ * Makes `answer` (from malloc, or NULL when it failed) the last answer. Without one, a call
+ * answers that memory ran out: `field` is "fatal" or "recovered", as for `pg_error`.
+ */
+static void pg_set(char *answer, const char *field) {
+  free(pg_answer);
+  pg_answer = answer;
+  if (answer)
+    pg_reply = answer;
+  else if (strcmp(field, "fatal") == 0)
+    pg_reply = "{\"fatal\":true,\"error\":\"out of memory\"}";
+  else
+    pg_reply = "{\"recovered\":true,\"error\":\"out of memory\"}";
+}
 
 /*
  * Writes `text` (`n` bytes of UTF-8) into `out` escaped for a JSON string, without the quotes,
@@ -62,7 +85,7 @@ static sexp pg_json_string(sexp ctx, sexp self, sexp_sint_t argc, sexp s) {
   if (!sexp_stringp(s)) return sexp_type_exception(ctx, self, SEXP_STRING, s);
   text = sexp_string_data(s);
   n = sexp_string_size(s);
-  buf = malloc(pg_escape(text, n, NULL) + 2);
+  buf = n > PG_ESCAPABLE ? NULL : malloc(pg_escape(text, n, NULL) + 2);
   if (!buf) return sexp_global(ctx, SEXP_G_OOM_ERROR);
   buf[0] = '"';
   j = 1 + pg_escape(text, n, buf + 1);
@@ -73,7 +96,7 @@ static sexp pg_json_string(sexp ctx, sexp self, sexp_sint_t argc, sexp s) {
 }
 
 /*
- * Sets `pg_answer` to {<field>:true,"error":"<the exception, printed>"}: the
+ * Sets the answer to {<field>:true,"error":"<the exception, printed>"}: the
  * field is "fatal" if the driver could not start, and "recovered" if a request
  * ended in an exception that no Scheme handler caught (the stack ran out, the
  * heap did), which the caller reports as the error of that request.
@@ -84,8 +107,6 @@ static void pg_error(sexp ctx, sexp exn, const char *field) {
   out = sexp_open_output_string(ctx);
   sexp_print_exception(ctx, exn, out);
   str = sexp_get_output_string(ctx, out);
-  free(pg_answer);
-  pg_answer = NULL;
   if (sexp_stringp(str)) {
     char prefix[64];
     const char *text = sexp_string_data(str);
@@ -98,15 +119,17 @@ static void pg_error(sexp ctx, sexp exn, const char *field) {
     }
     while (n > 0 && text[n - 1] == '\n') n--;
     j = sprintf(prefix, "{\"%s\":true,\"error\":\"", field);
-    buf = malloc(j + pg_escape(text, n, NULL) + 3);
-    memcpy(buf, prefix, j);
-    j += pg_escape(text, n, buf + j);
-    buf[j++] = '"';
-    buf[j++] = '}';
-    buf[j] = 0;
-    pg_answer = buf;
+    buf = n > PG_ESCAPABLE ? NULL : malloc(j + pg_escape(text, n, NULL) + 3);
+    if (buf) {
+      memcpy(buf, prefix, j);
+      j += pg_escape(text, n, buf + j);
+      buf[j++] = '"';
+      buf[j++] = '}';
+      buf[j] = 0;
+    }
+    pg_set(buf, field);
   } else {
-    pg_answer = strdup("{\"fatal\":true,\"error\":\"unknown\"}");
+    pg_set(strdup("{\"fatal\":true,\"error\":\"unknown\"}"), "fatal");
   }
   sexp_gc_release2(ctx);
 }
@@ -119,7 +142,7 @@ EMSCRIPTEN_KEEPALIVE const char *pg_init(void) {
   env = sexp_load_standard_repl_env(ctx, env, SEXP_SEVEN, 0, 0);
   if (sexp_exceptionp(env)) {
     pg_error(ctx, env, "fatal");
-    return pg_answer;
+    return pg_reply;
   }
   /* The driver's own environment: Scheme's standard libraries, the
      interpreter's meta library and its AST library. */
@@ -128,14 +151,14 @@ EMSCRIPTEN_KEEPALIVE const char *pg_init(void) {
       -1, sexp_global(ctx, SEXP_G_META_ENV));
   if (sexp_exceptionp(env)) {
     pg_error(ctx, env, "fatal");
-    return pg_answer;
+    return pg_reply;
   }
   sexp_define_foreign(ctx, env, "json-string", 1, pg_json_string);
   tmp = sexp_c_string(ctx, "/driver.scm", -1);
   tmp = sexp_load(ctx, tmp, env);
   if (sexp_exceptionp(tmp)) {
     pg_error(ctx, tmp, "fatal");
-    return pg_answer;
+    return pg_reply;
   }
   proc = sexp_env_ref(ctx, env, tmp = sexp_intern(ctx, "pg-call", -1), SEXP_FALSE);
   if (!sexp_procedurep(proc)) return "{\"fatal\":true,\"error\":\"no pg-call\"}";
@@ -158,14 +181,16 @@ EMSCRIPTEN_KEEPALIVE const char *pg_call(const char *request) {
     sexp_context_top(ctx) = top;
     pg_error(ctx, res, "recovered");
   } else if (sexp_stringp(res)) {
-    free(pg_answer);
-    pg_answer = malloc(sexp_string_size(res) + 1);
-    memcpy(pg_answer, sexp_string_data(res), sexp_string_size(res));
-    pg_answer[sexp_string_size(res)] = 0;
+    size_t n = sexp_string_size(res);
+    char *buf = malloc(n + 1);
+    if (buf) {
+      memcpy(buf, sexp_string_data(res), n);
+      buf[n] = 0;
+    }
+    pg_set(buf, "recovered");
   } else {
-    free(pg_answer);
-    pg_answer = strdup("{\"fatal\":true,\"error\":\"no answer\"}");
+    pg_set(strdup("{\"fatal\":true,\"error\":\"no answer\"}"), "fatal");
   }
   sexp_gc_release2(ctx);
-  return pg_answer;
+  return pg_reply;
 }
