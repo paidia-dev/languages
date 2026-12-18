@@ -5,16 +5,14 @@
 import type { Diagnostic } from "@paidia/worker";
 import {
   type Goal,
-  type GoalContext,
   type Message,
   type Response,
   type SourceRange,
   toPosition,
 } from "./messages.ts";
 
-const RULE = "—".repeat(24);
-
-function range(document: string, at: SourceRange | undefined): Diagnostic["range"] {
+/** A range of the document from Agda's; the document's start when there is none. */
+export function range(document: string, at: SourceRange | undefined): Diagnostic["range"] {
   if (at === undefined) return { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
   const start = toPosition(document, at.line, at.column);
   let end = toPosition(document, at.endLine, at.endColumn);
@@ -76,15 +74,6 @@ export function diagnosticsOf(document: string, load: Response | undefined): Dia
     ...load.goals.map((g) => goalDiagnostic(document, g)),
     ...load.invisibleGoals.map((m) => unsolvedDiagnostic(document, m)),
   ];
-}
-
-/** A goal and its context as Agda's editors show it. */
-export function showContext(goal: GoalContext): string {
-  const lines = [`Goal: ${goal.type}`];
-  if (goal.have !== undefined) lines.push(`Have: ${goal.have}`);
-  lines.push(RULE);
-  for (const e of goal.entries) if (e.inScope) lines.push(`${e.name} : ${e.type}`);
-  return lines.join("\n");
 }
 
 /** Does the position lie in the range (an end column is exclusive)? */

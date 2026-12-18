@@ -58,6 +58,8 @@ export interface Response {
   inferred?: string;
   /** The answer of `Cmd_compute*`. */
   normal?: string;
+  /** The answer of `Cmd_why_in_scope*`: why a name is in scope, or that it is not. */
+  whyInScope?: string;
   /** Lines that were no JSON: a crash, a failure to start. */
   other: string[];
 }
@@ -184,6 +186,9 @@ function display(info: Json, file: string, into: Response): void {
       break;
     case "NormalForm":
       into.normal = str(info["expr"]);
+      break;
+    case "WhyInScope":
+      into.whyInScope = str(info["message"]);
       break;
     case "GoalSpecific": {
       const goalInfo = info["goalInfo"];

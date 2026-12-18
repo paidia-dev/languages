@@ -21,7 +21,8 @@
           "entry": "check.js",
           "files": ["check.js", "agda.wasm", "stdlib.bin"],
           "probes": ["simd"],
-          "policy": "wasm"
+          "policy": "wasm",
+          "features": ["inspect"]
         }
       ]
     },
@@ -52,7 +53,11 @@
       "title": "Goals",
       "triggers": ["demand"],
       "needs": "position",
-      "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"],
+      "kinds": [
+        "application/vnd.playground.goals+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ],
       "timeoutMs": 120000
     },
     {

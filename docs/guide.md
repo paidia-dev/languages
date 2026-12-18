@@ -60,7 +60,9 @@ and gives its goals as the goals kind, each name a tag whose detail `playground/
 its goals output follows the cursor (`follow: "cursor"`). On the first example the kit checks
 that the manifest's features are the worker's, and the answers of `playground/step`,
 `playground/checking` and `playground/viewRange`; it skips `playground/inspect`, as it lists
-no goals kind. `tests/rocq.spec.ts` steps and asks a name's detail in three browsers.
+no goals kind. `tests/rocq.spec.ts` steps and asks a name's detail in three browsers. A checker
+that takes a module whole declares only `inspect` and gives the goals kind: `agda` after a
+check, from Agda's holes; its examples check (`verify.ts`) asks a name's detail.
 
 The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm-core` and `packages.test-harness`), and the npm packages it builds, which

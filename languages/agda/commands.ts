@@ -32,6 +32,12 @@ export const commands = {
   load: (file: string) => command(file, `Cmd_load ${haskellString(file)} []`),
   goalContext: (file: string, id: number) =>
     command(file, `Cmd_goal_type_context Normalised ${id} noRange ""`),
+  /** The type of an expression in a goal's context. */
+  inferIn: (file: string, id: number, expression: string) =>
+    command(file, `Cmd_infer Normalised ${id} noRange ${haskellString(expression)}`),
+  /** Why a name is in scope in a goal, and where it is bound. */
+  whyInScope: (file: string, id: number, name: string) =>
+    command(file, `Cmd_why_in_scope ${id} noRange ${haskellString(name)}`),
   infer: (file: string, expression: string) =>
     command(file, `Cmd_infer_toplevel Normalised ${haskellString(expression)}`),
   compute: (file: string, expression: string) =>

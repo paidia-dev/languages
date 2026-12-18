@@ -11,13 +11,14 @@
  * instead: its `.expected` lists the diagnostics, one per line, as
  * `line:column severity: first line of the message`. (The conformance kit
  * takes only examples that run, so these are checked here.) The fixed
- * programs after that cover `goals`, `normalise`, a syntax error, an unsolved
- * meta variable, and a program whose module is named by a path.
+ * programs after that cover `goals` and a name's detail in them
+ * (`playground/inspect`), `normalise`, a syntax error, an unsolved meta
+ * variable, and a program whose module is named by a path.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { printedText, startPackage } from "@paidia/core/conformance";
-import type { Range } from "@paidia/protocol";
+import type { Goals, Item, Range } from "@paidia/protocol";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
@@ -28,6 +29,8 @@ interface Run {
   status: string;
   text: string;
   diagnostics: string[];
+  items: Item[];
+  uri: string;
 }
 
 let count = 0;
@@ -56,7 +59,7 @@ async function produce(
       (d) =>
         `${d.range.start.line + 1}:${d.range.start.character + 1} ${["", "error", "warning", "info"][d.severity]}: ${d.message.split("\n")[0]}`,
     );
-  return { status, text: printedText(items), diagnostics };
+  return { status, text: printedText(items), diagnostics, items, uri };
 }
 
 let failed = 0;
@@ -103,12 +106,29 @@ for (const name of names.sort()) {
   const code = await readFile(join(examples, "hole.agda"), "utf8");
   const hole = select(code, "?\n");
   const here = await produce("goals", code, "demand", { start: hole.start, end: hole.start });
+  const goal = here.items.find((i) => i.kind === "application/vnd.playground.goals+json");
+  const [shown] = (goal?.data as Goals | undefined)?.goals ?? [];
   expect(
     "goals: the goal under the cursor, with its context",
     here.status === "ok" &&
-      here.text.includes("Goal: suc (n + zero) ≡ suc n") &&
-      here.text.includes("n : ℕ"),
+      here.text.startsWith("?0 at line 16") &&
+      shown?.conclusion.text === "suc (n + zero) ≡ suc n" &&
+      shown.hypotheses.map((h) => `${h.names.join(", ")} : ${h.type.text}`).join() === "n : ℕ",
     () => JSON.stringify(here),
+  );
+  // Each name is a tag; a tag's detail is the name's type and where the module binds it.
+  const conclusion = shown?.conclusion;
+  const suc = conclusion?.tags?.find((t) => t.from === 0);
+  const detail = (await pkg.request("playground/inspect", {
+    output: "goals",
+    textDocument: { uri: here.uri },
+    item: goal?.id,
+    tag: suc?.id,
+  })) as { contents: string; definition?: Range } | null;
+  expect(
+    "goals: a name's detail, and where the module binds it",
+    detail?.contents.includes("suc : ℕ → ℕ") === true && detail.definition?.start.line === 6,
+    () => JSON.stringify({ goal, detail }),
   );
   const elsewhere = await produce("goals", code, "demand", {
     start: { line: 0, character: 0 },

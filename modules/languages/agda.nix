@@ -17,12 +17,15 @@
 #                            names).
 #   checks.agda-conformance  the conformance kit on the package: a diagnostic,
 #                            hover and completion, every example, cancellation
-#   checks.agda-examples     the three outputs on fixed programs, with the type
-#                            error the kit does not compare (languages/agda/verify.ts)
+#   checks.agda-examples     the three outputs and a name's detail on fixed
+#                            programs, with the type error the kit does not
+#                            compare (languages/agda/verify.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   check  serves `run` (type-check the module), `goals` (a goal's type and
-#          context) and `normalise` (the selection's normal form).
+#          context, as the goals kind: each name a tag, whose detail
+#          `playground/inspect` gives, the framework's D95) and `normalise`
+#          (the selection's normal form). Agda checks a module whole: no steps.
 #   lsp    diagnostics, hover (the type of the name, or a goal's context) and
 #          completion. It is a small server of our own around Agda, because the
 #          Agda Language Server needs a blocking stdin (see below).

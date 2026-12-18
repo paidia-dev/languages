@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { documentPath, haskellString } from "./commands.ts";
 import { parseMessage, parseResponses, toPosition } from "./messages.ts";
-import { nameAt, namesIn } from "./names.ts";
+import { nameAt, nameSpans, namesIn } from "./names.ts";
 
 const FILE = "/home/playground/T.agda";
 
@@ -126,5 +126,31 @@ describe("names", () => {
     expect(names).toContain("f");
     expect(names).not.toContain("12");
     expect(names).not.toContain("this");
+  });
+});
+
+describe("a goal's names", () => {
+  test("names, not symbols, sorts or numerals, with where each stands", () => {
+    expect(nameSpans("(n : ℕ) → n + zero ≡ Data.Nat.suc n")).toEqual([
+      { name: "n", from: 1, to: 2 },
+      { name: "ℕ", from: 5, to: 6 },
+      { name: "n", from: 10, to: 11 },
+      { name: "+", from: 12, to: 13 },
+      { name: "zero", from: 14, to: 18 },
+      { name: "≡", from: 19, to: 20 },
+      { name: "Data.Nat.suc", from: 21, to: 33 },
+      { name: "n", from: 34, to: 35 },
+    ]);
+    expect(nameSpans("Set₁ → Set 0 → λ x → 3")).toEqual([{ name: "x", from: 17, to: 18 }]);
+  });
+
+  test("why a name is in scope", () => {
+    const [r] = parseResponses(
+      [
+        `JSON> {"info":{"kind":"WhyInScope","message":"n is in scope as\\n  * a variable bound at ${FILE}:16.18-19","thing":"n"},"kind":"DisplayInfo"}`,
+      ],
+      FILE,
+    );
+    expect(r?.whyInScope).toContain("a variable bound at");
   });
 });

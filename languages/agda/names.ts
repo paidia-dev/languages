@@ -65,6 +65,26 @@ export function nameAt(line: string, character: number): string {
   return line.slice(start, end).replace(/^\.+|\.+$/g, "");
 }
 
+/** What a type never names: Agda's own symbols, sorts and numerals. */
+const NOT_A_NAME = /^(?:[→:=λ\\∀_|?.;]|->|forall|(?:Set|Prop)[₀-₉ω\d]*|\d+)$/u;
+
+/**
+ * The names in a text Agda printed (a type), with where each stands (UTF-16 offsets, the end
+ * exclusive): what a goal's tags mark. Reserved words, symbols, sorts and numerals are none.
+ */
+export function nameSpans(text: string): { name: string; from: number; to: number }[] {
+  const spans: { name: string; from: number; to: number }[] = [];
+  for (const m of text.matchAll(/[^\s(){};"@]+/g)) {
+    // Dots around a word are punctuation; inside one they qualify a name.
+    const word = m[0].replace(/^\.+/, "");
+    const from = m.index + (m[0].length - word.length);
+    const name = word.replace(/\.+$/, "");
+    if (name === "" || NOT_A_NAME.test(name) || KEYWORDS.includes(name)) continue;
+    spans.push({ name, from, to: from + name.length });
+  }
+  return spans;
+}
+
 /** The names a document declares or uses, for completion. */
 export function namesIn(text: string): string[] {
   const names = new Set<string>();
