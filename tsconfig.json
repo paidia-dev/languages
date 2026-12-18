@@ -27,6 +27,7 @@
     "result",
     ".paidia-*",
     "**/vendor",
+    "languages/javascript/examples",
     "languages/typescript/examples",
     "site"
   ]

@@ -1,202 +1,51 @@
 /**
- * The language worker of the JavaScript and TypeScript packages: TypeScript's
- * own language service (typescript.js, loaded as a script) over an in-memory
- * host, serving diagnostics, hover, completion and inlay hints. One build serves both
- * packages; `config.json` (written beside it by the package's module) says
- * which: TypeScript is checked strictly, JavaScript is not type-checked
- * (`checkJs: false`), so it shows only syntax errors, as an editor does.
+ * The language worker of the TypeScript package: TypeScript 7 (./tsc.ts) over the documents
+ * (./workspace.ts), serving diagnostics (syntactic and semantic, checked strictly), completion
+ * (the API's language service), hover (./quickinfo.ts) and inlay hints (./inlay.ts).
  *
- * The host holds the open documents and the declaration files of es2023 and
- * a minimal console (libs.json), nothing else: no DOM, no packages. Every
- * file is a module (`moduleDetection: force`), so documents never share a
- * scope. A classic worker (a module worker made from a blob: URL does not
- * start in Chromium inside the frame's opaque origin).
+ * The program has the declaration files of the newest ECMAScript edition and the run's
+ * environment, nothing else: no DOM, no packages. Every file is a module, so documents never
+ * share a scope. A classic worker (a module worker made from a blob: URL does not start in
+ * Chromium inside the frame's opaque origin).
  */
-import type * as TS from "typescript";
-import { type Document, type Position, serve } from "@paidia/worker";
-import { lineStarts, offsetAt, positionAt } from "./positions.ts";
+import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
+import { lineStarts, offsetAt, positionAt } from "../javascript/positions.ts";
+import { inlayHints } from "./inlay.ts";
+import { quickInfo } from "./quickinfo.ts";
+import { type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
+import { fileName, Workspace } from "./workspace.ts";
 
-importScripts("typescript.js");
-const ts = (globalThis as unknown as { ts: typeof TS }).ts;
-
-interface Config {
-  language: "javascript" | "typescript";
-}
-
-const LIB_DIR = "/lib/";
-const ENVIRONMENT = "/environment.d.ts";
-
-function compilerOptions(language: Config["language"]): TS.CompilerOptions {
-  const { options, errors } = ts.convertCompilerOptionsFromJson(
-    {
-      target: "es2023",
-      lib: ["es2023"],
-      module: "esnext",
-      moduleResolution: "bundler",
-      moduleDetection: "force",
-      types: [],
-      allowJs: true,
-      checkJs: false,
-      strict: language === "typescript",
-      noEmit: true,
-      skipLibCheck: true,
-    },
-    "/",
-  );
-  if (errors.length > 0) throw new Error(errors.map((e) => String(e.messageText)).join("\n"));
-  return options;
-}
-
-/** A file name for a document: its path, with an extension the language service understands. */
-function fileName(uri: string, language: Config["language"]): string {
-  const path = decodeURIComponent(new URL(uri).pathname);
-  const ok = language === "typescript" ? /\.[cm]?tsx?$/ : /\.[cm]?jsx?$/;
-  return ok.test(path) ? path : `${path}.${language === "typescript" ? "ts" : "js"}`;
-}
-
-const SEVERITY = {
-  [1 /* Error */]: 1,
-  [0 /* Warning */]: 2,
-  [2 /* Suggestion */]: 4,
-  [3 /* Message */]: 3,
-} as const;
-
-/**
- * What the editor shows as inlay hints, with no setting of the reader's: the names of
- * parameters at literal arguments (`greet(name: "x")`), the types a declaration leaves
- * inferred (variables, properties, parameters of a callback, return types) and enum
- * values. Hints that only repeat what is written beside them stay out: an argument that
- * is the parameter's name, a variable named as its type.
- */
-const HINTS: TS.UserPreferences = {
-  includeInlayParameterNameHints: "literals",
-  includeInlayParameterNameHintsWhenArgumentMatchesName: false,
-  includeInlayFunctionParameterTypeHints: true,
-  includeInlayVariableTypeHints: true,
-  includeInlayVariableTypeHintsWhenTypeMatchesName: false,
-  includeInlayPropertyDeclarationTypeHints: true,
-  includeInlayFunctionLikeReturnTypeHints: true,
-  includeInlayEnumMemberValueHints: true,
-};
-
-/** LSP's CompletionItemKind for TypeScript's ScriptElementKind. */
-const COMPLETION_KIND: Record<string, number> = {
-  method: 2,
-  function: 3,
-  "local function": 3,
-  constructor: 4,
-  construct: 4,
-  property: 10,
-  getter: 10,
-  setter: 10,
-  var: 6,
-  let: 6,
-  "local var": 6,
-  parameter: 6,
-  const: 21,
-  class: 7,
-  "local class": 7,
-  interface: 8,
-  module: 9,
-  enum: 13,
-  "enum member": 20,
-  keyword: 14,
-  type: 25,
-  "type parameter": 25,
-  alias: 6,
-  string: 12,
-};
-
-function start(config: Config, libs: Record<string, string>) {
-  const language = config.language;
-  const options = compilerOptions(language);
-  const documents = new Map<string, { text: string; version: number }>();
-
-  const read = (name: string): string | undefined =>
-    documents.get(name)?.text ??
-    (name === ENVIRONMENT
-      ? libs["environment.d.ts"]
-      : name.startsWith(LIB_DIR)
-        ? libs[name.slice(LIB_DIR.length)]
-        : undefined);
-
-  const service = ts.createLanguageService(
-    {
-      getCompilationSettings: () => options,
-      getScriptFileNames: () => [ENVIRONMENT, ...documents.keys()],
-      getScriptVersion: (name) => String(documents.get(name)?.version ?? 0),
-      getScriptSnapshot: (name) => {
-        const text = read(name);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-      },
-      getCurrentDirectory: () => "/",
-      getDefaultLibFileName: () => `${LIB_DIR}lib.es2023.d.ts`,
-      fileExists: (name) => read(name) !== undefined,
-      readFile: read,
-      directoryExists: (dir) => dir === "/" || dir === "/lib",
-      getDirectories: () => [],
-      useCaseSensitiveFileNames: () => true,
-    },
-    ts.createDocumentRegistry(true, "/"),
-  );
-
-  /** Makes the language service see the document's current text; its file name. */
-  const sync = (document: Document): string => {
-    const name = fileName(document.uri, language);
-    const known = documents.get(name);
-    if (known === undefined) documents.set(name, { text: document.text, version: 1 });
-    else if (known.text !== document.text) {
-      known.text = document.text;
-      known.version++;
-    }
-    return name;
+function start(compiler: Compiler) {
+  const workspace = new Workspace(compiler);
+  const at = (document: Document, position: Position) => {
+    const name = workspace.open(document.uri, document.text);
+    return { name, offset: offsetAt(document.text, lineStarts(document.text), position) };
   };
 
   serve({
     name: "typescript",
-    version: ts.version,
+    version,
     capabilities: { completionProvider: { triggerCharacters: ["."] }, inlayHintProvider: true },
     diagnose: (document) => {
-      const name = sync(document);
-      const starts = lineStarts(document.text);
-      return [...service.getSyntacticDiagnostics(name), ...service.getSemanticDiagnostics(name)]
-        .filter((d) => d.start !== undefined)
-        .map((d) => {
-          const start = d.start ?? 0;
-          return {
-            range: {
-              start: positionAt(starts, start),
-              end: positionAt(starts, start + (d.length ?? 0)),
-            },
-            severity: SEVERITY[d.category],
-            source: "ts",
-            code: d.code,
-            message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
-          };
-        });
+      const name = workspace.open(document.uri, document.text);
+      const { program } = workspace.project();
+      return [...program.getSyntacticDiagnostics(name), ...program.getSemanticDiagnostics(name)]
+        .filter((d) => d.startPosition !== undefined)
+        .map(toDiagnostic);
     },
-    hover: (document, position: Position) => {
-      const name = sync(document);
-      const offset = offsetAt(document.text, lineStarts(document.text), position);
-      const info = service.getQuickInfoAtPosition(name, offset);
-      if (!info) return null;
-      const signature = ts.displayPartsToString(info.displayParts);
-      const docs = ts.displayPartsToString(info.documentation);
-      const tags = (info.tags ?? [])
-        .map((t) => `*@${t.name}* ${ts.displayPartsToString(t.text)}`.trim())
-        .join("\n\n");
-      return [`\`\`\`${language}\n${signature}\n\`\`\``, docs, tags]
-        .filter((part) => part !== "")
-        .join("\n\n");
+    hover: (document, position) => {
+      const { name, offset } = at(document, position);
+      return quickInfo(workspace.project().checker, workspace.sourceFile(name), offset);
     },
-    completion: (document, position: Position) => {
-      const name = sync(document);
-      const offset = offsetAt(document.text, lineStarts(document.text), position);
-      const completions = service.getCompletionsAtPosition(name, offset, {});
+    completion: (document, position): CompletionItem[] => {
+      const { name, offset } = at(document, position);
+      const completions = workspace
+        .project()
+        .languageService.getCompletionsAtPosition(name, offset);
       return (completions?.entries ?? []).map((entry) => ({
         label: entry.name,
-        kind: COMPLETION_KIND[entry.kind] ?? 1,
-        detail: entry.kind,
+        ...(entry.kind === undefined ? {} : { kind: entry.kind }),
+        ...(entry.detail === undefined ? {} : { detail: entry.detail }),
       }));
     },
     requests: {
@@ -206,25 +55,20 @@ function start(config: Config, libs: Record<string, string>) {
           textDocument: { uri: string };
           range: { start: Position; end: Position };
         };
-        const name = fileName(textDocument.uri, language);
-        const text = documents.get(name)?.text;
+        const name = fileName(textDocument.uri);
+        const text = workspace.text(name);
         if (text === undefined) return [];
         const starts = lineStarts(text);
         const from = offsetAt(text, starts, range.start);
         const to = offsetAt(text, starts, range.end);
-        return service
-          .provideInlayHints(name, { start: from, length: Math.max(0, to - from) }, HINTS)
-          .map((hint) => ({
-            position: positionAt(starts, hint.position),
-            label: hint.displayParts?.map((part) => part.text).join("") ?? hint.text,
-            ...(hint.kind === ts.InlayHintKind.Type
-              ? { kind: 1 }
-              : hint.kind === ts.InlayHintKind.Parameter
-                ? { kind: 2 }
-                : {}),
-            paddingLeft: hint.whitespaceBefore === true,
-            paddingRight: hint.whitespaceAfter === true,
-          }));
+        const file = workspace.sourceFile(name);
+        return inlayHints(workspace.project().checker, file, from, to).map((hint) => ({
+          position: positionAt(starts, hint.offset),
+          label: hint.label,
+          ...(hint.kind === "type" ? { kind: 1 } : hint.kind === "parameter" ? { kind: 2 } : {}),
+          paddingLeft: hint.kind === "value",
+          paddingRight: hint.kind === "parameter",
+        }));
       },
     },
   });
@@ -233,8 +77,4 @@ function start(config: Config, libs: Record<string, string>) {
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
-const json = (path: string) => fetch(path).then((r) => r.json() as Promise<unknown>);
-const started = Promise.all([json("config.json"), json("libs.json")]).then(([config, libs]) =>
-  start(config as Config, (libs as { files: Record<string, string> }).files),
-);
-world.starting(started);
+world.starting(startCompiler().then(start));

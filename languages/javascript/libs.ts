@@ -1,9 +1,9 @@
 /**
  * Writes `libs.json`, the declaration files the language service reads: the
  * closure of TypeScript's `lib.es2023.d.ts` (no DOM) and ./environment.ts.
- * Run by modules/languages/typescript.nix on the TypeScript package:
+ * Run by modules/languages/javascript.nix on TypeScript 6.0.3:
  *
- *   node languages/typescript/libs.ts <typescript-dir> <out.json>
+ *   node languages/javascript/libs.ts <typescript-dir> <out.json>
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

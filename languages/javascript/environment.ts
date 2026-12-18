@@ -1,7 +1,7 @@
 /**
- * What the language service knows of the worker's global scope besides
- * ECMAScript (es2023): the console and timers the `run` output provides
- * (./run.ts), and nothing of the DOM. The program does not run in a page.
+ * What the language services of the JavaScript and TypeScript packages know of the run
+ * worker's global scope besides ECMAScript: the console and timers the `run` output
+ * provides (./execute.ts), and nothing of the DOM. The program does not run in a page.
  */
 export const ENVIRONMENT = `
 interface Console {
@@ -31,4 +31,5 @@ declare function clearInterval(id: number | undefined): void;
 declare function queueMicrotask(callback: () => void): void;
 declare function structuredClone<T>(value: T): T;
 declare var performance: { now(): number };
+
 `;

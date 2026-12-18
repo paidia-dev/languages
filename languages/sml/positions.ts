@@ -1,7 +1,7 @@
 /**
  * Offsets in a text and LSP positions (a line and a UTF-16 column), which
  * JavaScript's string offsets are too. Shared by both workers. A copy of
- * languages/typescript/positions.ts (a package's workers are bundled alone).
+ * languages/javascript/positions.ts (a package's workers are bundled alone).
  */
 
 /** The offset at which each line of `text` starts. */

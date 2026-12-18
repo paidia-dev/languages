@@ -1,0 +1,273 @@
+# The JavaScript language package (languages/javascript; the framework's
+# D27, docs/plan.md's L24), on TypeScript 6.0.3, the last TypeScript written in
+# JavaScript. It shares no build with the TypeScript package
+# (modules/languages/typescript.nix, on TypeScript 7): that package imports
+# this one's run machinery (execute.ts, console.ts, inspect.ts, positions.ts,
+# environment.ts) and its build and grammar scripts as
+# sources, and bundles them itself.
+#
+#   packages.javascript      the package directory: manifest.json, the
+#                            workers, TypeScript 6's compiler and language
+#                            service, the declaration files, the grammar
+#                            with its licences, and the examples
+#   packages.javascript-workers
+#                            lsp.js and run.js, bundled
+#   packages.javascript-compiler
+#                            the typescript 6.0.3 npm package, unpacked
+#   packages.javascript-libs libs.json: the es2023 declaration files and the
+#                            run's environment (console, timers, workers),
+#                            no DOM
+#   packages.javascript-grammar
+#                            the grammar, from Shiki
+#   checks.javascript-conformance
+#                            the conformance kit: a syntax error, hover and
+#                            completion, every example, cancellation
+#   checks.javascript-examples
+#                            the examples again, as the kit does not count
+#                            them separately
+#
+# Two workers (the framework's docs/protocol.md §3):
+#   lsp   TypeScript's language service (lib/typescript.js, loaded as a
+#         script) over an in-memory host, with `checkJs: false`: syntax
+#         errors, hover, completion, inlay hints.
+#   run   `transpileModule` for the syntax errors, then the program runs by
+#         importing a blob: URL, so the policy is `wasm`, not `eval`. Its
+#         console is the output (execute.ts).
+#
+# Pinned: typescript 6.0.3, the release tarball by the hash package-lock.json
+# records (the npm package `typescript`, which also gives the repository its
+# `tsc`). JavaScript needs TypeScript only for its syntax errors and its
+# language service, where 7 adds nothing for eight times the download. Apache-2.0,
+# with its third-party notices beside it. The grammar is Shiki's (MIT).
+{
+  lib,
+  self,
+  cp,
+  ...
+}:
+let
+  id = "javascript";
+  root = ../../languages/javascript;
+
+  runOutput = {
+    id = "run";
+    title = "Output";
+    triggers = [ "run" ];
+    kinds = [
+      "text/x-ansi"
+      "application/vnd.playground.diagnostics+json"
+    ];
+    timeoutMs = 20000;
+  };
+
+  examples = [
+    {
+      name = "Hello, world";
+      file = "hello";
+    }
+    {
+      name = "An async function";
+      file = "async";
+    }
+    {
+      name = "An error";
+      file = "error";
+      status = "error";
+    }
+  ];
+
+  mkPackage =
+    pkgs:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+      inherit (self.packages.${system})
+        javascript-compiler
+        javascript-libs
+        javascript-grammar
+        javascript-workers
+        ;
+      source = {
+        name = "JavaScript";
+        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser.";
+        aliases = [ "js" ];
+        extensions = [
+          ".js"
+          ".mjs"
+          ".cjs"
+        ];
+        outputs = [ runOutput ];
+        version = "6.0.3";
+        grammar = {
+          scopeName = "source.js";
+          path = "javascript.tmLanguage.json";
+        };
+        editor = {
+          comments = {
+            line = "//";
+            block = [
+              "/*"
+              "*/"
+            ];
+          };
+          brackets = [
+            [
+              "{"
+              "}"
+            ]
+            [
+              "["
+              "]"
+            ]
+            [
+              "("
+              ")"
+            ]
+          ];
+          indentUnit = "  ";
+        };
+        workers = [
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [
+              {
+                runtime = "js";
+                entry = "lsp.js";
+                files = [
+                  "lsp.js"
+                  "typescript.js"
+                  "libs.json"
+                ];
+                policy = "wasm";
+              }
+            ];
+          }
+          {
+            id = "run";
+            serves = [ "outputs" ];
+            variants = [
+              {
+                runtime = "js";
+                entry = "run.js";
+                files = [
+                  "run.js"
+                  "typescript.js"
+                  "config.json"
+                ];
+                policy = "wasm";
+              }
+            ];
+          }
+        ];
+        examples = map (
+          e:
+          {
+            inherit (e) name;
+            path = "examples/${e.file}.js";
+            expected = "examples/${e.file}.expected";
+          }
+          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+        ) examples;
+        # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
+        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT";
+      };
+      src = pkgs.runCommand "playground-${id}-files" { } ''
+        mkdir -p $out/examples
+        cp ${javascript-workers}/{lsp,run}.js $out/
+        cp ${javascript-compiler}/lib/typescript.js $out/
+        cp ${javascript-compiler}/LICENSE.txt $out/typescript.LICENSE.txt
+        cp ${javascript-compiler}/ThirdPartyNoticeText.txt $out/typescript.ThirdPartyNoticeText.txt
+        cp ${javascript-libs}/libs.json $out/
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
+        cp ${javascript-grammar}/javascript.tmLanguage.json $out/
+        cp ${javascript-grammar}/LICENSE.grammar $out/
+        cp ${root}/examples/* $out/examples/
+      '';
+    in
+    cp.mkLanguage pkgs { inherit id src source; };
+in
+{
+  flake.engines.${id} = cp.mkEngine id (pkgs: { }: mkPackage pkgs);
+
+  perSystem =
+    {
+      config,
+      pkgs,
+      ...
+    }:
+    let
+      nodejs = pkgs.nodejs_24;
+
+      typescript = pkgs.runCommand "typescript-6.0.3" {
+        src = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz";
+          hash = "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==";
+        };
+      } "mkdir $out && tar xzf $src --strip-components=1 -C $out";
+
+      sources = lib.fileset.toSource {
+        root = ../..;
+        fileset = lib.fileset.unions (
+          map (f: root + "/${f}") [
+            "libs.ts"
+            "environment.ts"
+          ]
+        );
+      };
+
+      package = mkPackage pkgs;
+    in
+    {
+      packages = {
+        ${id} = package;
+        javascript-compiler = typescript;
+        javascript-libs = pkgs.runCommand "javascript-libs" { nativeBuildInputs = [ nodejs ]; } ''
+          mkdir $out
+          node ${sources}/languages/javascript/libs.ts ${typescript} $out/libs.json
+        '';
+        javascript-grammar = config.npmTask {
+          name = "javascript-grammar";
+          files = [ (root + "/grammar.ts") ];
+          script = "node languages/javascript/grammar.ts $TMPDIR/grammar javascript";
+          installPhase = "cp -r $TMPDIR/grammar $out";
+        };
+        javascript-workers = config.npmTask {
+          name = "javascript-workers";
+          files = [
+            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+          ];
+          script = ''
+            node languages/javascript/build.ts $TMPDIR/workers \
+              languages/javascript/{lsp,run}.ts
+          '';
+          installPhase = "cp -r $TMPDIR/workers $out";
+        };
+      };
+
+      checks = {
+        # The kit's probes: a syntax error, hover, completion and an inlay hint.
+        "${id}-conformance" = cp.checkLanguage pkgs package {
+          invalid.text = "const x = ;\n";
+          diagnostic.text = "let x = ;\n";
+          hover = {
+            text = ''const greeting = "hi";'' + "\nconsole.log(greeting);\n";
+            line = 1;
+            character = 2;
+            contains = "console";
+          };
+          completion = {
+            text = "console.log(1);\n";
+            line = 0;
+            character = 8;
+            label = "log";
+          };
+          # An inferred type.
+          inlayHints = {
+            text = "const xs = [1, 2];\n";
+            contains = "number[]";
+          };
+        };
+        "${id}-examples" = cp.checkLanguage pkgs package { };
+      };
+    };
+}

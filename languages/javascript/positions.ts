@@ -1,6 +1,7 @@
 /**
  * Offsets in a text and LSP positions (a line and a UTF-16 column), which
- * TypeScript's offsets are too. Shared by both workers.
+ * TypeScript's offsets are too. Shared by the workers of the JavaScript and
+ * TypeScript packages.
  */
 
 /** The offset at which each line of `text` starts. */
@@ -36,4 +37,18 @@ export function offsetAt(text: string, starts: number[], position: Position): nu
   const start = starts[line] ?? 0;
   const next = starts[line + 1] ?? text.length + 1;
   return Math.min(start + Math.max(position.character, 0), next - 1, text.length);
+}
+
+/** Ranges of a text `skip` lines into another, as ranges of the latter: what context put before a document. */
+export function shifted<T extends { range: { start: Position; end: Position } }>(
+  items: T[],
+  skip: number,
+): T[] {
+  return items.map((d) => ({
+    ...d,
+    range: {
+      start: { ...d.range.start, line: Math.max(0, d.range.start.line - skip) },
+      end: { ...d.range.end, line: Math.max(0, d.range.end.line - skip) },
+    },
+  }));
 }

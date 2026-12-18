@@ -17,7 +17,8 @@ in this repository's `docs/plan.md`.
 | A server in TypeScript on a C program built by Emscripten | `lua`, `scheme`, `sql` (SQLite's own `ext/wasm`), `prolog` (swipl-wasm), `python`'s runner (Pyodide) |
 | A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler), `rust` (rust-analyzer), `python`'s editor (ty) |
 | A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
-| A server in TypeScript on a compiler or interpreter in JavaScript | `javascript`, `typescript`, `effekt` (Scala.js), `sml` (SOSML) |
+| A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
+| A server in TypeScript on a compiler's official WASI build, through its own API | `typescript` (TypeScript 7's `tsc.wasm`, `typescript/wasm`) |
 | A server in Rust, JSON-RPC by hand, as the framework's `templates/rust` | `typst` |
 | A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
 | An existing worker behind an adapter | `rocq` (coq-lsp) |
