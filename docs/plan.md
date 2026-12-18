@@ -24,7 +24,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
 | SQL | D42, SQLite's own WebAssembly build L22 |
-| Prolog | D43 |
+| Prolog | D43, SWI-Prolog 11 from its source L26 |
 | Gleam | D44 |
 | Lua | D45 |
 | Standard ML | D46 |
@@ -695,3 +695,58 @@ Checked by `effekt-examples` (every example and its expected output unchanged; a
 help and phase, a compile error's phase; eight-digit hex integers, raw lines and `println` of a
 record, which 0.82.0 rejects; hover in a program with a type error), `effekt-conformance`,
 `effekt-sources`, the unit tests and the spec in three browsers.
+
+### L26. Prolog: SWI-Prolog 11 built from its release source (2026-12-18)
+
+The Prolog package runs SWI-Prolog 11.0.3, the current stable release, built to WebAssembly
+here from its release tarball with upstream's own CMake build for Emscripten
+(`modules/languages/_prolog/swipl.nix`), in place of the `swipl-wasm` npm package (8.3.1,
+SWI-Prolog 10.1.21, a development release).
+
+- **Why from source.** SWI-Prolog's WebAssembly port is part of its main build
+  (`cmake/port/Emscripten.cmake`, `cmake/EmscriptenTargets.cmake`); the npm package is a
+  Docker wrapper around that build, released later (none yet for 11). Building
+  it here takes each release when it is out, with nixpkgs' Emscripten and C libraries, and needs
+  no other route than the one upstream documents (`build/WebAssembly.md`).
+- **Flags.** The npm build's: `USE_GMP=OFF` (LibBF, MIT, for unbounded integers and rationals;
+  GMP would make the image LGPL), `INSTALL_DOCUMENTATION=OFF`, the libraries as `.qlf` without
+  their `.pl` sources; only the `swipl-web` target (loader, `.wasm`, `.data`). Upstream's
+  defaults otherwise: single-threaded (the port forces `MULTI_THREADED OFF`), a 1 MiB C stack,
+  JavaScript `setjmp`, the VM as one switch.
+- **Reproducible, nearly.** Two builds of the same source differ in 8 to 10 of the image's 338 files
+  (`nix build --rebuild .#prolog-swipl` fails), from two causes upstream has:
+  - Under Emscripten, `'$stage_id'` in `boot/init.pl` is `random(1<<30)`, and every `.qlf`
+    and `boot.prc` records the staging name it was written under: 273 files differed. A
+    `postPatch` takes the branch upstream uses on every other platform, the process id: a
+    constant under Emscripten, and enough, as a staging name need only differ between files and
+    holds the file's name.
+  - The rest (`boot.prc` and, in two pairs of builds, `chr` and its two parts, `shell`,
+    `random_terms`, `prolog_auto_table`, `prolog_call_cycles`, `prolog_coverage`, `lynx/html_text`) come
+    from the garbage collector, whose policy weighs measured CPU time: when it runs, and so the
+    order in which atoms are reused, varies between runs, and shows in a dict's key order and
+    in compiled clauses. Two runs of `qlf_make` with `gc` and `agc_margin` off give the same
+    files. `boot.prc`'s ZIP entries also carry the time of the build. A fix in the build's own
+    Prolog steps (GC off while compiling, `SOURCE_DATE_EPOCH` for the entries) is upstream's to
+    make; a report is the author's to file.
+- **C libraries.** zlib (required), PCRE2 (`library(pcre)`) and utf8proc (`library(unicode)`),
+  each built with its own build system under Emscripten from nixpkgs' source. The image's
+  packages are upstream's set for WebAssembly (`cmake/PackageSelection.cmake`: clpqr, plunit,
+  chr, clib, http with sgml and json, semweb, pcre, utf8proc). The npm build leaves utf8proc
+  out; that would save its Unicode tables (0.22 MB brotli), but a library is not cut for bytes.
+- **What a reader gains.** The stable line: SWI-Prolog 11.0 and its point releases to 11.0.3,
+  where 10.1.21 was a development release; and utf8proc's libraries, `unicode`, `uniname` and
+  `unicode_security` (normal forms, character properties and names, confusables), with an
+  example, "Unicode: normal forms and names", which fails on the old image. The libraries that
+  loaded before still load (58 tried one by one, `clpfd`, `chr`, `pcre`, `sgml`, `csv` among
+  them), and the other examples print the same. D43's "left out: pcre, sgml" no longer holds:
+  both load and work, in 8.3.1 too. Threads and sockets stay out (`thread_create/3`,
+  `call_with_time_limit/2`): upstream disables threads on Emscripten.
+- **Cost.** The three files are 2.02 MB brotli (1.75 MB before; 0.22 MB of it utf8proc's
+  tables), the package 2.1 MB. An instance starts as fast as before (the quickest of 28 in 33
+  to 35 ms against 26 to 35, under Node 24 on a loaded machine), and runs as fast.
+- **Not taken.** 11.1.x (a development series; 11.0 is the stable release upstream
+  recommends). `WASM_EXCEPTIONS` (upstream's default is off; not measured here).
+  `WASM_TAIL_CALL` (off upstream; the tail-call VM is slower, by upstream's own measurement). A threaded build (later, after the framework's
+  threads variants and someone getting `MULTI_THREADED` to work on Emscripten upstream).
+
+Moving the version: `version` and `hash` in `_prolog/swipl.nix`, and the README's size.
