@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -72,6 +73,13 @@ test("Scala runs a program, and shows a type error", async ({ page, browserName 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('def bad: Int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
+
+  await expectLongPrint(
+    page,
+    "scala",
+    "playground:///scala/Long.scala",
+    `@main def long(): Unit =\n  println("x" * ${LONG})\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

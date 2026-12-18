@@ -1,3 +1,4 @@
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
@@ -66,6 +67,13 @@ test("Haskell runs a program and shows a diagnostic", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('bad :: Int\nbad = 1 + "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 300_000 });
+
+  await expectLongPrint(
+    page,
+    "haskell",
+    "playground:///haskell/long.hs",
+    `import qualified Data.ByteString.Char8 as B\n\nmain :: IO ()\nmain = B.putStr (B.replicate ${LONG} 'x')\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -95,6 +96,14 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   });
   expect(loop.status).toBe("error");
   expect(loop.text).toContain("inferences");
+
+  await expectLongPrint(
+    page,
+    "prolog",
+    "playground:///prolog/long.pl",
+    // SWI-Prolog refuses a repeat count this large: 1024 writes.
+    `?- forall(between(1, 1024, _), format("~*c", [${LONG / 1024}, 0'x])).\n`,
+  );
 
   // A query's range is in characters of the document, whatever its tabs, line
   // ends and astral characters: the code item links to it.

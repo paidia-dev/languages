@@ -6,6 +6,7 @@
  * compile, the JavaScript toplevel does the same. Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
 import { expect, type Page, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, NONE } from "./sites.ts";
 
 const SITES = {
@@ -105,6 +106,13 @@ for (const [mode, site] of Object.entries(SITES)) {
       );
       expect(bad.result.status).toBe("error");
       expect(JSON.stringify(bad.result.items)).toContain("local");
+
+      await expectLongPrint(
+        page,
+        "oxcaml",
+        "playground:///oxcaml/long.ml",
+        `let () = print_string (String.make ${LONG} 'x')\n`,
+      );
 
       expect(errors).toEqual([]);
       expect(violations, violations.join("\n")).toEqual([]);

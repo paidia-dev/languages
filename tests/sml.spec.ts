@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -101,6 +102,13 @@ test("Standard ML runs a program, answers hover and completion, and shows a type
   // A type error: SOSML's diagnostic under the text.
   await page.keyboard.type('val bad : int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  await expectLongPrint(
+    page,
+    "sml",
+    "playground:///sml/long.sml",
+    `fun double (s, 0) = s\n  | double (s, n) = double (s ^ s, n - 1)\n(* 16 Mi and 1 Mi: SOSML interprets, and a doubling is fast there. *)\nval () = let val mi = double ("x", 20) in print (double (mi, 4) ^ mi) end\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

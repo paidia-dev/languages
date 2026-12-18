@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -93,6 +94,13 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
   });
   expect(misuse).toContain("main.lua:2: bad argument #1 to 'write'");
   expect(misuse).not.toContain("prelude");
+
+  await expectLongPrint(
+    page,
+    "lua",
+    "playground:///lua/long.lua",
+    `io.write(string.rep("x", ${LONG}))\n`,
+  );
 
   // The bytecode listing, with each instruction linked to its line.
   const listing = await page.evaluate(async (uri) => {

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage, NONE } from "./sites.ts";
 
 const SITE = FULL;
@@ -65,6 +66,13 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("let x = ;\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  await expectLongPrint(
+    page,
+    "javascript",
+    "playground:///javascript/long.js",
+    `console.log("x".repeat(${LONG}));\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
 
@@ -60,6 +61,13 @@ test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('fun bad() : int\n  1 + "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
+
+  await expectLongPrint(
+    page,
+    "koka",
+    "playground:///koka/long.kk",
+    `fun main()\n  println("x".repeat(${LONG}))\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

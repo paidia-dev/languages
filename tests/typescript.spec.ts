@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -91,6 +92,13 @@ test("TypeScript runs a program, answers hover, and checks strictly without the 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("function f(x) { return document; }\n");
   await expect(editor.locator(".cm-lintRange-error")).toHaveCount(2, { timeout: 60_000 });
+
+  await expectLongPrint(
+    page,
+    "typescript",
+    "playground:///typescript/long.ts",
+    `console.log("x".repeat(${LONG}));\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

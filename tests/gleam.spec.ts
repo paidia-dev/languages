@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -98,6 +99,13 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('pub fn broken() {\n  let n: Int = "one"\n  n\n}\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  await expectLongPrint(
+    page,
+    "gleam",
+    "playground:///gleam/long.gleam",
+    `import gleam/io\nimport gleam/string\n\npub fn main() {\n  io.println(string.repeat("x", ${LONG}))\n}\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

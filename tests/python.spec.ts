@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -77,6 +78,8 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('n: int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
+
+  await expectLongPrint(page, "python", "playground:///python/long.py", `print("x" * ${LONG})\n`);
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

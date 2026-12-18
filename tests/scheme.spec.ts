@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -138,6 +139,13 @@ test("Scheme runs a program, expands a macro, answers hover and shows errors", a
   });
   await page.keyboard.insertText("(display (fact 3)\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  await expectLongPrint(
+    page,
+    "scheme",
+    "playground:///scheme/long.scm",
+    `(import (scheme base) (scheme write))\n(display (make-string ${LONG} #\\x))\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

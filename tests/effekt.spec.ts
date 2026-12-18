@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -50,6 +51,13 @@ test("Effekt runs a program, answers hover, and shows a diagnostic", async ({ pa
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('def bad(): Int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
+
+  await expectLongPrint(
+    page,
+    "effekt",
+    "playground:///effekt/long.effekt",
+    `def main() = println("x".repeat(${LONG}))\n`,
+  );
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
