@@ -1,8 +1,9 @@
 /**
- * Starts SWI-Prolog, built to WebAssembly (the `swipl-wasm` package's
- * `swipl-web.js`, `.wasm` and `.data`: the system's image and libraries), from
- * the package's own files, and drives it through `runner.pl`. Shared by the two
- * workers (`lsp.ts`, `run.ts`).
+ * Starts SWI-Prolog, built to WebAssembly by its own Emscripten build
+ * (modules/languages/_prolog/swipl.nix: `swipl-web.js` with SWI-Prolog's
+ * JavaScript interface, `.wasm` and `.data`: the system's image and libraries),
+ * from the package's own files, and drives it through `runner.pl`. Shared by the
+ * two workers (`lsp.ts`, `run.ts`).
  *
  * Each use starts a fresh instance, as the protocol asks of a run: the
  * WebAssembly module is compiled once per worker, and an instance costs

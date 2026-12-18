@@ -4,8 +4,10 @@
 #                             workers, SWI-Prolog's WebAssembly build, the
 #                             grammar and the examples, with their licences
 #   packages.prolog-workers   lsp.js and run.js, the two workers bundled
-#   packages.prolog-swipl     the files of the swipl-wasm npm package that the
-#                             workers load: swipl-web.js, .wasm and .data
+#   packages.prolog-swipl     SWI-Prolog built to WebAssembly from its release
+#                             source (_prolog/swipl.nix): swipl-web.js, .wasm
+#                             and .data, which the workers load, and the
+#                             licences of what they hold
 #   packages.prolog-grammar   the grammar, from Shiki
 #   checks.prolog-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
@@ -22,12 +24,13 @@
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics. Both run `runner.pl` (embedded in the scripts).
 #
-# Pinned: swipl-wasm 8.3.1 (SWI-Prolog 10.1.21), the npm tarball by its
-# integrity hash. It is the single-threaded build: no threads, no
-# SharedArrayBuffer, no JSPI, no network (D43). SWI-Prolog is BSD-2-Clause,
-# its libraries (clpfd and the like) are BSD-2-Clause too, and `license/0`
-# lists no component with other terms in this build. Moving it is a decision:
-# edit the version and hash here, and the counts in the README.
+# Pinned: SWI-Prolog 11.0.3, its release tarball by hash (_prolog/swipl.nix,
+# L26). It is upstream's single-threaded WebAssembly build: no threads, no
+# SharedArrayBuffer, no JSPI, no network (D43). SWI-Prolog and its libraries
+# (clpfd and the like) are BSD-2-Clause; the module also holds LibBF, PCRE2,
+# zlib, utf8proc, Emscripten's runtime and musl, each with its notice. Moving it is a
+# decision: edit the version and hash in _prolog/swipl.nix, and the size in
+# the README.
 {
   lib,
   self,
@@ -37,8 +40,7 @@
 let
   root = ../../languages/prolog;
 
-  swiplVersion = "8.3.1";
-  prologVersion = "10.1.21";
+  swipl = pkgs: import ./_prolog/swipl.nix { inherit pkgs; };
 
   runOutput = {
     id = "run";
@@ -80,15 +82,16 @@ let
         prolog-grammar
         prolog-licenses
         ;
+      inherit (swipl pkgs) version;
       source = {
         name = "Prolog";
-        description = "Prolog, run by SWI-Prolog 10 on WebAssembly in your browser: write queries as ?- Goal. and see every answer. Checked as you type.";
+        description = "Prolog, run by SWI-Prolog 11 on WebAssembly in your browser: write queries as ?- Goal. and see every answer. Checked as you type.";
         aliases = [ "swipl" ];
         extensions = [
           ".pl"
           ".pro"
         ];
-        version = "${swiplVersion}-${prologVersion}";
+        inherit version;
         grammar = {
           scopeName = "source.prolog";
           path = "prolog.tmLanguage.json";
@@ -181,14 +184,21 @@ let
             status = "error";
           }
           {
+            name = "Unicode: normal forms and names";
+            path = "examples/unicode.pl";
+            expected = "examples/unicode.expected";
+          }
+          {
             name = "Input and arguments";
             path = "examples/input.pl";
             expected = "examples/input.expected";
           }
         ];
         # The package's own code (MIT OR Apache-2.0), SWI-Prolog and its libraries (BSD-2-Clause),
-        # the grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND MIT";
+        # LibBF, utf8proc, Emscripten's runtime, musl and the grammar (MIT), PCRE2 (its own
+        # SPDX line), zlib (Zlib), utf8proc's Unicode data (Unicode-3.0: its notice is
+        # Unicode's older data-files notice, 1991-2007, with the same permissions).
+        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND MIT AND (BSD-3-Clause WITH PCRE2-exception) AND Zlib AND Unicode-3.0";
       };
       src = pkgs.runCommand "playground-prolog-files" { } ''
         mkdir -p $out/examples
@@ -224,30 +234,18 @@ in
       ...
     }:
     let
-      swiplWasm = pkgs.runCommand "swipl-wasm-${swiplVersion}" { } ''
-        mkdir $out
-        tar xzf ${
-          pkgs.fetchurl {
-            url = "https://registry.npmjs.org/swipl-wasm/-/swipl-wasm-${swiplVersion}.tgz";
-            hash = "sha512-0uLjpEDPgA3QLSFdjxrOFKJH4nIFLabTi29lJBFBNx61gTOlY+K287lXxCBX27I7RDsSm3V7Z7HU/5jN4AsDiw==";
-          }
-        } --strip-components=1 -C $out
-      '';
       prolog = mkPackage pkgs;
     in
     {
       packages = {
         # The files the workers load: the system image and its libraries
-        # (`.data`), the runtime (`.wasm`) and its Emscripten loader.
-        prolog-swipl = pkgs.runCommand "prolog-swipl-${swiplVersion}" { } ''
-          mkdir $out
-          cp ${swiplWasm}/dist/swipl/swipl-web.{js,wasm,data} $out/
-        '';
+        # (`.data`), the runtime (`.wasm`) and its Emscripten loader, with
+        # the licences of what they hold.
+        prolog-swipl = (swipl pkgs).wasm;
 
-        # The licences that travel with the vendored files.
+        # The grammar's licence.
         prolog-licenses = pkgs.runCommand "prolog-licenses" { } ''
           mkdir $out
-          cp ${swiplWasm}/LICENSE.txt $out/swipl.LICENSE
           cp ${
             pkgs.fetchurl {
               url = "https://raw.githubusercontent.com/arthwang/vsc-prolog/5e15f731d5ef8e0f3974589b84ddefe6a2bf78c7/LICENSE.txt";
