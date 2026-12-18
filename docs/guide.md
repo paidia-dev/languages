@@ -18,6 +18,7 @@ in this repository's `docs/plan.md`.
 | A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler and its language server), `rust` (rust-analyzer), `python`'s editor (ty) |
 | A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
 | A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
+| A server in TypeScript on a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), driven through its own worker protocol | `scala` (the Scala 3 compiler and the Scala.js linker in one module, EPFL's fork) |
 | A compiler's official WASI build as its own language server, its input suspended on JSPI, the compiler's API for browsers without | `typescript` (TypeScript 7's `tsc.wasm`: `tsc --lsp`, else `typescript/wasm`) |
 | A server in Rust, JSON-RPC by hand, as the framework's `templates/rust` | `typst` |
 | A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
@@ -108,7 +109,7 @@ perSystem = { config, pkgs, ... }: {
 
 Without the module: `inputs.languages.engines.ocaml pkgs { id = "ocaml-optics"; … }`. Every
 engine takes `id`, `name` and `aliases`: for the languages that have no arguments of their own
-(SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript) that is all they
+(SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript, Scala) that is all they
 take.
 
 ```html

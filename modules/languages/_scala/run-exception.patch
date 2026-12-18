@@ -1,0 +1,99 @@
+--- a/compiler/browser-ide/client.js
++++ b/compiler/browser-ide/client.js
+@@ -257,6 +257,8 @@
+         pending.resolve({
+           ok: Boolean(message.ok),
+           output: String(message.output ?? ""),
++          // The program's uncaught exception (`toString`), also at the end of `output`.
++          exception: typeof message.exception === "string" ? message.exception : null,
+           // Read straight from run-result; null signals a worker that predates the field.
+           diagnostics: Array.isArray(message.diagnostics) ? message.diagnostics : null,
+           compileDurationMs: timing.compileDurationMs,
+--- a/compiler/browser-ide/npm/README.md
++++ b/compiler/browser-ide/npm/README.md
+@@ -284,6 +284,7 @@
+ {
+   ok: boolean;                 // true if compilation AND execution succeeded
+   output: string;              // combined program / compiler output
++  exception: string | null;    // the program's uncaught exception, also ending `output`
+   diagnostics: Diagnostic[] | null;   // structured errors/warnings (may be empty; null
+                                       //   only from an older worker predating the field)
+   compileDurationMs: number | null;   // total compile time for this run
+--- a/compiler/src-sjs/dotty/tools/browseride/BrowserIDEWorker.scala
++++ b/compiler/src-sjs/dotty/tools/browseride/BrowserIDEWorker.scala
+@@ -69,7 +69,7 @@
+   )
+ 
+   private enum RunStatus:
+-    case AwaitingInput, Completed
++    case AwaitingInput, Completed, Failed
+ 
+   private final case class SourceFile(path: String, sourcePath: String, content: String)
+   private final case class Entrypoint(key: String, qualifiedName: String, kind: String)
+@@ -110,7 +110,7 @@
+     case Failed(output: String, diagnostics: Seq[js.Dynamic])
+     case Ready(session: LinkedSession)
+ 
+-  private final case class SessionResult(status: RunStatus, output: String)
++  private final case class SessionResult(status: RunStatus, output: String, exception: String)
+   private final case class Captured[A](result: A, lines: Seq[String])
+ 
+   @JSExportTopLevel("startScala3BrowserIDEWorker")
+@@ -508,10 +508,12 @@
+       val result = session.runner(session.input)
+       val runnerOutput = stringOr(result.selectDynamic("output"), "")
+       SessionResult(
+-        status =
+-          if stringOr(result.selectDynamic("status"), "") == "awaiting-input" then RunStatus.AwaitingInput
+-          else RunStatus.Completed,
++        status = stringOr(result.selectDynamic("status"), "") match
++          case "awaiting-input" => RunStatus.AwaitingInput
++          case "failed"         => RunStatus.Failed
++          case _                => RunStatus.Completed,
+         output = runnerOutput,
++        exception = stringOr(result.selectDynamic("exception"), ""),
+       )
+ 
+     private def postSessionResult(sessionResult: SessionResult, diagnostics: Seq[js.Dynamic]): Unit =
+@@ -521,6 +523,20 @@
+         case RunStatus.Completed =>
+           disposeActiveSession()
+           post("run-result", "ok" -> true, "output" -> sessionResult.output, "diagnostics" -> diagnostics.toJSArray)
++        case RunStatus.Failed =>
++          disposeActiveSession()
++          post(
++            "run-result",
++            "ok" -> false,
++            "output" -> withException(sessionResult.output, sessionResult.exception),
++            "exception" -> sessionResult.exception,
++            "diagnostics" -> diagnostics.toJSArray,
++          )
++
++    // What the program printed, then its uncaught exception as the JVM reports one.
++    private def withException(output: String, exception: String): String =
++      val printed = if output.isEmpty || output.endsWith("\n") then output else output + "\n"
++      printed + "Exception in thread \"main\" " + exception + "\n"
+ 
+     private def loadLinkedRunner(jsCode: String): js.Promise[js.Dynamic] =
+       js.async {
+@@ -816,9 +832,9 @@
+   def run(input: String): js.Object =
+     val output = new ByteArrayOutputStream()
+     val terminal = new PrintStream(output, true)
+-    def result(status: String): js.Object =
++    def result(status: String, exception: String = ""): js.Object =
+       terminal.flush()
+-      js.Dynamic.literal(status = status, output = output.toString("UTF-8"))
++      js.Dynamic.literal(status = status, output = output.toString("UTF-8"), exception = exception)
+     try
+       scala.Console.withOut(terminal) {
+         scala.Console.withErr(terminal) {
+@@ -831,6 +847,8 @@
+     catch
+       case _: AwaitingInput =>
+         result("awaiting-input")
++      case e: Throwable =>
++        result("failed", e.toString)
+ """
+ 
+     private def compileHints(lines: Seq[String]): Seq[String] =

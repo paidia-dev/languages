@@ -32,6 +32,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Gleam contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# A patch of the Scala 3 compiler's browser worker, in EPFL's scala3-on-wasm (Apache-2.0).
+[[annotations]]
+path = "modules/languages/_scala/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Scala 3 authors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
 [[annotations]]
 path = "languages/rust/ra_ap_paths.patch"

@@ -29,6 +29,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Lua | D45 |
 | Standard ML | D46 |
 | Typst | D47 |
+| Scala (after the split) | L30 |
 | Scheme | D48 |
 | The site | D36 |
 | Lean (not built) | D21 |
@@ -313,6 +314,7 @@ none of the old ones is kept. What changed here:
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
   | Haskell | none | `Playground.hs`, the driver, must give `Main.main` a stdin and `getArgs`; the GHC WebAssembly driver rebuilds |
   | Standard ML | none | SOSML has no `TextIO.stdIn` |
+  | Scala | none | the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal; arguments are not passed to `main` (L30) |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
   | SQL, Rocq, Agda, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
 
@@ -459,6 +461,8 @@ for any toolchain.
 - **Source.** Nix builds each toolchain from its source, so the source the GPL asks for is the
   derivation's.
 - **Not covered.** A patched toolchain, or one linked into another package: ask first, as before.
+  Allowed since, case by case: OpenJDK's `java.base` classes, unmodified, as the Scala
+  compiler's class path (L30, the author, 2026-12-19).
 
 Decided by the author, 2026-12-18.
 
@@ -955,3 +959,107 @@ between two lines; no figure left for the next run; an unnamed package an import
 resolves numpy and matplotlib and gives an array's type), `python-conformance`,
 `python-examples` and `python-input` on the package without packages, and the spec in three
 browsers (a figure drawn in a playground; ty's error on `n: int = np.zeros(3)` alone).
+
+### L30. Scala 3 on its own compiler, built to WebAssembly by Scala.js (2026-12-19)
+
+The Scala package runs the Scala 3 compiler itself in the browser: EPFL's fork
+`univalence-xyz/scala3-on-wasm` (Apache-2.0) cross-compiles the compiler and the Scala.js
+linker with Scala.js 1.22.0 to one WasmGC module. The package takes the fork's newest branch,
+`js-3.9.0-RC3` (Scala 3.9.0-RC3; the fork has no tag and no newer branch), built from source in
+Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
+
+- **A release candidate, behind.** Rule 6 asks for the newest standard: Scala's newest release
+  is 3.10.1 (2026-11-11), and the fork's newest compiler is 3.9.0-RC3. The author decided on
+  2026-12-19 to take the fork now at its newest version, as an exception, and to move to a
+  newer Scala once the fork or upstream reaches it: a newer branch of the fork, or a Scala
+  release whose compiler upstream builds for the browser. The module header of
+  `modules/languages/scala.nix` says how to move. The fork has no tags: a rebuild from source
+  needs the pinned commit to stay reachable on GitHub (the cache keeps the built package).
+- **Why the fork.** Upstream Scala has no compiler for the browser yet (`scala/scala3` has no
+  `compiler/src-sjs`; Scala.js's lead means to merge the prototype the fork continues), and
+  Scastie compiles on a JVM on its servers. The fork is the only build of the real compiler
+  that runs in a browser; its worker (`BrowserIDEWorker`) is the fork's own way to use it, and
+  the package drives that worker rather than the compiler's entry points. Proprietary routes
+  (CheerpJ) are out by rule 7.
+- **The build.** sbt through `sbt-derivation` (as Effekt's, D24): a fixed-output derivation of
+  what sbt resolves for the projects the bundle needs, then the build offline (Scala 2.13's
+  library, the compiler with Scala 3.8.4, the libraries and the compiler again for Scala.js, the
+  link to WebAssembly). The build reads its commit with JGit, so the source gets a repository of
+  one commit; `RELEASEBUILD` gives the version without a snapshot suffix. About 5 minutes, and
+  12 GB of heap. `scala-compiler.json` names the commit (`gitSha`).
+- **The class path.** What a program compiles against: `rt.jar`, the Java part, and the Scala
+  and Scala.js libraries. The jars are repacked stored (the transfer is compressed; a deflated
+  jar is not compressed again) and trimmed: the Scala library without its Scala.js IR (a run
+  links `scala-runtime-ir.zip`), `rt.jar` to `java/`, `javax/` and the classes their
+  signatures name (`classpath.ts`: 3741 of 7634; with `java/` and `javax/` alone the compiler
+  reports a bad symbolic reference to `jdk.internal.reflect.ConstantPool`). The class path
+  goes from 27.6 MB to 11.7 MB as served, the package from 57 MB to 41 MB.
+- **`rt.jar`'s licence, allowed by the author.** `rt.jar` is `java.base` of the build's
+  OpenJDK 21, trimmed, its classes unmodified, shipped with its legal files under
+  GPL-2.0-only WITH Classpath-exception-2.0 as the compiler's class path. The compiler reads it
+  as data and never runs it. L20 lists another toolchain's library inside a package as "ask
+  first"; the author allowed this case on 2026-12-19 ("Yes, allow it"). Scala.js's own javalib
+  (Apache-2.0) cannot replace it: its jar holds only `.sjsir` (1169 files, no `.class`), and
+  the compiler types against class files; with it as `rt.jar` the compiler crashes
+  (`AssertionError: assertion failed: asTerm called on not-a-Term val <none>`). Scala.js too
+  compiles its programs against the JDK's classes.
+- **Notices.** Beside the files: the fork's (Scala 3's) licence and notice, Scala.js's
+  (`scalajs.LICENSE`, `scalajs.NOTICE`), scala-asm's (`asm.LICENSE`, BSD-3-Clause, in the
+  compiler), JSZip's and pako's (`pako.LICENSE`: MIT, its zlib port under Zlib), and
+  `rt.jar.legal/`. The `license` expression names each, 130 characters.
+- **One patch, meant for upstream.** The fork's run drops what a program printed when it
+  throws, and gives the exception's message alone. `_scala/run-exception.patch` catches the
+  exception in the program's runner: `run-result` then carries the output, ended by the
+  exception as the JVM words it (`Exception in thread "main" java.lang.IllegalStateException:
+  boom`), so the fork's own clients show it unchanged, and the exception alone as `exception`,
+  which the fork's `client.js` passes on and its npm README documents. The package shows the
+  output on stdout and the exception on stderr. Not sent upstream yet: the author's to send.
+- **Two workers on one module.** `lsp` compiles as the reader types (300 ms after the last
+  change) and gives the compiler's errors and warnings with their ranges; `run` compiles, finds
+  the entry point (a `@main` method or an `object` with `main`), links the program with Scala.js
+  to an ES module and imports it from a `blob:` URL, so the policy is `wasm`. The fork's worker
+  is written for a worker of its own; a bridge (`compiler.ts`) keeps its message listener aside
+  and takes the messages it posts, beside the playground's JSON-RPC. The fork's loader fetches
+  the module by the package's path (Node's `file:` branch dropped), and its bundle becomes one
+  ES module imported from a `blob:` URL.
+- **What it needs.** WebAssembly 3.0 (GC, exception handling with `exnref`, tail calls) and
+  JSPI: the variant's `probes`; a browser without one gets the framework's notice. The tests'
+  Chromium, Firefox and WebKit have them in the default frame; a released Safari without JSPI
+  gets the notice. The module also imports the `js-string` builtins (with
+  `importedStringConstants`), and the fork's loader has no fallback: an engine with JSPI and
+  without them fails to instantiate the variant. The framework has no probe for them; the
+  three browsers have them.
+- **Speed, and WebKit.** In the tests' Chromium the worker starts in 5.5 s (the first compile
+  included), the first run takes 11 s (the run's worker starting) and the next 0.6 s; Firefox
+  15 s, 24 s and 1.3 s. WebKit (Playwright's build) passes the probes but cannot run it: 160 s
+  to start, a compile after that more than five minutes, past the run's 60 s limit. Measured:
+  - The fork's own npm bundle on a plain page, no frame: Chromium runs a program in 9.5 s,
+    then 0.3 s; WebKit in 190 s, then 110 s, and both runs print nothing. So it is the engine
+    on this module, not the frame.
+  - A compute loop runs as fast called directly as through `WebAssembly.promising`, in a
+    worker, in both browsers: suspendable stacks are not the slow tier.
+  - With JSC's in-place interpreter off (`JSC_useWasmIPInt=false`) the runs take 138 s and
+    176 s: tiering is not the cause either. A second run slower than the first points at the
+    heap (GC) instead.
+  - Small modules of each feature the build uses (tail calls, `exnref`, GC allocation, the
+    `js-string` builtins, calls to JavaScript) run at about Chromium's speed.
+  The spec skips WebKit; the package's description says Safari cannot run it yet. No probe
+  tells speed, and the package does not look at the browser's name. A WebKit bug with the
+  fork's bundle as its reproducer is the author's to file.
+- **Not offered.** The fork gives no hover and no completion, so neither is served. No
+  standard input: the fork replays the program with each new line and echoes it, which is not
+  a terminal; a program that reads it ends with a line that says so. Numbers print as Scala.js
+  prints them (`2.0` as `2`). A quoted macro of the reader's own cannot be used: Scala 3 calls
+  a macro only from another file, and the package compiles the one document (a page's setup is
+  put in it too). The standard library's macros work (the `f` interpolator of the example "An
+  enum and a match" is one); each links the compiler's IR, so the package ships it.
+- **Size.** 41 MB as served: the compiler's IR, which a macro links (20 MB, in two parts), the
+  class path (`rt.jar` 4.7 MB, the Scala library 6.4 MB, Scala.js's 0.7 MB), the runtime's IR
+  (6.2 MB) and the module (2.6 MB). All of it loads at start, as the framework does not load
+  lazy files yet (its D69); the compiler's IR, fetched at the first macro, is the first to
+  make lazy then. Each worker holds its own compiler and heap; their memory is not
+  measured.
+
+Checked by `scala-conformance` (a type error at its place, every example with its output, a
+cancelled run), `scala-examples`, the unit tests of `sources.ts` and `classpath.ts` and the spec
+in Chromium and Firefox.

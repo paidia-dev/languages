@@ -97,6 +97,7 @@ in
         "agda"
         "rust"
         "gleam"
+        "scala"
         "sql"
         "sml"
         "typst"

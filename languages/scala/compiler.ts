@@ -1,0 +1,272 @@
+/**
+ * The Scala 3 compiler in this worker: the browser bundle of EPFL's fork (scala3-on-wasm), the
+ * compiler and the Scala.js linker as one WebAssembly module (`scala-compiler.wasm`, loaded by
+ * `scala-compiler.js`, ./build.ts). The fork runs its own worker protocol inside the module
+ * (`startScala3BrowserIDEWorker`: `compile`, `run`, `stdin` in; `compile-result`, `run-result`,
+ * `awaiting-input` out), written for a dedicated worker of its own. Here it shares the worker
+ * with the playground's JSON-RPC: its listener is kept aside when it installs, and the messages it
+ * posts (objects, never strings) are taken before they reach the page.
+ *
+ * Its files are the package's: the manifest the fork reads, `scala-compiler.json`, is
+ * ./build.ts's, with the package's paths, which the frame's `fetch` answers (the framework's
+ * docs/protocol.md §3.1). Two things the frame's world does not give it are added here, for blobs
+ * this worker makes itself:
+ *   - `fetch` of a `blob:` URL it created (the fork fetches the module it links for a macro);
+ *   - under the conformance kit's Node world, `import()` of the program it links, which Node
+ *     cannot import from a `blob:` URL: a `data:` URL there.
+ */
+import { createMemoryFileSystem } from "scala3-compiler-sjs-browser/memory-fs.js";
+
+/** A diagnostic as the fork gives it: every position from 0, `null` where unknown. */
+export interface ForkDiagnostic {
+  severity: "error" | "warning";
+  message: string;
+  rendered: string;
+  file: string | null;
+  line: number | null;
+  column: number | null;
+  endLine: number | null;
+  endColumn: number | null;
+  code: string | null;
+}
+
+export interface SourceFile {
+  path: string;
+  content: string;
+}
+
+export interface Compiled {
+  ok: boolean;
+  diagnostics: ForkDiagnostic[];
+  /** The compiler's own messages, as it prints them. */
+  log: string[];
+}
+
+export interface Ran {
+  /** Compiled and ran to its end without an exception. */
+  ok: boolean;
+  /** What the program printed, or why it did not run (no entry point, the compiler's crash). */
+  output: string;
+  /** The program's uncaught exception, as its `toString` reads (the fork, patched). */
+  exception?: string;
+  diagnostics: ForkDiagnostic[];
+  /** The program asked for more input than there was. */
+  starved: boolean;
+}
+
+export interface Scala {
+  /** The compiler's version: Scala's, as the fork's manifest names it. */
+  version: string;
+  compile(files: SourceFile[], options?: string[]): Promise<Compiled>;
+  /**
+   * Compiles and runs the files' entry point (a `@main` or `object Main`). `more` gives the next
+   * line of standard input when the program reads past what it got (`null`: there is none).
+   */
+  run(
+    files: SourceFile[],
+    more: () => Promise<string | null>,
+    print: (text: string) => void,
+  ): Promise<Ran>;
+}
+
+interface NodeModules {
+  getBuiltinModule(name: string): unknown;
+}
+
+type ForkMessage = { type: string } & Record<string, unknown>;
+
+const scope = globalThis as unknown as {
+  postMessage(message: unknown): void;
+  addEventListener(type: string, listener: unknown): void;
+  fetch: typeof fetch;
+  Blob: typeof Blob;
+  __scala3CompilerSJSHostFS?: unknown;
+  playground: { url(path: string): string; node?: NodeModules };
+};
+
+/** Blobs this worker made, by URL, which `fetch` answers. */
+function answerOwnBlobs(node: NodeModules | undefined): void {
+  const made = new Map<string, Blob>();
+  const create = URL.createObjectURL.bind(URL);
+  const texts = new WeakMap<Blob, string>();
+  if (node) {
+    // Node imports `data:` URLs, not `blob:` ones: a script's text is kept beside its blob.
+    const Base = scope.Blob;
+    scope.Blob = class extends Base {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        if (parts?.every((p) => typeof p === "string")) texts.set(this, parts.join(""));
+      }
+    };
+  }
+  URL.createObjectURL = (blob: Blob | MediaSource) => {
+    const text = blob instanceof Blob ? texts.get(blob) : undefined;
+    const url =
+      node && text !== undefined && blob instanceof Blob && blob.type === "text/javascript"
+        ? `data:text/javascript,${encodeURIComponent(text)}`
+        : create(blob);
+    if (blob instanceof Blob) made.set(url, blob);
+    return url;
+  };
+  const revoke = URL.revokeObjectURL.bind(URL);
+  URL.revokeObjectURL = (url: string) => {
+    made.delete(url);
+    if (url.startsWith("blob:")) revoke(url);
+  };
+  const platformFetch = scope.fetch.bind(scope);
+  scope.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const blob = typeof input === "string" ? made.get(input) : undefined;
+    return blob ? Promise.resolve(new Response(blob)) : platformFetch(input, init);
+  };
+}
+
+/** Imports the compiler's module: from its `blob:` URL, or under Node from a file. */
+async function importCompiler(node: NodeModules | undefined): Promise<Record<string, unknown>> {
+  if (!node) return import(/* @vite-ignore */ scope.playground.url("scala-compiler.js"));
+  const fs = node.getBuiltinModule("node:fs") as typeof import("node:fs");
+  const os = node.getBuiltinModule("node:os") as typeof import("node:os");
+  const vm = node.getBuiltinModule("node:vm") as typeof import("node:vm");
+  const dir = fs.mkdtempSync(`${os.tmpdir()}/scala-`);
+  try {
+    const text = await (await fetch("scala-compiler.js")).text();
+    fs.writeFileSync(`${dir}/scala-compiler.mjs`, text);
+    const load = vm.runInThisContext("(url) => import(url)", {
+      importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+    }) as (url: string) => Promise<Record<string, unknown>>;
+    return await load(`file://${dir}/scala-compiler.mjs`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export async function load(): Promise<Scala> {
+  const node = scope.playground.node;
+  answerOwnBlobs(node);
+  const manifest = (await (await fetch("scala-compiler.json")).json()) as {
+    compilerVersion: string;
+  };
+  // The compiler's file system, which its own I/O finds as a global (the fork's worker.js).
+  const fs = createMemoryFileSystem();
+  scope.__scala3CompilerSJSHostFS = fs.hostFS;
+  const compiler = await importCompiler(node);
+  const start = compiler["startScala3BrowserIDEWorker"];
+  if (typeof start !== "function")
+    throw new Error("scala-compiler.js: no startScala3BrowserIDEWorker");
+
+  // The fork's side: its listener, and what it posts.
+  type Listener = (event: { data: ForkMessage }) => void;
+  let deliver: Listener | undefined;
+  let receive: (message: ForkMessage) => void = () => {};
+  const add = scope.addEventListener;
+  const post = scope.postMessage;
+  scope.postMessage = (message: unknown) => {
+    if (typeof message === "string") post.call(scope, message);
+    else if (message && typeof message === "object") receive(message as ForkMessage);
+  };
+  scope.addEventListener = (type: string, listener: unknown) => {
+    if (type === "message" && deliver === undefined && typeof listener === "function")
+      deliver = listener as Listener;
+    else add.call(scope, type, listener);
+  };
+  const ready = new Promise<void>((resolve, reject) => {
+    receive = (message) => {
+      if (message.type === "ready") resolve();
+      if (message.type === "runtime-error") reject(new Error(String(message["error"])));
+    };
+  });
+  // The macro runtime imports JSZip by URL, from the module it links.
+  const jszipWrapperUrl = URL.createObjectURL(
+    new Blob(["export default globalThis.JSZip;\n"], { type: "text/javascript" }),
+  );
+  try {
+    start({ manifest, fs, jszipWrapperUrl });
+  } finally {
+    scope.addEventListener = add;
+  }
+  await ready;
+  const send = (message: ForkMessage) => deliver?.({ data: message });
+
+  // One request at a time, as the fork takes them.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = queue.then(task, task);
+    queue = next.catch(() => {});
+    return next;
+  };
+
+  const compile = (files: SourceFile[], options: string[] = []) =>
+    serial(
+      () =>
+        new Promise<Compiled>((resolve, reject) => {
+          receive = (message) => {
+            if (message.type === "runtime-error") reject(new Error(String(message["error"])));
+            if (message.type !== "compile-result") return;
+            if (typeof message["error"] === "string" && message["error"] !== "")
+              reject(new Error(message["error"]));
+            else
+              resolve({
+                ok: message["ok"] === true,
+                diagnostics: (message["diagnostics"] ?? []) as ForkDiagnostic[],
+                log: (message["compilerLog"] ?? []) as string[],
+              });
+          };
+          send({ type: "compile", files, scalacOptions: options });
+        }),
+    );
+
+  const run: Scala["run"] = (files, more, print) =>
+    serial(
+      () =>
+        new Promise<Ran>((resolve, reject) => {
+          // Each line the program waits for runs it again from its start with the input so far
+          // (the fork's runner): what it printed before is printed again, so only the rest is new.
+          let printed = 0;
+          const show = (output: string) => {
+            if (output.length > printed) print(output.slice(printed));
+            printed = Math.max(printed, output.length);
+          };
+          receive = (message) => {
+            switch (message.type) {
+              case "awaiting-input": {
+                show(String(message["output"] ?? ""));
+                more().then(
+                  (line) => {
+                    if (line === null)
+                      resolve({ ok: true, output: "", diagnostics: [], starved: true });
+                    else send({ type: "stdin", line });
+                  },
+                  (error: unknown) => reject(error),
+                );
+                return;
+              }
+              case "run-result": {
+                const output = String(message["output"] ?? "");
+                const diagnostics = (message["diagnostics"] ?? []) as ForkDiagnostic[];
+                const exception = message["exception"];
+                const ran = typeof exception === "string" && exception !== "";
+                // The fork's output ends with the exception, as the JVM prints it; it is shown
+                // apart, on stderr (./run.ts).
+                const line = `Exception in thread "main" ${String(exception)}\n`;
+                const printed =
+                  ran && output.endsWith(line) ? output.slice(0, -line.length) : output;
+                if (message["ok"] === true || ran) show(printed);
+                resolve({
+                  ok: message["ok"] === true,
+                  output: printed,
+                  ...(ran ? { exception } : {}),
+                  diagnostics,
+                  starved: false,
+                });
+                return;
+              }
+              case "runtime-error":
+                reject(new Error(String(message["error"])));
+                return;
+            }
+          };
+          send({ type: "run", files });
+        }),
+    );
+
+  return { version: manifest.compilerVersion, compile, run };
+}

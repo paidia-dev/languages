@@ -11,7 +11,7 @@ Block comments like this one are stripped before an agent sees the file. -->
 **languages** is the ready-made language packages for **Paidia**, the framework that
 runs code playgrounds in the reader's browser (`github.com/paidia-dev/paidia`):
 OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,
-Rocq, Agda, Rust (check only), Gleam, SQL, Standard ML, Typst and deduxit's logics. Each is a
+Rocq, Agda, Rust (check only), Gleam, Scala, SQL, Standard ML, Typst and deduxit's logics. Each is a
 package (a manifest, a TextMate grammar, workers speaking LSP plus `playground/*` methods),
 built with Nix from the upstream project, with its checks, and a flake module that puts them
 on a site. `site/` is a demo site on them.
@@ -33,7 +33,8 @@ lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This re
 ## Status
 
 Every language in README's table is built with its checks (conformance, examples, behaviour),
-its engine (`engines.<id>`), its spec in three browsers, and its page on the site. Not built:
+its engine (`engines.<id>`), its spec in three browsers (Scala's in two: WebKit runs it too
+slowly, L30), and its page on the site. Not built:
 Lean (framework D21: every browser build needs threads). The languages' inputs are in
 `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
 `paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
@@ -68,7 +69,8 @@ fix-ups as consuming sites report them.
    like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for fonts also OFL-1.1,
    for data also the W3C Document licence (the author, 2026-12-02). For a bundled toolchain
    shipped unmodified, also PHP-3.01, GPL-2.0-only WITH Classpath-exception-2.0, EPL-1.0 and
-   EPL-2.0 (L20). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
+   EPL-2.0 (L20); OpenJDK's `java.base` classes under the second also as Scala's class path
+   (L30). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
    and PSF-2.0 (matplotlib); for libraries and fonts bundled unmodified inside an approved
    package, also FTL, IJG, Qhull, Bitstream-Vera, LicenseRef-BaKoMa, Knuth-CTAN and APAFML
    (L28). Any other: ask first.

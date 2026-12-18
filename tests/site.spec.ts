@@ -47,8 +47,8 @@ test("every language has a page of examples, and no page reports a policy violat
   const found = violations(page);
   await page.goto(`${DOCS}/languages/`);
   const links = page.locator(".languages a");
-  // Eighteen languages and the five logics: no template, no test package.
-  await expect(links).toHaveCount(23);
+  // Nineteen languages and the five logics: no template, no test package.
+  await expect(links).toHaveCount(24);
   for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
     await page.goto(`${DOCS}${href}`);
     await expect(page.locator("paidia-playground .pg-run").first()).toBeVisible();
