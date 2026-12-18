@@ -142,26 +142,8 @@
 
 ;;; JSON
 
-(define (json-string s)
-  (let ((out (open-output-string)))
-    (write-char #\" out)
-    (string-for-each
-     (lambda (c)
-       (let ((n (char->integer c)))
-         (cond
-          ((char=? c #\") (write-string "\\\"" out))
-          ((char=? c #\\) (write-string "\\\\" out))
-          ((char=? c #\newline) (write-string "\\n" out))
-          ((char=? c #\return) (write-string "\\r" out))
-          ((char=? c #\tab) (write-string "\\t" out))
-          ((< n 32)
-           (write-string "\\u00" out)
-           (write-string (if (< n 16) "0" "") out)
-           (write-string (number->string n 16) out))
-          (else (write-char c out)))))
-     s)
-    (write-char #\" out)
-    (get-output-string out)))
+;; `json-string`, a string as JSON, is playground.c's: a loop over the characters here takes
+;; seconds a megabyte, and a program may print many.
 
 ;; fields: a list of (name . json-text)
 (define (json-object fields)

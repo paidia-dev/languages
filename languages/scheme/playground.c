@@ -3,7 +3,8 @@
  * own `main.c` is concatenated before this file, so that it reaches the
  * static set-up functions of the interpreter's command line:
  *
- *   pg_init()      starts Chibi, loads the driver (driver.scm, from the
+ *   pg_init()      starts Chibi, defines the driver's `json-string` (a string as
+ *                  JSON, escaped in C), loads the driver (driver.scm, from the
  *                  module's in-memory file system) and keeps its `pg-call`;
  *                  answers "" or, if that fails, an error as below
  *   pg_call(text)  `pg-call` of the driver on a request, answered as a string
@@ -25,6 +26,53 @@ static sexp pg_proc = NULL;
 static char *pg_answer = NULL;
 
 /*
+ * Writes `text` (`n` bytes of UTF-8) into `out` escaped for a JSON string, without the quotes,
+ * and answers how many bytes that takes; with `out` NULL it only counts them.
+ */
+static size_t pg_escape(const char *text, size_t n, char *out) {
+  size_t i, j = 0;
+  for (i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)text[i];
+    if (c == '"' || c == '\\') {
+      if (out) {
+        out[j] = '\\';
+        out[j + 1] = c;
+      }
+      j += 2;
+    } else if (c < 0x20) {
+      if (out) sprintf(out + j, "\\u%04x", c);
+      j += 6;
+    } else {
+      if (out) out[j] = c;
+      j++;
+    }
+  }
+  return j;
+}
+
+/*
+ * (json-string s): the string as a JSON string, for the driver. Here and not in Scheme: a loop
+ * over the characters there takes seconds a megabyte, and a program may print many.
+ */
+static sexp pg_json_string(sexp ctx, sexp self, sexp_sint_t argc, sexp s) {
+  const char *text;
+  size_t n, j;
+  char *buf;
+  sexp res;
+  if (!sexp_stringp(s)) return sexp_type_exception(ctx, self, SEXP_STRING, s);
+  text = sexp_string_data(s);
+  n = sexp_string_size(s);
+  buf = malloc(pg_escape(text, n, NULL) + 2);
+  if (!buf) return sexp_global(ctx, SEXP_G_OOM_ERROR);
+  buf[0] = '"';
+  j = 1 + pg_escape(text, n, buf + 1);
+  buf[j++] = '"';
+  res = sexp_c_string(ctx, buf, j);
+  free(buf);
+  return res;
+}
+
+/*
  * Sets `pg_answer` to {<field>:true,"error":"<the exception, printed>"}: the
  * field is "fatal" if the driver could not start, and "recovered" if a request
  * ended in an exception that no Scheme handler caught (the stack ran out, the
@@ -41,7 +89,7 @@ static void pg_error(sexp ctx, sexp exn, const char *field) {
   if (sexp_stringp(str)) {
     char prefix[64];
     const char *text = sexp_string_data(str);
-    size_t n = sexp_string_size(str), i, j;
+    size_t n = sexp_string_size(str), j;
     char *buf;
     /* The message without its "ERROR: " and its line break. */
     if (strncmp(text, "ERROR: ", 7) == 0) {
@@ -50,19 +98,9 @@ static void pg_error(sexp ctx, sexp exn, const char *field) {
     }
     while (n > 0 && text[n - 1] == '\n') n--;
     j = sprintf(prefix, "{\"%s\":true,\"error\":\"", field);
-    buf = malloc(j + 6 * n + 3);
+    buf = malloc(j + pg_escape(text, n, NULL) + 3);
     memcpy(buf, prefix, j);
-    for (i = 0; i < n; i++) {
-      unsigned char c = (unsigned char)text[i];
-      if (c == '"' || c == '\\') {
-        buf[j++] = '\\';
-        buf[j++] = c;
-      } else if (c < 0x20) {
-        j += sprintf(buf + j, "\\u%04x", c);
-      } else {
-        buf[j++] = c;
-      }
-    }
+    j += pg_escape(text, n, buf + j);
     buf[j++] = '"';
     buf[j++] = '}';
     buf[j] = 0;
@@ -92,6 +130,7 @@ EMSCRIPTEN_KEEPALIVE const char *pg_init(void) {
     pg_error(ctx, env, "fatal");
     return pg_answer;
   }
+  sexp_define_foreign(ctx, env, "json-string", 1, pg_json_string);
   tmp = sexp_c_string(ctx, "/driver.scm", -1);
   tmp = sexp_load(ctx, tmp, env);
   if (sexp_exceptionp(tmp)) {
