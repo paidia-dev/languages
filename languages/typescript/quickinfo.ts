@@ -1,7 +1,7 @@
 /**
- * Hover of the TypeScript package: what TypeScript's quick info says of the name at a place,
- * built from TypeScript 7's checker (`typescript/sync`), whose API has no quick info of its
- * own. The first line is the declaration as TypeScript shows it (`const greeting: "hi"`,
+ * Hover of the TypeScript package without JSPI (./lsp.ts): what TypeScript's quick info says of
+ * the name at a place, built from TypeScript 7's checker (`typescript/sync`), whose API has no
+ * quick info of its own. The first line is the declaration as TypeScript shows it (`const greeting: "hi"`,
  * `function add(a: number, b: number): number`, `(method) Console.log(...data: any[]): void`,
  * `(property) Point.x: number`, `interface Console`), then the symbol's documentation and
  * its JSDoc tags.

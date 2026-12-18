@@ -18,7 +18,7 @@ in this repository's `docs/plan.md`.
 | A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler), `rust` (rust-analyzer), `python`'s editor (ty) |
 | A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
 | A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
-| A server in TypeScript on a compiler's official WASI build, through its own API | `typescript` (TypeScript 7's `tsc.wasm`, `typescript/wasm`) |
+| A compiler's official WASI build as its own language server, its input suspended on JSPI, the compiler's API for browsers without | `typescript` (TypeScript 7's `tsc.wasm`: `tsc --lsp`, else `typescript/wasm`) |
 | A server in Rust, JSON-RPC by hand, as the framework's `templates/rust` | `typst` |
 | A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
 | An existing worker behind an adapter | `rocq` (coq-lsp) |

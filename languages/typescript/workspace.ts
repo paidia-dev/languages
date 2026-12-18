@@ -1,5 +1,5 @@
 /**
- * The documents of the TypeScript package's language worker in TypeScript 7 (./tsc.ts): each
+ * The documents of the TypeScript package's API worker (./lsp.ts) in TypeScript 7 (./tsc.ts): each
  * document a file of the reactor's memory, all of them and the run's environment the roots of
  * one program, checked with `COMPILER_OPTIONS`. A change writes the file and moves to a new
  * snapshot of the API, which reuses what the change left valid; the old snapshot is released.

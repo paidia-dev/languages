@@ -16,7 +16,9 @@ test.skip(
   "the TypeScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("TypeScript runs a program, answers hover, and shows a type error", async ({ page }) => {
+test("TypeScript runs a program, answers hover, and checks strictly without the DOM", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   const violations: string[] = [];
   page.on("console", (m) => {
@@ -85,17 +87,15 @@ test("TypeScript runs a program, answers hover, and shows a type error", async (
   const hover = await page.evaluate((uri) => window.harness.hover("typescript", uri, 3, 2), URI);
   expect(JSON.stringify(hover)).toContain("console");
 
-  // A type error: the service's diagnostic under the text.
+  // Checked strictly and without the DOM: two errors under the text.
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.insertText('const n: number = "one";\n');
-  await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+  await page.keyboard.insertText("function f(x) { return document; }\n");
+  await expect(editor.locator(".cm-lintRange-error")).toHaveCount(2, { timeout: 60_000 });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
 
-test("TypeScript shows inlay hints by default: inferred types and parameter names", async ({
-  page,
-}) => {
+test("TypeScript's own server: inlay hints by default, signature help", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(`${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
@@ -112,4 +112,22 @@ test("TypeScript shows inlay hints by default: inferred types and parameter name
   const hints = page.locator("#editor-typescript .pg-inlay-hint");
   // A variable's inferred type, a return type, and the parameters' names at literals.
   await expect(hints).toHaveText([": number[]", ": number", "a:", "b:"], { timeout: 60_000 });
+
+  // The language worker is TypeScript 7's own server (variant 0, JSPI), not the API's fallback.
+  const state = await page.evaluate(() => window.harness.state("typescript"));
+  expect(state).toMatchObject({ kind: "ready", variant: 0 });
+
+  // Signature help, which only the server offers (TypeScript 6's package had none either), by
+  // its key inside a call.
+  const editor = page.locator("#editor-typescript");
+  await editor.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("add(1, ");
+  await expect(async () => {
+    await page.keyboard.press("ControlOrMeta+Shift+Space");
+    await expect(editor.locator(".cm-lsp-signature-tooltip")).toContainText(
+      "add(a: number, b: number): number",
+      { timeout: 2000 },
+    );
+  }).toPass({ timeout: 30_000 });
 });

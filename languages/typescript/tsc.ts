@@ -1,14 +1,11 @@
 /**
- * TypeScript 7 in a worker: its official WebAssembly build (`tsc.wasm` of
+ * TypeScript 7 in a worker through its API: its official WebAssembly build (`tsc.wasm` of
  * `@typescript/typescript-wasip1-wasm`) driven through `typescript/wasm`, the API's in-process
- * transport, and the synchronous API (`typescript/sync`). Both workers of the TypeScript
- * package start one each. The declaration files of ECMAScript are inside `tsc.wasm`
- * (`bundled:///libs`); the run's environment (../javascript/environment.ts) is a file of the
- * reactor's memory, `/environment.d.ts`.
- *
- * The build is single-threaded and needs neither `SharedArrayBuffer` nor JSPI. Its language
- * server (`tsc --lsp`) would need a blocking read of its input, which a worker without either
- * cannot give, so the workers use the API, which serves what they ask for when they ask.
+ * transport, and the synchronous API (`typescript/sync`). The run worker starts one for
+ * `transpileModule`, and so does the language worker of a browser without JSPI (./lsp.ts),
+ * where TypeScript's own server (./server.ts) cannot wait for its input. The declaration
+ * files of ECMAScript are inside `tsc.wasm` (`bundled:///libs`); the run's environment
+ * (../javascript/environment.ts) is a file of the reactor's memory, `/environment.d.ts`.
  */
 import type { Diagnostic } from "@paidia/worker";
 import {
@@ -22,6 +19,7 @@ import {
 } from "typescript-7/sync";
 import { instantiateWasm, WasmTransport } from "typescript-7/wasm";
 import { ENVIRONMENT } from "../javascript/environment.ts";
+import { compile } from "./compile.ts";
 
 export { version } from "typescript-7";
 
@@ -42,15 +40,6 @@ export const COMPILER_OPTIONS = {
   noEmit: true,
   skipLibCheck: true,
 };
-
-async function compile(path: string): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch(path));
-  } catch {
-    // Served with another type than application/wasm: compile the bytes.
-    return WebAssembly.compile(await (await fetch(path)).arrayBuffer());
-  }
-}
 
 export interface Compiler {
   api: API;

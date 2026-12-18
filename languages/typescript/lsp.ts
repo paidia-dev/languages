@@ -1,7 +1,9 @@
 /**
- * The language worker of the TypeScript package: TypeScript 7 (./tsc.ts) over the documents
- * (./workspace.ts), serving diagnostics (syntactic and semantic, checked strictly), completion
- * (the API's language service), hover (./quickinfo.ts) and inlay hints (./inlay.ts).
+ * The language worker of the TypeScript package in a browser without JSPI, where TypeScript's
+ * own server (./server.ts) cannot wait for its input: TypeScript 7's API (./tsc.ts) over the
+ * documents (./workspace.ts), serving diagnostics (syntactic and semantic, checked strictly),
+ * completion (the API's language service), hover (./quickinfo.ts) and inlay hints
+ * (./inlay.ts), the last two built from the API's checker, which has neither.
  *
  * The program has the declaration files of the newest ECMAScript edition and the run's
  * environment, nothing else: no DOM, no packages. Every file is a module, so documents never

@@ -1,7 +1,8 @@
 /**
- * Inlay hints of the TypeScript package, built from TypeScript 7's checker (`typescript/sync`),
- * whose API has no inlay hints of its own. They follow TypeScript's own language service with
- * the preferences the editor shows by default (as TypeScript 6's `provideInlayHints` did here):
+ * Inlay hints of the TypeScript package without JSPI (./lsp.ts), built from TypeScript 7's
+ * checker (`typescript/sync`), whose API has no inlay hints of its own. They follow TypeScript's
+ * own language service with the preferences the editor shows by default (as TypeScript 6's
+ * `provideInlayHints` did here, and as ./adapter.ts sets them for the server):
  *
  * - the names of parameters at literal arguments (`add(a: 1, b: 2)`), never where the argument
  *   is the parameter's name or where a comment already names it;

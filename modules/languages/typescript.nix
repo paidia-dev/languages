@@ -8,25 +8,30 @@
 #                            workers, tsc.wasm with its licences, the grammar
 #                            with its licences, and the examples
 #   packages.typescript-workers
-#                            lsp.js, run.js and worker-prelude.js, bundled
-#                            with TypeScript 7's API, and tsc.wasm
+#                            server.js (with the WASI shim), lsp.js, run.js
+#                            and worker-prelude.js, bundled, and tsc.wasm
 #   packages.typescript-grammar
 #                            the grammar, from Shiki
 #   checks.typescript-conformance
-#                            the conformance kit: a type error, hover,
+#                            the conformance kit, in both variants of the
+#                            language worker: a type error, hover,
 #                            completion and an inlay hint, every example,
 #                            cancellation
 #   checks.typescript-examples
 #                            the examples again, as the kit does not count
 #                            them separately
 #
-# Two workers (the framework's docs/protocol.md §3), each with its own
-# tsc.wasm reactor (languages/typescript/tsc.ts), the same file in both:
-#   lsp   the API's program over the documents, checked strictly with the
-#         newest ECMAScript's declarations (inside tsc.wasm) and the run's
-#         environment: diagnostics, completion (the API's language service),
-#         hover and inlay hints (built from the API's checker, which has
-#         neither).
+# Two workers (the framework's docs/protocol.md §3), each starting its own
+# tsc.wasm, the same file in both:
+#   lsp   with JSPI (`probes = [ "jspi" ]`, every browser the framework
+#         measured): TypeScript's own language server, `tsc --lsp --stdio`
+#         (languages/typescript/server.ts), whose standard input waits by
+#         suspending; everything it offers reaches the editor. Without JSPI:
+#         the API's program over the documents (languages/typescript/lsp.ts):
+#         diagnostics and completion, with hover and inlay hints built from
+#         the API's checker, which has neither. Both check strictly, with
+#         the newest ECMAScript's declarations (inside tsc.wasm) and the
+#         run's environment, no DOM.
 #   run   the API's `transpileModule`, then the program runs as JavaScript's
 #         does (languages/javascript/execute.ts), with its workers; also the
 #         `js` output, the transpiled program.
@@ -39,7 +44,10 @@
 # TypeScript 6's, which npm links first) and
 # `@typescript/typescript-wasip1-wasm` 7.1.2 (`lib/tsc.wasm`), both
 # Apache-2.0 with their notices beside them, from package-lock.json. Both
-# are marked experimental upstream. The grammar is Shiki's (MIT).
+# are marked experimental upstream. The server's WASI host is
+# `@bjorn3/browser_wasi_shim` 0.4.2 (MIT OR Apache-2.0, its licences beside
+# it), Koka's and Agda's too, fetched by hash by modules/languages/koka.nix.
+# The grammar is Shiki's (MIT).
 {
   lib,
   self,
@@ -96,7 +104,7 @@ let
       inherit (self.packages.${system}) typescript-grammar typescript-workers;
       source = {
         name = "TypeScript";
-        description = "TypeScript 7, type-checked in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own.";
+        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own.";
         aliases = [ "ts" ];
         extensions = [
           ".ts"
@@ -138,6 +146,16 @@ let
             id = "lsp";
             serves = [ "lsp" ];
             variants = [
+              {
+                runtime = "js";
+                entry = "server.js";
+                files = [
+                  "server.js"
+                  "tsc.wasm"
+                ];
+                probes = [ "jspi" ];
+                policy = "wasm";
+              }
               {
                 runtime = "js";
                 entry = "lsp.js";
@@ -215,8 +233,10 @@ in
             (tsFiles javascript)
           ];
           script = ''
+            mkdir -p languages/typescript/node_modules/@bjorn3
+            ln -s ${config.packages.koka-shim} languages/typescript/node_modules/@bjorn3/browser_wasi_shim
             node languages/javascript/build.ts $TMPDIR/workers \
-              languages/typescript/{lsp,run}.ts languages/javascript/worker-prelude.ts
+              languages/typescript/{server,lsp,run}.ts languages/javascript/worker-prelude.ts
           '';
           installPhase = ''
             cp -r $TMPDIR/workers $out
@@ -226,6 +246,8 @@ in
             cp $wasm/NOTICE.txt $out/tsc.NOTICE.txt
             cp node_modules/typescript-7/LICENSE $out/typescript.LICENSE
             cp node_modules/typescript-7/NOTICE.txt $out/typescript.NOTICE.txt
+            cp ${config.packages.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
+            cp ${config.packages.koka-shim}/LICENSE-APACHE $out/browser_wasi_shim.LICENSE-APACHE
           '';
         };
       };
