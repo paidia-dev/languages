@@ -1,6 +1,5 @@
-import { MAX_TAGS } from "@paidia/protocol";
+import { MAX_GOALS, MAX_HYPOTHESIS_NAMES, MAX_TAGS } from "@paidia/protocol";
 import { describe, expect, it } from "vitest";
-import kinds from "@paidia/protocol/schemas/kinds.v1.json" with { type: "json" };
 import {
   type Code,
   detail,
@@ -9,7 +8,6 @@ import {
   GOALS_KIND,
   goalsItem,
   goalsItems,
-  LIMITS,
   parseGoalsId,
   plainGoals,
   rpcRefs,
@@ -90,17 +88,17 @@ describe("goalsItem", () => {
   });
 
   it("stays within the kind's limits", () => {
-    const many = Array.from({ length: LIMITS.goals + 2 }, () => ({
+    const many = Array.from({ length: MAX_GOALS + 2 }, () => ({
       hyps: Array.from({ length: 2 }, () => ({
-        names: Array.from({ length: LIMITS.names + 1 }, (_, i) => `h${i}`),
+        names: Array.from({ length: MAX_HYPOTHESIS_NAMES + 1 }, (_, i) => `h${i}`),
         type: { text: "P" },
       })),
       type: { text: "Q" },
     }));
     const { items } = goalsItem("goals@0:0", many);
     const data = items[0]?.data as { goals: { hypotheses: { names: string[] }[] }[] };
-    expect(data.goals).toHaveLength(LIMITS.goals);
-    expect(data.goals[0]?.hypotheses[0]?.names).toHaveLength(LIMITS.names);
+    expect(data.goals).toHaveLength(MAX_GOALS);
+    expect(data.goals[0]?.hypotheses[0]?.names).toHaveLength(MAX_HYPOTHESIS_NAMES);
     expect(items[1]).toEqual({ kind: "text/plain", data: "2 more goals\n" });
     const wide = {
       hyps: [],
@@ -110,19 +108,6 @@ describe("goalsItem", () => {
     };
     const tagged = goalsItem("goals@0:0", [wide]);
     expect(tagged.refs.size).toBe(MAX_TAGS);
-  });
-
-  it("holds the limits the published schema states", () => {
-    const goals = kinds.properties[GOALS_KIND].properties.goals;
-    const hypotheses = goals.items.properties.hypotheses;
-    const names = hypotheses.items.properties.names;
-    expect(LIMITS).toEqual({
-      goals: goals.maxItems,
-      hypotheses: hypotheses.maxItems,
-      names: names.maxItems,
-      name: names.items.maxLength,
-    });
-    expect(hypotheses.items.properties.type.properties.tags.maxItems).toBe(MAX_TAGS);
   });
 });
 

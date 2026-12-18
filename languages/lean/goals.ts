@@ -5,7 +5,14 @@
  * host without the goals kind, `$/lean/plainGoal` and `$/lean/plainTermGoal` as text. Pure,
  * so that unit tests import it.
  */
-import { type KnownKind, MAX_TAGS } from "@paidia/protocol";
+import {
+  type KnownKind,
+  MAX_GOALS,
+  MAX_HYPOTHESES,
+  MAX_HYPOTHESIS_NAME_LENGTH,
+  MAX_HYPOTHESIS_NAMES,
+  MAX_TAGS,
+} from "@paidia/protocol";
 
 /** Lean's tagged text (`CodeWithInfos`): text, a sequence, or a span with what it stands for. */
 export type Code =
@@ -32,12 +39,6 @@ export type InteractiveTermGoal = (Omit<InteractiveGoal, "userName"> & { range?:
 
 /** The goals kind (the framework's D95); the protocol's public names hold it only as a key of `KINDS`. */
 export const GOALS_KIND = "application/vnd.playground.goals+json" satisfies KnownKind;
-
-/**
- * The goals kind's limits besides `MAX_TAGS` (the protocol's §5.3), which its public names do
- * not hold: goals in an item, hypotheses in a goal, names in a hypothesis, a name's length.
- */
-export const LIMITS = { goals: 200, hypotheses: 1000, names: 64, name: 256 } as const;
 
 export interface Position {
   line: number;
@@ -107,9 +108,9 @@ const more = (n: number, one: string, many: string) => `${n} more ${n === 1 ? on
 /**
  * Goals as one item of the goals kind: each hypothesis and conclusion a text whose
  * subexpressions are tags, `<goal>.<n>` (numbered across the item, so the same answer gives
- * the same ids). Within the kind's limits whatever Lean prints: the goals past `LIMITS.goals`
- * and the hypotheses past `LIMITS.hypotheses` are counted in a following line of text, names
- * past `LIMITS.names` join the last one, and the tags past `MAX_TAGS` are left out (their text
+ * the same ids). Within the kind's limits whatever Lean prints: the goals past `MAX_GOALS`
+ * and the hypotheses past `MAX_HYPOTHESES` are counted in a following line of text, names
+ * past `MAX_HYPOTHESIS_NAMES` join the last one, and the tags past `MAX_TAGS` are left out (their text
  * stays).
  */
 export function goalsItem(id: string, goals: readonly InteractiveGoal[]): Built {
@@ -127,23 +128,26 @@ export function goalsItem(id: string, goals: readonly InteractiveGoal[]): Built 
     return tags.length > 0 ? { text, tags } : { text };
   };
   const left: string[] = [];
-  const shown = goals.slice(0, LIMITS.goals);
+  const shown = goals.slice(0, MAX_GOALS);
   if (goals.length > shown.length) left.push(more(goals.length - shown.length, "goal", "goals"));
   const data = {
     goals: shown.map((g, i) => {
-      if (g.hyps.length > LIMITS.hypotheses)
+      if (g.hyps.length > MAX_HYPOTHESES)
         left.push(
-          `goal ${i + 1}: ${more(g.hyps.length - LIMITS.hypotheses, "hypothesis", "hypotheses")}`,
+          `goal ${i + 1}: ${more(g.hyps.length - MAX_HYPOTHESES, "hypothesis", "hypotheses")}`,
         );
       return {
-        hypotheses: g.hyps.slice(0, LIMITS.hypotheses).map((h) => {
-          const names = h.names.slice(0, LIMITS.names);
+        hypotheses: g.hyps.slice(0, MAX_HYPOTHESES).map((h) => {
+          const names = h.names.slice(0, MAX_HYPOTHESIS_NAMES);
           const last = names.length - 1;
-          if (h.names.length > LIMITS.names) names[last] = h.names.slice(last).join(" ");
+          if (h.names.length > MAX_HYPOTHESIS_NAMES) names[last] = h.names.slice(last).join(" ");
           // A local definition reads `x : Nat := 1` in Lean; the kind has its value with the name.
           if (h.val !== undefined && last >= 0)
             names[last] = `${names[last]} := ${flatten(h.val).text}`;
-          return { names: names.map((n) => n.slice(0, LIMITS.name)), type: tagged(i, h.type) };
+          return {
+            names: names.map((n) => n.slice(0, MAX_HYPOTHESIS_NAME_LENGTH)),
+            type: tagged(i, h.type),
+          };
         }),
         conclusion: tagged(i, g.type),
       };

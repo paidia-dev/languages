@@ -6,7 +6,15 @@
  * `playground/inspect` gives (the framework's D95); any other host gets them printed as
  * strings (`pp_format: "Str"`).
  */
-import { type KnownKind, MAX_TAGS } from "@paidia/protocol";
+import {
+  type KnownKind,
+  MAX_GOALS,
+  MAX_HYPOTHESES,
+  MAX_HYPOTHESIS_NAME_LENGTH,
+  MAX_HYPOTHESIS_NAMES,
+  MAX_TAG_ID_LENGTH,
+  MAX_TAGS,
+} from "@paidia/protocol";
 
 export interface Range {
   start: { line: number; character: number };
@@ -247,12 +255,6 @@ export function flatten(pp: unknown): { text: string; names: NameSpan[] } {
 /** The goals kind (the framework's D95); the protocol's public names hold it only as a key of `KINDS`. */
 export const GOALS_KIND = "application/vnd.playground.goals+json" satisfies KnownKind;
 
-/**
- * The goals kind's limits besides `MAX_TAGS` (the protocol's §5.3), which its public names do
- * not hold: goals in an item, hypotheses in a goal, names in a hypothesis, a name's length.
- */
-export const LIMITS = { goals: 200, hypotheses: 1000, names: 64, name: 256 } as const;
-
 /** A name of a term Rocq can be asked `About`: a qualified identifier. */
 export const ROCQ_NAME = /^[\p{L}_][\p{L}\p{N}_']*(?:\.[\p{L}_][\p{L}\p{N}_']*)*$/u;
 
@@ -283,9 +285,9 @@ export function parseGoalsId(id: string): { line: number; character: number } | 
  * hypothesis and conclusion a text whose names are tags. No proof, or no goals left, is a
  * line of text; what follows the goals (shelved, admitted, messages) is one more.
  *
- * Within the kind's limits whatever Rocq prints: the goals past `LIMITS.goals` and the
- * hypotheses past `LIMITS.hypotheses` are counted in that last line, names past
- * `LIMITS.names` join the last one, and the tags past `MAX_TAGS` are left out (their text stays).
+ * Within the kind's limits whatever Rocq prints: the goals past `MAX_GOALS` and the
+ * hypotheses past `MAX_HYPOTHESES` are counted in that last line, names past
+ * `MAX_HYPOTHESIS_NAMES` join the last one, and the tags past `MAX_TAGS` are left out (their text stays).
  */
 export function goalsItems(
   reply: Record<string, unknown>,
@@ -303,30 +305,33 @@ export function goalsItems(
       for (const n of names) {
         if (count >= MAX_TAGS) break;
         const id = tagId(goal, count, n.name);
-        if (id.length > LIMITS.name) continue;
+        if (id.length > MAX_TAG_ID_LENGTH) continue;
         tags.push({ id, from: n.from, to: n.to });
         count++;
       }
       return tags.length > 0 ? { text, tags } : { text };
     };
-    const shown = goals.slice(0, LIMITS.goals);
+    const shown = goals.slice(0, MAX_GOALS);
     const more = (n: number, one: string, many: string) => `${n} more ${n === 1 ? one : many}`;
     if (goals.length > shown.length) left.push(more(goals.length - shown.length, "goal", "goals"));
     const data = {
       goals: shown.map((g, i) => {
-        if (g.hyps.length > LIMITS.hypotheses)
+        if (g.hyps.length > MAX_HYPOTHESES)
           left.push(
-            `goal ${i + 1}: ${more(g.hyps.length - LIMITS.hypotheses, "hypothesis", "hypotheses")}`,
+            `goal ${i + 1}: ${more(g.hyps.length - MAX_HYPOTHESES, "hypothesis", "hypotheses")}`,
           );
         return {
-          hypotheses: g.hyps.slice(0, LIMITS.hypotheses).map((h) => {
+          hypotheses: g.hyps.slice(0, MAX_HYPOTHESES).map((h) => {
             const all = h.names.map((n) => (typeof n === "string" ? n : flatten(n).text));
-            const names = all.slice(0, LIMITS.names);
+            const names = all.slice(0, MAX_HYPOTHESIS_NAMES);
             const last = names.length - 1;
-            if (all.length > LIMITS.names) names[last] = all.slice(last).join(", ");
+            if (all.length > MAX_HYPOTHESIS_NAMES) names[last] = all.slice(last).join(", ");
             // A local definition reads `x := 1 : nat`, as Rocq prints it.
             if (h.def) names[last] = `${names[last]} := ${flatten(h.def).text}`;
-            return { names: names.map((n) => n.slice(0, LIMITS.name)), type: tagged(i, h.ty) };
+            return {
+              names: names.map((n) => n.slice(0, MAX_HYPOTHESIS_NAME_LENGTH)),
+              type: tagged(i, h.ty),
+            };
           }),
           conclusion: tagged(i, g.ty),
         };

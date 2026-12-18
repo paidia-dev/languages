@@ -1,13 +1,10 @@
-import { checkItem, MAX_TAGS } from "@paidia/protocol";
-import kinds from "@paidia/protocol/schemas/kinds.v1.json" with { type: "json" };
+import { checkItem } from "@paidia/protocol";
 import { describe, expect, test } from "vitest";
 import {
   definitionIn,
   type Diagnostic,
   flatten,
-  GOALS_KIND,
   goalsItems,
-  LIMITS,
   hypothesisNamed,
   type Pp,
   parseGoalsId,
@@ -176,19 +173,6 @@ describe("goals", () => {
     expect(hypothesisNamed(reply, 0, "m")).toBe("n, m : nat");
     expect(hypothesisNamed(reply, 0, "nat")).toBeUndefined();
     expect(hypothesisNamed(reply, 1, "m")).toBeUndefined();
-  });
-
-  test("the limits are the goals kind's", () => {
-    const goals = kinds.properties[GOALS_KIND].properties.goals;
-    const hypotheses = goals.items.properties.hypotheses;
-    const names = hypotheses.items.properties.names;
-    expect(LIMITS).toEqual({
-      goals: goals.maxItems,
-      hypotheses: hypotheses.maxItems,
-      names: names.maxItems,
-      name: names.items.maxLength,
-    });
-    expect(hypotheses.items.properties.type.properties.tags.maxItems).toBe(MAX_TAGS);
   });
 
   test("within the kind's limits whatever Rocq prints: 201 goals, 1001 hypotheses, 65 names, 5001 tags", () => {

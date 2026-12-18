@@ -510,8 +510,8 @@ gives. Rocq takes all of it; Agda takes the goals and the detail.
 - **Both.** A goals item stays within the kind's limits whatever the prover prints: the texts
   stay, the tags past `MAX_TAGS` are left out, and the goals and hypotheses past theirs are
   counted in a following line of text. The protocol's public names hold `MAX_TAGS` but not
-  the kind's name nor its other limits, so each package states them, and a unit test holds
-  them equal to the published schema (`kinds.v1.json`). `inspect` checks again text the worker
+  the kind's name; its other limits each package took from the published schema until the
+  framework named them (`MAX_GOALS` and the others, L31). `inspect` checks again text the worker
   already holds (Rocq a copy of the prefix, Agda the module), never new text.
 - **Not taken.** A worker's `snapshots` is reserved in the framework's protocol and carried by
   no method yet; Haskell takes it when it is.
