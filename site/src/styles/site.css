@@ -93,7 +93,8 @@ a {
   background: var(--site-code-bg);
   border-radius: 6px;
 }
-.site-main code {
+/* Not a playground's own code: static.css draws it in the type of the editor that follows. */
+.site-main :where(:not(.pg-static)) > code {
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-size: 0.9em;
 }
