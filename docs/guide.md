@@ -53,6 +53,15 @@ accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python
 `checks.<id>-input` that runs a program reading both, and an example named `input.<ext>` that
 defaults to an empty input: the site shows `inputs` on that one.
 
+**Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
+own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
+and serves the methods: `rocq` steps a sentence at a time, says what coq-lsp is still checking,
+and gives its goals as the goals kind, each name a tag whose detail `playground/inspect` gives;
+its goals output follows the cursor (`follow: "cursor"`). On the first example the kit checks
+that the manifest's features are the worker's, and the answers of `playground/step`,
+`playground/checking` and `playground/viewRange`; it skips `playground/inspect`, as it lists
+no goals kind. `tests/rocq.spec.ts` steps and asks a name's detail in three browsers.
+
 The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm-core` and `packages.test-harness`), and the npm packages it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which

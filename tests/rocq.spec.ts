@@ -69,3 +69,61 @@ test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ p
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("Rocq steps through a proof: the checked code, what is still checked, goals with tags", {
+  tag: "@cross-browser",
+}, async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.addInitScript(() => {
+    // Frames in which a bar of what is still being checked is drawn beside a line, in any
+    // shadow root (the gutter's hidden spacer holds one with no height).
+    const seen = { bars: 0 };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const drawn = (root: ParentNode): boolean =>
+      [...root.querySelectorAll(".pg-checking-bar")].some(
+        (bar) => bar.getBoundingClientRect().height > 0,
+      ) || [...root.querySelectorAll("*")].some((e) => e.shadowRoot && drawn(e.shadowRoot));
+    const tick = () => {
+      if (drawn(document)) seen.bars++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goto(`${SITE}/rocq.html`);
+  const proof = page.locator("#proof");
+  await expect(proof.locator(".cm-content")).toBeVisible();
+  const stepButton = proof.getByRole("button", { name: "Step", exact: true });
+
+  // Step: the first sentence is checked, then the next two.
+  await stepButton.click();
+  const checked = proof.locator(".cm-line .pg-checked");
+  await expect(checked.first()).toHaveText("Lemma add_zero : forall n : nat, n + 0 = n.", {
+    timeout: 300_000,
+  });
+  await stepButton.click();
+  await expect(checked.last()).toHaveText("Proof.");
+  await stepButton.click();
+  await expect(checked.last()).toHaveText("intros n.");
+  // Back one, and on again by the key.
+  await proof.getByRole("button", { name: "Step back", exact: true }).click();
+  await expect(checked.last()).toHaveText("Proof.");
+  await proof.locator(".cm-content").click();
+  await page.keyboard.press("Alt+n");
+  await expect(checked.last()).toHaveText("intros n.");
+
+  // The slow lemma kept the server checking for a while: its bar was drawn.
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { seen: { bars: number } }).seen.bars))
+    .toBeGreaterThan(0);
+
+  // The goals follow the step, each name a tag whose detail Rocq gives.
+  const goals = proof.locator(".pg-item-goals");
+  await expect(goals).toContainText("n : nat");
+  const nat = proof
+    .getByRole("group", { name: "Terms with details" })
+    .first()
+    .getByRole("button", { name: "nat", exact: true })
+    .first();
+  await nat.click();
+  await expect(proof.locator(".pg-item-goals + .pg-tag-detail")).toContainText("nat : Set");
+});

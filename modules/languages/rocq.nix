@@ -8,7 +8,7 @@
 #   packages.rocq-coq-lsp     the files of coq-lsp's WebAssembly worker, unpacked from the
 #                             extension's .vsix, with the library repacked
 #   checks.rocq-conformance   the conformance kit: a diagnostic, hover and completion,
-#                             every example, cancellation
+#                             every example, cancellation, stepping
 #   checks.rocq-examples      the examples again, as the kit does not count them separately
 #
 # One worker serves both `lsp` and `outputs`: coq-lsp checks documents in the worker's own
@@ -16,6 +16,9 @@
 # worker.js loads coq-lsp's `wacoq_worker.js` (OCaml bytecode run by ocamlrun in
 # WebAssembly: waCoq, from jsCoq) and drives it. It needs no SharedArrayBuffer: that only
 # makes coq-lsp's interrupts work, and the host's timeout restarts the worker instead.
+# It steps (the framework's D95): a sentence on or back, or to a place, by coq-lsp's
+# sentences; what coq-lsp still checks is drawn beside the code; the goals are tagged
+# text, each name's detail Rocq's `About` (languages/rocq/worker.ts).
 #
 # Pinned: the coq-lsp 0.2.4 extension (Rocq 9.1.0, OCaml 4.12 bytecode) from Open VSX, by
 # the hash of the .vsix. It is the newest release with a web build there: the 0.2.5
@@ -67,7 +70,7 @@ let
       source = {
         name = "Rocq";
         inherit version;
-        description = "Rocq ${rocqVersion} (formerly Coq), checked in your browser by coq-lsp's WebAssembly build: the messages of Compute, Check and Print, errors, and the goals at the cursor.";
+        description = "Rocq ${rocqVersion} (formerly Coq), checked in your browser by coq-lsp's WebAssembly build: step through a proof and see its goals, the messages of Compute, Check and Print, and errors.";
         aliases = [
           "coq"
           "v"
@@ -112,6 +115,14 @@ let
                 entry = "worker.js";
                 files = [ "worker.js" ] ++ map (f: "wasm-bin/${f}") wasmFiles;
                 policy = "wasm";
+                # Stepping, what is still checked, the lines in view and a name's detail
+                # (the framework's D95).
+                features = [
+                  "checking"
+                  "inspect"
+                  "steps"
+                  "viewRange"
+                ];
               }
             ];
           }

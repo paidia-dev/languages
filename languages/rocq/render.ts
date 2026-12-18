@@ -1,8 +1,12 @@
 /**
  * What the Rocq package's outputs show, from coq-lsp's answers: `run` from
  * the diagnostics of a checked document (the framework's docs/plan.md D29), `goals` from a
- * `proof/goals` answer printed as strings (`pp_format: "Str"`).
+ * `proof/goals` answer. A host that shows the goals kind gets them as printer trees
+ * (`pp_format: "Pp"`) flattened to text, each name of a term a tag whose detail
+ * `playground/inspect` gives (the framework's D95); any other host gets them printed as
+ * strings (`pp_format: "Str"`).
  */
+import { type KnownKind, MAX_TAGS } from "@paidia/protocol";
 
 export interface Range {
   start: { line: number; character: number };
@@ -18,7 +22,7 @@ export interface Diagnostic {
 
 export interface Rendered {
   status: "ok" | "error";
-  items: { kind: string; data: unknown }[];
+  items: { id?: string; kind: string; data: unknown }[];
 }
 
 const INFORMATION = 3;
@@ -70,19 +74,19 @@ export function renderRun(
   return { status: failed ? "error" : "ok", items };
 }
 
-interface Hypothesis {
-  names: string[];
-  def?: string | null;
-  ty: string;
+interface Hypothesis<P = string> {
+  names: (string | P)[];
+  def?: P | null;
+  ty: P;
 }
 
-interface Goal {
-  hyps: Hypothesis[];
-  ty: string;
+interface Goal<P = string> {
+  hyps: Hypothesis<P>[];
+  ty: P;
 }
 
-interface Answer {
-  goals?: { goals: Goal[]; shelf?: Goal[]; given_up?: Goal[] } | null;
+interface Answer<P = string> {
+  goals?: { goals: Goal<P>[]; shelf?: Goal<P>[]; given_up?: Goal<P>[] } | null;
   messages?: (string | { text: string })[];
   error?: string | null;
 }
@@ -92,11 +96,28 @@ const RULE = "============================";
 const hypothesis = (h: Hypothesis): string =>
   `${h.names.join(", ")}${h.def ? ` := ${h.def}` : ""} : ${h.ty}`;
 
-/** The goals at a position as text, the way Rocq's own toplevels print them. */
-export function renderGoals(reply: Record<string, unknown>): Rendered {
+/** coq-lsp's answer to `proof/goals`, or the error it gave. */
+function answerOf<P>(reply: Record<string, unknown>): Answer<P> {
   const failure = reply["error"] as { message?: string } | undefined;
   if (failure) throw new Error(failure.message ?? "coq-lsp failed");
-  const answer = (reply["result"] ?? {}) as Answer;
+  return (reply["result"] ?? {}) as Answer<P>;
+}
+
+/** What follows the goals: how many are shelved and admitted, the messages, an error. */
+function notes(answer: Answer<unknown>): string[] {
+  const parts: string[] = [];
+  const shelved = answer.goals?.shelf?.length ?? 0;
+  if (shelved > 0) parts.push(`${shelved} shelved`);
+  const given = answer.goals?.given_up?.length ?? 0;
+  if (given > 0) parts.push(`${given} admitted`);
+  for (const m of answer.messages ?? []) parts.push(typeof m === "string" ? m : m.text);
+  if (answer.error) parts.push(`Error: ${answer.error}`);
+  return parts;
+}
+
+/** The goals at a position as text, the way Rocq's own toplevels print them. */
+export function renderGoals(reply: Record<string, unknown>): Rendered {
+  const answer = answerOf<string>(reply);
   const parts: string[] = [];
   const goals = answer.goals?.goals ?? [];
   const [first, ...rest] = goals;
@@ -108,11 +129,216 @@ export function renderGoals(reply: Record<string, unknown>): Rendered {
     });
   } else if (answer.goals) parts.push("No goals.");
   else parts.push("No proof is open here.");
-  const shelved = answer.goals?.shelf?.length ?? 0;
-  if (shelved > 0) parts.push(`${shelved} shelved`);
-  const given = answer.goals?.given_up?.length ?? 0;
-  if (given > 0) parts.push(`${given} admitted`);
-  for (const m of answer.messages ?? []) parts.push(typeof m === "string" ? m : m.text);
-  if (answer.error) parts.push(`Error: ${answer.error}`);
+  parts.push(...notes(answer));
   return { status: "ok", items: [{ kind: "text/plain", data: `${parts.join("\n\n")}\n` }] };
+}
+
+/**
+ * The hypothesis `name` of goal `goal` in an answer printed as strings, as Rocq prints it
+ * (`n, m : nat`); undefined if that goal has none of that name.
+ */
+export function hypothesisNamed(
+  reply: Record<string, unknown>,
+  goal: number,
+  name: string,
+): string | undefined {
+  const found = answerOf<string>(reply).goals?.goals[goal]?.hyps.find((h) =>
+    h.names.includes(name),
+  );
+  return found ? hypothesis(found) : undefined;
+}
+
+/**
+ * Where coq-lsp's answer to `textDocument/definition` in the hidden copy `copy` puts a name,
+ * if the document defines it: a location in the copy (a `Location`'s `uri`, a `LocationLink`'s
+ * `targetUri`) before `line`, where the copy's text is the document's. A library's location
+ * gives none.
+ */
+export function definitionIn(
+  answer: Record<string, unknown>,
+  copy: string,
+  line: number,
+): Range | undefined {
+  const found = [answer["result"]].flat()[0] as
+    | { uri?: string; range?: Range; targetUri?: string; targetSelectionRange?: Range }
+    | null
+    | undefined;
+  if (!found || (found.targetUri ?? found.uri) !== copy) return undefined;
+  const range = found.targetSelectionRange ?? found.range;
+  return range && range.start.line < line ? range : undefined;
+}
+
+/** Rocq's printer tree, as coq-lsp sends it for `pp_format: "Pp"` (Rocq's `Pp.t`). */
+export type Pp =
+  | ["Pp_empty"]
+  | ["Pp_string", string]
+  | ["Pp_sized_string", number, string]
+  | ["Pp_glue", Pp[]]
+  | ["Pp_box", unknown, Pp]
+  | ["Pp_tag", string, Pp]
+  | ["Pp_print_break", number, number]
+  | ["Pp_force_newline"]
+  | ["Pp_comment", string[]];
+
+/** The printer's tags that mark the name of a term: what a reader can ask about. */
+const NAME_TAGS = new Set(["constr.variable", "constr.reference"]);
+
+/** A name in a flattened text: UTF-16 offsets, the end exclusive. */
+export interface NameSpan {
+  name: string;
+  from: number;
+  to: number;
+}
+
+/**
+ * A printer tree as one line of text, with the names in it. A break is its spaces
+ * (the view wraps lines itself); a forced line break stays one.
+ */
+export function flatten(pp: unknown): { text: string; names: NameSpan[] } {
+  let text = "";
+  const names: NameSpan[] = [];
+  const walk = (node: unknown): void => {
+    if (typeof node === "string") {
+      text += node;
+      return;
+    }
+    if (!Array.isArray(node)) return;
+    switch (node[0]) {
+      case "Pp_string":
+        if (typeof node[1] === "string") text += node[1];
+        return;
+      case "Pp_sized_string":
+        // A string the printer counts as `n` wide: the text is the string.
+        if (typeof node[2] === "string") text += node[2];
+        return;
+      case "Pp_comment":
+        // Rocq prints a comment's strings one after the other.
+        if (Array.isArray(node[1])) for (const c of node[1]) if (typeof c === "string") text += c;
+        return;
+      case "Pp_glue":
+        if (Array.isArray(node[1])) for (const child of node[1]) walk(child);
+        return;
+      case "Pp_box":
+        walk(node[2]);
+        return;
+      case "Pp_print_break":
+        text += " ".repeat(typeof node[1] === "number" ? node[1] : 1);
+        return;
+      case "Pp_force_newline":
+        text += "\n";
+        return;
+      case "Pp_tag": {
+        const start = text.length;
+        walk(node[2]);
+        if (typeof node[1] !== "string" || !NAME_TAGS.has(node[1])) return;
+        // The printer puts a notation's spaces inside its tag; a name's are trimmed.
+        const word = text.slice(start);
+        const from = start + (word.length - word.trimStart().length);
+        const to = start + word.trimEnd().length;
+        if (to > from) names.push({ name: text.slice(from, to), from, to });
+        return;
+      }
+    }
+  };
+  walk(pp);
+  return { text, names };
+}
+
+/** The goals kind (the framework's D95); the protocol's public names hold it only as a key of `KINDS`. */
+export const GOALS_KIND = "application/vnd.playground.goals+json" satisfies KnownKind;
+
+/**
+ * The goals kind's limits besides `MAX_TAGS` (the protocol's §5.3), which its public names do
+ * not hold: goals in an item, hypotheses in a goal, names in a hypothesis, a name's length.
+ */
+export const LIMITS = { goals: 200, hypotheses: 1000, names: 64, name: 256 } as const;
+
+/** A name of a term Rocq can be asked `About`: a qualified identifier. */
+export const ROCQ_NAME = /^[\p{L}_][\p{L}\p{N}_']*(?:\.[\p{L}_][\p{L}\p{N}_']*)*$/u;
+
+/** A tag's id holds the goal it is in and the name it marks: `<goal>.<count>:<name>`. */
+export function tagId(goal: number, count: number, name: string): string {
+  return `${goal}.${count}:${name}`;
+}
+
+/** The goal and the name of a tag's id; undefined for an id this worker did not make. */
+export function parseTagId(id: string): { goal: number; name: string } | undefined {
+  const m = /^(\d+)\.\d+:(.+)$/s.exec(id);
+  return m ? { goal: Number(m[1]), name: m[2] as string } : undefined;
+}
+
+/** The goals item's id holds where they were asked: `goals@<line>:<character>`. */
+export function goalsId(position: { line: number; character: number }): string {
+  return `goals@${position.line}:${position.character}`;
+}
+
+/** Where goals were asked, from the item's id; undefined for an id this worker did not make. */
+export function parseGoalsId(id: string): { line: number; character: number } | undefined {
+  const m = /^goals@(\d+):(\d+)$/.exec(id);
+  return m ? { line: Number(m[1]), character: Number(m[2]) } : undefined;
+}
+
+/**
+ * The goals at `position` as the goals kind, from an answer with printer trees: each
+ * hypothesis and conclusion a text whose names are tags. No proof, or no goals left, is a
+ * line of text; what follows the goals (shelved, admitted, messages) is one more.
+ *
+ * Within the kind's limits whatever Rocq prints: the goals past `LIMITS.goals` and the
+ * hypotheses past `LIMITS.hypotheses` are counted in that last line, names past
+ * `LIMITS.names` join the last one, and the tags past `MAX_TAGS` are left out (their text stays).
+ */
+export function goalsItems(
+  reply: Record<string, unknown>,
+  position: { line: number; character: number },
+): Rendered {
+  const answer = answerOf<Pp>(reply);
+  const items: Rendered["items"] = [];
+  const goals = answer.goals?.goals ?? [];
+  const left: string[] = [];
+  if (goals.length > 0) {
+    let count = 0;
+    const tagged = (goal: number, pp: unknown) => {
+      const { text, names } = flatten(pp);
+      const tags = [];
+      for (const n of names) {
+        if (count >= MAX_TAGS) break;
+        const id = tagId(goal, count, n.name);
+        if (id.length > LIMITS.name) continue;
+        tags.push({ id, from: n.from, to: n.to });
+        count++;
+      }
+      return tags.length > 0 ? { text, tags } : { text };
+    };
+    const shown = goals.slice(0, LIMITS.goals);
+    const more = (n: number, one: string, many: string) => `${n} more ${n === 1 ? one : many}`;
+    if (goals.length > shown.length) left.push(more(goals.length - shown.length, "goal", "goals"));
+    const data = {
+      goals: shown.map((g, i) => {
+        if (g.hyps.length > LIMITS.hypotheses)
+          left.push(
+            `goal ${i + 1}: ${more(g.hyps.length - LIMITS.hypotheses, "hypothesis", "hypotheses")}`,
+          );
+        return {
+          hypotheses: g.hyps.slice(0, LIMITS.hypotheses).map((h) => {
+            const all = h.names.map((n) => (typeof n === "string" ? n : flatten(n).text));
+            const names = all.slice(0, LIMITS.names);
+            const last = names.length - 1;
+            if (all.length > LIMITS.names) names[last] = all.slice(last).join(", ");
+            // A local definition reads `x := 1 : nat`, as Rocq prints it.
+            if (h.def) names[last] = `${names[last]} := ${flatten(h.def).text}`;
+            return { names: names.map((n) => n.slice(0, LIMITS.name)), type: tagged(i, h.ty) };
+          }),
+          conclusion: tagged(i, g.ty),
+        };
+      }),
+    };
+    items.push({ id: goalsId(position), kind: GOALS_KIND, data });
+  } else
+    items.push({
+      kind: "text/plain",
+      data: answer.goals ? "No goals.\n" : "No proof is open here.\n",
+    });
+  const after = [...left, ...notes(answer)];
+  if (after.length > 0) items.push({ kind: "text/plain", data: `${after.join("\n\n")}\n` });
+  return { status: "ok", items };
 }

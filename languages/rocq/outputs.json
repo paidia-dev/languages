@@ -4,8 +4,9 @@
     "title": "Goals",
     "triggers": ["demand"],
     "needs": "position",
+    "follow": "cursor",
     "timeoutMs": 60000,
-    "kinds": ["text/plain"]
+    "kinds": ["application/vnd.playground.goals+json", "text/plain"]
   },
   {
     "id": "run",

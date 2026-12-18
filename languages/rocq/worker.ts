@@ -20,12 +20,32 @@
  * second would load the library again.
  *
  * Documents are `playground:///…` for the host and `file:///…` for coq-lsp.
- * `goals` asks coq-lsp for `proof/goals` at the cursor. `run` checks the whole
- * document and answers with the messages of its commands.
+ * `goals` asks coq-lsp for `proof/goals` where it is asked (the cursor, or where the
+ * reader stepped to). `run` checks the whole document and answers with the messages of
+ * its commands.
+ *
+ * Stepping (the framework's D95): `playground/step` moves the checked text a sentence on
+ * or back, or to the last sentence before a place, by the sentences of `coq/getDocument`;
+ * coq-lsp's `$/coq/fileProgress` is `playground/checking`; `playground/viewRange` is
+ * coq-lsp's `coq/viewRange`; `playground/inspect` gives a name of the goals: a hypothesis
+ * as the goal holds it, anything else as Rocq's `About` prints it, checked in a hidden
+ * copy of the document up to where the goals were asked.
  */
-import { ErrorCodes, METHODS, PROTOCOL_VERSION } from "@paidia/protocol";
+import { ErrorCodes, METHOD, METHODS, PROTOCOL_VERSION } from "@paidia/protocol";
 import { OUTPUTS } from "./outputs.ts";
-import { type Diagnostic, renderGoals, renderRun } from "./render.ts";
+import {
+  type Diagnostic,
+  definitionIn,
+  GOALS_KIND,
+  goalsItems,
+  hypothesisNamed,
+  parseGoalsId,
+  parseTagId,
+  ROCQ_NAME,
+  renderGoals,
+  renderRun,
+} from "./render.ts";
+import { before, joinRanges, type Position, type Range, stepTarget } from "./steps.ts";
 
 type Json = Record<string, unknown>;
 type Listener = (event: { data: unknown }) => void;
@@ -42,6 +62,9 @@ const scope = globalThis as unknown as {
 
 const HOST = "playground:///";
 const SERVER = "file:///";
+/** What this worker names at `initialize`: the methods of stepping it serves (D95). */
+const FEATURES = ["inspect", "steps", "viewRange"];
+const START: Position = { line: 0, character: 0 };
 const post = scope.postMessage.bind(scope);
 const nativeAdd = scope.addEventListener.bind(scope);
 
@@ -164,6 +187,11 @@ const diagnostics = new Map<string, { version: number; list: Json[] }>();
 /** Whether the server has nothing left to check (`$/coq/serverStatus`). */
 let idle = true;
 const waiting: (() => void)[] = [];
+/** What the host named at `initialize`: its features, and the item kinds it shows. */
+let hostFeatures: readonly string[] = [];
+let hostKinds: readonly string[] = [];
+/** The host's documents the last `playground/checking` said are still being checked. */
+const busy = new Set<string>();
 
 // Requests we made of the server (negative ids, so the host's never clash), by id; and host requests we are running.
 const mine = new Map<number, (reply: Json) => void>();
@@ -198,7 +226,9 @@ function fromServer(raw: unknown): void {
       const result = message["result"] as { capabilities?: Json };
       result.capabilities = {
         ...result.capabilities,
-        experimental: { playground: { version: PROTOCOL_VERSION, outputs: OUTPUTS } },
+        experimental: {
+          playground: { version: PROTOCOL_VERSION, outputs: OUTPUTS, features: FEATURES },
+        },
       };
     }
     post(JSON.stringify(message));
@@ -208,11 +238,24 @@ function fromServer(raw: unknown): void {
   if (method === "textDocument/publishDiagnostics" && params) {
     const uri = params["uri"] as string;
     const version = (params["version"] as number | undefined) ?? 0;
-    diagnostics.set(uri, { version, list: (params["diagnostics"] as Json[]) ?? [] });
+    // A closed copy's last word keeps the server's name: nothing waits for it.
+    if (!uri.startsWith(SERVER))
+      diagnostics.set(uri, { version, list: (params["diagnostics"] as Json[]) ?? [] });
     notify();
+  } else if (method === "$/coq/fileProgress" && params) {
+    const document = params["textDocument"] as { uri: string; version?: number };
+    const processing = (params["processing"] as { range: Range }[] | undefined) ?? [];
+    checking(
+      document.uri,
+      document.version,
+      processing.map((p) => p.range),
+    );
+    return;
   } else if (method === "$/coq/serverStatus" && params) {
     idle = params["status"] === "Idle";
     notify();
+    if (idle) for (const uri of [...busy]) checking(uri, documents.get(uri)?.version, []);
+    return;
   }
   // A request from the server (`window/workDoneProgress/create` …): not answered by the host.
   if (id !== undefined) {
@@ -224,6 +267,23 @@ function fromServer(raw: unknown): void {
 
 function notify(): void {
   for (const wake of waiting.splice(0)) wake();
+}
+
+/**
+ * Tells the host what of one of its documents is still being checked (`playground/checking`),
+ * if it named the feature: never of a hidden copy, and "nothing" only after "something".
+ */
+function checking(uri: string, version: number | undefined, ranges: Range[]): void {
+  if (!hostFeatures.includes("checking") || !documents.has(uri)) return;
+  if (ranges.length > 0) busy.add(uri);
+  else if (!busy.delete(uri)) return;
+  send({
+    method: METHOD.checking.name,
+    params: {
+      textDocument: { uri, ...(version === undefined ? {} : { version }) },
+      ranges: joinRanges(ranges),
+    },
+  });
 }
 
 /** Resolves once `ready()` holds, re-checking at every message from the server. */
@@ -272,6 +332,15 @@ nativeAdd("message", (event: { data: unknown }) => {
     case "initialize": {
       initializeId = id;
       const init = (params ?? {}) as Json;
+      const host = (
+        init["capabilities"] as
+          | { experimental?: { playground?: { features?: unknown; kinds?: unknown } } }
+          | undefined
+      )?.experimental?.playground;
+      const strings = (value: unknown) =>
+        Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+      hostFeatures = strings(host?.features);
+      hostKinds = strings(host?.kinds);
       toServer({
         ...message,
         params: {
@@ -304,7 +373,19 @@ nativeAdd("message", (event: { data: unknown }) => {
       const uri = (params as { textDocument: { uri: string } }).textDocument.uri;
       documents.delete(uri);
       diagnostics.delete(uri);
+      busy.delete(uri);
       break;
+    }
+    case METHOD.viewRange.name: {
+      const p = params as { textDocument: { uri: string }; range: Range };
+      const doc = documents.get(p.textDocument.uri);
+      if (doc)
+        toServer({
+          jsonrpc: "2.0",
+          method: "coq/viewRange",
+          params: { textDocument: { uri: doc.uri, version: doc.version }, range: p.range },
+        });
+      return;
     }
     case "$/cancelRequest": {
       const target = running.get((params as { id: number | string }).id);
@@ -323,6 +404,8 @@ nativeAdd("message", (event: { data: unknown }) => {
     case METHODS.action:
     case METHODS.reset:
     case METHODS.release:
+    case METHOD.step.name:
+    case METHOD.inspect.name:
       void playground(method, id, params ?? {});
       return;
     case "exit":
@@ -395,32 +478,7 @@ async function playground(method: string, id: number | string | undefined, param
   }
   const { controller, entry } = track(id);
   try {
-    if (method !== METHODS.produce) throw new Rpc(ErrorCodes.MethodNotFound, `unknown ${method}`);
-    const uri = (params["textDocument"] as { uri: string }).uri;
-    const doc = documents.get(uri);
-    if (!doc) throw new Rpc(ErrorCodes.InvalidParams, `no open document ${uri}`);
-    const output = params["output"];
-    let result: { status: "ok" | "error"; items: unknown[] };
-    if (output === "goals") {
-      const range = params["range"] as { start: { line: number; character: number } } | undefined;
-      const position = range?.start ?? { line: 0, character: 0 };
-      const request = ask("proof/goals", {
-        textDocument: { uri: doc.uri, version: doc.version },
-        position,
-        pp_format: "Str",
-        compact: false,
-      });
-      entry.serverId = request.id;
-      result = renderGoals(await reply(request, controller.signal));
-    } else if (output === "run") {
-      result = await check(
-        doc,
-        (params["context"] as { text: string; role: string }[] | undefined) ?? [],
-        entry,
-        controller.signal,
-      );
-    } else throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
-    send({ id, result });
+    send({ id, result: await answer(method, params, entry, controller.signal) });
   } catch (error) {
     if (controller.signal.aborted || error instanceof Cancelled)
       send({ id, error: { code: ErrorCodes.RequestCancelled, message: "cancelled" } });
@@ -447,6 +505,59 @@ class Rpc extends Error {
   }
 }
 
+/** The answer to one of the host's `playground/*` requests about an open document. */
+async function answer(
+  method: string,
+  params: Json,
+  entry: Running,
+  signal: AbortSignal,
+): Promise<unknown> {
+  if (method !== METHODS.produce && method !== METHOD.step.name && method !== METHOD.inspect.name)
+    throw new Rpc(ErrorCodes.MethodNotFound, `unknown ${method}`);
+  const uri = (params["textDocument"] as { uri: string }).uri;
+  const doc = documents.get(uri);
+  if (!doc) throw new Rpc(ErrorCodes.InvalidParams, `no open document ${uri}`);
+  if (method === METHOD.step.name)
+    return {
+      position: await step(
+        doc,
+        params["from"] as Position | undefined,
+        params["to"] as "next" | "previous" | Position,
+        entry,
+        signal,
+      ),
+    };
+  if (method === METHOD.inspect.name)
+    return inspect(doc, String(params["item"]), String(params["tag"]), entry, signal);
+  const output = params["output"];
+  if (output === "goals") {
+    const range = params["range"] as { start: Position } | undefined;
+    const position = range?.start ?? START;
+    // A host that shows the goals kind gets printer trees, whose tags mark the names.
+    const tagged = hostKinds.includes(GOALS_KIND);
+    const reply = await call(
+      "proof/goals",
+      {
+        textDocument: { uri: doc.uri, version: doc.version },
+        position,
+        pp_format: tagged ? "Pp" : "Str",
+        compact: false,
+      },
+      entry,
+      signal,
+    );
+    return tagged ? goalsItems(reply, position) : renderGoals(reply);
+  }
+  if (output === "run")
+    return check(
+      doc,
+      (params["context"] as { text: string; role: string }[] | undefined) ?? [],
+      entry,
+      signal,
+    );
+  throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
+}
+
 /** The answer to a request of ours, unless the host cancels first. */
 function reply(request: { reply: Promise<Json> }, signal: AbortSignal): Promise<Json> {
   return new Promise((resolve, reject) => {
@@ -455,7 +566,187 @@ function reply(request: { reply: Promise<Json> }, signal: AbortSignal): Promise<
   });
 }
 
+/** Asks the server, as part of the host's request `entry`: cancelling that cancels this. */
+async function call(
+  method: string,
+  params: unknown,
+  entry: Running,
+  signal: AbortSignal,
+): Promise<Json> {
+  const request = ask(method, params);
+  entry.serverId = request.id;
+  try {
+    return await reply(request, signal);
+  } finally {
+    delete entry.serverId;
+  }
+}
+
+/** The sentences coq-lsp has checked in a document, and whether it checked them all. */
+async function sentences(
+  doc: Open,
+  entry: Running,
+  signal: AbortSignal,
+): Promise<{ ranges: Range[]; complete: boolean }> {
+  const answer = await call(
+    "coq/getDocument",
+    { textDocument: { uri: doc.uri, version: doc.version } },
+    entry,
+    signal,
+  );
+  const result = (answer["result"] ?? {}) as {
+    spans?: { range: Range }[];
+    completed?: { status?: unknown };
+  };
+  const status = result.completed?.status;
+  return {
+    ranges: (result.spans ?? []).map((s) => s.range),
+    complete: (Array.isArray(status) ? status[0] : status) === "Yes",
+  };
+}
+
+/**
+ * Where the checked text ends after a step: by the sentences coq-lsp has checked, once it has
+ * checked as far as the step needs (to a place: up to it; on: one sentence past `from`).
+ */
+async function step(
+  doc: Open,
+  from: Position | undefined,
+  to: "next" | "previous" | Position,
+  entry: Running,
+  signal: AbortSignal,
+): Promise<Position> {
+  const textDocument = { uri: doc.uri, version: doc.version };
+  const upTo = (position: Position) =>
+    call("proof/goals", { textDocument, position, pp_format: "Str" }, entry, signal);
+  if (typeof to === "object") await upTo(to);
+  let known = await sentences(doc, entry, signal);
+  const at = from ?? START;
+  if (to === "next" && !known.complete && !before(at, stepTarget(known.ranges, from, to))) {
+    // The next sentence is not checked yet: check the document to its end.
+    const lines = doc.text.split("\n");
+    await upTo({ line: lines.length - 1, character: (lines.at(-1) ?? "").length });
+    known = await sentences(doc, entry, signal);
+  }
+  return stepTarget(known.ranges, from, to);
+}
+
+/** A fenced block of Markdown that holds `text` whatever its backticks. */
+function fenced(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/** Contents are at most 64 KiB (the protocol's limit); Rocq's answers are far shorter. */
+const MOST_CONTENTS = 60_000;
+
+/**
+ * A name of the goals: a hypothesis of its goal as the goal holds it; anything else as
+ * `About` prints it, checked in a hidden copy of the document up to the last sentence that
+ * ends where the goals were asked, with where the document defines it.
+ */
+async function inspect(
+  doc: Open,
+  item: string,
+  tag: string,
+  entry: Running,
+  signal: AbortSignal,
+): Promise<{ contents: string; definition?: Range }> {
+  const at = parseGoalsId(item);
+  const named = parseTagId(tag);
+  // Only a name goes into the command: a tag's id is the page's to send.
+  if (!at || !named || !ROCQ_NAME.test(named.name)) return { contents: "" };
+  const goals = await call(
+    "proof/goals",
+    { textDocument: { uri: doc.uri, version: doc.version }, position: at, pp_format: "Str" },
+    entry,
+    signal,
+  );
+  const local = hypothesisNamed(goals, named.goal, named.name);
+  if (local !== undefined) return { contents: `${fenced(local)}\n\nA hypothesis of this goal.` };
+
+  const { ranges } = await sentences(doc, entry, signal);
+  const end = stepTarget(ranges, undefined, at);
+  const lines = doc.text.split("\n");
+  const kept = [...lines.slice(0, end.line), (lines[end.line] ?? "").slice(0, end.character)];
+  const line = kept.length;
+  const text = `${kept.join("\n")}\nAbout ${named.name}.\n`;
+  return hidden(doc, text, async (copy) => {
+    const said = (await checked(copy, entry, signal)).filter((d) => d.range.start.line >= line);
+    const about = said.filter((d) => d.severity === 3).map((d) => d.message.trimEnd());
+    if (about.length === 0 || said.some((d) => (d.severity ?? 1) === 1)) return { contents: "" };
+    const contents = fenced(about.join("\n\n").slice(0, MOST_CONTENTS));
+    const found = await call(
+      "textDocument/definition",
+      { textDocument: { uri: copy.uri }, position: { line, character: "About ".length } },
+      entry,
+      signal,
+    );
+    // The copy's lines before `About` are the document's own.
+    const definition = definitionIn(found, copy.uri, line);
+    return definition ? { contents, definition } : { contents };
+  });
+}
+
 let runs = 0;
+
+/**
+ * Opens a hidden document beside `doc` with `text`, gives it to `use`, and closes it: the
+ * server checks it as its own, and the host never hears of it.
+ */
+async function hidden<T>(doc: Open, text: string, use: (copy: Open) => Promise<T>): Promise<T> {
+  const directory = doc.uri.slice(0, doc.uri.lastIndexOf("/") + 1);
+  const copy: Open = { uri: `${directory}run${++runs}.v`, version: 1, text };
+  toServer({
+    jsonrpc: "2.0",
+    method: "textDocument/didOpen",
+    params: { textDocument: { uri: copy.uri, languageId: "rocq", version: 1, text } },
+  });
+  try {
+    return await use(copy);
+  } finally {
+    toServer({
+      jsonrpc: "2.0",
+      method: "textDocument/didClose",
+      params: { textDocument: { uri: copy.uri } },
+    });
+    diagnostics.delete(copy.uri);
+    // The copy's name for the server is free again.
+    const server = toServerUri.get(copy.uri);
+    toServerUri.delete(copy.uri);
+    if (server !== undefined) toHostUri.delete(server);
+  }
+}
+
+/** Checks `target` to its end and gives the diagnostics the server published for it. */
+async function checked(target: Open, entry: Running, signal: AbortSignal): Promise<Diagnostic[]> {
+  const lines = target.text.split("\n");
+  // Goals at the end make the server check everything before it.
+  await call(
+    "proof/goals",
+    {
+      textDocument: { uri: target.uri, version: target.version },
+      position: { line: lines.length - 1, character: (lines.at(-1) ?? "").length },
+      pp_format: "Str",
+    },
+    entry,
+    signal,
+  );
+  const done = () => {
+    const published = diagnostics.get(target.uri);
+    return published !== undefined && published.version >= target.version && idle;
+  };
+  // A document with nothing to say may publish nothing: give the last ones a moment.
+  await Promise.race([
+    until(done, signal),
+    new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+  ]);
+  if (signal.aborted) throw new Cancelled();
+  const published = diagnostics.get(target.uri);
+  const list = published && published.version >= target.version ? published.list : [];
+  return list as unknown as Diagnostic[];
+}
 
 /**
  * Checks the whole document and gives what its commands printed. With hidden
@@ -468,59 +759,15 @@ async function check(
   entry: Running,
   signal: AbortSignal,
 ): Promise<{ status: "ok" | "error"; items: unknown[] }> {
-  const before = context.filter((c) => c.role !== "tests").map((c) => c.text);
-  const after = context.filter((c) => c.role === "tests").map((c) => c.text);
-  let target = doc;
-  let offset = 0;
-  if (before.length > 0 || after.length > 0) {
-    const head = before.length > 0 ? `${before.join("\n")}\n` : "";
-    offset = head === "" ? 0 : head.split("\n").length - 1;
-    const directory = doc.uri.slice(0, doc.uri.lastIndexOf("/") + 1);
-    target = {
-      uri: `${directory}run${++runs}.v`,
-      version: 1,
-      text: head + doc.text + (after.length > 0 ? `\n${after.join("\n")}` : ""),
-    };
-    toServer({
-      jsonrpc: "2.0",
-      method: "textDocument/didOpen",
-      params: {
-        textDocument: { uri: target.uri, languageId: "rocq", version: 1, text: target.text },
-      },
-    });
-  }
-  try {
-    const lines = target.text.split("\n");
-    // Goals at the end make the server check everything before it.
-    const request = ask("proof/goals", {
-      textDocument: { uri: target.uri, version: target.version },
-      position: { line: lines.length - 1, character: (lines.at(-1) ?? "").length },
-      pp_format: "Str",
-    });
-    entry.serverId = request.id;
-    await reply(request, signal);
-    delete entry.serverId;
-    const done = () => {
-      const published = diagnostics.get(target.uri);
-      return published !== undefined && published.version >= target.version && idle;
-    };
-    // A document with nothing to say may publish nothing: give the last ones a moment.
-    await Promise.race([
-      until(done, signal),
-      new Promise<void>((resolve) => setTimeout(resolve, 1000)),
-    ]);
-    if (signal.aborted) throw new Cancelled();
-    const published = diagnostics.get(target.uri);
-    const list = published && published.version >= target.version ? published.list : [];
-    return renderRun(list as unknown as Diagnostic[], offset, doc.text.split("\n").length);
-  } finally {
-    if (target !== doc) {
-      toServer({
-        jsonrpc: "2.0",
-        method: "textDocument/didClose",
-        params: { textDocument: { uri: target.uri } },
-      });
-      diagnostics.delete(target.uri);
-    }
-  }
+  const leading = context.filter((c) => c.role !== "tests").map((c) => c.text);
+  const trailing = context.filter((c) => c.role === "tests").map((c) => c.text);
+  const lines = doc.text.split("\n").length;
+  if (leading.length === 0 && trailing.length === 0)
+    return renderRun(await checked(doc, entry, signal), 0, lines);
+  const head = leading.length > 0 ? `${leading.join("\n")}\n` : "";
+  const offset = head === "" ? 0 : head.split("\n").length - 1;
+  const text = head + doc.text + (trailing.length > 0 ? `\n${trailing.join("\n")}` : "");
+  return hidden(doc, text, async (copy) =>
+    renderRun(await checked(copy, entry, signal), offset, lines),
+  );
 }

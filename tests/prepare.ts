@@ -2,8 +2,8 @@
  * Builds what the e2e tests serve, into `.cache/e2e` (or the given
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
- * framework's harness page (`index.html` and `harness.js`), and the two small
- * pages the specs of scopes and of chat items load.
+ * framework's harness page (`index.html` and `harness.js`), and the small pages
+ * the specs of scopes, of chat items and of Rocq's steps load.
  *
  * Two environment variables name what Nix built (`nix build .#playgrounds`,
  * `nix build .#test-harness`; the dev shell's `e2e` sets them):
@@ -75,6 +75,29 @@ await writeFile(
       '<paidia-items id="steps" for="proof" output="steps"></paidia-items>',
     ],
     ['<link rel="stylesheet" href="/element/playground.css">'],
+  ),
+);
+// Rocq's steps (the framework's D95): the step controls over a proof, and a lemma whose
+// check lasts long enough that the bar of what is still checked is seen.
+await writeFile(
+  join(out, "rocq.html"),
+  page(
+    "Rocq steps test",
+    [
+      '<paidia-playground id="proof" language="rocq" base="/" toolbar="run step-back step step-to">',
+      "<pre><code>Lemma add_zero : forall n : nat, n + 0 = n.",
+      "Proof.",
+      "  intros n. induction n as [| k IH].",
+      "  - reflexivity.",
+      "  - simpl. rewrite IH. reflexivity.",
+      "Qed.",
+      "",
+      "Lemma slow : 1000 * 30 = 30000.",
+      "Proof. reflexivity. Qed.",
+      "</code></pre>",
+      "</paidia-playground>",
+    ],
+    ['<link rel="stylesheet" href="/element/static.css">'],
   ),
 );
 console.log(`prepared ${out}`);
