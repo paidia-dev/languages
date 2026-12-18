@@ -1,20 +1,21 @@
 /**
  * Bundles the two workers of the SQL package, each into one classic script
  * (`lsp.js`, `run.js`) with everything it imports: a worker's files are only
- * what the package lists, so it cannot import its neighbours. sql.js itself
- * is not bundled: both load `sql-wasm.js` with `importScripts` and give it
- * `sql-wasm.wasm`. Both are the npm package's browser build (`dist/sql-wasm-browser.*`,
- * which needs no Node.js modules), copied beside the workers with its licence.
- * Run by modules/languages/sql.nix.
+ * what the package lists, so it cannot import its neighbours. SQLite itself
+ * is not bundled: both load `sqlite3.js` with `importScripts`, SQLite's own
+ * build (modules/languages/sql.nix), which the package carries beside them
+ * once. This minifies it: it stays a classic script that defines the global
+ * `sqlite3InitModule`, with its licence comments. Run by
+ * modules/languages/sql.nix.
  *
- *   node languages/sql/build.ts <out-dir>
+ *   node languages/sql/build.ts <out-dir> <sqlite3.js>
  */
-import { copyFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { build } from "vite";
+import { build, minify } from "vite";
 
-const out = process.argv[2];
-if (!out) throw new Error("usage: build.ts <out-dir>");
+const [out, sqlite] = process.argv.slice(2);
+if (!out || !sqlite) throw new Error("usage: build.ts <out-dir> <sqlite3.js>");
 
 for (const name of ["lsp", "run"]) {
   await build({
@@ -36,8 +37,11 @@ for (const name of ["lsp", "run"]) {
   });
 }
 
-const dist = join(import.meta.dirname, "../../node_modules/sql.js");
-await mkdir(out, { recursive: true });
-await copyFile(join(dist, "dist/sql-wasm-browser.js"), join(out, "sql-wasm.js"));
-await copyFile(join(dist, "dist/sql-wasm-browser.wasm"), join(out, "sql-wasm.wasm"));
-await copyFile(join(dist, "LICENSE"), join(out, "sql.js.LICENSE"));
+const minified = await minify("sqlite3.js", await readFile(sqlite, "utf8"), {
+  module: false,
+  compress: true,
+  mangle: true,
+  codegen: { legalComments: "inline" },
+});
+if (minified.errors.length > 0) throw new Error(minified.errors.map((e) => e.message).join("\n"));
+await writeFile(join(out, "sqlite3.js"), minified.code);

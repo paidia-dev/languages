@@ -1,14 +1,14 @@
-import initSqlJs from "sql.js";
+import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { beforeAll, describe, expect, test } from "vitest";
 import { analyze, schemaAt } from "./analysis.ts";
 import { complete, hover, references } from "./context.ts";
-import type { Sql } from "./engine.ts";
+import { Connection, type Sqlite } from "./engine.ts";
 import { schemaOutput } from "./schema.ts";
 import { changesSchema, eachStatement, isDml, refusal, schemaOnly, significant } from "./script.ts";
 
-let sql: Sql;
+let sqlite: Sqlite;
 beforeAll(async () => {
-  sql = await initSqlJs({ useOldExtensionFunctions: false });
+  sqlite = await sqlite3InitModule();
 });
 
 const SCHEMA = `CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x');
@@ -17,13 +17,16 @@ CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, total REAL);
 
 /** The text each problem blames. */
 const blamed = (text: string) => {
-  const analysis = analyze(sql, text);
+  const analysis = analyze(sqlite, text);
   return analysis.problems.map((p) => [text.slice(p.start, p.end), p.message]);
 };
 
+/** Where each blamed token starts (a UTF-16 index). */
+const blamedAt = (text: string) => analyze(sqlite, text).problems.map((p) => p.start);
+
 describe("statements", () => {
   const statements = (text: string) => {
-    const db = new sql.Database();
+    const db = new Connection(sqlite);
     const found: string[] = [];
     eachStatement(db, text, (s) => {
       found.push(text.slice(s.start, s.end));
@@ -41,7 +44,7 @@ describe("statements", () => {
 
   test("a trigger's body is one statement", () => {
     const analysis = analyze(
-      sql,
+      sqlite,
       "create table t(a); create trigger g after insert on t begin select 1; select 2; end;",
     );
     expect(analysis.statements).toHaveLength(2);
@@ -83,8 +86,23 @@ describe("statements", () => {
 describe("problems", () => {
   test("a syntax error blames the token the parser stopped at", () => {
     expect(blamed("select name form users;")).toEqual([["users", 'near "users": syntax error']]);
-    // The same token earlier in the statement is not blamed.
+    // The same token earlier in the statement (index 24) is not blamed.
     expect(blamed("select a from t where a = = 1;")).toEqual([["=", 'near "=": syntax error']]);
+    expect(blamedAt("select a from t where a = = 1;")).toEqual([26]);
+  });
+
+  test("SQLite's byte offset is counted in UTF-16 after text that is not ASCII", () => {
+    // As a byte offset, 30 would be the `1` at the end.
+    const text = "select '😀😀😀😀😀😀', a form t where b = 1;";
+    expect(blamed(text)).toEqual([["t", 'near "t": syntax error']]);
+    expect(blamedAt(text)).toEqual([30]);
+    const column = `${SCHEMA}select 'ü', missing from users;`;
+    expect(blamedAt(column)).toEqual([column.indexOf("missing")]);
+  });
+
+  test("an error without an offset is placed by the name in its message", () => {
+    // SQLite gives no offset for `no such table`.
+    expect(blamed("select 'é😀', x from t;")).toEqual([["t", "no such table: t"]]);
   });
 
   test("an incomplete statement blames its last token", () => {
@@ -113,7 +131,7 @@ describe("problems", () => {
     let text = "create table b (a); create view v0 as select a from b;";
     for (let i = 1; i <= 20; i++)
       text += `create view v${i} as select x.a from v${i - 1} x, v${i - 1} y;`;
-    const analysis = analyze(sql, text);
+    const analysis = analyze(sqlite, text);
     expect(analysis.problems.length).toBeGreaterThan(0);
     for (const p of analysis.problems) expect(p.message).toContain("too many references");
     expect(analysis.schema.has("view:v10")).toBe(true);
@@ -127,9 +145,45 @@ describe("problems", () => {
   });
 });
 
+describe("values", () => {
+  const row = (query: string) => {
+    const db = new Connection(sqlite);
+    try {
+      return db.rows(query)[0];
+    } finally {
+      db.close();
+    }
+  };
+
+  test("integers are exact beyond 2^53", () => {
+    expect(row("select 9007199254740993, 9223372036854775807, 42")).toEqual([
+      9007199254740993n,
+      9223372036854775807n,
+      42,
+    ]);
+  });
+
+  test("FTS5, R-tree and percentile are built in", () => {
+    const db = new Connection(sqlite);
+    try {
+      db.exec(
+        "create virtual table d using fts5(body); insert into d values ('the quick fox'), ('a lazy dog');",
+      );
+      expect(db.rows("select body from d where d match 'fox'")).toEqual([["the quick fox"]]);
+      db.exec("create virtual table r using rtree(id, x0, x1); insert into r values (1, 0, 5);");
+      expect(db.rows("select id from r where x0 <= 3 and x1 >= 3")).toEqual([[1]]);
+      expect(db.rows("select median(x) from (select 1 x union select 2 union select 9)")).toEqual([
+        [2],
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("schema", () => {
   test("tables, columns and the statement that made them", () => {
-    const analysis = analyze(sql, `${SCHEMA}create view v as select name from users;`);
+    const analysis = analyze(sqlite, `${SCHEMA}create view v as select name from users;`);
     const users = analysis.schema.get("table:users");
     expect(users?.columns.map((c) => [c.name, c.type, c.notNull, c.primaryKey, c.default])).toEqual(
       [
@@ -142,22 +196,22 @@ describe("schema", () => {
   });
 
   test("the schema output is a tree, or an error with the problems (protocol 5.2)", () => {
-    const ok = schemaOutput(analyze(sql, SCHEMA));
+    const ok = schemaOutput(analyze(sqlite, SCHEMA));
     expect(ok.status).toBe("ok");
     expect(ok.items[0]?.kind).toBe("application/vnd.playground.tree+json");
-    const bad = schemaOutput(analyze(sql, `${SCHEMA}create table t (a`));
+    const bad = schemaOutput(analyze(sqlite, `${SCHEMA}create table t (a`));
     expect(bad.status).toBe("error");
     expect(bad.items).toHaveLength(1);
     expect(bad.items[0]?.kind).toBe("application/vnd.playground.diagnostics+json");
     const [problem] = (bad.items[0]?.data ?? []) as { severity: number; message: string }[];
     expect(problem?.severity).toBe(1);
     expect(problem?.message).not.toBe("");
-    expect(schemaOutput(analyze(sql, "select * from nowhere;")).status).toBe("error");
-    expect(schemaOutput(analyze(sql, "")).status).toBe("ok");
+    expect(schemaOutput(analyze(sqlite, "select * from nowhere;")).status).toBe("error");
+    expect(schemaOutput(analyze(sqlite, "")).status).toBe("ok");
   });
 
   test("the schema so far", () => {
-    const analysis = analyze(sql, SCHEMA);
+    const analysis = analyze(sqlite, SCHEMA);
     expect([...schemaAt(analysis, 0).keys()]).toEqual([]);
     expect([...schemaAt(analysis, SCHEMA.indexOf("CREATE TABLE orders")).keys()]).toEqual([
       "table:users",
@@ -166,7 +220,7 @@ describe("schema", () => {
 
   test("a renamed table keeps its statement", () => {
     const text = "create table a (x);\nalter table a rename to b;";
-    const analysis = analyze(sql, text);
+    const analysis = analyze(sqlite, text);
     const b = analysis.schema.get("table:b");
     expect(text.slice(b?.start, b?.end)).toBe("create table a (x);");
   });
@@ -181,32 +235,34 @@ describe("hover", () => {
 
   test("a table lists its columns with their types", () => {
     const text = `${SCHEMA}select * from users;`;
-    const h = hover(analyze(sql, text), at(text, "users", 1));
+    const h = hover(analyze(sqlite, text), at(text, "users", 1));
     expect(h).toContain("**table** `users`");
     expect(h).toContain("`name`: TEXT, not null, default 'x'");
   });
 
   test("a column shows its declared type, through an alias", () => {
     const text = `${SCHEMA}select u.name from users u;`;
-    expect(hover(analyze(sql, text), at(text, "name", 1))).toBe(
+    expect(hover(analyze(sqlite, text), at(text, "name", 1))).toBe(
       "**column** `users.name`: TEXT, not null, default 'x'",
     );
   });
 
   test("an unqualified column in the statement's tables", () => {
     const text = `${SCHEMA}select total from orders;`;
-    expect(hover(analyze(sql, text), at(text, "total", 1))).toBe("**column** `orders.total`: REAL");
+    expect(hover(analyze(sqlite, text), at(text, "total", 1))).toBe(
+      "**column** `orders.total`: REAL",
+    );
   });
 
   test("nothing for what is not a name from the schema", () => {
     const text = `${SCHEMA}select 1 from users;`;
-    expect(hover(analyze(sql, text), at(text, "select", 2))).toBeNull();
+    expect(hover(analyze(sqlite, text), at(text, "select", 2))).toBeNull();
   });
 });
 
 describe("completion", () => {
   const labels = (text: string, offset = text.length) =>
-    complete(analyze(sql, text), offset).map((c) => c.label);
+    complete(analyze(sqlite, text), offset).map((c) => c.label);
 
   test("keywords, functions and the tables so far", () => {
     const l = labels(`${SCHEMA}SEL`);

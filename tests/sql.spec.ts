@@ -67,6 +67,15 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
   expect(failed.status).toBe("error");
   expect(failed.text).toContain("table t has 1 columns but 2 values were supplied");
 
+  // A 64-bit integer stays exact beyond 2^53.
+  const big = await page.evaluate(async () => {
+    const uri = "playground:///sql/big.sql";
+    window.harness.open("sql", uri, "SELECT 9223372036854775807 AS big;\n");
+    const { streamed } = await window.harness.run("sql", uri);
+    return streamed.find((i) => i.kind === "application/vnd.playground.table+json")?.data;
+  });
+  expect(big).toEqual({ columns: ["big"], rows: [["9223372036854775807"]] });
+
   // Hover: a table lists its columns, a column shows its declared type.
   const table_ = await page.evaluate((uri) => window.harness.hover("sql", uri, 2, 23), URI);
   expect(JSON.stringify(table_)).toContain("name");

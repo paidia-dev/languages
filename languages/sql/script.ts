@@ -3,7 +3,7 @@
  * so that its own rules decide where one ends (a trigger's body has
  * semicolons) and what is an error.
  */
-import type { Database, Statement as Prepared } from "sql.js";
+import type { Connection, SqliteError, Statement } from "./engine.ts";
 import { nameOf, skipTrivia, type Token, tokenize } from "./text.ts";
 
 export interface Step {
@@ -11,9 +11,9 @@ export interface Step {
   start: number;
   end: number;
   /** The statement prepared, if SQLite accepted it. */
-  prepared?: Prepared;
-  /** SQLite's message, if it did not. */
-  error?: string;
+  prepared?: Statement;
+  /** SQLite's error, if it did not: its message, and the index it points at if it says. */
+  error?: SqliteError;
 }
 
 export const messageOf = (thrown: unknown): string =>
@@ -33,66 +33,37 @@ const trimEnd = (text: string, start: number, end: number): number => {
 
 /**
  * Calls `visit` for each statement of `text`, in order, with the statement
- * prepared (not run) or SQLite's error. The statement is freed when `visit`
- * returns. A statement that does not prepare ends at its next `;`, and the
- * script goes on from there. `visit` may return `false` to stop.
- *
- * One iterator per statement: SQLite's tail pointer says where the next one
- * starts, and an empty statement (`;;`) would otherwise end the iteration.
+ * prepared (not run) or SQLite's error. The statement is finalised when
+ * `visit` returns. SQLite's tail says where the next statement starts; one
+ * that does not prepare ends at its next `;`, and the script goes on from
+ * there. Comments and empty statements (`;;`) between them are skipped.
+ * `visit` may return `false` to stop.
  */
 export function eachStatement(
-  db: Database,
+  db: Connection,
   text: string,
   visit: (step: Step) => undefined | false,
 ): void {
-  let pos = 0;
-  for (;;) {
-    pos = skipTrivia(text, pos, true);
-    if (pos >= text.length) return;
-    const rest = text.slice(pos);
-    let iterator: ReturnType<Database["iterateStatements"]> | undefined;
-    let step: Step;
-    let next: number;
-    try {
-      iterator = db.iterateStatements(rest);
-      const result = iterator.next();
-      if (result.done) {
-        iterator.return();
-        return;
+  let pos = skipTrivia(text, 0, true);
+  db.prepareEach(text, pos, (p) => {
+    const failed = "error" in p;
+    const next = failed ? statementEnd(text, pos) : p.tail;
+    const prepared = failed ? undefined : p.statement;
+    if (failed || prepared) {
+      const step: Step = { start: pos, end: trimEnd(text, pos, next) };
+      if (failed) step.error = p.error;
+      else if (prepared) step.prepared = prepared;
+      let stop: boolean;
+      try {
+        stop = visit(step) === false;
+      } finally {
+        prepared?.finalize();
       }
-      next = pos + rest.length - iterator.getRemainingSQL().length;
-      step = { start: pos, end: trimEnd(text, pos, next), prepared: result.value };
-    } catch (thrown) {
-      next = statementEnd(text, pos);
-      step = { start: pos, end: trimEnd(text, pos, next), error: messageOf(thrown) };
+      if (stop) return false;
     }
-    const stop = visit(step) === false;
-    try {
-      iterator?.return();
-    } catch {
-      // The iterator had already finalised itself on an error.
-    }
-    if (stop) return;
-    pos = Math.max(next, pos + 1);
-  }
-}
-
-/** SQLite's error for `text` as one statement, if it has one. */
-export function probe(db: Database, text: string): string | undefined {
-  let iterator: ReturnType<Database["iterateStatements"]> | undefined;
-  try {
-    iterator = db.iterateStatements(text);
-    iterator.next();
-    return undefined;
-  } catch (thrown) {
-    return messageOf(thrown);
-  } finally {
-    try {
-      iterator?.return();
-    } catch {
-      // Already finalised.
-    }
-  }
+    pos = skipTrivia(text, Math.max(next, pos + 1), true);
+    return pos;
+  });
 }
 
 /** The tokens of a statement without its comments. */

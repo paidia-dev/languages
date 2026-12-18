@@ -8,14 +8,12 @@
  * only prepared, never stepped: what the editor does on each pause in typing
  * cannot loop or change data.
  */
-import type { Database, Value } from "sql.js";
-import type { Sql } from "./engine.ts";
+import { Connection, type Sqlite, type SqliteError, type Value } from "./engine.ts";
 import {
   changesSchema,
   eachStatement,
   findName,
   messageOf,
-  probe,
   schemaOnly,
   significant,
 } from "./script.ts";
@@ -77,9 +75,9 @@ const SCHEMA_QUERY = `
 type Found = Omit<Entry, "start" | "end">;
 
 /** The objects of a database and their columns. */
-function readSchema(db: Database): Map<string, Found> {
+function readSchema(db: Connection): Map<string, Found> {
   const found = new Map<string, Found>();
-  const rows: Value[][] = db.exec(SCHEMA_QUERY)[0]?.values ?? [];
+  const rows: Value[][] = db.rows(SCHEMA_QUERY);
   for (const [kind, name, table, column, type, notNull, pk, dflt] of rows) {
     const k = String(kind) as Found["kind"];
     const key = keyOf(k, String(name));
@@ -92,7 +90,7 @@ function readSchema(db: Database): Map<string, Found> {
       entry.columns.push({
         name: String(column),
         type: String(type ?? ""),
-        notNull: notNull === 1,
+        notNull: Number(notNull) === 1,
         primaryKey: Number(pk ?? 0),
         default: dflt === null || dflt === undefined ? null : String(dflt),
       });
@@ -100,19 +98,23 @@ function readSchema(db: Database): Map<string, Found> {
   return found;
 }
 
-const SYNTAX = /^near "[\s\S]*": syntax error$/;
+const SYNTAX = /^near "([\s\S]*)": syntax error$/;
 const NAMED =
   /^(?:no such [a-z ]+|ambiguous column name|unrecognized token|unknown database)\s*:\s*"?([\s\S]+?)"?$/;
 const EXISTS = /^(?:table|index|view|trigger) (.+) already exists$/;
 
-/** The tokens of a statement SQLite rejected, as the token it blames, or all of it. */
+/**
+ * The token of a statement that SQLite's error blames, or all of it. SQLite
+ * gives the offset of the token for most errors (`sqlite3_error_offset`);
+ * for the rest, the message names it.
+ */
 export function locate(
-  db: Database,
   text: string,
   start: number,
   end: number,
-  message: string,
+  error: SqliteError | string,
 ): Problem {
+  const message = typeof error === "string" ? error : error.message;
   const tokens = significant(text, start, end);
   const first = tokens[0];
   const last = tokens.findLast((t) => t.text !== ";") ?? first;
@@ -120,19 +122,13 @@ export function locate(
   const blame = (t: Token | undefined): Problem =>
     t ? { start: t.start, end: t.end, message } : whole;
 
+  const at = typeof error === "string" ? undefined : error.at;
+  if (at !== undefined) return blame(tokens.find((t) => t.end > at) ?? last);
+
   if (message === "incomplete input") return blame(last);
 
-  if (SYNTAX.test(message)) {
-    // SQLite names the token the parser stopped at, which may also occur
-    // earlier. The first prefix of the statement that it rejects ends there.
-    if (tokens.length <= 300)
-      for (const t of tokens) {
-        const m = probe(db, text.slice(first?.start ?? start, t.end));
-        if (m !== undefined && /^near |^unrecognized token/.test(m)) return blame(t);
-      }
-    const near = /^near "([\s\S]*)"/.exec(message)?.[1];
-    return blame(tokens.find((t) => t.text === near));
-  }
+  const near = SYNTAX.exec(message)?.[1];
+  if (near !== undefined) return blame(tokens.find((t) => t.text === near));
 
   const named = NAMED.exec(message)?.[1] ?? EXISTS.exec(message)?.[1];
   if (named) {
@@ -145,8 +141,8 @@ export function locate(
   return whole;
 }
 
-export function analyze(sql: Sql, text: string): Analysis {
-  const db = new sql.Database();
+export function analyze(sqlite: Sqlite, text: string): Analysis {
+  const db = new Connection(sqlite);
   const statements: Analysis["statements"] = [];
   const problems: Problem[] = [];
   const steps: Analysis["steps"] = [];
@@ -155,15 +151,15 @@ export function analyze(sql: Sql, text: string): Analysis {
     eachStatement(db, text, (s) => {
       statements.push({ start: s.start, end: s.end });
       if (s.error !== undefined) {
-        problems.push(locate(db, text, s.start, s.end, s.error));
+        problems.push(locate(text, s.start, s.end, s.error));
         return;
       }
       const tokens = significant(text, s.start, s.end);
       if (!changesSchema(tokens)) return;
       try {
-        db.run(schemaOnly(text, tokens));
+        db.exec(schemaOnly(text, tokens));
       } catch (thrown) {
-        problems.push(locate(db, text, s.start, s.end, messageOf(thrown)));
+        problems.push(locate(text, s.start, s.end, messageOf(thrown)));
         return;
       }
       let found: Map<string, Found>;
@@ -172,7 +168,7 @@ export function analyze(sql: Sql, text: string): Analysis {
       } catch (thrown) {
         // Reading a view's columns expands the views it uses, which SQLite caps
         // (`too many references`): keep the schema as it was.
-        problems.push(locate(db, text, s.start, s.end, messageOf(thrown)));
+        problems.push(locate(text, s.start, s.end, messageOf(thrown)));
         return;
       }
       const added = [...found.keys()].filter((k) => !schema.has(k));

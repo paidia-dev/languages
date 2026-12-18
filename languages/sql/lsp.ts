@@ -1,9 +1,9 @@
 /**
- * The language worker of the SQL package: SQLite's own parser (sql.js, loaded
- * from the package's files) answers for the editor. Diagnostics are the
- * errors SQLite gives when it prepares each statement; hover and completion
- * come from the schema the script's CREATE statements build
- * (analysis.ts, context.ts). Nothing is run: only the schema statements
+ * The language worker of the SQL package: SQLite's own parser (its own
+ * WebAssembly build, loaded from the package's files) answers for the
+ * editor. Diagnostics are the errors SQLite gives when it prepares each
+ * statement, at the token it names; hover and completion come from the schema
+ * the script's CREATE statements build (analysis.ts, context.ts). Nothing is run: only the schema statements
  * reach the scratch database. A classic worker (a module worker made from a
  * blob: URL does not start in Chromium inside the frame's opaque origin).
  */
@@ -16,17 +16,17 @@ import {
 } from "@paidia/worker";
 import { type Analysis, analyze } from "./analysis.ts";
 import { complete, hover } from "./context.ts";
-import { load, type Sql } from "./engine.ts";
+import { load, type Sqlite } from "./engine.ts";
 import { lineStarts, offsetAt, rangeAt } from "./text.ts";
 
-function start(sql: Sql) {
+function start(sqlite: Sqlite) {
   // The latest analysis of each document: diagnostics, hover and completion
   // of one version share it.
   const analyses = new Map<string, Analysis>();
   const analysis = (document: Document): Analysis => {
     const known = analyses.get(document.uri);
     if (known && known.text === document.text) return known;
-    const fresh = analyze(sql, document.text);
+    const fresh = analyze(sqlite, document.text);
     analyses.delete(document.uri);
     analyses.set(document.uri, fresh);
     if (analyses.size > 8) analyses.delete(analyses.keys().next().value ?? "");

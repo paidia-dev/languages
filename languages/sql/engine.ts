@@ -1,18 +1,198 @@
 /**
- * sql.js, SQLite built to WebAssembly (sql-wasm.js and sql-wasm.wasm, the
- * package's own files), loaded in a worker. The script defines a global
- * `initSqlJs`; the module is handed to it as bytes, so it fetches nothing.
+ * SQLite's own WebAssembly build (`sqlite3.js` and `sqlite3.wasm`, made from
+ * SQLite's source by its `ext/wasm` build: modules/languages/sql.nix), and
+ * the part of its C API the workers use. A classic worker loads the
+ * "vanilla" build with `importScripts`, which defines `sqlite3InitModule`.
+ * In unit tests, the same SQLite comes from the npm distribution
+ * (`@sqlite.org/sqlite-wasm`), whose types these are.
  *
- * `useOldExtensionFunctions: false` makes `sin()` and the other math functions
- * SQLite's own, not sql.js's older ones (which it warns about on first use).
+ * Statements are prepared through the C API (`sqlite3_prepare_v3`), not the
+ * object API's `prepare`, because only the C API says where a statement ends
+ * (its tail) and where an error is (`sqlite3_error_offset`).
  */
-import type { InitOptions, SqlJsStatic } from "sql.js";
+import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 
-export type Sql = SqlJsStatic;
+export type Sqlite = Sqlite3Static;
 
-export async function load(): Promise<Sql> {
-  importScripts("sql-wasm.js");
-  const init = (globalThis as unknown as { initSqlJs: (o: InitOptions) => Promise<Sql> }).initSqlJs;
-  const wasmBinary = await (await fetch("sql-wasm.wasm")).arrayBuffer();
-  return init({ wasmBinary, useOldExtensionFunctions: false });
+/** A column's value as `sqlite3_column_js` gives it: a blob is a Uint8Array. */
+export type Value = string | number | bigint | Uint8Array | null;
+
+interface InitOptions {
+  locateFile?(path: string, prefix: string): string;
+}
+
+export async function load(): Promise<Sqlite> {
+  importScripts("sqlite3.js");
+  const init = (globalThis as unknown as { sqlite3InitModule(o?: InitOptions): Promise<Sqlite> })
+    .sqlite3InitModule;
+  // The worker runs from a blob: URL, so sqlite3.js cannot find sqlite3.wasm
+  // beside itself; the frame's world serves the package's files by name.
+  return init({ locateFile: (path) => path });
+}
+
+/** SQLite's own message, and where in the text it points (an index), if it says. */
+export class SqliteError extends Error {
+  readonly at: number | undefined;
+  constructor(message: string, at?: number) {
+    super(message);
+    this.at = at;
+  }
+}
+
+/** UTF-8 offsets of a text's UTF-16 indexes, as TextEncoder encodes it. */
+function utf8Offsets(text: string): Uint32Array {
+  const at = new Uint32Array(text.length + 1);
+  let b = 0;
+  for (let i = 0; i < text.length; i++) {
+    at[i] = b;
+    const c = text.charCodeAt(i);
+    if (c < 0x80) b += 1;
+    else if (c < 0x800) b += 2;
+    else if (c < 0xdc00 && c >= 0xd800 && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      at[++i] = b;
+      b += 4;
+    } else b += 3;
+  }
+  at[text.length] = b;
+  return at;
+}
+
+/** The first index whose UTF-8 offset is `byte` or more. */
+function indexAt(offsets: Uint32Array, byte: number): number {
+  let lo = 0;
+  let hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((offsets[mid] ?? 0) < byte) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** A prepared statement, finalised by its owner. */
+export class Statement {
+  readonly #sqlite: Sqlite;
+  readonly #db: Database;
+  readonly pointer: number;
+
+  constructor(sqlite: Sqlite, db: Database, pointer: number) {
+    this.#sqlite = sqlite;
+    this.#db = db;
+    this.pointer = pointer;
+  }
+
+  columnNames(): string[] {
+    const { capi } = this.#sqlite;
+    const n = capi.sqlite3_column_count(this.pointer);
+    return Array.from({ length: n }, (_, i) => capi.sqlite3_column_name(this.pointer, i));
+  }
+
+  /** Runs one step; true while it has a row. */
+  step(): boolean {
+    const { capi } = this.#sqlite;
+    const rc = capi.sqlite3_step(this.pointer);
+    if (rc === capi.SQLITE_ROW) return true;
+    if (rc === capi.SQLITE_DONE) return false;
+    throw new SqliteError(capi.sqlite3_errmsg(this.#db));
+  }
+
+  /** The current row: an integer is a number, or a bigint beyond 2^53. */
+  row(): Value[] {
+    const { capi } = this.#sqlite;
+    const n = capi.sqlite3_column_count(this.pointer);
+    return Array.from(
+      { length: n },
+      (_, i) => (capi.sqlite3_column_js(this.pointer, i) ?? null) as Value,
+    );
+  }
+
+  finalize(): void {
+    this.#sqlite.capi.sqlite3_finalize(this.pointer);
+  }
+}
+
+/** Where `prepare` found the next statement, or SQLite's error for it. */
+export type Prepared =
+  | { statement: Statement | undefined; tail: number }
+  | { error: SqliteError; tail?: undefined };
+
+/** A fresh in-memory database. */
+export class Connection {
+  readonly #sqlite: Sqlite;
+  readonly db: Database;
+
+  constructor(sqlite: Sqlite) {
+    this.#sqlite = sqlite;
+    this.db = new sqlite.oo1.DB(":memory:");
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  /** Runs every statement of `sql` to its end; SQLite's message if one fails. */
+  exec(sql: string): void {
+    const { capi } = this.#sqlite;
+    if (capi.sqlite3_exec(this.db, sql, 0, 0, 0) !== capi.SQLITE_OK)
+      throw new SqliteError(capi.sqlite3_errmsg(this.db));
+  }
+
+  /** The rows of one query. */
+  rows(sql: string): Value[][] {
+    const rows: Value[][] = [];
+    this.prepareEach(sql, 0, (p) => {
+      if ("error" in p) throw p.error;
+      if (!p.statement) return false;
+      try {
+        while (p.statement.step()) rows.push(p.statement.row());
+      } finally {
+        p.statement.finalize();
+      }
+      return false;
+    });
+    return rows;
+  }
+
+  /** Rows the latest INSERT, UPDATE or DELETE changed (sqlite3_changes64). */
+  changes(): number {
+    return Number(this.#sqlite.capi.sqlite3_changes64(this.db));
+  }
+
+  /**
+   * Prepares statements of `text` one at a time from index `from`: `next`
+   * gets each (indexes into `text`) and answers where to go on from, or
+   * false to stop. The text is copied into the module's memory once.
+   */
+  prepareEach(text: string, from: number, next: (prepared: Prepared) => number | false): void {
+    const { capi, wasm } = this.#sqlite;
+    const offsets = utf8Offsets(text);
+    const size = offsets[text.length] ?? 0;
+    const scope = wasm.scopedAllocPush();
+    try {
+      const [ppStmt, pzTail] = wasm.scopedAllocPtr(2);
+      const sql = wasm.scopedAlloc(size + 1);
+      new TextEncoder().encodeInto(text, wasm.heap8u().subarray(sql, sql + size));
+      wasm.poke8(sql + size, 0);
+      if (ppStmt === undefined || pzTail === undefined) throw new Error("no memory");
+      let pos: number | false = from;
+      while (pos !== false && pos < text.length) {
+        const head = offsets[pos] ?? 0;
+        wasm.pokePtr(ppStmt, 0);
+        wasm.pokePtr(pzTail, 0);
+        const rc = capi.sqlite3_prepare_v3(this.db, sql + head, size - head, 0, ppStmt, pzTail);
+        if (rc !== capi.SQLITE_OK) {
+          const offset = capi.sqlite3_error_offset(this.db);
+          const at = offset >= 0 ? indexAt(offsets, head + offset) : undefined;
+          pos = next({ error: new SqliteError(capi.sqlite3_errmsg(this.db), at) });
+        } else {
+          const pointer = wasm.peekPtr(ppStmt);
+          const tail = indexAt(offsets, wasm.peekPtr(pzTail) - sql);
+          const statement = pointer ? new Statement(this.#sqlite, this.db, pointer) : undefined;
+          pos = next({ statement, tail });
+        }
+      }
+    } finally {
+      wasm.scopedAllocPop(scope);
+    }
+  }
 }

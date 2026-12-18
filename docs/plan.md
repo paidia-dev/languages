@@ -23,7 +23,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Agda | D30 |
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
-| SQL | D42 |
+| SQL | D42, SQLite's own WebAssembly build L22 |
 | Prolog | D43 |
 | Gleam | D44 |
 | Lua | D45 |
@@ -524,3 +524,42 @@ lie, the operators asked), `rocq-conformance` (the kit's stepping section: steps
 its tag check finds no tagged item on the first example), `agda-examples` (a goal's tags and a
 name's detail), and the specs: Rocq steps on, back and by key, draws the bar of what it still
 checks, and gives a tag's detail in three browsers; Agda gives a hole's goal with tags.
+
+### L22. SQL on SQLite's own WebAssembly build (2026-12-18)
+
+The SQL package runs SQLite 3.54.1 as the SQLite project builds it for the web: the "vanilla"
+build of `ext/wasm` (`sqlite3.js` and `sqlite3.wasm`), made in Nix from SQLite's source tree
+by its own makefile. It replaces sql.js, D42's engine; the package's shape (two workers, the
+`run` and `schema` outputs, the scratch database) stays. 3.54.1 is the SQLite of sql.js 1.17.0,
+so the examples print the same.
+
+- **Why.** It is SQLite's supported route, kept current by the SQLite project, and its build is
+  full-featured where sql.js's has FTS3 and math alone: FTS5, R-tree, `percentile`, `dbstat`,
+  the `bytecode` and `stmt` virtual tables, sessions. Integers are BigInt beyond 2^53, so a
+  table shows them exactly, as their digits; sql.js gave a rounded double.
+- **From source, not npm.** The npm distribution, `@sqlite.org/sqlite-wasm`, ships only ES
+  modules that find their wasm with `import.meta.url`; a frame's worker is classic (a module
+  worker from a `blob:` URL does not start in Chromium's opaque origin). The vanilla build is
+  the classic script SQLite documents for `importScripts`.
+- **The build.**
+  - `-Oz` and `wasm-strip`, as SQLite's downloads. `omit-api` leaves out OPFS, kvvfs and
+    Worker1: no storage outlives a run, and the workers call SQLite directly.
+  - The optional `wasm-opt` pass is off: with nixpkgs' binaryen 133, its `--all-features`
+    gives a module Node.js 24 does not compile ("unknown import kind").
+  - `ext/wasm/config.make` is made from its template with the tools' paths, in place of
+    configure's search for an Emscripten SDK, which nixpkgs' Emscripten is not laid out as.
+    The build's preprocessor `c-pp` is linked with libm, which its link line lacks.
+  - The workers' build minifies `sqlite3.js` with Vite's minifier, licence comments kept: 41 kB
+    with brotli, from 134 kB. It stays a classic script, loaded once for both workers.
+- **The unit tests** run on the npm distribution of the same version (Node's entry), whose
+  types the workers use. Evaluating `modules/languages/sql.nix` fails if the versions differ.
+- **The C API for statements.** The object API's `prepare` gives neither a statement's tail
+  nor the error's place. The workers prepare with `sqlite3_prepare_v3` on the script's UTF-8
+  copy in the module's memory and read SQLite's tail; values come from `sqlite3_column_js`.
+  An error is drawn at the token `sqlite3_error_offset` names, its byte offset counted back
+  into the text's UTF-16 indexes. An error without an offset (`no such table`, a run-time
+  error) is placed by the name in its message.
+- **Kept.** One worker for the editor and one for runs; no threads (SQLite's only parallelism
+  is the sorter's helper threads, which a playground would not notice); no persistence, and
+  ATTACH and VACUUM INTO refused, since the build's memory file system lives as long as the
+  worker. Size: 0.43 MB with brotli; sql.js's package was 0.34 MB.
