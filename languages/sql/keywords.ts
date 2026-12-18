@@ -125,4 +125,16 @@ export const FUNCTIONS: [string, string][] = [
   ["tan", "tan(X)"],
   ["degrees", "degrees(X)"],
   ["radians", "radians(X)"],
+  // Percentiles
+  ["median", "median(X)"],
+  ["percentile", "percentile(Y, P)"],
+  ["percentile_cont", "percentile_cont(Y, P)"],
+  ["percentile_disc", "percentile_disc(Y, P)"],
+  // Full-text search: the module and its functions (https://sqlite.org/fts5.html)
+  ["fts5", "CREATE VIRTUAL TABLE t USING fts5(column, …)"],
+  ["bm25", "bm25(T, weight, …)"],
+  ["highlight", "highlight(T, column, open, close)"],
+  ["snippet", "snippet(T, column, open, close, ellipsis, tokens)"],
+  // R-tree, the spatial index (https://sqlite.org/rtree.html)
+  ["rtree", "CREATE VIRTUAL TABLE t USING rtree(id, min1, max1, …)"],
 ];

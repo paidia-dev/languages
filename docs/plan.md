@@ -561,3 +561,7 @@ print the same.
   is the sorter's helper threads, which a playground would not notice); no persistence, and
   ATTACH and VACUUM INTO refused, since the build's memory file system lives as long as the
   worker. Size: 0.44 MB with brotli; sql.js's package was 0.34 MB.
+- **What the reader gets of the extensions.** Completion offers `fts5`, `rtree`, FTS5's
+  `bm25`, `highlight` and `snippet`, and the percentile functions; an example, "Full-text
+  search", whose table its check compares too (`expectedOutputs`); the schema output leaves
+  out the shadow tables a virtual table keeps its data in (`pragma_table_list`'s `shadow`).

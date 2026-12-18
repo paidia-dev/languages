@@ -100,6 +100,12 @@ let
       file = "recursive";
     }
     {
+      name = "Full-text search";
+      file = "fts";
+      # The table too: FTS5's ranking and highlight, not only the counts.
+      tables = true;
+    }
+    {
       name = "A syntax error";
       file = "error";
       status = "error";
@@ -180,6 +186,9 @@ let
             expected = "examples/${e.file}.expected";
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.optionalAttrs (e.tables or false) {
+            expectedOutputs.run = "examples/${e.file}.run.expected";
+          }
         ) examples;
         # The package's own code; SQLite and its JavaScript API (public
         # domain, the blessing); Emscripten's runtime and musl (MIT).

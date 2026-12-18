@@ -218,6 +218,15 @@ describe("schema", () => {
     ]);
   });
 
+  test("a virtual table, not the shadow tables it keeps its data in", () => {
+    const analysis = analyze(
+      sqlite,
+      "create virtual table d using fts5(body); create virtual table r using rtree(id, x0, x1);",
+    );
+    expect([...analysis.schema.keys()]).toEqual(["table:d", "table:r"]);
+    expect(analysis.schema.get("table:d")?.columns.map((c) => c.name)).toEqual(["body"]);
+  });
+
   test("a renamed table keeps its statement", () => {
     const text = "create table a (x);\nalter table a rename to b;";
     const analysis = analyze(sqlite, text);
@@ -269,6 +278,12 @@ describe("completion", () => {
     expect(l).toContain("SELECT");
     expect(l).toContain("count");
     expect(l).toContain("users");
+  });
+
+  test("the extensions the build has: FTS5, R-tree, percentiles", () => {
+    expect(labels("create virtual table t using ft")).toContain("fts5");
+    expect(labels("create virtual table t using rt")).toContain("rtree");
+    expect(labels("select med")).toContain("median");
   });
 
   test("a statement's own tables give their columns first", () => {

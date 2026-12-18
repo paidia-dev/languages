@@ -72,9 +72,21 @@ const SCHEMA_QUERY = `
   where m.name not like 'sqlite\\_%' escape '\\'
   order by m.temp, m.id, p.cid`;
 
+const VIRTUAL_QUERY = `
+  select name from sqlite_master where type = 'table' and sql like 'create virtual table%'
+  union all
+  select name from sqlite_temp_master where type = 'table' and sql like 'create virtual table%'`;
+
+const quote = (name: string) => `'${name.replaceAll("'", "''")}'`;
+
 type Found = Omit<Entry, "start" | "end">;
 
-/** The objects of a database and their columns. */
+/**
+ * The objects of a database and their columns; not the shadow tables a
+ * virtual table keeps its data in (FTS5's `t_data`, R-tree's `t_node`).
+ * Only a table named after a virtual table is asked about: `pragma_table_list`
+ * counts the columns of what it lists, which for deep views is slow.
+ */
 function readSchema(db: Connection): Map<string, Found> {
   const found = new Map<string, Found>();
   const rows: Value[][] = db.rows(SCHEMA_QUERY);
@@ -94,6 +106,13 @@ function readSchema(db: Connection): Map<string, Found> {
         primaryKey: Number(pk ?? 0),
         default: dflt === null || dflt === undefined ? null : String(dflt),
       });
+  }
+  const prefixes = db.rows(VIRTUAL_QUERY).map(([name]) => `${String(name).toLowerCase()}_`);
+  for (const [key, entry] of found) {
+    const name = entry.name.toLowerCase();
+    if (entry.kind !== "table" || !prefixes.some((p) => name.startsWith(p))) continue;
+    const [type] = db.rows(`select type from pragma_table_list(${quote(entry.name)})`)[0] ?? [];
+    if (type === "shadow") found.delete(key);
   }
   return found;
 }
