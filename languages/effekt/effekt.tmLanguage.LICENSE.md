@@ -16,4 +16,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-From effekt-lang/effekt-vscode at 80ef11eb6d844bdc53dbc840f84f75554b715f39, syntaxes/effekt.tmLanguage.json.
+From effekt-lang/effekt-vscode at 80ef11eb6d844bdc53dbc840f84f75554b715f39, syntaxes/effekt.tmLanguage.json,
+with two additions for syntax that Effekt 0.83.0 and 0.84.0 added and that grammar does not
+know yet: an integer in eight hex digits (`0xDEADBEEF`, `constant.numeric.integer.hexadecimal`),
+and a raw line (`#| text`, `string.quoted.other.raw`). `grammar.test.ts` holds both.

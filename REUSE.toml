@@ -31,3 +31,11 @@ path = "languages/rust/ra_ap_paths.patch"
 precedence = "override"
 SPDX-FileCopyrightText = "The rust-analyzer authors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# Effekt's TextMate grammar, from effekt-vscode (MIT), with two rules added
+# (languages/effekt/effekt.tmLanguage.LICENSE.md).
+[[annotations]]
+path = "languages/effekt/effekt.tmLanguage.json"
+precedence = "override"
+SPDX-FileCopyrightText = "The Effekt authors"
+SPDX-License-Identifier = "MIT"

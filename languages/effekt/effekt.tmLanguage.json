@@ -348,12 +348,16 @@
           "name": "constant.numeric.integer.effekt"
         },
         {
-          "match": "\\b0x(?:(?![0-9A-Fa-f])|[0-9A-Fa-f](?![0-9A-Fa-f])|[0-9A-Fa-f]{3,}|[^0-9A-Fa-f]\\w*)",
+          "match": "\\b0x(?:(?![0-9A-Fa-f])|[0-9A-Fa-f](?![0-9A-Fa-f])|[0-9A-Fa-f]{3,7}(?![0-9A-Fa-f])|[0-9A-Fa-f]{9,}|[^0-9A-Fa-f]\\w*)",
           "name": "invalid.illegal.byte.effekt"
         },
         {
           "match": "\\b0x[0-9A-Fa-f]{2}(?![0-9A-Fa-f])",
           "name": "constant.numeric.byte.effekt"
+        },
+        {
+          "match": "\\b0x[0-9A-Fa-f]{8}(?![0-9A-Fa-f])",
+          "name": "constant.numeric.integer.hexadecimal.effekt"
         },
         {
           "include": "#characters"
@@ -386,6 +390,22 @@
           "begin": "\"\"\"",
           "end": "\"\"\"",
           "comment": "Important: only single-line strings can have escapes!",
+          "patterns": [
+            {
+              "include": "#stringTemplates"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.other.raw.effekt",
+          "begin": "#\\|",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.effekt"
+            }
+          },
+          "end": "$",
+          "comment": "A raw line runs from #| to the end of the line, without escapes; lines in a row are one string.",
           "patterns": [
             {
               "include": "#stringTemplates"
