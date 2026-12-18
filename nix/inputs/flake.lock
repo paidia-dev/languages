@@ -407,6 +407,7 @@
         "opam-repository": "opam-repository",
         "oxcaml-opam-repository": "oxcaml-opam-repository",
         "rust-overlay": "rust-overlay",
+        "sbt-derivation": "sbt-derivation",
         "treefmt-nix": "treefmt-nix"
       }
     },
@@ -427,6 +428,22 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "sbt-derivation": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1698464090,
+        "narHash": "sha256-Pnej7WZIPomYWg8f/CZ65sfW85IfIUjYhphMMg7/LT0=",
+        "owner": "zaninime",
+        "repo": "sbt-derivation",
+        "rev": "6762cf2c31de50efd9ff905cbcc87239995a4ef9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zaninime",
+        "repo": "sbt-derivation",
         "type": "github"
       }
     },

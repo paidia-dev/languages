@@ -47,7 +47,7 @@ function shift(d: Diagnostic, skip: number): Reported {
   return {
     range: { start, end },
     severity: d.severity ?? 1,
-    source: "effekt",
+    source: d.source ?? "effekt",
     message: d.message,
   };
 }

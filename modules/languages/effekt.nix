@@ -2,8 +2,9 @@
 #
 #   packages.effekt           the package directory: manifest.json, the two
 #                             workers, Effekt's compiler for JavaScript,
-#                             Effekt's TextMate grammar with its licence, and
-#                             the examples. `engines.effekt pkgs { }`.
+#                             Effekt's TextMate grammar (with the newer
+#                             syntax it lacks) and its licence, and the
+#                             examples. `engines.effekt pkgs { }`.
 #   packages.effekt-workers   effekt-compiler.js (the compiler as a classic
 #                             script, shared by both workers), compiler.js and
 #                             lsp.js (the workers, each bundled)
@@ -21,7 +22,8 @@
 #   checks.effekt-conformance the conformance kit on the package: a diagnostic,
 #                             hover and completion, every example, cancellation
 #   checks.effekt-examples    the examples again, with the type error and other
-#                             programs the kit cannot take (languages/effekt/check.ts)
+#                             programs the kit cannot take, and the language
+#                             server's help and hover (languages/effekt/check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), both loading the compiler with
 # `importScripts`, so a browser fetches it once:
@@ -39,44 +41,43 @@
 # The compiler is the one effekt-lang.org's online editor runs: the Scala.js
 # build of Effekt's compiler (`sbt assembleJS', effekt/js in effekt-lang/effekt),
 # with the standard library compiled into it as an in-memory file system.
-# Effekt publishes no such artifact -- a release carries the JVM jar only --
-# but effekt-lang/effekt-website's `update compiler' workflow builds it from
-# the newest release tag every week and commits it as src/effekt.js, the commit
-# naming the compiler's commit. So `compilers' below maps a release to the
-# website commit built from that release's tag, and the file is a fixed-output
-# fetch from the official repository, pinned by hash. The build is not
-# reproducible (each week's rebuild of one tag differs in bytes, not in size),
-# hence one commit per release, the first after it. Its licences: Effekt (MIT),
-# Kiama (MPL-2.0), the Scala and Scala.js
-# libraries (Apache-2.0); the file's header carries them into the package.
+# Effekt publishes no such artifact (a release carries the JVM jar only), so it
+# is built here from the release's tag, with Kiama (a submodule), the way
+# Effekt's own flake builds its compiler (effekt-nix's `buildEffektFromSource'):
+# zaninime/sbt-derivation, a fixed-output derivation of the sbt dependencies
+# (`depsHash'), then `sbt assembleJS' offline. effekt-nix itself carries no
+# licence, so only its recipe is followed. The build takes about four minutes.
+# It is not bit-reproducible: the order of the standard library's files and of
+# the exported methods varies between builds (as in the website's weekly builds
+# of one tag), so the cache serves a single build. Its licences: Effekt (MIT), Kiama
+# (MPL-2.0), the Scala and Scala.js libraries (Apache-2.0); the file's header
+# carries them into the package.
 #
-# To move to a newer release: find the website commit "Github Action: update
-# compiler <short sha>" whose submodule is the new tag's commit
-# (`gh api repos/effekt-lang/effekt-website/commits?path=src/effekt.js'), add it
-# below with `nix store prefetch-file' of its raw src/effekt.js, change
-# `version', and run `nix flake check'. Building it from source instead is
-# possible (the target is `effektJS/assembleJS'), at the cost of a Scala build
-# and a dependency hash per release. Scala.js's WebAssembly backend would run
-# faster but needs Wasm 3.0 (GC, exnref) and drops `@JSExport', which the
-# compiler's entry point is.
+# To move to a newer release: add it to `compilers' below with both hashes as
+# `lib.fakeHash', change `version', build `.#effekt-workers' twice and take each
+# hash the error names (the source's, then the dependencies'), and run `nix
+# flake check'. Scala.js's WebAssembly backend would run faster but needs Wasm
+# 3.0 (GC, exnref) and drops `@JSExport', which the compiler's entry point is.
 #
-# Slow: the compiler is many times slower in JavaScript than on the JVM where
-# overloads abound (a type error that tries 80 of them lists each), and
-# programs of the size of a lens library take minutes. The first run checks
-# the standard library (~1 s) and keeps it. The examples are small.
+# Slow where overloads abound: the compiler tries each, many times slower in
+# JavaScript than on the JVM, and programs of the size of a lens library took
+# minutes (0.82.0). The first run checks the standard library (~1 s) and keeps
+# it; then an example checks and compiles in under 0.1 s.
 {
+  inputs,
   lib,
   self,
   cp,
   ...
 }:
 let
-  version = "0.82.0";
+  version = "0.89.0";
 
+  # A release's source (with Kiama, a submodule) and the hash of its sbt dependencies.
   compilers = {
-    "0.82.0" = {
-      websiteRev = "bad3dd7269c521bb1ee8e240e8320a91d9ed2677"; # update compiler 03570ed (v0.82.0)
-      hash = "sha256-yDY3j6JGRSvJExTgMbY71tJk8RDiPTKhas4WFglQAOI=";
+    "0.89.0" = {
+      hash = "sha256-dK/h1UaIBoMyyhztLhJMht6Rwqx6eQlaJvr6ldl+58k=";
+      depsHash = "sha256-docRB4H9N32m8gGMZcrEe+16sfXKi7UuoMSkAqE4hkU=";
     };
   };
 
@@ -129,11 +130,37 @@ in
       pin =
         compilers.${version}
           or (throw "modules/languages/effekt.nix: no compiler for JavaScript is pinned for Effekt ${version}; the header says how to add one");
-      compiler = pkgs.fetchurl {
-        name = "effekt-${version}-compiler.js";
-        url = "https://raw.githubusercontent.com/effekt-lang/effekt-website/${pin.websiteRev}/src/effekt.js";
-        inherit (pin) hash;
+      compilerBuild = import inputs.sbt-derivation {
+        inherit pkgs version;
+        pname = "effekt-compiler-js";
+        src = pkgs.fetchFromGitHub {
+          owner = "effekt-lang";
+          repo = "effekt";
+          tag = "v${version}";
+          fetchSubmodules = true;
+          inherit (pin) hash;
+        };
+        depsSha256 = pin.depsHash;
+        depsArchivalStrategy = "copy";
+        # The compiler bridge, the libraries, and the Scala.js linker that `fullOptJS' loads.
+        depsWarmupCommand = ''
+          sbt scalaCompilerBridgeBinaryJar update effektJS/scalaJSLinkerImpl
+        '';
+        # Effekt has Scala identifiers outside ASCII.
+        LANG = "C.UTF-8";
+        LC_ALL = "C.UTF-8";
+        buildPhase = ''
+          runHook preBuild
+          sbt assembleJS
+          runHook postBuild
+        '';
+        installPhase = ''
+          runHook preInstall
+          install -Dm644 out/effekt.js $out/effekt.js
+          runHook postInstall
+        '';
       };
+      compiler = "${compilerBuild}/effekt.js";
 
       effekt = self.engines.effekt pkgs { };
     in

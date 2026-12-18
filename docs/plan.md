@@ -14,7 +14,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 |---|---|
 | OCaml | D22, several engines and steps D62, the Check library D60 |
 | Koka | D23, fip diagnostics and wrong JavaScript refused D59 |
-| Effekt | D24 |
+| Effekt | D24, 0.89.0 L25 |
 | OxCaml | D25 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58 |
 | JavaScript, TypeScript | D27 |
@@ -565,3 +565,47 @@ print the same.
   `bm25`, `highlight` and `snippet`, and the percentile functions; an example, "Full-text
   search", whose table its check compares too (`expectedOutputs`); the schema output leaves
   out the shadow tables a virtual table keeps its data in (`pragma_table_list`'s `shadow`).
+
+### L25. Effekt 0.89.0 (2026-12-18)
+
+Effekt moves from 0.82.0 to 0.89.0, the newest release. The compiler is still the Scala.js build
+that effekt-lang.org's editor runs (framework D24), now built here from the release's tag rather
+than fetched from effekt-website. Its JavaScript interface is unchanged.
+
+- **The route: Effekt's own Nix build.** Effekt's flake builds its compiler with effekt-nix's
+  `buildEffektFromSource`: zaninime/sbt-derivation (MIT), a fixed-output derivation of the sbt
+  dependencies, then sbt offline. The package does the same with `sbt assembleJS`, the target
+  the website's workflow runs: the tag `v0.89.0` with Kiama (a submodule), one source hash and
+  one dependency hash per release (`modules/languages/effekt.nix`). It takes about four minutes
+  (2.4 min for the dependencies, 1.3 min for the build). The output is not bit-reproducible:
+  the order of the standard library's files and of the exported methods varies between
+  builds, here as in the website's weekly builds of one tag, so the cache serves a single
+  build.
+  - Why: no wait on a weekly job that has lagged. effekt-website rebuilt 0.82.0 on 2, 9 and 16
+    November while 0.83.0 to 0.85.0 were out, so those releases never had a website build.
+  - effekt-nix itself carries no licence (rule 7 allows none without asking), so its recipe is
+    followed and only sbt-derivation is an input (`nix/inputs/flake.nix`).
+- **What a reader gains.** A diagnostic carries the compiler's notes and help after its text
+  (`help: Did you mean count?`, an unused `resume` explained, a type mismatch's reason as a note,
+  failing overloads as a tree), and its source names the phase that reported it (`effekt
+  [typer]`); the workers pass both on, and a compile error's phase (`[deadcode-elimination]`,
+  printed after its first line) becomes its source. Hover gives types and documentation also in
+  a program with a type error (0.89.0 keeps the tree when typing fails); after a parse or name
+  error the lexical fallback stays. `println` prints any value through its derived `show` (0.87.0). Runs
+  are about twice as fast under Node (the first 2.4 s to 1.3 s, an example's 0.1 to 0.2 s to
+  under 0.1 s), and the compiler is 0.61 MB with Brotli where it was 0.50 MB.
+- **The grammar.** The upstream TextMate grammar (effekt-vscode) is the newest and does not know
+  two additions to the language: an integer in eight hex digits (`0xDEADBEEF`, 0.83.0) and a raw
+  line (`#| text`, 0.84.0). The vendored copy takes both as two rules, noted beside it and held
+  by `grammar.test.ts`; a later copy of the upstream grammar that has them replaces it.
+- **Not taken.** The compiler's `inferredCaptures` gives the Scala text of a capture set
+  (`CaptureSet(Set(io))`), not Effekt's printer, so no inlay hints of captures; the JVM
+  server's newer features (related information, definition links) are not in the JavaScript
+  build. Scala.js's WebAssembly backend stays later: it ignores `@JSExport`, which the
+  compiler's entry point is, and its gain (about 30% on computation) does not change how long
+  overloads take.
+
+Checked by `effekt-examples` (every example and its expected output unchanged; a diagnostic's
+help and phase, a compile error's phase; eight-digit hex integers, raw lines and `println` of a
+record, which 0.82.0 rejects; hover in a program with a type error), `effekt-conformance`,
+`effekt-sources`, the unit tests and the spec in three browsers.

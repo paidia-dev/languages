@@ -12,7 +12,9 @@
  * line, as `line:column severity: first line of the message`. (The
  * conformance kit takes only examples that run, so these are checked here.)
  * The fixed programs after that cover a warning, a runtime error, a program
- * without `main` and a missing import.
+ * without `main` (and the phase that found it), newer syntax and printing, and
+ * a missing import; then the language server: a
+ * diagnostic's help and phase, and hover in a program with a type error.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,6 +29,8 @@ interface Run {
   status: string;
   text: string;
   diagnostics: string[];
+  /** Each diagnostic's source, in the same order. */
+  sources: string[];
 }
 
 let count = 0;
@@ -37,7 +41,7 @@ async function run(code: string): Promise<Run> {
     { timeoutMs: 120_000 },
   );
   const { items } = result;
-  const diagnostics = items
+  const reported = items
     .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
     .flatMap(
       (i) =>
@@ -45,13 +49,15 @@ async function run(code: string): Promise<Run> {
           range: { start: { line: number; character: number } };
           severity: number;
           message: string;
+          source?: string;
         }[],
-    )
-    .map(
-      (d) =>
-        `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 1 ? "error" : "warning"}: ${d.message.split("\n")[0]}`,
     );
-  return { status: result.status, text: printedText(items), diagnostics };
+  const diagnostics = reported.map(
+    (d) =>
+      `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 1 ? "error" : "warning"}: ${d.message.split("\n")[0]}`,
+  );
+  const sources = reported.map((d) => d.source ?? "");
+  return { status: result.status, text: printedText(items), diagnostics, sources };
 }
 
 let failed = 0;
@@ -107,8 +113,23 @@ for (const name of names.sort()) {
 {
   const got = await run('def hello() = println("hi")\n');
   expect(
-    "a program without main",
-    got.status === "error" && got.diagnostics.some((d) => d.includes("main")),
+    "a program without main, the phase that found it as the source",
+    got.status === "error" &&
+      got.diagnostics.includes("1:1 error: No main function defined") &&
+      got.sources.includes("effekt [deadcode-elimination]"),
+    () => JSON.stringify(got),
+  );
+}
+{
+  // Syntax and printing newer than 0.82.0: an integer in eight hex digits, raw lines (no
+  // escapes; a line in a row joins with a newline), and `println` of a record through the
+  // `show` the compiler derives for it.
+  const got = await run(
+    'record P(x: Int, y: String)\n\ndef main() = {\n  println(0xDEADBEEF)\n  val s =\n    #| a "raw" \\ line\n    #| and the next\n  println(s)\n  println(P(1, "a"))\n}\n',
+  );
+  expect(
+    "hex integers, raw lines and println of a record",
+    got.status === "ok" && got.text === '3735928559\n a "raw" \\ line\n and the next\nP(1, a)\n',
     () => JSON.stringify(got),
   );
 }
@@ -119,6 +140,41 @@ for (const name of names.sort()) {
     got.status === "error" && got.diagnostics[0]?.startsWith("1:") === true,
     () => JSON.stringify(got),
   );
+}
+
+// The language server: the compiler's help and phase, and types in a program with a type error.
+{
+  const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+  const typo = lsp.open("def main() = {\n  val count = 1\n  println(coutn)\n}\n", {
+    uri: "playground:///check/typo.effekt",
+  });
+  const got = await lsp.diagnostics(typo, { timeoutMs: 120_000 });
+  expect(
+    "a diagnostic carries the compiler's help and the phase that reported it",
+    got.some(
+      (d) => d.message.includes("help: Did you mean count?") && d.source === "effekt [namer]",
+    ),
+    () => JSON.stringify(got),
+  );
+  const broken = lsp.open(
+    '/// Doubles a number.\ndef double(x: Int): Int = x * 2\n\ndef main() = {\n  val n: Int = "one"\n  println(double(3))\n}\n',
+    { uri: "playground:///check/broken.effekt" },
+  );
+  const hover = JSON.stringify(
+    await lsp.request(
+      "textDocument/hover",
+      { textDocument: { uri: broken }, position: { line: 5, character: 11 } },
+      { timeoutMs: 120_000 },
+    ),
+  );
+  expect(
+    "hover gives the type and documentation in a program with a type error",
+    hover.includes("def double(x: Int): Int") &&
+      hover.includes("Doubles a number.") &&
+      !hover.includes("As declared"),
+    () => hover,
+  );
+  await lsp.close();
 }
 
 await pkg.close();

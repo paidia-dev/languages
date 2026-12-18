@@ -13,9 +13,11 @@
  * milliseconds, and more where overloads abound. So a change waits 300 ms for
  * the next, and a check always takes the newest text.
  *
- * Hover needs a program that type-checks: the compiler keeps no types of one
- * with errors. Then hover shows the declaration of the name as written in the
- * document or in a module it imports, and says so. Completion is lexical
+ * A diagnostic's text carries the compiler's notes and help ("Did you mean
+ * count?"), its source the phase that reported it (`effekt [namer]`). Hover
+ * gives types also in a program with type errors; after a parse or name error
+ * the compiler keeps none, and hover shows the declaration of the name as
+ * written in the document or in a module it imports, and says so. Completion is lexical
  * (./declarations.ts), because the compiler's JavaScript build exports none.
  */
 import { serve } from "@paidia/worker";
@@ -55,7 +57,7 @@ function start(engine: Engine) {
       diagnostics = Array.from(compiler.typecheck(MAIN), (d) => ({
         range: { start: d.range?.start ?? ORIGIN, end: d.range?.end ?? d.range?.start ?? ORIGIN },
         severity: d.severity ?? 1,
-        source: "effekt",
+        source: d.source ?? "effekt",
         message: String(d.message),
       }));
     } catch (error) {

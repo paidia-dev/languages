@@ -50,6 +50,16 @@
       flake = false;
     };
 
+    # The sbt builder Effekt's own Nix route uses (effekt-nix's
+    # `buildEffektFromSource'): a fixed-output derivation of the build's
+    # dependencies, then the build offline. Effekt's compiler for JavaScript
+    # is built with it (modules/languages/effekt.nix). Only its builder
+    # function is used.
+    sbt-derivation = {
+      url = "github:zaninime/sbt-derivation";
+      flake = false;
+    };
+
     # OxCaml's toolchain (modules/languages/oxcaml.nix). nixpkgs has none of
     # it: OxCaml ships as an opam repository layered over the official one,
     # and tweag's opam-nix runs opam's own solver over both. Each is pinned

@@ -81,15 +81,22 @@ test("wordAt finds the identifier at a position", () => {
 describe("compileErrors", () => {
   test("reads the messages about the main file and drops the others", () => {
     const text =
-      "[error] other.effekt:2:3: stale\n[error] main.effekt:1:1: No main function defined\nmore";
+      "[error] other.effekt:2:3: stale\n[error] main.effekt:1:1: No main function defined [deadcode-elimination]\nmore";
     expect(compileErrors(text)).toEqual([
       {
         range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
         severity: 1,
-        source: "effekt",
+        source: "effekt [deadcode-elimination]",
         message: "No main function defined\nmore",
       },
     ]);
+  });
+
+  test("leaves the source plain for a message without a phase", () => {
+    expect(compileErrors("[error] main.effekt:2:1: Something [odd] here")[0]).toMatchObject({
+      source: "effekt",
+      message: "Something [odd] here",
+    });
   });
 
   test("keeps a text it cannot read as one message", () => {

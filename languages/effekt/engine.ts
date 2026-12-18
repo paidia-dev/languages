@@ -7,7 +7,7 @@
  *   effektCompiler   the compiler's `effekt` export. Its one class,
  *                    `LanguageServer()`, is a compiler over an in-memory file
  *                    system that holds the standard library (`common/`, `js/`)
- *   effektVersion    the release, e.g. "0.82.0"
+ *   effektVersion    the release, e.g. "0.89.0"
  *   effektStdlib     the standard library's module names, for completing imports
  *
  * Both workers load the same file, so the browser fetches it once.
@@ -23,7 +23,9 @@ export interface Diagnostic {
   range: { start: Position; end: Position };
   /** LSP's: 1 error, 2 warning, 3 information, 4 hint. */
   severity?: 1 | 2 | 3 | 4;
+  /** The text, with the compiler's notes and help after it, indented (`  * help: Did you mean count?`). */
   message: string;
+  /** The compiler's: `effekt` and the phase that reported it, as `effekt [typer]`. */
   source?: string;
 }
 
@@ -33,7 +35,10 @@ export interface Compiler {
   readFile(path: string): string;
   /** The diagnostics of the type check of a file, which the compiler keeps for `infoAt`. */
   typecheck(path: string): ArrayLike<Diagnostic>;
-  /** Markdown about the symbol at a position, or null. Needs a program that type-checks. */
+  /**
+   * Markdown about the symbol at a position, or null. Answers after a type error too; after a
+   * parse or name error, null.
+   */
   infoAt(path: string, position: Position): string | null;
   /** Compiles a file for the `js-web` backend; the result is the path of the program. Throws the errors. */
   compileFile(path: string): string;
@@ -108,19 +113,27 @@ export const ORIGIN: Position = { line: 0, character: 0 };
 
 /**
  * The messages of a failed `compileFile`, one formatted text:
- * `[error] main.effekt:1:1: No main function defined`, a message running to the next one.
- * Those about other files (the compiler keeps the errors of earlier ones) are dropped.
+ * `[error] main.effekt:1:1: No main function defined [deadcode-elimination]`, a message
+ * running to the next one. The phase that ends its first line becomes the source, as
+ * `typecheck` gives it (`effekt [deadcode-elimination]`). Those about other files (the
+ * compiler keeps the errors of earlier ones) are dropped.
  */
 export function compileErrors(text: string): Diagnostic[] {
   const found: Diagnostic[] = [];
-  let current: { line: number; character: number; severity: 1 | 2; lines: string[] } | null = null;
+  let current: {
+    line: number;
+    character: number;
+    severity: 1 | 2;
+    source: string;
+    lines: string[];
+  } | null = null;
   const finish = () => {
     if (current && current.line >= 0) {
       const start = { line: current.line, character: current.character };
       found.push({
         range: { start, end: start },
         severity: current.severity,
-        source: "effekt",
+        source: current.source,
         message: current.lines.join("\n").trim(),
       });
     }
@@ -131,11 +144,13 @@ export function compileErrors(text: string): Diagnostic[] {
     if (head) {
       finish();
       const mine = head[2] === MAIN;
+      const first = /^(.*?) \[([a-z][a-z0-9-]*)\]$/.exec(head[5] ?? "");
       current = {
         line: mine ? Number(head[3]) - 1 : -1,
         character: Number(head[4]) - 1,
         severity: head[1] === "error" ? 1 : 2,
-        lines: [head[5] ?? ""],
+        source: first ? `effekt [${first[2]}]` : "effekt",
+        lines: [first ? (first[1] ?? "") : (head[5] ?? "")],
       };
     } else if (current) current.lines.push(line);
   }
