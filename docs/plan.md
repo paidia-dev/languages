@@ -32,7 +32,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scala (after the split) | L30 |
 | Scheme | D48 |
 | The site | D36 |
-| Lean (not built) | D21 |
+| Lean | D21, native on a remote first L23 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -572,7 +572,8 @@ print the same.
 
 ### L23. Lean 4, native on a remote first (2026-12-18)
 
-The package `lean` is Lean 4.37.1 (the newest release, rule 6), built from source in
+The package `lean` is Lean 4.37.1 (the newest release, rule 6: checked 2026-12-18 against
+Lean's releases, where 4.38.0-rc1 is a pre-release), built from source in
 `modules/languages/_lean/toolchain.nix` over nixpkgs' `lean4`. It runs only as an engine on a
 remote the site operates (the framework's D71, D99): `engines.lean`, `packages.lean`. It is not
 in `packageIds`, so it has no browser variant, no page on the site and no browser spec.
@@ -580,8 +581,27 @@ in `packageIds`, so it has no browser variant, no page on the site and no browse
 - **Variants by requirement**, each a later variant of the same worker:
   - **R1, now:** Lean's own server, native, in the remote's jail.
   - **R2:** Lean's file worker built by Emscripten with `-pthread` and 32-bit `.olean` files.
-    It waits for the framework's threaded variants. The two toolchains are built as
-    derivations first.
+    It waits for the framework's threaded variants. Its two toolchains are built
+    (`_lean/wasm.nix`; the changes to upstream's build are listed in its header):
+    `packages.lean-i686`, Lean for i686 with its library as 32-bit `.olean` files, and
+    `packages.lean-wasm`, Lean's own Emscripten build, as stage 1 on it.
+    Measured 2026-12-18 under Node 24, with Lean's Node driver, on a loaded machine:
+    - `lean.wasm` is 140 MB (11 MB in brotli at level 11, 22 MB in gzip); `lean.js` is
+      0.6 MB (0.1 MB in brotli).
+    - The library a reader fetches is the `.olean` files with their server and private
+      parts and the `.ir` files: Init 296 MB (103 MB in zstd), Std 242 MB (78 MB), Lean
+      977 MB (270 MB). The `.olean` files alone are 74, 81 and 101 MB.
+    - `--version` takes 3.5 s (compiling the module); a file importing nothing, 6 s;
+      Init, 51 to 67 s; Std, 72 to 99 s. Native i686 Lean takes 0.06 s, 0.5 s and 2.3 s.
+      Of Init's time, the import is 28 to 36 s and running its initializers 21 to 25 s:
+      Lean runs them in its interpreter, finding none of the native ones (2 ms natively).
+    - Peak memory (RSS, every Worker) is 2.1 GB with no import and 2.4 to 6.1 GB with
+      the examples.
+    - Every example's output equals native Lean's.
+    - `check` evaluates the two packages but never builds them, so a lock update can break
+      them unnoticed: R2 starts by rebuilding them.
+    - R2 is gated on Lean finding its native initializers in the wasm build. Until then a
+      reader waits 51 to 99 s for an import, with 2.4 to 6.1 GB of memory.
   - **R3:** one thread on JSPI, the only route to a host without headers. A spike after R2.
   - Why remote first: every browser build of Lean needs threads (the framework's D21), and R1
     needs nothing the framework lacks. It is also the oracle the browser variants are held to.
@@ -633,6 +653,11 @@ Facts relied on (2026-12-18, Lean 4.37.1 as built here, run through the package)
 - `$/lean/rpc/connect` gives a session id. The interactive goals' tags hold `{ p }`
   references, and the function head of an application is not a tag of its own.
 - `#print axioms` of an `omega` proof lists `Classical.choice` in 4.37.1, and did not in 4.36.
+- Upstream's CI does not build the WebAssembly job in 4.37.1 (it is commented out). As
+  upstream configures it, `lean.js` cannot start a thread: it waits for a Worker that never
+  starts, and with `EXPORT_ALL` a Worker fails as it loads. `_lean/wasm.nix` fixes both.
+- A module's native initializer is found with `dlsym(RTLD_DEFAULT, …)`. In the wasm build it
+  is not, so Lean interprets the initializers instead.
 
 Checked by `lean-conformance` (the kit through an unsafe-process remote), `lean-examples`
 (every example twice; the goals and their tags; a tag's detail and definition; checking; plain

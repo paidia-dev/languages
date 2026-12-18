@@ -18,6 +18,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The js_of_ocaml and wasm_of_ocaml authors"
 SPDX-License-Identifier = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"
 
+# Patches of Lean's source (Apache-2.0).
+[[annotations]]
+path = "modules/languages/_lean/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Lean authors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # Patches of Koka's source (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_koka/*.patch"

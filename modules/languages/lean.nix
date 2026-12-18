@@ -8,6 +8,10 @@
 #                              `engines.lean pkgs { }`.
 #   packages.lean-toolchain    Lean 4.37.1 built from source (_lean/toolchain.nix)
 #   packages.lean-workspace    the Lake workspace the server runs in (_lean/workspace.nix)
+#   packages.lean-i686         Lean built for i686, its library as 32-bit .olean files, and
+#   packages.lean-wasm         Lean's Emscripten build (-pthread) on it: the toolchain of the
+#                              browser variants, not a variant yet (_lean/wasm.nix); on
+#                              x86_64-linux only
 #   packages.lean-remote       remote.js, the worker for the remote, bundled
 #   checks.lean-conformance    the conformance kit through a loopback remote (unsafe-process):
 #                              a diagnostic, hover, completion, every example, cancellation
@@ -18,11 +22,13 @@
 #                              `main`'s output from `lean --run`, equal the package's
 #
 # The worker is Lean's own server, started as Lean's editors start it: `lake serve` in a
-# read-only Lake workspace (its watchdog and a file worker per document), behind an adapter (languages/lean/adapter.ts) that speaks the package protocol: LSP passes
-# through, `$/lean/fileProgress` is what is still checked, the goals come from Lean's RPC with
-# each subexpression a tag, in one RPC session per document. One worker serves `lsp` and `outputs`: the server holds the
-# environment. The adapter imports nothing of Node, so a browser build of Lean (threads, the
-# framework's TH) will serve it unchanged; only remote.ts, the transport, is Node's.
+# read-only Lake workspace (its watchdog and a file worker per document), behind an adapter
+# (languages/lean/adapter.ts) that speaks the package protocol: LSP passes through,
+# `$/lean/fileProgress` is what is still checked, the goals come from Lean's RPC with each
+# subexpression a tag, in one RPC session per document. One worker serves `lsp` and
+# `outputs`: the server holds the environment. The adapter imports nothing of Node, so a
+# browser build of Lean (the framework's threaded variants) will serve it unchanged; only
+# remote.ts, the transport, is Node's.
 #
 # The libraries are Lean's own: Init, Std and Lean. Batteries and Mathlib are an engine option
 # for later (docs/plan.md L23 measures them).
@@ -102,6 +108,7 @@ in
     let
       lean = mkPackage pkgs;
       toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
+      wasm = import ./_lean/wasm.nix { inherit pkgs; };
     in
     {
       packages = {
@@ -118,6 +125,11 @@ in
           script = "node languages/lean/build.ts $TMPDIR/worker";
           installPhase = "cp -r $TMPDIR/worker $out";
         };
+      }
+      # The browser variants' toolchain, not a variant yet (docs/plan.md L23): on x86-64 Linux
+      # alone, the one system with an i686 package set.
+      // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        inherit (wasm) lean-i686 lean-wasm;
       };
 
       checks = {
