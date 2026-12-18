@@ -15,7 +15,7 @@
    { part, line, column, endLine, endColumn } or { part: "check", name }.
    [onPhrase] is called as each phrase ends, with an object
 
-     { part, line, column, endLine, endColumn, printed, stdout, stderr, cut, ok,
+     { part, line, column, endLine, endColumn, printed, stdout, stderr, ok,
        diagnostics: [{ kind, message, line?, column?, endLine?, endColumn? }] }
 
    [part] is "setup", "code" or "tests"; lines count from 1, columns from 0 in
@@ -49,20 +49,6 @@ let output () =
   let o = take out in
   (o, take err)
 
-(* A phrase that prints without end is stopped by the host, which restarts
-   the worker; one that prints much and ends is cut here. *)
-let limit = 20_000
-
-let cut s =
-  if String.length s <= limit then (s, false)
-  else
-    (* Not inside a UTF-8 sequence: back up to the byte that starts it. *)
-    let n = ref limit in
-    while !n > 0 && Char.code s.[!n] land 0xC0 = 0x80 do
-      decr n
-    done;
-    (String.sub s 0 !n, true)
-
 let str s = Js.Unsafe.inject (Js.string s)
 let num (n : int) = Js.Unsafe.inject n
 let bool b = Js.Unsafe.inject (Js.bool b)
@@ -95,16 +81,12 @@ let part_name : Program.part -> string = function
   | Tests -> "tests"
 
 let phrase (part : Program.part) (p : Session.phrase) =
-  let printed, printed_cut = cut p.printed
-  and stdout, stdout_cut = cut p.stdout
-  and stderr, stderr_cut = cut p.stderr in
   obj
     ([
        ("part", str (part_name part));
-       ("printed", str printed);
-       ("stdout", str stdout);
-       ("stderr", str stderr);
-       ("cut", bool (printed_cut || stdout_cut || stderr_cut));
+       ("printed", str p.printed);
+       ("stdout", str p.stdout);
+       ("stderr", str p.stderr);
        ("diagnostics", arr (List.map diagnostic p.diagnostics));
        ("ok", bool p.ok);
      ]

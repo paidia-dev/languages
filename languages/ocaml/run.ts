@@ -12,8 +12,6 @@ export interface PhraseReport {
   printed: string;
   stdout: string;
   stderr: string;
-  /** Some output was cut, for being too long. */
-  cut: boolean;
   /** It compiled and ran without an exception. */
   ok: boolean;
   line: number;
@@ -209,11 +207,6 @@ export function execute(
         items.push({ kind: "text/x-ansi", data: { stream: "stdout", text: phrase.stdout } });
       if (phrase.stderr)
         items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: phrase.stderr } });
-      if (phrase.cut)
-        items.push({
-          kind: "text/x-ansi",
-          data: { stream: "stderr", text: "(some output was cut: it was too long)\n" },
-        });
       const answer = phrase.printed.replace(/\n+$/, "");
       if (answer)
         items.push({

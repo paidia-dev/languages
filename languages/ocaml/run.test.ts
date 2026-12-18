@@ -13,7 +13,6 @@ const phrase = (over: Partial<PhraseReport>): PhraseReport => ({
   printed: "",
   stdout: "",
   stderr: "",
-  cut: false,
   ok: true,
   line: 1,
   column: 0,
