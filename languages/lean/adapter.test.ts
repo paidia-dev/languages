@@ -134,7 +134,7 @@ describe("the adapter", () => {
     ]);
   });
 
-  it("holds an empty list until Lean finished checking its version", () => {
+  it("holds an empty list until Lean finished checking its version, for a host without checking", () => {
     const t = harness();
     t.host({
       method: "textDocument/didOpen",
@@ -163,6 +163,30 @@ describe("the adapter", () => {
     expect(published()).toEqual([2]);
     publish(2);
     expect(published()).toEqual([2, 2]);
+  });
+
+  it("sends an empty list at once to a host that named checking", () => {
+    const t = harness();
+    t.host({
+      id: 1,
+      method: "initialize",
+      params: { capabilities: { experimental: { playground: { features: ["checking"] } } } },
+    });
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    t.server({
+      method: "textDocument/publishDiagnostics",
+      params: { uri: "file:///work/main.lean", version: 1, diagnostics: [] },
+    });
+    expect(t.toHost.filter((m) => m["method"] === "textDocument/publishDiagnostics")).toEqual([
+      {
+        jsonrpc: "2.0",
+        method: "textDocument/publishDiagnostics",
+        params: { uri, version: 1, diagnostics: [] },
+      },
+    ]);
   });
 
   it("answers a tag it did not make with nothing", async () => {

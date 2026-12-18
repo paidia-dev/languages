@@ -22,7 +22,7 @@
       "id": "lean",
       "serves": ["lsp", "outputs"],
       "variants": [],
-      "remote": {}
+      "remote": { "features": ["checking", "inspect"] }
     }
   ],
   "examples": [

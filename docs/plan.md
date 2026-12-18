@@ -613,9 +613,11 @@ in `packageIds`, so it has no browser variant, no page on the site and no browse
   It imports nothing of Node, so a browser build gives it the server's streams unchanged.
   - LSP passes through, with URIs rewritten both ways. A place outside the documents is
     `playground://outside/`.
-  - Lean reports its diagnostics as it goes. An empty list published while Lean still checks
-    that version waits for the end of the check.
   - `$/lean/fileProgress` becomes `playground/checking` for a host that names the feature.
+    The manifest declares `checking` and `inspect` in the worker's `remote.features` (L32),
+    so a page names `checking` from the start.
+  - Lean reports its diagnostics as it goes. For a host that did not name `checking`, an empty
+    list published while Lean still checks that version waits for the end of the check.
   - Lean's RPC is used as its infoview uses it. There is one session per document, kept alive
     every 10 seconds and connected again on `RpcNeedsReconnect`.
   - The goals are `getInteractiveGoals` and `getInteractiveTermGoal` as the goals kind, each
@@ -1194,3 +1196,21 @@ in Chromium and Firefox.
   characters with numpy, Pillow and matplotlib), and `LicenseRef-pyodide-packages` is gone;
   `licenses/index.json` says in one sentence where its paths are in a built site.
   `REUSE.toml` named neither, so it is unchanged.
+
+### L32. The lock moves to framework c7fba04; Lean declares its features (2026-12-18)
+
+- **Lock.** `paidia` moves to the framework's `c7fba04`: variants by requirement (`requires`,
+  `lacks`) and `workers[].remote.features` (its D160). No package here has a threaded
+  variant, so none declares `requires`. Its npm packages' dependencies are unchanged, so both
+  npm locks stay. Nothing here uses a name its `docs/migrating.md` changed.
+- **Lean's features on the remote.** Lean's only worker runs on a remote, and the remote's
+  `hello` arrives after the reader's consent: too late for the page to name `checking` at
+  `initialize` from it. `source.json` now declares `remote.features: ["checking",
+  "inspect"]`, so a page and the kit know them from the manifest. The adapter sends an empty
+  list of diagnostics at once to a host that named `checking`, which hears what Lean still
+  checks; it holds one until the end of that version's check only for a host that did not.
+- **Scheme's answers.** `playground.c` checks the two allocations that copy an answer
+  (`pg_error`, `pg_call`): without memory, a call answers `{"recovered"|"fatal": true,
+  "error": "out of memory"}`, a static text. A text too long for `pg_escape`'s count to fit a
+  `size_t` is refused the same way, so that bound does not rest on the module's memory limit.
+  Not tested: a failed `malloc` needs a heap near the module's 768 MB.

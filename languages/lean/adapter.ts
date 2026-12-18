@@ -14,7 +14,9 @@
  *   outside them (a library's source) reaches the host as `playground://outside/`, as the
  *   framework's `worker lsp` bridge does (D99).
  * - **What Lean still checks** (`$/lean/fileProgress`) is `playground/checking`, for a host
- *   that named the feature, of its own documents only.
+ *   that named the feature (the manifest declares it in `remote.features`), of its own
+ *   documents only. Any other host gets an empty list of diagnostics only once Lean finished
+ *   checking its version.
  * - **Lean's RPC** as its infoview uses it (vscode-lean4, lean4web): one session per document,
  *   kept alive every 10 seconds while the document is open, connected again when Lean says so
  *   (a restarted file worker); the references an answer holds are released when the host
@@ -139,8 +141,8 @@ export function adapt({ host, server, root }: AdapterOptions): void {
   const progress = new Map<string, Range[]>();
   const told = new Map<string, Range[]>();
   /**
-   * An empty list Lean published while it still checked, with the version it is for, and the
-   * version Lean last finished.
+   * An empty list Lean published while it still checked, for a host that did not name
+   * `checking`, with the version it is for; and the version Lean last finished.
    */
   const held = new Map<string, { version: number; params: Json }>();
   const done = new Map<string, number>();
@@ -237,9 +239,15 @@ export function adapt({ host, server, root }: AdapterOptions): void {
       notify();
       if (!toHost.has(uri)) return;
       const shown = { ...params, diagnostics: list.filter((d) => !d.isSilent) };
-      // Lean reports as it goes, and first reports nothing: an empty list while it still checks
-      // that version waits for the end, so that a host sees no "no problems" that is not so.
-      if (shown.diagnostics.length === 0 && done.get(uri) !== version)
+      // Lean reports as it goes, and first reports nothing. A host that named `checking` (the
+      // manifest's `remote.features`) hears what Lean still checks, so it gets the list at once;
+      // for any other, an empty list waits for the end of that version's check, so that it sees
+      // no "no problems" that is not so.
+      if (
+        shown.diagnostics.length === 0 &&
+        done.get(uri) !== version &&
+        !hostFeatures.includes("checking")
+      )
         held.set(uri, { version, params: shown });
       else {
         held.delete(uri);
