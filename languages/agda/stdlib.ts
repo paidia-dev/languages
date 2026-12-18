@@ -6,7 +6,9 @@
  *   node stdlib.ts AGDA_WASM STDLIB_DIR MODULES OUT
  *
  * STDLIB_DIR is a checkout of the library (`src/` and its `.agda-lib` file);
- * MODULES the modules a program may import, separated by commas.
+ * MODULES the modules a program may import, separated by commas. With none
+ * (an empty MODULES), the archive is empty and a program imports only Agda's
+ * built-in modules.
  *
  * Checking the library from its sources takes minutes in WebAssembly (the
  * default modules' closure, 154 modules, about two), so a run could not
@@ -24,9 +26,13 @@ import { type Files, filesUnder, packFiles, runAgda } from "./engine.ts";
 import { Directory } from "@bjorn3/browser_wasi_shim";
 
 const [wasmPath, stdlibDir, modules, out] = process.argv.slice(2);
-if (!wasmPath || !stdlibDir || !modules || !out)
+if (!wasmPath || !stdlibDir || modules === undefined || !out)
   throw new Error("usage: stdlib.ts AGDA_WASM STDLIB_DIR MODULES OUT");
-const MODULES = modules.split(",");
+const MODULES = modules.split(",").filter((m) => m !== "");
+if (MODULES.length === 0) {
+  writeFileSync(out, packFiles(new Map()));
+  process.exit(0);
+}
 
 function collect(dir: string, files: Files = new Map()): Files {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

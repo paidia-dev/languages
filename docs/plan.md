@@ -788,13 +788,19 @@ stays.
     not its first line.
 - **Size.** The default modules' closure is 154 interfaces in 17.4 MB (16.1 MB with brotli;
   21.9 MB before), and the package is 22.5 MB with brotli where it was 28.8 MB.
+- **The standard library is an option.** `engines.agda pkgs { libraries = [ ]; }` builds the
+  package without it: `stdlib.bin` is an empty archive (the workers load it as before, with no
+  path that fails), the example that imports the library and its licence are left out, the
+  manifest's description does not name it, and the package is 6.4 MB. `agda-examples` runs the
+  fixed programs on such a package too, where importing `Data.Nat` is an error and the
+  description names no library. A site still chooses the modules with `libraries`.
 - **Not taken.** A persistent Agda between requests (`--interaction-json` on JSPI, or a reactor
   as Koka's server) waits for the framework's variants; `--parallel` needs a threaded runtime,
   which GHC's WebAssembly backend does not have, and does not yet suit interaction (Agda's issue
   #8477); the JavaScript backend for running programs stays later.
 
 Checked by `agda-examples` (every example twice, the goals and a name's detail, normalise,
-the unused-import warning),
+the unused-import warning, the library imported, and the same without the library),
 `agda-conformance` (the kit on every example, "Qualified do" among them), the unit tests and
 the spec in three browsers. `Cmd_why_in_scope` answers as L21 relies on.
 

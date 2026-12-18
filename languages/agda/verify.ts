@@ -3,7 +3,7 @@
  * world the sandbox frame gives the worker (the conformance kit's host). Run
  * by the `agda-examples` check:
  *
- *   node languages/agda/verify.ts <package-dir> <examples-dir>
+ *   node languages/agda/verify.ts <package-dir> <examples-dir> [--without-library]
  *
  * Every `<name>.agda` of the examples directory is checked twice (a second run
  * shows that runs do not affect each other). A program that checks prints its
@@ -14,15 +14,20 @@
  * programs after that cover `goals` and a name's detail in them
  * (`playground/inspect`), `normalise`, a syntax error, an unsolved meta
  * variable, a program whose module is named by a path, and a warning a program
- * turns on (Agda 2.9.0's unused imports).
+ * turns on (Agda 2.9.0's unused imports). With
+ * `--without-library` the package is one built with `libraries = [ ]`: a
+ * program that imports the standard library fails there, and the manifest's
+ * description does not name the library.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { printedText, startPackage } from "@paidia/core/conformance";
 import type { Goals, Item, Range } from "@paidia/protocol";
 
-const [dir, examples] = process.argv.slice(2);
-if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
+const [dir, examples, flag] = process.argv.slice(2);
+if (!dir || !examples || (flag !== undefined && flag !== "--without-library"))
+  throw new Error("usage: verify.ts <package-dir> <examples-dir> [--without-library]");
+const withoutLibrary = flag !== undefined;
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
@@ -202,6 +207,32 @@ for (const name of names.sort()) {
     () => JSON.stringify(got),
   );
 }
+{
+  const got = await produce("run", "module Library where\nopen import Data.Nat using (ℕ)\n");
+  expect(
+    withoutLibrary
+      ? "without the library: importing it is an error"
+      : "with the library: a module of it imports",
+    withoutLibrary
+      ? got.status === "error" && got.diagnostics.some((d) => d.includes("Data.Nat"))
+      : got.status === "ok",
+    () => JSON.stringify(got),
+  );
+}
+
+{
+  const { description } = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as {
+    description: string;
+  };
+  expect(
+    withoutLibrary
+      ? "without the library: the description does not name it"
+      : "with the library: the description names it",
+    description.includes("standard library") !== withoutLibrary,
+    () => description,
+  );
+}
+
 await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);

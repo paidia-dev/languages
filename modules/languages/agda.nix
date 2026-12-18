@@ -13,14 +13,16 @@
 #   engines.agda pkgs { id ? ; name ? ; aliases ? ; libraries ? defaultModules; }
 #                            the package with a standard-library module list
 #                            of your own: the modules a program may import,
-#                            each with everything it imports, precompiled
+#                            each with everything it imports, precompiled;
+#                            `[ ]` for none, a package without the library
 #                            (`lib.mkAgdaEngine' and `modules' are the old
 #                            names).
 #   checks.agda-conformance  the conformance kit on the package: a diagnostic,
 #                            hover and completion, every example, cancellation
 #   checks.agda-examples     the three outputs and a name's detail on fixed
 #                            programs, with the type error the kit does not
-#                            compare (languages/agda/verify.ts)
+#                            compare, on the package and on one without the
+#                            library (languages/agda/verify.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   check  serves `run` (type-check the module), `goals` (a goal's type and
@@ -48,7 +50,8 @@
 # package bundles it precompiled: the build loads a module importing
 # `modules` with the same Agda the page runs, under Node.js, and keeps the
 # sources and interfaces of what Agda checked (languages/agda/stdlib.ts).
-# Agda trusts an interface when its source's hash matches.
+# Agda trusts an interface when its source's hash matches. With
+# `libraries = [ ]` stdlib.bin is an empty archive.
 #
 # The grammar is the one GitHub uses (agda/agda-github-syntax-highlighting,
 # MIT), converted from YAML. The WASI implementation the workers run on is
@@ -111,7 +114,8 @@ let
   mkAgdaEngine =
     pkgs:
     {
-      # The standard library's modules to ship; `modules' is the old name.
+      # The standard library's modules to ship, `[ ]' for none; `modules' is
+      # the old name.
       libraries ? null,
       modules ? defaultModules,
     }:
@@ -119,6 +123,7 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) agda-wasm agda-workers agda-grammar;
       shipped = if libraries != null then libraries else modules;
+      withStdlib = shipped != [ ];
       stdlib = pkgs.runCommand "agda-stdlib-bundle" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
         cp -r ${stdlibSources} work
         chmod -R u+w work
@@ -140,16 +145,34 @@ let
         cp ${agda-grammar}/agda.tmLanguage.LICENSE $out/
         cp ${agda-wasm}/LICENSE.agda $out/
         cp ${self.packages.${system}.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
-        cp ${self.packages.${system}.agda-stdlib-source}/LICENCE $out/LICENSE.agda-stdlib
         cp ${../../languages/agda/examples}/*.{agda,expected} $out/examples/
+        ${
+          if withStdlib then
+            "cp ${self.packages.${system}.agda-stdlib-source}/LICENCE $out/LICENSE.agda-stdlib"
+          else
+            "rm $out/examples/stdlib.*"
+        }
       '';
+
+      # Without the library, neither the description nor an example claims it.
+      withLibrary = ", with part of the standard library.";
+      manifest =
+        if withStdlib then
+          source
+        else
+          assert lib.hasSuffix withLibrary source.description;
+          source
+          // {
+            description = lib.removeSuffix withLibrary source.description + ".";
+            examples = builtins.filter (e: e.path != "examples/stdlib.agda") source.examples;
+          };
     in
     cp.mkLanguage pkgs {
       id = "agda";
       inherit src;
       # agda.wasm (27.7 MiB) and stdlib.bin (16.6 MiB with the default modules) are over 16 MiB:
       # assemble stores each in parts (the framework's packages/build/assemble.ts), which the host joins.
-      inherit source;
+      source = manifest;
     };
 in
 {
@@ -164,6 +187,8 @@ in
     }:
     let
       agda = self.engines.agda pkgs { };
+      # The package without the standard library.
+      bare = self.engines.agda pkgs { libraries = [ ]; };
 
       grammarRev = "ba5005841ff9bdc5186af68befd58ed456fc7a8c";
     in
@@ -235,7 +260,10 @@ in
             (../../languages/agda + "/verify.ts")
             (../../languages/agda + "/examples")
           ];
-          script = "node languages/agda/verify.ts ${agda} languages/agda/examples";
+          script = ''
+            node languages/agda/verify.ts ${agda} languages/agda/examples
+            node languages/agda/verify.ts ${bare} ${bare}/examples --without-library
+          '';
         };
       };
     };
