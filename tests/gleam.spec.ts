@@ -101,3 +101,42 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("Gleam's own language server: signature help and formatting", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("gleam"));
+  await page.evaluate(({ uri, text }) => window.harness.editor("gleam", uri, text), {
+    uri: "playground:///gleam/server.gleam",
+    text: "import gleam/list\n\npub fn main() {\n  list.map([1], )\n}\n",
+  });
+  const editor = page.locator("#editor-gleam");
+  await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  // Signature help, which only the server offers (the package's own analysis had none), by its
+  // key inside the call.
+  await editor.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await expect(async () => {
+    await page.keyboard.press("ControlOrMeta+Shift+Space");
+    await expect(editor.locator(".cm-lsp-signature-tooltip")).toContainText(
+      "list.map(List(Int), with: fn(Int) -> a) -> List(a)",
+      { timeout: 2000 },
+    );
+  }).toPass({ timeout: 30_000 });
+
+  // Formatting, as `gleam format` writes the text, by its key.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("pub fn main(){\nlet x=1\nx}\n");
+  await expect(async () => {
+    await page.keyboard.press("Shift+Alt+f");
+    await expect(editor.locator(".cm-line").nth(1)).toHaveText("  let x = 1", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(editor.locator(".cm-line").first()).toHaveText("pub fn main() {");
+});

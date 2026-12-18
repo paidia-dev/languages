@@ -25,6 +25,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Koka authors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# A patch of Gleam's language server (Apache-2.0).
+[[annotations]]
+path = "modules/languages/_gleam/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Gleam contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
 [[annotations]]
 path = "languages/rust/ra_ap_paths.patch"

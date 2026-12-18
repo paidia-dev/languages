@@ -1,45 +1,65 @@
 /**
- * The language worker of the Gleam package: Gleam's compiler, built to
- * WebAssembly (compiler/), type-checks the program against the standard
- * library for the editor. Diagnostics are the compiler's own, with its spans
- * (errors and warnings); hover shows the type of what is under the pointer,
- * with the documentation of a library function; completion offers a module's
- * members after `module.`, module names after `import`, and otherwise the
- * keywords, the program's own names and its imports.
+ * The language worker of the Gleam package: Gleam's own language server, the
+ * `gleam-language-server` crate of the pinned release, built to WebAssembly
+ * (compiler/src/server.rs), behind ./adapter.ts. The editor gets all it offers:
+ * diagnostics, hover, completion, signature help, go to definition and to the
+ * type's definition, references, highlights, rename, formatting, code actions,
+ * document symbols and folding.
  *
- * The compiler is no language server: nothing here follows a definition or
- * renames. Its own `language-server` crate needs a file system and threads.
+ * Each document is a project, made from `project.json` (stdlib.ts): Gleam's
+ * `gleam.toml` and `manifest.toml` for it, and the standard library, as
+ * `gleam` leaves a project after `gleam add gleam_stdlib`.
  *
  * The file is wasm-bindgen's glue followed by this code (build.ts), one
  * classic script. Programs run in the other worker (run.ts), so a program that
- * never ends costs a restart of that one and not of the editor's diagnostics.
+ * never ends costs a restart of that one and not of the editor's server. A
+ * panic in the server is a trap that leaves its state half-way: it is thrown
+ * from the listener, and the frame restarts the worker.
  */
-import { serve } from "@paidia/worker";
-import { createCompiler } from "./compiler.ts";
+import type { Endpoint } from "@paidia/worker";
+import { adapt } from "./adapter.ts";
 
-(
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground.starting(
-  createCompiler().then((compiler) =>
-    serve({
-      name: "gleam",
-      capabilities: { completionProvider: { triggerCharacters: ["."] } },
-      diagnose: ({ text }) =>
-        compiler.use((c) =>
-          c.analyse(text, "check").diagnostics.map((d) => ({ ...d, source: "gleam" })),
-        ),
-      hover: ({ text }, position) => compiler.use((c) => c.hover(text, position)),
-      completion: ({ text }, position) =>
-        compiler.use((c) =>
-          c.completion(text, position).map((e) => ({
-            label: e.label,
-            kind: e.kind,
-            ...(e.detail ? { detail: e.detail } : {}),
-            ...(e.documentation
-              ? { documentation: { kind: "markdown" as const, value: e.documentation } }
-              : {}),
-          })),
-        ),
+interface Bindings {
+  initialise_panic_hook(): void;
+  version(): string;
+  lsp_start(skeleton: string, params: string): string;
+  lsp_handle(message: string): string;
+  lsp_pause(): string;
+}
+
+declare const wasm_bindgen: ((init: { module_or_path: Promise<Response> }) => Promise<unknown>) &
+  Bindings;
+
+const scope = globalThis as unknown as {
+  postMessage(message: string): void;
+  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  close?: () => void;
+  playground: { starting(promise: PromiseLike<unknown>): void };
+};
+
+const host: Endpoint = {
+  post: (message) => scope.postMessage(message),
+  listen: (handler) =>
+    scope.addEventListener("message", (event) => {
+      if (typeof event.data === "string") handler(event.data);
     }),
-  ),
-);
+};
+
+async function start() {
+  const [, skeleton] = await Promise.all([
+    wasm_bindgen({ module_or_path: fetch("gleam_playground_bg.wasm") }),
+    fetch("project.json").then((r) => r.text()),
+  ]);
+  wasm_bindgen.initialise_panic_hook();
+  adapt(
+    host,
+    {
+      start: (params) => JSON.parse(wasm_bindgen.lsp_start(skeleton, JSON.stringify(params))),
+      handle: (message) => JSON.parse(wasm_bindgen.lsp_handle(JSON.stringify(message))),
+      pause: () => JSON.parse(wasm_bindgen.lsp_pause()),
+    },
+    { version: wasm_bindgen.version(), close: () => scope.close?.() },
+  );
+}
+
+scope.playground.starting(start());

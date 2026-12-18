@@ -7,7 +7,8 @@
  *
  * The kit proves the workers answer; this proves what they answer: how a run
  * prints and fails, that every standard library module links, where an error is
- * underlined, and what hover and completion say.
+ * underlined, and what Gleam's language server says: hover, completion,
+ * formatting, code actions, rename and references, in the reader's document.
  */
 import { startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
@@ -271,7 +272,17 @@ const main = (body: string, imports = "import gleam/io\n") =>
 }
 {
   const { diagnostics } = await diagnose(main('  let unused = 1\n  io.println("x")'));
-  expect("a warning is a warning", diagnostics.length === 1 && diagnostics[0]?.severity === 2, () =>
+  // The server adds a warning's hint as a diagnostic of its own, as `gleam lsp` does.
+  expect(
+    "a warning is a warning, with its hint",
+    diagnostics.map((d) => d.severity).join() === "2,4" &&
+      diagnostics[1]?.message.includes("_unused") === true,
+    () => JSON.stringify(diagnostics),
+  );
+}
+{
+  const { diagnostics } = await diagnose(main('  io.println("clean")'));
+  expect("a clean program has no diagnostics", diagnostics.length === 0, () =>
     JSON.stringify(diagnostics),
   );
 }
@@ -298,15 +309,20 @@ const at = (text: string, needle: string, shift = 0) => {
   const line = lines.findIndex((l) => l.includes(needle));
   return { line, character: (lines[line] ?? "").indexOf(needle) + shift };
 };
+/** A hover's Markdown: the server gives it as a string (LSP's `MarkedString`). */
+const hover = async (uri: string, position: { line: number; character: number }) => {
+  const answer = (await lsp.request(
+    "textDocument/hover",
+    { textDocument: { uri }, position },
+    { timeoutMs: 60_000 },
+  )) as { contents: string | { value: string } } | null;
+  const contents = answer?.contents ?? "";
+  return typeof contents === "string" ? contents : contents.value;
+};
 {
   const text = main("  list.map([1], fn(x) { x + 1 })", "import gleam/list\n");
   const { uri } = await diagnose(text);
-  const hover = (await lsp.request(
-    "textDocument/hover",
-    { textDocument: { uri }, position: at(text, "list.map", 6) },
-    { timeoutMs: 60_000 },
-  )) as { contents: { value: string } } | null;
-  const value = hover?.contents.value ?? "";
+  const value = await hover(uri, at(text, "list.map", 6));
   expect(
     "hover: the type and the documentation of a library function",
     value.includes("fn(List(Int), fn(Int) -> Int) -> List(Int)") &&
@@ -317,14 +333,8 @@ const at = (text: string, needle: string, shift = 0) => {
 {
   const text = main("  let n = 1 + 2\n  n");
   const { uri } = await diagnose(text);
-  const hover = (await lsp.request(
-    "textDocument/hover",
-    { textDocument: { uri }, position: at(text, "n = 1", 0) },
-    { timeoutMs: 60_000 },
-  )) as { contents: { value: string } } | null;
-  expect("hover: the type of a variable", hover?.contents.value.includes("Int") === true, () =>
-    JSON.stringify(hover),
-  );
+  const value = await hover(uri, at(text, "n = 1", 0));
+  expect("hover: the type of a variable", value.includes("Int"), () => value);
 }
 const complete = async (text: string, position: { line: number; character: number }) => {
   const { uri } = await diagnose(text);
@@ -337,32 +347,91 @@ const complete = async (text: string, position: { line: number; character: numbe
 };
 {
   const text = main("  list.", "import gleam/list\nimport gleam/io\n");
-  const labels = await complete(text, at(text, "list.", 7));
+  const labels = await complete(text, at(text, "list.", 5));
   expect(
     "completion after `list.`",
-    labels.includes("map") && labels.includes("fold") && !labels.includes("fn"),
+    labels.includes("list.map") && labels.includes("list.fold") && !labels.includes("main"),
     () => labels.slice(0, 20).join(" "),
   );
 }
 {
-  const text = "import gleam/";
-  const labels = await complete(text, { line: 0, character: text.length });
+  const text = "import gleam/l\n";
+  const labels = await complete(text, { line: 0, character: text.length - 1 });
   expect(
-    "completion after `import `",
+    "completion of a module's name after `import`",
     labels.includes("gleam/io") && labels.includes("gleam/list"),
     () => labels.join(" "),
   );
 }
 {
-  const text = main("  ", "import gleam/io\n\ntype Shape {\n  Circle\n}\n");
-  const labels = await complete(text, { line: 7, character: 2 });
+  const text = main(
+    "  let count = 1\n  let total = cou\n  total",
+    "import gleam/io\n\ntype Shape {\n  Circle\n}\n",
+  );
+  const labels = await complete(text, at(text, "= cou", 5));
   expect(
-    "completion of names in the program",
-    labels.includes("main") &&
+    "completion of the program's names: a local variable, a constructor, an import's members",
+    labels.includes("count") &&
+      labels.includes("main") &&
       labels.includes("Circle") &&
-      labels.includes("io") &&
-      labels.includes("case"),
+      labels.includes("io.println"),
     () => labels.join(" "),
+  );
+}
+
+// The language server's edits, on the reader's document.
+interface Edit {
+  range: { start: { line: number; character: number }; end: { line: number; character: number } };
+  newText: string;
+}
+const ask = async (method: string, text: string, params: Record<string, unknown> = {}) => {
+  const { uri } = await diagnose(text);
+  return {
+    uri,
+    answer: await lsp.request(method, { textDocument: { uri }, ...params }, { timeoutMs: 60_000 }),
+  };
+};
+{
+  const { answer } = await ask("textDocument/formatting", "pub fn main(){\nlet x=1\nx}\n", {
+    options: { tabSize: 2, insertSpaces: true },
+  });
+  const edits = answer as Edit[];
+  expect(
+    "formatting: the text as `gleam format` writes it",
+    edits.length === 1 && edits[0]?.newText === "pub fn main() {\n  let x = 1\n  x\n}\n",
+    () => JSON.stringify(edits),
+  );
+}
+{
+  const text = main('  let x = 1\n  io.println("x")');
+  const { uri, answer } = await ask("textDocument/codeAction", text, {
+    range: { start: at(text, "x = 1"), end: at(text, "x = 1") },
+    context: { diagnostics: [] },
+  });
+  const actions = answer as { title: string; edit?: { changes?: Record<string, Edit[]> } }[];
+  const discard = actions.find((a) => a.title === "Discard unused variable");
+  expect(
+    "a code action: its edit of the reader's document",
+    discard?.edit?.changes?.[uri]?.[0]?.newText === "_" &&
+      actions.some((a) => a.title === "Add type annotation"),
+    () => JSON.stringify(actions),
+  );
+}
+{
+  const text = "fn double(x: Int) -> Int {\n  x * 2\n}\n\npub fn main() {\n  double(2)\n}\n";
+  const position = at(text, "double(x", 0);
+  const { uri, answer } = await ask("textDocument/rename", text, { position, newName: "twice" });
+  const edits = (answer as { changes?: Record<string, Edit[]> } | null)?.changes?.[uri] ?? [];
+  const references = (await lsp.request(
+    "textDocument/references",
+    { textDocument: { uri }, position, context: { includeDeclaration: true } },
+    { timeoutMs: 60_000 },
+  )) as { uri: string; range: Edit["range"] }[];
+  expect(
+    "rename and references: the definition and the call",
+    edits.map((e) => `${e.range.start.line}:${e.newText}`).join() === "0:twice,5:twice" &&
+      references.map((r) => `${r.uri === uri}:${r.range.start.line}`).join() === "true:0,true:5",
+    () => JSON.stringify({ edits, references }),
   );
 }
 

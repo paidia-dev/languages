@@ -1,19 +1,19 @@
-//! Gleam's compiler for the browser, behind a small JSON interface
-//! (languages/gleam, the framework's docs/plan.md D44).
+//! Gleam's compiler and its language server for the browser, behind a small
+//! JSON interface (languages/gleam; the framework's docs/plan.md D44, L29).
 //!
-//! `gleam-core` is the compiler itself, as the pinned release has it. Its own
-//! `compiler-wasm` crate hands back errors as text; this crate keeps their
-//! spans, so the editor can underline them, and keeps the typed syntax tree,
-//! so it can answer hover and completion.
+//! The language worker runs Gleam's own language server (`server.rs`). The
+//! run worker calls `gleam-core`, the compiler itself, as the pinned release
+//! has it: its own `compiler-wasm` crate hands back errors as text, and this
+//! crate keeps their spans, so a run's diagnostics have their places.
 //!
-//! The program is one module, `main`, in a package of its own. The standard
-//! library, `gleam_stdlib`, is a package the compiler analyses once
+//! For a run, the program is one module, `main`, in a package of its own. The
+//! standard library, `gleam_stdlib`, is a package the compiler analyses once
 //! (`load_stdlib`) and keeps the interfaces of: each program is then analysed
 //! against them, as `gleam build` does against a dependency.
 
 mod filesystem;
-mod intelligence;
 mod position;
+mod server;
 
 use camino::{Utf8Path, Utf8PathBuf};
 use ecow::EcoString;
@@ -36,7 +36,7 @@ use gleam_core::{
 use hexpm::version::Version;
 use serde::Serialize;
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     collections::{HashMap, HashSet},
     rc::Rc,
 };
@@ -55,20 +55,12 @@ struct Stdlib {
     defined: imbl::HashMap<EcoString, DefinedModuleOrigin>,
 }
 
-/// The last program analysed, with what hover and completion need of it.
-pub(crate) struct Analysed {
-    pub source: String,
-    pub module: Option<gleam_core::build::Module>,
-}
-
 // A panic is a WebAssembly trap: destructors do not run, so a `RefCell` borrowed
 // at that moment stays borrowed. Nothing here is held across a call that can
-// panic: the library is a shared `Rc`, and `LAST` is taken out while hover and
-// completion read it and put back after.
+// panic: the library is a shared `Rc`.
 thread_local! {
     static FILES: WasmFileSystem = WasmFileSystem::default();
     static STDLIB_STATE: RefCell<Option<Rc<Stdlib>>> = const { RefCell::new(None) };
-    static LAST: Cell<Option<Analysed>> = const { Cell::new(None) };
 }
 
 /// Reports a panic in the compiler to the page's console.
@@ -157,6 +149,12 @@ fn compile_package(
     )
 }
 
+/// Gleam's version, as `gleam --version` says it.
+#[wasm_bindgen]
+pub fn version() -> String {
+    gleam_core::version::COMPILER_VERSION.to_string()
+}
+
 /// The prelude's JavaScript: what `gleam.mjs` re-exports.
 #[wasm_bindgen]
 pub fn prelude() -> String {
@@ -206,9 +204,6 @@ pub fn load_stdlib(sources: &str, codegen: bool) -> Result<String, String> {
     }
     fs.reset();
     STDLIB_STATE.with(|s| *s.borrow_mut() = Some(Rc::new(Stdlib { interfaces, defined })));
-    // Loading again is how the page recovers from a panic: nothing of an
-    // earlier program may remain.
-    LAST.set(None);
     serde_json::to_string(&javascript).map_err(|e| e.to_string())
 }
 
@@ -275,14 +270,13 @@ fn problem(diagnostic: &Diagnostic, source: &str, positions: &Positions) -> Prob
     }
 }
 
-/// Analyses `source`, the program (`main.gleam`), for `target`: `check` (types
-/// only), `javascript` or `erlang`. Answers a JSON `Analysis`.
+/// Analyses `source`, the program (`main.gleam`), and generates its code for
+/// `target`: `javascript` or `erlang`. Answers a JSON `Analysis`.
 #[wasm_bindgen]
 pub fn analyse(source: &str, target: &str) -> Result<String, String> {
-    let (target, codegen) = match target {
-        "check" => (Target::JavaScript, false),
-        "javascript" => (Target::JavaScript, true),
-        "erlang" => (Target::Erlang, true),
+    let target = match target {
+        "javascript" => Target::JavaScript,
+        "erlang" => Target::Erlang,
         other => return Err(format!("unknown target `{other}`")),
     };
     let stdlib = stdlib().ok_or("the standard library is not loaded")?;
@@ -303,7 +297,7 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
         "/app",
         "/build/main",
         target,
-        codegen,
+        true,
         &mut interfaces,
         &mut defined,
         &warnings,
@@ -311,10 +305,9 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
 
     let positions = Positions::new(source);
     let mut analysis = Analysis::default();
-    let (modules, error) = match outcome {
-        Outcome::Ok(compiled) => (compiled.modules, None),
-        Outcome::PartialFailure(compiled, error) => (compiled.modules, Some(error)),
-        Outcome::TotalFailure(error) => (Vec::new(), Some(error)),
+    let error = match outcome {
+        Outcome::Ok(_) => None,
+        Outcome::PartialFailure(_, error) | Outcome::TotalFailure(error) => Some(error),
     };
     if let Some(error) = &error {
         analysis.diagnostics.extend(
@@ -331,40 +324,12 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
             .map(|w| problem(&w.to_diagnostic(), source, &positions)),
     );
     analysis.ok = error.is_none();
-    if analysis.ok && codegen {
+    if analysis.ok {
         let path = match target {
             Target::JavaScript => "/build/main/main.mjs".to_string(),
             Target::Erlang => "/build/main/_gleam_artefacts/main.erl".to_string(),
         };
         analysis.code = fs.read(Utf8Path::new(&path)).ok();
     }
-    let module = modules.into_iter().find(|m| m.name == APP);
-    LAST.set(Some(Analysed {
-        source: source.to_string(),
-        module,
-    }));
     serde_json::to_string(&analysis).map_err(|e| e.to_string())
-}
-
-/// Hover at a position of the last program analysed: a JSON object with the
-/// Markdown to show and the range it is about, or `""`.
-#[wasm_bindgen]
-pub fn hover(line: u32, character: u32) -> String {
-    let Some(analysed) = LAST.take() else {
-        return String::new();
-    };
-    let answer = intelligence::hover(&analysed, line, character).unwrap_or_default();
-    LAST.set(Some(analysed));
-    answer
-}
-
-/// Completion items at a position of the last program analysed: a JSON array.
-#[wasm_bindgen]
-pub fn completion(line: u32, character: u32) -> String {
-    let (Some(stdlib), Some(analysed)) = (stdlib(), LAST.take()) else {
-        return "[]".to_string();
-    };
-    let answer = intelligence::completion(&stdlib.interfaces, &analysed, line, character);
-    LAST.set(Some(analysed));
-    answer
 }

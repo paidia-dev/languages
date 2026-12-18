@@ -25,7 +25,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
 | SQL | D42, SQLite's own WebAssembly build L22 |
 | Prolog | D43, SWI-Prolog 11 from its source L26 |
-| Gleam | D44 |
+| Gleam | D44, its own language server L29 |
 | Lua | D45 |
 | Standard ML | D46 |
 | Typst | D47 |
@@ -750,3 +750,65 @@ SWI-Prolog 10.1.21, a development release).
   threads variants and someone getting `MULTI_THREADED` to work on Emscripten upstream).
 
 Moving the version: `version` and `hash` in `_prolog/swipl.nix`, and the README's size.
+
+### L29. Gleam's own language server, in WebAssembly (2026-12-18)
+
+The Gleam package's language worker runs Gleam's own language server, the
+`gleam-language-server` crate of Gleam 1.19.2 (the newest release), built with `gleam-core` into
+the package's one WebAssembly module (`languages/gleam/compiler`, wasm32-unknown-unknown and
+wasm-bindgen, as Gleam's own `compiler-wasm`). It replaces the package's own hover and completion
+on the typed tree (D44). `gleam_stdlib` moves from 1.3.0 to 1.3.2.
+
+- **Why.** The editor gets all that `gleam lsp` offers: signature help, go to definition and to
+  the type's definition, references, highlights, rename, formatting, Gleam's code actions,
+  document symbols and folding, besides diagnostics, hover and completion. D44 held that the
+  server needs a file system and threads. It needs neither: its IO is a trait, which the
+  compiler's in-memory file system implements, and its only threads are the transport's.
+- **The patch** (`modules/languages/_gleam/language-server.patch`, written to be offered
+  upstream):
+  - `LanguageServer::initialised` (a server whose client the host initialised, answered with
+    `server_capabilities()`), `handle` (one message, as `run` takes it after waiting) and `pause`
+    (the client is quiet: compile what changed). They are the steps of `run`'s loop, which now
+    uses them, for a host that receives the messages itself. The worker cannot block on the
+    connection, and lsp-server's handshake waits with `recv_timeout`, whose `Instant` panics on
+    wasm32-unknown-unknown.
+  - The time of an edit in memory comes from JavaScript's clock (js-sys) where
+    `SystemTime::now` panics, each one later than the last: the build compares a module's time
+    before its contents.
+  - Not taken: wasm32-wasip1, which has a clock. Upstream's browser build and the rest of the
+    package are wasm-bindgen's, and the step functions would still be needed.
+- **The worker** (`lsp.ts`, `adapter.ts`). LSP passes through, with URIs rewritten. Each document
+  is a project of its own, as each playground is: `playground:///<path>.gleam` is
+  `/<path>/src/main.gleam`, the module `main` that a run compiles. A project is laid out as
+  `gleam` leaves one after `gleam add gleam_stdlib`: `gleam.toml`, `manifest.toml` with Hex's
+  checksum, and the library in `build/packages` (`project.json`, written by `stdlib.ts`).
+  - The dependencies "download" by reading the manifest, as the CLI does once they are
+    downloaded; the build lock is none, since nothing else builds in the worker.
+  - Documents compile after a pause of 100 ms, as in `gleam lsp`, and before a request. A
+    request the server lacks gets MethodNotFound from the worker and compiles nothing.
+  - The server publishes diagnostics when they change, without a version. The worker adds the
+    version it compiled, and publishes an empty list for a changed document that compiled clean.
+  - The server's progress, its own requests and its messages to show stay in the worker. A
+    panic is a trap: it is thrown from the listener, and the frame restarts the worker.
+- **What the reader sees.** Completion labels a module's member with its module (`list.map`),
+  and offers local variables and an import's members, but no keywords. A warning's hint is a
+  diagnostic of its own, as in an editor. Hover ends with a link to the function on HexDocs.
+- **One module for both workers**: 1.27 MB with Brotli, against 0.88 MB; the package is 1.4 MB.
+  A page with an editor and Run fetches it once. `wasm-opt -Oz` makes it 9% smaller but 8%
+  larger with Brotli, so it is not used.
+- **gleam_stdlib 1.3.2.** On JavaScript, `string.replace` takes the replacement as text
+  (1.3.0 read `$&` as the match), and other string functions are corrected there.
+- **Not done**: the Erlang target on the BEAM, which waits for the Erlang package's AtomVM
+  engine and the framework's variants.
+
+Measured (2026-12-18, Node): the first diagnostics 0.12 s after the server starts (the library is
+analysed once per project), a change and its diagnostics 13 ms, a hover or a completion under
+10 ms. Each further document costs about 1.8 MB and 55 ms (20 documents: 44 MB); a project is
+kept after its document closes.
+
+Checked by the unit tests (`adapter.test.ts`: the handshake, URIs both ways, diagnostics at
+their version and for a clean change, MethodNotFound for a request the server lacks),
+`gleam-conformance` (signature help and a definition added), `gleam-behaviour` (completion of a
+local variable, formatting, a code action, rename and references on the reader's document,
+`string.replace`) and the spec in three browsers (signature help and formatting by their keys).
+Each fails on the package before.

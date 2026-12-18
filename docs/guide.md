@@ -15,7 +15,7 @@ in this repository's `docs/plan.md`.
 | Route | Packages |
 |---|---|
 | A server in TypeScript on a C program built by Emscripten | `lua`, `scheme`, `sql` (SQLite's own `ext/wasm`), `prolog` (SWI-Prolog's own Emscripten build), `python`'s runner (Pyodide) |
-| A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler), `rust` (rust-analyzer), `python`'s editor (ty) |
+| A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler and its language server), `rust` (rust-analyzer), `python`'s editor (ty) |
 | A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
 | A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
 | A compiler's official WASI build as its own language server, its input suspended on JSPI, the compiler's API for browsers without | `typescript` (TypeScript 7's `tsc.wasm`: `tsc --lsp`, else `typescript/wasm`) |

@@ -1,0 +1,236 @@
+--- a/language-server/Cargo.toml
++++ b/language-server/Cargo.toml
+@@ -28,5 +28,8 @@
+ toml.workspace = true
+ num-bigint.workspace = true
+ 
++[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
++js-sys = "0.3"
++
+ [dev-dependencies]
+ insta.workspace = true
+--- a/language-server/src/files.rs
++++ b/language-server/src/files.rs
+@@ -17,6 +17,28 @@
+ 
+ use camino::{Utf8Path, Utf8PathBuf};
+ 
++/// The time of an edit in memory.
++#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
++fn now() -> SystemTime {
++    SystemTime::now()
++}
++
++/// The time of an edit in memory. `SystemTime::now` panics on
++/// wasm32-unknown-unknown, which has no clock: there the host's clock is read
++/// (JavaScript's `Date.now`), and each edit is later than the one before, as
++/// two can come within one of its milliseconds.
++#[cfg(all(target_family = "wasm", target_os = "unknown"))]
++fn now() -> SystemTime {
++    use std::{cell::Cell, time::Duration};
++    thread_local! {
++        static LAST: Cell<SystemTime> = const { Cell::new(SystemTime::UNIX_EPOCH) };
++    }
++    let clock = SystemTime::UNIX_EPOCH + Duration::from_secs_f64(js_sys::Date::now() / 1000.0);
++    let time = clock.max(LAST.get() + Duration::from_micros(1));
++    LAST.set(time);
++    time
++}
++
+ // A proxy intended for `LanguageServer` to use when files are modified in
+ // memory but not yet saved to disc by the client.
+ //
+@@ -48,8 +70,7 @@
+ 
+     pub fn write_mem_cache(&mut self, path: &Utf8Path, content: &str) -> Result<()> {
+         let write_result = self.edit_cache.write(path, content);
+-        self.edit_cache
+-            .try_set_modification_time(path, SystemTime::now())?;
++        self.edit_cache.try_set_modification_time(path, now())?;
+         write_result
+     }
+ 
+--- a/language-server/src/lib.rs
++++ b/language-server/src/lib.rs
+@@ -75,7 +75,7 @@
+ #[cfg(test)]
+ mod tests;
+ 
+-pub use server::LanguageServer;
++pub use server::{LanguageServer, server_capabilities};
+ 
+ use camino::Utf8PathBuf;
+ use gleam_core::{Result, build::Target, manifest::Manifest, paths::ProjectPaths};
+--- a/language-server/src/messages.rs
++++ b/language-server/src/messages.rs
+@@ -181,6 +181,7 @@
+ ///   stopped typing for a moment and would benefit from feedback.
+ /// - A request type message is received, which requires an immediate response.
+ ///
++#[derive(Debug)]
+ pub struct MessageBuffer {
+     messages: Vec<Message>,
+ }
+@@ -223,22 +224,33 @@
+         // the currently enqueued messages.
+         let message = match message {
+             Some(message) => message,
+-            None => {
+-                // A compile please message is added in the instance of this
+-                // pause of activity so that the client gets feedback on the
+-                // state of the code as it is now.
+-                self.push_compile_please_message();
+-                return Ok(Next::Handle(self.take_messages()));
+-            }
++            None => return Ok(self.pause()),
+         };
+ 
+-        let next = match message {
+-            lsp_server::Message::Request(r) if self.shutdown(conn, &r)? => Next::Stop,
++        match message {
++            lsp_server::Message::Request(r) if self.shutdown(conn, &r)? => Ok(Next::Stop),
++            message => Ok(self.accept(message)),
++        }
++    }
++
++    /// Takes a message the client sent, as `receive` does once one has
++    /// arrived. For a host that receives the messages itself.
++    pub fn accept(&mut self, message: lsp_server::Message) -> Next {
++        match message {
+             lsp_server::Message::Request(r) => self.request(r),
+             lsp_server::Message::Response(r) => self.response(r),
+             lsp_server::Message::Notification(n) => self.notification(n),
+-        };
+-        Ok(next)
++        }
++    }
++
++    /// The client has paused, as `receive` decides when no message arrives
++    /// in time. For a host that receives the messages itself.
++    pub fn pause(&mut self) -> Next {
++        // A compile please message is added in the instance of this
++        // pause of activity so that the client gets feedback on the
++        // state of the code as it is now.
++        self.push_compile_please_message();
++        Next::Handle(self.take_messages())
+     }
+ 
+     fn request(&mut self, r: lsp_server::Request) -> Next {
+--- a/language-server/src/server.rs
++++ b/language-server/src/server.rs
+@@ -48,6 +48,7 @@
+     router: Router<IO, ConnectionProgressReporter<'a>>,
+     changed_projects: HashSet<Utf8PathBuf>,
+     io: FileSystemProxy<IO>,
++    buffer: MessageBuffer,
+ }
+ 
+ impl<'a, IO> LanguageServer<'a, IO>
+@@ -62,38 +63,70 @@
+ {
+     pub fn new(connection: &'a lsp_server::Connection, io: IO) -> Result<Self> {
+         let initialise_params = initialisation_handshake(connection)?;
++        Ok(Self::initialised(connection, initialise_params, io))
++    }
++
++    /// A server for a client that the host has initialised itself, answering
++    /// `initialize` with `server_capabilities()`. With `handle` and `pause`,
++    /// for a host that cannot block on the connection, such as a browser's
++    /// worker, which has no threads.
++    pub fn initialised(
++        connection: &'a lsp_server::Connection,
++        initialise_params: InitializeParams,
++        io: IO,
++    ) -> Self {
+         let reporter = ConnectionProgressReporter::new(connection, &initialise_params);
+         let io = FileSystemProxy::new(io);
+         let router = Router::new(reporter, io.clone());
+-        Ok(Self {
++        Self {
+             connection: connection.into(),
+             initialise_params,
+             changed_projects: HashSet::new(),
+             outside_of_project_feedback: FeedbackBookKeeper::default(),
+             router,
+             io,
+-        })
++            buffer: MessageBuffer::new(),
++        }
+     }
+ 
+     pub fn run(&mut self) -> Result<()> {
+         self.start_watching_gleam_toml()?;
+-        let mut buffer = MessageBuffer::new();
+ 
+         loop {
+-            match buffer.receive(*self.connection)? {
++            match self.buffer.receive(*self.connection)? {
+                 Next::Stop => break,
+-                Next::MorePlease => (),
+-                Next::Handle(messages) => {
+-                    for message in messages {
+-                        self.handle_message(message)?;
+-                    }
+-                }
++                next => self.handle_next(next)?,
+             }
+         }
+ 
+         Ok(())
+     }
+ 
++    /// Takes one message from the client, for a host that receives them
++    /// itself. As in `run`, a request is answered at once, after the changed
++    /// projects are compiled; notifications wait for a request or for `pause`.
++    /// `shutdown` and `exit` are the host's to answer.
++    pub fn handle(&mut self, message: lsp_server::Message) -> Result<()> {
++        let next = self.buffer.accept(message);
++        self.handle_next(next)
++    }
++
++    /// The client has sent nothing for a moment (`run` waits 100 ms): compile
++    /// the changed projects and publish their diagnostics.
++    pub fn pause(&mut self) -> Result<()> {
++        let next = self.buffer.pause();
++        self.handle_next(next)
++    }
++
++    fn handle_next(&mut self, next: Next) -> Result<()> {
++        if let Next::Handle(messages) = next {
++            for message in messages {
++                self.handle_message(message)?;
++            }
++        }
++        Ok(())
++    }
++
+     fn handle_message(&mut self, message: Message) -> Result<()> {
+         match message {
+             Message::Request(id, request) => self.handle_request(id, request),
+@@ -542,8 +575,9 @@
+     }
+ }
+ 
+-fn initialisation_handshake(connection: &lsp_server::Connection) -> Result<InitializeParams> {
+-    let server_capabilities = lsp::ServerCapabilities {
++/// What the server offers, the result of `initialize`.
++pub fn server_capabilities() -> lsp::ServerCapabilities {
++    lsp::ServerCapabilities {
+         text_document_sync: Some(
+             lsp::TextDocumentSyncOptions {
+                 open_close: Some(true),
+@@ -636,9 +670,12 @@
+         type_hierarchy_provider: None,
+         notebook_document_sync: None,
+         inline_completion_provider: None,
+-    };
++    }
++}
++
++fn initialisation_handshake(connection: &lsp_server::Connection) -> Result<InitializeParams> {
+     let server_capabilities_json =
+-        serde_json::to_value(server_capabilities).expect("server_capabilities_serde");
++        serde_json::to_value(server_capabilities()).expect("server_capabilities_serde");
+     let initialise_params_json =
+         connection
+             .initialize(server_capabilities_json)

@@ -12,9 +12,12 @@ crate-type = ["cdylib", "rlib"]
 # its source beside this directory as `gleam/`).
 [dependencies]
 gleam-core = { path = "../gleam/compiler-core" }
+# Patched to take one message at a time (modules/languages/_gleam).
+gleam-language-server = { path = "../gleam/language-server" }
 hexpm = { path = "../gleam/hexpm" }
-src-span = { path = "../gleam/src-span" }
 camino = "1"
+lsp-server = "0.10"
+toml = "1"
 ecow = "0"
 imbl = "7"
 serde = { version = "1", features = ["derive"] }
