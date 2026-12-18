@@ -45,7 +45,8 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   a new file is missing from a build, run `jj st`.
 - **No import from derivation, except OxCaml's opam solve.** A crate's dependencies are
   vendored from a lock file in the repository (`languages/gleam/compiler/Cargo.lock`,
-  `languages/python/ty.Cargo.lock`), never read from a fetched source at evaluation time.
+  `languages/python/ty.Cargo.lock`; Python's wheels from `languages/python/vendor/pyodide-lock.json`),
+  never read from a fetched source at evaluation time.
   `checks.all-systems-eval` evaluates every other system's derivation paths and leaves out
   only what holds OxCaml.
 - **After a change:** `nix flake check` (the dev shell's `check`), and `nix flake show` for a

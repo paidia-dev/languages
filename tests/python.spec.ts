@@ -80,3 +80,44 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("Python with packages imports numpy, shows a figure, and ty knows them", async ({ page }) => {
+  test.skip(!hasPackage("python-packages"), "no python-packages in the e2e directory");
+  test.setTimeout(300_000);
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    const text = m.text();
+    if (
+      /Content.Security.Policy|Refused to/i.test(text) &&
+      !/Ignoring .x-frame-options./i.test(text)
+    )
+      violations.push(text);
+  });
+
+  // The page's playground: a run installs numpy and matplotlib from the package, and the
+  // figure is an image in the output.
+  await page.goto(`${SITE}/python-packages.html`);
+  const plot = page.locator("#plot");
+  // Before the first download the button also names its size ("Run: downloads …").
+  await plot.getByRole("button", { name: /^Run(:|$)/ }).click();
+  await expect(plot).toContainText("points: 50", { timeout: 180_000 });
+  const image = plot.locator("img.pg-item-svg");
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+
+  // ty resolves numpy: the import is no error, and an array is not an int.
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("python-packages"));
+  await page.evaluate(({ uri, text }) => window.harness.editor("python-packages", uri, text), {
+    uri: "playground:///python-packages/main.py",
+    text: "import numpy as np\nn: int = np.zeros(3)\n",
+  });
+  const errors = page.locator("#editor-python-packages .cm-lintRange-error");
+  await expect(errors.first()).toBeAttached({ timeout: 120_000 });
+  await expect(errors).toHaveText(["np.zeros(3)"]);
+
+  expect(violations, violations.join("\n")).toEqual([]);
+});

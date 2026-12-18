@@ -68,7 +68,10 @@ fix-ups as consuming sites report them.
    like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for fonts also OFL-1.1,
    for data also the W3C Document licence (the author, 2026-12-02). For a bundled toolchain
    shipped unmodified, also PHP-3.01, GPL-2.0-only WITH Classpath-exception-2.0, EPL-1.0 and
-   EPL-2.0 (L20). Any other: ask first.
+   EPL-2.0 (L20). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
+   and PSF-2.0 (matplotlib); for libraries and fonts bundled unmodified inside an approved
+   package, also FTL, IJG, Qhull, Bitstream-Vera, LicenseRef-BaKoMa, Knuth-CTAN and APAFML
+   (L28). Any other: ask first.
 
 ## Writing
 

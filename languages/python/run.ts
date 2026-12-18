@@ -6,6 +6,13 @@
  * dynamically; the worker itself stays classic (Chromium starts no module
  * worker from the frame's blob: URL).
  *
+ * Packages are the site's choice, made when the package is built
+ * (modules/languages/python.nix): Pyodide's own wheels in `packages/`, listed in
+ * the package's `pyodide-lock.json` and in `config.json`. Before a run, Pyodide's
+ * `loadPackagesFromImports` installs those the program imports, from these
+ * files: there is no package index and no network. A figure matplotlib shows
+ * is an `image/svg+xml` item (`./backend.py`).
+ *
  * `./runner.py` executes the program in a fresh namespace and streams what it
  * writes; this file turns that into `text/x-ansi` items and a status. An
  * exception ends the run with its traceback on stderr, status `error` and a
@@ -17,16 +24,26 @@
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
+import BACKEND from "./backend.py?raw";
 import RUNNER from "./runner.py?raw";
 
 interface Config {
   outputs: OutputDecl[];
+  /** The packages of `packages/`, by their names in the lock file. */
+  packages: string[];
 }
 
 type Stream = "stdout" | "stderr";
 
 interface Pyodide {
   runPython(code: string, options?: { globals?: unknown }): unknown;
+  loadPackagesFromImports(
+    code: string,
+    options: {
+      messageCallback: (message: string) => void;
+      errorCallback: (message: string) => void;
+    },
+  ): Promise<unknown>;
   globals: { get(name: string): unknown; set(name: string, value: unknown): void };
   version: string;
 }
@@ -134,12 +151,14 @@ async function start(config: Config) {
       indexURL: INDEX,
       createPyodideModule,
       lockFileContents: lock,
+      packageBaseUrl: `${INDEX}packages/`,
       stdout: (text: string) => print("stdout", `${text}\n`),
       stderr: (text: string) => print("stderr", `${text}\n`),
       args: ["-I", "-X", "utf8"],
     }),
   );
   pyodide.runPython(RUNNER, { globals: pyodide.globals });
+  (pyodide.globals.get("install") as (backend: string) => void)(BACKEND);
   const run = pyodide.globals.get("run") as (
     parts: string,
     emit: unknown,
@@ -147,12 +166,27 @@ async function start(config: Config) {
     argv: string,
   ) => Promise<unknown>;
 
+  /**
+   * Installs the packages the files import, from the package's wheels, each file on its own (one
+   * that does not parse hides no other's imports). Pyodide's own messages ("Loading numpy") stay
+   * out of the output; its errors go to stderr.
+   */
+  const install = async (parts: [string, string][]) => {
+    for (const [, text] of parts)
+      await withIndex(() =>
+        pyodide.loadPackagesFromImports(text, {
+          messageCallback: () => {},
+          errorCallback: (message) => print("stderr", `${message}\n`),
+        }),
+      );
+  };
+
   serve({
     name: "pyodide",
     version: pyodide.version,
     outputs: config.outputs,
     produce: {
-      run: async ({ document, context, emit, stdin, argv }) => {
+      run: async ({ document, context, emit, step, stdin, argv }) => {
         // Hidden and visible context files come first, then the document. A
         // traceback names it `main.py`, whatever the page calls the document.
         const parts: [string, string][] = [
@@ -179,9 +213,20 @@ async function start(config: Config) {
 
         let answer: unknown;
         try {
+          // The installation and the program each get the run's time limit (D57): the first
+          // import of matplotlib takes seconds on a slow machine.
+          if (config.packages.length > 0) {
+            step("installing the packages");
+            await install(parts);
+            step("the program");
+          }
           answer = await run(
             JSON.stringify(parts),
-            (stream: Stream, text: string) => print(stream, text),
+            (stream: Stream | "image", text: string) => {
+              if (stream !== "image") return print(stream, text);
+              flush();
+              emit([{ kind: "image/svg+xml", data: text }]);
+            },
             stdin ?? "",
             JSON.stringify(argv ?? []),
           );

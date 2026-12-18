@@ -1,11 +1,17 @@
-# The Python language package (languages/python, the framework's docs/plan.md D21, D28):
+# The Python language package (languages/python, the framework's docs/plan.md D21, D28; L28):
 #
+#   engines.python pkgs { id ? "python"; name ? ; aliases ? ; packages ? [ ]; }
+#                             the package with Pyodide's own wheels of `packages'
+#                             (names in Pyodide's lock, `pillow' or `Pillow') and
+#                             of their dependencies, which a program installs by
+#                             importing them (L28)
 #   packages.python           the package directory: manifest.json, the two
 #                             workers, Pyodide, ty, Shiki's Python grammar and
 #                             the examples, with their licences
 #   packages.python-workers   lsp.js and run.js, the two workers bundled
 #   packages.python-pyodide   the files of Pyodide's core release the run worker
-#                             needs (pyodide.mjs, pyodide.asm.mjs, ...)
+#                             needs (pyodide.mjs, pyodide.asm.mjs, ...); its
+#                             output `lock' is the release's pyodide-lock.json
 #   packages.python-ty-wasm, python-ty-glue
 #                             ty built to WebAssembly (_python/ty.nix)
 #   packages.python-grammar   the grammar, from Shiki
@@ -20,24 +26,42 @@
 #   checks.python-modules     a run leaves the standard library's modules
 #                             loaded and forgets the program's own
 #                             (languages/python/modules.check.ts)
+#   checks.python-packages    numpy, Pillow and matplotlib in a package that has
+#                             them: a run imports each, a figure is an image, ty
+#                             knows them (languages/python/packages.check.ts)
+#   checks.python-package-licences
+#                             each licence python-packages' wheels add has its
+#                             text in the package: the wheel's own files, or a
+#                             notice of licenses/ (_python/notices.nix)
+#   checks.python-pyodide-lock
+#                             languages/python/vendor/pyodide-lock.json is the
+#                             release's own
+#   packages.python-packages  the package with numpy, Pillow and matplotlib,
+#                             id python-packages: checks.python-packages' and
+#                             the browser tests' (`e2ePackages')
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   ty, Astral's type checker and language server, built to WebAssembly
 #         from the ruff monorepo at a release tag: diagnostics, hover and
 #         completion. Its typeshed is built in, so the package ships nothing
-#         else for the standard library.
+#         else for the standard library; the Python files of the packages
+#         that carry types are site-packages.json (_python/site-packages.py).
 #   run   Pyodide 314.0.8 (CPython 3.14.2 on WebAssembly), loaded fully offline
-#         from the package's own files: no package index, so the standard
-#         library only. Its loader is an ES module and the worker is classic,
-#         so it is imported dynamically by its package URL.
+#         from the package's own files: no package index. The standard library,
+#         and the wheels of `packages' in packages/, which Pyodide's
+#         `loadPackagesFromImports' installs against the package's lock file
+#         (the release's, cut to those wheels). Its loader is an ES module and
+#         the worker is classic, so it is imported dynamically by its package URL.
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics.
 #
 # Pinned: Pyodide's `pyodide-core` release tarball (MPL-2.0; CPython is under
-# the PSF licence), the ruff tag and every crate by the
+# the PSF licence), each wheel by the sha256 its lock file records (fetched
+# from Pyodide's CDN, jsDelivr), the ruff tag and every crate by the
 # checksum in its Cargo.lock (ty is MIT), and wasm-bindgen's tool by version.
-# Moving Pyodide or ty is a decision: edit the versions and hashes here, and
-# the wasm-bindgen version in _python/ty.nix to what Cargo.lock names.
+# Moving Pyodide or ty is a decision: edit the versions and hashes here, copy
+# the release's pyodide-lock.json to languages/python/vendor/, and set the
+# wasm-bindgen version in _python/ty.nix to what Cargo.lock names.
 {
   inputs,
   lib,
@@ -52,6 +76,115 @@ let
   pythonVersion = "3.14.2";
   ruffVersion = "0.17.6";
 
+  # Pyodide's lock file, the release's own (checks.python-pyodide-lock), read when a site's
+  # `packages' are resolved: from this repository, as reading the fetched release at evaluation
+  # time would import from a derivation.
+  lock = lib.importJSON (root + "/vendor/pyodide-lock.json");
+
+  # The licences of each package a site may name, checked against AGENTS.md rule 7 (L28), all of
+  # which apply (AND): `ids', the wheel's own (its METADATA and the licence files it carries),
+  # and `bundles', the libraries and fonts Pyodide's build put into it whose texts the wheel
+  # lacks (_python/notices.nix: their texts ship in the package's licenses/). A package not
+  # here is refused until its licence is checked and added.
+  licences = {
+    numpy.ids = [
+      "BSD-3-Clause"
+      "0BSD"
+      "MIT"
+      "Zlib"
+      "CC0-1.0"
+    ];
+    # The CMU variant of HPND; FreeType, LibTIFF, libjpeg, zlib and libwebp are linked in
+    # (`PIL.features').
+    pillow = {
+      ids = [ "MIT-CMU" ];
+      bundles = [
+        "freetype"
+        "libtiff"
+        "libjpeg"
+        "zlib"
+        "libwebp"
+      ];
+    };
+    # matplotlib's licence agreement is PSF-2.0's text; the wheel carries the DejaVu
+    # (Bitstream-Vera) and STIX (OFL-1.1) fonts' texts. FreeType, Qhull and Agg are linked in;
+    # the BaKoMa fonts, the Computer Modern and Adobe metrics and Humor Sans (Pyodide's) ship
+    # without their texts.
+    matplotlib = {
+      ids = [
+        "PSF-2.0"
+        "Bitstream-Vera"
+        "OFL-1.1"
+      ];
+      bundles = [
+        "freetype"
+        "qhull"
+        "agg"
+        "bakoma"
+        "knuth-ctan"
+        "apafml"
+        "humor-sans"
+      ];
+    };
+    contourpy.ids = [ "BSD-3-Clause" ];
+    cycler.ids = [ "BSD-3-Clause" ];
+    fonttools.ids = [ "MIT" ];
+    kiwisolver.ids = [ "BSD-3-Clause" ];
+    # Apache-2.0 OR BSD-2-Clause: taken under Apache-2.0.
+    packaging.ids = [ "Apache-2.0" ];
+    pyparsing.ids = [ "MIT" ];
+    python-dateutil.ids = [
+      "Apache-2.0"
+      "BSD-3-Clause"
+    ];
+    pytz.ids = [ "MIT" ];
+    six.ids = [ "MIT" ];
+    sympy.ids = [ "BSD-3-Clause" ];
+    mpmath.ids = [ "BSD-3-Clause" ];
+  };
+
+  # What the package's own files are under: its code (MIT OR Apache-2.0), Pyodide (MPL-2.0) and
+  # CPython (PSF-2.0), ty and its crates (MIT, Apache-2.0 and the like), the grammar (MIT).
+  baseLicences = [
+    "(MIT OR Apache-2.0)"
+    "MPL-2.0"
+    "PSF-2.0"
+    "MIT"
+    "Apache-2.0"
+  ];
+
+  # A package's name as the lock file holds it (PEP 503: `Pillow' is `pillow').
+  normalize =
+    name:
+    lib.toLower (
+      lib.concatMapStrings (p: if lib.isList p then "-" else p) (builtins.split "[-_.]+" name)
+    );
+
+  # The lock's entries of `names' and of every package they depend on, by name.
+  resolve =
+    names:
+    let
+      known =
+        name:
+        let
+          key = normalize name;
+        in
+        if !(lock.packages ? ${key}) then
+          throw "python: Pyodide ${pyodideVersion} has no package `${name}' (languages/python/vendor/pyodide-lock.json)"
+        else if !(licences ? ${key}) then
+          throw "python: the licence of `${key}' is not checked: add it to `licences' in modules/languages/python.nix once it meets AGENTS.md rule 7"
+        else
+          { inherit key; };
+    in
+    lib.sort lib.lessThan (
+      map (e: e.key) (
+        builtins.genericClosure {
+          startSet = map known names;
+          operator = { key }: map known lock.packages.${key}.depends;
+        }
+      )
+    );
+
   runOutput = {
     id = "run";
     title = "Output";
@@ -63,14 +196,64 @@ let
     kinds = [
       "text/x-ansi"
       "application/vnd.playground.diagnostics+json"
+      "image/svg+xml"
     ];
     timeoutMs = 20000;
   };
 
   mkPackage =
-    pkgs:
+    pkgs: packages:
     let
       system = pkgs.stdenv.hostPlatform.system;
+      chosen = resolve packages;
+      entries = map (name: lock.packages.${name}) chosen;
+      wheels = map (
+        entry:
+        pkgs.fetchurl {
+          url = "https://cdn.jsdelivr.net/pyodide/v${pyodideVersion}/full/${entry.file_name}";
+          inherit (entry) sha256;
+        }
+      ) entries;
+      wheelFiles = map (entry: "packages/${entry.file_name}") entries;
+      # What Pyodide may install: the chosen wheels, nothing it would have to fetch from elsewhere.
+      packageLock = pkgs.writeText "pyodide-lock.json" (
+        builtins.toJSON {
+          inherit (lock) info;
+          packages = lib.getAttrs chosen lock.packages;
+        }
+      );
+      sitePackages = pkgs.runCommand "python-site-packages" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+        python3 -I ${./_python/site-packages.py} $out ${lib.escapeShellArgs wheels}
+      '';
+      config = {
+        outputs = [ runOutput ];
+        packages = chosen;
+      };
+      notices = import ./_python/notices.nix { inherit pkgs; };
+      bundled = lib.unique (lib.concatMap (name: licences.${name}.bundles or [ ]) chosen);
+      # Every licence that applies, the package's own first.
+      expression = lib.concatStringsSep " AND " (
+        lib.unique (
+          baseLicences
+          ++ lib.concatMap (name: licences.${name}.ids) chosen
+          ++ lib.concatMap (name: notices.${name}.ids) bundled
+        )
+      );
+      # Which file holds the text of each licence the wheels add: a wheel's own licence files,
+      # or a notice of licenses/ (_python/licences.py writes licenses/index.json).
+      licenceSpec = pkgs.writeText "licences.json" (
+        builtins.toJSON {
+          inherit expression;
+          base = baseLicences;
+          wheels = lib.listToAttrs (
+            map (name: {
+              name = lock.packages.${name}.file_name;
+              value = licences.${name}.ids;
+            }) chosen
+          );
+          notices = lib.genAttrs bundled (name: notices.${name}.ids);
+        }
+      );
       inherit (self.packages.${system})
         python-workers
         python-pyodide
@@ -80,7 +263,18 @@ let
         ;
       source = {
         name = "Python";
-        description = "Python 3.14, run by Pyodide and checked by ty, Astral's type checker, in your browser. The standard library only.";
+        description =
+          "Python 3.14, run by Pyodide and checked by ty, Astral's type checker, in your browser. "
+          + (
+            if chosen == [ ] then
+              "The standard library only."
+            else
+              "The standard library, ${
+                lib.concatMapStringsSep ", " (
+                  name: "${lock.packages.${name}.name} ${lock.packages.${name}.version}"
+                ) (lib.unique (map normalize packages))
+              } and their dependencies."
+          );
         aliases = [
           "py"
           "python3"
@@ -124,7 +318,8 @@ let
                   "lsp.js"
                   "ty_wasm.js"
                   "ty_wasm_bg.wasm"
-                ];
+                ]
+                ++ lib.optional (chosen != [ ]) "site-packages.json";
                 policy = "wasm";
               }
             ];
@@ -144,7 +339,8 @@ let
                   "pyodide.asm.wasm"
                   "python_stdlib.zip"
                   "pyodide-lock.json"
-                ];
+                ]
+                ++ wheelFiles;
                 policy = "wasm";
               }
             ];
@@ -174,19 +370,37 @@ let
             expected = "examples/input.expected";
           }
         ];
-        # The package's own code (MIT OR Apache-2.0), Pyodide (MPL-2.0) and CPython (PSF-2.0),
-        # ty and its crates (MIT, Apache-2.0 and the like), the grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND MPL-2.0 AND PSF-2.0 AND MIT AND Apache-2.0";
+        # The manifest's `license' holds at most 200 characters (the framework's protocol): a
+        # longer expression is `LicenseRef-pyodide-packages', defined in licenses/index.json.
+        license =
+          if lib.stringLength expression <= 200 then
+            expression
+          else
+            lib.concatStringsSep " AND " (baseLicences ++ [ "LicenseRef-pyodide-packages" ]);
       };
-      src = pkgs.runCommand "playground-python-files" { } ''
+      src = pkgs.runCommand "playground-python-files" { nativeBuildInputs = [ pkgs.python3 ]; } ''
         mkdir -p $out/examples
         cp ${python-workers}/{lsp,run}.js $out/
         cp ${python-pyodide}/* $out/
+        cp ${packageLock} $out/pyodide-lock.json
         cp ${python-ty-glue}/{ty_wasm.js,ty_wasm_bg.wasm} $out/
         cp ${python-grammar}/python.tmLanguage.json ${python-grammar}/LICENSE.grammar $out/
         cp ${python-licenses}/* $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON config)} $out/config.json
         cp ${root}/examples/* $out/examples/
+        ${lib.optionalString (chosen != [ ]) ''
+          mkdir $out/packages
+          ${lib.concatMapStringsSep "
+" ({ wheel, entry }: "cp ${wheel} $out/packages/${entry.file_name}") (
+            lib.zipListsWith (wheel: entry: { inherit wheel entry; }) wheels entries
+          )}
+          cp ${sitePackages} $out/site-packages.json
+          mkdir $out/licenses
+          ${lib.concatMapStringsSep "\n" (
+            name: "cp ${notices.${name}.text} $out/licenses/${name}.txt"
+          ) bundled}
+          python3 -I ${./_python/licences.py} write ${licenceSpec} $out
+        ''}
       '';
     in
     cp.mkLanguage pkgs {
@@ -195,7 +409,13 @@ let
     };
 in
 {
-  flake.engines.python = cp.mkEngine "python" (pkgs: { }: mkPackage pkgs);
+  flake.engines.python = cp.mkEngine "python" (
+    pkgs:
+    {
+      packages ? [ ],
+    }:
+    mkPackage pkgs packages
+  );
 
   perSystem =
     {
@@ -212,27 +432,47 @@ in
           cp
           ;
       };
-      python = mkPackage pkgs;
+      python = mkPackage pkgs [ ];
+      # The browser tests' package with packages (`e2ePackages'), and python-packages' subject.
+      python-packages = self.engines.python pkgs {
+        id = "python-packages";
+        name = "Python with numpy, Pillow and matplotlib";
+        aliases = [ ];
+        packages = [
+          "numpy"
+          "Pillow"
+          "matplotlib"
+        ];
+      };
     in
     {
       packages = {
         python-ty-wasm = ty.ty-wasm;
         python-ty-glue = ty.ty-glue;
 
-        # The files of the core release that Pyodide loads in a browser.
+        # The files of the core release that Pyodide loads in a browser, and its lock file
+        # (`lock'), which the package ships cut to the site's packages.
         python-pyodide =
-          let
-            tarball = pkgs.fetchurl {
-              url = "https://github.com/pyodide/pyodide/releases/download/${pyodideVersion}/pyodide-core-${pyodideVersion}.tar.bz2";
-              hash = "sha256-/z5fnZvI6Y/zC5lRVTX8JNN1mU9HqXjGGXXWU+Fiyjc=";
-            };
-          in
-          pkgs.runCommand "pyodide-core-${pyodideVersion}" { nativeBuildInputs = [ pkgs.bzip2 ]; } ''
-            mkdir unpacked $out
-            tar xjf ${tarball} -C unpacked
-            cd unpacked/pyodide
-            cp pyodide.mjs pyodide.asm.mjs pyodide.asm.wasm python_stdlib.zip pyodide-lock.json $out/
-          '';
+          pkgs.runCommand "pyodide-core-${pyodideVersion}"
+            {
+              nativeBuildInputs = [ pkgs.bzip2 ];
+              outputs = [
+                "out"
+                "lock"
+              ];
+            }
+            ''
+              mkdir unpacked $out
+              tar xjf ${
+                pkgs.fetchurl {
+                  url = "https://github.com/pyodide/pyodide/releases/download/${pyodideVersion}/pyodide-core-${pyodideVersion}.tar.bz2";
+                  hash = "sha256-/z5fnZvI6Y/zC5lRVTX8JNN1mU9HqXjGGXXWU+Fiyjc=";
+                }
+              } -C unpacked
+              cd unpacked/pyodide
+              cp pyodide.mjs pyodide.asm.mjs pyodide.asm.wasm python_stdlib.zip $out/
+              cp pyodide-lock.json $lock
+            '';
 
         # The licences that travel with the vendored files.
         python-licenses = pkgs.runCommand "python-licenses" { } ''
@@ -271,8 +511,10 @@ in
           installPhase = "cp -r $TMPDIR/workers $out";
         };
 
-        inherit python;
+        inherit python python-packages;
       };
+
+      e2ePackages = [ python-packages ];
 
       checks = {
         python-conformance = cp.checkLanguage pkgs python {
@@ -305,6 +547,30 @@ in
           files = [ (root + "/modules.check.ts") ];
           script = "node languages/python/modules.check.ts ${python}";
         };
+
+        python-packages = config.npmTask {
+          name = "python-packages";
+          full = true;
+          files = [ (root + "/packages.check.ts") ];
+          script = "node languages/python/packages.check.ts ${python-packages}";
+        };
+
+        # Each licence the wheels add has its text in the package (_python/licences.py).
+        python-package-licences =
+          pkgs.runCommand "check-python-package-licences" { nativeBuildInputs = [ pkgs.python3 ]; }
+            ''
+              python3 -I ${./_python/licences.py} check ${python-packages}
+              touch $out
+            '';
+
+        # Packages resolve against the release's own lock file.
+        python-pyodide-lock = pkgs.runCommand "check-python-pyodide-lock" { } ''
+          cmp ${config.packages.python-pyodide.lock} ${root + "/vendor/pyodide-lock.json"} || {
+            echo "languages/python/vendor/pyodide-lock.json is not pyodide-lock.json of Pyodide ${pyodideVersion}: copy it from the release" >&2
+            exit 1
+          }
+          touch $out
+        '';
 
         # The lock file ty is vendored from is the release's own (_python/ty.nix).
         python-ty-lock = pkgs.runCommand "check-python-ty-lock" { } ''

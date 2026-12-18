@@ -9,6 +9,9 @@ diagnostic is the LSP's, at the line the exception came from.
 
 Top-level `await` works. A top-level `asyncio.run(x)` runs as `await x`: the
 program is already inside Pyodide's event loop, which `asyncio.run` refuses.
+
+`emit("image", svg)` receives a figure the program shows (`plt.show()`, backend.py), which
+`install(backend)` makes matplotlib's backend before the first run.
 """
 
 import ast
@@ -17,9 +20,13 @@ import inspect
 import io
 import json
 import linecache
+import os
+import pathlib
 import re
 import sys
+import sysconfig
 import traceback
+import types
 
 _FLAGS = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
 # Modules from the interpreter's own search path stay loaded between runs: the standard library
@@ -157,6 +164,24 @@ def _forget(before):
             sys.modules.pop(name, None)
 
 
+def _nowhere(svg):
+    pass
+
+
+# What backend.py hands a shown figure to: the running program's output, else nothing.
+_display = types.ModuleType("_paidia_display")
+_display.show = _nowhere
+sys.modules[_display.__name__] = _display
+
+
+def install(backend):
+    """Makes `backend` (backend.py's text) matplotlib's backend, for a program that imports it."""
+    path = pathlib.Path(sysconfig.get_paths()["purelib"], "_paidia_matplotlib.py")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(backend, encoding="utf-8")
+    os.environ["MPLBACKEND"] = "module://_paidia_matplotlib"
+
+
 async def run(parts, emit, stdin="", argv="[]"):
     parts = [(name, source) for name, source in json.loads(parts)]
     sources = dict(parts)
@@ -168,6 +193,7 @@ async def run(parts, emit, stdin="", argv="[]"):
     sys.stdout, sys.stderr = _Stream(emit, "stdout"), _Stream(emit, "stderr")
     sys.stdin = io.StringIO(stdin)
     sys.argv = ["main.py", *json.loads(argv)]
+    _display.show = lambda svg: emit("image", svg)
     try:
         for name, source in parts:
             result = eval(_compile(source, name), namespace)
@@ -190,6 +216,13 @@ async def run(parts, emit, stdin="", argv="[]"):
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:
         sys.stdout, sys.stderr, sys.stdin, sys.argv = saved
+        _display.show = _nowhere
+        # A figure the program made and did not show, or a setting it changed, is not the next
+        # run's: matplotlib stays loaded between runs (_KEPT).
+        pyplot = sys.modules.get("matplotlib.pyplot")
+        if pyplot is not None:
+            pyplot.close("all")
+            sys.modules["matplotlib"].rc_file_defaults()
         for name in sources:
             linecache.cache.pop(name, None)
         _forget(before)

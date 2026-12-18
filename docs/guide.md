@@ -108,7 +108,7 @@ perSystem = { config, pkgs, ... }: {
 
 Without the module: `inputs.languages.engines.ocaml pkgs { id = "ocaml-optics"; … }`. Every
 engine takes `id`, `name` and `aliases`: for the languages that have no arguments of their own
-(Python, SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript) that is all they
+(SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript) that is all they
 take.
 
 ```html
@@ -143,6 +143,26 @@ it; `"skip"` leaves the module out, names it in the build log, and compiles the 
 from a native one: it targets JavaScript only, so a module that needs a C or JVM library
 (`std/os/*`) fails, and a run refuses a program whose generated JavaScript has the compiler's
 known self tail call bug (the framework's D59).
+
+## Python's packages
+
+`packages` names Pyodide's own wheels by their names in Pyodide's lock file (L28):
+
+```nix
+paidia.languages.python.packages = [ "numpy" "Pillow" "matplotlib" ];
+```
+
+The package then holds those wheels and their dependencies (`packages/`), fetched by the
+lock's sha256, and the lock cut to them. A run installs what the program imports, with
+Pyodide's `loadPackagesFromImports`, from the package's own files: no index, no network. An
+import of a package not named is `ModuleNotFoundError`. `plt.show()` shows each figure as an SVG
+image in the output. ty sees the packages that carry types (PEP 561), so the editor checks and
+completes `np.` too. Every file loads with the engine (the framework does not fetch a file on
+demand yet): numpy, Pillow and matplotlib add 13 MB to a run's download and 0.9 MB to the
+editor's. The licence texts the wheels do not carry (FreeType's, Qhull's, Agg's and the fonts')
+ship in `licenses/`, with `licenses/index.json` naming the text of each licence. A name whose
+licence `modules/languages/python.nix` has not checked (`licences`) is an evaluation error; the table holds numpy, Pillow, matplotlib and their dependencies, sympy
+and mpmath.
 
 ## Native checks of a Haskell package
 

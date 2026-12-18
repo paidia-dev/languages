@@ -3,8 +3,9 @@
  * language server, built to WebAssembly (`ty_wasm`, modules/languages/_python/ty.nix),
  * behind the three requests the editor makes: diagnostics, hover and
  * completion. ty's `Workspace` keeps each open document as a file of an
- * in-memory project; its vendored typeshed supplies the standard library, so
- * the package ships no other file than ty itself.
+ * in-memory project; its vendored typeshed supplies the standard library. The
+ * packages a site chose (Pyodide's wheels, run.ts) come as their Python files,
+ * `site-packages.json`, written into the project at start.
  *
  * The glue (`ty_wasm.js`, `--target no-modules`) is a classic script that
  * defines `wasm_bindgen`; this worker loads it with `importScripts`, and
@@ -39,6 +40,7 @@ interface Completion {
 }
 interface Workspace {
   openFile(path: string, contents: string): Handle;
+  updateOptions(options: unknown): void;
   updateFile(handle: Handle, contents: string): void;
   closeFile(handle: Handle): void;
   checkFile(handle: Handle): TyDiagnostic[];
@@ -95,12 +97,35 @@ function pathOf(document: Document): string {
   return /\.pyi?$/.test(path) ? path : `${path}.py`;
 }
 
+/**
+ * Where the site's packages are in ty's project, a module search path of its own (ty's
+ * `extra-paths`): the Python files of `site-packages.json`, which the package has only when the
+ * site chose packages (modules/languages/python.nix).
+ */
+const SITE_PACKAGES = "/site-packages";
+
+/** The site's packages as ty sees them: each Python file's path in site-packages and its text. */
+async function sitePackages(): Promise<Record<string, string>> {
+  const files = (globalThis as unknown as { playground: { files: readonly string[] } }).playground
+    .files;
+  if (!files.includes("site-packages.json")) return {};
+  return (await fetch("site-packages.json").then((r) => r.json())) as Record<string, string>;
+}
+
 async function start() {
   await wasm_bindgen({ module_or_path: await fetch("ty_wasm_bg.wasm") });
   // CPython 3.14 on Emscripten is what the program runs on (run.ts).
+  const environment = { "python-version": "3.14", "python-platform": "emscripten" };
   const workspace = new wasm_bindgen.Workspace("/", wasm_bindgen.PositionEncoding.Utf16, {
-    environment: { "python-version": "3.14", "python-platform": "emscripten" },
+    environment,
   });
+  const packages = Object.entries(await sitePackages());
+  if (packages.length > 0) {
+    // Written once and never checked: ty reads them when a program imports them. The search
+    // path must exist when it is set.
+    for (const [path, text] of packages) workspace.openFile(`${SITE_PACKAGES}/${path}`, text);
+    workspace.updateOptions({ environment: { ...environment, "extra-paths": [SITE_PACKAGES] } });
+  }
   const files = new Map<string, { handle: Handle; text: string }>();
   const at = (p: Position): TyPosition => new wasm_bindgen.Position(p.line + 1, p.character + 1);
 

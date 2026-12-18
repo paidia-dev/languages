@@ -18,7 +18,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | OxCaml | D25 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58 |
 | JavaScript, TypeScript | D27 |
-| Python | D28 |
+| Python | D28, Pyodide's packages L28 |
 | Rocq | D29 |
 | Agda | D30, Agda 2.9.0 built from its release L27 |
 | Rust (check only) | D31 |
@@ -865,3 +865,93 @@ their version and for a clean change, MethodNotFound for a request the server la
 local variable, formatting, a code action, rename and references on the reader's document,
 `string.replace`) and the spec in three browsers (signature help and formatting by their keys).
 Each fails on the package before.
+
+### L28. Python takes Pyodide's packages (2026-12-18)
+
+`engines.python pkgs { packages = [ "numpy" "Pillow" "matplotlib" ]; }` (or
+`paidia.languages.python.packages`) builds the Python package with Pyodide's own wheels of
+those packages and of their dependencies. A program installs them by importing them, as in
+Pyodide's own console: before each run the worker calls Pyodide's `loadPackagesFromImports` on
+each file of the run, against the package's lock file. A site that names none gets the package
+as before, its run's download 20 kB smaller (the lock below).
+
+- **The wheels are Pyodide's, offline.** Each is fetched in Nix from Pyodide's CDN (jsDelivr,
+  `pyodide/v314.0.8/full/`) by the sha256 its lock records, and shipped in `packages/` of the
+  run worker's files. The package's `pyodide-lock.json` is the release's cut to those wheels,
+  and Pyodide's `packageBaseUrl` points into the package, so nothing is fetched from elsewhere
+  (the framework's D5): an import of a package the site did not name is Python's own
+  `ModuleNotFoundError`, not a download. Pyodide's "Loading numpy" messages stay out of the
+  output; its errors go to stderr.
+  - Names resolve against `languages/python/vendor/pyodide-lock.json`, the release's own lock
+    (`checks.python-pyodide-lock` compares them), by PEP 503 (`Pillow` is `pillow`), with every
+    `depends` closed over. Reading the fetched release at evaluation time would import from a
+    derivation, as for ty's `Cargo.lock`.
+  - Why not micropip: it resolves against an index, which is a network; the lock already names
+    every wheel and its dependencies.
+- **Licences.** `licences` in `modules/languages/python.nix` holds each name a site may give,
+  checked against AGENTS.md rule 7: `ids`, the wheel's own licences (its METADATA and licence
+  files: matplotlib's carry the DejaVu and STIX fonts' texts), and `bundles`, what Pyodide's
+  build put into the wheel without its text. Pillow links FreeType 2.13.3, LibTIFF 4.4.0, libjpeg
+  9f, zlib 1.3.1 and libwebp 1.2.2 (`PIL.features`); matplotlib links FreeType, Qhull 2020.2 and
+  its vendored Agg 2.4, and ships the BaKoMa Computer Modern fonts (`LicenseRef-BaKoMa`), the
+  Computer Modern metrics (`Knuth-CTAN`), Adobe's metrics (`APAFML`) and Humor Sans (`OFL-1.1`,
+  added by Pyodide's recipe).
+  - Their texts ship in the package's `licenses/`, fetched by hash from each release's source
+    at that version (`_python/notices.nix`; SPDX's texts for Knuth-CTAN, APAFML and OFL-1.1;
+    Agg's is the notice heading its sources, `LicenseRef-Agg`). `licenses/index.json` maps
+    every licence the wheels add to the files that hold its text (a wheel's own, as
+    `packages/<wheel>!<member>`, or a notice), and `checks.python-package-licences` fails when
+    one has none or a file is missing.
+  - The package's `license` joins them all when that fits the manifest's 200 characters (the
+    framework's protocol); for numpy, Pillow and matplotlib it does not (255), so it is the
+    package's own licences and `LicenseRef-pyodide-packages`, which `licenses/index.json`
+    defines as the full expression.
+  - Pillow is `MIT-CMU` (its pyproject's expression; the CMU variant of HPND) and matplotlib
+  `PSF-2.0` (its licence agreement is PSF-2.0's text; SPDX's entry names matplotlib as its user):
+  the author allowed both for these wheels on 2026-12-18, now in rule 7. On 2026-12-19 the
+  author allowed the licences of libraries and fonts bundled unmodified inside an approved
+  package: FTL, IJG, Qhull, Bitstream-Vera, `LicenseRef-BaKoMa`, Knuth-CTAN and APAFML (SPDX
+  ids, checked against SPDX's list 3.28; BaKoMa has none), now in rule 7. Agg's notice
+  (`LicenseRef-Agg`) is a permissive one like those rule 7 names. The table holds numpy,
+  Pillow, matplotlib and their dependencies, sympy and mpmath; any other name is an evaluation
+  error until its licence is checked and added.
+- **Figures are images.** The worker makes `module://_paidia_matplotlib` (`backend.py`)
+  matplotlib's backend through `MPLBACKEND`: `plt.show()` writes each open figure as SVG with
+  matplotlib's SVG renderer (no date, so the same figure gives the same image) and closes it, as
+  matplotlib-inline does in a notebook; Agg's canvas class is only the figures' canvas. The SVG
+  is an `image/svg+xml` item, the protocol's only image kind, between the text printed before
+  and after. matplotlib stays loaded between runs, so a run's end closes the figures it did not
+  show and restores `rcParams` (`rc_file_defaults`): a style one run sets is not the next's.
+- **Time.** With packages, installing them and the program are two steps of the run (the
+  framework's D57), each under the run's 20 s. In Chromium on a desktop the first run of a plot
+  of numpy's values takes 3.3 to 5.2 s, the program's step (the imports and the first figure)
+  2.4 to 3.0 s: a margin of about 6.5, or 1.6 on a machine four times slower. Chromium's CPU
+  throttling cannot measure it: it slows a page, never a worker ("Operation is only supported
+  for pages, not workers").
+- **ty sees them.** When a site names packages, the lsp worker gets `site-packages.json`: each
+  Python file of a wheel whose top-level package carries types (PEP 561's `py.typed`, or stubs),
+  its stub where there is one, never tests. They are written into ty's project before ty's
+  `extra-paths` names their directory, so `import numpy` is no error, `np.zeros(3)` is an
+  `ndarray`, and completion offers numpy's names. six, pytz, python-dateutil and fonttools carry
+  no types and are left out; an import of one inside a stub is an unknown type.
+- **Modules stay between runs.** A run forgets the modules it added unless their files are on
+  the interpreter's own search path (the standard library's zip, `lib-dynload`,
+  `site-packages`). numpy's extension cannot be loaded twice, and a package keeps the standard
+  library's modules it imported. Before, the check compared with sysconfig's `//lib/python3.14`,
+  which no module's path starts with, so every module was forgotten.
+- **Sizes** (compressed, `nix build .#python-packages`, numpy, Pillow and matplotlib): the run's
+  download 18.3 MB (5.5 MB without packages), the editor's 6.4 MB (5.6 MB). Every file loads
+  with its worker, as the framework does not fetch a file on demand yet (`lazy`, not built). In
+  Node, the first `import numpy` takes 0.7 s and the first `import matplotlib.pyplot` with a
+  plot 2.3 s.
+- **The browser tests' package.** `packages.e2e-playgrounds` is `packages.playgrounds` with the
+  packages of `e2ePackages` (`modules/dev/e2e.nix`); Python adds `python-packages`, which
+  `tests/python.spec.ts` runs on the page `python-packages.html`.
+- **Not taken.** Interrupts (`setInterruptBuffer` needs a SharedArrayBuffer: after the
+  framework's threads variant); PNG figures (no such item kind); wheels outside Pyodide's lock.
+
+Checked by `python-packages` (numpy, Pillow and matplotlib imported twice; a figure an image
+between two lines; no figure left for the next run; an unnamed package an import error; ty
+resolves numpy and matplotlib and gives an array's type), `python-conformance`,
+`python-examples` and `python-input` on the package without packages, and the spec in three
+browsers (a figure drawn in a playground; ty's error on `n: int = np.zeros(3)` alone).

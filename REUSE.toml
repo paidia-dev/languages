@@ -39,6 +39,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "The rust-analyzer authors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
+# Pyodide's lock file, the release's own (MPL-2.0): what a Python package's `packages` resolve
+# against.
+[[annotations]]
+path = "languages/python/vendor/pyodide-lock.json"
+precedence = "override"
+SPDX-FileCopyrightText = "The Pyodide authors"
+SPDX-License-Identifier = "MPL-2.0"
+
 # Effekt's TextMate grammar, from effekt-vscode (MIT), with two rules added
 # (languages/effekt/effekt.tmLanguage.LICENSE.md).
 [[annotations]]

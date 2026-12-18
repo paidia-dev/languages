@@ -3,7 +3,7 @@
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
- * the specs of scopes, of chat items and of Rocq's steps load.
+ * the specs of scopes, of chat items, of Rocq's steps and of Python's packages load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
@@ -94,6 +94,26 @@ await writeFile(
       "",
       "Lemma slow : 1000 * 30 = 30000.",
       "Proof. reflexivity. Qed.",
+      "</code></pre>",
+      "</paidia-playground>",
+    ],
+    ['<link rel="stylesheet" href="/element/static.css">'],
+  ),
+);
+// Python with packages (docs/plan.md L28): numpy computes, matplotlib's figure is an image.
+await writeFile(
+  join(out, "python-packages.html"),
+  page(
+    "Python packages test",
+    [
+      '<paidia-playground id="plot" language="python-packages" base="/">',
+      "<pre><code>import matplotlib.pyplot as plt",
+      "import numpy as np",
+      "",
+      "x = np.linspace(0, 2 * np.pi, 50)",
+      'print("points:", len(x))',
+      "plt.plot(x, np.sin(x))",
+      "plt.show()",
       "</code></pre>",
       "</paidia-playground>",
     ],
