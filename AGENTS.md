@@ -66,8 +66,9 @@ fix-ups as consuming sites report them.
    `REUSE.toml` and beside it. A new dependency or vendored file must be one of: MIT, BSD,
    Apache-2.0, LGPL, GPL-3.0 (a bundled toolchain only), EUPL-1.2, MPL-2.0, and permissive ones
    like them (ISC, Zlib, 0BSD, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense); for fonts also OFL-1.1,
-   for data also the W3C Document licence (the author, 2026-12-02). EPL, GPL-2.0-only and any
-   other: ask first.
+   for data also the W3C Document licence (the author, 2026-12-02). For a bundled toolchain
+   shipped unmodified, also PHP-3.01, GPL-2.0-only WITH Classpath-exception-2.0, EPL-1.0 and
+   EPL-2.0 (L20). Any other: ask first.
 
 ## Writing
 

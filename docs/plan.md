@@ -442,3 +442,22 @@ as its D148 and D72 list them; no old name is kept.
   give. The OCaml limits check drives the package's own engine, whose per-step limit and restart
   are a page's, and reads a timeout as `PlaygroundError` `timeout`. `tests/harness.d.ts` takes
   `Engine` from `@paidia/core/testing/node`.
+
+### L20. Three more licences for bundled toolchains (2026-12-18)
+
+A bundled toolchain shipped unmodified, as its own package, may also be under PHP-3.01 (PHP 8),
+GPL-2.0-only WITH Classpath-exception-2.0 (OpenJDK's `javac`) or EPL-1.0/EPL-2.0 (Clojure and
+its interpreters). The package's `license` reads `(MIT OR Apache-2.0) AND <the toolchain's>`, as
+for any toolchain.
+
+- **Why these are safe here.** Each is the language's own toolchain, never linked with this
+  repository's code or another package's: GPL-2.0-only's and EPL's incompatibility with GPL-3.0
+  applies only to one combined program, and each package is its own. The Classpath exception keeps
+  a reader's compiled program free of the GPL. EPL's copyleft covers only Clojure's own files,
+  which ship unchanged. PHP-3.01 is permissive; its naming clause concerns a renamed derived
+  product, not a redistribution of the unmodified interpreter.
+- **Source.** Nix builds each toolchain from its source, so the source the GPL asks for is the
+  derivation's.
+- **Not covered.** A patched toolchain, or one linked into another package: ask first, as before.
+
+Decided by the author, 2026-12-18.
