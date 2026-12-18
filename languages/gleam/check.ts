@@ -203,6 +203,18 @@ const main = (body: string, imports = "import gleam/io\n") =>
   );
 }
 
+{
+  // gleam_stdlib 1.3.2: on JavaScript, a replacement is the text itself (1.3.0 read `$&` as
+  // the match, as JavaScript's `replaceAll` does).
+  const p = await produce(
+    main(
+      '  io.println(string.replace("a.b", ".", "$&"))',
+      "import gleam/io\nimport gleam/string\n",
+    ),
+  );
+  expect("string.replace takes the replacement as text", p.stdout === "a$&b\n", () => show(p));
+}
+
 // Generated code.
 {
   const p = await produce(main('  io.println("x")'), "javascript");

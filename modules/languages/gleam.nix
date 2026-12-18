@@ -45,7 +45,7 @@
 #   - Gleam 1.19.2, the release's source archive by its hash. The release ships
 #     no browser build; its `compiler-wasm' crate returns errors as text, so this
 #     repository's crate calls `gleam-core' for the spans and the typed tree.
-#   - gleam_stdlib 1.3.0, the Hex tarball by its hash (Hex's own checksum).
+#   - gleam_stdlib 1.3.2, the Hex tarball by its hash (Hex's own checksum).
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target,
 #     as the other Rust packages.
 #   - Cargo.lock starts from Gleam's own (so every crate is the version Gleam was
@@ -69,7 +69,7 @@ let
   compiler = root + "/compiler";
 
   gleamVersion = "1.19.2";
-  stdlibVersion = "1.3.0";
+  stdlibVersion = "1.3.2";
   toolchainVersion = "1.100.1";
 
   # What the manifest says, without hashes and sizes.
@@ -265,7 +265,7 @@ in
       stdlibSource = pkgs.runCommand "gleam_stdlib-${stdlibVersion}" {
         src = pkgs.fetchurl {
           url = "https://repo.hex.pm/tarballs/gleam_stdlib-${stdlibVersion}.tar";
-          hash = "sha256-L+MVdkk4UMTIZfgW+hHmghMm/Osqsm5ZYw5bB706tbA=";
+          hash = "sha256-BEQsHMrPqxA0nVzE/KDOa+8jI0cxSZvi4k/d/Q+d+vM=";
         };
       } "mkdir work $out && tar xf $src -C work && tar xzf work/contents.tar.gz -C $out";
 
