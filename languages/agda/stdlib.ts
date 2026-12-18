@@ -9,8 +9,8 @@
  * MODULES the modules a program may import, separated by commas.
  *
  * Checking the library from its sources takes minutes in WebAssembly (the
- * closure of `Data.Nat.Properties` is 130 modules and 135 s), so a run could
- * not import it. Agda writes an interface (`.agdai`, beside the source) for each module it
+ * default modules' closure, 154 modules, about two), so a run could not
+ * import it. Agda writes an interface (`.agdai`, beside the source) for each module it
  * checks, and loads that instead of the source when the source's hash still
  * matches. So this script loads one module that imports MODULES, with the
  * compiler the page runs, here in Node.js, and keeps the sources and interfaces

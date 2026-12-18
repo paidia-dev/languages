@@ -20,7 +20,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | JavaScript, TypeScript | D27 |
 | Python | D28 |
 | Rocq | D29 |
-| Agda | D30 |
+| Agda | D30, Agda 2.9.0 built from its release L27 |
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
 | SQL | D42, SQLite's own WebAssembly build L22 |
@@ -750,6 +750,53 @@ SWI-Prolog 10.1.21, a development release).
   threads variants and someone getting `MULTI_THREADED` to work on Emscripten upstream).
 
 Moving the version: `version` and `hash` in `_prolog/swipl.nix`, and the README's size.
+
+### L27. Agda 2.9.0, built from its release (2026-12-18)
+
+The Agda package moves from 2.8.0 to 2.9.0, the newest release (Hackage, 2026-11-13), and the
+standard library from v2.3 to v2.4.1, the release tested with 2.9.0. The package's shape (two
+workers, one Agda run per request, the `run`, `goals` and `normalise` outputs, a name's detail)
+stays.
+
+- **The route: Agda's own WebAssembly build.** 2.9.0 is the first release whose `Agda.cabal`
+  builds for wasm32 unpatched (it drops `filelock` and `-threaded` there), and Agda's
+  repository builds and tests it in a workflow of its own (`wasm.yml`: ghc-wasm-meta's GHC
+  9.10, `wasm32-wasi-cabal build -foptimise-heavily`). agda-wasm-dist, which the package
+  fetched until now, has no 2.9.0 build. The package builds the release's Hackage tarball the
+  same way, in Nix (`modules/languages/_agda/wasm.nix`), then `wasm-opt -Oz`:
+  - the dependencies are the plan cabal's solver made at a fixed index-state, each tarball and
+    `.cabal` revision fetched by hash (`_agda/hackage.nix`, 86 packages), built as local
+    packages with no index, as Koka's are; tests and benchmarks off, which also keeps out a
+    cycle (QuickCheck, random, split);
+  - alex and happy from nixpkgs, through the flag Agda has for that
+    (`-fignore-build-tool-depends`);
+  - `-fuse-xdg-data-home`, as agda-wasm-dist and ghc-wasm-meta's own Agda test build: the data
+    directory is `$Agda_datadir/2.9.0`, which Agda fills with its built-in modules when it is
+    missing; without the flag Agda writes nothing into the directory the worker gives it;
+  - GHC 9.10, not the 9.14 of the Haskell package: Agda's workflow tests 9.10.
+  - Not nixpkgs' Haskell set: it has Agda 2.8.0.2, and the versions it pins are Stackage's,
+    not those Agda's own build solves for.
+- **What a reader gains,** each held by a check that fails on 2.8.0 (on 2.8.0's package,
+  `agda-examples` fails on exactly these):
+  - qualified `do` (`Bind.do`, the operations taken from a module): a new example, "Qualified
+    do", which 2.8.0 cannot parse;
+  - the warning on unused imports, which a program turns on with
+    `{-# OPTIONS -WUnusedImports #-}` (experimental upstream, so not on by default); 2.8.0
+    refuses the option;
+  - type errors worded as sentences ("The type Bool → Bool is not a subtype of Bool when
+    checking …"): the error example's expected file now holds the whole message, on one line,
+    not its first line.
+- **Size.** The default modules' closure is 154 interfaces in 17.4 MB (16.1 MB with brotli;
+  21.9 MB before), and the package is 22.5 MB with brotli where it was 28.8 MB.
+- **Not taken.** A persistent Agda between requests (`--interaction-json` on JSPI, or a reactor
+  as Koka's server) waits for the framework's variants; `--parallel` needs a threaded runtime,
+  which GHC's WebAssembly backend does not have, and does not yet suit interaction (Agda's issue
+  #8477); the JavaScript backend for running programs stays later.
+
+Checked by `agda-examples` (every example twice, the goals and a name's detail, normalise,
+the unused-import warning),
+`agda-conformance` (the kit on every example, "Qualified do" among them), the unit tests and
+the spec in three browsers. `Cmd_why_in_scope` answers as L21 relies on.
 
 ### L29. Gleam's own language server, in WebAssembly (2026-12-18)
 

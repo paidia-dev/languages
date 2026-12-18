@@ -24,7 +24,7 @@ function start(agda: Awaited<ReturnType<typeof loadAgda>>) {
 
   serve({
     name: "agda",
-    version: "2.8.0",
+    version: "2.9.0",
     diagnose: async (document) => {
       latest.set(document.uri, document.version);
       await new Promise((resolve) => setTimeout(resolve, 250));

@@ -1,13 +1,14 @@
-# The Agda language package (languages/agda, the framework's docs/plan.md D30):
+# The Agda language package (languages/agda, the framework's docs/plan.md D30;
+# Agda 2.9.0, docs/plan.md L27):
 #
 #   packages.agda            the package directory: manifest.json, the two
-#                            workers, Agda 2.8.0 for WebAssembly, the part of
+#                            workers, Agda 2.9.0 for WebAssembly, the part of
 #                            the standard library it bundles (sources and
 #                            precompiled interfaces), the TextMate grammar
 #                            with its licence, and the examples.
 #                            `engines.agda pkgs { }` with the default list.
-#   packages.agda-wasm       agda.wasm, from the agda-wasm-dist release
-#   packages.agda-stdlib     stdlib.bin, built from the library by Agda itself
+#   packages.agda-wasm       agda.wasm, built from Agda's release (_agda/wasm.nix)
+#   packages.agda-stdlib-source  the standard library's release
 #   packages.agda-workers    check.js and lsp.js, the two workers bundled
 #   engines.agda pkgs { id ? ; name ? ; aliases ? ; libraries ? defaultModules; }
 #                            the package with a standard-library module list
@@ -36,19 +37,18 @@
 # reads to the end of its input and exits, and a fresh instance (a fraction of
 # a second) answers each request. Nothing stays in memory between requests.
 #
-# Pinned: the agda-wasm-dist release v2.8.0-ghc9.10.3-r0 (MIT; Agda 2.8.0, MIT,
-# built by GHC 9.10.3's WebAssembly backend), whose `opt/agda-opt.wasm` is
-# the optimised build, 31 MB against 104 MB; and the standard library v2.3 (MIT),
-# the release tested with Agda 2.8.0 (v2.4 and later target 2.9). The artifacts
-# are fetched by hash here, not through npm. The GHC runtime (BSD-3-Clause)
-# and GMP (LGPL-3.0-or-later) are in the wasm.
+# Pinned: Agda 2.9.0 (MIT), the release's tarball from Hackage, built by GHC
+# 9.10's WebAssembly backend (ghc-wasm-meta, the input of that name) as Agda's
+# own workflow builds it, with the Hackage packages of _agda/hackage.nix; and
+# the standard library v2.4.1 (MIT), the release tested with Agda 2.9.0. The
+# GHC runtime (BSD-3-Clause) and GMP (LGPL-3.0-or-later) are in the wasm.
 #
-# The standard library takes 135 s to check from source in WebAssembly for
-# one module and its imports, so the package bundles it precompiled: the build
-# loads a module importing `modules` with the same Agda the page runs, under
-# Node.js, and keeps the sources and interfaces of what Agda checked
-# (languages/agda/stdlib.ts). Agda trusts an interface when its source's
-# hash matches.
+# The standard library takes about two minutes to check from source in
+# WebAssembly for the default modules (154 with their imports), so the
+# package bundles it precompiled: the build loads a module importing
+# `modules` with the same Agda the page runs, under Node.js, and keeps the
+# sources and interfaces of what Agda checked (languages/agda/stdlib.ts).
+# Agda trusts an interface when its source's hash matches.
 #
 # The grammar is the one GitHub uses (agda/agda-github-syntax-highlighting,
 # MIT), converted from YAML. The WASI implementation the workers run on is
@@ -56,10 +56,19 @@
 # and used here as there; languages/koka/shim.d.ts declares the part of it
 # the workers use.
 #
-# To move to a newer Agda: take the release's zip from agda-wasm-dist (the
-# `v2.8.0-…` tags; one is built by GHC 9.10.3, an earlier by 9.10.2), the
-# matching standard library release, and `nix store prefetch-file` for the hashes.
+# To move to a newer Agda: change `version' and the hash in _agda/wasm.nix and
+# redo the solve outside the sandbox: unpack the release's tarball, write a
+# cabal.project with `packages: .', an `index-state' and ghc-wasm-meta's
+# cabal.project.local, then `cabal update' and `cabal build --dry-run exe:agda
+# -foptimise-heavily -fignore-build-tool-depends --with-compiler=wasm32-wasi-ghc
+# --with-hc-pkg=wasm32-wasi-ghc-pkg'. Write _agda/hackage.nix from
+# dist-newstyle/cache/plan.json: each `repo-tar' package's tarball hash and the
+# latest .cabal revision at the index-state (Hackage's `/package/<p>/revisions/'
+# gives each revision's sha256). Move the standard library to the release
+# tested with it, and regenerate the examples' `.expected' files if Agda's
+# messages changed. The GHC flavour follows Agda's flake (`ghc-wasm.packages').
 {
+  inputs,
   lib,
   self,
   cp,
@@ -130,16 +139,15 @@ let
         cp ${agda-grammar}/agda.tmLanguage.json $out/
         cp ${agda-grammar}/agda.tmLanguage.LICENSE $out/
         cp ${agda-wasm}/LICENSE.agda $out/
-        cp ${agda-wasm}/LICENSE.agda-wasm-dist $out/
-        cp ${self.packages.${system}.agda-stdlib-source}/LICENCE $out/LICENSE.agda-stdlib
         cp ${self.packages.${system}.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
+        cp ${self.packages.${system}.agda-stdlib-source}/LICENCE $out/LICENSE.agda-stdlib
         cp ${../../languages/agda/examples}/*.{agda,expected} $out/examples/
       '';
     in
     cp.mkLanguage pkgs {
       id = "agda";
       inherit src;
-      # agda.wasm (30 MiB) and stdlib.bin (25.2 MiB with the default modules) are over 25 MiB:
+      # agda.wasm (27.7 MiB) and stdlib.bin (16.6 MiB with the default modules) are over 16 MiB:
       # assemble stores each in parts (the framework's packages/build/assemble.ts), which the host joins.
       inherit source;
     };
@@ -157,40 +165,17 @@ in
     let
       agda = self.engines.agda pkgs { };
 
-      release = "v2.8.0-ghc9.10.3-r0";
       grammarRev = "ba5005841ff9bdc5186af68befd58ed456fc7a8c";
     in
     {
       packages = {
         inherit agda;
 
-        agda-wasm =
-          pkgs.runCommand "agda-wasm-2.8.0"
-            {
-              nativeBuildInputs = [ pkgs.unzip ];
-              zip = pkgs.fetchurl {
-                url = "https://github.com/agda-web/agda-wasm-dist/releases/download/${release}/agda-wasm-${release}.zip";
-                hash = "sha256-GqL7IOjHi/sO4bryS+lRe2GtL35FxcGW33Kgn2DZgdQ=";
-              };
-              licenseAgda = pkgs.fetchurl {
-                url = "https://raw.githubusercontent.com/agda/agda/v2.8.0/LICENSE";
-                hash = "sha256-oH2pQ9eipzWyya1s06e9uNSQjkFg1DeHxzZfhx4wt9k=";
-              };
-              licenseDist = pkgs.fetchurl {
-                url = "https://raw.githubusercontent.com/agda-web/agda-wasm-dist/${release}/LICENSE";
-                hash = "sha256-/Lvb1uFYaRMlQieMgKJGrY+FUtJaKDspmnmwUkO9pC0=";
-              };
-            }
-            ''
-              mkdir $out
-              unzip -p $zip opt/agda-opt.wasm > $out/agda.wasm
-              cp $licenseAgda $out/LICENSE.agda
-              cp $licenseDist $out/LICENSE.agda-wasm-dist
-            '';
+        agda-wasm = import ./_agda/wasm.nix { inherit inputs lib pkgs; };
 
         agda-stdlib-source = pkgs.fetchzip {
-          url = "https://github.com/agda/agda-stdlib/archive/refs/tags/v2.3.tar.gz";
-          hash = "sha256-JOeoek6OfyIk9vwTj5QUJU6LnRzwfiG0e0ysW6zbhZ8=";
+          url = "https://github.com/agda/agda-stdlib/archive/refs/tags/v2.4.1.tar.gz";
+          hash = "sha256-7TFjdpqG6tv6qTtWdaGhVXXR7RJYL1R4QlKkYaWdVvI=";
         };
 
         agda-grammar =

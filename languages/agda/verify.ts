@@ -9,11 +9,12 @@
  * shows that runs do not affect each other). A program that checks prints its
  * text, which must equal `<name>.expected`. A name ending in `error` must fail
  * instead: its `.expected` lists the diagnostics, one per line, as
- * `line:column severity: first line of the message`. (The conformance kit
+ * `line:column severity: message`, the message on one line. (The conformance kit
  * takes only examples that run, so these are checked here.) The fixed
  * programs after that cover `goals` and a name's detail in them
  * (`playground/inspect`), `normalise`, a syntax error, an unsolved meta
- * variable, and a program whose module is named by a path.
+ * variable, a program whose module is named by a path, and a warning a program
+ * turns on (Agda 2.9.0's unused imports).
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -57,7 +58,7 @@ async function produce(
     )
     .map(
       (d) =>
-        `${d.range.start.line + 1}:${d.range.start.character + 1} ${["", "error", "warning", "info"][d.severity]}: ${d.message.split("\n")[0]}`,
+        `${d.range.start.line + 1}:${d.range.start.character + 1} ${["", "error", "warning", "info"][d.severity]}: ${d.message.replace(/\s+/g, " ")}`,
     );
   return { status, text: printedText(items), diagnostics, items, uri };
 }
@@ -188,6 +189,19 @@ for (const name of names.sort()) {
   expect("a module with a dotted name", got.status === "ok", () => JSON.stringify(got));
 }
 
+{
+  // A warning Agda 2.9.0 added, turned on by the program: an import nothing uses.
+  const got = await produce(
+    "run",
+    "{-# OPTIONS -WUnusedImports #-}\nmodule Unused where\nopen import Agda.Builtin.Nat\nopen import Agda.Builtin.Bool\nx : Bool\nx = true\n",
+  );
+  expect(
+    "a warning the program turns on: an unused import",
+    got.status === "ok" &&
+      got.diagnostics.join() === "3:1 warning: Redundant opening of Agda.Builtin.Nat",
+    () => JSON.stringify(got),
+  );
+}
 await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);

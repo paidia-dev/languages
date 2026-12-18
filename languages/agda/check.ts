@@ -84,7 +84,7 @@ function fenced(text: string): string {
 function start(agda: Agda) {
   serve({
     name: "agda",
-    version: "2.8.0",
+    version: "2.9.0",
     outputs: OUTPUTS,
     produce: {
       run: ({ document }) => {

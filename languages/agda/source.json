@@ -1,7 +1,7 @@
 {
   "name": "Agda",
-  "version": "2.8.0",
-  "description": "Agda: a dependently typed language and proof assistant. Agda 2.8.0 runs in your browser as WebAssembly: it type-checks the module, shows the goals and normalises expressions, with part of the standard library.",
+  "version": "2.9.0",
+  "description": "Agda: a dependently typed language and proof assistant. Agda 2.9.0 runs in your browser as WebAssembly: it type-checks the module, shows the goals and normalises expressions, with part of the standard library.",
   "aliases": [],
   "extensions": [".agda"],
   "grammar": { "scopeName": "source.agda", "path": "agda.tmLanguage.json" },
@@ -76,6 +76,7 @@
       "path": "examples/hole.agda",
       "expected": "examples/hole.expected"
     },
+    { "name": "Qualified do", "path": "examples/do.agda", "expected": "examples/do.expected" },
     {
       "name": "The standard library",
       "path": "examples/stdlib.agda",

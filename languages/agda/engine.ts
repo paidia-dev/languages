@@ -1,8 +1,8 @@
 /**
  * Agda, built for WebAssembly (WASI) by GHC's WebAssembly backend
- * (agda-wasm-dist), run once per request in an in-memory file system. Used by
- * the two workers (./check.ts, ./lsp.ts) and by the build that precompiles the
- * standard library (./stdlib.ts).
+ * (modules/languages/_agda/wasm.nix), run once per request in an in-memory
+ * file system. Used by the two workers (./check.ts, ./lsp.ts) and by the
+ * build that precompiles the standard library (./stdlib.ts).
  *
  * Why once per request. Agda's interactive mode reads commands from stdin and
  * blocks on it, which needs a thread that waits on a shared buffer, so
