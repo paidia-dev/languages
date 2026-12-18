@@ -368,7 +368,7 @@ none of the old ones is kept. What changed here:
   version), `@types/node` 24.19.5, sql.js 1.17.0 (still SQLite 3.54.1), Vite 8.4.4, Vitest
   5.1.2, Astro 7.5.2 (the site), and every other locked package to the newest release its range
   takes; no direct dependency changed its major version, and every licence is on AGENTS.md's
-  list. Held: TypeScript 6.0.3 (7.0 has no browser build, which the JavaScript and TypeScript
+  list. Held (superseded by L24): TypeScript 6.0.3 (7.0 has no browser build, which the JavaScript and TypeScript
   packages bundle; the framework's D21), `@types/node` 24 (Node.js 24 runs everything here),
   `@playwright/test` 1.64.1 (it must equal nixpkgs' `playwright-driver`).
 - **Compiled grammars (D121)**, the same before and after the framework's highlighter work of
@@ -429,7 +429,7 @@ as its D148 and D72 list them; no old name is kept.
   semver; its dependencies moved), nixpkgs to `1e69be93f906` in both locks, rust-overlay to
   `d7247da5`; the other inputs were current.
 - **npm.** Both locks take their newest within the age gate; `@playwright/test` is 1.65.2,
-  nixpkgs' playwright-driver. Two majors are kept: TypeScript 6, since the TypeScript package
+  nixpkgs' playwright-driver. Two majors are kept (superseded by L24): TypeScript 6, since the TypeScript package
   runs TypeScript's JavaScript language service in the browser and TypeScript 7, the native
   compiler, ships none; and `@types/node` 24, the runtime's major.
 - **Crates.** The Cargo locks of Typst, the Rust analysis and Gleam stay: each holds the crates of
@@ -565,6 +565,92 @@ print the same.
   `bm25`, `highlight` and `snippet`, and the percentile functions; an example, "Full-text
   search", whose table its check compares too (`expectedOutputs`); the schema output leaves
   out the shadow tables a virtual table keeps its data in (`pragma_table_list`'s `shadow`).
+
+### L24. TypeScript 7 and its own language server on its WebAssembly build; JavaScript stays on 6; a program's workers (2026-12-18)
+
+TypeScript 7.1.2, the compiler in Go, ships an official WASI build,
+`@typescript/typescript-wasip1-wasm` (`lib/tsc.wasm`, with WASI preview 1 imports only: no
+threads, no `SharedArrayBuffer`). It is the `tsc` command (`_start`, the language server
+included) and a reactor, which `typescript/wasm` (`instantiateWasm`, `WasmTransport`) hosts
+under the synchronous API, `typescript/sync`. The TypeScript package now runs on it;
+JavaScript keeps TypeScript 6.0.3.
+
+- **TypeScript's own language server, on JSPI.** The `lsp` worker's first variant runs
+  `tsc.wasm` as `tsc --lsp --stdio` (`server.ts`), with `probes: ["jspi"]`: JSPI is present in
+  the frame in Chromium, Firefox and WebKit (the framework's `docs/browsers.md`). The server
+  reads its input with a blocking read; its WASI host (`process.ts`, on
+  `@bjorn3/browser_wasi_shim`, the one Koka and Agda use) suspends that read and its clock
+  polls through `WebAssembly.Suspending` until the worker writes a message, and starts the
+  server with `WebAssembly.promising`. Its file system holds `/tsconfig.json` and
+  `/environment.d.ts`; the documents are its open files, under the tsconfig. `adapter.ts`
+  passes LSP through: URIs rewritten (`playground:///` and `file:///`, a library's place as
+  `playground://outside/`), the server's own requests answered in the worker, diagnostics
+  pulled after each change for every open document, the changed one first (the server offers
+  no other way, and sends no refresh when a change to one file changes another's), and
+  published to the host, the inlay hint preferences sent as settings. A server that fails
+  throws from a task of its own, which the frame reports as the worker's failure. The editor gets all the server offers: signature help,
+  definitions, references, rename, formatting, code actions, semantic tokens and folding
+  besides diagnostics, hover, completion and inlay hints.
+- **The API without JSPI.** The second variant, with no probe, is TypeScript's API
+  (`typescript/sync` through `typescript/wasm`), which answers within the call and so needs no
+  suspension: one snapshot of a program over the open documents, moved on each change
+  (`setFile`, `snapshot.update` with the changed files and `ensurePrograms`); diagnostics, and
+  completion from the API's language service. The API has no quick info nor inlay hints yet:
+  hover (`quickinfo.ts`) and inlay hints (`inlay.ts`) are built from its checker and AST as
+  TypeScript's services build them. They stay in this variant only: the conformance kit asks
+  every variant for hover and an inlay hint, and a reader whose browser lacks JSPI keeps both.
+  They go with the variant, or when the API has its own. The run worker keeps the API's
+  `transpileModule`, which needs no JSPI.
+- **The options**, the same in both (`tsconfig.ts`, `tsc.ts`). Strict, the newest ECMAScript's declarations (`es2026`),
+  `ESNext` modules, `moduleDetection: force` (each document a module: top-level `await`, no
+  shared scope), no DOM: the run's environment (`environment.ts`, console, timers, workers)
+  is a file of the program. The `js` output and the run take `transpileModule`'s JavaScript.
+- **Two builds.** JavaScript needs TypeScript only for its syntax errors and its language
+  service, which TypeScript 6's JavaScript does in 1.2 MB, against 10 MB for `tsc.wasm`; it
+  keeps 6.0.3, the last release written in JavaScript. The packages shared one build; now
+  each module builds its own (`modules/languages/javascript.nix`, `typescript.nix`), and the
+  TypeScript module reads the shared run machinery as sources (`languages/javascript`:
+  `execute.ts`, `console.ts`, `inspect.ts`, `positions.ts`, `environment.ts`,
+  `worker-prelude.ts`, the build and grammar scripts).
+- **npm.** `typescript-7` is an alias of `typescript@7.1.2` beside `typescript` 6.0.3, with
+  `@typescript/typescript-wasip1-wasm` at the same version, exactly, as the wasm package
+  asks. Both declare the `tsc` binary; npm links the packages in path order, so
+  `node_modules/.bin/tsc` stays TypeScript 6's, which `lint` runs. Apache-2.0, with their
+  notices in the package. Both are marked experimental upstream.
+- **Workers.** A JavaScript or TypeScript program may start workers: `new Worker(url)` with a
+  blob: URL the program made, classic only (`{ type: "module" }` is refused with a reason:
+  Chromium starts no module worker from a blob: URL in the frame's opaque origin). The worker
+  runs `worker-prelude.js` and then the program's script, joined into one blob (an
+  `importScripts` of the program's URL would refuse a blob with no type in Firefox and
+  WebKit, where `new Worker` takes it); its console prints to the run's output, and
+  `close()` tells the run it ended. The run waits for the workers it started as it waits for
+  timeouts, up to `SETTLE_MS` (15 s) after the module ran; then it ends them and says so on
+  stderr. Stopping the run, or its end, ends them. An exception a worker does not catch fails
+  the run. A worker has the frame's policy: no network, nothing the frame cannot do; no
+  `SharedArrayBuffer` (the framework's threads variant). The workers a worker starts are the
+  browser's own, ended with it. One a program starts from the browser's own `Worker`
+  (`Object.getPrototypeOf(Worker)`) is not tracked: it lives as long as the run worker, as
+  any worker could before.
+
+Measured (2026-12-18, served from the loopback): the TypeScript package downloads 10.1 MB
+compressed with the server (`tsc.wasm` 9.95 MB, `server.js` 0.01 MB, the run's bundle 0.12
+MB), against 1.2 MB with TypeScript 6. From load to an editor with its language server: with
+the server, 1.0 s in Chromium, 1.5 s in Firefox and 1.8 s in WebKit; with the API, 2.3, 1.6
+and 3.4 s; JavaScript 0.6, 0.4 and 1.5 s. A run after that takes 0.01 to 0.16 s. Under Node, the
+server answers `initialize` in 0.2 s and a change with its diagnostics in 15 ms; the API takes
+8 ms for the same, 28 ms for a completion.
+
+Checked by the unit tests (`adapter.test.ts`: the capabilities, diagnostics pulled and pushed
+at their version, the server's requests answered, a place outside; `workspace.test.ts`: the
+API's diagnostics, hover per kind of declaration, inlay hints, completion),
+`typescript-conformance` in both variants of the language worker and `javascript-conformance`
+(a type or syntax error, hover, completion, an inlay hint), and the specs in three browsers:
+the server is the variant that runs (`variant: 0`), with signature help, which TypeScript 6's
+package did not offer, and strict checks without the DOM; the workers' console, a message
+answered, `close()`, an uncaught exception, a worker ended after 15 s, a module worker
+refused; and a program's worker, and one it starts, reach no network (`fetch` to the site and
+elsewhere, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts` of the site's own
+script), with full headers and with none, while a blob script still loads.
 
 ### L25. Effekt 0.89.0 (2026-12-18)
 
