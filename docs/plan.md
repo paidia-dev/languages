@@ -1156,3 +1156,41 @@ Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
 Checked by `scala-conformance` (a type error at its place, every example with its output, a
 cancelled run), `scala-examples`, the unit tests of `sources.ts` and `classpath.ts` and the spec
 in Chromium and Firefox.
+
+### L31. The lock moves to framework 9954a6c; long prints whole (2026-12-18)
+
+- **Lock.** `paidia` moves to the framework's `9954a6c`: every limit a worker keeps is a `MAX_*`
+  name of `@paidia/protocol` (three renamed with no alias, none used here); `serve()` checks
+  each answer and `emit()` cuts a text or ANSI item longer than one message (16 Mi
+  characters) into pieces; `headers.json` is strict; a manifest's `license` takes 1024
+  characters. Its npm packages' dependencies are unchanged, so both npm locks stay. The site
+  builds and its headers pass the stricter checks as they were.
+- **Goals' limits by name.** In place of their own copies, and of the tests that held those
+  equal to the schema, Rocq takes `MAX_GOALS`, `MAX_HYPOTHESES`, `MAX_HYPOTHESIS_NAMES`,
+  `MAX_HYPOTHESIS_NAME_LENGTH` and `MAX_TAG_ID_LENGTH` from the protocol; Lean the same but
+  `MAX_TAG_ID_LENGTH` (its tag ids are short); Agda `MAX_HYPOTHESES`,
+  `MAX_HYPOTHESIS_NAME_LENGTH` and `MAX_TAG_ID_LENGTH` (one goal, one name a hypothesis). Rocq's
+  and Agda's tag ids are bounded by `MAX_TAG_ID_LENGTH` (also 256). Not taken: a goal's new `name`
+  (Lean's case names would fill it); Agda's inspect `contents` past
+  `MAX_INSPECT_CONTENTS_LENGTH` (64 Ki) stays an error, now one that names the bound.
+- **A print longer than a message arrives whole.** Each runner's spec (Lua, Prolog, Python,
+  JavaScript, TypeScript, OCaml, OxCaml, Koka, Effekt, Haskell, Scheme, Gleam, Scala, Standard
+  ML) runs a program that prints 17 Mi `x` and expects all of them, in several items
+  (`tests/long-print.ts`). Two packages fell short:
+  - OCaml's and OxCaml's toplevel cut what a phrase printed at 20 000 bytes, with a notice,
+    from before the worker library cut items to fit messages: the cut is gone.
+  - Scheme's driver escaped its output for JSON in Scheme, at about 3 s a megabyte in
+    Chromium, past the run's 20 s: `json-string` is now C in `playground.c`, as `pg_error`'s
+    escaping already was.
+  SWI-Prolog refuses a repeat count of 17 Mi in `format/2`, so Prolog's step writes 1024
+  pieces; Standard ML's builds its text by doubling, as SOSML interprets.
+- **The site's static code.** The framework now draws `.pg-static` inside `.pg` only and
+  leaves a page's own `<pre class="pg-static">` to `static.css`. The site's rule for inline
+  code (`.site-main code`, 0.9em of another monospace) reached the static code's `<code>` and
+  beat `static.css`'s layered `font: inherit`: it now skips `.pg-static`, so the static code
+  is in the editor's type (14 px on 21 px lines) and the code's box keeps its place when the
+  editor arrives.
+- **Python's licence in full.** The package's `license` is the whole SPDX expression (261
+  characters with numpy, Pillow and matplotlib), and `LicenseRef-pyodide-packages` is gone;
+  `licenses/index.json` says in one sentence where its paths are in a built site.
+  `REUSE.toml` named neither, so it is unchanged.
