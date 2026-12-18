@@ -1,17 +1,25 @@
 # The browser tests (tests/*.spec.ts) in Chromium, Firefox and WebKit from
 # nixpkgs (playwright.nix), on the built languages and the site:
 #
-#   checks.e2e         tests/prepare.ts puts the built playgrounds directory
-#                      (`packages.playgrounds': the frames, the element and
-#                      every language) beside the framework's harness page
-#                      (its `packages.test-harness'); Playwright serves that
-#                      twice (full headers, none) and the site once, and
-#                      runs each language's specs.
+#   packages.e2e-playgrounds
+#                      `packages.playgrounds' (the frames, the element and
+#                      every language) with the packages of `e2ePackages':
+#                      a language's package built with arguments (a module
+#                      adds it there), which a spec loads by its id
+#   checks.e2e         tests/prepare.ts puts that directory beside the
+#                      framework's harness page (its `packages.test-harness');
+#                      Playwright serves that twice (full headers, none) and
+#                      the site once, and runs each language's specs.
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
-# playgrounds directory first (a minute, once), unless PLAYGROUNDS_DIR and
+# directory first (a minute, once), unless PLAYGROUNDS_DIR and
 # E2E_HARNESS are set.
-{ inputs, ... }:
+{
+  inputs,
+  cp,
+  packageIds,
+  ...
+}:
 {
   perSystem =
     {
@@ -56,50 +64,62 @@
       harness = inputs.paidia.packages.${system}.test-harness;
     in
     {
-      # The framework's, here so that `nix build .#test-harness' finds it.
-      packages.test-harness = harness;
-
-      checks.e2e = config.npmTask {
-        name = "e2e";
-        full = true;
-        sources = lib.fileset.unions [
-          config.fileSets.npm
-          ../../tests
-          ../../playwright.config.ts
-        ];
-        script = ''
-          export HOME=$TMPDIR
-          node tests/prepare.ts $TMPDIR/e2e
-          E2E_DIR=$TMPDIR/e2e npm run e2e -- --reporter=line || {
-            for f in test-results/*/error-context.md; do
-              [ -e "$f" ] && { echo "== $f"; cat "$f"; }
-            done
-            exit 1
-          }
-        '';
-        env = playwrightEnv // {
-          PLAYGROUNDS_DIR = config.packages.playgrounds;
-          E2E_HARNESS = harness;
-          E2E_DOCS = config.packages.site;
-        };
+      options.e2ePackages = lib.mkOption {
+        type = lib.types.listOf lib.types.package;
+        default = [ ];
+        description = "Language packages the browser tests serve beside packages.playgrounds' own.";
       };
 
-      devshells.default.commands = [
-        {
-          category = "verify";
+      config = {
+        # The framework's, here so that `nix build .#test-harness' finds it.
+        packages.test-harness = harness;
+
+        packages.e2e-playgrounds = cp.mkPlaygrounds pkgs {
+          packages = map (id: config.packages.${id}) packageIds ++ config.e2ePackages;
+        };
+
+        checks.e2e = config.npmTask {
           name = "e2e";
-          help = "Playwright in Chromium, Firefox and WebKit (a file or --project narrows them)";
-          command = ''
-            cd "$PRJ_ROOT"
-            : "''${PLAYGROUNDS_DIR:=$(nix build --no-link --print-out-paths ".#playgrounds")}"
-            export PLAYGROUNDS_DIR
-            : "''${E2E_HARNESS:=$(nix build --no-link --print-out-paths ".#test-harness")}"
-            export E2E_HARNESS
-            : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
-            export E2E_DOCS
-            node tests/prepare.ts .cache/e2e && exec playwright test "$@"
+          full = true;
+          sources = lib.fileset.unions [
+            config.fileSets.npm
+            ../../tests
+            ../../playwright.config.ts
+          ];
+          script = ''
+            export HOME=$TMPDIR
+            node tests/prepare.ts $TMPDIR/e2e
+            E2E_DIR=$TMPDIR/e2e npm run e2e -- --reporter=line || {
+              for f in test-results/*/error-context.md; do
+                [ -e "$f" ] && { echo "== $f"; cat "$f"; }
+              done
+              exit 1
+            }
           '';
-        }
-      ];
+          env = playwrightEnv // {
+            PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
+            E2E_HARNESS = harness;
+            E2E_DOCS = config.packages.site;
+          };
+        };
+
+        devshells.default.commands = [
+          {
+            category = "verify";
+            name = "e2e";
+            help = "Playwright in Chromium, Firefox and WebKit (a file or --project narrows them)";
+            command = ''
+              cd "$PRJ_ROOT"
+              : "''${PLAYGROUNDS_DIR:=$(nix build --no-link --print-out-paths ".#e2e-playgrounds")}"
+              export PLAYGROUNDS_DIR
+              : "''${E2E_HARNESS:=$(nix build --no-link --print-out-paths ".#test-harness")}"
+              export E2E_HARNESS
+              : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
+              export E2E_DOCS
+              node tests/prepare.ts .cache/e2e && exec playwright test "$@"
+            '';
+          }
+        ];
+      };
     };
 }

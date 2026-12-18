@@ -5,11 +5,11 @@
  * framework's harness page (`index.html` and `harness.js`), and the small pages
  * the specs of scopes, of chat items and of Rocq's steps load.
  *
- * Two environment variables name what Nix built (`nix build .#playgrounds`,
- * `nix build .#test-harness`; the dev shell's `e2e` sets them):
+ * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
- *   PLAYGROUNDS_DIR  the playgrounds directory (`lib.mkPlaygrounds`)
- *   E2E_HARNESS      the framework's `packages.test-harness`
+ *   PLAYGROUNDS_DIR  the playgrounds directory (`lib.mkPlaygrounds`), with the
+ *                    specs' own packages: `nix build .#e2e-playgrounds`
+ *   E2E_HARNESS      the framework's `packages.test-harness`: `nix build .#test-harness`
  *
  *   node tests/prepare.ts [out]
  */

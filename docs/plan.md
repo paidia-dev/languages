@@ -329,7 +329,7 @@ none of the old ones is kept. What changed here:
   frames are served, not inline. `tests/serve.ts` (`docs`) serves the site under the same
   enforcement, and `tests/site.spec.ts` fails on a policy violation in the home page's run,
   every language page and the input example, in three browsers.
-- **Tests that start the framework.** `e2e` and its dev-shell command build `.#playgrounds`,
+- **Tests that start the framework.** `e2e` and its dev-shell command build `.#e2e-playgrounds`,
   `.#test-harness` and `.#site` from the lock: with an input override, set `PLAYGROUNDS_DIR`,
   `E2E_HARNESS` and `E2E_DOCS` from builds that carry the override first.
 

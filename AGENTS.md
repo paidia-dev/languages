@@ -107,7 +107,7 @@ them.
 | `up` | update `flake.lock` and `nix/inputs/flake.lock` (`nix flake update --flake ./nix/inputs` moves the second alone) and commit both with jj |
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `paidia check <dir>` | the framework's command, from its npm package: check a built language package |
-| `e2e [file]` | Playwright in three browsers on the built playgrounds directory and the framework's harness |
+| `e2e [file]` | Playwright in three browsers on the built playgrounds directory (with the specs' own packages, `.#e2e-playgrounds`) and the framework's harness |
 | `nix build .#<id>` | one built package (checks: `<id>-conformance`, `<id>-examples`, and the language's own) |
 | `nix build .#site` | the demo site |
 | `cache-push` | push `packages.playgrounds` and its parts to the Cachix cache (L7): the author's to run; it asks |

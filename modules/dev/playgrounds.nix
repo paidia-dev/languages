@@ -217,6 +217,7 @@ in
               "e2e"
               "language-inputs"
               "playgrounds"
+              "e2e-playgrounds"
               "flake-module"
               "site"
               "playgrounds-site"
