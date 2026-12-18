@@ -27,20 +27,17 @@
 # The build is upstream's, as its ext/wasm/README.md and GNUmakefile give it:
 # full-featured (FTS5, R-tree, percentile, dbstat, the bytecode and stmt
 # virtual tables, sessions, math functions; integers as BigInt beyond 2^53),
-# THREADSAFE=0, -Oz and wasm-strip, as for SQLite's own downloads. Its
-# optional wasm-opt pass is off: with nixpkgs' binaryen 133, the pass's
-# --all-features gives a module Node.js 24 does not compile ("unknown import
-# kind"). The `omit-api` switch leaves out the APIs a playground cannot use:
+# THREADSAFE=0, -Oz, wasm-strip and wasm-opt, as for SQLite's own
+# downloads. The `omit-api` switch leaves out the APIs a playground cannot use:
 # the OPFS and kvvfs VFSes (no storage outlives a run) and the Worker1
 # message API (the workers call SQLite directly).
 #
-# Two steps stand in for configure's search for an Emscripten SDK, which
+# One step stands in for configure's search for an Emscripten SDK, which
 # nixpkgs' Emscripten is not laid out as: ext/wasm/config.make is made from
-# its template, config.make.in, with the tools' paths; c-pp, the build's own
-# preprocessor, gets libm, which its link line lacks. The workers' build
+# its template, config.make.in, with the tools' paths. The workers' build
 # minifies sqlite3.js (Vite's minifier, licence comments kept).
 #
-# Pinned: SQLite 3.54.1 (public domain), its source by hash. The unit tests
+# Pinned: SQLite 3.55.0 (public domain), its source by hash. The unit tests
 # run on the same version's npm distribution, `@sqlite.org/sqlite-wasm`
 # (package-lock.json; the evaluation checks that the two agree). The grammar
 # is the package's own.
@@ -53,10 +50,10 @@
 let
   root = ../../languages/sql;
 
-  version = "3.54.1";
+  version = "3.55.0";
   sqliteSource = {
-    url = "https://sqlite.org/2026/sqlite-src-3540100.zip";
-    hash = "sha256-OH5/bK1Hl7F4SMB9RT3GYGkXuzVqbP5aOrr9OMJAxxs=";
+    url = "https://sqlite.org/2026/sqlite-src-3550000.zip";
+    hash = "sha256-JTKYszC7XHgDXbMzRhC3qtPwP5L2B5pmerItWOPJGo8=";
   };
 
   # The unit tests' SQLite (the npm distribution) is this one.
@@ -223,8 +220,6 @@ in
             unzip
             which
           ];
-          # c-pp is built at -O0, where _FORTIFY_SOURCE only warns.
-          hardeningDisable = [ "fortify" ];
           configurePhase = ''
             runHook preConfigure
             # Emscripten builds its C library into a cache on first use.
@@ -236,14 +231,13 @@ in
               --replace-fail @BIN_BASH@ ${pkgs.bash}/bin/bash \
               --replace-fail @EMCC_WRAPPER@ ${pkgs.emscripten}/bin/emcc \
               --replace-fail @BIN_WASM_STRIP@ ${pkgs.wabt}/bin/wasm-strip \
-              --replace-fail @BIN_WASM_OPT@ ""
+              --replace-fail @BIN_WASM_OPT@ ${pkgs.binaryen}/bin/wasm-opt
             if grep -n '@[A-Z_]*@' ext/wasm/config.make; then exit 1; fi
             runHook postConfigure
           '';
           buildPhase = ''
             runHook preBuild
             make sqlite3.c
-            make -C ext/wasm c-pp CC="cc -Wl,--no-as-needed -lm"
             make -C ext/wasm -e emcc_opt=-Oz "omit-api=kvvfs OPFS worker1" \
               jswasm/sqlite3.js jswasm/sqlite3.wasm
             runHook postBuild
