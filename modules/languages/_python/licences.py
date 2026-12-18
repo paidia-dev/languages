@@ -11,7 +11,7 @@ no licence file.
 
 `check` (checks.python-package-licences) reads a built package: every id of the expression but
 the package's own has a text, each file it names is there and not empty, and the manifest's
-`license` is the expression or names `LicenseRef-pyodide-packages`, which the index defines.
+`license` is the expression.
 """
 
 import json
@@ -22,7 +22,6 @@ import zipfile
 
 # A wheel's licence files: those its metadata lists, and any LICENSE or COPYING file it carries.
 _LICENCE_FILE = re.compile(r"(^|/)(LICEN[CS]E|COPYING)[^/]*$|\.dist-info/licenses/", re.I)
-_REF = "LicenseRef-pyodide-packages"
 
 
 def _ids(expression):
@@ -44,7 +43,10 @@ def write(spec_path, out):
             texts.setdefault(i, []).append(f"licenses/{name}.txt")
     index = {
         "expression": spec["expression"],
-        "ref": f"{_REF}: the expression above, each licence's texts below",
+        "paths": (
+            "Paths are the package's files; packages/<wheel>!<member> is a member of a wheel, which in"
+            " a built site is the blob manifest.json's run worker gives that path and its hash."
+        ),
         "own": spec["base"],
         "texts": {i: sorted(set(paths)) for i, paths in sorted(texts.items())},
     }
@@ -77,8 +79,8 @@ def _problems(package):
     manifest = package / "manifest.json"
     if manifest.exists():
         license = json.loads(manifest.read_text())["license"]
-        if license != index["expression"] and _REF not in _ids(license):
-            problems.append(f"manifest.json's license is neither the expression nor names {_REF}")
+        if license != index["expression"]:
+            problems.append("manifest.json's license is not the expression")
     return problems
 
 

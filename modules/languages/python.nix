@@ -370,13 +370,9 @@ let
             expected = "examples/input.expected";
           }
         ];
-        # The manifest's `license' holds at most 200 characters (the framework's protocol): a
-        # longer expression is `LicenseRef-pyodide-packages', defined in licenses/index.json.
-        license =
-          if lib.stringLength expression <= 200 then
-            expression
-          else
-            lib.concatStringsSep " AND " (baseLicences ++ [ "LicenseRef-pyodide-packages" ]);
+        # The whole expression: the manifest's `license' holds up to 1024 characters (the
+        # framework's `MAX_LICENSE_LENGTH'), and the framework refuses a longer one.
+        license = expression;
       };
       src = pkgs.runCommand "playground-python-files" { nativeBuildInputs = [ pkgs.python3 ]; } ''
         mkdir -p $out/examples

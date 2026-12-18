@@ -998,12 +998,11 @@ as before, its run's download 20 kB smaller (the lock below).
     at that version (`_python/notices.nix`; SPDX's texts for Knuth-CTAN, APAFML and OFL-1.1;
     Agg's is the notice heading its sources, `LicenseRef-Agg`). `licenses/index.json` maps
     every licence the wheels add to the files that hold its text (a wheel's own, as
-    `packages/<wheel>!<member>`, or a notice), and `checks.python-package-licences` fails when
-    one has none or a file is missing.
-  - The package's `license` joins them all when that fits the manifest's 200 characters (the
-    framework's protocol); for numpy, Pillow and matplotlib it does not (255), so it is the
-    package's own licences and `LicenseRef-pyodide-packages`, which `licenses/index.json`
-    defines as the full expression.
+    `packages/<wheel>!<member>`, or a notice; in a built site the wheel is the blob the
+    manifest's run worker names by that path and its hash), and
+    `checks.python-package-licences` fails when one has none or a file is missing.
+  - The package's `license` joins them all (L31; for numpy, Pillow and matplotlib 261
+    characters, within the manifest's 1024).
   - Pillow is `MIT-CMU` (its pyproject's expression; the CMU variant of HPND) and matplotlib
   `PSF-2.0` (its licence agreement is PSF-2.0's text; SPDX's entry names matplotlib as its user):
   the author allowed both for these wheels on 2026-12-18, now in rule 7. On 2026-12-19 the
