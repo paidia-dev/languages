@@ -23,6 +23,7 @@ in this repository's `docs/plan.md`.
 | A server in Rust, JSON-RPC by hand, as the framework's `templates/rust` | `typst` |
 | A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
 | An existing worker behind an adapter | `rocq` (coq-lsp) |
+| A native server on a remote, behind an adapter in TypeScript | `lean` (`lake serve`; the adapter would serve a browser build unchanged) |
 
 Most put the language server and the runner in two workers, so a long run never holds the
 editor. The logic packages are the larger server of the TypeScript kind: proofs built step by

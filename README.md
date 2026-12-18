@@ -34,6 +34,7 @@ site, and a site of examples.
 | Scala | Scala 3.9.0-RC3's own compiler, built to WebAssembly by Scala.js (EPFL's fork), which links the program with Scala.js to JavaScript; needs JSPI, and WebKit runs it too slowly (L30) | the same compiler: errors and warnings with their places; no hover or completion | built (`nix build .#scala`: 41 MB, the compiler's IR and the class path most of it) |
 | Typst | Typst 0.15.1's compiler, built to WebAssembly; each page as SVG | errors and warnings with ranges, hover and completion from Typst's IDE library, the headings as an outline | built (`nix build .#typst`: 7.5 MB, with fonts for text, code and formulas) |
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same: it steps through a proof (a sentence on or back, or to the cursor) and marks the lines it is still checking; the goals where it stands or at the cursor, each name in them with its detail from Rocq | built (`nix build .#rocq`: 39 MB) |
+| Lean | Lean 4.37.1's own server (`lake serve`), native, on a remote the site operates (no browser build yet: every one needs threads); Init, Std and Lean | the same: diagnostics, hover, completion and the rest of Lean's LSP; the goals at the cursor from Lean's RPC, each subexpression with its type and docstring; Run gives the messages, and runs `main` with input and arguments | remote only (`nix build .#lean`, `engines.lean`: the engine's closure 3.6 GiB); no page on the site |
 | Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics, hover (types) and completion (names in scope, with types) from GHC; Hackage packages such as lens and optics, with Template Haskell, and local cabal packages; a Compile output with GHC's own messages | built (`nix build .#haskell`: 53 MB; 64 MB with lens and optics) |
 | Agda | Agda 2.9.0, built for WebAssembly as Agda's own workflow builds it, one run per request, with part of the standard library 2.4.1 (or none) | a hole's goal and context after a check, each name in them with its type and where it is bound; types and diagnostics from Agda itself; no stepping (Agda checks a module whole) | built (`nix build .#agda`: 22.5 MB; 6.4 MB without the library) |
 | SQL | SQLite 3.55.0, its own WebAssembly build (FTS5, R-tree, exact 64-bit integers), a script run in a fresh in-memory database, each query's result a table | SQLite's own parser, each error at the token SQLite names, with the schema the script builds for hover and completion | built (`nix build .#sql`: 0.44 MB) |
@@ -47,11 +48,11 @@ site, and a site of examples.
 Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
 (brotli); data files are gzip, stored that way.
 
-**Input.** The run of Python, Lua, Prolog and Scheme takes standard input and arguments
+**Input.** The run of Python, Lua, Prolog, Scheme and Lean takes standard input and arguments
 (`takes: ["stdin", "argv"]`): a page that sets `inputs` on the playground (or the fence flag
 `inputs`) shows the fields below the code. Python reads them as `sys.stdin` and `sys.argv`, Lua
 with `io.read` and `arg`, Prolog with `read/1` and the flag `argv`, Scheme with `read-line` and
-`(command-line)`. The run of every other language takes neither yet; `docs/plan.md` L15 says
+`(command-line)`, Lean's `main` with `IO.getStdin` and its `List String` argument. The run of every other language takes neither yet; `docs/plan.md` L15 says
 what each needs.
 
 ## Using it on a site
@@ -115,6 +116,9 @@ where the language has them, `libraries` and `sources`:
 - The logic packages take a default fragment (`engines.logic pkgs { fragment = "intuitionistic"; }`,
   likewise `linear-logic`, `modal-logic`, `lambda`, `calculus`), which a cell overrides with a
   line `% fragment: minimal`.
+- `engines.lean pkgs { }` is native only: a site lists it in its remote's engines
+  (`paidia.lib.mkRemoteEngines pkgs [ … ]`, the framework's `docs/remote.md`) and gives its
+  playgrounds that remote. It takes no libraries yet (L23).
 
 The old names, `lib.mkOcamlEngine` and the like, are `lib` aliases of these engines.
 `lib.ocamlCheck` is OCaml's `Check` and QCheck as a findlib package.

@@ -570,6 +570,75 @@ print the same.
   search", whose table its check compares too (`expectedOutputs`); the schema output leaves
   out the shadow tables a virtual table keeps its data in (`pragma_table_list`'s `shadow`).
 
+### L23. Lean 4, native on a remote first (2026-12-18)
+
+The package `lean` is Lean 4.37.1 (the newest release, rule 6), built from source in
+`modules/languages/_lean/toolchain.nix` over nixpkgs' `lean4`. It runs only as an engine on a
+remote the site operates (the framework's D71, D99): `engines.lean`, `packages.lean`. It is not
+in `packageIds`, so it has no browser variant, no page on the site and no browser spec.
+
+- **Variants by requirement**, each a later variant of the same worker:
+  - **R1, now:** Lean's own server, native, in the remote's jail.
+  - **R2:** Lean's file worker built by Emscripten with `-pthread` and 32-bit `.olean` files.
+    It waits for the framework's threaded variants. The two toolchains are built as
+    derivations first.
+  - **R3:** one thread on JSPI, the only route to a host without headers. A spike after R2.
+  - Why remote first: every browser build of Lean needs threads (the framework's D21), and R1
+    needs nothing the framework lacks. It is also the oracle the browser variants are held to.
+- **The server is started as Lean's editors start it.** That is `lake serve` in a Lake
+  workspace (`_lean/workspace.nix`), as vscode-lean4 and lean4web do. The workspace requires
+  nothing yet. It is read-only in the store, and the reader's documents live beside it, in the
+  jail's working directory.
+- **One adapter in TypeScript** (`languages/lean/adapter.ts`) between the host and the server.
+  It imports nothing of Node, so a browser build gives it the server's streams unchanged.
+  - LSP passes through, with URIs rewritten both ways. A place outside the documents is
+    `playground://outside/`.
+  - Lean reports its diagnostics as it goes. An empty list published while Lean still checks
+    that version waits for the end of the check.
+  - `$/lean/fileProgress` becomes `playground/checking` for a host that names the feature.
+  - Lean's RPC is used as its infoview uses it. There is one session per document, kept alive
+    every 10 seconds and connected again on `RpcNeedsReconnect`.
+  - The goals are `getInteractiveGoals` and `getInteractiveTermGoal` as the goals kind, each
+    tagged subexpression a tag. A host without the kind gets `$/lean/plainGoal`'s text.
+  - A goals item carries a `ref`. Lean's references in it are kept until the host releases the
+    item (at most 64 items), then released with `$/lean/rpc/release`.
+  - `inspect` gives a tag's `infoToInteractive` (the expression, its type, its docstring) and
+    `getGoToLocation` when the document holds the definition. A tag whose session Lean forgot
+    is found by asking for the goals again.
+- **Run** gives the messages of the checked document: `#eval` output as text, errors and
+  warnings as diagnostics. A document that defines `main` (outside a namespace), or a run with
+  tests, is checked again as a hidden copy with a `#eval` after it. That `#eval` sets
+  `IO.setStdin` to the input, calls `main` with the arguments, and fails on a non-zero exit
+  code. A document with errors is not run.
+- **The jail.** The limits are 2048 MiB of memory and 1200 CPU seconds, with
+  `LEAN_NUM_THREADS=2`. Measured with three documents open: about 11 threads and 100 to 180 MiB
+  (PSS) per document, over a base of 14 threads and 470 MiB. The framework's limits have no
+  `pids`, and its default of 128 processes and threads caps a session at about ten documents.
+  `TZ` names a zone file, because the server's log stamps local time and a jail has no
+  `/etc/localtime`.
+- **Libraries.** Init, Std and Lean are the toolchain's. Batteries and Mathlib come later, as
+  an option of the engine (`engines.lean pkgs { libraries = [ … ]; }`) with Lake requiring
+  them in the workspace. They are remote-only. Batteries is 94 MB plus most of `Lean`. The
+  closure of `Mathlib.Data.Real.Basic` is 352 MB. All of Mathlib is 5.4 GB plus the core, and a
+  full Mathlib build takes hours, so it is a site's own build, never the cache's (L7).
+- **Licences.** Lean, its libraries and the grammar (vscode-lean4's `lean4.json`, by way of
+  Shiki) are Apache-2.0. CaDiCaL, which Lean links, is MIT. GMP is LGPL-3.0-or-later OR
+  GPL-2.0-or-later.
+
+Facts relied on (2026-12-18, Lean 4.37.1 as built here, run through the package):
+
+- Lean 4.37.1 links CaDiCaL into its libraries. Its build needs `CADICAL`, `CADICAL_LIB` and
+  `CADICAL_INCLUDE_DIR` set, else it fetches CaDiCaL with git.
+- `textDocument/waitForDiagnostics` answers once a version is checked.
+- `$/lean/rpc/connect` gives a session id. The interactive goals' tags hold `{ p }`
+  references, and the function head of an application is not a tag of its own.
+- `#print axioms` of an `omega` proof lists `Classical.choice` in 4.37.1, and did not in 4.36.
+
+Checked by `lean-conformance` (the kit through an unsafe-process remote), `lean-examples`
+(every example twice; the goals and their tags; a tag's detail and definition; checking; plain
+goals; input, arguments and an exit code), `lean-native` (each example's output against `lean`
+itself: its `--json` messages, and `--run` for a `main`), and the unit tests beside the code.
+
 ### L24. TypeScript 7 and its own language server on its WebAssembly build; JavaScript stays on 6; a program's workers (2026-12-18)
 
 TypeScript 7.1.2, the compiler in Go, ships an official WASI build,

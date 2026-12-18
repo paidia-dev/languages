@@ -11,10 +11,10 @@ Block comments like this one are stripped before an agent sees the file. -->
 **languages** is the ready-made language packages for **Paidia**, the framework that
 runs code playgrounds in the reader's browser (`github.com/paidia-dev/paidia`):
 OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,
-Rocq, Agda, Rust (check only), Gleam, Scala, SQL, Standard ML, Typst and deduxit's logics. Each is a
-package (a manifest, a TextMate grammar, workers speaking LSP plus `playground/*` methods),
-built with Nix from the upstream project, with its checks, and a flake module that puts them
-on a site. `site/` is a demo site on them.
+Rocq, Agda, Lean (native, on a remote), Rust (check only), Gleam, Scala, SQL, Standard ML, Typst
+and deduxit's logics. Each is a package (a manifest, a TextMate grammar, workers speaking LSP
+plus `playground/*` methods), built with Nix from the upstream project, with its checks, and a
+flake module that puts them on a site. `site/` is a demo site on them.
 
 The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
 and the docs. This repository was split from it (framework D72) and depends on it two ways: the
@@ -34,11 +34,11 @@ lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This re
 
 Every language in README's table is built with its checks (conformance, examples, behaviour),
 its engine (`engines.<id>`), its spec in three browsers (Scala's in two: WebKit runs it too
-slowly, L30), and its page on the site. Not built:
-Lean (framework D21: every browser build needs threads). The languages' inputs are in
+slowly, L30), and its page on the site, except Lean (L23): native on a remote only, so no spec
+and no page; its browser build waits for threaded variants. The languages' inputs are in
 `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
 `paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
-(L7). Python, Lua, Prolog and Scheme take stdin and argv (L15). There is no CI. Next: nothing planned;
+(L7). Python, Lua, Prolog, Scheme and Lean take stdin and argv (L15, L23). There is no CI. Next: nothing planned;
 fix-ups as consuming sites report them.
 
 ## Hard rules
