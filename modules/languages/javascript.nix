@@ -3,7 +3,7 @@
 # JavaScript. It shares no build with the TypeScript package
 # (modules/languages/typescript.nix, on TypeScript 7): that package imports
 # this one's run machinery (execute.ts, console.ts, inspect.ts, positions.ts,
-# environment.ts) and its build and grammar scripts as
+# environment.ts, worker-prelude.ts) and its build and grammar scripts as
 # sources, and bundles them itself.
 #
 #   packages.javascript      the package directory: manifest.json, the
@@ -11,7 +11,7 @@
 #                            service, the declaration files, the grammar
 #                            with its licences, and the examples
 #   packages.javascript-workers
-#                            lsp.js and run.js, bundled
+#                            lsp.js, run.js and worker-prelude.js, bundled
 #   packages.javascript-compiler
 #                            the typescript 6.0.3 npm package, unpacked
 #   packages.javascript-libs libs.json: the es2023 declaration files and the
@@ -32,7 +32,9 @@
 #         errors, hover, completion, inlay hints.
 #   run   `transpileModule` for the syntax errors, then the program runs by
 #         importing a blob: URL, so the policy is `wasm`, not `eval`. Its
-#         console is the output (execute.ts).
+#         console is the output; the workers it starts (classic, from blob:
+#         URLs) run worker-prelude.js first, print to the output, and end
+#         with the run (execute.ts).
 #
 # Pinned: typescript 6.0.3, the release tarball by the hash package-lock.json
 # records (the npm package `typescript`, which also gives the repository its
@@ -88,7 +90,7 @@ let
         ;
       source = {
         name = "JavaScript";
-        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser.";
+        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own.";
         aliases = [ "js" ];
         extensions = [
           ".js"
@@ -151,6 +153,7 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
+                  "worker-prelude.js"
                   "typescript.js"
                   "config.json"
                 ];
@@ -173,7 +176,7 @@ let
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
-        cp ${javascript-workers}/{lsp,run}.js $out/
+        cp ${javascript-workers}/{lsp,run,worker-prelude}.js $out/
         cp ${javascript-compiler}/lib/typescript.js $out/
         cp ${javascript-compiler}/LICENSE.txt $out/typescript.LICENSE.txt
         cp ${javascript-compiler}/ThirdPartyNoticeText.txt $out/typescript.ThirdPartyNoticeText.txt
@@ -238,7 +241,7 @@ in
           ];
           script = ''
             node languages/javascript/build.ts $TMPDIR/workers \
-              languages/javascript/{lsp,run}.ts
+              languages/javascript/{lsp,run,worker-prelude}.ts
           '';
           installPhase = "cp -r $TMPDIR/workers $out";
         };

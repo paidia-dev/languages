@@ -5,21 +5,29 @@
  * - **Output.** What the program prints through `console` (./console.ts) is streamed as
  *   `text/x-ansi`, stdout and stderr apart.
  * - **The end of a run.** The run ends when the module has run (top-level `await` included),
- *   the timeouts it set have fired, and at the latest `SETTLE_MS` after the module ran;
- *   intervals are then cleared.
- * - **Failures.** An exception that nothing caught,
+ *   the timeouts it set have fired and the workers it started have ended, and at the latest
+ *   `SETTLE_MS` after the module ran; intervals are then cleared and workers ended.
+ * - **Failures.** An exception that nothing caught (in the program or in one of its workers),
  *   an unhandled rejection and a failed import end it with an `Uncaught …` line on stderr and
  *   status `error`.
+ * - **Workers.** `new Worker(url)` starts a classic worker from a blob: URL the program made
+ *   (the frame's policy allows no other, and Chromium starts no module worker from one in the
+ *   frame's opaque origin). Its script is the blob's after ./worker-prelude.ts, as one blob, so
+ *   its console prints to the run's output and its `location` is that blob's URL. It ends with
+ *   `terminate()` or `close()`, or with the run. A worker has the frame's policy: no network.
+ *   The workers a worker starts are the browser's own, ended with it. A program that reaches
+ *   the browser's own `Worker` (`Object.getPrototypeOf(Worker)`) starts one the run does not
+ *   track, which lives as long as the run worker: no more than the frame allowed before.
  * - **Isolation.** Every run imports afresh and removes the globals the program added, so runs
  *   affect each other as little as possible in a worker that lives on. A program that never
  *   ends is the host's timeout, which restarts the worker (the framework's
  *   docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
-import { captureConsole, type Print, type Stream } from "./console.ts";
+import { captureConsole, isEnvelope, type Print, type Stream } from "./console.ts";
 import { inspect } from "./inspect.ts";
 
-/** How long the run waits for the timeouts the program left once its module has run. */
+/** How long the run waits for the timeouts and workers the program left once its module has run. */
 export const SETTLE_MS = 15_000;
 
 type Scope = typeof globalThis & Record<string, unknown>;
@@ -72,6 +80,79 @@ function trackTimers() {
       for (const id of timeouts) real.clearTimeout(id as never);
       for (const id of intervals) real.clearInterval(id as never);
       Object.assign(scope, original);
+    },
+  };
+}
+
+/**
+ * Puts a `Worker` in the global scope whose workers run `prelude` first and are counted;
+ * answers how many are live and the function that ends them. Without a `Worker` (the
+ * conformance kit's Node world) the program has none.
+ */
+function trackWorkers(prelude: string | undefined, print: Print) {
+  const scope = globalThis as unknown as { Worker?: typeof Worker; URL: typeof URL };
+  const Native = scope.Worker;
+  if (Native === undefined || prelude === undefined) return { live: () => 0, stop: () => {} };
+  const live = new Set<Worker>();
+  // The blobs behind the program's blob: URLs, for as long as the program keeps them.
+  const blobs = new Map<string, Blob>();
+  const wrappers: string[] = [];
+  const { createObjectURL, revokeObjectURL } = scope.URL;
+  scope.URL.createObjectURL = (object: Blob | MediaSource) => {
+    const url = createObjectURL.call(scope.URL, object);
+    if (object instanceof Blob) blobs.set(url, object);
+    return url;
+  };
+  scope.URL.revokeObjectURL = (url: string) => {
+    blobs.delete(url);
+    revokeObjectURL.call(scope.URL, url);
+  };
+  scope.Worker = class Worker extends Native {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      if (options?.type === "module")
+        throw new DOMException(
+          'A program starts classic workers only: new Worker(url) without type: "module".',
+          "NotSupportedError",
+        );
+      const blob = blobs.get(new URL(url, globalThis.location.href).href);
+      if (blob === undefined) {
+        // Not a blob: URL the program made: the browser refuses it as it would.
+        super(url, options);
+      } else {
+        // The prelude, then the program's script, as one script: the worker loads that.
+        const wrapper = createObjectURL.call(
+          scope.URL,
+          new Blob([prelude ?? "", "\n", blob], { type: "text/javascript" }),
+        );
+        wrappers.push(wrapper);
+        super(wrapper, options);
+      }
+      live.add(this);
+      // First of the worker's listeners: its envelopes never reach the program's.
+      this.addEventListener("message", (event) => {
+        const data: unknown = event.data;
+        if (!isEnvelope(data)) return;
+        event.stopImmediatePropagation();
+        const message = data["paidia:worker"];
+        if ("closed" in message) live.delete(this);
+        else print(message.stream, message.text);
+      });
+    }
+    override terminate() {
+      live.delete(this);
+      super.terminate();
+    }
+  };
+  return {
+    live: () => live.size,
+    stop: () => {
+      for (const worker of live) Native.prototype.terminate.call(worker);
+      live.clear();
+      blobs.clear();
+      scope.Worker = Native;
+      scope.URL.createObjectURL = createObjectURL;
+      scope.URL.revokeObjectURL = revokeObjectURL;
+      for (const url of wrappers) revokeObjectURL.call(scope.URL, url);
     },
   };
 }
@@ -135,7 +216,7 @@ async function importModule(source: string): Promise<void> {
   }
 }
 
-/** The line a failure prints: an error event carries its message alone. */
+/** The line a failure prints: an error event of a worker carries its message alone. */
 function uncaught(failure: { error: unknown } | { message: string }): string {
   if ("error" in failure) return `Uncaught ${inspect(failure.error)}\n`;
   return `Uncaught ${failure.message.replace(/^Uncaught /, "")}\n`;
@@ -143,9 +224,15 @@ function uncaught(failure: { error: unknown } | { message: string }): string {
 
 /**
  * Runs the module in `js`, printing through `print`; whether it ended without an uncaught
- * failure.
+ * failure. `prelude` is the text of ./worker-prelude.ts, which the program's workers run first;
+ * without it the program has no `Worker`.
  */
-export async function execute(js: string, print: Print, signal: AbortSignal): Promise<boolean> {
+export async function execute(
+  js: string,
+  print: Print,
+  signal: AbortSignal,
+  prelude?: string,
+): Promise<boolean> {
   const scope = globalThis as unknown as EventTarget & Record<string, unknown>;
   const failures: ({ error: unknown } | { message: string })[] = [];
   const onError = (event: Event) => {
@@ -160,26 +247,34 @@ export async function execute(js: string, print: Print, signal: AbortSignal): Pr
   const before = new Set(Object.getOwnPropertyNames(globalThis));
   const restoreConsole = captureConsole(print);
   const timers = trackTimers();
+  const workers = trackWorkers(prelude, print);
   scope.addEventListener("error", onError);
   scope.addEventListener("unhandledrejection", onRejection);
   const { real } = timers;
   const tick = (ms: number) => new Promise<void>((resolve) => real.setTimeout(resolve, ms));
   try {
     await importModule(js);
-    // Promise jobs and timeouts the module left behind.
+    // Promise jobs, timeouts and workers the module left behind.
     const deadline = performance.now() + SETTLE_MS;
     await tick(0);
     while (
-      timers.pending() > 0 &&
+      timers.pending() + workers.live() > 0 &&
       performance.now() < deadline &&
       !signal.aborted &&
       failures.length === 0
     )
       await tick(5);
     await tick(0);
+    const left = workers.live();
+    if (left > 0 && !signal.aborted && failures.length === 0)
+      print(
+        "stderr",
+        `The run ended ${left === 1 ? "a worker" : `${left} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
+      );
   } catch (error) {
     failures.unshift({ error });
   } finally {
+    workers.stop();
     timers.stop();
     scope.removeEventListener("error", onError);
     scope.removeEventListener("unhandledrejection", onRejection);

@@ -57,6 +57,22 @@ test("TypeScript runs a program, answers hover, and shows a type error", async (
   expect(boom.status).toBe("error");
   expect(boom.text).toContain("Uncaught Error: boom");
 
+  // A worker the program starts: typed by the environment, its console in the output.
+  const worker = await page.evaluate(async () => {
+    const uri = "playground:///typescript/worker.ts";
+    const text = [
+      "const source: string = 'onmessage = (e) => { console.log(\"got\", e.data); close(); };';",
+      "const worker: Worker = new Worker(URL.createObjectURL(new Blob([source])));",
+      "worker.postMessage(7);",
+      "",
+    ].join("\n");
+    window.harness.open("typescript", uri, text);
+    const { streamed, result } = await window.harness.run("typescript", uri);
+    return { status: result.status, text: JSON.stringify(streamed) };
+  });
+  expect(worker.status).toBe("ok");
+  expect(worker.text).toContain("got 7");
+
   // The `js` output: the program without its types.
   const js = await page.evaluate(async (uri) => {
     const { result } = await window.harness.run("typescript", uri, "js");

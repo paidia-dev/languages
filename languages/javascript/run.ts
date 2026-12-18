@@ -1,7 +1,7 @@
 /**
  * The run worker of the JavaScript package: serves the `run` output. TypeScript 6's
  * `transpileModule` (typescript.js, loaded as a script) reads the document for its syntax
- * errors and gives the module to run (./execute.ts: its output, its end). A
+ * errors and gives the module to run (./execute.ts: its output, its end, its workers). A
  * program that has a syntax error does not run: the status is `error` with its diagnostics.
  */
 import type * as TS from "typescript";
@@ -44,7 +44,7 @@ function transpile(code: string) {
   return { js: out.outputText, diagnostics };
 }
 
-async function start(config: Config) {
+async function start(config: Config, prelude: string) {
   await warmUp();
   serve({
     name: "javascript",
@@ -69,7 +69,7 @@ async function start(config: Config) {
             ],
           };
         const out = streamer(emit);
-        const ok = await execute(js, out.print, signal);
+        const ok = await execute(js, out.print, signal, prelude);
         out.flush();
         return ok ? "ok" : "error";
       },
@@ -81,7 +81,8 @@ const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
 world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
+  Promise.all([
+    fetch("config.json").then((r) => r.json() as Promise<Config>),
+    fetch("worker-prelude.js").then((r) => r.text()),
+  ]).then(([config, prelude]) => start(config, prelude)),
 );

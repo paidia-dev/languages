@@ -40,7 +40,7 @@ describe("diagnostics", () => {
   });
 
   test("the environment is known, the DOM is not", () => {
-    const { workspace, name } = open("console.log(1);\nsetTimeout(() => {});\ndocument.title;\n");
+    const { workspace, name } = open("console.log(1);\nnew Worker('');\ndocument.title;\n");
     const texts = workspace
       .project()
       .program.getSemanticDiagnostics(name)

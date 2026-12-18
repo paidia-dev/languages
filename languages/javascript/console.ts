@@ -1,5 +1,6 @@
 /**
- * The console a program prints through, in the run worker (./execute.ts): `log`, `info`, `debug`, `dir` and `table` to stdout,
+ * The console a program prints through, in the run worker (./execute.ts) and in each worker the
+ * program starts (./worker-prelude.ts): `log`, `info`, `debug`, `dir` and `table` to stdout,
  * `warn`, `error`, `trace` and a failed `assert` to stderr, `group` indenting what follows.
  * The arguments print as Node.js prints them (./inspect.ts).
  */
@@ -7,6 +8,20 @@ import { format, inspect } from "./inspect.ts";
 
 export type Stream = "stdout" | "stderr";
 export type Print = (stream: Stream, text: string) => void;
+
+/**
+ * The key of the messages a program's worker sends its run (./worker-prelude.ts): a line of
+ * its console, or that it closed itself. The run takes them before the program's listeners.
+ */
+export const ENVELOPE = "paidia:worker";
+
+export type Envelope =
+  | { [ENVELOPE]: { stream: Stream; text: string } }
+  | { [ENVELOPE]: { closed: true } };
+
+export function isEnvelope(data: unknown): data is Envelope {
+  return typeof data === "object" && data !== null && ENVELOPE in data;
+}
 
 /** Replaces the console's methods with ones that print through `print`; answers what puts them back. */
 export function captureConsole(print: Print): () => void {

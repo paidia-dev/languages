@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FULL, hasPackage } from "./sites.ts";
+import { FULL, hasPackage, NONE } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///javascript/main.js";
@@ -68,3 +68,133 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("JavaScript programs start workers: their console is the run's, the run waits for them", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(async () => {
+    await window.harness.load("javascript");
+    await window.harness.activate("javascript");
+  });
+  const run = (text: string) =>
+    page.evaluate(async (text) => {
+      const uri = "playground:///javascript/workers.js";
+      window.harness.open("javascript", uri, text);
+      const started = performance.now();
+      const { streamed, result } = await window.harness.run("javascript", uri);
+      return {
+        status: result.status,
+        text: JSON.stringify(streamed),
+        seconds: (performance.now() - started) / 1000,
+      };
+    }, text);
+
+  // A worker that answers a message and is ended, one that closes itself.
+  const ok = await run(
+    [
+      "const source = 'console.log(\"worker started\"); onmessage = (e) => postMessage(e.data * 2);';",
+      "const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));",
+      "const worker = new Worker(url);",
+      "URL.revokeObjectURL(url);",
+      "worker.onmessage = (event) => { console.log('doubled', event.data); worker.terminate(); };",
+      "worker.postMessage(21);",
+      "new Worker(URL.createObjectURL(new Blob(['setTimeout(() => { console.error(\"closing\"); close(); }, 50);'])));",
+      "",
+    ].join("\n"),
+  );
+  expect(ok.status).toBe("ok");
+  expect(ok.text).toContain("worker started");
+  expect(ok.text).toContain("doubled 42");
+  expect(ok.text).toContain("closing");
+  expect(ok.text).not.toContain("paidia:worker");
+  expect(ok.seconds).toBeLessThan(10);
+
+  // An exception a worker does not catch fails the run.
+  const failed = await run(
+    "new Worker(URL.createObjectURL(new Blob(['throw new Error(\"in worker\")'])));\n",
+  );
+  expect(failed.status).toBe("error");
+  expect(failed.text).toContain("Uncaught Error: in worker");
+
+  // A worker that never ends is ended with the run, which says so.
+  const endless = await run(
+    "new Worker(URL.createObjectURL(new Blob(['setInterval(() => {}, 1000);'])));\n",
+  );
+  expect(endless.status).toBe("ok");
+  expect(endless.text).toContain("The run ended a worker still running after 15 s");
+  expect(endless.seconds).toBeGreaterThan(14);
+
+  // Module workers do not start in the frame's opaque origin: refused with a reason.
+  const module = await run(
+    "new Worker(URL.createObjectURL(new Blob(['1'])), { type: 'module' });\n",
+  );
+  expect(module.status).toBe("error");
+  expect(module.text).toContain("classic workers only");
+});
+
+// Containment (the framework's escape table has no row for a program's workers): a worker the
+// program starts, and one that worker starts, reach no network. `importScripts` of the site's
+// own script failing shows the frame's policy is inherited; a blob script still loads.
+const PROBE = `
+const site = SITE;
+const out = [];
+const attempt = async (name, f) => {
+  try { await f(); out.push(name + ": open"); } catch { out.push(name + ": blocked"); }
+};
+const nested = (source) => new Promise((ok, no) => {
+  const w = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+  w.onmessage = (e) => { w.terminate(); e.data === "open" ? ok() : no(); };
+  w.onerror = (e) => { e.preventDefault(); no(); };
+});
+(async () => {
+  await attempt("fetch site", () => fetch(site + "/index.json").then((r) => r.text()));
+  await attempt("fetch other", () => fetch("https://example.org/").then((r) => r.text()));
+  await attempt("xhr", () => new Promise((ok, no) => { const x = new XMLHttpRequest(); x.onload = ok; x.onerror = no; x.open("GET", site + "/index.json"); x.send(); }));
+  await attempt("websocket", () => new Promise((ok, no) => { const w = new WebSocket(site.replace("http", "ws")); w.onopen = ok; w.onerror = no; w.onclose = no; }));
+  await attempt("eventsource", () => new Promise((ok, no) => { const s = new EventSource(site + "/index.json"); s.onopen = ok; s.onerror = () => { s.close(); no(); }; }));
+  await attempt("importScripts site", () => importScripts(site + "/harness.js"));
+  await attempt("nested fetch", () => nested("fetch(" + JSON.stringify(site + "/index.json") + ").then(() => postMessage('open'), () => postMessage('blocked'))"));
+  await attempt("nested importScripts", () => nested("try { importScripts(" + JSON.stringify(site + "/harness.js") + "); postMessage('open'); } catch { postMessage('blocked'); }"));
+  await attempt("importScripts blob", () => importScripts(URL.createObjectURL(new Blob(["1"], { type: "text/javascript" }))));
+  console.log(out.join("\\n"));
+  close();
+})();
+`;
+
+for (const [headers, site] of [
+  ["full headers", FULL],
+  ["no headers", NONE],
+] as const) {
+  test(`A program's workers reach no network (${headers})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(`${site}/`);
+    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    const text = [
+      `const source = ${JSON.stringify(PROBE.replace("SITE", JSON.stringify(site)))};`,
+      "new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));",
+      "",
+    ].join("\n");
+    const printed = await page.evaluate(async (text) => {
+      await window.harness.load("javascript");
+      await window.harness.activate("javascript");
+      const uri = "playground:///javascript/network.js";
+      window.harness.open("javascript", uri, text);
+      const { streamed } = await window.harness.run("javascript", uri);
+      return streamed.map((item) => (item.data as { text?: string }).text ?? "").join("");
+    }, text);
+    expect(printed.trim().split("\n")).toEqual([
+      "fetch site: blocked",
+      "fetch other: blocked",
+      "xhr: blocked",
+      "websocket: blocked",
+      "eventsource: blocked",
+      "importScripts site: blocked",
+      "nested fetch: blocked",
+      "nested importScripts: blocked",
+      "importScripts blob: open",
+    ]);
+  });
+}

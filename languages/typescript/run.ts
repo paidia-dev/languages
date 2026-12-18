@@ -1,7 +1,8 @@
 /**
  * The run worker of the TypeScript package: serves the `run` output and the `js` output (the
  * transpiled program). TypeScript 7's `transpileModule` (./tsc.ts) turns the document into an
- * ES module; the run is JavaScript's (../javascript/execute.ts: its output, its end). A program that has a syntax error does not run: the status is `error` with its
+ * ES module; the run is JavaScript's (../javascript/execute.ts: its output, its end, its
+ * workers). A program that has a syntax error does not run: the status is `error` with its
  * diagnostics. Types are the language worker's: `transpileModule` reports syntax only.
  */
 import type { OutputDecl } from "@paidia/protocol";
@@ -31,7 +32,7 @@ const failed = (diagnostics: Diagnostic[]) => ({
   items: [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }],
 });
 
-async function start(config: Config, compiler: Compiler) {
+async function start(config: Config, prelude: string, compiler: Compiler) {
   await warmUp();
   serve({
     name: "typescript",
@@ -47,7 +48,7 @@ async function start(config: Config, compiler: Compiler) {
         const { js, diagnostics } = transpile(compiler, prefix + document.text);
         if (diagnostics.some((d) => d.severity === 1)) return failed(shifted(diagnostics, skip));
         const out = streamer(emit);
-        const ok = await execute(js, out.print, signal);
+        const ok = await execute(js, out.print, signal, prelude);
         out.flush();
         return ok ? "ok" : "error";
       },
@@ -74,6 +75,7 @@ const world = (
 world.starting(
   Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
+    fetch("worker-prelude.js").then((r) => r.text()),
     startCompiler(),
-  ]).then(([config, compiler]) => start(config, compiler)),
+  ]).then(([config, prelude, compiler]) => start(config, prelude, compiler)),
 );

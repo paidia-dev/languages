@@ -8,7 +8,7 @@
 #                            workers, tsc.wasm with its licences, the grammar
 #                            with its licences, and the examples
 #   packages.typescript-workers
-#                            lsp.js and run.js, bundled
+#                            lsp.js, run.js and worker-prelude.js, bundled
 #                            with TypeScript 7's API, and tsc.wasm
 #   packages.typescript-grammar
 #                            the grammar, from Shiki
@@ -28,7 +28,7 @@
 #         hover and inlay hints (built from the API's checker, which has
 #         neither).
 #   run   the API's `transpileModule`, then the program runs as JavaScript's
-#         does (languages/javascript/execute.ts); also the
+#         does (languages/javascript/execute.ts), with its workers; also the
 #         `js` output, the transpiled program.
 # The policy is `wasm`: tsc.wasm is compiled in the worker, the program
 # imported from a blob: URL.
@@ -96,7 +96,7 @@ let
       inherit (self.packages.${system}) typescript-grammar typescript-workers;
       source = {
         name = "TypeScript";
-        description = "TypeScript 7, type-checked in your browser, with the transpiled JavaScript. The program runs there too.";
+        description = "TypeScript 7, type-checked in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own.";
         aliases = [ "ts" ];
         extensions = [
           ".ts"
@@ -158,6 +158,7 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
+                  "worker-prelude.js"
                   "tsc.wasm"
                   "config.json"
                 ];
@@ -215,7 +216,7 @@ in
           ];
           script = ''
             node languages/javascript/build.ts $TMPDIR/workers \
-              languages/typescript/{lsp,run}.ts
+              languages/typescript/{lsp,run}.ts languages/javascript/worker-prelude.ts
           '';
           installPhase = ''
             cp -r $TMPDIR/workers $out

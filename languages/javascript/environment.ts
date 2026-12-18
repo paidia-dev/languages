@@ -1,6 +1,6 @@
 /**
  * What the language services of the JavaScript and TypeScript packages know of the run
- * worker's global scope besides ECMAScript: the console and timers the `run` output
+ * worker's global scope besides ECMAScript: the console, timers and workers the `run` output
  * provides (./execute.ts), and nothing of the DOM. The program does not run in a page.
  */
 export const ENVIRONMENT = `
@@ -32,4 +32,59 @@ declare function queueMicrotask(callback: () => void): void;
 declare function structuredClone<T>(value: T): T;
 declare var performance: { now(): number };
 
+interface Blob {
+  readonly size: number;
+  readonly type: string;
+  text(): Promise<string>;
+}
+declare var Blob: {
+  prototype: Blob;
+  new (parts?: (string | Blob | ArrayBuffer | ArrayBufferView)[], options?: { type?: string }): Blob;
+};
+
+interface URL {
+  readonly href: string;
+  toString(): string;
+}
+declare var URL: {
+  prototype: URL;
+  new (url: string | URL, base?: string | URL): URL;
+  /** A blob: URL for \`blob\`, which \`new Worker\` starts. */
+  createObjectURL(blob: Blob): string;
+  revokeObjectURL(url: string): void;
+};
+
+interface MessageEvent<T = any> {
+  readonly data: T;
+}
+interface ErrorEvent {
+  readonly message: string;
+  readonly error: any;
+  preventDefault(): void;
+}
+interface WorkerEventMap {
+  message: MessageEvent;
+  messageerror: MessageEvent;
+  error: ErrorEvent;
+}
+
+/**
+ * A worker the program started: a classic script, from a blob: URL. Its console prints to
+ * the output. The run waits for it until it ends: \`terminate()\` here, or \`close()\` in it.
+ */
+interface Worker {
+  postMessage(message: any, transfer?: ArrayBuffer[]): void;
+  /** Ends the worker at once. */
+  terminate(): void;
+  onmessage: ((event: MessageEvent) => void) | null;
+  onmessageerror: ((event: MessageEvent) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+  addEventListener<K extends keyof WorkerEventMap>(type: K, listener: (event: WorkerEventMap[K]) => void): void;
+  removeEventListener<K extends keyof WorkerEventMap>(type: K, listener: (event: WorkerEventMap[K]) => void): void;
+}
+declare var Worker: {
+  prototype: Worker;
+  /** Starts a classic worker from \`url\`, a blob: URL: \`URL.createObjectURL(new Blob([source]))\`. */
+  new (url: string | URL, options?: { name?: string; type?: "classic" }): Worker;
+};
 `;
