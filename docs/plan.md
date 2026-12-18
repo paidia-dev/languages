@@ -461,3 +461,66 @@ for any toolchain.
 - **Not covered.** A patched toolchain, or one linked into another package: ask first, as before.
 
 Decided by the author, 2026-12-18.
+
+### L21. Rocq steps; Rocq and Agda show goals with tags (2026-12-18)
+
+The framework's D95 lets a package check its document in steps, say what it still checks, and
+show the goals of a proof as their own kind, each name in them a tag whose detail the worker
+gives. Rocq takes all of it; Agda takes the goals and the detail.
+
+- **Rocq.** Its variant declares `checking`, `inspect`, `steps` and `viewRange`, and the
+  worker names the three of its side at `initialize`.
+  - `playground/step` moves by the sentences of coq-lsp's `coq/getDocument`: `next` to the
+    end of the first sentence after `from`, `previous` to the last before it, a place to the
+    last at or before it, once coq-lsp has checked that far. The worker keeps no stepping
+    state.
+  - `playground/checking` is coq-lsp's `$/coq/fileProgress` (its ranges, joined and capped at
+    `MAX_CHECKING_RANGES`), and none left once `$/coq/serverStatus` says idle; only for the
+    host's documents, never a hidden copy. `playground/viewRange` is coq-lsp's own
+    `coq/viewRange`.
+  - The goals ask `proof/goals` with `pp_format: "Pp"` when the host's `kinds` list the goals
+    kind; the printer tree is flattened to one line (a break is its spaces), each span Rocq's
+    printer tags `constr.variable` or `constr.reference` a tag, its id `<goal>.<n>:<name>`,
+    the item's id `goals@<line>:<character>`, where they were asked. Any other host gets the
+    text as before (`"Str"`). The goals output follows the cursor (`follow: "cursor"`), and
+    the steps hold it where the reader stepped to.
+  - `playground/inspect` reads the ids: a hypothesis of that goal is shown as the goal holds
+    it; any other name as `About` prints it, in a hidden copy of the document up to the last
+    sentence that ends where the goals were asked, with coq-lsp's `textDocument/definition`
+    of the name when it is a place in that copy before the `About` line (a library's file
+    gives none). Only a qualified identifier goes into `About`: a tag's id is the page's to
+    send. A tag of goals asked before a restart answers as any other.
+  - The printer tree is flattened as Rocq's `Pp.pp_with` prints it, every constructor of
+    serlib's `Ser_pp` (`Pp_sized_string` its string, `Pp_comment` its strings).
+- **Agda.** The `check` worker's goals are the goals kind, one item a goal (`goal-<id>`),
+  after a line that names the hole and its line: the context's names in scope over the
+  goal's type, each name in a type a tag (`<n>:<name>`; reserved words, symbols, sorts and
+  numerals are none). `playground/inspect` runs Agda once more: `Cmd_infer` and
+  `Cmd_why_in_scope` in the goal's context, the name alone, else as an operator (`+` as
+  `_+_`, `+_`, `_+`); the detail is the type and Agda's reason, and `definition` the place
+  the reason names in the document. Agda's worker gives the goals kind whatever the host's
+  `kinds`: `serve()` tells it none (a framework gap; every host the framework builds lists
+  every kind).
+- **Agda does not step.** Agda checks a module whole and reports nothing while it checks (one
+  run per request, the framework's D30): it names neither `steps` nor `checking`.
+- **Both.** A goals item stays within the kind's limits whatever the prover prints: the texts
+  stay, the tags past `MAX_TAGS` are left out, and the goals and hypotheses past theirs are
+  counted in a following line of text. The protocol's public names hold `MAX_TAGS` but not
+  the kind's name nor its other limits, so each package states them, and a unit test holds
+  them equal to the published schema (`kinds.v1.json`). `inspect` checks again text the worker
+  already holds (Rocq a copy of the prefix, Agda the module), never new text.
+- **Not taken.** A worker's `snapshots` is reserved in the framework's protocol and carried by
+  no method yet; Haskell takes it when it is.
+
+Facts relied on (2026-12-18, coq-lsp 0.2.4 as bundled, run under Node through the package):
+`proof/goals` takes `pp_format` `"Pp"` or `"Str"` (`"Box"` is read as `"Str"`); in `"Pp"` the hypotheses' names stay strings; `proof/goals`
+with a `command` runs it but returns none of its messages, hence the hidden copy, which checks
+in about 0.1 s for the examples; `coq/getDocument` gives each sentence's range and whether all
+were checked, the last an empty range at the end. Agda 2.8.0's `Cmd_why_in_scope` answers
+`WhyInScope` with a message that names the binding site as `<file>:<line>.<col>-<col>`.
+
+Checked by the unit tests (the limits, each printer constructor, where a definition may
+lie, the operators asked), `rocq-conformance` (the kit's stepping section: steps, checking, the lines in view;
+its tag check finds no tagged item on the first example), `agda-examples` (a goal's tags and a
+name's detail), and the specs: Rocq steps on, back and by key, draws the bar of what it still
+checks, and gives a tag's detail in three browsers; Agda gives a hole's goal with tags.
