@@ -17,6 +17,9 @@
 #                             them separately
 #   checks.python-input       a stdin line and an argument reach the program
 #                             (languages/python/input.check.ts)
+#   checks.python-modules     a run leaves the standard library's modules
+#                             loaded and forgets the program's own
+#                             (languages/python/modules.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   ty, Astral's type checker and language server, built to WebAssembly
@@ -294,6 +297,13 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "node languages/python/input.check.ts ${python}";
+        };
+
+        python-modules = config.npmTask {
+          name = "python-modules";
+          full = true;
+          files = [ (root + "/modules.check.ts") ];
+          script = "node languages/python/modules.check.ts ${python}";
         };
 
         # The lock file ty is vendored from is the release's own (_python/ty.nix).

@@ -19,11 +19,14 @@ import json
 import linecache
 import re
 import sys
-import sysconfig
 import traceback
 
 _FLAGS = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
-_STDLIB = sysconfig.get_paths()["stdlib"]
+# Modules from the interpreter's own search path stay loaded between runs: the standard library
+# (python314.zip, lib-dynload) and the installed packages. An extension module cannot be loaded
+# twice, and a module that stays keeps the modules it imported. (sysconfig's paths are no test:
+# Pyodide's begin with `//`, which no module's file does.)
+_KEPT = tuple(f"{path}/" for path in sys.path if path)
 # Python and the protocol end a line at \n, \r\n or \r, unlike `str.splitlines`.
 _LINE_END = re.compile(r"(?<=\n)|(?<=\r)(?!\n)")
 
@@ -146,11 +149,11 @@ def _diagnostic(error, sources):
 
 
 def _forget(before):
-    """Removes the modules the program added, unless they are the standard library's."""
+    """Removes the modules the program added, unless they are the standard library's or a package's."""
     for name in set(sys.modules) - before:
         module = sys.modules.get(name)
         path = getattr(module, "__file__", None)
-        if path is not None and not path.startswith(_STDLIB):
+        if path is not None and not path.startswith(_KEPT):
             sys.modules.pop(name, None)
 
 
