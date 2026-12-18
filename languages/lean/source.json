@@ -1,0 +1,67 @@
+{
+  "name": "Lean 4",
+  "version": "4.37.1",
+  "description": "Lean 4.37.1, the theorem prover and programming language, checked by Lean's own server on a machine the site runs: the goals of a proof, a subexpression's type and docstring, the output of #eval, #check and #print, a program's main, and errors.",
+  "aliases": ["lean4"],
+  "extensions": [".lean"],
+  "grammar": {
+    "scopeName": "source.lean4",
+    "path": "lean.tmLanguage.json"
+  },
+  "editor": {
+    "comments": {
+      "line": "--",
+      "block": ["/-", "-/"]
+    },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"], ["⟨", "⟩"]],
+    "indentUnit": "  ",
+    "wordChars": "'!?"
+  },
+  "workers": [
+    {
+      "id": "lean",
+      "serves": ["lsp", "outputs"],
+      "variants": [],
+      "remote": {}
+    }
+  ],
+  "examples": [
+    {
+      "name": "Definitions and #eval",
+      "path": "examples/hello.lean",
+      "expected": "examples/hello.expected"
+    },
+    {
+      "name": "Proofs by induction",
+      "path": "examples/induction.lean",
+      "expected": "examples/induction.expected"
+    },
+    {
+      "name": "decide and omega",
+      "path": "examples/decide.lean",
+      "expected": "examples/decide.expected"
+    },
+    {
+      "name": "A structure and a type class",
+      "path": "examples/structure.lean",
+      "expected": "examples/structure.expected"
+    },
+    {
+      "name": "A proof that fails",
+      "path": "examples/error.lean",
+      "expected": "examples/error.expected",
+      "status": "error"
+    },
+    {
+      "name": "Input and arguments",
+      "path": "examples/input.lean",
+      "expected": "examples/input.expected"
+    },
+    {
+      "name": "A hash map from Std",
+      "path": "examples/hashmap.lean",
+      "expected": "examples/hashmap.expected"
+    }
+  ],
+  "license": "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND (LGPL-3.0-or-later OR GPL-2.0-or-later)"
+}

@@ -1,0 +1,4 @@
+"Hello, Lean!"
+42
+double (n : Nat) : Nat
+@List.map : {α : Type u_1} → {β : Type u_2} → (α → β) → List α → List β

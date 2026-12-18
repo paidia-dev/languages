@@ -61,3 +61,11 @@ path = "languages/effekt/effekt.tmLanguage.json"
 precedence = "override"
 SPDX-FileCopyrightText = "The Effekt authors"
 SPDX-License-Identifier = "MIT"
+
+# Lean's TextMate grammar, from the Lean 4 extension for Visual Studio Code by way of Shiki
+# (Apache-2.0; languages/lean/lean.tmLanguage.LICENSE.md).
+[[annotations]]
+path = "languages/lean/lean.tmLanguage.json"
+precedence = "override"
+SPDX-FileCopyrightText = "The vscode-lean4 authors"
+SPDX-License-Identifier = "Apache-2.0"

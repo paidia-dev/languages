@@ -1,0 +1,262 @@
+import { describe, expect, it } from "vitest";
+import { adapt, type Endpoint, moduleName } from "./adapter.ts";
+
+type Json = Record<string, unknown>;
+
+/** The adapter between a fake host and a fake Lean: what each side was sent. */
+function harness(lean?: (message: Json) => Json | undefined) {
+  const toHost: Json[] = [];
+  const toServer: Json[] = [];
+  let fromHost: (m: string) => void = () => {};
+  let fromServer: (m: string) => void = () => {};
+  const host: Endpoint = {
+    post: (m) => toHost.push(JSON.parse(m) as Json),
+    listen: (h) => {
+      fromHost = h;
+    },
+  };
+  const server: Endpoint = {
+    post: (m) => {
+      const message = JSON.parse(m) as Json;
+      toServer.push(message);
+      const reply = lean?.(message);
+      if (reply)
+        queueMicrotask(() =>
+          fromServer(JSON.stringify({ jsonrpc: "2.0", id: message["id"], ...reply })),
+        );
+    },
+    listen: (h) => {
+      fromServer = h;
+    },
+  };
+  adapt({ host, server, root: "file:///work/" });
+  return {
+    toHost,
+    toServer,
+    host: (m: Json) => fromHost(JSON.stringify({ jsonrpc: "2.0", ...m })),
+    server: (m: Json) => fromServer(JSON.stringify({ jsonrpc: "2.0", ...m })),
+  };
+}
+
+const uri = "playground:///lean/main.lean";
+
+describe("the adapter", () => {
+  it("names a document for Lean in its root, a module name each", () => {
+    expect(moduleName(uri)).toBe("main");
+    expect(moduleName("playground:///lean/2-a b.lean")).toBe("M2_a_b");
+  });
+
+  it("adds the playground capability and asks for whole documents", () => {
+    const t = harness();
+    t.host({ id: 1, method: "initialize", params: { processId: 7, capabilities: {} } });
+    expect(t.toServer[0]?.["params"]).toMatchObject({ processId: null, rootUri: null });
+    t.server({
+      id: 1,
+      result: {
+        capabilities: {
+          textDocumentSync: { change: 2, openClose: true },
+          experimental: { rpcProvider: {} },
+        },
+      },
+    });
+    const capabilities = ((t.toHost[0] as Json)["result"] as { capabilities: Json }).capabilities;
+    expect(capabilities["textDocumentSync"]).toEqual({ change: 1, openClose: true });
+    expect(capabilities["experimental"]).toMatchObject({
+      rpcProvider: {},
+      playground: { version: 1, features: ["inspect"] },
+    });
+  });
+
+  it("rewrites the URIs of documents both ways; a place outside them is one name", () => {
+    const t = harness();
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    expect(t.toServer[0]?.["params"]).toEqual({
+      textDocument: { uri: "file:///work/main.lean", languageId: "lean4", version: 1, text: "" },
+    });
+    t.host({
+      id: 2,
+      method: "textDocument/definition",
+      params: { textDocument: { uri }, position: { line: 0, character: 0 } },
+    });
+    expect(
+      ((t.toServer[1] as Json)["params"] as { textDocument: { uri: string } }).textDocument.uri,
+    ).toBe("file:///work/main.lean");
+    t.server({
+      id: 2,
+      result: [
+        { targetUri: "file:///work/main.lean", text: "file:///work/main.lean" },
+        { targetUri: "file:///nix/store/x-lean/Init/Prelude.lean" },
+      ],
+    });
+    expect(t.toHost[0]?.["result"]).toEqual([
+      { targetUri: uri, text: "file:///work/main.lean" },
+      { targetUri: "playground://outside/" },
+    ]);
+  });
+
+  it("keeps Lean's own requests and notifications from the host", () => {
+    const t = harness();
+    t.server({ id: "register_lean_watcher", method: "client/registerCapability", params: {} });
+    expect(t.toServer).toEqual([{ jsonrpc: "2.0", id: "register_lean_watcher", result: null }]);
+    t.server({ method: "$/lean/ileanInfoUpdate", params: {} });
+    expect(t.toHost).toEqual([]);
+  });
+
+  it("tells a host that named `checking` what Lean still checks of its documents", () => {
+    const t = harness();
+    t.host({
+      id: 1,
+      method: "initialize",
+      params: { capabilities: { experimental: { playground: { features: ["checking"] } } } },
+    });
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 3, text: "" } },
+    });
+    const range = { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } };
+    const progress = (processing: unknown[]) =>
+      t.server({
+        method: "$/lean/fileProgress",
+        params: { textDocument: { uri: "file:///work/main.lean", version: 3 }, processing },
+      });
+    progress([{ range, kind: 1 }]);
+    progress([{ range, kind: 1 }]);
+    progress([]);
+    const sent = t.toHost
+      .filter((m) => m["method"] === "playground/checking")
+      .map((m) => m["params"]);
+    expect(sent).toEqual([
+      { textDocument: { uri, version: 3 }, ranges: [range] },
+      { textDocument: { uri, version: 3 }, ranges: [] },
+    ]);
+  });
+
+  it("holds an empty list until Lean finished checking its version", () => {
+    const t = harness();
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    const lean = "file:///work/main.lean";
+    const publish = (version: number) =>
+      t.server({
+        method: "textDocument/publishDiagnostics",
+        params: { uri: lean, version, diagnostics: [] },
+      });
+    const finished = (version: number) =>
+      t.server({
+        method: "$/lean/fileProgress",
+        params: { textDocument: { uri: lean, version }, processing: [] },
+      });
+    const published = () =>
+      t.toHost
+        .filter((m) => m["method"] === "textDocument/publishDiagnostics")
+        .map((m) => (m["params"] as Json)["version"]);
+    publish(1);
+    publish(2);
+    finished(1);
+    expect(published()).toEqual([]);
+    finished(2);
+    expect(published()).toEqual([2]);
+    publish(2);
+    expect(published()).toEqual([2, 2]);
+  });
+
+  it("answers a tag it did not make with nothing", async () => {
+    const t = harness();
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    t.host({
+      id: 5,
+      method: "playground/inspect",
+      params: { output: "goals", textDocument: { uri }, item: "nope", tag: "0.0" },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.toHost).toEqual([{ jsonrpc: "2.0", id: 5, result: { contents: "" } }]);
+  });
+
+  it("keeps one RPC session per document, the references with their item, and releases them", async () => {
+    let sessions = 0;
+    let restarted = false;
+    const goal = {
+      hyps: [],
+      type: { tag: [{ info: { p: "9" }, subexprPos: "/" }, { text: "True" }] },
+      ctx: { p: "8" },
+    };
+    const t = harness((m) => {
+      const params = m["params"] as Json;
+      if (m["method"] === "$/lean/rpc/connect") return { result: { sessionId: `s${++sessions}` } };
+      if (m["method"] !== "$/lean/rpc/call") return undefined;
+      if (restarted && params["sessionId"] === "s1") {
+        restarted = false;
+        return { error: { code: -32900, message: "Outdated RPC session" } };
+      }
+      if (params["method"] === "Lean.Widget.getInteractiveGoals")
+        return { result: { goals: [goal] } };
+      if (params["method"] === "Lean.Widget.getInteractiveTermGoal") return { result: null };
+      if (params["method"] === "Lean.Widget.InteractiveDiagnostics.infoToInteractive")
+        return { result: { type: { text: "Prop" }, exprExplicit: { text: "True" } } };
+      return { result: [] };
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    const kinds = ["application/vnd.playground.goals+json"];
+    t.host({
+      id: 1,
+      method: "initialize",
+      params: { capabilities: { experimental: { playground: { kinds } } } },
+    });
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    const produce = (id: number) =>
+      t.host({
+        id,
+        method: "playground/produce",
+        params: {
+          output: "goals",
+          textDocument: { uri },
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+        },
+      });
+    produce(2);
+    await settle();
+    produce(3);
+    await settle();
+    const replies = t.toHost.filter((m) => m["id"] === 2 || m["id"] === 3);
+    const refs = replies.map((m) => (m["result"] as { items: { ref?: string }[] }).items[0]?.ref);
+    expect(refs).toEqual(["lean:1", "lean:2"]);
+    const sent = (method: string) => t.toServer.filter((m) => m["method"] === method);
+    expect(sent("$/lean/rpc/connect")).toHaveLength(1);
+
+    t.host({
+      id: 4,
+      method: "playground/inspect",
+      params: { output: "goals", textDocument: { uri }, item: "goals@0:0", tag: "0.0" },
+    });
+    await settle();
+    expect(t.toHost.find((m) => m["id"] === 4)?.["result"]).toEqual({
+      contents: "```lean\nTrue : Prop\n```",
+    });
+    const asked = sent("$/lean/rpc/call").map((m) => (m["params"] as Json)["method"]);
+    expect(asked.filter((n) => n === "Lean.Widget.getInteractiveGoals")).toHaveLength(2);
+
+    t.host({ method: "playground/release", params: { refs: ["lean:1"] } });
+    expect(sent("$/lean/rpc/release").map((m) => m["params"])).toEqual([
+      { uri: "file:///work/main.lean", sessionId: "s1", refs: [{ p: "9" }, { p: "8" }] },
+    ]);
+
+    // A restarted file worker: Lean asks to connect again, and the goals come from the new session.
+    restarted = true;
+    produce(5);
+    await settle();
+    await settle();
+    expect(sent("$/lean/rpc/connect")).toHaveLength(2);
+    expect(t.toHost.find((m) => m["id"] === 5)?.["result"]).toMatchObject({ status: "ok" });
+  });
+});
