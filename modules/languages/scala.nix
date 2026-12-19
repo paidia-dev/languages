@@ -85,7 +85,7 @@ let
         "text/x-ansi"
         "application/vnd.playground.diagnostics+json"
       ];
-      timeoutMs = 60000;
+      timeoutMs = 180000;
     }
   ];
 

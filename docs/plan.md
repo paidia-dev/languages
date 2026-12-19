@@ -1124,10 +1124,13 @@ Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
   `importedStringConstants`), and the fork's loader has no fallback: an engine with JSPI and
   without them fails to instantiate the variant. The framework has no probe for them; the
   three browsers have them.
+- **The run's limit is three minutes** (`timeoutMs`, 2026-12-19; it was one). The first run takes
+  28 s in Firefox on a fast machine, 37 s on one core and 91 s on half a core, so a minute stopped
+  it on a small machine. A page's `run-timeout` only shortens a run.
 - **Speed, and WebKit.** In the tests' Chromium the worker starts in 5.5 s (the first compile
   included), the first run takes 11 s (the run's worker starting) and the next 0.6 s; Firefox
   15 s, 24 s and 1.3 s. WebKit (Playwright's build) passes the probes but cannot run it: 160 s
-  to start, a compile after that more than five minutes, past the run's 60 s limit. Measured:
+  to start, a compile after that more than five minutes, past the run's limit. Measured:
   - The fork's own npm bundle on a plain page, no frame: Chromium runs a program in 9.5 s,
     then 0.3 s; WebKit in 190 s, then 110 s, and both runs print nothing. So it is the engine
     on this module, not the frame.

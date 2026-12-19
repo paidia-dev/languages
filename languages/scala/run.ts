@@ -30,7 +30,7 @@ function start(scala: Scala) {
         title: "Output",
         triggers: ["run"],
         kinds: ["text/x-ansi", DIAGNOSTICS],
-        timeoutMs: 60_000,
+        timeoutMs: 180_000,
       },
     ],
     produce: {
