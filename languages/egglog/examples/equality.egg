@@ -1,0 +1,20 @@
+; Two ways to write one expression are found equal. The rules add what is equal and forget
+; nothing, so their order does not matter. The E-graph tab shows what they found.
+(datatype Math
+  (Num i64)
+  (Var String)
+  (Add Math Math)
+  (Mul Math Math))
+
+(rewrite (Mul a b) (Mul b a))
+(rewrite (Mul a (Add b c)) (Add (Mul a b) (Mul a c)))
+(rewrite (Add (Num a) (Num b)) (Num (+ a b)))
+(rewrite (Mul (Num a) (Num b)) (Num (* a b)))
+
+(let $sum (Mul (Num 2) (Add (Var "x") (Num 3))))
+(let $twice (Add (Mul (Num 2) (Var "x")) (Num 6)))
+
+(run 10)
+
+(check (= $sum $twice))
+(extract $sum 3) ; three ways to write it

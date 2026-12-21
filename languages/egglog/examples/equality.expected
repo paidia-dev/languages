@@ -1,0 +1,5 @@
+(
+   (Add (Mul (Num 2) (Var "x")) (Num 6))
+   (Mul (Num 2) (Add (Var "x") (Num 3)))
+   (Mul (Add (Var "x") (Num 3)) (Num 2))
+)

@@ -1,0 +1,22 @@
+; Datalog: which cities can be reached, and the shortest way to each.
+(relation road (String String i64))
+
+; A function keeps one value for each argument: here the smaller of two.
+(function distance (String) i64 :merge (min old new))
+
+(rule ((road from to length)
+       (= before (distance from)))
+      ((set (distance to) (+ before length))))
+
+(road "Aalen" "Ulm" 70)
+(road "Ulm" "Augsburg" 80)
+(road "Aalen" "Augsburg" 130)
+(road "Augsburg" "Dachau" 50)
+(road "Trier" "Aalen" 350)
+
+(set (distance "Aalen") 0)
+(run-schedule (saturate (run)))
+
+(print-function distance)
+(check (= (distance "Dachau") 180))
+(fail (check (distance "Trier"))) ; no road leads there

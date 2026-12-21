@@ -34,6 +34,7 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
 - `python`'s editor: ty
 - `shell`'s runner: Bashkit
 - `uiua`: the interpreter, compiler and formatter
+- `egglog`: its engine, parser and type checker
 
 A server in TypeScript on GHC's WebAssembly backend:
 

@@ -94,6 +94,7 @@ in
         "ruby"
         "php"
         "prolog"
+        "egglog"
         "scheme"
         "shell"
         "rocq"

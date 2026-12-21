@@ -1,0 +1,45 @@
+; The type checker of a small lambda calculus, as rules: a term's type is a fact, and what the
+; rules cannot derive has no type.
+(datatype Type
+  (Int)
+  (Fn Type Type))
+
+(datatype Term
+  (Const i64)
+  (Name String)
+  (Lam String Type Term)
+  (App Term Term))
+
+(datatype Context
+  (Empty)
+  (With Context String Type))
+
+(relation wanted (Context Term))
+(function type-of (Context Term) Type :merge old)
+
+(rule ((wanted c (Const n)))
+      ((set (type-of c (Const n)) (Int))))
+(rule ((wanted (With c x t) (Name x)))
+      ((set (type-of (With c x t) (Name x)) t)))
+(rule ((wanted c (Lam x t body)))
+      ((wanted (With c x t) body)))
+(rule ((wanted c (Lam x t body))
+       (= result (type-of (With c x t) body)))
+      ((set (type-of c (Lam x t body)) (Fn t result))))
+(rule ((wanted c (App f a)))
+      ((wanted c f) (wanted c a)))
+(rule ((wanted c (App f a))
+       (= (Fn from to) (type-of c f))
+       (= from (type-of c a)))
+      ((set (type-of c (App f a)) to)))
+
+(let $id (Lam "x" (Int) (Name "x")))
+(let $good (App $id (Const 1)))
+(let $bad (App (Const 1) $id))
+(wanted (Empty) $good)
+(wanted (Empty) $bad)
+(run 20)
+
+(extract (type-of (Empty) $id))
+(extract (type-of (Empty) $good))
+(fail (check (type-of (Empty) $bad)))

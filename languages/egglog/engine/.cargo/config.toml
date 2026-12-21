@@ -1,0 +1,4 @@
+# The parser and the extractor recurse on the stack: the default 1 MiB of a WebAssembly module is
+# short for a deep term.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=8388608"]

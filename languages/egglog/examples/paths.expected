@@ -1,0 +1,7 @@
+(
+   (distance "Aalen") -> 0
+   (distance "Ulm") -> 70
+   (distance "Augsburg") -> 130
+   (distance "Dachau") -> 180
+)
+The program makes no term of a sort it declares, so its e-graph has no e-class.

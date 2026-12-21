@@ -1,0 +1,31 @@
+[package]
+name = "egglog-playground"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# As the project's own web demo (egraphs-good/egglog-demo) takes them: the language with its
+# extensions, without the command line and its allocator.
+egglog = { version = "=3.0.0", default-features = false }
+
+egglog-experimental = { version = "=3.0.0", default-features = false }
+# Random numbers from the browser, for the getrandom that egglog's rand uses.
+getrandom = { version = "0.3", features = ["wasm_js"] }
+js-sys = "0.3"
+log = "0.4"
+egraph-serialize = { version = "0.3", default-features = false }
+serde_json = "1"
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

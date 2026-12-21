@@ -1,0 +1,115 @@
+{
+  "name": "egglog",
+  "scopeName": "source.egglog",
+  "fileTypes": ["egg"],
+  "patterns": [
+    {
+      "include": "#expression"
+    }
+  ],
+  "repository": {
+    "expression": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#declaration"
+        },
+        {
+          "include": "#command"
+        },
+        {
+          "include": "#option"
+        },
+        {
+          "include": "#global"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#sort"
+        },
+        {
+          "include": "#head"
+        },
+        {
+          "include": "#symbol"
+        }
+      ]
+    },
+    "comment": {
+      "name": "comment.line.semicolon.egglog",
+      "match": ";.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.egglog",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.egglog",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "declaration": {
+      "match": "(?<=\\()\\s*(unstable-combined-ruleset|let-scheduler|constructor|datatype\\*|primitive|datatype|function|relation|ruleset|sort|let)(?=[\\s()]|$)(?:\\s+([^\\s();\\\"]+))?",
+      "captures": {
+        "1": {
+          "name": "storage.type.egglog"
+        },
+        "2": {
+          "name": "entity.name.type.egglog"
+        }
+      }
+    },
+    "command": {
+      "match": "(?<=\\()\\s*(print-table-stats|with-dynamic-cost|unstable-fresh!|print-function|multi-extract|run-schedule|with-ruleset|print-stats|print-size|birewrite|get-size!|keep-best|run-with|saturate|set-cost|extract|include|rewrite|subsume|delete|output|repeat|check|input|panic|union|eval|fail|push|rule|for|pop|run|seq|set)(?=[\\s();]|$)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.egglog"
+        }
+      }
+    },
+    "option": {
+      "name": "keyword.other.egglog",
+      "match": "(?<![^\\s()]):[a-z][a-z-]*"
+    },
+    "global": {
+      "name": "variable.other.global.egglog",
+      "match": "(?<![^\\s()])\\$[^\\s();\\\"]+"
+    },
+    "constant": {
+      "name": "constant.language.egglog",
+      "match": "(?<![^\\s()])(?:true|false|NaN|-?inf)(?=[\\s();]|$)"
+    },
+    "number": {
+      "name": "constant.numeric.egglog",
+      "match": "(?<![^\\s()])-?[0-9]+(?:\\.[0-9]*)?(?:[eE][+-]?[0-9]+)?(?=[\\s();]|$)"
+    },
+    "sort": {
+      "name": "support.type.egglog",
+      "match": "(?<![^\\s()])(?:i64|f64|String|bool|Unit|BigInt|BigRat|Rational|Vec|Set|Map|MultiSet|Pair|UnstableFn)(?=[\\s();]|$)"
+    },
+    "head": {
+      "match": "(?<=\\()\\s*([^\\s();\\\"]+)",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.egglog"
+        }
+      }
+    },
+    "symbol": {
+      "name": "variable.other.egglog",
+      "match": "[^\\s();\\\"]+"
+    }
+  }
+}

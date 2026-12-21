@@ -39,7 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
-| Uiua, BQN | L41 |
+| Uiua, BQN, egglog | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1930,7 +1930,7 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
-### L41. Uiua and BQN (2026-12-21)
+### L41. Uiua, BQN and egglog (2026-12-21)
 
 Each package here wires in what the language's own project already runs in the browser (L47).
 
@@ -1997,6 +1997,29 @@ Each package here wires in what the language's own project already runs in the b
   both workers. The first result, on 16 threads under a load of 70 to 80, comes after 0.4 s in
   Chromium and 0.6 s in Firefox and WebKit; at half a core after 0.7 s, 1.0 s and 1.1 s. The
   limit is 20 s.
+
+**egglog** (`egglog`), 3.0.0, its newest release; MIT.
+
+- **Whose build.** The crates `egglog` and `egglog-experimental` through rustc's own
+  `wasm32-unknown-unknown` target and wasm-bindgen, as the project's web demo has them
+  (`egraphs-good/egglog-demo`). No patch. `languages/egglog/engine` is a crate on them, since the
+  demo's own is one with its page. The second crate holds the project's own extensions, which the
+  demo's programs use.
+- **Outputs.** Two, of one run: egglog runs a text once, and both show that run. `run` gives each
+  command's answer as egglog prints it (`text/x-ansi`) and a verdict for each `check` and `fail`,
+  on which egglog's command line is silent. `graph` draws the e-graph the program left, or had when
+  an error ended it: a node for each e-class, named by its sort and globals, with its e-nodes, and
+  an edge from each to the classes of its arguments. It draws 40 tables, as the demo does, and
+  fewer rows of each while there are more than 200 e-nodes; a note names the tables that are not
+  whole. The framework's graph has no clusters, in which the demo draws the classes, so a class is
+  a node.
+- **What a program reaches:** nothing but its answers. It reads no input and no arguments; `input`
+  and `output`, which take a file, are egglog's own error.
+- **The editor type-checks and never runs the document,** with egglog's own parser and checker. Its
+  commands' and primitives' documentation is read at build time from the crates' source.
+- **Size and time.** 0.7 MB (brotli), 3.6 MB on disk. The first result, on 16 threads under a load
+  of 60 to 85, comes after 0.5 s in Chromium and 0.4 s in Firefox and WebKit; at half a core after
+  0.5 s, 0.9 s and 1.1 s. The limit is 30 s.
 
 ### L47. No backend or port of our own (2026-12-21)
 

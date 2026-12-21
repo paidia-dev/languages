@@ -1,0 +1,12 @@
+; A check that does not hold ends the program: nothing here says that addition commutes.
+(datatype Math
+  (Num i64)
+  (Add Math Math))
+
+(let $a (Add (Num 1) (Num 2)))
+(let $b (Add (Num 2) (Num 1)))
+(run 5)
+
+(print-size Add)
+(check (= $a $b))
+(print-size Num)

@@ -1,0 +1,7 @@
+2
+In 11:1-17 of main.egg: (check (= $a $b))
+Check failed: 
+(= ($a) ($b))
+In 11:1-17 of main.egg: (check (= $a $b))
+Check failed: 
+(= ($a) ($b))
