@@ -5,7 +5,7 @@
     "triggers": ["demand"],
     "needs": "position",
     "follow": "cursor",
-    "timeoutMs": 60000,
+    "timeoutMs": 120000,
     "kinds": ["application/vnd.playground.goals+json", "text/plain"]
   },
   {

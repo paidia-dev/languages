@@ -1,0 +1,188 @@
+/**
+ * What the conformance kit does not ask of Rocq's packages, as a page's engine drives their
+ * worker (`startPackage`): the one that runs in the browser, here under Node, and the one that
+ * runs on a remote (languages/rocq-server), through a loopback remote (tests/remote.ts).
+ *
+ *   node languages/rocq/verify.ts <package-dir> [--remote] [--native <rocq>]
+ *
+ * Both answer alike: every example twice (a second run shows that runs do not affect each other:
+ * its printed text equals `<name>.expected`, its status the manifest's); a proof's goals with
+ * their names, a tag in each and a name's detail; steps by sentences; and the diagnostics of the
+ * whole document once Rocq checked it. With `--native`, each example's messages are also those
+ * that `rocq compile` prints.
+ */
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { printedText, startPackage } from "@paidia/core/conformance";
+import type { Goals, Item, Position } from "@paidia/protocol";
+import { startRemote } from "../../tests/remote.ts";
+import { GOALS_KIND } from "./render.ts";
+
+/** A cold start of Rocq and its library on a loaded machine takes longer than a page allows. */
+const PATIENCE = { timeoutMs: 300_000 };
+
+const args = process.argv.slice(2);
+const [dir] = args;
+const native = args.includes("--native") ? args[args.indexOf("--native") + 1] : undefined;
+if (!dir) throw new Error("usage: verify.ts <package-dir> [--remote] [--native <rocq>]");
+
+let failed = 0;
+function expect(name: string, condition: boolean, detail: () => string): void {
+  if (condition) console.log(`ok   ${name}`);
+  else {
+    failed++;
+    console.log(`FAIL ${name}\n${detail()}`);
+  }
+}
+
+/** The position after `needle`'s first occurrence in `text`. */
+function after(text: string, needle: string): Position {
+  const offset = text.indexOf(needle);
+  if (offset < 0) throw new Error(`no ${needle}`);
+  const before = text.slice(0, offset + needle.length).split("\n");
+  return { line: before.length - 1, character: (before.at(-1) ?? "").length };
+}
+
+const loopback = args.includes("--remote") ? await startRemote() : undefined;
+const pkg = await startPackage(dir, {
+  ...(loopback ? { remote: loopback.remote } : {}),
+  roles: ["lsp", "outputs"],
+  features: { checking: true },
+  ...PATIENCE,
+});
+
+const produce = (uri: string, output: string, at?: Position) =>
+  pkg.produce(
+    {
+      output,
+      textDocument: { uri },
+      trigger: at ? "demand" : "run",
+      ...(at ? { range: { start: at, end: at } } : {}),
+    },
+    PATIENCE,
+  );
+const goalsOf = (items: readonly Item[]) => items.find((i) => i.kind === GOALS_KIND);
+
+/** What `rocq compile` prints for a file: its messages, without its warnings and errors. */
+async function compiled(rocq: string, text: string): Promise<string> {
+  const work = await mkdtemp(join(tmpdir(), "rocq-"));
+  await writeFile(join(work, "main.v"), text);
+  return new Promise((resolve) => {
+    execFile(rocq, ["compile", "main.v"], { cwd: work }, (_, stdout) => resolve(stdout));
+  });
+}
+/** Rocq breaks lines to a width: two prints are the same up to their white space. */
+const words = (text: string) => text.split(/\s+/).join(" ").trim();
+
+try {
+  for (const e of pkg.manifest.examples) {
+    const text = await readFile(join(dir, e.path), "utf8");
+    const expected = e.expected === undefined ? "" : await readFile(join(dir, e.expected), "utf8");
+    const uri = pkg.open(text);
+    for (const round of [1, 2]) {
+      const result = await produce(uri, "run");
+      expect(
+        `${e.name} (run ${round})`,
+        result.status === (e.status ?? "ok") && printedText(result.items) === expected,
+        () => `status ${result.status}: ${JSON.stringify(result.items)}`,
+      );
+    }
+    if (native !== undefined) {
+      const said = await compiled(native, text);
+      expect(
+        `${e.name} (rocq compile)`,
+        words(said) === words(expected),
+        () => `rocq compile printed ${JSON.stringify(said)}`,
+      );
+    }
+  }
+
+  // --- Goals: their names, a tag in each, and a name's detail. --------------
+  const proof = [
+    "Definition twice (n : nat) : nat := n + n.",
+    "",
+    "Lemma both (n : nat) : twice n = n + n /\\ n = n.",
+    "Proof.",
+    "  refine (conj ?[left] ?[right]).",
+    "  all: reflexivity.",
+    "Qed.",
+    "",
+  ].join("\n");
+  const uri = pkg.open(proof);
+  const at = after(proof, "?[right]).");
+  const goals = await produce(uri, "goals", at);
+  const item = goalsOf(goals.items);
+  const [left, right] = (item?.data as Goals | undefined)?.goals ?? [];
+  expect(
+    "goals: their names, hypotheses and conclusions",
+    left?.name === "?left" &&
+      right?.name === "?right" &&
+      left.hypotheses.map((h) => `${h.names.join(" ")} : ${h.type.text}`).join() === "n : nat" &&
+      left.conclusion.text === "twice n = n + n",
+    () => JSON.stringify(goals.items),
+  );
+  const tag = left?.conclusion.tags?.find(
+    (t) => left.conclusion.text.slice(t.from, t.to) === "twice",
+  );
+  const detail = (await pkg.request("playground/inspect", {
+    output: "goals",
+    textDocument: { uri },
+    item: item?.id,
+    tag: tag?.id ?? "",
+  })) as { contents: string; definition?: { start: Position } };
+  expect(
+    "inspect: what a name is, and where the document defines it",
+    /twice : nat -> nat/.test(detail.contents) && detail.definition?.start.line === 0,
+    () => JSON.stringify({ tag, detail }),
+  );
+  const done = await produce(uri, "goals", after(proof, "all: reflexivity."));
+  expect("goals: a proof done says so", printedText(done.items) === "No goals.\n", () =>
+    JSON.stringify(done.items),
+  );
+
+  // --- Steps are Rocq's sentences. -------------------------------------------
+  const step = async (from: Position | undefined, to: unknown) =>
+    (
+      (await pkg.request("playground/step", {
+        textDocument: { uri },
+        ...(from ? { from } : {}),
+        to,
+      })) as { position: Position }
+    ).position;
+  const first = await step(undefined, "next");
+  const place = await step(first, at);
+  const back = await step(place, "previous");
+  expect(
+    "steps: a sentence on, to a place, and back",
+    JSON.stringify([first, place, back]) ===
+      JSON.stringify([after(proof, "n + n."), at, after(proof, "Proof.")]),
+    () => JSON.stringify([first, place, back]),
+  );
+
+  // --- The diagnostics are the whole document's, once Rocq checked it. --------
+  const parts = [
+    "Definition early : nat := true.",
+    ...Array.from({ length: 40 }, (_, i) => `Lemma l${i} (n : nat) : n = n. Proof. auto. Qed.`),
+    "Definition late : nat := true.",
+    "",
+  ].join("\n");
+  const partsUri = pkg.open(parts);
+  const lines = (await pkg.diagnostics(partsUri, PATIENCE))
+    .filter((d) => d.severity === 1)
+    .map((d) => d.range.start.line)
+    .sort((a, b) => a - b);
+  expect(
+    "checking: an early and a late error, and nothing left to check",
+    lines.join() === "0,41" && !pkg.unchecked(partsUri),
+    () => JSON.stringify({ lines, unchecked: pkg.unchecked(partsUri) }),
+  );
+} finally {
+  await pkg.close();
+  await loopback?.close();
+}
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}
