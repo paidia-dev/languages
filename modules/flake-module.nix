@@ -113,6 +113,7 @@ in
         "typst"
         "wat"
         "jq"
+        "forth"
         "logic"
         "linear-logic"
         "modal-logic"

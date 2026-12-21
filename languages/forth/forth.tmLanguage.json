@@ -1,0 +1,213 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Forth",
+  "scopeName": "source.forth",
+  "fileTypes": ["fth", "fs", "4th"],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#locals"
+    },
+    {
+      "include": "#definition"
+    },
+    {
+      "include": "#defining"
+    },
+    {
+      "include": "#naming"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#control"
+    },
+    {
+      "include": "#constant"
+    },
+    {
+      "include": "#operator"
+    },
+    {
+      "include": "#builtin"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        {
+          "match": "(?<!\\S)(\\\\)(?:\\s.*)?$",
+          "name": "comment.line.backslash.forth",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.forth"
+            }
+          }
+        },
+        {
+          "begin": "(?<!\\S)\\((?=\\s|$)",
+          "end": "\\)",
+          "name": "comment.block.forth",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.forth"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.forth"
+            }
+          }
+        }
+      ]
+    },
+    "string": {
+      "patterns": [
+        {
+          "match": "(?i)(?<!\\S)(ABORT\"|\\.\"|C\"|S\")(?:\\s([^\"]*))?(\"|$)",
+          "captures": {
+            "1": {
+              "name": "support.function.string.forth"
+            },
+            "2": {
+              "name": "string.quoted.double.forth"
+            },
+            "3": {
+              "name": "string.quoted.double.forth"
+            }
+          }
+        },
+        {
+          "match": "(?i)(?<!\\S)(S\\\\\"|\\.\\\\\")(?:\\s((?:[^\"\\\\]|\\\\.)*))?(\"|$)",
+          "captures": {
+            "1": {
+              "name": "support.function.string.forth"
+            },
+            "2": {
+              "name": "string.quoted.double.forth"
+            },
+            "3": {
+              "name": "string.quoted.double.forth"
+            }
+          }
+        },
+        {
+          "match": "(?<!\\S)(\\.\\()(?:\\s([^)]*))?(\\)|$)",
+          "captures": {
+            "1": {
+              "name": "support.function.string.forth"
+            },
+            "2": {
+              "name": "string.quoted.other.forth"
+            },
+            "3": {
+              "name": "support.function.string.forth"
+            }
+          }
+        },
+        {
+          "match": "(?i)(?<!\\S)(\\[CHAR\\]|CHAR)(?:\\s+(\\S+)|$)",
+          "captures": {
+            "1": {
+              "name": "support.function.string.forth"
+            },
+            "2": {
+              "name": "string.quoted.other.forth"
+            }
+          }
+        }
+      ]
+    },
+    "locals": {
+      "begin": "(?<!\\S)\\{:?(?=\\s|$)",
+      "end": "(?<!\\S):?\\}(?!\\S)",
+      "beginCaptures": {
+        "0": {
+          "name": "storage.type.forth"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "storage.type.forth"
+        }
+      },
+      "patterns": [
+        {
+          "match": "(?<!\\S)--(?:\\s+(?!:?\\})\\S+)*",
+          "name": "comment.block.forth"
+        },
+        {
+          "match": "(?<!\\S)[^\\s|}]\\S*",
+          "name": "variable.parameter.forth"
+        }
+      ]
+    },
+    "definition": {
+      "patterns": [
+        {
+          "match": "(?<!\\S)(:)\\s+(\\S+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.forth"
+            },
+            "2": {
+              "name": "entity.name.function.forth"
+            }
+          }
+        },
+        {
+          "match": "(?i)(?<!\\S)(BEGIN-STRUCTURE|VOCABULARY|2CONSTANT|2VARIABLE|CVARIABLE|FCONSTANT|FVARIABLE|CONSTANT|DFFIELD:|SFFIELD:|VARIABLE|2FIELD:|BUFFER:|CFIELD:|FFIELD:|SYNONYM|\\+FIELD|2VALUE|CREATE|CVALUE|FIELD:|FVALUE|MARKER|UVALUE|ALIAS|DEFER|VALUE|CODE|USER)\\s+(\\S+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.forth"
+            },
+            "2": {
+              "name": "entity.name.function.forth"
+            }
+          }
+        }
+      ]
+    },
+    "defining": {
+      "match": "(?i)(?<!\\S)(?:BEGIN-STRUCTURE|END-STRUCTURE|COMPILE-ONLY|VOCABULARY|2CONSTANT|2VARIABLE|CVARIABLE|FCONSTANT|FVARIABLE|IMMEDIATE|CONSTANT|DFFIELD:|END-CODE|SFFIELD:|VARIABLE|2FIELD:|:NONAME|BUFFER:|CFIELD:|FFIELD:|SYNONYM|\\+FIELD|2VALUE|CREATE|CVALUE|FIELD:|FVALUE|MARKER|UVALUE|;CODE|ALIAS|DEFER|DOES>|VALUE|CODE|USER|;\\]|\\[:|:|;)(?!\\S)",
+      "name": "storage.type.forth"
+    },
+    "naming": {
+      "match": "(?i)(?<!\\S)(ACTION-OF|\\[COMPILE\\]|POSTPONE|\\+TO|SEE|\\['\\]|IS|TO|')\\s+(\\S+)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.forth"
+        },
+        "2": {
+          "name": "variable.other.forth"
+        }
+      }
+    },
+    "number": {
+      "match": "(?i)(?<!\\S)(?:\\$-?[0-9A-F]+|0x[0-9A-F]+|[#&]-?[0-9]+|%-?[01]+|'.'|[+-]?[0-9]+(?:\\.[0-9]*)?(?:E[+-]?[0-9]*)?|[+-]?\\.[0-9]+E[+-]?[0-9]*)(?!\\S)",
+      "name": "constant.numeric.forth"
+    },
+    "control": {
+      "match": "(?i)(?<!\\S)(?:NEXT-CASE|\\[IFUNDEF\\]|\\?DUP-IF|ENDCASE|IFERROR|RECURSE|RESTORE|\\[ENDIF\\]|\\[IFDEF\\]|\\?LEAVE|CONTOF|ENDTRY|REPEAT|UNLOOP|\\[ELSE\\]|\\[THEN\\]|\\+LOOP|-LOOP|\\?EXIT|ABORT|AGAIN|AHEAD|BEGIN|CATCH|ENDIF|ENDOF|LEAVE|THROW|UNTIL|WHILE|CASE|ELSE|EXIT|LOOP|NEXT|QUIT|THEN|U\\+DO|U-DO|\\[IF\\]|\\+DO|-DO|\\?DO|\\?OF|BYE|FOR|TRY|DO|IF|OF)(?!\\S)",
+      "name": "keyword.control.forth"
+    },
+    "constant": {
+      "match": "(?i)(?<!\\S)(?:FALSE|TRUE|BL|PI)(?!\\S)",
+      "name": "constant.language.forth"
+    },
+    "operator": {
+      "match": "(?i)(?<!\\S)(?:\\$\\+!|0<=|0<>|0>=|\\['\\]|#>|\\$!|\\$\\.|\\$@|\\*/|\\+!|0<|0=|0>|1\\+|1-|2!|2\\*|2/|2@|<#|<=|<>|>=|~~|!|#|'|\\*|\\+|,|-|\\.|/|<|=|>|\\?|@|\\[|\\])(?!\\S)",
+      "name": "keyword.operator.forth"
+    },
+    "builtin": {
+      "match": "(?i)(?<!\\S)(?:TRAVERSE-WORDLIST|REPOSITION-FILE|SEARCH-WORDLIST|FORTH-WORDLIST|NAME>INTERPRET|FILE-POSITION|RESTORE-INPUT|SET-PRECISION|ENVIRONMENT\\?|INCLUDE-FILE|NAME>COMPILE|CREATE-FILE|DEFINITIONS|DELETE-FILE|FILE-STATUS|GET-CURRENT|NAME>STRING|RENAME-FILE|RESIZE-FILE|SET-CURRENT|\\[UNDEFINED\\]|CLOSE-FILE|FLUSH-FILE|PARSE-NAME|SAVE-INPUT|SLURP-FILE|SUBSTITUTE|WRITE-FILE|WRITE-LINE|-TRAILING|ACTION-OF|FILE-SIZE|GET-ORDER|OPEN-FILE|PRECISION|READ-FILE|READ-LINE|REPRESENT|SET-ORDER|SOURCE-ID|TIME&DATE|\\[COMPILE\\]|\\[DEFINED\\]|2LITERAL|ALLOCATE|COMPILE,|EVALUATE|FALIGNED|FLITERAL|INCLUDED|POSTPONE|PREVIOUS|REPLACES|REQUIRED|SAVE-MEM|SLITERAL|UNESCAPE|WORDLIST|/STRING|>NUMBER|>STRING|ALIGNED|COMPARE|CPUTIME|CS-PICK|CS-ROLL|DECIMAL|DFLOAT\\+|DFLOATS|DNEGATE|EXECUTE|FNEGATE|FSINCOS|INCLUDE|LITERAL|LOCALS\\||NOTHROW|REQUIRE|SFLOAT\\+|SFLOATS|TOLOWER|TOUPPER|X-WIDTH|XC-SIZE|\\+PLACE|>FLOAT|>ORDER|ACCEPT|BOUNDS|CMOVE>|DEFER!|DEFER@|FACOSH|FALIGN|FASINH|FATAN2|FATANH|FDEPTH|FEXPM1|FLOAT\\+|FLOATS|FM/MOD|FROUND|FTRUNC|INVERT|LSHIFT|NEGATE|RANDOM|REFILL|RESIZE|RSHIFT|SEARCH|SM/REM|SOURCE|SPACES|STDERR|STDOUT|UM/MOD|UNUSED|WITHIN|XCHAR\\+|\\*/MOD|2DROP|2OVER|2SWAP|>BODY|ALIGN|ALLOT|AT-XY|BLANK|CELL\\+|CELL/|CELLS|CHAR\\+|CHARS|CMOVE|COUNT|DEPTH|ERASE|F\\.RDP|FACOS|FALOG|FASIN|FATAN|FCOSH|FDROP|FLNP1|FLOAT|FLOOR|FORTH|FOVER|FSINH|FSQRT|FSWAP|FTANH|HOLDS|ORDER|PARSE|PLACE|RDROP|SPACE|STATE|STDIN|UTIME|WORDS|XEMIT|-ROT|/MOD|2DUP|2ROT|\\?DUP|ALSO|BASE|CELL|DABS|DEC\\.|DMAX|DMIN|DROP|DUMP|EMIT|FABS|FCOS|FDUP|FEXP|FILL|FIND|FLOG|FMAX|FMIN|FREE|FROT|FSIN|FTAN|HERE|HEX\\.|HOLD|KEY\\?|MODF|MODS|MOVE|ONLY|OVER|PAGE|PICK|ROLL|SEED|SIGN|SWAP|TUCK|TYPE|WORD|XC!\\+|XC@\\+|XKEY|\\+TO|1/F|2>R|2R>|2R@|>IN|ABS|AND|BIN|D\\.R|D0>|D2\\*|D2/|D<=|D>=|D>F|D>S|DF!|DF@|DUP|F\\*\\*|F\\.S|F0<|F0=|F2\\*|F2/|F<=|F<>|F>=|F>D|F>S|FE\\.|FLN|FS\\.|HEX|KEY|M\\*/|MAX|MIN|MOD|N>R|NIP|NOT|NR>|OFF|PAD|R/O|R/W|RND|ROT|S>D|S>F|SEE|SF!|SF@|U\\.R|U<=|U>=|UM\\*|W/O|XC,|XOR|\\['\\]|#S|\\.R|\\.S|/F|/S|>R|C!|C,|C@|CR|D\\+|D-|D\\.|D<|D=|D>|F!|F\\*|F\\+|F-|F\\.|F/|F<|F=|F>|F@|F~|IS|L!|L@|M\\*|M\\+|MS|ON|OR|R>|R@|S\\+|TO|U\\.|U<|U>|W!|W@|'|I|J)(?!\\S)",
+      "name": "support.function.forth"
+    }
+  }
+}

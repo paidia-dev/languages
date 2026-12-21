@@ -38,7 +38,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | SMT-LIB (after the split) | L40 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
-| WebAssembly, jq | L35 |
+| WebAssembly, jq, Forth | L35 |
 | Uiua, BQN, egglog, ClojureScript, Logo, miniKanren | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
@@ -327,6 +327,7 @@ none of the old ones is kept. What changed here:
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
   | jq | `stdin`, `argv` | the JSON it reads; its own options, such as `-r` or `--arg name value` (L35) |
+  | Forth | `stdin` | `KEY` a character, `ACCEPT` a line (L35); Forth has no arguments |
   | SQL, Rocq, Agda, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
 
   Each declared language has an example `input.<ext>` with a default for an empty input, so the
@@ -1332,7 +1333,7 @@ Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (
 cannot work, deep recursion, fibers, the editor's answers), the unit tests of `messages.ts` and the spec in
 three browsers.
 
-### L35. Small languages: WebAssembly's text format, jq (2026-12-21)
+### L35. Small languages: WebAssembly's text format, jq, Forth (2026-12-21)
 
 Each run sends what it prints in whole lines (`languages/print.ts`), since the page draws each
 piece as a block of its own: a line in two pieces would break. A line goes out at once if nothing
@@ -1416,6 +1417,79 @@ that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
 302 kB to download, 350 kB on disk. Load, start and first run in Chromium, Firefox and WebKit:
 0.3, 0.6 and 0.3 s (16 cores, load 55), 0.4, 0.5 and 0.5 s at half a core (load 60). `timeoutMs`
 is 10 s, for the filter's own work.
+
+**Forth (`forth`).** Gforth 1.0.0, the GNU project's Forth and its current release: an engine in C,
+and an image with every word that Gforth writes in Forth, compiled.
+
+- **Whose build.** Emscripten's, of Gforth's release. Gforth is made to be ported: for a machine it
+  does not know, `configure` builds an engine in plain C. The image is made as Gforth makes its
+  own, by the engine itself under Node.js, from the kernel image that is in the release, as in
+  every build of Gforth.
+- **Preferred to pForth 2.2.0**, a small Forth in C. pForth has no word lists, no `{:` and no
+  `PARSE-NAME`, and it goes on without a word after an `IF` without `THEN` or a number too large
+  for a cell. It is 0.12 MB to Gforth's 0.48 and about 1.5 times as fast. **And to WAForth
+  0.20.1**, a Forth in WebAssembly, which compiles an `IF` inside `BEGIN … UNTIL` wrong, and lacks
+  floats, `CASE`, locals and files.
+- **What is right.** Gforth's own tests, all of them, and the standard's (forth2012-test-suite
+  0.13.4) but two of `SUBSTITUTE` with an empty text, which fail in a native Gforth too. Both are
+  checks here (`forth-own-tests`, `forth-standard-tests`).
+- **The patch** (`gforth.patch`, GPL-3.0-or-later, about 100 lines). Gforth finds a stack that is
+  empty or full, and an address that is none, by pages that the system protects around each. In
+  WebAssembly there are none: `+` on an empty stack would add what lies there, and `0 @` would be
+  0. So most of the patch looks where the system would:
+
+  | Part | What it does |
+  |---|---|
+  | `READ`, `READ_F` (`engine.c`) | a primitive looks at the deepest item it takes from the data stack or the floats, and at each it takes from the return stack |
+  | `PICKED` (`prim.i`) | the same for `PICK`, `RPICK` and `FPICK`, whose depth is known only as they run |
+  | `CHECK_STACKS` (`threaded.h`) | at each branch and call: whether one of the four stacks is full |
+  | `AT` (`prim.i`) | what reads or writes at an address looks whether that is below 1024, where nothing is |
+  | `gforth_segv` (`signals.c`) | gives the address to Gforth's own handler of a memory fault, which says which stack it was and throws the standard's number |
+  | two lines in `main.c` | the image is read, not mapped at a fixed address, as on Android |
+  | one constraint in `engine.c` | clang has no `X` for a value in WebAssembly |
+  | two lines in `startup.fs` | leaves out the C interface, which needs a C compiler, and the disassembler, which needs gdb |
+
+  The same look is put around the C functions that work on a range (`MOVE`, `FILL`, `COMPARE`,
+  `TYPE`, files) when the module is linked (`playground.c`). An address outside the module's
+  memory is WebAssembly's own trap: the worker catches it and lets Gforth throw. With all this a
+  program takes about 1.6 times as long.
+- **What is not looked at.** An address from 1024 on that is not the program's, but in the module's
+  memory: `2000 @` gives what the engine has there, where a native Gforth would stop. A program
+  that writes there, or takes the interpreter's own items from the return stack, can break Gforth:
+  it then stops with a message, or never ends, until the time is over. A number too large for a
+  cell is cut, as in any Gforth; the editor warns.
+- **Not there:** the C interface, threads, the library files that are not in the image (such as
+  `objects.fs`), and what needs a terminal, such as `AT-XY`. `SEE` shows a word written in Forth,
+  and ends with an error at one written in C.
+- **What the image holds beside Gforth** (`page.fs`): `ACCEPT` takes a line of the input as it is,
+  without the line editor, and `QUIT` ends the run, as nobody types a next line. It tells the
+  worker where the reading ended. A word that drops its own return address can end it early,
+  which Gforth does not say: here it is an error.
+- **The run** interprets the program as a file, on a new instance each time. What it prints is text;
+  the stack it leaves is a table, top first, decimal and hexadecimal, and so are its floats: a
+  kind of their own beside the text. Files are in the module's memory, and gone after the run. No
+  run gives up the thread, also not in `MS`, so two playgrounds, which share the worker, never
+  meet; a check runs two at once.
+- **Errors** are Gforth's, with the word and the calls that led there, each with its line, counted
+  from the reader's code; a line of a hidden setup or prelude is named as such. An error empties
+  the stacks, so then there is no table. Playwright's headless Chromium has no handler for memory
+  faults, so the browser spec leaves `-1 @` to the check under Node.js.
+- **Input.** `KEY` and `ACCEPT` read the reader's input. After its end `ACCEPT` gets nothing,
+  and `KEY` ends the program with a message.
+- **Diagnostics as you type** are warnings from a scan of the text (`scan.ts`): Forth compiles by
+  running, and the editor's worker never runs the program. It reports undefined words, control
+  words that do not match, a definition or a comment without an end, and a number too large; where
+  a program reads its own text (`PARSE`, `[IF]`), nothing. It never stops a run.
+- **Hover and completion.** The build asks the image for its words. The stack effects and lines on
+  371 words of the standard are this package's (`words.ts`), and the build fails if it has one
+  that Gforth lacks; for 800 more they are what Gforth's source says of them (`docs.ts`).
+- **Licence.** Gforth is GPL-3.0-or-later, which rule 7 allows for a bundled toolchain. The patch,
+  `playground.c` and `page.fs`, which are linked with it, are under it too. The package's notice
+  (`gforth.SOURCE.txt`) says where Gforth's source is, and has these three beside it.
+
+483 kB to download, of which the image is 309, and 527 kB on disk. Load, start and first run in
+Chromium, Firefox and WebKit: 0.3, 0.6 and 0.3 s (16 cores, load 41), 0.3, 0.4 and 0.5 s at half a
+core (load 40). `timeoutMs` is 10 s, for the program's own work.
 
 ### L36. PHP 8.6 on php.net's own way to the browser (2026-12-22)
 

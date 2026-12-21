@@ -102,6 +102,17 @@ precedence = "override"
 SPDX-FileCopyrightText = "The rust-analyzer authors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
+# A patch of Gforth and what is compiled into it (GPL-3.0-or-later).
+[[annotations]]
+path = [
+  "languages/forth/gforth.patch",
+  "languages/forth/page.fs",
+  "languages/forth/playground.c",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc. and the Paidia contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Pyodide's lock file, the release's own (MPL-2.0): what a Python package's `packages` resolve
 # against.
 [[annotations]]

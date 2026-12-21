@@ -1,0 +1,291 @@
+/**
+ * Checks the Forth package's behaviour beyond the conformance kit's, under
+ * Node.js in the world the sandbox frame gives a worker. Run by the
+ * `forth-behaviour` check:
+ *
+ *   node languages/forth/check.ts <package-dir>
+ *
+ * The kit proves the workers answer; this proves what they answer: the stacks
+ * after a run, the reader's input, each kind of error with its place, what
+ * stands in for memory protection (gforth.patch, playground.c), that two
+ * programs never meet, and that the grammar colours every word.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startPackage } from "@paidia/core/conformance";
+import { type Grammar, Highlighter } from "@paidia/core/highlight";
+import type { Range } from "@paidia/protocol";
+import type { Words } from "./word.ts";
+
+const [dir] = process.argv.slice(2);
+if (!dir) throw new Error("usage: check.ts <package-dir>");
+
+const run = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+
+interface Produced {
+  status: string;
+  stdout: string;
+  stderr: string;
+  /** The values of the stack and then of the floats', the top first. */
+  stack: unknown[];
+  problems: { range: Range; message: string }[];
+}
+
+let count = 0;
+async function produce(text: string, stdin?: string, firstLine?: number): Promise<Produced> {
+  const uri = run.open(text, { uri: `playground:///check/p${++count}.fth` });
+  const { status, items } = await run.produce(
+    {
+      output: "run",
+      textDocument: { uri },
+      trigger: "run",
+      ...(stdin === undefined ? {} : { stdin }),
+      ...(firstLine === undefined ? {} : { firstLine }),
+    },
+    { timeoutMs: 60_000 },
+  );
+  const stream = (name: string) =>
+    items
+      .filter((i) => i.kind === "text/x-ansi")
+      .map((i) => i.data as { stream: string; text: string })
+      .filter((d) => d.stream === name)
+      .map((d) => d.text)
+      .join("");
+  return {
+    status,
+    stdout: stream("stdout"),
+    stderr: stream("stderr"),
+    stack: items
+      .filter((i) => i.kind === "application/vnd.playground.table+json")
+      .flatMap((i) => (i.data as { rows: unknown[][] }).rows)
+      .map(([, value]) => value),
+    problems: items
+      .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
+      .flatMap((i) => i.data as Produced["problems"]),
+  };
+}
+
+let failed = 0;
+function expect(name: string, condition: boolean, detail: () => string) {
+  if (condition) console.log(`ok   ${name}`);
+  else {
+    failed++;
+    console.log(`FAIL ${name}\n${detail()}`);
+  }
+}
+const show = (p: unknown) => JSON.stringify(p, null, 1).slice(0, 3000);
+
+/** What a program prints and leaves on the stack. */
+async function prints(
+  name: string,
+  text: string,
+  stdout: string,
+  stack: (number | string)[] = [],
+  stdin?: string,
+) {
+  const p = await produce(text, stdin);
+  expect(
+    name,
+    p.status === "ok" && p.stdout === stdout && !p.stderr && p.stack.join() === stack.join(),
+    () => show(p),
+  );
+}
+
+await prints("the stack, the top first", "1 -2 HEX FF", "", [255, -2, 1]);
+await prints("the floats", "1 1.5e 2e", "", [1, 2, 1.5]);
+await prints("BYE ends a program, and with it the stack", "1 . BYE 2 .", "1 ");
+await prints("so does QUIT", "1 . QUIT 2 .", "1 ");
+await prints("tabs and Windows line ends", ": TWICE\t2* ;\r\n21\tTWICE .\r\n", "42 ");
+await prints("capitals do not count", ": Twice 2* ; 21 tWICE dup . DROP", "42 ");
+await prints("text in UTF-8", '." é 日本 𝄞" CR', "é 日本 𝄞\n");
+await prints(
+  "ACCEPT and KEY read the input; after its end ACCEPT gets nothing",
+  "CREATE TEXT 9 ALLOT  TEXT 9 ACCEPT . KEY EMIT KEY? . KEY EMIT KEY . KEY? . TEXT 9 ACCEPT .",
+  "3 x-1 y10 0 0 ",
+  [],
+  "Ada\nxy\n",
+);
+await prints(
+  "a file, which lasts as long as the run",
+  `VARIABLE FILE  S" a.txt" R/W CREATE-FILE THROW FILE !
+S" first" FILE @ WRITE-LINE THROW  S" second" FILE @ WRITE-LINE THROW  FILE @ FLUSH-FILE THROW
+12 0 FILE @ RESIZE-FILE THROW  0 0 FILE @ REPOSITION-FILE THROW
+PAD 80 FILE @ READ-LINE THROW . PAD SWAP TYPE SPACE FILE @ FILE-SIZE THROW D. FILE @ CLOSE-FILE .`,
+  "-1 first 12 0 ",
+);
+await prints("MS waits", "UTIME 30 MS UTIME 2SWAP D- 30000 0 D< .", "0 ");
+await prints("a file of the run before is gone", 'S" a.txt" R/O OPEN-FILE 0= . DROP', "0 ");
+await prints(
+  "what the reading of a program leaves out",
+  "1 .\n0 [IF]\n2 .\n[THEN] ( 3 .\n) 4 .",
+  "1 4 ",
+);
+await prints(
+  "a word list, a structure, and a word that takes the next one",
+  'WORDLIST CONSTANT W  GET-CURRENT W SET-CURRENT : X 7 ; SET-CURRENT\nS" X" W SEARCH-WORDLIST . EXECUTE .\nBEGIN-STRUCTURE POINT FIELD: P.X FIELD: P.Y END-STRUCTURE POINT .\n: SAY PARSE-NAME TYPE ; SAY hello',
+  "-1 7 8 hello",
+);
+
+// A program can catch an error, and what a memory fault is elsewhere is one here too.
+await prints(
+  "a caught error is a number",
+  `: T CATCH . CLEARSTACK FCLEARSTACK ;
+1 0 ' / T  ' DROP T  ' FDROP T  -1 ' @ T  ' ABORT T  : A 1 ABORT" a" ; ' A T  5 ' EXECUTE T`,
+  "-10 -4 -45 -9 -1 -2 -9 ",
+);
+await prints(
+  "so is a stack that is full or read past its end",
+  `: T CATCH . CLEARSTACK FCLEARSTACK ;
+: T1 BEGIN 1 AGAIN ;  ' T1 T  : T2 RECURSE 1 ;  ' T2 T  : T3 BEGIN 1e AGAIN ;  ' T3 T
+: T4 BEGIN DROP AGAIN ;  ' T4 T  1 3 ' PICK T  : T5 RP0 @ RP! R> . ;  ' T5 T`,
+  "-3 -5 -44 -4 -4 -6 ",
+);
+{
+  // Below 1024 is nothing of the program's. Elsewhere the system would stop each of these.
+  const reads = "@ C@ W@ L@ 2@ F@ SF@ DF@ COUNT".split(" ").map((w) => `0 ' ${w} T`);
+  const writes = "! C! W! L! +!".split(" ").map((w) => `1 0 ' ${w} T`);
+  const ranges = [
+    "0 5 ' TYPE T",
+    "0 5 ' ERASE T",
+    "0 PAD 5 ' MOVE T",
+    "PAD 0 5 ' MOVE T",
+    "0 PAD 5 ' CMOVE T",
+    "0 5 PAD 5 ' COMPARE T",
+    'S" abc" 0 2 \' SEARCH T',
+    "0 5 ' >FLOAT T",
+    "0 5 BL ' SCAN T",
+    "0 5 ' ACCEPT T",
+  ];
+  const all = [...reads, ...writes, ...ranges, "1 0 2 ' 2! T"];
+  await prints(
+    "a word that reads or writes at address 0",
+    `: T CATCH . CLEARSTACK FCLEARSTACK ;\n1e 1e\n${all.join("\n")}`,
+    "-9 ".repeat(all.length),
+    [],
+    "abcdef\n",
+  );
+}
+
+// Each error at its word, with what was printed before it.
+for (const [name, source, message, at] of [
+  ["an undefined word", "1 .\n2 FOO", "Undefined word: FOO", "FOO"],
+  ["one with text before it", '." é"  foo', "Undefined word: foo", "foo"],
+  ["one after '", "' foo", "Undefined word: foo", "foo"],
+  ["a division by 0", ": HALF 0 / ;\n4 HALF", "Division by zero", "HALF"],
+  ["an address outside the memory", "-1 @", "Invalid memory address", "@"],
+  ["an execution token that is not one", "1 .\n5 EXECUTE", "Invalid memory address", "EXECUTE"],
+  ["endless recursion", ": F RECURSE 1 ;\nF", "Return stack overflow", "F"],
+  ["a stack without an end", ": F BEGIN 1 AGAIN ;\nF", "Stack overflow", "F"],
+  ["a program without an end", ": F BEGIN 1000 ALLOT 1 , AGAIN ;\nF", "Dictionary overflow", "F"],
+  ['ABORT"', ': CHECK ABORT" too big" ;\n1 CHECK', "too big", "CHECK"],
+  ["ABORT", "1 . ABORT", "the program stopped itself with ABORT", "ABORT"],
+  ["a number thrown", "1 . 42 THROW", "error #42", "THROW"],
+  ["an empty stack", "1 .\nDROP", "Stack underflow", "DROP"],
+  ["an empty stack of floats", "FDROP", "Floating-point stack underflow", "FDROP"],
+  ["an empty return stack", ": F RP0 @ RP! R> ;\nF", "Return stack underflow", "F"],
+  ["the end of the input", "KEY", "the program reads more than the input holds", "KEY"],
+  ["an unclosed IF", ": X IF 1 ;\n", "Control structure mismatch", ";"],
+  ["an unclosed definition", "1 .\n: X 1 2\n3", "the definition has no `;`", ": X 1 2"],
+  ["a missing name", "1 VARIABLE", "Attempt to use zero-length string as a name", "VARIABLE"],
+  ["an error in a text", 'S" 1 0 /" EVALUATE', "Division by zero", "EVALUATE"],
+  ["a text at no address", "1 .\n0 5 EVALUATE", "Invalid memory address", "0 5 EVALUATE"],
+  [
+    "a word that ends the reading of the program",
+    "1 .\n: F RDROP ; F 2 .\n3 .",
+    "the program ended here: a word dropped its own return address",
+    ": F RDROP ; F 2 .",
+  ],
+] as [string, string, string, string][]) {
+  const p = await produce(source);
+  const [found] = p.problems;
+  const line = found ? (source.split("\n")[found.range.start.line] ?? "") : "";
+  expect(
+    `${name}: ${message}`,
+    p.status === "error" &&
+      p.stderr.includes(`line ${(found?.range.start.line ?? -1) + 1}: ${message}\n`) &&
+      found?.message === message &&
+      line.slice(found.range.start.character, found.range.end.character) === at &&
+      p.stack.length === 0,
+    () => show(p),
+  );
+}
+
+{
+  // The return stack of the interpreter itself, destroyed: no line is known any more.
+  const p = await produce("1 .\n: F R> R> R> ; F 2 .");
+  expect(
+    "a program that damages Gforth's memory",
+    p.status === "error" &&
+      p.stderr === "\nthe program has damaged Gforth's own memory\n" &&
+      p.problems.length === 0,
+    () => show(p),
+  );
+}
+{
+  const p = await produce("1. 2DROP\n: DUP DUP ;\n: LATER ;\n: LATER ;");
+  expect(
+    "Gforth's warnings, without the places in its own source",
+    p.status === "ok" &&
+      /^line 1: warning: '1\.' is a double-cell integer.*\nline 2: warning: redefined dup with DUP.*\nline 4: warning: redefined LATER.*\nline 3: warning: original location\n$/.test(
+        p.stderr,
+      ),
+    () => show(p),
+  );
+}
+{
+  // Two lines of the page's own come first: the reader's line 1 is the document's third.
+  const p = await produce(": HALF 0 / ;\n: OF-SETUP HALF ;\n: MINE OF-SETUP ;\n4 MINE", "", 2);
+  expect(
+    "lines the page hides",
+    p.stderr ===
+      "line 2: Division by zero\n  line 1 of the setup, at /\n  line 2 of the setup, at HALF\n  line 1, at OF-SETUP\n" &&
+      p.problems[0]?.range.start.line === 3,
+    () => show(p),
+  );
+}
+
+{
+  // Two playgrounds on a page share the worker, and a run may be asked for during another.
+  const program = (n: number) =>
+    `VARIABLE V ${n} V !  : MINE ${n} ;\n: F 200000 0 DO V @ MINE <> ABORT" mixed" LOOP ; F\nPAD 9 ACCEPT PAD SWAP TYPE MINE . ${n}`;
+  const [one, two] = await Promise.all([
+    produce(program(1), "one\n"),
+    produce(program(2), "two\n"),
+  ]);
+  expect(
+    "two programs at once never meet",
+    one.stdout === "one1 " &&
+      two.stdout === "two2 " &&
+      one.stack.join() === "1" &&
+      two.stack.join() === "2" &&
+      !one.stderr &&
+      !two.stderr,
+    () => show([one, two]),
+  );
+  await prints("a new run starts afresh", "DEPTH . BASE @ . [DEFINED] MINE .", "0 10 0 ");
+}
+
+// Every word of the standard has a colour, in capitals and in small letters.
+{
+  const { words } = JSON.parse(readFileSync(join(dir, "words.json"), "utf8")) as Words;
+  const grammar = JSON.parse(readFileSync(join(dir, "forth.tmLanguage.json"), "utf8")) as Grammar;
+  const highlighter = new Highlighter([grammar]);
+  const plain = words.filter(
+    ({ name, url }) =>
+      url &&
+      ![name, name.toLowerCase()].every((text) =>
+        highlighter
+          .tokenize(grammar.name, text)
+          .some((t) => t.from === 0 && t.to === name.length && t.classes),
+      ),
+  );
+  expect("the grammar colours every word", words.length > 300 && plain.length === 0, () =>
+    show(plain.map((w) => w.name)),
+  );
+}
+
+run.close();
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}

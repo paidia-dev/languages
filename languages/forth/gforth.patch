@@ -1,0 +1,491 @@
+What Gforth 1.0.0 needs on WebAssembly (docs/plan.md L35). Everything but the constraint in
+engine.c, the two lines of main.c and the two of startup.fs stands in for memory protection.
+engine/prim.i is generated from prim, and shipped with the release; the changes there are the
+same words in both.
+
+diff -ru a/engine/engine.c b/engine/engine.c
+--- a/engine/engine.c
++++ b/engine/engine.c
+@@ -208,7 +208,7 @@
+ #define ALIVE_DEBUGGING(x) \
+   do { typeof(x) _x=(x);         \
+     asm volatile("":::"memory"); \
+-    asm volatile(""::"X"(_x):"memory");        \
++    asm volatile(""::"r"(_x):"memory");        \
+   } while(0)
+ #else
+ #define ALIVE_DEBUGGING(x) ((void)0)
+@@ -222,21 +222,59 @@
+ 
+ /* conversion on fetch */
+ 
+-#define vm_Cell2f(_cell,_x)		((_x)=(Bool)(_cell))
+-#define vm_Cell2c(_cell,_x)		((_x)=(Char)(_cell))
+-#define vm_Cell2n(_cell,_x)		((_x)=(Cell)(_cell))
+-#define vm_Cell2w(_cell,_x)		((_x)=(Cell)(_cell))
+-#define vm_Cell2x(_cell,_x)		((_x)=(Cell)(_cell))
+-#define vm_Cell2u(_cell,_x)		((_x)=(UCell)(_cell))
+-#define vm_Cell2a_(_cell,_x)		((_x)=(Cell *)(_cell))
+-#define vm_Cell2c_(_cell,_x)		((_x)=(Char *)(_cell))
+-#define vm_Cell2f_(_cell,_x)		((_x)=(Float *)(_cell))
+-#define vm_Cell2df_(_cell,_x)		((_x)=(DFloat *)(_cell))
+-#define vm_Cell2sf_(_cell,_x)		((_x)=(SFloat *)(_cell))
+-#define vm_Cell2xt(_cell,_x)		((_x)=(Xt)(_cell))
+-#define vm_Cell2f83name(_cell,_x)	((_x)=(struct F83Name *)(_cell))
+-#define vm_Cell2longname(_cell,_x)	((_x)=(struct Longname *)(_cell))
+-#define vm_Float2r(_float,_x)		(_x=_float)
++#ifdef __EMSCRIPTEN__
++/* WebAssembly has no guard pages. So a primitive looks, at the deepest item it reads, whether
++   that is in the page after its stack; a branch, whether a stack has reached the page before
++   it; and what reads or writes at an address, whether that is in the first 1024 bytes, which
++   hold nothing. */
++extern void gforth_segv(void *addr);
++#define IN_PAGE(addr,page) ((UCell)((Address)(addr)-(Address)(page))<65536)
++#define SEGV_IF(bad,addr) if (__builtin_expect((bad),0)) gforth_segv((void *)(addr))
++#define DEEPEST(a,i,stack,page) \
++  if (i>deepest_##stack) { deepest_##stack=i; SEGV_IF(IN_PAGE(a,page),a); }
++/* An item of the data stack, an argument in the code, or an item of the return stack. */
++#define READ(item) (*({ \
++  typeof(item) *_a=&(item); Cell _i=_a-(typeof(_a))sp; \
++  if (__builtin_constant_p(_i)) { DEEPEST(_a,_i,sp,up->sp0) } \
++  else if (!__builtin_constant_p(_a-(typeof(_a))ip)) SEGV_IF(IN_PAGE(_a,up->rp0),_a); \
++  _a; }))
++#define READ_F(item) \
++  (*({ typeof(item) *_a=&(item); Cell _i=_a-(typeof(_a))fp; DEEPEST(_a,_i,fp,up->fp0) _a; }))
++#define PICKED(item,page) (*({ typeof(item) *_a=&(item); SEGV_IF(IN_PAGE(_a,page),_a); _a; }))
++#define AT(addr) (*({ typeof(addr) _a=(addr); SEGV_IF((UCell)_a<1024,_a); _a; }))
++/* forth.h's own, as support.c uses them too. */
++#undef vm_twoCell2d
++#undef vm_twoCell2ud
++#define vm_twoCell2d(lo,hi,d_)  FETCH_DCELL_T(d_,READ(lo),READ(hi),d);
++#define vm_twoCell2ud(lo,hi,d_) FETCH_DCELL_T(d_,READ(lo),READ(hi),ud);
++#define CHECK_STACKS \
++  SEGV_IF(IN_PAGE(sp,(Address)up+65536) | IN_PAGE(rp,up->sp0) | \
++	  IN_PAGE(fp,up->rp0) | IN_PAGE(lp,up->fp0), \
++	  IN_PAGE(sp,(Address)up+65536) ? (Address)sp : IN_PAGE(rp,up->sp0) ? (Address)rp : \
++	  IN_PAGE(fp,up->rp0) ? (Address)fp : (Address)lp)
++#else
++#define READ(item) (item)
++#define READ_F(item) (item)
++#define PICKED(item,page) (item)
++#define AT(addr) (*(addr))
++#define CHECK_STACKS
++#endif
++
++#define vm_Cell2f(_cell,_x)		((_x)=(Bool)READ(_cell))
++#define vm_Cell2c(_cell,_x)		((_x)=(Char)READ(_cell))
++#define vm_Cell2n(_cell,_x)		((_x)=(Cell)READ(_cell))
++#define vm_Cell2w(_cell,_x)		((_x)=(Cell)READ(_cell))
++#define vm_Cell2x(_cell,_x)		((_x)=(Cell)READ(_cell))
++#define vm_Cell2u(_cell,_x)		((_x)=(UCell)READ(_cell))
++#define vm_Cell2a_(_cell,_x)		((_x)=(Cell *)READ(_cell))
++#define vm_Cell2c_(_cell,_x)		((_x)=(Char *)READ(_cell))
++#define vm_Cell2f_(_cell,_x)		((_x)=(Float *)READ(_cell))
++#define vm_Cell2df_(_cell,_x)		((_x)=(DFloat *)READ(_cell))
++#define vm_Cell2sf_(_cell,_x)		((_x)=(SFloat *)READ(_cell))
++#define vm_Cell2xt(_cell,_x)		((_x)=(Xt)READ(_cell))
++#define vm_Cell2f83name(_cell,_x)	((_x)=(struct F83Name *)READ(_cell))
++#define vm_Cell2longname(_cell,_x)	((_x)=(struct Longname *)READ(_cell))
++#define vm_Float2r(_float,_x)		(_x=READ_F(_float))
+ 
+ /* conversion on store */
+ 
+@@ -351,7 +389,7 @@
+ #if DEBUG
+ #define NAME(string) if(debug) { saved_ip=ip; asmcomment(string); fprintf(stderr,"%08lx depth=%3ld tos=%016lx: "string"\n",(Cell)ip,((user_area*)up)->sp0+DEPTHOFF-sp,sp[0]);}
+ #else /* !DEBUG */
+-#define NAME(string) { saved_ip=ip; asmcomment(string); }
++#define NAME(string) { saved_ip=ip; deepest_sp=deepest_fp=-1; asmcomment(string); }
+ /* the asm here is to avoid reordering of following stuff above the
+    assignment; this is an old-style asm (no operands), and therefore
+    is treated like "asm volatile ..."; i.e., it prevents most
+@@ -549,6 +587,7 @@
+   void * prv;
+ #endif
+   register user_area* up UPREG = gforth_UP;
++  Cell MAYBE_UNUSED deepest_sp, deepest_fp;
+ #if !defined(GFORTH_DEBUGGING)
+   register Cell MAYBE_UNUSED spTOS TOSREG;
+   register Cell MAYBE_UNUSED spb spbREG;
+diff -ru a/engine/main.c b/engine/main.c
+--- a/engine/main.c
++++ b/engine/main.c
+@@ -793,7 +793,7 @@
+ #endif
+ 	mmap(image, imagesize, PROT_EXEC|PROT_READ|PROT_WRITE, MAP_FIXED|MAP_FILE|MAP_PRIVATE|map_noreserve, fileno(file), 0);
+       after_alloc("image1 RWX", image1,dictsize);
+-#if defined(__ANDROID__) || defined(_AIX)
++#if defined(__ANDROID__) || defined(_AIX) || defined(__EMSCRIPTEN__)
+       if (image1 == (void *)MAP_FAILED)
+ 	goto read_image;
+ #endif
+@@ -808,7 +808,7 @@
+   if (image == (void *)MAP_FAILED) {
+     if((image = gforth_alloc(dictsize+offset)+offset) == NULL)
+       return NULL;
+-#if defined(__ANDROID__) || defined(_AIX)
++#if defined(__ANDROID__) || defined(_AIX) || defined(__EMSCRIPTEN__)
+   read_image: /* on Android, mmap will fail despite RWX allocs are possible */
+ #endif
+     rewind(file);  /* fseek(imagefile,0L,SEEK_SET); */
+diff -ru a/engine/prim.i b/engine/prim.i
+--- a/engine/prim.i
++++ b/engine/prim.i
+@@ -2744,7 +2744,7 @@
+ sp += -1;
+ {
+ #line 638 "prim"
+-w = rp[u];
++w = PICKED(rp[u],up->rp0);
+ #line 2749 "prim.i"
+ }
+ 
+@@ -9146,7 +9146,7 @@
+ sp += 1;
+ {
+ #line 1694 "prim"
+-w = sp[u];
++w = PICKED(sp[u],up->sp0);
+ #line 9151 "prim.i"
+ }
+ 
+@@ -9633,7 +9633,7 @@
+ #endif
+ {
+ #line 1740 "prim"
+-w = *a_addr;
++w = AT(a_addr);
+ #line 9638 "prim.i"
+ }
+ 
+@@ -9672,7 +9672,7 @@
+ sp += -1;
+ {
+ #line 1745 "prim"
+-w = *a_addr;
++w = AT(a_addr);
+ #line 9677 "prim.i"
+ }
+ 
+@@ -9713,7 +9713,7 @@
+ sp += 2;
+ {
+ #line 1749 "prim"
+-*a_addr = w;
++AT(a_addr) = w;
+ #line 9718 "prim.i"
+ }
+ 
+@@ -9752,7 +9752,7 @@
+ sp += 2;
+ {
+ #line 1753 "prim"
+-*a_addr += n;
++AT(a_addr) += n;
+ #line 9757 "prim.i"
+ }
+ 
+@@ -9788,7 +9788,7 @@
+ #endif
+ {
+ #line 1759 "prim"
+-c = *c_addr;
++c = AT(c_addr);
+ #line 9793 "prim.i"
+ }
+ 
+@@ -9829,7 +9829,7 @@
+ sp += 2;
+ {
+ #line 1785 "prim"
+-*c_addr = c;
++AT(c_addr) = c;
+ #line 9834 "prim.i"
+ }
+ 
+@@ -9871,7 +9871,7 @@
+ sp += 3;
+ {
+ #line 1815 "prim"
+-a_addr[0] = w2;
++AT(a_addr) = w2;
+ a_addr[1] = w1;
+ #line 9877 "prim.i"
+ }
+@@ -9911,7 +9911,7 @@
+ sp += -1;
+ {
+ #line 1823 "prim"
+-w2 = a_addr[0];
++w2 = AT(a_addr);
+ w1 = a_addr[1];
+ #line 9917 "prim.i"
+ }
+@@ -10069,7 +10069,7 @@
+ sp += -1;
+ {
+ #line 1854 "prim"
+-u = *c_addr1;
++u = AT(c_addr1);
+ c_addr2 = c_addr1+1;
+ #line 10075 "prim.i"
+ }
+@@ -10268,7 +10268,7 @@
+ sp += 1;
+ {
+ #line 1890 "prim"
+-u = a_addr[n];
++u = AT(a_addr+n);
+ #line 10273 "prim.i"
+ }
+ 
+@@ -10312,7 +10312,7 @@
+ sp += 3;
+ {
+ #line 1896 "prim"
+-a_addr[n] = u;
++AT(a_addr+n) = u;
+ #line 10317 "prim.i"
+ }
+ 
+@@ -10741,7 +10741,7 @@
+ sp += 1;
+ {
+ #line 2025 "prim"
+-for (c_addr2=c_addr1; c_addr2!=c_addr1+u1 && *c_addr2 != c; c_addr2++)
++for (c_addr2=c_addr1; c_addr2!=c_addr1+u1 && AT(c_addr2) != c; c_addr2++)
+   ;
+ u2 = (c_addr1+u1)-c_addr2;
+ #if 0
+@@ -10798,7 +10798,7 @@
+ sp += 1;
+ {
+ #line 2048 "prim"
+-for (c_addr2=c_addr1; c_addr2!=c_addr1+u1 && *c_addr2 == c; c_addr2++)
++for (c_addr2=c_addr1; c_addr2!=c_addr1+u1 && AT(c_addr2) == c; c_addr2++)
+   ;
+ u2 = (c_addr1+u1)-c_addr2;
+ #line 10805 "prim.i"
+@@ -14460,7 +14460,7 @@
+ fp += 1;
+ {
+ #line 2657 "prim"
+-*f_addr = r;
++AT(f_addr) = r;
+ #line 14465 "prim.i"
+ }
+ 
+@@ -14498,7 +14498,7 @@
+ fp += -1;
+ {
+ #line 2661 "prim"
+-r = *f_addr;
++r = AT(f_addr);
+ #line 14503 "prim.i"
+ }
+ 
+@@ -14539,7 +14539,7 @@
+ {
+ #line 2665 "prim"
+ #ifdef IEEE_FP
+-r = *df_addr;
++r = AT(df_addr);
+ #else
+ !! df@
+ #endif
+@@ -14586,7 +14586,7 @@
+ {
+ #line 2674 "prim"
+ #ifdef IEEE_FP
+-*df_addr = r;
++AT(df_addr) = r;
+ #else
+ !! df!
+ #endif
+@@ -14628,7 +14628,7 @@
+ {
+ #line 2682 "prim"
+ #ifdef IEEE_FP
+-r = *sf_addr;
++r = AT(sf_addr);
+ #else
+ !! sf@
+ #endif
+@@ -14675,7 +14675,7 @@
+ {
+ #line 2691 "prim"
+ #ifdef IEEE_FP
+-*sf_addr = r;
++AT(sf_addr) = r;
+ #else
+ !! sf!
+ #endif
+@@ -18444,7 +18444,7 @@
+ sp += 1;
+ {
+ #line 3188 "prim"
+-r = fp[u];
++r = PICKED(fp[u],up->fp0);
+ #line 18449 "prim.i"
+ }
+ 
+@@ -18813,7 +18813,7 @@
+ u = *(UWyde*)c_addr;
+ #else
+ UWyde wy;
+-memcpy((Char*)&wy, c_addr, 2);
++memcpy((Char*)&wy, &AT(c_addr), 2);
+ u = wy;
+ #endif
+ #line 18820 "prim.i"
+@@ -18860,7 +18860,7 @@
+ *(UWyde*)c_addr = w;
+ #else
+ UWyde wy = w;
+-memcpy(c_addr, (Char*)&wy, 2);
++memcpy(&AT(c_addr), (Char*)&wy, 2);
+ #endif
+ #line 18866 "prim.i"
+ }
+@@ -18901,7 +18901,7 @@
+ u = *(UTetrabyte*)c_addr;
+ #else
+ UTetrabyte tb;
+-memcpy((Char*)&tb, c_addr, 4);
++memcpy((Char*)&tb, &AT(c_addr), 4);
+ u = tb;
+ #endif
+ #line 18908 "prim.i"
+@@ -18948,7 +18948,7 @@
+ *(UTetrabyte*)c_addr = w;
+ #else
+ UTetrabyte tb = w;
+-memcpy(c_addr, (Char*)&tb, 4);
++memcpy(&AT(c_addr), (Char*)&tb, 4);
+ #endif
+ #line 18954 "prim.i"
+ }
+@@ -19118,7 +19118,7 @@
+ *(UOctabyte*)c_addr = w;
+ #else
+ UOctabyte ob = w;
+-memcpy(c_addr, (Char*)&ob, 8);
++memcpy(&AT(c_addr), (Char*)&ob, 8);
+ #endif
+ #line 19124 "prim.i"
+ }
+@@ -19159,7 +19159,7 @@
+ u = *(UOctabyte*)c_addr;
+ #else
+ UOctabyte ob;
+-memcpy((Char*)&ob, c_addr, 8);
++memcpy((Char*)&ob, &AT(c_addr), 8);
+ u = ob;
+ #endif
+ #line 19166 "prim.i"
+@@ -19230,7 +19230,7 @@
+ UTetrabyte tb[2];
+ tb[1]=DHI(ud);
+ tb[0]=DLO(ud);
+-memcpy(c_addr, (Char*)tb, 8);
++memcpy(&AT(c_addr), (Char*)tb, 8);
+ #   endif
+ #  else
+ UOctabyte ob=DLO(ud);
+@@ -19294,7 +19294,7 @@
+ # if defined(BUGGY_LL_SIZE) || (SIZEOF_CHAR_P == 4)
+ #  if (SIZEOF_CHAR_P == 4)
+ UTetrabyte tb[2];
+-memcpy((Char*)tb, c_addr, 8);
++memcpy((Char*)tb, &AT(c_addr), 8);
+ #   ifdef WORDS_BIGENDIAN
+ D_IS(ud, tb[0], tb[1]);
+ #   else
+@@ -19793,7 +19793,7 @@
+ #elif defined(HAS_SYNC)
+ w2 = __sync_lock_test_and_set(a_addr, w1);
+ #else
+-w2 = *a_addr;
++w2 = AT(a_addr);
+ *a_addr = w1;
+ #endif
+ #line 19800 "prim.i"
+@@ -19843,7 +19843,7 @@
+ #elif defined(HAS_SYNC)
+ u2 = __sync_fetch_and_add(a_addr, u1);
+ #else
+-u2 = *a_addr;
++u2 = AT(a_addr);
+ *a_addr += u1;
+ #endif
+ #line 19850 "prim.i"
+@@ -19899,7 +19899,7 @@
+ #elif defined(HAS_SYNC)
+ uprev = __sync_val_compare_and_swap(a_addr, uold, unew);
+ #else
+-uprev = *a_addr;
++uprev = AT(a_addr);
+ if(*a_addr == uold) *a_addr = unew;
+ #endif
+ #line 19906 "prim.i"
+@@ -19981,7 +19981,7 @@
+ sp += 1;
+ {
+ #line 3535 "prim"
+-w2 = *a_addr;
++w2 = AT(a_addr);
+ *a_addr = w1;
+ #line 19987 "prim.i"
+ }
+@@ -20025,7 +20025,7 @@
+ sp += 1;
+ {
+ #line 3541 "prim"
+-u2 = *a_addr;
++u2 = AT(a_addr);
+ *a_addr += u1;
+ #line 20031 "prim.i"
+ }
+diff -ru a/engine/signals.c b/engine/signals.c
+--- a/engine/signals.c
++++ b/engine/signals.c
+@@ -263,6 +263,15 @@
+   throw(code);
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/* What a system with guard pages does of itself. */
++void gforth_segv(void *addr)
++{
++  siginfo_t info={.si_addr=addr};
++  segv_handler(SIGSEGV,&info,NULL);
++}
++#endif
++
+ #endif /* defined(SA_SIGINFO) */
+ 
+ #ifdef SIGCONT
+diff -ru a/engine/threaded.h b/engine/threaded.h
+--- a/engine/threaded.h
++++ b/engine/threaded.h
+@@ -203,7 +203,7 @@
+ #  define NEXT_P0
+ #  define CFA		cfa
+ #  define IP		(ip)
+-#  define SET_IP(p)	do {ip=(p); NEXT_P0;} while(0)
++#  define SET_IP(p)	do {CHECK_STACKS; ip=(p); NEXT_P0;} while(0)
+ #  define NEXT_INST	(*ip)
+ #  define INC_IP(const_inc)	do {ip+=(const_inc);} while(0)
+ #  define DEF_CA
+diff -ru a/startup.fs b/startup.fs
+--- a/startup.fs
++++ b/startup.fs
+@@ -81,8 +81,6 @@
+ require backtrac.fs
+ require simp-see.fs
+ require debug.fs
+-require libcc.fs
+-require dis-gdb.fs
+ require gforthrc.fs
+ \ require colorize.fs
+ require mwords.fs

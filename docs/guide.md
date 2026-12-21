@@ -20,6 +20,7 @@ A server in TypeScript on a C program built by Emscripten:
 - `prolog`: SWI-Prolog's own Emscripten build
 - `php`: with php.net's own options
 - `jq`: jq-wasm's recipe
+- `forth`: Gforth, with a patch that stands in for guard pages
 - `smtlib`: Z3's own CMake build, a C++ library, with a small C++ file for the calls
 - `python`'s runner: Pyodide
 - `bqn`: CBQN's own Emscripten target
@@ -104,7 +105,8 @@ worker accepts them, so the language adds `languages/<id>/input.check.ts` (copy 
 `checks.<id>-input` that runs a program reading both (`go` does it in `go-behaviour`), and an
 example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
 Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
-takes `argv` alone, a call of an exported function, which its `check.ts` proves.)
+takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
+prove.)
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
