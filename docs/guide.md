@@ -20,6 +20,7 @@ in this repository's `docs/plan.md`.
 | A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
 | A server in TypeScript on a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), driven through its own worker protocol | `scala` (the Scala 3 compiler and the Scala.js linker in one module, EPFL's fork) |
 | A compiler's official WASI build as its own language server, its input suspended on JSPI, the compiler's API for browsers without | `typescript` (TypeScript 7's `tsc.wasm`: `tsc --lsp`, else `typescript/wasm`) |
+| A toolchain and a language server built for Go's own js port, each run in the worker as a process with files in memory | `go` (`cmd/compile`, `cmd/link`, gopls) |
 | A server in Rust, JSON-RPC by hand, as the framework's `templates/rust` | `typst` |
 | A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
 | An existing worker behind an adapter | `rocq` (coq-lsp) |
@@ -50,13 +51,13 @@ table of routes above.
 
 **Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
 module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python`, `lua`,
-`prolog` and `scheme` do. An interpreter or a toplevel takes both; a compiled language takes both
-on its run step; a checker or a proof assistant takes neither. The kit only proves the worker
-accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python`'s), a
-`checks.<id>-input` that runs a program reading both, and an example named `input.<ext>` that
-defaults to an empty input: the site shows `inputs` on that one. Files beside it, `input.stdin` and
-`input.argv`, are what the site's fields start with (`jq`). (`wat` takes `argv` alone, a call of
-an exported function, which its `check.ts` proves.)
+`prolog`, `scheme` and `go` do. An interpreter or a toplevel takes both; a compiled language
+takes both on its run step; a checker or a proof assistant takes neither. The kit only proves the
+worker accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python`'s), a
+`checks.<id>-input` that runs a program reading both (`go` does it in `go-behaviour`), and an
+example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
+Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
+takes `argv` alone, a call of an exported function, which its `check.ts` proves.)
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
@@ -112,7 +113,7 @@ perSystem = { config, pkgs, ... }: {
 
 Without the module: `inputs.languages.engines.ocaml pkgs { id = "ocaml-optics"; … }`. Every
 engine takes `id`, `name` and `aliases`: for the languages that have no arguments of their own
-(SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript, Scala) that is all they
+(SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript, Go, Scala) that is all they
 take.
 
 ```html

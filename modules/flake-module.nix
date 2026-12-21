@@ -96,6 +96,7 @@ in
         "rocq"
         "agda"
         "rust"
+        "go"
         "gleam"
         "scala"
         "sql"

@@ -1306,6 +1306,85 @@ that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
 0.3, 0.6 and 0.3 s (16 cores, load 55), 0.4, 0.5 and 0.5 s at half a core (load 60). `timeoutMs`
 is 10 s, for the filter's own work.
 
+### L37. Go on its own toolchain, built for its js port (2026-12-22)
+
+The Go package runs Go 1.27.5's own compiler and linker in the browser, and gopls 0.25.0, Go's
+language server, as the editor. Each is built for `GOOS=js GOARCH=wasm`, a port Go itself
+maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`, unmodified.
+
+- **The build.** The release's source from go.dev (nixpkgs' `go` patches store paths into the
+  library, so it only builds the toolchain), then
+  `GOOS=js GOARCH=wasm go build -trimpath -ldflags='-s -w' cmd/compile cmd/link`: no patch. The
+  standard library's archives are what `go list -export std` builds for the same port. An
+  interpreter such as Yaegi would not be the Go a reader installs.
+- **gopls, with a patch in two places.** It builds for the port as it is, but the port starts no
+  process, and gopls runs the `go` command to learn about packages. `_go/gopls.patch` hands that
+  command to the worker, which answers `go env`, `version`, `list` and `mod` from the build's list
+  of the library (`go-command.ts`). It also skips the hash of gopls's own executable, which names
+  its cache: the port has no executable to read.
+- **A process in a worker.** The compiler, the linker, the program and gopls are each a process
+  of the port (`process.ts`) with files in memory (`files.ts`). A process waits by returning to
+  the worker's event loop, so nothing needs JSPI or `SharedArrayBuffer`. Several may wait at
+  once, so each gets its own `fs` and `process` back before it goes on.
+- **A run** compiles `main.go`, links it with the packages it imports, directly or not, and runs
+  it: goroutines take turns on one thread. Given standard input is the whole input; without it
+  the reader is asked for each line. The run ends with `exit status N` as `go run` does. A panic
+  or a deadlock prints Go's trace and is marked at the reader's line. The port waits for
+  JavaScript's events where another system reports a deadlock, so the worker reports it once
+  nothing is left to wait for; a program that imports `syscall/js` is not judged. The trace then
+  also shows the port's own goroutine (`syscall/js.handleEvent`).
+- **Three outputs, each on its own.** `run`; `assembly`, the compiler's `-S` listing of the
+  reader's functions, linked to their lines; `optimizer`, what `-m` says of inlining and escapes,
+  at its place. The last two follow the text and use only what ships for the run. No group of
+  them is offered: few readers want the three together.
+- **The network.** `net/http`'s client reaches a server of the same program over Go's network in
+  memory, which the library uses when `process.argv0` is `node`; the worker says so. Otherwise
+  it would call `fetch`, which the frame refuses.
+- **The editor** is all gopls offers for one file: the compiler's errors, `go vet`'s and
+  staticcheck's checks, hover with documentation, completion that adds imports, signature help,
+  inlay hints, definitions, references, rename, code actions, folding and `gofmt`. gopls reads the
+  library's sources whole: without function bodies its checks are skipped. What it computes of
+  them is filled into its own cache at build time (`cache.ts`): the first document, with `fmt`,
+  then takes 1.9 s of processor time under Node.js, against 10.5 s, and a change about 0.2 s.
+- **What is not there.** Modules from the network, cgo, several files, `go test`, race detection
+  and threads (`GOMAXPROCS` is 1). A program without end is ended by the run's limit or Stop,
+  which restart the worker.
+- **Size.** 53 MB as served: the editor 16 MB (gopls 9.4, the library's sources 4.5, the cache 1.8),
+  the run 37 MB (the compiler 6.9, the linker 2.3, the library's archives 28). A built site holds
+  161 MB of it, since WebAssembly is stored uncompressed and compressed by the host. All of it
+  loads at start, as a source manifest cannot name a lazy file. The archives are in four packs
+  (`library.ts`: core 6.3, text 5.9, net 9.7 and the rest 6.4) and the worker asks for one when a
+  program needs it, so declaring them lazy is all that is left: a program that needs core alone
+  would then take 22 MB less.
+- **Times**, on a machine with 16 cores that others used too (load 78 to 84 at full speed, 64 to 87
+  at half a core), so upper bounds. Half a core is a CPU quota on the browser and the test's
+  driver together:
+
+  | | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | both workers start | 4.2 s | 7.5 s | 12.5 s |
+  | first run | 2.6 s | 1.9 s | 2.6 s |
+  | next run | 0.8 s | 1.3 s | 1.7 s |
+  | first hover | 1.2 s | 2.1 s | 2.8 s |
+  | half a core: both workers start | 6.9 s | 10.3 s | 13.4 s |
+  | half a core: first run | 10.1 s | 2.6 s | 5.6 s |
+  | half a core: next run | 2.9 s | 1.5 s | 2.4 s |
+  | half a core: first run, with `net/http` | 17.9 s | 7.9 s | 15.7 s |
+  | half a core: `assembly` first, with `net/http` | 13.5 s | 3.3 s | 10.0 s |
+  | half a core: `optimizer` first, with `net/http` | 14.3 s | 3.1 s | 9.1 s |
+
+  The limits are at least twice the slowest: 60 s for the run, 40 s for the other two outputs.
+  The editor's memory is large: Node.js with gopls after three documents holds 0.6 GB. In a
+  browser it is not measured.
+- **The check `remote-sources`** now counts `go`, as `logic`, only as a quoted id: it is an
+  English word.
+- **Licences.** Go, its library and gopls are BSD-3-Clause; what gopls is linked with is
+  BSD-3-Clause, MIT and Apache-2.0, listed in `gopls.LICENSES.txt`, gopls's own list. The patch is
+  under Go's licence (`REUSE.toml`).
+
+Checked by `go-conformance`, `go-examples`, `go-behaviour`, the unit tests of `library.ts` and
+`messages.ts` and the spec in three browsers.
+
 ### L47. No backend or port of our own (2026-12-21)
 
 A package here adapts and wires in what already brings its language to the browser: a build that

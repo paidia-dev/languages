@@ -39,6 +39,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Gleam contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# A patch of gopls and golang.org/x/tools (BSD-3-Clause).
+[[annotations]]
+path = "modules/languages/_go/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Go Authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # A patch of the Scala 3 compiler's browser worker, in EPFL's scala3-on-wasm (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_scala/*.patch"

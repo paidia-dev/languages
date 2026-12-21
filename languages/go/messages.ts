@@ -1,0 +1,150 @@
+/**
+ * What the compiler, the linker and a stopped program write, as diagnostics of the document. The
+ * compiler writes `main.go:9:2: declared and not used: x`, its column in bytes, and may go on in
+ * lines that start with a tab.
+ */
+import type { Item } from "@paidia/protocol";
+import type { Diagnostic } from "@paidia/worker";
+
+export type { Diagnostic };
+
+const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
+
+/** Diagnostics as an item of an output. */
+export const listed = (data: Diagnostic[]): Item => ({ kind: DIAGNOSTICS, data });
+
+/** The document's file name, as every message names it. */
+export const MAIN = "main.go";
+/** The file name of a hidden setup and prelude before the reader's code. */
+export const HIDDEN = "setup.go";
+
+export interface Source {
+  /** The document, whole. */
+  text: string;
+  /** The line, from 0, where the reader's code starts. */
+  firstLine: number;
+}
+
+/**
+ * The document as the compiler gets it. With hidden lines before the reader's code, two line
+ * directives make every message, a panic's trace included, count from the code's own first line.
+ * They name a column too: without one the compiler gives none for the lines after them.
+ */
+export function compiled({ text, firstLine }: Source): string {
+  if (firstLine === 0) return text;
+  const lines = text.split("\n");
+  return [
+    `//line ${HIDDEN}:1:1`,
+    ...lines.slice(0, firstLine),
+    `//line ${MAIN}:1:1`,
+    ...lines.slice(firstLine),
+  ].join("\n");
+}
+
+const encoder = new TextEncoder();
+
+/** The UTF-16 offset in `line` of a column in bytes, from 1. */
+function character(line: string, column: number): number {
+  let bytes = 1;
+  let at = 0;
+  for (const point of line) {
+    if (bytes >= column) break;
+    bytes += encoder.encode(point).length;
+    at += point.length;
+  }
+  return at;
+}
+
+/** The end of what starts at `at`: a word, a text, or one character. */
+function end(line: string, at: number): number {
+  const rest = line.slice(at);
+  const token = /^(?:[\p{L}\p{Nd}_]+|"(?:[^"\\]|\\.)*"|`[^`]*`|'(?:[^'\\]|\\.)*'|\S)/u.exec(rest);
+  return at + (token?.[0].length ?? 0);
+}
+
+/** The `go` command's words for an import the library does not have; the compiler's name a file. */
+function reworded(message: string): string {
+  const missing = /^could not import (\S+) \(/.exec(message)?.[1];
+  if (missing === undefined) return message;
+  if (/(^|\/)internal(\/|$)/.test(missing)) return `use of internal package ${missing} not allowed`;
+  if (missing === "C") return "cgo is not available here";
+  return `package ${missing} is not in std, and this playground has the standard library only`;
+}
+
+/** The places of the document a tool's output names, with their messages. */
+export function diagnostics(output: string, { text, firstLine }: Source): Diagnostic[] {
+  const lines = text.split("\n");
+  const found: Diagnostic[] = [];
+  for (const line of output.split("\n")) {
+    const last = found.at(-1);
+    if (line.startsWith("\t")) {
+      if (last) last.message += `\n${line.trim()}`;
+      continue;
+    }
+    const place = /^(?:\.\/)?(\w+\.go):(\d+)(?::(\d+))?: (.*)$/.exec(line);
+    if (!place) continue;
+    const [, file, row = "", column = "1", message = ""] = place;
+    const at = Number(row) - 1 + (file === MAIN ? firstLine : 0);
+    const content = lines[at] ?? "";
+    const start = character(content, Number(column));
+    found.push({
+      range: {
+        start: { line: at, character: start },
+        end: { line: at, character: end(content, start) },
+      },
+      severity: 1,
+      source: "go",
+      message: reworded(message),
+    });
+  }
+  return found;
+}
+
+const ORIGIN = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+
+/** Why a tool failed: the places it names, or else its words: a missing `main`, or a fault of it. */
+export function failure(output: string, source: Source): Diagnostic[] {
+  const found = diagnostics(output, source);
+  if (found.length > 0) return found;
+  const missing = "function main is undeclared in the main package";
+  const message = output.includes(missing) ? missing : output.trim();
+  return [{ range: ORIGIN, severity: 1, source: "go", message }];
+}
+
+/**
+ * What the compiler decided of the reader's code, from its output with `-m`: which calls it copied
+ * in, and which values go to the heap. Each decision once, in the order of the code.
+ */
+export function decisions(output: string, source: Source): Diagnostic[] {
+  const found = new Map<string, Diagnostic>();
+  for (const decision of diagnostics(output, source)) {
+    const { start } = decision.range;
+    if (start.line < source.firstLine) continue;
+    const key = `${start.line}:${start.character}:${decision.message}`;
+    if (!found.has(key)) found.set(key, { ...decision, severity: 3 });
+  }
+  return [...found.values()].sort(
+    (a, b) =>
+      a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character,
+  );
+}
+
+/** Where a program stopped itself, if its trace names a line of the document, and what it said. */
+export function stopped(stderr: string, { text, firstLine }: Source): Diagnostic | undefined {
+  const said = /^(?:panic|fatal error): .*$/m.exec(stderr);
+  if (!said) return undefined;
+  const row = /^\t(?:\.\/)?main\.go:(\d+)/m.exec(stderr.slice(said.index))?.[1];
+  if (row === undefined) return undefined;
+  const line = Number(row) - 1 + firstLine;
+  const content = text.split("\n")[line] ?? "";
+  const start = content.length - content.trimStart().length;
+  return {
+    range: {
+      start: { line, character: start },
+      end: { line, character: content.trimEnd().length },
+    },
+    severity: 1,
+    source: "go",
+    message: said[0],
+  };
+}

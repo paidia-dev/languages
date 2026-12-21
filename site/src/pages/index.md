@@ -31,7 +31,7 @@ print(f"Hello, {name}!", sys.argv[1:])
 ## Languages
 
 OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,
-Rocq, Agda, Rust, Gleam, Scala, SQL, Standard ML, Typst, WebAssembly and jq,
+Rocq, Agda, Rust, Go, Gleam, Scala, SQL, Standard ML, Typst, WebAssembly and jq,
 each with its own examples on [Languages](/languages/). Rust is checked, not run.
 
 ## On your site

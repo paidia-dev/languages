@@ -1,0 +1,11 @@
+Nobody will ever send an answer.
+fatal error: all goroutines are asleep - deadlock!
+
+goroutine 1 [chan receive]:
+main.main()
+	./main.go:8 +0x8
+
+goroutine 7 [select (no cases)]:
+syscall/js.handleEvent()
+	syscall/js/func.go:98 +0x2b
+exit status 2

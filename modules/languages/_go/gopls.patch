@@ -1,0 +1,59 @@
+--- a/internal/filecache/filecache.go
++++ b/internal/filecache/filecache.go
+@@ -32,6 +32,7 @@
+ 	"log"
+ 	"os"
+ 	"path/filepath"
++	"runtime"
+ 	"sort"
+ 	"strings"
+ 	"sync"
+@@ -490,6 +491,9 @@
+ })
+ 
+ func hashExecutable() (hash [32]byte, err error) {
++	if runtime.GOOS == "js" {
++		return hash, nil // no executable to read, and no other version beside it
++	}
+ 	exe, err := os.Executable()
+ 	if err != nil {
+ 		return hash, err
+--- a/vendor/golang.org/x/tools/internal/gocommand/invoke.go
++++ b/vendor/golang.org/x/tools/internal/gocommand/invoke.go
+@@ -284,7 +284,7 @@
+ 		i.logf("%s for %v", time.Since(start), debugStr)
+ 	}()
+ 
+-	return runCmdContext(ctx, cmd)
++	return runInWorker(cmd)
+ }
+ 
+ // DebugHangingGoCommands may be set by tests to enable additional
+--- a/vendor/golang.org/x/tools/internal/gocommand/invoke_js.go
++++ b/vendor/golang.org/x/tools/internal/gocommand/invoke_js.go
+@@ -0,0 +1,25 @@
++package gocommand
++
++import (
++	"encoding/json"
++	"fmt"
++	"io"
++	"os/exec"
++	"syscall/js"
++)
++
++// runInWorker gives the worker the command line, as Go's js port starts no
++// process, and writes its answer where the command's output goes.
++func runInWorker(cmd *exec.Cmd) error {
++	args, err := json.Marshal(cmd.Args)
++	if err != nil {
++		return err
++	}
++	answer := js.Global().Call("goCommand", string(args))
++	io.WriteString(cmd.Stdout, answer.Get("stdout").String())
++	io.WriteString(cmd.Stderr, answer.Get("stderr").String())
++	if code := answer.Get("code").Int(); code != 0 {
++		return fmt.Errorf("exit status %d", code)
++	}
++	return nil
++}
