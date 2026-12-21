@@ -1,0 +1,39 @@
+000000  00 61 73 6d              ;; "\0asm", the magic number
+000004  01 00 00 00              ;; version 1
+000008  01 09                    ;; type section, 9 bytes
+00000a  02                       ;; 2 types
+00000b  60 02 7f 7f 00           (type (;0;) (func (param i32 i32)))
+000010  60 00 00                 (type (;1;) (func))
+000013  02 11                    ;; import section, 17 bytes
+000015  01                       ;; 1 import
+000016  07 63 6f 6e 73 6f 6c 65  (import "console" "write" (func $write (;0;) (type 0) (param i32 i32)))
+00001e  05 77 72 69 74 65 00 00
+000026  03 02                    ;; function section, 2 bytes
+000028  01                       ;; 1 function
+000029  01                       ;; function 1 has type 1
+00002a  05 03                    ;; memory section, 3 bytes
+00002c  01                       ;; 1 memory
+00002d  00 01                    (memory (;0;) 1)
+00002f  07 11                    ;; export section, 17 bytes
+000031  02                       ;; 2 exports
+000032  06 6d 65 6d 6f 72 79 02  (export "memory" (memory 0))
+00003a  00
+00003b  04 6d 61 69 6e 00 01     (export "main" (func 1))
+000042  0a 0a                    ;; code section, 10 bytes
+000044  01                       ;; 1 body
+000045  08                       ;; function 1, 8 bytes
+000046  00                       ;; no locals
+000047  41 00                    i32.const 0
+000049  41 14                    i32.const 20
+00004b  10 00                    call $write
+00004d  0b                       end
+00004e  0b 1a                    ;; data section, 26 bytes
+000050  01                       ;; 1 data segment
+000051  00 41 00 0b 14 48 65 6c  (data (;0;) (i32.const 0) "Hello, WebAssembly!\0a")
+000059  6c 6f 2c 20 57 65 62 41
+000061  73 73 65 6d 62 6c 79 21
+000069  0a
+00006a  00 0f                    ;; custom section, 15 bytes
+00006c  04 6e 61 6d 65           ;; "name"
+000071  01 08 01 00 05 77 72 69  ;; function names
+000079  74 65

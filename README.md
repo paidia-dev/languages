@@ -33,6 +33,7 @@ site, and a site of examples.
 | Gleam | Gleam 1.19.2's own compiler built to WebAssembly, to JavaScript, which runs with `gleam_stdlib` 1.3.2 | Gleam's own language server, in the same build: the compiler's errors and warnings with their hints, hover with types and documentation, completion, signature help, definitions, references, rename, formatting, code actions; the generated JavaScript and Erlang | built (`nix build .#gleam`: 1.4 MB) |
 | Scala | Scala 3.9.0-RC3's own compiler, built to WebAssembly by Scala.js (EPFL's fork), which links the program with Scala.js to JavaScript; needs JSPI, and WebKit runs it too slowly (L30) | the same compiler: errors and warnings with their places; no hover or completion | built (`nix build .#scala`: 41 MB, the compiler's IR and the class path most of it) |
 | Typst | Typst 0.15.1's compiler, built to WebAssembly; each page as SVG | errors and warnings with ranges, hover and completion from Typst's IDE library, the headings as an outline | built (`nix build .#typst`: 7.5 MB, with fonts for text, code and formulas) |
+| WebAssembly | the browser's own engine runs a module written in the text format (WebAssembly 3.0): what it prints, then what its functions return as a table; a trap with its instruction; the binary listed byte by byte, linked to the text | wasm-tools 1.264.0, built to WebAssembly: syntax and type errors with their places; hover and completion of every instruction from the standard's index and of the module's names, definitions | built (`nix build .#wat`: 0.32 MB) |
 | Rocq | coq-lsp 0.2.4's WebAssembly build (Rocq 9.1, Stdlib) | the same: it steps through a proof (a sentence on or back, or to the cursor) and marks the lines it is still checking; the goals where it stands or at the cursor, each name in them with its detail from Rocq | built (`nix build .#rocq`: 39 MB) |
 | Lean | Lean 4.37.1's own server (`lake serve`), native, on a remote the site operates (no browser build yet: every one needs threads); Init, Std and Lean | the same: diagnostics, hover, completion and the rest of Lean's LSP; the goals at the cursor from Lean's RPC, each subexpression with its type and docstring; Run gives the messages, and runs `main` with input and arguments | remote only (`nix build .#lean`, `engines.lean`: the engine's closure 3.6 GiB); no page on the site |
 | Haskell | GHC 9.14 on its WebAssembly backend, in the bytecode interpreter | diagnostics, hover (types) and completion (names in scope, with types) from GHC; Hackage packages such as lens and optics, with Template Haskell, and local cabal packages; a Compile output with GHC's own messages | built (`nix build .#haskell`: 53 MB; 64 MB with lens and optics) |
@@ -52,8 +53,9 @@ Sizes are what a reader downloads from a host that compresses scripts, WebAssemb
 (`takes: ["stdin", "argv"]`): a page that sets `inputs` on the playground (or the fence flag
 `inputs`) shows the fields below the code. Python reads them as `sys.stdin` and `sys.argv`, Lua
 with `io.read` and `arg`, Prolog with `read/1` and the flag `argv`, Scheme with `read-line` and
-`(command-line)`, Lean's `main` with `IO.getStdin` and its `List String` argument. The run of every other language takes neither yet; `docs/plan.md` L15 says
-what each needs.
+`(command-line)`, Lean's `main` with `IO.getStdin` and its `List String` argument. WebAssembly's
+run takes arguments only: a call of an exported function, such as `fib 10`. The run of every
+other language takes neither yet; `docs/plan.md` L15 says what each needs.
 
 ## Using it on a site
 

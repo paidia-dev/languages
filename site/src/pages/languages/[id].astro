@@ -17,8 +17,8 @@ const { language } = Astro.props as { language: LanguageInfo };
   </p>
   {language.takes && (
     <p>
-      A run of {language.name} takes standard input and arguments: the playground of the input
-      example has the fields below its code (<code>inputs</code>).
+      A run of {language.name} takes {language.takes}: the playground of the input example has the
+      fields below its code (<code>inputs</code>).
     </p>
   )}
   {language.examples.map((example) => (

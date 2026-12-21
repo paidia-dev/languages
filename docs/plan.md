@@ -33,6 +33,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scheme | D48 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
+| WebAssembly | L35 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -316,6 +317,7 @@ none of the old ones is kept. What changed here:
   | Standard ML | none | SOSML has no `TextIO.stdIn` |
   | Scala | none | the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal; arguments are not passed to `main` (L30) |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
+  | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
   | SQL, Rocq, Agda, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
 
   Each declared language has an example `input.<ext>` with a default for an empty input, so the
@@ -1217,6 +1219,55 @@ in Chromium and Firefox.
   "error": "out of memory"}`, a static text. A text too long for `pg_escape`'s count to fit a
   `size_t` is refused the same way, so that bound does not rest on the module's memory limit.
   Not tested: a failed `malloc` needs a heap near the module's 768 MB.
+
+### L35. Small languages: WebAssembly's text format (2026-12-21)
+
+Each run sends what it prints in whole lines (`languages/print.ts`), since the page draws each
+piece as a block of its own: a line in two pieces would break. A line goes out at once if nothing
+did in the last 40 ms; the lines after it wait for the next one printed later than that, or for
+the program's end. So a program that prints and then never ends has shown its lines, but for the
+last ones of a burst and a line it did not finish.
+
+**WebAssembly (`wat`).** The text format, WebAssembly 3.0, checked by wasm-tools and run by the
+browser's own engine.
+
+- **Whose build.** wasm-tools 1.264.0, the Bytecode Alliance's, whose crates run in the browser in
+  its own playground. Preferred to WABT 1.0.42: newer, all of WebAssembly 3.0, and errors that name
+  what they expected. The crate here (`languages/wat/compiler`) only calls `wast` (parse and
+  encode), `wasmparser` (validate) and `wasmprinter`, through wasm-bindgen; no patch.
+- **Places.** A parse error has its place in the text. A validation error has an offset in the
+  binary: `wast` keeps each instruction's span, and `places.rs` pairs it with the offset, so the
+  error is at its instruction. One error a function, so two wrong functions show both.
+- **The run** instantiates the module, which runs its `start` function, then calls `main`, or
+  else `_start`, or without either every exported function that takes no arguments. `argv` is one
+  call instead, `fib 10`, as `wasmtime --invoke` takes it. What the module prints is text. What
+  the calls return, and the exported globals after them, is a table (export, type, value), a kind
+  of its own beside the text. JavaScript cannot hold a vector or an exception: the table says so
+  for a function that returns one, which is not called, and for such a global.
+- **Two imports, both to print:** `"console" "log"` takes any arguments and prints them on a
+  line, each in its own type; `"console" "write"` takes an offset and a length in the memory
+  exported as `memory`. Another import is an error at its line that lists the two. WASI is not
+  given: its interface assumes files and a process, and a module written by hand needs one function
+  to print.
+- **Traps** have the names the standard's own tests give them, whatever the engine says, the
+  functions they passed, and a diagnostic at the instruction. A line is counted from the reader's
+  code, and one of a hidden setup or prelude is named as such. Where an engine has one message
+  for two traps, and the instruction does not decide, both are named: V8's for a conversion of NaN
+  and of a number out of range. WebKit's stack gives no offset, so there it is at the function.
+  Playwright's headless Chromium has no handler for memory faults: a memory trap ends its page
+  (Chromium itself reports it), so the browser spec leaves that one to the check under Node.js.
+- **The binary** is a second output, made as the text changes: a code item of bytes, eight a
+  line, with each section, item and instruction in words, each linked to its text.
+- **Hover and completion** read the standard's own table of instructions
+  (`index-instructions.py` at the tag `wg-3.0`: name, type, opcode, edition; the W3C Software and
+  Document licence, whose text the package carries). The line on what each does is this
+  package's (`summaries.ts`); the build fails if one has none.
+- **Left out.** Components (`(component …)`: a browser does not run them), threads (shared
+  memory needs isolation a page does not have) and wasm-tools' `wast` test scripts.
+
+0.32 MB to download, 0.38 MB on disk. Load, start and first run in Chromium, Firefox and WebKit:
+0.4, 0.7 and 0.3 s (16 cores, load 50), 0.3, 0.6 and 0.6 s at half a core (load 60). A run after
+that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
 
 ### L47. No backend or port of our own (2026-12-21)
 

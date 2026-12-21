@@ -1,0 +1,4 @@
+4 0.33333334
+trap: integer divide by zero
+  in $divide, line 8
+  in main, line 14

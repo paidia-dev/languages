@@ -15,7 +15,7 @@ in this repository's `docs/plan.md`.
 | Route | Packages |
 |---|---|
 | A server in TypeScript on a C program built by Emscripten | `lua`, `scheme`, `sql` (SQLite's own `ext/wasm`), `prolog` (SWI-Prolog's own Emscripten build), `python`'s runner (Pyodide) |
-| A server in TypeScript on a Rust crate built by wasm-bindgen | `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler and its language server), `rust` (rust-analyzer), `python`'s editor (ty) |
+| A server in TypeScript on a Rust crate built by wasm-bindgen | `wat` (wasm-tools, a small crate over its parser, validator and printer), `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler and its language server), `rust` (rust-analyzer), `python`'s editor (ty) |
 | A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
 | A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
 | A server in TypeScript on a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), driven through its own worker protocol | `scala` (the Scala 3 compiler and the Scala.js linker in one module, EPFL's fork) |
@@ -54,7 +54,8 @@ module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as 
 on its run step; a checker or a proof assistant takes neither. The kit only proves the worker
 accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python`'s), a
 `checks.<id>-input` that runs a program reading both, and an example named `input.<ext>` that
-defaults to an empty input: the site shows `inputs` on that one.
+defaults to an empty input: the site shows `inputs` on that one. (`wat` takes `argv` alone, a call of
+an exported function, which its `check.ts` proves.)
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant

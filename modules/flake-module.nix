@@ -101,6 +101,7 @@ in
         "sql"
         "sml"
         "typst"
+        "wat"
         "logic"
         "linear-logic"
         "modal-logic"

@@ -24,8 +24,8 @@ export interface LanguageInfo {
   description: string;
   aliases: string[];
   examples: Example[];
-  /** Whether an output of the package takes standard input or arguments (`takes` in its manifest). */
-  takes: boolean;
+  /** What an output of the package takes, in words: "standard input and arguments", or nothing. */
+  takes: string;
   /** The page's toolbar: Run, Stop, Reset and the requests the server answers. */
   toolbar: string;
 }
@@ -70,7 +70,11 @@ export function languages(): LanguageInfo[] {
   const highlighter = new Highlighter(packages.map((p) => p.grammar));
   cached = packages
     .map(({ id, base, manifest, grammar }) => {
-      const takes = manifest.outputs.some((o) => (o.takes ?? []).length > 0);
+      const taken = new Set(manifest.outputs.flatMap((o) => o.takes ?? []));
+      const takes = [
+        ...(taken.has("stdin") ? ["standard input"] : []),
+        ...(taken.has("argv") ? ["arguments"] : []),
+      ].join(" and ");
       return {
         id,
         name: manifest.name,
@@ -85,7 +89,7 @@ export function languages(): LanguageInfo[] {
             code,
             html: highlighter.toHtml(grammar.name, code) || escapeHtml(code),
             error: e.status === "error",
-            input: takes && /^input\./.test(basename(e.path)),
+            input: takes !== "" && /^input\./.test(basename(e.path)),
           };
         }),
       };

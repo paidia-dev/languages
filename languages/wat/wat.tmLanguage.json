@@ -1,0 +1,158 @@
+{
+  "name": "WebAssembly",
+  "scopeName": "source.wat",
+  "fileTypes": ["wat"],
+  "patterns": [
+    {
+      "include": "#listing"
+    },
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "listing": {
+      "comment": "A line of the package's binary listing: an offset and its bytes, before their text.",
+      "match": "^([0-9a-f]{6})  ((?:[0-9a-f]{2} ?){1,8})(?=\\s|$)",
+      "captures": {
+        "1": {
+          "name": "comment.line.offset.wat"
+        },
+        "2": {
+          "name": "constant.numeric.byte.wat"
+        }
+      }
+    },
+    "code": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#annotation"
+        },
+        {
+          "include": "#definition"
+        },
+        {
+          "include": "#name"
+        },
+        {
+          "include": "#instruction"
+        },
+        {
+          "include": "#control"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#keyword"
+        },
+        {
+          "include": "#number"
+        }
+      ]
+    },
+    "comment": {
+      "patterns": [
+        {
+          "name": "comment.line.semicolon.wat",
+          "match": ";;.*$"
+        },
+        {
+          "name": "comment.block.wat",
+          "begin": "\\(;",
+          "end": ";\\)",
+          "patterns": [
+            {
+              "include": "#blockcomment"
+            }
+          ]
+        }
+      ]
+    },
+    "blockcomment": {
+      "name": "comment.block.wat",
+      "begin": "\\(;",
+      "end": ";\\)",
+      "patterns": [
+        {
+          "include": "#blockcomment"
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.wat",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.wat",
+          "match": "\\\\(?:[0-9a-fA-F]{2}|u\\{[0-9a-fA-F_]+\\}|[tnr\\\"'\\\\])"
+        }
+      ]
+    },
+    "annotation": {
+      "match": "\\((@[^\\s()\\\";,]+)",
+      "captures": {
+        "1": {
+          "name": "meta.annotation.wat"
+        }
+      }
+    },
+    "definition": {
+      "match": "(\\()(func)\\s+(\\$[^\\s()\\\";,]+)",
+      "captures": {
+        "2": {
+          "name": "storage.type.function.wat"
+        },
+        "3": {
+          "name": "entity.name.function.wat"
+        }
+      }
+    },
+    "name": {
+      "patterns": [
+        {
+          "match": "\\b((?:return_)?call|ref\\.func|start)\\s+(\\$[^\\s()\\\";,]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.wat"
+            },
+            "2": {
+              "name": "entity.name.function.wat"
+            }
+          }
+        },
+        {
+          "name": "variable.other.wat",
+          "match": "\\$[^\\s()\\\";,]+"
+        }
+      ]
+    },
+    "instruction": {
+      "name": "support.function.instruction.wat",
+      "match": "(?<![\\w.$])(?:i32|i64|f32|f64|v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2|local|global|memory|table|elem|data|ref|i31|struct|array|any|extern)\\.[a-z0-9_.]+"
+    },
+    "control": {
+      "name": "keyword.control.wat",
+      "match": "(?<![\\w.$])(?:unreachable|nop|block|loop|if|then|else|end|br|br_if|br_table|br_on_null|br_on_non_null|br_on_cast|br_on_cast_fail|return|call|call_ref|call_indirect|return_call|return_call_ref|return_call_indirect|throw|throw_ref|try_table|catch|catch_ref|catch_all|catch_all_ref|drop|select)(?![\\w.])"
+    },
+    "type": {
+      "name": "support.type.wat",
+      "match": "(?<![\\w.$])(?:i8|i16|i32|i64|f32|f64|v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2|funcref|externref|anyref|eqref|i31ref|structref|arrayref|exnref|nullref|nullfuncref|nullexternref|nullexnref|any|eq|i31|none|extern|noextern|nofunc|exn|noexn|null)(?![\\w.])"
+    },
+    "keyword": {
+      "name": "storage.type.wat",
+      "match": "(?<![\\w.$])(?:module|type|rec|sub|final|func|param|result|local|import|export|global|mut|memory|data|table|elem|item|offset|align|start|tag|field|struct|array|ref|declare|binary|quote|definition|shared|pagesize)(?![\\w.])"
+    },
+    "number": {
+      "name": "constant.numeric.wat",
+      "match": "(?<![\\w.$])[+-]?(?:0x[0-9a-fA-F][0-9a-fA-F_]*(?:\\.[0-9a-fA-F_]*)?(?:[pP][+-]?[0-9_]+)?|[0-9][0-9_]*(?:\\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?|inf|nan(?::(?:canonical|arithmetic|0x[0-9a-fA-F_]+))?)(?![\\w.])"
+    }
+  }
+}
