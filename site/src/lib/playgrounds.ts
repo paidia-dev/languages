@@ -56,6 +56,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   go: "format rename code-actions",
   koka: "code-actions",
   rocq: "code-actions",
+  shell: "code-actions",
 };
 
 let cached: LanguageInfo[] | undefined;

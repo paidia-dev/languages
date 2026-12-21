@@ -30,10 +30,12 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
 - `gleam`: the compiler and its language server
 - `rust`: rust-analyzer
 - `python`'s editor: ty
+- `shell`'s runner: Bashkit
 
 A server in TypeScript on GHC's WebAssembly backend:
 
 - `haskell`, `agda`, `koka`
+- `shell`'s checks: ShellCheck
 
 A server in TypeScript on a compiler or interpreter in JavaScript:
 

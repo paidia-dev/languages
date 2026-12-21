@@ -93,6 +93,7 @@ in
         "lua"
         "prolog"
         "scheme"
+        "shell"
         "rocq"
         "agda"
         "rust"

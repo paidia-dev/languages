@@ -1,0 +1,419 @@
+# The shell language package (languages/shell, docs/plan.md L39): scripts in Bash's language, run
+# by Bashkit, a reimplementation of Bash and the usual text tools in Rust, with ShellCheck's
+# findings as the reader types.
+#
+#   engines.shell pkgs { id ? ; name ? ; aliases ? }
+#       The package directory built by `lib.mkLanguage'.
+#   packages.shell
+#       That.
+#   packages.shell-engine
+#       shell_engine.wasm: languages/shell/engine (a crate of this repository) on the `bashkit'
+#       crate, built by crane for wasm32-unknown-unknown, with the list of every crate it links
+#       and their licences.
+#   packages.shell-glue
+#       That, run through wasm-bindgen (`--target no-modules') and `wasm-opt -Oz':
+#       shell_engine.js and shell_engine_bg.wasm.
+#   packages.shell-shellcheck
+#       shellcheck.wasm, by GHC's WebAssembly backend (_shell/shellcheck.nix).
+#   packages.shell-workers, packages.shell-help, packages.shell-grammar
+#       lsp.js and run.js; help.json, each command's own `--help' (languages/shell/help.ts);
+#       Shiki's shell grammar with its licence.
+#   checks.shell-conformance
+#       The conformance kit: a finding, hover, completion, every example, cancellation.
+#   checks.shell-examples
+#       The examples again, as the kit does not count them separately.
+#   checks.shell-input
+#       Standard input, arguments and the files beside the code reach the script
+#       (languages/shell/input.check.ts).
+#   checks.shell-behaviour
+#       What the kit does not ask (languages/shell/check.ts): the order of the two streams, the
+#       exit status, the files left, ShellCheck's fixes, the commands that must be absent, deep
+#       recursion, and scripts whose output is GNU Bash's.
+#
+# Two workers (the framework's docs/protocol.md §3):
+#   lsp   ShellCheck, one instance per check, and hover and completion from help.json and a scan
+#         of the text. It runs nothing of the script.
+#   run   `run' (a fresh shell per run) and `check' (ShellCheck's findings as an output).
+#
+# What is pinned and why:
+#   - Bashkit 0.24.0, the crate of that release on crates.io, with the features its project's own
+#     browser build takes (its crates/bashkit-wasm), time zones added. Its npm package was not
+#     taken: it gives no way to raise the shell's limits or to take commands out.
+#   - _shell/bashkit.patch, on that crate: the limits meant for a host of many tenants raised
+#     (calls 16 deep, `{1..10000}', 100,000 lines of `seq'), as here the host ends a long run and
+#     a worker is one reader's; no advice after `command not found', which names features of the
+#     crate; and no bzip2, whose codec has a licence AGENTS.md rule 7 does not name.
+#   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target, as the other Rust
+#     packages.
+#   - Cargo.lock starts from Bashkit's own, and records wasm-bindgen 0.2.130, the version
+#     nixpkgs' wasm-bindgen-cli has; shell-glue fails if they ever differ. To move to a newer
+#     Bashkit: change the version in engine/Cargo.toml, copy the release's Cargo.lock beside it,
+#     run `cargo metadata' (which drops what the crate does not need), and `cargo update
+#     --precise' wasm-bindgen with js-sys and wasm-bindgen-futures; then rebase the patch.
+#
+# Licences: Bashkit is MIT, ShellCheck GPL-3.0-or-later (a bundled toolchain;
+# shellcheck.SOURCE.txt says where its source and this build are), its Hackage packages and GHC's
+# runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later. The grammar is Shiki's
+# (MIT). The WASI implementation is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
+# modules/languages/koka.nix.
+{
+  inputs,
+  lib,
+  self,
+  cp,
+  ...
+}:
+let
+  root = ../../languages/shell;
+  engine = root + "/engine";
+  toolchainVersion = "1.100.1";
+
+  lock = builtins.fromTOML (builtins.readFile (engine + "/Cargo.lock"));
+  locked = name: (lib.findFirst (p: p.name == name) null lock.package).version;
+  bashkitVersion = locked "bashkit";
+
+  runOutput = {
+    id = "run";
+    title = "Output";
+    triggers = [ "run" ];
+    takes = [
+      "stdin"
+      "argv"
+    ];
+    kinds = [
+      "text/x-ansi"
+      "application/vnd.playground.tree+json"
+      "application/vnd.playground.diagnostics+json"
+    ];
+    timeoutMs = 30000;
+  };
+
+  checkOutput = {
+    id = "check";
+    title = "ShellCheck";
+    triggers = [ "change" ];
+    kinds = [
+      "application/vnd.playground.diagnostics+json"
+      "text/plain"
+    ];
+    timeoutMs = 30000;
+  };
+
+  example =
+    name: file: extra:
+    {
+      inherit name;
+      path = "examples/${file}.sh";
+      expected = "examples/${file}.expected";
+    }
+    // extra;
+
+  mkPackage =
+    pkgs:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+      inherit (self.packages.${system})
+        shell-engine
+        shell-glue
+        shell-shellcheck
+        shell-workers
+        shell-help
+        shell-grammar
+        koka-shim
+        ;
+      outputs = [
+        runOutput
+        checkOutput
+      ];
+      source = {
+        name = "Shell";
+        version = bashkitVersion;
+        description = "Shell scripts in Bash's language, with pipes, redirections, arrays, functions and the usual tools (grep, sed, awk, sort, find, xargs, jq and more) on files in memory. They run in your browser in Bashkit, a reimplementation of Bash, not GNU Bash itself. ShellCheck comments on the script as you type.";
+        aliases = [
+          "bash"
+          "sh"
+        ];
+        extensions = [
+          ".sh"
+          ".bash"
+        ];
+        grammar = {
+          scopeName = "source.shell";
+          path = "shell.tmLanguage.json";
+        };
+        editor = {
+          comments.line = "#";
+          brackets = [
+            [
+              "{"
+              "}"
+            ]
+            [
+              "["
+              "]"
+            ]
+            [
+              "("
+              ")"
+            ]
+          ];
+          indentUnit = "  ";
+        };
+        workers = [
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [
+              {
+                runtime = "wasm";
+                entry = "lsp.js";
+                files = [
+                  "lsp.js"
+                  "shellcheck.wasm"
+                  "help.json"
+                ];
+                policy = "wasm";
+              }
+            ];
+          }
+          {
+            id = "run";
+            serves = [ "outputs" ];
+            variants = [
+              {
+                runtime = "wasm";
+                entry = "run.js";
+                files = [
+                  "run.js"
+                  "shell_engine_bg.wasm"
+                  "shellcheck.wasm"
+                  "config.json"
+                ];
+                features = [ "files" ];
+                policy = "wasm";
+              }
+            ];
+          }
+        ];
+        inherit outputs;
+        examples = [
+          (example "Word frequencies" "words" { })
+          (example "Arrays and functions" "inventory" { })
+          (example "Files, find and xargs" "files" { })
+          (example "What ShellCheck sees" "quotes" {
+            status = "error";
+            expectedOutputs.check = "examples/quotes.check.expected";
+          })
+          (example "Input and arguments" "input" { })
+        ];
+        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND Apache-2.0";
+      };
+      src = pkgs.runCommand "playground-shell-files" { } ''
+        mkdir -p $out/examples
+        cp ${shell-workers}/{lsp,run}.js $out/
+        cp ${shell-glue}/shell_engine_bg.wasm $out/
+        cp ${shell-help}/help.json $out/
+        cp ${shell-shellcheck}/* $out/
+        cp ${./_shell/bashkit.LICENSE} $out/bashkit.LICENSE
+        cp ${./_shell/bashkit.NOTICE} $out/bashkit.NOTICE
+        cat > $out/shellcheck.SOURCE.txt <<'EOF'
+        shellcheck.wasm is ShellCheck ${shell-shellcheck.version}, unmodified, built for WebAssembly by GHC.
+        Its source: https://hackage.haskell.org/package/ShellCheck-${shell-shellcheck.version}
+        This build (modules/languages/_shell/): https://github.com/paidia-dev/languages
+        EOF
+        cp ${shell-engine}/crates.txt $out/shell.crates.txt
+        cp ${shell-engine}/crates.NOTICE.txt $out/shell.THIRD-PARTY-NOTICES.txt
+        cp ${shell-grammar}/* $out/
+        cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
+        cp ${koka-shim}/LICENSE-APACHE $out/browser_wasi_shim.LICENSE-APACHE
+        cp ${
+          pkgs.writeText "config.json" (
+            builtins.toJSON {
+              version = bashkitVersion;
+              inherit outputs;
+            }
+          )
+        } $out/config.json
+        cp ${root}/examples/* $out/examples/
+      '';
+    in
+    cp.mkLanguage pkgs {
+      id = "shell";
+      inherit src source;
+    };
+in
+{
+  flake.engines.shell = cp.mkEngine "shell" (pkgs: { }: mkPackage pkgs);
+
+  perSystem =
+    { config, pkgs, ... }:
+    let
+      shell = mkPackage pkgs;
+
+      rustBin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
+      toolchain = rustBin.stable.${toolchainVersion}.minimal.override {
+        targets = [ "wasm32-unknown-unknown" ];
+      };
+      craneLib = (inputs.crane.mkLib pkgs).overrideToolchain toolchain;
+
+      cargoVendorDir = craneLib.vendorCargoDeps {
+        cargoLock = engine + "/Cargo.lock";
+        overrideVendorCargoPackage =
+          p: drv:
+          if p.name == "bashkit" then
+            drv.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [ ./_shell/bashkit.patch ];
+            })
+          else
+            drv;
+      };
+    in
+    {
+      packages = {
+        inherit shell;
+
+        shell-shellcheck = import ./_shell/shellcheck.nix { inherit inputs lib pkgs; };
+
+        shell-engine = craneLib.mkCargoDerivation {
+          pname = "shell-engine";
+          version = bashkitVersion;
+          src = lib.fileset.toSource {
+            root = engine;
+            fileset = lib.fileset.unions [
+              (engine + "/Cargo.toml")
+              (engine + "/Cargo.lock")
+              (engine + "/build.rs")
+              (engine + "/src")
+            ];
+          };
+          inherit cargoVendorDir;
+          cargoArtifacts = null;
+          strictDeps = true;
+          doCheck = false;
+          CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+          CARGO_BUILD_RUSTFLAGS = cp.rustRemapFlags { inherit toolchain cargoVendorDir; };
+          nativeBuildInputs = [ pkgs.jq ];
+          buildPhaseCargoCommand = "cargoWithProfile build --lib --locked";
+          doInstallCargoArtifacts = false;
+          installPhaseCommand = ''
+            mkdir $out
+            cp target/wasm32-unknown-unknown/release/shell_engine.wasm $out/
+            # Every crate the module links, with its licence. The codec of bzip2 is a dependency
+            # of Bashkit that the patch leaves unused, so no part of it is in the module.
+            cargo metadata --format-version 1 --locked --offline \
+              --filter-platform wasm32-unknown-unknown |
+              jq '["bzip2", "libbz2-rs-sys"] as $unused
+                | (.packages | map(select(.name | IN($unused[])) | .id)) as $ids
+                | .resolve.nodes |= map(select(.id | IN($ids[]) | not))' > metadata.json
+            jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
+              | $m.packages | map(select(.id as $i | $ids | index($i)))
+              | sort_by(.name, .version) | .[]
+              | "\(.name) \(.version) \(.license // "unknown")"' metadata.json > $out/crates.txt
+            bash ${./_crates/notices.sh} metadata.json \
+              ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
+          '';
+        };
+
+        # wasm-bindgen writes the glue. It must be the version of the crate the module was built
+        # with. The `wasm-opt' flags are the features rustc's target and Bashkit's own build turn on.
+        shell-glue =
+          pkgs.runCommand "shell-glue"
+            {
+              nativeBuildInputs = [
+                pkgs.binaryen
+                pkgs.wasm-bindgen-cli
+              ];
+            }
+            ''
+              [ "$(wasm-bindgen --version)" = "wasm-bindgen ${locked "wasm-bindgen"}" ] || {
+                echo "wasm-bindgen-cli is $(wasm-bindgen --version), Cargo.lock has ${locked "wasm-bindgen"}" >&2
+                exit 1
+              }
+              mkdir work $out
+              wasm-bindgen --target no-modules --no-typescript --out-dir work \
+                ${config.packages.shell-engine}/shell_engine.wasm
+              wasm-opt -Oz --enable-bulk-memory --enable-multivalue --enable-mutable-globals \
+                --enable-nontrapping-float-to-int --enable-reference-types --enable-sign-ext \
+                work/shell_engine_bg.wasm -o $out/shell_engine_bg.wasm
+              cp work/shell_engine.js $out/
+            '';
+
+        shell-help = config.npmTask {
+          name = "shell-help";
+          files = [
+            (root + "/engine.ts")
+            (root + "/files.ts")
+            (root + "/help.ts")
+          ];
+          script = ''
+            mkdir -p $TMPDIR/help
+            node languages/shell/help.ts ${config.packages.shell-glue}/shell_engine.js \
+              ${config.packages.shell-glue}/shell_engine_bg.wasm $TMPDIR/help/help.json
+          '';
+          installPhase = "cp -r $TMPDIR/help $out";
+        };
+
+        shell-workers = config.npmTask {
+          name = "shell-workers";
+          files = [
+            (lib.fileset.fileFilter (
+              f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix "check.ts" f.name
+            ) root)
+            (root + "/shellcheck.ts")
+          ];
+          script = ''
+            mkdir -p $TMPDIR/workers languages/shell/node_modules/@bjorn3
+            ln -s ${config.packages.koka-shim} languages/shell/node_modules/@bjorn3/browser_wasi_shim
+            node languages/shell/build.ts $TMPDIR/workers ${config.packages.shell-glue}/shell_engine.js
+          '';
+          installPhase = "cp -r $TMPDIR/workers $out";
+        };
+
+        shell-grammar = config.npmTask {
+          name = "shell-grammar";
+          sources = config.fileSets.npm;
+          files = [ (root + "/grammar.ts") ];
+          script = "node languages/shell/grammar.ts $TMPDIR/grammar";
+          installPhase = "cp -r $TMPDIR/grammar $out";
+        };
+      };
+
+      checks = {
+        shell-conformance = cp.checkLanguage pkgs shell {
+          invalid.text = "if true; then\n  echo yes\n";
+          diagnostic.text = "name=$1\necho $name\n";
+          hover = {
+            text = "printf '%s\\n' a b | sort -r\n";
+            line = 0;
+            character = 22;
+            contains = "sort [OPTION]... [FILE]...";
+          };
+          completion = {
+            text = "greet() { echo hi; }\ngre\n";
+            line = 1;
+            character = 3;
+            label = "greet";
+          };
+        };
+
+        shell-examples = cp.checkLanguage pkgs shell { };
+
+        shell-input = config.npmTask {
+          name = "shell-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/shell/input.check.ts ${shell}";
+        };
+
+        shell-behaviour = config.npmTask {
+          name = "shell-behaviour";
+          full = true;
+          files = [
+            (root + "/check.ts")
+            (root + "/scripts")
+          ];
+          script = "node languages/shell/check.ts ${shell}";
+        };
+      };
+    };
+}

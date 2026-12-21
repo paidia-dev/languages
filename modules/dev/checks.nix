@@ -115,13 +115,14 @@
         # D1 of the framework (its docs/plan.md): no language name in its
         # remote, the wire, the hosted world or the engine writer, whose
         # commands are data. The names are this repository's languages. `logic'
-        # and `go' are also English words (the framework's comments use them), so
-        # they count only as quoted ids.
+        # and `go' are also English words, `shell' one the framework's comments
+        # use, so they count only as quoted ids.
         remote-sources =
           let
             words = [
               "go"
               "logic"
+              "shell"
             ];
             languageNames = lib.subtractLists words languageIds ++ [
               "ghc"

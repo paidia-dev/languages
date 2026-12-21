@@ -1,0 +1,147 @@
+Bashkit
+Copyright (c) 2024-2026 Everruns
+
+This product is an independent implementation of a sandboxed bash interpreter.
+
+================================================================================
+ACKNOWLEDGMENTS
+================================================================================
+
+Bashkit is an independent implementation that draws design inspiration from
+several open source projects. We gratefully acknowledge:
+
+--------------------------------------------------------------------------------
+just-bash
+--------------------------------------------------------------------------------
+Copyright (c) Vercel Inc.
+Licensed under the Apache License, Version 2.0
+
+Repository: https://github.com/vercel/just-bash
+
+Bashkit's sandboxing architecture and multi-tenant design was inspired by
+just-bash's approach to safe bash execution. No code was copied; this is an
+independent Rust implementation.
+
+--------------------------------------------------------------------------------
+Oils (formerly Oil Shell)
+--------------------------------------------------------------------------------
+Copyright (c) Andy Chu and contributors
+Licensed under the Apache License, Version 2.0
+
+Repository: https://github.com/oilshell/oil
+
+The Oils project's comprehensive bash compatibility testing approach inspired
+our spec test methodology. Our test cases are independently written following
+similar testing principles.
+
+--------------------------------------------------------------------------------
+One True AWK
+--------------------------------------------------------------------------------
+Copyright (c) Lucent Technologies
+Licensed under the Lucent Public License
+
+Repository: https://github.com/onetrueawk/awk
+
+The behavior and semantics of our AWK builtin implementation are informed by
+the One True AWK specification. Our implementation is written from scratch in
+Rust using the original AWK language definition as reference.
+
+--------------------------------------------------------------------------------
+jq
+--------------------------------------------------------------------------------
+Copyright (c) Stephen Dolan
+Licensed under the MIT License
+
+Repository: https://github.com/jqlang/jq
+
+Our jq builtin aims for compatibility with jq's query syntax and behavior.
+The implementation uses the jaq Rust crates (MIT licensed) rather than jq
+source code directly.
+
+--------------------------------------------------------------------------------
+BashBox
+--------------------------------------------------------------------------------
+Copyright (c) Pushpak Chhajed
+Licensed under the MIT License
+
+Repository: https://github.com/shipfastlabs/bashbox
+
+The spec cases in crates/bashkit/tests/spec_cases/bash/bashbox-*.test.sh are
+copied from BashBox's test suite (script and expected stdout, recorded from
+GNU bash). The full MIT license text is in THIRD_PARTY_LICENSES/MIT.txt.
+
+--------------------------------------------------------------------------------
+mcpfs
+--------------------------------------------------------------------------------
+Copyright (c) 2026 OpenAI
+Licensed under the Apache License, Version 2.0
+
+Repository: https://github.com/openai/mcpfs
+
+crates/bashkit/src/mcpfs/ (feature `mcpfs`) contains modified copies of mcpfs
+source: the name encoding and tree (tree.rs), tool script generator and help
+(tool.rs, tool.sh, tool/help.rs, tool/tests.rs), catalog search (search.rs),
+catalog budget (catalog_budget.rs, catalog_budget/writer.rs) and MCP discovery
+(discovery.rs, wire.rs), plus a Rust port of its test fixture server
+(testing.rs). Modifications: in-process FileSystem instead of FUSE/virtio-fs,
+the `mcpfs` builtin instead of the ioctl helper, Bashkit transports instead of
+rmcp. crates/bashkit/tests/mcpfs_parity/*.golden were recorded from mcpfs.
+
+================================================================================
+RUST DEPENDENCIES
+================================================================================
+
+Bashkit uses the following notable Rust crates. Full dependency information
+is available via `cargo tree` or in the Cargo.lock file.
+
+jaq-core, jaq-std (MIT)
+  - JQ expression parsing and evaluation
+  - Copyright (c) Michael Färber
+
+jaq-json (MIT), vendored in crates/bashkit/src/builtins/jq/jaq_json/
+  - JSON value type for jq, with bashkit resource-limit patches
+  - Copyright (c) Michael Färber
+  - Repository: https://github.com/01mf02/jaq
+
+uutils/coreutils fmt (MIT), vendored in crates/bashkit/src/builtins/fmt/
+  - linebreak.rs and parasplit.rs: fmt line breaking and paragraph splitting
+  - Copyright (c) uutils developers
+  - Repository: https://github.com/uutils/coreutils
+
+grep, grep-regex, grep-searcher (MIT/Apache-2.0)
+  - Text search functionality
+  - Part of the ripgrep project by Andrew Gallant
+
+tokio (MIT)
+  - Async runtime
+  - Copyright (c) Tokio Contributors
+
+serde, serde_json (MIT/Apache-2.0)
+  - Serialization framework
+  - Copyright (c) David Tolnay and serde contributors
+
+regex (MIT/Apache-2.0)
+  - Regular expression engine
+  - Copyright (c) The Rust Project Developers
+
+All dependencies are permissively licensed (MIT, Apache-2.0, BSD, ISC, Zlib).
+See THIRD_PARTY_LICENSES/ for full license texts of key dependencies.
+
+================================================================================
+INDEPENDENT IMPLEMENTATION NOTICE
+================================================================================
+
+Bashkit is an independent implementation of a bash-like shell interpreter.
+It is not affiliated with, endorsed by, or derived from:
+
+- GNU Bash (GPL licensed)
+- The original Bourne shell
+- Any of the projects mentioned above
+
+The shell syntax parser, interpreter, virtual filesystem, and all builtins
+(except where noted) are original implementations written in Rust. The jq
+value type in crates/bashkit/src/builtins/jq/jaq_json/ is a modified copy of
+jaq-json (MIT, Michael Färber), see RUST DEPENDENCIES above. The fmt line
+breaker in crates/bashkit/src/builtins/fmt/ is a modified copy of uutils
+coreutils fmt (MIT, uutils developers). crates/bashkit/src/mcpfs/ contains
+modified copies of openai/mcpfs (Apache-2.0), see ACKNOWLEDGMENTS above.

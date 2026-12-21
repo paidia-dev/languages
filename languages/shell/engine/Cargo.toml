@@ -1,0 +1,28 @@
+# Bashkit for the shell package: its release on crates.io, patched by
+# modules/languages/_shell/bashkit.patch, behind a run and the names of its commands.
+[package]
+name = "shell-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The features its own browser build takes (crates/bashkit-wasm there): `wasm_js`, random numbers
+# from the browser, and `jq`, the command; and `tzdata`, time zones for `date`.
+bashkit = { version = "=0.24.0", default-features = false, features = ["jq", "tzdata", "wasm_js"] }
+js-sys = "0.3"
+send_wrapper = "0.6"
+serde_json = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+# Bashkit's own profile for its browser build.
+[profile.release]
+codegen-units = 1
+lto = "fat"
+opt-level = "s"
+strip = "symbols"

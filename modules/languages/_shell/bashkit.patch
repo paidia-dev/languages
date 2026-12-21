@@ -1,0 +1,230 @@
+--- a/src/builtins/archive.rs
++++ b/src/builtins/archive.rs
+@@ -21,9 +21,6 @@
+ #![allow(clippy::unwrap_used)]
+ 
+ use async_trait::async_trait;
+-use bzip2::Compression as BzCompression;
+-use bzip2::read::BzDecoder;
+-use bzip2::write::BzEncoder;
+ use flate2::Compression;
+ use flate2::read::GzDecoder;
+ use flate2::write::GzEncoder;
+@@ -171,6 +168,10 @@
+     Ok(output)
+ }
+ 
++fn no_bzip2() -> std::io::Error {
++    std::io::Error::other("bzip2 is not supported here")
++}
++
+ fn compress_bytes(
+     compression: ArchiveCompression,
+     input: &[u8],
+@@ -193,16 +194,7 @@
+                 archive_io_error(&format!("{command}: gzip compression failed"), error)
+             })
+         }
+-        ArchiveCompression::Bzip2 => {
+-            let sink = BudgetedBytes::new(budget)?;
+-            let mut encoder = BzEncoder::new(sink, BzCompression::best());
+-            encoder.write_all(input).map_err(|error| {
+-                archive_io_error(&format!("{command}: bzip2 compression failed"), error)
+-            })?;
+-            encoder.finish().map_err(|error| {
+-                archive_io_error(&format!("{command}: bzip2 compression failed"), error)
+-            })
+-        }
++        ArchiveCompression::Bzip2 => Err(archive_io_error(command, no_bzip2())),
+     }
+ }
+ 
+@@ -218,9 +210,7 @@
+         ArchiveCompression::Gzip => {
+             read_with_limit(GzDecoder::new(input), input.len(), max_size, budget)
+         }
+-        ArchiveCompression::Bzip2 => {
+-            read_with_limit(BzDecoder::new(input), input.len(), max_size, budget)
+-        }
++        ArchiveCompression::Bzip2 => Err(no_bzip2()),
+     };
+     decoded.map_err(|error| archive_io_error(command, error))
+ }
+--- a/src/builtins/limits.rs
++++ b/src/builtins/limits.rs
+@@ -24,7 +24,7 @@
+ /// awk: max user-function call depth at runtime.
+ pub(crate) const AWK_MAX_CALL_DEPTH: usize = 64;
+ /// awk: total output byte cap per invocation.
+-pub(crate) const AWK_MAX_OUTPUT_BYTES: usize = 10_000_000;
++pub(crate) const AWK_MAX_OUTPUT_BYTES: usize = 128 * 1_048_576;
+ /// awk: max distinct output redirection targets per invocation.
+ pub(crate) const AWK_MAX_OUTPUT_TARGETS: usize = 1_024;
+ /// awk: max distinct files held open by `getline < file`.
+@@ -86,7 +86,7 @@
+ 
+ /// sed: max instructions executed for one input line, bounding `b`/`t` loops.
+ /// THREAT[TM-DOS]: sed scripts are untrusted text and `:a;ba` never terminates.
+-pub(crate) const SED_MAX_CYCLE_STEPS: usize = 1_000;
++pub(crate) const SED_MAX_CYCLE_STEPS: usize = 100_000_000;
+ 
+ /// sleep: max sleep duration.
+ pub(crate) const SLEEP_MAX_SECONDS: f64 = 60.0;
+@@ -98,13 +98,13 @@
+ pub(crate) const TIMEOUT_MAX_SECONDS: u64 = 300;
+ 
+ /// yes: max lines and total output bytes per invocation.
+-pub(crate) const YES_MAX_LINES: usize = 10_000;
+-pub(crate) const YES_MAX_OUTPUT_BYTES: usize = 1_048_576;
++pub(crate) const YES_MAX_LINES: usize = 4 * 1_048_576;
++pub(crate) const YES_MAX_OUTPUT_BYTES: usize = 8 * 1_048_576;
+ 
+ /// seq: max lines per invocation.
+-pub(crate) const SEQ_MAX_LINES: usize = 100_000;
++pub(crate) const SEQ_MAX_LINES: usize = 10_000_000;
+ /// seq: max output bytes per invocation.
+-pub(crate) const SEQ_MAX_OUTPUT_BYTES: usize = 1_048_576;
++pub(crate) const SEQ_MAX_OUTPUT_BYTES: usize = 128 * 1_048_576;
+ 
+ /// dd: max bytes one invocation moves (THREAT[TM-DOS-003]: `/dev/zero`
+ /// and `/dev/urandom` are unbounded sources).
+--- a/src/interpreter/brace_expansion.rs
++++ b/src/interpreter/brace_expansion.rs
+@@ -11,7 +11,7 @@
+     /// Returns a Vec of expanded strings, or a single-element Vec if no braces
+     /// THREAT[TM-DOS-042]: Cap total expansion count to prevent combinatorial OOM.
+     pub(super) fn expand_braces(&self, s: &str) -> Vec<String> {
+-        const MAX_BRACE_EXPANSION_TOTAL: usize = 100_000;
++        const MAX_BRACE_EXPANSION_TOTAL: usize = 1_000_000;
+         let mut count = 0;
+         let mut bytes = 0;
+         self.expand_braces_capped(s, &mut count, &mut bytes, MAX_BRACE_EXPANSION_TOTAL, 0)
+@@ -263,7 +263,7 @@
+     /// THREAT[TM-DOS-041]: Cap range size to prevent OOM from {1..999999999}
+     pub(super) fn try_expand_range(&self, content: &str) -> Option<Vec<String>> {
+         /// Maximum number of elements in a brace range expansion
+-        const MAX_BRACE_RANGE: u64 = 10_000;
++        const MAX_BRACE_RANGE: u64 = 1_000_000;
+ 
+         // Check for .. separator: accept {start..end} or {start..end..step}
+         let parts: Vec<&str> = content.split("..").collect();
+--- a/src/interpreter/mod.rs
++++ b/src/interpreter/mod.rs
+@@ -900,94 +900,14 @@
+     }
+ }
+ 
+-/// Levenshtein edit distance between two strings.
+-fn levenshtein(a: &str, b: &str) -> usize {
+-    let a: Vec<char> = a.chars().collect();
+-    let b: Vec<char> = b.chars().collect();
+-    let n = b.len();
+-    let mut prev = (0..=n).collect::<Vec<_>>();
+-    let mut curr = vec![0; n + 1];
+-    for (i, ca) in a.iter().enumerate() {
+-        curr[0] = i + 1;
+-        for (j, cb) in b.iter().enumerate() {
+-            let cost = if ca == cb { 0 } else { 1 };
+-            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+-        }
+-        std::mem::swap(&mut prev, &mut curr);
+-    }
+-    prev[n]
+-}
+-
+-/// Hint for common commands that are unavailable in the sandbox.
+-fn unavailable_command_hint(name: &str) -> Option<&'static str> {
+-    match name {
+-        "pip" | "pip3" | "pip2" => Some("Package managers are not available in the sandbox."),
+-        "apt" | "apt-get" | "yum" | "dnf" | "pacman" | "brew" | "apk" => {
+-            Some("Package managers are not available in the sandbox.")
+-        }
+-        "npm" | "yarn" | "pnpm" | "bun" => {
+-            Some("Package managers are not available in the sandbox.")
+-        }
+-        "su" | "doas" => Some("All commands run without privilege restrictions."),
+-        #[cfg(not(feature = "ssh"))]
+-        "ssh" | "scp" | "sftp" => {
+-            Some("SSH requires the 'ssh' feature. Enable with: features = [\"ssh\"]")
+-        }
+-        "rsync" => Some("Network access is limited to curl/wget."),
+-        "docker" | "podman" | "kubectl" | "systemctl" | "service" => {
+-            Some("Container and service management is not available in the sandbox.")
+-        }
+-        "cmake" | "gcc" | "g++" | "clang" | "rustc" | "cargo" | "go" | "javac" | "node" => {
+-            Some("Compilers and build tools are not available in the sandbox.")
+-        }
+-        "vi" | "vim" | "nano" | "emacs" => {
+-            Some("Interactive editors are not available. Use echo/printf/cat to write files.")
+-        }
+-        "info" => Some("Info pages are not available; try `man CMD` or `CMD --help`."),
+-        _ => None,
+-    }
+-}
+-
+ /// Build a "command not found" error with optional suggestions.
+ ///
+ /// The message is newline-terminated: it goes straight into stderr, and real
+ /// bash ends every diagnostic with a newline. Without it consecutive failures
+ /// run together on one line (`...command not foundbash: next: ...`).
+-fn command_not_found_message(prefix: &str, name: &str, known_commands: &[&str]) -> String {
++fn command_not_found_message(prefix: &str, name: &str, _known_commands: &[&str]) -> String {
+     let mut msg = format!("{prefix}{name}: command not found");
+ 
+-    // Check for unavailable command hints first
+-    if let Some(hint) = unavailable_command_hint(name) {
+-        msg.push_str(&format!(". {}", hint));
+-        msg.push('\n');
+-        return msg;
+-    }
+-
+-    // Find close matches via Levenshtein distance
+-    let max_dist = if name.len() <= 3 { 1 } else { 2 };
+-    let mut suggestions: Vec<(&str, usize)> = known_commands
+-        .iter()
+-        .filter_map(|cmd| {
+-            let d = levenshtein(name, cmd);
+-            if d > 0 && d <= max_dist {
+-                Some((*cmd, d))
+-            } else {
+-                None
+-            }
+-        })
+-        .collect();
+-    suggestions.sort_unstable_by(|(left_name, left_dist), (right_name, right_dist)| {
+-        left_dist
+-            .cmp(right_dist)
+-            .then_with(|| left_name.cmp(right_name))
+-    });
+-    suggestions.truncate(3);
+-
+-    if !suggestions.is_empty() {
+-        let names: Vec<&str> = suggestions.iter().map(|(s, _)| *s).collect();
+-        msg.push_str(&format!(". Did you mean: {}?", names.join(", ")));
+-    }
+-
+     msg.push('\n');
+     msg
+ }
+--- a/src/limits.rs
++++ b/src/limits.rs
+@@ -34,7 +34,7 @@
+ // THREAT[TM-DOS-020]: 100 nested interpreter frames overflow a 2 MiB host
+ // stack before the configurable counter fires. Keep a hard ceiling even when
+ // embedders request a higher logical recursion limit.
+-const HARD_MAX_FUNCTION_DEPTH: usize = 16;
++const HARD_MAX_FUNCTION_DEPTH: usize = 4096;
+ 
+ // Self-delivered trap handlers re-enter the interpreter synchronously, so a
+ // small dedicated nesting cap trips before native frames can exhaust small
+--- a/src/parser/budget.rs
++++ b/src/parser/budget.rs
+@@ -28,7 +28,7 @@
+ const MAX_LOOP_NESTING: usize = 10;
+ 
+ /// Maximum brace range size for static rejection.
+-const MAX_STATIC_BRACE_RANGE: u64 = 100_000;
++const MAX_STATIC_BRACE_RANGE: u64 = 1_000_000;
+ 
+ /// Maximum AST command node count before static rejection.
+ /// This is intentionally high — it only catches scripts with thousands of

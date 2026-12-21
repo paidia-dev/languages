@@ -32,6 +32,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scala (after the split) | L30 |
 | Go (after the split) | L37 |
 | Scheme | D48 |
+| Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
@@ -1417,6 +1418,73 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
 
 Checked by `go-conformance`, `go-examples`, `go-behaviour`, the unit tests of `library.ts` and
 `messages.ts` and the spec in three browsers.
+
+### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
+
+The Shell package (`shell`, aliases `bash` and `sh`) runs scripts in Bash's language in Bashkit
+0.24.0, a reimplementation of Bash and the usual text tools in Rust (MIT, Everruns), and shows
+ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its description says so.
+
+- **Why not GNU Bash.** Bash starts every pipe, subshell and command substitution with `fork`,
+  which WebAssembly has not. The builds that exist (Wasmer's) emulate processes with threads and
+  `SharedArrayBuffer`, which the frame does not have; replacing `fork` would be a port of our
+  own (L47).
+- **Why Bashkit.** Measured against GNU Bash 5.3 and GNU's tools, by the lines each script prints:
+
+  | | 16 everyday scripts | Bash's own test files (260) | Browser build |
+  |---|---|---|---|
+  | Bashkit 0.24.0 (Rust) | 9 the same, 227 of 249 lines | 118 the same, 2603 of 3662 lines | its project's own, one thread |
+  | Brush 0.5.0 (Rust) | not run | 107 the same, 2432 lines (native) | experimental, without the text tools |
+  | just-bash 3.6.5 (TypeScript) | 2 the same, 141 lines | 70 the same, 1761 lines | its project's own |
+
+  Bashkit's project publishes its browser build itself, and the crate is in wide use (190,000
+  downloads from crates.io, a release every few weeks).
+
+- **The build.** Bashkit's project builds it for `wasm32-unknown-unknown` with wasm-bindgen; the
+  package makes the same build from the crate, through a crate of its own
+  (`languages/shell/engine`) that sets the limits, leaves commands out, streams the output and
+  lists the files left. One patch (`_shell/bashkit.patch`): limits meant for a server of many
+  tenants, some of which gave a wrong result in silence (`{1..20000}` stayed as written, `seq`
+  stopped at 100,000 lines), are raised, since the host ends a long run; `command not found` no
+  longer advises on features of the crate; and bzip2 is out, whose codec has a licence
+  (`bzip2-1.0.6`) rule 7 does not name.
+  The JavaScript wasm-bindgen writes is not changed but wrapped, so that a stack overflow inside a
+  microtask ends the run with a message instead of being lost.
+- **ShellCheck** is built from its release's source by GHC 9.10's own WebAssembly backend, as Agda
+  is, without a patch. The editor shows its findings with their codes and offers its fixes as code
+  actions. Hover and completion come from each command's own `--help`, from texts written here for
+  the builtins and keywords, and from a scan of the script.
+- **Two outputs.** `run` prints what the script writes, both streams in the order written, takes
+  `stdin` and `argv`, and says a status other than 0. What goes to one stream in a row is one
+  item that grows (`writer.ts`), since the page gives each item a block of its own: `printf a;
+  printf b` is one line. The places of the shell's errors and the
+  files the script leaves in its directory are items of other kinds (diagnostics, a tree) of the
+  same run. `check` is ShellCheck's findings as an output of its own, for a page that wants only
+  them.
+- **Contained.** Files live in memory, a fresh file system for each run. No command reaches a
+  network: `curl`, `wget` and Bashkit's `http` are left out, `ssh` and `/dev/tcp` do not exist.
+  Commands no system has (Bashkit's `json`, `semver` and the like) are left out too, so a script
+  that works here does not fail elsewhere for want of them.
+- **What differs from GNU Bash.**
+  - Traps: at `ERR`, `$BASH_COMMAND` is empty, a subshell's line is wrong, and a failing function
+    does not run it. `caller` names the wrong line.
+  - Jobs: background output comes at `wait`, not as it is written; no notice when a job ends.
+    `time` gives the real time only.
+  - Tools: no `diff -r` or `diff --label`, no `ls --color`, no date with an offset (`date -d
+    '2026-12-24 +1 week'`), `bc` drops a trailing `.0`, `sleep` ends after a minute,
+    `printf` pads to 10,000 at most, no bzip2. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB,
+    except for `dd`.
+  - `$BASH_VERSION` is 5.2.15. `eval` and `bash -c` nest eight deep.
+  - A function calls itself about 150 deep in Chromium (100 through `$(…)`), over 400 in Firefox
+    and WebKit: the browser's stack holds the calls. Past that the run ends with "calls nested too
+    deep".
+  - `read` reads the text given before the run, not the reader's keys while it runs.
+- **Size and time.** Bashkit is 8.1 MB of WebAssembly, 2.1 MB as downloaded, ShellCheck 5.8 MB
+  and 1.2 MB; 3.4 MB in all. The run's worker lists ShellCheck too, for `check`, so a page with no
+  editor downloads it with the first run: the manifest can mark a file `lazy`, but the framework's
+  `assemble` does not take the mark yet. Both workers start in 0.7 s in Chromium, 1.9 s in Firefox
+  and 1.1 s in WebKit; then a first run takes 0.1 s, on half a core too, and ShellCheck 0.05 to
+  0.3 s a check. The run's limit is 30 s.
 
 ### L40. SMT-LIB on Z3, built from its release (2026-12-22)
 
