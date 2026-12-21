@@ -1,0 +1,41 @@
+[package]
+name = "uiua-playground"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64 = "0.22"
+# Random numbers from the browser, for the getrandom that uiua's rand uses.
+getrandom = { version = "0.4", features = ["wasm_js"] }
+js-sys = "0.3"
+png = "0.17"
+serde_json = "1"
+# `web`: the clock and the randomness of a browser. The rest is what a program can use without
+# files, sound or a network. Not `image` and `gif`: the pictures they embed and the codecs
+# weigh more than the interpreter; src/image.rs draws an array itself.
+uiua = { version = "=0.19.1", default-features = false, features = [
+  "compress",
+  "csv",
+  "fft",
+  "ga",
+  "json5",
+  "opt",
+  "web",
+] }
+# The version uiua pins; the glue must come from the wasm-bindgen-cli of the same version.
+wasm-bindgen = "=0.2.108"
+# uiua reads the clock from `performance` and leaves the feature to its site's other crates.
+web-sys = { version = "0.3", features = ["Performance"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

@@ -105,6 +105,7 @@ in
         "sql"
         "smtlib"
         "sml"
+        "uiua"
         "typst"
         "wat"
         "jq"

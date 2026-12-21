@@ -32,6 +32,7 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
 - `rust`: rust-analyzer
 - `python`'s editor: ty
 - `shell`'s runner: Bashkit
+- `uiua`: the interpreter, compiler and formatter
 
 A server in TypeScript on GHC's WebAssembly backend:
 

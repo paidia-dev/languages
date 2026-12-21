@@ -1,0 +1,4 @@
+# The interpreter recurses on the stack with each call of a program; the default 1 MiB of a
+# WebAssembly module leaves no room for the recursion limit (src/run.rs).
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=16777216"]

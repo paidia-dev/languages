@@ -35,6 +35,7 @@ site, and a site of examples.
 | Standard ML | SOSML 1.6.11, an interpreter in JavaScript: each declaration's bindings as a toplevel prints them | SOSML's elaboration: errors, types on hover, completion of the Basis library and the program's names | built (`nix build .#sml`: 0.08 MB) |
 | Gleam | Gleam 1.19.2's own compiler built to WebAssembly, to JavaScript, which runs with `gleam_stdlib` 1.3.2 | Gleam's own language server, in the same build: the compiler's errors and warnings with their hints, hover with types and documentation, completion, signature help, definitions, references, rename, formatting, code actions; the generated JavaScript and Erlang | built (`nix build .#gleam`: 1.4 MB) |
 | Scala | Scala 3.9.0-RC3's own compiler, built to WebAssembly by Scala.js (EPFL's fork), which links the program with Scala.js to JavaScript; needs JSPI, and WebKit runs it too slowly (L30) | the same compiler: errors and warnings with their places; no hover or completion | built (`nix build .#scala`: 41 MB, the compiler's IR and the class path most of it) |
+| Uiua | Uiua 0.19.1's own interpreter, built to WebAssembly as its website's is: what a program prints, then its stack, arrays drawn, an image array as a picture; no files, sound or network | Uiua's own compiler and formatter: errors and advice, hover with its documentation, completion of a glyph by its name, definitions, formatting that turns names into glyphs | built (`nix build .#uiua`: 1.6 MB) |
 | Typst | Typst 0.15.1's compiler, built to WebAssembly; each page as SVG | errors and warnings with ranges, hover and completion from Typst's IDE library, the headings as an outline | built (`nix build .#typst`: 7.5 MB, with fonts for text, code and formulas) |
 | WebAssembly | the browser's own engine runs a module written in the text format (WebAssembly 3.0): what it prints, then what its functions return as a table; a trap with its instruction; the binary listed byte by byte, linked to the text | wasm-tools 1.264.0, built to WebAssembly: syntax and type errors with their places; hover and completion of every instruction from the standard's index and of the module's names, definitions | built (`nix build .#wat`: 0.32 MB) |
 | jq | jq 1.8.2's own command, built to WebAssembly by Emscripten: the code is the filter, the input field holds the JSON, the arguments are jq's options (`-r`, `-s`, `--arg name value`); results coloured as on a terminal | jq's own compiler: errors with their places; hover and completion of its functions, formats and syntax, and of the filter's own functions and variables, definitions | built (`nix build .#jq`: 0.3 MB) |
@@ -70,6 +71,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Ruby | `gets` | `ARGV` | |
 | Prolog | `read/1` | the flag `argv` | |
 | Go | `os.Stdin` | `os.Args` | yes |
+| Uiua | `&sc`, `&rs`, `&ru` | `&args` | |
 | WebAssembly | | a call of an exported function, such as `fib 10` | |
 | jq | the JSON it filters | its options | |
 | Lean | `IO.getStdin` | the `List String` argument of `main` | |

@@ -1,0 +1,5 @@
+2.8
+Error: Shapes [3] and [2] are not compatible
+  at 5:1
+5 | + 1_2_3 10_20
+    ─

@@ -1,0 +1,37 @@
+/**
+ * Bundles the two workers of the Uiua package, each into one classic script (`lsp.js`,
+ * `run.js`) that starts with wasm-bindgen's glue as the function `makeGlue` (engine.ts): the
+ * glue holds one instance, and calling the function again makes room for another. The module
+ * itself is not bundled: both workers load it from the package's files. Run by
+ * modules/languages/uiua.nix.
+ *
+ *   node languages/uiua/build.ts <glue.js> <out-dir>
+ */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { build } from "vite";
+
+const [glue, out] = process.argv.slice(2);
+if (!glue || !out) throw new Error("usage: build.ts <glue.js> <out-dir>");
+const banner = `function makeGlue() {\n${await readFile(glue, "utf8")}\nreturn wasm_bindgen;\n}`;
+
+for (const name of ["lsp", "run"]) {
+  await build({
+    configFile: false,
+    resolve: { preserveSymlinks: true },
+    logLevel: "warn",
+    build: {
+      outDir: out,
+      emptyOutDir: false,
+      minify: false,
+      target: "es2022",
+      lib: {
+        entry: join(import.meta.dirname, `${name}.ts`),
+        formats: ["iife"],
+        name: `uiua_${name}`,
+        fileName: () => `${name}.js`,
+      },
+      rollupOptions: { output: { banner } },
+    },
+  });
+}

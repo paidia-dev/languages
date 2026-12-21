@@ -39,6 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
+| Uiua | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1928,6 +1929,43 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 (a sort error, hover, completion, a definition), `smtlib-examples` (each example's outputs),
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
+
+### L41. Uiua (2026-12-21)
+
+Each package here wires in what the language's own project already runs in the browser (L47).
+
+**Uiua** (`uiua`), 0.19.1, its newest release (0.20 is in development); MIT.
+
+- **Whose build.** The `uiua` crate with its feature `web`, compiled by rustc's own
+  `wasm32-unknown-unknown` target and bound by wasm-bindgen: what Uiua's website runs in its
+  editor (`uiua.org/pad`). No patch. `languages/uiua/engine` is a crate on it, since the website's
+  own is one with its pages.
+- **Run** evaluates the program and streams what it prints (`text/x-ansi`). Then come the
+  values left on the stack, as `uiua run` prints them: each drawn by Uiua (`text/plain`), or as
+  a picture (`image/svg+xml`) by the website's rule: numbers, 30 by 30 at least, grey or with two
+  to four channels, 0 dark and 1 light. The picture is a PNG inside an SVG, since the protocol's
+  image kind is SVG. One output with three kinds: only the one run gives them. An error is
+  Uiua's own report, and a diagnostic at its place.
+- **What a program reaches:** its output, the reader's input (`&sc`, `&rs`, `&ru`), the arguments
+  (`&args`), the clock and random numbers. Files, processes, network and sound are refused in
+  Uiua's own words. `&sl` waits by the clock, as a worker cannot block. Calls nest 100 deep as in
+  the native release, not the website's 20: all three browsers' stacks hold it.
+- **The editor compiles and never runs the document.** Uiua's compiler evaluates constant
+  expressions as it goes; the editor asks for its lazy mode, which leaves them. Expanding a code
+  macro (`^`), `comptime` and `quote` run the document's code whatever the mode, so a document
+  with one is only parsed there: syntax errors, highlighting, hover and completion of glyphs,
+  not of its own names. Uiua's formatter would run a program to fill in a `##` comment: such a
+  comment passes through unchanged.
+- **Glyphs by name.** Completion puts the glyph for a name (`reverse` gives `⇌`), and Format turns
+  every name into its glyph, by Uiua's formatter, as the website does on Run. The page's
+  controls have Format; nothing formats as one types, for the framework asks a server for no
+  `onTypeFormatting`.
+- **Grammar.** Printed from the interpreter's list of functions (`src/grammar.rs`), so a name's
+  short forms are known too; a test holds the checked-in file equal.
+- **Size and time.** 1.6 MB (brotli), 11.5 MB on disk, most of it the module, which both workers
+  load. From nothing to the first result, on 16 threads under a load of 70 to 80: 1.0 s in
+  Chromium, 2.0 s in Firefox, 1.6 s in WebKit; at half a core 1.1 s, 1.9 s and 2.4 s. The next
+  runs take milliseconds, the picture example up to 0.4 s. A run may take 30 s.
 
 ### L47. No backend or port of our own (2026-12-21)
 

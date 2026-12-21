@@ -57,6 +57,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   koka: "code-actions",
   rocq: "code-actions",
   shell: "code-actions",
+  uiua: "format",
 };
 
 let cached: LanguageInfo[] | undefined;
