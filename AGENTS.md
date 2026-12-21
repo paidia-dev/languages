@@ -73,7 +73,8 @@ fix-ups as consuming sites report them.
    (L30). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
    and PSF-2.0 (matplotlib); for libraries and fonts bundled unmodified inside an approved
    package, also FTL, IJG, Qhull, Bitstream-Vera, LicenseRef-BaKoMa, Knuth-CTAN and APAFML
-   (L28). Any other: ask first.
+   (L28). For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversion) and
+   `ICU` (the author, 2026-12-21). Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
    where it would otherwise not work.
