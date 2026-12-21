@@ -133,6 +133,26 @@
       flake = false;
     };
 
+    # Erlang (modules/languages/erlang.nix) on two virtual machines, each built from
+    # source. Popcorn runs OTP's own, the BEAM: its patches and its recipe for
+    # Emscripten, at a release, and the OTP release they are for. AtomVM is a small
+    # virtual machine for the same bytecode; the commit is of its branch of
+    # release 0.7, whose bit strings and `gen' OTP 29 needs.
+    popcorn = {
+      url = "github:software-mansion/popcorn/v1.0.2";
+      flake = false;
+    };
+
+    popcorn-otp = {
+      url = "github:erlang/otp/OTP-29.0.6";
+      flake = false;
+    };
+
+    atomvm = {
+      url = "github:atomvm/AtomVM/a0bb8cd9f1e308c6a2be39fbd38a2fc42b86321b";
+      flake = false;
+    };
+
     # deduxit's logic suites, built for WebAssembly (`packages.deduxit-web'),
     # behind the logic packages (modules/languages/logic.nix, D37), at a
     # release tag: the packages move with deduxit's releases. It follows

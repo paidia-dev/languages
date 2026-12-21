@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "atomvm": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797859486,
+        "narHash": "sha256-NP+W8uFuzfOnn1xLQHo5DaMUjm22WiqBp/AgTosM5Iw=",
+        "owner": "atomvm",
+        "repo": "AtomVM",
+        "rev": "a0bb8cd9f1e308c6a2be39fbd38a2fc42b86321b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "atomvm",
+        "repo": "AtomVM",
+        "rev": "a0bb8cd9f1e308c6a2be39fbd38a2fc42b86321b",
+        "type": "github"
+      }
+    },
     "cbc": {
       "flake": false,
       "locked": {
@@ -407,6 +424,40 @@
         "type": "github"
       }
     },
+    "popcorn": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793969740,
+        "narHash": "sha256-sansUCrqaPoJjNlJYar219yksG4HvcTz/x1gs1UDIrM=",
+        "owner": "software-mansion",
+        "repo": "popcorn",
+        "rev": "372c1aa754cc6d3ad1e02efdf77056bb1d21b5a3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "software-mansion",
+        "ref": "v1.0.2",
+        "repo": "popcorn",
+        "type": "github"
+      }
+    },
+    "popcorn-otp": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1788258905,
+        "narHash": "sha256-k5AsIz5c86XP2lA/MF9NwEJ5hD5Ln/uHqZvjhhsHBwI=",
+        "owner": "erlang",
+        "repo": "otp",
+        "rev": "e07fd07837e5aa845657f5fa340637121e451d47",
+        "type": "github"
+      },
+      "original": {
+        "owner": "erlang",
+        "ref": "OTP-29.0.6",
+        "repo": "otp",
+        "type": "github"
+      }
+    },
     "rocq-deduxit": {
       "inputs": {
         "flake-parts": [
@@ -447,6 +498,7 @@
     },
     "root": {
       "inputs": {
+        "atomvm": "atomvm",
         "cbc": "cbc",
         "crane": "crane",
         "deduxit": "deduxit",
@@ -462,6 +514,8 @@
         "opam-nix": "opam-nix",
         "opam-repository": "opam-repository",
         "oxcaml-opam-repository": "oxcaml-opam-repository",
+        "popcorn": "popcorn",
+        "popcorn-otp": "popcorn-otp",
         "rust-overlay": "rust-overlay",
         "sbt-derivation": "sbt-derivation",
         "treefmt-nix": "treefmt-nix",
