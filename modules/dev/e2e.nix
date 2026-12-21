@@ -5,15 +5,20 @@
 #                      `packages.playgrounds' (the frames, the element and
 #                      every language) with the packages of `e2ePackages':
 #                      a language's package built with arguments (a module
-#                      adds it there), which a spec loads by its id
+#                      adds it there), which a spec loads by its id; and
+#                      those that run only on a remote (`remotePackages',
+#                      remote.nix)
 #   checks.e2e         tests/prepare.ts puts that directory beside the
 #                      framework's harness page (its `packages.test-harness');
 #                      Playwright serves that twice (full headers, none) and
-#                      the site once, and runs each language's specs.
+#                      the site once, and runs each language's specs. A
+#                      remote package's spec starts a remote and a server of
+#                      its own (tests/remote.ts).
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
 # directory first (a minute, once), unless PLAYGROUNDS_DIR and
-# E2E_HARNESS are set.
+# E2E_HARNESS are set, and what the remote is made of, unless
+# PAIDIA_KIT and PAIDIA_ENGINES are (remote.nix).
 {
   inputs,
   cp,
@@ -71,11 +76,13 @@
       };
 
       config = {
-        # The framework's, here so that `nix build .#test-harness' finds it.
+        # The framework's, here so that `nix build .#test-harness' and `.#remote-kit' find them.
         packages.test-harness = harness;
+        packages.remote-kit = inputs.paidia.packages.${system}.remote-kit;
 
         packages.e2e-playgrounds = cp.mkPlaygrounds pkgs {
-          packages = map (id: config.packages.${id}) packageIds ++ config.e2ePackages;
+          packages =
+            map (id: config.packages.${id}) packageIds ++ config.e2ePackages ++ config.remotePackages;
         };
 
         checks.e2e = config.npmTask {
@@ -96,12 +103,15 @@
               exit 1
             }
           '';
-          env = playwrightEnv // {
-            PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
-            E2E_HARNESS = harness;
-            E2E_DOCS = config.packages.site;
-            E2E_LANGUAGES = toString packageIds;
-          };
+          env =
+            playwrightEnv
+            // config.remoteEnv config.remotePackages
+            // {
+              PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
+              E2E_HARNESS = harness;
+              E2E_DOCS = config.packages.site;
+              E2E_LANGUAGES = toString packageIds;
+            };
         };
 
         devshells.default.commands = [
@@ -118,6 +128,10 @@
               : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
               export E2E_DOCS
               export E2E_LANGUAGES=${lib.escapeShellArg (toString packageIds)}
+              : "''${PAIDIA_KIT:=$(nix build --no-link --print-out-paths ".#remote-kit")/bin/paidia}"
+              export PAIDIA_KIT
+              : "''${PAIDIA_ENGINES:=$(nix build --no-link --print-out-paths ".#remote-engines")}"
+              export PAIDIA_ENGINES
               node tests/prepare.ts .cache/e2e && exec playwright test "$@"
             '';
           }

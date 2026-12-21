@@ -93,6 +93,13 @@ A language touches these files, besides its own:
 | `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |
 | `docs/guide.md` | a line in the list of routes above |
 
+A package that runs on a remote only (`lean`) is in no list of ids: its module gives
+`lib.mkLanguage` a `remote` entry, tests with `cp.checkLanguageRemote` and `config.remoteTask`
+(`modules/dev/remote.nix`; its check starts the engine server with `tests/remote.ts` and drives
+the worker with the framework's `startPackage(dir, { remote })`), and adds the package to
+`remotePackages`, so that its spec finds it. The spec starts the remote and a page server that
+names it, as `tests/lean.spec.ts` does. The site has no page for it.
+
 `check` builds and tests all of it; `e2e tests/<id>.spec.ts` runs the browsers.
 `checks.docs-languages` fails when a language is missing from README's table or from the
 list of routes above.

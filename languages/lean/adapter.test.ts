@@ -189,6 +189,31 @@ describe("the adapter", () => {
     ]);
   });
 
+  it("gives a host without the goals kind Lean's plain goals", async () => {
+    const t = harness((m) => {
+      if (m["method"] === "$/lean/plainGoal")
+        return { result: { goals: ["n : Nat\n⊢ 0 + n = n"] } };
+      if (m["method"] === "$/lean/plainTermGoal") return { result: null };
+      return undefined;
+    });
+    t.host({ id: 1, method: "initialize", params: { capabilities: {} } });
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    const start = { line: 0, character: 0 };
+    t.host({
+      id: 2,
+      method: "playground/produce",
+      params: { output: "goals", textDocument: { uri }, range: { start, end: start } },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.toHost.find((m) => m["id"] === 2)?.["result"]).toMatchObject({
+      status: "ok",
+      items: [{ kind: "text/plain", data: "n : Nat\n⊢ 0 + n = n\n" }],
+    });
+  });
+
   it("answers a tag it did not make with nothing", async () => {
     const t = harness();
     t.host({

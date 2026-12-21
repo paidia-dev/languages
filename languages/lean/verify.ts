@@ -1,50 +1,35 @@
 /**
- * The Lean package's own checks, on the worker as a remote starts it (client.ts):
+ * The Lean package's own checks, through a loopback remote (tests/remote.ts), as a page's engine
+ * drives its worker (`startPackage`):
  *
- *   node languages/lean/verify.ts <package-dir> <entries.json>             (lean-examples)
- *   node languages/lean/verify.ts <package-dir> <entries.json> --native <lean>   (lean-native)
+ *   node languages/lean/verify.ts <package-dir>                   (lean-examples)
+ *   node languages/lean/verify.ts <package-dir> --native <lean>   (lean-native)
  *
- * `entries.json` is the package's native entries (`passthru.native`). The first form runs every
- * example twice (a second run shows that runs do not affect each other: its printed text equals
- * `<name>.expected`, its status the manifest's), the goals of a proof with a tag in each and a
- * tag's detail, the plain goals of a host without the goals kind, what Lean still checks, and a
- * program that reads its input and arguments. The second is the oracle every build of Lean the
- * package runs must match (a browser build too): each example's messages from `lean --json`, and
- * `main`'s output from `lean --run`, equal the package's.
+ * The first form runs every example twice (a second run shows that runs do not affect each other:
+ * its printed text equals `<name>.expected`, its status the manifest's), the goals of a proof with
+ * a tag in each and a tag's detail, the diagnostics of a
+ * document Lean checks in parts, and a program that reads its input and arguments. The second is
+ * the oracle every build of Lean the package runs must match: each example's messages from
+ * `lean --json`, and `main`'s output from `lean --run`, equal the package's.
  */
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { type Client, type Entry, start } from "./client.ts";
+import { printedText, startPackage } from "@paidia/core/conformance";
+import type { Diagnostic, Goals, Item, Position } from "@paidia/protocol";
+import { startRemote } from "../../tests/remote.ts";
 
 const run = promisify(execFile);
 const GOALS = "application/vnd.playground.goals+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
+/** A cold start of Lean on a loaded machine takes longer than a page's limit allows. */
+const PATIENCE = { timeoutMs: 300_000 };
 
 const args = process.argv.slice(2);
-const [dir, entriesPath] = args;
+const [dir] = args;
 const native = args.includes("--native") ? args[args.indexOf("--native") + 1] : undefined;
-if (!dir || !entriesPath)
-  throw new Error("usage: verify.ts <package-dir> <entries.json> [--native <lean>]");
-
-const entries = JSON.parse(await readFile(entriesPath, "utf8")) as Record<string, Entry>;
-const entry = entries["lean"];
-if (!entry) throw new Error(`${entriesPath}: no entry for the worker lean`);
-const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as {
-  examples: { name: string; path: string; expected?: string; status?: string }[];
-};
-
-interface Item {
-  id?: string;
-  kind: string;
-  data: unknown;
-}
-interface Diagnostic {
-  range: { start: { line: number; character: number } };
-  severity: number;
-  message: string;
-}
+if (!dir) throw new Error("usage: verify.ts <package-dir> [--native <lean>]");
 
 let failed = 0;
 function expect(name: string, condition: boolean, detail: () => string): void {
@@ -55,77 +40,66 @@ function expect(name: string, condition: boolean, detail: () => string): void {
   }
 }
 
-/** The text a reader sees of a run, as the conformance kit prints it: the text items. */
-const printed = (items: Item[]) =>
-  items
-    .filter((i) => i.kind === "text/plain")
-    .map((i) => String(i.data))
-    .join("");
-
-/** Each diagnostic as `line:column severity: message`, from 1. */
-const problems = (items: Item[]) =>
+/** Each diagnostic as `line:column severity: message`, lines from 1 and columns from 0. */
+const problems = (items: readonly Item[]) =>
   items
     .filter((i) => i.kind === DIAGNOSTICS)
     .flatMap((i) => i.data as Diagnostic[])
     .map(
       (d) =>
-        `${d.range.start.line + 1}:${d.range.start.character} ${["", "error", "warning"][d.severity]}: ${d.message}`,
+        `${d.range.start.line + 1}:${d.range.start.character} ${["", "error", "warning"][d.severity ?? 1]}: ${d.message}`,
     );
 
-let documents = 0;
-function open(client: Client, text: string): string {
-  const uri = `playground:///lean/check${++documents}.lean`;
-  client.notify("textDocument/didOpen", {
-    textDocument: { uri, languageId: "lean", version: 1, text },
-  });
-  return uri;
-}
-
-async function produce(
-  client: Client,
-  uri: string,
-  output: string,
-  extra: Record<string, unknown> = {},
-): Promise<{ status: string; items: Item[] }> {
-  const reply = await client.request("playground/produce", {
-    output,
-    textDocument: { uri },
-    trigger: output === "run" ? "run" : "demand",
-    ...extra,
-  });
-  if (reply["error"]) throw new Error(`${output}: ${JSON.stringify(reply["error"])}`);
-  return reply["result"] as { status: string; items: Item[] };
-}
-
 /** The position of `needle`'s first occurrence in `text`, plus `shift` characters. */
-function at(text: string, needle: string, shift = 0) {
+function at(text: string, needle: string, shift = 0): Position {
   const offset = text.indexOf(needle);
   if (offset < 0) throw new Error(`no ${needle}`);
   const before = text.slice(0, offset + shift).split("\n");
   return { line: before.length - 1, character: (before.at(-1) ?? "").length };
 }
 
-const host = { kinds: [GOALS, "text/plain", DIAGNOSTICS], features: ["checking"] };
-const client = await start(dir, entry, host);
+const loopback = await startRemote();
+const pkg = await startPackage(dir, {
+  remote: loopback.remote,
+  roles: ["lsp", "outputs"],
+  features: { checking: true },
+  ...PATIENCE,
+});
+
+const produceRun = (uri: string, extra: { stdin?: string; argv?: string[] } = {}) =>
+  pkg.produce({ output: "run", textDocument: { uri }, trigger: "run", ...extra }, PATIENCE);
+const produceGoals = (uri: string, position: Position) =>
+  pkg.produce(
+    {
+      output: "goals",
+      textDocument: { uri },
+      trigger: "demand",
+      range: { start: position, end: position },
+    },
+    PATIENCE,
+  );
+const goalsOf = (items: readonly Item[]) => items.find((i) => i.kind === GOALS);
+
 const examples = await Promise.all(
-  manifest.examples.map(async (e) => ({
+  pkg.manifest.examples.map(async (e) => ({
     ...e,
     text: await readFile(join(dir, e.path), "utf8"),
     expected: e.expected === undefined ? undefined : await readFile(join(dir, e.expected), "utf8"),
   })),
 );
 
-if (native === undefined) {
+/** What the package does that the kit does not ask. */
+async function checkBehaviour(): Promise<void> {
   // --- The examples, twice. ----------------------------------------------
   for (const e of examples) {
-    const uri = open(client, e.text);
+    const uri = pkg.open(e.text);
     for (const round of [1, 2]) {
-      const result = await produce(client, uri, "run");
+      const result = await produceRun(uri);
       expect(
         `${e.name} (run ${round})`,
         result.status === (e.status ?? "ok") &&
-          (e.expected === undefined || printed(result.items) === e.expected),
-        () => `status ${result.status}, printed ${JSON.stringify(printed(result.items))}`,
+          (e.expected === undefined || printedText(result.items) === e.expected),
+        () => `status ${result.status}, printed ${JSON.stringify(printedText(result.items))}`,
       );
     }
   }
@@ -139,15 +113,11 @@ if (native === undefined) {
     "  omega",
     "",
   ].join("\n");
-  const uri = open(client, proof);
+  const uri = pkg.open(proof);
   const position = at(proof, "unfold");
-  const goals = await produce(client, uri, "goals", { range: { start: position, end: position } });
-  const item = goals.items.find((i) => i.kind === GOALS);
-  type Text = { text: string; tags?: { id: string; from: number; to: number }[] };
-  const data = item?.data as
-    | { goals: { hypotheses: { names: string[]; type: Text }[]; conclusion: Text }[] }
-    | undefined;
-  const goal = data?.goals[0];
+  const goals = await produceGoals(uri, position);
+  const item = goalsOf(goals.items);
+  const goal = (item?.data as Goals | undefined)?.goals[0];
   expect(
     "goals: the hypotheses and the conclusion, with tags",
     item?.id === `goals@${position.line}:${position.character}` &&
@@ -160,15 +130,13 @@ if (native === undefined) {
   const conclusion = goal?.conclusion;
   const from = conclusion?.text.indexOf("double a +") ?? -1;
   const tag = conclusion?.tags?.find((t) => t.from === from && t.to === from + "double a".length);
-  const inspect = async (tagId: string) => {
-    const reply = await client.request("playground/inspect", {
+  const inspect = async (tagId: string) =>
+    (await pkg.request("playground/inspect", {
       output: "goals",
       textDocument: { uri },
       item: item?.id,
       tag: tagId,
-    });
-    return reply["result"] as { contents: string; definition?: { start: { line: number } } };
-  };
+    })) as { contents: string; definition?: { start: { line: number } } };
   const detail = tag ? await inspect(tag.id) : undefined;
   expect(
     "inspect: a name's type and where the document defines it",
@@ -179,68 +147,58 @@ if (native === undefined) {
   expect("inspect: a tag this worker did not make says nothing", unknown.contents === "", () =>
     JSON.stringify(unknown),
   );
-  const done = await produce(client, uri, "goals", {
-    range: { start: at(proof, "omega", 5), end: at(proof, "omega", 5) },
-  });
-  expect("goals: a proof done says so", printed(done.items) === "No goals\n", () =>
+  const done = await produceGoals(uri, at(proof, "omega", 5));
+  expect("goals: a proof done says so", printedText(done.items) === "No goals\n", () =>
     JSON.stringify(done.items),
   );
 
-  // --- What Lean still checks: ranges, then none. ---------------------------
-  await produce(client, uri, "run");
-  const checking = client.notifications.filter(
-    (n) =>
-      n["method"] === "playground/checking" &&
-      (n["params"] as { textDocument: { uri: string } }).textDocument.uri === uri,
-  );
-  const ranges = checking.map((n) => (n["params"] as { ranges: unknown[] }).ranges.length);
+  // --- What Lean still checks holds the diagnostics back until it is done. --
+  const parts = [
+    "example : 1 = 2 := rfl",
+    "#eval show IO Unit from IO.sleep 1500",
+    "example : 3 = 4 := rfl",
+    "",
+  ].join("\n");
+  const partsUri = pkg.open(parts);
+  const lines = (await pkg.diagnostics(partsUri, PATIENCE))
+    .filter((d) => d.severity === 1)
+    .map((d) => d.range.start.line);
   expect(
-    "checking: what Lean still checks, then nothing",
-    ranges.length >= 2 && (ranges[0] ?? 0) > 0 && ranges.at(-1) === 0,
-    () => JSON.stringify(ranges),
+    "checking: the diagnostics are those of the whole document",
+    lines.includes(0) && lines.includes(2) && !pkg.unchecked(partsUri),
+    () => JSON.stringify({ lines, unchecked: pkg.unchecked(partsUri) }),
   );
-
-  // --- A host without the goals kind gets text. ----------------------------
-  const plain = await start(dir, entry, { kinds: ["text/plain", DIAGNOSTICS], features: [] });
-  const plainUri = open(plain, proof);
-  const text = await produce(plain, plainUri, "goals", {
-    range: { start: position, end: position },
-  });
-  expect(
-    "goals: as text for a host without the goals kind",
-    printed(text.items) === "a b : Nat\n⊢ double (a + b) = double a + double b\n",
-    () => JSON.stringify(text.items),
-  );
-  await plain.close();
 
   // --- Input and arguments; the next run sees neither. ----------------------
   const input = examples.find((e) => e.path.endsWith("input.lean"));
   if (!input) throw new Error("no input example");
-  const inputUri = open(client, input.text);
-  const given = await produce(client, inputUri, "run", { stdin: "Ada\n", argv: ["x", "y z"] });
+  const inputUri = pkg.open(input.text);
+  const given = await produceRun(inputUri, { stdin: "Ada\n", argv: ["x", "y z"] });
   expect(
     "input: main reads its input and arguments",
-    given.status === "ok" && printed(given.items) === "Hello, Ada!\nArguments: [x, y z]\n",
+    given.status === "ok" && printedText(given.items) === "Hello, Ada!\nArguments: [x, y z]\n",
     () => JSON.stringify(given),
   );
-  const none = await produce(client, inputUri, "run");
+  const none = await produceRun(inputUri);
   expect(
     "input: the next run sees none of it",
-    printed(none.items) === "Hello, world!\nArguments: []\n",
+    printedText(none.items) === "Hello, world!\nArguments: []\n",
     () => JSON.stringify(none),
   );
-  const exit = open(client, 'def main : IO UInt32 := do\n  IO.println "bye"\n  return 3\n');
-  const exited = await produce(client, exit, "run");
+  const exited = await produceRun(
+    pkg.open('def main : IO UInt32 := do\n  IO.println "bye"\n  return 3\n'),
+  );
   expect(
     "input: an exit code other than 0 is an error",
-    exited.status === "error" && printed(exited.items) === "bye\n",
+    exited.status === "error" && printedText(exited.items) === "bye\n",
     () => JSON.stringify(exited),
   );
-} else {
-  // --- The oracle: native Lean's messages and output equal the package's. ---
-  const work = join(dir, "examples");
+}
+
+/** Native Lean's messages and output, by the program `lean`, equal the package's. */
+async function checkNative(lean: string): Promise<void> {
   for (const e of examples) {
-    const json = await run(native, ["--json", e.path], { cwd: dir }).catch(
+    const json = await run(lean, ["--json", e.path], { cwd: dir }).catch(
       (error: { stdout: string }) => ({ stdout: error.stdout }),
     );
     const messages = json.stdout
@@ -262,13 +220,12 @@ if (native === undefined) {
     const wanted = messages
       .filter((m) => m.severity !== "information")
       .map((m) => `${m.pos.line}:${m.pos.column} ${m.severity}: ${m.data}`);
-    let stdin: string | undefined;
-    let argv: string[] | undefined;
+    const extra: { stdin?: string; argv?: string[] } = {};
     if (/^def main\b/m.test(e.text) && wanted.length === 0) {
-      stdin = "Ada\n";
-      argv = ["x", "y z"];
-      const child = execFile(native, ["--run", e.path, ...argv], { cwd: dir });
-      child.stdin?.end(stdin);
+      extra.stdin = "Ada\n";
+      extra.argv = ["x", "y z"];
+      const child = execFile(lean, ["--run", e.path, ...extra.argv], { cwd: dir });
+      child.stdin?.end(extra.stdin);
       let out = "";
       child.stdout?.on("data", (c: string) => {
         out += c;
@@ -276,23 +233,23 @@ if (native === undefined) {
       await new Promise((r) => child.on("close", r));
       text += out;
     }
-    const uri = open(client, e.text);
-    const got = await produce(client, uri, "run", {
-      ...(stdin === undefined ? {} : { stdin }),
-      ...(argv === undefined ? {} : { argv }),
-    });
+    const got = await produceRun(pkg.open(e.text), extra);
     expect(
       `native: ${e.name}`,
-      printed(got.items) === text && problems(got.items).join("\n") === wanted.join("\n"),
+      printedText(got.items) === text && problems(got.items).join("\n") === wanted.join("\n"),
       () =>
-        `lean printed ${JSON.stringify(text)}, the package ${JSON.stringify(printed(got.items))}\n` +
+        `lean printed ${JSON.stringify(text)}, the package ${JSON.stringify(printedText(got.items))}\n` +
         `lean said ${JSON.stringify(wanted)}, the package ${JSON.stringify(problems(got.items))}`,
     );
   }
-  void work;
 }
 
-await client.close();
+try {
+  await (native === undefined ? checkBehaviour() : checkNative(native));
+} finally {
+  await pkg.close();
+  await loopback.close();
+}
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

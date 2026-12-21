@@ -2,8 +2,8 @@
  * `window.harness`, the API of the framework's e2e harness page
  * (`packages.test-harness` of Paidia, built from its
  * `tests/pages/harness.ts`), as the specs here call it: a package's engine
- * loaded through the real core, an editor for a document of it, and the
- * outputs a document produces.
+ * loaded through the real core, an editor for a document of it, the
+ * outputs a document produces, and a whole playground.
  */
 import type { Engine } from "@paidia/core/testing/node";
 import type { Item } from "@paidia/protocol";
@@ -44,6 +44,15 @@ interface Harness {
   ): Promise<{ streamed: Item[]; result: Acted }>;
   /** An editor for a document of the package, connected to its language server. */
   editor(id: string, uri: string, text: string): Promise<boolean>;
+  /**
+   * A whole playground (`createPlayground`) drawn in a new `#<host>`, as the element draws one; with
+   * `remote`, run on the remote that the test server names.
+   */
+  playground(
+    id: string,
+    host: string,
+    options?: { code?: string; remote?: boolean },
+  ): Promise<void>;
   /** The server's hover for a position of an open document, as the editor asks. */
   hover(id: string, uri: string, line: number, character: number): Promise<unknown>;
   state(id: string): Engine["state"];

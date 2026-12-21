@@ -588,7 +588,8 @@ The package `lean` is Lean 4.37.1 (the newest release, rule 6: checked 2026-12-1
 Lean's releases, where 4.38.0-rc1 is a pre-release), built from source in
 `modules/languages/_lean/toolchain.nix` over nixpkgs' `lean4`. It runs only as an engine on a
 remote the site operates (the framework's D71, D99): `engines.lean`, `packages.lean`. It is not
-in `packageIds`, so it has no browser variant, no page on the site and no browser spec.
+in `packageIds`: it has no browser variant and no page on the site. Its browser spec runs it
+through a remote (L46).
 
 - **Variants by requirement**, each a later variant of the same worker:
   - **R1, now:** Lean's own server, native, in the remote's jail.
@@ -674,9 +675,10 @@ Facts relied on (2026-12-18, Lean 4.37.1 as built here, run through the package)
   is not, so Lean interprets the initializers instead.
 
 Checked by `lean-conformance` (the kit through an unsafe-process remote), `lean-examples`
-(every example twice; the goals and their tags; a tag's detail and definition; checking; plain
-goals; input, arguments and an exit code), `lean-native` (each example's output against `lean`
-itself: its `--json` messages, and `--run` for a `main`), and the unit tests beside the code.
+(every example twice; the goals and their tags; a tag's detail and definition; checking;
+input, arguments and an exit code), `lean-native` (each example's output against `lean`
+itself: its `--json` messages, and `--run` for a `main`), `tests/lean.spec.ts` in three
+browsers, and the unit tests beside the code.
 
 ### L24. TypeScript 7 and its own language server on its WebAssembly build; JavaScript stays on 6; a program's workers (2026-12-18)
 
@@ -2223,6 +2225,25 @@ unmodified (L20).
 - Most published miniKanren is written with `[ ]`. The reader's code needs `( )`, and an error at
   the first bracket says so.
 - It adds 11 KB (brotli) to the package's download.
+
+### L46. The packages on a remote are checked as a page runs them (2026-12-21)
+
+- **The engine server, not a client of our own.** `lean-examples` and `lean-native` drive the
+  worker with the framework's `startPackage(dir, { remote })`, through the framework's own
+  engine server on loopback. `languages/lean/client.ts`, a second client of the protocol, is
+  gone. The checks now cover the wire, the ticket and admission too.
+- **Started, not imported.** `tests/remote.ts` starts `paidia serve --engines … --sandbox
+  unsafe-process` (the framework's `packages.remote-kit`) and reads its address and secret.
+  The framework's `@paidia/remote/testing` offers the same as a library, but it is
+  AGPL-3.0-or-later, which rule 7 does not list. `modules/dev/remote.nix` gives a check the
+  program and its package's engine (`remoteTask`).
+- **A browser spec.** `tests/lean.spec.ts` starts the engine server and the framework's test
+  server with that remote, in three browsers (`tests/remote-page.ts`): Run names the remote and
+  nothing connects before the reader presses it; then a run, the goals at the cursor and an
+  error. The harness directory (`packages.e2e-playgrounds`) holds the packages of
+  `remotePackages`; the site does not, since its host runs no server.
+- **A host without the goals kind** is a unit test of the adapter: `startPackage` names every
+  kind, as a page does.
 
 ### L47. No backend or port of our own (2026-12-21)
 

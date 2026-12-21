@@ -16,8 +16,8 @@
 #   checks.lean-conformance    the conformance kit through a loopback remote (unsafe-process):
 #                              a diagnostic, hover, completion, every example, cancellation
 #   checks.lean-examples       what the kit does not ask: every example twice, the goals with
-#                              tags, a tag's detail, plain goals, what Lean still checks, input
-#                              and arguments (languages/lean/verify.ts)
+#                              tags, a tag's detail, what Lean still checks, input and arguments
+#                              (languages/lean/verify.ts, through a loopback remote too)
 #   checks.lean-native         the oracle: each example's messages from `lean --json`, and
 #                              `main`'s output from `lean --run`, equal the package's
 #
@@ -111,6 +111,9 @@ in
       wasm = import ./_lean/wasm.nix { inherit pkgs; };
     in
     {
+      # No page of a site here (its host runs no server); a browser spec, through a remote.
+      remotePackages = [ lean ];
+
       packages = {
         inherit lean;
         lean-toolchain = toolchain;
@@ -150,22 +153,18 @@ in
           patienceMs = 120000;
         };
 
-        lean-examples = config.npmTask {
+        lean-examples = config.remoteTask {
           name = "lean-examples";
-          files = [
-            (root + "/verify.ts")
-            (root + "/client.ts")
-          ];
-          script = "node languages/lean/verify.ts ${lean} ${lean.native}";
+          package = lean;
+          files = [ (root + "/verify.ts") ];
+          script = "node languages/lean/verify.ts ${lean}";
         };
 
-        lean-native = config.npmTask {
+        lean-native = config.remoteTask {
           name = "lean-native";
-          files = [
-            (root + "/verify.ts")
-            (root + "/client.ts")
-          ];
-          script = "node languages/lean/verify.ts ${lean} ${lean.native} --native ${config.packages.lean-toolchain}/bin/lean";
+          package = lean;
+          files = [ (root + "/verify.ts") ];
+          script = "node languages/lean/verify.ts ${lean} --native ${config.packages.lean-toolchain}/bin/lean";
         };
       };
     };

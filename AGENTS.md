@@ -32,9 +32,10 @@ lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This re
 
 Every language in README's table is built with its checks (conformance, examples, behaviour),
 its engine (`engines.<id>`), its spec in three browsers (Scala's in two: WebKit runs it too
-slowly, L30), and its page on the site, except Lean (L23): native on a remote only, so no spec
-and no page; its browser build waits for threaded variants. The languages' inputs are in
-`nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
+slowly, L30), and its page on the site. Lean (L23) runs native on a remote only: its spec runs it
+through one on loopback (L46), it has no page, and its browser build waits for threaded
+variants. The languages' inputs are in `nix/inputs/` (the partition `full`, as in the
+framework's D70). The binary cache
 `paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
 (L7). README's table of input says which take stdin and argv. There is no CI. Next: nothing planned;
 fix-ups as consuming sites report them.
@@ -103,7 +104,7 @@ a language missing from README or the guide.
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/` |
 | `site/` | the demo site, an Astro site on the framework's npm package |
-| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `long-print.ts` (a print longer than one message, a step of each runner's spec), `module-sources/` |
+| `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `remote.ts` (the framework's engine server on loopback, for the packages that run on a remote, L46; `remote-page.ts` opens a playground of one in a spec), `long-print.ts` (a print longer than one message, a step of each runner's spec), `module-sources/` |
 | `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
 | `.paidia-core`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm-core --out-link .paidia-core`; `npm-protocol`, `npm-worker`; `site/` also `npm-astro`): the lock only |
 
