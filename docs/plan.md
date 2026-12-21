@@ -33,7 +33,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scheme | D48 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
-| WebAssembly | L35 |
+| WebAssembly, jq | L35 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -318,6 +318,7 @@ none of the old ones is kept. What changed here:
   | Scala | none | the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal; arguments are not passed to `main` (L30) |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
+  | jq | `stdin`, `argv` | the JSON it reads; its own options, such as `-r` or `--arg name value` (L35) |
   | SQL, Rocq, Agda, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
 
   Each declared language has an example `input.<ext>` with a default for an empty input, so the
@@ -1220,7 +1221,7 @@ in Chromium and Firefox.
   `size_t` is refused the same way, so that bound does not rest on the module's memory limit.
   Not tested: a failed `malloc` needs a heap near the module's 768 MB.
 
-### L35. Small languages: WebAssembly's text format (2026-12-21)
+### L35. Small languages: WebAssembly's text format, jq (2026-12-21)
 
 Each run sends what it prints in whole lines (`languages/print.ts`), since the page draws each
 piece as a block of its own: a line in two pieces would break. A line goes out at once if nothing
@@ -1268,6 +1269,42 @@ browser's own engine.
 0.32 MB to download, 0.38 MB on disk. Load, start and first run in Chromium, Firefox and WebKit:
 0.4, 0.7 and 0.3 s (16 cores, load 50), 0.3, 0.6 and 0.6 s at half a core (load 60). A run after
 that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
+
+**jq (`jq`).** jq 1.8.2, the current release: its own command, built from its C sources.
+
+- **Whose build.** Emscripten's, with the recipe of jq-wasm (MIT), the build that jq's own
+  playground runs: jq's `configure` and `make` under Emscripten, Oniguruma from jq's tarball.
+  `configure` is told that the C library has no `strptime`, so jq compiles its own copy of
+  NetBSD's: musl's passes over `%s`, `%j` and `%U` without a word. That copy reads `%D` as year,
+  month, day where C and POSIX say month, day, year: a patch of one line, the only one. Here the
+  module is standalone, as Lua's (D45), so it needs no JavaScript glue; its `main.c` is included
+  whole by `playground.c`, which keeps the messages of a filter that does not compile apart from
+  what a filter prints, and adds a function that compiles one and runs nothing, for the editor.
+- **The run** is the command `jq`: the document is the filter, the reader's input is its standard
+  input, and the reader's arguments are its options, all of them as jq reads them (`-r`, `-s`,
+  `-c`, `--arg name value`). The results are one text, as jq prints them, coloured as on a
+  terminal (`-M` for none). A module, a file or an environment there is not.
+- **No input.** jq runs a filter once for each value of its input, so with none it would print
+  nothing. Here the input is then `null`: a filter that holds its data runs as it stands. Where
+  no result but null came of it, a note says why.
+- **Errors.** A filter that does not compile has jq's message at its place, in the editor and
+  after a run. Its lines are counted from the reader's code, and a line of a hidden setup or
+  prelude is named as one; only `$__loc__`, which the filter itself reads, counts those too. An
+  error while the filter runs has no place: jq says where in the input it was. A variable that nothing defines is a warning in the editor, since `--arg` may.
+- **Input of an example.** A manifest's examples have no input of their own, so the site reads it
+  from files beside the example (`input.stdin`, `input.argv`), and so does the check.
+- **Hover and completion.** The functions are those the built jq names (`builtins`); a line on
+  each is this package's (`builtins.ts`), and the build fails if one has none. `gamma` is left
+  out: jq names it, but musl has no such function, so a call is an error. jq's manual is under
+  CC-BY-3.0, which rule 7 does not allow, so nothing of it is used.
+- **Licences.** jq is MIT. Two parts of it needed the author's yes (2026-12-21), given for code
+  inside a bundled toolchain: `dtoa` (David M. Gay's number conversion) and `ICU` (decNumber,
+  which keeps the digits of a long number). Both are in the package's `license`, and jq's
+  notice, which holds their texts, is beside the module.
+
+302 kB to download, 350 kB on disk. Load, start and first run in Chromium, Firefox and WebKit:
+0.3, 0.6 and 0.3 s (16 cores, load 55), 0.4, 0.5 and 0.5 s at half a core (load 60). `timeoutMs`
+is 10 s, for the filter's own work.
 
 ### L47. No backend or port of our own (2026-12-21)
 

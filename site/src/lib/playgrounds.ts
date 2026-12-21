@@ -3,7 +3,7 @@
  * the pages: each package's manifest, its examples' code, and their static
  * HTML, highlighted by the package's own grammar at build time.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { escapeHtml, type Grammar, Highlighter } from "@paidia/core/highlight";
 
@@ -16,6 +16,9 @@ export interface Example {
   error: boolean;
   /** Whether the example reads the reader's input (`input.*` of a language whose run takes it). */
   input: boolean;
+  /** What its input fields start with, from the files beside it: `input.stdin`, `input.argv`. */
+  stdin?: string;
+  argv?: string;
 }
 
 export interface LanguageInfo {
@@ -40,6 +43,9 @@ interface Manifest {
 }
 
 const json = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
+
+/** A file's text, if there is one. */
+const optional = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
 
 /**
  * The toolbar names of the requests a language's server answers beyond hover and
@@ -84,12 +90,17 @@ export function languages(): LanguageInfo[] {
         toolbar: `run stop reset ${SERVER_REQUESTS[id] ?? ""}`.trim(),
         examples: manifest.examples.map((e) => {
           const code = readFileSync(join(base, e.path), "utf8").replace(/\n$/, "");
+          const beside = join(base, e.path).replace(/\.\w+$/, "");
+          const stdin = optional(`${beside}.stdin`);
+          const argv = optional(`${beside}.argv`)?.trim();
           return {
             name: e.name,
             code,
             html: highlighter.toHtml(grammar.name, code) || escapeHtml(code),
             error: e.status === "error",
             input: takes !== "" && /^input\./.test(basename(e.path)),
+            ...(stdin === undefined ? {} : { stdin }),
+            ...(argv === undefined ? {} : { argv }),
           };
         }),
       };

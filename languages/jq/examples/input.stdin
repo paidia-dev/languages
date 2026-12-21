@@ -1,0 +1,7 @@
+{
+  "orders": [
+    { "customer": "Ada", "total": 120 },
+    { "customer": "Emmy", "total": 35 },
+    { "customer": "Grace", "total": 80 }
+  ]
+}

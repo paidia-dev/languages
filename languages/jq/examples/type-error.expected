@@ -1,0 +1,6 @@
+[
+  1,
+  3
+]
+1
+jq: error (at <stdin>:0): string ("ten") and number (10) cannot be divided

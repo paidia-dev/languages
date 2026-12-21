@@ -30,7 +30,9 @@ const { language } = Astro.props as { language: LanguageInfo };
         label={example.name}
         toolbar={language.toolbar}
         inputs={example.input ? "" : undefined}
+        argv={example.argv}
       >
+        {example.stdin && <template data-stdin>{example.stdin}</template>}
         <pre class="pg-static"><code set:html={`${example.html}\n`} /></pre>
       </paidia-playground>
     </section>

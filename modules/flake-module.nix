@@ -102,6 +102,7 @@ in
         "sml"
         "typst"
         "wat"
+        "jq"
         "logic"
         "linear-logic"
         "modal-logic"

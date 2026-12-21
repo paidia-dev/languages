@@ -1,0 +1,214 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "jq",
+  "scopeName": "source.jq",
+  "fileTypes": ["jq"],
+  "patterns": [
+    {
+      "include": "#expression"
+    }
+  ],
+  "repository": {
+    "expression": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#format"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#definition"
+        },
+        {
+          "include": "#binding"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#key"
+        },
+        {
+          "include": "#keyword"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "include": "#field"
+        },
+        {
+          "include": "#operator"
+        },
+        {
+          "include": "#builtin"
+        },
+        {
+          "include": "#call"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "comment": {
+      "match": "(#).*$",
+      "name": "comment.line.number-sign.jq",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.comment.jq"
+        }
+      }
+    },
+    "format": {
+      "match": "@[A-Za-z0-9]+",
+      "name": "support.type.format.jq"
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.jq",
+      "patterns": [
+        {
+          "begin": "\\\\\\(",
+          "end": "\\)",
+          "name": "meta.embedded.jq",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.jq"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.jq"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#parenthesis"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "\\\\(?:u[0-9A-Fa-f]{4}|[\"\\\\/bfnrt])",
+          "name": "constant.character.escape.jq"
+        },
+        {
+          "match": "\\\\.",
+          "name": "invalid.illegal.escape.jq"
+        }
+      ]
+    },
+    "parenthesis": {
+      "begin": "\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.begin.jq"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.end.jq"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#parenthesis"
+        },
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "definition": {
+      "match": "(?<![\\w.$:])(def)\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.jq"
+        },
+        "2": {
+          "name": "entity.name.function.jq"
+        }
+      }
+    },
+    "binding": {
+      "patterns": [
+        {
+          "match": "\\$(?:ENV|ARGS|__loc__|__prog_args)\\b",
+          "name": "variable.language.jq"
+        },
+        {
+          "match": "\\$(?:[A-Za-z_]\\w*::)*[A-Za-z_]\\w*",
+          "name": "variable.other.jq"
+        }
+      ]
+    },
+    "number": {
+      "match": "(?<![\\w$])(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?",
+      "name": "constant.numeric.jq"
+    },
+    "key": {
+      "match": "(?<=[{,])\\s*([A-Za-z_]\\w*)\\s*(?=:(?!:))",
+      "captures": {
+        "1": {
+          "name": "variable.other.property.jq"
+        }
+      }
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "match": "(?<![\\w.$:])(?:if|then|elif|else|end|try|catch|reduce|foreach|label|break|import|include|module)(?![\\w:])",
+          "name": "keyword.control.jq"
+        },
+        {
+          "match": "(?<![\\w.$:])(?:and|or|not)(?![\\w:])",
+          "name": "keyword.operator.logical.jq"
+        },
+        {
+          "match": "(?<![\\w.$:])(?:as|def)(?![\\w:])",
+          "name": "storage.type.jq"
+        }
+      ]
+    },
+    "constant": {
+      "match": "(?<![\\w.$:])(?:true|false|null)(?![\\w:])",
+      "name": "constant.language.jq"
+    },
+    "field": {
+      "match": "(\\.)([A-Za-z_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.accessor.jq"
+        },
+        "2": {
+          "name": "variable.other.property.jq"
+        }
+      }
+    },
+    "operator": {
+      "match": "\\?//=?|//=?|\\|=|[-+*/%]=|[=!<>]=|\\.\\.|[-+*/%<>=|?]",
+      "name": "keyword.operator.jq"
+    },
+    "builtin": {
+      "match": "(?<![\\w.$:])(?:have_literal_numbers|input_line_number|fromdateiso8601|get_prog_origin|get_search_list|ascii_downcase|input_filename|utf8bytelength|get_jq_origin|keys_unsorted|strflocaltime|ascii_upcase|from_entries|significand|fromstream|halt_error|isinfinite|modulemeta|nexttoward|startswith|iterables|localtime|nearbyint|nextafter|unique_by|booleans|copysign|delpaths|endswith|fromdate|fromjson|group_by|infinite|isfinite|isnormal|lgamma_r|ltrimstr|rtrimstr|strptime|tonumber|tostream|tostring|bsearch|explode|finites|getpath|implode|indices|isempty|normals|numbers|objects|reverse|scalars|scalbln|setpath|sort_by|strings|trimstr|arrays|inputs|inside|lgamma|max_by|min_by|mktime|select|stderr|tgamma|tojson|unique|values|acosh|asinh|atan2|atanh|empty|exp10|expm1|first|floor|frexp|gamma|hypot|input|isnan|ldexp|limit|log10|log1p|ltrim|nulls|round|rtrim|scalb|trunc|acos|asin|atan|cbrt|ceil|cosh|drem|erfc|exp2|fabs|fdim|fmax|fmin|fmod|halt|keys|last|log2|logb|modf|path|pick|rint|sinh|skip|sqrt|tanh|trim|walk|abs|all|any|cos|del|env|erf|exp|fma|has|log|map|max|min|nan|now|nth|pow|sin|tan|j0|j1|jn|y0|y1|yn)(?![\\w:])",
+      "name": "support.function.jq"
+    },
+    "call": {
+      "match": "(?<![\\w.$:])(?:[A-Za-z_]\\w*::)*[A-Za-z_]\\w*(?=\\()",
+      "name": "entity.name.function.jq"
+    },
+    "punctuation": {
+      "match": "[.,:;]",
+      "name": "punctuation.separator.jq"
+    }
+  }
+}
