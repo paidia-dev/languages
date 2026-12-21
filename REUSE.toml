@@ -67,6 +67,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Scala 3 authors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# A patch of CBQN's source (the three licences it offers).
+[[annotations]]
+path = "modules/languages/_bqn/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "dzaima and the CBQN contributors"
+SPDX-License-Identifier = "LGPL-3.0-only OR GPL-3.0-only OR MPL-2.0"
+
 # Two patches of Bashkit, and its licence and notice, which its crate leaves out (MIT).
 [[annotations]]
 path = "modules/languages/_shell/bashkit*"

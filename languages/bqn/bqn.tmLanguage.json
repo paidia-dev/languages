@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "BQN",
+  "scopeName": "source.bqn",
+  "patterns": [{ "include": "#tokens" }],
+  "repository": {
+    "tokens": {
+      "patterns": [
+        { "name": "comment.line.number-sign.bqn", "match": "#.*$" },
+        {
+          "name": "string.quoted.double.bqn",
+          "begin": "\"",
+          "end": "\"(?!\")",
+          "patterns": [{ "name": "constant.character.escape.bqn", "match": "\"\"" }]
+        },
+        { "name": "string.quoted.single.bqn", "match": "'.'" },
+        { "name": "constant.language.null.bqn", "match": "@" },
+        {
+          "name": "constant.numeric.bqn",
+          "match": "¯?[0-9π∞][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE]¯?[0-9][0-9_]*)?(?:i¯?[0-9π∞][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE]¯?[0-9][0-9_]*)?)?"
+        },
+        {
+          "name": "support.function.modifier2.bqn",
+          "match": "•_[A-Za-z][A-Za-z0-9_π∞¯]*_(?![A-Za-z0-9π∞¯])"
+        },
+        { "name": "support.function.modifier1.bqn", "match": "•_[A-Za-z][A-Za-z0-9_π∞¯]*" },
+        { "name": "support.function.bqn", "match": "•[A-Z][A-Za-z0-9_π∞¯]*" },
+        { "name": "support.variable.bqn", "match": "•[a-z][A-Za-z0-9_π∞¯]*" },
+        { "name": "variable.language.function.bqn", "match": "[𝕎𝕏𝕊𝔽𝔾]" },
+        { "name": "variable.language.modifier.bqn", "match": "_𝕣_?" },
+        { "name": "variable.language.bqn", "match": "[𝕨𝕩𝕤𝕗𝕘𝕣]" },
+        {
+          "name": "entity.name.type.modifier2.bqn",
+          "match": "_[A-Za-z][A-Za-z0-9_π∞¯]*_(?![A-Za-z0-9π∞¯])"
+        },
+        { "name": "entity.name.type.modifier1.bqn", "match": "_[A-Za-z][A-Za-z0-9_π∞¯]*" },
+        { "name": "entity.name.function.bqn", "match": "[A-Z][A-Za-z0-9_π∞¯]*" },
+        { "name": "variable.other.bqn", "match": "[a-z][A-Za-z0-9_π∞¯]*" },
+        { "name": "keyword.operator.assignment.bqn", "match": "[←⇐↩]" },
+        {
+          "name": "entity.name.function.primitive.bqn",
+          "match": "[+\\-×÷⋆√⌊⌈∧∨¬|≤<>≥=≠≡≢⊣⊢⥊∾≍⋈↑↓↕«»⌽⍉/⍋⍒⊏⊑⊐⊒∊⍷⊔!]"
+        },
+        { "name": "entity.name.type.modifier1.primitive.bqn", "match": "[˙˜˘¨⌜⁼´˝`]" },
+        { "name": "keyword.operator.modifier2.primitive.bqn", "match": "[∘○⊸⟜⌾⊘◶⎉⚇⍟⎊]" },
+        { "name": "keyword.control.header.bqn", "match": "[:;?]" },
+        { "name": "constant.language.nothing.bqn", "match": "·" },
+        { "name": "punctuation.separator.bqn", "match": "[⋄,‿.]" },
+        { "name": "punctuation.section.bqn", "match": "[(){}⟨⟩\\[\\]]" },
+        { "name": "invalid.illegal.bqn", "match": "[^\\s]" }
+      ]
+    }
+  }
+}

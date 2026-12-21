@@ -39,7 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
-| Uiua | L41 |
+| Uiua, BQN | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1930,7 +1930,7 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
-### L41. Uiua (2026-12-21)
+### L41. Uiua and BQN (2026-12-21)
 
 Each package here wires in what the language's own project already runs in the browser (L47).
 
@@ -1966,6 +1966,37 @@ Each package here wires in what the language's own project already runs in the b
   load. From nothing to the first result, on 16 threads under a load of 70 to 80: 1.0 s in
   Chromium, 2.0 s in Firefox, 1.6 s in WebKit; at half a core 1.1 s, 1.9 s and 2.4 s. The next
   runs take milliseconds, the picture example up to 0.4 s. A run may take 30 s.
+
+**BQN** (`bqn`), CBQN 0.12.0, its newest release; MPL-2.0 of the three licences it offers.
+
+- **Whose build.** CBQN's own target `make emcc-o3`, by Emscripten. BQN's own project recommends
+  it for ordinary use; its JavaScript version is slower and reads no input in a browser. One patch
+  (`_bqn/entries.patch`, about 60 lines at the end of `main.c`) adds entry points for a page: run
+  a file with its name and arguments and return its value, compile without running, and `)explain`
+  as text. The two entries CBQN has take neither a name nor arguments, and mix the value with what
+  the program prints.
+- **Outputs.** `run` streams what the program prints (`text/x-ansi`), then gives the last line's
+  value as CBQN's REPL draws it (`text/plain`); an assignment has none, nor has `•Show`, which
+  printed it. An error is CBQN's report with every call it passed through, and a diagnostic at the
+  innermost. `explain` is an output of its own: CBQN's drawing of how each statement is parsed, as
+  BQN's website offers it. It follows the text and runs nothing.
+- **What a program reaches:** its output, the reader's input (`•GetLine`, `•term`), the arguments
+  (`•args`), the clock, random numbers, and an empty file system in memory (`•file`) that lasts
+  one run. The build has no `•SH` and no `•FFI`.
+- **The editor compiles and never runs the document,** with the same CBQN. Hover shows the help
+  page of a glyph and the key that types it, both read at build time from BQN's own repository.
+- **Glyphs.** BQN is typed with a prefix: `\` and a key (`\r` gives `↑`). A package cannot change
+  what a key press does: the framework has no input method a package can declare, and asks a
+  server for no `onTypeFormatting`. So `\` opens a completion with every key and its glyph, narrowed
+  by the key or by a name (`\reverse`), and Format puts the glyph for each `\` and key in the
+  document. `\` means nothing else in BQN, so neither touches a program that has none.
+- **Calls nest 1024 deep,** not CBQN's 4096, which no browser's worker holds. Chromium's stack may
+  end before that, from 230 to 700 calls through modifiers such as `¨`: the error is the same, but
+  `⎊` cannot catch it.
+- **Size and time.** 0.4 MB (brotli), 1.6 MB on disk; CBQN's module, 0.3 MB of it, is shared by
+  both workers. The first result, on 16 threads under a load of 70 to 80, comes after 0.4 s in
+  Chromium and 0.6 s in Firefox and WebKit; at half a core after 0.7 s, 1.0 s and 1.1 s. The
+  limit is 20 s.
 
 ### L47. No backend or port of our own (2026-12-21)
 

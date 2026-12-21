@@ -22,6 +22,7 @@ A server in TypeScript on a C program built by Emscripten:
 - `jq`: jq-wasm's recipe
 - `smtlib`: Z3's own CMake build, a C++ library, with a small C++ file for the calls
 - `python`'s runner: Pyodide
+- `bqn`: CBQN's own Emscripten target
 
 A server in TypeScript on a Rust crate built by wasm-bindgen:
 

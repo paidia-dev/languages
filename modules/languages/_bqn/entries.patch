@@ -1,0 +1,76 @@
+Three entry points of CBQN's Emscripten build for a page (modules/languages/_bqn/cbqn.nix): run a
+file with its arguments and get the last line's value, compile without running, and `)explain` as
+text. CBQN's own two, `cbqn_runLine' and `cbqn_evalSrc', take neither a name nor arguments and
+print into the program's output. Calls nest 1024 deep, which a browser's worker holds.
+
+--- a/src/main.c
++++ b/src/main.c
+@@ -938,9 +938,68 @@
+ #endif
+ 
+ #if EMCC
++#include "utils/cstr.h"
+ int main() {
+   repl_init();
+ }
++
++// Paidia: three entries for a page, beside the REPL's. Each prints an error as `cbqn_runLine`
++// does. `list` is `n` strings, each ended by a 0 byte; a text returned is the caller's to free.
++static NOINLINE void entry_error(void) {
++  fflush(stdout);
++  fprintf(stderr, "Error: "); printErrMsg(thrownMsg); fprintf(stderr, "\n");
++  vm_pst(envCurr+1, envStart+envPrevHeight);
++  freeThrown();
++  fflush(stderr);
++}
++// A browser gives a worker about 1 MB of its own stack, which ENV_SIZE (4096) calls overflow; the
++// limit cannot be a smaller flag, for the stack is rounded up to a page of 64 KB.
++#define ENTRY_DEPTH 1024
++#define ENTRY(ERR) repl_init(); envEnd = envStart+ENTRY_DEPTH; Run e = run_start(); if (CATCH) { entry_error(); run_end(e); return ERR; }
++#define ENTRY_END fflush(stdout); fflush(stderr); popCatch(); run_end(e);
++static NOINLINE B entry_list(char* list, i32 n) {
++  B r = emptySVec();
++  for (i32 i = 0; i < n; i++) { r = vec_addN(r, utf8Decode0(list)); list+= strlen(list)+1; }
++  return r;
++}
++static NOINLINE char* entry_text(B x) { // consumes
++  char* tmp = toCStr(x); dec(x);
++  char* r = strdup(tmp); freeCStr(tmp);
++  return r;
++}
++
++// Runs a file's text as `BQN name args...` runs the file. Returns the last line's value,
++// formatted, or NULL after an error.
++char* cbqn_runFile(char* src, i64 len, char* name, char* list, i32 n) {
++  ENTRY(NULL);
++  B args = entry_list(list, n);
++  char* r = entry_text(bqn_fmt(gsc_exec_inplace(utf8Decode(src, len), name, args)));
++  ENTRY_END;
++  return r;
++}
++
++// Compiles a file's text and runs nothing of it. Returns whether it compiles.
++bool cbqn_checkFile(char* src, i64 len, char* name) {
++  ENTRY(false);
++  B state = m_state(incG(replPath), m_c8vec_0(name), emptySVec());
++  ptr_dec(bqn_comp(utf8Decode(src, len), state, def_re, NULL, COMP_UNK, false, false));
++  ENTRY_END;
++  return true;
++}
++
++// `)explain`: draws how the text is parsed, and runs nothing of it. `list` is the names already
++// defined, in lower case without `_`. Returns NULL after an error.
++char* cbqn_explainText(char* src, i64 len, char* list, i32 n) {
++  ENTRY(NULL);
++  B rows = bqn_explain(utf8Decode(src, len), entry_list(list, n));
++  usz ia = IA(rows); SGet(rows)
++  B text = emptyCVec();
++  for (usz i = 0; i < ia; i++) text = vec_addN(vec_join(text, Get(rows, i)), m_c32('\n'));
++  dec(rows);
++  char* r = entry_text(text);
++  ENTRY_END;
++  return r;
++}
+ #elif !CBQN_LIB
+ #if HAS_VERSION
+ extern char* const cbqn_versionInfo;
