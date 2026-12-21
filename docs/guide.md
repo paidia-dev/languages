@@ -62,6 +62,8 @@ Routes of one language or two:
   port, each run in the worker as a process with files in memory
 - `ruby`: an interpreter's own WASI build (CRuby, on wasi-sdk and Asyncify) under a server in TypeScript;
   its editor is a server in Ruby in the same module
+- `arm64`: a compiler's libraries (LLVM's assembler), called by a small C++ file and compiled with the
+  WASI SDK, and a simulator in JavaScript (ASim) taken out of its page, under a server in TypeScript
 - `typst`: a server in Rust, JSON-RPC by hand, as the framework's `templates/rust`
 - `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
   under a TypeScript server; Merlin by js_of_ocaml
@@ -114,7 +116,9 @@ worker accepts them, so the language adds `languages/<id>/input.check.ts` (copy 
 example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
 Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
 takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
-prove.)
+prove.) A program that reads while it runs gets each line from `ctx.input()`, on a variant with the
+feature `input`. On a page that can ask, `ctx.input()` leaves `ctx.stdin` unread, so read that
+first: `arm64` does (`run.ts`), and its `check.ts` proves both.
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant

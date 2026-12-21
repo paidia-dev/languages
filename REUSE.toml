@@ -39,6 +39,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Rocq development team"
 SPDX-License-Identifier = "LGPL-2.1-only"
 
+# A patch of ASim's source (MIT).
+[[annotations]]
+path = "modules/languages/_arm64/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "2022 Chris Terman"
+SPDX-License-Identifier = "MIT"
+
 # A patch of Gleam's language server (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_gleam/*.patch"

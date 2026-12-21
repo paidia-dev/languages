@@ -33,6 +33,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scala (after the split) | L30 |
 | Ruby (after the split) | L33 |
 | Go (after the split) | L37 |
+| ARM assembly (after the split) | L51 |
 | Scheme | D48 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
@@ -312,6 +313,7 @@ none of the old ones is kept. What changed here:
 
   | Language | `takes` | How the program reads them, or what is missing |
   |---|---|---|
+  | ARM assembly | `stdin` | `mrs x0, console`, a key at a time; the program asks while it runs (L51) |
   | Python | `stdin`, `argv` | `sys.stdin` (`input()`), `sys.argv` after `main.py` |
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
   | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
@@ -396,7 +398,8 @@ none of the old ones is kept. What changed here:
   the framework's D91, filled before Run. Input while a program runs (its D97, `ctx.input()`)
   needs a runtime that pauses the program while it waits for a line; in a worker without
   `SharedArrayBuffer` (D7) that is JSPI, or a runtime that can return to the event loop by itself.
-  Each language takes it up on its own when its runtime can; Go's does (L37).
+  Each language takes it up on its own when its runtime can; Go's does (L37), and ARM
+  assembly's (L51), whose simulator is JavaScript and stops at the read.
 - **Flake inputs** (2026-12-17), each in its own commit, each kept after the full check passed
   with it against the framework's line:
 
@@ -2382,3 +2385,124 @@ target or backend that others maintain (Emscripten, wasi-sdk, js_of_ocaml, GHC's
   backend exists. Each new package's decision names whose it takes.
 
 Decided by the author, 2026-12-21.
+
+### L51. ARM assembly: LLVM's assembler, ASim's simulator (2026-12-22)
+
+**ARM assembly (`arm64`).** A64, the instructions of 64-bit ARM processors, in the syntax of the
+GNU assembler. LLVM assembles a program, and ASim, Chris Terman's assembler and simulator for
+teaching (MIT licence), runs it.
+
+**Which part is whose.**
+
+| Part | Whose |
+|---|---|
+| Text to machine code, and what is wrong with a text | LLVM's assembler (its library MC), of nixpkgs' LLVM 23 |
+| Addresses, filled in between sections | LLVM's linking library (JITLink) |
+| What each instruction does, the caches | ASim's simulator, with the patch below |
+| The call into LLVM (`assembler.cpp`), its messages in other words (`messages.ts`), the list of what runs (`forms.ts`), the memory and its faults (`machine.ts`), the outputs, the help | this package |
+
+- **Why not ASim's own assembler.** Its dialect is not GNU's, and it says nothing where the two
+  differ: `.long` had 8 bytes, `1<<2+1` was 8, `add x0, x1, w2` read all of `x2`, and `. - label`
+  was wrong in `.data`.
+- **Whose builds.** LLVM's libraries are compiled for WebAssembly with the WASI SDK, with the part
+  for LLVM of YoWASP's patch, which others maintain; it touches nothing of the assembler
+  (`_arm64/assembler.nix`). ASim is its own source
+  (`github.com/computation-structures/asim`) at its newest commit, of 2026-06-10; it has no
+  releases. `join.ts` puts its three files into one script, without the 5-stage pipeline (it draws
+  a diagram) and CodeMirror; `machine.ts` extends the simulator's class and replaces the methods
+  that touch the page. ASim's `package.json` says ISC, npm's default; its LICENSE and file headers
+  say MIT. The manuals in its `docs/` are Arm's: nothing of them is copied or shipped.
+- **What of LLVM is left out.** Two files of its support library have licences of their own: the
+  matcher of regular expressions and the conversion between UTF-8, UTF-16 and UTF-32. The module holds
+  neither: `assembler.cpp` gives LLVM the C++ library's matcher and writes its answer without LLVM's
+  JSON.
+- **What runs.** Integer arithmetic, bits, moves, conditional selects, branches, loads and stores,
+  `hlt`, `brk`, `mrs` and `msr`: 120 mnemonics and the conditional branches. ASim reads some of the
+  others as a wrong instruction, so what runs is a list of what was found right, 239 of LLVM's
+  names for the forms of instructions, not a list of what was found wrong. Any other is an error at
+  its line that names what is missing: floating point and vectors, atomics, barriers, pointer
+  authentication. `svc` stops the program, with a warning as it is typed.
+- **Outputs.** `run` is the console: `msr console, x0` prints a character. A fault is a diagnostic
+  at its instruction, and `.mverify`, ASim's check of the memory after `hlt`, gives verdicts.
+  `registers` (with the flags, `pc` and the count of instructions) and `memory` (each place the
+  program wrote, by label, and what a `.cache` would have held) show the machine that run left;
+  asked alone, they run the program themselves. `listing` is the machine code beside its
+  statements, and the data as bytes, made as the text changes.
+- **Hover and completion** know the instructions that run, the usual directives, the registers and
+  the conditions, in this package's own words (`instructions.ts`; a check assembles each form
+  given there), and the names the program defines.
+- **ASim's own names.** `console` and `cycles` are operands of `mrs` and `msr` alone: macros before
+  the program stand for them, so the text is not touched, and labels may have these names.
+  `.mverify` and `.cache` are macros too. ASim's `.breakpoint` is `brk`, and its `.averify` is the
+  listing.
+- **Input.** ASim's console is polled: `mrs x0, console` reads the next key, or 0. Here text in the
+  page's input field is the whole input. Without any, a program waits at that instruction for the
+  reader's line (`ctx.input()`, the framework's D97). It reads 0 only after the end of the input.
+  One that then still asks is stopped, with a note.
+- **Runs at the same time.** Each run has a machine of its own, and they take turns of 40 ms. The
+  worker keeps the last machine of four documents.
+- **How a program ends.** At `hlt`, `brk` or a branch to itself, as in ASim; also at a `ret` that
+  nothing called, where ASim would start again at address 0. A program that does not end is stopped
+  by the package after 20 s, so its registers and memory are still shown; `timeoutMs` is 45 s.
+
+**The memory.** The code starts at address 0. Data that is only read follows, then the other
+sections, at least 4 KiB of nothing, and a stack of 64 KiB, at whose end `sp` starts. The program
+starts at `_start`, or else at its first instruction. These are faults with a message: a store into
+the code or into `.rodata`, any address outside the program and its stack, a full stack, a load or
+store through a `sp` that is no multiple of 16, and going on where no instruction is. Code and data
+have 16 MiB at most.
+
+**Where it differs.**
+
+- *From a processor:* the instructions above, and no others; no operating system; the registers
+  start at 0; `hlt` and `brk` end a program, and so does the outermost `ret`; `console` and `cycles`
+  exist, and `cycles` counts instructions. The code can be read, like any memory.
+- *From the GNU assembler,* as LLVM does: a name that was a constant may become a label; forms whose
+  result the processor's manual leaves open are errors, not warnings. `mov w0, #0x10000ffff` loses
+  its high bits in LLVM without a word, so this package warns.
+- *From the GNU assembler and linker,* here: one text is the whole program, so `.include` and
+  `.incbin` find no file and a `.weak` name must be defined; two different sections of code cannot
+  share a name; `:got:`, `:abs_g1:` and the like do not link. `.inst` is refused, as what it makes
+  was not compared.
+
+**The patch** (`_arm64/asim.patch`) mends faults of the simulator, and nothing else:
+
+| Where | What was wrong |
+|---|---|
+| `blr x30` | went to the next instruction |
+| The condition `nv` | never held; a processor takes it as always |
+| Logical constants | some with a pattern of fewer than 64 bits were read as another constant |
+| `ldp`, `stp`, `ldpsw` | `xzr` meant `sp`; an address not aligned to the register's size was a fault |
+| `ldr Wt, label` | read 8 bytes, a fault at the end of the memory |
+| Loads and stores that move their base | the base had moved after a fault |
+| `ccmp`, `ccmn` | the immediate 31 became 32; `ccmp` set V wrongly |
+| Shifts by a register | the amount was not taken modulo the register's size |
+| `udiv`, `sdiv` | a division by 0 stopped the program; the result is 0 |
+| `cbz`, `cbnz` | a W register was compared with its upper half |
+| `.cache` | `fifo` crashed; `random` could pick a way the cache does not have |
+
+**How it was compared.** LLVM named 990,000 random words, which came to 804 forms. ASim, as patched, and
+the emulator Unicorn 2.1.4 (QEMU's processor) ran 98,000 of them, from two random states each, and
+the registers, the flags, `pc` and the memory were compared. 252 forms differed nowhere; the list
+leaves out 13 of them, the loads and stores for an operating system (`ldtr`, `sttr`). 203 differed:
+atomics, prefetches, pointer authentication and the like, which ASim reads as other instructions.
+349 it does not read.
+`checks.arm64-reference` keeps a part: two words of each form, 39 programs with their bytes and what they leave,
+and 30 statements that must be refused, against what `llvm-mc`, `ld.lld` and Unicorn gave
+(`reference.jsonl`). `checks.arm64-asim-tests` runs 21 of ASim's own test programs.
+
+1.0 MB to download (LLVM's assembler 0.83 MB, ASim 48 kB, the workers 33 and 38 kB), 6.7 MB on disk.
+Times on a machine of 16 cores with other work on it (the load average beside each), at full speed
+and with the browser held to half a core:
+
+| | Load average | From a key to its error, server running | Load, start and first run | Next run | Instructions a second, by loop | Printing 17.8 million characters |
+|---|---|---|---|---|---|---|
+| Chromium | 79 | 0.11 to 0.13 s | 0.38 s | 6 ms | 6.4 to 9.4 million | 2.3 s |
+| Chromium, half a core | 86 | 0.11 to 0.13 s | 0.60 s | 13 ms | 4.9 to 5.9 million | 3.5 s |
+| Firefox | 85 | 0.12 to 0.15 s | 0.71 s | 4 ms | 1.6 to 2.8 million | 7.7 s |
+| Firefox, half a core | 85 | 0.11 to 0.13 s | 0.84 s | 81 ms | 4.0 to 4.3 million | 5.2 s |
+| WebKit | 88 | 0.12 to 0.14 s | 0.66 s | 10 ms | 2.2 to 3.9 million | 5.9 s |
+| WebKit, half a core | 86 | 0.13 to 0.28 s | 1.1 s | 9 ms | 2.9 to 4.7 million | 5.0 s |
+
+The machine's other work moves these more than half a core does. The limit of 20 s is more than
+twice the slowest print, a program of 18 million instructions.

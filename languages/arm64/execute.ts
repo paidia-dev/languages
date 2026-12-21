@@ -1,0 +1,60 @@
+/**
+ * Runs a machine (machine.ts) to its end in slices, so that the worker hears the
+ * host between two of them: Stop, or another document's run. A program that does
+ * not end is stopped after `MAX_MS`, before the host's own limit, which would
+ * lose the machine and with it the registers.
+ */
+import type { End, Machine } from "./machine.ts";
+
+/** How long a program runs, without its waits for a key. */
+export const MAX_MS = 20_000;
+/** How long it computes between two sends of what it printed. */
+const SLICE_MS = 40;
+
+/** How a program ended, or why it did not. */
+export type Outcome = End | { by: "time" } | { by: "stopped" };
+
+/** Where a program's input comes from and what it prints goes to. */
+export interface Console {
+  read(): Promise<string | null>;
+  write(text: string): void;
+  signal: AbortSignal;
+}
+
+/** Those who wait for their turn: runs of several documents take it one after the other. */
+const waiting: (() => void)[] = [];
+const next = () => waiting.shift()?.();
+// Node.js, where the checks run, would take a port's messages before any other's.
+const { setImmediate } = globalThis as { setImmediate?: (act: () => void) => void };
+const channel = setImmediate ? undefined : new MessageChannel();
+if (channel) channel.port1.onmessage = next;
+
+/** Lets the worker take its messages. A timer would wait 4 ms. */
+const turn = () =>
+  new Promise<void>((resolve) => {
+    waiting.push(resolve);
+    if (channel) channel.port2.postMessage(null);
+    else setImmediate?.(next);
+  });
+
+export async function execute(machine: Machine, io: Console): Promise<Outcome> {
+  let left = MAX_MS;
+  for (;;) {
+    const start = performance.now();
+    const end = machine.run(start + Math.min(SLICE_MS, left));
+    if (machine.printed) {
+      io.write(machine.printed);
+      machine.printed = "";
+    }
+    // The time of a wait for a key is not the program's; that of another's turn is.
+    if (!end) await turn();
+    left -= performance.now() - start;
+    if (end === "key") {
+      const line = await io.read();
+      if (line === null) machine.close();
+      else machine.type(`${line}\n`);
+    } else if (end) return end;
+    if (io.signal.aborted) return { by: "stopped" };
+    if (left <= 0) return { by: "time" };
+  }
+}

@@ -103,6 +103,7 @@ in
         "agda"
         "rust"
         "go"
+        "arm64"
         "gleam"
         "scala"
         "sql"

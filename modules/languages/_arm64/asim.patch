@@ -1,0 +1,237 @@
+--- a/src/cpu_tool.js
++++ b/src/cpu_tool.js
+@@ -2519,7 +2519,7 @@
+         if (this.nways > 1) {
+             switch (this.replacement_strategy) {
+             case SimTool.Cache.LRU:
+-            case SimTool.Cace.FIFO:
++            case SimTool.Cache.FIFO:
+                 // look through subcaches to find oldest line
+                 oldest = this.age[aline];
+                 index = aline + this.nlines;
+@@ -2533,7 +2533,7 @@
+                 }
+                 break;
+             case SimTool.Cache.RANDOM:
+-                rway = Math.floor(Math.random() * (this.nways + 1));
++                rway = Math.floor(Math.random() * this.nways);
+                 break;
+             case SimTool.Cache.CYCLE:
+                 rway = (rway + 1) % this.nways;
+--- a/src/asim.js
++++ b/src/asim.js
+@@ -1934,7 +1934,8 @@
+         // build mask with required number of bits
+         let pattern = (1n << BigInt(nones)) - 1n;
+         // now ROR pattern by result.r bits
+-        pattern = BigInt.asUintN(size, ((pattern << BigInt(size)) | pattern) >> BigInt(result.r));
++        // (of immr, a mask of fewer than 64 bits uses the low ones alone)
++        pattern = BigInt.asUintN(size, ((pattern << BigInt(size)) | pattern) >> BigInt(result.r & (size - 1)));
+         // replicate to build 32-bit or 64-bit mask
+         result.sz = (result.z == 1) ? 64 : 32;
+         result.vmask = (result.sz == 32) ? this.mask32 : this.mask64;
+@@ -2213,6 +2214,9 @@
+             result.vmask = (result.x === 0) ? this.mask32 : this.mask64;
+             Xd = (result.d === 31) ? `${r}zr` : `${r}${result.d}`;
+             const Xdd = (result.e === 31) ? `${r}zr` : `${r}${result.e}`;
++            // XZR/WZR: load into the bit bucket, store from register_file[32]
++            if (result.d === 31) result.d = result.o ? 33 : 32;
++            if (result.e === 31) result.e = result.o ? 33 : 32;
+             result.opcode = (result.x === 1) ? 'ldpsw' : (result.o ? 'ldp' : 'stp');
+             result.iclass = 'ldstp';
+             result.handler = this.handlers.ldstp;
+@@ -2330,7 +2334,8 @@
+             result.iclass = 'cc';
+             result.handler = this.handlers.cc;
+             if (result.y === 1) {
+-                result.m = BigInt(result.m);   // for 64-bit operations
++                // for 64-bit operations; undo the redirection of register 31
++                result.m = BigInt(result.m === 32 ? 31 : result.m);
+                 result.assy = `${result.opcode} ${Xn},#${result.m},#${result.j},${cond}`;
+             } else
+                 result.assy = `${result.opcode} ${Xn},${Xm},#${result.j},${cond}`;
+@@ -2593,16 +2598,16 @@
+             result = op1 ^ op2;
+             break;
+         case 4:  // lsl
+-            result = op1 << op2;
++            result = op1 << (op2 & BigInt(info.sz - 1));
+             break;
+         case 5:  // lsr
+-            result = op1 >> op2;    // NB: op1 and op2 are unsigned
++            result = op1 >> (op2 & BigInt(info.sz - 1));    // NB: op1 and op2 are unsigned
+             break;
+         case 6:  // asr
+-            result = BigInt.asIntN(info.sz, op1) >> op2;
++            result = BigInt.asIntN(info.sz, op1) >> (op2 & BigInt(info.sz - 1));
+             break;
+         case 7:  // ror
+-            result = ((op1 << BigInt(info.sz)) | op1) >> op2;
++            result = ((op1 << BigInt(info.sz)) | op1) >> (op2 & BigInt(info.sz - 1));
+             break;
+         case 8:  // madd
+             result = tool.register_file[info.a] + (op1 * op2);
+@@ -2611,10 +2616,10 @@
+             result = tool.register_file[info.a] - (op1 * op2);
+             break;
+         case 10:  // sdiv
+-            result = BigInt.asIntN(info.sz, op1) / BigInt.asIntN(info.sz, op2);
++            result = (op2 === 0n) ? 0n : BigInt.asIntN(info.sz, op1) / BigInt.asIntN(info.sz, op2);
+             break;
+         case 11:  // udiv
+-            result = op1 / op2;
++            result = (op2 === 0n) ? 0n : op1 / op2;
+             break;
+         case 12:  // smulh
+             result = (BigInt.asIntN(info.sz, op1) * BigInt.asIntN(info.sz, op2)) >> 64n;
+@@ -2720,7 +2725,7 @@
+             test = flags & 0b1001;
+             return ((flags & 0b0100) === 0b0100) || ((test !== 0b0000) && (test !== 0b1001));
+         case 14: return true;
+-        case 15: return false;
++        case 15: return true;   // NV is true too
+         default: return false;
+         }
+     }
+@@ -2745,7 +2750,7 @@
+             if (xresult !== result) tool.nzcv |= 0x2;
+             const signed_n = BigInt.asIntN(info.sz,n);
+             const signed_m = BigInt.asIntN(info.sz,m);
+-            const signed_result = (info.x === 0) ? signed_n + signed_m : signed_n - signed_m;    // unsigned result
++            const signed_result = signed_n + signed_m + cin;    // m is already complemented for CCMP
+             if (BigInt.asIntN(info.sz, signed_result) !== signed_result) tool.nzcv |= 0x1;
+         } else tool.nzcv = info.j;
+         tool.pc = (tool.pc + 4n) & tool.mask64;
+@@ -2789,12 +2794,12 @@
+ 
+     // BR, BLR, RET
+     handle_br(tool, info, update_display) {
++        const next_pc = tool.register_file[info.n];   // before BLR writes X30: they may be the same
+         if (info.x === 1) {  // BLR
+             tool.register_file[30] = (tool.pc + 4n) & tool.mask64;
+             if (update_display) tool.reg_write(30, tool.register_file[30]);
+         }
+         if (update_display) tool.reg_read(info.h);
+-        const next_pc = tool.register_file[info.n];
+         if (next_pc === tool.pc) throw 'Halt Execution'; // detect branch-dot
+         tool.pc = next_pc;
+     }
+@@ -2803,7 +2808,7 @@
+     handle_cbz(tool, info, update_display) {
+         if (update_display) tool.reg_read(info.n);
+ 
+-        const Xn = tool.register_file[info.n];
++        const Xn = tool.register_file[info.n] & info.vmask;
+         const next_pc = (Xn === 0n ? info.x===0 : info.x===1) ? info.addr : (tool.pc + 4n) & tool.mask64;
+ 
+         // detect branch-dot
+@@ -2833,9 +2838,9 @@
+         const PA = tool.va_to_phys(info.offset);
+         let result;
+         try {
+-            result = tool.memory.read_biguint64(PA);
+-            if (info.x === 1) result = BigInt.asIntN(32, result) & tool.mask64;
+-            else result &= info.vmask;
++            if (info.x === 1) result = tool.memory.read_bigint32(PA);
++            else if (info.z === 0) result = tool.memory.read_biguint32(PA);
++            else result = tool.memory.read_biguint64(PA);
+         } catch (err) {
+             if (err instanceof RangeError)
+                 err = `memory address 0x${PA.toString(16)} out of bounds`;
+@@ -2859,7 +2864,8 @@
+     // info.z       0=byte, 1=halfword, 2=word, 3=dword
+     // info.s       0=str, 1=ldr, 2,3=ldrs
+     handle_ldst(tool, info, update_display) {
+-        let EA = tool.register_file[info.n];   // read base register
++        const base = tool.register_file[info.n];   // read base register
++        let EA = base;
+ 
+         // adjust with offset
+         switch (info.osel) {
+@@ -2934,6 +2940,7 @@
+                 }
+             }
+         } catch (err) {
++            tool.register_file[info.n] = base;   // a fault leaves the base as it was
+             if (err instanceof RangeError)
+                 err = `memory address 0x${PA.toString(16)} out of bounds`;
+             throw err;
+@@ -2944,7 +2951,8 @@
+ 
+     // LDP, LDPSW, STP
+     handle_ldstp(tool, info, update_display) {
+-        let EA = tool.register_file[info.n];   // read base register
++        const base = tool.register_file[info.n];   // read base register
++        let EA = base;
+         if (update_display) tool.reg_read(info.n);
+ 
+         // adjust with offset
+@@ -2973,10 +2981,10 @@
+                 if (info.x === 0) { // 32-bit
+                     const data1 =  tool.register_file[info.d] & tool.mask32;
+                     PA = PA1;
+-                    tool.memory.write_bigint32_aligned(PA1, data1);
++                    tool.memory.write_bigint32(PA1, data1);
+                     const data2 = tool.register_file[info.e] & tool.mask32;
+                     PA = PA2;
+-                    tool.memory.write_bigint32_aligned(PA2, data2);
++                    tool.memory.write_bigint32(PA2, data2);
+                     if (update_display) {
+                         tool.reg_read(info.d);
+                         tool.reg_read(info.e);
+@@ -2985,9 +2993,9 @@
+                     }
+                 } else {  // 64-bit
+                     PA = PA1;
+-                    tool.memory.write_bigint64_aligned(PA1, tool.register_file[info.d]);
++                    tool.memory.write_bigint64(PA1, tool.register_file[info.d]);
+                     PA = PA2;
+-                    tool.memory.write_bigint64_aligned(PA2, tool.register_file[info.e]);
++                    tool.memory.write_bigint64(PA2, tool.register_file[info.e]);
+                     if (update_display) {
+                         tool.reg_read(info.d);
+                         tool.reg_read(info.e);
+@@ -2998,9 +3006,9 @@
+             } else {  // ld
+                 if (info.x === 0) { // 32-bit
+                     PA = PA1;
+-                    tool.register_file[info.d] = tool.memory.read_biguint32_aligned(PA1);
++                    tool.register_file[info.d] = tool.memory.read_biguint32(PA1);
+                     PA = PA2;
+-                    tool.register_file[info.e] = tool.memory.read_biguint32_aligned(PA2);
++                    tool.register_file[info.e] = tool.memory.read_biguint32(PA2);
+                     if (update_display) {
+                         tool.reg_write(info.d, tool.register_file[info.d]);
+                         tool.reg_write(info.e, tool.register_file[info.e]);
+@@ -3009,9 +3017,9 @@
+                     }
+                 } else if (info.x === 2) {  // 64-bit
+                     PA = PA1;
+-                    tool.register_file[info.d] = tool.memory.read_bigint64_aligned(PA1);
++                    tool.register_file[info.d] = tool.memory.read_bigint64(PA1);
+                     PA = PA2;
+-                    tool.register_file[info.e] = tool.memory.read_bigint64_aligned(PA2);
++                    tool.register_file[info.e] = tool.memory.read_bigint64(PA2);
+                     if (update_display) {
+                         tool.reg_write(info.d, tool.register_file[info.d]);
+                         tool.reg_write(info.e, tool.register_file[info.e]);
+@@ -3020,9 +3028,9 @@
+                     }
+                 } else { // ldpsw
+                     PA = PA1;
+-                    tool.register_file[info.d] = tool.memory.read_bigint32_aligned(PA1);
++                    tool.register_file[info.d] = tool.memory.read_bigint32(PA1);
+                     PA = PA2;
+-                    tool.register_file[info.e] = tool.memory.read_bigint32_aligned(PA2);
++                    tool.register_file[info.e] = tool.memory.read_bigint32(PA2);
+                     if (update_display) {
+                         tool.reg_write(info.d, tool.register_file[info.d]);
+                         tool.reg_write(info.e, tool.register_file[info.e]);
+@@ -3032,6 +3040,7 @@
+                 }
+             }
+         } catch(err) {
++            tool.register_file[info.n] = base;   // a fault leaves the base as it was
+             if (err instanceof RangeError)
+                 err = `memory address 0x${PA.toString(16)} out of bounds`;
+             throw err;

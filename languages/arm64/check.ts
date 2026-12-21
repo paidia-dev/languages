@@ -1,0 +1,622 @@
+/**
+ * Checks the ARM package's behaviour beyond the conformance kit's, under
+ * Node.js in the world the sandbox frame gives a worker. Run by the
+ * `arm64-behaviour` check:
+ *
+ *   node languages/arm64/check.ts <package-dir>
+ *
+ * The kit proves the workers answer; this proves what they answer: the four
+ * outputs of one run, the reader's input, each way a program stops, runs at the
+ * same time, what is said of a text that does not assemble, and that the help and
+ * the grammar cover every instruction that runs here. Whether the instructions do
+ * what they should is reference.ts's.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInThisContext } from "node:vm";
+import { startPackage } from "@paidia/core/conformance";
+import { type Grammar, Highlighter } from "@paidia/core/highlight";
+import type { Item, Range } from "@paidia/protocol";
+import type { SimTool } from "./asim.ts";
+import { Assembler } from "./assembler.ts";
+import { execute } from "./execute.ts";
+import { DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
+import { machineOn } from "./machine.ts";
+
+const [dir] = process.argv.slice(2);
+if (!dir) throw new Error("usage: check.ts <package-dir>");
+
+const workers = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+/** The same on a page that can ask the reader while a program runs: these are the reader's lines. */
+const asking = await startPackage(dir, {
+  roles: ["outputs"],
+  variant: 0,
+  features: { input: ["typed", "later"] },
+});
+
+interface Produced {
+  status: string;
+  stdout: string;
+  stderr: string;
+  problems: { range: Range; message: string }[];
+  verdicts: { name: string; ok: boolean; message?: string }[];
+  /** Each table's rows, joined by spaces. */
+  tables: string[][];
+  text: string;
+}
+
+let count = 0;
+/** Opens a text and gives what produces its outputs, in the order of a run. */
+function program(text: string, stdin?: string, host = workers) {
+  const uri = host.open(text, { uri: `playground:///check/p${++count}.s` });
+  return async (output: string): Promise<Produced> => {
+    const { status, items } = await host.produce(
+      {
+        output,
+        textDocument: { uri },
+        trigger: output === "listing" ? "change" : "run",
+        ...(stdin === undefined || output !== "run" ? {} : { stdin }),
+      },
+      { timeoutMs: 60_000 },
+    );
+    const of = <T>(kind: string) =>
+      items.filter((i: Item) => i.kind === kind).map((i: Item) => i.data as T);
+    const stream = (name: string) =>
+      of<{ stream: string; text: string }>("text/x-ansi")
+        .filter((d) => d.stream === name)
+        .map((d) => d.text)
+        .join("");
+    return {
+      status,
+      stdout: stream("stdout"),
+      stderr: stream("stderr"),
+      problems: of<Produced["problems"]>("application/vnd.playground.diagnostics+json").flat(),
+      verdicts: of<Produced["verdicts"]>("application/vnd.playground.verdicts+json").flat(),
+      tables: of<{ rows: unknown[][] }>("application/vnd.playground.table+json").map((t) =>
+        t.rows.map((row) => row.join(" ")),
+      ),
+      text: [
+        ...of<string>("text/plain"),
+        ...of<{ text: string }>("application/vnd.playground.code+json").map((c) => c.text),
+      ].join("\n"),
+    };
+  };
+}
+
+/** The assembler and the machine themselves, for what the workers do not tell. */
+const assembler = new Assembler(new WebAssembly.Module(readFileSync(join(dir, "assembler.wasm"))));
+const asim = readFileSync(join(dir, "asim.js"), "utf8");
+const Machine = machineOn(runInThisContext(`${asim}\nSimTool`) as SimTool);
+
+let failed = 0;
+function expect(name: string, condition: boolean, detail: () => unknown) {
+  if (condition) console.log(`ok   ${name}`);
+  else {
+    failed++;
+    console.log(`FAIL ${name}\n${JSON.stringify(detail(), null, 1).slice(0, 3000)}`);
+  }
+}
+
+// The outputs of one run.
+{
+  const of = program(`        mov x1, #-2
+        adr x2, there
+        str x1, [x2]
+        mov w3, #'h'
+        strb w3, [x2, #8]
+        mov w3, #'i'
+        strb w3, [x2, #9]
+        cmp x1, #0
+        mrs x19, cycles
+        hlt #0
+        .bss
+there:  .space 16
+        .mverify there, 0xfffffffe, 0xffffffff
+`);
+  const run = await of("run");
+  expect(
+    "a run with checks: silent, each word a verdict",
+    run.status === "ok" && !run.stdout && !run.stderr && run.verdicts.every((v) => v.ok),
+    () => run,
+  );
+  expect(
+    "the checked words are named by their label",
+    run.verdicts.map((v) => v.name).join() === "0x28 (there),0x2c (there+4)",
+    () => run.verdicts,
+  );
+  const registers = await of("registers");
+  expect(
+    "the registers it names, and the flags",
+    registers.tables[0]?.join() === "x1 0xfffffffffffffffe -2,x2 0x28 40,x3 0x69 105,x19 0x9 9" &&
+      registers.tables[1]?.join() === "1 0 1 0 0x24 10",
+    () => registers,
+  );
+  const memory = await of("memory");
+  expect(
+    "the memory it wrote, text as text",
+    memory.tables[0]?.join("|") === '0x28 there 0xfffffffffffffffe -2|0x30 there+8 68 69 "hi"',
+    () => memory,
+  );
+  const again = await of("registers");
+  expect(
+    "asked again, the registers are a new run's",
+    again.tables.join() === registers.tables.join(),
+    () => again,
+  );
+}
+{
+  const of = program(
+    'one = 1\nloop: mov x0, #one\n b loop\n.data\nd: .word 1, 2\n.asciz "ab"\ne: .space 20\n',
+  );
+  const listing = await of("listing");
+  expect(
+    "the machine code beside its lines, data as its bytes",
+    listing.text ===
+      [
+        ".text",
+        "loop:",
+        "00000000  d2800020  mov x0, #one",
+        "00000004  17ffffff  b loop",
+        ".data",
+        "d:",
+        "00000008  01 00 00 00 02 00 00 00",
+        "00000010  61 62 00  ab.",
+        "e:",
+        "00000013  20 bytes of 0",
+      ].join("\n"),
+    () => listing.text,
+  );
+  const wrong = await program("mov x0, #1\nadd x0\n")("listing");
+  expect(
+    "no machine code of a program with errors",
+    wrong.status === "error" && wrong.stderr.startsWith("line 2: An operand is missing"),
+    () => wrong,
+  );
+}
+{
+  const of = program(
+    ".cache 4, 2, 2, lru, writeback\nadr x1, a\nldr x0, [x1]\nldr x0, [x1, #8]\nhlt #0\n.data\n.balign 8\na: .quad 1, 2\n",
+  );
+  await of("run");
+  const memory = await of("memory");
+  expect(
+    "what a cache would have held",
+    memory.text === "The program wrote nothing to the memory." &&
+      memory.tables[0]?.[0] ===
+        "4 words, 2 lines, 2 ways, lru, writeback 3 of 4 1 of 2 none 66.7 %",
+    () => memory,
+  );
+}
+
+// Input: every key, then 0; a program that waits past the end stops.
+{
+  const echo = "loop: mrs x0, console\ncbz x0, end\nmsr console, x0\nb loop\nend: hlt #0\n";
+  const p = await program(echo, "né\n\u{1F600}x")("run");
+  expect(
+    "the keys of the input, then 0",
+    p.status === "ok" && p.stdout === "né\n\u{1F600}x\n",
+    () => p,
+  );
+  // The field's text is the whole input, also where the page could ask; an empty field asks.
+  const field = await program(echo, "field", asking)("run");
+  expect(
+    "text in the input field is read, and no more asked",
+    field.stdout === "field\n",
+    () => field,
+  );
+  const asked = await program(echo, "", asking)("run");
+  expect("an empty input field asks the reader", asked.stdout === "typed\nlater\n", () => asked);
+  const none = await program(echo)("run");
+  expect("no input is an end", none.status === "ok" && none.stdout === "", () => none);
+  const polls = await program("loop: mrs x0, console\nb loop\n", "a")("run");
+  expect(
+    "one that waits for a key after the end stops there",
+    polls.status === "ok" &&
+      /^Stopped on line [12]: it waits for a key, and the input has ended\.\n$/.test(polls.stderr),
+    () => polls,
+  );
+}
+
+// Each way to stop: the status, what is said, and where.
+for (const [name, text, status, said, line] of [
+  ["hlt", "hlt #0", "ok", "", undefined],
+  ["hlt with a number", "nop\nhlt #3", "ok", "Stopped by `hlt #3` on line 2.\n", undefined],
+  ["brk", "brk #1", "ok", "Stopped by `brk #1` on line 1.\n", undefined],
+  ["a branch to itself", "b .", "ok", "Stopped: the branch on line 1 goes to itself.\n", undefined],
+  ["ret at the top", "ret", "ok", "", undefined],
+  [
+    "the end of the code",
+    "nop\nnop\n",
+    "error",
+    "line 2: the program runs on past its last instruction here: end it with `hlt`",
+    1,
+  ],
+  [
+    "on into data",
+    "nop\nb a\n.data\n.word 1\na: .word 2",
+    "error",
+    "line 2: the program goes on at address 0xc, where there is no instruction",
+    1,
+  ],
+  [
+    "a load outside",
+    "nop\nldr x0, [x0, #4000]\nhlt #0",
+    "error",
+    "address 0xfa0 is outside the program's memory, which ends at 0xb",
+    1,
+  ],
+  ["a load past the data", "ldr x0, [x0, #8]\nhlt #0", "error", "address 0x8 is outside", 0],
+  [
+    "a store into the code",
+    "nop\nstr x0, [x0]\nhlt #0",
+    "error",
+    "line 2: address 0x0 is in the program's code, which nothing may write",
+    1,
+  ],
+  [
+    "a store into what is only read",
+    "adr x0, a\nstr x0, [x0]\nhlt #0\n.section .rodata\na: .quad 1",
+    "error",
+    "address 0xc is in a section that is only read",
+    1,
+  ],
+  [
+    "a full stack",
+    "f: stp x29, x30, [sp, #-16]!\nbl f\nhlt #0",
+    "error",
+    "line 1: the stack is full: it has 64 KiB",
+    0,
+  ],
+  ["an empty stack", "ldr x0, [sp], #16\nhlt #0", "error", "nothing is on the stack here", 0],
+  [
+    "a stack pointer between two multiples of 16",
+    "sub sp, sp, #8\nstr x0, [sp]\nhlt #0",
+    "error",
+    "no multiple of 16",
+    1,
+  ],
+  ["a system call", "svc #0", "error", "there is none here", 0],
+  ["a wrong check", "hlt #0\n.data\na: .word 1\n.mverify a, 2", "error", "", undefined],
+  ["an error of the text", "nop\nfmov d0, #1.0", "error", "line 2: `fmov` does not run", 1],
+] as [string, string, string, string, number | undefined][]) {
+  const of = program(text);
+  const p = await of("run");
+  const registers = await of("registers");
+  expect(
+    name,
+    p.status === status &&
+      (status === "ok" ? p.stderr === said : p.stderr.includes(said)) &&
+      p.problems[0]?.range.start.line === line &&
+      registers.status === status &&
+      (name === "an error of the text" || registers.tables.length > 0),
+    () => ({ p, registers }),
+  );
+}
+
+// A loop without an end stops by the package's own limit, and the registers stay.
+{
+  const of = program("loop: add x0, x0, #1\nb loop\n");
+  const p = await of("run");
+  const registers = await of("registers");
+  const [, , , , , counted] = (registers.tables[1]?.[0] ?? "").split(" ");
+  expect(
+    `an endless loop ends after 20 seconds (${counted} instructions)`,
+    p.status === "error" &&
+      /^The program did not end: stopped after 20 seconds/.test(p.stderr) &&
+      /^x0 0x[0-9a-f]{5,} \d{6,}$/.test(registers.tables[0]?.[0] ?? ""),
+    () => ({ p, registers }),
+  );
+  const next = await program("mov x0, #'k'\nmsr console, x0\nhlt #0")("run");
+  expect("the worker runs the next program", next.stdout === "k", () => next);
+}
+
+// Two documents run at once, each on its own machine, and the worker hears the host meanwhile.
+{
+  const endless = program("mov x1, #1\nloop: add x0, x0, #1\nb loop\n")("run");
+  const loop = (letter: string) =>
+    program(
+      `mov x2, #${letter}\nmovz x1, #30, lsl #16\nloop: subs x1, x1, #1\nb.ne loop\nmsr console, x2\nhlt #0\n`,
+    );
+  const [a, b] = [loop("'a'"), loop("'b'")];
+  let ended = false;
+  endless.then(() => {
+    ended = true;
+  });
+  const [first, second] = await Promise.all([a("run"), b("run")]);
+  const [x, y] = [await a("registers"), await b("registers")];
+  expect(
+    "two programs run while a third has no end",
+    !ended &&
+      first.stdout === "a" &&
+      second.stdout === "b" &&
+      x.tables[0]?.join() === "x1 0x0 0,x2 0x61 97" &&
+      y.tables[0]?.join() === "x1 0x0 0,x2 0x62 98",
+    () => ({ ended, first, second, x, y }),
+  );
+  const third = await endless;
+  expect("which ends by the limit", third.stderr.includes("after 20 seconds"), () => third);
+}
+
+// Stop: a program that computes ends within its slice.
+{
+  const { program: loop } = assembler.assemble("b next\nnext: b .-4\n");
+  const stop = new AbortController();
+  let stopped = 0;
+  setTimeout(() => {
+    stop.abort();
+    stopped = performance.now();
+  }, 100);
+  const end = loop
+    ? await execute(new Machine(loop), {
+        read: async () => null,
+        write: () => {},
+        signal: stop.signal,
+      })
+    : undefined;
+  const took = performance.now() - stopped;
+  expect("Stop ends a program that computes", end?.by === "stopped" && took < 2000, () => ({
+    end,
+    took,
+  }));
+}
+
+// A page's hidden setup stands before the reader's code: the lines named are the reader's.
+{
+  const setup = ".macro print char\nmov x0, #\\char\nmsr console, x0\nmov x0, #0\n.endm\n";
+  const uri = workers.open(`${setup}print 'k'\nldr x0, [x0, #4096]\nhlt #0\n`, {
+    uri: "playground:///check/setup.s",
+  });
+  const { items } = await workers.produce({
+    output: "run",
+    textDocument: { uri },
+    trigger: "run",
+    firstLine: 5,
+  });
+  expect(
+    "a macro of the page's setup, and the reader's line",
+    JSON.stringify(items).includes('"k"') && JSON.stringify(items).includes("line 2: address"),
+    () => items,
+  );
+}
+
+// What does not assemble: what is said, at which text.
+for (const [name, text, at, said] of [
+  ["a name that is none", "movx x0, #1", "movx", /^`movx` is no instruction of A64/],
+  ["both sizes", "add x0, x1, w2", "add x0, x1, w2", /`w` the low 32/],
+  ["no floating point", "nop\nfadd d0, d1, d2", "fadd d0, d1, d2", /without floating point/],
+  ["no atomics", "ldxr x0, [x1]", "ldxr x0, [x1]", /without atomic loads/],
+  ["no vectors in a known one", "ldr q0, [x1]", "ldr q0, [x1]", /^`q0` is a register for/],
+  ["an unknown system register", "mrs x0, midr_el1", "mrs x0, midr_el1", /^The system registers/],
+  ["a constant for `mov`", "mov x0, #0x12345", "#0x12345", /write `ldr x0, =value`/],
+  ["a constant for `add`", "add x0, x0, #5000", "#5000", /from 0 to 4095: put this one/],
+  ["a constant for `and`", "and x0, x0, #5", "#5", /ones are one run/],
+  ["an offset", "ldrb w0, [x1, #-300]", "#-300", /^The offset must be from -256 to 255, or/],
+  ["a shift", "lsl x0, x1, #64", "#64", /^This must be from 0 to 63$/],
+  ["an address as a constant", "mov x0, #a\na: nop", "a", /^`a` is an address/],
+  [
+    "a number for its size",
+    ".data\n.byte 300",
+    "300",
+    /1 byte of `.byte`: `.hword` has 2, `.word`/,
+  ],
+  ["an address in 2 bytes", ".data\na: .hword a", "a", /^An address does not fit here/],
+  ["a missing label", "b nowhere", "nowhere", /^Nothing here is called `nowhere`$/],
+  ["a label twice", "a: nop\na: nop", "a", /^`a` is already defined on line 1$/],
+  [
+    "a label too far",
+    "nop\nadr x0, a\n.data\n.space 2000000\na: .byte 1",
+    "adr x0, a",
+    /1 MiB away/,
+  ],
+  [
+    "a literal between",
+    "ldr x0, a\n.data\n.byte 1\na: .quad 1",
+    "ldr x0, a",
+    /multiple of the size/,
+  ],
+  [
+    "code after data",
+    "nop\n.byte 1\nadd x0, x0, #1",
+    "add x0, x0, #1",
+    /^This instruction is at 0x5/,
+  ],
+  ["one register twice", "ldp x0, x0, [sp]", "ldp x0, x0, [sp]", /leaves open.*are the same$/],
+  ["a base that is loaded", "ldr x0, [x0], #8", "ldr x0, [x0], #8", /leaves open.*stored$/],
+  ["an open macro", ".macro m\nnop", ".macro", /^This has no `.endm`$/],
+  ["an open `.if`", ".if 1\nnop", "nop", /^An `.if` before this has no `.endif`$/],
+  [
+    "in a macro",
+    ".macro say c\nmov x0, #\\c\n.endm\nsay 300000",
+    "say 300000",
+    /^This makes `mov x0, #300000`: `mov` cannot make this constant/,
+  ],
+  [
+    "a macro without an end",
+    ".macro m\nnop\nm\n.endm\nm",
+    "m",
+    /This macro uses itself without an end$/,
+  ],
+  ["too many bytes", "nop\n.data\n.space 4000000000", ".space 4000000000", /16 MiB at most$/],
+  [
+    "a branch to what is not aligned",
+    'b over\nm: .asciz "hi"\nover: hlt #0',
+    "b over",
+    /^`b` goes only to addresses that are a multiple of 4: put `.align 2` before the label$/,
+  ],
+  [
+    "a constant of more than 8 bytes",
+    ".quad 0x12345678901234567",
+    "0x12345678901234567",
+    /^`0x12345678901234567` does not fit in the 8 bytes of `.quad`$/,
+  ],
+  [
+    "an address that does not fit",
+    "nop\nv: .word 1, v - 8",
+    ".word 1, v - 8",
+    /^This address does not fit in the 4 bytes of `.word`$/,
+  ],
+  [
+    "a word for an instruction",
+    "nop\n.inst 0xd503201f",
+    ".inst 0xd503201f",
+    /^`.inst` does not run/,
+  ],
+  [
+    "a repetition without an end",
+    ".rept 1000000000\nnop\n.endr",
+    ".rept 1000000000",
+    /grows too large/,
+  ],
+] as [string, string, string, RegExp][]) {
+  const { problems, program } = assembler.assemble(text);
+  const { start, end } = problems[0]?.range ?? { start: { line: 0, character: 0 }, end: undefined };
+  const marked = text.split("\n")[start.line]?.slice(start.character, end?.character) ?? "";
+  const { length } = problems.filter((p) => p.severity === 1);
+  expect(
+    `said of ${name}`,
+    !program && length === 1 && marked === at && said.test(problems[0]?.message ?? ""),
+    () => ({ marked, problems }),
+  );
+}
+{
+  // ASim's own names in a macro, a string, a comment, as a label and a constant, in capitals.
+  const { problems, program: got } = assembler.assemble(`.macro get reg, what
+        mrs \\reg, \\what
+.endm
+        get x0, console         // mrs x0, console
+        get x1, cycles
+        mRS X2, NZCV
+        MSR CONSOLE, X0
+        adr x3, console
+        hlt #0
+cycles = 3
+        .data
+console: .ascii "msr console, x0"
+        .byte cycles
+`);
+  const image = got && Buffer.from(got.image);
+  expect(
+    "`console` and `cycles` are registers of `msr` and `mrs` alone",
+    problems.length === 0 &&
+      image?.toString("latin1", 24) === "msr console, x0\x03" &&
+      image?.toString("hex", 0, 16) === "200030d5610030d502423bd5200010d5",
+    () => ({ problems, image: image?.toString("hex") }),
+  );
+  const { program: padded } = assembler.assemble("nop\n.balign 16\n_start: hlt #0\n");
+  expect(
+    "code is aligned with `nop`, and a program starts at `_start`",
+    padded?.entry === 16 &&
+      Buffer.from(padded.image).toString("hex", 4, 16) === "1f2003d5".repeat(3),
+    () => padded,
+  );
+  const lost = assembler.assemble("mov w0, #0x10000ffff\nsvc #0\n").problems;
+  expect(
+    "warnings of a constant that loses its high bits, and of a system call",
+    lost.map((p) => p.severity).join() === "2,2" &&
+      /^`w0` holds 32 bits/.test(lost[0]?.message ?? "") &&
+      /^There is no operating system/.test(lost[1]?.message ?? ""),
+    () => lost,
+  );
+}
+
+// Every form the help gives runs here, with and without its optional part; every instruction that
+// runs has help; and each has a colour, not a macro's.
+{
+  const VALUES: [RegExp, string][] = [
+    [/#-?\d+\.\.(\d+)/g, "#$1"],
+    [/#0, 16, 32 or 48/, "#16"],
+    [/\bcond\b/, "ne"],
+    [/\blabel\b/, "here"],
+    [/#(offset|step|lsb|immr)\b/, "#8"],
+    [/#(width|bit|n)\b/, "#5"],
+    [/#(flags|constant)\b/, "#9"],
+    [/#(bits|imms)\b/, "#15"],
+    [/=value/, "=0x123456789"],
+    ...[..."dnmtab"].map((r, i): [RegExp, string] => [
+      new RegExp(`\\b([XW])${r}\\b`, "g"),
+      `$1${i}`,
+    ]),
+  ];
+  const statements = ([name, [forms]]: [string, [string, string]]) =>
+    forms
+      .split(" | ")
+      .flatMap((form) =>
+        [form.replace(/[{}]/g, ""), form.replace(/\s*\{.*\}/, "")].map((operands) =>
+          `${name === "b.cond" ? "b.ne" : name} ${operands}`.replace(/.*/, (one) =>
+            VALUES.reduce((text, [what, value]) => text.replace(what, value), one),
+          ),
+        ),
+      );
+  const runs = (statement: string) => {
+    const { problems } = assembler.assemble(`here: ${statement}\n`);
+    return problems.every((p) => p.severity === 2);
+  };
+  const all = Object.entries(INSTRUCTIONS).map((entry): [string, string[]] => [
+    entry[0],
+    statements(entry),
+  ]);
+  const wrong = all.flatMap(([, list]) => list).filter((one) => !runs(one));
+  expect(
+    `each form of the help runs, of ${all.length} instructions`,
+    all.length > 100 && wrong.length === 0,
+    () => wrong,
+  );
+  // What instructions.ts says of W registers.
+  const narrow = all
+    .filter(([, list]) => /\bX/.test(list[0] ?? "") && !/\bW/.test(list[0] ?? ""))
+    .filter(
+      ([, list]) =>
+        !runs((list[0] ?? "").replace(/\bX(?=\d)(?![^[]*\])/g, "W").replace("#63", "#31")),
+    )
+    .map(([name]) => name);
+  expect(
+    "the instructions on 64 bits alone",
+    narrow.sort().join() === "adr,adrp,blr,br,ldpsw,ldrsw,ldursw,mrs,msr,ret,rev32,smulh,umulh",
+    () => narrow,
+  );
+
+  const directives = Object.keys(DIRECTIVES);
+  const none = directives.filter((name) =>
+    assembler.assemble(name).problems.some((p) => p.message.includes("is no directive")),
+  );
+  expect(`LLVM has the ${directives.length} directives`, none.length === 0, () => none);
+
+  // The words of the comparison, as LLVM names them: every form that runs is among them.
+  const named = new Set(
+    [
+      ...readFileSync(join(import.meta.dirname, "reference.jsonl"), "utf8").matchAll(
+        /"is":"([\w.]+)/g,
+      ),
+    ].map((m) => m[1] ?? ""),
+  );
+  const unknown = [...named].filter((name) => !help(name));
+  expect(
+    `help for the ${named.size} names of what runs`,
+    named.size > 80 && !unknown.length,
+    () => ({
+      unknown,
+    }),
+  );
+
+  const grammar = JSON.parse(readFileSync(join(dir, "arm64.tmLanguage.json"), "utf8")) as Grammar;
+  const highlighter = new Highlighter([grammar]);
+  const classes = (name: string) =>
+    highlighter
+      .tokenize(grammar.name, `        ${name} x0`)
+      .find((t) => t.from <= 8 && t.to >= 8 + name.length)?.classes;
+  const macro = classes("mymacro");
+  const plain = [...named, ...Object.keys(INSTRUCTIONS), ...directives]
+    .map((name) => name.replace("b.cond", "b.ne"))
+    .filter((name) => !classes(name) || classes(name) === macro);
+  expect("a colour for each, not a macro's", macro !== undefined && plain.length === 0, () => ({
+    macro,
+    plain,
+  }));
+}
+
+workers.close();
+asking.close();
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}
