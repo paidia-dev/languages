@@ -1,0 +1,9 @@
+sat
+(
+  (define-fun chickens () Int
+    23)
+  (define-fun rabbits () Int
+    12)
+)
+Can the number of feet be odd?
+unsat

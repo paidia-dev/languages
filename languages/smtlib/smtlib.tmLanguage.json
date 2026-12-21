@@ -1,0 +1,82 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SMT-LIB",
+  "scopeName": "source.smtlib",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#declarations" },
+    { "include": "#commands" },
+    { "include": "#terms" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.semicolon.smtlib", "match": ";.*$" },
+        { "name": "comment.block.smtlib", "begin": "#\\|", "end": "\\|#" }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "(?<=\\()\\s*((?:declare|define)-(?:sort|datatype|sort-parameter|type-var))\\s+(\\|[^|]*\\||[A-Za-z~!@$%^&*_+=<>.?/\\-][\\w~!@$%^&*+=<>.?/\\-]*)",
+          "captures": {
+            "1": { "name": "keyword.other.smtlib" },
+            "2": { "name": "entity.name.type.smtlib" }
+          }
+        },
+        {
+          "match": "(?<=\\()\\s*((?:declare|define)-(?:const|fun-rec|fun))\\s+(\\|[^|]*\\||[A-Za-z~!@$%^&*_+=<>.?/\\-][\\w~!@$%^&*+=<>.?/\\-]*)",
+          "captures": {
+            "1": { "name": "keyword.other.smtlib" },
+            "2": { "name": "entity.name.function.smtlib" }
+          }
+        }
+      ]
+    },
+    "commands": {
+      "name": "keyword.other.smtlib",
+      "match": "(?<=\\()\\s*(?:apply|assert(?:-soft)?|check-sat(?:-assuming|-using)?|declare-[a-z\\-]+|define-[a-z\\-]+|display|echo|eval|exit|get-[a-z\\-]+|help(?:-tactic)?|maximize|minimize|pop|push|query|reset(?:-assertions)?|rule|set-(?:info|logic|option)|simplify)(?![\\w~!@$%^&*+=<>.?/\\-])"
+    },
+    "terms": {
+      "patterns": [
+        { "name": "constant.other.symbol.keyword.smtlib", "match": ":[\\w~!@$%^&*+=<>.?/\\-]+" },
+        {
+          "name": "string.quoted.double.smtlib",
+          "begin": "\"",
+          "end": "\"(?!\")",
+          "patterns": [
+            {
+              "name": "constant.character.escape.smtlib",
+              "match": "\"\"|\\\\u\\{[0-9a-fA-F]{1,5}\\}|\\\\u[0-9a-fA-F]{4}"
+            }
+          ]
+        },
+        { "name": "variable.other.quoted.smtlib", "match": "\\|[^|]*\\|" },
+        {
+          "name": "constant.numeric.smtlib",
+          "match": "(?<![\\w~!@$%^&*+=<>.?/\\-])(?:#x[0-9a-fA-F]+|#b[01]+|\\d+(?:\\.\\d+)?)(?![\\w~!@$%^&*+=<>.?/\\-])"
+        },
+        {
+          "name": "constant.language.smtlib",
+          "match": "(?<![\\w~!@$%^&*+=<>.?/\\-])(?:true|false)(?![\\w~!@$%^&*+=<>.?/\\-])"
+        },
+        {
+          "name": "keyword.control.smtlib",
+          "match": "(?<![\\w~!@$%^&*+=<>.?/\\-])(?:let|forall|exists|lambda|match|par|as|ite|_|!)(?![\\w~!@$%^&*+=<>.?/\\-])"
+        },
+        {
+          "name": "support.type.smtlib",
+          "match": "(?<![\\w~!@$%^&*+=<>.?/\\-])(?:Array|BitVec|Bool|Float(?:16|32|64|128|ingPoint)|Int|Real|RegLan|RoundingMode|Seq|Set|String)(?![\\w~!@$%^&*+=<>.?/\\-])"
+        },
+        {
+          "name": "keyword.operator.smtlib",
+          "match": "(?<![\\w~!@$%^&*+=<>.?/\\-])(?:=>|<=|>=|and|or|not|xor|distinct|div|mod|abs|[=<>+*/\\-])(?![\\w~!@$%^&*+=<>.?/\\-])"
+        },
+        {
+          "name": "support.function.smtlib",
+          "match": "(?<=\\()(?:bv[a-z]+|fp\\.[A-Za-z]+|str\\.[\\w.+<=]+|re\\.[\\w.+*]+|seq\\.[\\w.+]+|select|store|concat|extract|repeat|zero_extend|sign_extend|rotate_left|rotate_right|to_real|to_int|is_int|ubv_to_int|sbv_to_int|int_to_bv)(?![\\w~!@$%^&*+=<>.?/\\-])|(?<=\\(_ )(?:extract|repeat|zero_extend|sign_extend|rotate_left|rotate_right|int_to_bv|divisible|is|map)(?![\\w~!@$%^&*+=<>.?/\\-])"
+        }
+      ]
+    }
+  }
+}

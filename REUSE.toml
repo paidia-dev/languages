@@ -46,6 +46,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Go Authors"
 SPDX-License-Identifier = "BSD-3-Clause"
 
+# A patch of Z3's timers (MIT).
+[[annotations]]
+path = "modules/languages/_smtlib/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Z3 contributors"
+SPDX-License-Identifier = "MIT"
+
 # A patch of the Scala 3 compiler's browser worker, in EPFL's scala3-on-wasm (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_scala/*.patch"

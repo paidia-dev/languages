@@ -1,0 +1,8 @@
+Can (low + high) / 2 lie outside?
+sat
+((low #x60)
+ (high #xa0)
+ ((bvadd low high) #x00)
+ ((bvudiv (bvadd low high) #x02) #x00))
+Can low + (high - low) / 2?
+unsat

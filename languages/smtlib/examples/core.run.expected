@@ -1,0 +1,5 @@
+unsat
+(ann-has-class bob-leaves-at-two)
+And if Bob can stay?
+sat
+((start 13))

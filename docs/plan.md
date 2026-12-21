@@ -32,6 +32,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scala (after the split) | L30 |
 | Go (after the split) | L37 |
 | Scheme | D48 |
+| SMT-LIB (after the split) | L40 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
@@ -1416,6 +1417,71 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
 
 Checked by `go-conformance`, `go-examples`, `go-behaviour`, the unit tests of `library.ts` and
 `messages.ts` and the spec in three browsers.
+
+### L40. SMT-LIB on Z3, built from its release (2026-12-22)
+
+`smtlib` runs SMT-LIB 2 scripts on Z3 5.5.0, the newest release (2026-12-05), in WebAssembly on
+one thread. The newest SMT-LIB is 2.7; Z3 reads it, except `declare-sort-parameter`, for which it
+has `declare-type-var`.
+
+- **Whose build.** Z3's own CMake build under Emscripten. Z3's project supports and releases that
+  target twice: the npm package `z3-solver` (`src/api/js`) and a Python wheel for Pyodide, both
+  with its option `Z3_SINGLE_THREADED`. `_smtlib/z3.nix` takes the options of the second:
+  `Z3_SINGLE_THREADED`, `Z3_POLLING_TIMER` (a time limit checked while solving, not by a timer
+  thread) and WebAssembly's exceptions.
+  - Why not `z3-solver` itself: its wrapper starts a pthread for each call that solves, which needs
+    a SharedArrayBuffer.
+- **One patch**, `_smtlib/polling-timers.patch`. With `Z3_POLLING_TIMER`, Z3 kept its deadline where
+  a solver under a child limit never looked: `x³ + y³ + z³ = 114` went on past any time limit, so
+  the host had to end the run as if it had crashed. A strategy's shorter timer also ended the whole
+  search. The patch keeps the thread's timers in a list that each poll looks at, as the timer
+  thread does. Z3's development branch has both faults still (2026-12-22).
+- **The calls.** `languages/smtlib/playground.cpp` (C++, on Z3's `cmd_context`, as Z3's own shell)
+  opens a context, evaluates a piece of the script and tells what the context knows. The C API's
+  `Z3_eval_smtlib2_string` evaluates too, but cannot read a script without solving it, nor tell the
+  sort of a declared name.
+- **Outputs.** Four, all on Run, each useful alone: `run` (the answers, each at its command, and the
+  errors), `model` (each `sat`'s values as a table), `core` (each unsat core's names with what they
+  assert) and `proof` (each `unsat`'s proof). One solve serves them all (`solve.ts`): after each
+  check-sat the worker asks Z3 for the model, the core and the proof while Z3 has them. A core and a
+  proof need the script's own `:produce-unsat-cores` and `:produce-proofs`, since they change how Z3
+  solves; without them the output says so.
+  - No group of outputs: the script's own `get-model` puts the model among the answers.
+- **Limits.** Z3 stops a command after 20 s, and a search past 512 MB: the check-sat answers
+  `unknown`, with the reason on the next line, and the script goes on. Any other command stopped at
+  the limit fails the run with the same reason, since Z3's `simplify` then prints an unfinished term
+  and does not say so. Past 960 MB Z3 ends, the run fails with "out of memory", and the next run has
+  a new instance. The host's `timeoutMs` is 60 s for each command.
+- **The editor.** Z3 reads the script in a context told to ignore each check-sat
+  (`set_ignore_check`, as Z3's API does to read a script), so the syntax and sort errors are those
+  of a run, at their terms, and it goes on after each. Hover gives a declared name its sort from
+  the same context, and SMT-LIB's own names a sentence (`docs.ts`); completion offers commands,
+  options, the script's names and what the logic declares; go to definition finds declarations and
+  bound variables.
+- **Sizes.** `z3.wasm` is 18.9 MB, 3.8 MB compressed, shared by both workers; each worker is about
+  50 kB. The package is 19 MB on disk.
+- **Times** (2026-12-22, in seconds, on a busy machine: load average 90 on 16 cores). "Start" is
+  the language server ready; "first" is the first run of the puzzle, with the run worker's own
+  start; "again" is a later one. No run comes near the limits of 20 s and 60 s.
+
+  | Browser | Start | First | Again | Half a core: start | First | Again |
+  |---|---|---|---|---|---|---|
+  | Chromium | 0.7 | 0.4 | 0.05 | 1.1 | 0.7 | 0.04 |
+  | Firefox | 3.7 | 0.2 | 0.1 | 3.0 | 0.2 | 0.1 |
+  | WebKit | 3.6 | 0.8 | 0.2 | 7.6 | 0.9 | 0.3 |
+
+- **cvc5 weighed, not built.** cvc5 1.5.0 (2026-12-09, BSD-3-Clause without its GPL parts)
+  documents a WebAssembly build of its own (`--wasm=JS`). It would be a second module of about Z3's
+  size with a second set of C++ calls, and it needs GMP (LGPL). It adds a second opinion, proofs in
+  a documented format (CPC, LFSC, Alethe) and SyGuS. Not cheap, so not now; as an engine it would
+  be a package of its own beside this one.
+- **Not there**: `include`, a file system (`:regular-output-channel "file"`), stdin and argv (an
+  SMT-LIB script reads neither), Z3's parallel mode, and a proof drawn as a tree (Z3's proofs share
+  steps, so a tree repeats them many times over).
+
+Checked by the unit tests (reader, places, models, cores, the shared solve), `smtlib-conformance`
+(a sort error, hover, completion, a definition), `smtlib-examples` (each example's outputs),
+`smtlib-limits` (time and memory limits, a fresh run after them) and the spec in three browsers.
 
 ### L47. No backend or port of our own (2026-12-21)
 

@@ -1,0 +1,2 @@
+(error "line 4 column 12: Argument 1 at position 1 has sort Int it does not match declaration (declare-fun bvadd ((_ BitVec 8) (_ BitVec 8)) (_ BitVec 8))")
+sat

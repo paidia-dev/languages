@@ -1,0 +1,10 @@
+sat
+(
+  (define-fun colour ((x!0 State)) Colour
+    (ite (= x!0 NT) blue
+    (ite (= x!0 NSW) blue
+    (ite (= x!0 SA) red
+      green))))
+)
+Are two colours enough?
+unsat

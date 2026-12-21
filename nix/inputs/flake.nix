@@ -102,6 +102,15 @@
 
     crane.url = "github:ipetkov/crane";
 
+    # Z3, the solver of the SMT-LIB package (modules/languages/smtlib.nix, L40),
+    # built from its source for WebAssembly: a release's archive, which needs
+    # no call to GitHub's API. Moving it is a decision, as the package's C++
+    # glue uses Z3's own classes.
+    z3 = {
+      url = "https://github.com/Z3Prover/z3/archive/refs/tags/z3-5.5.0.tar.gz";
+      flake = false;
+    };
+
     # deduxit's logic suites, built for WebAssembly (`packages.deduxit-web'),
     # behind the logic packages (modules/languages/logic.nix, D37), at a
     # release tag: the packages move with deduxit's releases. It follows

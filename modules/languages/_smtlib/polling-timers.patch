@@ -1,0 +1,181 @@
+Timers without a timer thread that keep Z3's own semantics, for WebAssembly on one thread.
+
+With Z3_POLLING_TIMER, Z3 kept one deadline in each `reslimit` and looked at it when that limit
+was polled. Two things went wrong:
+
+- A solver that runs under a child limit (nlsat, for nonlinear arithmetic) polls the child only,
+  so the caller's timeout never came: `(check-sat)` on `x^3 + y^3 + z^3 = 114` went on past any limit.
+- A shorter timer inside a longer one (a strategy's `try-for`) took its place and cancelled both,
+  so a search of 20 seconds ended after 5, without the strategy's other steps.
+
+Now each `scoped_timer` is in a list of its thread, and any poll calls the handler of the ones that
+have run out, as the timer thread does. Only the build with Z3_POLLING_TIMER changes. Written to
+be offered upstream.
+
+--- a/src/util/rlimit.cpp
++++ b/src/util/rlimit.cpp
+@@ -134,38 +134,6 @@
+ 
+ 
+ 
+-#ifdef POLLING_TIMER
+-void reslimit::push_timeout(unsigned ms) {
+-    m_num_timers++;
+-    if (m_cancel > 0) {
+-        ++m_cancel;
+-        return;
+-    }
+-    if (m_timeout_ms != 0) {
+-        double ms_taken = 1000 * m_timer.get_seconds();
+-        if (ms_taken > m_timeout_ms)
+-            return;
+-        if (m_timeout_ms - ms_taken < ms)
+-            return;
+-    }
+-    m_timer = timer();
+-    m_timeout_ms = ms;
+-}
+-
+-void reslimit::inc_cancel(unsigned k) {
+-    lock_guard lock(*g_rlimit_mux);
+-    set_cancel(m_cancel + k);        
+-}
+-
+-void reslimit::auto_cancel() {
+-    --m_num_timers;
+-    if (m_num_timers == 0)
+-        pop_timeout();
+-    dec_cancel();
+-}
+-
+-#else
+ void reslimit::auto_cancel() {
+     UNREACHABLE();
+ }
+-#endif
+--- a/src/util/rlimit.h
++++ b/src/util/rlimit.h
+@@ -21,6 +21,7 @@
+ #include "util/vector.h"
+ #include "util/timer.h"
+ #include "util/memory_manager.h"
++#include "util/scoped_timer.h"
+ #include <atomic>
+ 
+ void initialize_rlimit();
+@@ -33,11 +34,6 @@
+     bool                  m_suspend = false;
+     uint64_t              m_count = 0;
+     uint64_t              m_limit = std::numeric_limits<uint64_t>::max();
+-#ifdef POLLING_TIMER
+-    timer                 m_timer;
+-    unsigned              m_timeout_ms = 0;
+-    unsigned              m_num_timers = 0;
+-#endif
+     svector<uint64_t>     m_limits;
+     ptr_vector<reslimit>  m_children;
+     
+@@ -46,21 +42,11 @@
+     friend class scoped_suspend_rlimit;
+ 
+ #ifdef POLLING_TIMER
+-    bool is_timeout() { return m_timer.ms_timeout(m_timeout_ms) && (inc_cancel(m_num_timers), pop_timeout(), true); }  
+-    void inc_cancel(unsigned k);
++    bool is_timeout() { scoped_timer::poll(); return m_cancel != 0; }
+ #else
+     inline bool is_timeout() { return false; }
+ #endif
+ 
+-#ifdef POLLING_TIMER
+-
+-    void pop_timeout() {
+-        m_timeout_ms = 0;
+-    }
+-
+-    void push_timeout(unsigned ms);
+-#endif
+-
+ public:
+     reslimit();
+     void push(unsigned delta_limit);
+@@ -74,9 +60,6 @@
+     uint64_t count() const;
+     void reset_count() { m_count = 0; }
+ 
+-#ifdef POLLING_TIMER
+-    void set_timeout(unsigned ms) { push_timeout(ms);  }
+-#endif
+     bool suspended() const { return m_suspend; }
+     inline bool not_canceled() { 
+         return m_suspend || (m_cancel == 0 && m_count <= m_limit && !is_timeout()); 
+--- a/src/util/scoped_timer.cpp
++++ b/src/util/scoped_timer.cpp
+@@ -46,6 +46,30 @@
+     std::condition_variable_any cv;
+ };
+ 
++#ifdef POLLING_TIMER
++// The timers of this thread that have not run out, whichever limit their handlers cancel: a
++// timer inside another one, or a limit that is the child of another, changes neither.
++struct polled_timer {
++    scoped_timer const* timer;
++    event_handler* eh;
++    std::chrono::steady_clock::time_point end;
++};
++static thread_local std::vector<polled_timer> polled_timers;
++
++void scoped_timer::poll() {
++    if (polled_timers.empty())
++        return;
++    auto now = std::chrono::steady_clock::now();
++    for (size_t i = polled_timers.size(); i-- > 0; ) {
++        if (now < polled_timers[i].end)
++            continue;
++        auto* eh = polled_timers[i].eh;
++        polled_timers.erase(polled_timers.begin() + i);
++        eh->operator()(TIMEOUT_EH_CALLER);
++    }
++}
++#endif
++
+ static std::vector<scoped_timer_state*> available_workers;
+ static std::mutex workers;
+ 
+@@ -81,12 +105,8 @@
+         return;
+ 
+ #ifdef POLLING_TIMER
+-    auto* r = dynamic_cast<cancel_eh<reslimit>*>(eh);
+-    if (r) {
+-        r->t().set_timeout(ms);
+-        r->set_auto_cancel();
+-        return;
+-    }
++    polled_timers.push_back({ this, eh, std::chrono::steady_clock::now() + std::chrono::milliseconds(ms) });
++    return;
+ #endif
+     workers.lock();
+     if (available_workers.empty()) {
+@@ -107,6 +127,9 @@
+ }
+     
+ scoped_timer::~scoped_timer() {
++#ifdef POLLING_TIMER
++    std::erase_if(polled_timers, [this](auto const& t) { return t.timer == this; });
++#endif
+     if (!s)
+         return;
+ 
+--- a/src/util/scoped_timer.h
++++ b/src/util/scoped_timer.h
+@@ -30,6 +30,10 @@
+     ~scoped_timer();
+     static void initialize();
+     static void finalize();
++#ifdef POLLING_TIMER
++    // Calls the handler of each timer of this thread that has run out, as the timer thread does.
++    static void poll();
++#endif
+ private:
+     void init_state(unsigned ms, event_handler * eh);
+ };

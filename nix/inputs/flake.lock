@@ -408,7 +408,8 @@
         "oxcaml-opam-repository": "oxcaml-opam-repository",
         "rust-overlay": "rust-overlay",
         "sbt-derivation": "sbt-derivation",
-        "treefmt-nix": "treefmt-nix"
+        "treefmt-nix": "treefmt-nix",
+        "z3": "z3"
       }
     },
     "rust-overlay": {
@@ -512,6 +513,19 @@
         "repo": "yalla",
         "rev": "a138437625f5bb39221cd6171b7dc464e15bbf8b",
         "type": "github"
+      }
+    },
+    "z3": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796428551,
+        "narHash": "sha256-lsnYwFLk2yDBCRCSi2YcfSO9STM3FKK8QYBbZdHi/sE=",
+        "type": "tarball",
+        "url": "https://github.com/Z3Prover/z3/archive/refs/tags/z3-5.5.0.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/Z3Prover/z3/archive/refs/tags/z3-5.5.0.tar.gz"
       }
     }
   },

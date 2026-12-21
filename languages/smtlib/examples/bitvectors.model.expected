@@ -1,0 +1,3 @@
+Symbol	Sort	Value
+low	(_ BitVec 8)	#x60
+high	(_ BitVec 8)	#xa0

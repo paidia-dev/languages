@@ -100,6 +100,7 @@ in
         "gleam"
         "scala"
         "sql"
+        "smtlib"
         "sml"
         "typst"
         "wat"
