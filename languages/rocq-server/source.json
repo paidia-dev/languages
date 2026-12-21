@@ -1,0 +1,26 @@
+{
+  "name": "Rocq with MathComp",
+  "description": "Rocq 9.3.1 (formerly Coq) with the Standard Library and the Mathematical Components library 2.6.0, checked by rocq-lsp on a machine the site runs: step through a proof and see its goals, the messages of Compute, Check and Print, and errors.",
+  "aliases": ["mathcomp"],
+  "workers": [
+    {
+      "id": "rocq",
+      "serves": ["lsp", "outputs"],
+      "variants": [],
+      "remote": { "features": ["checking", "inspect", "steps", "viewRange"] }
+    }
+  ],
+  "examples": [
+    {
+      "name": "A proof in SSReflect",
+      "path": "examples/ssreflect.v",
+      "expected": "examples/ssreflect.expected"
+    },
+    {
+      "name": "Algebra with MathComp",
+      "path": "examples/algebra.v",
+      "expected": "examples/algebra.expected"
+    }
+  ],
+  "license": "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.1-only AND LGPL-2.0-only AND LGPL-3.0-only AND CECILL-B AND MIT AND BSD-3-Clause AND ISC"
+}

@@ -16,9 +16,10 @@
 #                      its own (tests/remote.ts).
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
-# directory first (a minute, once), unless PLAYGROUNDS_DIR and
-# E2E_HARNESS are set, and what the remote is made of, unless
-# PAIDIA_KIT and PAIDIA_ENGINES are (remote.nix).
+# directory first, unless PLAYGROUNDS_DIR and E2E_HARNESS are
+# set, and what the remote is made of, unless PAIDIA_KIT and
+# PAIDIA_ENGINES are (remote.nix). The first time takes long: the
+# remote's engines are 4 GiB of the Nix store (Lean, Rocq with MathComp).
 {
   inputs,
   cp,

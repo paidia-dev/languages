@@ -32,10 +32,10 @@ lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This re
 
 Every language in README's table is built with its checks (conformance, examples, behaviour),
 its engine (`engines.<id>`), its spec in three browsers (Scala's in two: WebKit runs it too
-slowly, L30), and its page on the site. Lean (L23) runs native on a remote only: its spec runs it
-through one on loopback (L46), it has no page, and its browser build waits for threaded
-variants. The languages' inputs are in `nix/inputs/` (the partition `full`, as in the
-framework's D70). The binary cache
+slowly, L30), and its page on the site. Lean (L23) and `rocq-server`, the newest Rocq with
+MathComp (L46), run native on a remote only: their specs run them through one on loopback, and
+they have no page; Lean's browser build waits for threaded variants. The languages' inputs are
+in `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
 `paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
 (L7). README's table of input says which take stdin and argv. There is no CI. Next: nothing planned;
 fix-ups as consuming sites report them.
@@ -72,7 +72,8 @@ fix-ups as consuming sites report them.
    (L30). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
    and PSF-2.0 (matplotlib); for libraries and fonts bundled unmodified inside an approved
    package, also FTL, IJG, Qhull, Bitstream-Vera, LicenseRef-BaKoMa, Knuth-CTAN and APAFML
-   (L28). For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversion) and
+   (L28). For MathComp in the Rocq packages, also CECILL-B (the author, 2026-12-18).
+   For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversion) and
    `ICU` (the author, 2026-12-21), `TCL`, `Apache-1.0`, `OLDAP-2.8`, `BSD-4-Clause-UC`,
    `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause`, `bzip2-1.0.6` and Scott E. Lee's terms for
    his calendar code, `LicenseRef-Scott-E-Lee`, `Spencer-94`, `SunPro`, `Unicode-DFS-2015`,

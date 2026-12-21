@@ -66,6 +66,7 @@ Routes of one language or two:
 - `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
   under a TypeScript server; Merlin by js_of_ocaml
 - `rocq`: an existing worker (coq-lsp) behind an adapter
+- `rocq-server`: a native server on a remote (rocq-lsp) behind the adapter of `rocq`
 - `lean`: a native server on a remote (`lake serve`) behind an adapter in TypeScript, which would serve
   a browser build unchanged
 
@@ -93,7 +94,7 @@ A language touches these files, besides its own:
 | `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |
 | `docs/guide.md` | a line in the list of routes above |
 
-A package that runs on a remote only (`lean`) is in no list of ids: its module gives
+A package that runs on a remote only (`lean`, `rocq-server`) is in no list of ids: its module gives
 `lib.mkLanguage` a `remote` entry, tests with `cp.checkLanguageRemote` and `config.remoteTask`
 (`modules/dev/remote.nix`; its check starts the engine server with `tests/remote.ts` and drives
 the worker with the framework's `startPackage(dir, { remote })`), and adds the package to

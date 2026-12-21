@@ -1,0 +1,3 @@
+det_product
+     : forall (R : comPzRingType) (n : nat) (A B : 'M_n),
+       \det (A *m B) = \det A * \det B

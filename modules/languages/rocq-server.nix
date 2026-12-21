@@ -1,0 +1,160 @@
+# Rocq on a remote the site operates (languages/rocq-server, decision L46 in docs/plan.md):
+#
+#   packages.rocq-server            the package directory: manifest.json, the grammar with its
+#                                   licence, and the examples. Its one worker runs on a remote
+#                                   (the framework's D71, D99), never in the browser.
+#                                   `engines.rocq-server pkgs { }'.
+#   packages.rocq-server-remote     remote.js, the worker for the remote, bundled
+#   packages.rocq-server-libraries  the Standard Library and MathComp, as rocq-lsp finds them
+#   packages.rocq-lsp               rocq-lsp for that Rocq (_rocq/server.nix)
+#   checks.rocq-server-conformance  the conformance kit through a loopback remote
+#                                   (unsafe-process): a diagnostic, hover, completion, every
+#                                   example, cancellation, stepping
+#   checks.rocq-server-examples     the browser package's own check on this one
+#                                   (languages/rocq/verify.ts), and each example's messages
+#                                   equal those of `rocq compile'
+#
+# The newest Rocq with MathComp, which the browser package (rocq.nix: Rocq 9.1 and the Standard
+# Library, as coq-lsp's WebAssembly build has them) does not have. It is a package of its own, not
+# a variant or a remote of `rocq': a manifest names its engine on a remote by the hash of its
+# build, so a site with no server would have to build this one to serve the browser's, and the two
+# are different versions of Rocq. A site without a server serves `rocq' as before; one with a
+# server chooses, and may give this one the id `rocq' (docs/plan.md L46).
+#
+# The worker is rocq-lsp (`coq-lsp') behind the browser package's adapter
+# (languages/rocq/adapter.ts), started by languages/rocq-server/remote.ts: the same goals with
+# their tags and names, steps, what is still checked, and a name's detail. One worker serves `lsp'
+# and `outputs': the server holds the checked documents.
+{
+  lib,
+  self,
+  cp,
+  ...
+}:
+let
+  root = ../../languages/rocq-server;
+  shared = import ./_rocq/source.nix { inherit lib; };
+
+  mkPackage =
+    pkgs:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+      inherit (self.packages.${system}) rocq-server-remote;
+      server = import ./_rocq/server.nix { inherit pkgs; };
+      own = lib.importJSON (root + "/source.json");
+      source =
+        lib.throwIfNot
+          (lib.all (v: lib.hasInfix v own.description) [
+            server.version
+            server.mathcomp.version
+          ])
+          "languages/rocq-server/source.json: the description names Rocq ${server.version} and MathComp ${server.mathcomp.version}"
+          (
+            shared
+            // own
+            // {
+              inherit (server) version;
+              examples = own.examples ++ shared.examples;
+            }
+          );
+      src = pkgs.runCommand "playground-rocq-server-files" { } ''
+        mkdir -p $out/examples
+        cp ${server.src}/editor/code/syntaxes/coq.json $out/rocq.tmLanguage.json
+        cp ${server.src}/editor/code/License-vscoq.text $out/rocq.tmLanguage.LICENSE.txt
+        cp ${../../languages/rocq/examples}/* ${root}/examples/* $out/examples/
+      '';
+    in
+    cp.mkLanguage pkgs {
+      id = "rocq-server";
+      inherit src source;
+      remote.rocq = {
+        command = [
+          "${pkgs.nodejs_24}/bin/node"
+          "${rocq-server-remote}/remote.js"
+          (lib.getExe server.rocq-lsp)
+        ];
+        closure = [
+          rocq-server-remote
+          server.rocq-lsp
+          server.libraries
+        ];
+        inherit (server) env;
+        limits = {
+          memoryMiB = 3072;
+          cpuSeconds = 1200;
+        };
+        startMs = 10000;
+      };
+    };
+in
+{
+  flake.engines.rocq-server = cp.mkEngine "rocq-server" (pkgs: { }: mkPackage pkgs);
+
+  perSystem =
+    {
+      config,
+      pkgs,
+      ...
+    }:
+    let
+      rocq-server = mkPackage pkgs;
+      server = import ./_rocq/server.nix { inherit pkgs; };
+      sources = lib.fileset.unions (
+        map (dir: lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) dir) [
+          root
+          ../../languages/rocq
+        ]
+        ++ [
+          ../../languages/rocq/outputs.json
+          ../../languages/lean/child.ts
+          ../../languages/lean/build.ts
+        ]
+      );
+    in
+    {
+      # No page of a site here (its host runs no server); a browser spec, through a remote.
+      remotePackages = [ rocq-server ];
+
+      packages = {
+        inherit rocq-server;
+        inherit (server) rocq-lsp;
+        rocq-server-libraries = server.libraries;
+
+        rocq-server-remote = config.npmTask {
+          name = "rocq-server-remote";
+          files = [ sources ];
+          script = "node languages/lean/build.ts languages/rocq-server/remote.ts $TMPDIR/worker";
+          installPhase = "cp -r $TMPDIR/worker $out";
+        };
+      };
+
+      checks = {
+        rocq-server-conformance = cp.checkLanguageRemote pkgs rocq-server {
+          diagnostic.text = "Definition x : nat := true.\n";
+          hover = {
+            text = "Definition x : nat := 0.\nCheck x.\n";
+            line = 1;
+            character = 6;
+            contains = "nat";
+          };
+          completion = {
+            text = "Definition x := 1.\nCheck x.\n";
+            line = 1;
+            character = 7;
+            label = "x";
+          };
+          patienceMs = 120000;
+        };
+
+        rocq-server-examples = config.remoteTask {
+          name = "rocq-server-examples";
+          package = rocq-server;
+          files = [ sources ];
+          script = ''
+            export ROCQPATH=${server.env.ROCQPATH} OCAMLPATH=${server.env.OCAMLPATH}
+            node languages/rocq/verify.ts ${rocq-server} --remote --native ${server.rocq}/bin/rocq
+          '';
+        };
+      };
+    };
+}

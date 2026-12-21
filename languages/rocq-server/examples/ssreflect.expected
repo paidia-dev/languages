@@ -1,0 +1,4 @@
+gauss
+     : forall n : nat, 2 * \sum_(0 <= i < n.+1) i = n * n.+1
+     = true
+     : bool

@@ -125,7 +125,7 @@ in
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             (root + "/outputs.json")
           ];
-          script = "node languages/lean/build.ts $TMPDIR/worker";
+          script = "node languages/lean/build.ts languages/lean/remote.ts $TMPDIR/worker";
           installPhase = "cp -r $TMPDIR/worker $out";
         };
       }

@@ -1,15 +1,16 @@
 /**
- * Bundles the Lean package's worker on a remote into one program for Node (`remote.js`): the
+ * Bundles a package's worker on a remote into one program for Node (`remote.js`): the
  * adapter, the framework's protocol layer and worker library, and nothing else, so that the
- * jail's closure is this file, Node and Lean. Run by modules/languages/lean.nix.
+ * jail's closure is this file, Node and the language's server. Run by modules/languages/lean.nix
+ * and rocq-server.nix.
  *
- *   node languages/lean/build.ts <out-dir>
+ *   node languages/lean/build.ts <remote.ts> <out-dir>
  */
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { build } from "vite";
 
-const out = process.argv[2];
-if (!out) throw new Error("usage: build.ts <out-dir>");
+const [entry, out] = process.argv.slice(2);
+if (!entry || !out) throw new Error("usage: build.ts <remote.ts> <out-dir>");
 
 await build({
   configFile: false,
@@ -21,7 +22,7 @@ await build({
     emptyOutDir: false,
     minify: false,
     target: "node24",
-    ssr: join(import.meta.dirname, "remote.ts"),
+    ssr: resolve(entry),
     rollupOptions: { output: { format: "es", entryFileNames: "remote.js" } },
   },
 });
