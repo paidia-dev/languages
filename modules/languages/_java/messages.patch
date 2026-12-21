@@ -1,0 +1,11 @@
+--- a/compiler/src/main/java/org/teavm/javac/TeaVMDiagnostic.java
++++ b/compiler/src/main/java/org/teavm/javac/TeaVMDiagnostic.java
+@@ -55,7 +55,7 @@
+             problem.render(consumer);
+             message = consumer.getText();
+         }
+-        return problem.getText();
++        return message;
+     }
+ 
+     @Override

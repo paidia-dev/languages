@@ -49,6 +49,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | clingo, MiniZinc (after the split) | L55 |
 | Rzk (after the split) | L57 |
 | Twelf (after the split) | L57 |
+| Java (after the split) | L38 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq, Forth | L35 |
@@ -340,6 +341,7 @@ none of the old ones is kept. What changed here:
   | Common Lisp (L59) | `stdin`, `argv` | the standard input (`read-line`, `read`), which asks while the program runs; `ext:*unprocessed-ecl-command-args*` after `main.lisp` |
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
   | Elpi | `stdin`, `argv` | `std_in`; `main` with the arguments as a list of strings (L56) |
+  | Java | `stdin`, `argv` | `IO.readln`, `System.in`; `main`'s `String[]` (L38) |
   | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
   | JavaScript, TypeScript | none | a browser worker has no input stream: the packages need a convention first (a global the program reads), which the protocol does not name |
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
@@ -1932,6 +1934,81 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
 
 Checked by `go-conformance`, `go-examples`, `go-behaviour`, the unit tests of `library.ts` and
 `messages.ts` and the spec in three browsers.
+
+### L38. Java on OpenJDK's javac and TeaVM, in one WebAssembly module (2026-12-21)
+
+The Java package runs `javac` itself in the browser: `konsoletyper/teavm-javac` (Apache-2.0), by
+TeaVM's own author, compiles OpenJDK 25's javac and TeaVM's compiler with TeaVM 0.17.0 to one
+WasmGC module. It is what TeaVM's playground runs. The package builds it from its source with its
+own Gradle recipe (`_java/compiler.nix`), and adds the workers.
+
+- **Java 25, not 27.** Rule 6 asks for the newest. The recipe takes OpenJDK 25, the newest
+  long-term release, and its changes to javac and its class library are matched to that version.
+  Matching them to a newer one is that project's work, not this repository's (L47), and was not
+  tried. The package moves when teavm-javac does.
+- **Three patches,** each for something a program needs and does not get:
+  - `stdin.patch`: TeaVM's `System.in` always fails and its `IO` has no `readln`. One class reads
+    `System.in` through an import beside the console's two, and `IO` gets its two `readln`.
+  - `patterns.patch`: javac fails on a switch with two patterns of one record that has a primitive
+    component, and on an enum constant among patterns. TeaVM links both; three classes that javac
+    names for them were not in the library it reads, and are now, as stubs.
+  - `messages.patch`: one line. TeaVM's errors came with their places unfilled (`Method {{m0}} was
+    not found`).
+  None is sent upstream yet: they are the author's to send.
+- **Licences.** javac is GPL-2.0-only WITH Classpath-exception-2.0. The module links it with TeaVM
+  (Apache-2.0), which GPL-2.0 alone does not allow and the exception does. So the build fails on a
+  source file of javac whose header does not grant it, and the package carries the complete source
+  of the javac it holds, with the recipe and the patches (`javac-source.tar.xz`, 1.1 MB, which no
+  page loads). The recipe replaces six method bodies of javac and deletes one call, as it
+  compiles (`Patches.java`): annotation processing, plugins, doclint, the file manager's
+  registration and late closing, and a warning on incubator modules are off. The three patches
+  here do not touch javac. TeaVM's own parts bring BSD-3-Clause (ASM, jzlib, threeten-bp),
+  MPL-2.0 (Rhino, unmodified) and Unicode-3.0 (CLDR's data); JOpt Simple in javac is MIT. Each
+  text is beside the files. L20 allows a toolchain under this licence shipped unmodified; this one
+  is changed, compiled to another form and linked, which is a case of its own.
+- **A run** is javac, TeaVM and the program's own WebAssembly module, a new instance each time. It
+  ends when `main` has returned and no thread waits. Threads are TeaVM's: they take turns on the
+  worker's event loop. The policy is `eval`: TeaVM's runtime makes its calls with `new Function`.
+- **An uncaught exception** reaches JavaScript without its class or its stack. A small class,
+  compiled by the same javac beside the program (`launcher.ts`), calls `main` and prints the
+  exception as `java` does, with its causes; the line in the document gets a diagnostic. The places
+  come from TeaVM's deobfuscator, a file of its published jar. A stack that runs over is the
+  browser's error, not a `StackOverflowError`: a program cannot catch it.
+- **Two outputs.** `run`, with standard input and arguments, and `bytecode`: the class files as
+  `javap -c -p` lists them, each instruction linked to its line. The listing is written here (no
+  `javap` is in the module), and `java-bytecode` compares it with the JDK's.
+- **The class library** is TeaVM's: collections, streams, records, `java.time`, text, regular
+  expressions, `BigDecimal`, threads; `java.nio.file` on a file system in memory, with part of its
+  methods. Not there: `Scanner`, virtual threads, the executors and `CompletableFuture`,
+  `java.util.concurrent.locks`, `Gatherers`, `java.io`'s file streams, `HttpClient`. javac says so
+  where a class is missing, TeaVM where a method is, with the place in its own library where the
+  library is what calls it. An unimported `File` is ambiguous: TeaVM's browser API has one too.
+- **No hover and no completion:** teavm-javac gives javac's diagnostics and class files, and no
+  access to its trees and types (on its roadmap).
+- **V8 13.6 and 14.6 miscompile the module** (Node.js 24 and 26): once V8 has optimized it, a
+  link traps, and so does each after it, on a new compiler too; with the optimizer off
+  (`--liftoff-only`) none does. The worker loads the module again with a custom section of four
+  bytes added, since V8 keeps its code for equal bytes, and links once more. Chromium 159 and
+  Firefox need none of this: there and on the JVM TeaVM makes the same bytes of the same program.
+  A Chromium with one of those versions of V8 was not tried.
+- **Size and speed.** 4.0 MB to download (`compiler.wasm` 1.3 MB, the class library a program is
+  linked with 2.4 MB), 8.6 MB on disk. Seconds in the tests' browsers, at a load of 76 to 87 on 16
+  cores:
+
+  | | Editor ready | First run | Next run | A larger program |
+  |---|---|---|---|---|
+  | Chromium, half a core | 1.0, 1.9 | 1.8, 4.7 | 0.5, 1.1 | 2.3, 4.0 |
+  | Firefox, half a core | 2.8, 5.5 | 4.5, 8.0 | 0.9, 1.8 | 6.6, 8.9 |
+  | WebKit, half a core | 1.9, 2.9 | 3.6, 6.8 | 0.8, 1.8 | 5.0, 5.9 |
+
+  The slowest run seen was 29 s, in Firefox at a load of 130, so a run may take one minute
+  (`timeoutMs`).
+- **WebKit** gives no places in WebAssembly: an uncaught exception there has its class and message,
+  and neither a stack nor a diagnostic.
+
+Checked by `java-conformance` (a type error at its place, every example with its output, a
+cancelled run), `java-examples`, `java-input`, `java-bytecode`, the unit tests of `sources.ts` and
+the spec in three browsers.
 
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 

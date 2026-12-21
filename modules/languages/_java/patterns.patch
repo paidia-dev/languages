@@ -1,0 +1,66 @@
+--- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TEnum$EnumDesc.java
++++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TEnum$EnumDesc.java
+@@ -0,0 +1,17 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Paidia contributors
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package org.teavm.classlib.java.lang;
++
++import java.lang.constant.ClassDesc;
++
++/** What javac names for an enum constant among a switch's patterns; TeaVM's linker replaces it. */
++public final class TEnum$EnumDesc<E extends Enum<E>> {
++    private TEnum$EnumDesc() {
++    }
++
++    public static <E extends Enum<E>> Enum.EnumDesc<E> of(ClassDesc enumClass, String constantName) {
++        throw new UnsupportedOperationException();
++    }
++}
+--- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/constant/TClassDesc.java
++++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/constant/TClassDesc.java
+@@ -0,0 +1,14 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Paidia contributors
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package org.teavm.classlib.java.lang.constant;
++
++import java.lang.constant.ClassDesc;
++
++/** The class of an {@code Enum.EnumDesc}, for javac alone. */
++public interface TClassDesc {
++    static ClassDesc of(String name) {
++        throw new UnsupportedOperationException();
++    }
++}
+--- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/invoke/TConstantBootstraps.java
++++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/invoke/TConstantBootstraps.java
+@@ -0,0 +1,26 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Paidia contributors
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package org.teavm.classlib.java.lang.invoke;
++
++import java.lang.invoke.MethodHandle;
++import java.lang.invoke.MethodHandles;
++
++/**
++ * What javac names for a primitive component of a record pattern, and for an enum constant among
++ * patterns; TeaVM's linker replaces both.
++ */
++public final class TConstantBootstraps {
++    private TConstantBootstraps() {
++    }
++
++    public static Class<?> primitiveClass(MethodHandles.Lookup lookup, String name, Class<?> type) {
++        throw new UnsupportedOperationException();
++    }
++
++    public static Object invoke(MethodHandles.Lookup lookup, String name, Class<?> type, MethodHandle handle,
++            Object... args) {
++        throw new UnsupportedOperationException();
++    }
++}

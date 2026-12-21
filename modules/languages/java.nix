@@ -1,0 +1,371 @@
+# The Java language package (languages/java; docs/plan.md L38): OpenJDK's own
+# javac in the browser, with TeaVM's compiler behind it, as TeaVM's author builds
+# the two (konsoletyper/teavm-javac, which runs TeaVM's playground). Diagnostics
+# as the reader types, the class files' bytecode, and Run: the class files are
+# compiled to WebAssembly in the browser and run there.
+#
+#   engines.java pkgs { id ? ; name ? ; aliases ? }
+#                            the package directory built by `lib.mkLanguage'
+#   packages.java            that
+#   packages.java-compiler   teavm-javac's distribution, built from its source
+#                            with its own Gradle recipe (_java/compiler.nix)
+#   packages.java-workers    lsp.js, run.js, the compiler's module, the two class
+#                            libraries (languages/java/build.ts), the licences and
+#                            the source of javac
+#   packages.java-grammar    Shiki's Java grammar with its licence
+#   checks.java-conformance  the conformance kit: a type error, every example,
+#                            cancellation
+#   checks.java-examples     the examples again, as the kit does not count them
+#                            separately
+#   checks.java-input        stdin and arguments reach the program
+#                            (languages/java/input.check.ts)
+#   checks.java-bytecode     the bytecode listing against the JDK's own javap
+#                            (languages/java/bytecode.check.ts)
+#
+# Two workers (the framework's docs/protocol.md §3), each with the module:
+#   lsp   javac's errors and warnings, with their ranges. teavm-javac has no API
+#         for javac's trees and types, so neither hover nor completion is served.
+#   run   `run': javac, TeaVM, and the program's own WebAssembly module, with
+#         stdin and arguments. `bytecode': what javac made, as `javap -c -p'
+#         lists it, each instruction linked to its line.
+# The module needs WebAssembly's garbage collection and exceptions, the variant's
+# probes. TeaVM's runtime makes its calls between Java and JavaScript with
+# `new Function', so the policy is `eval'.
+#
+# The class library is TeaVM's, not the JDK's: collections, streams, records,
+# java.time, text, regular expressions and files in memory (java.nio.file) are
+# there; Scanner, the executors and the network are not, and javac says so where
+# one is named.
+#
+# Licences, each shipped beside the files: javac is OpenJDK's (GPL-2.0-only WITH
+# Classpath-exception-2.0). The exception is what lets it be linked with TeaVM
+# (Apache-2.0), so the build fails on a file of javac whose header does not grant
+# it. The complete source of the module's javac, with the recipe and the patches,
+# is in the package (`javac-source.tar.xz'), never loaded by a page. TeaVM's
+# notices name the rest: ASM and jzlib (BSD-3-Clause), HPPC (Apache-2.0), Rhino
+# (MPL-2.0), threeten-bp (BSD-3-Clause), CLDR's data (Unicode-3.0).
+{
+  lib,
+  self,
+  cp,
+  ...
+}:
+let
+  id = "java";
+  root = ../../languages/java;
+
+  outputs = [
+    {
+      id = "run";
+      title = "Output";
+      triggers = [ "run" ];
+      takes = [
+        "stdin"
+        "argv"
+      ];
+      kinds = [
+        "text/x-ansi"
+        "application/vnd.playground.diagnostics+json"
+      ];
+      timeoutMs = 60000;
+    }
+    {
+      id = "bytecode";
+      title = "Bytecode";
+      triggers = [ "change" ];
+      kinds = [
+        "application/vnd.playground.code+json"
+        "application/vnd.playground.diagnostics+json"
+      ];
+      timeoutMs = 60000;
+    }
+  ];
+
+  examples = [
+    {
+      name = "Hello, world";
+      file = "hello";
+    }
+    {
+      name = "Records and patterns";
+      file = "shapes";
+    }
+    {
+      name = "Streams";
+      file = "streams";
+    }
+    {
+      name = "An exception";
+      file = "exception";
+      status = "error";
+    }
+    {
+      name = "A type error";
+      file = "type-error";
+      status = "error";
+    }
+    {
+      name = "Input and arguments";
+      file = "input";
+    }
+  ];
+
+  probes = [
+    "gc"
+    "exnref"
+  ];
+
+  mkPackage =
+    pkgs:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+      inherit (self.packages.${system}) java-grammar java-workers;
+      source = {
+        name = "Java";
+        description = "Java 25, compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library: most of java.lang, java.util and java.time, but no Scanner, thread pools or network.";
+        aliases = [ ];
+        extensions = [ ".java" ];
+        inherit outputs;
+        version = "25";
+        grammar = {
+          scopeName = "source.java";
+          path = "java.tmLanguage.json";
+        };
+        editor = {
+          comments = {
+            line = "//";
+            block = [
+              "/*"
+              "*/"
+            ];
+          };
+          brackets = [
+            [
+              "{"
+              "}"
+            ]
+            [
+              "["
+              "]"
+            ]
+            [
+              "("
+              ")"
+            ]
+          ];
+          indentUnit = "    ";
+        };
+        workers = [
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [
+              {
+                runtime = "wasm";
+                entry = "lsp.js";
+                files = [
+                  "lsp.js"
+                  "compiler.wasm"
+                  "sdk.bin"
+                ];
+                inherit probes;
+                policy = "eval";
+              }
+            ];
+          }
+          {
+            id = "run";
+            serves = [ "outputs" ];
+            variants = [
+              {
+                runtime = "wasm";
+                entry = "run.js";
+                files = [
+                  "run.js"
+                  "config.json"
+                  "compiler.wasm"
+                  "deobfuscator.wasm"
+                  "sdk.bin"
+                  "classlib.bin"
+                ];
+                inherit probes;
+                policy = "eval";
+              }
+            ];
+          }
+        ];
+        examples = map (
+          e:
+          {
+            inherit (e) name;
+            path = "examples/${e.file}.java";
+            expected = "examples/${e.file}.expected";
+          }
+          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+        ) examples;
+        # The package's own code; javac (GPL-2.0 with the Classpath exception, with
+        # JOpt Simple, MIT); TeaVM, HPPC and Joda-Time's data (Apache-2.0); ASM,
+        # jzlib and threeten-bp (BSD-3-Clause); Rhino (MPL-2.0); CLDR's data
+        # (Unicode-3.0); the grammar (MIT).
+        license = "(MIT OR Apache-2.0) AND GPL-2.0-only WITH Classpath-exception-2.0 AND Apache-2.0 AND BSD-3-Clause AND MPL-2.0 AND Unicode-3.0 AND MIT";
+      };
+      src = pkgs.runCommand "playground-${id}-files" { } ''
+        mkdir -p $out/examples
+        cp -r ${java-workers}/. $out/
+        cp ${java-grammar}/java.tmLanguage.json $out/
+        cp ${java-grammar}/LICENSE.grammar $out/java.tmLanguage.LICENSE
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
+        cp ${root}/examples/* $out/examples/
+      '';
+    in
+    cp.mkLanguage pkgs { inherit id src source; };
+in
+{
+  flake.engines.${id} = cp.mkEngine id (pkgs: { }: mkPackage pkgs);
+
+  perSystem =
+    { config, pkgs, ... }:
+    let
+      package = mkPackage pkgs;
+      compiler = pkgs.callPackage ./_java/compiler.nix { };
+      jdk = pkgs.jdk25_headless;
+
+      # The texts of what the module links beside javac, at the versions TeaVM
+      # 0.17.0 takes; their jars carry none.
+      notices =
+        let
+          raw = path: hash: {
+            url = "https://raw.githubusercontent.com/${path}";
+            inherit hash;
+          };
+        in
+        lib.mapAttrs (_: pkgs.fetchurl) {
+          "teavm.LICENSE" =
+            raw "konsoletyper/teavm/0.17.0/LICENSE" "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=";
+          "teavm.NOTICE" =
+            raw "konsoletyper/teavm/0.17.0/NOTICE" "sha256-bCszcqa+7n+6rUgiSKwPWtKwmdkv8qUowEJhzJwGNvQ=";
+          "hppc.NOTICE" =
+            raw "carrotsearch/hppc/0.10.0/NOTICE.txt" "sha256-sMVnXYsqzdOwYmdPOHGRiYm0+sbYAWvNhg8mQJ2E44g=";
+          "rhino.LICENSE" =
+            raw "mozilla/rhino/Rhino1_9_1_Release/LICENSE.txt" "sha256-raB4fye1geAklyoYtR25LI6FCNDwUBfRBKHHCmG1mVE=";
+          "rhino.NOTICE" =
+            raw "mozilla/rhino/Rhino1_9_1_Release/NOTICE.txt" "sha256-Mad+IRGNA7xEzOSQ4mDAnCWBj9jTYygUz+OppcS0XGg=";
+          "jzlib.LICENSE" =
+            raw "ymnk/jzlib/1.1.3/LICENSE.txt" "sha256-mqk+m8WK5COp5kdvYI7o9GBj9WeeO6wLxV8vSxDSQ+4=";
+          "threetenbp.LICENSE" =
+            raw "ThreeTen/threetenbp/v1.7.0/LICENSE.txt" "sha256-0bxTtJOjqzh7QnF+1cSxl2pQSJlvgRVCeBAL/4bTkzE=";
+          "cldr.LICENSE" =
+            raw "unicode-org/cldr/release-48/LICENSE" "sha256-tMCujvBPcFn5bOW74EZ/n+b22Bu+E1F3Ad/rlh+00LY=";
+          "asm.LICENSE" = {
+            url = "https://gitlab.ow2.org/asm/asm/-/raw/ASM_9_10_1/LICENSE.txt";
+            hash = "sha256-KTtq83Hu4osP8W8DNOoZ4go9VSIUP6pLlbNGhVUHh5o=";
+          };
+        };
+      sources = pkgs.writeText "NOTICE" ''
+        compiler.wasm links OpenJDK's javac with TeaVM and what TeaVM uses, as
+        https://github.com/konsoletyper/teavm-javac builds them. The source, by part:
+
+        javac: GPL-2.0-only WITH Classpath-exception-2.0 (openjdk.LICENSE), in
+          javac-source.tar.xz here, with every change; JOpt Simple in it: MIT.
+        TeaVM 0.17.0: Apache-2.0, https://github.com/konsoletyper/teavm; in its class
+          library threeten-bp (BSD-3-Clause), Joda-Time's time zones (Apache-2.0),
+          CLDR's data (Unicode-3.0), jzlib 1.1.3 (BSD-3-Clause).
+        Rhino 1.9.1, unmodified: MPL-2.0, https://github.com/mozilla/rhino, tag
+          Rhino1_9_1_Release.
+        ASM: BSD-3-Clause, https://gitlab.ow2.org/asm/asm. HPPC 0.10.0: Apache-2.0.
+      '';
+
+      # What the package owes for javac (GPL-2.0, sections 1 to 3): its texts, and
+      # the complete source of what the module holds of it, with the recipe that
+      # builds the module and every patch. Fails on a file javac is compiled from
+      # whose header does not grant the Classpath exception.
+      javacSource = pkgs.runCommand "java-javac-source" { } ''
+        cd ${compiler.jdkSource}
+        if find src make -type f \( -name '*.java' -o -name '*.properties' -o -name '*.properties-template' \) \
+          -exec grep -L '"Classpath" exception' {} + | grep .
+        then
+          echo "these files of javac do not grant the Classpath exception" >&2
+          exit 1
+        fi
+        mkdir -p $TMPDIR/javac-source/openjdk $out
+        cp --parents -r LICENSE ADDITIONAL_LICENSE_INFO ASSEMBLY_EXCEPTION make src $TMPDIR/javac-source/openjdk/
+        chmod -R u+w $TMPDIR/javac-source
+        # Data of `--release' and the manual pages, which the module does not hold.
+        rm -r $TMPDIR/javac-source/openjdk/src/jdk.compiler/share/{data,man}
+        cp -r ${compiler.src} $TMPDIR/javac-source/teavm-javac
+        cp -r ${./_java} $TMPDIR/javac-source/nix
+        cp ${pkgs.writeText "README" ''
+          The source of the javac in compiler.wasm: openjdk/ (OpenJDK ${compiler.jdkRevision}),
+          compiled by the recipe in teavm-javac/, which holds that project's changes
+          (compiler/src/main/java/org/teavm/javac/Patches.java), with the patches in nix/ and
+          built as nix/compiler.nix says.
+        ''} $TMPDIR/javac-source/README
+        tar -C $TMPDIR --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
+          -c javac-source | ${pkgs.xz}/bin/xz -9e > $out/javac-source.tar.xz
+        cp LICENSE $out/openjdk.LICENSE
+        cp ADDITIONAL_LICENSE_INFO $out/openjdk.ADDITIONAL_LICENSE_INFO
+        cp ASSEMBLY_EXCEPTION $out/openjdk.ASSEMBLY_EXCEPTION
+        cp src/jdk.internal.opt/share/legal/jopt-simple.md $out/jopt-simple.LICENSE.md
+      '';
+    in
+    {
+      packages = {
+        ${id} = package;
+        java-compiler = compiler;
+        java-grammar = config.npmTask {
+          name = "java-grammar";
+          files = [ (root + "/grammar.ts") ];
+          script = "node languages/java/grammar.ts $TMPDIR/grammar";
+          installPhase = "cp -r $TMPDIR/grammar $out";
+        };
+        java-workers = config.npmTask {
+          name = "java-workers";
+          files = [
+            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+          ];
+          script = ''
+            ${pkgs.unzip}/bin/unzip -q -j ${compiler.deobfuscator} \
+              org/teavm/backend/wasm/deobfuscator.wasm -d $TMPDIR/deobfuscator
+            node languages/java/build.ts $TMPDIR/workers ${compiler} $TMPDIR/deobfuscator/deobfuscator.wasm
+          '';
+          installPhase = ''
+            cp -r $TMPDIR/workers $out
+            cp ${javacSource}/* $out/
+            cp ${sources} $out/compiler.NOTICE
+            ${lib.concatLines (lib.mapAttrsToList (name: file: "cp ${file} $out/${name}") notices)}
+          '';
+        };
+      };
+
+      checks = {
+        # The kit's probe: a type error. teavm-javac offers no hover and no completion.
+        "${id}-conformance" = cp.checkLanguage pkgs package {
+          diagnostic.text = "void main() {\n    int n = \"one\";\n}\n";
+        };
+        "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-input" = config.npmTask {
+          name = "java-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/java/input.check.ts ${package}";
+        };
+        "${id}-bytecode" = config.npmTask {
+          name = "java-bytecode";
+          full = true;
+          files = [
+            (root + "/bytecode.check.ts")
+            (root + "/bytecode.ts")
+            (root + "/examples")
+          ];
+          script = ''
+            for example in hello shapes streams exception input; do
+              mkdir -p $TMPDIR/source $TMPDIR/classes/$example
+              cp languages/java/examples/$example.java $TMPDIR/source/Main.java
+              ${jdk}/bin/javac -d $TMPDIR/classes/$example $TMPDIR/source/Main.java
+              node languages/java/bytecode.check.ts ${jdk} $TMPDIR/classes/$example
+            done
+          '';
+        };
+      };
+    };
+}

@@ -1,0 +1,230 @@
+{
+  "!comment": "This is a nixpkgs Gradle dependency lockfile. For more details, refer to the Gradle section in the nixpkgs manual.",
+  "!version": 1,
+  "https://repo.maven.apache.org/maven2": {
+    "com/jcraft#jzlib/1.1.3": {
+      "jar": "sha256-ibE2D0Bzgb9h/eQRAZ2MvQCeuxDP9xXzZpAXoDECdWA=",
+      "pom": "sha256-7bZyUWCFVq2VhNAORrXvOOzxJG1XHA+A8k9QsoWp9oI="
+    },
+    "com/jcraft#jzlib/1.1.3/sources": {
+      "jar": "sha256-NevWeUHOcCTm59gLYKQlKpaH+g+QmnB5rJBL72wWWM8="
+    },
+    "commons-cli#commons-cli/1.11.0": {
+      "jar": "sha256-j3+GBdaOFb8y22HslOrG/a/FGxvb4eDggCtX0j84d5I=",
+      "pom": "sha256-lmUfVz48CA4RBS/wi/wuTPBM9usaPjaDAQ9JeUluCAg="
+    },
+    "de/undercouch#gradle-download-task/5.6.0": {
+      "jar": "sha256-zkN6arnKcZzIVrVbp0kuQsTODumC5tIvtDLNVYh2gb4=",
+      "module": "sha256-P+YJN66Dzs2qpOD2EykVaQKD7d+IQ54m8efjgEV4NSI=",
+      "pom": "sha256-RqMBkMaLY9AegKQEQJfCULu8MgmkXw3FpNDioe1bgKc="
+    },
+    "de/undercouch/download#de.undercouch.download.gradle.plugin/5.6.0": {
+      "pom": "sha256-V4ZJ2QNOktiHKG+bKWblNyG2bHFOUyWPzDOH61m2uEs="
+    },
+    "joda-time#joda-time/2.12.2": {
+      "jar": "sha256-jU2AetyOkqg5E9nM1h5jS0kHx42I8wFtBrOz0rR5WgI=",
+      "pom": "sha256-mphCu1VpGRaS5ycHZtAoLzZwa9SYMxDtyjG8kvKyy80="
+    },
+    "joda-time#joda-time/2.12.2/sources": {
+      "jar": "sha256-we8BCl5aw3kPTS1EwY9S0mD/v4EO2S4rONUMTEQ2A+I="
+    },
+    "org/apache#apache/35": {
+      "pom": "sha256-6il9zRFBNui46LYwIw1Sp2wvxp9sXbJdZysYVwAHKLg="
+    },
+    "org/apache/commons#commons-parent/91": {
+      "pom": "sha256-0vi2/UgAtqrxIPWjgibV+dX8bbg3r5ni+bMwZ4aLmHI="
+    },
+    "org/junit#junit-bom/5.13.4": {
+      "module": "sha256-6Vkoj94bGwUNm8CC/HhniRKNpdKFMJFGj8pQQQS99AA=",
+      "pom": "sha256-16CKmbJQLwu2jNTh+YTwv2kySqogi9D3M2bAP8NUikI="
+    },
+    "org/ow2#ow2/1.5.1": {
+      "pom": "sha256-Mh3bt+5v5PU96mtM1tt0FU1r+kI5HB92OzYbn0hazwU="
+    },
+    "org/ow2/asm#asm/9.8": {
+      "jar": "sha256-h26raoPa7K1cpn65/KuwY8l7WuuM8fynqYns3hdSIFE=",
+      "pom": "sha256-wTZ8O7OD12Gef3l+ON91E4hfLu8ErntZCPaCImV7W6o="
+    },
+    "org/ow2/asm#asm/9.8/sources": {
+      "jar": "sha256-xilHlPlW8h4rJSqb9lqWzgSJ+0wPl4RH2FyKdeSFtjM="
+    },
+    "org/sonatype/oss#oss-parent/6": {
+      "pom": "sha256-tDBtE+j1OSRYobMIZvHP8WGz0uaZmojQWe6jkyyKhJk="
+    },
+    "org/teavm#org.teavm.gradle.plugin/0.17.0": {
+      "pom": "sha256-xzWJ4MC00pkJtmO00zvFn86iVpl2IgluvcRfGPrzopo="
+    },
+    "org/teavm#teavm-bootstrap-compiler/0.17.0": {
+      "jar": "sha256-U/WaIJkz99Uk6hqUcv+9Jmtr+cZrS6YE8WqTiBsNLQw=",
+      "module": "sha256-lkiIMHiPPQZMhu2/vNDJvdRP/jzbHBqoQgiFMjhG5Pw=",
+      "pom": "sha256-8FhNlehMzmSxNo0VaDm/OCkUxIuKGCMy6wpPIN19Bkw="
+    },
+    "org/teavm#teavm-bootstrap-compiler/0.17.0/sources": {
+      "jar": "sha256-xh/gkT9K56rWvupcW2wB4GDKkI23hd86qBaRhDnVPoY="
+    },
+    "org/teavm#teavm-classlib/0.17.0": {
+      "jar": "sha256-haV+puUWCu1ro6Qyq34CiPhZ+iFtMvp+8H7BvmouPy8=",
+      "module": "sha256-OPcCHdVGOQ24FZETMBV9FUlbNPdhzeCPGI5FyAzXDmw=",
+      "pom": "sha256-AVfV1uJHooEykYtxNYeBU0u+lf+wOSj+FII8ggIZnw8="
+    },
+    "org/teavm#teavm-classlib/0.17.0/sources": {
+      "jar": "sha256-80u4xhKLoTD5KMsZrgolMXgQXXwKHMVfkccPuPGntmM="
+    },
+    "org/teavm#teavm-core/0.17.0": {
+      "jar": "sha256-Vg41/9cFNfTrwSCRbpfXNrlCIbeQlvbLtpcnCnpXjxk=",
+      "module": "sha256-oVW7IB1gBb9RgX3WixqwCkoBp8RF2QiiAwqwqSFlg/E=",
+      "pom": "sha256-51A9siVDmR3pUyJdcjQncjutHD0Qtuzg9poY4HT8mNo="
+    },
+    "org/teavm#teavm-core/0.17.0/sources": {
+      "jar": "sha256-ZMtFJScc+mrtJDu6bGvct4zfmUsxwkgxNGhrqmIoV48="
+    },
+    "org/teavm#teavm-devserver-client/0.17.0": {
+      "jar": "sha256-O4RT/3B9elIsV/dzYXfHFFabnaggiGtCerzLjt6rNJ8=",
+      "module": "sha256-sRCpNV5DzZGwvCGlLPjPWY1iyHcyya9uWu2ARwlyRv4=",
+      "pom": "sha256-2qw0GC4X1FrbusNoOk7pgaIrspAdqx5TOLlUum+S51Y="
+    },
+    "org/teavm#teavm-extension-annotation-processor/0.17.0": {
+      "jar": "sha256-Clgk2J2wgm7cIhlU2Ke8qlUQ0qVlaz25+CijZ1j70vc=",
+      "module": "sha256-xr0NQck8BjQL35gjcKhLunzfgXZi8qabAq7O0ptvl6U=",
+      "pom": "sha256-i4qehQgmv92Z9jgdZFXX0lyVwGn4GFVmnQw6clBttgs="
+    },
+    "org/teavm#teavm-extension-apis/0.17.0": {
+      "jar": "sha256-noZ/N2CxyNhs2xjscOQpwj/ZMwIcjDuwzAtyfqwyAsA=",
+      "module": "sha256-UqJJ7frqEZLkfq4mlrZKhUzalSiU68Ib5VDNR7IfWqI=",
+      "pom": "sha256-20MmsWGTNf2mlMDNMtzWTOGPS2H0a5ZmkEemDCMjUZY="
+    },
+    "org/teavm#teavm-extension-apis/0.17.0/sources": {
+      "jar": "sha256-Zz8LXG0tBnCWuUfFVRt2UsTiggr/HKktQBccjfHG6ps="
+    },
+    "org/teavm#teavm-extension-bridge/0.17.0": {
+      "jar": "sha256-jWniNW17bqT3Xgx5lrqRQgW34RfMBhNQQPqfvXtIkoo=",
+      "module": "sha256-UT0c+fkkoA0cqAVV2E5FCbYz4LSt2KJ+KzST/sTMC2U=",
+      "pom": "sha256-htqf01vjxpIBFfeNsMqJGad0sgt4p3DtbDXsfV9O5dg="
+    },
+    "org/teavm#teavm-extension-bridge/0.17.0/sources": {
+      "jar": "sha256-tDlKa0YflXMoY2QrJlWKdIduSpLw2S3rJEVogYLhfgs="
+    },
+    "org/teavm#teavm-extension-spi-util/0.17.0": {
+      "jar": "sha256-2U6NRHjEGG0YtlfLZ2VIUdOLn1HTctx+flTg86JDR8k=",
+      "module": "sha256-lDrfEEXE/vSFM5nBJ2dAJ/m5Hswls1tcmcLsuLqnNGs=",
+      "pom": "sha256-D36myM+2mXv55uuogqAXto0bziYh48NE1KY4vJCCuDk="
+    },
+    "org/teavm#teavm-extension-spi/0.17.0": {
+      "jar": "sha256-JXyP00H565MFK57sF8C7kTa7PSsacPPE9gBhuyA+UmA=",
+      "module": "sha256-WGLsNxi7YLHuBo0kzrRmYgeWMqVJbwCappfc1Q3VOpQ=",
+      "pom": "sha256-GqI4hgcwF9TDizvhg7dGQc99xddGVbKuD1FaWBe7Jg0="
+    },
+    "org/teavm#teavm-extension-spi/0.17.0/sources": {
+      "jar": "sha256-itrGR+113o1SP0+5O74/h3hHI+lZw0IdxpgDl87HJv8="
+    },
+    "org/teavm#teavm-gradle-plugin/0.17.0": {
+      "jar": "sha256-jg+fZmobMcSGbuS1+1Qg5C7NB9nLH7uOIJBuUA4JB+Y=",
+      "module": "sha256-Mj6wVmS015gTNCVti7aRsCSacYqtYUKZkLmKRyoKc48=",
+      "pom": "sha256-Phh7LWBRp/I7umqCkzmOtI17nPSsrq6pxguhqzON/1Q="
+    },
+    "org/teavm#teavm-interop/0.17.0": {
+      "jar": "sha256-XIUR1xrm9tLKkTEwOTtkqVkwPlIXJ7LZwamx4UUZIW8=",
+      "module": "sha256-jqbGyipM9DTGJSFaOhpG37XKitUbFjmZZPkl6VFnR08=",
+      "pom": "sha256-Hg3m/kuUV7hDlSjMEkt4aiE9VSX5x+FlEjhHNPMkbWI="
+    },
+    "org/teavm#teavm-interop/0.17.0/sources": {
+      "jar": "sha256-xu1xJNF0iUrnBLjr9Hj7PYucNavqMABsoPwrOc4WZ/E="
+    },
+    "org/teavm#teavm-jso-apis/0.17.0": {
+      "jar": "sha256-MtKOOZV6QUBPU6FMJEfZgMe1B0qSQU0JcgFPRIpG/LI=",
+      "module": "sha256-cycv06HZDA+FNfGqXfz9Xga60HO0KK2pfP9BRC97NQA=",
+      "pom": "sha256-6W17FCmiEPuSUo4FLJ2J0Y8Q2xyxEIjxjO7lnJhIRhU="
+    },
+    "org/teavm#teavm-jso-apis/0.17.0/sources": {
+      "jar": "sha256-jP78nvBHwGSIN7Jvm8G12iic2hKd07ali3zMIL0OA30="
+    },
+    "org/teavm#teavm-jso-impl/0.17.0": {
+      "jar": "sha256-rCcmOECr7Qgopt5ISfMOWoeCMbmrTpVu5iG1YTPkH3c=",
+      "module": "sha256-VjdoyawmH29RWU1m1upBTlQQiJTsQycfZuxudy0baLk=",
+      "pom": "sha256-jt7sElhXTDajNTymzDivJF37j69t90paCtGFTa/Ujd4="
+    },
+    "org/teavm#teavm-jso-impl/0.17.0/sources": {
+      "jar": "sha256-HQYUk5KViVWCvQ+c+r6N1b93ZnZ43/PD+2kUo8cJrnk="
+    },
+    "org/teavm#teavm-jso/0.17.0": {
+      "jar": "sha256-WLM3uTkkEGv4GcRYkMfCMaDHQBRa/nd5Xx4PCZ9iHXE=",
+      "module": "sha256-ItuwznmDExH5dBvcRPqyrqWFmX5lfHFigzwOAudM1NY=",
+      "pom": "sha256-0j8PC34h/AIp4f1foDIBey3iVv4O+08EglIPad+dNR0="
+    },
+    "org/teavm#teavm-jso/0.17.0/sources": {
+      "jar": "sha256-TupD2jgwh0L70/z0exEE3CcOxcho9k8at2YjVnvBoZs="
+    },
+    "org/teavm#teavm-metaprogramming-api/0.17.0": {
+      "jar": "sha256-APBTrTX/eDEuSO679OHGz196HnWbJDK6C2DW8RG7O90=",
+      "module": "sha256-R6Qw7RaIZtFpxv0vJ+uCLbx3rrkzzSfK7TcRTlYxkkQ=",
+      "pom": "sha256-im0NjyJQK3QXuCOjRQGePHKukL2jLmehudZ5x2Pok/E="
+    },
+    "org/teavm#teavm-metaprogramming-api/0.17.0/sources": {
+      "jar": "sha256-K5bNp2yeSqKImAUwQ6vluoEgIY0hro1koAwXZuQuUXM="
+    },
+    "org/teavm#teavm-metaprogramming-impl/0.17.0": {
+      "jar": "sha256-bSRn+ShI+3eJGkmQ6Qvas+ghoIy1OEBl60py+crSLsk=",
+      "module": "sha256-nGIVcvzJqIybLbRCuOvHrCAL6s9NBLVx+sdXmPGU2Yk=",
+      "pom": "sha256-Xkb9ak6WZgLfKyMO39X4bwE2P3ShKhIJT0sFEpF7308="
+    },
+    "org/teavm#teavm-metaprogramming-impl/0.17.0/sources": {
+      "jar": "sha256-ZNZaO6CMn5b0bamFM5gD0BThUvKnCf4TUcGKn37IKDc="
+    },
+    "org/teavm#teavm-platform/0.17.0": {
+      "jar": "sha256-ikz48QubvbCHTYCnFE5DkTopk4hHLC/5pBFgKsybXR8=",
+      "module": "sha256-JDnEWPkDW53deMpi4kuYhSmF/RD27gY36DIO21U6sUE=",
+      "pom": "sha256-x7B13918ULobstNlSUl7sco3/2kMwJOPFyeG0Rokv1w="
+    },
+    "org/teavm#teavm-platform/0.17.0/sources": {
+      "jar": "sha256-ZZI10qZ41J9UT2TFvnBGAnLDRbunp2xuC6/nATFba+E="
+    },
+    "org/teavm#teavm-relocated-libs-asm-analysis/0.17.0": {
+      "jar": "sha256-jOCS8m3ETP+/1qIwZ7CuQ+Mvndsp79bk7tkwlaRUsEo=",
+      "module": "sha256-jivJXQabLipbchEeGRNrTsYtXy2ndkYgd0s5PqyUFKI=",
+      "pom": "sha256-iO8ps52+FjYQ08aMh6Lv8rZ0O9Wwt9GeY98cs04IWso="
+    },
+    "org/teavm#teavm-relocated-libs-asm-commons/0.17.0": {
+      "jar": "sha256-uHer069PmuJlCqDLNXf8vdZqmhoRgdVF1fHyAHDqWSQ=",
+      "module": "sha256-g/0lDCYty7toe6ImbOF9ltMurPfYtD3I2O9cW4Mx+K8=",
+      "pom": "sha256-Wuyv4rkyZo6yXeyrdxw6RKt4RjKttbUf2GA8FUH2jW4="
+    },
+    "org/teavm#teavm-relocated-libs-asm-tree/0.17.0": {
+      "jar": "sha256-4L0h5nNLHwYMBVPGb+ICkvSdFGhYrsHx7P4h9kF4hfY=",
+      "module": "sha256-RavKsjorybWQPn5FdwgshPbP6o9sHJrqwxcpOSlzEaw=",
+      "pom": "sha256-aKWxICVEyMOpqJY4BHsTNkVBVRhJsGHWb9k78JmWsX8="
+    },
+    "org/teavm#teavm-relocated-libs-asm-util/0.17.0": {
+      "jar": "sha256-xpzhgT6qZmQzYbcLPwfBPKkkGFKAwjfIMndKL4Xq9DE=",
+      "module": "sha256-NbzXWl9x2hs7OANODTGfejus7zmLaA3dVSBc/p+ioR4=",
+      "pom": "sha256-EJdCscjGSbng/aWY5GjWbpYRqYHrtpdLTOjh5Hsr5zc="
+    },
+    "org/teavm#teavm-relocated-libs-asm/0.17.0": {
+      "jar": "sha256-Wd66cTgFA4+5zrdvAC464OlmDsmBWHWRfwjgojW3saI=",
+      "module": "sha256-a2UFY08VMdGmNazJe9JuaSiZMxZuOvzD8/bf0c1TfRo=",
+      "pom": "sha256-UVAdZJZBvvOKCRyUqJOf6IS9HtSsO66PLVOXTjst2H4="
+    },
+    "org/teavm#teavm-relocated-libs-hppc/0.17.0": {
+      "jar": "sha256-e4L+33R+C/XXpQrOzoaopoSQHkaRZaPFYhxlMSjfTNY=",
+      "module": "sha256-s+dp3Rm/9xNH+KW8YQAvkPmZa0GemGLvm3Wd7Riv+K4=",
+      "pom": "sha256-3igjiUnZkjIYUKcKin202gdrHdy4C+tjv4M4Oue7IMc="
+    },
+    "org/teavm#teavm-relocated-libs-rhino/0.17.0": {
+      "jar": "sha256-6ndqEfAjO6nj/RL6+BzKIQG0JEPQ0iCE4mJ4mP1+524=",
+      "module": "sha256-tdJG5BHs9W4oRKm8L4af4MvVrldPugSrPUoyypgnaUY=",
+      "pom": "sha256-VcNt8g5e0kPXWpSFA5sPNRC+qIcyOmlZACDf3EvFiwE="
+    },
+    "org/teavm#teavm-tooling/0.17.0": {
+      "jar": "sha256-+7zQyyGCZ//PSsvXwfLJVgEAPpqBA2/v3fmrmXcqL5Y=",
+      "module": "sha256-e6384TifKrG/vM+aIbaBzjjDjT4s3fXzanqkseTEZSg=",
+      "pom": "sha256-8CkQzMooO7K4KoLdTatwFM4PhkrizslnWqh0sd0xomA="
+    },
+    "org/teavm#teavm-tooling/0.17.0/sources": {
+      "jar": "sha256-4Z6JfthLCX8BE25zhrJn89jHslt6diO9pZuf5x/QkTs="
+    },
+    "org/teavm#teavm-wasm-gc-deobfuscator/0.17.0": {
+      "jar": "sha256-LhNjgPgJ2z52qRdVI6jRiPOjWfBfQnDA//Qtcr3D08Q=",
+      "module": "sha256-9xE10MEWNH/kuL52jk0msZRL3Ky237B/eFGyiEhKY3c=",
+      "pom": "sha256-4oQL9Zx9BcHluRbhcc61UCDhR9244KSlW0Lp5jYEEZ4="
+    }
+  }
+}

@@ -1,0 +1,140 @@
+--- a/compiler/build.gradle
++++ b/compiler/build.gradle
+@@ -39,6 +39,10 @@
+     }
+ }
+ 
++dependencies {
++    classlibEmuCompileOnly "org.teavm:teavm-interop:${libs.versions.teavm.get()}"
++}
++
+ compileJava {
+     options.compilerArgs.addAll("--limit-modules", "java.base")
+ }
+@@ -79,7 +83,9 @@
+ def buildTeaVMClassLib = tasks.register("buildTeaVMClassLib") {
+     def input = configurations.bootstrapCompiler
+     def outputFile = project.layout.buildDirectory.file("classlib/runtime-classlib-teavm.bin")
++    def emulated = sourceSets.classlibEmu.output
+     inputs.files input
++    inputs.files emulated
+     outputs.file outputFile
+     doLast {
+         def jar = input.singleFile
+@@ -91,7 +97,18 @@
+             if (entry == null) {
+                 throw new GradleException("$classlibEntry not found in $jar")
+             }
+-            zip.getInputStream(entry).withCloseable { file.bytes = it.bytes }
++            // The library, then the two console classes: the last of a name is the one read.
++            new DataOutputStream(new java.util.zip.GZIPOutputStream(file.newOutputStream())).withCloseable { out ->
++                new java.util.zip.GZIPInputStream(zip.getInputStream(entry)).withCloseable { out << it }
++                for (name in ["TConsoleInputStream", "TIO"]) {
++                    def path = "org/teavm/classlib/java/lang/${name}.class".toString()
++                    def data = emulated.classesDirs.asFileTree.matching { include path }.singleFile.bytes
++                    out.writeShort(path.bytes.length)
++                    out.write(path.bytes)
++                    out.writeInt(data.length)
++                    out.write(data)
++                }
++            }
+         }
+     }
+ }
+--- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TConsoleInputStream.java
++++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TConsoleInputStream.java
+@@ -0,0 +1,33 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Paidia contributors
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package org.teavm.classlib.java.lang;
++
++import java.io.InputStream;
++import org.teavm.interop.Import;
++
++/** {@code System.in}: the bytes the page gives, through one import beside the console's two. */
++class TConsoleInputStream extends InputStream {
++    @Override
++    public int read() {
++        return getByteStdin();
++    }
++
++    @Override
++    public int read(byte[] b, int off, int len) {
++        int count = 0;
++        while (count < len) {
++            int next = getByteStdin();
++            if (next < 0) {
++                return count == 0 ? -1 : count;
++            }
++            b[off + count++] = (byte) next;
++        }
++        return count;
++    }
++
++    /** The next byte, from 0 to 255, or -1 at the end. */
++    @Import(name = "getbyteStdin", module = "teavmConsole")
++    private static native int getByteStdin();
++}
+--- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TIO.java
++++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TIO.java
+@@ -0,0 +1,58 @@
++/*
++ *  Copyright 2025 ihromant.
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *       http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++package org.teavm.classlib.java.lang;
++
++import java.io.BufferedReader;
++import java.io.IOException;
++import java.io.InputStreamReader;
++import java.io.UncheckedIOException;
++
++/** {@code java.lang.IO}: TeaVM's, with the two methods that read. */
++public final class TIO {
++    private static BufferedReader reader;
++
++    private TIO() {
++        throw new Error();
++    }
++
++    public static void println(Object obj) {
++        System.out.println(obj);
++    }
++
++    public static void println() {
++        System.out.println();
++    }
++
++    public static void print(Object obj) {
++        System.out.print(obj);
++    }
++
++    public static String readln() {
++        try {
++            if (reader == null) {
++                reader = new BufferedReader(new InputStreamReader(System.in));
++            }
++            return reader.readLine();
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
++    public static String readln(String prompt) {
++        print(prompt);
++        return readln();
++    }
++}

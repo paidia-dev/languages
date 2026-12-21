@@ -88,6 +88,7 @@ in
         "koka"
         "effekt"
         "haskell"
+        "java"
         "javascript"
         "typescript"
         "python"

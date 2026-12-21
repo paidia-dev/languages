@@ -69,6 +69,8 @@ Routes of one language or two:
 - `dart`: a compiler (dart2wasm) and a language server written in Dart, both compiled by that compiler
   (WasmGC); each program is a WebAssembly module in a worker of its own. Dart takes no `import` after
   a declaration: hidden lines that declare something import what the reader may need
+- `java`: a compiler and a linker in one WebAssembly GC module, made from Java by TeaVM (OpenJDK's
+  javac and TeaVM, `teavm-javac`), under a server in TypeScript
 - `typescript`: a compiler's official WASI build as its own language server (TypeScript 7's
   `tsc.wasm`, `tsc --lsp`), its input suspended on JSPI; the compiler's API for browsers without
   (`typescript/wasm`)

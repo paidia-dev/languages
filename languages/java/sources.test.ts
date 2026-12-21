@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  documentDiagnostics,
+  type JavacDiagnostic,
+  positions,
+  renamed,
+  sources,
+  stackLine,
+} from "./sources.ts";
+
+const diagnostic = (d: Partial<JavacDiagnostic>): JavacDiagnostic => ({
+  severity: "error",
+  fileName: "Main.java",
+  message: "';' expected",
+  startPosition: -1,
+  endPosition: -1,
+  ...d,
+});
+
+describe("sources", () => {
+  it("puts hidden code in files beside the document", () => {
+    expect(sources("a", [{ text: "b" }])).toEqual([
+      { path: "Main.java", text: "a" },
+      { path: "Setup1.java", text: "b" },
+    ]);
+  });
+});
+
+describe("renamed", () => {
+  const files = sources("public class Primes {}");
+  const misnamed = (name: string) =>
+    diagnostic({
+      message: `class ${name} is public, should be declared in a file named ${name}.java`,
+    });
+  it("names a file after its first public class", () => {
+    expect(renamed(files, [misnamed("Primes"), misnamed("Other")])).toEqual([
+      { path: "Primes.java", text: "public class Primes {}" },
+    ]);
+  });
+  it("keeps the names of a program with another error, and two files apart", () => {
+    expect(renamed(files, [diagnostic({})])).toBeUndefined();
+    const two = sources("public class A {}", [{ text: "public class A {}" }]);
+    expect(
+      renamed(two, [misnamed("A"), { ...misnamed("A"), fileName: "Setup1.java" }]),
+    ).toBeUndefined();
+  });
+});
+
+describe("positions", () => {
+  it("counts lines as Java ends them", () => {
+    const at = positions("a\r\nb\rc\nd");
+    expect([0, 3, 5, 7, 99].map(at)).toEqual([
+      { line: 0, character: 0 },
+      { line: 1, character: 0 },
+      { line: 2, character: 0 },
+      { line: 3, character: 0 },
+      { line: 3, character: 1 },
+    ]);
+  });
+});
+
+describe("documentDiagnostics", () => {
+  const files = sources("int x = 1\nint y;\n", [{ text: "int z" }]);
+  it("widens an empty place to the character before it", () => {
+    const [d] = documentDiagnostics([diagnostic({ startPosition: 9, endPosition: 9 })], files);
+    expect(d).toEqual({
+      range: { start: { line: 0, character: 8 }, end: { line: 0, character: 9 } },
+      severity: 1,
+      source: "javac",
+      message: "';' expected",
+    });
+  });
+  it("names the file of an error in hidden code, at the document's start", () => {
+    const [d] = documentDiagnostics(
+      [diagnostic({ fileName: "Setup1.java", severity: "warning", startPosition: 5 })],
+      files,
+    );
+    expect(d).toMatchObject({
+      range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+      severity: 2,
+      message: "Setup1.java: ';' expected",
+    });
+  });
+});
+
+describe("stackLine", () => {
+  const stack = [
+    "java.lang.IllegalStateException: boom",
+    "\tat java.util.Objects.requireNonNull(Objects.java:20)",
+    "\tat Main.main(Main.java:3)",
+    "",
+  ].join("\n");
+  it("is the first frame in the document", () => {
+    expect(stackLine(stack, "Main.java")).toBe(2);
+    expect(stackLine(stack, "Other.java")).toBeUndefined();
+  });
+});
