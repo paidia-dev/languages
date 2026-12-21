@@ -92,6 +92,7 @@ in
         "python"
         "lua"
         "ruby"
+        "php"
         "prolog"
         "scheme"
         "shell"

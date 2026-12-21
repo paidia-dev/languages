@@ -18,6 +18,7 @@ A server in TypeScript on a C program built by Emscripten:
 - `scheme`
 - `sql`: SQLite's own `ext/wasm`
 - `prolog`: SWI-Prolog's own Emscripten build
+- `php`: with php.net's own options
 - `jq`: jq-wasm's recipe
 - `smtlib`: Z3's own CMake build, a C++ library, with a small C++ file for the calls
 - `python`'s runner: Pyodide

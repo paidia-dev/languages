@@ -1,0 +1,8 @@
+3
+Warning: Undefined variable $missing in /app/main.php on line 12
+after the warning
+Fatal error: Uncaught InvalidArgumentException: no numbers in /app/main.php:6
+Stack trace:
+#0 /app/main.php(13): average(Array)
+#1 {main}
+  thrown in /app/main.php on line 6
