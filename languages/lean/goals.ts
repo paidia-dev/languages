@@ -7,6 +7,7 @@
  */
 import {
   type KnownKind,
+  MAX_GOAL_NAME_LENGTH,
   MAX_GOALS,
   MAX_HYPOTHESES,
   MAX_HYPOTHESIS_NAME_LENGTH,
@@ -29,6 +30,7 @@ interface Hypothesis {
 interface InteractiveGoal {
   hyps: Hypothesis[];
   type: Code;
+  /** The goal's tag, which `case` selects it by: a case of an induction, a name the proof gave. */
   userName?: string;
 }
 
@@ -111,7 +113,7 @@ const more = (n: number, one: string, many: string) => `${n} more ${n === 1 ? on
  * the same ids). Within the kind's limits whatever Lean prints: the goals past `MAX_GOALS`
  * and the hypotheses past `MAX_HYPOTHESES` are counted in a following line of text, names
  * past `MAX_HYPOTHESIS_NAMES` join the last one, and the tags past `MAX_TAGS` are left out (their text
- * stays).
+ * stays). A goal with a name is headed as Lean prints it, `case succ`.
  */
 export function goalsItem(id: string, goals: readonly InteractiveGoal[]): Built {
   const refs = new Map<string, unknown>();
@@ -137,6 +139,7 @@ export function goalsItem(id: string, goals: readonly InteractiveGoal[]): Built 
           `goal ${i + 1}: ${more(g.hyps.length - MAX_HYPOTHESES, "hypothesis", "hypotheses")}`,
         );
       return {
+        ...(g.userName ? { name: `case ${g.userName}`.slice(0, MAX_GOAL_NAME_LENGTH) } : {}),
         hypotheses: g.hyps.slice(0, MAX_HYPOTHESES).map((h) => {
           const names = h.names.slice(0, MAX_HYPOTHESIS_NAMES);
           const last = names.length - 1;

@@ -1,9 +1,10 @@
-import { checkItem } from "@paidia/protocol";
+import { checkItem, MAX_GOAL_NAME_LENGTH } from "@paidia/protocol";
 import { describe, expect, test } from "vitest";
 import {
   definitionIn,
   type Diagnostic,
   flatten,
+  goalName,
   goalsItems,
   hypothesisNamed,
   type Pp,
@@ -164,6 +165,26 @@ describe("goals", () => {
     expect(parseTagId("0.2:Nat.add")).toEqual({ goal: 0, name: "Nat.add" });
     expect(parseTagId("x")).toBeUndefined();
     expect(goalsItems({ result: {} }, at).items[0]?.data).toBe("No proof is open here.\n");
+  });
+
+  test("a goal the proof named has its name, as Rocq prints it", () => {
+    const goal = (name: unknown) => ({ info: { evar: ["Ser_Evar", 7], name }, hyps: [], ty: "P" });
+    const { items } = goalsItems(
+      { result: { goals: { goals: [goal(["Id", "base"]), goal(null)] } } },
+      { line: 0, character: 0 },
+    );
+    expect(items[0]?.data).toEqual({
+      goals: [
+        { name: "?base", hypotheses: [], conclusion: { text: "P" } },
+        { hypotheses: [], conclusion: { text: "P" } },
+      ],
+    });
+    expect(goalName(["Id", "x".repeat(300)])).toHaveLength(MAX_GOAL_NAME_LENGTH);
+    // Rocq 9.3 prints this one `?S.false.nil`.
+    const path = (...outer: string[]) => ["DirPath", outer.map((id) => ["Id", id])];
+    expect(goalName({ dirpath: path("false", "S"), basename: ["Id", "nil"] })).toBe("?S.false.nil");
+    expect(goalName({ dirpath: path(), basename: ["Id", "base"] })).toBe("?base");
+    expect(goalName({ dirpath: path(), basename: null })).toBeUndefined();
   });
 
   test("a hypothesis by its goal and name", () => {

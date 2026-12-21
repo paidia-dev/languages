@@ -26,14 +26,15 @@ test("Lean runs on the remote once the reader agrees: a run, goals, an error", {
   await expect(output).toHaveAttribute("data-status", "ok", { timeout: 120_000 });
   await expect(output).toContainText("42");
 
-  // The goals at the cursor.
+  // The goals at the cursor, in the case of the induction that it is in.
   await playground.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.press("Home");
   for (let i = 0; i < "| succ k ih => ".length; i++) await page.keyboard.press("ArrowRight");
   await playground.getByRole("tab", { name: "Goals" }).click();
   const goal = playground.locator(".pg-item-goals .pg-goal").first();
-  await expect(goal).toContainText("0 + (k + 1) = k + 1", { timeout: 60_000 });
+  await expect(goal.locator(".pg-goal-name")).toHaveText("case succ", { timeout: 60_000 });
+  await expect(goal).toContainText("0 + (k + 1) = k + 1");
 
   // An error of Lean's, under the text.
   await playground.locator(".cm-content").click();

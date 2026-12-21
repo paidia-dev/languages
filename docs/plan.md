@@ -634,7 +634,8 @@ through a remote (L46).
   - Lean's RPC is used as its infoview uses it. There is one session per document, kept alive
     every 10 seconds and connected again on `RpcNeedsReconnect`.
   - The goals are `getInteractiveGoals` and `getInteractiveTermGoal` as the goals kind, each
-    tagged subexpression a tag. A host without the kind gets `$/lean/plainGoal`'s text.
+    tagged subexpression a tag and each case its name (L46). A host without the kind gets
+    `$/lean/plainGoal`'s text.
   - A goals item carries a `ref`. Lean's references in it are kept until the host releases the
     item (at most 64 items), then released with `$/lean/rpc/release`.
   - `inspect` gives a tag's `infoToInteractive` (the expression, its type, its docstring) and
@@ -1189,9 +1190,9 @@ in Chromium and Firefox.
   `MAX_HYPOTHESIS_NAME_LENGTH` and `MAX_TAG_ID_LENGTH` from the protocol; Lean the same but
   `MAX_TAG_ID_LENGTH` (its tag ids are short); Agda `MAX_HYPOTHESES`,
   `MAX_HYPOTHESIS_NAME_LENGTH` and `MAX_TAG_ID_LENGTH` (one goal, one name a hypothesis). Rocq's
-  and Agda's tag ids are bounded by `MAX_TAG_ID_LENGTH` (also 256). Not taken: a goal's new `name`
-  (Lean's case names would fill it); Agda's inspect `contents` past
-  `MAX_INSPECT_CONTENTS_LENGTH` (64 Ki) stays an error, now one that names the bound.
+  and Agda's tag ids are bounded by `MAX_TAG_ID_LENGTH` (also 256). A goal's new
+  `name` was not taken then; Lean's and Rocq's goals now fill it (L46). Agda's inspect `contents`
+  past `MAX_INSPECT_CONTENTS_LENGTH` (64 Ki) stays an error, now one that names the bound.
 - **A print longer than a message arrives whole.** Each runner's spec (Lua, Prolog, Python,
   JavaScript, TypeScript, OCaml, OxCaml, Koka, Effekt, Haskell, Scheme, Gleam, Scala, Standard
   ML) runs a program that prints 17 Mi `x` and expects all of them, in several items
@@ -2244,6 +2245,10 @@ unmodified (L20).
   `remotePackages`; the site does not, since its host runs no server.
 - **A host without the goals kind** is a unit test of the adapter: `startPackage` names every
   kind, as a page does.
+
+**Goals carry their names** (the goals kind's `name`), each as its language prints it: Lean's
+`case succ`, Rocq's `?base`. Rocq names a goal only when asked: by `?[base]`, or for every case
+after `Set Generate Goal Names`. From Rocq 9.3 the name may be a path, `?S.O`.
 
 ### L47. No backend or port of our own (2026-12-21)
 

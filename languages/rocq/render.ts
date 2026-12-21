@@ -8,6 +8,7 @@
  */
 import {
   type KnownKind,
+  MAX_GOAL_NAME_LENGTH,
   MAX_GOALS,
   MAX_HYPOTHESES,
   MAX_HYPOTHESIS_NAME_LENGTH,
@@ -89,6 +90,7 @@ interface Hypothesis<P = string> {
 }
 
 interface Goal<P = string> {
+  info?: { name?: unknown };
   hyps: Hypothesis<P>[];
   ty: P;
 }
@@ -280,10 +282,31 @@ export function parseGoalsId(id: string): { line: number; character: number } | 
   return m ? { line: Number(m[1]), character: Number(m[2]) } : undefined;
 }
 
+/** An identifier as coq-lsp sends one, `["Id", "base"]`. */
+const identifier = (id: unknown): string | undefined =>
+  Array.isArray(id) && id[0] === "Id" && typeof id[1] === "string" ? id[1] : undefined;
+
 /**
- * The goals at `position` as the goals kind, from an answer with printer trees: each
- * hypothesis and conclusion a text whose names are tags. No proof, or no goals left, is a
- * line of text; what follows the goals (shelved, admitted, messages) is one more.
+ * A goal's name as Rocq prints it, `?base`; undefined for a goal the proof gave none (most:
+ * only `?[base]` and `Set Generate Goal Names` name one). From Rocq 9.3 a name may be a path,
+ * `?S.O` for the case `O` within the case `S`, which coq-lsp sends with the innermost
+ * qualifier first, `{ dirpath: ["DirPath", [["Id", "S"]]], basename: ["Id", "O"] }`.
+ */
+export function goalName(name: unknown): string | undefined {
+  let path = [identifier(name)];
+  if (typeof name === "object" && name !== null && "basename" in name) {
+    const { dirpath, basename } = name as { dirpath?: unknown; basename: unknown };
+    const outer = Array.isArray(dirpath) && Array.isArray(dirpath[1]) ? dirpath[1] : [];
+    path = [...outer.map(identifier).reverse(), identifier(basename)];
+  }
+  return path.includes(undefined) ? undefined : `?${path.join(".")}`.slice(0, MAX_GOAL_NAME_LENGTH);
+}
+
+/**
+ * The goals at `position` as the goals kind, from an answer with printer trees: each goal with
+ * its name, if it has one, and each hypothesis and conclusion a text whose names are tags. No
+ * proof, or no goals left, is a line of text; what follows the goals (shelved, admitted,
+ * messages) is one more.
  *
  * Within the kind's limits whatever Rocq prints: the goals past `MAX_GOALS` and the
  * hypotheses past `MAX_HYPOTHESES` are counted in that last line, names past
@@ -320,7 +343,9 @@ export function goalsItems(
           left.push(
             `goal ${i + 1}: ${more(g.hyps.length - MAX_HYPOTHESES, "hypothesis", "hypotheses")}`,
           );
+        const name = goalName(g.info?.name);
         return {
+          ...(name === undefined ? {} : { name }),
           hypotheses: g.hyps.slice(0, MAX_HYPOTHESES).map((h) => {
             const all = h.names.map((n) => (typeof n === "string" ? n : flatten(n).text));
             const names = all.slice(0, MAX_HYPOTHESIS_NAMES);

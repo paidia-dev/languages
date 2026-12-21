@@ -1,4 +1,4 @@
-import { MAX_GOALS, MAX_HYPOTHESIS_NAMES, MAX_TAGS } from "@paidia/protocol";
+import { MAX_GOAL_NAME_LENGTH, MAX_GOALS, MAX_HYPOTHESIS_NAMES, MAX_TAGS } from "@paidia/protocol";
 import { describe, expect, it } from "vitest";
 import {
   type Code,
@@ -85,6 +85,25 @@ describe("goalsItem", () => {
       ((item ?? { data: null }).data as { goals: { hypotheses: { names: string[] }[] }[] }).goals[0]
         ?.hypotheses[0]?.names,
     ).toEqual(["x := 1"]);
+  });
+
+  it("names a goal as Lean prints it, and one without a name not at all", () => {
+    const named = (userName?: string) => ({
+      hyps: [],
+      type: { text: "P" },
+      ...(userName === undefined ? {} : { userName }),
+    });
+    const [item] = goalsItem("goals@0:0", [
+      named("succ.inl"),
+      named(),
+      named("x".repeat(MAX_GOAL_NAME_LENGTH)),
+    ]).items;
+    const { goals } = (item ?? { data: null }).data as { goals: { name?: string }[] };
+    expect(goals.slice(0, 2)).toEqual([
+      { name: "case succ.inl", hypotheses: [], conclusion: { text: "P" } },
+      { hypotheses: [], conclusion: { text: "P" } },
+    ]);
+    expect(goals[2]?.name).toHaveLength(MAX_GOAL_NAME_LENGTH);
   });
 
   it("stays within the kind's limits", () => {
