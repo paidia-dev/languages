@@ -53,6 +53,8 @@ const optional = (path: string) => (existsSync(path) ? readFileSync(path, "utf8"
  * control is drawn for a name before the server has started, so only these are named.
  */
 const SERVER_REQUESTS: Record<string, string> = {
+  c: "code-actions",
+  cpp: "code-actions",
   go: "format rename code-actions",
   koka: "code-actions",
   rocq: "code-actions",

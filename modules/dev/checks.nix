@@ -107,8 +107,17 @@
 
         docs-languages = pkgs.runCommand "check-docs-languages" { } ''
           fail=0
-          for id in ${lib.escapeShellArgs languageIds}; do
-            grep -qF ".#$id" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
+          # `cc' is two packages' directory.
+          for id in ${
+            lib.escapeShellArgs (
+              lib.remove "cc" languageIds
+              ++ [
+                "c"
+                "cpp"
+              ]
+            )
+          }; do
+            grep -qE "\.#$id\b" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
             grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the list of routes"; fail=1; }
           done
           [ $fail = 0 ] && touch $out

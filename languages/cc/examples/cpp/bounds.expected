@@ -1,0 +1,6 @@
+1. Mercury
+2. Venus
+3. Earth
+4. Mars
+5. vector.h:414: libc++ Hardening assertion __n < size() failed: vector[] index out of bounds
+Aborted

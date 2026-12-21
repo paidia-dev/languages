@@ -35,6 +35,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Go (after the split) | L37 |
 | ARM assembly (after the split) | L51 |
 | Scheme | D48 |
+| C, C++ (after the split) | L34 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
 | clingo, MiniZinc (after the split) | L55 |
@@ -1342,6 +1343,74 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
 Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (the library, what
 cannot work, deep recursion, fibers, the editor's answers), the unit tests of `messages.ts` and the spec in
 three browsers.
+
+### L34. C and C++ on clang and lld, built to WebAssembly (2026-12-22)
+
+Two packages, `c` (C23) and `cpp` (C++26, as far as LLVM 23 has it), on one toolchain: clang and
+lld in one WebAssembly module compile the program to WebAssembly and the run worker runs it.
+
+- **Whose build (L47).** YoWASP's, which publishes LLVM, clang and lld for WASI as
+  `@yowasp/clang` on npm and rebuilds them for each release. Built here from LLVM's release
+  tarball with Nix, by YoWASP's recipe (`codeberg.org/YoWASP/clang`): one multicall program,
+  link-time optimization, no threads. Not the npm module: it is LLVM 22 with assertions on. LLVM is
+  23.1.8, the newest release.
+- **One patch, YoWASP's own,** fetched by commit from its LLVM repository: it makes the use of
+  what WASI does not have (processes, signals, sockets, `mmap`) conditional in LLVM's support
+  library. Nothing of LLVM is patched here.
+- **Sysroot.** wasi-libc, libc++ and compiler-rt from the WASI SDK 34, as released, without
+  `crypt` and `fmtmsg`: each has a licence of its own and hardly a use. Not 35: its C++ exceptions
+  need the compiler the SDK patches.
+- **Two workers,** `lsp` and `run`, with the same module, which a browser fetches once.
+  WebAssembly has no processes, so clang's driver prints its commands (`-###`) and the worker runs
+  each as an instance of its own over a file system in memory (`toolchain.ts`, `wasi.ts`).
+- **Speed.** libc++'s headers take seconds to read. The `#include`s at the top of a text are
+  precompiled when they change and read back after that: a later check takes about a fifteenth of
+  the first. `import std;` reads a module compiled with the package (`modules.ts`): the first run
+  takes a third of the time that `<print>` and `<ranges>` do. A run compiles with `-O0`: twice as fast as `-O1`, and no
+  undefined behaviour is optimized away before it is found.
+- **Undefined behaviour** ends the program with a message at its place: `-fsanitize=undefined` with
+  a runtime of ours (`runtime/ubsan.c`), since compiler-rt's has no WASI port and its minimal one says
+  neither the values nor the place. libc++'s hardening is on in debug
+  mode, so an index out of a vector's bounds says so. A trap says what it means: a full stack,
+  an address outside the memory.
+- **Exceptions** and `longjmp` are WebAssembly's own, in their final form (`exnref`, a probe). An
+  exception nobody catches ends the program with libc++abi's words (`runtime/start.cpp`): the
+  SDK's libc++abi says nothing.
+- **Editor.** clang's diagnostics with their notes, its fix-its as quick fixes; hover, completion and
+  signature help from its code completion (`-code-completion-at`), so a hover knows a name's
+  declaration but not every expression's type.
+- **Outputs,** each on its own: the run (clang's messages, then the program's text and why it
+  ended), clang's messages alone, the WebAssembly and LLVM's IR of the reader's functions (each
+  line linked to its source, the library's functions counted, not shown, the optimization a
+  choice), and the preprocessed source. They follow the text in C and wait for the reader in C++.
+- **Hidden lines.** A page's setup and prelude are files of their own to clang (`#line`), so every
+  text of an output counts the reader's lines. The editor's messages have no line numbers, since a
+  language server is not told of hidden lines: a note quotes the line it is about.
+- **Input.** `stdin` and `argv`, as any program reads them (L15).
+- **Sizes,** compressed: 14 MB for C and 38.2 MB for C++. clang and lld are 13.3 MB of it (63 MB as
+  they are), and in C++ the modules `std` and `std.compat` 22.6 MB. The modules are marked `lazy`, for
+  the few texts that import them, but the framework loads every file of a worker at its start: once
+  it does not, C++ starts with 15.6 MB. `wasm-opt -Os` would take 7 % off clang, and makes the first
+  check slower: not used.
+- **Times** in seconds: the start of both workers, the first run of the example "Squares" and the
+  run after a change. Chromium and Firefox had half a core (load 50 to 70 on 16 cores), WebKit no
+  limit (load 115).
+
+  | | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | C | 2.2, 0.9, 0.5 | 8.7, 0.5, 0.3 | 8.1, 0.9, 0.5 |
+  | C++ (`<print>`, `<ranges>`) | 3.9, 23, 5.0 | 9.7, 19, 5.5 | 11, 26, 7.6 |
+
+  So a run may take 60 s in C and 90 s in C++.
+
+- **Missing.** Threads; AddressSanitizer and the sanitizer's `vptr` and `function` checks (no
+  runtime for WASI; a call through a pointer of another type traps by itself); a file system that
+  outlives the run; the network; assembly and debugging. A Markdown fence cannot say `c++`: the
+  framework's names take no `+`, so it is `cpp`, `cxx` or `cplusplus`.
+
+Checked by `<id>-conformance`, `<id>-examples`, `<id>-input` and `<id>-behaviour` (how a failing
+program says why, each output, `import std`, quick fixes, signatures), the unit tests beside the
+code, and a spec for each language in three browsers.
 
 ### L35. Small languages: WebAssembly's text format, jq, Forth (2026-12-21)
 

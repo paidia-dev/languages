@@ -101,6 +101,8 @@ in
         "shell"
         "rocq"
         "agda"
+        "c"
+        "cpp"
         "rust"
         "go"
         "arm64"

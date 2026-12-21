@@ -1,0 +1,22 @@
+main.cpp:9:3: error: no matching function for call to object of type 'const __sort'
+    9 |   std::ranges::sort(list);
+      |   ^~~~~~~~~~~~~~~~~
+/sysroot/include/wasm32-wasip1/eh/c++/v1/__algorithm/ranges_sort.h:64:3: note: candidate template ignored: constraints not satisfied [with _Range = std::list<int> &, _Comp = ranges::less, _Proj = identity]
+   64 |   operator()(_Range&& __r, _Comp __comp = {}, _Proj __proj = {}) const {
+      |   ^
+/sysroot/include/wasm32-wasip1/eh/c++/v1/__algorithm/ranges_sort.h:61:13: note: because 'std::list<int> &' does not satisfy 'random_access_range'
+   61 |   template <random_access_range _Range, class _Comp = ranges::less, class _Proj = identity>
+      |             ^
+/sysroot/include/wasm32-wasip1/eh/c++/v1/__ranges/concepts.h:116:59: note: because 'iterator_t<std::list<int, std::allocator<int>> &>' (aka '__list_iterator<int, void *>') does not satisfy 'random_access_iterator'
+  116 | concept random_access_range = bidirectional_range<_Tp> && random_access_iterator<iterator_t<_Tp>>;
+      |                                                           ^
+/sysroot/include/wasm32-wasip1/eh/c++/v1/__iterator/concepts.h:218:36: note: because 'derived_from<_ITER_CONCEPT<std::__list_iterator<int, void *> >, random_access_iterator_tag>' evaluated to false
+  218 |     bidirectional_iterator<_Ip> && derived_from<_ITER_CONCEPT<_Ip>, random_access_iterator_tag> &&
+      |                                    ^
+/sysroot/include/wasm32-wasip1/eh/c++/v1/__concepts/derived_from.h:27:24: note: because 'is_base_of_v<std::random_access_iterator_tag, std::bidirectional_iterator_tag>' evaluated to false
+   27 | concept derived_from = is_base_of_v<_Bp, _Dp> && is_convertible_v<const volatile _Dp*, const volatile _Bp*>;
+      |                        ^
+/sysroot/include/wasm32-wasip1/eh/c++/v1/__algorithm/ranges_sort.h:57:3: note: candidate function template not viable: requires at least 2 arguments, but 1 was provided
+   57 |   operator()(_Iter __first, _Sent __last, _Comp __comp = {}, _Proj __proj = {}) const {
+      |   ^          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 error generated.

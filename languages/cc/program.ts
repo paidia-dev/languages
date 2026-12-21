@@ -1,0 +1,84 @@
+/**
+ * Runs the reader's program, a WebAssembly module that clang and lld made, on the WASI host
+ * (./wasi.ts) with files of its own, and puts what ended it into words.
+ */
+import { Files, Wasi } from "./wasi.ts";
+
+/** What a program may keep in files: they are in the worker's memory. */
+const ROOM = 64 * 1024 * 1024;
+
+export interface Ended {
+  status: number;
+  /** What a shell would say of a program that a signal ended. */
+  reason?: string;
+}
+
+const FULL = "Segmentation fault: the stack is full (does a recursion never end?)";
+/** What a trap means, by the words of Chromium, Firefox and WebKit for it. */
+const TRAPS: [RegExp, status: number, reason: string][] = [
+  [/unreachable/i, 134, "Aborted"],
+  [/call stack|recursion|stack overflow/i, 139, FULL],
+  // An indirect call: the table's bounds, an empty entry, a function of another type.
+  [
+    /signature|null function|indirect call|call_indirect|table/i,
+    139,
+    "Segmentation fault: a call through a pointer that is no function of its type",
+  ],
+  [/out of bounds/i, 139, "Segmentation fault: an address outside the program's memory"],
+];
+
+export function explain(error: unknown): { status: number; reason: string } {
+  const text = error instanceof Error ? error.message : String(error);
+  for (const [words, status, reason] of TRAPS) if (words.test(text)) return { status, reason };
+  return { status: 134, reason: `Aborted: ${text}` };
+}
+
+export async function runProgram(
+  program: Uint8Array,
+  options: {
+    args: string[];
+    stdin: string;
+    write: (stream: 1 | 2, bytes: Uint8Array) => void;
+    beforeSleep: () => void;
+    /** The program ends because its behaviour is undefined: how, and where; `file` may be "". */
+    onUndefined: (message: string, file: string, line: number, column: number) => void;
+  },
+): Promise<Ended> {
+  // The C library keeps a line without its end: shown before what the program writes to stderr or
+  // ends with, the order is the program's own (runtime/ubsan.c has `flush`).
+  const flush = () => wasi.run(instance, "flush");
+  const wasi = new Wasi({
+    ...options,
+    write: (stream, bytes) => {
+      if (stream === 2) flush();
+      options.write(stream, bytes);
+    },
+    files: new Files(ROOM),
+    stdin: new TextEncoder().encode(options.stdin),
+  });
+  const { instance } = await WebAssembly.instantiate(program as BufferSource, {
+    wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
+    playground: {
+      // Called by runtime/ubsan.c.
+      undefined: (file: number, line: number, column: number, message: number) => {
+        const text = (at: number) => {
+          const memory = instance.exports["memory"] as WebAssembly.Memory;
+          const bytes = new Uint8Array(memory.buffer, at);
+          return new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0)));
+        };
+        flush();
+        options.onUndefined(text(message), text(file), line, column);
+      },
+    },
+  });
+  const stack = instance.exports["__stack_pointer"] as WebAssembly.Global;
+  const top = stack.value;
+  // A C++ program starts in runtime/start.cpp.
+  const ended = wasi.run(instance, "start" in instance.exports ? "start" : "_start");
+  if ("status" in ended) return ended;
+  // The stack lies below everything else: one that is full leaves the memory.
+  const full = stack.value < 64 * 1024;
+  stack.value = top;
+  flush();
+  return full ? { status: 139, reason: FULL } : explain(ended.error);
+}

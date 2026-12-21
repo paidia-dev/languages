@@ -1,0 +1,411 @@
+# The C and C++ language packages (languages/cc; docs/plan.md L34): clang and
+# lld themselves in the browser, which compile the reader's program to
+# WebAssembly, and the program run there. The two share everything but their
+# manifests, grammars, examples and C++'s headers and libraries.
+#
+#   engines.c, engines.cpp    pkgs { }: a package directory built by
+#                             `lib.mkLanguage'
+#   packages.c, packages.cpp  those
+#   packages.cc-llvm, cc-files, cc-modules, cc-src, cc-sysroot, cc-tablegen
+#                             the toolchain and the parts it is made of
+#                             (_cc/toolchain.nix)
+#   packages.cc-workers       lsp.js and run.js, the two workers bundled
+#   packages.cc-grammars      Shiki's C and C++ grammars with their licence
+#   checks.<id>-conformance   the conformance kit: a diagnostic, hover and
+#                             completion, every example, cancellation
+#   checks.<id>-examples      the examples again, as the kit does not count
+#                             them separately
+#   checks.<id>-input         a stdin line and an argument reach the program
+#                             (languages/cc/input.check.ts)
+#   checks.<id>-behaviour     how a failing program says why, every output,
+#                             `import std;', signatures and quick fixes
+#                             (languages/cc/behaviour.check.ts)
+#
+# Two workers (the framework's docs/protocol.md §3), each with clang of its own:
+#   lsp   clang's errors and warnings with its fix-its, and hover, completion
+#         and signatures from its code completion.
+#   run   `run' (compile, link, run), and what clang says and makes on the way:
+#         its messages, the WebAssembly, LLVM's IR and the preprocessed source,
+#         each an output.
+# Two, not one, so that a program that never ends restarts the runner and not
+# the editor's diagnostics.
+#
+# A program may use WebAssembly's exceptions in their standard form (C++'s
+# `throw', C's `longjmp'), which the probe `exnref' asks for. The policy is
+# `wasm'. No thread, no network; its files are in memory.
+#
+# To move to another LLVM: _cc/toolchain.nix.
+#
+# Licences: LLVM (clang, lld, libc++, compiler-rt) is Apache-2.0 with LLVM's
+# exception, but for a few sources: its regular expressions are Spencer-94, its
+# Unicode tables and conversions Unicode-DFS-2015 and -2016, MD5 and SHA-1 in
+# the public domain, others BSD, ISC and CC0. The C library is MIT, BSD, ISC
+# and CC0 in parts, its mathematics SunPro. The grammars are MIT. Each is
+# shipped beside the files, with the notices that only a source has.
+{
+  lib,
+  self,
+  cp,
+  ...
+}:
+let
+  root = ../../languages/cc;
+  toolchainFor = pkgs: import ./_cc/toolchain.nix { inherit pkgs lib; };
+
+  optimize = {
+    id = "optimize";
+    title = "Optimization";
+    values = [
+      {
+        id = "o0";
+        title = "none (-O0)";
+      }
+      {
+        id = "o1";
+        title = "some (-O1)";
+      }
+      {
+        id = "o2";
+        title = "full (-O2)";
+      }
+      {
+        id = "os";
+        title = "for size (-Os)";
+      }
+    ];
+    default = "o1";
+  };
+  outputsOf =
+    { trigger, timeoutMs }:
+    let
+      listing =
+        id: title: options:
+        {
+          inherit id title;
+          triggers = [ trigger ];
+          kinds = [
+            "application/vnd.playground.code+json"
+            "text/x-ansi"
+          ];
+          inherit timeoutMs;
+        }
+        // lib.optionalAttrs (options != [ ]) { inherit options; };
+    in
+    [
+      {
+        id = "run";
+        title = "Output";
+        triggers = [ "run" ];
+        takes = [
+          "stdin"
+          "argv"
+        ];
+        kinds = [ "text/x-ansi" ];
+        inherit timeoutMs;
+      }
+      {
+        id = "compile";
+        title = "Compile";
+        triggers = [ trigger ];
+        kinds = [ "text/x-ansi" ];
+        inherit timeoutMs;
+      }
+      (listing "wasm" "WebAssembly" [ optimize ])
+      (listing "llvm-ir" "LLVM IR" [ optimize ])
+      (listing "preprocessed" "Preprocessed" [ ])
+    ];
+
+  languages = {
+    c = {
+      name = "C";
+      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type. The program runs there too, and says where its behaviour is undefined. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
+      aliases = [ "c23" ];
+      extensions = [
+        ".c"
+        ".h"
+      ];
+      archives = [ "c.tar" ];
+      modules = [ ];
+      outputs = outputsOf {
+        trigger = "change";
+        timeoutMs = 60000;
+      };
+      examples = [
+        {
+          name = "Squares";
+          file = "hello";
+        }
+        {
+          name = "A linked list";
+          file = "list";
+        }
+        {
+          name = "Undefined behaviour";
+          file = "undefined";
+          status = "error";
+        }
+        {
+          name = "A compile error";
+          file = "error";
+          status = "error";
+        }
+        {
+          name = "Input and arguments";
+          file = "input";
+        }
+      ];
+    };
+    cpp = {
+      name = "C++";
+      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type. The program runs there too, with exceptions, and says where its behaviour is undefined. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
+      aliases = [
+        "cxx"
+        "cplusplus"
+      ];
+      extensions = [
+        ".cpp"
+        ".cc"
+        ".cxx"
+        ".hpp"
+      ];
+      archives = [
+        "c.tar"
+        "cpp.tar"
+      ];
+      # Loaded when a text first says `import std;'.
+      modules = [
+        "std.pcm"
+        "std.compat.pcm"
+      ];
+      # Its headers take longer than a pause in typing.
+      outputs = outputsOf {
+        trigger = "demand";
+        timeoutMs = 90000;
+      };
+      examples = [
+        {
+          name = "Squares";
+          file = "hello";
+        }
+        {
+          name = "A variant and its visitor";
+          file = "shapes";
+        }
+        {
+          name = "Exceptions and destructors";
+          file = "exceptions";
+        }
+        {
+          name = "Out of bounds";
+          file = "bounds";
+          status = "error";
+        }
+        {
+          name = "A compile error";
+          file = "error";
+          status = "error";
+        }
+        {
+          name = "Input and arguments";
+          file = "input";
+        }
+      ];
+    };
+  };
+
+  mkPackage =
+    id: pkgs:
+    let
+      language = languages.${id};
+      toolchain = toolchainFor pkgs;
+      inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) cc-grammars cc-workers;
+      worker = name: serves: {
+        id = name;
+        serves = [ serves ];
+        variants = [
+          {
+            runtime = "wasm";
+            entry = "${name}.js";
+            files = [
+              "${name}.js"
+              "llvm.wasm"
+              "config.json"
+            ]
+            ++ language.archives
+            ++ language.modules;
+            probes = [ "exnref" ];
+            policy = "wasm";
+          }
+        ];
+      };
+      source = {
+        inherit (language)
+          name
+          description
+          aliases
+          extensions
+          outputs
+          ;
+        inherit (toolchain) version;
+        grammar = {
+          scopeName = "source.${id}";
+          path = "${id}.tmLanguage.json";
+        };
+        editor = {
+          comments = {
+            line = "//";
+            block = [
+              "/*"
+              "*/"
+            ];
+          };
+          brackets = [
+            [
+              "{"
+              "}"
+            ]
+            [
+              "["
+              "]"
+            ]
+            [
+              "("
+              ")"
+            ]
+          ];
+          indentUnit = "  ";
+        };
+        workers = [
+          (worker "lsp" "lsp")
+          (worker "run" "outputs")
+        ];
+        examples = map (
+          e:
+          {
+            inherit (e) name;
+            path = "examples/${e.file}.${id}";
+            # The text without its colours.
+            expectedOutputs.run = "examples/${e.file}.expected";
+          }
+          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+        ) language.examples;
+        license = "(MIT OR Apache-2.0) AND Apache-2.0 WITH LLVM-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND Spencer-94 AND SunPro AND Unicode-DFS-2015 AND Unicode-DFS-2016 AND LicenseRef-Public-Domain";
+      };
+      config = pkgs.writeText "config.json" (
+        builtins.toJSON {
+          inherit id;
+          inherit (toolchain) version;
+          inherit (language) outputs;
+        }
+      );
+      src = pkgs.runCommand "playground-${id}-files" { } ''
+        mkdir -p $out/examples
+        cp ${cc-workers}/{lsp,run}.js $out/
+        cp ${toolchain.llvm}/bin/llvm.wasm $out/
+        cp ${lib.concatMapStringsSep " " (a: "${toolchain.files}/${a}") language.archives} $out/
+        ${lib.concatMapStrings (m: "cp ${toolchain.modules}/${m} $out/\n") language.modules}
+        cp ${config} $out/config.json
+        cp ${toolchain.licenses}/* $out/
+        cp ${cc-grammars}/${id}.tmLanguage.json $out/
+        cp ${cc-grammars}/LICENSE.grammar $out/${id}.tmLanguage.LICENSE
+        cp ${root}/examples/${id}/* $out/examples/
+      '';
+    in
+    # `assemble' has no way to mark a file `lazy' (the framework's docs/protocol.md §3), and no
+    # host fetches one later than the rest yet.
+    (cp.mkLanguage pkgs { inherit id src source; }).overrideAttrs (package: {
+      buildCommand = package.buildCommand + ''
+        ${lib.getExe pkgs.jq} --argjson lazy '${builtins.toJSON language.modules}' '
+          .workers[].variants[].files[] |= if IN(.path; $lazy[]) then .lazy = true else . end
+        ' $out/manifest.json > manifest.json
+        cp manifest.json $out/manifest.json
+      '';
+    });
+in
+{
+  flake.engines = lib.mapAttrs (id: _: cp.mkEngine id (pkgs: { }: mkPackage id pkgs)) languages;
+
+  perSystem =
+    { config, pkgs, ... }:
+    let
+      toolchain = toolchainFor pkgs;
+      packages = lib.mapAttrs (id: _: mkPackage id pkgs) languages;
+      checks = {
+        c = {
+          # What the preprocessor refuses too.
+          invalid.text = "#include <missing.h>\nint main(void) {}\n";
+          diagnostic.text = "int main(void) { return x; }\n";
+          hover = {
+            text = "#include <stdio.h>\nint main(void) { puts(\"hi\"); }\n";
+            line = 1;
+            character = 19;
+            contains = "int puts(const char *)";
+          };
+          completion = {
+            text = "#include <stdio.h>\nint main(void) { put }\n";
+            line = 1;
+            character = 20;
+            label = "puts";
+          };
+        };
+        cpp = {
+          invalid.text = "#include <missing>\nint main() {}\n";
+          diagnostic.text = "int main() { return x; }\n";
+          hover = {
+            text = "#include <vector>\nint main() { std::vector<int> v; v.push_back(1); }\n";
+            line = 1;
+            character = 38;
+            contains = "void push_back(";
+          };
+          completion = {
+            text = "#include <vector>\nint main() { std::vector<int> v; v.pu }\n";
+            line = 1;
+            character = 37;
+            label = "push_back";
+          };
+        };
+      };
+    in
+    {
+      packages = packages // {
+        cc-files = toolchain.files;
+        cc-llvm = toolchain.llvm;
+        cc-modules = toolchain.modules;
+        cc-src = toolchain.src;
+        cc-sysroot = toolchain.sysroot;
+        cc-tablegen = toolchain.tablegen;
+
+        cc-grammars = config.npmTask {
+          name = "cc-grammars";
+          files = [ (root + "/grammar.ts") ];
+          script = "node languages/cc/grammar.ts $TMPDIR/grammars";
+          installPhase = "cp -r $TMPDIR/grammars $out";
+        };
+        cc-workers = config.npmTask {
+          name = "cc-workers";
+          files = [
+            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+          ];
+          script = "node languages/cc/build.ts $TMPDIR/workers";
+          installPhase = "cp -r $TMPDIR/workers $out";
+        };
+      };
+
+      checks = lib.concatMapAttrs (id: package: {
+        "${id}-conformance" = cp.checkLanguage pkgs package checks.${id};
+        "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-input" = config.npmTask {
+          name = "${id}-input";
+          full = true;
+          files = [ (root + "/input.check.ts") ];
+          script = "node languages/cc/input.check.ts ${package}";
+        };
+        "${id}-behaviour" = config.npmTask {
+          name = "${id}-behaviour";
+          full = true;
+          files = [ (root + "/behaviour.check.ts") ];
+          script = "node languages/cc/behaviour.check.ts ${id} ${package}";
+        };
+      }) packages;
+    };
+}

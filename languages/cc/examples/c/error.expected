@@ -1,0 +1,16 @@
+main.c:5:3: error: use of undeclared identifier 'pritnf'; did you mean 'printf'?
+    5 |   pritnf("The answer is %s\n", answer)
+      |   ^~~~~~
+      |   printf
+/sysroot/include/wasm32-wasip1/stdio.h:126:5: note: 'printf' declared here
+  126 | int printf(const char *__restrict, ...);
+      |     ^
+main.c:5:32: warning: format specifies type 'char *' but the argument has type 'int' [-Wformat]
+    5 |   pritnf("The answer is %s\n", answer)
+      |                         ~~     ^~~~~~
+      |                         %d
+main.c:5:39: error: expected ';' after expression
+    5 |   pritnf("The answer is %s\n", answer)
+      |                                       ^
+      |                                       ;
+1 warning and 2 errors generated.

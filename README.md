@@ -31,6 +31,8 @@ site, and a site of examples.
 | PHP | PHP 8.6.1's own command line, built to WebAssembly with Emscripten as php.net builds it for its manual, 64-bit integers included; mbstring, iconv, DOM, bcmath, sessions, PDO with SQLite and others; HTML shown as text | PHP's own parser, as `php -l` uses it, at the token it stopped at; hover and completion from PHP's own declarations and the text's | built (`nix build .#php`: 3.5 MB) |
 | Prolog | SWI-Prolog 11.0.3, built to WebAssembly from its source with its own Emscripten build: every `?- Goal.` answered as a table, a proof tree on demand, clpfd, CHR, tabling, `library(pcre)` and `library(unicode)` | the same system loads the program: syntax errors, singletons, unknown procedures, hover and completion | built (`nix build .#prolog`: 2.1 MB) |
 | egglog | egglog 3.0.0 with its project's experimental extensions, built to WebAssembly as its web demo is: each command's answer, a verdict for each `check` and `fail`, and the e-graph drawn | egglog's own parser and type checker: errors and warnings as you type; hover with types and egglog's documentation, completion, definitions | built (`nix build .#egglog`: 0.7 MB) |
+| C | clang and lld 23.1.8, LLVM's own, built to WebAssembly as YoWASP builds them: the program (C23, wasi-libc) compiled to WebAssembly and run; undefined behaviour ends it with a message and its place; clang's messages, the WebAssembly, LLVM's IR and the preprocessed source, each an output | the same clang: errors and warnings with their notes and quick fixes, hover, completion, signature help | built (`nix build .#c`: 14 MB, clang and lld nearly all of it) |
+| C++ | the same, C++26 with libc++: its checks on, exceptions, `import std` | the same | built (`nix build .#cpp`: 38.2 MB, of which the compiled module `std` is 22.6 MB) |
 | Rust | none: check only (every browser rustc needs threads) | rust-analyzer built to WebAssembly, over the standard library's sources; a macro expanded at the cursor | built (`nix build .#rust`: 4.5 MB) |
 | Go | Go 1.27.5's own compiler and linker, built for its js port, with the whole standard library; goroutines on one thread, where one that computes gives way to no other until it waits; input and arguments; the compiler's assembly and its optimizer's decisions; one file, no network and no modules from it; about 1 GB of memory, perhaps too much for a phone | gopls 0.25.0, Go's language server: errors, `go vet`'s and staticcheck's checks, hover with documentation, completion with imports, signature help, inlay hints, definitions, references, rename, formatting, code actions | built (`nix build .#go`: 53 MB: the editor 16 MB, the run 37 MB, the library's archives most of it) |
 | Standard ML | SOSML 1.6.11, an interpreter in JavaScript: each declaration's bindings as a toplevel prints them | SOSML's elaboration: errors, types on hover, completion of the Basis library and the program's names | built (`nix build .#sml`: 0.08 MB) |
@@ -93,6 +95,8 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Logo | `readlist`, `readword` | | |
 | Shell | `read` | `$1`, `$@` | |
 | ARM assembly | Linux's `read`, a line; `mrs x0, console`, a key | | yes |
+| C | `scanf`, `fgets` | the `argv` of `main` | |
+| C++ | `std::cin` | the `argv` of `main` | |
 
 ## Using it on a site
 

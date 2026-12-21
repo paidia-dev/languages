@@ -1,0 +1,5 @@
+31 days after month 1
+59 days after month 2
+90 days after month 3
+120 days after month 4
+main.c:15:14: runtime error: index 4 out of bounds for type 'int[4]'
