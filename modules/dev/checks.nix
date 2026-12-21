@@ -115,11 +115,15 @@
         # D1 of the framework (its docs/plan.md): no language name in its
         # remote, the wire, the hosted world or the engine writer, whose
         # commands are data. The names are this repository's languages. `logic'
-        # is also an English word (the framework's comments use it), so it counts
-        # only as a quoted id.
+        # and `go' are also English words (the framework's comments use them), so
+        # they count only as quoted ids.
         remote-sources =
           let
-            languageNames = lib.remove "logic" languageIds ++ [
+            words = [
+              "go"
+              "logic"
+            ];
+            languageNames = lib.subtractLists words languageIds ++ [
               "ghc"
               "coq"
               "javascript"
@@ -129,7 +133,7 @@
           in
           pkgs.runCommand "check-remote-sources" { } ''
             cd ${inputs.paidia}
-            if grep -rniE "(\\b(${lib.concatStringsSep "|" languageNames})\\b|[\"'\`]logic[\"'\`])" --include='*.ts' \
+            if grep -rniE "(\\b(${lib.concatStringsSep "|" languageNames})\\b|[\"'\`](${lib.concatStringsSep "|" words})[\"'\`])" --include='*.ts' \
               packages/remote packages/conformance/remote-host.ts packages/conformance/world-host.ts \
               packages/build/engines.ts packages/protocol/remote.ts packages/protocol/framing.ts; then
               echo "a language name in the framework's remote, the wire, the hosted world or the engine writer (its D1)" >&2
