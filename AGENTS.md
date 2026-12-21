@@ -75,8 +75,8 @@ fix-ups as consuming sites report them.
    package, also FTL, IJG, Qhull, Bitstream-Vera, LicenseRef-BaKoMa, Knuth-CTAN and APAFML
    (L28). For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversion) and
    `ICU` (the author, 2026-12-21), `TCL`, `Apache-1.0`, `OLDAP-2.8`, `BSD-4-Clause-UC`,
-   `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause` and Scott E. Lee's terms for his calendar
-   code, `LicenseRef-Scott-E-Lee` (the author, 2026-12-22). Any other: ask first.
+   `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause`, `bzip2-1.0.6` and Scott E. Lee's terms for
+   his calendar code, `LicenseRef-Scott-E-Lee` (the author, 2026-12-22). Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
    where it would otherwise not work.
