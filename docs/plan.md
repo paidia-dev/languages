@@ -1217,3 +1217,18 @@ in Chromium and Firefox.
   "error": "out of memory"}`, a static text. A text too long for `pg_escape`'s count to fit a
   `size_t` is refused the same way, so that bound does not rest on the module's memory limit.
   Not tested: a failed `malloc` needs a heap near the module's 768 MB.
+
+### L47. No backend or port of our own (2026-12-21)
+
+A package here adapts and wires in what already brings its language to the browser: a build that
+the language's own project or a reputable one makes, or the language's sources through a compiler
+target or backend that others maintain (Emscripten, wasi-sdk, js_of_ocaml, GHC's and Go's own).
+
+- **Small patches are fine** where the build would otherwise not work. Each is a patch file with
+  its reason.
+- **Out is the missing piece itself:** a WebAssembly backend written here for the language a
+  toolchain is written in, or a large rework of a runtime.
+- **Otherwise** the language stays out, or runs native on a remote (L23), until such a build or
+  backend exists. Each new package's decision names whose it takes.
+
+Decided by the author, 2026-12-21.
