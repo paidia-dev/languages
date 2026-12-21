@@ -3,11 +3,13 @@
  * ShellCheck (shellcheck.ts).
  *
  * `run` executes the script in a fresh shell with a file system in memory and streams what it
- * writes; a status other than 0 is said at the end. The files it leaves behind come last, as a
+ * writes; a status other than 0 is said at the end. What the shell said of a line is a diagnostic
+ * there, a warning if the script went on and ended well. The files it leaves behind come last, as a
  * tree. The reader's input text is the script's standard input, their arguments `$1` on, and
- * the files a page puts beside the code are in its directory. Nothing can interrupt a script
- * that never ends: that is the host's timeout, which restarts this worker (the framework's
- * docs/protocol.md §4.4).
+ * the files a page puts beside the code are in its directory. While a script sleeps, another
+ * playground's may run: each has a shell of its own, and a Stop ends its own. Nothing can interrupt
+ * a script that computes without end: that is the host's timeout, which restarts this worker (the
+ * framework's docs/protocol.md §4.4).
  *
  * `check` lists what ShellCheck says about the script, for a page that wants that alone.
  */
@@ -47,7 +49,7 @@ async function start(config: Config) {
     outputs: config.outputs,
     features: ["files"],
     produce: {
-      run: async ({ document, context, files, emit, stdin, argv }) => {
+      run: async ({ document, context, files, emit, stdin, argv, signal }) => {
         // The context files come first, in the same script; the shell then counts lines from
         // the first of them, which `scriptLines` undoes.
         const before = context
@@ -72,22 +74,21 @@ async function start(config: Config) {
             if (stream === "stderr" && errors.length < 100_000) errors += text;
             out.write(stream, text);
           },
-        );
-        out.flush();
+          signal,
+        ).finally(out.flush);
 
         const items: Item[] = [];
         if ("stopped" in outcome) {
           items.push(written("stderr", `${SCRIPT}: ${outcome.stopped}\n`));
-          return { status: "error", items };
-        }
-        if (outcome.status !== 0) {
+        } else if (outcome.status !== 0) {
           items.push(written("stderr", `The script exited with status ${outcome.status}.\n`));
-          const places = located(document.text, errors);
-          if (places.length > 0) items.push({ kind: DIAGNOSTICS, data: places });
         }
-        const left = fileTree("Files", outcome.files);
+        const ok = "status" in outcome && outcome.status === 0;
+        const places = located(document.text, errors, ok ? 2 : 1);
+        if (places.length > 0) items.push({ kind: DIAGNOSTICS, data: places });
+        const left = "files" in outcome && fileTree("Files", outcome.files);
         if (left) items.push({ kind: TREE, data: left });
-        return { status: outcome.status === 0 ? "ok" : "error", items };
+        return { status: ok ? "ok" : "error", items };
       },
 
       check: async ({ document, firstLine }) => {

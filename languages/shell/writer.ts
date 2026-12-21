@@ -25,21 +25,26 @@ export interface Writer {
   flush(): void;
 }
 
+/** Writes that go at once, however fast they come. */
+export const AT_ONCE = 50;
+
 /**
- * A writer that sends at most every `every` milliseconds, but the first write at once: a script
- * that then never ends (the timeout) still shows it. A timer sends the rest while one sleeps.
+ * A writer that sends each write at once while they are few, so that what a script wrote is shown
+ * even if it then never ends (the timeout): `AT_ONCE` of them, and one more for every `every`
+ * milliseconds. Beyond that it sends every `every` milliseconds, by a timer when the script waits.
  */
 export function writer(emit: (items: Item[]) => void, every = 40): Writer {
   let open: { id: string; stream: Stream; text: string; sent: number } | undefined;
   let count = 0;
-  let flushed = Number.NEGATIVE_INFINITY;
+  let left = AT_ONCE;
+  let counted = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const flush = () => {
     clearTimeout(timer);
     timer = undefined;
     if (open === undefined || open.text.length === open.sent) return;
-    flushed = performance.now();
+    left -= 1;
     const { id, stream, text, sent } = open;
     const again = (part: string): Item => ({ ...written(stream, part), id, op: "replace" });
     if (text.length <= LONGEST) {
@@ -74,7 +79,10 @@ export function writer(emit: (items: Item[]) => void, every = 40): Writer {
         open = { id: `written-${count}`, stream, text: "", sent: 0 };
       }
       open.text += text;
-      if (performance.now() - flushed > every) flush();
+      const now = performance.now();
+      left = Math.min(AT_ONCE, left + (now - counted) / every);
+      counted = now;
+      if (left >= 1) flush();
       else timer ??= setTimeout(flush, every);
     },
     flush,

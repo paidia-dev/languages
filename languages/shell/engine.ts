@@ -31,9 +31,15 @@ declare const shellGlue: (...schedule: Schedule) => Glue;
 /**
  * An instance of the shell. A trap in WebAssembly (the stack is full) leaves the promise of a run
  * pending, as the glue polls it from a task of its own: `failed` hears what such a task throws.
+ * Once `signal` aborts, no task of it runs any more.
  */
-async function instance(module: WebAssembly.Module, failed: (error: unknown) => void) {
+async function instance(
+  module: WebAssembly.Module,
+  failed: (error: unknown) => void,
+  signal?: AbortSignal,
+) {
   const guarded = (task: () => void) => () => {
+    if (signal?.aborted) return;
     try {
       task();
     } catch (error) {
@@ -63,11 +69,16 @@ export type Outcome =
   /** Why the shell ended the run itself: a limit of its own, or a crash. */
   | { stopped: string };
 
-/** Runs `script`; `emit` gets what it writes, in order, as it writes it. */
+/**
+ * Runs `script`; `emit` gets what it writes, in order, as it writes it. Runs that overlap (one
+ * sleeps) share nothing. When `signal` aborts, a script that sleeps ends there, and the promise is
+ * rejected.
+ */
 export function run(
   module: WebAssembly.Module,
   script: Script,
   emit: (stream: "stdout" | "stderr", text: string) => void,
+  signal?: AbortSignal,
 ): Promise<Outcome> {
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   const send = (stream: "stdout" | "stderr", bytes: Uint8Array) => {
@@ -76,17 +87,28 @@ export function run(
   const { text, name, args, stdin } = script;
   const files = script.files.flatMap((f) => [f.name, f.text]);
   return new Promise((resolve, reject) => {
-    instance(module, (error) => {
-      const full = /call stack|recursion/i.test(String(error));
-      resolve({ stopped: full ? "calls nested too deep" : `the shell crashed: ${error}` });
-    })
+    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    const failed = (error: unknown) => {
+      const why = String(error);
+      if (/call stack|recursion/i.test(why)) resolve({ stopped: "calls nested too deep" });
+      else if (why.includes("out of memory")) resolve({ stopped: "out of memory" });
+      else resolve({ stopped: `the shell crashed: ${why}` });
+    };
+    instance(module, failed, signal)
       .then((glue) =>
         glue.run(text, name, args, stdin, files, (stdout, stderr) => {
           send("stdout", stdout);
           send("stderr", stderr);
         }),
       )
-      .then((json) => resolve(JSON.parse(json) as Outcome))
+      .then((json) => {
+        // A character that the end cut short.
+        for (const stream of ["stdout", "stderr"] as const) {
+          const rest = decoders[stream].decode();
+          if (rest !== "") emit(stream, rest);
+        }
+        resolve(JSON.parse(json) as Outcome);
+      })
       .catch(reject);
   });
 }

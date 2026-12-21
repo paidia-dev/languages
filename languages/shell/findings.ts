@@ -47,7 +47,7 @@ export function utf16(line: string, column: number): number {
  * What to mark for a point, as ShellCheck gives for each syntax error: the word there or, at the
  * end of a line, the last word before.
  */
-function marked(lines: string[], { line, character }: Position): Range {
+export function marked(lines: string[], { line, character }: Position): Range {
   const word = /^(?:\w+|\S)/u.exec(lines[line]?.slice(character) ?? "")?.[0];
   if (word)
     return { start: { line, character }, end: { line, character: character + word.length } };

@@ -1,0 +1,216 @@
+--- a/src/builtins/awk/io.rs
++++ b/src/builtins/awk/io.rs
+@@ -189,5 +189,5 @@
+     pub(super) cwd: PathBuf,
+     pub(super) env: Vec<(String, String)>,
+-    pub(super) stdin: Option<String>,
++    pub(super) stdin: Option<crate::StreamData>,
+     pub(super) budget: Option<crate::limits::ExecutionBudget>,
+     pub(super) clock: Date,
+@@ -260,5 +260,5 @@
+         }
+         self.stdin_taken = true;
+-        self.host.stdin.take().unwrap_or_default()
++        self.host.stdin.take().map(|s| s.to_string()).unwrap_or_default()
+     }
+ 
+--- a/src/builtins/awk/mod.rs
++++ b/src/builtins/awk/mod.rs
+@@ -387,5 +387,5 @@
+             cwd: ctx.cwd.clone(),
+             env,
+-            stdin: ctx.stdin.map(|s| s.text_lossy().into_owned()),
++            stdin: ctx.stdin.cloned(),
+             budget: ctx
+                 .execution_budget()
+--- a/src/builtins/join.rs
++++ b/src/builtins/join.rs
+@@ -161,5 +161,5 @@
+             .transpose()?;
+         let budget = budget.as_ref();
+-        let content1 = read_input(&ctx, files[0], ctx.stdin.map(|stdin| &**stdin), budget).await?;
++        let content1 = read_input(&ctx, files[0], ctx.stdin.filter(|_| files[0] == "-").map(|s| &**s), budget).await?;
+         let content2 = read_input(&ctx, files[1], None, budget).await?;
+ 
+--- a/src/builtins/jq/mod.rs
++++ b/src/builtins/jq/mod.rs
+@@ -207,5 +207,6 @@
+     let mut sources: Vec<(Option<&str>, std::borrow::Cow<'_, str>)> = Vec::new();
+     if parsed.file_args.is_empty() {
+-        sources.push((None, ctx.stdin.map(|s| s.text_lossy()).unwrap_or_default()));
++        let reads = !parsed.null_input || parsed.filter.contains("input");
++        sources.push((None, ctx.stdin.filter(|_| reads).map(|s| s.text_lossy()).unwrap_or_default()));
+     } else {
+         for file_arg in &parsed.file_args {
+--- a/src/builtins/mod.rs
++++ b/src/builtins/mod.rs
+@@ -1109,9 +1109,13 @@
+     /// Stdin of this builtin: `ctx.stdin`, then the streaming pipe if any.
+     pub(crate) fn stdin(ctx: &Context<'c>) -> Result<Self> {
++        Self::new(ctx, ctx.stdin.map(|s| std::borrow::Cow::Borrowed(s.as_bytes())))
++    }
++
++    fn new(ctx: &Context<'c>, buffered: Option<std::borrow::Cow<'c, [u8]>>) -> Result<Self> {
+         let budget = ctx.shell.as_ref().map(|s| s.execution_budget.clone());
+         Ok(Self {
+             buf: crate::limits::BudgetedBytes::new(budget.as_ref())?,
+             pos: 0,
+-            buffered: ctx.stdin.map(|s| std::borrow::Cow::Borrowed(s.as_bytes())),
++            buffered,
+             buffered_pos: 0,
+             budget,
+@@ -1123,6 +1127,5 @@
+     /// Input that is already all in memory (a file's contents).
+     pub(crate) fn bytes(ctx: &Context<'c>, bytes: Vec<u8>) -> Result<Self> {
+-        let mut input = Self::stdin(ctx)?;
+-        input.buffered = Some(std::borrow::Cow::Owned(bytes));
++        let mut input = Self::new(ctx, Some(std::borrow::Cow::Owned(bytes)))?;
+         input.input = None;
+         Ok(input)
+--- a/src/builtins/paste.rs
++++ b/src/builtins/paste.rs
+@@ -146,5 +146,5 @@
+         let mut inputs = Inputs {
+             sources: Vec::new(),
+-            stdin: records(ctx.stdin.map(|s| &**s).unwrap_or(""), sep),
++            stdin: records(ctx.stdin.filter(|_| files.iter().any(|f| f == "-")).map(|s| &**s).unwrap_or(""), sep),
+             stdin_pos: 0,
+         };
+--- a/src/builtins/rg/mod.rs
++++ b/src/builtins/rg/mod.rs
+@@ -5724,5 +5724,5 @@
+             &*ctx.fs,
+             ctx.cwd,
+-            ctx.stdin.map(|stdin| &**stdin),
++            ctx.stdin.filter(|_| opts.pattern_files.iter().any(|f| f == "-")).map(|s| &**s),
+             &mut opts,
+         )
+--- a/src/interpreter/mod.rs
++++ b/src/interpreter/mod.rs
+@@ -829,4 +829,8 @@
+         }
+         "head" => head_demand(args),
++        "mapfile" | "readarray" => match args.iter().skip_while(|a| *a != "-n").nth(1) {
++            Some(n) if n != "0" => n.parse().map_or(StdinDemand::All, StdinDemand::Lines),
++            _ => StdinDemand::All,
++        },
+         _ => StdinDemand::All,
+     }
+@@ -7613,4 +7617,5 @@
+             ))?;
+         let mut input: Option<Arc<pipe::Pipe>> = None;
++        let left = Arc::new(StdMutex::new(None));
+         let mut stages =
+             crate::limits::BudgetedVec::<(
+@@ -7637,4 +7642,5 @@
+                 child.pipe_in = input.clone();
+             }
++            let left = (k == 0 && stdin.is_none()).then(|| Arc::clone(&left));
+             let sink = Arc::clone(&pipe);
+             child.output_callback = Some(Box::new(move |out, _err| {
+@@ -7666,4 +7672,5 @@
+                 let jobs = Arc::clone(&child.jobs);
+                 let result = jobs::with_jobs(&jobs, child.execute_command(command)).await;
++                left.map(|left| *left.lock().unwrap() = child.pipeline_stdin.take());
+                 jobs.finish_all().await;
+                 let (out, err) = jobs.lock().take_finished_output(&child.execution_budget)?;
+@@ -7755,5 +7762,5 @@
+         self.pipe_in = saved_pipe_in;
+         drop(stages);
+-        self.pipeline_stdin = saved_stdin;
++        self.pipeline_stdin = left.lock().unwrap().take().or(saved_stdin);
+ 
+         let mut results = Vec::with_capacity(done.len() + 1);
+@@ -7819,4 +7826,16 @@
+     }
+ 
++    /// Takes from the shared stdin what a builtin that looked at it uses up: `want`, or all.
++    fn use_up_stdin(&mut self, want: StdinDemand) {
++        if let Some(all) = &self.pipeline_stdin {
++            let bytes = all.as_bytes();
++            self.pipeline_stdin = Some(all.suffix_from(match want {
++                StdinDemand::Lines(n) => bytes.split_inclusive(|b| *b == b'\n').take(n).map(<[u8]>::len).sum(),
++                StdinDemand::Bytes(n) => n,
++                _ => bytes.len(),
++            }));
++        }
++    }
++
+     /// Start a pipeline stage: with `subshell`, snapshot state so changes
+     /// (variables, cwd, options, fds) roll back in `exit_pipeline_stage` and
+@@ -9049,4 +9068,6 @@
+ 
+             let inherits = stdin.is_none();
++            let want = stdin_demand(name, &args);
++            let mut used: Option<Arc<AtomicBool>> = None;
+             // If no explicit stdin, inherit from pipeline_stdin (for compound cmds in pipes).
+             // For `read`, consume one line; for other commands, provide all remaining data.
+@@ -9066,5 +9087,8 @@
+                         Some(bytes[..used].into())
+                     } else {
+-                        Some(ps.clone())
++                        used = Some(Arc::default());
++                        let mut data = ps.clone();
++                        data.used = used.clone();
++                        Some(data)
+                     }
+                 }
+@@ -9086,4 +9110,6 @@
+             if let Some(left) = self.stdin_left.take().filter(|_| inherits) {
+                 self.pipeline_stdin = Some(left);
++            } else if used.is_some_and(|used| used.load(Ordering::Relaxed)) {
++                self.use_up_stdin(want);
+             }
+ 
+--- a/src/stream.rs
++++ b/src/stream.rs
+@@ -6,4 +6,5 @@
+ use std::borrow::Cow;
+ use std::fmt;
++use std::sync::{Arc, atomic::AtomicBool};
+ 
+ /// Leases for a materialized stream's byte storage and cached text storage.
+@@ -17,4 +18,6 @@
+     storage: Option<Box<StreamStorage>>,
+     truncated: bool,
++    /// Set once the text is looked at (see `Interpreter::use_up_stdin`).
++    pub(crate) used: Option<Arc<AtomicBool>>,
+ }
+ 
+@@ -28,4 +31,5 @@
+             truncated: self.truncated,
+             storage: None,
++            used: self.used.clone(),
+         }
+     }
+@@ -84,4 +88,5 @@
+                 bytes,
+                 text,
++                used: self.used.clone(),
+                 ..Self::new()
+             },
+@@ -145,7 +150,12 @@
+             storage: None,
+             truncated: false,
++            used: None,
+         }
+     }
++    fn mark(&self) {
++        self.used.iter().for_each(|used| used.store(true, std::sync::atomic::Ordering::Relaxed));
++    }
+     pub fn as_bytes(&self) -> &[u8] {
++        self.mark();
+         &self.bytes
+     }
+@@ -157,4 +167,5 @@
+     }
+     pub fn text_lossy(&self) -> Cow<'_, str> {
++        self.mark();
+         Cow::Borrowed(&self.text)
+     }
+@@ -394,4 +405,5 @@
+     type Target = str;
+     fn deref(&self) -> &Self::Target {
++        self.mark();
+         &self.text
+     }

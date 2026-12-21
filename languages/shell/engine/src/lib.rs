@@ -5,27 +5,62 @@
 //! streams in the order it wrote them, sets `$0`, the arguments and the standard input, takes
 //! out the commands that need a network, and lists the files the script left.
 
-use bashkit::{Bash, BashBuilder, Error, ExecOptions, ExecutionLimits, ExecutionProfile};
-use bashkit::{ExecutionProfileName, FileSystem, FileType, FsLimits, MemoryLimits, StreamData};
+use bashkit::{Bash, BashBuilder, Error, ExecOptions, ExecutionBudgetExceeded, ExecutionLimits};
+use bashkit::{ExecutionProfile, ExecutionProfileName, FileSystem, FileType, FsLimits};
+use bashkit::{LimitExceeded, MemoryLimits, StreamData};
 use send_wrapper::SendWrapper;
 use serde_json::{Value, json};
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use wasm_bindgen::prelude::*;
 
-/// Commands left out: those that reach a network, Bashkit's own inventions, which no system has,
-/// so that a script that works here does not fail elsewhere for want of them, and bzip2, whose
-/// codec is not in the build (modules/languages/shell.nix).
+/// Commands left out: those that reach a network; Bashkit's own inventions, which no system has,
+/// so that a script that works here does not fail elsewhere for want of them; `bc`, which computes
+/// in 64-bit floating point here; and `busybox`, whose help the patch takes out
+/// (modules/languages/shell.nix).
 const ABSENT: &[&str] = &[
-    "assert", "bunzip2", "bzcat", "bzip2", "csv", "curl", "dotenv", "glob", "http", "json", "log",
-    "retry", "semver", "template", "tomlq", "verify", "wget",
+    "assert", "bc", "busybox", "csv", "curl", "dotenv", "glob", "http", "json", "log", "retry",
+    "semver", "template", "tomlq", "verify", "wget",
 ];
+
+/// The system's allocator, which says so when the module's memory (build.rs) is full.
+struct Memory;
+
+// SAFETY: every call goes to the system's allocator as it came.
+unsafe impl GlobalAlloc for Memory {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        full(unsafe { System.alloc(layout) })
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        full(unsafe { System.alloc_zeroed(layout) })
+    }
+    unsafe fn realloc(&self, old: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        full(unsafe { System.realloc(old, layout, size) })
+    }
+    unsafe fn dealloc(&self, old: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(old, layout) }
+    }
+}
+
+#[global_allocator]
+static MEMORY: Memory = Memory;
+
+fn full(memory: *mut u8) -> *mut u8 {
+    if memory.is_null() {
+        wasm_bindgen::throw_str(FULL);
+    }
+    memory
+}
+
+const FULL: &str = "out of memory";
 
 /// Where a script starts, with the files that go with it.
 const HOME: &str = "/home/reader";
 
-/// The host ends a run that takes too long, so nothing here counts commands or time; what is
-/// left bounds the memory of one worker, and the depth of calls the browser's stack holds.
+/// The host ends a run that takes too long, so nothing here counts commands or time. The bounds
+/// here are each on one thing (the text of variables, a file, the output); the module's memory as
+/// a whole is bounded by build.rs, and the depth of calls by the browser's stack.
 fn shell() -> BashBuilder {
     const MIB: usize = 1 << 20;
     let limits = ExecutionLimits {
@@ -65,13 +100,26 @@ fn shell() -> BashBuilder {
 const ENTRIES: usize = 200;
 const START: usize = 2000;
 
+/// Why a run ended, in words for the script's reader.
+fn why(limit: LimitExceeded) -> String {
+    match limit {
+        LimitExceeded::Memory(_)
+        | LimitExceeded::ExecutionBudget(ExecutionBudgetExceeded::LiveBytes { .. }) => FULL.into(),
+        LimitExceeded::MaxFunctionDepth(_)
+        | LimitExceeded::MaxSubstDepth(_)
+        | LimitExceeded::MaxSubshellDepth(_) => "calls nested too deep".into(),
+        limit => limit.to_string(),
+    }
+}
+
 /// What is under `HOME` and was not there before, or changed: sorted by path, a directory before
-/// what is in it.
+/// what is in it. After `ENTRIES` of them, one that says that there are more.
 async fn left(fs: &dyn FileSystem, given: &[(PathBuf, String)]) -> Vec<Value> {
     let mut out = Vec::new();
     let mut pending = vec![PathBuf::from(HOME)];
     while let Some(path) = pending.pop() {
         if out.len() == ENTRIES {
+            out.push(json!({ "path": "", "more": true }));
             break;
         }
         let name = path
@@ -119,12 +167,25 @@ async fn left(fs: &dyn FileSystem, given: &[(PathBuf, String)]) -> Vec<Value> {
             FileType::Symlink | FileType::Fifo => {}
         }
     }
+    // A directory that was there counts only for what is new in it.
+    for i in (0..out.len()).rev() {
+        let inside = |entry: Option<&Value>, dir: &str| {
+            entry.is_some_and(|e| Path::new(e["path"].as_str().unwrap_or("")).starts_with(dir))
+        };
+        let path = out[i]["path"].as_str().unwrap_or("").to_owned();
+        let there = given.iter().any(|(p, _)| p.starts_with(Path::new(HOME).join(&path)));
+        if there && out[i].as_object().is_some_and(|e| e.len() == 1) && !inside(out.get(i + 1), &path)
+        {
+            out.remove(i);
+        }
+    }
     out
 }
 
 /// Runs `script` as `bash NAME ARGS…` would, `files` (a name and a text by turns) beside it.
 /// `emit(stdout, stderr)` gets the bytes of each as they come. Resolves to JSON: the exit
 /// `status` and the `files` the script left, or, if a limit ended the run, why it `stopped`.
+/// Throws `out of memory` when the module's memory is full.
 #[wasm_bindgen]
 pub async fn run(
     script: String,
@@ -135,14 +196,16 @@ pub async fn run(
     emit: js_sys::Function,
 ) -> Result<String, JsError> {
     let emit = SendWrapper::new(emit);
+    let write = move |out: &[u8], err: &[u8]| {
+        let bytes = |data: &[u8]| js_sys::Uint8Array::from(data).into();
+        let _ = emit.call2(&JsValue::NULL, &bytes(out), &bytes(err));
+    };
+    let written = write.clone();
     let options = ExecOptions::new()
-        .arg0(name)
+        .arg0(name.clone())
         .positional(args)
         .stdin(StreamData::from(stdin))
-        .streaming(Box::new(move |out, err| {
-            let bytes = |data: &StreamData| js_sys::Uint8Array::from(data.as_bytes()).into();
-            let _ = emit.call2(&JsValue::NULL, &bytes(out), &bytes(err));
-        }));
+        .streaming(Box::new(move |out, err| written(out.as_bytes(), err.as_bytes())));
     let mut bash = shell().build();
     let fs = bash.fs();
     let mut given = Vec::new();
@@ -154,14 +217,21 @@ pub async fn run(
         fs.write_file(&path, pair[1].as_bytes()).await?;
         given.push((path, pair[1].clone()));
     }
-    let ended = match bash.exec_with_options(&script, options).await {
-        Ok(result) => {
-            json!({ "status": result.exit_code, "files": left(fs.as_ref(), &given).await })
-        }
-        Err(Error::ResourceLimit(limit)) => json!({ "stopped": limit.to_string() }),
-        Err(error) => json!({ "stopped": error.to_string() }),
+    let stopped = |why: String| Ok(json!({ "stopped": why }).to_string());
+    let status = match bash.exec_with_options(&script, options).await {
+        Ok(result) => result.exit_code,
+        Err(Error::ResourceLimit(limit)) => return stopped(why(limit)),
+        // A syntax error before any command that could run.
+        Err(error) => match error.syntax_report(&name, &script) {
+            Some(report) => {
+                write(b"", report.as_bytes());
+                2
+            }
+            None => return stopped(error.to_string()),
+        },
     };
-    Ok(ended.to_string())
+    let files = left(fs.as_ref(), &given).await;
+    Ok(json!({ "status": status, "files": files }).to_string())
 }
 
 /// The names of the commands a script can call, one to a line.

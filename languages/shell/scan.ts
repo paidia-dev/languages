@@ -65,9 +65,15 @@ export function definitions(text: string): Definition[] {
   return [...found.values()];
 }
 
+/** Assignments in front of a command: `IFS=, read`. */
+const PREFIX = /(?<![^\s;&|(])[A-Za-z_]\w*\+?=(?:"[^"]*"|'[^']*'|[^\s;&|()<>"'])*\s+$/;
+/** What a command's name comes after: a separator, a keyword or a `case` pattern. */
+const BEFORE =
+  /(?:^|[;&|({!`]|\b(?:do|then|else|elif|if|while|until|time|sudo|xargs|exec|command)|(?:^|\sin|;;)\s*\(?[^()]*\))\s*$/;
+
 /** Whether a word that starts at `start` of `line` is a command's name, not an argument. */
 export function isCommand(line: string, start: number): boolean {
-  return /(?:^|[;&|({!`]|\b(?:do|then|else|elif|if|while|until|time|sudo|xargs|exec|command))\s*$/.test(
-    line.slice(0, start),
-  );
+  let before = line.slice(0, start);
+  while (PREFIX.test(before)) before = before.replace(PREFIX, "");
+  return BEFORE.test(before);
 }

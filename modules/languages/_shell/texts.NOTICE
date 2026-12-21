@@ -1,0 +1,68 @@
+Texts of other projects in this package
+=======================================
+
+Bashkit's own licence is MIT (bashkit.LICENSE), and its notice calls it an independent
+implementation. The help of many of its commands, and some of their messages, nevertheless repeat
+the wording of the tools they stand for, in part or whole. This package treats each such text as
+under the licence of the tool it repeats. They are in shell_engine_bg.wasm, and help.json is made
+of them.
+
+GPL-3.0-or-later
+----------------
+
+The text of the licence is in shellcheck.LICENSE.
+
+  GNU Bash          the usage of its builtins (bind, compgen, complete, fc and others)
+  GNU coreutils     cat, comm, cp, cut, date, dd, du, env, fmt, head, id, install, join, ln, ls,
+                    md5sum and the other checksums, mktemp, nl, numfmt, od, paste, pr, readlink,
+                    realpath, rm, seq, shuf, sort, stat, tac, tail, tee, touch, truncate, uniq, wc
+                    and others
+  GNU grep          grep, egrep, fgrep
+  GNU sed           sed
+  GNU awk           awk, gawk, mawk, nawk
+  GNU make          make
+  GNU findutils     xargs, find
+  GNU diffutils     cmp, diff
+  GNU gzip, tar     a line or two each
+
+    Copyright (C) Free Software Foundation, Inc.
+
+A line or more also comes from these, whose licences allow the GPL's version 3 or later:
+
+  GNU C Library     iconv, locale, getconf (GPL-2.0-or-later and LGPL-2.1-or-later)
+  procps-ng         free, watch (GPL-2.0-or-later and LGPL-2.1-or-later)
+  tree              tree (GPL-2.0-or-later)
+  Perl              shasum (GPL-1.0-or-later or the Artistic License)
+
+So shell_engine_bg.wasm and help.json, each as a whole, are under GPL-3.0-or-later. The code in the
+module keeps the permissive licences of its own files (shell.crates.txt,
+shell.THIRD-PARTY-NOTICES.txt).
+
+Their source: Bashkit @version@, https://crates.io/crates/bashkit/@version@, with the patch and the
+build in https://github.com/paidia-dev/languages (languages/shell, modules/languages/_shell).
+
+MIT
+---
+
+  jq                the help of jq
+                    Copyright (C) 2012 Stephen Dolan
+  uutils coreutils  the options and help of cat, ls, mktemp, od, readlink, realpath, shuf, stat,
+                    tac, tee and truncate, the formatter of printf, and fmt
+                    Copyright (c) uutils developers
+  util-linux        the usage of flock
+                    Copyright 2003-2005 H. Peter Anvin - All Rights Reserved
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

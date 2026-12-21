@@ -1,77 +1,151 @@
 --- a/src/builtins/archive.rs
 +++ b/src/builtins/archive.rs
-@@ -21,9 +21,6 @@
- #![allow(clippy::unwrap_used)]
- 
- use async_trait::async_trait;
--use bzip2::Compression as BzCompression;
--use bzip2::read::BzDecoder;
--use bzip2::write::BzEncoder;
- use flate2::Compression;
- use flate2::read::GzDecoder;
- use flate2::write::GzEncoder;
-@@ -171,6 +168,10 @@
-     Ok(output)
- }
- 
-+fn no_bzip2() -> std::io::Error {
-+    std::io::Error::other("bzip2 is not supported here")
-+}
-+
- fn compress_bytes(
-     compression: ArchiveCompression,
-     input: &[u8],
-@@ -193,16 +194,7 @@
-                 archive_io_error(&format!("{command}: gzip compression failed"), error)
-             })
+@@ -345,7 +345,5 @@
+                     | "preserve-permissions"
+                     | "numeric-owner"
+-                    | "overwrite"
+-                    | "keep-old-files"
+-                    | "skip-old-files" => {}
++                    | "overwrite" => {}
+                     _ => {
+                         return Ok(ExecResult::err(
+--- a/src/builtins/checksum.rs
++++ b/src/builtins/checksum.rs
+@@ -103,5 +103,5 @@
+             "--quiet" => opts.quiet = true,
+             "--status" => opts.status = true,
+-            "--binary" | "--text" | "--warn" | "--strict" | "--ignore-missing" => {}
++            "--binary" | "--text" => {}
+             long if long.starts_with("--") => {
+                 return Ok(ExecResult::err(
+@@ -114,5 +114,5 @@
+                     match c {
+                         'c' => opts.check = true,
+-                        'b' | 't' | 'w' => {}
++                        'b' | 't' => {}
+                         _ => {
+                             return Ok(ExecResult::err(
+--- a/src/builtins/date.rs
++++ b/src/builtins/date.rs
+@@ -516,6 +516,4 @@
+         "day" => Duration::try_days(n),
+         "week" => Duration::try_weeks(n),
+-        "month" => n.checked_mul(30).and_then(Duration::try_days), // Approximate
+-        "year" => n.checked_mul(365).and_then(Duration::try_days), // Approximate
+         // Not a unit (`next monday`): an invalid date, not a zero offset.
+         _ => None,
+--- a/src/builtins/fileops.rs
++++ b/src/builtins/fileops.rs
+@@ -55,5 +55,5 @@
+                 match long.split('=').next().unwrap_or("") {
+                     "parents" => recursive = true,
+-                    "mode" | "verbose" | "context" => {}
++                    "context" => {}
+                     _ => return Ok(super::invalid_option("mkdir", arg, 1)),
+                 }
+@@ -62,5 +62,5 @@
+                     match c {
+                         'p' => recursive = true,
+-                        'm' | 'v' | 'Z' => {}
++                        'Z' => {}
+                         _ => return Ok(super::invalid_option("mkdir", &format!("-{c}"), 1)),
+                     }
+@@ -166,5 +166,5 @@
+                     "preserve-root" => preserve_root = true,
+                     "dir" => remove_dirs = true,
+-                    "interactive" | "verbose" | "one-file-system" => {}
++                    "one-file-system" => {}
+                     _ => return Ok(super::invalid_option("rm", arg, 1)),
+                 }
+@@ -175,5 +175,4 @@
+                         'f' => force = true,
+                         'd' => remove_dirs = true,
+-                        'i' | 'I' | 'v' => {}
+                         _ => return Ok(super::invalid_option("rm", &format!("-{c}"), 1)),
+                     }
+@@ -314,15 +313,10 @@
+                 match name {
+                     "archive"
+-                    | "attributes-only"
+-                    | "backup"
+                     | "copy-contents"
+                     | "dereference"
+                     | "no-dereference"
+                     | "force"
+-                    | "interactive"
+-                    | "link"
+                     | "no-clobber"
+                     | "one-file-system"
+-                    | "parents"
+                     | "preserve"
+                     | "no-preserve"
+@@ -332,9 +326,5 @@
+                     | "sparse"
+                     | "strip-trailing-slashes"
+-                    | "symbolic-link"
+-                    | "target-directory"
+-                    | "no-target-directory"
+                     | "update"
+-                    | "verbose"
+                     | "context" => {}
+                     _ => return Ok(super::invalid_option("cp", arg, 1)),
+@@ -345,6 +335,5 @@
+                         'a' | 'r' | 'R' => recursive = true,
+                         'n' => no_clobber = true,
+-                        'd' | 'f' | 'H' | 'i' | 'l' | 'L' | 'P' | 'p' | 's' | 't' | 'T' | 'u'
+-                        | 'v' | 'x' | 'Z' => {}
++                        'd' | 'f' | 'H' | 'L' | 'P' | 'p' | 'x' | 'Z' => {}
+                         _ => return Ok(super::invalid_option("cp", &format!("-{c}"), 1)),
+                     }
+@@ -605,14 +594,6 @@
+             } else if let Some(long) = arg.strip_prefix("--") {
+                 match long.split('=').next().unwrap_or("") {
+-                    "backup"
+-                    | "force"
+-                    | "interactive"
+-                    | "no-clobber"
+-                    | "no-target-directory"
++                    "force"
+                     | "strip-trailing-slashes"
+-                    | "suffix"
+-                    | "target-directory"
+-                    | "update"
+-                    | "verbose"
+                     | "context" => {}
+                     _ => return Ok(super::invalid_option("mv", arg, 1)),
+@@ -621,5 +602,5 @@
+                 for c in arg[1..].chars() {
+                     match c {
+-                        'b' | 'f' | 'i' | 'n' | 'T' | 't' | 'u' | 'v' | 'Z' => {}
++                        'f' | 'Z' => {}
+                         _ => return Ok(super::invalid_option("mv", &format!("-{c}"), 1)),
+                     }
+@@ -1197,4 +1178,8 @@
          }
--        ArchiveCompression::Bzip2 => {
--            let sink = BudgetedBytes::new(budget)?;
--            let mut encoder = BzEncoder::new(sink, BzCompression::best());
--            encoder.write_all(input).map_err(|error| {
--                archive_io_error(&format!("{command}: bzip2 compression failed"), error)
--            })?;
--            encoder.finish().map_err(|error| {
--                archive_io_error(&format!("{command}: bzip2 compression failed"), error)
--            })
--        }
-+        ArchiveCompression::Bzip2 => Err(archive_io_error(command, no_bzip2())),
-     }
- }
  
-@@ -218,9 +210,7 @@
-         ArchiveCompression::Gzip => {
-             read_with_limit(GzDecoder::new(input), input.len(), max_size, budget)
-         }
--        ArchiveCompression::Bzip2 => {
--            read_with_limit(BzDecoder::new(input), input.len(), max_size, budget)
--        }
-+        ArchiveCompression::Bzip2 => Err(no_bzip2()),
-     };
-     decoded.map_err(|error| archive_io_error(command, error))
- }
++        let symbolic = |a: &String| a == "--symbolic" || (!a.starts_with("--") && a.starts_with('-') && a.contains('s'));
++        if !ctx.args.iter().any(symbolic) {
++            return Ok(ExecResult::err("ln: only symbolic links are supported: ln -s\n".to_string(), 1));
++        }
+         let (targets, dest) = files.split_at(files.len() - 1);
+         let dest = dest[0];
 --- a/src/builtins/limits.rs
 +++ b/src/builtins/limits.rs
-@@ -24,7 +24,7 @@
- /// awk: max user-function call depth at runtime.
+@@ -25,5 +25,5 @@
  pub(crate) const AWK_MAX_CALL_DEPTH: usize = 64;
  /// awk: total output byte cap per invocation.
 -pub(crate) const AWK_MAX_OUTPUT_BYTES: usize = 10_000_000;
 +pub(crate) const AWK_MAX_OUTPUT_BYTES: usize = 128 * 1_048_576;
  /// awk: max distinct output redirection targets per invocation.
  pub(crate) const AWK_MAX_OUTPUT_TARGETS: usize = 1_024;
- /// awk: max distinct files held open by `getline < file`.
-@@ -86,7 +86,7 @@
- 
+@@ -87,5 +87,5 @@
  /// sed: max instructions executed for one input line, bounding `b`/`t` loops.
  /// THREAT[TM-DOS]: sed scripts are untrusted text and `:a;ba` never terminates.
 -pub(crate) const SED_MAX_CYCLE_STEPS: usize = 1_000;
 +pub(crate) const SED_MAX_CYCLE_STEPS: usize = 100_000_000;
  
  /// sleep: max sleep duration.
- pub(crate) const SLEEP_MAX_SECONDS: f64 = 60.0;
-@@ -98,13 +98,13 @@
- pub(crate) const TIMEOUT_MAX_SECONDS: u64 = 300;
+@@ -99,11 +99,11 @@
  
  /// yes: max lines and total output bytes per invocation.
 -pub(crate) const YES_MAX_LINES: usize = 10_000;
@@ -87,31 +161,150 @@
 +pub(crate) const SEQ_MAX_OUTPUT_BYTES: usize = 128 * 1_048_576;
  
  /// dd: max bytes one invocation moves (THREAT[TM-DOS-003]: `/dev/zero`
- /// and `/dev/urandom` are unbounded sources).
+--- a/src/builtins/numfmt.rs
++++ b/src/builtins/numfmt.rs
+@@ -423,4 +423,7 @@
+ 
+ fn format_with_printf(val: f64, opts: &Options) -> std::result::Result<String, String> {
++    if opts.format.is_some() && opts.to != Scale::None {
++        return Err("numfmt: --format with --to is not supported\n".to_string());
++    }
+     if let Some(ref fmt) = opts.format {
+         // Basic printf-style: support %f, %g, %e with optional width/precision
+--- a/src/builtins/seq.rs
++++ b/src/builtins/seq.rs
+@@ -48,5 +48,6 @@
+         }
+     };
+-    if value.is_nan() {
++    // Beyond 2^53 an f64 skips integers: refused.
++    if value.is_nan() || (value.is_finite() && value.abs() >= 9007199254740992.0) {
+         return None;
+     }
+--- a/src/builtins/sysextra.rs
++++ b/src/builtins/sysextra.rs
+@@ -579,5 +579,5 @@
+         RunAsKind::Sudo => parse_sudo(args),
+         RunAsKind::Busybox => match args.split_first() {
+-            None => Run::Done(ExecResult::err(BUSYBOX_USAGE.to_string(), 1)),
++            None => Run::Done(ExecResult::err(String::new(), 1)),
+             Some((applet, rest)) => {
+                 // `busybox /bin/ls` and `busybox ls` name the same applet.
+@@ -816,5 +816,5 @@
+                 "usage: sudo [-u user] [-E] [-n] [VAR=value] command [arg ...]\n       sudo -s|-i [command]\n       sudo -l | -v | -k\nThe sandbox has a single user; sudo runs the command as is.\n"
+             }
+-            RunAsKind::Busybox => BUSYBOX_USAGE,
++            RunAsKind::Busybox => "",
+         };
+         if self.kind == RunAsKind::Busybox
 --- a/src/interpreter/brace_expansion.rs
 +++ b/src/interpreter/brace_expansion.rs
-@@ -11,7 +11,7 @@
-     /// Returns a Vec of expanded strings, or a single-element Vec if no braces
+@@ -12,5 +12,5 @@
      /// THREAT[TM-DOS-042]: Cap total expansion count to prevent combinatorial OOM.
      pub(super) fn expand_braces(&self, s: &str) -> Vec<String> {
 -        const MAX_BRACE_EXPANSION_TOTAL: usize = 100_000;
 +        const MAX_BRACE_EXPANSION_TOTAL: usize = 1_000_000;
          let mut count = 0;
          let mut bytes = 0;
-         self.expand_braces_capped(s, &mut count, &mut bytes, MAX_BRACE_EXPANSION_TOTAL, 0)
-@@ -263,7 +263,7 @@
-     /// THREAT[TM-DOS-041]: Cap range size to prevent OOM from {1..999999999}
+@@ -18,4 +18,10 @@
+     }
+ 
++    /// A cap was reached: the command does not run and the shell says why.
++    fn too_many_braces<T>(&self) -> Vec<T> {
++        self.record_arith_error("brace expansion: too many words".to_string());
++        Vec::new()
++    }
++
+     /// THREAT[TM-DOS-042]: The combinatorial `count` cap alone is insufficient
+     /// because it is only incremented *after* each recursive call returns, so
+@@ -37,8 +43,8 @@
+         const MAX_BRACE_EXPANSION_DEPTH: usize = 100;
+         if *count >= max
+-            || *bytes >= Self::MAX_EXPANSION_RESULT_BYTES
++            || *bytes >= 64 * 1024 * 1024
+             || recursion_depth >= MAX_BRACE_EXPANSION_DEPTH
+         {
+-            return vec![s.to_string()];
++            return self.too_many_braces();
+         }
+ 
+@@ -94,5 +100,9 @@
+                 );
+             }
+-            _ => return vec![s.to_string()],
++            _ => {
++                *count += 1;
++                *bytes += s.len();
++                return vec![s.to_string()];
++            }
+         };
+ 
+@@ -117,12 +127,7 @@
+             let mut results = Vec::new();
+             for item in range_result {
+-                if *count >= max || *bytes >= Self::MAX_EXPANSION_RESULT_BYTES {
+-                    break;
+-                }
+                 let expanded = format!("{}{}{}", prefix, item, suffix);
+                 let sub =
+                     self.expand_braces_capped(&expanded, count, bytes, max, recursion_depth + 1);
+-                *count += sub.len();
+-                *bytes += sub.iter().map(String::len).sum::<usize>();
+                 results.extend(sub);
+             }
+@@ -148,11 +153,6 @@
+         let mut results = Vec::new();
+         for item in items {
+-            if *count >= max || *bytes >= Self::MAX_EXPANSION_RESULT_BYTES {
+-                break;
+-            }
+             let expanded = format!("{}{}{}", prefix, item, suffix);
+             let sub = self.expand_braces_capped(&expanded, count, bytes, max, recursion_depth + 1);
+-            *count += sub.len();
+-            *bytes += sub.iter().map(String::len).sum::<usize>();
+             results.extend(sub);
+         }
+@@ -264,5 +264,5 @@
      pub(super) fn try_expand_range(&self, content: &str) -> Option<Vec<String>> {
          /// Maximum number of elements in a brace range expansion
 -        const MAX_BRACE_RANGE: u64 = 10_000;
 +        const MAX_BRACE_RANGE: u64 = 1_000_000;
  
          // Check for .. separator: accept {start..end} or {start..end..step}
-         let parts: Vec<&str> = content.split("..").collect();
+@@ -295,5 +295,5 @@
+             let range_size = abs_diff / abs_step + 1;
+             if range_size > MAX_BRACE_RANGE as u128 {
+-                return None; // Treat as literal — too large
++                return Some(self.too_many_braces());
+             }
+ 
+@@ -322,11 +322,11 @@
+             // output bytes before formatting to prevent pre-budget OOMs.
+             const MAX_BRACE_ZERO_PAD_WIDTH: usize = 1024;
+-            const MAX_BRACE_RANGE_BYTES: u128 = 16 * 1024 * 1024;
++            const MAX_BRACE_RANGE_BYTES: u128 = 64 * 1024 * 1024;
+             if width > MAX_BRACE_ZERO_PAD_WIDTH {
+-                return None;
++                return Some(self.too_many_braces());
+             }
+             let est_item_bytes = width.max(20) as u128;
+             if range_size.saturating_mul(est_item_bytes) > MAX_BRACE_RANGE_BYTES {
+-                return None;
++                return Some(self.too_many_braces());
+             }
+             let mut i = start_num as i128;
+--- a/src/interpreter/expansion.rs
++++ b/src/interpreter/expansion.rs
+@@ -3272,5 +3272,5 @@
+     /// THREAT[TM-DOS]: Maximum expansion result size (10MB) to prevent memory
+     /// amplification in global pattern replacement.
+-    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 10 * 1024 * 1024;
++    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 512 * 1024 * 1024;
+ 
+     /// Expand a `#`/`%` pattern operand. Bash removes quotes there even in a
 --- a/src/interpreter/mod.rs
 +++ b/src/interpreter/mod.rs
-@@ -900,94 +900,14 @@
-     }
+@@ -901,52 +901,4 @@
  }
  
 -/// Levenshtein edit distance between two strings.
@@ -164,7 +357,7 @@
 -
  /// Build a "command not found" error with optional suggestions.
  ///
- /// The message is newline-terminated: it goes straight into stderr, and real
+@@ -954,39 +906,7 @@
  /// bash ends every diagnostic with a newline. Without it consecutive failures
  /// run together on one line (`...command not foundbash: next: ...`).
 -fn command_not_found_message(prefix: &str, name: &str, known_commands: &[&str]) -> String {
@@ -205,26 +398,158 @@
 -
      msg.push('\n');
      msg
- }
+@@ -1838,4 +1758,6 @@
+     /// Each read operation consumes one line, advancing through the data.
+     pipeline_stdin: Option<crate::StreamData>,
++    /// What a function, `eval` or child shell left of the stdin it was given.
++    stdin_left: Option<crate::StreamData>,
+     /// Streaming stdin from a concurrent pipeline stage; read into
+     /// `pipeline_stdin` on demand (see `fill_stdin_from_pipe`).
+@@ -2585,4 +2507,5 @@
+             ssh_client: None,
+             pipeline_stdin: None,
++            stdin_left: None,
+             pipe_in: None,
+             pipe_out: None,
+@@ -2808,4 +2731,5 @@
+             ssh_client: self.ssh_client.clone(),
+             pipeline_stdin: None,
++            stdin_left: None,
+             pipe_in: None,
+             pipe_out: None,
+@@ -3350,4 +3274,7 @@
+         positional: Vec<String>,
+     ) {
++        // `$0` is a script file, as for `bash NAME`.
++        self.bash_source_stack.extend(name.as_deref().map(SourceFrame::script));
++        self.update_bash_source();
+         self.call_stack.push(CallFrame {
+             name: name.unwrap_or_else(|| Self::DEFAULT_ARG0.to_string()),
+@@ -6791,5 +6718,5 @@
+ 
+         // Restore stdin
+-        self.pipeline_stdin = saved_stdin;
++        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, saved_stdin);
+         self.leave_output_region(region);
+ 
+@@ -7827,6 +7754,6 @@
+         drop(read_end);
+         self.pipe_in = saved_pipe_in;
+-        self.pipeline_stdin = saved_stdin;
+         drop(stages);
++        self.pipeline_stdin = saved_stdin;
+ 
+         let mut results = Vec::with_capacity(done.len() + 1);
+@@ -9121,4 +9048,5 @@
+             }
+ 
++            let inherits = stdin.is_none();
+             // If no explicit stdin, inherit from pipeline_stdin (for compound cmds in pipes).
+             // For `read`, consume one line; for other commands, provide all remaining data.
+@@ -9155,4 +9083,8 @@
+ 
+             let result = self.dispatch_command(name, command, args, stdin).await;
++            // What a function, `eval` or child shell left of the stdin is for the next command.
++            if let Some(left) = self.stdin_left.take().filter(|_| inherits) {
++                self.pipeline_stdin = Some(left);
++            }
+ 
+             // TRACE: Record command exit event for all dispatch paths
+@@ -10550,7 +10482,4 @@
+         // Forward pipeline stdin so commands inside the script (cat, read, etc.) can consume it
+         let prev_pipeline_stdin = self.pipeline_stdin.take();
+-        // Stdin shared with the caller (no pipe or redirect of its own): what
+-        // the child's `read` consumes is gone for the caller too.
+-        let shares_caller_stdin = stdin.is_some() && stdin == prev_pipeline_stdin;
+         self.pipeline_stdin = stdin;
+ 
+@@ -10595,9 +10524,6 @@
+         self.bash_source_stack = saved_source_stack;
+         self.cwd = saved_cwd;
+-        self.pipeline_stdin = if shares_caller_stdin {
+-            child_stdin_left
+-        } else {
+-            prev_pipeline_stdin
+-        };
++        self.stdin_left = child_stdin_left;
++        self.pipeline_stdin = prev_pipeline_stdin;
+ 
+         match result {
+@@ -10944,5 +10870,5 @@
+         Self::end_abort_at_boundary(&mut result);
+ 
+-        self.pipeline_stdin = prev_pipeline_stdin;
++        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, prev_pipeline_stdin);
+ 
+         result = self.apply_redirections(result, redirects).await?;
+@@ -11153,5 +11079,5 @@
+ 
+         // Restore previous pipeline stdin
+-        self.pipeline_stdin = prev_pipeline_stdin;
++        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, prev_pipeline_stdin);
+ 
+         // Interpreter metadata entries are never charged, but a script may
 --- a/src/limits.rs
 +++ b/src/limits.rs
-@@ -34,7 +34,7 @@
- // THREAT[TM-DOS-020]: 100 nested interpreter frames overflow a 2 MiB host
+@@ -35,5 +35,5 @@
  // stack before the configurable counter fires. Keep a hard ceiling even when
  // embedders request a higher logical recursion limit.
 -const HARD_MAX_FUNCTION_DEPTH: usize = 16;
 +const HARD_MAX_FUNCTION_DEPTH: usize = 4096;
  
  // Self-delivered trap handlers re-enter the interpreter synchronously, so a
- // small dedicated nesting cap trips before native frames can exhaust small
 --- a/src/parser/budget.rs
 +++ b/src/parser/budget.rs
-@@ -28,7 +28,7 @@
- const MAX_LOOP_NESTING: usize = 10;
+@@ -29,5 +29,5 @@
  
  /// Maximum brace range size for static rejection.
 -const MAX_STATIC_BRACE_RANGE: u64 = 100_000;
-+const MAX_STATIC_BRACE_RANGE: u64 = 1_000_000;
++const MAX_STATIC_BRACE_RANGE: u64 = u64::MAX;
  
  /// Maximum AST command node count before static rejection.
- /// This is intentionally high — it only catches scripts with thousands of
+--- a/src/parser/lexer.rs
++++ b/src/parser/lexer.rs
+@@ -2085,4 +2085,7 @@
+             }
+         }
++        if depth > 0 {
++            return Err("unterminated expansion".to_string());
++        }
+         Ok(())
+     }
+@@ -2917,4 +2920,7 @@
+             }
+         }
++        if depth > 0 {
++            return Err("unterminated expansion".to_string());
++        }
+         Ok(())
+     }
+--- a/src/parser/mod.rs
++++ b/src/parser/mod.rs
+@@ -509,4 +509,5 @@
+                 "unterminated single quote" => Some('\''),
+                 "unterminated subscript" => Some(']'),
++                "unterminated expansion" => Some('}'),
+                 _ => None,
+             };
+@@ -2887,5 +2888,11 @@
+                     self.advance();
+                 }
+-                None => break,
++                None | Some(tokens::Token::Error(_)) => {
++                    let end = "unexpected EOF while looking for matching `)'";
++                    let err = self.check_error_token().err().unwrap_or_else(|| self.error(end));
++                    let first = self.deferred_error.take();
++                    self.deferred_error.set(first.or(Some(err)));
++                    break;
++                }
+                 // bash: `a=(1 & 2)` is a syntax error at the operator.
+                 Some(
+@@ -3257,5 +3264,5 @@
+         // bracket, so the name is read from the parts joined rather than from
+         // a single one.
+-        let joined = words.last().and_then(|last| {
++        let joined = words.last().filter(|last| !last.quoted).and_then(|last| {
+             last.parts
+                 .iter()

@@ -6,7 +6,7 @@
  *   node languages/shell/check.ts <package-dir>
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
@@ -24,11 +24,21 @@ function expect(name: string, got: unknown, want: unknown) {
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
-async function produce(text: string, output = "run") {
-  const uri = pkg.open(text, { uri: "playground:///check/main.sh" });
+async function produce(
+  text: string,
+  output = "run",
+  stdin?: string,
+  { name = "main", signal }: { name?: string; signal?: AbortSignal } = {},
+) {
+  const uri = pkg.open(text, { uri: `playground:///check/${name}.sh` });
   const result = await pkg.produce(
-    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "change" },
-    { timeoutMs: 120_000 },
+    {
+      output,
+      textDocument: { uri },
+      trigger: output === "run" ? "run" : "change",
+      ...(stdin && { stdin }),
+    },
+    { timeoutMs: 120_000, ...(signal && { signal }) },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
   const items = applyItems([], result.items);
@@ -50,24 +60,94 @@ async function produce(text: string, output = "run") {
   };
 }
 
-// The scripts of scripts/ print here what GNU Bash prints, and end with its status.
-const scripts = join(import.meta.dirname, "scripts");
-for (const file of readdirSync(scripts).sort()) {
-  const text = readFileSync(join(scripts, file), "utf8");
+/** Standard output and status of `text` in GNU Bash, its input a file, as with `bash main.sh < f`. */
+function gnu(text: string, stdin = "") {
   const cwd = mkdtempSync(join(tmpdir(), "shell-"));
   writeFileSync(join(cwd, "main.sh"), text);
-  const gnu = spawnSync("bash", ["main.sh"], {
+  const input = `${cwd}.in`;
+  writeFileSync(input, stdin);
+  const { stdout, status } = spawnSync("bash", ["main.sh"], {
     cwd,
-    input: "",
+    stdio: [openSync(input, "r"), "pipe", "pipe"],
     encoding: "utf8",
     env: { PATH: process.env["PATH"], HOME: cwd, LC_ALL: "C.UTF-8" },
   });
-  const here = await produce(text);
-  const status = /The script exited with status (\d+)\.\n$/.exec(here.stderr)?.[1] ?? "0";
+  return { stdout, status: String(status) };
+}
+
+/** The same here. */
+async function here(text: string, stdin?: string) {
+  const { stdout, stderr } = await produce(text, "run", stdin);
+  return { stdout, status: /The script exited with status (\d+)\.\n$/.exec(stderr)?.[1] ?? "0" };
+}
+
+// The scripts of scripts/ print to standard output what GNU Bash prints, and end with its
+// status. What they write to standard error may be worded differently, and is not compared.
+const scripts = join(import.meta.dirname, "scripts");
+for (const file of readdirSync(scripts).sort()) {
+  const text = readFileSync(join(scripts, file), "utf8");
+  expect(`${file}: standard output and status are GNU Bash's`, await here(text), gnu(text));
+}
+
+// The input, a script, and what GNU Bash 5 prints.
+const CASES: [stdin: string, text: string, want: string][] = [
+  // Each command takes its part of the input and leaves the rest to the next.
+  ["c\na\nb\n", "{ head -n 1; sort; }", "c\na\nb\n"],
+  ["a\nb\n", "cat; cat; read -r x || echo end", "a\nb\nend\n"],
+  ["1\n3\n2\n", 'while read -r x; do echo "<$x>"; sort; done', "<1>\n2\n3\n"],
+  [
+    "a\nb\nc\nd\n",
+    `mapfile -t -n 2 x; mapfile -t y; echo "\${x[*]}, \${y[*]}"; mapfile -t z; echo \${#z[@]}`,
+    "a b, c d\n0\n",
+  ],
+  ["a\nb\n", "{ read -r x; cat; } | tr a-z A-Z; cat; echo end", "B\nend\n"],
+  ["a\nb\nc\n", 'x=$(head -n 1); y=$(wc -l); echo "$x $y"; cat', "a 2\n"],
+  [
+    "a\nb\nc\nd\ne\n",
+    "f() { read -r x; echo $x; }; f; eval f; (f); bash -c 'read -r x; echo $x'; cat",
+    "a\nb\nc\nd\ne\n",
+  ],
+  // A command that reads files leaves it all.
+  [
+    "a\nb\n",
+    "echo ab > f; while read -r x; do grep -c $x f; awk 1 f; sort f; done",
+    "1\nab\nab\n1\nab\nab\n",
+  ],
+  // Braces, up to a million words.
+  [
+    "",
+    `a=({1..1000000}); echo "\${#a[@]} \${a[-1]}"; a=({1..1000}{1..1000}); echo "\${#a[@]} \${a[-1]}"`,
+    "1000000 1000000\n1000000 10001000\n",
+  ],
+  ["", "echo '{x}' > f; cat f", "{x}\n"],
+];
+for (const [stdin, text, stdout] of CASES) {
+  const want = { stdout, status: "0" };
+  expect(text, [await here(text, stdin), gnu(text, stdin)], [want, want]);
+}
+
+// What does not work here is said, never left out in silence: the message and the status.
+const REFUSED: [text: string, message: string, status: number][] = [
+  ["echo {1..1000001}", "main.sh: line 1: brace expansion: too many words", 1],
+  ["echo {1..1000}{1..1001}", "main.sh: line 1: brace expansion: too many words", 1],
+  ["a=(1 2", "main.sh: line 1: unexpected EOF while looking for matching `)'", 2],
+  ["echo ${x", "main.sh: line 1: unexpected EOF while looking for matching `}'", 2],
+  ["bc <<< 1/3", "main.sh: line 1: bc: command not found", 127],
+  [
+    "seq 9007199254740993 9007199254740995",
+    "seq: invalid floating point argument: '9007199254740993'",
+    1,
+  ],
+  ["date -d '2026-01-31 + 1 month'", "date out of range: '2026-01-31 + 1 month'", 1],
+  ["echo a > a; mv -n a b", "mv: invalid option -- 'n'", 1],
+  ["echo a > a; ln a b", "ln: only symbolic links are supported: ln -s", 1],
+];
+for (const [text, message, status] of REFUSED) {
+  const { stdout, stderr } = await produce(`${text}\n`);
   expect(
-    `${file} is as in GNU Bash`,
-    { stdout: here.stdout, status },
-    { stdout: gnu.stdout, status: String(gnu.status) },
+    `refused: ${text}`,
+    [stdout, stderr.split("\n")[0], stderr.includes(`exited with status ${status}.\n`)],
+    ["", message, true],
   );
 }
 
@@ -90,6 +170,40 @@ expect(
   ["closed\n", 5],
 );
 
+// Playgrounds on one page share the worker, and a script that sleeps lets another run.
+const sleeper = (name: string) =>
+  produce(
+    'read -r x; echo "$x" > "$x"; sleep 0.3; echo "$x" *; cat; nope; exit 3\n',
+    "run",
+    `${name}\n${name}2\n`,
+    { name },
+  );
+const both = await Promise.all([sleeper("a"), sleeper("b")]);
+expect(
+  "two scripts at once each have their own input, files, messages and status",
+  both.map((ran) => [ran.all, ran.kinds.length]),
+  ["a", "b"].map((name) => [
+    `${name} ${name}\n${name}2\nmain.sh: line 1: nope: command not found\nThe script exited with status 3.\n`,
+    2,
+  ]),
+);
+const stop = new AbortController();
+const stopped = produce("echo a; sleep 1; while :; do :; done\n", "run", "", {
+  name: "a",
+  signal: stop.signal,
+});
+const other = produce("sleep 2; echo whole\n", "run", "", { name: "b" });
+setTimeout(() => stop.abort(), 300);
+const [first, second] = await Promise.allSettled([stopped, other]);
+expect(
+  "a Stop ends its own script, whose endless loop then never starts, and the other goes on",
+  [
+    first.status === "rejected" ? (first.reason as Error).name : first.value.status,
+    second.status === "fulfilled" ? second.value.all : String(second.reason),
+  ],
+  ["AbortError", "whole\n"],
+);
+
 const deep = await produce('f() { (($1 == 0)) && echo "end" || f $(($1 - 1)); }; f 150\n');
 expect("a function calls itself 150 deep", [deep.status, deep.all], ["ok", "end\n"]);
 const endless = await produce("echo start; f() { f; }; f\n");
@@ -98,12 +212,35 @@ expect(
   [endless.status, endless.all],
   ["error", "start\nmain.sh: calls nested too deep\n"],
 );
+const full = await produce("x=a; while :; do x=$x$x; done\n");
+expect(
+  "a script that fills the memory ends the run",
+  [full.status, full.all],
+  ["error", "main.sh: out of memory\n"],
+);
 expect("and the next run is whole", (await produce("echo $((1 + 1))\n")).all, "2\n");
 
 const many = await produce(
   "for i in {1..20000}; do :; done; echo $i; seq 150000 | tail -n 1; seq 3000 | sed ':a;N;$!ba;s/\\n/,/g' | wc -c\n",
 );
 expect("long ranges and streams are whole", many.all, "20000\n150000\n13893\n");
+
+// bzip2, there and back, and each way with the real tool.
+const words = "one two three\n".repeat(500);
+const real = spawnSync("bzip2", ["-c"], { input: words }).stdout.toString("base64");
+const zipped = await produce(
+  `seq 200000 > a; cp a b; bzip2 b; ls; bunzip2 b.bz2; cmp a b && echo same
+tar -cjf t.tar.bz2 a; mkdir d; tar -xjf t.tar.bz2 -C d; cmp a d/a && echo same
+echo ${real} | base64 -d > real.bz2; bzcat real.bz2 | sort | uniq -c; seq 9 | bzip2 | base64 -w 0
+`,
+);
+const lines = zipped.stdout.split("\n");
+const back = spawnSync("bunzip2", ["-c"], { input: Buffer.from(lines.pop() ?? "", "base64") });
+expect(
+  "bzip2's files come back whole, here and from the real tool",
+  [lines, back.stdout.toString()],
+  [["a", "b.bz2", "same", "same", "    500 one two three"], "1\n2\n3\n4\n5\n6\n7\n8\n9\n"],
+);
 
 const left = await produce("mkdir d; echo hi > d/a.txt; ln -s d/a.txt b\n");
 expect("the files a script leaves are a tree", left.items.at(-1)?.data, {

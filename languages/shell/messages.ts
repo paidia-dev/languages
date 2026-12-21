@@ -3,6 +3,7 @@
  * named `main.sh`, so a message of the shell itself starts `main.sh: line N: `, as Bash's do.
  */
 import type { Diagnostic } from "@paidia/worker";
+import { marked } from "./findings.ts";
 
 export const SCRIPT = "main.sh";
 
@@ -20,24 +21,29 @@ export function scriptLines(text: string, offset: number): string {
   );
 }
 
-/** The shell's messages in `stderr` that name a line of `script`, each once. */
-export function located(script: string, stderr: string): Diagnostic[] {
+/**
+ * The shell's messages in `stderr` that name a line of `script`, each once: errors, or warnings
+ * (2) if the script ended well for all that. A syntax error's second line, the source between
+ * quotes, is not one.
+ */
+export function located(script: string, stderr: string, severity: 1 | 2): Diagnostic[] {
   const lines = script.split("\n");
   const seen = new Set<string>();
   const out: Diagnostic[] = [];
   for (const [whole, n, message] of stderr.matchAll(/^main\.sh: line (\d+): (.+)$/gm)) {
     // A syntax error at the end of the script names the line after the last.
     const line = Math.min(Number(n), lines.length) - 1;
-    if (seen.has(whole) || line < 0 || message === undefined) continue;
+    if (seen.has(whole) || line < 0 || message === undefined || /^`.*'$/.test(message)) continue;
     seen.add(whole);
     const source = lines[line] ?? "";
     const end = source.trimEnd().length;
+    const start = source.length - source.trimStart().length;
     out.push({
-      range: {
-        start: { line, character: Math.min(source.length - source.trimStart().length, end) },
-        end: { line, character: end },
-      },
-      severity: 1,
+      range:
+        end === 0
+          ? marked(lines, { line, character: 0 })
+          : { start: { line, character: start }, end: { line, character: end } },
+      severity,
       source: "shell",
       message,
     });

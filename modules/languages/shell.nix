@@ -28,7 +28,8 @@
 #   checks.shell-behaviour
 #       What the kit does not ask (languages/shell/check.ts): the order of the two streams, the
 #       exit status, the files left, ShellCheck's fixes, the commands that must be absent, deep
-#       recursion, and scripts whose output is GNU Bash's.
+#       recursion, scripts whose standard output and status are GNU Bash's, and what is refused
+#       with a message.
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   ShellCheck, one instance per check, and hover and completion from help.json and a scan
@@ -39,10 +40,17 @@
 #   - Bashkit 0.24.0, the crate of that release on crates.io, with the features its project's own
 #     browser build takes (its crates/bashkit-wasm), time zones added. Its npm package was not
 #     taken: it gives no way to raise the shell's limits or to take commands out.
-#   - _shell/bashkit.patch, on that crate: the limits meant for a host of many tenants raised
+#   - _shell/bashkit.patch, on that crate. The limits meant for a host of many tenants are raised
 #     (calls 16 deep, `{1..10000}', 100,000 lines of `seq'), as here the host ends a long run and
-#     a worker is one reader's; no advice after `command not found', which names features of the
-#     crate; and no bzip2, whose codec has a licence AGENTS.md rule 7 does not name.
+#     a worker is one reader's, and a brace expansion past them is an error. What gave a wrong
+#     result in silence gives Bash's or is refused aloud: `read' in a function took its line from
+#     the caller too, `BASH_SOURCE' was empty in the script itself, `a=(1' and `${x' were taken as
+#     closed, `cp -i' and other options were ignored, `date' counted a month as 30 days. No advice
+#     follows `command not found', which names features of the crate; and no text of BusyBox's
+#     (GPL-2.0-only) is left, the help of `busybox', a command the engine leaves out.
+#   - _shell/bashkit-input.patch, on top: a command that reads the shell's input uses it up, so that
+#     `{ head -n 1; sort; } < f' and `sort' in a `while read' loop work. It stands alone so that a
+#     Bashkit it does not fit can go without it: docs/plan.md L39 says what is lost.
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target, as the other Rust
 #     packages.
 #   - Cargo.lock starts from Bashkit's own, and records wasm-bindgen 0.2.130, the version
@@ -51,9 +59,13 @@
 #     run `cargo metadata' (which drops what the crate does not need), and `cargo update
 #     --precise' wasm-bindgen with js-sys and wasm-bindgen-futures; then rebase the patch.
 #
-# Licences: Bashkit is MIT, ShellCheck GPL-3.0-or-later (a bundled toolchain;
+# Licences: Bashkit is MIT, but the help of many of its commands repeats the GNU tools' own, so
+# the module and help.json count as GPL-3.0-or-later (_shell/texts.NOTICE, shipped as
+# shell.TEXTS.txt; it names jq's and uutils' texts too). Its codec of bzip2 is under
+# bzip2-1.0.6. ShellCheck is GPL-3.0-or-later (a bundled toolchain;
 # shellcheck.SOURCE.txt says where its source and this build are), its Hackage packages and GHC's
-# runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later. The grammar is Shiki's
+# runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later, wasi-libc with musl MIT
+# and Apache-2.0 WITH LLVM-exception, libffi-wasm MIT. The grammar is Shiki's
 # (MIT). The WASI implementation is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
 # modules/languages/koka.nix.
 {
@@ -206,7 +218,7 @@ let
           })
           (example "Input and arguments" "input" { })
         ];
-        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND Apache-2.0";
+        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND bzip2-1.0.6 AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-shell-files" { } ''
         mkdir -p $out/examples
@@ -216,6 +228,7 @@ let
         cp ${shell-shellcheck}/* $out/
         cp ${./_shell/bashkit.LICENSE} $out/bashkit.LICENSE
         cp ${./_shell/bashkit.NOTICE} $out/bashkit.NOTICE
+        substitute ${./_shell/texts.NOTICE} $out/shell.TEXTS.txt --subst-var-by version ${bashkitVersion}
         cat > $out/shellcheck.SOURCE.txt <<'EOF'
         shellcheck.wasm is ShellCheck ${shell-shellcheck.version}, unmodified, built for WebAssembly by GHC.
         Its source: https://hackage.haskell.org/package/ShellCheck-${shell-shellcheck.version}
@@ -262,7 +275,10 @@ in
           p: drv:
           if p.name == "bashkit" then
             drv.overrideAttrs (old: {
-              patches = (old.patches or [ ]) ++ [ ./_shell/bashkit.patch ];
+              patches = (old.patches or [ ]) ++ [
+                ./_shell/bashkit.patch
+                ./_shell/bashkit-input.patch
+              ];
             })
           else
             drv;
@@ -298,13 +314,9 @@ in
           installPhaseCommand = ''
             mkdir $out
             cp target/wasm32-unknown-unknown/release/shell_engine.wasm $out/
-            # Every crate the module links, with its licence. The codec of bzip2 is a dependency
-            # of Bashkit that the patch leaves unused, so no part of it is in the module.
+            # Every crate the module links, with its licence.
             cargo metadata --format-version 1 --locked --offline \
-              --filter-platform wasm32-unknown-unknown |
-              jq '["bzip2", "libbz2-rs-sys"] as $unused
-                | (.packages | map(select(.name | IN($unused[])) | .id)) as $ids
-                | .resolve.nodes |= map(select(.id | IN($ids[]) | not))' > metadata.json
+              --filter-platform wasm32-unknown-unknown > metadata.json
             jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
               | $m.packages | map(select(.id as $i | $ids | index($i)))
               | sort_by(.name, .version) | .[]

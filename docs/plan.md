@@ -1443,13 +1443,37 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
 - **The build.** Bashkit's project builds it for `wasm32-unknown-unknown` with wasm-bindgen; the
   package makes the same build from the crate, through a crate of its own
   (`languages/shell/engine`) that sets the limits, leaves commands out, streams the output and
-  lists the files left. One patch (`_shell/bashkit.patch`): limits meant for a server of many
-  tenants, some of which gave a wrong result in silence (`{1..20000}` stayed as written, `seq`
-  stopped at 100,000 lines), are raised, since the host ends a long run; `command not found` no
-  longer advises on features of the crate; and bzip2 is out, whose codec has a licence
-  (`bzip2-1.0.6`) rule 7 does not name.
-  The JavaScript wasm-bindgen writes is not changed but wrapped, so that a stack overflow inside a
-  microtask ends the run with a message instead of being lost.
+  lists the files left. The JavaScript wasm-bindgen writes is not changed but wrapped, so that a
+  stack overflow inside a microtask ends the run with a message instead of being lost.
+  `bzip2`'s codec, a Rust translation of the original, is under `bzip2-1.0.6` (rule 7).
+- **Two patches**, about 130 lines added. Their rule: a script gives Bash's result or says that it
+  cannot, never a wrong result in silence.
+  - `_shell/bashkit.patch`. Limits meant for a server of many tenants are raised, since the host
+    ends a long run (`seq` stopped with an error at 100,000 lines), and a brace expansion over a
+    million words is an error (`{1..20000}` stayed as written). `read` in a function, `eval` or a
+    child shell uses up the caller's input; `BASH_SOURCE` is set in the script itself; an unclosed
+    `a=(` or `${x` is a syntax error; a quoted `{x}` before `>` is a word. Refused, where they gave
+    a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the checksum tools that were
+    taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and years in `date -d`,
+    integers from 2^53 in `seq`, `numfmt --format` with `--to`. `command not found` no longer
+    advises on features of the crate, and the help of `busybox`, a command left out, is emptied
+    (next point).
+  - `_shell/bashkit-input.patch`. A command that reads the shell's input uses it up, and one that
+    does not leaves it: `{ head -n 1; sort; } < f`, `sort` in a `while read` loop, `cat; cat`. It
+    stands alone so that an update of Bashkit it does not fit can go without it. Then `read` alone
+    uses up the input, and every other command sees all of what is left again: `cat; cat` prints it
+    twice.
+- **The help texts count as GPL-3.0-or-later** (2026-12-22). Bashkit is under MIT and calls itself
+  an independent implementation, but compared with the real tools' `--help`, about half the 9,500
+  words of its commands' help stand in shared runs of seven words or more: nearly all of `grep`'s,
+  most of `sed`'s, `make`'s and `nl`'s, and much of coreutils'. So do the usage lines of a few of
+  Bash's builtins and some error messages. That is GNU's text, which its licence line cannot turn
+  into MIT. The texts are in the engine's module, and `help.json`, the editor's hover, is made of
+  them, so the package treats both files as GPL-3.0-or-later, which rule 7 allows a bundled
+  toolchain, and says so in `shell.TEXTS.txt` (`_shell/texts.NOTICE`), with where the source is and
+  whose the other texts are (jq's and uutils', MIT). Nothing repeats Bash's manual or its builtins'
+  descriptions, and the editor's descriptions of builtins and keywords are this package's own. One
+  text was BusyBox's, under GPL-2.0-only, which does not go with version 3: hence no `busybox`.
 - **ShellCheck** is built from its release's source by GHC 9.10's own WebAssembly backend, as Agda
   is, without a patch. The editor shows its findings with their codes and offers its fixes as code
   actions. Hover and completion come from each command's own `--help`, from texts written here for
@@ -1457,34 +1481,66 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
 - **Two outputs.** `run` prints what the script writes, both streams in the order written, takes
   `stdin` and `argv`, and says a status other than 0. What goes to one stream in a row is one
   item that grows (`writer.ts`), since the page gives each item a block of its own: `printf a;
-  printf b` is one line. The places of the shell's errors and the
-  files the script leaves in its directory are items of other kinds (diagnostics, a tree) of the
-  same run. `check` is ShellCheck's findings as an output of its own, for a page that wants only
-  them.
+  printf b` is one line. The first 50 writes go out at once, so that what a script prints before an
+  endless loop is seen; more are gathered. The places of the shell's errors (warnings if the script
+  ends with status 0) and the files the script leaves in its directory are items of other kinds
+  (diagnostics, a tree) of the same run. `check` is ShellCheck's findings as an output of its own,
+  for a page that wants only them.
+- **Runs that overlap.** Playgrounds on one page share the worker, and while one script sleeps
+  another may run. Each run has an instance of the module of its own, so they share nothing, and a
+  Stop ends only its own.
 - **Contained.** Files live in memory, a fresh file system for each run. No command reaches a
   network: `curl`, `wget` and Bashkit's `http` are left out, `ssh` and `/dev/tcp` do not exist.
   Commands no system has (Bashkit's `json`, `semver` and the like) are left out too, so a script
-  that works here does not fail elsewhere for want of them.
-- **What differs from GNU Bash.**
-  - Traps: at `ERR`, `$BASH_COMMAND` is empty, a subshell's line is wrong, and a failing function
-    does not run it. `caller` names the wrong line.
-  - Jobs: background output comes at `wait`, not as it is written; no notice when a job ends.
-    `time` gives the real time only.
-  - Tools: no `diff -r` or `diff --label`, no `ls --color`, no date with an offset (`date -d
-    '2026-12-24 +1 week'`), `bc` drops a trailing `.0`, `sleep` ends after a minute,
-    `printf` pads to 10,000 at most, no bzip2. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB,
-    except for `dd`.
-  - `$BASH_VERSION` is 5.2.15. `eval` and `bash -c` nest eight deep.
+  that works here does not fail elsewhere for want of them. So is `bc`: Bashkit's computes in 64-bit
+  floating point, which is wrong in silence where `bc` is exact. `$((…))` and awk remain. The
+  module's memory is 1 GiB at most; a script that needs more ends with "out of memory".
+- **What differs from GNU Bash**, refused aloud:
+  - Tools: no `diff -r` or `diff --label`, no `ls -S` or `ls --color`, no `split -b`; an offset from
+    a date only as `date -d '2026-12-24 + 1 week'`. `gunzip` refuses more than 100 bytes for each
+    compressed one, and `yes` stops at 8 MB. awk functions call themselves 64 deep. `printf` pads to
+    10,000 at most.
+  - The script is not a file: `grep '^#' "$0"` finds none. `. /dev/stdin` does not work.
+  - An unclosed `a=(` or `"${x"` stops the whole script, where Bash runs the lines before it.
   - A function calls itself about 150 deep in Chromium (100 through `$(…)`), over 400 in Firefox
     and WebKit: the browser's stack holds the calls. Past that the run ends with "calls nested too
-    deep".
-  - `read` reads the text given before the run, not the reader's keys while it runs.
+    deep". `eval` and `bash -c` nest eight deep.
+- **What differs in silence**, left as it is to keep the patches small:
+  - Input: `command read` and `builtin read` use up all of it. `read` reads the text given before
+    the run, not the reader's keys while it runs.
+  - Traps: `$BASH_COMMAND` is empty at `ERR` and `DEBUG`; at `ERR` a subshell's line is wrong. With
+    `set -e` a command that fails in a function runs the `ERR` trap, as if `set -E` were on.
+    `caller` names the wrong line.
+  - Order: `set -x` writes a command's trace after its output, `cat a missing b` its error after
+    the text of `b`, and background output comes at `wait`. No notice when a job ends. An error in
+    a pipeline over several lines names the first.
+  - Numbers: `seq 0 0.1 0.3` stops at 0.2, as the last sum is just over 0.3. `printf '%.2f'` rounds
+    the number as written (2.675 to 2.68, Bash 2.67). `numfmt` rounds integers from 2^53. `jq`
+    prints 1.10 as 1.1 and 1e2 as 100.0.
+  - Status: `xargs` ends with the last command's status, not 123, and `timeout -s KILL` with 124,
+    not 137.
+  - Files: `ls -l` shows no link count, owner or group, so the size is its second column, not the
+    fifth. `umask` does not change a new file's mode. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB,
+    except for `dd`.
+  - The rest: `echo {x} > f` takes `{x}` for a file descriptor's name. `$EPOCHSECONDS` and
+    `$EPOCHREALTIME` are unset. `$BASH_VERSION` is 5.2.15. `grep --color=always` colours nothing.
+    `time` gives the real time only, and `sleep` ends after a minute.
 - **Size and time.** Bashkit is 8.1 MB of WebAssembly, 2.1 MB as downloaded, ShellCheck 5.8 MB
   and 1.2 MB; 3.4 MB in all. The run's worker lists ShellCheck too, for `check`, so a page with no
   editor downloads it with the first run: the manifest can mark a file `lazy`, but the framework's
-  `assemble` does not take the mark yet. Both workers start in 0.7 s in Chromium, 1.9 s in Firefox
-  and 1.1 s in WebKit; then a first run takes 0.1 s, on half a core too, and ShellCheck 0.05 to
-  0.3 s a check. The run's limit is 30 s.
+  `assemble` does not take the mark yet. Measured on a busy machine (a load of 130), so full speed
+  is faster:
+
+  | | Both workers start | First run | ShellCheck, a check |
+  |---|---|---|---|
+  | Chromium | 1.1 s | 0.13 s | 0.1 s |
+  | Chromium, held to half a core | 1.0 s | 0.10 s | 0.1 to 0.2 s |
+  | Firefox | 3.9 s | 0.04 s | 0.1 to 0.2 s |
+  | Firefox, held to half a core | 1.6 s | 0.03 s | 0.1 to 0.3 s |
+  | WebKit | 1.4 s | 0.12 s | 0.1 to 0.3 s |
+  | WebKit, held to half a core | 1.4 s | 0.09 s | 0.1 to 0.4 s |
+
+  The run's limit is 30 s.
 
 ### L40. SMT-LIB on Z3, built from its release (2026-12-22)
 

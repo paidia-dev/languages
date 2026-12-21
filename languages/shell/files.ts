@@ -15,6 +15,8 @@ export interface Entry {
   text?: string;
   /** Where a symbolic link points. */
   target?: string;
+  /** Not an entry: there are more than the engine lists. */
+  more?: true;
 }
 
 /** Lines of each file shown. */
@@ -48,6 +50,10 @@ export function fileTree(root: string, entries: Entry[]): Tree | undefined {
   const top: Tree & { children: Tree[] } = { label: root, kind: "directory", children: [] };
   const directories = new Map([["", top.children]]);
   for (const entry of entries) {
+    if (entry.more) {
+      top.children.push({ label: "…", kind: "more" });
+      break;
+    }
     const slash = entry.path.lastIndexOf("/");
     const siblings = directories.get(entry.path.slice(0, Math.max(slash, 0))) ?? top.children;
     const directory = entry.size === undefined && entry.target === undefined;

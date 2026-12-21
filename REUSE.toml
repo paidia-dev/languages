@@ -60,9 +60,9 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Scala 3 authors"
 SPDX-License-Identifier = "Apache-2.0"
 
-# A patch of Bashkit, and its licence and notice, which its crate leaves out (MIT).
+# Two patches of Bashkit, and its licence and notice, which its crate leaves out (MIT).
 [[annotations]]
-path = "modules/languages/_shell/bashkit.*"
+path = "modules/languages/_shell/bashkit*"
 precedence = "override"
 SPDX-FileCopyrightText = "2024-2026 Everruns"
 SPDX-License-Identifier = "MIT"

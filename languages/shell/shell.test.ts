@@ -1,11 +1,11 @@
 import { applyItems } from "@paidia/core/items";
 import type { Item } from "@paidia/protocol";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileTree } from "./files.ts";
 import { findings } from "./findings.ts";
 import { located, scriptLines } from "./messages.ts";
 import { definitions, isCommand, wordAt } from "./scan.ts";
-import { LONGEST, writer } from "./writer.ts";
+import { AT_ONCE, LONGEST, type Stream, writer } from "./writer.ts";
 
 describe("the shell's messages", () => {
   const errors = "main.sh: line 4: foo: command not found\nls: cannot access 'x'\n";
@@ -15,13 +15,21 @@ describe("the shell's messages", () => {
   });
   it("become diagnostics at their line, each once", () => {
     const text = "echo\n  foo  \n";
-    expect(located(text, scriptLines(errors + errors, 2))).toEqual([
+    expect(located(text, scriptLines(errors + errors, 2), 1)).toEqual([
       {
         range: { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } },
         severity: 1,
         source: "shell",
         message: "foo: command not found",
       },
+    ]);
+  });
+  it("mark a syntax error once, at the last word when the text ended too early", () => {
+    const quoted = "main.sh: line 1: syntax error near `)'\nmain.sh: line 1: `echo )'\n";
+    expect(located("echo )\n", quoted, 1)).toHaveLength(1);
+    const early = "main.sh: line 3: syntax error: unexpected end of file\n";
+    expect(located("if true; then\n  echo a\n", early, 1).map((d) => d.range)).toEqual([
+      { start: { line: 1, character: 7 }, end: { line: 1, character: 8 } },
     ]);
   });
 });
@@ -92,6 +100,8 @@ it("the files left are one tree, with the start of each text", () => {
     ],
   });
   expect(fileTree("Files", [])).toBeUndefined();
+  const cut = fileTree("Files", [{ path: "a" }, { path: "", more: true }]);
+  expect(cut?.children?.at(-1)).toEqual({ label: "…", kind: "more" });
 });
 
 describe("the scan", () => {
@@ -103,6 +113,19 @@ describe("the scan", () => {
     expect(sort).toMatchObject({ text: "sort", parameter: false });
     expect(isCommand(line, sort?.start ?? 0)).toBe(true);
     expect(isCommand("echo sort", 5)).toBe(false);
+  });
+  it("finds a command after a case pattern and after assignments", () => {
+    const starts = (line: string) => isCommand(`${line}sort`, line.length);
+    for (const line of [
+      "  a | b) ",
+      "case $x in a) ",
+      "a) ls;; b) ",
+      'IFS=, LC_ALL="C" ',
+      "$(X=1 ",
+    ])
+      expect([line, starts(line)]).toEqual([line, true]);
+    for (const line of ["echo $(ls) ", "echo x=1 ", "x=1; echo "])
+      expect([line, starts(line)]).toEqual([line, false]);
   });
   it("finds what the script defines", () => {
     const text =
@@ -119,16 +142,42 @@ describe("the scan", () => {
 });
 
 describe("what a script writes", () => {
-  /** The items shown after each `writes` is sent at once. */
-  const shown = (...writes: ["stdout" | "stderr", string][]) => {
-    let items: Item[] = [];
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A writer, what the page shows of it, and how often it sent. */
+  const page = () => {
+    const seen = { items: [] as Item[], sent: 0 };
     const out = writer((more) => {
-      items = applyItems(items, more);
-    }, -1);
-    for (const [stream, text] of writes) out.write(stream, text);
-    out.flush();
-    return items.map((i) => (i.data as { text: string }).text);
+      seen.sent += 1;
+      seen.items = applyItems(seen.items, more);
+    });
+    return { out, seen, texts: () => seen.items.map((i) => (i.data as { text: string }).text) };
   };
+  /** The items shown for a few `writes`. */
+  const shown = (...writes: [Stream, string][]) => {
+    const { out, texts } = page();
+    for (const [stream, text] of writes) out.write(stream, text);
+    return texts();
+  };
+
+  it("goes at once while it is little, then every 40 ms", () => {
+    vi.useFakeTimers();
+    const { out, seen, texts } = page();
+    const all = (n: number) => ["x".repeat(n)];
+    for (let i = 0; i < AT_ONCE; i++) out.write("stdout", "x");
+    expect([seen.sent, texts()]).toEqual([AT_ONCE, all(AT_ONCE)]);
+    for (let i = 0; i < 1000; i++) out.write("stdout", "x");
+    expect([seen.sent, texts()]).toEqual([AT_ONCE, all(AT_ONCE)]);
+    vi.advanceTimersByTime(40);
+    expect([seen.sent, texts()]).toEqual([AT_ONCE + 1, all(AT_ONCE + 1000)]);
+    // A pause earns the writes that go at once back.
+    vi.advanceTimersByTime(10_000);
+    out.write("stdout", "x");
+    out.write("stdout", "x");
+    expect([seen.sent, texts()]).toEqual([AT_ONCE + 3, all(AT_ONCE + 1002)]);
+  });
 
   it("is one item for as long as it is one stream", () => {
     expect(shown(["stdout", "a"], ["stdout", "b\n"], ["stderr", "c\n"], ["stdout", "d"])).toEqual([
