@@ -1,0 +1,11 @@
+main.rb: main.rb:7: syntax errors found (SyntaxError)
+> 1 | def greet(name)
+    | ^~~ expected an `end` to close the `def` statement
+  2 |   puts "Hello, #{name}!"
+  3 |   if name == "Ada"
+  ~~~~~
+  5 | end
+  6 | 
+> 7 | greet("Ada")
+    |             ^ unexpected end-of-input, assuming it is closing the parent top level context
+

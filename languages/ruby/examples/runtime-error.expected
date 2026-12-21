@@ -1,0 +1,7 @@
+before
+main.rb:3:in 'Object#average': undefined method 'summ' for an instance of Array (NoMethodError)
+
+  numbers.summ / numbers.size
+         ^^^^^
+Did you mean?  sum
+	from main.rb:7:in '<main>'

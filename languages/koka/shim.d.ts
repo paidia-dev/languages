@@ -1,6 +1,6 @@
 /**
  * The part of @bjorn3/browser_wasi_shim (an in-memory WASI for browsers,
- * MIT OR Apache-2.0) that the Koka workers use. Nix fetches the package by
+ * MIT OR Apache-2.0) that the workers of Koka, Agda, Ruby and TypeScript use. Nix fetches the package by
  * hash and links it where the build resolves it (modules/languages/koka.nix),
  * so it is not an npm dependency of this repository and its own typings are
  * not here.
@@ -29,6 +29,7 @@ declare module "@bjorn3/browser_wasi_shim" {
 
   export class ConsoleStdout extends Fd {
     constructor(write: (buffer: Uint8Array) => void);
+    fd_fdstat_get(): { ret: number; fdstat: { fs_filetype: number } };
     static lineBuffered(write: (line: string) => void): ConsoleStdout;
   }
 

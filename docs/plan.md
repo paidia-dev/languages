@@ -30,6 +30,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Standard ML | D46 |
 | Typst | D47 |
 | Scala (after the split) | L30 |
+| Ruby (after the split) | L33 |
 | Go (after the split) | L37 |
 | Scheme | D48 |
 | Shell (after the split) | L39 |
@@ -311,6 +312,7 @@ none of the old ones is kept. What changed here:
   |---|---|---|
   | Python | `stdin`, `argv` | `sys.stdin` (`input()`), `sys.argv` after `main.py` |
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
+  | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
   | Scheme | `stdin`, `argv` | the current input port, `(command-line)` after `main.scm`, set by the driver (`i` and `v` requests) |
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
   | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
@@ -1223,6 +1225,84 @@ in Chromium and Firefox.
   "error": "out of memory"}`, a static text. A text too long for `pg_escape`'s count to fit a
   `size_t` is refused the same way, so that bound does not rest on the module's memory limit.
   Not tested: a failed `malloc` needs a heap near the module's 768 MB.
+
+### L33. Ruby on CRuby's own WASI build (2026-12-21)
+
+The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembly module (`ruby.wasm`).
+
+- **Whose build it is.** WASI is a platform of CRuby itself: `wasm/` in Ruby's source holds
+  setjmp, fibers and the garbage collector's stack scan, all on Binaryen's Asyncify.
+  [ruby.wasm](https://github.com/ruby/ruby.wasm), the Ruby project's own distribution of that
+  build, gives the configuration (static extensions, wasi-sdk). `modules/languages/_ruby/wasm.nix`
+  follows its recipe on nixpkgs' `ruby_4_0` source, so a move of the lock moves Ruby. The
+  prebuilt files of ruby.wasm are not taken: Nix builds from source, and the playground needs its
+  own `main`.
+- **What differs from that recipe.** No patch of Ruby's C code:
+  - `languages/ruby/playground.c` takes the place of `main.c`, the file CRuby keeps apart for
+    embedding: it runs a script as `ruby` does, or keeps Ruby alive and calls it.
+  - The buffers in which Asyncify saves the stack are larger, by Ruby's own switches (setjmp's is
+    24 KiB in ruby.wasm, 256 KiB here): with 64 KiB a program ended at 100 nested `sort_by`
+    blocks. Now 100 of those, or 300 nested `sum` blocks, work in the three browsers; Chromium
+    stops first, at 200 and 400.
+  - The tables that convert East Asian encodings and phones' emoji are left out: 0.6 MB of the
+    download, from several sources, some with terms of their own. `encode` converts between UTF-8,
+    UTF-16, UTF-32 and the single-byte encodings; any other raises
+    `Encoding::ConverterNotFoundError`.
+  - The extensions are those a page can use: no zlib, openssl, sockets, pty, objspace or ripper.
+- **Two workers on one module.** `run` starts a fresh Ruby with a fresh file system for each run.
+  `lsp` keeps one Ruby, which answers through `languages/ruby/server.rb`. A program that never
+  ends restarts the runner, not the editor.
+- **Diagnostics are CRuby's own.** Prism is the parser of Ruby 4.0, so the module that runs a
+  program also checks it as the reader types, with the same messages and with Ruby's warnings.
+  Prism's separate npm build (`@ruby/prism`) would be a second parser at another version.
+- **Hover and completion from what Ruby ships.** TypeProf 0.31.1 infers types, RBS 3.10.0 holds
+  the signatures and documentation of the core and standard library, and repl_type_completor 0.1.12
+  is irb's completion. All three are gems of Ruby's own distribution and run unmodified.
+  `server.rb` gives them stand-ins for what they name and never use here (RubyGems, Ripper, RBS's
+  command line, `open3`). TypeProf's own messages are not shown: it reports errors in correct
+  programs (a `Struct.new` with a block).
+- **Four outputs,** each of its own: `run`; `types`, the program's signatures as TypeProf infers
+  them; `bytecode`, the instructions of Ruby's virtual machine, linked to their lines; `tree`,
+  Prism's syntax tree. Only `run` runs the program. The other three follow the text.
+- **What cannot work, and how the reader learns it.**
+
+  | What | What happens |
+  |---|---|
+  | `Thread`, `Timeout`, `Ractor`, `fork` | WASI has none: `NotImplementedError` at the call |
+  | other programs | `system` gives `nil`, as for a command that cannot run; backquotes raise |
+  | sockets, openssl, zlib | `require` raises `LoadError` |
+  | gems | no RubyGems: `require` finds the standard library and the bundled gems below |
+  | endless recursion of methods | `SystemStackError`, which a program can rescue |
+  | endless recursion through blocks | WebAssembly's own stack ends first: the run ends with "stack level too deep", which a program cannot rescue |
+
+  Fibers, exceptions, `catch`, `Enumerator` and lazy sequences work. The package's description
+  names what is missing.
+- **The library.** Ruby's standard library without what needs the missing extensions, and the
+  bundled gems abbrev, base64, benchmark, bigdecimal, csv, getoptlong, logger, matrix, minitest,
+  observer, ostruct, prime and pstore. test-unit is left out: it does in 80 KB what minitest does in
+  33 KB.
+- **Size.** 2.7 MB with brotli: `ruby.wasm` 1.6 MB, the library 0.4 MB, TypeProf and the
+  signatures 0.15 MB, and the signatures with their documentation 0.4 MB. Only the editor's worker
+  loads the last. A page that only runs programs still downloads TypeProf for the output `types`:
+  the build tools have no way yet to mark a file as loaded on demand.
+- **Times.** Measured in the framework's harness page on 16 cores at a load of about 80, so none
+  is a full-speed figure. The last two columns hold the whole browser to half a core.
+
+  | | Chromium | Firefox | WebKit | Chromium, half a core | Firefox, half a core |
+  |---|---|---|---|---|---|
+  | both workers start (files from the same machine) | 1.8 s | 1.4 s | 2.0 s | 4.1 s | 2.2 s |
+  | the first run after that | 0.4 s | 0.2 s | 0.4 s | 1.9 s | 0.2 s |
+  | the next run | 0.2 s | 0.1 s | 0.4 s | 1.2 s | 0.2 s |
+  | a run that ends in an exception | 0.8 s | 0.3 s | 0.9 s | 3.1 s | 1.6 s |
+  | the first `types`, which loads TypeProf | 4.5 s | 5.6 s | 9.4 s | 9.9 s | 10.8 s |
+  | `types` after that | under 0.1 s | under 0.1 s | under 0.1 s | under 0.1 s | under 0.1 s |
+
+  At a load of 100 to 150 the first `types` took up to 20 s (WebKit). The limits are three times
+  that for `types`, 60 s, and 20 s for the other outputs.
+
+Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (the library, what
+cannot work, deep recursion, the editor's answers), the unit tests of `messages.ts` and the spec in
+three browsers.
 
 ### L35. Small languages: WebAssembly's text format, jq (2026-12-21)
 

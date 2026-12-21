@@ -1,0 +1,6 @@
+class Playlist
+  include Enumerable
+  def initialize: (*String) -> void
+  def <<: (String) -> Playlist
+  def each: { (String) -> untyped } -> Array[String]
+end

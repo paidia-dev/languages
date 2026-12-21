@@ -53,6 +53,8 @@ Routes of one language or two:
   (`typescript/wasm`)
 - `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
   port, each run in the worker as a process with files in memory
+- `ruby`: an interpreter's own WASI build (CRuby, on wasi-sdk and Asyncify) under a server in TypeScript;
+  its editor is a server in Ruby in the same module
 - `typst`: a server in Rust, JSON-RPC by hand, as the framework's `templates/rust`
 - `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
   under a TypeScript server; Merlin by js_of_ocaml

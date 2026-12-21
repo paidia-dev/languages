@@ -91,6 +91,7 @@ in
         "typescript"
         "python"
         "lua"
+        "ruby"
         "prolog"
         "scheme"
         "shell"
