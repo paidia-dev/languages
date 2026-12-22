@@ -11,8 +11,8 @@
 #                                completion, every example, cancellation
 #   checks.scheme-examples       the examples again, as the kit does not count
 #                                them separately
-#   checks.scheme-input          a stdin line and an argument reach the program
-#                                (languages/scheme/input.check.ts)
+#   checks.scheme-input          a stdin line and an argument reach the program, and no run shares
+#                                an interpreter (languages/scheme/input.check.ts)
 #   checks.scheme-minikanren     faster-miniKanren's own tests on the library
 #                                (languages/scheme/minikanren.check.ts)
 #

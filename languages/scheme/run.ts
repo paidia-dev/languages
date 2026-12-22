@@ -80,10 +80,11 @@ async function start(config: Config): Promise<void> {
   // contains, and the next run starts clean whatever this one did.
   let next = startChibi();
   await next;
-  const take = async (): Promise<Chibi> => {
-    const scheme = await next;
+  const take = (): Promise<Chibi> => {
+    // Replaced before anything waits: a second run in the meantime gets its own.
+    const mine = next;
     next = startChibi();
-    return scheme;
+    return mine;
   };
 
   serve({

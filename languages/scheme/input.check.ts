@@ -1,8 +1,9 @@
 /**
- * Checks that the reader's input reaches a Scheme program: the `run` output
- * takes `stdin` and `argv`, and the program reads the first with `read-line`,
- * the second from `(command-line)`. Run by the `scheme-input`
- * check, under Node.js in the world the sandbox frame gives a worker:
+ * Checks what a run gets and what it leaves: the reader's input (the `run`
+ * output takes `stdin` and `argv`, and the program reads the first with
+ * `read-line`, the second from `(command-line)`), and an interpreter that no
+ * other run has. Run by the `scheme-input` check, under Node.js in the world
+ * the sandbox frame gives a worker:
  *
  *   node languages/scheme/input.check.ts <package-dir>
  */
@@ -13,9 +14,11 @@ if (!dir) throw new Error("usage: input.check.ts <package-dir>");
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
+let opened = 0;
+
 /** What `text` prints on stdout, run with the reader's input. */
-async function stdout(text: string, input: { stdin?: string; argv?: string[] }) {
-  const uri = pkg.open(text, { uri: "playground:///check/input.scm" });
+async function stdout(text: string, input: { stdin?: string; argv?: string[] } = {}) {
+  const uri = pkg.open(text, { uri: `playground:///check/input-${++opened}.scm` });
   const result = await pkg.produce(
     { output: "run", textDocument: { uri }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
@@ -72,6 +75,20 @@ await expect(
   "with no input the program sees the end of the input and the program's name only",
   () => stdout("(write (list (eof-object? (read-line)) (command-line)))\n", {}),
   '(#t ("main.scm"))',
+);
+// The first uses the interpreter that is ready, so the others wait for the next one together.
+await expect(
+  "runs at the same time do not share an interpreter",
+  async () => {
+    const [, , ...others] = await Promise.all([
+      stdout("(display 0)\n"),
+      stdout("(set! car cdr)\n"),
+      stdout("(display (car (list 1 2)))\n"),
+      stdout("(display (car (list 1 2)))\n"),
+    ]);
+    return { status: "ok", printed: others.map((o) => o.printed).join(" ") };
+  },
+  "1 1",
 );
 
 await pkg.close();
