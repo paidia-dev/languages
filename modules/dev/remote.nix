@@ -22,7 +22,7 @@
     let
       env = packages: {
         PAIDIA_KIT = "${inputs.paidia.packages.${system}.remote-kit}/bin/paidia";
-        PAIDIA_ENGINES = cp.mkRemoteEngines pkgs packages;
+        PAIDIA_ENGINES = "${cp.mkRemoteEngines pkgs packages}";
       };
     in
     {

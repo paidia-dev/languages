@@ -135,7 +135,7 @@ in
             })
             [
               pkgs.bashNonInteractive
-              pkgs.stdenv.cc.bintools.bintools
+              pkgs.binutils-unwrapped
               pkgs.coreutils
               pkgs.gnugrep
             ]
