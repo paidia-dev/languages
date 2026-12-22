@@ -1,0 +1,5 @@
+#lang rzk-1
+
+#define compose (A B C : U) (g : B → C) (f : A → B)
+  : A → C
+  := \ x → f (g x)

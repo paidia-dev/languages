@@ -1,0 +1,79 @@
+{
+  "name": "Rzk",
+  "version": "0.11.5",
+  "description": "Rzk: a proof assistant for synthetic ∞-categories, with cubes and shapes in its type theory. Rzk 0.11.5 runs in your browser as WebAssembly: it checks the file, evaluates terms, shows what a hole needs and draws definitions as diagrams.",
+  "aliases": [],
+  "extensions": [".rzk"],
+  "grammar": { "scopeName": "source.rzk", "path": "rzk.tmLanguage.json" },
+  "editor": {
+    "comments": { "line": "--", "block": ["{-", "-}"] },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "-'#?₀₁₂ᵢ∂"
+  },
+  "workers": [
+    {
+      "id": "check",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "check.js",
+          "files": ["check.js", "rzk.wasm"],
+          "policy": "wasm"
+        }
+      ]
+    },
+    {
+      "id": "lsp",
+      "serves": ["lsp"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "lsp.js",
+          "files": ["lsp.js", "rzk.wasm"],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Check",
+      "triggers": ["run"],
+      "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "goals",
+      "title": "Goals",
+      "triggers": ["demand"],
+      "needs": "position",
+      "kinds": [
+        "application/vnd.playground.goals+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "diagrams",
+      "title": "Diagrams",
+      "triggers": ["demand"],
+      "kinds": ["text/plain", "image/svg+xml", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 60000
+    }
+  ],
+  "examples": [
+    { "name": "Natural numbers", "path": "examples/nat.rzk", "expected": "examples/nat.expected" },
+    {
+      "name": "Arrows and triangles",
+      "path": "examples/segal.rzk",
+      "expected": "examples/segal.expected"
+    },
+    { "name": "A hole", "path": "examples/hole.rzk", "expected": "examples/hole.expected" },
+    { "name": "A type error", "path": "examples/error.rzk", "status": "error" }
+  ],
+  "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND MIT AND ISC AND MPL-2.0 AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception"
+}

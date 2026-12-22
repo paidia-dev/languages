@@ -103,6 +103,7 @@ in
         "agda"
         "c"
         "cpp"
+        "rzk"
         "rust"
         "go"
         "arm64"

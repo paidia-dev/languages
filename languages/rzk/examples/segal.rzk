@@ -1,0 +1,29 @@
+#lang rzk-1
+
+-- The simplices, as shapes in cubes.
+#define Δ¹
+  : 2 → TOPE
+  := \ t → TOP
+
+#define Δ²
+  : ( 2 × 2) → TOPE
+  := \ (t , s) → s ≤ t
+
+-- The arrows of a type from `x` to `y`.
+#define hom (A : U) (x y : A)
+  : U
+  := (t : Δ¹) → A [t ≡ 0₂ ↦ x , t ≡ 1₂ ↦ y]
+
+-- The triangles with the sides `f`, `g` and `h`.
+#define hom2 (A : U) (x y z : A) (f : hom A x y) (g : hom A y z) (h : hom A x z)
+  : U
+  := ((t , s) : Δ²) → A [s ≡ 0₂ ↦ f t , t ≡ 1₂ ↦ g s , s ≡ t ↦ h s]
+
+#define id-hom (A : U) (x : A)
+  : hom A x x
+  := \ t → x
+
+-- An arrow after an identity is that arrow.
+#define comp-id-witness (A : U) (x y : A) (f : hom A x y)
+  : hom2 A x x y (id-hom A x) f f
+  := \ (t , s) → f s

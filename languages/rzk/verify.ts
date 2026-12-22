@@ -1,0 +1,288 @@
+/**
+ * Runs the Rzk package's outputs and its language server on fixed programs, under Node.js in the
+ * world the sandbox frame gives the workers (the conformance kit's host). Run by the `rzk-examples`
+ * check:
+ *
+ *   node languages/rzk/verify.ts <package-dir> <examples-dir>
+ *
+ * Every `<name>.rzk` of the examples directory is checked twice (a second run shows that runs do not
+ * affect each other). A program that checks prints its text, which must equal `<name>.expected`;
+ * `error.rzk` must fail at the place given here. The programs after that cover holes, diagrams, a
+ * hidden prelude, syntax errors, runs at the same time and after a stop, and the editor's requests.
+ */
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { printedText, startPackage } from "@paidia/core/conformance";
+import type { Goals, Item, Position } from "@paidia/protocol";
+
+const [dir, examples] = process.argv.slice(2);
+if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
+const example = (name: string) => readFile(join(examples, name), "utf8");
+
+let failed = 0;
+function expect(name: string, got: unknown, wanted: unknown) {
+  const [g, w] = [JSON.stringify(got), JSON.stringify(wanted)];
+  if (isDeepStrictEqual(got, wanted)) console.log(`ok   ${name}`);
+  else {
+    failed++;
+    console.log(`FAIL ${name}\n  got    ${g}\n  wanted ${w}`);
+  }
+}
+
+interface Diagnostic {
+  range: { start: Position; end: Position };
+  severity: number;
+  message: string;
+}
+const shown = (diagnostics: Diagnostic[]) =>
+  diagnostics.map(
+    ({ range: { start, end }, severity, message }) =>
+      `${start.line + 1}:${start.character + 1}-${end.character + 1} ${["", "error", "warning"][severity]}: ${message.split("\n\n")[0]?.replace(/\s+/g, " ")}`,
+  );
+
+const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+let count = 0;
+
+async function produce(
+  output: "run" | "goals" | "diagrams",
+  code: string,
+  { hidden = "", at, signal }: { hidden?: string; at?: Position; signal?: AbortSignal } = {},
+) {
+  const uri = pkg.open(hidden + code, { uri: `playground:///check/${++count}.rzk` });
+  const firstLine = hidden.split("\n").length - 1;
+  const { status, items } = await pkg.produce(
+    {
+      output,
+      textDocument: { uri },
+      trigger: output === "run" ? "run" : "demand",
+      ...(at ? { range: { start: at, end: at } } : {}),
+      ...(firstLine > 0 ? { firstLine } : {}),
+    },
+    { timeoutMs: 300_000, ...(signal ? { signal } : {}) },
+  );
+  const of = (kind: string): Item[] => items.filter((i) => i.kind === kind);
+  return {
+    status,
+    text: printedText(items),
+    found: shown(
+      of("application/vnd.playground.diagnostics+json").flatMap((i) => i.data as Diagnostic[]),
+    ),
+    goals: of("application/vnd.playground.goals+json").flatMap((i) =>
+      (i.data as Goals).goals.map((g) => [
+        g.name,
+        ...g.hypotheses.map((h) => `${h.names} : ${h.type.text}`),
+        `⊢ ${g.conclusion.text}`,
+      ]),
+    ),
+    images: of("image/svg+xml").map((i) => i.data as string),
+  };
+}
+
+const names = (await readdir(examples)).filter((f) => f.endsWith(".rzk") && f !== "error.rzk");
+for (const name of names.sort())
+  for (const round of [1, 2]) {
+    const { status, text } = await produce("run", await example(name));
+    expect(
+      `examples/${name} (run ${round})`,
+      [status, text],
+      ["ok", await example(name.replace(".rzk", ".expected"))],
+    );
+  }
+{
+  const { status, found } = await produce("run", await example("error.rzk"));
+  expect(
+    "examples/error.rzk",
+    [status, found],
+    ["error", ["5:15-16 error: cannot unify expected type B with actual type A for term x"]],
+  );
+}
+
+// Holes.
+const hole = await example("hole.rzk");
+const GOAL = [
+  ["?image", "t : 2", "A : U", "B : U", "F : A → B", "x : A", "y : A", "f : hom A x y"],
+  ["⊢ B [t ≡ 0₂ ↦ F x, t ≡ 1₂ ↦ F y]"],
+].flat();
+expect("goals: a hole's goal and context", (await produce("goals", hole)).goals, [GOAL]);
+{
+  const two = "#lang rzk-1\n#define a (A : U) (x : A) : A := ?one\n#define b : U := ?\n";
+  const all = await produce("goals", two);
+  expect(
+    "goals: every hole",
+    all.goals.map((g) => g[0]),
+    ["?one", "?"],
+  );
+  const here = await produce("goals", two, { at: { line: 2, character: 18 } });
+  expect("goals: the one at the cursor", here.goals, [["?", "⊢ U"]]);
+}
+{
+  const { goals } = await produce(
+    "goals",
+    "#lang rzk-1\n#define tri (A : U) (f : ((t , s) : 2 × 2 | s ≤ t) → A) : ((t , s) : 2 × 2 | s ≤ t) → A\n  := \\ (t , s) → ?\n",
+  );
+  expect("goals: the topes at a hole", goals, [
+    ["?", "t : 2", "s : 2", "tope : s ≤ t", "A : U", "f : ((t, s) : 2 × 2 | s ≤ t) → A", "⊢ A"],
+  ]);
+}
+
+// Diagrams.
+const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
+{
+  const { text, images } = await produce("diagrams", await example("segal.rzk"));
+  expect("diagrams: one for each definition over a cube", text, DRAWN);
+  const [, , , hom2 = ""] = images;
+  expect(
+    "diagrams: a triangle, its vertices and its sides",
+    [...hom2.matchAll(/<text[^>]*>([^<]*)</g)].map(([, label]) => label),
+    ["f", "h", "g", "x", "y", "z"],
+  );
+}
+
+// Lines hidden from the reader.
+{
+  const hidden = "#lang rzk-1\n#postulate A : U\n#postulate B : U\n";
+  const wrong = await produce("run", "#postulate b : B\n#define a : A := b\n", { hidden });
+  expect("hidden lines: an error's place is the document's", wrong.found, [
+    "5:18-19 error: cannot unify expected type A with actual type B for term b",
+  ]);
+  const twice = await produce("run", "#postulate A : U\n", { hidden });
+  expect(
+    "hidden lines: a place in them is named so, one after them counts from the code",
+    twice.found,
+    [
+      "4:1-11 error: duplicate top-level definition A (line 1, column 12) previous top-level definitions found at A (in the hidden lines before the code)",
+    ],
+  );
+  const all = `${await example("segal.rzk")}#define h : U := ?\n#compute-nf (\\ (A : U) → A) U\n`;
+  const code =
+    "#define k (A : U) (x : A) (t : 2) : A := x\n#define l : U := ?mine\n#compute-nf l\n";
+  const { text, found } = await produce("run", code, { hidden: all });
+  const { goals } = await produce("goals", code, { hidden: all });
+  const diagrams = await produce("diagrams", "#define k : U := U\n", { hidden: all });
+  expect(
+    "hidden lines: nothing of what they compute, leave open or draw",
+    [text, found, goals, diagrams.images],
+    [
+      "Computing NF for l\n  ?mine\nChecked, with 1 hole left to fill.\n",
+      ["33:18-23 warning: Hole ?mine Goal: U"],
+      [["?mine", "⊢ U"]],
+      [],
+    ],
+  );
+}
+
+// Syntax errors.
+for (const [code, wanted] of [
+  [
+    "#lang rzk-1\n#define a : U := )\n",
+    "2:18-19 error: Layout error: found ) without an explicit layout block.",
+  ],
+  ["#lang rzk-1\n#define a : U\n", "2:14-15 error: syntax error before `;'"],
+  ["#define a : U := U\n", "1:1-8 error: syntax error before `#define'"],
+  ["#lang rzk-1\n#define é : U := (U\n", "2:20-21 error: syntax error before `;'"],
+] as const) {
+  const { status, found } = await produce("run", code);
+  expect(`a syntax error: ${JSON.stringify(code)}`, [status, found], ["error", [wanted]]);
+}
+
+// Two playgrounds share this worker: runs at the same time stay apart, and one that is stopped
+// leaves nothing to the next.
+{
+  const two = await Promise.all([
+    produce("run", await example("nat.rzk")),
+    produce("run", await example("hole.rzk")),
+    produce("diagrams", await example("segal.rzk")),
+  ]);
+  expect(
+    "runs at the same time",
+    two.map((r) => [r.status, r.text]),
+    [
+      ["ok", await example("nat.expected")],
+      ["ok", await example("hole.expected")],
+      ["ok", DRAWN],
+    ],
+  );
+  const endless = `#lang rzk-1
+#data nat := zero | suc (n : nat)
+#data tree := leaf | node (l r : tree)
+#define full (n : nat) : tree := rec-nat tree leaf (\\ _ t → node t t) n
+#define add (m n : nat) : nat := rec-nat nat n (\\ _ r → suc r) m
+#define many : nat := add (suc (suc (suc (suc (suc zero))))) (suc (suc (suc zero)))
+#compute-nf full (add many (add many (add many (add many many))))
+`;
+  const why = await produce("run", endless, { signal: AbortSignal.timeout(500) }).catch(
+    (error: unknown) => (error as Error).name,
+  );
+  const after = await produce("run", await example("nat.rzk"));
+  expect(
+    "a run after one that was stopped",
+    [why, after.status, after.text],
+    ["AbortError", "ok", await example("nat.expected")],
+  );
+}
+
+// The editor.
+const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+const segal = await example("segal.rzk");
+const uri = lsp.open(segal);
+expect("editor: no error", shown((await lsp.diagnostics(uri)) as Diagnostic[]), []);
+const textDocument = { uri };
+const use = { line: 27, character: 5 };
+const ask = <T>(method: string, params: object = {}) =>
+  lsp.request(`textDocument/${method}`, { textDocument, ...params }) as Promise<T>;
+expect(
+  "editor: hover",
+  (await ask<{ contents: { value: string } }>("hover", { position: use })).contents.value
+    .replace(/\s+/g, " ")
+    .slice(0, 40),
+  "```rzk hom2 : (A : U) → (x : A) → (y : A",
+);
+const DEFINED = { start: { line: 17, character: 8 }, end: { line: 17, character: 12 } };
+expect("editor: definition", await ask("definition", { position: use }), { range: DEFINED, uri });
+expect(
+  "editor: references",
+  await ask("references", { position: use, context: { includeDeclaration: true } }),
+  [
+    { range: DEFINED, uri },
+    { range: { start: { line: 27, character: 4 }, end: { line: 27, character: 8 } }, uri },
+  ],
+);
+expect(
+  "editor: it is formatted as Rzk formats",
+  (
+    await ask<{ newText: string }[]>("formatting", { options: { tabSize: 2, insertSpaces: true } })
+  ).map((e) => e.newText),
+  [segal],
+);
+// Another document has a scope of its own.
+const other = lsp.open("#lang rzk-1\n#define hom2 : U := hom\n");
+expect(
+  "editor: two documents share no name",
+  shown((await lsp.diagnostics(other)) as Diagnostic[]),
+  ["2:21-24 error: undefined variable: hom"],
+);
+// While the text does not parse, the names known before are still offered.
+lsp.open(`${segal}#define next : U := `, { uri });
+expect("editor: a syntax error", shown((await lsp.diagnostics(uri)) as Diagnostic[]), [
+  "30:21-22 error: syntax error before `;'",
+]);
+{
+  const offered = (
+    await ask<{ label: string; detail?: string }[]>("completion", {
+      position: { line: 28, character: 20 },
+    })
+  ).filter(({ label }) => ["id-hom", "next", "#define"].includes(label));
+  expect(
+    "editor: completion",
+    offered.map(({ label, detail }) => `${label} ${detail}`),
+    ["id-hom (A : U) → (x : A) → hom A x x", "next undefined", "#define a definition"],
+  );
+}
+await lsp.close();
+await pkg.close();
+
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}

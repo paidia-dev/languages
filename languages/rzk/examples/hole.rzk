@@ -1,0 +1,10 @@
+#lang rzk-1
+
+#define hom (A : U) (x y : A)
+  : U
+  := (t : 2) → A [t ≡ 0₂ ↦ x , t ≡ 1₂ ↦ y]
+
+-- A function takes arrows to arrows. What goes in place of the hole?
+#define ap-hom (A B : U) (F : A → B) (x y : A) (f : hom A x y)
+  : hom B (F x) (F y)
+  := \ t → ?image

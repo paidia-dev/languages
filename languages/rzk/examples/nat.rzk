@@ -1,0 +1,21 @@
+#lang rzk-1
+
+-- An inductive type, and a function on it by cases.
+#data nat := zero | suc (n : nat)
+
+#define plus (m n : nat)
+  : nat
+  := rec-nat nat n (\ _ r → suc r) m
+
+#compute-nf plus (suc (suc zero)) (suc zero)
+
+-- `plus m zero` is `m`, by induction on `m`.
+#define ap-suc (m n : nat) (p : m = n)
+  : suc m = suc n
+  := idJ (nat, m, \ x _ → suc m = suc x, refl, n, p)
+
+#define plus-zero
+  : (m : nat) → plus m zero = m
+  := ind-nat (\ m → plus m zero = m) refl (\ m → ap-suc (plus m zero) m)
+
+#check plus-zero (suc zero) : plus (suc zero) zero = suc zero

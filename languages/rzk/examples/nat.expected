@@ -1,0 +1,3 @@
+Computing NF for plus (suc (suc zero)) (suc zero)
+  suc (suc (suc zero))
+Everything is ok!

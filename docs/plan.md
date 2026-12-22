@@ -39,6 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
 | clingo, MiniZinc (after the split) | L55 |
+| Rzk (after the split) | L57 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq, Forth | L35 |
@@ -2805,3 +2806,52 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
   longer by an edit of the built manifest. The framework still loads every file at a worker's start.
 - **Left as they are:** each package's own gathering of prints, which `print()` could replace, and
   outputs that could declare `parts`.
+
+### L57. Rzk (2026-12-22)
+
+Rzk is a proof assistant for synthetic ∞-categories: a type theory with cubes, shapes and extension
+types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
+
+- **Whose build.** Rzk's library on GHC's own WebAssembly backend (ghc-wasm-meta's GHC 9.12), which
+  Rzk's project uses for its own playground, no patch. That build, `rzk-js`, has the checker alone.
+  The one here has the language server too, behind a `Main` of ours
+  (`languages/rzk/haskell/Main.hs`): it takes `lsp` 2.7, the last version that does not need a
+  network socket. 95 Hackage packages, each by hash.
+- **One module, two workers.** `check` serves the outputs and `lsp` the editor. Each run starts an
+  instance of its own (about 10 ms, 11 MB), and so does each document in the editor, so nothing of
+  one run or one document reaches another, also after an error, a full memory or a stop.
+- **Outputs**, each its own:
+  - *Check* (`run`) is Rzk's default checker, with what `#compute` answers. A hole is not an error
+    here, as with Rzk's `--allow-holes`: the check says how many are left, each marked in the text.
+  - *Goals* gives a hole's goal, cube variables, topes and variables as the goals kind: the hole
+    at the cursor, or else each one.
+  - *Diagrams* draws each definition that maps from a cube or a shape. The library's classic checker
+    draws them, the only one of its two that can, so an error there may be worded otherwise than in
+    Check. The worker adds the style that Rzk's documents give for its SVG, in the page's colours.
+- **The editor** is Rzk's own language server: errors and holes, hover, completion, definitions,
+  references, symbols, semantic tokens and formatting. The worker adds Rzk's commands and the
+  names bound in the text to completion, and offers the names it last knew while the text does
+  not parse.
+- **Against native Rzk** of the same version and source, on 434 programs (its test suite, its
+  documents, its two benchmarks and the examples here): every diagnostic, place, hole and computed
+  term is the same. `rzk-upstream` runs the 356 cases of its test suite with the verdicts they
+  state. What differs from `rzk typecheck`: holes, as above.
+- **Limits.** 512 MB of heap, past which the run says so. No case comes near; a normal form that
+  doubles with each step does, after about half a minute. `timeoutMs` is 60 s for each definition.
+  Nothing can interrupt Rzk inside a definition, so Stop restarts the worker.
+- **One file.** Rzk's projects have several, in one scope. The framework gives a run its other
+  files but not the language server, so the package takes none and the description promises none.
+- **No stdin, argv or long print**: Rzk runs no program.
+- **Sizes.** 1.9 MB to download, 13 MB on disk; `rzk.wasm` is 12.6 MB, 1.9 MB compressed.
+- **Times** (2026-12-22, in seconds, load average 55 on 16 cores), for the example "Arrows and
+  triangles". "Start" is both workers ready.
+
+  | Browser | Start | First | Again | Half a core: start | First | Again |
+  |---|---|---|---|---|---|---|
+  | Chromium | 0.8 | 0.1 | 0.1 | 0.7 | 0.2 | 0.2 |
+  | Firefox | 1.0 | 0.1 | 0.1 | 1.7 | 0.2 | 0.1 |
+  | WebKit | 1.4 | 0.2 | 0.1 | 3.4 | 0.6 | 0.2 |
+
+Checked by the unit tests (places, messages, goals, diagrams, completion), `rzk-conformance`,
+`rzk-examples` (the outputs, runs at the same time and after a stop, the editor), `rzk-upstream`
+and the spec in three browsers.

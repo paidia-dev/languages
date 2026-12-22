@@ -42,6 +42,7 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
 A server in TypeScript on GHC's WebAssembly backend:
 
 - `haskell`, `agda`, `koka`
+- `rzk`: the checker and the language server of Rzk's library, one reactor
 - `shell`'s checks: ShellCheck
 
 A server in TypeScript on a compiler or interpreter in JavaScript:

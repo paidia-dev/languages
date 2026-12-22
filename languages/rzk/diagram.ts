@@ -1,0 +1,80 @@
+/**
+ * Rzk's diagrams as images. The library writes each as an `<svg>` for a page that has the style and
+ * the arrowhead (its docs/docs/en/reference/render.rzk.md). An image stands alone, so they are added
+ * here, and the colours become the page's.
+ */
+
+/** Rzk's colours: terms, types, the names of the context, topes, what a larger shape leaves out. */
+const COLOURS: Record<string, string> = {
+  red: "var(--pg-ansi-1, #c62828)",
+  blue: "var(--pg-ansi-4, #1565c0)",
+  purple: "var(--pg-ansi-5, #7b1fa2)",
+  orange: "var(--pg-ansi-3, #b26a00)",
+  gray: "var(--pg-muted, #757575)",
+  white: "var(--pg-bg, #fff)",
+};
+
+const colour = (name: string) => COLOURS[name] ?? name;
+
+const escaped = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** The image of a diagram that Rzk wrote. */
+export function image(written: string): string {
+  const drawn = written
+    // Nothing shows an image's titles. Rzk writes labels as they are, also one with a `<` in it.
+    .replace(/<title>.*?<\/title>(?=<\/(?:path|polyline)>)/gs, "")
+    .replace(/(<text[^>]*>)(.*?)<\/text>/gs, (_, tag: string, label: string) =>
+      label === "" ? "" : `${tag}${escaped(label)}</text>`,
+    )
+    .replace(
+      /stroke="(\w+)" stroke-width="3" marker-end="url\(#arrow\)"/g,
+      'stroke="$1" stroke-width="3" marker-end="url(#$1)"',
+    )
+    .replace(/style="fill: (\w+); opacity: ([\d.]+)"/g, 'fill="$1" opacity="$2"')
+    .replace(
+      /(fill|stroke)="(\w+)"/g,
+      (_, name: string, value: string) => `${name}="${colour(value)}"`,
+    );
+  const heads = Object.keys(COLOURS)
+    .filter((name) => drawn.includes(`url(#${name})`))
+    .map(
+      (name) =>
+        `<marker id="${name}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 1 9 5 0 9z" fill="${colour(name)}"/></marker>`,
+    );
+  return drawn
+    .replace(
+      /^<svg [^>]*>/,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-175 -200 350 375" width="224" height="240" font-family="serif" font-size="28" text-anchor="middle" dominant-baseline="middle"><defs>${heads.join("")}</defs>`,
+    )
+    .trim();
+}
+
+/**
+ * Finds the diagrams among the lines Rzk writes: each comes after the step of its definition,
+ * `[ 2 out of 5 ] Checking #define f`, from a line `<svg …>` to a line `</svg>`. The first `hidden`
+ * commands are not the reader's, and their diagrams are left out.
+ */
+export function drawings(
+  on: { step(name: string): void; draw(name: string, svg: string): void },
+  hidden = 0,
+) {
+  let name = "";
+  let command = 0;
+  let open: string[] | undefined;
+  return (line: string) => {
+    if (open === undefined && line.startsWith('<svg class="rzk-render"')) open = [];
+    if (open !== undefined) {
+      open.push(line);
+      if (line !== "</svg>") return;
+      if (command > hidden) on.draw(name, image(open.join("\n")));
+      open = undefined;
+      return;
+    }
+    const [, number, said] = /^\[ (\d+) out of \d+ \] (.*)$/.exec(line) ?? [];
+    if (said === undefined) return;
+    command = Number(number);
+    on.step(said);
+    name = /^Checking #\S+ (.*)$/.exec(said)?.[1] ?? "";
+  };
+}
