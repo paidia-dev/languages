@@ -403,9 +403,17 @@ let
     '';
 
   # The texts of all licences: `<part>.txt'. What each part of R's is under is in its COPYRIGHTS file.
+  # Those of R itself are apart: they are read in the sources of R and LLVM, 2 GB, which a site that adds
+  # packages then does without.
   licences =
     chosen:
-    pkgs.runCommand "r-licences-${version}"
+    pkgs.runCommand "r-licences-${version}" { } ''
+      cp -r ${ownLicences} $out
+      chmod u+w $out
+      ${lib.concatMapStringsSep "\n" (p: "cp ${p.notices} $out/package-${p.name}.txt") chosen}
+    '';
+  ownLicences =
+    pkgs.runCommand "r-own-licences-${version}"
       {
         nativeBuildInputs = [
           pkgs.python3Packages.fonttools
@@ -433,7 +441,6 @@ let
         # The font names its licence itself.
         ttx -q -t name -o dejavu.ttx ${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans.ttf
         python3 -I ${./font-licence.py} dejavu.ttx > $out/dejavu.txt
-        ${lib.concatMapStringsSep "\n" (p: "cp ${p.notices} $out/package-${p.name}.txt") chosen}
       '';
 
   # What modules/languages/r.nix takes.
