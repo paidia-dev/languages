@@ -204,7 +204,7 @@ export function calls(places: Places): Record<number, Help> {
     11: call("PrintChar", `Prints the character whose code is in the low 8 bits of \`${a0}\`.`),
     12: call(
       "ReadChar",
-      `Reads one character of the input into \`${result}\`. A line ends with 10, the line feed.`,
+      `Reads one character of the input: its whole code, in \`${result}\`, of which \`PrintChar\` prints the low 8 bits. A line ends with 10, the line feed.`,
     ),
     30: call(
       "Time",
