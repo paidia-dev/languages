@@ -1460,6 +1460,8 @@ has `declare-type-var`.
   say so, which also restarts the host's time limit. A new run of a script ends its old one. An
   instance is used again if it stayed below 256 MB, since a WebAssembly memory never shrinks.
   - Why not one after the other: a hard problem in one playground would hold all others.
+  - Stop takes effect at the script's next command, so up to 20 s later: a worker on one thread
+    hears nothing while Z3 computes.
 - **Limits.** Z3 stops a command after about 20 s (some steps, such as turning a large
   multiplication into bits, do not look at the clock), and a search past 512 MB: the check-sat
   answers `unknown`, with the reason on the next line, and the script goes on. Any other command
