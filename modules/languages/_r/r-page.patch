@@ -1,0 +1,128 @@
+What a page has not, said in plain words, its input, and the places of errors.
+
+- No other program: `system()' and `system2()' say so, `Sys.which()' finds none, and `sessionInfo()' does not
+  ask `uname' (after webR's emscripten-system.diff).
+- No network: a download, a URL and a socket say so. The module that has them is not built.
+- `help()' and `example()' say that the pages are not here (as large as R itself).
+- `readline()' takes a line of the page's input, where R that runs a file takes an empty answer.
+- An error or a warning that nothing handles is told to languages/r/playground.c too, which finds its line.
+
+--- a/src/library/base/R/unix/system.unix.R
++++ b/src/library/base/R/unix/system.unix.R
+@@ -116,7 +116,7 @@
+     res <- character(length(names)); names(res) <- names
+     ## hopefully configure found [/usr]/bin/which
+     which <- "@WHICH@"
+-    if (!nzchar(which)) {
++    if (!nzchar(which) || grepl("emscripten", R.version$os)) {
+         warning("'which' was not found on this platform")
+         return(res)
+     }
+--- a/src/library/utils/R/indices.R
++++ b/src/library/utils/R/indices.R
+@@ -211,6 +211,9 @@
+ index.search <- function(topic, paths, firstOnly = FALSE)
+ {
+     res <- character()
++    if (length(paths) && !any(dir.exists(file.path(paths, "help"))))
++        stop("this page has no help pages: point at a name in the editor to read about it",
++             call. = FALSE)
+     for (p in paths) {
+         if(file.exists(f <- file.path(p, "help", "aliases.rds")))
+             al <- readRDS(f)
+--- a/src/library/utils/R/sessionInfo.R
++++ b/src/library/utils/R/sessionInfo.R
+@@ -23,6 +23,8 @@
+     ## Now try to figure out the OS we are running under
+     if (.Platform$OS.type == "windows") {
+         win.version()
++    } else if (grepl("emscripten", R.version$os)) {
++        "a page in a browser"
+     } else if (nzchar(Sys.which('uname'))) { ## we could try /usr/bin/uname
+         uname <- system("uname -a", intern = TRUE)
+         os <- sub(" .*", "", uname)
+--- a/src/main/errors.c
++++ b/src/main/errors.c
+@@ -441,6 +441,12 @@
+     return nc;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/* Tells the page of an error or a warning that nothing handles, while its calls are there
++   (languages/r/playground.c). */
++void pg_message(int error, const char *text);
++#endif
++
+ static void vwarningcall_dflt(SEXP call, const char *format, va_list ap)
+ {
+     int w;
+@@ -499,6 +505,9 @@
+ 	pval = Rvsnprintf_mbcs(buf, psize, format, ap);
+ 	RprintTrunc(buf, pval >= psize);
+ 
++#ifdef __EMSCRIPTEN__
++	pg_message(FALSE, buf);
++#endif
+ 	if(dcall[0] == '\0') REprintf(_("Warning:"));
+ 	else {
+ 	    REprintf(_("Warning in %s :"), dcall);
+@@ -527,6 +536,9 @@
+ 	    psize = min(BUFSIZE, R_WarnLength+1);
+ 	    pval = Rvsnprintf_mbcs(buf, psize, format, ap);
+ 	    RprintTrunc(buf, pval >= psize);
++#ifdef __EMSCRIPTEN__
++	    pg_message(FALSE, buf);
++#endif
+ 	    if(R_ShowWarnCalls && call != R_NilValue) {
+ 		char *tr =  R_ConciseTraceback(call, 0);
+ 		size_t nc = strlen(tr);
+@@ -884,6 +896,9 @@
+ 	    }
+ 	}
+     }
++#ifdef __EMSCRIPTEN__
++    pg_message(TRUE, errbuf);
++#endif
+     if (R_ShowErrorMessages) REprintf("%s", errbuf);
+ 
+     if( R_ShowErrorMessages && R_CollectWarnings ) {
+--- a/src/main/internet.c
++++ b/src/main/internet.c
+@@ -60,6 +60,9 @@
+ static void internet_Init(void)
+ {
+     int res;
++#ifdef __EMSCRIPTEN__
++    error("a program in a page has no network here");
++#endif
+     res = R_moduleCdynload("internet", 1, 1);
+     initialized = -1;
+     if(!res) return;
+--- a/src/main/scan.c
++++ b/src/main/scan.c
+@@ -1050,7 +1050,13 @@
+ 	}
+     }
+ 
++#ifdef __EMSCRIPTEN__
++    /* The answer is a line of the page's input, which is there from the start. */
++    if(!R_Interactive) Rprintf("%s\n", ConsolePrompt);
++    if(TRUE) {
++#else
+     if(R_Interactive) {
++#endif
+ 	/* skip space or tab */
+ 	while ((c = ConsoleGetchar()) == ' ' || c == '\t') ;
+ 	if (c != '\n' && c != R_EOF) {
+--- a/src/unix/sys-unix.c
++++ b/src/unix/sys-unix.c
+@@ -911,6 +911,9 @@
+     if (consignals == NA_INTEGER)
+ 	error(_("'receive.console.signals' must be logical and not NA"));
+     const char *cmd = translateCharFP(STRING_ELT(CAR(args), 0));
++#ifdef __EMSCRIPTEN__
++    error("cannot run '%s': a page has no other programs", cmd);
++#endif
+ 
+     int last_is_amp = 0;
+     /* command ending with & is not supported by timeout */

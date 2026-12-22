@@ -101,6 +101,20 @@ precedence = "override"
 SPDX-FileCopyrightText = "Yukihiro Matsumoto"
 SPDX-License-Identifier = "BSD-2-Clause"
 
+# Patches of R (GPL-2 or GPL-3) and of LLVM's Fortran compiler (Apache-2.0 with LLVM's exception), some of
+# them webR's.
+[[annotations]]
+path = "modules/languages/_r/r-*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The R Core Team and the webR authors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = "modules/languages/_r/flang-*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The LLVM and webR authors"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
 # A patch of the Scala 3 compiler's browser worker, in EPFL's scala3-on-wasm (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_scala/*.patch"

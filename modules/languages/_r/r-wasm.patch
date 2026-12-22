@@ -1,0 +1,61 @@
+What only R's compiled part for a page needs, so that the native R is not built again for it:
+
+- A worker's stack is small (about 500 kB in Chromium), and R is told to use a part of it
+  (languages/r/engine.ts). The buffer of a debugging option, R_USEMETHOD_FORWARD_LOCALS, took two thirds of
+  what each call of an S3 method uses.
+- Calls that nest deep go on in another of the browser's stacks (languages/r/playground.c). `eval' and
+  `bcEval', through which every one of them passes, ask for it.
+- A connection to a URL says why there is none.
+
+--- a/src/main/connections.c
++++ b/src/main/connections.c
+@@ -6049,7 +6049,7 @@
+ # ifdef HAVE_LIBCURL
+ 	    con = R_newCurlUrl(url, strlen(open) ? open : "r", headers, 0);
+ # else
+-	    error("url(method = \"libcurl\") is not supported on this platform");
++	    error("a program in a page has no network here");
+ # endif
+ 	} else {
+ 	    if(!winmeth)
+--- a/src/main/eval.c
++++ b/src/main/eval.c
+@@ -1080,6 +1080,9 @@
+ 
+ /* some places, e.g. deparse2buff, call this with a promise and rho = NULL */
++extern int pg_is_full(void);
++extern SEXP pg_deeper(SEXP (*)(SEXP, SEXP), SEXP, SEXP);
++
+ SEXP eval(SEXP e, SEXP rho)
+ {
+     SEXP op, tmp;
+     static int evalcount = 0;
+@@ -1126,6 +1129,8 @@
+     default: break;
+     }
+ 
++    if (pg_is_full()) return pg_deeper(eval, e, rho);
++
+     int bcintactivesave = R_BCIntActive;
+     R_BCIntActive = 0;
+ 
+@@ -7499,6 +7504,8 @@
+ 
+ static SEXP bcEval(SEXP body, SEXP rho)
+ {
++  if (pg_is_full()) return pg_deeper(bcEval, body, rho);
++
+   /* check version and allow bytecode to be disabled for testing */
+   if (R_disable_bytecode || ! R_BCVersionOK(body))
+       return eval(bytecodeExpr(body), rho);
+--- a/src/main/objects.c
++++ b/src/main/objects.c
+@@ -406,7 +406,7 @@
+ 		    }
+ 		}
+ 		SEXP val;
+-		char buf[8192];
++		static char buf[8192];
+ 		switch(option) {
+ 		case 0: // forward all, as in the past before R 4.4.0
+ 		    UNPROTECT(1); /* newvars */

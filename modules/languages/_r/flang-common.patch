@@ -1,0 +1,16 @@
+A COMMON block is a weak symbol, not a common one: LLVM 23 has no common symbols for WebAssembly
+(LLVM 24 has them; webR carries that change to LLVM and its linker). Both let several files hold the
+block and the linker take one. A common symbol would take the largest, a weak one takes any, so the
+declarations must have one size; ./r.nix checks that they do.
+
+--- a/flang/lib/Optimizer/CodeGen/CodeGen.cpp
++++ b/flang/lib/Optimizer/CodeGen/CodeGen.cpp
+@@ -3721,7 +3721,7 @@
+       if (name == "linkonce_odr")
+         return mlir::LLVM::Linkage::LinkonceODR;
+       if (name == "common")
+-        return mlir::LLVM::Linkage::Common;
++        return mlir::LLVM::Linkage::Weak;
+       if (name == "weak")
+         return mlir::LLVM::Linkage::Weak;
+     }

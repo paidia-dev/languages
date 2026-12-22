@@ -1,0 +1,286 @@
+Flang for wasm32: webR's four changes to LLVM's Fortran compiler and its runtime, as its fork
+github.com/r-wasm/llvm-project has them on top of LLVM 23 (branch `wasm').
+
+- The target itself: how a complex number is passed and returned (531050c33557).
+- `long' and the index of an array have 32 bits, and descriptors their size (fd1f7039d2a5, b741dc019fcd).
+- The runtime's C and C++ parts agree on the types of complex reductions, which WebAssembly checks
+  (c2d615152b29), and an address has 32 bits (afb98b7f03ab).
+
+--- a/flang/lib/Optimizer/CodeGen/Target.cpp
++++ b/flang/lib/Optimizer/CodeGen/Target.cpp
+@@ -1893,6 +1893,44 @@ struct TargetLoongArch64 : public GenericTarget<TargetLoongArch64> {
+ };
+ } // namespace
+ 
++//===----------------------------------------------------------------------===//
++// WebAssembly (wasm32) target specifics.
++//===----------------------------------------------------------------------===//
++
++namespace {
++struct TargetWasm32 : public GenericTarget<TargetWasm32> {
++  using GenericTarget::GenericTarget;
++
++  static constexpr int defaultWidth = 32;
++
++  CodeGenSpecifics::Marshalling
++  complexArgumentType(mlir::Location, mlir::Type eleTy) const override {
++    assert(fir::isa_real(eleTy));
++    CodeGenSpecifics::Marshalling marshal;
++    // Use a type that will be translated into LLVM as:
++    // { t, t }   struct of 2 eleTy, byval, align 4
++    auto structTy =
++        mlir::TupleType::get(eleTy.getContext(), mlir::TypeRange{eleTy, eleTy});
++    marshal.emplace_back(fir::ReferenceType::get(structTy),
++                         AT{/*alignment=*/4, /*byval=*/true});
++    return marshal;
++  }
++
++  CodeGenSpecifics::Marshalling
++  complexReturnType(mlir::Location loc, mlir::Type eleTy) const override {
++    assert(fir::isa_real(eleTy));
++    CodeGenSpecifics::Marshalling marshal;
++    // Use a type that will be translated into LLVM as:
++    // { t, t }   struct of 2 eleTy, sret, align 4
++    auto structTy = mlir::TupleType::get(eleTy.getContext(),
++                                          mlir::TypeRange{eleTy, eleTy});
++    marshal.emplace_back(fir::ReferenceType::get(structTy),
++                          AT{/*alignment=*/4, /*byval=*/false, /*sret=*/true});
++    return marshal;
++  }
++};
++} // namespace
++
+ // Instantiate the overloaded target instance based on the triple value.
+ // TODO: Add other targets to this file as needed.
+ std::unique_ptr<fir::CodeGenSpecifics> fir::CodeGenSpecifics::get(
+@@ -1960,6 +1998,10 @@ std::unique_ptr<fir::CodeGenSpecifics> fir::CodeGenSpecifics::get(
+     return std::make_unique<TargetLoongArch64>(ctx, std::move(trp),
+                                                std::move(kindMap), targetCPU,
+                                                targetFeatures, targetABI, dl);
++  case llvm::Triple::ArchType::wasm32:
++    return std::make_unique<TargetWasm32>(ctx, std::move(trp),
++                                          std::move(kindMap), targetCPU,
++                                          targetFeatures, targetABI, dl);
+   }
+   TODO(mlir::UnknownLoc::get(ctx), "target not implemented");
+ }
+--- a/flang/include/flang/Optimizer/Builder/Runtime/RTBuilder.h
++++ b/flang/include/flang/Optimizer/Builder/Runtime/RTBuilder.h
+@@ -298,7 +298,7 @@ constexpr TypeBuilderFunc getModel<void **>() {
+ template <>
+ constexpr TypeBuilderFunc getModel<long>() {
+   return [](mlir::MLIRContext *context) -> mlir::Type {
+-    return mlir::IntegerType::get(context, 8 * sizeof(long));
++    return mlir::IntegerType::get(context, 8 * 4);
+   };
+ }
+ template <>
+@@ -347,7 +347,7 @@ constexpr TypeBuilderFunc getModel<const long long *>() {
+ template <>
+ constexpr TypeBuilderFunc getModel<unsigned long>() {
+   return [](mlir::MLIRContext *context) -> mlir::Type {
+-    return mlir::IntegerType::get(context, 8 * sizeof(unsigned long));
++    return mlir::IntegerType::get(context, 8 * 4);
+   };
+ }
+ template <>
+--- a/flang-rt/include/flang-rt/runtime/descriptor.h
++++ b/flang-rt/include/flang-rt/runtime/descriptor.h
+@@ -98,6 +98,7 @@ class Dimension {
+ // instances.  The presence of this structure is encoded in the
+ // CFI_cdesc_t.extra field, and the number of elements in the len_[]
+ // array is determined by derivedType_->LenParameters().
++#pragma pack(push, 4)
+ class DescriptorAddendum {
+ public:
+   explicit RT_API_ATTRS DescriptorAddendum(
+@@ -144,6 +145,7 @@ class DescriptorAddendum {
+   // parameters of components.  The values have been truncated to the LEN
+   // type parameter's type, if shorter than 64 bits, then sign-extended.
+ };
++#pragma pack(pop)
+ 
+ // A C++ view of a standard descriptor object.
+ class Descriptor {
+--- a/flang/include/flang/Evaluate/target.h
++++ b/flang/include/flang/Evaluate/target.h
+@@ -149,9 +149,9 @@ class TargetCharacteristics {
+   bool hasSubnormalFlushingControl_[maxKind + 1]{};
+   bool hasSubnormalExceptionSupport_[maxKind + 1]{};
+   Rounding roundingMode_{defaultRounding};
+-  std::size_t procedurePointerByteSize_{8};
+-  std::size_t procedurePointerAlignment_{8};
+-  std::size_t descriptorAlignment_{8};
++  std::size_t procedurePointerByteSize_{4};
++  std::size_t procedurePointerAlignment_{4};
++  std::size_t descriptorAlignment_{4};
+   std::size_t maxByteSize_{8 /*at least*/};
+   std::size_t maxAlignment_{8 /*at least*/};
+   std::string compilerOptionsString_;
+--- a/flang/include/flang/ISO_Fortran_binding.h
++++ b/flang/include/flang/ISO_Fortran_binding.h
+@@ -40,7 +40,7 @@ typedef unsigned char CFI_rank_t;
+ /* This type is probably larger than a default Fortran INTEGER
+  * and should be used for all array indexing and loop bound calculations.
+  */
+-typedef ptrdiff_t CFI_index_t;
++typedef long CFI_index_t;
+ 
+ typedef unsigned char CFI_attribute_t;
+ #define CFI_attribute_pointer 1
+--- a/flang/include/flang/Optimizer/CodeGen/DescriptorModel.h
++++ b/flang/include/flang/Optimizer/CodeGen/DescriptorModel.h
+@@ -58,7 +58,7 @@ constexpr TypeBuilderFunc getModel<int>() {
+ template <>
+ constexpr TypeBuilderFunc getModel<unsigned long>() {
+   return [](mlir::MLIRContext *context) -> mlir::Type {
+-    return mlir::IntegerType::get(context, sizeof(unsigned long) * 8);
++    return mlir::IntegerType::get(context, 8 * 4);
+   };
+ }
+ template <>
+@@ -90,7 +90,7 @@ constexpr TypeBuilderFunc getModel<Fortran::ISO::CFI_type_t>() {
+ template <>
+ constexpr TypeBuilderFunc getModel<long>() {
+   return [](mlir::MLIRContext *context) -> mlir::Type {
+-    return mlir::IntegerType::get(context, sizeof(long) * 8);
++    return mlir::IntegerType::get(context, 8 * 4);
+   };
+ }
+ template <>
+@@ -130,7 +130,7 @@ static constexpr TypeBuilderFunc getExtendedDescFieldTypeModel() {
+   if constexpr (Field == 8) {
+     return getModel<void *>();
+   } else if constexpr (Field == 9) {
+-    return getModel<Fortran::runtime::typeInfo::TypeParameterValue>();
++    return getModel<int>();
+   } else {
+     llvm_unreachable("extended ISO descriptor only has 10 fields");
+   }
+--- a/flang/include/flang/Optimizer/CodeGen/TypeConverter.h
++++ b/flang/include/flang/Optimizer/CodeGen/TypeConverter.h
+@@ -55,7 +55,7 @@ class LLVMTypeConverter : public mlir::LLVMTypeConverter {
+   // types. Indexing into other aggregate types is more flexible.
+   mlir::Type offsetType() const;
+ 
+-  // i64 can be used to index into aggregates like arrays
++  // Used to index into aggregates like arrays
+   mlir::Type indexType() const;
+ 
+   // fir.type<name(p : TY'...){f : TY...}>  -->  llvm<"%name = { ty... }">
+--- a/flang/include/flang/Runtime/descriptor-consts.h
++++ b/flang/include/flang/Runtime/descriptor-consts.h
+@@ -23,7 +23,7 @@
+ #define _CFI_ALLOCATOR_IDX_MASK 0b00001110
+ 
+ namespace Fortran::runtime::typeInfo {
+-using TypeParameterValue = std::int64_t;
++using TypeParameterValue = long long;
+ class DerivedType;
+ } // namespace Fortran::runtime::typeInfo
+ 
+@@ -62,11 +62,11 @@ static constexpr RT_API_ATTRS std::size_t MaxDescriptorSizeInBytes(
+   //   bytes) typeInfo::TypeParameterValue len_[lenParameters]; (int64_t -> 8
+   //   bytes)
+   // }
+-  std::size_t bytes{24u + rank * 24u};
++  std::size_t bytes{16u + rank * 12u};
+   if (addendum || lengthTypeParameters > 0) {
+     if (lengthTypeParameters < 1)
+       lengthTypeParameters = 1;
+-    bytes += 8u + static_cast<std::size_t>(lengthTypeParameters) * 8u;
++    bytes += 4u + static_cast<std::size_t>(lengthTypeParameters) * 8u;
+   }
+   return bytes;
+ }
+--- a/flang/lib/Optimizer/CodeGen/TypeConverter.cpp
++++ b/flang/lib/Optimizer/CodeGen/TypeConverter.cpp
+@@ -168,9 +168,9 @@ mlir::Type LLVMTypeConverter::offsetType() const {
+   return mlir::IntegerType::get(&getContext(), 32);
+ }
+ 
+-// i64 can be used to index into aggregates like arrays
++// Used to index into aggregates like arrays
+ mlir::Type LLVMTypeConverter::indexType() const {
+-  return mlir::IntegerType::get(&getContext(), 64);
++  return mlir::IntegerType::get(&getContext(), getIndexTypeBitwidth());
+ }
+ 
+ // fir.type<name(p : TY'...){f : TY...}>  -->  llvm<"%name = { ty... }">
+@@ -260,7 +260,7 @@ mlir::Type LLVMTypeConverter::convertBoxTypeAsStruct(BaseBoxType box,
+         getExtendedDescFieldTypeModel<kOptTypePtrPosInBox>()(&getContext()));
+     auto rowTy =
+         getExtendedDescFieldTypeModel<kOptRowTypePosInBox>()(&getContext());
+-    dataDescFields.push_back(mlir::LLVM::LLVMArrayType::get(rowTy, 1));
++    dataDescFields.push_back(mlir::LLVM::LLVMArrayType::get(rowTy, 2));
+     if (auto recTy =
+             mlir::dyn_cast<fir::RecordType>(fir::unwrapSequenceType(ele)))
+       if (recTy.getNumLenParams() > 0) {
+--- a/flang-rt/lib/runtime/complex-reduction.c
++++ b/flang-rt/lib/runtime/complex-reduction.c
+@@ -104,7 +104,7 @@ static CFloat128ComplexType CMPLXF128(CFloat128Type r, CFloat128Type i) {
+ 
+ #define CPP_NAME(name) Cpp##name
+ #define ADAPT_REDUCTION(name, cComplex, cpptype, cmplxMacro, ARGS, ARG_NAMES) \
+-  struct cpptype RTNAME(CPP_NAME(name))(struct cpptype *, ARGS); \
++  void RTNAME(CPP_NAME(name))(struct cpptype *, ARGS); \
+   cComplex RTNAME(name)(ARGS) { \
+     struct cpptype result; \
+     RTNAME(CPP_NAME(name))(&result, ARG_NAMES); \
+--- a/flang-rt/lib/runtime/complex-reduction.h
++++ b/flang-rt/lib/runtime/complex-reduction.h
+@@ -56,9 +56,8 @@ CFloat128ComplexType RTNAME(ProductComplex16)(REDUCTION_ARGS);
+ 
+ #define DOT_PRODUCT_ARGS \
+   const struct CppDescriptor *x, const struct CppDescriptor *y, \
+-      const char *source, int line, int dim /*=0*/, \
+-      const struct CppDescriptor *mask /*=NULL*/
+-#define DOT_PRODUCT_ARG_NAMES x, y, source, line, dim, mask
++      const char *source, int line
++#define DOT_PRODUCT_ARG_NAMES x, y, source, line
+ 
+ float_Complex_t RTNAME(DotProductComplex2)(DOT_PRODUCT_ARGS);
+ float_Complex_t RTNAME(DotProductComplex3)(DOT_PRODUCT_ARGS);
+@@ -70,12 +69,11 @@ CFloat128ComplexType RTNAME(DotProductComplex16)(DOT_PRODUCT_ARGS);
+ #endif
+ 
+ #define REDUCE_ARGS(T, OP) \
+-  OP operation, const struct CppDescriptor *x, const struct CppDescriptor *y, \
+-      const char *source, int line, int dim /*=0*/, \
+-      const struct CppDescriptor *mask /*=NULL*/, const T *identity /*=NULL*/, \
+-      _Bool ordered /*=true*/
++  const struct CppDescriptor *x, OP operation, const char *source, int line, \
++      int dim /*=0*/, const struct CppDescriptor *mask /*=NULL*/, \
++      const T *identity /*=NULL*/, _Bool ordered /*=true*/
+ #define REDUCE_ARG_NAMES \
+-  operation, x, y, source, line, dim, mask, identity, ordered
++  x, operation, source, line, dim, mask, identity, ordered
+ 
+ typedef float_Complex_t (*float_Complex_t_ref_op)(
+     const float_Complex_t *, const float_Complex_t *);
+--- a/flang-rt/lib/runtime/__fortran_builtins.f90
++++ b/flang-rt/lib/runtime/__fortran_builtins.f90
+@@ -44,11 +44,11 @@
+   integer, parameter :: int64 = selected_int_kind(18)
+ 
+   type, bind(c), public :: __builtin_c_ptr
+-    integer(kind=int64), private :: __address
++    integer(kind=4), private :: __address
+   end type
+ 
+   type, bind(c), public :: __builtin_c_funptr
+-    integer(kind=int64), private :: __address
++    integer(kind=4), private :: __address
+   end type
+ 
+   type, public :: __builtin_event_type
+--- a/flang-rt/lib/runtime/__fortran_type_info.f90
++++ b/flang-rt/lib/runtime/__fortran_type_info.f90
+@@ -124,7 +124,6 @@
+     integer(1) :: isArgDescriptorSet
+     integer(1) :: isTypeBound ! binding index + 1, if any
+     integer(1) :: specialCaseFlag
+-    integer(1) :: __padding0(4)
+     type(__builtin_c_funptr) :: proc
+   end type
+ 
