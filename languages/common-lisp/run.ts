@@ -29,25 +29,36 @@ const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 /** A text as a string that Common Lisp reads. */
 const lisp = (text: string) => `"${text.replace(/[\\"]/g, "\\$&")}"`;
 
-const stderr = (text: string): Item => ({
+/** What the worker says of how a run ended. The `id` keeps it apart from what the program printed. */
+const ended = (text: string): Item => ({
   kind: "text/x-ansi",
+  id: "end",
   data: { stream: "stderr", text },
 });
 
-/** A full stack, in words. Calls alone fill none with fewer than some hundreds: then it was data. */
-const full = (calls: number, last: string | undefined) =>
-  calls < 200
-    ? "This data is nested too deeply for the stack, or it holds itself"
-    : `The calls are nested too deeply: the stack holds no more than ${calls} here${
-        last ? `, the last of ${last}` : ""
-      }`;
+/**
+ * A full stack, in words. Fewer than 200 calls (`here`, of the browser's stack that was full) fill
+ * none: then it was what the innermost function of the engine was at, the compiler or another.
+ */
+function full(calls: number, here: number, last: string | undefined, macro: string | undefined) {
+  if (here >= 200)
+    return `The calls are nested too deeply: the stack holds no more than ${calls} here${
+      last ? `, the last of ${last}` : ""
+    }`;
+  if (macro)
+    return `The macro ${macro} expands without end, or too deeply: what it expands to uses it again`;
+  if (macro === "")
+    return "This code is nested too deeply to be compiled, or a macro in it expands without end";
+  return "This data is nested too deeply for the stack, or it holds itself";
+}
 
 /** What ended a program, in words; none if it came to its end. */
-function said({ failure, ending, deepest }: End): { message: string; type?: string } | undefined {
+function said(end: End): { message: string; type?: string } | undefined {
+  const { failure, ending, deepest, macro } = end;
   if (failure) {
     const { message, type, deep, calls } = failure;
     if (deep !== undefined)
-      return { message: full(deep, calls.find((call) => !call.standard)?.name) };
+      return { message: full(deep, deep, calls.find((call) => !call.standard)?.name, macro) };
     if (type === "STORAGE-EXHAUSTED")
       return { message: "The program's data filled the memory it can have, 512 MB", type };
     if (type === "SIMPLE-CONDITION")
@@ -58,7 +69,7 @@ function said({ failure, ending, deepest }: End): { message: string; type?: stri
     return { message: plain(message), ...(type ? { type } : {}) };
   }
   if (!ending || "exit" in ending) return undefined;
-  if ("deep" in ending) return { message: full(ending.deep, deepest) };
+  if ("deep" in ending) return { message: full(ending.deep, ending.here, deepest, macro) };
   if (ending.crash === "out of memory")
     return { message: "The browser has no memory left for this program" };
   return { message: `ECL itself failed: ${ending.crash}` };
@@ -69,7 +80,7 @@ function report(end: End, parts: Part[], text: string): Item[] {
   const words = said(end);
   if (!words) return [];
   const part = parts.find((p) => p.name === end.part) ?? parts.at(-1);
-  if (!part) return [stderr(`${words.message}\n`)];
+  if (!part) return [ended(`${words.message}\n`)];
   const { failure } = end;
   let offset = offsetOf(part.text, end.form ?? 0);
   let { message } = words;
@@ -105,9 +116,7 @@ function report(end: End, parts: Part[], text: string): Item[] {
     !message.startsWith(words.type)
       ? `${words.type}: `
       : "";
-  const items = [
-    stderr(`${[`${placed(part, offset)}: ${type}${message}`, ...calls].join("\n")}\n`),
-  ];
+  const items = [ended(`${[`${placed(part, offset)}: ${type}${message}`, ...calls].join("\n")}\n`)];
   if (part.document && !placed(part, offset).startsWith("setup"))
     items.push({
       kind: DIAGNOSTICS,
@@ -167,7 +176,10 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
       if (failed.length > 0) {
         const itself = end.part === main.name && end.form === start;
         const why = "This form needs those before it, and one of them fails:\n";
-        return { status: "error", items: itself ? failed : [stderr(why), ...failed] };
+        return {
+          status: "error",
+          items: itself ? failed : [{ ...ended(why), id: "before" }, ...failed],
+        };
       }
       const codes = items.filter((i) => i.kind === "application/vnd.playground.code+json");
       if (codes.length === 0)
@@ -199,7 +211,7 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
     reset() {},
     produce: {
       async run(given) {
-        const { document, stdin, argv, emit, signal } = given;
+        const { document, stdin, argv, emit, input, signal } = given;
         const parts = partsOf(given);
         const request = parts.map((part) => {
           // The values of what the reader does not see are not shown.
@@ -210,16 +222,18 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
         });
         const end = await execute(
           "run",
-          `(:parts (${request.join(" ")}) :input ${lisp(stdin ?? "")} :arguments (${(argv ?? []).map(lisp).join(" ")}))`,
+          // The page's text goes in whole; without one each line that the program reads is asked for.
+          `(:parts (${request.join(" ")}) :input ${stdin ? lisp(stdin) : "nil"} :arguments (${(argv ?? []).map(lisp).join(" ")}))`,
           emit,
           signal,
+          input,
         );
         const items = report(end, parts, document.text);
         if (items.length > 0) return { status: "error", items };
         if (end.ending && "exit" in end.ending && end.ending.exit !== 0)
           return {
             status: "error",
-            items: [stderr(`The program ended itself with code ${end.ending.exit}\n`)],
+            items: [ended(`The program ended itself with code ${end.ending.exit}\n`)],
           };
         return "ok";
       },

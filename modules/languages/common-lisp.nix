@@ -223,6 +223,7 @@ let
                 ]
                 ++ engine;
                 policy = "wasm";
+                features = [ "input" ];
               }
             ];
           }
@@ -351,7 +352,7 @@ in
           name = "common-lisp-workers";
           files = [
             ../../languages/print.ts
-            ../../languages/clojurescript/nested.ts
+            ../../languages/nested.ts
             ../../languages/scheme/reader.ts
           ]
           ++ files [

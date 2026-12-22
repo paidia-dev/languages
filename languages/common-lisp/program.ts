@@ -6,8 +6,11 @@ import { printer } from "../print.ts";
 import { type Ecl, type Ending, type Files, startEcl } from "./ecl.ts";
 import type { Item } from "@paidia/protocol";
 
-/** What the worker is sent: first what it starts with, then one call of the driver. */
-export type Order = { start: Files } | { call: string; request: string };
+/**
+ * What the worker is sent: first what it starts with, then one call of the driver, and a line of the
+ * input, null at its end, for each that it asks for.
+ */
+export type Order = { start: Files } | { call: string; request: string } | { line: string | null };
 
 /** An error that nothing in the program handled. */
 export interface Failure {
@@ -31,15 +34,22 @@ export interface End {
   ending?: Ending;
   /** The function called last when the stack was full. */
   deepest?: string;
+  /**
+   * There if the stack was full of forms that ECL's compiler was inside of: the program's
+   * macro that is there again and again, empty if there is none.
+   */
+  macro?: string;
 }
 
-/** What it sends: items as they come, then how the call ended. */
-export type Said = { items: Item[] } | { end: End };
+/** What it sends: items as they come, that it waits for a line, then how the call ended. */
+export type Said = { items: Item[] } | { asks: true } | { end: End };
 
 const scope = globalThis as unknown as EventTarget & { postMessage(said: Said): void };
 
 let ecl: Promise<Ecl> | undefined;
 let end: End = {};
+/** Takes the line that the program waits for. */
+let answer: (line: string | null) => void = () => {};
 /** Whether something was printed since the form that is evaluated began. */
 let printed = false;
 
@@ -89,6 +99,9 @@ const TOLD: Record<string, (text: string) => void> = {
   deepest: (text) => {
     end.deepest = text;
   },
+  macro: (text) => {
+    end.macro = text;
+  },
 };
 
 scope.addEventListener("message", async (event) => {
@@ -101,7 +114,18 @@ scope.addEventListener("message", async (event) => {
       },
       told: (what, text) => TOLD[what]?.(text),
       waiting: flush,
+      input: () => {
+        flush();
+        scope.postMessage({ asks: true });
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      },
     });
+    return;
+  }
+  if ("line" in order) {
+    answer(order.line);
     return;
   }
   const ending = await (await ecl)?.call(order.call, order.request);

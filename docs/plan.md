@@ -336,7 +336,7 @@ none of the old ones is kept. What changed here:
   | Erlang | `stdin`, `argv` | `io:get_line`, `io:fread` and `io:read`; the argument of `main/1`, as `escript` gives it (L45) |
   | Elixir | `stdin`, `argv` | `IO.gets`, `IO.stream`; `System.argv/0`, as for `elixir main.exs` (L45) |
   | Scheme | `stdin`, `argv` | the current input port, `(command-line)` after `main.scm`, set by the driver (`i` and `v` requests) |
-  | Common Lisp (L59) | `stdin`, `argv` | the standard input (`read-line`, `read`); `ext:*unprocessed-ecl-command-args*` after `main.lisp` |
+  | Common Lisp (L59) | `stdin`, `argv` | the standard input (`read-line`, `read`), which asks while the program runs; `ext:*unprocessed-ecl-command-args*` after `main.lisp` |
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
   | Elpi | `stdin`, `argv` | `std_in`; `main` with the arguments as a list of strings (L56) |
   | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
@@ -3873,6 +3873,8 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   errors say their operation (`DIVISION-BY-ZERO in (/ 1 0)`), for which ECL has no words. `break`
   and `*debugger-hook*` work, and there is no debugger to wait in; `step` evaluates its form. The
   output, the values and the marks are one output: only the run gives them.
+- **Input.** A page's text goes in whole. Without one the program asks the reader for each line it
+  reads, also by `read` and `y-or-n-p`; in a browser without stack switching the input is then empty.
 - **Two more outputs, on demand:** the form at the cursor with its macro expanded, until it is one of
   Common Lisp's own, and the bytecode of the function at the cursor. They evaluate the definitions
   before that form, and nothing else; an error in one of those is told with its line.
@@ -3905,7 +3907,7 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
 - **What differs:**
   - **Calls nest less deep.** A plain recursion reaches 10,900 calls in Chromium, 11,800 in Firefox
     and 12,300 in WebKit, natively 16,800; through `mapcar` 1,500 in each, natively 5,900. The run
-    then ends, and the message names the depth. One of Chromium's stacks holds about 1,150 calls. So
+    then ends, and the message names the depth, or the macro if one expands without end. One of Chromium's stacks holds about 1,150 calls. So
     after 250 the next goes on in a new one, 40 at most: WebAssembly's stack switching, which a
     browser without it does not do (WebKit then reaches about 2,500). A stack takes up to 500 calls
     if deeper ones come back soon, or a loop there would switch at each call. Firefox takes 0.2 ms

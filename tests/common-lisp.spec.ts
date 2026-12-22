@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -31,7 +32,7 @@ test("Common Lisp runs a program, completes and shows an error", async ({ page }
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("common-lisp"));
 
@@ -137,11 +138,27 @@ test("Common Lisp runs a program, completes and shows an error", async ({ page }
   expect(violations, violations.join("\n")).toEqual([]);
 });
 
+test("a Common Lisp program without a text for its input asks for a line", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openPage(page, `${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() =>
+    window.harness.playground("common-lisp", "asks", {
+      code: '(princ "Name? ")\n(format t "~~~a~~~%" (read-line))\n',
+    }),
+  );
+  const asks = page.locator("#asks");
+  await asks.locator(".pg-run").click();
+  await asks.locator(".pg-ask-line").fill("Ada", { timeout: 60_000 });
+  await asks.locator(".pg-ask-line").press("Enter");
+  await expect(asks).toContainText("~Ada~", { timeout: 30_000 });
+});
+
 test("a Common Lisp program that never ends holds neither the playground beside it nor the next run", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(async () => {
     await window.harness.playground("common-lisp", "endless", {

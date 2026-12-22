@@ -147,6 +147,32 @@ holds itself."
 (defvar *inputs* '()
   "The streams that end with the reader's input.")
 
+;; The input of a program that was given no text: the reader is asked for each line, or it is empty.
+(defclass asking (gray:fundamental-character-input-stream)
+  ((text :initform "") (at :initform 0)))
+
+(defmethod gray:stream-read-char ((stream asking))
+  (with-slots (text at) stream
+    (when (= at (length text))
+      (let ((line (ask)))
+        (setf text (if line (format nil "~a~%" line) "") at 0)))
+    (if (= at (length text)) :eof (prog1 (char text at) (incf at)))))
+
+(defmethod gray:stream-unread-char ((stream asking) character)
+  (declare (ignore character))
+  (decf (slot-value stream 'at))
+  nil)
+
+(defmethod gray:stream-listen ((stream asking))
+  (with-slots (text at) stream (< at (length text))))
+
+(defmethod gray:stream-read-char-no-hang ((stream asking))
+  (and (listen stream) (read-char stream)))
+
+(defmethod gray:stream-clear-input ((stream asking))
+  (with-slots (text at) stream (setf at (length text)))
+  nil)
+
 (defun decimal (number)
   "NUMBER as text, however the program has numbers printed."
   (let ((*print-base* 10) (*print-radix* nil)) (princ-to-string number)))
@@ -181,7 +207,8 @@ holds itself."
   (when *reading*
     (tell "at" (decimal (file-position *reading*))))
   (when (typep condition 'ext:stack-overflow)
-    (tell "deep" (decimal (- (si::ihs-top) *base*))))
+    (tell "deep" (decimal (- (si::ihs-top) *base*)))
+    (compiling))
   (tell "message" (words-of condition))
   (tell "type" (let ((*print-case* :upcase)) (princ-to-string (type-of condition))))
   (dolist (name (ignore-errors (calls)))
@@ -226,12 +253,15 @@ holds itself."
                              (sort (mapcar #'pathname-name (directory "SYS:*.fasc")) #'string<))))))
 
 (defmacro with-program ((&key (input "") arguments) &body body)
-  "Runs BODY, of which an error that nothing handles is told and ends it."
+  "Runs BODY, of which an error that nothing handles is told and ends it. INPUT is the text it reads;
+of nil the reader is asked."
   `(progn
      (setf *end* (list 'end)
            *arguments* ,arguments
            ext:*unprocessed-ecl-command-args* (cons "main.lisp" *arguments*)
-           *standard-input* (make-string-input-stream ,input)
+           *standard-input* (if ,input
+                                (make-string-input-stream ,input)
+                                (make-instance 'asking))
            *terminal-io* (make-two-way-stream *standard-input* *standard-output*)
            *inputs* (list *standard-input* *terminal-io* *query-io* *debug-io*)
            *base* (si::ihs-top))
@@ -243,7 +273,7 @@ holds itself."
   (let ((*package* (find-package "PLAYGROUND"))) (read-from-string text)))
 
 (defun run (text)
-  "(:parts ((part text shown-from)...) :input text :arguments (text...))"
+  "(:parts ((part text shown-from)...) :input text-or-nil :arguments (text...))"
   (destructuring-bind (&key parts input arguments) (request text)
     (with-program (:input input :arguments arguments)
       (dolist (part parts)

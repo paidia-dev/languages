@@ -28,6 +28,10 @@ EM_JS(void, told, (const char *what, const void *text, int length, int wide), {
 
 EM_JS(void, waiting, (), { Module["waiting"]?.(); });
 
+/* The next line of the input: its length and its characters, for us to free. 0 is the end of the
+ * input. It is ecl.ts's where the browser can switch between stacks, and so wait for the reader. */
+EM_JS(ecl_character *, asked, (), { return 0; });
+
 /* (tell "what" "text") */
 static cl_object tell(cl_object what, cl_object text) {
   what = si_copy_to_simple_base_string(what);
@@ -39,6 +43,49 @@ static cl_object tell(cl_object what, cl_object text) {
   else
     told((char *)what->base_string.self, text->string.self, text->string.fillp, 1);
   ecl_return0(ecl_process_env());
+}
+
+/* (ask): the next line of the input, or nil. */
+static cl_object ask(void) {
+  cl_object line = ECL_NIL;
+  /* The question is seen first. */
+  fflush(stdout);
+  fflush(stderr);
+  ecl_character *given = asked();
+  if (given) {
+    line = ecl_alloc_simple_extended_string(given[0]);
+    memcpy(line->string.self, given + 1, given[0] * sizeof(ecl_character));
+    free(given);
+  }
+  ecl_return1(ecl_process_env(), line);
+}
+
+/*
+ * (compiling): tells "macro" if ECL's compiler is inside more than 50 forms, which are then what has
+ * filled a stack: with the name of the program's outermost macro that is there more than 50 times, if
+ * there is one. The compiler binds a variable to each form while it is at it.
+ */
+static cl_object compiling(void) {
+  cl_env_ptr env = ecl_process_env();
+  ecl_bds_ptr first = env->bds_stack.org + 1, last = env->bds_stack.top;
+  cl_object variable = ecl_make_symbol("*CURRENT-FORM*", "SI"), macro = ECL_NIL;
+  int forms = 0;
+  for (ecl_bds_ptr at = first; at <= last; at++) {
+    if (at->symbol != variable || !CONSP(at->value)) continue;
+    forms++;
+    cl_object name = ECL_CONS_CAR(at->value);
+    if (!Null(macro) || Null(name) || !ECL_SYMBOLP(name) ||
+        name->symbol.hpack == cl_core.lisp_package || Null(cl_macro_function(1, name)))
+      continue;
+    int uses = 0;
+    for (ecl_bds_ptr inner = at; inner <= last; inner++)
+      uses += inner->symbol == variable && CONSP(inner->value) && ECL_CONS_CAR(inner->value) == name;
+    if (uses > 50) macro = name;
+  }
+  if (forms > 50)
+    tell(ecl_make_simple_base_string("macro", -1),
+         Null(macro) ? ecl_make_simple_base_string("", -1) : macro->symbol.name);
+  ecl_return0(env);
 }
 
 /* How far ECL's stack, which grows down, may go before a program is told that it is full. */
@@ -60,6 +107,9 @@ EMSCRIPTEN_KEEPALIVE void pg_boot(int heap) {
   cl_make_package(3, ecl_make_simple_base_string("PLAYGROUND", -1), ecl_make_keyword("USE"),
                   ecl_list1(ecl_make_simple_base_string("COMMON-LISP", -1)));
   ecl_def_c_function(ecl_read_from_cstring("PLAYGROUND::TELL"), (cl_objectfn_fixed)tell, 2);
+  ecl_def_c_function(ecl_read_from_cstring("PLAYGROUND::ASK"), (cl_objectfn_fixed)ask, 0);
+  ecl_def_c_function(ecl_read_from_cstring("PLAYGROUND::COMPILING"), (cl_objectfn_fixed)compiling,
+                     0);
   cl_eval(ecl_read_from_cstring("(load \"SYS:driver.lisp\" :verbose nil)"));
 }
 
@@ -120,6 +170,7 @@ void *__wrap_GC_clear_stack(void *result) { return result; }
 
 /* The function that was called last, read when the browser's stack ran out and ECL runs no more. */
 EMSCRIPTEN_KEEPALIVE void pg_deepest(void) {
+  compiling();
   struct ecl_ihs_frame *frame = ecl_process_env()->ihs_stack.top;
   /* What ECL calls a form that is evaluated. */
   cl_object form = ecl_make_symbol("BYTECODES", "SI");

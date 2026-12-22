@@ -111,7 +111,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Idris 2 | `getLine` | `getArgs` | |
 | Lean | `IO.getStdin` | the `List String` argument of `main` | |
 | Scheme | `read-line` | `(command-line)` | |
-| Common Lisp | `read-line` | `ext:*unprocessed-ecl-command-args*` | |
+| Common Lisp | `read-line` | `ext:*unprocessed-ecl-command-args*` | yes |
 | ClojureScript | `js/prompt` | `*command-line-args*` | |
 | Logo | `readlist`, `readword` | | |
 | Erlang | `io:get_line/1` | the argument of `main/1` | |

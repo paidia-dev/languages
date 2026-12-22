@@ -65,10 +65,15 @@ export interface Host {
   told(what: string, text: string): void;
   /** The program sleeps next. */
   waiting?(): void;
+  /** The next line of the input for a program that was given no text, null at its end. */
+  input?(): Promise<string | null>;
 }
 
-/** How a call ended if not by returning: `exit` with a code, or what the engine threw. */
-export type Ending = { exit: number } | { deep: number } | { crash: string };
+/**
+ * How a call ended if not by returning: `exit` with a code, or what the engine threw. Of a full stack
+ * `deep` is how many calls there were, and `here` how many of them the browser's last stack held.
+ */
+export type Ending = { exit: number } | { deep: number; here: number } | { crash: string };
 
 export interface Ecl {
   /** Calls a function of the driver. */
@@ -92,6 +97,13 @@ const { promising, Suspending } = WebAssembly as unknown as {
 const onStack = (entry: Entry): Waiting =>
   promising?.(entry) ?? (async (...given) => entry(...given));
 
+/** Whether it says that a stack of the browser's is full. */
+const isFull = (error: unknown) =>
+  error instanceof RangeError || /recursion|call stack/i.test(String(error));
+
+const charactersOf = (text: string) =>
+  Uint32Array.from(text, (character) => character.codePointAt(0) ?? 0);
+
 export async function startEcl({ module, driver, help, more }: Files, host: Host): Promise<Ecl> {
   let instance: WebAssembly.Instance | undefined;
   let fatal = "";
@@ -99,27 +111,46 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
   let stack = { index: 1, calls: CALLS, began: 0 };
   /** The last that was begun. */
   let last = 1;
+  /** How many calls the stack held that was full. */
+  let here: number | undefined;
   const use = (next: typeof stack) => {
     stack = next;
     ecl._pg_stack(next.index < STACKS ? next.calls : 0, next.began);
   };
   /** A call of ECL's interpreter that goes on in another stack (playground.c). */
   const deeper: Waiting = async (...given) => {
-    const { index, calls, began } = stack;
-    last = index + 1;
+    const mine = stack;
+    last = mine.index + 1;
     use({ index: last, calls: CALLS, began: ecl._pg_depth() });
     // WebKit has one stack, and puts away what waits: that is so only after this function returned.
     await undefined;
     try {
       return await onStack(instance?.exports["pg_apply"] as Entry)(...given);
+    } catch (error) {
+      if (isFull(error)) here ??= ecl._pg_depth() - stack.began;
+      throw error;
     } finally {
-      const more = last === index + 1 ? MORE : 0;
-      use({ index, calls: Math.min(calls + more, MOST), began });
+      const more = last === mine.index + 1 ? MORE : 0;
+      use({ ...mine, calls: Math.min(mine.calls + more, MOST) });
     }
+  };
+  /** What the program reads next, in ECL's memory: how many characters, and those. */
+  const asked: Waiting = async () => {
+    const line = await host.input?.();
+    if (line === null || line === undefined) return 0;
+    const characters = charactersOf(line);
+    const given = new Uint32Array(1 + characters.length);
+    given[0] = characters.length;
+    given.set(characters, 1);
+    return written(given);
   };
   const ecl = await createEcl({
     instantiateWasm(imports, done) {
-      if (Suspending) Object.assign(imports["env"] ?? {}, { deeper: new Suspending(deeper) });
+      if (Suspending)
+        Object.assign(imports["env"] ?? {}, {
+          deeper: new Suspending(deeper),
+          asked: new Suspending(asked),
+        });
       void WebAssembly.instantiate(module, imports).then((made) => {
         instance = made;
         done(made, module);
@@ -178,7 +209,8 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
   return {
     file: (path) => ecl.FS.readFile(`/ecl/${path}`),
     async call(name, request) {
-      const characters = Uint32Array.from(request, (character) => character.codePointAt(0) ?? 0);
+      here = undefined;
+      const characters = charactersOf(request);
       const entry = new TextEncoder().encode(`playground::${name}\0`);
       try {
         await call(written(entry), written(characters), characters.length);
@@ -191,10 +223,10 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
         // C's `exit' does not, as Emscripten has it.
         ecl._pg_flush(true);
         if (name === "ExitStatus") return { exit: status ?? 0 };
-        if (error instanceof RangeError || /recursion|call stack/i.test(message)) {
-          const depth = ecl._pg_depth();
+        if (isFull(error)) {
+          const deep = ecl._pg_depth();
           ecl._pg_deepest();
-          return { deep: depth };
+          return { deep, here: here ?? deep };
         }
         return { crash: fatal || message };
       }

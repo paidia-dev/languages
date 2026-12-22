@@ -4,7 +4,7 @@
  * worker of the next run is started when a run has ended.
  */
 import type { Item } from "@paidia/protocol";
-import { nested } from "../clojurescript/nested.ts";
+import { nested } from "../nested.ts";
 import type { Files } from "./ecl.ts";
 import { fetchLibraries } from "./libraries.ts";
 import type { End, Order, Said } from "./program.ts";
@@ -14,6 +14,8 @@ export type Execute = (
   request: string,
   emit: (items: Item[]) => void,
   signal: AbortSignal,
+  /** The next line of the input, for a program that was given no text. */
+  input?: () => Promise<string | null>,
 ) => Promise<End>;
 
 export async function loadExecute(): Promise<Execute> {
@@ -34,7 +36,7 @@ export async function loadExecute(): Promise<Execute> {
   };
   let spare: ReturnType<typeof ready> | undefined = ready();
 
-  return async (call, request, emit, signal) => {
+  return async (call, request, emit, signal, input = async () => null) => {
     const worker = spare ?? ready();
     spare = undefined;
     try {
@@ -45,6 +47,8 @@ export async function loadExecute(): Promise<Execute> {
         worker.listen(
           (said: Said) => {
             if ("end" in said) resolve(said.end);
+            else if ("asks" in said)
+              input().then((line) => worker.send({ line } satisfies Order), reject);
             else if (!signal.aborted) emit(said.items);
           },
           (message) =>

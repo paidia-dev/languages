@@ -250,7 +250,7 @@ expect(
   /^error\nstdout \n1 \nstderr main\.lisp:3: The calls are nested too deeply: the stack holds no more than \d{5} here, the last of COUNT-UP\n[\s\S]*\nok\n=> 2$/,
 );
 expect(
-  "calls nested in 38 stacks return, are left and are cleaned up after, as in one",
+  "calls nested in many stacks return, are left and are cleaned up after, as in one",
   await run(
     [
       "(defvar *cleaned* 0)",
@@ -286,6 +286,27 @@ expect(
     `${through}\n(dotimes (i 5) (block nil (handler-bind ((storage-condition (lambda (c) c (return)))) (through 0))))\n(length (loop for i below 100000 collect (list i)))`,
   ),
   "ok\n=> NIL\n=> 100000",
+);
+expect(
+  "a macro that expands without end is named, also of two that use each other and inside a function",
+  `${await run("(defmacro again (x) `(1+ (again ,x)))\n(again 1)")}${await run(
+    "(defmacro ping (x) `(list (pong ,x)))\n(defmacro pong (x) `(list (ping ,x)))\n(defun f () (when t (ping 1)))",
+  )}`,
+  /^error\nstderr main\.lisp:2: The macro AGAIN expands without end, or too deeply: what it expands to uses it again\n[\s\S]*stderr main\.lisp:3: The macro P[IO]NG expands without end/,
+);
+expect(
+  "a local one is told too, and code that is nested itself, though it uses a macro once",
+  `${await run("(macrolet ((again (x) `(1+ (again ,x)))) (again 1))")}${await run(
+    "(defmacro one () 1) (defvar *f* '(one))\n(dotimes (i 100000) (setf *f* (list '1+ *f*)))\n(eval *f*)",
+  )}`,
+  /^error\nstderr main\.lisp:1: This code is nested too deeply to be compiled, or a macro in it expands without end\n[\s\S]*stderr main\.lisp:3: This code is nested too deeply to be compiled/,
+);
+expect(
+  "data nested too deeply is told as that inside 300 calls too",
+  await run(
+    "(defun deep () (let ((l nil)) (dotimes (i 1000000 l) (setf l (list l)))))\n(defun at (n) (if (zerop n) (equal (deep) (deep)) (not (at (1- n)))))\n(at 300)",
+  ),
+  /^error\nstderr main\.lisp:3: This data is nested too deeply for the stack, or it holds itself\n/,
 );
 expect(
   "data nested too deeply is told as that, not as calls",
