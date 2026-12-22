@@ -309,7 +309,8 @@ const OPTIONS = {
   show_notices_as_diagnostics: true,
   goal_after_tactic: true,
   messages_follow_goal: false,
-  max_errors: 150,
+  // More than a document has: at this many coq-lsp stops, and a request that waits is never answered.
+  max_errors: 1_000_000,
   pp_type: 0,
 };
 
