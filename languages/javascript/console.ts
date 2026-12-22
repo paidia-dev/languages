@@ -23,10 +23,8 @@ export function isEnvelope(data: unknown): data is Envelope {
   return typeof data === "object" && data !== null && ENVELOPE in data;
 }
 
-/** Replaces the console's methods with ones that print through `print`; answers what puts them back. */
-export function captureConsole(print: Print): () => void {
-  const scope = globalThis as unknown as { console: Record<string, unknown> };
-  const saved = { ...scope.console };
+/** The console's methods, printing through `print`. */
+export function consoleOf(print: Print): Record<string, (...args: unknown[]) => void> {
   let indent = "";
   const write = (stream: Stream, text: string) =>
     print(stream, `${indent === "" ? text : text.replace(/^/gm, indent)}\n`);
@@ -52,6 +50,13 @@ export function captureConsole(print: Print): () => void {
     },
   };
   methods["groupCollapsed"] = methods["group"] as (typeof methods)[string];
-  Object.assign(scope.console, methods);
+  return methods;
+}
+
+/** Replaces the console's methods with ones that print through `print`; answers what puts them back. */
+export function captureConsole(print: Print): () => void {
+  const scope = globalThis as unknown as { console: Record<string, unknown> };
+  const saved = { ...scope.console };
+  Object.assign(scope.console, consoleOf(print));
   return () => Object.assign(scope.console, saved);
 }

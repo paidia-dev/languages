@@ -7,7 +7,8 @@
  */
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { execute, streamer, warmUp } from "../javascript/execute.ts";
+import { execute, streamer } from "../javascript/execute.ts";
+import { warmUp } from "../javascript/module.ts";
 import { shifted } from "../javascript/positions.ts";
 import { COMPILER_OPTIONS, type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
 

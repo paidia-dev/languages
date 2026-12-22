@@ -7,7 +7,8 @@
 import type * as TS from "typescript";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { execute, streamer, warmUp } from "./execute.ts";
+import { execute, streamer } from "./execute.ts";
+import { warmUp } from "./module.ts";
 import { lineStarts, positionAt, shifted } from "./positions.ts";
 
 importScripts("typescript.js");
