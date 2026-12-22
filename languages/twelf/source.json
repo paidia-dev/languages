@@ -1,0 +1,82 @@
+{
+  "name": "Twelf",
+  "version": "1.7.1+",
+  "description": "Twelf: the logical framework LF, for defining logics and programming languages and proving theorems about them. Twelf 1.7.1 and the changes after it run in your browser as WebAssembly: it reconstructs types, answers queries and checks modes, worlds and totality.",
+  "aliases": ["elf"],
+  "extensions": [".elf", ".thm"],
+  "grammar": { "scopeName": "source.twelf", "path": "twelf.tmLanguage.json" },
+  "editor": {
+    "comments": { "line": "%", "block": ["%{", "}%"] },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "-'%+*/<=>#&^!?|~"
+  },
+  "workers": [
+    {
+      "id": "check",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "check.js",
+          "files": ["check.js", "twelf.wasm"],
+          "policy": "wasm"
+        }
+      ]
+    },
+    {
+      "id": "lsp",
+      "serves": ["lsp"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "lsp.js",
+          "files": ["lsp.js", "twelf.wasm"],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Check",
+      "triggers": ["run"],
+      "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "answers",
+      "title": "Answers",
+      "triggers": ["demand"],
+      "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "theorems",
+      "title": "Theorems",
+      "triggers": ["demand"],
+      "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 60000
+    }
+  ],
+  "examples": [
+    {
+      "name": "Addition is commutative",
+      "path": "examples/plus.elf",
+      "expected": "examples/plus.expected"
+    },
+    {
+      "name": "Types and evaluation",
+      "path": "examples/lambda.elf",
+      "expected": "examples/lambda.expected"
+    },
+    {
+      "name": "A search for proofs",
+      "path": "examples/search.elf",
+      "expected": "examples/search.expected"
+    },
+    { "name": "A missing case", "path": "examples/missing.elf", "status": "error" }
+  ],
+  "license": "(MIT OR Apache-2.0) AND BSD-2-Clause AND HPND AND SMLNJ AND MIT AND dtoa AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception"
+}

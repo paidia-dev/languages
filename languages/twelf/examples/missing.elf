@@ -1,0 +1,12 @@
+nat : type.
+z : nat.
+s : nat -> nat.
+
+half : nat -> nat -> type.
+%mode half +N -H.
+half-z : half z z.
+half-s : half (s (s N)) (s H) <- half N H.
+
+% Not total: there is no case for 1.
+%worlds () (half _ _).
+%total N (half N _).

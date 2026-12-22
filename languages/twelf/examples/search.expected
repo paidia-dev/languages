@@ -1,0 +1,37 @@
+nat : type.
+z : nat.
+s : nat -> nat.
+plus : nat -> nat -> nat -> type.
+plus-z : {N:nat} plus z N N.
+plus-s : {M:nat} {N:nat} {K:nat} plus M N K -> plus (s M) N (s K).
+two : nat = s (s z).
+three : nat = s two.
+%query 4 *
+
+plus M N three.
+---------- Solution 1 ----------
+N = three;
+M = z.
+---------- Solution 2 ----------
+N = two;
+M = s z.
+---------- Solution 3 ----------
+N = s z;
+M = s (s z).
+---------- Solution 4 ----------
+N = z;
+M = s (s (s z)).
+____________________________________________
+
+%query 1 1
+
+plus two two N.
+---------- Solution 1 ----------
+N = s (s two).
+D = plus-s (plus-s plus-z).
+____________________________________________
+
+%solve 
+plus two three N1.
+ OK
+five : plus two three (s (s three)) = plus-s (plus-s plus-z).

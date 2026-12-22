@@ -40,6 +40,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | SMT-LIB (after the split) | L40 |
 | clingo, MiniZinc (after the split) | L55 |
 | Rzk (after the split) | L57 |
+| Twelf (after the split) | L57 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq, Forth | L35 |
@@ -2807,7 +2808,11 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
 - **Left as they are:** each package's own gathering of prints, which `print()` could replace, and
   outputs that could declare `parts`.
 
-### L57. Rzk (2026-12-22)
+### L57. Rzk and Twelf (2026-12-22)
+
+Two proof assistants, a package each.
+
+#### Rzk
 
 Rzk is a proof assistant for synthetic ∞-categories: a type theory with cubes, shapes and extension
 types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
@@ -2839,6 +2844,8 @@ types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
 - **Limits.** 512 MB of heap, past which the run says so. No case comes near; a normal form that
   doubles with each step does, after about half a minute. `timeoutMs` is 60 s for each definition.
   Nothing can interrupt Rzk inside a definition, so Stop restarts the worker.
+- **Hidden lines.** Of the commands before the reader's code only the errors are shown: no answer of
+  a `#compute`, no hole and no diagram.
 - **One file.** Rzk's projects have several, in one scope. The framework gives a run its other
   files but not the language server, so the package takes none and the description promises none.
 - **No stdin, argv or long print**: Rzk runs no program.
@@ -2855,3 +2862,59 @@ types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
 Checked by the unit tests (places, messages, goals, diagrams, completion), `rzk-conformance`,
 `rzk-examples` (the outputs, runs at the same time and after a stop, the editor), `rzk-upstream`
 and the spec in three browsers.
+
+#### Twelf
+
+Twelf implements the logical framework LF: a logic or a programming language is a signature of
+typed constants, and a theorem about it is a relation that Twelf checks to be total. The package is
+the main branch's commit `4224d07` of 2026-09-08 (BSD-2-Clause), which calls itself 1.7.1: the last
+release, 1.7.1, is of 2011 and has no WebAssembly build.
+
+- **Whose build.** MLton's own target `wasm32-wasi`, in its release 20241230, on the file list of
+  Twelf's own WASI build. One line of Twelf is patched: `loadString`, which its WASI build calls,
+  read the body of a `%sig` twice and then failed, where `loadFile` goes on after it. Ours is the
+  interface (`languages/twelf/sml/paidia.sml`): Twelf's own gives what it prints whole, at the end,
+  and has nothing for an editor. nixpkgs has no MLton for that target, so MLton's makefile builds
+  its runtime and Basis Library for it, with GMP. One flag is ours, `-fwrapv-pointer`: the C that
+  this MLton generates relies on what clang 20 no longer keeps.
+- **Licences.** MLton's runtime is `HPND`, its Basis Library also `SMLNJ` (both allowed for a
+  bundled toolchain by the author, 2026-12-22) and MIT; gdtoa is `dtoa`, GMP LGPL-3.0-or-later.
+- **One module, two workers**, as for Rzk. Twelf keeps its signature in global tables, so each run
+  and each check of the editor gets an instance of its own, in some milliseconds.
+- **Outputs**, each its own:
+  - *Check* (`run`) is all that Twelf prints: each declaration with what it reconstructed, the
+    answers and the theorems.
+  - *Answers* is the part of `%query`, `%fquery`, `%querytabled` and `%solve`.
+  - *Theorems* is the part of `%mode`, `%worlds`, `%total`, `%covers`, `%terminates` and the like.
+- **The editor** checks the text as one types, with Twelf itself: errors with their places, the
+  constants with their types for hover, completion and definitions. It never searches: a `%query` is
+  checked for its types alone; `%solve`, `%fquery`, `%prove` and `%establish` are left to Run. A
+  use of a constant that a `%solve` defines gets a note that says so.
+- **Against native Twelf** of the same commit, on 1,202 programs (its tests, examples and exercises,
+  four on modules, then the code of its wiki): the text, the verdict, each error and its place are
+  the same. `twelf-upstream` runs the first 672. Left out: seven lists of files whose searches
+  native Twelf does not end in a minute either.
+- **What is refused.** `%trustme`, `%assert` and `%thaw` need Twelf's flag `unsafe`, which is off,
+  as in Twelf itself. The page's error says that and marks the word; Twelf gives no place.
+- **Limits.** 2 GB of memory, past which the run says so (a search without end reaches it in about
+  half a minute). `timeoutMs` is 60 s from one declaration or answer to the next. A term nested
+  40,000 deep is checked in every browser: MLton keeps its stack in its own memory.
+- **Hidden lines** before the reader's code are checked as a text of their own, in the same
+  signature: only their errors are shown, no declaration and no answer.
+- **An exception in Twelf's own code** ends the check with its name, as in native Twelf
+  (`%where` in a `%struct` raises `Match`).
+- **One file.** `sources.cfg`, Twelf's list of files, has no place in a playground, as for Rzk.
+- **No stdin, argv or long print**: Twelf checks and searches, and runs no program that reads.
+- **Sizes.** 0.8 MB to download, 5.2 MB on disk; `twelf.wasm` is 4.9 MB, 0.7 MB compressed.
+- **Times** (2026-12-22, in seconds, load average 55 on 16 cores), for the example "Types and
+  evaluation".
+
+  | Browser | Start | First | Again | Half a core: start | First | Again |
+  |---|---|---|---|---|---|---|
+  | Chromium | 0.4 | 0.8 | 0.1 | 0.5 | 2.1 | 0.4 |
+  | Firefox | 0.9 | 0.1 | 0.1 | 0.8 | 0.2 | 0.1 |
+  | WebKit | 0.4 | 0.2 | 0.1 | 0.8 | 0.8 | 0.2 |
+
+Checked by the unit tests (messages, places, the outline), `twelf-conformance`, `twelf-examples`
+(the outputs, runs at the same time and after a stop, the editor), `twelf-upstream` and the spec in
+three browsers.

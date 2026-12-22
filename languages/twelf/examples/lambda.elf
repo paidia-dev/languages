@@ -1,0 +1,37 @@
+% Types.
+tp : type.  %name tp T.
+unit : tp.
+arrow : tp -> tp -> tp.  %infix right 10 arrow.
+
+% Terms. A term of the language that binds a variable is a function of Twelf.
+tm : type.  %name tm E.
+star : tm.
+lam : (tm -> tm) -> tm.
+app : tm -> tm -> tm.
+
+of : tm -> tp -> type.
+of-star : of star unit.
+of-lam : of (lam E) (T1 arrow T2) <- ({x} of x T1 -> of (E x) T2).
+of-app : of (app E1 E2) T <- of E1 (T2 arrow T) <- of E2 T2.
+
+eval : tm -> tm -> type.
+%mode eval +E -V.
+eval-star : eval star star.
+eval-lam : eval (lam E) (lam E).
+eval-app : eval (app E1 E2) V <- eval E1 (lam E) <- eval E2 V2 <- eval (E V2) V.
+
+% Evaluation keeps the type.
+pres : of E T -> eval E V -> of V T -> type.
+%mode pres +O +D -O'.
+- : pres of-star eval-star of-star.
+- : pres (of-lam O) eval-lam (of-lam O).
+- : pres (of-app O2 O1) (eval-app D D2 D1) O'
+     <- pres O1 D1 (of-lam ([x] [o] O x o))
+     <- pres O2 D2 O2'
+     <- pres (O _ O2') D O'.
+%worlds () (pres _ _ _).
+%total D (pres _ D _).
+
+% What is the type of this term, and its value?
+%query 1 * of (lam [x] app (lam [y] y) x) T.
+%query 1 * eval (app (lam [x] x) star) V.

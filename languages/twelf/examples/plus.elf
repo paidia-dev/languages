@@ -1,0 +1,33 @@
+nat : type.  %name nat N.
+z : nat.
+s : nat -> nat.
+
+plus : nat -> nat -> nat -> type.  %name plus D.
+%mode plus +M +N -K.
+plus-z : plus z N N.
+plus-s : plus (s M) N (s K) <- plus M N K.
+%worlds () (plus _ _ _).
+%total M (plus M _ _).
+
+% Two lemmas: what `plus` does with a zero or a successor on its right.
+plus-zero : {N} plus N z N -> type.
+%mode plus-zero +N -D.
+- : plus-zero z plus-z.
+- : plus-zero (s N) (plus-s D) <- plus-zero N D.
+%worlds () (plus-zero _ _).
+%total N (plus-zero N _).
+
+plus-succ : plus M N K -> plus M (s N) (s K) -> type.
+%mode plus-succ +D -E.
+- : plus-succ plus-z plus-z.
+- : plus-succ (plus-s D) (plus-s E) <- plus-succ D E.
+%worlds () (plus-succ _ _).
+%total D (plus-succ D _).
+
+% The theorem is a relation between proofs. That it is total is its proof.
+plus-comm : plus M N K -> plus N M K -> type.
+%mode plus-comm +D -E.
+- : plus-comm plus-z D <- plus-zero _ D.
+- : plus-comm (plus-s D) E' <- plus-comm D E <- plus-succ E E'.
+%worlds () (plus-comm _ _).
+%total D (plus-comm D _).

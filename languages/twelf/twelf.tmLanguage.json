@@ -1,0 +1,92 @@
+{
+  "name": "Twelf",
+  "scopeName": "source.twelf",
+  "patterns": [{ "include": "#comments" }, { "include": "#declaration" }, { "include": "#term" }],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "include": "#block" },
+        { "name": "comment.line.percentage.twelf", "match": "%(?=[\\s%]).*$" },
+        {
+          "comment": "`%.' ends the file: Twelf reads nothing after it.",
+          "name": "comment.block.twelf",
+          "begin": "%\\.",
+          "end": "(?!)"
+        }
+      ]
+    },
+    "block": {
+      "name": "comment.block.twelf",
+      "begin": "%\\{",
+      "end": "\\}%",
+      "patterns": [{ "include": "#block" }]
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "(%(?:querytabled|fquery|query|solve|define|compile))(?![\\w'!&$^+/<=>?@~|#*`;,\\\\-])",
+          "captures": { "1": { "name": "keyword.other.query.twelf" } }
+        },
+        {
+          "match": "(%(?:mode|unique|covers|total|terminates|reduces|block|worlds|freeze|thaw|subord|deterministic|tabled|keepTable|theorem|prove|establish|assert|trustme))(?![\\w'!&$^+/<=>?@~|#*`;,\\\\-])",
+          "captures": { "1": { "name": "keyword.control.twelf" } }
+        },
+        {
+          "match": "(%(?:infix|prefix|postfix))(?:\\s+(left|right|none))?(?:\\s+(\\d+))?(?![\\w'])",
+          "captures": {
+            "1": { "name": "keyword.other.twelf" },
+            "2": { "name": "storage.modifier.twelf" },
+            "3": { "name": "constant.numeric.twelf" }
+          }
+        },
+        {
+          "match": "(%(?:name|abbrev|clause|sig|struct|where|include|open|use))(?![\\w'!&$^+/<=>?@~|#*`;,\\\\-])",
+          "captures": { "1": { "name": "keyword.other.twelf" } }
+        },
+        {
+          "match": "^\\s*([^\\s:.()\\[\\]{}%\"A-Z_][^\\s:.()\\[\\]{}%\"]*)\\s*(:|=(?=\\s))",
+          "captures": {
+            "1": { "name": "entity.name.function.twelf" },
+            "2": { "name": "keyword.operator.twelf" }
+          }
+        },
+        {
+          "match": "^\\s*([A-Z_][^\\s:.()\\[\\]{}%\"]*)\\s*(:|=(?=\\s))",
+          "captures": {
+            "1": { "name": "entity.name.function.twelf" },
+            "2": { "name": "keyword.operator.twelf" }
+          }
+        }
+      ]
+    },
+    "term": {
+      "patterns": [
+        { "name": "string.quoted.double.twelf", "match": "\"[^\"\\n]*\"" },
+        {
+          "name": "storage.type.twelf",
+          "match": "(?<![\\w'!&$^+/<=>?@~|#*`;,\\\\-])type(?![\\w'!&$^+/<=>?@~|#*`;,\\\\-])"
+        },
+        {
+          "name": "keyword.operator.arrow.twelf",
+          "match": "(?<![\\w'!&$^+/<=>?@~|#*`;,\\\\-])(?:->|<-|=)(?![\\w'!&$^+/<=>?@~|#*`;,\\\\-])"
+        },
+        {
+          "comment": "A bound variable: [x:A] or {x:A}, {x}, [x].",
+          "match": "([\\[{])\\s*([^\\s:.()\\[\\]{}%\"]+)\\s*(:)?",
+          "captures": {
+            "1": { "name": "punctuation.definition.binder.twelf" },
+            "2": { "name": "variable.parameter.twelf" },
+            "3": { "name": "keyword.operator.twelf" }
+          }
+        },
+        {
+          "name": "variable.other.twelf",
+          "match": "(?<![\\w'!&$^+/<=>?@~|#*`;,\\\\-])[A-Z_][^\\s:.()\\[\\]{}%\"]*"
+        },
+        { "match": "[^\\s:.()\\[\\]{}%\"]+" },
+        { "name": "keyword.operator.twelf", "match": ":" },
+        { "name": "punctuation.terminator.twelf", "match": "\\." }
+      ]
+    }
+  }
+}

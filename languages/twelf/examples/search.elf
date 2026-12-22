@@ -1,0 +1,19 @@
+nat : type.  %name nat N.
+z : nat.
+s : nat -> nat.
+
+plus : nat -> nat -> nat -> type.
+plus-z : plus z N N.
+plus-s : plus (s M) N (s K) <- plus M N K.
+
+two = s (s z).
+three = s two.
+
+% `%query expected tries A`: every way to write 3 as a sum.
+%query 4 * plus M N three.
+
+% A name before the type shows the proof that was found.
+%query 1 1 D : plus two two N.
+
+% `%solve` keeps the proof as a constant.
+%solve five : plus two three _.

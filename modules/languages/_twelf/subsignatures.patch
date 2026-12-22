@@ -1,0 +1,15 @@
+A signature with a name, `%sig S = { … }`, given to `Twelf.loadString`: go on after it, as
+`Twelf.loadFile` does. Without this Twelf read the body of the signature a second time, as
+declarations of the whole, and then stopped with the exception Subscript.
+
+--- a/src/frontend/twelf.fun
++++ b/src/frontend/twelf.fun
+@@ -1317,7 +1317,7 @@
+                 fun install s = install' ((Timers.time Timers.parsing S.expose) s)
+                 and install' (S.Empty) = OK
+                   | install' (S.Cons((Parser.BeginSubsig, _), s')) =
+-                    (installSubsig ("string", s'); install s')
++                    install (installSubsig ("string", s'))
+                   | install' (S.Cons (decl, s')) =
+                     (install1 ("string", decl); install s')
+             in

@@ -1,0 +1,55 @@
+tp : type.
+unit : tp.
+arrow : tp -> tp -> tp.
+%infix right 10 arrow.
+tm : type.
+star : tm.
+lam : (tm -> tm) -> tm.
+app : tm -> tm -> tm.
+of : tm -> tp -> type.
+of-star : of star unit.
+of-lam :
+   {T1:tp} {E:tm -> tm} {T2:tp}
+      ({x:tm} of x T1 -> of (E x) T2) -> of (lam ([e:tm] E e)) (T1 arrow T2).
+of-app :
+   {E2:tm} {T2:tp} {E1:tm} {T:tp}
+      of E2 T2 -> of E1 (T2 arrow T) -> of (app E1 E2) T.
+eval : tm -> tm -> type.
+%mode +{E:tm} -{V:tm} (eval E V).
+eval-star : eval star star.
+eval-lam : {E:tm -> tm} eval (lam ([e:tm] E e)) (lam ([e:tm] E e)).
+eval-app :
+   {E:tm -> tm} {V2:tm} {V:tm} {E2:tm} {E1:tm}
+      eval (E V2) V -> eval E2 V2 -> eval E1 (lam ([e:tm] E e))
+         -> eval (app E1 E2) V.
+pres : {E:tm} {T:tp} {V:tm} of E T -> eval E V -> of V T -> type.
+%mode +{E:tm} +{T:tp} +{V:tm} +{O:of E T} +{D:eval E V} -{O':of V T} (pres O D O').
+- : pres of-star eval-star of-star.
+- :
+   {E1:tm -> tm} {T1:tp} {T2:tp} {O:{e:tm} of e T1 -> of (E1 e) T2}
+      pres (of-lam ([x:tm] [x1:of x T1] O x x1)) eval-lam
+         (of-lam ([x:tm] [x1:of x T1] O x x1)).
+- :
+   {E1:tm -> tm} {E2:tm} {T1:tp} {E3:tm} {T2:tp}
+      {O:{e:tm} of e T2 -> of (E1 e) T1} {O2':of E2 T2} {D:eval (E1 E2) E3}
+      {O':of E3 T1} {E4:tm} {O2:of E4 T2} {D2:eval E4 E2} {E5:tm}
+      {O1:of E5 (T2 arrow T1)} {D1:eval E5 (lam ([e:tm] E1 e))}
+      pres (O E2 O2') D O' -> pres O2 D2 O2'
+         -> pres O1 D1 (of-lam ([x:tm] [o:of x T2] O x o))
+         -> pres (of-app O2 O1) (eval-app D D2 D1) O'.
+%worlds () (pres _ _ _).
+%total D (pres _ D _).
+%query 1 *
+
+of (lam ([x:tm] app (lam ([y:tm] y)) x)) T.
+---------- Solution 1 ----------
+T = T1 arrow T1.
+____________________________________________
+
+%query 1 *
+
+eval (app (lam ([x:tm] x)) star) V.
+---------- Solution 1 ----------
+V = star.
+____________________________________________
+

@@ -1,0 +1,33 @@
+nat : type.
+z : nat.
+s : nat -> nat.
+plus : nat -> nat -> nat -> type.
+%mode +{M:nat} +{N:nat} -{K:nat} (plus M N K).
+plus-z : {N:nat} plus z N N.
+plus-s : {M:nat} {N:nat} {K:nat} plus M N K -> plus (s M) N (s K).
+%worlds () (plus _ _ _).
+%total M (plus M _ _).
+plus-zero : {N:nat} plus N z N -> type.
+%mode +{N:nat} -{D:plus N z N} (plus-zero N D).
+- : plus-zero z plus-z.
+- : {N:nat} {D:plus N z N} plus-zero N D -> plus-zero (s N) (plus-s D).
+%worlds () (plus-zero _ _).
+%total N (plus-zero N _).
+plus-succ : {M:nat} {N:nat} {K:nat} plus M N K -> plus M (s N) (s K) -> type.
+%mode +{M:nat} +{N:nat} +{K:nat} +{D:plus M N K} -{E:plus M (s N) (s K)}
+   (plus-succ D E).
+- : {N1:nat} plus-succ plus-z plus-z.
+- :
+   {N1:nat} {N2:nat} {N3:nat} {D:plus N1 N2 N3} {E:plus N1 (s N2) (s N3)}
+      plus-succ D E -> plus-succ (plus-s D) (plus-s E).
+%worlds () (plus-succ _ _).
+%total D (plus-succ D _).
+plus-comm : {M:nat} {N:nat} {K:nat} plus M N K -> plus N M K -> type.
+%mode +{M:nat} +{N:nat} +{K:nat} +{D:plus M N K} -{E:plus N M K} (plus-comm D E).
+- : {N1:nat} {D:plus N1 z N1} plus-zero N1 D -> plus-comm plus-z D.
+- :
+   {N1:nat} {N2:nat} {N3:nat} {E:plus N1 N2 N3} {E':plus N1 (s N2) (s N3)}
+      {D:plus N2 N1 N3}
+      plus-succ E E' -> plus-comm D E -> plus-comm (plus-s D) E'.
+%worlds () (plus-comm _ _).
+%total D (plus-comm D _).

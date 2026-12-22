@@ -73,6 +73,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Z3 contributors"
 SPDX-License-Identifier = "MIT"
 
+# Patches of Twelf's source (BSD-2-Clause).
+[[annotations]]
+path = "modules/languages/_twelf/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Twelf authors"
+SPDX-License-Identifier = "BSD-2-Clause"
+
 # A patch of CRuby's fibers (Ruby's licence or BSD-2-Clause, taken as the latter).
 [[annotations]]
 path = "modules/languages/_ruby/*.patch"

@@ -104,6 +104,7 @@ in
         "c"
         "cpp"
         "rzk"
+        "twelf"
         "rust"
         "go"
         "arm64"

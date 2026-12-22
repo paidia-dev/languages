@@ -70,6 +70,8 @@ Routes of one language or two:
   its editor is a server in Ruby in the same module
 - `arm64`: a compiler's libraries (LLVM's assembler), called by a small C++ file and compiled with the
   WASI SDK, and a simulator in JavaScript (ASim) taken out of its page, under a server in TypeScript
+- `twelf`: a Standard ML program built by MLton for WASI, with a small file of exports in Standard ML,
+  under a server in TypeScript
 - `typst`: a server in Rust, JSON-RPC by hand, as the framework's `templates/rust`
 - `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
   under a TypeScript server; Merlin by js_of_ocaml
