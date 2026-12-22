@@ -15,8 +15,9 @@ interface Stream {
   fd: number;
 }
 
-interface FileSystem {
+export interface FileSystem {
   mkdir(path: string): void;
+  mkdirTree(path: string): void;
   chdir(path: string): void;
   writeFile(path: string, data: string | Uint8Array): void;
   unlink(path: string): void;
@@ -53,6 +54,8 @@ export interface Outcome {
 
 export const DIRECTORY = "/app";
 export const MAIN = `${DIRECTORY}/main.php`;
+/** The page's hidden code. */
+export const SETUP = `${DIRECTORY}/setup.php`;
 
 /** Settings of the command line; the others are PHP's own defaults. */
 const SETTINGS = [
@@ -64,45 +67,69 @@ const SETTINGS = [
 export interface RunOptions {
   /** Files beside the program, by name. */
   files?: Record<string, string>;
-  /** Names of `files` that run before the program, in order. */
-  before?: string[];
+  /** Code that runs before the program, as the file `SETUP`. */
+  setup?: string;
   stdin?: string;
   argv?: string[];
   write: Write;
 }
 
+export interface ExecuteOptions {
+  /** PHP's settings (`-d`). */
+  settings: string[];
+  argv?: string[];
+  stdin?: string | Uint8Array;
+  /** What the program writes, each piece only valid during the call. */
+  write(stream: "stdout" | "stderr", bytes: Uint8Array): void;
+}
+
 export interface Php {
+  files: FileSystem;
+  /** The command line `php -d … program argv…`, and its exit status. Once for an instance. */
+  execute(program: string, options: ExecuteOptions): number;
+  /** Runs a playground's program. Once for an instance. */
   run(code: string, options: RunOptions): Outcome;
   /** `php -l`: compiles the program and runs nothing. May be called again. */
   lint(code: string): Outcome;
 }
 
-/** A device that takes what is written to it as text. */
-function sink(fs: FileSystem, minor: number, path: string, write: (text: string) => void) {
-  const decoder = new TextDecoder();
+/** Opens a stream for writing that passes on what is written to it. */
+function openSink(fs: FileSystem, minor: number, write: (bytes: Uint8Array) => void) {
   const device = fs.makedev(64, minor);
   fs.registerDevice(device, {
     open() {},
     close() {},
     read: () => 0,
     write(_stream: Stream, buffer: ArrayBufferView, offset: number, length: number) {
-      const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset + offset, length);
-      write(decoder.decode(bytes, { stream: true }));
+      write(new Uint8Array(buffer.buffer, buffer.byteOffset + offset, length));
       return length;
     },
   });
-  fs.mkdev(path, device);
-  return () => write(decoder.decode());
+  fs.mkdev(`/dev/pg-${minor}`, device);
+  fs.open(`/dev/pg-${minor}`, "w");
 }
 
-/** Starts instances of `module`, compiled from `php.wasm`, with the loader's `create`. */
-export function instances(create: CreatePhp, module: WebAssembly.Module): () => Promise<Php> {
-  return async () => {
+/**
+ * Starts instances of `module`, compiled from `php.wasm`, with the loader's `create`; each may
+ * get more environment variables.
+ */
+export function instances(
+  create: CreatePhp,
+  module: WebAssembly.Module,
+): (env?: Record<string, string>) => Promise<Php> {
+  return async (env) => {
     const php = await create({
       preRun: [
         // The C library's allocator, not PHP's own (_php/php.nix says why), with PHP's own list
-        // of what a program holds: it keeps the memory limit, and frees all at the end.
-        ({ ENV }) => Object.assign(ENV, { USE_ZEND_ALLOC: "0", USE_TRACKED_ALLOC: "1" }),
+        // of what a program holds: it keeps the memory limit, and frees all at the end. And one
+        // locale for everyone, where Emscripten would name the reader's.
+        ({ ENV }) =>
+          Object.assign(ENV, {
+            USE_ZEND_ALLOC: "0",
+            USE_TRACKED_ALLOC: "1",
+            LANG: "C.UTF-8",
+            ...env,
+          }),
       ],
       instantiateWasm(imports, done) {
         WebAssembly.instantiate(module, imports).then((instance) => done(instance, module));
@@ -121,41 +148,56 @@ export function instances(create: CreatePhp, module: WebAssembly.Module): () => 
       );
     const reports = () => parseReports(php.ccall("pg_reports", "string", [], []));
 
-    return {
-      run(code, options) {
-        // The three streams in their order: each `open` takes the lowest number that is free.
-        for (const fd of [0, 1, 2]) fs.close(fs.getStream(fd));
-        fs.writeFile("/dev/input", options.stdin ?? "");
-        fs.open("/dev/input", "r");
-        fs.unlink("/dev/input");
-        const flush = (["stdout", "stderr"] as const).map((name, i) => {
-          const end = sink(fs, i, `/dev/pg-${name}`, (text) => {
-            if (text !== "") options.write(name, text);
-          });
-          fs.open(`/dev/pg-${name}`, "w");
-          return end;
-        });
+    const execute: Php["execute"] = (program, { settings, argv = [], stdin = "", write }) => {
+      // The three streams in their order: each `open` takes the lowest number that is free.
+      for (const fd of [0, 1, 2]) fs.close(fs.getStream(fd));
+      fs.writeFile("/dev/input", stdin);
+      fs.open("/dev/input", "r");
+      fs.unlink("/dev/input");
+      openSink(fs, 1, (bytes) => write("stdout", bytes));
+      openSink(fs, 2, (bytes) => write("stderr", bytes));
 
+      const options = settings.flatMap((setting) => ["-d", setting]);
+      for (const argument of ["php", ...options, program, ...argv]) call("pg_argument", argument);
+      try {
+        // A status is one byte, as in a shell.
+        return call("pg_run") & 255;
+      } catch (error) {
+        // C's own `exit`, which PHP calls when it cannot go on.
+        const { status } = error as { status?: unknown };
+        if (typeof status !== "number") throw error;
+        return status & 255 || 1;
+      }
+    };
+
+    return {
+      files: fs,
+      execute,
+      run(code, options) {
         for (const [name, text] of Object.entries(options.files ?? {}))
           fs.writeFile(`${DIRECTORY}/${name}`, text);
         fs.writeFile(MAIN, code);
         const settings = [...SETTINGS];
-        if (options.before?.length) {
-          const requires = options.before.map((name) => `require ${JSON.stringify(name)};`);
-          fs.writeFile("/tmp/before.php", `<?php ${requires.join(" ")}`);
-          settings.push("auto_prepend_file=/tmp/before.php");
+        if (options.setup !== undefined) {
+          fs.writeFile(SETUP, options.setup);
+          settings.push(`auto_prepend_file=${SETUP}`);
         }
-        const line = ["php", ...settings.flatMap((s) => ["-d", s]), "main.php"];
-        for (const argument of [...line, ...(options.argv ?? [])]) call("pg_argument", argument);
+        const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+        const tell: Write = (stream, text) => {
+          if (text !== "") options.write(stream, text);
+        };
         try {
-          return { status: call("pg_run"), reports: reports() };
-        } catch (error) {
-          // C's own `exit`, which PHP calls when it cannot go on.
-          const status = (error as { status?: unknown }).status;
-          if (typeof status !== "number") throw error;
-          return { status: status === 0 ? 1 : status, reports: reports() };
+          const status = execute("main.php", {
+            settings,
+            ...(options.argv === undefined ? {} : { argv: options.argv }),
+            ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+            write: (stream, bytes) =>
+              tell(stream, decoders[stream].decode(bytes, { stream: true })),
+          });
+          return { status, reports: reports() };
         } finally {
-          for (const end of flush) end();
+          for (const stream of ["stdout", "stderr"] as const)
+            tell(stream, decoders[stream].decode());
         }
       },
       lint(code) {

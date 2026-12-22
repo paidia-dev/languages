@@ -1,6 +1,7 @@
 /**
  * The language worker of the PHP package. Diagnostics are PHP's own, as
- * `php -l` gives them: the interpreter compiles the text and runs nothing.
+ * `php -l` gives them: the interpreter compiles the text and runs nothing, the
+ * page's hidden code as a file of its own (files.ts).
  * Hover and completion know PHP's functions, classes and constants from the
  * declarations in its source (library.ts) and the names the text declares
  * (scan.ts).
@@ -10,8 +11,9 @@
  */
 import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
 import { loadPhp, MAIN, type Php } from "./engine.ts";
+import { likelyFiles } from "./files.ts";
 import { Library, type LibraryData, type LibraryMember } from "./library.ts";
-import { diagnostics } from "./messages.ts";
+import { diagnostics, placeless } from "./messages.ts";
 import { classOf, cursorAt, declarations, shortName, wordAt } from "./scan.ts";
 
 const world = (
@@ -198,7 +200,12 @@ async function start() {
   const diagnose = async (text: string): Promise<Diagnostic[]> => {
     const checker = await php;
     try {
-      return diagnostics(text, MAIN, checker.lint(text).reports);
+      return likelyFiles(text).flatMap((file) =>
+        diagnostics(file, MAIN, checker.lint(file.text).reports).map((d) => ({
+          ...d,
+          message: placeless(d.message),
+        })),
+      );
     } catch {
       // The host's own stack ran out (a text nested very deep), and left the instance in an
       // unknown state: start another, for which the other documents' checks wait too.

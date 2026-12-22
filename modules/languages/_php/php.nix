@@ -16,11 +16,12 @@
 #   --disable-all --without-pcre-jit --disable-fiber-asm --disable-cgi
 #   --disable-phpdbg --with-libxml --enable-{simplexml,xml,xmlreader,xmlwriter,
 #   dom,mbstring,tokenizer,calendar,ctype}
-# and, from the recipe that build started from (github.com/soyuka/php-wasm),
-# bcmath, filter, and PDO and sqlite3 with SQLite. The interpreter allocates with
-# the C library (`USE_ZEND_ALLOC=0`, engine.ts), as that recipe does, since
-# Emscripten's `munmap` cannot give back a part of a mapping, which PHP's allocator
-# asks for; and it counts what it allocates (`USE_TRACKED_ALLOC=1`), so that
+# To them come, from the recipe that build started from (github.com/soyuka/php-wasm),
+# bcmath, filter, and PDO and sqlite3 with SQLite; and session and iconv, which PHP
+# builds unless told not to (iconv with the C library's converters). The interpreter
+# allocates with the C library (`USE_ZEND_ALLOC=0`, engine.ts), as that recipe does,
+# since Emscripten's `munmap` cannot give back a part of a mapping, which PHP's
+# allocator asks for; and it counts what it allocates (`USE_TRACKED_ALLOC=1`), so that
 # `memory_limit` holds.
 #
 # Link flags of this package's own: setjmp and longjmp as WebAssembly exceptions
@@ -130,6 +131,11 @@ let
       export HOME=$TMPDIR EM_CACHE=$TMPDIR/em-cache CFLAGS="${flags}"
       # What phpinfo() names as the build system; by default the build machine and its kernel.
       export PHP_UNAME="Emscripten ${emscripten.version}"
+      # `PHP_OS` is what `uname` alone prints: not the build machine's name either.
+      mkdir uname
+      printf '#!%s\n[ $# = 0 ] && echo Emscripten || exec %s "$@"\n' ${pkgs.runtimeShell} "$(command -v uname)" > uname/uname
+      chmod +x uname/uname
+      export PATH="$PWD/uname:$PATH"
       export LIBXML_CFLAGS=-I${deps}/include/libxml2 LIBXML_LIBS="-L${deps}/lib -lxml2"
       export ONIG_CFLAGS=-I${deps}/include ONIG_LIBS="-L${deps}/lib -lonig"
       export SQLITE_CFLAGS=-I${deps}/include SQLITE_LIBS="-L${deps}/lib -lsqlite3"
@@ -138,7 +144,8 @@ let
         --disable-cgi --disable-phpdbg --with-libxml --enable-simplexml --enable-xml \
         --enable-xmlreader --enable-xmlwriter --enable-dom --enable-mbstring \
         --enable-tokenizer --enable-calendar --enable-ctype \
-        --enable-bcmath --enable-filter --enable-pdo --with-pdo-sqlite --with-sqlite3
+        --enable-bcmath --enable-filter --enable-pdo --with-pdo-sqlite --with-sqlite3 \
+        --enable-session --with-iconv
       runHook postConfigure
     '';
     buildPhase = ''

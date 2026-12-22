@@ -1,18 +1,19 @@
 /**
  * Checks that the reader's input reaches a PHP program (the `run` output takes
  * `stdin` and `argv`), and what a program sees of the command line around it:
- * its messages with their lines, its exit status, what this build has not. Run by
- * the `php-input` check, under Node.js in the world the sandbox frame gives a
- * worker:
+ * its messages with their lines, also when the page has hidden code, its exit
+ * status, what this build has not. Run by the `php-input` check, under Node.js in
+ * the world the sandbox frame gives a worker, in a time zone that is not UTC:
  *
  *   node languages/php/input.check.ts <package-dir>
  */
 import { startPackage } from "@paidia/core/conformance";
+import { composeDocument } from "@paidia/core/data";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
 
-const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+const pkg = await startPackage(dir, { variant: 0 });
 
 interface Ran {
   status: string;
@@ -22,15 +23,24 @@ interface Ran {
   places: string[];
 }
 
-/** Runs `text` with the reader's input, as the document `name`. */
+type Mark = {
+  range: { start: { line: number; character: number } };
+  severity?: number;
+  message: string;
+};
+const place = ({ range: { start }, severity, message }: Mark) =>
+  `${start.line + 1}:${start.character + 1} ${severity} ${message}`;
+
+/** Runs `code` with the reader's input and the page's hidden `setup`, as the document `name`. */
 async function run(
-  text: string,
-  input: { stdin?: string; argv?: string[] } = {},
+  code: string,
+  { setup = "", ...input }: { stdin?: string; argv?: string[]; setup?: string } = {},
   name = "input",
 ): Promise<Ran> {
+  const { text, firstLine } = composeDocument({ setup, prelude: "", code }, pkg.manifest);
   const uri = pkg.open(text, { uri: `playground:///check/${name}.php` });
   const result = await pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run", ...input },
+    { output: "run", textDocument: { uri }, trigger: "run", firstLine, ...input },
     { timeoutMs: 60_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
@@ -40,21 +50,23 @@ async function run(
       const { stream, text } = data as { stream: "stdout" | "stderr"; text: string };
       ran[stream] += text;
     } else if (kind === "application/vnd.playground.diagnostics+json")
-      for (const d of data as {
-        range: { start: { line: number; character: number } };
-        severity: number;
-        message: string;
-      }[])
-        ran.places.push(
-          `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity} ${d.message}`,
-        );
+      ran.places.push(...(data as Mark[]).map(place));
   }
   return ran;
 }
 
+/** What the language server marks in `code` after the page's hidden `setup`. */
+async function marks(code: string, setup = ""): Promise<Pick<Ran, "places">> {
+  const { text } = composeDocument({ setup, prelude: "", code }, pkg.manifest);
+  const uri = pkg.open(text, { uri: "playground:///check/marks.php" });
+  const found = await pkg.diagnostics(uri, { timeoutMs: 60_000 });
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  return { places: found.map(place) };
+}
+
 let failed = 0;
-function expect(name: string, got: Ran, want: Partial<Ran>) {
-  const wrong = (Object.keys(want) as (keyof Ran)[]).filter(
+function expect<T extends Partial<Ran>>(name: string, got: T, want: Partial<T>) {
+  const wrong = (Object.keys(want) as (keyof T)[]).filter(
     (key) => JSON.stringify(got[key]) !== JSON.stringify(want[key]),
   );
   if (wrong.length === 0) console.log(`ok   ${name}`);
@@ -134,6 +146,53 @@ expect("a syntax error has its token", await run("<?php\n$x = = 1;\n"), {
   stdout: "",
   places: ['2:6 1 syntax error, unexpected token "="'],
 });
+
+// Hidden code: two lines and the line `?>`, so the reader's line 1 is the document's line 4.
+const setup =
+  "<?php\nfunction hidden($x) { if ($x < 0) throw new RangeException('neg'); return $x; } $shared = 'shared';";
+expect("a warning names the reader's line", await run("<?php\necho $missing;\n", { setup }), {
+  status: "ok",
+  stderr: "Warning: Undefined variable $missing in /app/main.php on line 2\n",
+  places: ["5:1 2 Undefined variable $missing"],
+});
+expect(
+  "a trace names the reader's lines, and the hidden ones as another file's",
+  await run("<?php\nfunction mine() { return hidden(-1); }\nmine();\n", { setup }),
+  {
+    status: "error",
+    stderr:
+      "Fatal error: Uncaught RangeException: neg in /app/setup.php:2\nStack trace:\n#0 /app/main.php(2): hidden(-1)\n#1 /app/main.php(3): mine()\n#2 {main}\n  thrown in /app/setup.php on line 2\n",
+    places: ["2:1 1 Uncaught RangeException: neg"],
+  },
+);
+expect(
+  "a syntax error after hidden code has its token",
+  await run("<?php\n$x = = 1;\n", { setup }),
+  { status: "error", places: ['5:6 1 syntax error, unexpected token "="'] },
+);
+expect(
+  "an unclosed brace names the reader's line",
+  await run("<?php\nfunction f() {\n  echo 1;\n", { setup }),
+  { status: "error", places: ["6:3 1 Unclosed '{' on line 2"] },
+);
+expect(
+  "__LINE__ counts the reader's lines; hidden names are there; the reader's file has its own start",
+  await run(
+    "<?php\ndeclare(strict_types=1);\nnamespace App;\necho __LINE__, (new \\Exception)->getLine(), $shared, \\hidden(2), __NAMESPACE__;\n",
+    { setup },
+  ),
+  { status: "ok", stdout: "44shared2App", stderr: "", places: [] },
+);
+expect(
+  "the server marks nothing of that, and marks what is wrong at the document's lines",
+  await marks("<?php\ndeclare(strict_types=1);\nnamespace App;\n$x = = 1;\n", setup),
+  { places: ['7:6 1 syntax error, unexpected token "="'] },
+);
+expect(
+  "a message of the server's names no line",
+  await marks("<?php\nfunction f() {\n  echo 1;\n", setup),
+  { places: ["6:3 1 Unclosed '{'"] },
+);
 expect("exit's status is told", await run("<?php echo 'a'; exit(3);"), {
   status: "error",
   stdout: "a",
@@ -153,9 +212,62 @@ expect("a fiber says what is missing", await run("<?php\nnew Fiber(fn() => 1);")
   places: ["2:1 1 Uncaught Error: Fibers are not available in PHP in the browser"],
 });
 expect(
-  "a recursion without end is PHP's own error, and the next run works",
-  await run("<?php function f($n) { return f($n + 1) + 1; } f(0);"),
-  { status: "error", stdout: "" },
+  "a recursion without end is PHP's own error",
+  await run("<?php function f($n) { return f($n + 1) + 1; } f(0);").then((ran) => ({
+    ...ran,
+    places: ran.places.map((p) => p.replace(/ \(tried to .*/, "")),
+  })),
+  {
+    status: "error",
+    stdout: "",
+    places: ["1:1 1 Allowed memory size of 134217728 bytes exhausted"],
+  },
+);
+expect(
+  "one through PHP's C code says what happened, and the next run works",
+  await run("<?php function f() { array_map('f', [1]); } echo 'a'; f();"),
+  {
+    status: "error",
+    stdout: "a",
+    stderr:
+      "PHP stopped: objects, arrays or callbacks are nested too deep for the browser's stack.\n",
+  },
+);
+expect("a status is one byte", await run("<?php exit(-1);"), {
+  stderr: "The program exited with status 255.\n",
+});
+expect("256 is 0", await run("<?php exit(256);"), { status: "ok", stderr: "" });
+expect(
+  "an error is marked after any number of warnings",
+  await run("<?php for ($i = 0; $i < 300; $i++) echo $u;\nthrow new Exception('last');").then(
+    (ran) => ({ ...ran, places: ran.places.slice(200) }),
+  ),
+  { status: "error", places: ["2:1 1 Uncaught Exception: last"] },
+);
+expect(
+  "a function this build cannot answer for says so",
+  await run("<?php var_dump(set_time_limit(1)); echo memory_get_peak_usage();"),
+  {
+    status: "error",
+    stdout: "bool(false)\n",
+    places: [
+      "1:1 1 Uncaught Error: memory_get_peak_usage() is not available in PHP in the browser",
+    ],
+  },
+);
+expect(
+  "nothing of the reader's machine or the build's shows",
+  await run(
+    "<?php echo PHP_OS, ' ', php_uname('s'), ' ', getenv('LANG'), ' ', count(preg_grep('/ALLOC/', array_keys(getenv())));",
+  ),
+  { status: "ok", stdout: "Emscripten Emscripten C.UTF-8 0" },
+);
+expect(
+  "sessions and iconv work",
+  await run(
+    "<?php session_start(); $_SESSION['n'] = 1; session_write_close(); session_start(); echo $_SESSION['n'], bin2hex(iconv('UTF-8', 'ISO-8859-1', 'é')), iconv_strlen('né');",
+  ),
+  { status: "ok", stdout: "1e92", stderr: "" },
 );
 expect(
   "no shell and no socket",
@@ -173,8 +285,10 @@ expect(
 );
 expect(
   "dates are in UTC, whatever the reader's zone",
-  await run("<?php echo date('Y-m-d H:i T', easter_date(2026));"),
-  { status: "ok", stdout: "2026-04-05 00:00 UTC" },
+  await run(
+    "<?php echo date('Y-m-d H:i T', easter_date(2026)), ' ', (new PDO('sqlite::memory:'))->query(\"SELECT datetime(0, 'unixepoch', 'localtime')\")->fetchColumn();",
+  ),
+  { status: "ok", stdout: "2026-04-05 00:00 UTC 1970-01-01 00:00:00" },
 );
 
 await pkg.close();

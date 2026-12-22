@@ -79,6 +79,17 @@ test("PHP runs a program with HTML and input, answers hover and completion, and 
   expect(boom.text).toContain("Uncaught LogicException: no in /app/main.php:3");
   expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
 
+  // The browser's stack runs out in PHP's C code: each browser has its own error for it, and the
+  // reader one message.
+  const deep = await page.evaluate(async () => {
+    const uri = "playground:///php/deep.php";
+    window.harness.open("php", uri, "<?php function f() { array_map('f', [1]); } echo 'a'; f();");
+    const { streamed, result } = await window.harness.run("php", uri);
+    return { status: result.status, text: JSON.stringify([...streamed, ...(result.items ?? [])]) };
+  });
+  expect(deep.status).toBe("error");
+  expect(deep.text).toContain("nested too deep for the browser's stack");
+
   // A database lives in the run's memory, and each run starts fresh.
   const fresh = await page.evaluate(async () => {
     const uri = "playground:///php/fresh.php";

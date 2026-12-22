@@ -30,7 +30,8 @@
 #
 # `document.terminator` (`?>`) ends a hidden setup or prelude: each is a PHP
 # file written without a closing tag, as the reader's own code is, which begins
-# with `<?php` again.
+# with `<?php` again. A run gives them to PHP as a file of their own
+# (languages/php/files.ts).
 {
   lib,
   self,
@@ -69,7 +70,7 @@ let
         ;
       source = {
         name = "PHP";
-        description = "PHP 8.6 in your browser: PHP's own command-line interpreter on WebAssembly, which also checks the code as you type. With mbstring, bcmath, XML and SQLite; no network, and no fibers. HTML is shown as text.";
+        description = "PHP 8.6 in your browser: PHP's own command-line interpreter on WebAssembly, which also checks the code as you type. With mbstring, iconv, bcmath, XML, sessions and SQLite; no network, and no fibers. HTML is shown as text.";
         aliases = [ ];
         extensions = [ ".php" ];
         inherit (php pkgs) version;
@@ -284,7 +285,7 @@ in
           name = "php-input";
           full = true;
           files = [ (root + "/input.check.ts") ];
-          script = "node languages/php/input.check.ts ${package}";
+          script = "TZ=America/New_York node languages/php/input.check.ts ${package}";
         };
       };
     };

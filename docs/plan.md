@@ -1430,30 +1430,34 @@ reader's browser.
   follows the recipe it started from (`soyuka/php-wasm`, MIT and Apache-2.0, named in web-php's
   pull request 1097), which patches nothing in PHP and turns PHP's allocator off
   (`USE_ZEND_ALLOC=0`). This package takes those options, that setting, and from the recipe
-  bcmath, filter and PDO with SQLite. Neither project's code is in the package.
+  bcmath, filter and PDO with SQLite; and it adds session and iconv (with musl's converters), which
+  PHP builds unless told not to. Neither project's code is in the package.
 - **Not taken.** WordPress Playground's php-wasm: GPL-2.0-or-later, which rule 7 does not name;
   PHP 8.5 at the newest; and patches to PHP's streams and process functions for each version.
   php.net's binary itself: it evaluates a string, with no arguments, no standard input and no
   place for a message.
 - **No patch.** PHP's sources are as released. One C file of the package's, linked beside them
   (`languages/php/playground.c`), calls PHP 8.6's `do_php_cli()`, the command line as a library
-  call, and records each message with its line, and the token of a syntax error. It also gives
-  `readline()` over STDIN, since PHP's needs a terminal library, and answers `new Fiber` with an
-  error: a fiber switches C stacks, which WebAssembly cannot do. And it defines a few C library
-  functions where Emscripten's are missing or wrong for PHP: local time is UTC, as PHP's own dates
-  are, and not the reader's; no name has an address and no socket opens, where Emscripten invents
-  both, so that PHP says it cannot connect; a protocol it does not know is no JavaScript error.
+  call, and records each message with its line, and the token of a syntax error. It gives
+  `readline()` over STDIN, since PHP's needs a terminal library. Where this build cannot answer it
+  says so: `new Fiber` and `memory_get_peak_usage()` throw an error (a fiber switches C stacks,
+  which WebAssembly cannot do; the allocator below never notes the peak, and PHP would say 0), and
+  `set_time_limit()` gives `false`, its answer for a limit that was not set. And it defines a few C
+  library functions where Emscripten's are missing or wrong for PHP: local time is UTC, for SQLite
+  too, as PHP's own dates are, and not the reader's; no name has an address and no socket opens,
+  where Emscripten invents both, so that PHP says it cannot connect; a protocol it does not know is
+  no JavaScript error.
 - **64-bit integers.** Emscripten's own `-sMEMORY64=2` compiles PHP and its libraries for a 64-bit
   machine (`long`, `size_t` and pointers of 8 bytes, a kind of target PHP supports), and Binaryen
   then lowers the module to the 32-bit memory every engine has. `PHP_INT_MAX` is so what it is on
-  the reader's own machine. Two other ways were built and not taken. A plain 32-bit build has 32-bit
-  integers. The define `_LP64` gives 64-bit integers over a 32-bit `size_t`, a mix PHP does not
-  support, and is wrong without a word: 13,579 of PHP's tests pass on it, and still
+  the reader's own machine. Two other ways were built and not taken. A plain 32-bit build has
+  32-bit integers. The define `_LP64` gives 64-bit integers over a 32-bit `size_t`, a mix PHP does
+  not support, and is wrong without a word: 13,579 of PHP's tests pass on it, and still
   `number_format(15150, -2)` gives 0, `substr('x', PHP_INT_MIN)` is empty and `SplFixedArray` takes
-  2^61 elements. The cost against 32 bits is 7% of `php.wasm` (11.3 MB against 10.6; compressed
-  2.85 against 2.75) and no speed that can be measured (a loop of strings, calls and objects under
-  Node: the fastest of 32 runs took 0.20 s against 0.25 s, the median 0.61 s against 0.51 s, on a
-  busy machine).
+  2^61 elements. The cost against 32 bits is 7% of `php.wasm` (11.3 MB against 10.6 before session
+  and iconv; compressed 2.85 against 2.75) and no speed that can be measured (a loop of strings,
+  calls and objects under Node: the fastest of 32 runs took 0.20 s against 0.25 s, the median 0.61
+  s against 0.51 s, on a busy machine).
 - **PHP's own tests.** 14,578 of them (the language, the standard library, json, spl, date,
   mbstring, DOM and the rest of what is built) ran under one runner on this build, on the 32-bit
   one and on a native 64-bit PHP 8.6.1 of the same options: 13,643, 13,525 and 13,910 pass. No test
@@ -1467,23 +1471,32 @@ reader's browser.
   rest for processes and the like. 66 fail in both, which is the runner's doing.
 - **Allocation** is PHP's own tracked mode (`USE_ZEND_ALLOC=0` with `USE_TRACKED_ALLOC=1`), since
   Emscripten's `munmap` cannot give back a part of a mapping, which PHP's allocator asks for.
-  `memory_limit` holds as elsewhere, at PHP's 128 MB: an endless recursion ends with PHP's own
-  message.
+  `memory_limit` holds as elsewhere, at PHP's 128 MB: an endless recursion of PHP functions ends
+  with PHP's own message.
+- **The stack.** PHP's C code calls itself for each level of nested objects and arrays, when it
+  frees, encodes or compiles them, and of callbacks (`array_map` within `array_map`), on the
+  browser's stack. A page cannot make a worker's larger: 0.5 MB in Chromium, where PHP elsewhere has
+  8 MB. A chain of objects ends after about 1,400 links in Chromium, 2,600 in Firefox and 16,000 in
+  WebKit, nested `array_map` after 900, 1,700 and 9,500 levels, `json_encode` after 1,200, 2,400
+  and 7,000. The program then ends with a message that says so, also where it only frees such a
+  chain at its end, with all it printed shown before. A level costs three small frames (340 bytes in
+  all), so other compiler flags would win little. PHP functions that call each other use no C stack:
+  32,000 levels run in all three.
 - **Licences.** PHP is BSD-3-Clause from 8.6 on (its `LICENSE`, its README and its sources'
   headers), and L20's PHP-3.01 concerns PHP up to 8.5. One header, `main/php_io.h`, still names
   PHP-3.01; the file is unchanged. The licence line comes from the notices of every file the build
   compiles or includes, not only from PHP's list (`README.REDIST.BINS`), which leaves out some:
   libmbfl and libbcmath (LGPL-2.1), PCRE2 with its exception, Lexbor (Apache-2.0), timelib (MIT),
   `Zend/zend_strtod.c` (`dtoa`), `scanf.c` (`TCL`), `spprintf.c` and `snprintf.c` (`Apache-1.0`),
-  `uuencode.c` and `php_open_temporary_file.c` (`BSD-4-Clause-UC`), the script that made the Unicode
-  tables (`OLDAP-2.8`), `php_crypt_r.c` (`Beerware`), `ps_title.c` (`PostgreSQL`), `brg_endian.h`
-  (`Brian-Gladman-3-Clause`), the calendar's date conversions (`LicenseRef-Scott-E-Lee`), and the
-  parsers Bison made (GPL-3.0 with the exception that frees them). Beside PHP: libxml2 (MIT),
-  Oniguruma (BSD-2-Clause), SQLite (blessing), Emscripten's runtime, musl and compiler-rt. The author
-  allowed the unusual ones on 2026-12-21 and 2026-12-22 (rule 7). Every notice ships with the
-  package. `Apache-1.0` and `BSD-4-Clause-UC` also ask that advertising which mentions their code
-  credits the Apache Group and the University of California, Berkeley. "PHP" is the language's name
-  here; the package is not php.net's.
+  `uuencode.c` and `php_open_temporary_file.c` (`BSD-4-Clause-UC`), the script that made the
+  Unicode tables (`OLDAP-2.8`), `php_crypt_r.c` (`Beerware`), `ps_title.c` (`PostgreSQL`),
+  `brg_endian.h` (`Brian-Gladman-3-Clause`), the calendar's date conversions
+  (`LicenseRef-Scott-E-Lee`), and the parsers Bison made (GPL-3.0 with the exception that frees
+  them). Beside PHP: libxml2 (MIT), Oniguruma (BSD-2-Clause), SQLite (blessing), Emscripten's
+  runtime, musl and compiler-rt. The author allowed the unusual ones on 2026-12-21 and 2026-12-22
+  (rule 7). Every notice ships with the package. `Apache-1.0` and `BSD-4-Clause-UC` also ask that
+  advertising which mentions their code credits the Apache Group and the University of California,
+  Berkeley. "PHP" is the language's name here; the package is not php.net's.
 - **Two workers on one module.** `lsp` compiles the text as `php -l` does and runs nothing;
   `run` is a fresh interpreter for each run, its files in memory, also when several playgrounds
   of a page run at once: an instance goes to one run only, and a run that has begun waits for
@@ -1497,17 +1510,23 @@ reader's browser.
 - **Input.** The page's standard input is a file given whole before the run, so the build needs
   neither Asyncify nor JSPI; the arguments are `$argv[1]` on.
 - **Setup and prelude** are PHP files without a closing tag (`document.terminator` is `?>`), and
-  the reader's code begins with `<?php` again. PHP wants `declare(strict_types=1)` and
-  `namespace` at the very start of a file, so with a setup or a prelude the reader's code cannot
-  use them.
-- **Not there.** The network, processes, mail, fibers, timers, and the extensions left out (intl,
-  curl, gd, openssl, zlib and others).
-- **Numbers.** 3.0 MB compressed (brotli) and 12.4 MB on disk; a first run fetches 2.9 MB of it
-  (`php.wasm` 2.85 MB). Measured on a machine with a load of 70 to 107 on 16 cores: from the start of
-  the workers to ready 0.5 to 1.6 s in Chromium, 1.9 to 2.8 s in Firefox, 1.7 s in WebKit; a small
-  run 0.03 to 0.13 s; a syntax error is marked 0.2 to 0.3 s after it is typed. At half a core 0.9 s
-  in Chromium and 2.5 s in Firefox to ready, and a run of 500,000 strings and objects under a second.
-  `timeoutMs` is 20 s.
+  the reader's code begins with `<?php` again. The run cuts the document at `firstLine` and gives
+  PHP the hidden part as a file of its own (`/app/setup.php`, `auto_prepend_file`), so every line
+  PHP names in `/app/main.php` is the reader's, in messages, traces and `__LINE__`, and the
+  reader's code may begin with `declare(strict_types=1)` or `namespace`. As in any other file, what
+  the setup imports with `use` holds in the setup only. The language server is not told where the
+  reader's code begins. It takes a new file to begin where `<?php` follows a line `?>` at once, as
+  it does after hidden code; in a text whose author wrote that, it does not mark a `namespace` that
+  comes too late, and the run does. Its messages name no line, since the editor may show others.
+- **Not there.** The network, processes, mail, fibers and timers; of the extensions a plain
+  `./configure` builds, posix, fileinfo and Phar; and those that need a library: intl, curl, gd,
+  openssl, zlib, gettext, gmp, sodium, zip and others.
+- **Numbers.** 3.1 MB compressed (brotli) and 12.5 MB on disk; a first run fetches 2.9 MB of it
+  (`php.wasm` 2.87 MB, of which session and iconv are 0.02). Measured on a machine with a load of
+  70 to 107 on 16 cores: from the start of the workers to ready 0.5 to 1.6 s in Chromium, 1.9 to
+  2.8 s in Firefox, 1.7 s in WebKit; a small run 0.03 to 0.13 s; a syntax error is marked 0.2 to
+  0.3 s after it is typed. At half a core 0.9 s in Chromium and 2.5 s in Firefox to ready, and a
+  run of 500,000 strings and objects under a second. `timeoutMs` is 20 s.
 
 ### L37. Go on its own toolchain, built for its js port (2026-12-22)
 

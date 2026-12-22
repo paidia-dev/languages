@@ -4,6 +4,7 @@
  * and, for a syntax error, the token PHP's scanner stopped at.
  */
 import type { Diagnostic } from "@paidia/worker";
+import type { PhpFile } from "./files.ts";
 
 type Range = Diagnostic["range"];
 
@@ -81,14 +82,41 @@ export function headline(message: string): string {
   return /^Uncaught /.test(first) ? first.replace(/ in \/\S+:\d+$/, "") : message;
 }
 
-/** The reports about `file`, as diagnostics of its text. */
-export function diagnostics(text: string, file: string, reports: Report[]): Diagnostic[] {
+/**
+ * A message of the compiler without the lines it names, which count from the start of PHP's file:
+ * the editor may show others, as the page can have hidden lines.
+ */
+export const placeless = (message: string): string =>
+  message.replace(/ \(previously declared in .*:\d+\)$| (?:on|starting) line \d+/, "");
+
+/** The reports about `file`, known to PHP as `path`, as diagnostics of the document. */
+export function diagnostics(file: PhpFile, path: string, reports: Report[]): Diagnostic[] {
   return reports
-    .filter((r) => r.file === file)
-    .map((r) => ({
-      range: rangeOf(text, r),
-      severity: isError(r) ? 1 : r.type & NOTICES ? 3 : 2,
-      source: "php",
-      message: headline(r.message),
-    }));
+    .filter((r) => r.file === path)
+    .map((r): Diagnostic => {
+      const { start, end } = rangeOf(file.text, r);
+      return {
+        range: {
+          start: { ...start, line: start.line + file.line },
+          end: { ...end, line: end.line + file.line },
+        },
+        severity: isError(r) ? 1 : r.type & NOTICES ? 3 : 2,
+        source: "php",
+        message: headline(r.message),
+      };
+    })
+    .filter((d) => d.range.start.line >= 0);
+}
+
+/**
+ * Why PHP ended without a word of its own, if `error` tells. Its C code calls itself for each
+ * level of nested data and of callbacks, on the browser's stack, whose end each browser words
+ * its own way; Firefox's error has a type of its own.
+ */
+export function stopped(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  if (error instanceof RangeError || error.name === "InternalError")
+    return "objects, arrays or callbacks are nested too deep for the browser's stack";
+  if (error instanceof WebAssembly.RuntimeError) return error.message;
+  return undefined;
 }

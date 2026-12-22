@@ -3,7 +3,8 @@
  * interpreter (engine.ts), a fresh instance for each run. What the program
  * writes is streamed as text: HTML too, which is shown and not rendered.
  * PHP's messages (warnings, fatal errors, an uncaught exception with its
- * stack) go to stderr as PHP words them, and to a diagnostic at their line.
+ * stack) go to stderr as PHP words them, and to a diagnostic at their line. The
+ * page's hidden code runs first, as a file of its own (files.ts).
  * The reader's input text is STDIN (`fgets(STDIN)`, `readline()`,
  * `php://stdin`), and their arguments are `$argv[1]` on.
  *
@@ -13,8 +14,9 @@
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
-import { ahead, loadPhp, MAIN, type Outcome } from "./engine.ts";
-import { diagnostics, isError } from "./messages.ts";
+import { ahead, loadPhp, MAIN, type Outcome, SETUP } from "./engine.ts";
+import { runFiles } from "./files.ts";
+import { diagnostics, isError, stopped } from "./messages.ts";
 
 interface Config {
   outputs: OutputDecl[];
@@ -39,47 +41,46 @@ async function start(config: Config) {
     name: "php",
     outputs: config.outputs,
     produce: {
-      run: async ({ document, context, emit, stdin, argv, signal }) => {
+      run: async ({ document, context, firstLine, emit, stdin, argv, signal }) => {
         // The only wait: from here on a run holds the worker until it ends.
         const php = await instance();
         signal.throwIfAborted();
 
         let pending: { stream: Stream; text: string } | undefined;
-        // Output is sent at most every 40 ms, but the first write at once: a program that then
-        // never ends (the timeout) still shows it.
-        let flushed = Number.NEGATIVE_INFINITY;
+        // The first 50 writes are sent at once, for a program that then never ends (the timeout) to
+        // show them whole: PHP writes a message in several pieces. What follows is sent at most
+        // every 40 ms.
+        let atOnce = 50;
+        let flushed = 0;
         const flush = () => {
           if (pending === undefined) return;
           emit([{ kind: "text/x-ansi", data: pending }]);
           pending = undefined;
           flushed = performance.now();
         };
-        // Context files are PHP files of their own, run before the program: they keep their lines.
-        const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const files = Object.fromEntries(before.map((c, i) => [`context-${i + 1}.php`, c.text]));
+        const { hidden, code } = runFiles(
+          document.text,
+          firstLine,
+          context.filter((c) => c.role === "prelude" || c.role === "setup"),
+        );
 
         let outcome: Outcome;
         try {
-          outcome = php.run(document.text, {
-            files,
-            before: Object.keys(files),
+          outcome = php.run(code.text, {
+            ...(hidden === undefined ? {} : { setup: hidden.text }),
             ...(stdin === undefined ? {} : { stdin }),
             ...(argv === undefined ? {} : { argv }),
             write(stream, text) {
               if (pending !== undefined && pending.stream !== stream) flush();
               pending = { stream, text: (pending?.text ?? "") + text };
-              if (performance.now() - flushed > 40) flush();
+              if (atOnce-- > 0 || performance.now() - flushed > 40) flush();
             },
           });
         } catch (error) {
           flush();
-          // The host's stack ran out in PHP's C code, as in a callback that calls itself.
-          if (!(error instanceof RangeError || error instanceof WebAssembly.RuntimeError))
-            throw error;
-          return {
-            status: "error",
-            items: [stderr(`PHP stopped: ${error.message} (its C stack or its memory ran out)\n`)],
-          };
+          const why = stopped(error);
+          if (why === undefined) throw error;
+          return { status: "error", items: [stderr(`PHP stopped: ${why}.\n`)] };
         }
         flush();
 
@@ -87,7 +88,10 @@ async function start(config: Config) {
         const { status, reports } = outcome;
         if (status !== 0 && !reports.some(isError))
           items.push(stderr(`The program exited with status ${status}.\n`));
-        const data = diagnostics(document.text, MAIN, reports);
+        const data = [
+          ...(hidden === undefined ? [] : diagnostics(hidden, SETUP, reports)),
+          ...diagnostics(code, MAIN, reports),
+        ];
         if (data.length > 0)
           items.push({ kind: "application/vnd.playground.diagnostics+json", data });
         return { status: status === 0 ? "ok" : "error", items };

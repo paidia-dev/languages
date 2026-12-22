@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { diagnostics, headline, parseReports, rangeOf } from "./messages.ts";
+import { diagnostics, headline, parseReports, placeless, rangeOf, stopped } from "./messages.ts";
 
 const MAIN = "/app/main.php";
 const record = (numbers: string, file: string, message: string) =>
@@ -55,7 +55,7 @@ describe("PHP's reports", () => {
 
   test("severities, and only the program's own file", () => {
     const report = (type: number, file = MAIN) => ({ type, line: 1, file, message: "m" });
-    const shown = diagnostics("<?php", MAIN, [
+    const shown = diagnostics({ text: "<?php", line: 0 }, MAIN, [
       report(1),
       report(2),
       report(8192),
@@ -69,5 +69,34 @@ describe("PHP's reports", () => {
       "Uncaught Error: no in /app/x in /app/main.php:3\nStack trace:\n#0 {main}\n  thrown";
     expect(headline(uncaught)).toBe("Uncaught Error: no in /app/x");
     expect(headline("Undefined variable $a")).toBe("Undefined variable $a");
+  });
+
+  test("a file's lines become the document's, and lines before it are left out", () => {
+    const report = (line: number) => ({ type: 1, line, file: MAIN, message: "m" });
+    const at = (line: number, reports: number[]) =>
+      diagnostics({ text: "a\nb\nc", line }, MAIN, reports.map(report)).map(
+        (d) => d.range.start.line,
+      );
+    expect(at(3, [1, 3])).toEqual([3, 5]);
+    expect(at(-2, [1, 3])).toEqual([0]);
+  });
+
+  test("the compiler's messages without the lines they name", () => {
+    expect(placeless("Unclosed '{' on line 5")).toBe("Unclosed '{'");
+    expect(placeless("Unclosed '(' on line 5 does not match '}'")).toBe(
+      "Unclosed '(' does not match '}'",
+    );
+    expect(placeless("Unterminated comment starting line 2")).toBe("Unterminated comment");
+    expect(
+      placeless("Cannot redeclare function f() (previously declared in /app/main.php:2)"),
+    ).toBe("Cannot redeclare function f()");
+  });
+
+  test("the end of the browser's stack, in each browser's words", () => {
+    const firefox = Object.assign(new Error("too much recursion"), { name: "InternalError" });
+    for (const error of [new RangeError("Maximum call stack size exceeded"), firefox])
+      expect(stopped(error)).toContain("nested too deep");
+    expect(stopped(new WebAssembly.RuntimeError("unreachable"))).toBe("unreachable");
+    expect(stopped(new TypeError("a fault of ours"))).toBeUndefined();
   });
 });

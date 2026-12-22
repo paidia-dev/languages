@@ -7,26 +7,14 @@
  *   node languages/php/stubs.ts <dir with php.js and php.wasm> <php source> <out-file>
  */
 import { globSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { runInThisContext } from "node:vm";
-import { instances } from "./engine.ts";
+import { loadPhpFrom } from "./engine-node.ts";
 import type { LibraryData } from "./library.ts";
 
 const [dir, source, out] = process.argv.slice(2);
 if (!dir || !source || !out) throw new Error("usage: stubs.ts <php-dir> <php-source> <out-file>");
 
-// The loader is built for a worker: give it the names it looks for.
-Object.assign(globalThis, {
-  self: globalThis,
-  importScripts() {},
-  location: { href: "blob:null/php" },
-  WorkerGlobalScope: class {},
-  require: createRequire(import.meta.url),
-});
-runInThisContext(`${readFileSync(join(dir, "php.js"), "utf8")}\nglobalThis.createPhp = createPhp;`);
-const { createPhp } = globalThis as unknown as { createPhp: Parameters<typeof instances>[0] };
-const start = instances(createPhp, await WebAssembly.compile(readFileSync(join(dir, "php.wasm"))));
+const start = await loadPhpFrom(dir);
 
 const files: Record<string, string> = {};
 for (const path of globSync("{Zend,main,ext/**}/*.stub.php", { cwd: resolve(source) }).sort())

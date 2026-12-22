@@ -40,7 +40,8 @@ static char *reports = NULL;
 static size_t reports_len = 0;
 static size_t reports_cap = 0;
 
-/* A program can warn in an endless loop: the first ones are enough. */
+/* A program can warn in an endless loop: the first ones are enough. An error ends the
+ * program, and is always told. */
 #define MAX_REPORTS 200
 static int reports_count = 0;
 
@@ -102,7 +103,7 @@ static void (*php_reports)(int, zend_string *, const uint32_t, zend_string *);
 /* Called for each message that no handler of the program's took. */
 static void pg_error(int type, zend_string *file, const uint32_t line, zend_string *message) {
   int kind = type & E_ALL;
-  if ((EG(error_reporting) & kind) && reports_count < MAX_REPORTS) {
+  if ((EG(error_reporting) & kind) && (reports_count < MAX_REPORTS || (kind & E_FATAL_ERRORS))) {
     char head[96];
     bool placed = kind == E_PARSE && token_start >= 0 && token_line == line;
     reports_count++;
@@ -153,6 +154,26 @@ static ZEND_NAMED_FUNCTION(pg_no_fiber) {
   zend_throw_error(NULL, "Fibers are not available in PHP in the browser");
 }
 
+/* PHP's tracked allocator counts what a program holds and never the most it held: the
+ * answer would be 0. */
+static ZEND_NAMED_FUNCTION(pg_no_peak) {
+  zend_throw_error(NULL, "memory_get_peak_usage() is not available in PHP in the browser");
+}
+
+/* There are no timers: `false` is this function's answer when it cannot set the limit. */
+static ZEND_NAMED_FUNCTION(pg_no_time_limit) {
+  zend_long seconds;
+  ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_LONG(seconds)
+  ZEND_PARSE_PARAMETERS_END();
+  RETURN_FALSE;
+}
+
+static void pg_replace(const char *name, zif_handler handler) {
+  zend_function *function = zend_hash_str_find_ptr(CG(function_table), name, strlen(name));
+  if (function) function->internal_function.handler = handler;
+}
+
 /* There is no network: no name has an address and no socket opens, and PHP says so.
  * Emscripten's own invent an address, and a connection that carries nothing. */
 int gethostbyname_r(const char *name, struct hostent *host, char *buffer, size_t size,
@@ -200,8 +221,9 @@ struct protoent *getprotobyname(const char *name) { return pg_protocol(name, 0);
 struct protoent *getprotobynumber(int number) { return pg_protocol(NULL, number); }
 
 /* The C library's local time is UTC, as PHP's own dates are when nothing else is set, and
- * not the reader's: easter_date() uses the one and date() the other. */
+ * not the reader's: easter_date() and SQLite use the one and date() the other. */
 time_t mktime(struct tm *time) { return timegm(time); }
+struct tm *localtime(const time_t *at) { return gmtime(at); }
 struct tm *localtime_r(const time_t *at, struct tm *time) { return gmtime_r(at, time); }
 
 /* PHP calls this at the end of its start. */
@@ -213,6 +235,11 @@ static zend_result pg_started(void) {
   zend_compile_file = pg_compile_file;
   zend_function *constructor = zend_ce_fiber->constructor;
   if (constructor) constructor->internal_function.handler = pg_no_fiber;
+  pg_replace("memory_get_peak_usage", pg_no_peak);
+  pg_replace("set_time_limit", pg_no_time_limit);
+  /* How the allocator was chosen (engine.ts) is not the program's environment. */
+  unsetenv("USE_ZEND_ALLOC");
+  unsetenv("USE_TRACKED_ALLOC");
   return zend_register_functions(NULL, pg_functions, CG(function_table), MODULE_PERSISTENT);
 }
 
