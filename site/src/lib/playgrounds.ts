@@ -29,7 +29,7 @@ export interface LanguageInfo {
   examples: Example[];
   /** What an output of the package takes, in words: "standard input and arguments", or nothing. */
   takes: string;
-  /** The page's toolbar: Run, Stop, Reset and the requests the server answers. */
+  /** The page's toolbar: Run, Stop, Reset, the steps of a proof and the requests the server answers. */
   toolbar: string;
 }
 
@@ -40,6 +40,7 @@ interface Manifest {
   grammar: { path: string };
   examples: { name: string; path: string; status?: string }[];
   outputs: { takes?: string[] }[];
+  workers: { variants: { features?: string[] }[] }[];
 }
 
 const json = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
@@ -89,13 +90,18 @@ export function languages(): LanguageInfo[] {
         ...(taken.has("stdin") ? ["standard input"] : []),
         ...(taken.has("argv") ? ["arguments"] : []),
       ].join(" and ");
+      const steps = manifest.workers.some((w) =>
+        w.variants.some((v) => v.features?.includes("steps")),
+      );
       return {
         id,
         name: manifest.name,
         description: manifest.description ?? "",
         aliases: manifest.aliases,
         takes,
-        toolbar: `run stop reset ${SERVER_REQUESTS[id] ?? ""}`.trim(),
+        toolbar: ["run stop reset", steps && "step-back step step-to", SERVER_REQUESTS[id]]
+          .filter(Boolean)
+          .join(" "),
         examples: manifest.examples.map((e) => {
           const code = readFileSync(join(base, e.path), "utf8").replace(/\n$/, "");
           const beside = join(base, e.path).replace(/\.\w+$/, "");
