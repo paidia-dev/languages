@@ -53,7 +53,9 @@ attributes #0 = { nounwind }
 !10 = !DILocation(line: 9, column: 3, scope: !9)
 `;
     expect(read(llvmIr(output, SOURCE))).toEqual({
-      text: `@.str = private constant [2 x i8] c"a\\00", align 1
+      text: `target triple = "wasm32-unknown-wasip1"
+
+@.str = private constant [2 x i8] c"a\\00", align 1
 
 define i32 @twice(i32 %0) local_unnamed_addr {
   %2 = shl i32 %0, 1
@@ -66,8 +68,8 @@ declare i32 @puts(ptr)
 ; 1 function of the library not shown
 `,
       lines: [
-        [3, 3],
-        [4, 4],
+        [5, 3],
+        [6, 4],
       ],
     });
   });

@@ -29,6 +29,20 @@ const E = {
 /** What Chromium, Firefox and WebKit say when a module's calls nest too deeply for them. */
 export const STACK_FULL = /call stack|recursion|stack overflow/i;
 
+/** The same on Linux, where the number is another one. */
+const LINUX: Record<number, number> = {
+  [E.badf]: 9,
+  [E.exist]: 17,
+  [E.inval]: 22,
+  [E.isdir]: 21,
+  [E.noent]: 2,
+  [E.nospc]: 28,
+  [E.notdir]: 20,
+  [E.notempty]: 39,
+  [E.notsup]: 95,
+  [E.spipe]: 29,
+};
+
 const TYPE = { device: 2, directory: 3, file: 4, stream: 6 } as const;
 const ALL_RIGHTS = (1n << 30n) - 1n;
 const SEEK_AND_TELL = (1n << 2n) | (1n << 5n);
@@ -178,6 +192,11 @@ export interface Options {
   piped?: boolean;
   /** Called before the module sleeps (`sleep(1)`): the time to show what it wrote. */
   beforeSleep?: () => void;
+  /**
+   * The module is one for wasm64, of Emscripten's C library: a pointer and a size have 8 bytes, and
+   * the errors are Linux's.
+   */
+  wide?: boolean;
 }
 
 interface Descriptor {
@@ -205,6 +224,14 @@ export class Wasi {
     for (const target of [0, 1, 2, options.files.root] as const)
       this.#descriptors.set(this.#descriptors.size, { target, position: 0, append: false });
     this.imports = this.#functions();
+    if (!options.wide) return;
+    // Pointers and sizes come as `bigint`. No number is larger than a `number` can be but the time
+    // of a file, which no function of that library sets.
+    for (const [name, call] of Object.entries(this.imports))
+      this.imports[name] = (...args: (number | bigint)[]) => {
+        const error = call(...(args.map(Number) as never[]));
+        return LINUX[error] ?? error;
+      };
   }
 
   /**
@@ -236,15 +263,21 @@ export class Wasi {
     return new TextDecoder().decode(this.#bytes(at, length));
   }
 
+  /** The size or pointer at an address, the `i`th of its kind there. */
+  #size(at: number, i: number): number {
+    return this.#options.wide
+      ? Number(this.#view().getBigUint64(at + i * 8, true))
+      : this.#view().getUint32((at >>> 0) + i * 4, true);
+  }
+  #setSize(at: number, i: number, to: number): void {
+    if (this.#options.wide) this.#view().setBigUint64(at + i * 8, BigInt(to), true);
+    else this.#view().setUint32((at >>> 0) + i * 4, to, true);
+  }
+
   /** The buffers of a scatter or gather list. */
   *#buffers(list: number, count: number): Generator<Uint8Array> {
-    for (let i = 0; i < count; i++) {
-      const view = this.#view();
-      yield this.#bytes(
-        view.getUint32((list >>> 0) + i * 8, true),
-        view.getUint32((list >>> 0) + i * 8 + 4, true),
-      );
-    }
+    for (let i = 0; i < count; i++)
+      yield this.#bytes(this.#size(list, i * 2), this.#size(list, i * 2 + 1));
   }
 
   #node(fd: number): Node | undefined {
@@ -289,7 +322,7 @@ export class Wasi {
     if (descriptor.target === 0) {
       if (stdin) stdin.rest = source.subarray(read);
     } else if (from === undefined) descriptor.position += read;
-    this.#view().setUint32(out, read, true);
+    this.#setSize(out, 0, read);
     return E.ok;
   }
 
@@ -315,7 +348,7 @@ export class Wasi {
       }
       if (at === undefined) descriptor.position = position;
     }
-    this.#view().setUint32(out, written, true);
+    this.#setSize(out, 0, written);
     return E.ok;
   }
 
@@ -386,18 +419,18 @@ export class Wasi {
     const encoded = list.map((s) => new TextEncoder().encode(`${s}\0`));
     return {
       sizes: (count: number, size: number) => {
-        this.#view().setUint32(count, encoded.length, true);
-        this.#view().setUint32(
+        this.#setSize(count, 0, encoded.length);
+        this.#setSize(
           size,
+          0,
           encoded.reduce((sum, s) => sum + s.length, 0),
-          true,
         );
         return E.ok;
       },
       get: (pointers: number, buffer: number) => {
         let at = buffer;
         for (const [i, bytes] of encoded.entries()) {
-          this.#view().setUint32(pointers + i * 4, at, true);
+          this.#setSize(pointers, i, at);
           this.#bytes(at, bytes.length).set(bytes);
           at += bytes.length;
         }

@@ -41,6 +41,8 @@ export async function runProgram(
     stdin: string;
     write: (stream: 1 | 2, bytes: Uint8Array) => void;
     beforeSleep: () => void;
+    /** The program is one for wasm64 (./wasi.ts). */
+    wide?: boolean;
     /** The program ends because its behaviour is undefined: how, and where; `file` may be "". */
     onUndefined: (message: string, file: string, line: number, column: number) => void;
   },
@@ -66,7 +68,8 @@ export async function runProgram(
       undefined: (file: number, line: number, column: number, message: number) => {
         const text = (at: number) => {
           const memory = instance.exports["memory"] as WebAssembly.Memory;
-          const bytes = new Uint8Array(memory.buffer, at);
+          // In a program for wasm64 an address is a `bigint`.
+          const bytes = new Uint8Array(memory.buffer, Number(at));
           return new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0)));
         };
         flush();

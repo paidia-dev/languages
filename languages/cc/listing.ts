@@ -184,6 +184,9 @@ export function llvmIr(output: string, source: Source): Item {
       });
   }
   const listing = new Listing(source);
+  // Without it a tool takes the text for one of its own machine's.
+  listing.add(lines.find((line) => line.startsWith("target triple = ")) ?? "");
+  listing.add("");
   write(listing, used(parts, new RegExp(IR_NAME, "g")));
   if (library > 0) {
     listing.add("");
