@@ -5,9 +5,9 @@
  *   node languages/mars/check.ts <package-dir>
  *
  * The kit proves the workers answer; this proves what they answer: the four outputs of one run,
- * the reader's input, every system call, each way a program ends, runs at the same time, what is
- * said of a text that does not assemble, and that the help and the grammar cover every
- * instruction. Whether the instructions do what they should is reference.ts's.
+ * the reader's input, every system call, each way a program ends, runs at the same time and one
+ * after the other, what is said of a text that does not assemble, and that the help and the grammar
+ * cover every instruction. Whether the instructions do what they should is reference.ts's.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,9 +20,10 @@ import type { Dialect } from "./dialect.ts";
 import { DIALECTS } from "./dialects.ts";
 import { execute } from "./execute.ts";
 import { instructions } from "./help.ts";
+import { memory } from "./memory.ts";
 import { report, run as runProgram } from "./program.ts";
 import { listing } from "./show.ts";
-import { type Define, modules } from "./simulator.ts";
+import { type Define, modules, STOP } from "./simulator.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
@@ -127,9 +128,10 @@ function program(text: string, given: Given = {}) {
 }
 
 /** The simulator itself, for what the workers do not tell or would take long to. */
-const fresh = modules(
-  runInThisContext(`${readFileSync(join(dir, "simulator.js"), "utf8")}\nsimulator`) as Define,
-);
+const script = `${readFileSync(join(dir, "simulator.js"), "utf8")}\nsimulator`;
+const fresh = modules(() => runInThisContext(script) as Define);
+/** A page that gives a program no input and shows nothing. */
+const silent = { read: async () => null, write: () => {}, signal: new AbortController().signal };
 const one = fresh();
 
 let failed = 0;
@@ -1115,6 +1117,21 @@ ${n}`);
   const kept = row("s0", await again("registers"));
   same("and leaves its registers, though they were asked for while it went on", kept, own);
 
+  // Runs one after the other are in one simulator.
+  const store = (n: number) => {
+    const at = either(", x, t1", ", x");
+    return program(local(`.data\nx: .word 0\n.text\nli s0, ${n}\nsw s0${at}\n${EXIT}`));
+  };
+  const [one, other] = [store(1), store(2)];
+  await one("run");
+  await other("run");
+  const mine = [await one("registers"), await one("memory")];
+  same(
+    "a run leaves its registers and its memory, also when another program has run since",
+    [row("s0", mine[0] as Produced), mine[1]?.tables],
+    [1, [["0x10010000 x 0x00000001 1"]]],
+  );
+
   // After a Stop `registers` alone is a new run, on what the stopped one was given: also the input
   // that it had not read yet.
   const stop = new AbortController();
@@ -1471,6 +1488,154 @@ if (riscv) {
   );
 }
 
+// Nor does what an earlier program left show in the next one, wherever that ended.
+{
+  const x = ".data\nx: .word 7\n.text\n";
+  // Each changes what it can: registers, counters, flags, the memory, the heap, a reservation.
+  const change = either(
+    `${x}la s0, x
+lr.w s1, (s0)
+li a0, 4096
+li a7, 9
+ecall
+sw a0, (a0)
+sw a0, -400(sp)
+li s2, 0x10018000
+sw s2, (s2)
+li t1, 0x7f
+csrw fcsr, t1
+csrw uscratch, t1
+fcvt.d.w ft0, t1
+fcvt.d.w fs1, t1
+li a0, 1
+li a1, 5
+li a7, 40
+ecall
+`,
+    `${x}la $s0, x
+ll $s1, ($s0)
+li $a0, 4096
+li $v0, 9
+syscall
+sw $v0, ($v0)
+sw $v0, -400($sp)
+li $s2, 0x10018000
+sw $s2, ($s2)
+mult $s2, $s2
+mtc1 $s2, $f0
+mtc1 $s2, $f21
+c.eq.s 3, $f0, $f0
+mtc0 $s2, $14
+li $a0, 1
+li $a1, 5
+li $v0, 40
+syscall
+`,
+  );
+  const handler = either(
+    "la t1, h\ncsrw utvec, t1\ncsrsi ustatus, 1\nlw t0, (zero)\nh: j h\n",
+    "lw $t0, ($zero)\n.ktext 0x80000180\nh: j h\n",
+  );
+  /** Programs, and after how many instructions they are left; without a number they run to their end. */
+  const earlier: [name: string, text: string, instructions?: number][] = [
+    ["one that ended", `${change}${local(EXIT)}`],
+    ["one that failed", `${change}${either("lw t0, (zero)", "lw $t0, ($zero)")}\n`],
+    ["one stopped in its handler", `${change}${handler}`, 1000],
+    ...(riscv
+      ? ([["one for 64 bits", `.attribute arch, "rv64gc"\nli t0, 0x123456789a\nli sp, 0\n`]] as [
+          string,
+          string,
+        ][])
+      : ([["one stopped before a delay slot", ".set noreorder\nb a\nnop\nnop\na: nop\n", 1]] as [
+          string,
+          string,
+          number,
+        ][])),
+  ];
+  const look = either(
+    `${x}la t0, x
+li t1, 5
+sc.w s1, t1, (t0)
+lw s2, x
+li s3, 0x10018000
+lw s4, (s3)
+lw s5, -400(sp)
+li a0, 4
+li a7, 9
+ecall
+mv s6, a0
+lw s7, (s6)
+csrr s8, fcsr
+csrr s9, uscratch
+csrr s10, utvec
+csrr s11, ustatus
+rdcycle t2
+rdinstret t3
+li a7, 41
+li a0, 1
+ecall
+sw a0, x, t6
+li a0, 0
+lw t4, (zero)
+`,
+    `${x}la $t0, x
+lw $s2, x
+li $s3, 0x10018000
+lw $s4, ($s3)
+lw $s5, -400($sp)
+li $a0, 4
+li $v0, 9
+syscall
+move $s6, $v0
+lw $s7, ($s6)
+mfc0 $t2, $12
+mfc0 $t3, $13
+mfc0 $t4, $14
+li $v0, 41
+li $a0, 1
+syscall
+sw $a0, x
+li $a0, 0
+lw $t4, ($zero)
+`,
+  );
+  /** What a program leaves, and the number it stored at `x`. */
+  const after = async (simulator: typeof one, text: string) => {
+    const ran = await runProgram(simulator, dialect, text, ["a"], silent);
+    if (Array.isArray(ran)) throw new Error(ran[0]?.message);
+    const at = ran.program.getAddressOfLabel("x");
+    const stored = Array.from(ran.program.readMemoryBytes(at, 4)).join(" ");
+    const code = `${text}\n${either("", "c.eq.s $f0, $f0")}`;
+    const state = [
+      report(ran, dialect, text, 0),
+      ran.instructions,
+      ran.program.programCounter,
+      dialect.bits(ran.program).map(String),
+      dialect.floatingCells(ran.program),
+      dialect.rest(ran.program, code),
+      memory(ran)().map((item) => JSON.stringify(item).replace(/\["0x10010000".*?\]/, "")),
+    ];
+    return { state, stored };
+  };
+  const wanted = (await after(fresh(), look)).state;
+  // `look` stores the next random number of the generator that `change` starts.
+  const seeded = await after(
+    fresh(),
+    `${change}${either("li a0, 1\nli a7, 41\necall\nsw a0, x, t6", "li $a0, 1\nli $v0, 41\nsyscall\nsw $a0, x")}\n${local(EXIT)}`,
+  );
+  const used = fresh();
+  for (const [name, text, instructions] of earlier) {
+    const program = instructions === undefined ? undefined : assemble(used, dialect, text).program;
+    if (program) {
+      program.initialize(false);
+      const reason = await program.simulateWithLimit(instructions as number);
+      if (reason !== STOP.limit) throw new Error(`${name}: ${reason}`);
+    } else await runProgram(used, dialect, text, [], silent);
+    const { state, stored } = await after(used, look);
+    same(`a program after ${name}`, [state, stored === seeded.stored], [wanted, false]);
+  }
+}
+
 // The help and the colours.
 {
   const known = instructions(one, dialect);
@@ -1530,6 +1695,48 @@ if (riscv) {
     ),
     [],
   );
+}
+
+// Runs do not make the next ones slower. Each stands beside one of the same loop in a simulator
+// here that no other shares its script with (simulator.ts): what else the machine does slows both.
+{
+  const text = local(`.data
+x: .word 0
+.text
+la t3, x
+li t0, 200000
+loop: lw t1, (t3)
+addi t1, t1, 1
+sw t1, (t3)
+addi t0, t0, -1
+bnez t0, loop
+${EXIT}`);
+  const host = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+  const run = program(text, { host });
+  const alone = fresh();
+  /** The processor's time for it, in ms. */
+  const spent = async (work: () => Promise<unknown>) => {
+    const before = process.cpuUsage();
+    await work();
+    const { user, system } = process.cpuUsage(before);
+    return Math.round((user + system) / 1000);
+  };
+  const inWorker: number[] = [];
+  const here: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    inWorker.push(await spent(() => run("run")));
+    here.push(await spent(() => runProgram(alone, dialect, text, [], silent)));
+  }
+  await host.close();
+  // Of the last ten, since a run may meet a slower processor than the next. They took four times as
+  // long when all simulators shared one evaluation of the script.
+  const [late = 0, best = 0] = [inWorker, here].map((all) =>
+    all.slice(-10).reduce((sum, ms) => sum + ms, 0),
+  );
+  expect("the twentieth run is as fast as in a simulator alone", late < 2 * best, () => ({
+    inWorker,
+    here,
+  }));
 }
 
 same("no promise failed unheard", unhandled.map(String), []);

@@ -1,6 +1,7 @@
-/** What a program wrote to its memory: noted while it runs, a table afterwards. */
+/** What a program wrote to its memory: noted while it runs, read at its end, a table when asked for. */
 import type { Item } from "@paidia/protocol";
 import { type Cell, double, hex, single } from "./dialect.ts";
+import type { Ran } from "./program.ts";
 import type { Program } from "./simulator.ts";
 
 /** The data, the heap and the stack, and in MIPS `.kdata`. */
@@ -69,6 +70,8 @@ export class Written {
               half = -1;
             }
           };
+    // An earlier program's are still there.
+    program.removeMemoryObservers();
     program.addMemoryWriteObserver(FROM, TO, seen);
     program.addMemoryWriteObserver(KERNEL_FROM, KERNEL_TO, (address, size) =>
       seen(address >>> 0, size),
@@ -82,6 +85,27 @@ export class Written {
         const mark = page[at];
         if (mark) yield [number * PAGE + at, mark];
       }
+  }
+
+  /** Reads what stands at these places now, and gives what looks it up. */
+  read(program: Program): (address: number, size: number) => Uint8Array {
+    const pages = new Map(
+      Array.from(this.pages, ([number, page]) => {
+        const first = page.findIndex((mark) => mark > 0);
+        const last = page.findLastIndex((mark) => mark > 0);
+        const length = last + ((page[last] ?? 0) & SIZE) - first;
+        const bytes = program.readMemoryBytes(number * PAGE + first, length);
+        return [number, { first, bytes: Uint8Array.from(bytes) }];
+      }),
+    );
+    return (address, size) => {
+      const { first, bytes } = pages.get(Math.floor(address / PAGE)) as {
+        first: number;
+        bytes: Uint8Array;
+      };
+      const at = (address % PAGE) - first;
+      return bytes.slice(at, at + size);
+    };
   }
 }
 
@@ -106,9 +130,18 @@ function names(program: Program): (address: number) => string {
   };
 }
 
-/** What the program wrote, by address, as it is now. */
-export function memory(program: Program, written: Written): Item[] {
+/** What the program wrote, by address, as it is now. Its simulator may then get another program. */
+export function memory({ program, written }: Ran): () => Item[] {
   const name = names(program);
+  const read = written.read(program);
+  return () => table(written, name, read);
+}
+
+function table(
+  written: Written,
+  name: ReturnType<typeof names>,
+  read: ReturnType<Written["read"]>,
+): Item[] {
   const rows: Cell[][] = [];
   let more = 0;
   /** Neighbouring bytes, which may be text. */
@@ -131,7 +164,7 @@ export function memory(program: Program, written: Written): Item[] {
   };
   for (const [address, mark] of written.places()) {
     const size = mark & SIZE;
-    const now = Uint8Array.from(program.readMemoryBytes(address, size));
+    const now = read(address, size);
     const view = new DataView(now.buffer);
     const [byte = 0] = now;
     if (size === 1 && ((byte >= 32 && byte < 127) || byte === 10 || byte === 0)) {

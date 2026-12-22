@@ -116,6 +116,9 @@ function size(statement: string): string {
   return `${bytes}, the bytes that \`${name}\` moves`;
 }
 
+/** Whether the simulator itself failed: what it says more is in words of Java's or JavaScript's. */
+export const failed = (message: string) => /\b(Internal error|java|JavaScript)\b/.test(message);
+
 /** The message of a program that a fault ended; `statement` is the text of its line. */
 export function explainFault(
   { message: said, typed }: Extract<Outcome, { by: "fault" }>,
@@ -161,9 +164,7 @@ export function explainFault(
     return "A number of 64 bits is in two registers, of which the first has an even number: `$f0`, `$f2`, …";
   if (/^Upper bound of range/.test(message))
     return `The upper bound in \`${dialect.id === "mips" ? "$a1" : "a1"}\` has to be 1 or more`;
-  // A fault of the simulator: what it says more is in words of Java's or JavaScript's.
-  if (/^Internal error|\b(java|JavaScript)\b/.test(message))
-    return `${dialect.tool.toUpperCase()} itself failed here, and says no more`;
+  if (failed(message)) return `${dialect.tool.toUpperCase()} itself failed here, and says no more`;
   const plain = message.replace(/ \(syscall (\d+)\)$/, " (system call $1)");
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }

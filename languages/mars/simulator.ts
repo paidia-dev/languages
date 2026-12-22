@@ -3,8 +3,14 @@
  * maintained form of Dario Speciale's `rarsjs` and `marsjs`, compiled to JavaScript by TeaVM
  * (modules/languages/_mars). Both have the same interface but for the few members marked below.
  *
- * Both keep their state in static fields, so a module holds one program at a time: `load` gives
- * a function that makes a new module, and each run has its own.
+ * Both keep their state in static fields, so a module holds one program at a time. The next one
+ * finds a module as if it were new: `assemble` empties the memory, `initialize` sets the rest back.
+ * Only observers of the memory stay, and the count of instructions goes on.
+ *
+ * `load` gives a function that makes a new module, each from `simulator.js` evaluated anew. An
+ * engine keeps with a script what it has learnt of its functions, above all whose fields they read.
+ * Every module has classes of its own, so modules of one evaluation spoil that for each other: with
+ * the second a program takes 1.6 times as long in V8, from the fifth on three times.
  */
 
 export interface AssembleError {
@@ -66,6 +72,9 @@ export interface Program {
     end: number,
     seen: (address: number, length: number) => void,
   ): number;
+  /** Also those of earlier programs. */
+  removeMemoryObservers(): void;
+  /** Counted since the module was made, also those of earlier programs. */
   getInstructionsExecuted(): number;
   getCompiledStatements(): ArrayLike<Statement>;
   /** By address, length, kind (0 code, 1 data, 2 reserved), section and alignment. */
@@ -149,19 +158,28 @@ export interface Simulator {
 /** What `simulator.js` defines: the compiled module as a function of its `exports`. */
 export type Define = (exports: object) => void;
 
-export function modules(define: Define): () => Simulator {
+/** Gives what makes a new module, each by a `Define` of its own. */
+export function modules(evaluate: () => Define): () => Simulator {
   return () => {
     const exports = {};
-    define(exports);
+    evaluate()(exports);
     return exports as Simulator;
   };
 }
 
 declare function importScripts(...urls: string[]): void;
 
-/** Loads `simulator.js` in a worker. */
+/** Loads `simulator.js` in a worker: at once for the first module, again for each further one. */
 export function load(): () => Simulator {
-  importScripts("simulator.js");
-  // A `var` of a classic script is a property of the worker's global object.
-  return modules((globalThis as unknown as { simulator: Define }).simulator);
+  const evaluate = () => {
+    importScripts("simulator.js");
+    // A `var` of a classic script is a property of the worker's global object.
+    return (globalThis as unknown as { simulator: Define }).simulator;
+  };
+  let first: Define | undefined = evaluate();
+  return modules(() => {
+    const define = first ?? evaluate();
+    first = undefined;
+    return define;
+  });
 }

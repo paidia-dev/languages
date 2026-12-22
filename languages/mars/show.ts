@@ -2,6 +2,7 @@
 import type { Item } from "@paidia/protocol";
 import { type Cell, type Dialect, hex, type Names } from "./dialect.ts";
 import { whole } from "./memory.ts";
+import type { Ran } from "./program.ts";
 import { definitions, has, mask, statementOn } from "./scan.ts";
 import { KIND, layout, type Program, type Statement } from "./simulator.ts";
 
@@ -35,10 +36,8 @@ export const included = (program: Program, firstLine: number): Item[] =>
 
 /** The registers that the reader's code names or the program changed, then what else it left. */
 export function registers(
-  program: Program,
+  { program, instructions, before }: Ran,
   dialect: Dialect,
-  /** `dialect.bits` as the program started. */
-  before: bigint[],
   text: string,
   /** Where the reader's code starts, below a page's hidden setup. */
   firstLine: number,
@@ -60,7 +59,7 @@ export function registers(
   const rest: [string, Cell][] = [
     ...dialect.rest(program, code),
     ["pc", hex(program.programCounter >>> 0)],
-    ["Instructions", program.getInstructionsExecuted()],
+    ["Instructions", instructions],
   ];
   return [
     ...(rows.length > 0 ? [table(["Register", "Hexadecimal", "Signed"], rows)] : []),

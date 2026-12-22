@@ -11,8 +11,11 @@ import type { Program, Simulator } from "./simulator.ts";
 export type Status = "ok" | "error";
 
 export interface Ran {
+  /** It holds until its simulator gets another one. */
   program: Program;
   outcome: Outcome;
+  /** How many it executed. */
+  instructions: number;
   written: Written;
   /** The registers as the program started. */
   before: bigint[];
@@ -39,7 +42,7 @@ export const errors = (problems: Problem[], firstLine: number): Item[] => [
   ),
 ];
 
-/** Assembles a text and runs it, in a simulator of its own. */
+/** Assembles a text and runs it, in a simulator that no other run is in. */
 export async function run(
   simulator: Simulator,
   dialect: Dialect,
@@ -55,12 +58,14 @@ export async function run(
   const written = new Written(program);
   const before = dialect.bits(program);
   const start = program.programCounter;
+  const earlier = program.getInstructionsExecuted();
   const outcome: Outcome = Array.from(program.getCompiledStatements()).some(
     ({ address }) => address === start,
   )
     ? await execute(program, io)
     : { by: "nothing" };
-  return { program, outcome, written, before };
+  const instructions = program.getInstructionsExecuted() - earlier;
+  return { program, outcome, instructions, written, before };
 }
 
 /** Where a program started, if that may be why it went astray. */
@@ -77,7 +82,7 @@ function where(text: string): string {
 
 /** What to say of how a program ended, and whether that is an error. */
 export function report(
-  { program, outcome }: Ran,
+  { program, outcome, instructions }: Ran,
   dialect: Dialect,
   text: string,
   firstLine: number,
@@ -114,7 +119,7 @@ export function report(
         status: "error",
         items: [
           stderr(
-            `The program did not end: stopped after ${MAX_MS / 1000} seconds and ${program.getInstructionsExecuted().toLocaleString("en")} instructions, at ${lineAt(program.programCounter)}.`,
+            `The program did not end: stopped after ${MAX_MS / 1000} seconds and ${instructions.toLocaleString("en")} instructions, at ${lineAt(program.programCounter)}.`,
           ),
         ],
       };

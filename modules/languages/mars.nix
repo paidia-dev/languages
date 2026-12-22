@@ -17,8 +17,8 @@
 #       The examples again, as the kit does not count them separately.
 #   checks.<id>-behaviour
 #       What the kit does not ask (languages/mars/check.ts): the four outputs, input, every
-#       system call, each way a program ends, runs at the same time, the messages, the help and
-#       the colours.
+#       system call, each way a program ends, runs at the same time and one after the other, the
+#       messages, the help and the colours.
 #   checks.<id>-reference
 #       Every form of every instruction on edge values, against what LLVM's assembler and the
 #       emulator QEMU gave (languages/mars/reference.ts, which also says how to make it anew).

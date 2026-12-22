@@ -37,9 +37,9 @@ const id = (
   JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as { dialect: Dialect["id"] }
 ).dialect;
 const dialect = DIALECTS[id];
-const fresh = modules(
-  runInThisContext(`${readFileSync(join(dir, "simulator.js"), "utf8")}\nsimulator`) as Define,
-);
+const script = `${readFileSync(join(dir, "simulator.js"), "utf8")}\nsimulator`;
+/** One for all programs, as the package's worker has for runs one after the other. */
+const simulator = modules(() => runInThisContext(script) as Define)();
 const file = join(import.meta.dirname, `reference-${id}.jsonl`);
 const machines = id === "riscv" ? [riscvMachine(32), riscvMachine(64)] : [MIPS];
 
@@ -66,7 +66,7 @@ const split = (machine: Machine, items: Item[], out: Uint8Array): Uint8Array[] =
   });
 
 /** Assembles the items here. */
-function assembled(machine: Machine, items: Item[], delayed: boolean, simulator = fresh()) {
+function assembled(machine: Machine, items: Item[], delayed: boolean) {
   dialect.prepare(simulator);
   const { text, lines } = machine.program(items, "here", delayed);
   const program = dialect.make(simulator, text) as Memory;
@@ -79,12 +79,9 @@ function assembled(machine: Machine, items: Item[], delayed: boolean, simulator 
   return { program, statements, lines };
 }
 
-/** As the package's own, it assembles one program after the other. */
-const assembler = fresh();
-
 /** The words of an item, in a program of its own: some depend on where they stand. */
 function wordsOf(machine: Machine, item: Item): string {
-  const alone = assembled(machine, [item], machine.delays, assembler);
+  const alone = assembled(machine, [item], machine.delays);
   if (typeof alone === "string") return alone;
   const [from = 0, to = 0] = alone.lines[0] ?? [];
   return alone.statements
@@ -179,7 +176,7 @@ async function inChunks<T>(items: Item[], each: (items: Item[]) => Promise<T[] |
 
 /** What QEMU gives for the items, where the simulator gives the same. */
 async function record(machine: Machine): Promise<Entry[]> {
-  const items = machine.items(fresh());
+  const items = machine.items(simulator);
   const { delays } = machine;
   return inChunks<Entry>(items, async (chunk) => {
     const name = machine.name(chunk[0] as Item);
@@ -219,7 +216,7 @@ async function record(machine: Machine): Promise<Entry[]> {
 /** Compares the simulator with what the file has for the items, which stand there in their order. */
 async function compare(machine: Machine, entries: Entry[]) {
   let count = 0;
-  const items = machine.items(fresh());
+  const items = machine.items(simulator);
   if (items.length !== entries.length)
     fail(`${machine.title} has ${items.length} items, and the file ${entries.length}`);
   const known = new Map(items.map((item, i) => [item, entries[i]]));
@@ -246,7 +243,6 @@ async function compare(machine: Machine, entries: Entry[]) {
 
 /** The bytes of lines of data here; null if they are refused. */
 function dataHere(line: string): string | null {
-  const simulator = fresh();
   dialect.prepare(simulator);
   const program = dialect.make(simulator, `.data\n${line}\n.text\nmain: nop\n`);
   if (program.assemble().hasErrors) return null;

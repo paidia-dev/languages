@@ -138,9 +138,9 @@ test.each([
       { address: 0x400004, sourceLine: 3 },
     ],
     programCounter: 0x400004,
-    getInstructionsExecuted: () => 1234,
   } as unknown as Program;
-  const ran = { program, outcome, written: undefined as unknown as Written, before: [] };
+  const written = undefined as unknown as Written;
+  const ran = { program, outcome, instructions: 1234, written, before: [] };
   const told = report(ran, riscv, "nop\nebreak\nnop\n", 0);
   const text = told.items.map((item) => (item.data as { text: string }).text).join("");
   expect([told.status, text]).toEqual([status, said]);

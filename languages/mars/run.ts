@@ -1,7 +1,9 @@
 /**
  * The run worker of the RISC-V and the MIPS package: assembles the program with the simulator's
- * own assembler and runs it there. Several documents may share this worker and run at once: each
- * run has a simulator of its own, since one holds a single program (simulator.ts).
+ * own assembler and runs it there. A simulator holds a single program (simulator.ts). Several
+ * documents may share this worker and run at once, each then in a simulator of its own. Runs one
+ * after the other have the same one, which the engine has optimized: what is kept of a run is read
+ * from it at the run's end.
  *
  * - `run` streams what the program prints and gives it the reader's input; where a fault stopped
  *   it is a diagnostic.
@@ -14,12 +16,13 @@
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { type ProduceContext, serve } from "@paidia/worker";
 import { LastRuns } from "../last-run.ts";
-import { assemble, data, type Problem } from "./assemble.ts";
+import { assemble, data } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
 import { DIALECTS } from "./dialects.ts";
 import type { Console } from "./execute.ts";
 import { memory } from "./memory.ts";
-import { errors, type Ran, report, run as runProgram, type Status } from "./program.ts";
+import { failed } from "./messages.ts";
+import { errors, report, run as runProgram, type Status } from "./program.ts";
 import { included, listing, registers } from "./show.ts";
 import { load, type Simulator } from "./simulator.ts";
 
@@ -38,15 +41,15 @@ const words = (items: Item[]) => items.filter(({ kind }) => kind === "text/x-ans
 function start(config: Config) {
   const dialect = DIALECTS[config.dialect];
   const fresh = load();
-  /** For the listing, which runs nothing. */
-  let assembler: Simulator | undefined;
+  /** The simulator that no run is in, if there is one. */
+  let idle: Simulator | undefined;
 
   interface Left {
     status: Status;
-    /** The errors of a program that did not assemble, or what ran. */
-    result: Problem[] | Ran;
-    /** What is said of its end, where `run` did not say it. */
+    /** The errors of a program that did not assemble, or what is said of its end where `run` did not. */
     end: Item[];
+    registers: Item[];
+    memory(): Item[];
   }
   const runs = new LastRuns<Left>();
 
@@ -55,42 +58,52 @@ function start(config: Config) {
     argv: string[],
     io: Omit<Console, "signal">,
   ): Promise<{ answer: { status: Status; items: Item[] }; left?: Left }> {
-    const result = await runProgram(fresh(), dialect, text, argv, { ...io, signal });
-    const answer = Array.isArray(result)
-      ? {
-          status: "error" as const,
-          items: [
-            ...errors(result, firstLine),
-            {
-              kind: "application/vnd.playground.diagnostics+json",
-              data: result.map((problem) => ({ ...problem, source: dialect.tool })),
-            },
-          ],
-        }
-      : report(result, dialect, text, firstLine);
-    if (signal.aborted) return { answer };
-    return { answer, left: { status: answer.status, result, end: [] } };
+    const simulator = idle ?? fresh();
+    idle = undefined;
+    const result = await runProgram(simulator, dialect, text, argv, { ...io, signal });
+    if (Array.isArray(result)) {
+      idle = simulator;
+      const status = "error";
+      const end = errors(result, firstLine);
+      const problems = {
+        kind: "application/vnd.playground.diagnostics+json",
+        data: result.map((problem) => ({ ...problem, source: dialect.tool })),
+      };
+      return {
+        answer: { status, items: [...end, problems] },
+        left: { status, end, registers: [], memory: () => [] },
+      };
+    }
+    const { program, outcome } = result;
+    const answer = report(result, dialect, text, firstLine);
+    const leave = (): Left => {
+      const setup = included(program, firstLine);
+      const written = memory(result);
+      return {
+        status: answer.status,
+        end: [],
+        registers: [...registers(result, dialect, text, firstLine), ...setup],
+        memory: () => [...written(), ...setup],
+      };
+    };
+    const left = signal.aborted ? {} : { left: leave() };
+    // One that failed itself is given up.
+    if (outcome.by !== "fault" || !failed(outcome.message)) idle = simulator;
+    return { answer, ...left };
   }
 
   /** Shows what a run of the program left. */
   async function after(
     output: string,
     context: ProduceContext,
-    show: (ran: Ran) => Item[],
+    show: (left: Left) => Item[],
   ): Promise<{ status: Status; items: Item[] }> {
-    const { firstLine } = context;
     const last = await runs.after(output, context, async ({ argv }, read) => {
       const { answer, left } = await run(context, argv, { read, write: () => {} });
       return left ? { left: { ...left, end: words(answer.items) } } : {};
     });
     if (!last) return { status: "error", items: [] };
-    const { status, result, end } = last;
-    return {
-      status,
-      items: Array.isArray(result)
-        ? errors(result, firstLine)
-        : [...end, ...show(result), ...included(result.program, firstLine)],
-    };
+    return { status: last.status, items: [...last.end, ...show(last)] };
   }
 
   serve({
@@ -99,18 +112,15 @@ function start(config: Config) {
     produce: {
       run: (context) =>
         runs.run(context, ({ argv }, read) => run(context, argv, { read, write: context.print })),
-      registers: (context) =>
-        after("registers", context, ({ program, before }) =>
-          registers(program, dialect, before, context.document.text, context.firstLine),
-        ),
-      memory: (context) =>
-        after("memory", context, ({ program, written }) => memory(program, written)),
+      registers: (context) => after("registers", context, (left) => left.registers),
+      memory: (context) => after("memory", context, (left) => left.memory()),
       listing: ({ document, firstLine }) => {
-        assembler ??= fresh();
+        // It runs nothing, and is done with it at once.
+        idle ??= fresh();
         const { text } = document;
         const setup = text.split("\n").slice(0, firstLine).join("\n");
-        const hidden = setup === "" ? new Set<number>() : data(assembler, dialect, setup);
-        const { problems, program } = assemble(assembler, dialect, text);
+        const hidden = setup === "" ? new Set<number>() : data(idle, dialect, setup);
+        const { problems, program } = assemble(idle, dialect, text);
         return program
           ? { status: "ok", items: listing(program, dialect, text, firstLine, hidden) }
           : { status: "error", items: errors(problems, firstLine) };

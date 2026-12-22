@@ -7,6 +7,8 @@ The run.
   -1. Both made room for the length asked for, up to 2 GB, before they looked at the memory.
 - ReadChar gave half of a character beyond 16 bits.
 - A load tells no observer: here only stores have one, and the notice took longer than the load.
+- `initialize` left the branch of a program that was stopped before its delay slot: the next program
+  on the same simulator went to its target.
 
 --- a/marsjs/src/main/java/app/specy/marsjs/JsMips.java
 +++ b/marsjs/src/main/java/app/specy/marsjs/JsMips.java
@@ -24,6 +26,17 @@ The run.
      @JSExport
      public static void initializeMIPS() {
          MIPS.initializeMIPS();
+--- a/mars/src/main/java/app/specy/mars/MIPS.java
++++ b/mars/src/main/java/app/specy/mars/MIPS.java
+@@ -233,6 +233,8 @@
+         if (entrySymbol != null) RegisterFile.initializeProgramCounter(entrySymbol);
+         else RegisterFile.initializeProgramCounter(startAtMain);
+         Stack.clearCallStack();
++        // nor a branch of a program that was stopped before its delay slot
++        app.specy.mars.simulator.DelayedBranch.clear();
+         // A new run starts with an empty heap, where this program's heap starts.
+         Globals.memory.resetHeap(main.getHeapStart());
+         // The state of the run: a new one has not exited, and its random generators start afresh.
 --- a/mars/src/main/java/app/specy/mars/mips/hardware/Memory.java
 +++ b/mars/src/main/java/app/specy/mars/mips/hardware/Memory.java
 @@ -256,8 +256,7 @@
@@ -135,6 +148,17 @@ The run.
        RegisterFile.updateRegister(2, retValue); // set returned value in register
  
        // Getting rid of processing exception. It is the responsibility of the
+--- a/mars/src/main/java/app/specy/mars/simulator/DelayedBranch.java
++++ b/mars/src/main/java/app/specy/mars/simulator/DelayedBranch.java
+@@ -124,7 +124,7 @@
+ 	 * Clear the delayed branch. This must be done immediately after setting the
+ 	 * program counter to the target address. This method has package visibility.
+ 	 */
+-	static void clear() {
++	public static void clear() {
+ 		state = CLEARED;
+ 		branchTargetAddress = 0;
+ 	}
 --- a/mars/src/main/java/app/specy/mars/simulator/Simulator.java
 +++ b/mars/src/main/java/app/specy/mars/simulator/Simulator.java
 @@ -47,6 +47,8 @@

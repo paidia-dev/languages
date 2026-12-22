@@ -3156,10 +3156,18 @@ without the window.
   speed is enough.
 - **Two builds, one source.** A module with both simulators would make each playground load both;
   they share no class, as each has its own copy of what MARS had.
-- **Two workers.** The editor's assembles and never runs. In the run worker each run has a simulator
-  of its own, a new instance of the module, since both keep their state in static fields. Runs take
-  turns of 40 ms, by a timer: in WebKit a message to itself would hold up the timers of the other
-  runs, which the simulator waits for.
+- **Two workers.** The editor's assembles and never runs. In the run worker, runs at the same time
+  have a simulator each, a new instance of the module, since both keep their state in static fields.
+  They take turns of 40 ms, by a timer: in WebKit a message to itself would hold up the timers of the
+  other runs, which the simulator waits for.
+- **One simulator for runs one after the other** (2026-12-23). RARS and MARS set back what a program
+  left, but for a branch before its delay slot (`mars-run`). `registers` and `memory` are read at a
+  run's end. Before, each run made an instance, all from one evaluation of the script, and the same
+  loop took up to three times as long from the fifth run on. An engine keeps with a script what it
+  has learnt of its functions; each instance has classes of its own, and V8 gives up on code that has
+  met more than four. So an instance for a run beside another one is made from the script evaluated
+  anew. Doing that for every run is as fast, but Chromium's memory grew by 600 MB in 200 runs: V8
+  keeps the optimized code of the old instances.
 
 **The outputs.** `run` is the console: what the program prints, and where a fault stopped it, as
 text and as a diagnostic. `registers` and `memory` show what that run left: the registers that the
@@ -3212,7 +3220,7 @@ a pseudo-instruction, made as the text changes.
 | `rars-numbers` | floating point: results that are not a number, conversions to whole numbers (2.5 gave 3), the flags for overflow and underflow, the sign of zero in `fnmadd` and `fnmsub` |
 | `rars-assembler`, `mars-assembler` | numbers that do not fit wrapped (`.word 4294967296` stored 0), `.word label, -1` was refused, `1+2` was two numbers, `.float` rounded twice; RV64's `li 0x80000000` was negative; a branch to a label named like an instruction went astray; unknown directives and escapes, and instructions among the data, were left out; macros or names that double each other, and a value repeated 100,000,000 times, held up the worker; `.space` made room where no memory is |
 | `mars-instructions` | `cvt.w.s` and `cvt.w.d` did not round to the nearest; `bgt` and `ble` with 2147483647; `la` with a register checked for overflow |
-| `rars-run`, `mars-run` | a jump to where no instruction is ended the program as if it were done; a load from the keyboard's or display's address gave 0; for 64 bits a whole number was printed by its low 32, and `sd` stored at any address; a length that is negative, or more than the memory, was a fault of Java's. MARS's setting for delay slots gets its place in the JavaScript class. A load tells no observer, which took longer than the load |
+| `rars-run`, `mars-run` | a jump to where no instruction is ended the program as if it were done; a load from the keyboard's or display's address gave 0; for 64 bits a whole number was printed by its low 32, and `sd` stored at any address; a length that is negative, or more than the memory, was a fault of Java's. a program stopped before a delay slot left its branch to the next one. MARS's setting for delay slots gets its place in the JavaScript class. A load tells no observer, which took longer than the load |
 
 **How it was compared.** `reference.ts` writes programs that run every form of nearly every
 instruction on edge values. It leaves out those that end or trap a program, wait, order memory, or
@@ -3224,7 +3232,7 @@ gave the bytes that LLVM gives, or are refused. `reference-<id>.jsonl` keeps the
 `checks.<id>-reference` compares with them, for MIPS with and without delay slots.
 `checks.<id>-behaviour` has the rest: when MIPS's traps, checked sums, products and divisions end a
 program (3,024 cases, by their definition), RISC-V's counters, every system call, each way to end,
-runs at the same time, the messages, the help and the colours.
+runs at the same time and one after the other, the messages, the help and the colours.
 
 **Where they differ from a processor.** The registers start at 0 but for `sp` and `gp`. A program
 can neither read nor change its own instructions. RISC-V: a load or store at an address that is no
@@ -3250,6 +3258,16 @@ held to half a core; the first number is RISC-V's (32 bits), the second MIPS's:
 | Firefox, half a core | 16 | 1.7, 1.3 s | 0.2, 0.5 s | 2.1, 1.6 million | 1.4, 1.2 million | 3.4, 3.5 s |
 | WebKit | 18 | 0.44, 0.34 s | 94, 139 ms | 3.2, 3.9 million | 2.7, 2.6 million | 0.8, 1.1 s |
 | WebKit, half a core | 17 | 2.4, 2.3 s | 0.5, 0.6 s | 2.6, 2.0 million | 1.6, 1.4 million | 2.9, 3.0 s |
+
+The times are also from before runs shared a simulator. Since then the next run of a short program
+takes 2 to 13 ms in all three browsers at full speed. Ten runs of one loop of 2 million instructions,
+the first and the last of them, at a load average of 18 to 24:
+
+| | RISC-V before | RISC-V now | MIPS before | MIPS now |
+|---|---|---|---|---|
+| Chromium | 0.42, 0.99 s | 0.56, 0.31 s | 0.72, 1.97 s | 0.69, 0.24 s |
+| Firefox | 1.57, 1.86 s | 0.88, 0.59 s | 1.00, 1.68 s | 0.79, 0.78 s |
+| WebKit | 0.52, 0.87 s | 0.42, 0.26 s | 0.75, 1.19 s | 0.47, 0.31 s |
 
 RV64 runs at about three quarters of RV32's speed. The limit of 20 s is five times the slowest
 print.
