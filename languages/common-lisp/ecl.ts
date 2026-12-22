@@ -8,12 +8,22 @@ import type { Stream } from "../print.ts";
 /** The most memory a program's data can take. */
 const HEAP = 512 * 1024 * 1024;
 
+/** How many calls one of the browser's stacks holds before the next goes on in another: */
+const CALLS = 250;
+/** so many more after each that needed no other stack, for a loop there would switch at each call, */
+const MORE = 25;
+/** and at most so many. */
+const MOST = 500;
+/** How many stacks a program has at most. */
+const STACKS = 40;
+
 interface Emscripten {
   FS: {
     getStream(fd: number): { stream_ops: object };
     mkdir(path: string): void;
     mkdirTree(path: string): void;
     chdir(path: string): void;
+    unlink(path: string): void;
     writeFile(path: string, data: string | Uint8Array): void;
     readFile(path: string): Uint8Array;
   };
@@ -22,7 +32,10 @@ interface Emscripten {
   _malloc(size: number): number;
   /** Sends what the program printed; what it printed as errors too if `errors`. */
   _pg_flush(errors: boolean): void;
+  /** How many calls there are now. */
   _pg_depth(): number;
+  /** The present stack holds so many calls, if there is another after it, and began at so many. */
+  _pg_stack(calls: number, began: number): void;
   _pg_deepest(): void;
 }
 
@@ -64,18 +77,49 @@ export interface Ecl {
   file(path: string): Uint8Array;
 }
 
-type Entry = (name: number, text: number, length: number) => unknown;
+type Entry = (...given: number[]) => number;
+type Waiting = (...given: number[]) => Promise<number>;
 
-/** WebAssembly's stack switching: the function runs on a stack of its own, about twice as large. */
-const { promising } = WebAssembly as unknown as {
-  promising?: (entry: unknown) => (...given: number[]) => Promise<unknown>;
+/**
+ * WebAssembly's stack switching, which not every browser has: `promising` runs a function on a stack
+ * of its own, and WebAssembly that calls a `Suspending` one waits for its promise.
+ */
+const { promising, Suspending } = WebAssembly as unknown as {
+  promising?: (entry: Entry) => Waiting;
+  Suspending?: new (call: Waiting) => WebAssembly.ImportValue;
 };
+/** Without it the function runs on the worker's own stack, about half as large. */
+const onStack = (entry: Entry): Waiting =>
+  promising?.(entry) ?? (async (...given) => entry(...given));
 
 export async function startEcl({ module, driver, help, more }: Files, host: Host): Promise<Ecl> {
   let instance: WebAssembly.Instance | undefined;
   let fatal = "";
+  /** The present stack: which it is, how many calls it holds, and how many there were before it. */
+  let stack = { index: 1, calls: CALLS, began: 0 };
+  /** The last that was begun. */
+  let last = 1;
+  const use = (next: typeof stack) => {
+    stack = next;
+    ecl._pg_stack(next.index < STACKS ? next.calls : 0, next.began);
+  };
+  /** A call of ECL's interpreter that goes on in another stack (playground.c). */
+  const deeper: Waiting = async (...given) => {
+    const { index, calls, began } = stack;
+    last = index + 1;
+    use({ index: last, calls: CALLS, began: ecl._pg_depth() });
+    // WebKit has one stack, and puts away what waits: that is so only after this function returned.
+    await undefined;
+    try {
+      return await onStack(instance?.exports["pg_apply"] as Entry)(...given);
+    } finally {
+      const more = last === index + 1 ? MORE : 0;
+      use({ index, calls: Math.min(calls + more, MOST), began });
+    }
+  };
   const ecl = await createEcl({
     instantiateWasm(imports, done) {
+      if (Suspending) Object.assign(imports["env"] ?? {}, { deeper: new Suspending(deeper) });
       void WebAssembly.instantiate(module, imports).then((made) => {
         instance = made;
         done(made, module);
@@ -120,16 +164,16 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
   }
   ecl.FS.chdir("/ecl");
   ecl.ccall("pg_boot", null, ["number"], [HEAP]);
+  // Loaded, and nothing a program can ask for.
+  ecl.FS.unlink("/ecl/driver.lisp");
+  if (Suspending) use(stack);
 
   const written = (numbers: Uint8Array | Uint32Array) => {
     const at = ecl._malloc(numbers.byteLength);
     ecl.HEAPU8.set(new Uint8Array(numbers.buffer, numbers.byteOffset, numbers.byteLength), at);
     return at;
   };
-  const enter = instance?.exports["pg_call"] as Entry;
-  const call = promising
-    ? promising(enter)
-    : async (...given: Parameters<Entry>) => enter(...given);
+  const call = onStack(instance?.exports["pg_call"] as Entry);
 
   return {
     file: (path) => ecl.FS.readFile(`/ecl/${path}`),
@@ -140,7 +184,10 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
         await call(written(entry), written(characters), characters.length);
         return undefined;
       } catch (error) {
-        const { name, message, status } = error as Error & { status?: number };
+        // Firefox throws a string when it has no memory.
+        const { name, message, status } = (
+          error instanceof Object ? error : new Error(String(error))
+        ) as Error & { status?: number };
         // C's `exit' does not, as Emscripten has it.
         ecl._pg_flush(true);
         if (name === "ExitStatus") return { exit: status ?? 0 };

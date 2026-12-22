@@ -54,9 +54,11 @@ let
   # `--spill-pointers' finds the stack pointer by its name, which is not needed after it.
   ++ [ "--strip-debug" ];
 
-  # The C functions that playground.c stands before: sleeping, and those of long doubles that the
-  # C library computes with doubles.
+  # The C functions that playground.c stands before: the interpreter's calls, the collector's clearing
+  # of the stack, sleeping, and those of long doubles that the C library computes with doubles.
   wrapped = [
+    "GC_clear_stack"
+    "ecl_apply_from_stack_frame"
     "nanosleep"
     "powl"
     "cpowl"

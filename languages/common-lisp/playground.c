@@ -41,6 +41,9 @@ static cl_object tell(cl_object what, cl_object text) {
   ecl_return0(ecl_process_env());
 }
 
+/* How far ECL's stack, which grows down, may go before a program is told that it is full. */
+static char *lowest;
+
 /* Boots ECL with a heap of so many bytes at most, and loads the driver from its folder. */
 EMSCRIPTEN_KEEPALIVE void pg_boot(int heap) {
   static char *argv[] = { "ecl", NULL };
@@ -48,7 +51,12 @@ EMSCRIPTEN_KEEPALIVE void pg_boot(int heap) {
   setvbuf(stdout, NULL, _IOLBF, 1 << 16);
   setvbuf(stderr, NULL, _IOLBF, 1 << 12);
   ecl_set_option(ECL_OPT_HEAP_SIZE, heap);
+  /* Room for what 10,000 calls bind and catch, and for a handler once the C stack is full. */
+  ecl_set_option(ECL_OPT_FRAME_STACK_SIZE, 65536);
+  ecl_set_option(ECL_OPT_BIND_STACK_SIZE, 65536);
+  ecl_set_option(ECL_OPT_C_STACK_SAFETY_AREA, 512 * 1024);
   cl_boot(1, argv);
+  lowest = ecl_process_env()->c_stack.limit;
   cl_make_package(3, ecl_make_simple_base_string("PLAYGROUND", -1), ecl_make_keyword("USE"),
                   ecl_list1(ecl_make_simple_base_string("COMMON-LISP", -1)));
   ecl_def_c_function(ecl_read_from_cstring("PLAYGROUND::TELL"), (cl_objectfn_fixed)tell, 2);
@@ -78,17 +86,48 @@ EMSCRIPTEN_KEEPALIVE void pg_call(const char *function, const ecl_character *tex
 }
 
 /*
- * How many calls the browser's stack held when it ran out, and the function that was called last;
- * read after the error, when ECL runs no more.
+ * Calls go on in another of the browser's stacks when the present one holds `most' of them, where
+ * the browser can switch between stacks: `deeper' is then ecl.ts's, which makes the stack and calls
+ * `pg_apply' on it. The interpreter makes every call with `ecl_apply_from_stack_frame'.
  */
+EM_JS(cl_object, deeper, (cl_object frame, cl_object called), { throw new Error("No other stack"); });
+cl_object __real_ecl_apply_from_stack_frame(cl_object frame, cl_object function);
+/* How many calls a stack holds, 0 if this is the last one; and how many there were before it. */
+static cl_index most = 0, before = 0;
+
+/* How many calls there are now. */
 EMSCRIPTEN_KEEPALIVE int pg_depth(void) { return ecl_process_env()->ihs_stack.top->index; }
+EMSCRIPTEN_KEEPALIVE void pg_stack(int calls, int began) { most = calls; before = began; }
+EMSCRIPTEN_KEEPALIVE cl_object pg_apply(cl_object frame, cl_object function) {
+  return __real_ecl_apply_from_stack_frame(frame, function);
+}
+cl_object __wrap_ecl_apply_from_stack_frame(cl_object frame, cl_object function) {
+  cl_env_ptr env = ecl_process_env();
+  /* A full stack moves ECL's limit, to leave room for a handler, and nothing moves it back: the
+   * third time ECL would end. */
+  if (env->c_stack.limit < lowest && (char *)emscripten_stack_get_current() > lowest)
+    env->c_stack.limit = lowest;
+  if (most && env->ihs_stack.top->index > before + most) return deeper(frame, function);
+  return __real_ecl_apply_from_stack_frame(frame, function);
+}
+
+/*
+ * The collector now and then clears what calls that have ended left on ECL's stack, by a recursion
+ * as deep as that was: it filled the browser's stack after calls that had filled ECL's. It is not
+ * needed: a collection looks only at what is in use.
+ */
+void *__wrap_GC_clear_stack(void *result) { return result; }
+
+/* The function that was called last, read when the browser's stack ran out and ECL runs no more. */
 EMSCRIPTEN_KEEPALIVE void pg_deepest(void) {
   struct ecl_ihs_frame *frame = ecl_process_env()->ihs_stack.top;
+  /* What ECL calls a form that is evaluated. */
+  cl_object form = ecl_make_symbol("BYTECODES", "SI");
   for (; frame && frame->index; frame = frame->next) {
     cl_object name = frame->function;
     if (name && ecl_t_of(name) == t_bytecodes) name = name->bytecodes.name;
     else if (name && ecl_t_of(name) == t_bclosure) name = name->bclosure.code->bytecodes.name;
-    if (name && !Null(name) && ECL_SYMBOLP(name)) {
+    if (name && !Null(name) && ECL_SYMBOLP(name) && name != form) {
       tell(ecl_make_simple_base_string("deepest", -1), name->symbol.name);
       return;
     }
