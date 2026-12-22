@@ -5,11 +5,17 @@
  * document that changed, ends the run and starts another. Runs of several documents share nothing.
  *
  * A Stop ends the output in progress. The run ends with it and says what it found until then, for
- * the outputs that ask next: they do not start it again.
+ * the outputs that the host asks for next: they do not start it again. Nothing in a request tells
+ * these from a later press, but the host asks at once: after `STOPPED_MS` the run is forgotten.
  */
 import type { Item } from "@paidia/protocol";
 
 export type Status = "ok" | "error";
+
+/** How long a stopped run is kept, from the Stop or the last part that was read. */
+const STOPPED_MS = 1000;
+/** As many runs are kept; past them, those that ended go, the oldest first. */
+const MAX_KEPT = 16;
 
 /** Who shows a part: gets its items and the name of what is being done. */
 export interface Reader {
@@ -33,21 +39,22 @@ export interface Sink<P extends string> {
  */
 export type Start<P extends string> = (sink: Sink<P>) => () => void;
 
-/** `items` with later ones added, or put in the place of those they replace. */
-function added(items: Item[], more: Item[]): Item[] {
-  const all = [...items];
+/** Adds later items to `items`, or puts them in the place of those they replace. */
+function add(items: Item[], more: Item[]): Item[] {
   for (const item of more) {
-    const at = item.op === "replace" ? all.findIndex((i) => i.id === item.id) : -1;
-    if (at < 0) all.push(item);
-    else all[at] = item;
+    const at = item.op === "replace" ? items.findIndex((i) => i.id === item.id) : -1;
+    if (at < 0) items.push(item);
+    else items[at] = item;
   }
-  return all;
+  return items;
 }
 
 class SharedRun<P extends string> {
   readonly key: string;
   /** The parts read so far. */
-  readonly taken = new Set<P>();
+  readonly #taken = new Set<P>();
+  /** When it was stopped, or when a part was last read after that. */
+  #stopped: number | undefined;
   readonly #items = new Map<P, Item[]>();
   readonly #readers = new Map<Reader, P>();
   readonly #status: Promise<Status>;
@@ -66,7 +73,7 @@ class SharedRun<P extends string> {
     this.#sink = {
       emit: (part, items) => {
         if (this.#ended || items.length === 0) return;
-        this.#items.set(part, added(this.#items.get(part) ?? [], items));
+        this.#items.set(part, add(this.#items.get(part) ?? [], items));
         for (const [reader, own] of this.#readers) if (own === part) reader.emit(items);
       },
       step: (name) => {
@@ -82,19 +89,36 @@ class SharedRun<P extends string> {
     this.#stop = start(this.#sink);
   }
 
+  get ended(): boolean {
+    return this.#ended;
+  }
+
+  /** Whether every one of `parts` parts was read. */
+  read(parts: number): boolean {
+    return this.#taken.size === parts;
+  }
+
+  /** Whether a request for `part` may be of the press that started this run. */
+  has(part: P): boolean {
+    if (this.#taken.has(part)) return false;
+    return this.#stopped === undefined || performance.now() - this.#stopped < STOPPED_MS;
+  }
+
   /** Ends the run by the reader's Stop, or because another takes its place. */
   stop(replaced: boolean): void {
     if (this.#ended) return;
     this.#replaced = replaced;
+    this.#stopped = performance.now();
     this.#stop();
     this.#sink.end("error");
   }
 
-  async read(part: P, reader: Reader, signal: AbortSignal): Promise<Status> {
-    this.taken.add(part);
+  async show(part: P, reader: Reader, signal: AbortSignal): Promise<Status> {
+    this.#taken.add(part);
+    if (this.#stopped !== undefined) this.#stopped = performance.now();
     if (this.#step !== "" && !this.#ended) reader.step(this.#step);
     const items = this.#items.get(part);
-    if (items) reader.emit(items);
+    if (items) reader.emit([...items]);
     this.#readers.set(reader, part);
     let cancelled = false;
     const aborted = new Promise<Status>((resolve) => {
@@ -116,32 +140,31 @@ class SharedRun<P extends string> {
 }
 
 /** The last run of each document, until every part of it was read. */
-export class Runs<P extends string> {
+export class Runs<P extends string, I> {
   readonly #parts: number;
+  readonly #begin: (input: I) => Start<P>;
   readonly #runs = new Map<string, SharedRun<P>>();
 
-  /** `parts`: how many outputs share a run. */
-  constructor(parts: number) {
+  /** `parts`: how many outputs share a run. `begin`: the run of an input. */
+  constructor(parts: number, begin: (input: I) => Start<P>) {
     this.#parts = parts;
+    this.#begin = begin;
   }
 
-  /** Shows `part` of the run of document `uri` that `key` names, which `start` begins. */
-  async read(
-    uri: string,
-    key: string,
-    part: P,
-    start: Start<P>,
-    reader: Reader,
-    signal: AbortSignal,
-  ): Promise<Status> {
+  /** Shows `part` of the run of document `uri` on `input`: another input is another run. */
+  async read(uri: string, input: I, part: P, reader: Reader, signal: AbortSignal): Promise<Status> {
+    const key = JSON.stringify(input);
     let run = this.#runs.get(uri);
-    if (!run || run.key !== key || run.taken.has(part)) {
+    if (!run || run.key !== key || !run.has(part)) {
       run?.stop(true);
-      run = new SharedRun(key, start);
+      this.#runs.delete(uri);
+      run = new SharedRun(key, this.#begin(input));
       this.#runs.set(uri, run);
+      for (const [old, { ended }] of this.#runs)
+        if (ended && this.#runs.size > MAX_KEPT) this.#runs.delete(old);
     }
-    const status = await run.read(part, reader, signal);
-    if (run.taken.size === this.#parts && this.#runs.get(uri) === run) this.#runs.delete(uri);
+    const status = await run.show(part, reader, signal);
+    if (run.read(this.#parts) && this.#runs.get(uri) === run) this.#runs.delete(uri);
     return status;
   }
 }

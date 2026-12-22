@@ -31,7 +31,7 @@ async function start(): Promise<void> {
     parts: readonly P[],
     begin: (engine: Engine, input: Input) => Start<P>,
   ) => {
-    const runs = new Runs<P>(parts.length);
+    const runs = new Runs<P, Input>(parts.length, (input) => begin(engine, input));
     return Object.fromEntries(
       parts.map((part) => [
         part,
@@ -45,8 +45,7 @@ async function start(): Promise<void> {
           signal,
         }: ProduceContext) => {
           const input = { text: document.text, firstLine, stdin, argv: [...argv] };
-          const key = JSON.stringify(input);
-          return runs.read(document.uri, key, part, begin(engine, input), { emit, step }, signal);
+          return runs.read(document.uri, input, part, { emit, step }, signal);
         },
       ]),
     );

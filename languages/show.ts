@@ -5,6 +5,48 @@ export type Cell = string | number | boolean | null;
 
 /** Rows of one table; a package says how many more there are. */
 export const MAX_ROWS = 1000;
+/** Characters of a table, and of one cell: the page would draw more for long. */
+const MAX_CHARACTERS = 1 << 21;
+export const MAX_CELL = 2000;
+
+/** The rows of a table that grows: the first ones, as many as fit, and the last one that counts. */
+export class Rows<T> {
+  readonly #first: T[] = [];
+  #last: T | undefined;
+  #characters = 0;
+  #full = false;
+
+  /** `size`: the characters the row is made from. `last`: whether it counts as the last one. */
+  add(row: T, size: number, last = true): void {
+    if (last) this.#last = row;
+    this.#characters += size;
+    this.#full ||=
+      this.#first.length >= MAX_ROWS ||
+      (this.#first.length > 0 && this.#characters > MAX_CHARACTERS);
+    if (!this.#full) this.#first.push(row);
+  }
+
+  /** The first rows; with `last`, the last one that counts is among them. */
+  shown(last: boolean): T[] {
+    const row = this.#last;
+    if (!last || row === undefined || this.#first.includes(row)) return this.#first;
+    return [...this.#first.slice(0, MAX_ROWS - 1), row];
+  }
+}
+
+/** Says which rows a table has, if not all: the first ones and, with `last`, the last one. */
+export function rowsOf(shown: number, total: number, last: boolean): string[] {
+  if (shown >= total) return [];
+  const which = last ? `${grouped(shown - 1)} and the last` : grouped(shown);
+  return [`The table has the first ${which} of ${grouped(total)}.`];
+}
+
+/** Characters kept of a stream that may go on without an end. */
+export const MAX_KEPT = 1_000_000;
+
+/** `text` with `more` after it, as far as it is kept. */
+export const kept = (text: string, more: string) =>
+  text.length < MAX_KEPT ? (text + more).slice(0, MAX_KEPT) : text;
 
 /** With an `id`, an item takes the place of the one with that `id`. */
 const named = (id: string | undefined) => (id ? { id, op: "replace" as const } : {});
@@ -41,6 +83,6 @@ export const count = (n: number, noun: string) => `${grouped(n)} ${noun}${n === 
 export const cell = (text: string): string | number =>
   /^-?\d{1,15}$/.test(text) || /^-?\d{1,9}\.\d{1,6}$/.test(text) ? Number(text) : text;
 
-/** Items that go on arriving, as one text cut to `length`. */
+/** `text`, cut to `length` characters. */
 export const shortened = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length)}…` : text;

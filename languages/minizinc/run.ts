@@ -27,7 +27,7 @@ async function start(): Promise<void> {
     fetch("solver.js").then((r) => r.text()),
   ]);
   const engine: Engine = { module, script, library };
-  const runs = new Runs<Part>(PARTS.length);
+  const runs = new Runs<Part, Input>(PARTS.length, (input) => solve(engine, input));
   serve({
     name: "minizinc",
     version: config.version,
@@ -37,8 +37,7 @@ async function start(): Promise<void> {
         part,
         ({ document, firstLine, stdin = "", argv = [], emit, step, signal }: ProduceContext) => {
           const input: Input = { text: document.text, firstLine, stdin, argv: [...argv] };
-          const key = JSON.stringify(input);
-          return runs.read(document.uri, key, part, solve(engine, input), { emit, step }, signal);
+          return runs.read(document.uri, input, part, { emit, step }, signal);
         },
       ]),
     ),

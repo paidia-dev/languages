@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { type Job, launch, launchWithin, type Said } from "./command.ts";
 
 const world = globalThis as { playground?: unknown };
@@ -75,5 +75,28 @@ describe("a program in a worker of its own", () => {
     });
     expect(said.at(-1)).toBe("late");
     expect(said).not.toContain("ended");
+  });
+
+  test("the host hears now and then that it runs, until it ends", () => {
+    vi.useFakeTimers();
+    try {
+      let alive = 0;
+      const run = launchWithin("onmessage = () => { for (;;); };", job, 0, {
+        said: () => {},
+        alive: () => void alive++,
+        ended: () => {},
+        failed: () => {},
+        late: () => {},
+      });
+      // The host ends an output that says nothing for a minute.
+      vi.advanceTimersByTime(60_000);
+      expect(alive).toBeGreaterThan(5);
+      run.end();
+      const heard = alive;
+      vi.advanceTimersByTime(60_000);
+      expect(alive).toBe(heard);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

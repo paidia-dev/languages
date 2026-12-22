@@ -58,8 +58,8 @@ export interface Setup<P extends Program> {
   create(options: Options & Record<string, unknown>): Promise<P>;
   /** Runs the program; its exit status. `report` says something beside its text. */
   run(program: P, job: Job, report: (event: unknown) => void): number;
-  /** What is sent for a report of the program: nothing, it, or something else. */
-  event?(event: unknown): unknown[];
+  /** What is sent for a report of the program, written as `json`: nothing, it, or something else. */
+  event?(event: unknown, json: string): unknown[];
   /** Printed text longer than this many characters is `full`. */
   enough: number;
   /** What else the factory gets. */
@@ -187,7 +187,7 @@ export function serveCommand<P extends Program>(setup: Setup<P>): void {
             // Not JSON after all: it is text.
             return print("stdout", `${json}\n`);
           }
-          for (const one of setup.event?.(event) ?? [event]) report(one);
+          for (const one of setup.event?.(event, json) ?? [event]) report(one);
         },
         full: () => printed > setup.enough,
         tick,
