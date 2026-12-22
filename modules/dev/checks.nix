@@ -127,7 +127,8 @@
         # remote, the wire, the hosted world or the engine writer, whose
         # commands are data. The names are this repository's languages. `logic'
         # and `go' are also English words, `shell' one the framework's comments
-        # use, so they count only as quoted ids.
+        # use, so they count only as quoted ids. An id of one letter (`c') is no
+        # word to look for.
         remote-sources =
           let
             words = [
@@ -135,7 +136,7 @@
               "logic"
               "shell"
             ];
-            languageNames = lib.subtractLists words languageIds ++ [
+            languageNames = lib.filter (id: lib.stringLength id > 1) (lib.subtractLists words languageIds) ++ [
               "ghc"
               "coq"
               "javascript"
