@@ -120,7 +120,8 @@ test("Python with packages imports numpy, shows a figure, and ty knows them", as
   });
   const errors = page.locator("#editor-python-packages .cm-lintRange-error");
   await expect(errors.first()).toBeAttached({ timeout: 120_000 });
-  await expect(errors).toHaveText(["np.zeros(3)"]);
+  // The colouring splits the mark, if it is there first.
+  await expect.poll(async () => (await errors.allTextContents()).join("")).toBe("np.zeros(3)");
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
