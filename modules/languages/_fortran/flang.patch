@@ -1,0 +1,345 @@
+Flang on a processor of 32 bits, WebAssembly, whose C library is WASI's.
+
+- Built for one: its own refusal goes; a hash of a module file has 64 bits (without it no module is the
+  right one); a number that would narrow; the names of exceptions and roundings that WASI's
+  <fenv.h> has not. Of MLIR, only the dialects that Flang uses; its driver, which starts processes,
+  is not built. MLIR wants a function that YoWASP's patch leaves out with the signals. WebAssembly keeps
+  no record of exceptions: `ieee_support_flag' is false, and `ieee_get_flag' has no function in the
+  runtime, so the linker stops a program that asks for one.
+- The checks (languages/fortran/compiler/checks.cpp) run on a program as soon as it is lowered.
+- Four faults that show there: `nint` to 64 bits called a function whose result has 32; a C function
+  got the hidden length of a character argument, and a call must have as many arguments as the
+  function; the kinds `c_long', `c_size_t' and those that follow it were those of 64 bits; an array of
+  more than 4 GB got the rest of its size, without an error. Memory for local arrays is asked for in
+  languages/fortran/runtime/support.c, which ends the program if there is none.
+- A fault of Flang's everywhere: a power of integers of 128 bits was computed with 8.
+
+--- a/flang/CMakeLists.txt
++++ b/flang/CMakeLists.txt
+@@ -77,9 +77,12 @@
+   endif()
+ endif()
+ 
+-if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+-  message(FATAL_ERROR "flang isn't supported on 32 bit CPUs")
+-endif()
++# The dialects that Flang uses, instead of all.
++set_property(GLOBAL PROPERTY MLIR_DIALECT_LIBS
++  MLIRAffineDialect MLIRArithDialect MLIRComplexDialect MLIRControlFlowDialect MLIRDLTIDialect
++  MLIRFuncDialect MLIRGPUDialect MLIRIndexDialect MLIRLLVMDialect MLIRMathDialect MLIRNVVMDialect
++  MLIROpenACCDialect MLIROpenMPDialect MLIRSCFDialect MLIRVectorDialect)
++set_property(GLOBAL PROPERTY MLIR_EXTENSION_LIBS MLIRFuncInlinerExtension MLIRLLVMIRTransforms)
+ 
+ set(MLIR_MAIN_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../mlir" CACHE PATH "Path to MLIR source tree")
+ 
+--- a/flang/include/flang/Optimizer/Builder/IntrinsicCall.h
++++ b/flang/include/flang/Optimizer/Builder/IntrinsicCall.h
+@@ -623,7 +623,7 @@
+ struct ParamType {
+   // Supported kinds can be checked with static asserts at compile time.
+   static_assert(t != ParamTypeId::Integer || k == 1 || k == 2 || k == 4 ||
+-                    k == 8,
++                    k == 8 || k == 16,
+                 "Unsupported integer kind");
+   static_assert(t != ParamTypeId::Real || k == 4 || k == 8 || k == 10 ||
+                     k == 16,
+--- a/flang/include/flang/Tools/TargetSetup.h
++++ b/flang/include/flang/Tools/TargetSetup.h
+@@ -45,6 +45,14 @@
+     targetCharacteristics.set_hasSubnormalFlushingControl(/*kind=*/8);
+   }
+ 
++  if (targetTriple.isWasm()) {
++    for (auto feature :
++        {evaluate::IeeeFeature::Flags, evaluate::IeeeFeature::Halting,
++            evaluate::IeeeFeature::Standard}) {
++      targetCharacteristics.set_ieeeFeature(feature, false);
++    }
++  }
++
+   switch (targetTriple.getArch()) {
+   case llvm::Triple::ArchType::amdgpu:
+   case llvm::Triple::ArchType::x86_64:
+--- a/flang/lib/Evaluate/constant.cpp
++++ b/flang/lib/Evaluate/constant.cpp
+@@ -320,7 +320,7 @@
+     return count;
+   } else {
+     std::size_t copied{0};
+-    std::size_t elementBytes{length_ * sizeof(decltype(values_[0]))};
++    std::size_t elementBytes(length_ * sizeof(decltype(values_[0])));
+     ConstantSubscripts sourceSubscripts{source.lbounds()};
+     while (copied < count) {
+       auto *dest{&values_.at(SubscriptsToOffset(resultSubscripts) * length_)};
+--- a/flang/lib/Evaluate/fold-logical.cpp
++++ b/flang/lib/Evaluate/fold-logical.cpp
+@@ -879,6 +879,10 @@
+     return Expr<T>{context.targetCharacteristics().ieeeFeatures().test(
+         IeeeFeature::Divide)};
+   } else if (name == "__builtin_ieee_support_flag") {
++    if (!context.targetCharacteristics().ieeeFeatures().test(
++            IeeeFeature::Flags)) {
++      return Expr<T>{false};
++    }
+     if (context.targetCharacteristics().ieeeFeatures().test(
+             IeeeFeature::Flags)) {
+       if (args[0]) {
+--- a/flang/lib/Evaluate/host.cpp
++++ b/flang/lib/Evaluate/host.cpp
+@@ -15,6 +15,18 @@
+ #include <xmmintrin.h>
+ #endif
+ 
++// WebAssembly keeps no record of exceptions and only rounds to the nearest: WASI's header names no other.
++#ifndef FE_INVALID
++#define FE_INVALID 0
++#define FE_DIVBYZERO 0
++#define FE_OVERFLOW 0
++#define FE_UNDERFLOW 0
++#define FE_INEXACT 0
++#define FE_TOWARDZERO FE_TONEAREST
++#define FE_UPWARD FE_TONEAREST
++#define FE_DOWNWARD FE_TONEAREST
++#endif
++
+ namespace Fortran::evaluate::host {
+ using namespace Fortran::parser::literals;
+ 
+--- a/flang/lib/Frontend/FrontendActions.cpp
++++ b/flang/lib/Frontend/FrontendActions.cpp
+@@ -75,6 +75,8 @@
+ #include <memory>
+ #include <system_error>
+ 
++void addChecks(mlir::ModuleOp module); // In checks.cpp.
++
+ using namespace Fortran::frontend;
+ 
+ constexpr llvm::StringLiteral timingIdParse = "Parse";
+@@ -297,6 +299,7 @@
+   // constants etc.
+   addDependentLibs(*mlirModule, ci);
+   timingScopeMLIRGen.stop();
++  addChecks(*mlirModule);
+ 
+   // run the default passes.
+   mlir::PassManager pm((*mlirModule)->getName(),
+--- a/flang/lib/FrontendTool/CMakeLists.txt
++++ b/flang/lib/FrontendTool/CMakeLists.txt
+@@ -21,5 +21,4 @@
+   CLANG_LIBS
+   clangBasic
+   clangOptions
+-  clangDriver
+ )
+--- a/flang/lib/Lower/CallInterface.cpp
++++ b/flang/lib/Lower/CallInterface.cpp
+@@ -1262,6 +1262,12 @@
+             fir::CharacterType::getSingleton(&mlirContext, dynamicType.kind());
+         addFirOperand(charTy, nextPassedArgPosition(), Property::Value, attrs);
+         addPassedArg(PassEntityBy::Value, entity, characteristics);
++      } else if (isBindC) {
++        // A C function knows of no length: WebAssembly checks how many
++        // arguments a call has.
++        addFirOperand(fir::ReferenceType::get(type), nextPassedArgPosition(),
++                      Property::BaseAddress, attrs);
++        addPassedArg(PassEntityBy::BaseAddress, entity, characteristics);
+       } else {
+         // Pass as fir.box_char
+         mlir::Type boxCharTy =
+--- a/flang/lib/Optimizer/Builder/IntrinsicCall.cpp
++++ b/flang/lib/Optimizer/Builder/IntrinsicCall.cpp
+@@ -1455,9 +1455,9 @@
+     {"nearbyint", RTNAME_STRING(NearbyintF128), FuncTypeReal16Real16,
+      genLibF128Call},
+     // llvm.lround behaves the same way as libm's lround.
+-    {"nint", "llvm.lround.i64.f64", genFuncType<Ty::Integer<8>, Ty::Real<8>>,
++    {"nint", "llvm.llround.i64.f64", genFuncType<Ty::Integer<8>, Ty::Real<8>>,
+      genLibCall},
+-    {"nint", "llvm.lround.i64.f32", genFuncType<Ty::Integer<8>, Ty::Real<4>>,
++    {"nint", "llvm.llround.i64.f32", genFuncType<Ty::Integer<8>, Ty::Real<4>>,
+      genLibCall},
+     {"nint", RTNAME_STRING(LlroundF128), FuncTypeInteger8Real16,
+      genLibF128Call},
+@@ -1482,6 +1482,10 @@
+      {},
+      genFuncType<Ty::Integer<8>, Ty::Integer<8>, Ty::Integer<8>>,
+      genMathOp<mlir::math::IPowIOp>},
++    {"pow",
++     {},
++     genFuncType<Ty::Integer<16>, Ty::Integer<16>, Ty::Integer<16>>,
++     genMathOp<mlir::math::IPowIOp>},
+     {"pow", "powf", genFuncType<Ty::Real<4>, Ty::Real<4>, Ty::Real<4>>,
+      genMathOp<mlir::math::PowFOp>},
+     {"pow", "pow", genFuncType<Ty::Real<8>, Ty::Real<8>, Ty::Real<8>>,
+--- a/flang/lib/Optimizer/CodeGen/CodeGen.cpp
++++ b/flang/lib/Optimizer/CodeGen/CodeGen.cpp
+@@ -1298,7 +1298,7 @@
+ getMallocInModule(ModuleOp mod, fir::AllocMemOp op,
+                   mlir::ConversionPatternRewriter &rewriter,
+                   mlir::Type indexType) {
+-  static constexpr char mallocName[] = "malloc";
++  static constexpr char mallocName[] = "fortran_malloc"; // In support.c.
+   if (auto mallocFunc =
+           mod.template lookupSymbol<mlir::LLVM::LLVMFuncOp>(mallocName))
+     return mlir::SymbolRefAttr::get(mallocFunc);
+@@ -1410,7 +1410,8 @@
+                   mlir::ConversionPatternRewriter &rewriter) const override {
+     mlir::Type heapTy = heap.getType();
+     mlir::Location loc = heap.getLoc();
+-    auto ity = lowerTy().indexType();
++    // Not 32: a size that does not fit must not become one that does.
++    mlir::Type ity = rewriter.getI64Type();
+     mlir::Type dataTy = fir::unwrapRefType(heapTy);
+     mlir::Type llvmObjectTy = convertObjectType(dataTy);
+     if (fir::isRecordWithTypeParameters(fir::unwrapSequenceType(dataTy)))
+@@ -1432,11 +1433,7 @@
+         rewriter, loc, mlir::LLVM::ICmpPredicate::sgt, size, zero);
+     size = mlir::LLVM::SelectOp::create(rewriter, loc, cmp, size, one);
+ 
+-    auto mallocTyWidth = lowerTy().getIndexTypeBitwidth();
+-    auto mallocTy =
+-        mlir::IntegerType::get(rewriter.getContext(), mallocTyWidth);
+-    if (mallocTyWidth != ity.getIntOrFloatBitWidth())
+-      size = integerCast(loc, rewriter, mallocTy, size);
++    mlir::Type mallocTy = ity;
+ 
+     std::optional<uint64_t> alignment = heap.getAlignment();
+     if (alignment && *alignment > 16) {
+@@ -1445,7 +1442,7 @@
+       bool isGpu = heap->getParentOfType<mlir::gpu::GPUModuleOp>() != nullptr ||
+                    triple.isNVPTX() || triple.isAMDGPU() || triple.isSPIRV();
+ 
+-      if (!isGpu && !triple.isOSWindows()) {
++      if (!isGpu && !triple.isOSWindows() && !triple.isWasm()) {
+         mlir::Value alignVal = fir::genConstantIndex(
+             loc, mallocTy, rewriter, static_cast<std::int64_t>(*alignment));
+ 
+--- a/flang/lib/Optimizer/Support/CMakeLists.txt
++++ b/flang/lib/Optimizer/Support/CMakeLists.txt
+@@ -26,8 +26,6 @@
+   MLIRLLVMToLLVMIRTranslation
+   MLIROpenACCToLLVMIRTranslation
+   MLIROpenMPToLLVMIRTranslation
+-  MLIRRegisterAllDialects
+-  MLIRRegisterAllExtensions
+   MLIRTargetLLVMIRExport
+   MLIRTargetLLVMIRImport
+ )
+--- a/flang/lib/Semantics/mod-file.cpp
++++ b/flang/lib/Semantics/mod-file.cpp
+@@ -1533,7 +1533,7 @@
+   bool ignoreChecksumMismatch{
+       context_.langOptions().OffloadDevice && isIntrinsic.value_or(false)};
+ 
+-  std::optional<size_t> requiredHash;
++  std::optional<ModuleCheckSumType> requiredHash;
+   if (!ignoreChecksumMismatch) {
+     requiredHash = context_.moduleDependences().GetRequiredHash(
+         name.ToString(), isIntrinsic.value_or(false));
+--- a/flang-rt/include/flang-rt/runtime/descriptor.h
++++ b/flang-rt/include/flang-rt/runtime/descriptor.h
+@@ -404,6 +404,15 @@
+     }
+   }
+ 
++  // Whether its elements have more bytes than a size of 32 bits can say.
++  RT_API_ATTRS bool IsTooLarge() const {
++    double bytes{static_cast<double>(ElementBytes())};
++    for (int j{0}; j < rank(); ++j) {
++      bytes *= GetDimension(j).Extent();
++    }
++    return bytes > PTRDIFF_MAX;
++  }
++
+   // Allocate() assumes Elements() and ElementBytes() work;
+   // define the extents of the dimensions and the element length
+   // before calling.  It (re)computes the byte strides after
+--- a/flang-rt/lib/runtime/descriptor.cpp
++++ b/flang-rt/lib/runtime/descriptor.cpp
+@@ -167,12 +167,15 @@
+ 
+ RT_API_ATTRS int Descriptor::Allocate(std::int64_t *asyncObject) {
+   std::size_t elementBytes{ElementBytes()};
+-  if (static_cast<std::int64_t>(elementBytes) < 0) {
++  if (static_cast<std::ptrdiff_t>(elementBytes) < 0) {
+     // F'2023 7.4.4.2 p5: "If the character length parameter value evaluates
+     // to a negative value, the length of character entities declared is zero."
+     elementBytes = raw_.elem_len = 0;
+   }
+   std::size_t byteSize{Elements() * elementBytes};
++  if (IsTooLarge()) {
++    return CFI_ERROR_MEM_ALLOCATION;
++  }
+   AllocFct alloc{allocatorRegistry.GetAllocator(MapAllocIdx())};
+   // For arrays, use the default array alignment
+   std::size_t alignment{rank() > 0 ? kDefaultArrayAlignment : 0};
+--- a/flang-rt/lib/runtime/exceptions.cpp
++++ b/flang-rt/lib/runtime/exceptions.cpp
+@@ -104,6 +104,7 @@
+ #endif
+ #endif
+ }
++#if !defined(__wasm__) // The linker says that it is not there.
+ uint32_t RTNAME(fetestexcept)(uint32_t excepts) {
+   FLANG_FP_TRAP_ON
+ #if defined(_MM_EXCEPT_DENORM)
+@@ -112,6 +113,7 @@
+   return fetestexcept(excepts);
+ #endif
+ }
++#endif
+ void RTNAME(fedisableexcept)(uint32_t excepts) {
+ #ifdef __USE_GNU
+   fedisableexcept(excepts);
+--- a/flang-rt/lib/runtime/iso_c_binding.f90
++++ b/flang-rt/lib/runtime/iso_c_binding.f90
+@@ -45,14 +45,18 @@
+   integer, parameter, public :: &
+     c_int = c_int32_t, &
+     c_short = c_int16_t, &
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__wasm32__)
+     c_long = c_int32_t, &
+ #else
+     c_long = c_int64_t, &
+ #endif
+     c_long_long = c_int64_t, &
+     c_signed_char = c_int8_t, &
++#if defined(__wasm32__)
++    c_size_t = c_int32_t, &
++#else
+     c_size_t = kind(c_sizeof(1)), &
++#endif
+     ! Currently both gcc and clang define intmax_t to be 64 bit.
+     c_intmax_t = c_int64_t, &
+     c_intptr_t = c_size_t, &
+--- a/flang-rt/lib/runtime/pointer.cpp
++++ b/flang-rt/lib/runtime/pointer.cpp
+@@ -164,14 +164,14 @@
+     return ReturnError(terminator, StatInvalidDescriptor, errMsg, hasStat);
+   }
+   std::size_t elementBytes{pointer.ElementBytes()};
+-  if (static_cast<std::int64_t>(elementBytes) < 0) {
++  if (static_cast<std::ptrdiff_t>(elementBytes) < 0) {
+     // F'2023 7.4.4.2 p5: "If the character length parameter value evaluates
+     // to a negative value, the length of character entities declared is zero."
+     elementBytes = pointer.raw().elem_len = 0;
+   }
+   std::size_t byteSize{pointer.Elements() * elementBytes};
+   std::size_t alignment{pointer.rank() > 0 ? kDefaultArrayAlignment : 0};
+-  void *p{AllocateValidatedPointerPayload(
++  void *p{pointer.IsTooLarge() ? nullptr : AllocateValidatedPointerPayload(
+       byteSize, pointer.GetAllocIdx(), alignment)};
+   if (!p) {
+     return ReturnError(terminator, CFI_ERROR_MEM_ALLOCATION, errMsg, hasStat);
+--- a/llvm/lib/Support/Signals.cpp
++++ b/llvm/lib/Support/Signals.cpp
+@@ -362,6 +362,7 @@
+ void llvm::sys::AddSignalHandler(sys::SignalHandlerCallback FnPtr, void *Cookie,
+                                  bool NeedsPOSIXUtilitySignalHandling) {}
+ void llvm::sys::RunInterruptHandlers() {}
++void llvm::sys::PrintStackTrace(raw_ostream &OS, int Depth) {}
+ void sys::CleanupOnSignal(uintptr_t Context) {}
+ bool llvm::sys::RemoveFileOnSignal(StringRef Filename, std::string *ErrMsg) {
+   return false;
