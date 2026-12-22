@@ -1,0 +1,78 @@
+Puts `opt', LLVM's program for its own passes, into the one program that clang and lld are
+(`llvm-driver'):
+
+- as the build does with its other tools, a `main' of another name, and its sources in the tool
+  instead of a library beside it (CMakeLists.txt, opt.cpp);
+- one program has one table of options, and LLVM stops at a name that is there twice. `opt' loses
+  `-load', which lld has too and which loads plugins, of which WebAssembly has none
+  (optdriver.cpp); its hidden `-pgo-cold-func-opt', which clang has too, gets another name
+  (NewPMDriver.cpp).
+
+--- a/llvm/tools/opt/CMakeLists.txt
++++ b/llvm/tools/opt/CMakeLists.txt
+@@ -30,25 +30,14 @@
+   Passes
+   )
+ 
+-# We don't want to link this into libLLVM
+-add_llvm_library(LLVMOptDriver
+-  STATIC
++add_llvm_tool(opt
+   NewPMDriver.cpp
++  opt.cpp
+   optdriver.cpp
+-  PARTIAL_SOURCES_INTENDED
+-  DEPENDS
+-  intrinsics_gen
+-)
+ 
+-add_llvm_tool(opt
+-  PARTIAL_SOURCES_INTENDED
+-  opt.cpp
+   DEPENDS
+   intrinsics_gen
+-  SUPPORT_PLUGINS
+-
+-  EXPORT_SYMBOLS
++  GENERATE_DRIVER
+   )
+-target_link_libraries(opt PRIVATE LLVMOptDriver)
+ 
+ setup_host_tool(opt OPT opt_exe opt_target)
+--- a/llvm/tools/opt/NewPMDriver.cpp
++++ b/llvm/tools/opt/NewPMDriver.cpp
+@@ -215,7 +215,7 @@
+                          cl::Hidden);
+ 
+ static cl::opt<PGOOptions::ColdFuncOpt> PGOColdFuncAttr(
+-    "pgo-cold-func-opt", cl::init(PGOOptions::ColdFuncOpt::Default), cl::Hidden,
++    "opt-pgo-cold-func-opt", cl::init(PGOOptions::ColdFuncOpt::Default), cl::Hidden,
+     cl::desc(
+         "Function attribute to apply to cold functions as determined by PGO"),
+     cl::values(clEnumValN(PGOOptions::ColdFuncOpt::Default, "default",
+--- a/llvm/tools/opt/opt.cpp
++++ b/llvm/tools/opt/opt.cpp
+@@ -12,6 +12,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "llvm/ADT/ArrayRef.h"
++#include "llvm/Support/LLVMDriver.h"
+ #include <functional>
+ 
+ using namespace llvm;
+@@ -24,4 +25,4 @@
+ optMain(int argc, char **argv,
+         ArrayRef<std::function<void(PassBuilder &)>> PassBuilderCallbacks);
+ 
+-int main(int argc, char **argv) { return optMain(argc, argv, {}); }
++int opt_main(int argc, char **argv, const ToolContext &) { return optMain(argc, argv, {}); }
+--- a/llvm/tools/opt/optdriver.cpp
++++ b/llvm/tools/opt/optdriver.cpp
+@@ -45,7 +45,6 @@
+ #include "llvm/Support/ErrorHandling.h"
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/InitLLVM.h"
+-#include "llvm/Support/PluginLoader.h"
+ #include "llvm/Support/SourceMgr.h"
+ #include "llvm/Support/SystemUtils.h"
+ #include "llvm/Support/TargetSelect.h"

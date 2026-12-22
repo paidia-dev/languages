@@ -1371,7 +1371,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   23.1.8, the newest release.
 - **YoWASP's patch,** its one commit on LLVM, fetched from its repository: it makes the use of
   what WASI does not have (processes, signals, sockets, `mmap`) conditional in LLVM's support
-  library. clang and lld have no other.
+  library. clang and lld have no other; a small one puts `opt` beside them for LLVM IR (L48).
 - **A small patch for clangd** (`_cc/clangd.patch`, some twenty lines). LLVM leaves clangd out of a
   build without threads, though its own option `-sync` does all work in the calling thread. The
   patch lets the build have it, makes the one query that starts a thread even then wait until its
@@ -1460,7 +1460,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   text of an output counts the reader's lines. The editor's messages have no line numbers, since a
   language server is not told of hidden lines: a note quotes the line it is about.
 - **Input.** `stdin` and `argv`, as any program reads them (L15).
-- **Sizes,** compressed: 20.2 MB for C and 44.4 MB for C++. clang and lld are 13.3 MB of it (63 MB
+- **Sizes,** compressed: 20.2 MB for C and 44.5 MB for C++. clang and lld are 13.4 MB of it (63 MB
   as they are), clangd 6.3 MB (32 MB), and in C++ the modules `std` and `std.compat` 22.6 MB. The
   modules are marked `lazy`, for the few texts that import them, but the framework loads every file
   of a worker at its start: once it does not, C++ starts with 21.9 MB. clang's reduced form of the

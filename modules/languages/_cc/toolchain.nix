@@ -1,11 +1,12 @@
-# The toolchain of the C and C++ packages (modules/languages/cc.nix, docs/plan.md L34): clang, lld
-# and clangd, which run in the browser, and the libraries a program is compiled against. None is a
-# port of ours:
+# The toolchain of the C and C++ packages (modules/languages/cc.nix, docs/plan.md L34) and of LLVM
+# IR's (llvm-ir.nix, L48): clang, lld, opt and clangd, which run in the browser, and the libraries a
+# program is compiled against. None is a port of ours:
 #
-#   llvm     bin/llvm.wasm: clang and lld in one program (LLVM's own multicall `llvm-driver') for
-#            wasm32-wasip1, built from LLVM's newest release the way YoWASP builds it for its npm
+#   llvm     bin/llvm.wasm: clang, lld and opt in one program (LLVM's own multicall `llvm-driver')
+#            for wasm32-wasip1, built from LLVM's newest release the way YoWASP builds it for its npm
 #            package `@yowasp/clang': its one patch, fetched by commit, and its options
-#            (codeberg.org/YoWASP/clang, build.sh)
+#            (codeberg.org/YoWASP/clang, build.sh). opt, LLVM's program for its passes, joins them by a
+#            small patch (opt.patch), for LLVM IR alone: 0.16 MB of 63, since clang has the passes
 #   clangd   bin/clangd.wasm: LLVM's language server, from the same source with the same options
 #            and a patch of some twenty lines (clangd.patch), since LLVM builds it only with threads
 #   sysroot  share/sysroot, share/resource: wasi-libc, libc++ (with C++ exceptions and without)
@@ -91,7 +92,8 @@ let
     cp -r ${lib.getLib clang}/lib/clang/${major}/include $resource/
   '';
 
-  # What the build leaves out: every target but WebAssembly, every tool but clang and lld.
+  # What a build leaves out: every target but WebAssembly, every tool but clang and lld (`llvm' adds
+  # opt, `clangd' takes its own).
   options = [
     "-GNinja"
     "-DCMAKE_BUILD_TYPE=MinSizeRel"
@@ -151,7 +153,14 @@ let
   '';
 
   llvm = pkgs.runCommand "llvm-wasm-${version}" { nativeBuildInputs = tools; } ''
-    ${configure src options}cmake --build build -j$NIX_BUILD_CORES --target llvm-driver clang-resource-headers
+    ${
+      configure (pkgs.applyPatches {
+        name = "llvm-project-${version}-opt";
+        inherit src;
+        patches = [ ./opt.patch ];
+        inherit patchFlags;
+      }) (options ++ [ "-DLLVM_DISTRIBUTION_COMPONENTS=clang;lld;opt" ]) # A later option wins.
+    }cmake --build build -j$NIX_BUILD_CORES --target llvm-driver clang-resource-headers
     mkdir -p $out/bin $out/share
     cp build/bin/llvm $out/bin/llvm.wasm
     cp -r $(dirname "$(find build -name stdarg.h)") $out/share/headers
@@ -170,7 +179,6 @@ let
         })
         (
           options
-          # A later option wins.
           ++ [
             "-DLLVM_ENABLE_PROJECTS=clang;clang-tools-extra"
             "-DLLVM_DISTRIBUTION_COMPONENTS="
@@ -303,6 +311,7 @@ let
         inherit root;
         fileset = lib.fileset.unions (
           map (name: root + "/${name}.ts") [
+            "commands"
             "modules"
             "source"
             "tar"
@@ -338,16 +347,24 @@ let
 in
 {
   inherit
+    clang
     clangd
+    compile
+    configure
     files
+    forPrograms
+    host
     licenses
     llvm
     modules
+    options
+    patchFlags
     runtime
     src
     sysroot
     tablegen
     target
+    tools
     version
     ;
 }

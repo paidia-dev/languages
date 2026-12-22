@@ -143,9 +143,9 @@ precedence = "override"
 SPDX-FileCopyrightText = "Joshua Bell"
 SPDX-License-Identifier = "Apache-2.0"
 
-# A patch of clangd and LLVM's support library (Apache-2.0 with LLVM's exceptions).
+# Patches of clangd, LLVM's support library and opt (Apache-2.0 with LLVM's exceptions).
 [[annotations]]
-path = "modules/languages/_cc/clangd.patch"
+path = ["modules/languages/_cc/clangd.patch", "modules/languages/_cc/opt.patch"]
 precedence = "override"
 SPDX-FileCopyrightText = "The LLVM authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"

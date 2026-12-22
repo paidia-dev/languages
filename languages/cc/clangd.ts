@@ -13,9 +13,10 @@
 import { encodeFrame, FrameDecoder } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
 import { adapt } from "./adapter.ts";
+import { whyStopped } from "./commands.ts";
 import { MAIN } from "./source.ts";
 import { untar } from "./tar.ts";
-import { FLAGS, LANGUAGE, load, loadProgram, modulesOf, whyStopped } from "./toolchain.ts";
+import { FLAGS, LANGUAGE, load, loadProgram, modulesOf } from "./toolchain.ts";
 import { Files, Wasi } from "./wasi.ts";
 import { configured } from "./worker.ts";
 

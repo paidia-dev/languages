@@ -4,7 +4,10 @@
  * library left out. Line tables (`-gline-tables-only`) say which line a part comes from.
  */
 import type { Item, Range } from "@paidia/protocol";
-import { CONTEXT, type Source } from "./source.ts";
+import { CONTEXT, type Source as WholeSource } from "./source.ts";
+
+/** What a listing asks of the text it is made from. */
+type Source = Pick<WholeSource, "holds" | "line" | "position">;
 
 interface Mapping {
   from: Range;

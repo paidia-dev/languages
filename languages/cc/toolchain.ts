@@ -12,9 +12,10 @@
  * times as long: they are compiled when the package is built (./modules.ts), and loaded when a
  * text first imports them.
  */
+import { Commands, NESTED, type Ran } from "./commands.ts";
 import { type LanguageId, MAIN, type Source, splitHead } from "./source.ts";
 import { untar } from "./tar.ts";
-import { Files, STACK_FULL, Wasi } from "./wasi.ts";
+import type { Files } from "./wasi.ts";
 
 /**
  * How deep a C++ template may use itself, and a `constexpr` function call itself. clang allows 1024
@@ -29,8 +30,6 @@ const DEPTH = ["-ftemplate-depth=256", "-fconstexpr-depth=256"];
 const SAFE_DEPTH = ["-ftemplate-depth=100", "-fconstexpr-depth=100"];
 /** What clang then says; the number is not the reader's. */
 const TOO_DEEP = /exceeded maximum depth of 100(?: calls)?/g;
-/** Where a full stack has ended clang. */
-const NESTED = "nested too deeply for clang in this browser";
 
 /**
  * The newest standard clang knows of each language. C in clang's own mode, `gnu`: in the strict one
@@ -118,27 +117,6 @@ const UNCHECKED = ["-fno-validate-pch"];
 /** lld's warning of a `main` with one parameter: nothing can call it, and the program would trap. */
 export const MISMATCH = /^wasm-ld: warning: function signature mismatch: main$/m;
 
-/** What a run of clang or lld came to. */
-export interface Ran {
-  ok: boolean;
-  stdout: string;
-  stderr: string;
-  /** What ended it if it did not end by itself. */
-  stopped?: string;
-}
-
-/** Why clang or clangd ended in a trap, or by an error of the browser's. */
-export function whyStopped(error: unknown): string {
-  // Its own stack lies below everything else: one that is full leaves the memory.
-  const deep = STACK_FULL.test(String(error)) || /out of bounds/i.test(String(error));
-  return deep ? `the code is ${NESTED}` : `clang stopped: ${error}`;
-}
-
-const decode = (chunks: Uint8Array[]) => {
-  const decoder = new TextDecoder();
-  return chunks.map((c) => decoder.decode(c, { stream: true })).join("") + decoder.decode();
-};
-
 /** The arguments of a command as the driver prints it: quoted, with `\` before `"`, `\` and `$`. */
 export function commandLine(line: string): string[] {
   const words = [...line.matchAll(/"((?:[^"\\]|\\.)*)"|[^\s"]+/g)].map(([word, quoted]) =>
@@ -175,19 +153,15 @@ export async function modulesOf(
   return names.map((name) => `-fmodule-file=${name}=/${name}.pcm`);
 }
 
-export class Toolchain {
+export class Toolchain extends Commands {
   readonly language: LanguageId;
-  readonly #module: WebAssembly.Module;
   readonly #load: (path: string) => Promise<Uint8Array>;
-  readonly #files = new Files();
   /** The driver's answers, by its command line. */
   readonly #commands = new Map<string, string[][]>();
   /** The heads that are precompiled, by their text, the last used last: each the name of its files. */
   readonly #heads = new Map<string, string>();
   /** The last head that cannot be used: clang says something about it. */
   #refused = "";
-  /** The task that has the files. */
-  #last: Promise<unknown> = Promise.resolve();
 
   /** `load` gives a file of the package: a module of the standard library, when it is needed. */
   constructor(
@@ -196,32 +170,17 @@ export class Toolchain {
     archives: Uint8Array[],
     load: (path: string) => Promise<Uint8Array>,
   ) {
+    super(module);
     this.language = language;
-    this.#module = module;
     this.#load = load;
     for (const archive of archives)
-      for (const [path, content] of untar(archive)) this.#files.write(path, content);
-    // The driver wants a directory for temporary files, though it writes none here.
-    this.#files.root.entries.set("tmp", this.#files.directory());
+      for (const [path, content] of untar(archive)) this.files.write(path, content);
   }
 
   /** clang's version, "23.1.8". */
   async version(): Promise<string> {
-    const { stdout } = await this.#run(["clang", "--version"]);
+    const { stdout } = await this.run(["clang", "--version"]);
     return /version (\S+)/.exec(stdout)?.[1] ?? "";
-  }
-
-  /**
-   * Runs `task` once the ones before it are done: all of them use the same files. Not if the host
-   * has cancelled it by then: two playgrounds of a page share the worker, and the other one waits.
-   */
-  exclusive<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const done = this.#last.then(() => {
-      signal?.throwIfAborted();
-      return task();
-    });
-    this.#last = done.catch(() => {});
-    return done;
   }
 
   /**
@@ -230,7 +189,7 @@ export class Toolchain {
    */
   async compile(source: Source, options: string[], frontend: string[] = []): Promise<Ran> {
     const main = MAIN[this.language];
-    const modules = await modulesOf(this.language, source.text, this.#files, this.#load);
+    const modules = await modulesOf(this.language, source.text, this.files, this.#load);
     let { text } = source;
     let precompiled = modules.length > 0 ? UNCHECKED : [];
     // C's headers are read in milliseconds; a preprocessed text names every file it was made of.
@@ -242,7 +201,7 @@ export class Toolchain {
         precompiled = ["-include-pch", `${name}.pch`, ...UNCHECKED];
       }
     }
-    this.#files.write(main, text);
+    this.files.write(main, text);
     const drive = (options: string[]) =>
       this.drive([...modules, ...options, main], [...precompiled, ...frontend]);
     let ran = await drive(options);
@@ -269,11 +228,6 @@ export class Toolchain {
     return program ? { ...ran, program } : ran;
   }
 
-  /** A file that clang or lld wrote. */
-  output(path: string): Uint8Array | undefined {
-    return this.#files.read(path);
-  }
-
   /** The name of the head's files, precompiled if it is not one of the last; undefined: not used. */
   async #precompiled(head: string): Promise<string | undefined> {
     if (head === "" || head === this.#refused) return undefined;
@@ -282,7 +236,7 @@ export class Toolchain {
       const used = [...this.#heads.values()];
       name = HEADS.find((n) => !used.includes(n)) as string;
       // clang shows lines of this file as long as the precompiled one is in use.
-      this.#files.write(`${name}.hpp`, `#line 1 "${MAIN[this.language]}"\n${head}`);
+      this.files.write(`${name}.hpp`, `#line 1 "${MAIN[this.language]}"\n${head}`);
       const compile = ["-x", "c++-header", `${name}.hpp`, "-o", `${name}.pch`];
       const { ok, stderr } = await this.drive(compile);
       // With a warning or an error it is not used: the compiler then says it again, in its place.
@@ -304,7 +258,7 @@ export class Toolchain {
     const key = options.join("\0");
     let commands = this.#commands.get(key);
     if (!commands) {
-      const ran = await this.#run([driver, "-###", ...FLAGS, ...flags, ...options]);
+      const ran = await this.run([driver, "-###", ...FLAGS, ...flags, ...options]);
       if (!ran.ok) return ran;
       commands = ran.stderr
         .split("\n")
@@ -314,7 +268,7 @@ export class Toolchain {
     }
     const all: Ran = { ok: true, stdout: "", stderr: "" };
     for (const command of commands) {
-      const ran = await this.#run([...command, ...(command[1] === "-cc1" ? frontend : [])]);
+      const ran = await this.run([...command, ...(command[1] === "-cc1" ? frontend : [])]);
       all.stdout += ran.stdout;
       all.stderr += ran.stderr;
       all.ok = ran.ok;
@@ -322,24 +276,6 @@ export class Toolchain {
       if (!ran.ok) break;
     }
     return all;
-  }
-
-  /** One command, to its end. */
-  async #run(args: string[]): Promise<Ran> {
-    const written: Record<1 | 2, Uint8Array[]> = { 1: [], 2: [] };
-    const wasi = new Wasi({
-      files: this.#files,
-      args,
-      write: (stream, bytes) => written[stream].push(bytes.slice()),
-    });
-    const instance = await WebAssembly.instantiate(this.#module, {
-      wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
-    });
-    const ended = wasi.run(instance);
-    const [stdout, stderr] = [decode(written[1]), decode(written[2])];
-    if ("status" in ended) return { ok: ended.status === 0, stdout, stderr };
-    const stopped = whyStopped(ended.error);
-    return { ok: false, stdout, stderr: `${stderr}error: ${stopped}\n`, stopped };
   }
 }
 

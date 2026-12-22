@@ -11,12 +11,13 @@
 import type { Item, Range } from "@paidia/protocol";
 import { type Produced, type ProduceContext, serve } from "@paidia/worker";
 import { printer, type Stream } from "../print.ts";
+import type { Ran } from "./commands.ts";
 import { pieces, READABLE } from "./diagnostics.ts";
 import { linkerErrors } from "./linker.ts";
 import { llvmIr, preprocessed, wasmText } from "./listing.ts";
 import { runProgram } from "./program.ts";
 import { MAIN, Source } from "./source.ts";
-import { CHECKED, type Ran, type Toolchain } from "./toolchain.ts";
+import { CHECKED, type Toolchain } from "./toolchain.ts";
 import { type Config, start } from "./worker.ts";
 
 /**
