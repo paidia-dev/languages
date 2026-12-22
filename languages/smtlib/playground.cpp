@@ -4,17 +4,20 @@
 //
 //   pg_open(check)   a fresh context; with `check` nothing is solved
 //   pg_eval(...)     reads and runs the commands of a piece of text
-//   pg_result, pg_reason, pg_enabled, pg_symbol, pg_names   what the context knows
+//   pg_reason, pg_enabled, pg_symbol, pg_names   what the context knows
 //
-// Answers go to the import `playground.write`: stream 1 is Z3's regular output,
-// stream 2 its diagnostics, among them each error as `Z3(line, column): ERROR:
-// message`, the form of its option `error_for_visual_studio`, with the
-// message unescaped.
+// Answers go to the import `playground.write`: stream 1 is what Z3 prints, stream 2
+// its diagnostics: each error as `Z3(line, column): ERROR: message`, the form of its
+// option `error_for_visual_studio`, with the message unescaped, and its warnings. What
+// a script sends to Z3's standard output or error (`:regular-output-channel`) is
+// written through WASI, and engine.ts prints it too.
 //
 // Z3 ends the process when it runs out of memory; the module then traps and
 // engine.ts starts another instance.
 #include <algorithm>
 #include <climits>
+#include <cstdio>
+#include <iostream>
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -28,8 +31,8 @@
 #include "parsers/smt2/smt2parser.h"
 #include "smt/smt2_extra_cmds.h"
 #include "solver/solver.h"
-#include "util/cancel_eh.h"
 #include "util/env_params.h"
+#include "util/event_handler.h"
 #include "util/gparams.h"
 #include "util/memory_manager.h"
 #include "util/scoped_timer.h"
@@ -133,6 +136,26 @@ public:
     }
 };
 
+// Stops a command that takes too long. The manager may not be there yet when the command
+// starts, and asking for it would make it: a script sets some options before there is one.
+class stop : public event_handler {
+    cmd_context& m_context;
+    ast_manager* m_stopped = nullptr;
+
+public:
+    explicit stop(cmd_context& ctx) : m_context(ctx) {}
+    void operator()(event_handler_caller_t caller) override {
+        if (m_stopped || !m_context.has_manager()) return;
+        m_caller_id = caller;
+        m_stopped = &m_context.m();
+        m_stopped->limit().inc_cancel();
+    }
+    ~stop() override {
+        if (m_stopped && m_context.has_manager() && m_stopped == &m_context.m())
+            m_stopped->limit().dec_cancel();
+    }
+};
+
 context* g_context = nullptr;
 std::string g_text;
 
@@ -185,33 +208,28 @@ EXPORT(pg_eval) int pg_eval(char const* text, size_t length, unsigned limit) {
     bool ok = false;
     {
         cmd_context::scoped_redirect redirect(ctx);
-        auto run = [&]() {
-            try {
-                ok = parse_smt2_commands(ctx, in, false, params);
-            }
-            catch (z3_exception& e) {
-                g_diagnostic << "Z3(1, 1): ERROR: " << e.what() << "\n";
-            }
-        };
+        // What `:verbose` tells is for the reader, not an error to read.
+        set_verbose_stream(g_regular);
         // `check-sat' has the context's own timer; this one is for the other commands that
-        // compute (`simplify', `apply'). Asking for the manager would make it, and a script
-        // sets some options before there is one.
-        if (ctx.has_manager()) {
-            cancel_eh<reslimit> stop(ctx.m().limit());
-            scoped_timer timer(limit, &stop);
-            run();
+        // compute (`simplify', `apply').
+        stop handler(ctx);
+        scoped_timer timer(limit, &handler);
+        try {
+            ok = parse_smt2_commands(ctx, in, false, params);
         }
-        else
-            run();
+        catch (z3_exception& e) {
+            g_diagnostic << "Z3(1, 1): ERROR: " << e.what() << "\n";
+        }
     }
+    // A script may have sent the errors elsewhere (`:diagnostic-output-channel`), where
+    // engine.ts could not read them.
+    ctx.set_diagnostic_stream(g_diagnostic);
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
     g_regular_buffer.flush();
     g_diagnostic_buffer.flush();
     return ok ? 0 : 1;
-}
-
-// The last check-sat: 0 unsat, 1 sat, 2 unknown, 3 none.
-EXPORT(pg_result) int pg_result() {
-    return static_cast<int>(g_context->cs_state());
 }
 
 // Whether the script's options let it ask for a core (0), assumptions (1) or a proof (2): a
@@ -223,6 +241,7 @@ EXPORT(pg_enabled) int pg_enabled(int what) {
                        : ctx.produce_proofs();
 }
 
+// Why the last check-sat gave `unknown`.
 EXPORT(pg_reason) void pg_reason() { g_text = g_context->reason_unknown(); }
 
 EXPORT(pg_symbol) void pg_symbol(char const* name, size_t length) {

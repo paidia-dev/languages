@@ -87,6 +87,7 @@ test("SMT-LIB decides a script, shows its model and a sort error, answers hover 
     return shown;
   });
   expect(parts["model"]).toMatchObject([
+    { data: "check-sat at line 5: sat\n" },
     {
       data: {
         rows: [
@@ -96,14 +97,19 @@ test("SMT-LIB decides a script, shows its model and a sort error, answers hover 
       },
       source: { start: { line: 4 } },
     },
+    { data: "check-sat at line 7: unsat, no model\n" },
   ]);
   expect(parts["core"]).toMatchObject([
+    { data: "check-sat at line 5: sat, no unsat core\n" },
+    { data: "check-sat at line 7: unsat\n" },
     {
       data: { rows: expect.arrayContaining([["small", "(< x 5)"]]) },
       source: { start: { line: 6 } },
     },
   ]);
   expect(parts["proof"]).toMatchObject([
+    { data: "check-sat at line 5: sat, no proof\n" },
+    { data: "check-sat at line 7: unsat\n" },
     { data: { language: "smtlib", text: expect.stringContaining("proof") } },
   ]);
 
@@ -129,7 +135,7 @@ test("SMT-LIB decides a script, shows its model and a sort error, answers hover 
   });
   expect(hard).toEqual({
     status: "ok",
-    text: "unknown\n; stopped at the script's :timeout\nafter\n",
+    text: "unknown\n; stopped at a limit the script sets\nafter\n",
   });
 
   await expectLongPrint(page, "smtlib", "playground:///smtlib/long.smt2", LONG_PROGRAM);

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { offsetOf, read, tokenize, wordAt } from "./reader.ts";
+import { bindingsAt } from "./analysis.ts";
+import { namedTerms, offsetOf, read, tokenize, wordAt } from "./reader.ts";
 
 const pieces = (text: string) =>
   read(text).map((p) => [p.name, text.slice(p.start, p.end), p.node?.closed]);
@@ -55,4 +56,12 @@ test("the word at a place, a quoted symbol without its bars", () => {
   expect(wordAt(text, offsetOf(text, { line: 1, character: 2 }))?.text).toBe("f");
   expect(wordAt(text, offsetOf(text, { line: 1, character: 6 }))?.text).toBe("a b");
   expect(wordAt(text, 0)).toBeUndefined();
+});
+
+test("terms nested deeper than a browser's stack", () => {
+  const deep = 100_000;
+  const text = `${"(let ((y 1)) ".repeat(deep)}(! y :named end)${")".repeat(deep)}`;
+  const pieces = read(text);
+  expect(namedTerms(pieces[0]?.node).map(({ name }) => name.text)).toEqual(["end"]);
+  expect(bindingsAt(text, pieces, text.indexOf("(! y"))).toHaveLength(deep);
 });

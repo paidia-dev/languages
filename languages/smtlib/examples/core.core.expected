@@ -1,3 +1,5 @@
+check-sat at line 12: unsat
 Name	Assertion
 ann-has-class	(>= start 13)
 bob-leaves-at-two	(<= (+ start 2) 14)
+check-sat at line 17: sat, no unsat core

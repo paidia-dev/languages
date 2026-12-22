@@ -1,3 +1,5 @@
+check-sat at line 10: sat
 Symbol	Sort	Value
 chickens	Int	23
 rabbits	Int	12
+check-sat at line 17: unsat, no model

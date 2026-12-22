@@ -1,3 +1,5 @@
+check-sat at line 16: sat
 Symbol	Sort	Value
 low	(_ BitVec 8)	#x60
 high	(_ BitVec 8)	#xa0
+check-sat at line 22: unsat, no model

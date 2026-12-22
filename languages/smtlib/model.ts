@@ -3,15 +3,29 @@
  * every argument its definition tells apart and one for the rest; and an unsat core, with what
  * each of its names asserts.
  */
-import { type List, type Node, type Piece, read } from "./reader.ts";
+import { type List, type Node, read } from "./reader.ts";
 
 export interface Table {
   columns: string[];
   rows: string[][];
 }
 
+/** A table, and how many rows it leaves out. */
+export interface Cut {
+  table: Table;
+  missing: number;
+}
+
 /** Rows shown of one table. */
 const MAX_ROWS = 1000;
+
+const cut = (columns: string[], rows: string[][]): Cut | undefined =>
+  rows.length === 0
+    ? undefined
+    : {
+        table: { columns, rows: rows.slice(0, MAX_ROWS) },
+        missing: Math.max(0, rows.length - MAX_ROWS),
+      };
 
 const isList = (node: Node | undefined): node is List => node?.type === "list";
 const head = (node: Node | undefined): string | undefined => {
@@ -55,7 +69,7 @@ export function modelTable(
   answer: string,
   script: ScriptName[] = [],
   valuesOf: (terms: string[]) => string = () => "",
-): Table | undefined {
+): Cut | undefined {
   const model = read(answer)[0]?.node;
   if (!model) return undefined;
   const show = (node: Node, text = answer) => text.slice(node.start, node.end).replace(/\s+/g, " ");
@@ -104,43 +118,19 @@ export function modelTable(
   }
   const place = ({ name }: { name: string }) => order.get(name) ?? order.size;
   const rows = found.sort((a, b) => place(a) - place(b)).flatMap((f) => f.rows);
-  return rows.length === 0
-    ? undefined
-    : { columns: ["Symbol", "Sort", "Value"], rows: rows.slice(0, MAX_ROWS) };
-}
-
-/** The last term in `node` that has the name `name`: `(! term :named name)`. */
-function termNamed(node: Node | undefined, name: string): Node | undefined {
-  if (!isList(node)) return undefined;
-  const at = node.items.findIndex(
-    (item, i) =>
-      item.type === "keyword" &&
-      item.text === ":named" &&
-      node.items[i + 1]?.type === "symbol" &&
-      (node.items[i + 1] as { text: string }).text === name,
-  );
-  if (at > 0) return node.items[1];
-  for (const item of [...node.items].reverse()) {
-    const found = termNamed(item, name);
-    if (found) return found;
-  }
-  return undefined;
+  return cut(["Symbol", "Sort", "Value"], rows);
 }
 
 /**
- * The table of the unsat core in `answer`: each name with its term in the script's `pieces`, or, for
- * what a check-sat-assuming assumed, with nothing. Undefined if the core is empty.
+ * The table of the unsat core in `answer`: each name with what it asserts, from `terms`, the
+ * script's named terms, or, for what a check-sat-assuming assumed, with nothing. Undefined if the
+ * core is empty.
  */
-export function coreTable(answer: string, text: string, pieces: Piece[]): Table | undefined {
+export function coreTable(answer: string, terms: ReadonlyMap<string, string>): Cut | undefined {
   const core = read(answer)[0]?.node?.items ?? [];
-  const rows = core.slice(0, MAX_ROWS).map((item) => {
-    const shown = answer.slice(item.start, item.end).replace(/\s+/g, " ");
-    if (item.type !== "symbol") return [shown, "assumed"];
-    for (const piece of [...pieces].reverse()) {
-      const term = termNamed(piece.node, item.text);
-      if (term) return [shown, text.slice(term.start, term.end).replace(/\s+/g, " ")];
-    }
-    return [shown, "assumed"];
-  });
-  return rows.length === 0 ? undefined : { columns: ["Name", "Assertion"], rows };
+  const rows = core.map((item) => [
+    answer.slice(item.start, item.end).replace(/\s+/g, " "),
+    (item.type === "symbol" ? terms.get(item.text) : undefined) ?? "assumed",
+  ]);
+  return cut(["Name", "Assertion"], rows);
 }

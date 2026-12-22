@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { coreTable, modelTable } from "./model.ts";
-import { read } from "./reader.ts";
+import { namedTerms, read } from "./reader.ts";
 
 test("a model's constants, a row each", () => {
   expect(
     modelTable(
       "(\n  (define-fun x () Int\n    (- 3))\n  (define-fun |a b| () (_ BitVec 8)\n    #x0f)\n)\n",
-    ),
+    )?.table,
   ).toEqual({
     columns: ["Symbol", "Sort", "Value"],
     rows: [
@@ -20,7 +20,7 @@ test("the script's order, and the value of what the script defines", () => {
   const model =
     "((define-fun twice () Int (* 2 x)) (define-fun y () Int 2) (define-fun x () Int 1))";
   const asked: string[][] = [];
-  const table = modelTable(
+  const cut = modelTable(
     model,
     [
       { name: "x", defined: false },
@@ -32,7 +32,7 @@ test("the script's order, and the value of what the script defines", () => {
       return "((twice 2))";
     },
   );
-  expect(table?.rows).toEqual([
+  expect(cut?.table.rows).toEqual([
     ["x", "Int", "1"],
     ["y", "Int", "2"],
     ["twice", "Int", "2"],
@@ -51,7 +51,7 @@ test("a function, a row for each argument it tells apart and one for the rest", 
   (define-fun h ((x!0 Int)) Int
     (ite (> x!0 2) 1 0))
 )`;
-  expect(modelTable(model)?.rows).toEqual([
+  expect(modelTable(model)?.table.rows).toEqual([
     ["(f 1 2)", "Int", "5"],
     ["(f _ 0)", "Int", "6"],
     ["(f _ _)", "Int", "7"],
@@ -69,14 +69,24 @@ test("an unsat core, each name with what it asserts", () => {
   const script = `(assert (! (> x 1) :named low))
 (assert (and p (! (< x
   1) :named |too high|)))`;
-  expect(coreTable("(low |too high| q (not r))\n", script, read(script))).toEqual({
+  const terms = new Map(
+    read(script).flatMap(({ node }) =>
+      namedTerms(node).map(({ name, term }) => [name.text, script.slice(term.start, term.end)]),
+    ),
+  );
+  expect(coreTable("(low |too high| q (not r))\n", terms)?.table).toEqual({
     columns: ["Name", "Assertion"],
     rows: [
       ["low", "(> x 1)"],
-      ["|too high|", "(< x 1)"],
+      ["|too high|", "(< x\n  1)"],
       ["q", "assumed"],
       ["(not r)", "assumed"],
     ],
   });
-  expect(coreTable("()\n", script, read(script))).toBeUndefined();
+  expect(coreTable("()\n", terms)).toBeUndefined();
+});
+
+test("a long table says how many rows it leaves out", () => {
+  const cut = coreTable(`(${"a ".repeat(1500)})`, new Map());
+  expect([cut?.table.rows.length, cut?.missing]).toEqual([1000, 500]);
 });

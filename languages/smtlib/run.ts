@@ -1,7 +1,8 @@
 /**
  * The run worker of the SMT-LIB package: solves the script with Z3 (z3.wasm) on Run and shows it
- * in four outputs, which share one solve (solve.ts). The host asks for the outputs one after the
- * other; the first to ask starts the solve, and one that asks a second time starts another.
+ * in four outputs, which share one solve (solve.ts). The host asks for a document's outputs one
+ * after the other; the first to ask starts the solve, and one that asks a second time ends it and
+ * starts another. Each document has a solve of its own, which no other document touches.
  */
 import type { OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
@@ -18,7 +19,8 @@ const world = (
 
 async function start(config: Config) {
   const engine = await loadEngine(await fetch("z3.wasm").then((r) => r.arrayBuffer()));
-  let last: { uri: string; solve: Solve } | undefined;
+  /** Each document's last solve, until every part of it was read. */
+  const solves = new Map<string, Solve>();
 
   serve({
     name: "z3",
@@ -27,18 +29,22 @@ async function start(config: Config) {
     produce: Object.fromEntries(
       PARTS.map((part) => [
         part,
-        ({ document, firstLine, emit, step, signal }) => {
+        async ({ document, firstLine, emit, step, signal }) => {
           const { uri, text } = document;
+          let solve = solves.get(uri);
           const shared =
-            last?.uri === uri &&
-            last.solve.text === text &&
-            !last.solve.stopped &&
-            !last.solve.taken.has(part);
-          if (!last || !shared) {
-            last?.solve.stop();
-            last = { uri, solve: new Solve(engine, text, firstLine) };
+            solve?.text === text &&
+            solve.firstLine === firstLine &&
+            !solve.stopped &&
+            !solve.taken.has(part);
+          if (!solve || !shared) {
+            solve?.stop();
+            solve = new Solve(engine, text, firstLine);
+            solves.set(uri, solve);
           }
-          return last.solve.read(part, { emit, step }, signal);
+          const status = await solve.read(part, { emit, step }, signal);
+          if (solve.taken.size === PARTS.length && solves.get(uri) === solve) solves.delete(uri);
+          return status;
         },
       ]),
     ),

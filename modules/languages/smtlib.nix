@@ -15,7 +15,8 @@
 #   checks.smtlib-examples    the examples again, as the kit does not count
 #                             them separately
 #   checks.smtlib-limits      a hard problem ends as `unknown` with its reason,
-#                             at the time limit and at the memory limit
+#                             at the time limit and at a memory limit; scripts
+#                             that run at once do not touch each other
 #                             (languages/smtlib/limits.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
@@ -25,10 +26,11 @@
 #         of one solve: the answers, the model, the unsat core and the proof.
 # Two, not one, so that a long search does not hold the editor.
 #
-# Limits, from the inside out: Z3 stops a command after 20 seconds
+# Limits, from the inside out: Z3 stops a command after about 20 seconds
 # (languages/smtlib/messages.ts) and a search past 512 MB, and a check-sat then
 # answers `unknown`; Z3 ends at 960 MB (playground.cpp), below the module's
-# 1 GB; the host restarts the worker when one command takes `timeoutMs`.
+# 1 GB; the host restarts the worker when one command takes `timeoutMs`. Each
+# running script has an instance of the module, so these are its own.
 #
 # Neither threads nor SharedArrayBuffer. `-fwasm-exceptions` uses WebAssembly's
 # exception handling, which Chromium, Firefox and WebKit have.
@@ -141,7 +143,7 @@ let
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) smtlib-wasm smtlib-workers;
       source = {
         name = "SMT-LIB";
-        description = "SMT-LIB 2 on the Z3 solver in your browser: is there a value that makes every assertion true? Models, unsat cores and proofs; syntax and sort errors as you type.";
+        description = "SMT-LIB 2 on the Z3 solver in your browser: is there a value that makes every assertion true? Models, unsat cores and proofs; syntax and sort errors as you type. A check-sat that takes 20 seconds answers unknown; there is no include.";
         inherit version outputs;
         aliases = [
           "smt"

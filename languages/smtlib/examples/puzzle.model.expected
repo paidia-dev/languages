@@ -1,3 +1,4 @@
+check-sat at line 25: sat
 Symbol	Sort	Value
 S	Int	9
 E	Int	5
@@ -10,3 +11,4 @@ Y	Int	2
 send	Int	9567
 more	Int	1085
 money	Int	10652
+check-sat at line 32: unsat, no model

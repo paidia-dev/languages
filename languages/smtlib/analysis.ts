@@ -11,9 +11,11 @@ import {
   type List,
   lineStarts,
   type Node,
+  namedTerms,
   type Piece,
   rangeOf,
   read,
+  type Span,
 } from "./reader.ts";
 
 /** How long Z3 may read one command. */
@@ -55,21 +57,12 @@ const present = <T>(items: (T | undefined)[]): T[] => items.filter((i) => i !== 
 
 /** The constructors and selectors of a datatype's body, `((c (s S) ...) ...)`, perhaps in a `par`. */
 function constructorNames(body: Node | undefined): Atom[] {
-  const items = list(body)?.items ?? [];
-  if (symbol(items[0])?.text === "par") return constructorNames(items[2]);
-  return items.flatMap((c) => {
+  let own = list(body);
+  while (symbol(own?.items[0])?.text === "par") own = list(own?.items[2]);
+  return (own?.items ?? []).flatMap((c) => {
     const [name, ...selectors] = list(c)?.items ?? [c];
     return present([symbol(name), ...selectors.map((s) => symbol(list(s)?.items[0]))]);
   });
-}
-
-/** The names of the terms `(! term :named name)` anywhere in `node`. */
-function namedTerms(node: Node): Atom[] {
-  const items = list(node)?.items ?? [];
-  const own = items.flatMap((item, i) =>
-    item.type === "keyword" && item.text === ":named" ? present([symbol(items[i + 1])]) : [],
-  );
-  return [...items.flatMap(namedTerms), ...own];
 }
 
 /** The names a command declares, at their places. */
@@ -87,7 +80,7 @@ export function declaredNames(piece: Piece): Atom[] {
     default:
       return /^(declare|define)-/.test(piece.name)
         ? present([symbol(items[1])])
-        : namedTerms(piece.node ?? { type: "list", start: 0, end: 0, items: [], closed: true });
+        : namedTerms(piece.node).map(({ name }) => name);
   }
 }
 
@@ -119,7 +112,7 @@ function signature(text: string, piece: Piece, declared: Declared): string {
 export function analyse(engine: Engine, text: string): Analysis {
   const starts = lineStarts(text);
   const analysis: Analysis = { diagnostics: [], declarations: [], builtins: [] };
-  const report = (piece: Piece, message: string, severity: 1 | 2, span = { ...piece }) =>
+  const report = (span: Span, message: string, severity: 1 | 2) =>
     analysis.diagnostics.push({
       range: rangeOf(starts, span),
       severity,
@@ -128,18 +121,19 @@ export function analyse(engine: Engine, text: string): Analysis {
     });
 
   const readPiece = (context: Context, piece: Piece): void => {
+    const began = performance.now();
     const { messages } = context.evaluate(text.slice(piece.start, piece.end), READ_MS);
+    const elapsed = performance.now() - began;
     for (const { severity, text: message, place } of messages) {
       // Nothing was solved, so there is no model, core or proof to ask for.
       if (/ (is|are) not available$/.test(message)) continue;
-      report(piece, wording(message, READ_MS), severity, {
-        ...piece,
-        ...placeOf(text, piece, place),
-      });
+      report(placeOf(text, piece, place), wording(message, elapsed, READ_MS), severity);
     }
     const need = NEEDS[piece.name as keyof typeof NEEDS];
     if (need && !context.enabled(need[0]))
       report(piece, `this needs (set-option ${need[1]} true) at the start of the script`, 2);
+    // A command Z3 refused declares nothing.
+    if (messages.some((m) => m.severity === 1)) return;
     for (const atom of declaredNames(piece)) {
       const declared = context.declared(atom.text).at(-1);
       if (declared)
@@ -151,9 +145,10 @@ export function analyse(engine: Engine, text: string): Analysis {
     }
   };
 
-  let last: Piece | undefined;
+  let last: Span = { start: 0, end: text.length };
+  let context: Context | undefined;
   try {
-    const context = engine.open("check");
+    context = engine.open("check");
     for (const piece of read(text)) {
       if (NOT_READ.test(piece.name)) continue;
       last = piece;
@@ -162,8 +157,11 @@ export function analyse(engine: Engine, text: string): Analysis {
     }
     analysis.builtins = context.builtins();
   } catch (error) {
-    if (!(error instanceof Ended)) throw error;
-    if (last) report(last, error.message, 1);
+    // The script may be right: say why the editor shows nothing more.
+    if (error instanceof Ended) report(last, error.message, 1);
+    else report(last, `the editor cannot check this script: ${String(error)}`, 2);
+  } finally {
+    context?.close();
   }
   return analysis;
 }
@@ -188,21 +186,24 @@ export interface Binding {
 
 /** The variables in force at `offset`, the innermost first. */
 export function bindingsAt(text: string, pieces: Piece[], offset: number): Binding[] {
-  const found: Binding[] = [];
-  const pairs = (node: Node | undefined, binder: string) => {
-    for (const pair of [...(list(node)?.items ?? [])].reverse()) {
-      const atom = symbol(list(pair)?.items[0]);
-      if (atom) found.unshift({ atom, text: text.slice(pair.start, pair.end), binder });
-    }
-  };
-  const visit = (node: Node | undefined): void => {
-    const inside = list(node);
-    if (!inside || offset < inside.start || offset > inside.end) return;
+  /** Those of each list around `offset`, the outermost first. */
+  const found: Binding[][] = [];
+  const pairs = (node: Node | undefined, binder: string) =>
+    found.push(
+      (list(node)?.items ?? []).flatMap((pair) => {
+        const atom = symbol(list(pair)?.items[0]);
+        return atom ? [{ atom, text: text.slice(pair.start, pair.end), binder }] : [];
+      }),
+    );
+  const isAround = (node: Node | undefined): node is List =>
+    node?.type === "list" && node.start <= offset && offset <= node.end;
+  const rest = pieces.map((piece) => piece.node).filter(isAround);
+  for (let inside = rest.pop(); inside; inside = rest.pop()) {
     const head = symbol(inside.items[0])?.text ?? "";
     if (/^(forall|exists|lambda|let)$/.test(head)) pairs(inside.items[1], head);
     else if (/^define-fun(-rec)?$/.test(head)) pairs(inside.items[2], head);
-    for (const item of inside.items) visit(item);
-  };
-  for (const piece of pieces) visit(piece.node);
-  return found;
+    // Two, where `offset` is between them.
+    rest.push(...inside.items.filter(isAround));
+  }
+  return found.reverse().flat();
 }

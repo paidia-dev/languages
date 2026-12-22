@@ -1,5 +1,7 @@
+check-sat at line 14: sat
 Symbol	Sort	Value
 (colour NT)	Colour	blue
 (colour NSW)	Colour	blue
 (colour SA)	Colour	red
 (colour _)	Colour	green
+check-sat at line 19: unsat, no model

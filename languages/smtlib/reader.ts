@@ -144,6 +144,31 @@ export function read(text: string): Piece[] {
   return pieces;
 }
 
+/**
+ * Every list in `node`, itself included, in the text's order. With a stack of its own, as every
+ * walk here: scripts that tools write nest terms deeper than a browser's stack.
+ */
+export function* listsIn(node: Node | undefined): Generator<List> {
+  const rest = node ? [node] : [];
+  for (let next = rest.pop(); next; next = rest.pop()) {
+    if (next.type !== "list") continue;
+    yield next;
+    for (let i = next.items.length - 1; i >= 0; i--) rest.push(next.items[i] as Node);
+  }
+}
+
+/** The terms `(! term :named name)` anywhere in `node`, in the text's order of the names. */
+export function namedTerms(node: Node | undefined): { name: Atom; term: Node }[] {
+  const found: { name: Atom; term: Node }[] = [];
+  for (const { items } of listsIn(node))
+    for (const [i, item] of items.entries()) {
+      const name = items[i + 1];
+      if (i > 1 && item.type === "keyword" && item.text === ":named" && name?.type === "symbol")
+        found.push({ name, term: items[1] as Node });
+    }
+  return found.sort((a, b) => a.name.start - b.name.start);
+}
+
 /** The offsets at which the lines of `text` start. */
 export function lineStarts(text: string): number[] {
   const starts = [0];

@@ -1431,6 +1431,8 @@ has `declare-type-var`.
   thread) and WebAssembly's exceptions.
   - Why not `z3-solver` itself: its wrapper starts a pthread for each call that solves, which needs
     a SharedArrayBuffer.
+  - Z3 took 24 to 52 minutes to build on 4 cores of a busy machine. `packages.smtlib-z3` is that
+    build alone, so a change to anything else of the package does not repeat it.
 - **One patch**, `_smtlib/polling-timers.patch`. With `Z3_POLLING_TIMER`, Z3 kept its deadline where
   a solver under a child limit never looked: `x³ + y³ + z³ = 114` went on past any time limit, so
   the host had to end the run as if it had crashed. A strategy's shorter timer also ended the whole
@@ -1446,12 +1448,24 @@ has `declare-type-var`.
   check-sat the worker asks Z3 for the model, the core and the proof while Z3 has them. A core and a
   proof need the script's own `:produce-unsat-cores` and `:produce-proofs`, since they change how Z3
   solves; without them the output says so.
+  - A script with several check-sats has a line before each table, core and proof ("check-sat at
+    line 12: unsat"), and one for each check-sat that has none.
+  - A table shows 1,000 rows and says how many more there are.
+  - An error in the page's hidden lines says so, since their numbers mean nothing to the reader.
+  - What a script sends to standard output or error (`:regular-output-channel`) is printed. A
+    script cannot redirect Z3's errors: they mark the run as failed.
   - No group of outputs: the script's own `get-model` puts the model among the answers.
-- **Limits.** Z3 stops a command after 20 s, and a search past 512 MB: the check-sat answers
-  `unknown`, with the reason on the next line, and the script goes on. Any other command stopped at
-  the limit fails the run with the same reason, since Z3's `simplify` then prints an unfinished term
-  and does not say so. Past 960 MB Z3 ends, the run fails with "out of memory", and the next run has
-  a new instance. The host's `timeoutMs` is 60 s for each command.
+- **Several playgrounds.** All of a page share the run worker. Each script that runs has an instance
+  of the module of its own, 32 MB at the start, and they take turns at commands; the ones that wait
+  say so, which also restarts the host's time limit. A new run of a script ends its old one. An
+  instance is used again if it stayed below 256 MB, since a WebAssembly memory never shrinks.
+  - Why not one after the other: a hard problem in one playground would hold all others.
+- **Limits.** Z3 stops a command after about 20 s (some steps, such as turning a large
+  multiplication into bits, do not look at the clock), and a search past 512 MB: the check-sat
+  answers `unknown`, with the reason on the next line, and the script goes on. Any other command
+  stopped at the limit fails the run with the same reason, since Z3's `simplify` then prints an
+  unfinished term and does not say so. Past 960 MB Z3 ends, the run fails with "out of memory", and
+  the next run has a new instance. The host's `timeoutMs` is 60 s for each command.
 - **The editor.** Z3 reads the script in a context told to ignore each check-sat
   (`set_ignore_check`, as Z3's API does to read a script), so the syntax and sort errors are those
   of a run, at their terms, and it goes on after each. Hover gives a declared name its sort from
@@ -1481,7 +1495,8 @@ has `declare-type-var`.
 
 Checked by the unit tests (reader, places, models, cores, the shared solve), `smtlib-conformance`
 (a sort error, hover, completion, a definition), `smtlib-examples` (each example's outputs),
-`smtlib-limits` (time and memory limits, a fresh run after them) and the spec in three browsers.
+`smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once) and the
+spec in three browsers.
 
 ### L47. No backend or port of our own (2026-12-21)
 

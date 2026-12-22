@@ -68,19 +68,24 @@ export function placeOf(text: string, piece: Piece, place: Message["place"]): Sp
   return { start: piece.start + start, end: piece.start + end };
 }
 
-/** Z3's message, without its list of every option, and a cancelled command's in plain words. */
-export const wording = (message: string, limit: number): string =>
-  /^(canceled|cancelled|timeout)$/.test(message.trim())
+/** What stopped a command Z3 calls cancelled: this package's limit, or one of the script's own. */
+const stopped = (elapsed: number, limit: number): string =>
+  elapsed >= limit * 0.9
     ? `stopped at the time limit of ${seconds(limit)}`
+    : "stopped at a limit the script sets";
+
+const CANCELLED = /^(canceled|cancelled|timeout|interrupted.*|max\. resource limit exceeded)$/;
+
+/** Z3's message, without its list of every option, and a cancelled command's in plain words. */
+export const wording = (message: string, elapsed: number, limit: number): string =>
+  CANCELLED.test(message.trim())
+    ? stopped(elapsed, limit)
     : message.replace(/\nLegal parameters are:[\s\S]*$/, "").trim();
 
-/** Why a check-sat gave `unknown`: Z3's reason, in plain words where it is one of our limits. */
+/** Why a check-sat gave `unknown`: Z3's reason, in plain words where it is a limit. */
 export function whyUnknown(reason: string, elapsed: number, limit: number): string {
   const text = reason.replace(/^\((.*)\)$/s, "$1").trim();
-  if (/^(canceled|cancelled|timeout|interrupted.*)$/.test(text))
-    return elapsed >= limit * 0.9
-      ? `stopped at the time limit of ${seconds(limit)}`
-      : "stopped at the script's :timeout";
+  if (CANCELLED.test(text)) return stopped(elapsed, limit);
   if (/\bmemout$|out of memory|max\. memory/.test(text)) return "stopped at the memory limit";
   const own = text.replace(/^smt tactic failed to show goal to be sat\/unsat /, "");
   return own.replace(/^\((.*)\)$/s, "$1") || "Z3 gives no reason";

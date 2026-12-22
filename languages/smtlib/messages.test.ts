@@ -6,11 +6,12 @@ import { type Piece, read } from "./reader.ts";
 test("Z3's diagnostic text: errors, warnings, what it does not support", () => {
   expect(
     messagesIn(
-      "Z3(2, 11): ERROR: Sort mismatch\nmore of it\nWARNING: careful\nunrelated\n; foo line: 1 position: 2\n",
+      "Z3(2, 11): ERROR: Sort mismatch\nmore of it\nWARNING: careful\nunrelated\nWARNING: (1,59): no variable\n; foo line: 1 position: 2\n",
     ),
   ).toEqual([
     { severity: 1, text: "Sort mismatch\nmore of it", place: { line: 2, column: 11 } },
     { severity: 2, text: "careful\nunrelated" },
+    { severity: 2, text: "no variable", place: { line: 1, column: 59 } },
     { severity: 2, text: "unsupported: foo", place: { line: 1, column: 2 } },
   ]);
 });
@@ -46,7 +47,7 @@ describe("the place of a message", () => {
 
 test("why a check-sat is unknown", () => {
   expect(whyUnknown("canceled", 20_010, 20_000)).toBe("stopped at the time limit of 20 seconds");
-  expect(whyUnknown("timeout", 900, 20_000)).toBe("stopped at the script's :timeout");
+  expect(whyUnknown("timeout", 900, 20_000)).toBe("stopped at a limit the script sets");
   expect(whyUnknown("(incomplete quantifiers)", 10, 20_000)).toBe("incomplete quantifiers");
   expect(
     whyUnknown(

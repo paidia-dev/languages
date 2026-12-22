@@ -16,11 +16,11 @@ function fake(answers: Record<string, string>, enabled: string[] = []) {
         ? { text: "", messages: [{ severity: 1, text: error, place: { line: 1, column: 1 } }] }
         : { text: answer, messages: [] };
     },
-    result: () => "none",
     reason: () => "(incomplete quantifiers)",
     enabled: (what) => enabled.includes(what),
     declared: () => [],
     builtins: () => [],
+    close: () => {},
   };
   const engine: Engine = { version: "0", open: () => context };
   return { engine, asked };
@@ -49,12 +49,12 @@ test("one solve gives every output its part, whichever asks first", async () => 
   ]);
   expect(run).toEqual({
     status: "ok",
-    steps: ["check-sat at line 1"],
+    steps: ["check-sat at line 1", "the model of check-sat at line 1"],
     shown: [{ stream: "stdout", text: "sat\n" }],
   });
   // After the end too.
   expect((await part(solve, "core")).shown).toEqual([
-    "No unsat core: no check-sat answered unsat.",
+    "No unsat core: no check-sat answered unsat.\n",
   ]);
   expect(asked).toEqual(["(check-sat)", "(get-model)"]);
 });
@@ -75,15 +75,71 @@ test("a core with its assertions and a proof, or how to have them", async () => 
   ]);
   const unset = new Solve(fake(answers).engine, text, 0);
   expect((await part(unset, "core")).shown).toEqual([
-    "No unsat core: write (set-option :produce-unsat-cores true) at the start of the script.",
+    "No unsat core: write (set-option :produce-unsat-cores true) at the start of the script.\n",
+  ]);
+});
+
+test("each part says which check-sat it belongs to, and which have none", async () => {
+  const { engine } = fake({
+    "(check-sat)": "sat\n",
+    "(check-sat-using smt)": "unsat\n",
+    "(get-model)": "((define-fun x () Int 1))",
+  });
+  const solve = new Solve(engine, "(check-sat-using smt)\n(check-sat)\n(check-sat-using smt)", 0);
+  expect((await part(solve, "model")).shown).toEqual([
+    "check-sat-using at line 1: unsat, no model\n",
+    "check-sat at line 2: sat\n",
+    { columns: ["Symbol", "Sort", "Value"], rows: [["x", "Int", "1"]] },
+    "check-sat-using at line 3: unsat, no model\n",
+  ]);
+  expect((await part(solve, "core")).shown).toEqual([
+    "No unsat core: write (set-option :produce-unsat-cores true) at the start of the script.\n",
+  ]);
+});
+
+test("a part Z3 does not give says why, in its own output", async () => {
+  const { engine } = fake(
+    { "(check-sat)": "unsat\n", "(get-proof)": "error: proof is not available" },
+    ["proof"],
+  );
+  const solve = new Solve(engine, "(check-sat)", 0);
+  expect((await part(solve, "proof")).shown).toEqual([
+    "The proof cannot be shown: proof is not available.\n",
+  ]);
+  expect((await part(solve, "run")).status).toBe("ok");
+});
+
+test("a core names what Z3 took, not what it refused", async () => {
+  const refused = "(assert (! (< x 100) :named a))";
+  const { engine } = fake(
+    { [refused]: "error: a is defined", "(check-sat)": "unsat\n", "(get-unsat-core)": "(a b)\n" },
+    ["core"],
+  );
+  const text = `(assert (! (> x 5) :named a))\n${refused}\n(assert (! (< x 3) :named b))\n(check-sat)`;
+  expect((await part(new Solve(engine, text, 0), "core")).shown).toMatchObject([
+    {
+      rows: [
+        ["a", "(> x 5)"],
+        ["b", "(< x 3)"],
+      ],
+    },
   ]);
 });
 
 test("an error counts lines from the reader's code and does not end the script", async () => {
-  const { engine } = fake({ "(oops)": "error: unknown command", "(check-sat)": "unknown\n" });
-  const run = await part(new Solve(engine, "(push)\n(oops)\n(check-sat)", 1), "run");
+  const { engine } = fake({
+    "(oops)": "error: unknown command",
+    "(hidden)": "error: unknown command",
+    "(check-sat)": "unknown\n",
+  });
+  const run = await part(new Solve(engine, "(hidden)\n(oops)\n(check-sat)", 1), "run");
   expect(run.status).toBe("error");
+  expect(run.steps[0]).toBe("hidden in the hidden lines before the code");
   expect(run.shown).toEqual([
+    {
+      stream: "stderr",
+      text: '(error "in the hidden lines before the code: unknown command")\n',
+    },
     { stream: "stderr", text: '(error "line 1 column 1: unknown command")\n' },
     { stream: "stdout", text: "unknown\n" },
     { stream: "stdout", text: "; incomplete quantifiers\n" },
@@ -127,4 +183,14 @@ test("stops when the last output that reads it is cancelled", async () => {
   cancel.abort();
   expect(solve.stopped).toBe(true);
   await status;
+});
+
+test("a solve that a new run replaces tells who still reads it", async () => {
+  const solve = new Solve(fake({ "(check-sat)": "sat\n" }).engine, "(check-sat)", 0);
+  const reading = [part(solve, "run"), part(solve, "model")];
+  solve.stop();
+  expect((await Promise.all(reading)).map(({ status, shown }) => [status, shown])).toEqual([
+    ["error", [{ stream: "stderr", text: "Stopped: the script runs again.\n" }]],
+    ["error", ["Stopped: the script runs again.\n"]],
+  ]);
 });
