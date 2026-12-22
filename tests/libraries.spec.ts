@@ -1,14 +1,23 @@
 /**
  * Libraries that a site adds to a language (docs/plan.md L61), in the browser: a published one and
  * one of the site's own, in a run and in the editor. `checks.<id>-libraries` asks more of each
- * language, under Node.js. Here are a compiled language (Go), an interpreted one (Lua), and
- * JavaScript, whose modules are `blob:` URLs only in a browser.
+ * language, under Node.js. Here are a compiled language (Go), an interpreted one (Lua), and those
+ * whose programs and libraries are `blob:` URLs only in a browser: JavaScript, Gleam and Scala.
  */
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
-const CASES = [
+interface Case {
+  id: string;
+  file: string;
+  program: string;
+  prints: string;
+  /** None where the package has no hover. */
+  hover?: { at: string; says: string };
+}
+
+const CASES: Case[] = [
   {
     id: "go-libraries",
     file: "main.go",
@@ -49,12 +58,50 @@ const CASES = [
     prints: "<p>Good day, Ada!</p> function",
     hover: { at: "Greeting, {", says: "Greets one person." },
   },
+  {
+    id: "gleam-libraries",
+    file: "main.gleam",
+    // `count` counts its calls in its own JavaScript module.
+    program: [
+      "import gleam/io",
+      "import gleam/json",
+      "import greeting/polite",
+      "",
+      "pub fn main() {",
+      '  let said = json.string(polite.hello("Ada"))',
+      '  json.object([#("said", said), #("count", json.int(polite.count()))])',
+      "  |> json.to_string",
+      "  |> io.println",
+      "}",
+      "",
+    ].join("\n"),
+    prints: '{"said":"Good day, Ada!","count":1}',
+    hover: { at: "hello(", says: "Greets someone by name." },
+  },
+  {
+    id: "scala-libraries",
+    file: "Main.scala",
+    program: [
+      "import fansi.Color",
+      "import greeting.polite.{greet, Tone}",
+      "",
+      "@main def main(): Unit =",
+      '  println(Color.Red(greet("Ada", Tone.Warm)).plainText)',
+      "",
+    ].join("\n"),
+    prints: "Dear Ada, hello!",
+  },
 ];
 
 for (const { id, file, program, prints, hover } of CASES)
   test(`${id}: a published library and the site's own, in a run and in the editor`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      id === "scala-libraries" && browserName === "webkit",
+      "the compiler's module is too slow in WebKit (L30)",
+    );
     test.skip(!hasPackage(id), `${id} is not in the e2e directory (PLAYGROUND_PACKAGES)`);
     test.setTimeout(240_000);
     await openPage(page, `${FULL}/`);
@@ -81,20 +128,22 @@ for (const { id, file, program, prints, hover } of CASES)
       expect(ran.status).toBe("ok");
     }
 
-    const before = program.slice(0, program.lastIndexOf(hover.at));
-    const line = before.split("\n").length - 1;
-    const character = before.length - before.lastIndexOf("\n");
-    await expect
-      .poll(
-        async () =>
-          JSON.stringify(
-            await page.evaluate(
-              ({ id, uri, line, character }) => window.harness.hover(id, uri, line, character),
-              { id, uri, line, character },
+    if (hover) {
+      const before = program.slice(0, program.lastIndexOf(hover.at));
+      const line = before.split("\n").length - 1;
+      const character = before.length - before.lastIndexOf("\n");
+      await expect
+        .poll(
+          async () =>
+            JSON.stringify(
+              await page.evaluate(
+                ({ id, uri, line, character }) => window.harness.hover(id, uri, line, character),
+                { id, uri, line, character },
+              ),
             ),
-          ),
-        { timeout: 60_000 },
-      )
-      .toContain(hover.says);
+          { timeout: 60_000 },
+        )
+        .toContain(hover.says);
+    }
     await expect(page.locator(`#editor-${id} .cm-lintRange-error`)).toHaveCount(0);
   });

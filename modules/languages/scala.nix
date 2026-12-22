@@ -282,6 +282,19 @@ in
     { config, pkgs, ... }:
     let
       package = mkPackage pkgs { };
+
+      # The browser tests' package with libraries (`e2ePackages'), and scala-libraries' subject.
+      withLibraries = self.engines.${id} pkgs {
+        id = "scala-libraries";
+        name = "Scala with fansi";
+        libraries = [
+          {
+            dep = "com.lihaoyi::fansi::0.5.1";
+            hash = "sha256-cuxJHCbwYy5LXtUJk5L9Hpb++SooVTe23in70PXglgA=";
+          }
+        ];
+        sources.greeting = root + "/fixtures/greeting";
+      };
       jdk = pkgs.jdk21_headless;
       sbt = pkgs.sbt.override { jre = jdk; };
       fetched = pkgs.fetchFromGitHub {
@@ -402,6 +415,8 @@ in
       );
     in
     {
+      e2ePackages = [ withLibraries ];
+
       packages = {
         ${id} = package;
         scala-compiler = compiler;
@@ -476,15 +491,7 @@ in
         "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = id;
-          package = self.engines.${id} pkgs {
-            libraries = [
-              {
-                dep = "com.lihaoyi::fansi::0.5.1";
-                hash = "sha256-cuxJHCbwYy5LXtUJk5L9Hpb++SooVTe23in70PXglgA=";
-              }
-            ];
-            sources.greeting = root + "/fixtures/greeting";
-          };
+          package = withLibraries;
           program = ''
             import fansi.Color
             import greeting.polite.{greet, Tone}

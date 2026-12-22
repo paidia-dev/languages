@@ -384,6 +384,15 @@ in
     let
       gleam = mkGleamEngine pkgs { };
 
+      # The browser tests' package with libraries (`e2ePackages'), and gleam-libraries' subject.
+      gleam-libraries = self.engines.gleam pkgs {
+        id = "gleam-libraries";
+        name = "Gleam with gleam_json";
+        aliases = [ ];
+        libraries = [ (root + "/fixtures/hex") ];
+        sources.greeting = root + "/fixtures/greeting";
+      };
+
       rustBin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rustBin.stable.${toolchainVersion}.minimal.override {
         targets = [ "wasm32-unknown-unknown" ];
@@ -440,6 +449,8 @@ in
         (lib.findFirst (p: p.name == "wasm-bindgen") null lock.package).version;
     in
     {
+      e2ePackages = [ gleam-libraries ];
+
       packages = {
         inherit gleam;
         gleam-source = gleamSource;
@@ -583,10 +594,7 @@ in
 
         gleam-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = "gleam";
-          package = self.engines.gleam pkgs {
-            libraries = [ (root + "/fixtures/hex") ];
-            sources.greeting = root + "/fixtures/greeting";
-          };
+          package = gleam-libraries;
           program = ''
             import gleam/io
             import gleam/json
