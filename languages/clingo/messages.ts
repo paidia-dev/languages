@@ -67,18 +67,21 @@ export function readMessages(text: string, source: string): Message[] {
 
 /**
  * clingo's text with its line numbers as the reader counts them, from the first line of their code:
- * the first `firstLine` lines of the document are hidden from them, and a place there says so.
+ * the first `firstLine` lines of the document are hidden from them, and a place there says so. A
+ * place that begins there and ends in the reader's code has the word `line` before its end.
  */
 export function countLines(text: string, firstLine: number): string {
   if (firstLine === 0) return text;
   return text.replace(
     new RegExp(PLACE, "g"),
     (_, line: string, column: string, endLine: string | undefined, endColumn: string) => {
-      const hidden = Number(line) <= firstLine;
-      const own = (n: string) => (hidden ? n : String(Number(n) - firstLine));
-      return `${PROGRAM}:${hidden ? "hidden line " : ""}${own(line)}:${column}-${
-        endLine ? `${own(endLine)}:` : ""
-      }${endColumn}`;
+      const hidden = (n: string) => Number(n) <= firstLine;
+      const own = (n: string) => (hidden(n) ? n : String(Number(n) - firstLine));
+      const start = `${hidden(line) ? "hidden line " : ""}${own(line)}`;
+      const end = endLine
+        ? `${hidden(line) && !hidden(endLine) ? "line " : ""}${own(endLine)}:`
+        : "";
+      return `${PROGRAM}:${start}:${column}-${end}${endColumn}`;
     },
   );
 }

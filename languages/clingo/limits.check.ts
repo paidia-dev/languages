@@ -1,9 +1,10 @@
 /**
- * Checks what a run does beyond the examples: the reader's input and arguments reach clingo; a
- * search or a grounding that does not end stops at its limit and shows what it found; a full memory
- * is said and leaves the next run a fresh clingo; runs of several documents at once do not mix, and
- * Stop ends one of them only; lines count from the reader's first; Python is refused in clingo's
- * words. Run by the `clingo-limits` check, under Node.js in the world the sandbox frame gives a
+ * Checks what a run does beyond the examples: the reader's input and arguments reach clingo, and a
+ * wrong one is an error; a search or a grounding that does not end stops at its limit and shows what
+ * it found; what clingo reports of an enumeration, or of several calls of `solve`, is told as that;
+ * a full memory is said and leaves the next run a fresh clingo; runs of several documents at once do
+ * not mix, and Stop ends one of them only; lines count from the reader's first; Python is refused in
+ * clingo's words. Run by the `clingo-limits` check, under Node.js in the world the sandbox frame gives a
  * worker:
  *
  *   node languages/clingo/limits.check.ts <package-dir>
@@ -29,7 +30,7 @@ await expect(
   { stdin: "item(a;b;c).\n", argv: ["-c", "n=2", "0"] },
   (answers, run) =>
     answers.status === "ok" &&
-    answers.plain === "3 answer sets: all there are.\n" &&
+    answers.plain === "3 answer sets: the search is complete.\n" &&
     answers.tables[0]?.rows.length === 3 &&
     run.printed.includes("Models       : 3\n"),
 );
@@ -41,7 +42,44 @@ await expect(
   (run, answers) =>
     run.status === "ok" &&
     run.printed.includes("TIME LIMIT   : 1\n") &&
-    answers.plain === "No answer set to show: the search was stopped.\n",
+    answers.plain === "No answer set found: the search was stopped.\n",
+);
+await expect(
+  "a wrong argument is an error",
+  "a.\n",
+  ["run", "ground"],
+  { argv: ["--no-such-option"] },
+  (run, ground) =>
+    run.status === "error" &&
+    run.printed.includes("unknown option: 'no-such-option'") &&
+    ground.status === "error",
+);
+await expect(
+  "answer sets that are listed with their costs are not called steps to a best one",
+  "{ a; b }. #minimize { 1 : a; 2 : b }.\n",
+  ["answers", "optimisation"],
+  { argv: ["--opt-mode=enum", "0"] },
+  (answers, way) =>
+    answers.plain === "4 answer sets: the search is complete.\n" &&
+    way.plain.startsWith("clingo listed answer sets with their costs"),
+);
+await expect(
+  "the end of the last of several solve calls is not that of all",
+  `#script (lua)
+function main(prg)
+  prg:ground({{"base", {}}})
+  prg:solve()
+  prg:ground({{"more", {}}})
+  prg:solve()
+end
+#end.
+{ a; b }.
+#program more.
+:- a. :- not a.
+`,
+  ["answers"],
+  {},
+  (answers) => answers.plain.startsWith("1 answer set in 2 solve calls.\n"),
 );
 await expect(
   "an optimisation that reaches the limit shows the best found",
@@ -71,10 +109,8 @@ await expect(
   { argv: ["--time-limit=1"] },
   (run, answers, ground) =>
     run.status === "ok" &&
-    run.printed.endsWith(
-      "Stopped after 1 second, with no answer set found: the program may have one, or none.\n",
-    ) &&
-    answers.plain === "No answer set to show: stopped after 1 second.\n" &&
+    run.printed.endsWith("No answer set found: stopped after 1 second.\n") &&
+    answers.plain === "No answer set found: stopped after 1 second.\n" &&
     ground.code.startsWith("n(0).\nn(1).\n") &&
     ground.plain.startsWith("The ground program is longer than"),
 );
@@ -118,7 +154,7 @@ await expect(
     run.printed.includes("The first 1,000 answer sets are printed;") &&
     run.printed.includes("Models       : 16384\n") &&
     answers.plain ===
-      "16,384 answer sets: all there are. The table has the first 1,000 of 16,384.\n" &&
+      "16,384 answer sets: the search is complete. The table has the first 1,000 of 16,384.\n" &&
     answers.tables[0]?.rows.length === 1000,
 );
 

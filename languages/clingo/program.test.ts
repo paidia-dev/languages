@@ -1,6 +1,4 @@
 import { expect, test } from "vitest";
-import { compareTerms, readAtom } from "./atoms.ts";
-import { countLines, readMessages } from "./messages.ts";
 import { readProgram, tokenize } from "./program.ts";
 
 const mentions = (text: string) =>
@@ -25,6 +23,7 @@ test("a program's statements, with the predicates each defines and uses", () => 
     [],
     ["+e/1", "q/1"],
   ]);
+  expect(mentions("-p(X) :- q(X). #show -p/1.")).toEqual([["+-p/1", "q/1"], ["-p/1"]]);
   expect(mentions("p(1,2;3,4). p. p(")).toEqual([["+p/2"], ["+p/0"], ["+p/0"]]);
 });
 
@@ -44,45 +43,4 @@ test("comments belong to the statement below them; a script is one token", () =>
     "name",
     "symbol",
   ]);
-});
-
-test("clingo's messages have their places, whose columns count bytes", () => {
-  const source = 'p("é", X) :- q.\nr :- s(.\n';
-  const text = [
-    "program.lp:1:1-17: error: unsafe variables in:",
-    '  p("é",X):-[#inc_base];q.',
-    "program.lp:1:9-10: note: 'X' is unsafe",
-    "",
-    "program.lp:2:8-9: error: syntax error, unexpected .",
-    "",
-  ].join("\n");
-  const at = (line: number, from: number, to: number) => ({
-    start: { line, character: from },
-    end: { line, character: to },
-  });
-  expect(readMessages(text, source)).toEqual([
-    {
-      severity: "error",
-      text: "unsafe variables in:\n  p(\"é\",X):-[#inc_base];q.\n'X' is unsafe",
-      range: at(0, 7, 8),
-    },
-    { severity: "error", text: "syntax error, unexpected .", range: at(1, 7, 8) },
-  ]);
-});
-
-test("line numbers count from the reader's first line; a hidden one says so", () => {
-  expect(countLines("program.lp:5:1-3: info: x\nprogram.lp:4:1-5:2: error: y", 3)).toBe(
-    "program.lp:2:1-3: info: x\nprogram.lp:1:1-2:2: error: y",
-  );
-  expect(countLines("program.lp:2:1-4: info: x", 3)).toBe("program.lp:hidden line 2:1-4: info: x");
-});
-
-test("atoms are taken apart at the commas between their arguments", () => {
-  expect(readAtom('p(1,"a,)",f(2,3),(4,5))')).toEqual({
-    signature: "p/4",
-    args: ["1", '"a,)"', "f(2,3)", "(4,5)"],
-  });
-  expect(readAtom("-q")).toEqual({ signature: "-q/0", args: [] });
-  expect(readAtom("(1,2)")).toEqual({ signature: "", args: ["(1,2)"] });
-  expect(["b", "10", "9", "a"].sort(compareTerms)).toEqual(["9", "10", "a", "b"]);
 });

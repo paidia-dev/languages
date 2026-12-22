@@ -7,7 +7,7 @@ export interface Atom {
 }
 
 export function readAtom(text: string): Atom {
-  const name = /^-?_*[a-z][A-Za-z0-9_']*/.exec(text)?.[0];
+  const name = /^-?[_']*[a-z][A-Za-z0-9_']*/.exec(text)?.[0];
   if (name === undefined) return { signature: "", args: [text] };
   const rest = text.slice(name.length);
   if (rest === "") return { signature: `${name}/0`, args: [] };

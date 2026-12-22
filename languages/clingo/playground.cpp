@@ -91,6 +91,8 @@ class Reporter : public Cli::Output {
             json += ",\"costs\":";
             numbers(json, *m.costs);
             priorities(json, m);
+            auto const *minimizer = m.ctx ? m.ctx->minimizer() : nullptr;
+            if (minimizer && minimizer->mode() == MinimizeMode_t::enumerate) { json += ",\"listed\":true"; }
         }
         if (models_ <= whole || m.costs || m.consequences()) {
             json += ",\"atoms\":[";
@@ -105,8 +107,10 @@ class Reporter : public Cli::Output {
 
     bool onUnsat(Solver const &s, Clasp::Model const &m) override {
         if (m.ctx && m.ctx->optimize() && s.lower.active()) {
-            event(head("bound") + ",\"level\":" + std::to_string(s.lower.level) + ",\"bound\":\"" +
-                  std::to_string(s.lower.bound) + "\"}");
+            std::string json = head("bound") + ",\"level\":" + std::to_string(s.lower.level) + ",\"bound\":\"" +
+                               std::to_string(s.lower.bound) + "\"";
+            priorities(json, m);
+            event(json + '}');
         }
         return true;
     }
@@ -179,11 +183,13 @@ class App : public ClingoApp {
         ClingoApp::shutdown();
         if (!clasp_.get() || !out_.get()) { return; }
         auto const &result = clasp_->summary(true);
-        std::string json = "{\"type\":\"end\",\"answers\":\"" + std::to_string(result.numEnum) + "\"";
+        std::string json = "{\"type\":\"end\",\"calls\":" + std::to_string(result.step + 1);
         json += std::string(",\"result\":\"") + (result.sat() ? "sat" : result.unsat() ? "unsat" : "unknown") + "\"";
         if (result.complete()) { json += ",\"complete\":true"; }
         if (result.optimum()) { json += ",\"optimum\":true"; }
         if (result.result.interrupted()) { json += ",\"interrupted\":true"; }
+        // 0 asks for all answer sets.
+        if (claspConfig_.solve.numModels != 0) { json += ",\"limited\":true"; }
         event(json + '}');
         if (claspConfig_.context().stats == 0) { return; }
         fflush(stdout);

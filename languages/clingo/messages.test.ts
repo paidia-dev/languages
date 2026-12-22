@@ -27,9 +27,10 @@ program.lp:1:3-2:2: info: atom does not occur in any rule head:
 });
 
 test("lines count from the reader's first; a hidden one says so", () => {
-  const text = "program.lp:5:1-6:2: error: x\nprogram.lp:2:1-3: error: y\n";
+  const text =
+    "program.lp:5:1-6:2: error: x\nprogram.lp:2:1-3: error: y\nprogram.lp:2:1-5:3: error: z\n";
   expect(countLines(text, 3)).toBe(
-    "program.lp:2:1-3:2: error: x\nprogram.lp:hidden line 2:1-3: error: y\n",
+    "program.lp:2:1-3:2: error: x\nprogram.lp:hidden line 2:1-3: error: y\nprogram.lp:hidden line 2:1-line 2:3: error: z\n",
   );
   expect(countLines(text, 0)).toBe(text);
 });
@@ -41,5 +42,6 @@ test("an atom is taken apart at its own commas", () => {
   });
   expect(readAtom("done")).toEqual({ signature: "done/0", args: [] });
   expect(readAtom("3")).toEqual({ signature: "", args: ["3"] });
+  expect(readAtom("_'c(3)")).toEqual({ signature: "_'c/1", args: ["3"] });
   expect(["b", "10", "a", "9"].sort(compareTerms)).toEqual(["9", "10", "a", "b"]);
 });

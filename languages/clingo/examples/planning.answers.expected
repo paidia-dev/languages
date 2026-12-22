@@ -1,6 +1,6 @@
 Call	Answer	pour/3
 7	1	pour(a,b,1) pour(b,c,2) pour(c,a,3) pour(b,c,4) pour(a,b,5) pour(b,c,6)
-1 answer set. There may be more: the argument 0 asks for all.
+1 answer set in 7 solve calls.
 Answer 1
 pour 1	pour 2	pour 3
 a	b	1

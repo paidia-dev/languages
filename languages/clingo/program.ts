@@ -171,12 +171,13 @@ function mentionsOf(tokens: Token[]): Mention[] {
       i++;
       continue;
     }
+    const negated = tokens[i - 1]?.text === "-" && !operator(tokens[i - 2]);
+    const sign = negated ? "-" : "";
     // `p/2' after #show, #defined and #project names a signature.
     if (directive && tokens[i + 1]?.text === "/" && tokens[i + 2]?.kind === "number") {
-      const name = token.text;
       mentions.push({
-        signature: `${name}/${tokens[i + 2]?.text}`,
-        name,
+        signature: `${sign}${token.text}/${tokens[i + 2]?.text}`,
+        name: token.text,
         token,
         defines: first === "#defined",
       });
@@ -186,14 +187,13 @@ function mentionsOf(tokens: Token[]): Mention[] {
     const { arity, next } = argumentsAt(tokens, i);
     const isTerm = terms.length > 0 && terms.at(-1) === depth && !condition;
     // A name beside an operator is a constant: `X = n'.
-    const negated = tokens[i - 1]?.text === "-" && !operator(tokens[i - 2]);
     const constant =
       arity === 0 && (operator(tokens[next]) || (operator(tokens[i - 1]) && !negated));
     // `#show f(X) : p(X).' shows terms.
     const shown = first === "#show" && !condition;
     if (!isTerm && !constant && !shown)
       mentions.push({
-        signature: `${negated ? "-" : ""}${token.text}/${arity}`,
+        signature: `${sign}${token.text}/${arity}`,
         name: token.text,
         token,
         defines: (rule && inHead && !condition) || (first === "#external" && !condition),
