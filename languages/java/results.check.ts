@@ -1,24 +1,25 @@
 /**
  * Runs the programs of ./results in the package and with OpenJDK's `java`, and compares what they
- * print, on both streams, and how they end. The first line of each says which patches of TeaVM's
- * library (modules/languages/_java/library) it covers. `known.java` holds the differences that
- * are left: each of its lines must differ, so that the list stays true. Run by the `java-results`
- * check:
+ * print, on both streams, and how they end. The first line of each says what it covers of the
+ * patches of TeaVM (modules/languages/_java/library) and of OpenJDK's classes. `known.java` holds
+ * the differences that are left: each of its lines must differ, so that the list stays true. Run by
+ * the `java-results` check:
  *
  *   node languages/java/results.check.ts <package-dir> <jdk> [<programs>]
  *
- * <programs>: another directory, of programs that ./results/generate.py made.
+ * <programs>: another directory, of programs that ./results/generate.py or library.py made.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 
 const [dir, jdk, programs] = process.argv.slice(2);
 if (!dir || !jdk) throw new Error("usage: results.check.ts <package-dir> <jdk> [<programs>]");
 // The programs see it as the reader's.
 process.env["TZ"] = "America/New_York";
+const JDK = resolve(jdk);
 const PROGRAMS = programs ?? join(import.meta.dirname, "results");
 
 interface Result {
@@ -35,12 +36,12 @@ function underJava(name: string): Result {
   const made = mkdtempSync(join(tmpdir(), "java-results-"));
   try {
     cpSync(join(PROGRAMS, `${name}.java`), join(made, "Main.java"));
-    execFileSync(join(jdk as string, "bin/javac"), ["-nowarn", "-d", made, join(made, "Main.java")]);
+    execFileSync(join(JDK, "bin/javac"), ["-XDsuppressNotes", "-Xlint:none", "-d", made, join(made, "Main.java")]);
     const options = ["-Duser.language=en", "-Duser.country=US"];
     const { stdout, stderr, status } = spawnSync(
-      join(jdk as string, "bin/java"),
+      join(JDK, "bin/java"),
       [...options, "-Dstdout.encoding=UTF-8", "-cp", made, "Main"],
-      { cwd: made, encoding: "utf8" },
+      { cwd: made, encoding: "utf8", maxBuffer: 2 ** 28 },
     );
     return { stdout, stderr: ownFrames(stderr), status: status === 0 ? "ok" : "error" };
   } finally {
@@ -87,7 +88,7 @@ for (const file of readdirSync(PROGRAMS).sort()) {
     for (let i = 0; i < Math.max(java.length, here.length); i++)
       if (java[i] !== here[i]) wrong.push(`java ${java[i]}\n     here ${here[i]}`);
   console.log(wrong.length === 0 ? `ok   ${name}: ${java.length} lines` : `FAIL ${name}:`);
-  for (const line of wrong.slice(0, 10)) console.log(`     ${line}`);
+  for (const line of programs ? wrong : wrong.slice(0, 10)) console.log(`     ${line}`);
   if (wrong.length > 0) failed++;
 }
 await pkg.close();
