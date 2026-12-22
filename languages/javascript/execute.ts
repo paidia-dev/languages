@@ -19,15 +19,17 @@
  *   the browser's own `Worker` (`Object.getPrototypeOf(Worker)`) starts one the run does not
  *   track, which lives as long as the run worker: no more than the frame allowed before.
  * - **Isolation.** Every run imports afresh and removes the globals the program added, so runs
- *   affect each other as little as possible in a worker that lives on. `execute` replaces the
- *   worker's `console` and timers, so one ends before the next (../in-turn.ts). A program that never
+ *   affect each other as little as possible in a worker that lives on; what a site added
+ *   (./library.ts) is imported afresh too, while the run lasts. `execute` replaces the worker's
+ *   `console` and timers, so one ends before the next (../in-turn.ts). A program that never
  *   ends is the host's timeout, which restarts the worker (the framework's
  *   docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
 import { captureConsole, isEnvelope, type Print, type Stream } from "./console.ts";
 import { inspect } from "./inspect.ts";
-import { importModule } from "./module.ts";
+import { type Import, link, type SiteModules, thereIs } from "./library.ts";
+import { loadProgram, moduleSpace } from "./module.ts";
 
 /** How long the run waits for the timeouts and workers the program left once its module has run. */
 export const SETTLE_MS = 15_000;
@@ -165,16 +167,23 @@ function uncaught(failure: { error: unknown } | { message: string }): string {
   return `Uncaught ${failure.message.replace(/^Uncaught /, "")}\n`;
 }
 
+/** A program: an ES module in text, and where it names the modules it imports. */
+export interface Program {
+  js: string;
+  imports: readonly Import[];
+}
+
 /**
- * Runs the module in `js`, printing through `print`; whether it ended without an uncaught
- * failure. `prelude` is the text of ./worker-prelude.ts, which the program's workers run first;
- * without it the program has no `Worker`.
+ * Runs the program, printing through `print`; whether it ended without an uncaught failure.
+ * `prelude` is the text of ./worker-prelude.ts, which the program's workers run first; without it
+ * the program has no `Worker`. It imports what the site added.
  */
 export async function execute(
-  js: string,
+  { js, imports }: Program,
   print: Print,
   signal: AbortSignal,
-  prelude?: string,
+  prelude: string | undefined,
+  site: SiteModules,
 ): Promise<boolean> {
   const scope = globalThis as unknown as EventTarget & Record<string, unknown>;
   const failures: ({ error: unknown } | { message: string })[] = [];
@@ -194,9 +203,10 @@ export async function execute(
   scope.addEventListener("error", onError);
   scope.addEventListener("unhandledrejection", onRejection);
   const { real } = timers;
+  const space = moduleSpace();
   const tick = (ms: number) => new Promise<void>((resolve) => real.setTimeout(resolve, ms));
   try {
-    await importModule(js);
+    await loadProgram(space, link(js, imports, site, space));
     // Promise jobs, timeouts and workers the module left behind.
     const deadline = performance.now() + SETTLE_MS;
     await tick(0);
@@ -217,6 +227,7 @@ export async function execute(
   } catch (error) {
     failures.unshift({ error });
   } finally {
+    space.close();
     workers.stop();
     timers.stop();
     scope.removeEventListener("error", onError);
@@ -225,7 +236,15 @@ export async function execute(
     for (const name of Object.getOwnPropertyNames(globalThis))
       if (!before.has(name)) Reflect.deleteProperty(globalThis, name);
   }
-  for (const failure of failures) print("stderr", uncaught(failure));
+  for (const failure of failures) {
+    print("stderr", uncaught(failure));
+    // The engine names a module it did not find; the reader also gets what there is.
+    const said = "error" in failure ? String(failure.error) : failure.message;
+    if (
+      imports.some((i) => !Object.hasOwn(site.entries, i.specifier) && said.includes(i.specifier))
+    )
+      print("stderr", `${thereIs(site.available)}\n`);
+  }
   return failures.length === 0;
 }
 

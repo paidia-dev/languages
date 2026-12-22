@@ -1,0 +1,12 @@
+{
+  "name": "libraries",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The npm packages that checks.javascript-libraries and checks.typescript-libraries import.",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {
+    "ieee754": "1.2.1",
+    "preact": "10.29.8",
+    "preact-render-to-string": "6.8.4"
+  }
+}

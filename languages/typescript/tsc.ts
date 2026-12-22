@@ -48,9 +48,15 @@ export interface Compiler {
 
 /**
  * Starts `tsc.wasm` (the package's file, or `module` when given: the unit tests), with the
- * environment's declarations in its memory.
+ * environment's declarations and `files` (by path) in its memory.
  */
-export async function startCompiler(module?: WebAssembly.Module): Promise<Compiler> {
+export async function startCompiler({
+  module,
+  files = new Map(),
+}: {
+  module?: WebAssembly.Module;
+  files?: ReadonlyMap<string, string>;
+} = {}): Promise<Compiler> {
   const instance = await instantiateWasm(module ?? (await compile("tsc.wasm")), {
     // The reactor writes only its own failures; they reach the reader as a failed request.
     stdout: () => {},
@@ -58,6 +64,7 @@ export async function startCompiler(module?: WebAssembly.Module): Promise<Compil
   });
   const transport = new WasmTransport({ instance, cwd: "/", useCaseSensitiveFileNames: true });
   transport.setFile(ENVIRONMENT_FILE, ENVIRONMENT);
+  for (const [path, text] of files) transport.setFile(path, text);
   return { api: new API({ transport }), transport };
 }
 

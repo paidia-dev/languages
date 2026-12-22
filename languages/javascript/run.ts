@@ -9,6 +9,7 @@ import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
 import { inTurn } from "../in-turn.ts";
 import { execute, streamer } from "./execute.ts";
+import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
 import { lineStarts, positionAt, shifted } from "./positions.ts";
 
@@ -49,7 +50,16 @@ function transpile(code: string) {
   return { js: out.outputText, diagnostics };
 }
 
-async function start(config: Config, prelude: string) {
+/** Where the module names those it imports, with `import(…)`. */
+const importsOf = (js: string): Import[] =>
+  ts.preProcessFile(js, true, false).importedFiles.map(({ fileName, pos, end }) => ({
+    specifier: fileName,
+    start: pos,
+    // Without the quotes.
+    end: end + 2,
+  }));
+
+async function start(config: Config, prelude: string, site: SiteModules) {
   await warmUp();
   serve({
     name: "javascript",
@@ -74,7 +84,8 @@ async function start(config: Config, prelude: string) {
             ],
           };
         const out = streamer(emit);
-        const ok = await turn(signal, () => execute(js, out.print, signal, prelude));
+        const program = { js, imports: importsOf(js) };
+        const ok = await turn(signal, () => execute(program, out.print, signal, prelude, site));
         out.flush();
         return ok ? "ok" : "error";
       },
@@ -89,5 +100,6 @@ world.starting(
   Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     fetch("worker-prelude.js").then((r) => r.text()),
-  ]).then(([config, prelude]) => start(config, prelude)),
+    siteModules(),
+  ]).then(([config, prelude, site]) => start(config, prelude, site)),
 );

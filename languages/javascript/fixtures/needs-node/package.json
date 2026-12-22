@@ -1,0 +1,10 @@
+{
+  "name": "needs-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An npm package that needs Node.js, which must stop the build of checks.javascript-libraries.",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {
+    "graceful-fs": "4.2.11"
+  }
+}

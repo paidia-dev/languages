@@ -13,7 +13,7 @@ const WASM = join(
 
 let compiler: Compiler;
 beforeAll(async () => {
-  compiler = await startCompiler(await WebAssembly.compile(readFileSync(WASM)));
+  compiler = await startCompiler({ module: await WebAssembly.compile(readFileSync(WASM)) });
 }, 60_000);
 
 /** A workspace holding `text` as one document; its file name. */

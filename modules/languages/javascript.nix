@@ -25,6 +25,10 @@
 #   checks.javascript-examples
 #                            the examples again, as the kit does not count
 #                            them separately
+#   checks.javascript-libraries
+#                            npm packages and a module of the site's own in a
+#                            run and in the editor; a package that needs
+#                            Node.js, and a type error, stop the build
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   TypeScript's language service (lib/typescript.js, loaded as a
@@ -41,6 +45,10 @@
 # `tsc`). JavaScript needs TypeScript only for its syntax errors and its
 # language service, where 7 adds nothing for eight times the download. Apache-2.0,
 # with its third-party notices beside it. The grammar is Shiki's (MIT).
+#
+# `engines.javascript pkgs { libraries = [ ./npm ]; sources = { mine = ./mine.ts; }; }' adds the npm
+# packages of a lock file and modules of the site's own, bundled as ES modules when the package is
+# built, with their types for the editor (./_npm-libraries.nix).
 {
   lib,
   self,
@@ -80,6 +88,10 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
@@ -88,6 +100,13 @@ let
         javascript-grammar
         javascript-workers
         ;
+      added =
+        (import ./_npm-libraries.nix { inherit lib pkgs; }).added
+          self.packages.${system}.node-modules-workers
+          {
+            language = id;
+            inherit libraries sources;
+          };
       source = {
         name = "JavaScript";
         description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own.";
@@ -139,7 +158,8 @@ let
                   "lsp.js"
                   "typescript.js"
                   "libs.json"
-                ];
+                ]
+                ++ added.files [ ".types.pack" ];
                 policy = "wasm";
               }
             ];
@@ -156,7 +176,8 @@ let
                   "worker-prelude.js"
                   "typescript.js"
                   "config.json"
-                ];
+                ]
+                ++ added.files [ ".run.json" ];
                 policy = "wasm";
               }
             ];
@@ -184,13 +205,17 @@ let
         cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
         cp ${javascript-grammar}/javascript.tmLanguage.json $out/
         cp ${javascript-grammar}/LICENSE.grammar $out/
-        cp ${root}/examples/* $out/examples/
+        cp ${root + "/examples"}/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
-    cp.mkLanguage pkgs { inherit id src source; };
+    cp.mkLanguage pkgs { inherit id src source; }
+    // {
+      libraries = added.built;
+    };
 in
 {
-  flake.engines.${id} = cp.mkEngine id (pkgs: { }: mkPackage pkgs);
+  flake.engines.${id} = cp.mkEngine id mkPackage;
 
   perSystem =
     {
@@ -200,6 +225,11 @@ in
     }:
     let
       nodejs = pkgs.nodejs_24;
+
+      # Its package is also the browser tests' (`e2ePackages').
+      withLibraries = (import ./_npm-libraries.nix { inherit lib pkgs; }).case id (
+        self.engines.${id} pkgs
+      );
 
       typescript = pkgs.runCommand "typescript-6.0.3" {
         src = pkgs.fetchurl {
@@ -218,9 +248,11 @@ in
         );
       };
 
-      package = mkPackage pkgs;
+      package = mkPackage pkgs { };
     in
     {
+      e2ePackages = [ withLibraries.package ];
+
       packages = {
         ${id} = package;
         javascript-compiler = typescript;
@@ -239,6 +271,8 @@ in
           files = [
             ../../languages/in-turn.ts
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/libraries.ts
+            ../../languages/pack.ts
           ];
           script = ''
             node languages/javascript/build.ts $TMPDIR/workers \
@@ -272,6 +306,7 @@ in
           };
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } withLibraries;
       };
     };
 }

@@ -94,14 +94,18 @@ export function declarationLine(checker: Checker, symbol: TsSymbol, node: Node):
 export function quickInfo(checker: Checker, file: SourceFile, offset: number): string | null {
   const node = getTouchingPropertyName(file, offset);
   if (!isIdentifier(node) && !isPrivateIdentifier(node)) return null;
-  const symbol = checker.getSymbolAtLocation(node);
-  if (symbol === undefined) return null;
+  const named = checker.getSymbolAtLocation(node);
+  if (named === undefined) return null;
+  // An imported name says what it is where it comes from.
+  const target = named.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(named) : named;
+  const symbol = checker.isUnknownSymbol(target) ? named : target;
+  const line = `${symbol === named ? "" : "(alias) "}${declarationLine(checker, symbol, node)}`;
   const docs = checker.getDocumentationCommentOfSymbol(symbol);
   const tags = checker
     .getJsDocTagsOfSymbol(symbol)
     .map((t) => `*@${t.name}* ${t.text ?? ""}`.trim())
     .join("\n\n");
-  return [`\`\`\`typescript\n${declarationLine(checker, symbol, node)}\n\`\`\``, docs, tags]
+  return [`\`\`\`typescript\n${line}\n\`\`\``, docs, tags]
     .filter((part) => part !== "")
     .join("\n\n");
 }

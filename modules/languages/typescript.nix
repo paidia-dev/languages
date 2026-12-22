@@ -20,6 +20,10 @@
 #   checks.typescript-examples
 #                            the examples again, as the kit does not count
 #                            them separately
+#   checks.typescript-libraries
+#                            npm packages and a module of the site's own in a
+#                            run and in the editor; a package that needs
+#                            Node.js, and a type error, stop the build
 #
 # Two workers (the framework's docs/protocol.md §3), each starting its own
 # tsc.wasm, the same file in both:
@@ -48,6 +52,10 @@
 # `@bjorn3/browser_wasi_shim` 0.4.2 (MIT OR Apache-2.0, its licences beside
 # it), Koka's and Agda's too, fetched by hash by modules/languages/koka.nix.
 # The grammar is Shiki's (MIT).
+#
+# `engines.typescript pkgs { libraries = [ ./npm ]; sources = { mine = ./mine.ts; }; }' adds the npm
+# packages of a lock file and modules of the site's own, bundled as ES modules when the package is
+# built, with their types for the editor (./_npm-libraries.nix).
 {
   lib,
   self,
@@ -99,9 +107,20 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) typescript-grammar typescript-workers;
+      added =
+        (import ./_npm-libraries.nix { inherit lib pkgs; }).added
+          self.packages.${system}.node-modules-workers
+          {
+            language = id;
+            inherit libraries sources;
+          };
       source = {
         name = "TypeScript";
         description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own.";
@@ -152,7 +171,8 @@ let
                 files = [
                   "server.js"
                   "tsc.wasm"
-                ];
+                ]
+                ++ added.files [ ".types.pack" ];
                 probes = [ "jspi" ];
                 policy = "wasm";
               }
@@ -162,7 +182,8 @@ let
                 files = [
                   "lsp.js"
                   "tsc.wasm"
-                ];
+                ]
+                ++ added.files [ ".types.pack" ];
                 policy = "wasm";
               }
             ];
@@ -179,7 +200,8 @@ let
                   "worker-prelude.js"
                   "tsc.wasm"
                   "config.json"
-                ];
+                ]
+                ++ added.files [ ".run.json" ];
                 policy = "wasm";
               }
             ];
@@ -203,18 +225,22 @@ let
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${typescript-grammar}/typescript.tmLanguage.json $out/
         cp ${typescript-grammar}/LICENSE.grammar $out/
-        cp ${root}/examples/* $out/examples/
+        cp ${root + "/examples"}/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
-    cp.mkLanguage pkgs { inherit id src source; };
+    cp.mkLanguage pkgs { inherit id src source; }
+    // {
+      libraries = added.built;
+    };
 in
 {
-  flake.engines.${id} = cp.mkEngine id (pkgs: { }: mkPackage pkgs);
+  flake.engines.${id} = cp.mkEngine id mkPackage;
 
   perSystem =
     { config, pkgs, ... }:
     let
-      package = mkPackage pkgs;
+      package = mkPackage pkgs { };
       tsFiles = dir: lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) dir;
     in
     {
@@ -232,6 +258,8 @@ in
             ../../languages/in-turn.ts
             (tsFiles root)
             (tsFiles javascript)
+            ../../languages/libraries.ts
+            ../../languages/pack.ts
           ];
           script = ''
             mkdir -p languages/typescript/node_modules/@bjorn3
@@ -277,6 +305,9 @@ in
           };
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } (
+          (import ./_npm-libraries.nix { inherit lib pkgs; }).case id (self.engines.${id} pkgs)
+        );
       };
     };
 }

@@ -7,7 +7,7 @@
  * - **The system.** `@bjorn3/browser_wasi_shim` (the Koka and Agda workers' too, fetched by
  *   modules/languages/koka.nix and typed by languages/koka/shim.d.ts) gives the process its arguments, clocks,
  *   random numbers and an in-memory file system, read-only in effect: a preopened `/` with the
- *   files given (the tsconfig and the run's declarations). TypeScript's libraries are inside
+ *   files given (the tsconfig and the declarations). TypeScript's libraries are inside
  *   `tsc.wasm`.
  * - **Standard input** is the frames the worker writes (`write`): `fd_read` on it suspends
  *   until there are bytes. **`poll_oneoff`** waits for its clock or for standard input by
@@ -19,7 +19,7 @@
  */
 import {
   ConsoleStdout,
-  type Directory,
+  Directory,
   File,
   OpenFile,
   PreopenDirectory,
@@ -52,6 +52,28 @@ export interface Server {
   readonly ended: Promise<number>;
 }
 
+/** The files, by path under `/`, as the shim's tree of directories. */
+function tree(files: Iterable<readonly [path: string, text: string]>) {
+  const encoder = new TextEncoder();
+  const root = new Map<string, File | Directory>();
+  for (const [path, text] of files) {
+    const names = path.split("/").filter(Boolean);
+    const file = names.pop();
+    let folder = root;
+    for (const name of names) {
+      const next = folder.get(name);
+      if (next instanceof Directory) folder = next.contents as typeof folder;
+      else {
+        const contents: typeof folder = new Map();
+        folder.set(name, new Directory(contents));
+        folder = contents;
+      }
+    }
+    if (file !== undefined) folder.set(file, new File(encoder.encode(text)));
+  }
+  return root;
+}
+
 /** Whether this engine can suspend WebAssembly on a promise. */
 export const hasJspi = (): boolean =>
   typeof (WebAssembly as unknown as Partial<Jspi>).Suspending === "function";
@@ -62,14 +84,11 @@ export const hasJspi = (): boolean =>
  */
 export function startServer(
   module: WebAssembly.Module,
-  files: Record<string, string>,
+  files: Iterable<readonly [path: string, text: string]>,
   read: (message: string) => void,
 ): Server {
   const jspi = WebAssembly as unknown as Jspi;
-  const encoder = new TextEncoder();
-  const root = new Map<string, File | Directory>(
-    Object.entries(files).map(([path, text]) => [path, new File(encoder.encode(text))]),
-  );
+  const root = tree(files);
 
   // Standard input: the bytes not read yet, and the reader waiting for more.
   let input = new Uint8Array(0);

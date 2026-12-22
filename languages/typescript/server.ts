@@ -6,13 +6,17 @@
  * code actions, semantic tokens, folding.
  *
  * Its file system holds `/tsconfig.json` and the run's environment, `/environment.d.ts`
- * (./tsconfig.ts); the documents are the host's, under
- * `/<id>/`. A classic worker (a module worker made from a blob: URL does not start in
- * Chromium inside the frame's opaque origin).
+ * (./tsconfig.ts), and what leads to the types of what the site added, under `/node_modules/`
+ * (../javascript/declarations.ts); the documents are the host's, under `/<id>/`. A classic worker
+ * (a module worker made from a blob: URL does not start in Chromium inside the frame's opaque
+ * origin).
  */
 import type { Endpoint } from "@paidia/worker";
+import { siteTypes } from "../javascript/declarations.ts";
+import { thereIs } from "../javascript/library.ts";
 import { adapt } from "./adapter.ts";
 import { compile } from "./compile.ts";
+import { hinting } from "./hint.ts";
 import { startServer } from "./process.ts";
 import { FILES } from "./tsconfig.ts";
 
@@ -32,10 +36,11 @@ const host: Endpoint = {
 };
 
 async function start() {
-  const module = await compile("tsc.wasm");
+  const [module, site] = await Promise.all([compile("tsc.wasm"), siteTypes()]);
   let deliver: (message: string) => void = () => {};
-  const server = startServer(module, FILES, (message) => deliver(message));
-  adapt(host, {
+  const files = [...Object.entries(FILES), ...site.files];
+  const server = startServer(module, files, (message) => deliver(message));
+  adapt(hinting(host, thereIs(site.available)), {
     post: (message) => server.write(message),
     listen: (handler) => {
       deliver = handler;

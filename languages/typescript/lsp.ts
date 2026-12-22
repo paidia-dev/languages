@@ -6,18 +6,21 @@
  * (./inlay.ts), the last two built from the API's checker, which has neither.
  *
  * The program has the declaration files of the newest ECMAScript edition and the run's
- * environment, nothing else: no DOM, no packages. Every file is a module, so documents never
- * share a scope. A classic worker (a module worker made from a blob: URL does not start in
+ * environment, and those of what the site added (../javascript/declarations.ts), nothing else: no
+ * DOM. Every file is a module, so documents never share a scope. A classic worker (a module worker made from a blob: URL does not start in
  * Chromium inside the frame's opaque origin).
  */
 import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
+import { type SiteTypes, siteTypes } from "../javascript/declarations.ts";
+import { thereIs } from "../javascript/library.ts";
 import { lineStarts, offsetAt, positionAt } from "../javascript/positions.ts";
+import { withHint } from "./hint.ts";
 import { inlayHints } from "./inlay.ts";
 import { quickInfo } from "./quickinfo.ts";
 import { type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
 import { fileName, Workspace } from "./workspace.ts";
 
-function start(compiler: Compiler) {
+function start(compiler: Compiler, site: SiteTypes) {
   const workspace = new Workspace(compiler);
   const at = (document: Document, position: Position) => {
     const name = workspace.open(document.uri, document.text);
@@ -27,13 +30,17 @@ function start(compiler: Compiler) {
   serve({
     name: "typescript",
     version,
-    capabilities: { completionProvider: { triggerCharacters: ["."] }, inlayHintProvider: true },
+    capabilities: {
+      completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
+      inlayHintProvider: true,
+    },
     diagnose: (document) => {
       const name = workspace.open(document.uri, document.text);
       const { program } = workspace.project();
       return [...program.getSyntacticDiagnostics(name), ...program.getSemanticDiagnostics(name)]
         .filter((d) => d.startPosition !== undefined)
-        .map(toDiagnostic);
+        .map(toDiagnostic)
+        .map((d) => withHint(d, thereIs(site.available)));
     },
     hover: (document, position) => {
       const { name, offset } = at(document, position);
@@ -79,4 +86,6 @@ function start(compiler: Compiler) {
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
-world.starting(startCompiler().then(start));
+world.starting(
+  siteTypes().then(async (site) => start(await startCompiler({ files: site.files }), site)),
+);

@@ -5,14 +5,17 @@
  * type-checked (`checkJs: false`), so it shows only syntax errors, as an
  * editor does.
  *
- * The host holds the open documents and the declaration files of es2023 and
- * the run's environment (libs.json: ./environment.ts), nothing else: no DOM, no packages. Every
+ * The host holds the open documents, the declaration files of es2023 and the run's environment
+ * (libs.json: ./environment.ts), and those of what the site added (./declarations.ts), nothing
+ * else: no DOM. An import that is none of the site's is marked. Every
  * file is a module (`moduleDetection: force`), so documents never share a
  * scope. A classic worker (a module worker made from a blob: URL does not
  * start in Chromium inside the frame's opaque origin).
  */
 import type * as TS from "typescript";
 import { type Document, type Position, serve } from "@paidia/worker";
+import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
+import { thereIs } from "./library.ts";
 import { lineStarts, offsetAt, positionAt } from "./positions.ts";
 
 importScripts("typescript.js");
@@ -100,9 +103,10 @@ const COMPLETION_KIND: Record<string, number> = {
   string: 12,
 };
 
-function start(libs: Record<string, string>) {
+function start(libs: Record<string, string>, site: SiteTypes) {
   const options = compilerOptions();
   const documents = new Map<string, { text: string; version: number }>();
+  const folders = directories(site.files.keys());
 
   const read = (name: string): string | undefined =>
     documents.get(name)?.text ??
@@ -110,7 +114,7 @@ function start(libs: Record<string, string>) {
       ? libs["environment.d.ts"]
       : name.startsWith(LIB_DIR)
         ? libs[name.slice(LIB_DIR.length)]
-        : undefined);
+        : site.files.get(name));
 
   const service = ts.createLanguageService(
     {
@@ -125,7 +129,7 @@ function start(libs: Record<string, string>) {
       getDefaultLibFileName: () => `${LIB_DIR}lib.es2023.d.ts`,
       fileExists: (name) => read(name) !== undefined,
       readFile: read,
-      directoryExists: (dir) => dir === "/" || dir === "/lib",
+      directoryExists: (dir) => dir === "/" || dir === "/lib" || folders.has(dir),
       getDirectories: () => [],
       useCaseSensitiveFileNames: () => true,
     },
@@ -144,14 +148,50 @@ function start(libs: Record<string, string>) {
     return name;
   };
 
+  /** The names of modules in the document's imports. */
+  const imported = (name: string): TS.StringLiteralLike[] => {
+    const found: TS.StringLiteralLike[] = [];
+    const visit = (node: TS.Node) => {
+      const from =
+        ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+          ? node.moduleSpecifier
+          : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+            ? node.arguments[0]
+            : undefined;
+      if (from && ts.isStringLiteralLike(from)) found.push(from);
+      ts.forEachChild(node, visit);
+    };
+    const file = service.getProgram()?.getSourceFile(name);
+    if (file) visit(file);
+    return found;
+  };
+
   serve({
     name: "javascript",
     version: ts.version,
-    capabilities: { completionProvider: { triggerCharacters: ["."] }, inlayHintProvider: true },
+    capabilities: {
+      completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
+      inlayHintProvider: true,
+    },
     diagnose: (document) => {
       const name = sync(document);
       const starts = lineStarts(document.text);
-      return [...service.getSyntacticDiagnostics(name), ...service.getSemanticDiagnostics(name)]
+      const strangers = imported(name).filter((node) => !site.modules.has(node.text));
+      const missing = strangers.map((node) => ({
+        range: {
+          start: positionAt(starts, node.getStart()),
+          end: positionAt(starts, node.end),
+        },
+        // The program does not start without an import; an `import(…)` may be in a `try`.
+        severity: ts.isCallExpression(node.parent) ? (2 as const) : (1 as const),
+        source: "ts",
+        code: 2307,
+        message: `Cannot find module '${node.text}'.\n${thereIs(site.available)}`,
+      }));
+      const found = [
+        ...service.getSyntacticDiagnostics(name),
+        ...service.getSemanticDiagnostics(name),
+      ]
         .filter((d) => d.start !== undefined)
         .map((d) => {
           const start = d.start ?? 0;
@@ -166,6 +206,7 @@ function start(libs: Record<string, string>) {
             message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
           };
         });
+      return [...found, ...missing];
     },
     hover: (document, position: Position) => {
       const name = sync(document);
@@ -183,7 +224,22 @@ function start(libs: Record<string, string>) {
     },
     completion: (document, position: Position) => {
       const name = sync(document);
-      const offset = offsetAt(document.text, lineStarts(document.text), position);
+      const starts = lineStarts(document.text);
+      const offset = offsetAt(document.text, starts, position);
+      const inside = imported(name).find(
+        // A literal without its last quote ends where the line does.
+        (n) => n.getStart() < offset && offset < n.end + (n.isUnterminated ? 1 : 0),
+      );
+      if (inside)
+        return [...site.modules].map((module) => ({
+          label: module,
+          kind: COMPLETION_KIND["module"] ?? 1,
+          // The name's slashes are part of it.
+          textEdit: {
+            range: { start: positionAt(starts, inside.getStart() + 1), end: position },
+            newText: module,
+          },
+        }));
       const completions = service.getCompletionsAtPosition(name, offset, {});
       return (completions?.entries ?? []).map((entry) => ({
         label: entry.name,
@@ -225,7 +281,9 @@ function start(libs: Record<string, string>) {
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
-const started = fetch("libs.json")
-  .then((r) => r.json() as Promise<{ files: Record<string, string> }>)
-  .then((libs) => start(libs.files));
-world.starting(started);
+world.starting(
+  Promise.all([
+    fetch("libs.json").then((r) => r.json() as Promise<{ files: Record<string, string> }>),
+    siteTypes(),
+  ]).then(([libs, site]) => start(libs.files, site)),
+);
