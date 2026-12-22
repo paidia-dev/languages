@@ -1,3 +1,4 @@
+import { openPage } from "@paidia/core/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
@@ -39,7 +40,7 @@ test("Erlang runs a program, answers hover and completion, and shows a compile e
 }) => {
   test.setTimeout(300_000);
   const violations = policyViolations(page);
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("erlang"));
   await page.evaluate(({ uri, text }) => window.harness.editor("erlang", uri, text), {
@@ -127,7 +128,7 @@ test("Erlang runs on the BEAM where the frame has threads, and says what AtomVM 
 }, async ({ page, browserName }) => {
   test.setTimeout(300_000);
   const violations = policyViolations(page);
-  await page.goto(`${SITE}/erlang.html`);
+  await openPage(page, `${SITE}/erlang.html`);
   const program = page.locator("#program");
   await expect(program.locator(".cm-content")).toBeVisible();
   await program.locator(".pg-run").click();
@@ -144,7 +145,7 @@ test("Erlang runs on the BEAM where the frame has threads, and says what AtomVM 
     });
     // On a page its site isolates, the BEAM.
     const site = await isolatedSite();
-    await page.goto(`${site.url}/erlang.html`);
+    await openPage(page, `${site.url}/erlang.html`);
     await expect(program.locator(".cm-content")).toBeVisible();
     await program.locator(".pg-run").click();
     await expect(output).toContainText("{match,[{1,1}]} 151", { timeout: 120_000 });

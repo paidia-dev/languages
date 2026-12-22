@@ -1,3 +1,4 @@
+import { openPage } from "@paidia/core/testing";
 import { expect, test } from "@playwright/test";
 import { LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
@@ -19,7 +20,7 @@ test("Elixir runs a program, formats it, explains it, and marks what is wrong", 
   page.on("console", (m) => {
     if (/Content.Security.Policy|Refused to/i.test(m.text())) violations.push(m.text());
   });
-  await page.goto(`${FULL}/elixir.html`);
+  await openPage(page, `${FULL}/elixir.html`);
   const program = page.locator("#program");
   const code = program.locator(".cm-content");
   const output = program.locator(".pg-output");
@@ -84,14 +85,14 @@ test("Elixir says that it cannot run where the frame has no threads, and runs on
 }, async ({ page, browserName }) => {
   test.skip(browserName === "chromium", "Chromium isolates the frame");
   test.setTimeout(300_000);
-  await page.goto(`${FULL}/elixir.html`);
+  await openPage(page, `${FULL}/elixir.html`);
   const program = page.locator("#program");
   await expect(program.locator(".cm-content")).toBeVisible();
   await program.locator(".pg-run").click();
   await expect(program).toContainText("cannot run here", { timeout: 60_000 });
 
   const site = await isolatedSite();
-  await page.goto(`${site.url}/elixir.html`);
+  await openPage(page, `${site.url}/elixir.html`);
   await expect(program.locator(".cm-content")).toBeVisible();
   await program.locator(".pg-run").click();
   await expect(program.locator(".pg-output")).toContainText("area 9", { timeout: 120_000 });
