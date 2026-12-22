@@ -128,7 +128,7 @@
         # commands are data. The names are this repository's languages. `logic'
         # and `go' are also English words, `shell' one the framework's comments
         # use, so they count only as quoted ids. An id of one letter (`c') is no
-        # word to look for.
+        # word to look for, nor is `nix', whose store the remote runs from.
         remote-sources =
           let
             words = [
@@ -136,13 +136,15 @@
               "logic"
               "shell"
             ];
-            languageNames = lib.filter (id: lib.stringLength id > 1) (lib.subtractLists words languageIds) ++ [
-              "ghc"
-              "coq"
-              "javascript"
-              "lean"
-              "merlin"
-            ];
+            languageNames =
+              lib.filter (id: lib.stringLength id > 1) (lib.subtractLists (words ++ [ "nix" ]) languageIds)
+              ++ [
+                "ghc"
+                "coq"
+                "javascript"
+                "lean"
+                "merlin"
+              ];
           in
           pkgs.runCommand "check-remote-sources" { } ''
             cd ${inputs.paidia}
