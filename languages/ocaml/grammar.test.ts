@@ -6,7 +6,8 @@ import { type Grammar, Highlighter } from "@paidia/core/highlight";
 const grammar = JSON.parse(
   await readFile(join(import.meta.dirname, "ocaml.tmLanguage.json"), "utf8"),
 ) as Grammar;
-const h = new Highlighter([grammar]);
+// No time limit on a line: on a busy machine the default one ends a line early, in other classes.
+const h = new Highlighter([grammar], { tokenizeTimeLimit: 0 });
 
 /** The classes of the token that starts at `needle` (the `nth` time) in `code`. */
 const classOf = (code: string, needle: string, nth = 0) => {
