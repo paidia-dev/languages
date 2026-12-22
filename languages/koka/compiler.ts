@@ -9,7 +9,8 @@
  *
  * Each run starts a fresh compiler instance and evaluates the program's
  * modules afresh, so runs affect each other not at all and one worker serves
- * every document. A compile cannot be interrupted; the host's timeout
+ * every document. A run lasts until no timer of the program is left
+ * (../timers.ts). A compile cannot be interrupted; the host's timeout
  * restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
@@ -104,7 +105,7 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
     name: "koka",
     version: bundle.version,
     outputs: OUTPUTS,
-    // They print through the worker's one `console` (./engine.ts).
+    // They use the worker's one `console` and its timers (./engine.ts).
     inTurn: ["run"],
     produce: {
       // The compiler's own words, as `koka` prints them compiling a file: its
@@ -127,24 +128,15 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
           items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
         return { status: compiled.success ? "ok" : "error", items };
       },
-      run: async ({ document, context, emit }) => {
+      run: async ({ document, context, print, signal }) => {
         const { prefix, skip } = withContext(context);
-
-        let pending = "";
-        let flushed = performance.now();
-        const flush = () => {
-          if (pending === "") return;
-          const item: Item = { kind: "text/x-ansi", data: { stream: "stdout", text: pending } };
-          pending = "";
-          flushed = performance.now();
-          emit([item]);
-        };
-        const print = (text: string) => {
-          pending += text;
-          if (performance.now() - flushed > 40) flush();
-        };
-        const outcome = await run(module, files, prefix + document.text, print);
-        flush();
+        const outcome = await run(
+          module,
+          files,
+          prefix + document.text,
+          (text) => print("stdout", text),
+          signal,
+        );
 
         const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text, skip));
         const items: Item[] =

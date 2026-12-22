@@ -11,9 +11,9 @@
  * fail to compile instead: its `.expected` lists the diagnostics, one per
  * line, as `line:column severity: first line of the message`. (The
  * conformance kit takes only examples that run, so these are checked here.)
- * The fixed programs after that cover a warning, a runtime error, a program
- * without `main` (and the phase that found it), newer syntax and printing, and
- * a missing import; then the language server: a
+ * The fixed programs after that cover a warning, a runtime error, a program that
+ * waits, one without `main` (and the phase that found it), newer syntax and printing,
+ * and a missing import; then the language server: a
  * diagnostic's help and phase, and hover in a program with a type error.
  */
 import { readdir, readFile } from "node:fs/promises";
@@ -28,6 +28,8 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 interface Run {
   status: string;
   text: string;
+  /** What the program printed, in the pieces it was sent in. */
+  prints: string[];
   diagnostics: string[];
   /** Each diagnostic's source, in the same order. */
   sources: string[];
@@ -57,7 +59,8 @@ async function run(code: string): Promise<Run> {
       `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 1 ? "error" : "warning"}: ${d.message.split("\n")[0]}`,
   );
   const sources = reported.map((d) => d.source ?? "");
-  return { status: result.status, text: printedText(items), diagnostics, sources };
+  const prints = items.filter((i) => i.kind === "text/x-ansi").map((i) => printedText([i]));
+  return { status: result.status, text: printedText(items), prints, diagnostics, sources };
 }
 
 let failed = 0;
@@ -106,6 +109,19 @@ for (const name of names.sort()) {
     "a runtime error comes after what was printed",
     got.status === "error" &&
       got.text === "before\n" &&
+      got.diagnostics.some((d) => d.includes("boom")),
+    () => JSON.stringify(got),
+  );
+}
+{
+  const got = await run(
+    'import io/time\n\ndef main() = {\n  println("one")\n  sleep(100)\n  println("two")\n  panic("boom")\n  println("three")\n}\n',
+  );
+  expect(
+    "a program that waits: all it prints, each text when it comes, and an error after that",
+    got.status === "error" &&
+      got.text === "one\ntwo\n" &&
+      got.prints.includes("one\n") &&
       got.diagnostics.some((d) => d.includes("boom")),
     () => JSON.stringify(got),
   );

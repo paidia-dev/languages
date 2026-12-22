@@ -5,7 +5,18 @@ import { openPage } from "@paidia/core/testing";
 
 const SITE = FULL;
 const URI = "playground:///koka/main.kk";
-const PROGRAM = 'fun fst-lens(x : int) : int\n  x\n\nfun main()\n  println("Hello from Koka")\n';
+const PROGRAM = [
+  "import std/async",
+  "import std/time/duration",
+  "",
+  "fun fst-lens(x : int) : int",
+  "  x",
+  "",
+  "fun main()",
+  "  wait(5.milli-seconds)",
+  '  println("Hello from Koka")',
+  "",
+].join("\n");
 
 test.skip(
   !hasPackage("koka"),
@@ -35,9 +46,9 @@ test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page
   });
   const editor = page.locator("#editor-koka");
   // The grammar colours the text before and after activation.
-  await expect(editor.locator(".pg-t-keyword").first()).toHaveText("fun");
+  await expect(editor.locator(".pg-t-keyword").first()).toHaveText("import");
 
-  // Run: compiled, evaluated, and printed.
+  // Run: compiled, evaluated, and printed after a wait.
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(editor).toHaveAttribute("data-ran", /Hello from Koka/, { timeout: 120_000 });
@@ -45,7 +56,7 @@ test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page
   expect(ran.status).toBe("ok");
 
   // Hover: the server's answer for `println`.
-  const hover = await page.evaluate((uri) => window.harness.hover("koka", uri, 4, 4), URI);
+  const hover = await page.evaluate((uri) => window.harness.hover("koka", uri, 8, 4), URI);
   expect(JSON.stringify(hover)).toContain("println");
 
   // Completion takes `-` as part of a word (the manifest's wordChars).

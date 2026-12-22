@@ -15,8 +15,8 @@
  * severity, same format) compared, and one with a `<name>.compile` file has the
  * `compile` output's text compared (the compiler's own rendering of its messages).
  * The fixed programs after that cover warnings, an exception the program does
- * not handle, and a program without `main`, and the language server's
- * diagnostics for a `fip` function that is not one.
+ * not handle, a program that waits, and one without `main`, and the language
+ * server's diagnostics for a `fip` function that is not one.
  *
  * With a third argument, the verdicts directory: every `<name>.kk` in it runs
  * and is compared with `<name>.native`, what native Koka 3.2.9 made of it
@@ -37,6 +37,8 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 interface Run {
   status: string;
   text: string;
+  /** What the program printed, in the pieces it was sent in. */
+  prints: string[];
   diagnostics: string[];
 }
 
@@ -71,6 +73,7 @@ async function run(code: string, output = "run"): Promise<Run> {
   return {
     status,
     text: output === "run" ? printedText(items) : plain.join(""),
+    prints: items.filter((i) => i.kind === "text/x-ansi").map((i) => printedText([i])),
     diagnostics,
   };
 }
@@ -133,6 +136,16 @@ for (const name of names.sort()) {
   expect(
     "an exception the program does not handle",
     got.text.startsWith("before\n") && got.text.includes("boom") && !got.text.includes("after"),
+    () => JSON.stringify(got),
+  );
+}
+{
+  const got = await run(
+    'import std/async\nimport std/time/duration\n\nfun main()\n  println("one")\n  wait(100.milli-seconds)\n  println("two")\n',
+  );
+  expect(
+    "a program that waits: all it prints, each text when it comes",
+    got.status === "ok" && got.text === "one\ntwo\n" && got.prints.includes("one\n"),
     () => JSON.stringify(got),
   );
 }

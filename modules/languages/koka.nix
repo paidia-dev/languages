@@ -107,6 +107,7 @@ let
         "reject.ts"
         "stdlib.ts"
       ]
+      ++ [ ../../languages/timers.ts ]
     );
   };
 
@@ -204,6 +205,7 @@ in
           name = "koka-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/koka)
+            ../../languages/timers.ts
           ];
           script = ''
             ${linkShim}
@@ -231,6 +233,15 @@ in
             character = 9;
             label = "println";
           };
+          waits.text = ''
+            import std/async
+            import std/time/duration
+
+            fun main()
+              println("one")
+              wait(100.milli-seconds)
+              println("two")
+          '';
         };
 
         # `sources' and `onReject = "skip"': my/ok compiles; my/bad does not, and

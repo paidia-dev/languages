@@ -5,7 +5,15 @@ import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
 const URI = "playground:///effekt/main.effekt";
-const PROGRAM = 'def main() = {\n  println("Hello from Effekt")\n}\n';
+const PROGRAM = [
+  "import io/time",
+  "",
+  "def main() = {",
+  "  sleep(5)",
+  '  println("Hello from Effekt")',
+  "}",
+  "",
+].join("\n");
 
 test.skip(
   !hasPackage("effekt"),
@@ -35,9 +43,9 @@ test("Effekt runs a program, answers hover, and shows a diagnostic", async ({ pa
   });
   const editor = page.locator("#editor-effekt");
   // The grammar colours the text before and after activation.
-  await expect(editor.locator(".pg-t-keyword").first()).toHaveText("def");
+  await expect(editor.locator(".pg-t-keyword").first()).toHaveText("import");
 
-  // Run: compiled, evaluated, and printed.
+  // Run: compiled, evaluated, and printed after a wait.
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(editor).toHaveAttribute("data-ran", /Hello from Effekt/, { timeout: 120_000 });
@@ -45,7 +53,7 @@ test("Effekt runs a program, answers hover, and shows a diagnostic", async ({ pa
   expect(ran.status).toBe("ok");
 
   // Hover: the server's answer for `println`.
-  const hover = await page.evaluate((uri) => window.harness.hover("effekt", uri, 1, 4), URI);
+  const hover = await page.evaluate((uri) => window.harness.hover("effekt", uri, 4, 4), URI);
   expect(JSON.stringify(hover)).toContain("println");
 
   // A type error: the server's diagnostic under the text.

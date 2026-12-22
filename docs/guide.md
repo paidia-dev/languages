@@ -153,6 +153,10 @@ worker has only once, such as its `console` or one instance of a compiler, are n
 runs programs at the same time, which proves something only with one that waits: an example that does,
 or the program that the check of a language that can wait names (`waits.text` in `checkLanguage`).
 
+**A program that waits.** Print through `print` of `produce`: it shows what is there before a wait,
+and does not flood the page. The `main` of a program compiled to JavaScript returns while the program
+waits. Its run goes on until its timers are over (`languages/timers.ts`, as `koka` and `effekt` do).
+
 **Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
 module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python` and `go`
 do. An interpreter or a toplevel takes both; a compiled language

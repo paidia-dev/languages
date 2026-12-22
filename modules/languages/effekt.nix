@@ -172,6 +172,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/effekt)
+            ../../languages/timers.ts
           ];
           script = ''
             mkdir $TMPDIR/workers
@@ -197,6 +198,15 @@ in
             character = 16;
             label = "println";
           };
+          waits.text = ''
+            import io/time
+
+            def main() = {
+              println("one")
+              sleep(100)
+              println("two")
+            }
+          '';
         };
 
         effekt-examples = config.npmTask {

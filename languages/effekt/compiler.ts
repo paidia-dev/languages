@@ -59,7 +59,7 @@ function start(engine: Engine) {
     version: engine.version,
     outputs: OUTPUTS,
     produce: {
-      run: async ({ document, context, emit }) => {
+      run: async ({ document, context, print, signal }) => {
         // Hidden and visible context files come first, as one source: the
         // document's own lines are `skip` lines further down.
         const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
@@ -104,25 +104,11 @@ function start(engine: Engine) {
           return finish(false);
         }
 
-        let pending = "";
-        let flushed = performance.now();
-        const flush = () => {
-          if (pending === "") return;
-          const item: Item = { kind: "text/x-ansi", data: { stream: "stdout", text: pending } };
-          pending = "";
-          flushed = performance.now();
-          emit([item]);
-        };
         try {
-          await evaluate(program, (text) => {
-            pending += text;
-            if (performance.now() - flushed > 40) flush();
-          });
+          await evaluate(program, (text) => print("stdout", text), signal);
         } catch (error) {
-          flush();
           return fail(`runtime error: ${messageOf(error)}`);
         }
-        flush();
         return finish(true);
       },
     },

@@ -32,6 +32,7 @@ import {
 } from "@bjorn3/browser_wasi_shim";
 import { hazardMessages } from "./jsbugs.ts";
 import { type Message, parseResult, toMessage, withoutModule } from "./messages.ts";
+import { programTimers } from "../timers.ts";
 
 /** The compiler's flags: the file system above, JavaScript, plain messages. */
 export const FLAGS = [
@@ -237,13 +238,15 @@ export interface Outcome {
 /**
  * Compile and run a program. `print` receives what it prints, as it prints
  * it: Koka's console writes through `console.log` in a worker, once per
- * string, newlines included.
+ * string, newlines included. The run lasts until the program waits for no
+ * timer (`std/async`), or `signal` ends it.
  */
 export async function run(
   module: WebAssembly.Module,
   files: Files,
   code: string,
   print: (text: string) => void,
+  signal: AbortSignal,
 ): Promise<Outcome> {
   const source = withoutModule(code);
   const compiled = compile(module, files, "main", source);
@@ -277,12 +280,19 @@ export async function run(
   const saved = { log: scope.console.log, info: scope.console.info };
   scope.console.log = (...parts: unknown[]) => print(parts.map(String).join(" "));
   scope.console.info = (s: unknown, x: unknown) => print(`${String(s)}${String(x)}\n`);
+  const { over, stop, ...timers } = programTimers(signal);
+  // Koka takes `setImmediate' where there is one: under Node.js.
+  const { setTimeout, clearTimeout, setImmediate } = globalThis;
+  Object.assign(globalThis, timers, { setImmediate: undefined });
   try {
     await evaluate(modules, entry);
+    await over();
     return { ok: true, messages };
   } catch (error) {
     return fail(runtimeFailure(error));
   } finally {
+    stop();
+    Object.assign(globalThis, { setTimeout, clearTimeout, setImmediate });
     scope.console.log = saved.log;
     scope.console.info = saved.info;
     if (!hadImportScripts) delete scope.importScripts;
