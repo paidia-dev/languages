@@ -2877,16 +2877,24 @@ the main branch's commit `4224d07` of 2026-09-08 (BSD-2-Clause), which calls its
 release, 1.7.1, is of 2011 and has no WebAssembly build.
 
 - **Whose build.** MLton's own target `wasm32-wasi`, in its release 20241230, on the file list of
-  Twelf's own WASI build. One line of Twelf is patched: `loadString`, which its WASI build calls,
-  read the body of a `%sig` twice and then failed, where `loadFile` goes on after it. Ours is the
-  interface (`languages/twelf/sml/paidia.sml`): Twelf's own gives what it prints whole, at the end,
-  and has nothing for an editor. nixpkgs has no MLton for that target, so MLton's makefile builds
-  its runtime and Basis Library for it, with GMP. One flag is ours, `-fwrapv-pointer`: the C that
-  this MLton generates relies on what clang 20 no longer keeps.
+  Twelf's own WASI build. Two lines of Twelf are patched. `loadString`, which its WASI build calls,
+  read the body of a `%sig` twice and then failed, where `loadFile` goes on after it. And an error
+  that ends a check gets a mark: Twelf hands it over like any other message, and some, such as
+  "Family plus has no worlds declaration", do not say that they are one. Ours is the interface
+  (`languages/twelf/sml/paidia.sml`): Twelf's own gives what it prints whole, at the end, and has
+  nothing for an editor. nixpkgs has no MLton for that target, so MLton's makefile builds its
+  runtime and Basis Library for it, with GMP. One flag is ours, `-fwrapv-pointer`: the C that this
+  MLton generates relies on what clang 20 no longer keeps.
 - **Licences.** MLton's runtime is `HPND`, its Basis Library also `SMLNJ` (both allowed for a
   bundled toolchain by the author, 2026-12-22) and MIT; gdtoa is `dtoa`, GMP LGPL-3.0-or-later.
 - **One module, two workers**, as for Rzk. Twelf keeps its signature in global tables, so each run
   and each check of the editor gets an instance of its own, in some milliseconds.
+- **Stop.** Nothing can interrupt Twelf inside a declaration, and a search may never end. So each run
+  has a worker of its own (`languages/nested.ts`, which ClojureScript uses too), and Stop or the
+  time limit ends that one alone: a run of another playground goes on. A run of three declarations
+  takes 0.05 s with its worker's start, 0.2 s on half a core, so none is kept ready.
+- **Where an error is.** Twelf gives some errors no place. They are marked at the declaration that
+  Twelf had read last, which its lexer says: it reads a line when the parser needs it.
 - **Outputs**, each its own:
   - *Check* (`run`) is all that Twelf prints: each declaration with what it reconstructed, the
     answers and the theorems.
@@ -2896,17 +2904,20 @@ release, 1.7.1, is of 2011 and has no WebAssembly build.
   constants with their types for hover, completion and definitions. It never searches: a `%query` is
   checked for its types alone; `%solve`, `%fquery`, `%prove` and `%establish` are left to Run. A
   use of a constant that a `%solve` defines gets a note that says so.
-- **Against native Twelf** of the same commit, on 1,202 programs (its tests, examples and exercises,
-  four on modules, then the code of its wiki): the text, the verdict, each error and its place are
-  the same. `twelf-upstream` runs the first 672. Left out: seven lists of files whose searches
-  native Twelf does not end in a minute either.
+- **Against native Twelf** of the same commit, on 1,203 programs (its tests, examples and exercises,
+  five of ours, then the code of its wiki): the text, the verdict, each error and its place are
+  the same, and each program that fails has an error that says why. `twelf-upstream` runs the first
+  673. Left out: seven lists of files whose searches native Twelf does not end in a minute either.
 - **What is refused.** `%trustme`, `%assert` and `%thaw` need Twelf's flag `unsafe`, which is off,
-  as in Twelf itself. The page's error says that and marks the word; Twelf gives no place.
-- **Limits.** 2 GB of memory, past which the run says so (a search without end reaches it in about
-  half a minute). `timeoutMs` is 60 s from one declaration or answer to the next. A term nested
-  40,000 deep is checked in every browser: MLton keeps its stack in its own memory.
+  as in Twelf itself. The page's error says that.
+- **Limits.** `timeoutMs` is 20 s from one declaration or answer to the next; the longest wait in
+  Twelf's own programs is 3 s. 2 GB of memory, past which the run says so: a search that goes ever
+  deeper may reach it first. A term nested 40,000 deep is checked in every browser: MLton keeps its
+  stack in its own memory. In the editor a definition whose normal form doubles without end leaves
+  the page's Twelf editors without marks for a minute, until the framework restarts their worker.
 - **Hidden lines** before the reader's code are checked as a text of their own, in the same
-  signature: only their errors are shown, no declaration and no answer.
+  signature: only their errors are shown, no declaration and no answer. A declaration, a `%sig` or
+  a comment that begins in them ends in them, or Twelf finds an error there.
 - **An exception in Twelf's own code** ends the check with its name, as in native Twelf
   (`%where` in a `%struct` raises `Match`).
 - **One file.** `sources.cfg`, Twelf's list of files, has no place in a playground, as for Rzk.
@@ -2917,10 +2928,10 @@ release, 1.7.1, is of 2011 and has no WebAssembly build.
 
   | Browser | Start | First | Again | Half a core: start | First | Again |
   |---|---|---|---|---|---|---|
-  | Chromium | 0.4 | 0.8 | 0.1 | 0.5 | 2.1 | 0.4 |
-  | Firefox | 0.9 | 0.1 | 0.1 | 0.8 | 0.2 | 0.1 |
-  | WebKit | 0.4 | 0.2 | 0.1 | 0.8 | 0.8 | 0.2 |
+  | Chromium | 0.4 | 0.8 | 0.1 | 0.4 | 1.7 | 0.4 |
+  | Firefox | 0.6 | 0.1 | 0.1 | 0.8 | 0.2 | 0.1 |
+  | WebKit | 0.5 | 0.3 | 0.1 | 0.8 | 1.0 | 0.5 |
 
 Checked by the unit tests (messages, places, the outline), `twelf-conformance`, `twelf-examples`
-(the outputs, runs at the same time and after a stop, the editor), `twelf-upstream` and the spec in
-three browsers.
+(the outputs, runs at the same time, one that is stopped, a full memory, the editor),
+`twelf-upstream` and the spec in three browsers, which stops an endless search too.

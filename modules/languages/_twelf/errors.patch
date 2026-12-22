@@ -1,0 +1,15 @@
+An error that ends a check: a byte 1 before it, for languages/twelf/messages.ts. Twelf hands it over
+like any other message, and some errors, "Family plus has no worlds declaration" among them, say
+neither that they are one nor where they are.
+
+--- a/src/frontend/twelf.fun
++++ b/src/frontend/twelf.fun
+@@ -260,7 +260,7 @@
+     (* status ::= OK | ABORT  is the return status of various operations *)
+     datatype Status = OK | ABORT
+ 
+-    fun abort chlev (msg) = (chmsg chlev (fn () => msg); ABORT)
++    fun abort chlev (msg) = (chmsg chlev (fn () => "\001" ^ msg); ABORT)
+     fun abortFileMsg chlev (fileName, msg) = abort chlev (fileName ^ ":" ^ msg ^ "\n")
+ 
+     fun abortIO (fileName, {cause = OS.SysErr (m, _), function = f, name = n}) =

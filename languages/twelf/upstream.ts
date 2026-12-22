@@ -1,7 +1,7 @@
 /**
  * Runs Twelf's own programs through the package's `run` and through native Twelf of the same
- * commit, and compares what each prints, its errors and their lines. Run by the `twelf-upstream`
- * check:
+ * commit, and compares what each prints, its errors and their places. Each program that fails has an
+ * error with its reason. Run by the `twelf-upstream` check:
  *
  *   node languages/twelf/upstream.ts <package-dir> <twelf-server> <twelf-source>
  *
@@ -14,6 +14,7 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { printedText, startPackage } from "@paidia/core/conformance";
+import type { Position } from "@paidia/protocol";
 
 const [dir, server, source] = process.argv.slice(2);
 if (!dir || !server || !source)
@@ -34,9 +35,9 @@ async function listed(path: string): Promise<string[]> {
   return files;
 }
 
-/** Twelf's own programs use no modules. */
+/** What Twelf's own programs do not have: modules, and an error that does not say it is one. */
 const NAT = "%sig NAT = {\n  nat : type.\n  z : nat.\n  s : nat -> nat.\n}.\n";
-const MODULES: [name: string, text: string][] = [
+const MORE: [name: string, text: string][] = [
   [
     "a structure",
     `${NAT}%struct N : NAT.\none : N.nat = N.s N.z.\np : N.nat -> type.\nq : p nat.\n`,
@@ -50,10 +51,11 @@ const MODULES: [name: string, text: string][] = [
     `%sig A = {\n  %sig B = {\n    b : type.\n  }.\n  %struct x : B.\n  c : x.b -> type.\n}.\n%struct a : A.\ne : a.x.b.\n`,
   ],
   ["an error in a signature", "%sig A = {\n  a : typ.\n}.\nb : type.\n"],
+  ["a family without worlds", "a : type.\np : a -> type.\n%mode p +X.\n%total X (p X).\nb : a.\n"],
 ];
 
 async function programs(): Promise<[name: string, text: string][]> {
-  const found: [string, string][] = [...MODULES];
+  const found: [string, string][] = [...MORE];
   for (const part of ["TEST", "examples", "examples-clp", "exercises"])
     for (const name of (await readdir(join(source as string, part), { recursive: true })).sort()) {
       if (LONG.test(join(part, name))) continue;
@@ -71,11 +73,11 @@ async function programs(): Promise<[name: string, text: string][]> {
   return found;
 }
 
-/** What a check says: its text, and its errors with their lines, from 1, where Twelf gives one. */
+/** What a check says: its text, and its errors with their places, where Twelf gives one. */
 interface Said {
   status: string;
   printed: string;
-  errors: { line?: number; message: string }[];
+  errors: { place?: string; message: string }[];
 }
 
 /** What native Twelf says of a text, which it reads from a file named as in the package. */
@@ -100,12 +102,12 @@ async function native(text: string): Promise<Said> {
     .replace(/%% (?:OK|ABORT) %%\n$/, "")
     .split(/^(?=string:)/m);
   for (const part of parts) {
-    const [begin, line] = /^string:(?:(\d+)\.\d+-\d+\.\d+ Error: \n)?/.exec(part) ?? [];
+    const [begin, place] = /^string:(?:(\S+) Error: \n)?/.exec(part) ?? [];
     const message = part.slice(begin?.length ?? 0).trim();
     if (begin === undefined) said.printed += part;
     else if (!/^\d+ errors? found$/.test(message))
       said.errors.push({
-        ...(line === undefined ? {} : { line: Number(line) }),
+        ...(place === undefined ? {} : { place }),
         // The package's own words for these two.
         message: message
           .replace(/string:(\d+)\.(\d+)-\d+\.\d+/g, "line $1, column $2")
@@ -115,16 +117,38 @@ async function native(text: string): Promise<Said> {
           ),
       });
   }
+  // An error can come with nothing that says it is one: then it is the last line.
+  if (said.status === "error" && said.errors.length === 0) {
+    const at = said.printed.trimEnd().lastIndexOf("\n") + 1;
+    return {
+      ...said,
+      printed: said.printed.slice(0, at),
+      errors: [{ message: said.printed.slice(at).trim() }],
+    };
+  }
   return said;
+}
+
+/** A place as Twelf writes it: lines and columns from 1, columns in bytes. */
+function written(text: string, { start, end }: { start: Position; end: Position }): string {
+  const lines = text.split("\n");
+  const at = ({ line, character }: Position) =>
+    `${line + 1}.${Buffer.byteLength(lines[line]?.slice(0, character) ?? "") + 1}`;
+  return `${at(start)}-${at(end)}`;
 }
 
 const same = (a: Said, b: Said) =>
   a.status === b.status &&
+  (a.status === "error") === a.errors.length > 0 &&
   a.printed === b.printed &&
   a.errors.length === b.errors.length &&
   b.errors.every(
-    ({ line, message }, i) =>
-      message === a.errors[i]?.message && (line ?? a.errors[i]?.line) === a.errors[i]?.line,
+    ({ place, message }, i) =>
+      message === a.errors[i]?.message &&
+      (place === undefined ||
+        place === a.errors[i]?.place ||
+        // Where Twelf marks nothing, the page marks a character.
+        (/^(.*)-\1$/.test(place) && a.errors[i]?.place?.startsWith(place.replace(/-.*/, "-")))),
   );
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
@@ -142,8 +166,8 @@ for (const [name, text] of all) {
     printed: printedText(items).replace(/^No declarations\. .*\n/, ""),
     errors: items
       .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
-      .flatMap((i) => i.data as { message: string; range: { start: { line: number } } }[])
-      .map(({ message, range }) => ({ line: range.start.line + 1, message })),
+      .flatMap((i) => i.data as { message: string; range: { start: Position; end: Position } }[])
+      .map(({ message, range }) => ({ place: written(text, range), message })),
   };
   const wanted = await native(text);
   if (status === "error") wrong++;

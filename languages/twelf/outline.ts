@@ -14,23 +14,27 @@ export interface Constant {
   start?: Position;
 }
 
-/** An entry of the outline: the place of the type in bytes, the name and the declaration. */
-export function constant(document: string, entry: string): Constant | undefined {
-  const [region, name, declaration] = entry.split("\x1f");
-  if (region === undefined || !name || declaration === undefined) return undefined;
-  const type = Number(region.split(" ")[0]);
-  const found: Constant = { name, declaration: declaration.trim() };
-  if (type < 0) return found;
-  // Twelf keeps the place of the type; the name stands before it, on that line or one above.
-  const { line, character } = places(document).offset(type);
+/** Reads a text's outline, entry by entry: the place of the type in bytes, the name, the declaration. */
+export function outline(document: string) {
+  // Once for the text, which may have thousands of constants.
+  const { offset } = places(document);
   const lines = code(document).split("\n");
-  const last = name.split(".").at(-1) ?? name;
-  for (let row = line; row >= Math.max(0, line - 5); row--) {
-    const text = (lines[row] ?? "").slice(0, row === line ? character : undefined);
-    const at = word(text, last);
-    if (at !== undefined) return { ...found, start: { line: row, character: at } };
-  }
-  return found;
+  return (entry: string): Constant | undefined => {
+    const [region, name, declaration] = entry.split("\x1f");
+    if (region === undefined || !name || declaration === undefined) return undefined;
+    const type = Number(region.split(" ")[0]);
+    const found: Constant = { name, declaration: declaration.trim() };
+    if (type < 0) return found;
+    // Twelf keeps the place of the type; the name stands before it, on that line or one above.
+    const { line, character } = offset(type);
+    const last = name.split(".").at(-1) ?? name;
+    for (let row = line; row >= Math.max(0, line - 5); row--) {
+      const text = (lines[row] ?? "").slice(0, row === line ? character : undefined);
+      const at = word(text, last);
+      if (at !== undefined) return { ...found, start: { line: row, character: at } };
+    }
+    return found;
+  };
 }
 
 /** What an identifier may hold: anything but spaces, brackets, `:`, `.`, `%` and `"`. */

@@ -1,7 +1,7 @@
 /**
- * Bundles the Twelf package's two workers, each into one classic script (`check.js`, `lsp.js`) with
- * everything it imports. Run by modules/languages/twelf.nix, which links the WASI shim into
- * languages/twelf/node_modules.
+ * Bundles the Twelf package's workers, each into one classic script with everything it imports:
+ * `check.js`, `signature.js`, which it starts for each run, and `lsp.js`. Run by
+ * modules/languages/twelf.nix, which links the WASI shim into languages/twelf/node_modules.
  *
  *   node languages/twelf/build.ts <out-dir>
  */
@@ -11,7 +11,7 @@ import { build } from "vite";
 const out = process.argv[2];
 if (!out) throw new Error("usage: build.ts <out-dir>");
 
-for (const name of ["check", "lsp"])
+for (const name of ["check", "signature", "lsp"])
   await build({
     configFile: false,
     resolve: { preserveSymlinks: true },

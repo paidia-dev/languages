@@ -9,8 +9,8 @@
  */
 import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
 import { loadTwelf, run } from "./engine.ts";
-import { code, diagnostic, isError, solvedNames, stopped } from "./messages.ts";
-import { type Constant, constant, meaning, nameAt } from "./outline.ts";
+import { code, diagnostic, solvedNames, stopped } from "./messages.ts";
+import { type Constant, meaning, nameAt, outline } from "./outline.ts";
 
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
@@ -71,27 +71,35 @@ function start(module: WebAssembly.Module) {
       const constants: Constant[] = [];
       const found: Diagnostic[] = [];
       const solved = solvedNames(text);
-      const end = await run(module, "outline", text, (message) => {
-        if (message.includes("\x1f")) {
-          const known = constant(text, message);
+      const constant = outline(text);
+      // The declaration that waits for a `%solve`, by the line it ends on.
+      let waits: number | undefined;
+      const end = await run(
+        module,
+        "outline",
+        text,
+        (message) => {
+          // The prover also prints marks of its progress.
+          if (!message.error) return;
+          for (const d of diagnostic(text, message)) {
+            const missing = /Undeclared (?:identifier|constant)\s+(\S+)/.exec(d.message)?.[1];
+            if (missing !== undefined && solved.has(missing.split(".").at(-1) ?? "")) {
+              waits = message.line;
+              found.push({
+                ...d,
+                severity: 3,
+                message: `\`${missing}\` comes from a \`%solve\`, which searches only when you run the signature. From here on only a run checks it.`,
+              });
+            } else if (message.line !== waits || !d.message.startsWith("Ambiguous")) found.push(d);
+          }
+        },
+        0,
+        (entry) => {
+          const known = constant(entry);
           if (known) constants.push(known);
-          return;
-        }
-        if (!isError(message)) return;
-        for (const d of diagnostic(text, message)) {
-          const missing = /Undeclared (?:identifier|constant)\s+(\S+)/.exec(d.message)?.[1];
-          found.push(
-            missing !== undefined && solved.has(missing)
-              ? {
-                  ...d,
-                  severity: 3,
-                  message: `\`${missing}\` comes from a \`%solve\`, which searches only when you run the signature. From here on only a run checks it.`,
-                }
-              : d,
-          );
-        }
-      });
-      if ("stopped" in end) found.push(stopped(end.stopped));
+        },
+      );
+      if ("stopped" in end) found.push(stopped(text, end.stopped, end.line));
       // An error hides the constants after it: completion still offers the ones known before.
       const names = new Set(constants.map((c) => c.name));
       const before = "status" in end && end.status === "ok" ? [] : (open.get(uri)?.offered ?? []);

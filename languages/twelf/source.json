@@ -19,7 +19,7 @@
         {
           "runtime": "wasm",
           "entry": "check.js",
-          "files": ["check.js", "twelf.wasm"],
+          "files": ["check.js", "signature.js", "twelf.wasm"],
           "policy": "wasm"
         }
       ]
@@ -43,21 +43,21 @@
       "title": "Check",
       "triggers": ["run"],
       "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
-      "timeoutMs": 60000
+      "timeoutMs": 20000
     },
     {
       "id": "answers",
       "title": "Answers",
       "triggers": ["demand"],
       "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
-      "timeoutMs": 60000
+      "timeoutMs": 20000
     },
     {
       "id": "theorems",
       "title": "Theorems",
       "triggers": ["demand"],
       "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
-      "timeoutMs": 60000
+      "timeoutMs": 20000
     }
   ],
   "examples": [

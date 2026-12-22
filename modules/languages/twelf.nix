@@ -1,11 +1,11 @@
 # The Twelf language package (languages/twelf; docs/plan.md L57):
 #
-#   packages.twelf          the package directory: manifest.json, the two workers, Twelf for
+#   packages.twelf          the package directory: manifest.json, the workers, Twelf for
 #                           WebAssembly, the TextMate grammar and the examples, each part with its
 #                           licence. `engines.twelf pkgs { }`.
 #   packages.twelf-wasm     twelf.wasm, Twelf compiled by MLton for WASI (_twelf/wasm.nix); its
 #                           `mltonWasi' is MLton with that target's runtime (_twelf/mlton-wasi.nix)
-#   packages.twelf-workers  check.js and lsp.js, the two workers bundled
+#   packages.twelf-workers  check.js, signature.js and lsp.js, the workers bundled
 #   engines.twelf pkgs { id ? ; name ? ; aliases ? ; }
 #   checks.twelf-conformance the conformance kit on the package: a diagnostic, hover and completion,
 #                           every example, cancellation
@@ -16,7 +16,8 @@
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   check  serves `run' (all that Twelf prints), `answers' (of the queries) and `theorems' (modes,
-#          worlds, termination, coverage, totality). Each takes an instance of its own.
+#          worlds, termination, coverage, totality). Each runs in a worker of its own,
+#          signature.js, which ends with the run.
 #   lsp    checks the signature as it is typed, without its searches, for diagnostics, hover,
 #          completion and definitions.
 #
@@ -42,7 +43,7 @@ let
       inherit source;
       src = pkgs.runCommand "twelf-package-src" { } ''
         mkdir -p $out/examples
-        cp ${twelf-workers}/{check,lsp}.js ${twelf-wasm}/twelf.wasm $out/
+        cp ${twelf-workers}/{check,signature,lsp}.js ${twelf-wasm}/twelf.wasm $out/
         cp ${twelf-wasm}/{twelf.LICENSE,gmp.LICENSE,twelf.THIRD-PARTY-NOTICES.txt} $out/
         cp ${../../languages/twelf/twelf.tmLanguage.json} $out/twelf.tmLanguage.json
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
@@ -84,6 +85,7 @@ in
         twelf-workers = config.npmTask {
           name = "twelf-workers";
           files = [
+            ../../languages/nested.ts
             ../../languages/print.ts
             ../../languages/twelf/source.json
             (lib.fileset.fileFilter (

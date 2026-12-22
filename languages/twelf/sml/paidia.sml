@@ -2,12 +2,14 @@
  * front end on one text, called from JavaScript.
  *
  *   allocate n   a buffer of n bytes for the text; the caller fills it
- *   check ()     Twelf.loadString on the text. Each message goes to stdout as Twelf hands it over,
- *                with a byte 2 before it.
+ *   check ()     Twelf.loadString on the text. Each message goes to stdout as Twelf hands it over.
+ *                Before it come a byte 2, the last line Twelf has read (`12.1-12.1', from 1) and a
+ *                byte 3, after it a byte 4; an error that ends the check begins with a byte 1
+ *                (errors.patch). What Twelf prints on its own has none of them.
  *   outline ()   the same for the editor, with no query run: only errors are printed. Then each
- *                constant of the signature, a byte 2 before it: the place of its type, or of its
- *                definition if it has no type (two byte offsets, or -1 -1), its name, and its
- *                declaration as Twelf prints it, a byte 31 between them.
+ *                constant of the signature, between a byte 2 and a byte 4: the place of its type,
+ *                or of its definition if it has no type (two byte offsets, or -1 -1), its name, and
+ *                its declaration as Twelf prints it, a byte 31 between them.
  *
  * Each gives 0, or 1 if Twelf stopped at an error. *)
 
@@ -18,11 +20,16 @@ val _ = e (fn size =>
   let val a = CharArray.array (size, #" ") in text := SOME a; a end)
 
 fun source () = case !text of SOME a => CharArray.vector a | NONE => ""
+fun size () = case !text of SOME a => CharArray.length a | NONE => 0
 
 fun code Twelf.OK = 0
   | code Twelf.ABORT = 1
 
-val _ = Msg.setMessageFunc (fn s => print ("\002" ^ s))
+(* Twelf reads a line when it needs it, so the last one it has read ends the declaration that a
+ * message is about. *)
+fun reached () = Paths.toString (Paths.Reg (size (), size ()))
+
+val _ = Msg.setMessageFunc (fn s => print ("\002" ^ reached () ^ "\003" ^ s ^ "\004"))
 
 val e = _export "check" public: (unit -> int) -> unit;
 val _ = e (fn () => code (Twelf.loadString (source ())))
@@ -85,7 +92,7 @@ val _ = e (fn () =>
       if cid >= size then ()
       else (print ("\002" ^ (place cid handle _ => "-1 -1")
                    ^ "\031" ^ Names.qidToString (Names.conDecQid (IntSyn.sgnLookup cid))
-                   ^ "\031" ^ Print.conDecToString (IntSyn.sgnLookup cid));
+                   ^ "\031" ^ Print.conDecToString (IntSyn.sgnLookup cid) ^ "\004");
             constant (cid + 1))
   in
     constant 0; code status

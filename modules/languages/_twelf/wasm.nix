@@ -1,7 +1,7 @@
 # Twelf for WebAssembly: `twelf.wasm', Twelf's front end compiled by MLton's own backend for WASI
 # (mlton-wasi.nix), with the interface of languages/twelf/sml/paidia.sml in place of Twelf's own
 # build/twelf-wasi.sml. The file list is Twelf's (build/twelf-core-mlton.mlb), as for its own
-# `make wasi'. One patch, of one line: subsignatures.patch says why.
+# `make wasi'. Two patches, of one line each, which say why: subsignatures.patch, errors.patch.
 #
 # MLton stops at the object files (`-stop o'), as its script for libraries knows no `ld -r' for
 # WebAssembly, and clang links them as a reactor: a module whose functions the page calls.
@@ -31,7 +31,10 @@ pkgs.stdenvNoCC.mkDerivation {
     mltonWasi
     mltonWasi.cross
   ];
-  patches = [ ./subsignatures.patch ];
+  patches = [
+    ./subsignatures.patch
+    ./errors.patch
+  ];
   patchFlags = [
     "-p1"
     "-F0"

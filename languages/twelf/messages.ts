@@ -1,9 +1,20 @@
 /**
  * What Twelf says, sorted: errors with places in the document, the answers of queries, and what it
- * proved about the signature. Twelf hands its messages over one by one, so each kind is known by how
- * its first message begins.
+ * proved about the signature. Twelf hands its messages over one by one, so each kind but an error is
+ * known by how its first message begins.
  */
 import type { Diagnostic, Position } from "@paidia/worker";
+
+export interface Message {
+  text: string;
+  /** The last line Twelf had read, from 1: the declaration that the message is about ends there. */
+  line: number;
+  /** Whether it is about the lines before the reader's code. */
+  hidden: boolean;
+  error: boolean;
+  /** Printed straight to stdout: what a `%solve` or a `%define` defines, and what `%fquery` says. */
+  loose?: boolean;
+}
 
 /** What a message belongs to. */
 export type Part = "signature" | "answers" | "theorems" | "error";
@@ -11,41 +22,52 @@ export type Part = "signature" | "answers" | "theorems" | "error";
 /** A place as Twelf writes it: `string:3.7-3.11`, lines and columns from 1, columns in bytes. */
 const PLACE = /string:(\d+)\.(\d+)-(\d+)\.(\d+)/;
 const PLACED = new RegExp(`^${PLACE.source} Error: \\n`);
-/** An error begins with the text's name, but for these few, which are about Twelf itself. */
-const ERROR = /^(?:string:|Signature error: |Constraint Solver Manager error: |Double-checking )/;
 /** What Twelf refuses unless its flag `unsafe` is on. */
 const UNSAFE = /(%\w+) not safe: Toggle `unsafe' flag/;
 
-const ANSWER = /^%(?:query|fquery|querytabled|solve|define)\b/;
+const ANSWER = /^%(?:query|querytabled|solve|define)\b/;
 const THEOREM =
   /^%(?:mode|unique|worlds|covers|total|terminates|reduces|theorem|prove|establish|assert|QED)\b/;
 
-/** Whether a message is an error; the prover also prints marks of its progress. */
-export const isError = (message: string) => ERROR.test(message);
+/**
+ * A message as sml/paidia.sml writes it. An error has a mark if it ended the check, and a place if it
+ * is one of the several that a declaration can have.
+ */
+export function read(written: string, hidden = false): Message {
+  const at = written.indexOf("\x03") + 1;
+  const marked = written[at] === "\x01";
+  const text = written.slice(marked ? at + 1 : at);
+  return {
+    text,
+    line: Number.parseInt(written, 10),
+    hidden,
+    error: marked || PLACED.test(text),
+  };
+}
 
-/** Sorts the messages of one check, in their order. `solved` holds the names `%solve` defines. */
-export function sorter(solved: ReadonlySet<string>) {
+/** Sorts the messages of one check, in their order. */
+export function sorter() {
   // The messages of a query run from `%query` to a line of underscores; those of a `%solve` from
   // there to the last constant it defines.
   let query = false;
   let solve = false;
-  return (message: string): Part => {
-    if (isError(message)) return "error";
+  return ({ text, error, loose }: Message): Part => {
+    if (error) return "error";
+    if (loose) return solve || /^(?:%fquery|Delphin:)/.test(text) ? "answers" : "signature";
     if (query) {
-      if (message.startsWith("____")) query = false;
+      if (text.startsWith("____")) query = false;
       return "answers";
     }
     if (solve) {
-      const name = /^([^\s:=]+) /.exec(message)?.[1];
-      if (/^(?:\n| OK)/.test(message) || (name !== undefined && solved.has(name))) return "answers";
+      if (/^(?:\n| OK)/.test(text)) return "answers";
       solve = false;
     }
-    if (ANSWER.test(message)) {
-      if (/^%(?:solve|define)/.test(message)) solve = true;
+    if (ANSWER.test(text)) {
+      if (/^%(?:solve|define)/.test(text)) solve = true;
       else query = true;
       return "answers";
     }
-    return THEOREM.test(message) ? "theorems" : "signature";
+    return THEOREM.test(text) ? "theorems" : "signature";
   };
 }
 
@@ -91,6 +113,32 @@ export function code(text: string): string {
   return out;
 }
 
+/** The full stop that ends a declaration, not one inside a name such as `list.nil`. */
+const STOP = /\.(?![^\s:.()[\]{}%"])/g;
+
+/**
+ * What Twelf had read last when it had read as far as `line`, from 1: the declaration that ends there,
+ * or later if none does, with the others that end on its last line. Undefined after the last one.
+ */
+export function declared(document: string, line: number): Diagnostic["range"] | undefined {
+  const text = code(document);
+  const position = (offset: number): Position => {
+    const before = text.slice(0, offset).split("\n");
+    return { line: before.length - 1, character: before.at(-1)?.length ?? 0 };
+  };
+  let from = 0;
+  let range: Diagnostic["range"] | undefined;
+  for (const { index } of text.matchAll(STOP)) {
+    const end = position(index + 1);
+    if (range && end.line > range.end.line) break;
+    if (range) range.end = end;
+    else if (end.line >= line - 1)
+      range = { start: position(from + text.slice(from).search(/\S/)), end };
+    from = index + 1;
+  }
+  return range;
+}
+
 /** Offsets of a text in UTF-8 bytes, which Twelf counts in, as places in the document. */
 export function places(text: string) {
   const lines = text.split("\n");
@@ -123,32 +171,24 @@ function readable(message: string, firstLine: number): string {
 }
 
 /** An error as a diagnostic; nothing for the count of a declaration's errors, which Twelf adds. */
-export function diagnostic(document: string, message: string, firstLine = 0): Diagnostic[] {
-  const found = PLACED.exec(message);
+export function diagnostic(document: string, { text, line }: Message, firstLine = 0): Diagnostic[] {
+  const found = PLACED.exec(text);
   const { at } = places(document);
   if (!found) {
-    // Twelf names no place: the first use of what it refuses, or else the first line.
-    const refused = UNSAFE.exec(message)?.[1];
-    const before = refused ? code(document).split(refused, 1)[0]?.split("\n") : undefined;
-    const start = {
-      line: before ? before.length - 1 : firstLine,
-      character: before?.at(-1)?.length ?? 0,
-    };
+    // Twelf names no place.
+    const refused = UNSAFE.exec(text)?.[1];
     return [
       {
-        range: {
-          start,
-          end: { line: start.line, character: start.character + (refused?.length ?? 0) },
-        },
+        range: declared(document, line) ?? lineStart(firstLine),
         severity: 1,
         source: "twelf",
         message: refused
           ? `Twelf takes ${refused} only with its flag \`unsafe\`, which is off here.`
-          : readable(message.replace(/^string:/, ""), firstLine).trim(),
+          : readable(text.replace(/^string:/, ""), firstLine).trim(),
       },
     ];
   }
-  const said = message.slice(found[0].length);
+  const said = text.slice(found[0].length);
   if (/^ \d+ errors? found\s*$/.test(said)) return [];
   const [startLine = 1, startColumn = 1, endLine = 1, endColumn = 1] = found.slice(1).map(Number);
   const start = at(startLine - 1, startColumn - 1);
@@ -174,9 +214,19 @@ export function reason(error: unknown, stderr: string): string {
   return stderr.trim().split("\n")[0] || text.split("\n")[0] || text;
 }
 
-/** Twelf stopped before the end of the text, and why. */
-export const stopped = (why: string, line = 0): Diagnostic => ({
-  range: { start: { line, character: 0 }, end: { line, character: 0 } },
+const lineStart = (line: number): Diagnostic["range"] => ({
+  start: { line, character: 0 },
+  end: { line, character: 0 },
+});
+
+/** Twelf stopped before the end of the text, and why: at the declaration that ends on `line`. */
+export const stopped = (
+  document: string,
+  why: string,
+  line: number | undefined,
+  firstLine = 0,
+): Diagnostic => ({
+  range: (line && declared(document, line)) || lineStart(firstLine),
   severity: 1,
   source: "twelf",
   message: `Twelf stopped: ${why}.`,

@@ -88,3 +88,33 @@ test("Twelf checks a signature, shows answers and theorems apart, answers hover 
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("Twelf's search without end holds up no other playground, and Stop ends it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  // Two ways at each of 40 steps, none to an end, and an answer before them.
+  const code = `nat : type.\nz : nat.\ns : nat -> nat.\np : nat -> type.\npl : p (s N) <- p N.\npr : p (s N) <- p N.\na : type.\na1 : a.\na2 : a <- p ${"(s ".repeat(40)}z${")".repeat(40)}.\n%query 2 * a.\n`;
+  await page.evaluate(async (code) => {
+    await window.harness.playground("twelf", "endless", { code });
+    await window.harness.playground("twelf", "beside", { code: "b : type.\n" });
+  }, code);
+  const endless = page.locator("#endless");
+  const beside = page.locator("#beside");
+  await endless.locator(".pg-run").click();
+  const answer = endless.locator(".pg-output").getByText("Solution 1");
+  await expect(answer).toBeVisible({ timeout: 60_000 });
+
+  await beside.locator(".pg-run").click();
+  const checked = beside.locator(".pg-output").getByText("b : type.");
+  await expect(checked).toBeVisible({ timeout: 10_000 });
+  await endless.locator(".pg-stop").click();
+  await expect(endless.locator(".pg-stop")).toBeHidden({ timeout: 5_000 });
+  // It runs again, in the same worker.
+  await endless.locator(".pg-run").click();
+  await expect(endless.locator(".pg-stop")).toBeVisible({ timeout: 10_000 });
+  await endless.locator(".pg-stop").click();
+  await expect(endless.locator(".pg-stop")).toBeHidden({ timeout: 5_000 });
+});
