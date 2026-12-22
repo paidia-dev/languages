@@ -302,6 +302,13 @@ expect(
   /^error\nstderr main\.lisp:1: This code is nested too deeply to be compiled, or a macro in it expands without end\n[\s\S]*stderr main\.lisp:3: This code is nested too deeply to be compiled/,
 );
 expect(
+  "objects that print each other nest 1,000 deep, again and again and after a loop of other calls",
+  await run(
+    '(defclass box () ((next :initarg :next :reader next)))\n(defmethod print-object ((b box) stream) (format stream "<~a>" (next b)))\n(defun boxes (n) (let ((b 0)) (dotimes (i n b) (setf b (make-instance \'box :next b)))))\n(defun up (n) (if (zerop n) 0 (1+ (up (1- n)))))\n(dotimes (i 100) (up 300))\n(loop for n from 200 to 1000 by 200 collect (length (princ-to-string (boxes n))))',
+  ),
+  "ok\n=> NIL\n=> (401 801 1201 1601 2001)",
+);
+expect(
   "data nested too deeply is told as that inside 300 calls too",
   await run(
     "(defun deep () (let ((l nil)) (dotimes (i 1000000 l) (setf l (list l)))))\n(defun at (n) (if (zerop n) (equal (deep) (deep)) (not (at (1- n)))))\n(at 300)",

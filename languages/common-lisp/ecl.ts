@@ -8,14 +8,19 @@ import type { Stream } from "../print.ts";
 /** The most memory a program's data can take. */
 const HEAP = 512 * 1024 * 1024;
 
-/** How many calls one of the browser's stacks holds before the next goes on in another: */
-const CALLS = 250;
-/** so many more after each that needed no other stack, for a loop there would switch at each call, */
+/** How many calls one of the browser's stacks holds before the next goes on in another. */
+const CALLS = 200;
+/** After so many in a row that needed no other stack, as those of a loop there, each further one */
+const FEW = 8;
+/** gives the present stack room for so many more, */
 const MORE = 25;
-/** and at most so many. */
+/**
+ * up to so many. Calls of another kind can fill a stack with fewer. So `CALLS` holds again after one
+ * that did need another stack, and at each form of the program.
+ */
 const MOST = 500;
 /** How many stacks a program has at most. */
-const STACKS = 40;
+const STACKS = 50;
 
 interface Emscripten {
   FS: {
@@ -107,8 +112,11 @@ const charactersOf = (text: string) =>
 export async function startEcl({ module, driver, help, more }: Files, host: Host): Promise<Ecl> {
   let instance: WebAssembly.Instance | undefined;
   let fatal = "";
-  /** The present stack: which it is, how many calls it holds, and how many there were before it. */
-  let stack = { index: 1, calls: CALLS, began: 0 };
+  /**
+   * The present stack: which it is, how many calls it holds, how many there were before it, and how
+   * many in a row went on in another that needed no further one.
+   */
+  let stack = { index: 1, calls: CALLS, began: 0, short: 0 };
   /** The last that was begun. */
   let last = 1;
   /** How many calls the stack held that was full. */
@@ -121,7 +129,7 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
   const deeper: Waiting = async (...given) => {
     const mine = stack;
     last = mine.index + 1;
-    use({ index: last, calls: CALLS, began: ecl._pg_depth() });
+    use({ index: last, calls: CALLS, began: ecl._pg_depth(), short: 0 });
     // WebKit has one stack, and puts away what waits: that is so only after this function returned.
     await undefined;
     try {
@@ -130,8 +138,9 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
       if (isFull(error)) here ??= ecl._pg_depth() - stack.began;
       throw error;
     } finally {
-      const more = last === mine.index + 1 ? MORE : 0;
-      use({ ...mine, calls: Math.min(mine.calls + more, MOST) });
+      if (last > mine.index + 1) Object.assign(mine, { calls: CALLS, short: 0 });
+      else if (++mine.short > FEW) mine.calls = Math.min(mine.calls + MORE, MOST);
+      use(mine);
     }
   };
   /** What the program reads next, in ECL's memory: how many characters, and those. */
@@ -160,7 +169,10 @@ export async function startEcl({ module, driver, help, more }: Files, host: Host
     onAbort: (why: unknown) => {
       fatal ||= String(why);
     },
-    told: (what: string, text: string) => host.told(what, text),
+    told: (what: string, text: string) => {
+      if (Suspending && what === "form") use({ ...stack, calls: CALLS, short: 0 });
+      host.told(what, text);
+    },
     waiting: () => host.waiting?.(),
   });
 

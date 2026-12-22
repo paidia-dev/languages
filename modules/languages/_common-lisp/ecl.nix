@@ -12,6 +12,9 @@
 #   -O2                 where upstream has -O0
 #   wasm longjmp        WebAssembly's own exceptions for `longjmp', in place of JavaScript's; the
 #                       collector then needs no C++ exceptions
+#   the mark stack      the collector's list of what it has yet to look at begins with 262,144 places,
+#                       not 4,096: thousands of objects on ECL's stack could fill it before it could
+#                       grow, and the collector then ended the program
 #   the passes          Emscripten's `--spill-pointers' keeps a value where the collector sees it
 #                       only if it is in a local. `--flatten' puts every value in one, and the
 #                       passes after it take out those too many. Without it a collection at the
@@ -111,7 +114,8 @@ let
       substituteInPlace src/configure --replace-fail \
         "-DECL_C_COMPATIBLE_VARIADIC_DISPATCH -O0" \
         "-DECL_C_COMPATIBLE_VARIADIC_DISPATCH -O2 -sSUPPORT_LONGJMP=wasm"
-      substituteInPlace src/bdwgc/configure --replace-fail ' -fexceptions"' '"'
+      substituteInPlace src/bdwgc/configure --replace-fail \
+        ' -fexceptions"' ' -DINITIAL_MARK_STACK_SIZE=262144"'
     '';
     configurePhase = ''
       runHook preConfigure

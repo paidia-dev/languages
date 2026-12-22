@@ -3851,6 +3851,7 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   | WebAssembly's own exceptions for `longjmp` | not JavaScript's, which are slower |
   | Binaryen's passes before and after `--spill-pointers` | the collector finds a value only on the stack in memory. The pass puts there what is in a local, and `--flatten` first puts every value in one. Without it a collection at the wrong moment lost values. With it a test program prints the same with a collection at every allocation |
   | a stack of 16 MB, the program's data 512 MB at most | ECL then reports a full memory itself, as `storage-exhausted`, which a program can handle |
+  | the collector's mark stack begins with 262,144 places, not 4,096 | thousands of objects on ECL's stack could fill it before it grew, and the collector then ended a right program |
   | three functions behind the linker's `--wrap` (`playground.c`) | the interpreter's call goes on in another of the browser's stacks ("Calls" below); the collector does not clear the stack by a recursion that is as deep; a program that sleeps shows first what it printed |
 
 - **The patch** (`ecl.patch`, LGPL-2.1-or-later, applied with `-F0`):
@@ -3905,15 +3906,23 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   (musl's functions, not glibc's). Two programs of 313 lines, floats and their errors above all,
   print the same.
 - **What differs:**
-  - **Calls nest less deep.** A plain recursion reaches 10,900 calls in Chromium, 11,800 in Firefox
+  - **Calls nest less deep.** A plain recursion reaches 10,900 calls in Chromium, 11,900 in Firefox
     and 12,300 in WebKit, natively 16,800; through `mapcar` 1,500 in each, natively 5,900. The run
-    then ends, and the message names the depth, or the macro if one expands without end. One of Chromium's stacks holds about 1,150 calls. So
-    after 250 the next goes on in a new one, 40 at most: WebAssembly's stack switching, which a
-    browser without it does not do (WebKit then reaches about 2,500). A stack takes up to 500 calls
-    if deeper ones come back soon, or a loop there would switch at each call. Firefox takes 0.2 ms
-    for a switch, and after very many in one run it has no memory left, which the message says. Only
-    ECL's own stack of 16 MB, which calls through its C functions fill first, gives a condition that
-    a program can handle (`storage-condition`).
+    then ends, and the message names the depth, or the macro if one expands without end. One of
+    Chromium's stacks holds about 1,150 plain calls, but only 240 of the heaviest, as those that
+    print an object inside another. So after 200 the next goes on in a new stack, 50 at most:
+    WebAssembly's stack switching, which a browser without it does not do (WebKit then reaches about
+    2,500).
+  - **A loop at the end of a stack** would switch at each call. So from the ninth call in a row that
+    went on in another stack and needed no third, each gives the present one room for 25 more, up to
+    500. It is 200 again after a call that did need a third, and at each form of the program:
+    heavier calls may follow.
+  - **Switching takes time.** 200 recursions of 1,000 calls take 0.1 s in Chromium, 0.2 to 0.3 s in
+    WebKit and 0.4 to 0.7 s in Firefox (load 28). Twelve seconds of nothing else leave Firefox with
+    memory. Playwright's own setting there records each switch, which takes longer and can use up
+    the memory; the message then says so.
+  - **A stack that a program can handle** (`storage-condition`) is only ECL's own, of 16 MB, which
+    calls through its C functions fill first.
   - **Long floats** print 34 digits. Emscripten computes `exp`, `log`, `expt` and what is made of
     them as of double floats: 16 digits are right. A program that uses one is told so, once.
   - Fixnums have 30 bits. Above 536,870,911 an integer is no `fixnum`: `(check-type x fixnum)`, a
@@ -3922,11 +3931,12 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   - No files but in memory, no processes (`ext:system` gives -1, `ext:run-program` an error), no
     network.
 - **Size and times.** 1.28 MB to download (the module 0.98, the documentation strings 0.19; a
-  program alone 1.21), 5.6 MB on disk. Starting takes 0.3 to 0.6 s in the three browsers under a
-  load of 33, a first run 10 to 40 ms, one right after another 0.1 to 0.2 s. With half a core 1.4 to
-  2.8 s, 40 to 170 ms and 0.2 to 0.5 s. A run may take 20 s, seven times the slowest start with its
-  first run. At half a core a program that fills its memory one cons at a time meets that limit
-  first.
+  program alone 1.21), 5.6 MB on disk. Starting takes 0.4 to 0.6 s in the three browsers under a
+  load of 28, a first run 10 to 50 ms, one right after another 0.1 to 0.2 s. These times are of
+  Playwright's browsers, Firefox with `javascript.options.asyncstack` off, as a reader's is. With
+  half a core, and that setting on, 1.4 to 2.8 s, 40 to 170 ms and 0.2 to 0.5 s. A run may take 20
+  s, seven times the slowest start with its first run. At half a core a program that fills its
+  memory one cons at a time meets that limit first.
 - **Licences.** ECL and GMP are LGPL-2.1-or-later, some of ECL's files LGPL-2.0-or-later; the
   package has their source's address, the patch and `playground.c`, and says how to link it anew.
   The author allowed on 2026-12-22 `Boehm-GC` (the collector), the notices of MIT and Symbolics on
