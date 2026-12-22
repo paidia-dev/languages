@@ -201,6 +201,24 @@ await expect(
   "error: [0: Java starts a `main` that is not static only in a class with a constructor that takes nothing and is not private.]",
 );
 await expect(
+  "a program without a main says how one is written",
+  () => ends("class Half { int of(int n) { return n / 2; } }\n"),
+  "error: [0: No main method: add `void main() { … }`.]",
+);
+await expect(
+  "two classes with a main are named",
+  () =>
+    ends(
+      ["A", "B"].map((name) => `class ${name} { public static void main(String[] a) {} }\n`).join(""),
+    ),
+  "error: [0: More than one class has a main method: A, B. Keep one, or make one of them public.]",
+);
+await expect(
+  "a program that calls itself without end is said to be stopped, by the browser's words",
+  () => ends("int deep(int n) { return deep(n + 1) + n; }\nvoid main() { IO.println(deep(0)); }\n"),
+  "error: The browser stopped the program: Maximum call stack size exceeded\n",
+);
+await expect(
   "a main class may have the name of one of Java's",
   () =>
     ends(
