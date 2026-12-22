@@ -1,0 +1,87 @@
+The `printf' of LLVM's interpreter with the check of a compiled program's (languages/llvm-ir/runtime/
+format.h), the flags `+' and `.', a width and a precision among the values, and `h' and `hh'. What it
+does not know is no undefined behaviour.
+--- a/llvm/tools/llubi/lib/Library.cpp
++++ b/llvm/tools/llubi/lib/Library.cpp
+@@ -11,6 +11,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "Library.h"
++#include "format.h"
+ #include "llvm/ADT/STLExtras.h"
+ #include "llvm/Analysis/TargetLibraryInfo.h"
+ #include "llvm/IR/InstrTypes.h"
+@@ -187,6 +188,18 @@
+     return AnyValue::poison();
+ 
+   const std::string &FormatStr = *FormatStrOpt;
++  std::string Types;
++  for (const AnyValue &Arg : Args.drop_front())
++    Types += Arg.isPointer()   ? 'p'
++             : Arg.isInteger() ? letter_of_integer(Arg.asInteger().getBitWidth())
++             : Arg.isFloat()   ? letter_of_float(APFloat::getSizeInBits(Arg.asFloat().getSemantics()))
++                               : '?';
++  char Wrong[200];
++  if (format_error(Types.c_str(), FormatStr.c_str(), DL.getPointerSize() == 8, Wrong,
++                   sizeof(Wrong))) {
++    Executor.reportImmediateUB() << Wrong;
++    return AnyValue::poison();
++  }
+   std::string Output;
+   raw_string_ostream OS(Output);
+   unsigned ArgIndex = 1; // Start from 1 since 0 is the format string.
+@@ -205,7 +218,7 @@
+     }
+ 
+     while (I < FormatStr.size() &&
+-           StringRef("-= #0123456789").contains(FormatStr[I]))
++           StringRef("-+= #.*0123456789").contains(FormatStr[I]))
+       ++I;
+ 
+     while (I < FormatStr.size() && StringRef("hljzt").contains(FormatStr[I]))
+@@ -223,6 +236,14 @@
+         llvm::remove_if(CleanChunk,
+                         [](char C) { return StringRef("hljzt").contains(C); }),
+         CleanChunk.end());
++    for (size_t At; (At = CleanChunk.find('*')) != std::string::npos;) {
++      const int64_t Number = Args[ArgIndex++].asInteger().getSExtValue();
++      // A negative precision is none.
++      const bool None = Number < 0 && CleanChunk[At - 1] == '.';
++      CleanChunk.replace(At - None, 1 + None, None ? "" : std::to_string(Number));
++    }
++    const size_t Short = StringRef(FormatStr).slice(Start, I).count('h');
++    const unsigned Bits = Short == 0 ? 64 : 16 / Short;
+ 
+     if (ArgIndex >= Args.size()) {
+       Executor.reportImmediateUB() << "Not enough arguments provided for the "
+@@ -244,7 +265,8 @@
+     case 'i': {
+       std::string HostFmt = CleanChunk + "ll" + Specifier;
+       OS << format(HostFmt.c_str(),
+-                   static_cast<long long>(Arg.asInteger().getSExtValue()));
++                   static_cast<long long>(
++                       Arg.asInteger().sextOrTrunc(Bits).getSExtValue()));
+       break;
+     }
+     case 'u':
+@@ -255,7 +277,7 @@
+       // since currently MSVC doesn't support it.
+       std::string HostFmt = CleanChunk + "ll" + Specifier;
+       OS << format(HostFmt.c_str(), static_cast<unsigned long long>(
+-                                        Arg.asInteger().getZExtValue()));
++                                        Arg.asInteger().zextOrTrunc(Bits).getZExtValue()));
+       break;
+     }
+     case 'c': {
+@@ -298,9 +320,8 @@
+       break;
+     }
+     default:
+-      Executor.reportImmediateUB()
+-          << "Unknown or unsupported format specifier '" << Specifier
+-          << "' in printf.";
++      Executor.reportError()
++          << "its `printf` does not know `" << FormatStr.substr(Start, I - Start) << "`";
+       return AnyValue::poison();
+     }
+   }

@@ -7,8 +7,11 @@
 #   packages.llvm-ir          that
 #   packages.llvm-ir-reader   ir.wasm: LLVM's reader, verifier, lint and interpreter, for the editor
 #                             too, which needs no compiler (_llvm-ir/ir.nix)
-#   packages.llvm-ir-libraries, llvm-ir-runtime
-#                             what it is made of, and what a program is linked with
+#   packages.llvm-ir-libraries
+#                             what that is made of
+#   packages.llvm-ir-runtime, llvm-ir-library64
+#                             what a program is linked with: for 32 bits beside the C package's
+#                             library, for 64 with Emscripten's
 #   packages.llvm-ir-texts    from LLVM's source: reference.json, what the editor says of a word
 #                             (languages/llvm-ir/reference.ts), and the grammar (grammar.ts)
 #   packages.llvm-ir-workers  the workers bundled: lsp.js for the editor, run.js
@@ -30,12 +33,15 @@
 # diagnostics, and the editor waits for no compiler.
 #
 # A program may use WebAssembly's exceptions in their standard form (C's `longjmp'), which the
-# probe `exnref' asks for. The policy is `wasm'. No thread, no network.
+# probe `exnref' asks for. A text for a 64-bit machine is one with a 64-bit memory: the worker asks
+# whether the browser has them when such a text runs, as all but the run works without. The policy
+# is `wasm'. No thread, no network.
 #
 # To move to another LLVM: _cc/toolchain.nix.
 #
-# Licences: LLVM's, and its C library's, as the C package has them (cc.nix). The language
-# reference is under LLVM's own.
+# Licences: LLVM's, and its C library's, as the C package has them (cc.nix). Emscripten's library is
+# musl and dlmalloc too, and compiler-rt; what is its own is MIT. The language reference is under
+# LLVM's own.
 {
   lib,
   self,
@@ -276,7 +282,7 @@ let
       };
       source = {
         name = "LLVM IR";
-        description = "LLVM's intermediate language, which clang, rustc and others compile to, with LLVM's own errors as you type. The program runs in your browser as WebAssembly, with a C library; LLVM's interpreter takes the same program step by step and says where its behaviour is undefined. See what passes of your choice and a whole optimization make of the text, the control flow of each function and the WebAssembly.";
+        description = "LLVM's intermediate language, which clang, rustc and others compile to, with LLVM's own errors as you type. The program runs in your browser as WebAssembly, with a C library; LLVM's interpreter takes the same program step by step and stops at most kinds of undefined behaviour. See what passes of your choice and a whole optimization make of the text, the control flow of each function and the WebAssembly.";
         aliases = [ "llvm" ]; # `ll' is linear logic's.
         extensions = [ ".ll" ];
         inherit outputs;
@@ -312,7 +318,8 @@ let
             "llvm.wasm"
             "ir.wasm"
             "c.tar"
-            "lp64.a"
+            "program.a"
+            "wide.tar"
             "config.json"
           ] { probes = [ "exnref" ]; })
         ];
@@ -350,16 +357,27 @@ let
         mkdir -p $out/examples
         cp ${llvm-ir-workers}/{lsp,run}.js ${llvm-ir-texts}/* $out/
         cp ${toolchain.llvm}/bin/llvm.wasm ${toolchain.files}/c.tar $out/
-        cp ${ir.ir}/ir.wasm ${ir.runtime}/lp64.a $out/
+        cp ${ir.ir}/ir.wasm ${ir.runtime}/{program.a,wide.tar} $out/
         cp ${config} $out/config.json
         cp ${toolchain.licenses}/* $out/
+        cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
         cp ${root}/examples/* $out/examples/
       '';
     in
-    cp.mkLanguage pkgs {
+    # Only a text for a 64-bit machine needs its library, so it is marked `lazy' as cc.nix marks the
+    # standard modules, and for the same reasons by hand.
+    (cp.mkLanguage pkgs {
       id = "llvm-ir";
       inherit src source;
-    };
+    }).overrideAttrs
+      (package: {
+        buildCommand = package.buildCommand + ''
+          ${lib.getExe pkgs.jq} '
+            .workers[].variants[].files[] |= if .path == "wide.tar" then .lazy = true else . end
+          ' $out/manifest.json > manifest.json
+          cp manifest.json $out/manifest.json
+        '';
+      });
 in
 {
   flake.engines.llvm-ir = cp.mkEngine "llvm-ir" (pkgs: { }: mkPackage pkgs);
@@ -389,6 +407,7 @@ in
             nativeBuildInputs = [
               host.clang
               host.llvm
+              pkgs.nodejs_24
             ];
             # clang as it is without nixpkgs' options.
             hardeningDisable = [ "all" ];
@@ -402,6 +421,7 @@ in
                 clang -$level -S -emit-llvm $file -o $name.$level.ll
               done
             done
+            node ${root}/native/calls.ts > calls.ll
             cp ${root}/native/*.ll ${root}/examples/{squares,variables,list,input}.ll .
             for file in *.ll; do
               name=''${file%.ll}
@@ -431,6 +451,7 @@ in
       packages = {
         llvm-ir = package;
         llvm-ir-libraries = ir.libraries;
+        llvm-ir-library64 = ir.library64;
         llvm-ir-reader = ir.ir;
         llvm-ir-runtime = ir.runtime;
 

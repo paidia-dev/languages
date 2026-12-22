@@ -43,6 +43,14 @@ int main(int argc, char **argv) {
   errno = 0;
   FILE *none = fopen("/no/such/file", "r");
   printf("%d %d %s\n", none == 0, errno == ENOENT, strerror(ENOENT));
+  FILE *notes = fopen("notes.txt", "w+");
+  fprintf(notes, "one %d\nlast", 2);
+  rewind(notes);
+  char line[20] = "";
+  while (fgets(line, sizeof line, notes)) printf("%zu ", strlen(line));
+  fseek(notes, 4, SEEK_SET);
+  printf("%c %d", fgetc(notes), fclose(notes));
+  printf(" %d %d\n", remove("notes.txt"), fopen("notes.txt", "r") == 0);
   ldiv_t q = ldiv(-9000000000, 7);
   div_t r = div(-17, 5);
   printf("%ld %ld %d %d %ld\n", q.quot, q.rem, r.quot, r.rem, labs(-5000000000));
@@ -51,6 +59,6 @@ int main(int argc, char **argv) {
   size_t length = strftime(when, sizeof when, "%Y-%m-%d %H:%M", gmtime(&t));
   printf("%zu %s %c\n", length, when, toupper(isalpha('q') ? 'q' : '?'));
   char *options[] = {argv[0], "-n", "12", "-v", "file", 0};
-  for (int o; (o = getopt(5, options, "n:v")) != -1;) printf("%c %s\n", o, optarg ? optarg : "");
+  for (int o; (o = getopt(5, options, "n:v")) != -1;) printf("%c %s\n", o, o == 'n' ? optarg : "");
   printf("%s %d\n", options[optind], argc);
 }

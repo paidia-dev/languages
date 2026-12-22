@@ -277,6 +277,9 @@ function typeStart(code: string, end: number): number {
   return typeStart(code, before.length - (/\s*addrspace\s*$/.exec(before)?.[0].length ?? 0));
 }
 
+/** What names the type behind its pointer beside it now: `load i32, ptr %p' for `load i32* %p'. */
+const WITH_TYPE = /\b(?:load(?:\s+(?:atomic|volatile))*|getelementptr(?:\s+\w+)*?\s*\(?)\s*$/;
+
 /** The pointer types with the type they point to, which LLVM still reads and nobody writes now. */
 export function oldPointers(text: string): OldPointer[] {
   const lines = text.split(LINE_BREAK);
@@ -293,10 +296,13 @@ export function oldPointers(text: string): OldPointer[] {
         type.trimEnd().endsWith(")") &&
         !space &&
         new RegExp(`^\\s*[@%]${NAME}\\s*\\(`).test(code.slice(to));
+      const alone = space ? `ptr addrspace(${space})` : "ptr";
+      const typed = WITH_TYPE.test(code.slice(0, from)) && /^\s*[@%]/.test(code.slice(to));
+      const behind = () => (stars.length > 1 ? "ptr" : modern(type.trimEnd()));
       inLine.push({
         range: { start: { line, character: from }, end: { line, character: to } },
         old: (lines[line] ?? "").slice(from, to),
-        now: call ? modern(type.trimEnd()) : space ? `ptr addrspace(${space})` : "ptr",
+        now: call ? modern(type.trimEnd()) : typed ? `${behind()}, ${alone}` : alone,
         call,
         from,
         to,
@@ -320,10 +326,41 @@ function modern(code: string): string {
 
 /* ------------------------------------------------------------------------------------- passes */
 
-/** The passes of the text's `RUN' line, as LLVM's own tests have it: `; RUN: opt -passes=…`. */
-export function passesOf(text: string): string | undefined {
-  const found = /^\s*;+\s*RUN:.*?\bopt\b.*?\s--?passes=(?:'([^'\n]*)'|"([^"\n]*)"|(\S+))/m.exec(
-    text,
-  );
-  return found?.[1] ?? found?.[2] ?? found?.[3];
+/** What a text asks LLVM's `opt` for. */
+export interface OptCommand {
+  /** Its option `-passes`. */
+  passes?: string;
+  /** Its other options, as they are written, but for those on where the result goes. */
+  others: string[];
+}
+
+/** The command of a `RUN` line, as LLVM's own tests have them: `; RUN: opt -passes=… -S %s`. */
+export function optCommand(text: string): OptCommand | undefined {
+  const commands: string[] = [];
+  let open = false;
+  for (const [, words = ""] of text.matchAll(/^\s*;+\s*RUN:(.*)$/gm)) {
+    const [, part = "", more] = /^(.*?)\s*(\\)?\s*$/.exec(words) ?? [];
+    if (open) commands.push(`${commands.pop()} ${part}`);
+    else commands.push(part);
+    open = more !== undefined;
+  }
+  const all = commands.map(optOf).filter((command) => command !== undefined);
+  return all.find(({ passes }) => passes !== undefined) ?? all[0];
+}
+
+function optOf(command: string): OptCommand | undefined {
+  const words = command.match(/(?:'[^']*'|"[^"]*"|[^\s'"|;&<>])+|[|;&<>]+/g) ?? [];
+  const start = words.findIndex((word) => /(?:^|\/)opt$/.test(word));
+  if (start < 0) return undefined;
+  const plain = (word: string) => word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2");
+  const found: OptCommand = { others: [] };
+  for (let i = start + 1; i < words.length; i++) {
+    const word = words[i] as string;
+    if (/^[|;&]/.test(word)) break;
+    const passes = /^--?p(?:asses)?(?:=(.*))?$/.exec(word);
+    if (passes) found.passes = plain(passes[1] ?? words[++i] ?? "");
+    else if (/^--?o$/.test(word)) i++;
+    else if (/^-./.test(word) && !/^--?(?:S|disable-output)$/.test(word)) found.others.push(word);
+  }
+  return found;
 }

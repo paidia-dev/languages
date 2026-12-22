@@ -17,7 +17,7 @@
  * instance, so nothing is kept here from one call to the next.
  */
 #include "Context.h"
-#include "layout.h"
+#include "format.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/Lint.h"
@@ -37,6 +37,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/ModuleSlotTracker.h"
 #include "llvm/IR/PassInstrumentation.h"
+#include "llvm/IR/TypeFinder.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/SourceMgr.h"
@@ -111,9 +112,12 @@ static json::Array range(const FileLocRange &Range) {
   return json::Array{Range.Start.Line, Range.Start.Col, Range.End.Line, Range.End.Col};
 }
 
-static constexpr StringLiteral Target = "wasm32-unknown-wasip1";
-
 static bool is64Bit(const Module &M) { return M.getDataLayout().getPointerSizeInBits() == 64; }
+
+/** The WebAssembly a text is compiled for: with pointers as wide as its own. */
+static Triple targetOf(const Module &M) {
+  return Triple(is64Bit(M) ? "wasm64-unknown-emscripten" : "wasm32-unknown-wasip1");
+}
 
 /* ------------------------------------------------------------------------------------- check */
 
@@ -288,65 +292,96 @@ static json::Object namesOf(const Reading &R, const Function &F, ModuleSlotTrack
   return Out;
 }
 
-/** Functions that mean something else to a text for a 64-bit Linux than they do here. */
-static const StringLiteral Others[] = {
-#define LP64(NAME, TYPE)
-#define OTHER(NAME) #NAME,
-#include "runtime/lp64.def"
-};
+/**
+ * Functions of C's library that fill or read a structure, or a number, which a 32-bit Linux has in
+ * another form than the library here. That of a 64-bit text has them as Linux.
+ */
+static constexpr StringLiteral OfLinux32[] = {
+    "__errno_location", "clock", "clock_gettime", "ctime", "difftime", "fcntl", "fstat", "fstatat",
+    "getrusage", "gettimeofday", "gmtime", "gmtime_r", "localeconv", "localtime", "localtime_r",
+    "lstat", "mktime", "nanosleep", "open", "openat", "readdir", "scandir", "select", "sigaction",
+    "stat", "strerror", "strftime", "time", "times"};
 
 /**
- * What a front end for a 64-bit processor makes of C's `va_arg' and of a call that gets a
- * `va_list': both know how that processor keeps one.
+ * Where a function that is no WebAssembly reads or passes on what `va_start' left for it, by other
+ * means than LLVM's own instructions. A front end writes there how its machine keeps the values.
  */
-static bool takesVariableArguments(const Instruction &I) {
-  if (const auto *Member = dyn_cast<GetElementPtrInst>(&I)) {
-    const auto *Type = dyn_cast<StructType>(Member->getSourceElementType());
-    return Type && Type->hasName() && Type->getName().contains("struct.__va_list");
+static const Instruction *readsArguments(const Function &F) {
+  SmallVector<const Value *> Places;
+  for (const Instruction &I : instructions(F)) {
+    if (const auto *Start = dyn_cast<VAStartInst>(&I))
+      Places.push_back(getUnderlyingObject(Start->getArgList()));
+    else if (const auto *Copy = dyn_cast<VACopyInst>(&I))
+      Places.push_back(getUnderlyingObject(Copy->getDest()));
   }
-  const auto *Call = dyn_cast<CallBase>(&I);
-  const Function *F = Call ? Call->getCalledFunction() : nullptr;
-  return F && F->isDeclaration() &&
-         is_contained({"vprintf", "vfprintf", "vsprintf", "vsnprintf", "vscanf", "vsscanf"},
-                      F->getName());
-}
-
-/** Whether a masked load or store has pointers as its values, not only as its addresses. */
-static bool movesPointers(const CallBase &Call) {
-  const bool Stores = Call.getType()->isVoidTy();
-  const Type *Moved = Stores ? Call.getArgOperand(0)->getType() : Call.getType();
-  return Moved->isPtrOrPtrVectorTy();
-}
-
-/** What a program that runs here cannot be, whatever its text says. */
-static void system(const Reading &R, json::Array &Problems) {
-  const DataLayout &Layout = R.M->getDataLayout();
-  if (const unsigned Bits = Layout.getPointerSizeInBits(); Bits != 32 && Bits != 64)
-    Problems.push_back(problem("pointers", FileLocRange(), utostr(Bits)));
-  if (Layout.isBigEndian())
-    Problems.push_back(problem("bytes", FileLocRange(), ""));
-  if (!is64Bit(*R.M))
-    return;
-  for (StringRef Name : Others)
-    if (const Function *F = R.M->getFunction(Name); F && F->isDeclaration() && !F->use_empty()) {
-      const FileLocRange None;
-      const auto *Call = dyn_cast<Instruction>(*F->user_begin());
-      Problems.push_back(problem(
-          "other", Call ? R.Places.getInstructionOrArgumentLocation(Call).value_or(None) : None,
-          Name));
+  SmallPtrSet<const Value *, 8> Seen;
+  while (!Places.empty()) {
+    const Value *Place = Places.pop_back_val();
+    if (!Seen.insert(Place).second)
+      continue;
+    for (const User *U : Place->users()) {
+      const auto *I = dyn_cast<Instruction>(U);
+      if (!I || isa<VAStartInst, VAEndInst, VACopyInst, VAArgInst, LifetimeIntrinsic>(I))
+        continue;
+      if (!isa<GetElementPtrInst, CastInst, PHINode, SelectInst>(I))
+        return I;
+      Places.push_back(I);
     }
-  // `llvm.masked.load.v4p0' and its like, which layout.h does not write out.
-  for (const Function &F : *R.M)
-    if (F.getName().starts_with("llvm.masked.") && !F.use_empty())
-      if (const auto *Call = dyn_cast<CallBase>(*F.user_begin()); Call && movesPointers(*Call))
-        Problems.push_back(problem(
-            "other", R.Places.getInstructionOrArgumentLocation(Call).value_or(FileLocRange()),
-            F.getName()));
-  for (const Function &F : *R.M)
-    for (const Instruction &I : instructions(F))
-      if (takesVariableArguments(I))
-        return Problems.push_back(problem(
-            "varargs", R.Places.getInstructionOrArgumentLocation(&I).value_or(FileLocRange()), ""));
+  }
+  return nullptr;
+}
+
+/** Whether a structure is no more than the results of a call, as an intrinsic has them. */
+static bool onlyReturned(const Module &M, const StructType *S) {
+  auto Is = [&](const Type *T) { return T == S; };
+  auto InMemory = [&](const Instruction &I) {
+    const auto *Element = dyn_cast<GetElementPtrInst>(&I);
+    const auto *Variable = dyn_cast<AllocaInst>(&I);
+    return (Element && Is(Element->getSourceElementType())) ||
+           (Variable && Is(Variable->getAllocatedType())) || (isa<LoadInst>(I) && Is(I.getType())) ||
+           (isa<StoreInst>(I) && Is(I.getOperand(0)->getType()));
+  };
+  return S->isLiteral() && any_of(M, [&](const Function &F) { return Is(F.getReturnType()); }) &&
+         none_of(M.globals(), [&](const GlobalVariable &G) { return Is(G.getValueType()); }) &&
+         none_of(M, [&](const Function &F) { return any_of(instructions(F), InMemory); });
+}
+
+/** Why no program that runs here is made of the text, though it is right LLVM IR. */
+static void system(const Reading &R, json::Array &Problems) {
+  const Module &M = *R.M;
+  const DataLayout &There = M.getDataLayout();
+  auto Refuse = [&](StringRef Kind, const Value *At, StringRef Message) {
+    const FileLocRange None;
+    const auto *I = dyn_cast_or_null<Instruction>(At);
+    Problems.push_back(problem(
+        Kind, I ? R.Places.getInstructionOrArgumentLocation(I).value_or(None) : None, Message));
+  };
+  if (const unsigned Bits = There.getPointerSizeInBits(); Bits != 32 && Bits != 64)
+    return Refuse("pointers", nullptr, utostr(Bits));
+  if (There.isBigEndian())
+    Refuse("bytes", nullptr, "");
+  if (M.getTargetTriple().isWasm())
+    return;
+
+  // The numbers a front end wrote into the text are those of its machine.
+  const DataLayout Here(targetOf(M).computeDataLayout());
+  TypeFinder Structures;
+  Structures.run(M, false);
+  for (StructType *S : Structures)
+    if (!S->isOpaque() && S->isSized() && !S->isScalableTy() && !onlyReturned(M, S) &&
+        !(There.getStructLayout(S)->getSizeInBytes() == Here.getStructLayout(S)->getSizeInBytes() &&
+          equal(There.getStructLayout(S)->getMemberOffsets(),
+                Here.getStructLayout(S)->getMemberOffsets()))) {
+      Refuse("layout", nullptr, S->hasName() ? ("%" + S->getName()).str() : printed(*S));
+      break;
+    }
+  if (!is64Bit(M))
+    for (StringRef Name : OfLinux32)
+      if (const Function *F = M.getFunction(Name); F && F->isDeclaration() && !F->use_empty())
+        Refuse("other", *F->user_begin(), Name);
+  for (const Function &F : M)
+    if (const Instruction *I = readsArguments(F))
+      return Refuse("varargs", I, "");
 }
 
 /** LLVM's lint, with the analyses it asks for: its own `lintFunction' leaves two out. */
@@ -375,15 +410,22 @@ public:
   }
 };
 
+/** How many errors of LLVM's reader are found: each is a reading of the whole text. */
+static constexpr size_t MostErrors = 20;
+
 static const char *check() {
   json::Array Problems;
   std::string Rest = Text;
   // An LLVMContext has no assignment: each attempt is a new reading.
   std::unique_ptr<Reading> R;
-  for (unsigned Attempts = 0; Attempts < 20; ++Attempts) {
+  for (;;) {
     R = std::make_unique<Reading>(Rest);
     if (R->M)
       break;
+    if (Problems.size() == MostErrors) {
+      Problems.push_back(problem("more", FileLocRange(), utostr(MostErrors)));
+      break;
+    }
     const SMDiagnostic &Error = R->Error;
     FileLoc At(std::max(Error.getLineNo(), 1) - 1, std::max(Error.getColumnNo(), 0));
     Problems.push_back(problem("syntax", FileLocRange(At, At), Error.getMessage()));
@@ -514,13 +556,21 @@ static void addLines(Reading &R) {
     M.addModuleFlag(Module::Warning, "Debug Info Version", DEBUG_METADATA_VERSION);
 }
 
+/** The function a program starts with. clang calls it by its parameters for WebAssembly. */
+static Function *mainOf(const Module &M) {
+  for (StringRef Name : {"main", "__main_argc_argv"})
+    if (Function *F = M.getFunction(Name); F && !F->isDeclaration())
+      return F;
+  return nullptr;
+}
+
 /**
  * Why no program starts at the text's `main': "main", there is none; "form", its parameters are not
  * those C has for it, `argc', `argv' and the environment, or the first of them. Empty if one does.
  */
 static StringRef noStart(const Module &M) {
-  const Function *Main = M.getFunction("main");
-  if (!Main || Main->isDeclaration())
+  const Function *Main = mainOf(M);
+  if (!Main)
     return "main";
   if (Main->arg_size() > 3)
     return "form";
@@ -530,16 +580,7 @@ static StringRef noStart(const Module &M) {
   return "";
 }
 
-/** The functions of Linux's C library on a 64-bit machine that runtime/lp64.c stands in for. */
-static const std::pair<StringLiteral, StringLiteral> LP64[] = {
-#define LP64(NAME, TYPE) {#NAME, TYPE},
-#include "runtime/lp64.def"
-};
-
-/**
- * Makes a program for this package's C library and the browser's WebAssembly of a module. Most
- * texts are written for a 64-bit Linux, as what clang writes there is: `size_t' and `long' are i64.
- */
+/** Makes a program for the C library and the browser's WebAssembly of a module. */
 class Program {
   Reading &R;
   Module &M;
@@ -582,8 +623,9 @@ class Program {
     if (isa<Function>(Object))
       return stop(I, B.getTrue(), "an access to the code of a function, which has no address here");
     // The first page of a Linux process holds nothing; here lies the end of the stack.
-    Value *Address = B.CreatePtrToInt(Pointer, I32);
-    stop(I, B.CreateICmpULT(Address, B.getInt32(1024)), What);
+    Type *Number = M.getDataLayout().getIntPtrType(M.getContext());
+    Value *Address = B.CreatePtrToInt(Pointer, Number);
+    stop(I, B.CreateICmpULT(Address, ConstantInt::get(Number, 1024)), What);
   }
   void checkCall(CallBase &I) {
     Value *Callee = I.getCalledOperand();
@@ -631,128 +673,111 @@ class Program {
     }
   }
 
-  /** `printf' and its like: before the format, a letter for the type of each value after it. */
-  void describeValues(Function &F, StringRef Name) {
-    // The parameters before the values: up to the format. A declaration may lack the `...'.
-    const unsigned Fixed = Name == "printf" ? 1 : Name == "snprintf" ? 3 : 2;
-    if (F.arg_size() < Fixed || (F.isVarArg() && F.arg_size() > Fixed) ||
-        !(F.getReturnType()->isIntegerTy(32) || F.getReturnType()->isVoidTy()))
+  /**
+   * `printf' and its like, whose format is the parameter `Format': a call of the type the C library
+   * has it with, whatever the text declares, and before it a check of the format against a letter
+   * for the type of each value (runtime/program.c).
+   */
+  void print(Function &F, unsigned Format) {
+    if (F.arg_size() <= Format || (F.isVarArg() && F.arg_size() > Format + 1))
       return;
-    SmallVector<Type *> Parameters{Ptr};
-    for (unsigned I = 0; I < Fixed; ++I) {
-      Type *T = F.getFunctionType()->getParamType(I);
-      const bool Room = Name == "snprintf" && I == 1, Number = Room || (Name == "dprintf" && I == 0);
-      if (Number ? !T->isIntegerTy() : T != Ptr)
-        return;
-      Parameters.push_back(Room ? B.getInt64Ty() : T);
-    }
-    FunctionCallee New = M.getOrInsertFunction(("__lp64_" + Name).str(),
-                                               FunctionType::get(I32, Parameters, true));
+    SmallVector<Type *> Parameters(F.getFunctionType()->params().take_front(Format + 1));
+    const std::string Name = F.getName().str();
+    F.setName("");
+    Function *New = Function::Create(FunctionType::get(I32, Parameters, true),
+                                     GlobalValue::ExternalLinkage, Name, M);
+    FunctionCallee Check = M.getOrInsertFunction("__playground_format", B.getVoidTy(), Ptr, Ptr, I32, I32);
     for (User *U : make_early_inc_range(F.users())) {
       auto *Call = dyn_cast<CallInst>(U);
-      if (!Call || Call->getCalledOperand() != &F || Call->isMustTailCall())
+      if (!Call || Call->getCalledOperand() != &F || Call->arg_size() <= Format ||
+          Call->isMustTailCall() || !(Call->getType()->isVoidTy() || Call->getType() == I32))
         continue;
       B.SetInsertPoint(Call);
       std::string Types;
-      SmallVector<Value *> Arguments{nullptr};
-      for (auto [I, Argument] : enumerate(Call->args())) {
-        Value *V = Argument;
-        Type *T = V->getType();
-        if (I >= Fixed) {
-          if (T->isIntegerTy() && T->getIntegerBitWidth() < 32)
-            V = B.CreateZExt(V, I32);
-          else if (T->isHalfTy() || T->isFloatTy())
-            V = B.CreateFPExt(V, B.getDoubleTy());
-          T = V->getType();
-          Types += T->isIntegerTy(32)   ? 'i'
-                   : T->isIntegerTy(64) ? 'l'
-                   : T->isDoubleTy()    ? 'd'
-                   : T->isFP128Ty()     ? 'L'
-                   : T->isPointerTy()   ? 'p'
-                                        : '?';
-        } else if (Parameters[I + 1] != T)
-          V = B.CreateZExtOrTrunc(V, Parameters[I + 1]);
-        Arguments.push_back(V);
+      SmallVector<Value *> Arguments(Call->args());
+      for (const Value *V : ArrayRef(Arguments).drop_front(Format + 1)) {
+        const Type *T = V->getType();
+        Types += T->isPointerTy()         ? 'p'
+                 : T->isIntegerTy()       ? letter_of_integer(T->getIntegerBitWidth())
+                 : T->isFloatingPointTy() ? letter_of_float(T->getPrimitiveSizeInBits())
+                                          : '?';
       }
-      Arguments[0] = string(Types);
+      FileLoc At = R.at(Call);
+      B.CreateCall(Check, {string(Types), Arguments[Format], B.getInt32(At.Line + 1),
+                           B.getInt32(At.Col + 1)});
       CallInst *Replaced = B.CreateCall(New, Arguments);
-      Replaced->setDebugLoc(Call->getDebugLoc());
       if (!Call->getType()->isVoidTy()) {
         Replaced->takeName(Call);
         Call->replaceAllUsesWith(Replaced);
       }
       Call->eraseFromParent();
     }
+    F.replaceAllUsesWith(New);
+    F.eraseFromParent();
   }
 
   void useLibrary() {
-    static constexpr StringLiteral Printing[] = {"printf", "fprintf", "sprintf", "snprintf",
-                                                 "dprintf"};
-    bool Wide = is64Bit(M);
-    for (Function &F : make_early_inc_range(M)) {
-      if (!F.isDeclaration() || F.isIntrinsic())
+    static const std::pair<StringLiteral, unsigned> Printing[] = {
+        {"printf", 0}, {"fprintf", 1}, {"sprintf", 1}, {"snprintf", 2}, {"dprintf", 1}};
+    // Those of the text: `print' adds others to the module.
+    SmallVector<Function *> Declared;
+    for (Function &F : M)
+      if (F.isDeclaration() && !F.isIntrinsic())
+        Declared.push_back(&F);
+    for (Function *Of : Declared) {
+      Function &F = *Of;
+      StringRef Name = F.getName();
+      // glibc's names for functions of newer standards, and for C's `setjmp', which a pass looks
+      // for by that name.
+      if (Name.consume_front("__isoc99_") || Name.consume_front("__isoc23_") ||
+          (Name == "_setjmp" && Name.consume_front("_"))) {
+        if (Function *Known = M.getFunction(Name)) {
+          F.replaceAllUsesWith(Known);
+          F.eraseFromParent();
+        } else
+          F.setName(Name.str());
         continue;
-      std::string Name = F.getName().str(), Type = printed(*F.getFunctionType());
-      // Linux's names for C's `setjmp', which a pass looks for by that name.
-      if (Name == "_setjmp" && !M.getFunction("setjmp"))
-        F.setName("setjmp");
-      else if (is_contained(Printing, Name))
-        describeValues(F, Name);
-      else if (Wide)
-        for (auto [Known, KnownType] : LP64)
-          if (Known == Name && KnownType == Type)
-            F.setName("__lp64_" + Name);
-    }
-    if (Function *Error = M.getFunction("__lp64___errno_location"))
-      readErrors(*Error);
-  }
-
-  /**
-   * `errno' has Linux's number once its place is asked for (runtime/lp64.c). There the place is
-   * always the same, so an optimized text asks once and reads it later: here, before each reading.
-   */
-  void readErrors(Function &Error) {
-    Error.removeFnAttr(Attribute::Memory);
-    SmallVector<LoadInst *> Loads;
-    for (User *Call : Error.users())
-      for (User *Use : Call->users())
-        if (auto *Load = dyn_cast<LoadInst>(Use); Load && isa<CallInst>(Call))
-          Loads.push_back(Load);
-    for (LoadInst *Load : Loads) {
-      B.SetInsertPoint(Load);
-      Load->setOperand(0, B.CreateCall(&Error));
+      }
+      // The two numbers of a `div_t' in one register.
+      if (Name == "div" && F.getReturnType()->isIntegerTy(64))
+        F.setName("__playground_div");
+      for (auto [Known, Format] : Printing)
+        if (Name == Known) {
+          print(F, Format);
+          break;
+        }
     }
   }
 
   /**
    * A `main' of one of the forms clang gives it for WebAssembly, which calls the text's: with a
-   * result that is an int, and the arguments as the text's layout has them, each pointer 8 bytes
-   * after the last.
+   * result that is an int, and an empty environment.
    */
   void nameMain() {
     if (!noStart(M).empty())
       return;
-    Function *Main = M.getFunction("main");
-    const size_t Count = Main->arg_size();
+    Function *Main = mainOf(M);
     Main->setName("main.text");
     SmallVector<Type *> Types;
-    if (Count > 0)
+    if (!Main->arg_empty())
       Types = {I32, Ptr};
-    if (Count == 3)
-      Types.push_back(Ptr);
-    Function *Outer = Function::Create(
-        FunctionType::get(I32, Types, false), GlobalValue::ExternalLinkage,
-        Count == 3 ? "main" : Count > 0 ? "__main_argc_argv" : "__main_void", M);
+    Function *Outer = Function::Create(FunctionType::get(I32, Types, false),
+                                       GlobalValue::ExternalLinkage,
+                                       Types.empty() ? "__main_void" : "__main_argc_argv", M);
     B.SetInsertPoint(BasicBlock::Create(M.getContext(), "", Outer));
     SmallVector<Value *> Arguments;
-    for (Argument &Inner : Main->args()) {
-      Value *Given = Outer->getArg(Inner.getArgNo());
-      if (Inner.getArgNo() == 0)
-        Given = B.CreateSExtOrTrunc(Given, Inner.getType());
-      else if (is64Bit(M))
-        Given = B.CreateCall(M.getOrInsertFunction("__lp64_strings", Ptr, Ptr), Given);
-      Arguments.push_back(Given);
-    }
+    for (const Argument &Inner : Main->args())
+      switch (Inner.getArgNo()) {
+      case 0:
+        Arguments.push_back(B.CreateSExtOrTrunc(Outer->getArg(0), Inner.getType()));
+        break;
+      case 1:
+        Arguments.push_back(Outer->getArg(1));
+        break;
+      default:
+        Arguments.push_back(new GlobalVariable(M, Ptr, true, GlobalValue::PrivateLinkage,
+                                               Constant::getNullValue(Ptr)));
+      }
     CallInst *Result = B.CreateCall(Main, Arguments);
     Result->setCallingConv(Main->getCallingConv());
     bool Integer = Result->getType()->isIntegerTy();
@@ -764,7 +789,7 @@ class Program {
   void keepApart() {
     for (GlobalObject &G : M.global_objects())
       if (!G.isDeclaration() && !G.hasLocalLinkage() && !G.hasAppendingLinkage() &&
-          !G.getName().starts_with("__main_") && G.getName() != "main") {
+          !G.getName().starts_with("__main_")) {
         G.setComdat(nullptr);
         G.setVisibility(GlobalValue::DefaultVisibility);
         G.setLinkage(GlobalValue::InternalLinkage);
@@ -784,11 +809,9 @@ public:
 
 /** Another processor's names in a module that is compiled for WebAssembly. */
 static void forWebAssembly(Module &M) {
-  const DataLayout Here(Triple(Target).computeDataLayout());
-  if (M.getDataLayout() != Here)
-    Layout(M, Here).writeOut();
-  M.setTargetTriple(Triple(Target));
-  M.setDataLayout(Here);
+  const Triple Target = targetOf(M);
+  M.setTargetTriple(Target);
+  M.setDataLayout(Target.computeDataLayout());
   // What a function may use beside the processor's own: `musttail' is WebAssembly's tail call, and
   // a jump out of a call its exception.
   const bool Jumps = M.getFunction("setjmp") || M.getFunction("longjmp");
@@ -1081,7 +1104,7 @@ static const char *interpret(const json::Object &Options) {
     return answer(nullptr);
   if (StringRef Why = noStart(*R.M); !Why.empty())
     return answer(json::Object{{"kind", Why}});
-  Function *Main = R.M->getFunction("main");
+  Function *Main = mainOf(*R.M);
   std::vector<std::string> Argv;
   if (const json::Array *All = Options.getArray("argv"))
     for (const json::Value &Argument : *All)

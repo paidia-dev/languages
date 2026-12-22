@@ -7,18 +7,67 @@ import { Commands, type Ran } from "../cc/commands.ts";
 import { untar } from "../cc/tar.ts";
 import { MAIN } from "./text.ts";
 
-const LIBRARY = "/sysroot/lib/wasm32-wasip1";
-/** The C package's own objects (../cc/runtime), and this package's (./runtime). */
-const RUNTIME = ["/sysroot/lib/playground/ubsan.o", "/sysroot/lib/playground/library.a", "lp64.a"];
+/** A processor of WebAssembly's, with what a program for it is linked with. */
+interface Target {
+  triple: string;
+  /** How lld calls it. */
+  machine: string;
+  /** The C library: what starts the program, before its object, and what is taken from as needed. */
+  start: string;
+  libraries: string[];
+}
+const WASI = "/sysroot/lib/wasm32-wasip1";
+/** Pointers of 32 bits: wasi-libc, and the C package's own objects (../cc/runtime). */
+const NARROW: Target = {
+  triple: "wasm32-unknown-wasip1",
+  machine: "wasm32",
+  start: `${WASI}/crt1-command.o`,
+  libraries: [
+    "/sysroot/lib/playground/ubsan.o",
+    "/sysroot/lib/playground/library.a",
+    "/program.a",
+    `-L${WASI}`,
+    ...["getpid", "mman", "process-clocks", "signal"].map((name) => `-lwasi-emulated-${name}`),
+    ...["-lsetjmp", "-lm", "-lc"],
+    "/resource/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a",
+  ],
+};
+/** Of 64 bits: Emscripten's C library. wasi-libc has no such build. */
+const WIDE: Target = {
+  triple: "wasm64-unknown-emscripten",
+  machine: "wasm64",
+  start: "/wide/crt1.o",
+  libraries: [
+    "-L/wide",
+    ...["program", "standalone", "c", "malloc", "builtins"].map((l) => `-l${l}`),
+  ],
+};
+
+/** A module whose memory is addressed with 64 bits. */
+const MEMORY64 = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 5, 3, 1, 4, 1]);
+/** Whether this browser runs a program whose pointers have 64 bits. */
+export const runsWide = (): boolean => WebAssembly.validate(MEMORY64);
+
 /** As C's `longjmp' is compiled, in WebAssembly's standard form of exceptions. */
 const JUMPS = ["-mllvm", "-wasm-enable-sjlj", "-mllvm", "-wasm-use-legacy-eh=false"];
 
+const load = async (path: string) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+
 export class Toolchain extends Commands {
-  /** `archive` holds the C library, `adapters` the functions of ./runtime. */
-  constructor(module: WebAssembly.Module, archive: Uint8Array, adapters: Uint8Array) {
+  #hasWide = false;
+
+  /** `archive` holds the C library for 32 bits, `runtime` the functions of ./runtime. */
+  constructor(module: WebAssembly.Module, archive: Uint8Array, runtime: Uint8Array) {
     super(module);
     for (const [path, content] of untar(archive)) this.files.write(path, content);
-    this.files.write("lp64.a", adapters);
+    this.files.write("program.a", runtime);
+  }
+
+  /** The C library for 64 bits, fetched for the first program that needs it. */
+  async #loadWide(): Promise<void> {
+    if (this.#hasWide) return;
+    for (const [path, content] of untar(await load("wide.tar"))) this.files.write(path, content);
+    this.#hasWide = true;
   }
 
   /** A text that LLVM wrote: what the last command was told to call `listing`. */
@@ -32,27 +81,29 @@ export class Toolchain extends Commands {
     return this.run(["opt", "-S", `-passes=${passes}`, MAIN, "-o", "listing"]);
   }
 
-  /** Compiles a text for WebAssembly: `assembly` into `listing`, else into an object. */
-  compile(text: string, optimize: string, assembly = false): Promise<Ran> {
+  /**
+   * Compiles a text for WebAssembly: `assembly` into `listing`, else into an object. `wide`: with
+   * pointers of 64 bits.
+   */
+  compile(text: string, wide: boolean, optimize: string, assembly = false): Promise<Ran> {
     this.files.write(MAIN, text);
     return this.run([
-      ...["clang", "-cc1", "-triple", "wasm32-unknown-wasip1", "-target-cpu", "lime1"],
+      ...["clang", "-cc1", "-triple", (wide ? WIDE : NARROW).triple, "-target-cpu", "lime1"],
       ...["-Wno-override-module", ...JUMPS, optimize, "-x", "ir", MAIN],
       ...(assembly ? ["-S", "-o", "listing"] : ["-emit-obj", "-o", "main.o"]),
     ]);
   }
 
   /** Links what `compile` made: the program, if lld finds no error. */
-  async link(): Promise<Ran & { program?: Uint8Array }> {
+  async link(wide: boolean): Promise<Ran & { program?: Uint8Array }> {
+    if (wide) await this.#loadWide();
+    const { machine, start, libraries } = wide ? WIDE : NARROW;
     const ran = await this.run([
-      ...["wasm-ld", "-m", "wasm32", `-L${LIBRARY}`, `${LIBRARY}/crt1-command.o`, "main.o"],
-      ...RUNTIME,
+      ...["wasm-ld", "-m", machine, start, "main.o"],
       // As the C package links (../cc/toolchain.ts).
       ...["-z", "stack-size=8388608", "--stack-first", "--export=__stack_pointer"],
       ...["--max-memory=536870912", "--strip-debug", "--no-demangle"],
-      ...["getpid", "mman", "process-clocks", "signal"].map((name) => `-lwasi-emulated-${name}`),
-      ...["-lsetjmp", "-lm", "-lc"],
-      "/resource/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a",
+      ...libraries,
       ...["-o", "main.wasm"],
     ]);
     const program = ran.ok ? this.output("main.wasm") : undefined;
@@ -60,14 +111,12 @@ export class Toolchain extends Commands {
   }
 }
 
-const load = async (path: string) => new Uint8Array(await (await fetch(path)).arrayBuffer());
-
 /** Loads the tools from the package's files. */
 export async function loadToolchain(): Promise<Toolchain> {
-  const [module, archive, adapters] = await Promise.all([
+  const [module, archive, runtime] = await Promise.all([
     WebAssembly.compileStreaming(fetch("llvm.wasm")),
     load("c.tar"),
-    load("lp64.a"),
+    load("program.a"),
   ]);
-  return new Toolchain(module, archive, adapters);
+  return new Toolchain(module, archive, runtime);
 }

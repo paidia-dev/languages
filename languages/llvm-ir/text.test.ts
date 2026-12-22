@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { definitions, isCode, oldPointers, passesOf, Source, usesOf, wordAt } from "./text.ts";
+import { definitions, isCode, oldPointers, optCommand, Source, usesOf, wordAt } from "./text.ts";
 
 const TEXT = `; a * comment, @not %this
 %pair = type { i32, ptr }
@@ -68,12 +68,23 @@ test("pointer types of old, each with what to write now", () => {
   ]);
 });
 
-test("the passes of a RUN line, as LLVM's tests write it", () => {
-  expect(passesOf("; RUN: opt < %s -passes='mem2reg,loop(licm)' -S | FileCheck %s")).toBe(
+test("the command of a RUN line, as LLVM's tests write it", () => {
+  const passes = (text: string) => optCommand(text)?.passes;
+  expect(passes("; RUN: opt < %s -passes='mem2reg,loop(licm)' -S | FileCheck %s")).toBe(
     "mem2reg,loop(licm)",
   );
-  expect(passesOf(";RUN: opt -S --passes=gvn %s")).toBe("gvn");
-  expect(passesOf("; opt -passes=gvn")).toBeUndefined();
+  expect(passes('; RUN: opt %s -passes="print<domtree>" -disable-output 2>&1')).toBe(
+    "print<domtree>",
+  );
+  expect(passes(";RUN: opt -S --passes=gvn %s")).toBe("gvn");
+  expect(passes("; RUN: opt -p sroa -S %s")).toBe("sroa");
+  expect(passes("; opt -passes=gvn")).toBeUndefined();
+  // Over two lines, after a command without passes; a tool after it has options of its own.
+  expect(
+    optCommand(
+      "; RUN: opt -S %s\n; RUN: opt -force-vector-width=4 \\\n; RUN:   -passes=licm -o - %s | llc -O2",
+    ),
+  ).toEqual({ passes: "licm", others: ["-force-vector-width=4"] });
 });
 
 test("hidden lines count for LLVM and not for the reader", () => {
@@ -85,4 +96,21 @@ test("hidden lines count for LLVM and not for the reader", () => {
   expect(source.place(2, range)).toBe("main.ll:1:7");
   expect(source.place(1)).toBe("a hidden line");
   expect(source.at(0, 0)).toBeUndefined();
+});
+
+test("an old `load` and `getelementptr` keep the type behind the pointer", () => {
+  const now = (text: string) => oldPointers(text).map((p) => [p.old, p.now]);
+  expect(now("%x = load i32* %a, align 4")).toEqual([["i32*", "i32, ptr"]]);
+  expect(now("%x = load volatile i8** %a")).toEqual([["i8**", "ptr, ptr"]]);
+  expect(now("%x = getelementptr inbounds %struct.a* %a, i64 0")).toEqual([
+    ["%struct.a*", "%struct.a, ptr"],
+  ]);
+  expect(now("getelementptr ([4 x i8]* @s, i64 0, i64 0)")).toEqual([
+    ["[4 x i8]*", "[4 x i8], ptr"],
+  ]);
+  // Of a newer text, which names both.
+  expect(now("%x = load i32*, i32** %a")).toEqual([
+    ["i32*", "ptr"],
+    ["i32**", "ptr"],
+  ]);
 });

@@ -30,6 +30,9 @@ function expect(name: string, got: string, want: string[], not: string[] = []) {
 const main = (...lines: string[]) => `define i32 @main() {\n  ${lines.join("\n  ")}\n}\n`;
 const PRINT = `@number = constant [4 x i8] c"%d\\0A\\00"\ndeclare i32 @printf(ptr, ...)\n`;
 const DIVIDE = main("%zero = sub i32 1, 1", "%q = sdiv i32 7, %zero", "ret i32 %q");
+/** A function that gets values after its parameter, up to where it reads the first. */
+const LIST =
+  "define i32 @last(i32 %n, ...) {\n  %list = alloca [24 x i8], align 8\n  call void @llvm.va_start.p0(ptr %list)\n";
 const LOOP = "define i32 @main() {\n  br label %on\non:\n  br label %on\n}\n";
 const OLD = main("%p = alloca i32", "%q = bitcast i32* %p to i8*", "ret i32 0");
 
@@ -122,7 +125,7 @@ const cases: Produces[] = [
       "error",
       "the C library has `@toupper` with other types",
       "(i32) -\\u003e i32",
-      "an i32 here",
+      "where a pointer is an i64",
     ].map((w) => w.replace("\\u003e", ">")),
   },
   // What cannot run here.
@@ -158,12 +161,100 @@ const cases: Produces[] = [
     text: `target datalayout = "E-m:e-i64:64-n32:64"\n${main("ret i32 0")}`,
     want: ["ok", "highest byte of a number first"],
   },
+  ...["x86_64-unknown-linux-gnu", "i386-unknown-linux-gnu"].map(
+    (triple): Produces => ({
+      name: `values of \`...\` read as ${triple} keeps them`,
+      text: `target triple = "${triple}"\n${LIST}  %first = load i32, ptr %list\n  ret i32 %first\n}\n${main("%x = call i32 (i32, ...) @last(i32 1, i32 7)", "ret i32 0")}`,
+      want: ["error", "5:3", "as the text's machine keeps them"],
+    }),
+  ),
   {
-    name: "variable arguments as x86-64 takes them",
-    text: `%struct.__va_list_tag = type { i32, i32, ptr, ptr }\n${main("%l = alloca %struct.__va_list_tag", "%o = getelementptr %struct.__va_list_tag, ptr %l, i32 0, i32 0", "ret i32 0")}`,
-    want: ["ok", "not WebAssembly's"],
+    name: "the list of values given to the library",
+    text: `declare i32 @vprintf(ptr, ptr)\n${LIST}  %got = call i32 @vprintf(ptr null, ptr %list)\n  ret i32 %got\n}\n${main("ret i32 0")}`,
+    want: ["error", "5:3", "as the text's machine keeps them"],
   },
+  {
+    name: "a structure that a 32-bit Linux lays out otherwise",
+    text: `target triple = "i386-unknown-linux-gnu"\n%pair = type { i32, i64 }\n@p = global %pair zeroinitializer\n${main("ret i32 0")}`,
+    want: ["error", "1:1", "`%pair` at other places in memory"],
+  },
+  {
+    name: "a function of the C library that is another one on a 32-bit Linux",
+    text: `target triple = "i386-unknown-linux-gnu"\ndeclare ptr @localtime(ptr)\n${main("%t = call ptr @localtime(ptr null)", "ret i32 0")}`,
+    want: ["error", "4:3", "`@localtime` shares structures or numbers"],
+  },
+  ...(["run", "interpreter"] as const).flatMap((output) =>
+    (
+      [
+        ["%d", "double 1.5", "a double"],
+        ["%f", "i32 1", "an i32"],
+        ["%s", "i32 1", "an i32"],
+        ["%ld", "i32 1", "an i32"],
+        ["%f", "float 1.0", "a float; C passes a double"],
+        ["%d %d", "i32 1", "no value for it"],
+      ] as const
+    ).map(
+      ([format, value, why]): Produces => ({
+        name: `\`${format}\` for ${value}`,
+        output,
+        text: `@f = constant [${format.length + 1} x i8] c"${format}\\00"\ndeclare i32 @printf(ptr, ...)\n${main(`%n = call i32 (ptr, ...) @printf(ptr @f, ${value})`, "ret i32 0")}`,
+        want: ["error", "4:", "the format has `", why],
+      }),
+    ),
+  ),
   // What does run.
+  ...(["run", "interpreter"] as const).map(
+    (output): Produces => ({
+      name: "what `printf` can write",
+      output,
+      text: `@f = constant [38 x i8] c"%.2f|%+d|%*d|%-5s|%.*s|%hhd|%lx|%c%%\\0A\\00"
+@s = constant [3 x i8] c"ab\\00"
+declare i32 @printf(ptr, ...)
+${main("%n = call i32 (ptr, ...) @printf(ptr @f, double 3.14159, i32 5, i32 4, i32 7, ptr @s, i32 1, ptr @s, i32 300, i64 -1, i8 33)", "ret i32 0")}`,
+      want: ["ok", "3.14|+5|   7|ab   |a|44|ffffffffffffffff|!%\\n"],
+    }),
+  ),
+  {
+    name: "a text for 32-bit WebAssembly, whose `long` is an i32",
+    text: `target triple = "wasm32-unknown-wasip1"\n@f = constant [5 x i8] c"%ld\\0A\\00"\ndeclare i32 @printf(ptr, ...)\ndeclare i32 @strlen(ptr)\n${main("%n = call i32 @strlen(ptr @f)", "call i32 (ptr, ...) @printf(ptr @f, i32 %n)", "ret i32 0")}`,
+    want: ["ok", "4\\n"],
+  },
+  {
+    name: "LLVM's own instruction for the values of `...`",
+    text: `target triple = "arm64-apple-macosx11.0.0"\n${LIST}  %first = va_arg ptr %list, i32\n  ret i32 %first\n}\n${main("%x = call i32 (i32, ...) @last(i32 1, i32 7)", "ret i32 %x")}`,
+    want: ["error", "ended with status 7"],
+  },
+  {
+    name: "the main that clang writes for WebAssembly",
+    text: 'target triple = "wasm32-unknown-wasip1"\ndefine i32 @__main_argc_argv(i32 %n, ptr %all) {\n  %other = sub i32 %n, 1\n  ret i32 %other\n}\n',
+    want: ["ok"],
+  },
+  {
+    name: "the text's own functions with names of the C library",
+    text: `@s = constant [6 x i8] c"hello\\00"
+declare i32 @puts(ptr)
+define i64 @strlen(ptr %s) {
+  ret i64 1
+}
+define i32 @printf(ptr %s, ...) {
+  ret i32 7
+}
+define i32 @fwrite(ptr %s) {
+  ret i32 8
+}
+${main("%n = call i32 @puts(ptr @s)", "%v = call i32 (ptr, ...) @printf(ptr @s)", "ret i32 %v")}`,
+    want: ["error", "hello\\n", "status 7"],
+  },
+  {
+    name: "an error number that Linux has",
+    text: `@s = constant [20 x i8] c"9999999999999999999\\00"\ndeclare ptr @__errno_location()\ndeclare i64 @__isoc23_strtol(ptr, ptr, i32)\n${main("%n = call i64 @__isoc23_strtol(ptr @s, ptr null, i32 10)", "%p = call ptr @__errno_location()", "%e = load i32, ptr %p", "ret i32 %e")}`,
+    want: ["error", "status 34"],
+  },
+  {
+    name: "memory freed twice",
+    text: `declare ptr @malloc(i64)\ndeclare void @free(ptr)\n${main("%p = call ptr @malloc(i64 100)", "%q = call ptr @malloc(i64 100)", "call void @free(ptr %p)", "call void @free(ptr %p)", "ret i32 0")}`,
+    want: ["error", "the heap is damaged"],
+  },
   {
     name: "a jump out of a call",
     text: `${PRINT}@buffer = global [200 x i8] zeroinitializer, align 16
@@ -227,6 +318,12 @@ ${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(
     want: ["error", "3:", "does not know `@sin`", "strlen"],
   },
   {
+    name: "more memory than it may take",
+    output: "interpreter",
+    text: `declare ptr @malloc(i64)\n${main("%p = call ptr @malloc(i64 80000000)", "%none = icmp eq ptr %p, null", "%status = select i1 %none, i32 0, i32 1", "ret i32 %status")}`,
+    want: ["ok"],
+  },
+  {
     name: "a loop without end",
     output: "interpreter",
     text: LOOP,
@@ -286,6 +383,12 @@ ${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(
     output: "passes",
     text: `; RUN: opt -passes=mem2rge -S %s\n${main("ret i32 5")}`,
     want: ["error", "unknown pass name 'mem2rge'"],
+  },
+  {
+    name: "what is left out of a RUN line",
+    output: "passes",
+    text: `; RUN: opt -force-vector-width=4 \\\n; RUN:   -p instcombine -S %s\n${main("ret i32 5")}`,
+    want: ["ok", "-passes='instcombine'", "; left out of the RUN line", "-force-vector-width=4"],
   },
   {
     name: "a function the passes leave alone",
@@ -509,6 +612,17 @@ expect(
   ),
   ["1:6-1:9 1", "5:2-5:5 1"],
 );
+expect(
+  "editor: more errors than are looked for",
+  await open(
+    Array.from(
+      { length: 21 },
+      (_, i) => `define void @f${i}() {\n  %x = add i32 1\n  ret void\n}\n`,
+    ).join(""),
+  ),
+  ["78:2-78:5 2 There are more errors than these 20"],
+  ["82:"],
+);
 expect("editor: LLVM's lint", await open(DIVIDE.replace("%zero\n", "0\n")), [
   "2:2",
   "Division by zero",
@@ -522,6 +636,12 @@ expect("editor: the old way to write a pointer type", await open(OLD), [
   "`i32*` is the old way to write a pointer type. Write `ptr`.",
   "`i8*` is the old way",
 ]);
+expect(
+  "editor: an old `load`",
+  await open("define i32 @f(ptr %p) {\n  %v = load i32* %p\n  ret i32 %v\n}\n"),
+  ["Write `i32, ptr`."],
+);
+await open(OLD);
 expect(
   "editor: every old pointer type at once",
   await ask("codeAction", {

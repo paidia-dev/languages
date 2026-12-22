@@ -1,5 +1,5 @@
 /** The passes a reader asks for, as `opt` takes them: its option `-passes`. */
-import { passesOf } from "./text.ts";
+import { optCommand } from "./text.ts";
 
 /** A pass as the package's manifest offers it (modules/languages/llvm-ir.nix). */
 export interface Pass {
@@ -35,15 +35,32 @@ export function pipelineOf(passes: Pass[]): string {
   return groups.join(",");
 }
 
-/** The pipelines to run, one after the other: the text's own may be any, so it stays apart. */
-export function pipelines(
+export interface Asked {
+  /** The pipelines to run, one after the other: the text's own may be any, so it stays apart. */
+  pipelines: string[];
+  /** What of the text's own is left out. */
+  notes: string[];
+}
+
+export function asked(
   text: string,
   chosen: (string | undefined)[],
   known: Record<string, Pass>,
-): string[] {
+): Asked {
   const own = chosen[0] === undefined || chosen[0] === AS_WRITTEN;
-  const written = own ? passesOf(text) : undefined;
+  const command = own ? optCommand(text) : undefined;
+  const written = command?.passes;
   const names = [own && !written ? USUAL : undefined, ...chosen];
   const passes = names.flatMap((name) => (name && known[name] ? [known[name]] : []));
-  return [...(written ? [written] : []), ...(passes.length > 0 ? [pipelineOf(passes)] : [])];
+  const notes: string[] = [];
+  if (command && !written)
+    notes.push(`the RUN line has no option \`-passes\` with a pass: this is ${USUAL}`);
+  if (command && command.others.length > 0)
+    notes.push(
+      `left out of the RUN line, whose result may be another: ${command.others.join(" ")}`,
+    );
+  return {
+    pipelines: [...(written ? [written] : []), ...(passes.length > 0 ? [pipelineOf(passes)] : [])],
+    notes,
+  };
 }

@@ -1,0 +1,14 @@
+What a check of the allocator found is undefined behaviour in Emscripten's build. Here it ends the
+program with a message, as in the C package's library (../_cc/libc.patch).
+--- a/system/lib/dlmalloc.c
++++ b/system/lib/dlmalloc.c
+@@ -13,7 +13,8 @@
+ #ifndef DLMALLOC_DEBUG
+ /* dlmalloc has many checks, calls to abort() increase code size,
+    leave them only in debug builds */
+-#define ABORT __builtin_unreachable()
++_Noreturn void __playground_heap(void);
++#define ABORT __playground_heap()
+ /* allow malloc stats only in debug builds, which brings in stdio code. */
+ #define NO_MALLOC_STATS 1
+ #endif

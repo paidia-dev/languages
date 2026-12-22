@@ -18,11 +18,33 @@ wasm-ld: warning: function signature mismatch: puts
 `;
 
 test("each name once, at its declaration", () => {
-  expect(linkerErrors(SAID, new Source(TEXT), true).map((e) => [e.place, e.message])).toEqual([
+  expect(linkerErrors(SAID, new Source(TEXT), false).map((e) => [e.place, e.message])).toEqual([
     ["main.ll:1:14", "nothing defines `@lost`: neither the text nor the C library."],
     [
       "main.ll:2:13",
-      "the C library has `@puts` with other types than `i32 @puts(i64)`. In WebAssembly's words, where a pointer is an i32, its type is `(i32) -> i32`. A `long` and a `size_t` are an i32 here.",
+      "the C library has `@puts` with other types than `i32 @puts(i64)`. In WebAssembly's words, where a pointer is an i32, its type is `(i32) -> i32`. A `long` and a `size_t` are an i32 for this text's machine.",
+    ],
+  ]);
+});
+
+test("what the text does not call itself", () => {
+  const said = `wasm-ld: error: main.o: undefined symbol: __printf_chk
+wasm-ld: error: main.o: undefined symbol: roundevenl
+wasm-ld: error: /wide/libc.a(rename.o): undefined symbol: __syscall_renameat
+`;
+  const text = "declare i32 @rename(ptr, ptr)\ndeclare i32 @__printf_chk(i32, ptr, ...)";
+  expect(linkerErrors(said, new Source(text), true).map((e) => [e.place, e.message])).toEqual([
+    [
+      "main.ll:2:13",
+      "nothing defines `@__printf_chk`: neither the text nor the C library. clang writes it with `-D_FORTIFY_SOURCE`: compile with `-U_FORTIFY_SOURCE`.",
+    ],
+    [
+      "",
+      "nothing defines `@roundevenl`: neither the text nor the C library. LLVM makes a call of it for an instruction of the text.",
+    ],
+    [
+      "main.ll:1:13",
+      "the C library's `rename` asks the system for something that a program does not have here (`renameat`).",
     ],
   ]);
 });

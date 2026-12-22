@@ -13,7 +13,10 @@ export interface Problem {
    * `syntax`: the reader stopped there. `verifier`: a module LLVM refuses. `lint`: LLVM's lint.
    * `asm`, `module asm`, `intrinsic`, `type`: another processor's, its name or text the message.
    * `pointers`: of a width no program has here, the message. `bytes`: the highest byte first.
-   * `other`: a function that is not Linux's here, its name the message. `varargs`: takes its arguments as a 64-bit processor's front end writes it.
+   * `layout`: a structure, the message, that lies otherwise in the machine's memory than in
+   * WebAssembly's. `other`: a function that is not a 32-bit Linux's here, its name the message.
+   * `varargs`: reads what `va_start` left as the text's machine keeps it. `more`: the reader found
+   * this many errors and looked no further.
    */
   kind:
     | "syntax"
@@ -25,8 +28,10 @@ export interface Problem {
     | "type"
     | "pointers"
     | "bytes"
+    | "layout"
     | "other"
     | "varargs"
+    | "more"
     | "stopped";
   range: Place;
   message: string;
@@ -62,7 +67,7 @@ export type NoStart = "main" | "form";
 
 export interface Prepared {
   text: string;
-  /** Whether the text is one for a 64-bit system. */
+  /** Whether the text is one for a 64-bit machine: its pointers have 64 bits. */
   wide: boolean;
   /** Why no program starts at it, if none does. */
   noStart: NoStart | "";

@@ -1,5 +1,6 @@
-// Recursion, function pointers, a switch, `goto`, a union, and a jump out of a call.
+// Recursion, function pointers, a switch, `goto`, a union, a jump out of a call, and a signal.
 #include <setjmp.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,6 +12,10 @@ static jmp_buf back;
 static void fall(int n) {
   if (n == 0) longjmp(back, 5);
   fall(n - 1);
+}
+static void aborted(int number) {
+  printf("signal %d\n", number);
+  exit(3);
 }
 __attribute__((noinline)) static const char *name(int n) {
   switch (n) {
@@ -43,5 +48,6 @@ int main(void) {
 again:
   if (++i < 5) goto again;
   printf("%d\n", i);
-  exit(i == 5 ? 0 : 1);
+  signal(SIGABRT, aborted);
+  abort();
 }

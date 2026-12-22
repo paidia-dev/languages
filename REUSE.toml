@@ -145,7 +145,11 @@ SPDX-License-Identifier = "Apache-2.0"
 
 # Patches of clangd, LLVM's support library and opt (Apache-2.0 with LLVM's exceptions).
 [[annotations]]
-path = ["modules/languages/_cc/clangd.patch", "modules/languages/_cc/opt.patch"]
+path = [
+  "modules/languages/_cc/clangd.patch",
+  "modules/languages/_cc/opt.patch",
+  "modules/languages/_llvm-ir/llubi.patch",
+]
 precedence = "override"
 SPDX-FileCopyrightText = "The LLVM authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
@@ -155,6 +159,13 @@ SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 path = "modules/languages/_cc/libc.patch"
 precedence = "override"
 SPDX-FileCopyrightText = "The musl and wasi-libc authors"
+SPDX-License-Identifier = "MIT"
+
+# A patch of Emscripten's copy of dlmalloc (MIT).
+[[annotations]]
+path = "modules/languages/_llvm-ir/library64.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Emscripten authors"
 SPDX-License-Identifier = "MIT"
 
 # Two patches of Bashkit, and its licence and notice, which its crate leaves out (MIT).

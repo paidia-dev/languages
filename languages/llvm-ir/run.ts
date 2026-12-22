@@ -16,10 +16,10 @@ import { runProgram } from "../cc/program.ts";
 import { printer, type Stream } from "../print.ts";
 import { linkerErrors } from "./linker.ts";
 import { type Finding, findings, untouched } from "./messages.ts";
-import { type Pass, pipelines } from "./passes.ts";
+import { type Asked, asked, type Pass } from "./passes.ts";
 import { type Interpreted, loadReader, type NoStart, type Reader, type Step } from "./reader.ts";
 import { definitions, mask, Source } from "./text.ts";
-import { loadToolchain, type Toolchain } from "./toolchain.ts";
+import { loadToolchain, runsWide, type Toolchain } from "./toolchain.ts";
 
 /** `config.json`, written by modules/languages/llvm-ir.nix. */
 interface Config {
@@ -33,6 +33,9 @@ const LIMITS = { steps: 1_000_000, memory: 64 * 1024 * 1024, depth: 1000 };
 /** What the interpreter has of the C library (./runtime/interpreter.def). */
 const LIBRARY =
   "printf, puts, putchar, getchar, malloc, calloc, free, exit, abort, memcpy, memmove, memset, strlen, strcmp, strcpy, atoi and abs";
+/** Of a text for a 64-bit machine, where the browser cannot run one. */
+const NO_MEMORY64 =
+  "this text is for a 64-bit machine, and this browser cannot run such a program yet: it has no WebAssembly with 64-bit memories. The editor, the interpreter and the passes work all the same.";
 /** The most warnings a run shows. */
 const WARNINGS = 20;
 
@@ -125,15 +128,17 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
     if (refused.length > 0) return { status: "error", items: refused };
     const { text, wide, noStart } = reader.prepare("run", source.text, small(options["optimize"]));
     if (noStart) return { status: "error", items: [unstarted(source, noStart)] };
+    if (wide && !runsWide()) return { status: "error", items: [message("", "error", NO_MEMORY64)] };
     // What the editor says of the old way to write a type does not matter to the program.
     const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
     emit(warnings.slice(0, WARNINGS).map((f) => shown(source, f)));
     step("compiling");
     const program = await toolchain.exclusive(async () => {
-      const compiled = await toolchain.compile(text, level(options["optimize"], "-O0"));
-      if (compiled.stderr !== "") emit([ansi("stderr", compiled.stderr)]);
+      const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
+      const said = tidy(compiled.stderr);
+      if (said !== "") emit([ansi("stderr", said)]);
       if (!compiled.ok) return undefined;
-      const { program, stderr } = await toolchain.link();
+      const { program, stderr } = await toolchain.link(wide);
       const errors = linkerErrors(stderr, source, wide);
       emit(errors.map(({ message: text, place, range }) => message(place, "error", text, range)));
       return errors.length === 0 ? program : undefined;
@@ -152,6 +157,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
         print(stream, decoders[stream].decode(bytes, { stream: true }));
       },
       beforeSleep: flush,
+      wide,
       onUndefined: (text, _file, line, column) => {
         explained = true;
         flush();
@@ -231,16 +237,16 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
 
   /** The text after LLVM's passes, each line with the reader's line it comes from. */
   const optimized =
-    (pipelinesOf: (context: ProduceContext) => string[], named: (pipeline: string) => string) =>
+    (askedBy: (context: ProduceContext) => Asked, named: (pipeline: string) => string) =>
     async (context: ProduceContext): Promise<Produced> => {
       const { source, checked, errors } = read(context);
       if (errors.length > 0) return { status: "error", items: errors };
-      const all = pipelinesOf(context);
+      const { pipelines, notes } = askedBy(context);
       const forSize = small(context.options["optimize"]);
       const said: string[] = [];
       const listing = await toolchain.exclusive(async () => {
         let { text } = reader.prepare("opt", source.text, forSize);
-        for (const pipeline of all) {
+        for (const pipeline of pipelines) {
           const ran = await toolchain.opt(text, pipeline);
           said.push(tidy(ran.stderr));
           if (!ran.ok) return undefined;
@@ -248,13 +254,15 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
         }
         return reader.finish(text);
       }, context.signal);
-      const words = said.join("");
+      // The lines' places are debug information, which a text without any does not show.
+      const words = said.join("").replace(/!dbg\b/.test(source.text) ? "" : /, !dbg !\d+/g, "");
       if (!listing)
         return { status: "error", items: [message("", "error", words.trim() || "`opt` failed")] };
       const alone = untouched(source);
       const [processor = ""] = (checked.triple ?? "").split("-");
       const head = [
-        ...all.map((pipeline) => `; opt -S ${named(pipeline)}`),
+        ...pipelines.map((pipeline) => `; opt -S ${named(pipeline)}`),
+        ...notes.map((note) => `; ${note}`),
         ...(forSize ? ["; each function with the attribute `optsize`"] : []),
         // LLVM has no costs of a processor that is not in this build.
         ...(processor && !/^wasm/.test(processor)
@@ -319,13 +327,13 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
     if (refused.length > 0) return { status: "error", items: refused };
     const { ran, listing } = await toolchain.exclusive(async () => {
       const { optimize } = context.options;
-      const { text } = reader.prepare("listing", source.text, small(optimize));
-      const ran = await toolchain.compile(text, level(optimize, "-O1"), true);
+      const { text, wide } = reader.prepare("listing", source.text, small(optimize));
+      const ran = await toolchain.compile(text, wide, level(optimize, "-O1"), true);
       return { ran, listing: ran.ok ? toolchain.listing : "" };
     }, context.signal);
     return ran.ok
       ? { status: "ok", items: [wasmText(listing, source)] }
-      : { status: "error", items: [ansi("stderr", ran.stderr)] };
+      : { status: "error", items: [ansi("stderr", tidy(ran.stderr))] };
   };
 
   serve({
@@ -337,11 +345,14 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
       interpreter,
       passes: optimized(
         ({ document, options }) =>
-          pipelines(document.text, [options["pass"], options["second"], options["third"]], passes),
+          asked(document.text, [options["pass"], options["second"], options["third"]], passes),
         (pipeline) => `-passes='${pipeline}'`,
       ),
       optimized: optimized(
-        ({ options }) => [`default<${level(options["optimize"], "-O2").slice(1)}>`],
+        ({ options }) => ({
+          pipelines: [`default<${level(options["optimize"], "-O2").slice(1)}>`],
+          notes: [],
+        }),
         (pipeline) => `-${pipeline.slice("default<".length, -1)}`,
       ),
       graph,
@@ -356,10 +367,13 @@ const small = (choice: string | undefined) => choice === "os";
 const level = (choice: string | undefined, usual: string) =>
   small(choice) ? "-O2" : (choice?.replace(/^o/, "-O") ?? usual);
 
-/** What `opt` says, without what this package says better: its LLVM knows WebAssembly alone. */
+/**
+ * What a tool says, without what is no news to the reader: that this LLVM knows WebAssembly alone,
+ * and which file it writes.
+ */
 const tidy = (said: string) =>
   said.replace(
-    /^.*(?:warning: failed to infer data layout|unable to (?:create|get) target).*\n/gm,
+    /^.*(?:warning: failed to infer data layout|unable to (?:create|get) target|is not a recognized (?:feature|processor)).*\n|^Writing '[^']*'\.\.\.\n/gm,
     "",
   );
 

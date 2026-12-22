@@ -141,6 +141,16 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
       return found(/^Undefined /.test(first) ? 2 : 3, first);
     case "stopped":
       return found(1, first);
+    case "more": {
+      // After the last error that has a place.
+      const last = checked.problems.at(-2)?.range ?? problem.range;
+      return {
+        severity: 2,
+        message: `There are more errors than these ${first}: LLVM's reader looked no further.`,
+        line: last[0],
+        ...(source.range(last) ? { range: source.range(last) as Range } : {}),
+      };
+    }
     case "asm":
     case "module asm": {
       if (WEBASSEMBLY.test(checked.triple ?? "")) return undefined;
@@ -179,6 +189,14 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
         ),
         noProgram: true,
       };
+    case "layout":
+      return {
+        ...onLayout(
+          2,
+          `This machine has the parts of \`${first}\` at other places in memory than WebAssembly, and the text may have such places as numbers: a program made of it would read the wrong ones, and does not run here.`,
+        ),
+        noProgram: true,
+      };
     case "bytes":
       return onLayout(
         2,
@@ -188,15 +206,18 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
       return {
         ...found(
           2,
-          `\`@${first}\` shares structures or numbers with the program that are laid out for 64-bit Linux: a program that calls it does not run here.`,
+          `\`@${first}\` shares structures or numbers with the program that a 32-bit Linux has in another form than the C library here: a program that calls it does not run here.`,
         ),
         noProgram: true,
       };
     case "varargs":
-      return found(
-        2,
-        "This reads variable arguments the way the module's target passes them, which is not WebAssembly's: the program reads wrong values here. The instruction `va_arg` suits every target.",
-      );
+      return {
+        ...found(
+          2,
+          "This reads the values of `...` as the text's machine keeps them (C's `va_list`), and WebAssembly keeps them in another way: a program made of it would read wrong values, and does not run here. LLVM's own `va_arg` suits every machine.",
+        ),
+        noProgram: true,
+      };
   }
 }
 

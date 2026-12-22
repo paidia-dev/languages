@@ -22,6 +22,7 @@ function placeOf(source: Source, name: string): { place: string; range?: Range; 
   return { place, range: at.range, declared: at.text };
 }
 
+/** `wide`: the text is one for a 64-bit machine. */
 export function linkerErrors(said: string, source: Source, wide: boolean): LinkerError[] {
   const all = new Map<string, LinkerError>();
   const lines = said.trimEnd().split("\n");
@@ -29,17 +30,34 @@ export function linkerErrors(said: string, source: Source, wide: boolean): Linke
   for (const [i, line] of lines.entries()) {
     const missing = /undefined symbol: (\S+)/.exec(line)?.[1];
     const other = /function signature mismatch: (\S+)/.exec(line)?.[1];
-    const symbol = (missing ?? other)?.replace(/^__lp64_/, "");
+    // glibc's `div` has a name of its own here (runtime/program.c).
+    const symbol = (missing ?? other)?.replace(/^__playground_/, "");
     if (symbol === undefined) {
       if (/^wasm-ld: error: /.test(line)) all.set(line, { message: line.slice(16), place: "" });
       continue;
     }
     if (all.has(symbol)) continue;
+    // "/wide/libc.a(rename.o): undefined symbol: __syscall_renameat".
+    const by = /\((\w+)\.o\): undefined symbol: /.exec(line)?.[1];
+    if (by) {
+      const { declared, ...at } = placeOf(source, `@${by}`);
+      all.set(symbol, {
+        message: `the C library's \`${by}\` asks the system for something that a program does not have here (\`${symbol.replace(/^_*(?:syscall_|emscripten_)?/, "")}\`).`,
+        ...at,
+      });
+      continue;
+    }
     const { declared, ...at } = placeOf(source, `@${symbol}`);
     if (missing !== undefined) {
-      const cpp = /^_Z|^__(?:cxa|gxx)_/.test(symbol) ? " It is of C++'s library." : "";
+      const more = /^_Z|^__(?:cxa|gxx)_/.test(symbol)
+        ? " It is of C++'s library."
+        : /^__\w+_chk$/.test(symbol)
+          ? " clang writes it with `-D_FORTIFY_SOURCE`: compile with `-U_FORTIFY_SOURCE`."
+          : declared
+            ? ""
+            : " LLVM makes a call of it for an instruction of the text.";
       all.set(symbol, {
-        message: `nothing defines \`@${symbol}\`: neither the text nor the C library.${cpp}`,
+        message: `nothing defines \`@${symbol}\`: neither the text nor the C library.${more}`,
         ...at,
       });
       continue;
@@ -50,9 +68,9 @@ export function linkerErrors(said: string, source: Source, wide: boolean): Linke
     all.set(symbol, {
       message: `the C library has \`@${symbol}\` with other types than \`${declared.replace(/^declare\s+/, "")}\`.${
         library
-          ? ` In WebAssembly's words, where a pointer is an i32, its type is \`${library}\`.`
+          ? ` In WebAssembly's words, where a pointer is an ${wide ? "i64" : "i32"}, its type is \`${library}\`.`
           : ""
-      }${wide && /\bi64\b/.test(code) ? " A `long` and a `size_t` are an i32 here." : ""}`,
+      }${!wide && /\bi64\b/.test(code) ? " A `long` and a `size_t` are an i32 for this text's machine." : ""}`,
       ...at,
     });
   }
