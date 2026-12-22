@@ -2678,7 +2678,8 @@ teaching (MIT licence), runs it.
   Linux's `read` takes from the same input. A program that goes on reading after the end is stopped,
   with a note.
 - **Runs at the same time.** Each run has a machine of its own, and they take turns of 40 ms. The
-  worker keeps the last machine of four documents, and the last input of each.
+  worker keeps the last machine of four documents, and of each what its last run was given, from
+  that run's start.
 - **What stops the assembler.** 300 errors, 20,000 uses of macros and repetitions, or no room left
   in its memory (512 MiB): each is said at its place. LLVM alone would read on for minutes, or drop
   the rest of the text without a word.

@@ -47,8 +47,12 @@ interface Produced {
 
 let count = 0;
 /** Opens a text and gives what produces its outputs, in the order of a run. */
-function program(text: string, stdin?: string, host = workers) {
-  const uri = host.open(text, { uri: `playground:///check/p${++count}.s` });
+function program(
+  text: string,
+  stdin?: string,
+  host = workers,
+  uri = host.open(text, { uri: `playground:///check/p${++count}.s` }),
+) {
   return async (output: string): Promise<Produced> => {
     const { status, items } = await host.produce(
       {
@@ -544,6 +548,54 @@ for (const [name, text, status, said, line] of [
     end,
     took,
   }));
+}
+
+// What a run was given is kept from its start, for `registers` alone. This program computes for
+// longer than a slice before it reads.
+{
+  const slow = `ldr x1, =2000000
+on: subs x1, x1, #1
+b.ne on
+mrs x20, console
+hlt #0
+`;
+  const read = ({ tables }: Produced) => tables[0]?.find((row) => row.startsWith("x20 "));
+  const uri = workers.open(slow, { uri: "playground:///check/given.s" });
+  const stop = new AbortController();
+  const stopped = workers
+    .produce(
+      { output: "run", textDocument: { uri }, trigger: "run", stdin: "k\n" },
+      { signal: stop.signal },
+    )
+    .then(
+      () => false,
+      () => true,
+    );
+  setTimeout(() => stop.abort(), 0);
+  const early = await stopped;
+  const alone = await program(slow, undefined, workers, uri)("registers");
+  expect(
+    "the input of a program stopped before it read is kept",
+    early && read(alone) === "x20 0x6b 107",
+    () => ({ early, alone }),
+  );
+
+  const typing = await startPackage(dir, {
+    roles: ["outputs"],
+    variant: 0,
+    features: { input: ["typed"] },
+  });
+  const both = program(slow, "", typing);
+  const going = both("run");
+  await both("registers");
+  await going;
+  const own = await both("registers");
+  await typing.close();
+  expect(
+    "a run leaves its registers, also if they were asked for while it went on",
+    read(own) === "x20 0x74 116",
+    () => own,
+  );
 }
 
 // A page's hidden setup stands before the reader's code: the lines named are the reader's.

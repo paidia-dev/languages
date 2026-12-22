@@ -7,7 +7,7 @@
  *   it stopped by a fault is a diagnostic, and what `.mverify` found a verdict.
  * - `registers` and `memory` show the machine the document's last run left. The host asks for
  *   them after `run`, unless the reader stopped that; asked again, or alone, they run the program
- *   themselves, with the input of its last run.
+ *   themselves, on what its last run was given.
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -61,6 +61,19 @@ const errors = (problems: Problem[], firstLine: number): Item[] => [
       .join("\n"),
   ),
 ];
+
+/** Gives the lines of `input`, then those of `more`, which it adds to them. */
+const reader = (input: string[], more: () => Promise<string | null>) => {
+  let next = 0;
+  return async () => {
+    if (next === input.length) {
+      const line = await more();
+      if (line === null) return null;
+      input.push(line);
+    }
+    return input[next++] ?? null;
+  };
+};
 
 /** What to say of how a program ended, and whether that is an error. */
 function report(
@@ -154,61 +167,69 @@ async function start(config: Config) {
   const assembler = await loadAssembler();
   const machineOf = loadMachine();
 
-  /** The last run of a document: its text, its input, and the outputs that have shown it. */
-  interface Last {
+  /** What a document's last run was given, from the run's start. */
+  interface Given {
     text: string;
+    /** The whole text of the page's field, or the lines that the reader has typed so far. */
     input: string[];
+  }
+  /** What that run left. A stopped one leaves nothing. */
+  interface Left {
     status: Status;
-    /** The errors of a program that did not assemble, or what ran; absent once others took its place. */
-    result?: Problem[] | Ran;
+    /** The errors of a program that did not assemble, or what ran. */
+    result: Problem[] | Ran;
+    /** The outputs that have shown it. */
     shown: Set<string>;
   }
-  /** By the document's URI, the newest last. */
-  const last = new Map<string, Last>();
-  /** By the document's URI, the run that began last: an older one that ends later is forgotten. */
-  const newest = new Map<string, symbol>();
+  /** Both by the document's URI. */
+  const given = new Map<string, Given>();
+  const left = new Map<string, Left>();
 
-  async function run({ uri, text }: { uri: string; text: string }, firstLine: number, io: Console) {
-    const me = Symbol();
-    newest.set(uri, me);
-    last.delete(uri);
-    const keep = (one: Omit<Last, "shown">) => {
-      if (newest.get(uri) !== me) return;
-      last.set(uri, { ...one, shown: new Set() });
-      for (const old of [...last.values()].slice(0, -MAX_KEPT)) delete old.result;
-    };
+  /** A new run of the document: what an older one leaves, also if it ends later, is forgotten. */
+  function begin({ uri, text }: { uri: string; text: string }): Given {
+    const mine = { text, input: [] };
+    given.set(uri, mine);
+    left.delete(uri);
+    return mine;
+  }
 
+  function keep(uri: string, one: Left) {
+    // The newest last.
+    left.delete(uri);
+    left.set(uri, one);
+    for (const old of [...left.keys()].slice(0, -MAX_KEPT)) left.delete(old);
+  }
+
+  async function run(
+    text: string,
+    firstLine: number,
+    io: Console,
+  ): Promise<{ status: Status; items: Item[]; left?: Left }> {
     const { problems, program } = assembler.assemble(text);
     if (!program) {
-      keep({ text, input: [], status: "error", result: problems });
       const data = problems.map((problem) => ({ ...problem, source: "llvm" }));
       return {
-        status: "error" as const,
+        status: "error",
         items: [
           ...errors(problems, firstLine),
           { kind: "application/vnd.playground.diagnostics+json", data },
         ],
+        left: { status: "error", result: problems, shown: new Set() },
       };
     }
     const machine = machineOf(program);
-    const input: string[] = [];
-    const outcome = await execute(machine, {
-      write: io.write,
-      signal: io.signal,
-      read: async () => {
-        const line = await io.read();
-        if (line !== null) input.push(line);
-        return line;
-      },
-    });
+    const outcome = await execute(machine, io);
     const ran = { program, machine, outcome };
     const told = report(ran, firstLine);
     const status: Status =
       told.status === "ok" && machine.verified.some((v) => v.found !== v.expected)
         ? "error"
         : told.status;
-    if (outcome.by !== "stopped") keep({ text, input, status, result: ran });
-    return { status, items: [...told.items, ...verdicts(machine)] };
+    return {
+      status,
+      items: [...told.items, ...verdicts(machine)],
+      ...(outcome.by === "stopped" ? {} : { left: { status, result: ran, shown: new Set() } }),
+    };
   }
 
   /** Shows the machine after a run of the program: the last one, if `output` has not shown it. */
@@ -217,19 +238,20 @@ async function start(config: Config) {
     { document, firstLine, signal }: ProduceContext,
     show: (ran: Ran) => Item[],
   ): Promise<{ status: Status; items: Item[] }> {
-    let kept = last.get(document.uri);
-    if (kept?.text !== document.text || !kept.result || kept.shown.has(output)) {
-      const again = kept?.text === document.text ? [...kept.input] : [];
-      await run(document, firstLine, {
-        read: async () => again.shift() ?? null,
-        write: () => {},
-        signal,
-      });
-      kept = last.get(document.uri);
+    const { uri, text } = document;
+    const known = given.get(uri);
+    const mine = known?.text === text ? known : begin(document);
+    const kept = left.get(uri);
+    let one = kept;
+    if (!one || one.shown.has(output)) {
+      const read = reader(mine.input, async () => null);
+      one = (await run(text, firstLine, { read, write: () => {}, signal })).left;
+      // The reader's own run may have begun or ended meanwhile, and has left its own.
+      if (one && given.get(uri) === mine && left.get(uri) === kept) keep(uri, one);
     }
-    if (!kept?.result) return { status: "error", items: [] };
-    kept.shown.add(output);
-    const { status, result } = kept;
+    if (!one) return { status: "error", items: [] };
+    one.shown.add(output);
+    const { status, result } = one;
     return { status, items: Array.isArray(result) ? errors(result, firstLine) : show(result) };
   }
 
@@ -237,12 +259,21 @@ async function start(config: Config) {
     name: "asim",
     outputs: config.outputs,
     produce: {
-      run: (context) =>
-        run(context.document, context.firstLine, {
-          read: () => context.input(),
+      run: async (context) => {
+        const { document, firstLine, signal } = context;
+        const mine = begin(document);
+        // The page's text is there at once: also a run that is stopped soon has all of it.
+        if (context.stdin)
+          for (let line = await context.input(); line !== null; line = await context.input())
+            mine.input.push(line);
+        const { left: one, ...told } = await run(document.text, firstLine, {
+          read: reader(mine.input, () => context.input()),
           write: (printed) => context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
-          signal: context.signal,
-        }),
+          signal,
+        });
+        if (one && given.get(document.uri) === mine) keep(document.uri, one);
+        return told;
+      },
       registers: (context) =>
         after("registers", context, ({ machine }) => registers(machine, context.document.text)),
       memory: (context) => after("memory", context, ({ machine }) => memory(machine)),
