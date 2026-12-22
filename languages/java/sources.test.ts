@@ -70,6 +70,23 @@ describe("documentDiagnostics", () => {
       message: "';' expected",
     });
   });
+  it("says of a class or a package of Java's library that it is not here", () => {
+    const said = (message: string) =>
+      documentDiagnostics([diagnostic({ message })], files)[0]?.message;
+    expect(
+      said(
+        "cannot find symbol\n  symbol:   class Executors\n  location: package java.util.concurrent",
+      ),
+    ).toBe(
+      "This playground does not have java.util.concurrent.Executors: its class library is a part of Java's.",
+    );
+    expect(said("package java.net.http does not exist")).toBe(
+      "This playground does not have java.net.http: its class library is a part of Java's.",
+    );
+    const own = "cannot find symbol\n  symbol:   class Shape\n  location: class Main";
+    expect(said(own)).toBe(own);
+    expect(said("package shapes does not exist")).toBe("package shapes does not exist");
+  });
   it("names the file of an error in hidden code, at the document's start", () => {
     const [d] = documentDiagnostics(
       [diagnostic({ fileName: "Setup1.java", severity: "warning", startPosition: 5 })],

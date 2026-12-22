@@ -1980,9 +1980,11 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
 - **The class library** is TeaVM's: collections, streams, records, `java.time`, text, regular
   expressions, `BigDecimal`, threads; `java.nio.file` on a file system in memory, with part of its
   methods. Not there: `Scanner`, virtual threads, the executors and `CompletableFuture`,
-  `java.util.concurrent.locks`, `Gatherers`, `java.io`'s file streams, `HttpClient`. javac says so
-  where a class is missing, TeaVM where a method is, with the place in its own library where the
-  library is what calls it. An unimported `File` is ambiguous: TeaVM's browser API has one too.
+  `java.util.concurrent.locks`, `Gatherers`, `java.io`'s file streams, `HttpClient`. An import of
+  one, or its full name, gets a sentence that this playground does not have it, in place of
+  javac's `cannot find symbol`; its short name alone keeps javac's words, which are also those for
+  a misspelt name. TeaVM says where a method is missing, with the place in its own library where
+  the library is what calls it. An unimported `File` is ambiguous: TeaVM's browser API has one too.
 - **No hover and no completion:** teavm-javac gives javac's diagnostics and class files, and no
   access to its trees and types (on its roadmap).
 - **V8 13.6 and 14.6 miscompile the module** (Node.js 24 and 26): once V8 has optimized it, a

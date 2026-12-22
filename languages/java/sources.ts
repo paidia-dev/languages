@@ -90,6 +90,19 @@ function rangeOf(text: string, start: number, end: number): Diagnostic["range"] 
     : { start: from, end: at(start + 1).line === from.line ? at(start + 1) : from };
 }
 
+/** What javac says of a class or a package of Java's own library that is not in TeaVM's. */
+const ABSENT =
+  /^cannot find symbol\n\s*symbol:\s*class (\S+)\n\s*location: package (javax?\.\S+)$|^package (javax?\.\S+) does not exist$/;
+
+/** javac's message; for a class that Java has and this playground may not, a sentence that says so. */
+function explained(message: string): string {
+  const found = ABSENT.exec(message);
+  if (!found) return message;
+  const [, name, inside, pkg] = found;
+  const missing = pkg ?? `${inside}.${name}`;
+  return `This playground does not have ${missing}: its class library is a part of Java's.`;
+}
+
 /** javac's diagnostics on `files`, whose first is the document `text`. */
 export function documentDiagnostics(
   diagnostics: JavacDiagnostic[],
@@ -98,13 +111,14 @@ export function documentDiagnostics(
   const document = files[0] as SourceFile;
   return diagnostics.map((d) => {
     const inDocument = d.fileName === document.path;
+    const message = explained(d.message);
     return {
       range: inDocument
         ? rangeOf(document.text, d.startPosition, d.endPosition)
         : { start: ORIGIN, end: ORIGIN },
       severity: SEVERITY[d.severity] ?? 3,
       source: "javac",
-      message: inDocument || d.fileName === null ? d.message : `${d.fileName}: ${d.message}`,
+      message: inDocument || d.fileName === null ? message : `${d.fileName}: ${message}`,
     };
   });
 }

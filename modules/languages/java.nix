@@ -34,8 +34,8 @@
 #
 # The class library is TeaVM's, not the JDK's: collections, streams, records,
 # java.time, text, regular expressions and files in memory (java.nio.file) are
-# there; Scanner, the executors and the network are not, and javac says so where
-# one is named.
+# there; Scanner, the executors and the network are not, and an import of one
+# says so.
 #
 # Licences, each shipped beside the files: javac is OpenJDK's (GPL-2.0-only WITH
 # Classpath-exception-2.0). The exception is what lets it be linked with TeaVM
@@ -122,7 +122,7 @@ let
       inherit (self.packages.${system}) java-grammar java-workers;
       source = {
         name = "Java";
-        description = "Java 25, compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library: most of java.lang, java.util and java.time, but no Scanner, thread pools or network.";
+        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library: most of java.lang, java.util and java.time, but no Scanner, thread pools or network.";
         aliases = [ ];
         extensions = [ ".java" ];
         inherit outputs;
