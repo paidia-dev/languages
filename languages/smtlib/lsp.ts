@@ -10,7 +10,7 @@ import { type CompletionItem, type Document, serve } from "@paidia/worker";
 import { type Analysis, analyse, bindingsAt, declarationOf } from "./analysis.ts";
 import { BINDERS, COMMANDS, type Doc, docOf, FUNCTIONS, KEYWORDS, SORTS } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
-import { lineStarts, offsetOf, positionAt, rangeOf, read, wordAt } from "./reader.ts";
+import { lineStarts, offsetOf, rangeOf, read, wordAt } from "./reader.ts";
 
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
@@ -59,10 +59,7 @@ function start(engine: Engine) {
     const binding = bindingsAt(text, pieces, offset).find((b) => b.atom.text === word.text);
     if (binding) return `${fence(binding.text)}\nBound by \`${binding.binder}\`.`;
     const declaration = declarationOf(analysis, word.text, offset);
-    if (declaration) {
-      const { line } = positionAt(lineStarts(text), declaration.atom.start);
-      return `${fence(declaration.signature)}\nDeclared on line ${line + 1}.`;
-    }
+    if (declaration) return `${fence(declaration.signature)}\nDeclared in this script.`;
     const doc = docOf(word.text);
     if (doc) return `${fence(written(word.text, doc))}\n${doc.summary}`;
     return analysis.builtins.some((b) => b.kind !== "command" && b.name === word.text)

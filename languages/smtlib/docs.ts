@@ -96,7 +96,11 @@ export const COMMANDS = table([
     "Forgets what was declared and asserted since the matching push; `n` levels, 1 if absent.",
   ],
   ["push", "(push n)", "Opens a level that pop forgets; `n` levels, 1 if absent."],
-  ["reset", "(reset)", "Starts again: no declarations, assertions, logic or options."],
+  [
+    "reset",
+    "(reset)",
+    "Starts again: no declarations, assertions or logic, and the options of SMT-LIB as at the start. Z3's own options, such as `:pp.decimal`, stay.",
+  ],
   ["reset-assertions", "(reset-assertions)", "Removes every assertion and level."],
   [
     "set-info",
