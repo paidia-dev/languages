@@ -31,7 +31,18 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
      }
      uint32_t fun_index = term_to_int32(index_or_module);
  
-@@ -1787,19 +1786,19 @@
+@@ -1739,6 +1738,10 @@
+     module_get_fun(fun_module, fun_index, &label, &arity, &n_freeze);
+ 
+     // TODO: new process should fail with badarity if arity != 0
++    if (UNLIKELY(arity != n_freeze)) {
++        context_destroy(new_ctx);
++        RAISE_ERROR(BADARITY_ATOM);
++    }
+ 
+     for (uint32_t i = 0; i < n_freeze; i++) {
+         new_ctx->x[i + arity - n_freeze] = boxed_value[i + 3];
+@@ -1787,19 +1790,21 @@
      context_update_flags(new_ctx, ~Spawning, Spawning);
  
      Module *found_module = globalcontext_get_module(ctx->global, term_to_atom_index(module_term));
@@ -50,24 +61,26 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
 -    if (UNLIKELY(label == 0)) {
 -        AVM_ABORT();
 +    int label = found_module ? module_search_exported_function(found_module, term_to_atom_index(argv[1]), args_len) : 0;
-+    // As on the BEAM, a function that is missing fails in the new process: erlang:apply/3 calls it.
-+    bool missing = label == 0;
-+    if (missing) {
-+        found_module = globalcontext_get_module(ctx->global, term_to_atom_index(globalcontext_make_atom(ctx->global, ATOM_STR("\x6", "erlang"))));
++    // erlang:apply/3 calls a function that is missing, which fails in the new process as on the
++    // BEAM, and a built-in one, which has no code to start at.
++    term erlang = globalcontext_make_atom(ctx->global, ATOM_STR("\x6", "erlang"));
++    bool applied = label == 0 || argv[0] == erlang;
++    if (applied) {
++        found_module = globalcontext_get_module(ctx->global, term_to_atom_index(erlang));
 +        label = module_search_exported_function(found_module, term_to_atom_index(globalcontext_make_atom(ctx->global, ATOM_STR("\x5", "apply"))), 3);
      }
      new_ctx->saved_module = found_module;
  #ifndef AVM_NO_JIT
-@@ -1840,7 +1839,11 @@
+@@ -1840,7 +1845,11 @@
          new_ctx->min_heap_size = min_heap_size;
      }
  
 -    while (term_is_nonempty_list(args_term)) {
-+    while (missing && reg_index < 3) {
++    while (applied && reg_index < 3) {
 +        new_ctx->x[reg_index] = argv[reg_index];
 +        reg_index++;
 +    }
-+    while (!missing && term_is_nonempty_list(args_term)) {
++    while (!applied && term_is_nonempty_list(args_term)) {
          new_ctx->x[reg_index] = term_get_list_head(args_term);
          reg_index++;
  
@@ -283,25 +296,32 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
      pthread_mutex_unlock(&platform->poll_mutex);
  }
  
-@@ -632,9 +637,68 @@
+@@ -632,9 +637,75 @@
      }
  }
  
 +#ifdef AVM_EMSCRIPTEN_JSPI
 +// Suspends until a message comes from JavaScript or, if ms >= 0, for ms milliseconds.
 +EM_ASYNC_JS(void, sys_suspend, (int ms), {
-+    await new Promise((taken) => {
-+        // Who has done with this virtual machine sets "ended": it never goes on.
-+        const resolve = Module["wake"] = () => Module["ended"] || taken();
-+        if (ms > 0) {
-+            setTimeout(resolve, ms);
++    await new Promise((taken, left) => {
++        let timer;
++        // Who has done with this virtual machine sets "ended" and wakes it: it leaves its stack,
++        // or V8 would keep that, and with it the memory.
++        const wake = Module["wake"] = () => {
++            clearTimeout(timer);
++            Module["ended"] ? left("unwind") : taken();
++        };
++        if (Module["ended"]) {
++            wake();
++        } else if (ms > 0) {
++            timer = setTimeout(wake, ms);
 +        } else if (ms == 0) {
 +            // A browser makes a timer of 0 ms wait for 4. A channel for each turn: Node
 +            // empties a port's queue before it looks at another.
 +            const { port1, port2 } = new MessageChannel();
 +            port1.onmessage = () => {
 +                port1.close();
-+                resolve();
++                wake();
 +            };
 +            port2.postMessage(null);
 +        }
@@ -352,7 +372,7 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
      if (timeout_ms > 0) {
          struct timespec abstime;
          sys_monotonic_time(&abstime);
-@@ -772,6 +836,10 @@
+@@ -772,6 +843,10 @@
          return NULL;
      }
  

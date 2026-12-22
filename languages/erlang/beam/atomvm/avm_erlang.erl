@@ -83,7 +83,8 @@ apply(M, F, [A1, A2, A3, A4, A5, A6, A7, A8]) -> M:F(A1, A2, A3, A4, A5, A6, A7,
 apply(M, F, [A1, A2, A3, A4, A5, A6, A7, A8, A9]) -> M:F(A1, A2, A3, A4, A5, A6, A7, A8, A9);
 apply(M, F, [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10]) -> M:F(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10);
 apply(M, F, [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11]) -> M:F(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
-apply(M, F, [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12]) -> M:F(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12).
+apply(M, F, [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12]) -> M:F(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12);
+apply(_, _, [_, _, _, _, _, _, _, _, _, _, _, _, _ | _]) -> erlang:error({not_supported_by_atomvm, {erlang, apply, "more than 12 arguments"}}).
 
 adler32(D) -> {A, B} = lists:foldl(fun(C, {X, Y}) -> X1 = (X + C) rem 65521, {X1, (Y + X1) rem 65521} end, {1, 0}, erlang:binary_to_list(erlang:iolist_to_binary(D))), B bsl 16 bor A.
 append(A, B) -> A ++ B.

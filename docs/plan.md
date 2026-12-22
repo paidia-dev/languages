@@ -2388,7 +2388,7 @@ built a virtual machine for them for the browser, and the package takes both (L4
 
 | | The BEAM, by Popcorn | AtomVM |
 |---|---|---|
-| Whose | Software Mansion's port of OTP's own virtual machine (Popcorn 1.0.2, Apache-2.0), built from OTP's source with their patches and by their steps, with none of ours | The AtomVM project's own build for Emscripten (Apache-2.0 or LGPL-2.1), branch `release-0.7` at `a0bb8cd`, with a patch of 126 lines |
+| Whose | Software Mansion's port of OTP's own virtual machine (Popcorn 1.0.2, Apache-2.0), built from OTP's source with their patches and by their steps, with none of ours | The AtomVM project's own build for Emscripten (Apache-2.0 or LGPL-2.1), branch `release-0.7` at `a0bb8cd`, with a patch of 139 lines |
 | Needs | threads: an isolated frame (Chromium), or a page its site isolates (every browser) | JSPI (Chrome 137, Firefox 153, Safari 27) |
 | Variant | the first | the second, Erlang's only |
 
@@ -2400,20 +2400,22 @@ built a virtual machine for them for the browser, and the package takes both (L4
 - **Why AtomVM beside it.** Without it Erlang would not run on an ordinary page in Firefox and
   Safari. It costs the reader nothing where the BEAM runs, and a site 2.4 MB on disk. It runs the
   same compiler, library and examples, with the same output.
-- **The patch** (`_erlang/atomvm.patch`, 126 lines). AtomVM's build for the web is itself
+- **The patch** (`_erlang/atomvm.patch`, 139 lines). AtomVM's build for the web is itself
   threaded, so it would not run where it is needed:
-  - 76 lines are a build option, `AVM_EMSCRIPTEN_JSPI`: no `-pthread`; with nothing to do, the
+  - 83 lines are a build option, `AVM_EMSCRIPTEN_JSPI`: no `-pthread`; with nothing to do, the
     virtual machine suspends until a message or a timer; while it computes, it does so for a
     moment every 50 ms, or a Stop would not reach it (a computing program takes at most 4 %
-    longer), and one that the page has done with never goes on; what the other build hands to the
-    page's thread is a plain call; a module that is missing is not asked of the network;
+    longer), and one that the page has done with leaves its stack, as V8 keeps a suspended stack
+    for good, and the memory with it; what the other build hands to the page's thread is a plain
+    call; a module that is missing is not asked of the network;
   - 11 lines are OTP 29's instruction `is_any_native_record`, which OTP's own library uses. Its
     answer is no, as AtomVM has no such records;
-  - 39 lines mend five errors of its own: a function that ends in a call which waits for another
+  - 45 lines mend six errors of its own: a function that ends in a call which waits for another
     process (`process_info/2`, `demonitor/2`) ran again from its middle; `undef` did not say which
     function is missing; `M#{q := 1}` raised `badarg` for `{badkey, q}`; a process made for a
-    function that is missing (`spawn/3`) ended the virtual machine, as `spawn(fun M:F/0)` did; a
-    string of more than 65535 bytes in a program or a `term_to_binary/1` lost most of them.
+    function that is missing (`spawn/3`) ended the virtual machine, as `spawn(fun M:F/0)` did, and
+    one made for a function built in failed; a process made for a fun that takes arguments ran it
+    with `[]`; a string of more than 65535 bytes in a program or a `term_to_binary/1` lost most of them.
 - **The library's gaps on AtomVM** are filled by about 355 lines of Erlang in
   `languages/erlang/beam/atomvm/`, each module with a line on which gap it is for. They are for
   AtomVM 0.7.0: when it fills one, the module goes, and with the last one `merge.erl`, which joins
@@ -2448,16 +2450,19 @@ built a virtual machine for them for the browser, and the package takes both (L4
   - with an error that says so: `ets:tab2list`, `foldl`, `info`, `match`, `select`, the traversals,
     ordered tables and heirs; `counters` and `atomics`; `re`; files, OTP's include files too;
     names in `global`; integers over 256 bits; native records; a new version of a loaded module;
-    some keys of `process_info/2`; the local time of another day;
+    some keys of `process_info/2`; the local time of another day; `apply/3` with more than 12
+    arguments;
   - without an error, as each would need a change of the virtual machine: `lists:keyfind/3` and
     `keymember/3` do not match 1 with 1.0; a fun called with the wrong number of arguments raises
-    `badarity` without the fun and the arguments; `0.0 =:= -0.0` is true; `max(1, 1.0)` is the
-    second, `min(1.0, 1)` too; `~p` prints `1500.0`, not `1.5e3`; `erlang:display_string/1` prints
-    nothing; `string:to_float("1.5e")` finds no number; the reason a monitor or a link gets has an
-    empty stack trace; a stack trace leaves out the caller of a function that itself calls nothing,
-    may show a call twice, and gives the number of the arguments for the arguments; a map's keys
-    come in another order, and `phash2` gives other numbers; `is_process_alive/1` holds for a
-    moment after `exit(P, kill)`; `erlang:system_info(otp_release)` is 27;
+    `badarity` without the fun and the arguments, and `spawn/1` of one raises it where it is
+    called, not in the new process; `0.0 =:= -0.0` is true; `max(1, 1.0)` is the second,
+    `min(1.0, 1)` too; `~p` prints `1500.0`, not `1.5e3`; `erlang:display_string/1` prints nothing;
+    `string:to_float("1.5e")` finds no number; `erlang:hibernate/3` with wrong arguments waits for
+    good; the reason a monitor or a link gets has an empty stack trace; a stack trace leaves out the
+    caller of a function that itself calls nothing, may show a call twice, and gives the number of
+    the arguments for the arguments; a map's keys come in another order, and `phash2` gives other
+    numbers; `is_process_alive/1` holds for a moment after `exit(P, kill)`;
+    `erlang:system_info(otp_release)` is 27;
   - in time: it interprets, so the compiler, itself Erlang, takes 3 to 7 s for a program of 100
     lines, for a run as for a listing, and 12 s where it has large records (the BEAM: 0.2 to
     0.5 s). Both leave out the compiler's optimizer (`no_ssa_opt`), which takes longer than it gains.
@@ -2476,8 +2481,8 @@ built a virtual machine for them for the browser, and the package takes both (L4
   functions), and what Elixir warns of in it is printed, though the editor leaves it out.
 - **Every run has a virtual machine of its own, which ends with it.** Playgrounds on a page share a
   worker, so nothing else would keep a run from what another left: a process, a timer, a module, a
-  setting, a file. JavaScript ends it, by ending the BEAM's threads or by never taking up AtomVM
-  again, so a Stop needs nothing of the program: it may compute, take memory or start processes
+  setting, a file. JavaScript ends it, by ending the BEAM's threads or by letting AtomVM leave
+  its stack, so a Stop needs nothing of the program: it may compute, take memory or start processes
   without an end. The next virtual machine starts then, and only a Run pressed at once waits for
   it. At most four are there at a time; a listing leaves its own to the next request.
 - The `<id>-input` checks run all this: two at once, a Stop beside a run of programs that print,
@@ -2503,8 +2508,8 @@ built a virtual machine for them for the browser, and the package takes both (L4
   Seconds from the press of Run, the virtual machine's start included, on a machine at a load of
   40 to 55 on 16 cores; "pressed at once" is as the last run ends, before the next virtual machine
   is ready. "Half a core" is the same under `CPUQuota=50%`, throttled in 75 to 100 % of its
-  periods. Fifty runs in a row of each, in each browser, end well and take no longer at the end.
-  The limit of a run is 60 s (`timeoutMs`).
+  periods. Two hundred runs in a row of each, in each browser, end well, take no longer at the end
+  and leave the browser's memory level. The limit of a run is 60 s (`timeoutMs`).
 
 The order is the author's rule: the more complete build is the first variant. The patch and the
 filled gaps are accepted at this size (2026-12-22); more of either is a new decision.

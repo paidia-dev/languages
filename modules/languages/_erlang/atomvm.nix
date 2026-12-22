@@ -7,22 +7,24 @@
 #            have one (languages/erlang/beam/atomvm/merge.erl), and the playground's
 #            own; the archive is AtomVM's format, made by its packbeam
 #
-# The patch (126 lines; AtomVM's build for the web needs threads, so shared memory, which
+# The patch (139 lines; AtomVM's build for the web needs threads, so shared memory, which
 # only an isolated frame has):
 #   - AVM_EMSCRIPTEN_JSPI, a build option: no `-pthread'; where the virtual machine
 #     has nothing to do it suspends (JavaScript Promise Integration) until a message
 #     or a timer, instead of waiting on a condition variable, and while it computes it
 #     does so for a moment every 50 ms, or JavaScript would never have a turn; one that
-#     the page has done with is never taken up again; what the other
-#     build hands to the browser's main thread is a call; a module that is not there is
-#     not asked of the network; a classic script, which the sandbox's workers load
+#     the page has done with leaves its stack, as V8 frees no suspended stack, nor the
+#     memory it holds; what the other build hands to the browser's main thread is a call;
+#     a module that is not there is not asked of the network; a classic script, which the
+#     sandbox's workers load
 #   - OTP 29's instruction `is_any_native_record', whose answer is no: OTP's
 #     evaluator and formatter use it, and AtomVM has no such records
 #   - a native function that waits for another process, called last in a function that
 #     has a stack frame (`process_info/2' of another process), returns to the right place
 #   - `undef' says which function is missing, and `{badkey, Key}' which key
 #   - a process made to run a function that is missing (`spawn/3') fails alone, where it ended
-#     the virtual machine; and `spawn(fun M:F/0)' works
+#     the virtual machine; one can run a built-in function, or `fun M:F/0'; for a fun that takes
+#     arguments none is made (`badarity'), where they were `[]'
 #   - `term_to_binary', which the compiler uses for a program's literals, keeps a list of more
 #     than 65535 bytes whole
 #

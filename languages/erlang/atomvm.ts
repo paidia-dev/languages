@@ -14,8 +14,10 @@ interface AtomVM {
   FS: { writeFile(path: string, bytes: Uint8Array): void };
   cast(process: string, message: string): void;
   call(process: string, message: string): Promise<string>;
-  /** From then on it never goes on (atomvm.patch). */
+  /** Set, it leaves its stack when it is next woken (atomvm.patch). */
   ended?: boolean;
+  /** Ends its wait, in which JavaScript runs. */
+  wake?(): void;
 }
 
 /**
@@ -148,16 +150,21 @@ export async function startAtomVM(): Promise<Machine> {
       const characters = Array.from(JSON.stringify(request));
       while (characters.length > PART)
         module.cast("playground", characters.splice(0, PART).join(""));
-      const answer = await Promise.race([lost, module.call("playground", characters.join(""))]);
+      const asked = module.call("playground", characters.join("")).catch(() => {
+        // The program ended what answers.
+        throw new Halted(1);
+      });
+      const answer = await Promise.race([lost, asked]);
       if (out.length > 0) write("stdout", out.take());
       flushErr();
       write = () => {};
       return JSON.parse(answer) as Answer;
     },
-    // JavaScript runs only while it is suspended, on this one thread.
+    // JavaScript runs only while it is suspended, on this one thread. Woken, it leaves its stack.
     end() {
-      module.ended = true;
       write = () => {};
+      module.ended = true;
+      module.wake?.();
     },
     light: true,
   };
