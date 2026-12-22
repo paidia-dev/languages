@@ -55,6 +55,7 @@ const optional = (path: string) => (existsSync(path) ? readFileSync(path, "utf8"
 const SERVER_REQUESTS: Record<string, string> = {
   c: "format rename code-actions",
   cpp: "format rename code-actions",
+  elixir: "format",
   go: "format rename code-actions",
   koka: "code-actions",
   rocq: "code-actions",

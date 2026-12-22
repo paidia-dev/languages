@@ -72,6 +72,9 @@ Routes of one language or two:
   WASI SDK, and a simulator in JavaScript (ASim) taken out of its page, under a server in TypeScript
 - `twelf`: a Standard ML program built by MLton for WASI, with a small file of exports in Standard ML,
   under a server in TypeScript
+- `erlang`, `elixir`: Erlang's own compiler and library, run by a virtual machine built by
+  Emscripten, under a server in TypeScript: the BEAM in the threads of an isolated frame (Popcorn);
+  `erlang` has a second variant on a smaller one, AtomVM, on JSPI
 - `typst`: a server in Rust, JSON-RPC by hand, as the framework's `templates/rust`
 - `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
   under a TypeScript server; Merlin by js_of_ocaml

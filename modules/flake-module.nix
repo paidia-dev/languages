@@ -110,6 +110,8 @@ in
         "arm64"
         "gleam"
         "scala"
+        "erlang"
+        "elixir"
         "sql"
         "smtlib"
         "clingo"
