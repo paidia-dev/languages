@@ -106,6 +106,26 @@ test("at most four at once; the fifth waits its turn, and may give up", async ()
   await Promise.all([...four, fifth]);
 });
 
+test.each([
+  ["left something behind", { status: "ok", spent: true }],
+  ["broke what answers", { error: "badmatch" }],
+] as const)("a run that %s has the next one on a new virtual machine", async (_, answer) => {
+  const { made, start } = fakes();
+  const ask = machines(start, await start());
+  const a = ask(request("a"), never);
+  await settled();
+  made[0]?.answer(answer);
+  expect(await a).toEqual(answer);
+  const b = ask(request("b"), never);
+  await settled();
+  made[1]?.answer({});
+  await b;
+  expect(made.map((m) => [m.asked, m.ended])).toEqual([
+    [["a"], true],
+    [["b"], false],
+  ]);
+});
+
 test("a program that ends its virtual machine ends no other, and another is made", async () => {
   const { made, start } = fakes();
   const ask = machines(start, await start());

@@ -55,7 +55,6 @@ defmodule :playground_elixir do
     :ok = Supervisor.terminate_child(ExUnit.Supervisor, ExUnit.Server)
     {:ok, _} = Supervisor.restart_child(ExUnit.Supervisor, ExUnit.Server)
     settings = Application.get_all_env(:ex_unit)
-    loaded = MapSet.new(:code.all_loaded(), &elem(&1, 0))
 
     answer =
       case :playground.run(fn -> script(request) end, String.to_charlist(stdin)) do
@@ -67,7 +66,6 @@ defmodule :playground_elixir do
     # `ExUnit.start' changes its settings: the next run may call it again.
     for {key, _} <- Application.get_all_env(:ex_unit), do: Application.delete_env(:ex_unit, key)
     Application.put_all_env(ex_unit: settings)
-    forget(loaded)
     answer
   end
 
@@ -138,7 +136,7 @@ defmodule :playground_elixir do
   defp at_exit(result) do
     case :elixir_config.get_and_put(:at_exit, []) do
       [] -> result
-      hooks -> hooks |> Enum.reduce(result, &hook/2) |> at_exit()
+      hooks -> :lists.foldl(&hook/2, result, hooks) |> at_exit()
     end
   end
 
@@ -151,21 +149,11 @@ defmodule :playground_elixir do
   end
 
   # The calls of the script: without this module's, and with a line that was evaluated under the
-  # name of compiled ones, as Elixir's command prints no others.
+  # name of compiled ones, as Elixir's command prints no others. Still in the script's run, which
+  # may have an `Enum' of its own.
   defp own(stack) do
-    for {m, f, a, at} <- Enum.take_while(stack, &(elem(&1, 0) != __MODULE__)), m != :erl_eval do
+    for {m, f, a, at} <- :lists.takewhile(&(elem(&1, 0) != __MODULE__), stack), m != :erl_eval do
       {if(f == :__FILE__, do: :elixir_compiler_0, else: m), f, a, at}
-    end
-  end
-
-  # The modules the script defined and loaded, so that the next run starts without them.
-  defp forget(loaded) do
-    for {module, path} <- :code.all_loaded(),
-        not MapSet.member?(loaded, module),
-        not is_list(path) or path == [] do
-      :code.purge(module)
-      :code.delete(module)
-      :code.purge(module)
     end
   end
 
@@ -209,7 +197,8 @@ defmodule :playground_elixir do
         column: column || 0,
         hidden: d[:file] != nil and Path.basename(d.file) == @hidden,
         severity: if(severity == :error, do: 1, else: 2),
-        message: IO.chardata_to_string(message)
+        # It has colours, for a terminal.
+        message: Regex.replace(~r/\e\[[\d;]*m/, IO.chardata_to_string(message), "")
       }
     end
   end

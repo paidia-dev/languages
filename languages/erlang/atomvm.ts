@@ -5,7 +5,7 @@
  * a message to a registered process that answers with a promise.
  */
 import { reports } from "./crash.ts";
-import type { Answer, Machine, Request, Stream } from "./machine.ts";
+import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
 import { provideLocation } from "./node.ts";
 
 /** What is used of Emscripten's module and AtomVM's additions to it. */
@@ -15,8 +15,12 @@ interface AtomVM {
   call(process: string, message: string): Promise<string>;
 }
 
-/** Marks on the standard error: ready, and around what the program writes there (playground_host.erl). */
+/**
+ * Marks on the standard error: ready, gone, and around what the program writes there
+ * (playground_host.erl).
+ */
 const READY = 6;
+const GONE = 4;
 const BEGIN = 14;
 const END = 15;
 
@@ -79,9 +83,23 @@ export async function startAtomVM(): Promise<Machine> {
     if (found.reports !== "") write("stderr", new TextEncoder().encode(found.reports));
   };
 
+  /** Who waits, for the start or an answer, hears that the virtual machine has ended. */
+  let ended: Error | undefined;
+  let lose = (_: Error) => {};
+  const end = (reason: Error) => {
+    if (ended !== undefined) return;
+    ended = reason;
+    // Its own last words, "Return value: ok", are not the program's.
+    if (out.length > 0) write("stdout", out.take());
+    write = () => {};
+    lose(reason);
+  };
+
   const module = await new Promise<AtomVM>((resolve, reject) => {
+    lose = reject;
+    // What it said last is the reason, such as "Cannot handle out of memory.".
     const failed = (reason: unknown) =>
-      reject(new Error(`AtomVM did not start: ${String(reason)}${own === "" ? "" : `\n${own}`}`));
+      end(new Error(`AtomVM stopped: ${`${String(reason)}\n${own}`.trim()}`));
     const given = {
       arguments: ["/erlang.avm"],
       locateFile: (path: string) => path,
@@ -95,6 +113,7 @@ export async function startAtomVM(): Promise<Machine> {
       stderr: (byte: number | null) => {
         if (byte === null) return;
         if (byte === READY && !inProgram) resolve(given as unknown as AtomVM);
+        else if (byte === GONE && !inProgram) end(new Halted(1));
         else if (byte === BEGIN || byte === END) {
           flushErr();
           inProgram = byte === BEGIN;
@@ -111,17 +130,24 @@ export async function startAtomVM(): Promise<Machine> {
   return {
     async ask(request: Request, to = () => {}): Promise<Answer> {
       write = to;
+      const lost = new Promise<never>((_, reject) => {
+        lose = reject;
+      });
       const characters = Array.from(JSON.stringify(request));
       while (characters.length > PART)
         module.cast("playground", characters.splice(0, PART).join(""));
-      const answer = await module.call("playground", characters.join(""));
+      const answer = await Promise.race([lost, module.call("playground", characters.join(""))]);
       if (out.length > 0) write("stdout", out.take());
       flushErr();
       write = () => {};
-      return JSON.parse(answer) as Answer;
+      // It unloads no module, and another starts in some 20 ms, so each run has a new one.
+      return { ...(JSON.parse(answer) as Answer), spent: request.do === "run" };
     },
-    stop: () => module.cast("playground", "stop"),
-    // One thread's: it waits for a message for good, and goes with the last reference to it.
-    end() {},
+    stop() {
+      if (ended === undefined) module.cast("playground", "stop");
+    },
+    end() {
+      if (ended === undefined) module.cast("playground", "halt");
+    },
   };
 }

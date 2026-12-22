@@ -41,6 +41,8 @@ export interface Answer {
   diagnostics?: Finding[];
   /** `playground.erl` itself failed. */
   error?: string;
+  /** The program changed what the next one would find, so that one needs a new virtual machine. */
+  spent?: boolean;
 }
 
 export interface Machine {
@@ -49,13 +51,13 @@ export interface Machine {
    * next waits for this one's answer.
    */
   ask(request: Request, write?: (stream: Stream, bytes: Uint8Array) => void): Promise<Answer>;
-  /** Ends the program that runs, whose `ask` then answers. */
+  /** Ends the program that runs, whose `ask` then answers or fails. Never throws. */
   stop(): void;
-  /** Ends the virtual machine, which is of no more use. */
+  /** Ends the virtual machine, which is of no more use. Never throws. */
   end(): void;
 }
 
-/** The program ended the virtual machine (`halt`), so another must start. */
+/** The program ended the virtual machine (by `halt`, say), so another must start. */
 export class Halted extends Error {
   readonly code: number;
   constructor(code: number) {

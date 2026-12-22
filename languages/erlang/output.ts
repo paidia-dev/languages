@@ -88,7 +88,8 @@ const MOST = 4;
 /**
  * The virtual machines of a worker, which every playground on a page shares. Each request has
  * one to itself until its answer, so that a program that waits keeps its processes, its output
- * and its end, whatever runs beside it. One is kept for the next request.
+ * and its end, whatever runs beside it. One is kept for the next request, unless its program left
+ * something behind.
  */
 export function machines(start: () => Promise<Machine>, first: Machine) {
   const idle: Promise<Machine>[] = [Promise.resolve(first)];
@@ -120,6 +121,11 @@ export function machines(start: () => Promise<Machine>, first: Machine) {
         () => {},
       );
     }
+  };
+  /** One is gone. The next request need not wait for another to start. */
+  const gone = () => {
+    all--;
+    if (idle.length === 0) idle.push(begin());
   };
   /** A machine, or the signal's reason if it aborts first. */
   const take = (signal: AbortSignal) =>
@@ -163,15 +169,15 @@ export function machines(start: () => Promise<Machine>, first: Machine) {
       signal.throwIfAborted();
       asked = true;
       const answer = await machine.ask(request, write);
-      idle.push(Promise.resolve(machine));
+      if (answer.spent || answer.error !== undefined) {
+        machine.end();
+        gone();
+      } else idle.push(Promise.resolve(machine));
       return answer;
     } catch (error) {
       if (!asked) idle.push(Promise.resolve(machine));
-      else {
-        // It is gone, by the program's own `halt' or a failure. The next one need not wait.
-        all--;
-        if (error instanceof Halted && idle.length === 0) idle.push(begin());
-      }
+      else if (error instanceof Halted) gone();
+      else all--;
       throw error;
     } finally {
       signal.removeEventListener("abort", stop);
@@ -204,7 +210,10 @@ export async function runner(
 
   const run = async (asked: ProduceContext) => {
     const { document, firstLine, context, stdin, argv, emit, signal } = asked;
-    const print = printer(emit);
+    // Between a Stop and the program's end there is more to print, and `emit` throws.
+    const print = printer((items) => {
+      if (!signal.aborted) emit(items);
+    });
     let answer: Answer;
     try {
       answer = await ask(

@@ -27,7 +27,10 @@ interface Beam {
 }
 
 /** From `playground_host.erl`: it is ready, an answer, or what the program writes. */
-type Message = { ready: true } | { answer: string } | { stream: Stream; bytes: string };
+type Message =
+  | { ready: true }
+  | { answer: string; spent: boolean }
+  | { stream: Stream; bytes: string };
 
 const HOME = "/home/web_user";
 const PROCESS = "playground";
@@ -66,17 +69,18 @@ export async function startBeam(applications: string[], module: string): Promise
     }>,
   ]);
   let write: (stream: Stream, bytes: Uint8Array) => void = () => {};
-  let pending: { resolve(answer: Answer): void; reject(reason: Error): void } | undefined;
+  /** Who waits: for the start, then for each answer. */
+  let pending: { resolve?(answer: Answer): void; reject(reason: Error): void } | undefined;
   let ended: Error | undefined;
+  const end = (reason: Error) => {
+    ended ??= reason;
+    pending?.reject(ended);
+    pending = undefined;
+  };
 
-  let beam: Beam | undefined;
-  await new Promise<void>((resolve, reject) => {
-    const end = (reason: Error) => {
-      ended ??= reason;
-      reject(ended);
-      pending?.reject(ended);
-      pending = undefined;
-    };
+  const beam = await new Promise<Beam>((resolve, reject) => {
+    pending = { reject };
+    let made: Beam;
     create({
       arguments: [
         ...EMULATOR,
@@ -88,7 +92,7 @@ export async function startBeam(applications: string[], module: string): Promise
       ],
       preRun: [
         (m: Beam) => {
-          beam = m;
+          made = m;
           Object.assign(m.ENV, {
             BINDIR: "/bin",
             EMU: "beam",
@@ -115,9 +119,10 @@ export async function startBeam(applications: string[], module: string): Promise
         const { type, data } = JSON.parse(envelope) as { type: string; data?: Message };
         if (type !== "vm_message" || data === undefined) return;
         if ("bytes" in data) write(data.stream, bytesOf(data.bytes));
-        else if ("ready" in data) resolve();
+        else if ("ready" in data) resolve(made);
         else if ("answer" in data) {
-          pending?.resolve(JSON.parse(data.answer) as Answer);
+          write = () => {};
+          pending?.resolve?.({ ...(JSON.parse(data.answer) as Answer), spent: data.spent });
           pending = undefined;
         }
       },
@@ -127,39 +132,33 @@ export async function startBeam(applications: string[], module: string): Promise
     }).catch(end);
   });
 
-  const send = (to: Beam, message: string) => {
+  const send = (message: string) => {
+    if (ended !== undefined) return;
     const term = external(new TextEncoder().encode(message));
-    const at = to._malloc(term.length);
-    to.HEAPU8.set(term, at);
+    const at = beam._malloc(term.length);
+    beam.HEAPU8.set(term, at);
     const byName = 0;
-    const status = to.ccall(
+    const status = beam.ccall(
       "sendVmMessage",
       "number",
       ["number", "string", "number", "number", "number"],
       [byName, PROCESS, PROCESS.length, at, term.length],
     );
-    to._free(at);
-    if (status !== 0) throw new Error(`The BEAM took no message (${status}).`);
+    beam._free(at);
+    if (status !== 0) end(new Error(`The BEAM took no message (${status}).`));
   };
 
   return {
     ask(request: Request, to = () => {}): Promise<Answer> {
       return new Promise<Answer>((resolve, reject) => {
-        if (ended !== undefined || beam === undefined) {
-          reject(ended ?? new Error("The BEAM is not there."));
-          return;
-        }
         write = to;
         pending = { resolve, reject };
-        send(beam, JSON.stringify(request));
+        if (ended !== undefined) end(ended);
+        send(JSON.stringify(request));
       });
     },
-    stop() {
-      if (beam !== undefined && ended === undefined) send(beam, "stop");
-    },
+    stop: () => send("stop"),
     // Its threads end with it.
-    end() {
-      if (beam !== undefined && ended === undefined) send(beam, "halt");
-    },
+    end: () => send("halt"),
   };
 }
