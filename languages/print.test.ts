@@ -4,7 +4,7 @@ import { printer } from "./print.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-function start() {
+function start(burst?: number) {
   const sent: string[] = [];
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -13,7 +13,7 @@ function start() {
       const { stream, text } = data as { stream: string; text: string };
       sent.push(`${stream}: ${text}`);
     }
-  });
+  }, burst);
   const taken = () => sent.splice(0);
   return { print, flush, taken, wait: (ms: number) => (now += ms) };
 }
@@ -30,6 +30,16 @@ test("the first line goes out at once, and the next ones together", () => {
   expect(taken()).toEqual(["stdout: two\nthree\nfour\n"]);
   flush();
   expect(taken()).toEqual(["stdout: fi"]);
+});
+
+test("with a burst, as many lines go out at once, and one more for each 40 ms", () => {
+  const { print, taken, wait } = start(2);
+  for (const line of ["one\n", "two\n", "three\n"]) print("stdout", line);
+  expect(taken()).toEqual(["stdout: one\n", "stdout: two\n"]);
+  wait(41);
+  print("stdout", "four\n");
+  print("stdout", "five\n");
+  expect(taken()).toEqual(["stdout: three\nfour\n"]);
 });
 
 test("a line printed after a pause does not wait", () => {
