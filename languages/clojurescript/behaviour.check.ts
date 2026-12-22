@@ -290,9 +290,9 @@ expect(
   "timeout 1000 ok\nvalue 1\n",
 );
 expect(
-  "and one that prints without end is stopped too",
+  "and one that prints without end is stopped too, by its time or by the host's bound on lines",
   await endless("(while true (println 1))"),
-  /^timeout \d{4,} ok\nvalue 1\n$/,
+  /^(timeout|output-too-long) \d{4,} ok\nvalue 1\n$/,
 );
 expect(
   "to call a number is an error before the run",

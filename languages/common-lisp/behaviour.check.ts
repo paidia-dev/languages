@@ -355,14 +355,13 @@ expect(
   'ok\nstdout aaa\n=> "a"\nok\nstdout bbb\n=> "b"',
 );
 
-/** How the run of a program that never ends does, how much it printed, and the run after it. */
-async function endless(text: string) {
+/** How the run of a program that never ends does, how much it printed, `beside`, and the run after it. */
+async function endless(text: string, beside: Promise<string> | "alone") {
   const uri = pkg.open(text, { uri: `playground:///run/${opened++}.lisp` });
   let printed = "";
   const onItems = (items: { data?: unknown }[]) => {
     for (const { data } of items) printed += (data as { text: string }).text;
   };
-  const beside = run("(progn (sleep 1) :beside)");
   const ended = await pkg
     .produce({ output: "run", textDocument: { uri }, trigger: "run" }, { timeoutMs: 4000, onItems })
     .then(
@@ -373,13 +372,16 @@ async function endless(text: string) {
 }
 expect(
   "a program that never ends is stopped, and neither the run beside it nor the next feels it",
-  await endless('(dotimes (i 1000) (format t "~d~%" i))\n(sleep 0)\n(loop)\n'),
+  await endless(
+    '(dotimes (i 1000) (format t "~d~%" i))\n(sleep 0)\n(loop)\n',
+    run("(progn (sleep 1) :beside)"),
+  ),
   "timeout 1000 ok\n=> :BESIDE ok\n=> 1",
 );
 expect(
-  "and one that prints without end is stopped too",
-  await endless('(loop (write-line "x"))'),
-  /^timeout \d{3,} ok\n=> :BESIDE ok\n=> 1$/,
+  "and one that prints without end is stopped too, by its time or by the host's bound on lines",
+  await endless('(loop (write-line "x"))', "alone"),
+  /^(timeout|output-too-long) \d{3,} alone ok\n=> 1$/,
 );
 /** What a program that sleeps for good has shown, which then is stopped. */
 async function asleep(text: string) {

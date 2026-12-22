@@ -197,7 +197,8 @@ ${CUBES.replace("(check-sat)", "(check-sat)\n".repeat(searches))}
 }
 {
   // A request reaches the worker between two commands, however many scripts wait for a turn.
-  const SEARCH_MS = 1000;
+  // The host gives a stopped script a second to answer, so a search must be shorter.
+  const SEARCH_MS = 500;
   const stop = new AbortController();
   const begun = [1, 2, 3].map(
     (x) =>
