@@ -79,7 +79,9 @@ export function rangeOf(text: string, report: Report): Range {
 /** The message of an uncaught exception without its place and stack, which the output shows. */
 export function headline(message: string): string {
   const [first = ""] = message.split("\nStack trace:\n", 1);
-  return /^Uncaught /.test(first) ? first.replace(/ in \/\S+:\d+$/, "") : message;
+  if (!/^Uncaught /.test(first)) return message;
+  // A TypeError's message ends in "called in <file> on line 5 and defined", then its place.
+  return first.replace(/( and defined)? in \/\S+:\d+$/, "");
 }
 
 /**

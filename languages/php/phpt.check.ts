@@ -1,15 +1,16 @@
 /**
  * Runs PHP's own tests (`*.phpt`, from the release's source) of the language and of what this
- * build has on the interpreter the package ships, and compares what fails with phpt.known, which
- * names the tests known to fail and why. Run by the `php-tests` check, under Node.js:
+ * build has on the interpreter the package ships, and compares what fails, and what asks to be
+ * skipped, with phpt.known, which names those tests and why. Run by the `php-tests` check, under
+ * Node.js:
  *
  *   node languages/php/phpt.check.ts <dir with php.js and php.wasm> <php source>
  *     [--jobs <n>] [--out <results.json>] [<directory or test of the source>…]
  *
  * With directories it runs those in place of `AREAS`. All of them take about five minutes of one
- * core. A test that needs an extension this build has not is skipped, as by PHP's own runner
- * (run-tests.php), whose rules this one follows as far as these tests use them; a test of a web
- * server's request is skipped too. For a new release, `--out` keeps every result to compare.
+ * core. The rules are those of PHP's own runner (run-tests.php), as far as these tests use them.
+ * A test that needs an extension this build has not, or a web server's request, or that PHP marks
+ * as failing now and then, is skipped with no entry in phpt.known. For a new release, `--out` keeps every result to compare.
  */
 import { existsSync, globSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -18,14 +19,18 @@ import { parseArgs } from "node:util";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { loadPhpFrom } from "./engine-node.ts";
 
-/** Not here: PHP's tests of files, directories, streams and the network, which need a system. */
+/**
+ * Not here, of the standard library's: `file`, `streams`, `poll`, `network`, `dns`, `http` and `mail`,
+ * which are about a system's disk, sockets and processes.
+ */
 const AREAS = [
   "Zend/tests",
-  ..."basic classes func lang output strings".split(" ").map((name) => `tests/${name}`),
+  ..."basic classes func lang output security strings".split(" ").map((name) => `tests/${name}`),
   ..."bcmath calendar ctype date dom filter hash iconv json lexbor mbstring pcre pdo_sqlite random reflection session simplexml spl sqlite3 tokenizer uri xml xmlreader xmlwriter"
     .split(" ")
     .map((name) => `ext/${name}/tests`),
-  ..."array crypt general_functions math password random serialize strings url versioning"
+  "ext/standard/tests/*.phpt",
+  ..."array assert class_object crypt dir directory filters general_functions hrtime image ini_info math misc password random serialize strings time url versioning"
     .split(" ")
     .map((name) => `ext/standard/tests/${name}`),
 ];
@@ -61,7 +66,36 @@ const SETTINGS = [
 
 interface Result {
   is: "pass" | "skip" | "fail" | "timeout";
+  /** What a failing test printed; of a skipped one, what it said when it asked to be skipped. */
   got?: string;
+}
+
+/** What phpt.known tells of a test. */
+interface Known {
+  is: "fail" | "skip" | "endless";
+  /** What it prints when it fails for the reason given. */
+  says?: string;
+}
+
+/**
+ * phpt.known: a paragraph for each cause, which begins with it (`#`). Then a line `says <text>`, if
+ * every test of the paragraph prints that text when it fails, and the tests: `skip <path>` for one
+ * that asks to be skipped, `endless <path>` for one that would wait for the time limit and is not
+ * run, and the path alone for one that fails.
+ */
+function readKnown(): Map<string, Known> {
+  const known = new Map<string, Known>();
+  let says: string | undefined;
+  for (const line of readFileSync(join(import.meta.dirname, "phpt.known"), "utf8").split("\n")) {
+    if (line === "") says = undefined;
+    else if (line.startsWith("says ")) says = line.slice(5);
+    else if (!line.startsWith("#")) {
+      const [test = "", word] = line.split(" ").reverse();
+      const is = word === "skip" || word === "endless" ? word : "fail";
+      known.set(test, { is, ...(says === undefined ? {} : { says }) });
+    }
+  }
+  return known;
 }
 
 if (isMainThread) await main();
@@ -74,19 +108,12 @@ async function main() {
   });
   const [php, source, ...areas] = positionals;
   if (!php || !source) throw new Error("usage: phpt.check.ts <php-dir> <php-source> [<area>…]");
-  const known = readFileSync(join(import.meta.dirname, "phpt.known"), "utf8").split("\n");
-  const failing = new Set(known.filter((line) => line.endsWith(".phpt") && !line.includes(" ")));
-  // Not run: each would wait for the time limit.
-  const endless = known
-    .filter((line) => line.startsWith("endless "))
-    .map((line) => line.slice("endless ".length));
+  const known = readKnown();
   const tests = (areas.length > 0 ? areas : AREAS)
     .flatMap((area) =>
-      area.endsWith(".phpt")
-        ? [area]
-        : globSync("**/*.phpt", { cwd: join(source, area) }).map((path) => join(area, path)),
+      globSync(area.endsWith(".phpt") ? area : `${area}/**/*.phpt`, { cwd: source }),
     )
-    .filter((test) => !endless.includes(test))
+    .filter((test) => known.get(test)?.is !== "endless")
     .sort();
   if (tests.length === 0) throw new Error(`no tests in ${source}`);
 
@@ -133,11 +160,15 @@ async function main() {
   for (const test of tests) {
     const { is, got } = results[test] as Result;
     count[is]++;
-    const fails = is === "fail" || is === "timeout";
-    if (fails === failing.has(test)) continue;
+    const { is: expected = "pass", says } = known.get(test) ?? {};
+    // A test that is skipped for what it is, not for what it finds, says nothing.
+    const now = is === "timeout" ? "fail" : is === "skip" && got === undefined ? "pass" : is;
+    if (now === expected && (says === undefined || got?.includes(says))) continue;
     wrong++;
-    if (fails) console.log(`FAIL ${test} (${is})\n${(got ?? "").slice(0, 600)}\n`);
-    else console.log(`FAIL ${test} is in phpt.known, and its result is: ${is}\n`);
+    const because = says === undefined ? "" : ` with: ${says}`;
+    console.log(
+      `FAIL ${test}: ${is}, expected ${expected}${because}\n${(got ?? "").slice(0, 600)}\n`,
+    );
   }
   console.log(`${tests.length} of PHP's tests: ${JSON.stringify(count)}, ${wrong} not as expected`);
   if (wrong > 0) process.exit(1);
@@ -159,13 +190,13 @@ async function lane({ php, source }: { php: string; source: string }) {
         const stat = statSync(join(source, path));
         if (stat.isDirectory()) {
           if (deep && name !== "tests") take(path, true);
-        } else if (!name.endsWith(".phpt") && stat.size < 3e6)
+        } else if ((!name.endsWith(".phpt") || name === "common.phpt") && stat.size < 3e6)
           files.push([path, readFileSync(join(source, path))]);
       }
     };
     take(dir, true);
     for (let up = dirname(dir); /(^|\/)tests(\/|$)/.test(up); up = dirname(up)) take(up, false);
-    for (const shared of ["ext/pdo/tests", "tests"]) take(shared, false);
+    for (const shared of ["ext/pdo/tests", "ext/standard/tests/file", "tests"]) take(shared, false);
     near = { of: dir, files };
     return files;
   };
@@ -204,10 +235,13 @@ async function lane({ php, source }: { php: string; source: string }) {
     return Buffer.concat(written).toString("latin1");
   };
 
+  const list = "<?php echo strtolower(implode(' ', get_loaded_extensions()));";
+  // "zend opcache" is `opcache` in the tests.
+  const extensions = new Set((await run("extensions.php", list, {})).split(" "));
   port.on("message", async (test: string) => {
     let result: Result;
     try {
-      result = await judge(test, readFileSync(join(source, test), "latin1"), run);
+      result = await judge(test, readFileSync(join(source, test), "latin1"), extensions, run);
     } catch (error) {
       result = { is: "fail", got: String((error as Error).stack) };
     }
@@ -215,12 +249,6 @@ async function lane({ php, source }: { php: string; source: string }) {
   });
   port.postMessage("ready");
 }
-
-const EXTENSIONS = new Set(
-  "core date hash json opcache pcre random reflection spl standard lexbor uri bcmath calendar ctype dom filter iconv libxml mbstring pdo pdo_sqlite session simplexml sqlite3 tokenizer xml xmlreader xmlwriter".split(
-    " ",
-  ),
-);
 
 /** Sections of a test that need a web server's request, a debugger, a terminal or another test. */
 const ELSEWHERE = [
@@ -242,7 +270,12 @@ type Run = (
   options: { settings?: string[]; argv?: string[]; stdin?: string; env?: Record<string, string> },
 ) => Promise<string>;
 
-async function judge(test: string, text: string, run: Run): Promise<Result> {
+async function judge(
+  test: string,
+  text: string,
+  extensions: Set<string>,
+  run: Run,
+): Promise<Result> {
   const parts = new Map<string, string>();
   let part = "";
   for (const line of text.split(/(?<=\n)/)) {
@@ -258,9 +291,11 @@ async function judge(test: string, text: string, run: Run): Promise<Result> {
   const tidy = (output: string) => output.replaceAll("\r\n", "\n").trim();
 
   const code = parts.get("FILE") ?? parts.get("FILEEOF");
-  if (code === undefined || parts.has("XFAIL") || ELSEWHERE.some((name) => parts.has(name)))
+  // Of a test marked XFAIL or FLAKY PHP itself does not say how it ends.
+  const open = parts.has("XFAIL") || parts.has("FLAKY");
+  if (code === undefined || open || ELSEWHERE.some((name) => parts.has(name)))
     return { is: "skip" };
-  if (lines("EXTENSIONS").some((name) => !EXTENSIONS.has(name.toLowerCase())))
+  if (lines("EXTENSIONS").some((name) => !extensions.has(name.toLowerCase())))
     return { is: "skip" };
 
   const path = test.replace(/\.phpt$/, ".php");
@@ -280,7 +315,7 @@ async function judge(test: string, text: string, run: Run): Promise<Result> {
       settings,
       env,
     });
-    if (/^\s*(skip|xfail|flaky)/i.test(said)) return { is: "skip" };
+    if (/^\s*(skip|xfail|flaky)/i.test(said)) return { is: "skip", got: said.trim() };
   }
   const argv = (parts.get("ARGS") ?? "")
     .trim()

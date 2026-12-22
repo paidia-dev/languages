@@ -193,6 +193,52 @@ expect(
   await marks("<?php\nfunction f() {\n  echo 1;\n", setup),
   { places: ["6:3 1 Unclosed '{'"] },
 );
+// Texts whose shape may or may not be hidden code before the reader's own.
+const hides = "<?php\nfunction hidden($x) { return $x; }\n?>\n";
+const shapes: [name: string, text: string, places: string[]][] = [
+  [
+    "a loop left open around `?>` and `<?php`",
+    "<?php\nforeach ([1] as $x) {\n?>\n<?php\n  echo $x;\n}\n",
+    [],
+  ],
+  ["`if:` around them", "<?php\nif (true):\n?>\n<?php\necho 1;\nendif;\n", []],
+  ["a nowdoc that holds them", "<?php\n$s = <<<'E'\n?>\n<?php\necho 2;\nE;\n", []],
+  ["strict types after hidden code", `${hides}<?php\ndeclare(strict_types=1);\necho 1;\n`, []],
+  ["a namespace after hidden code", `${hides}<?php\nnamespace A;\necho 1;\n`, []],
+  [
+    "a syntax error after both",
+    `${hides}<?php\nnamespace A;\n$x = = 1;\n`,
+    ['6:6 1 syntax error, unexpected token "="'],
+  ],
+  [
+    "a function declared twice after both",
+    `${hides}<?php\ndeclare(strict_types=1);\nfunction f() {}\nfunction f() {}\n`,
+    ["7:1 1 Cannot redeclare function f()"],
+  ],
+  [
+    "strict types after hidden code, with a block around `?>` and `<?php`",
+    `${hides}<?php\ndeclare(strict_types=1);\nif (1) {\n?>\n<?php\n}\n`,
+    [],
+  ],
+  ["a class named as a hidden `use`", "<?php\nuse X\\Y;\n?>\n<?php\nclass Y {}\n", []],
+  ["a hidden function declared again", `${hides}<?php\nfunction hidden() {}\n`, []],
+  [
+    "a namespace that comes late",
+    "<?php\necho 1;\nnamespace A;\n",
+    [
+      "3:1 1 Namespace declaration statement has to be the very first statement or after any declare call in the script",
+    ],
+  ],
+  ["a call of hidden code", `${hides}<?php\necho hidden(1);\n`, []],
+  [
+    "strict types after a line `#!…` after hidden code",
+    `${hides}#!/usr/bin/env php\n<?php\ndeclare(strict_types=1);\n`,
+    [],
+  ],
+  ["a namespace after `<?PHP` after hidden code", `${hides}<?PHP\nnamespace A;\n`, []],
+];
+for (const [name, text, places] of shapes)
+  expect(`the server's marks: ${name}`, await marks(text), { places });
 expect("exit's status is told", await run("<?php echo 'a'; exit(3);"), {
   status: "error",
   stdout: "a",
@@ -255,6 +301,61 @@ expect(
     ],
   },
 );
+// Each answers from an invented value in Emscripten, or not at all.
+for (const [call, want, why] of [
+  ["getrusage()", false, "A page cannot measure the processor's time"],
+  ["sys_getloadavg()", false, "A page cannot see how busy the machine is"],
+  ["disk_free_space('/')", false, "There is no disk in the browser"],
+  ["disk_total_space('/')", false, "There is no disk in the browser"],
+  ["getservbyname('http', 'tcp')", false, "There is no list of services in the browser"],
+  ["getservbyport(80, 'tcp')", false, "There is no list of services in the browser"],
+  ["gethostbyname('example.org')", "example.org", "There is no network in the browser"],
+  ["gethostbyaddr('192.0.2.1')", "192.0.2.1", "There is no network in the browser"],
+  ["proc_nice(1)", false, "A page cannot change its priority"],
+  ["gethostbynamel('example.org')", false, "There is no network in the browser"],
+  ["syslog(LOG_INFO, 'x')", true, "There is no system log in the browser"],
+  ["chown(__FILE__, 5)", false, "Operation not permitted"],
+] as const) {
+  const { stdout, places } = await run(`<?php echo json_encode(${call});`);
+  expect(
+    `${call} warns that it cannot tell`,
+    { stdout, places: places.filter((p) => p.includes(`(): ${why}`)).map(() => "warned") },
+    { stdout: JSON.stringify(want), places: ["warned"] },
+  );
+}
+expect(
+  "the time limit cannot be set by its setting either",
+  await run("<?php echo json_encode(ini_set('max_execution_time', 5));"),
+  { stdout: "false" },
+);
+expect(
+  "the run's streams have their names in /dev too, and there is no terminal",
+  await run(
+    "<?php file_put_contents('/dev/stdout', 'a'); fwrite(fopen('/dev/stdout', 'a'), 'b'); file_put_contents('/dev/stderr', 'c'); echo json_encode([file('/dev/stdin'), fgets(STDIN), @fopen('/dev/tty', 'w'), @fopen('/dev/console', 'r')]);",
+    { stdin: "one\ntwo" },
+  ),
+  { status: "ok", stdout: 'ab[["one\\n","two"],"one\\n",false,false]', stderr: "c" },
+);
+expect(
+  "a lock is one handle's until it closes, and a wait for it that would never end is told",
+  await run(
+    "<?php [$a, $b] = [fopen('/tmp/x', 'w'), fopen('/tmp/x', 'w')]; echo json_encode([flock($a, LOCK_EX), flock($b, LOCK_SH | LOCK_NB, $taken), $taken, flock($b, LOCK_EX), fclose($a), flock($b, LOCK_EX | LOCK_NB)]);",
+  ),
+  {
+    status: "ok",
+    stdout: "[true,false,1,false,true,true]",
+    places: [
+      "1:1 2 flock(): The program itself holds this lock through another handle: to wait for it would never end",
+    ],
+  },
+);
+expect(
+  "setlocale() knows the C library's one locale and no other",
+  await run(
+    "<?php $old = setlocale(LC_ALL, 0); echo json_encode([setlocale(LC_ALL, 'de_DE.UTF-8', 'nonsense'), setlocale(LC_ALL, 0) === $old, setlocale(LC_ALL, ['xx', 'C']), setlocale(LC_ALL, $old) === $old, setlocale(LC_CTYPE, 'C.UTF-8'), setlocale(LC_CTYPE, ''), putenv('LANG=de_DE'), setlocale(LC_ALL, '')]);",
+  ),
+  { stdout: '[false,true,"C",true,"C.UTF-8","C.UTF-8",true,false]' },
+);
 expect(
   "nothing of the reader's machine or the build's shows",
   await run(
@@ -268,6 +369,31 @@ expect(
     "<?php session_start(); $_SESSION['n'] = 1; session_write_close(); session_start(); echo $_SESSION['n'], bin2hex(iconv('UTF-8', 'ISO-8859-1', 'é')), iconv_strlen('né');",
   ),
   { status: "ok", stdout: "1e92", stderr: "" },
+);
+expect(
+  "iconv says when a character set has not a character",
+  await run(
+    "<?php var_dump(iconv('UTF-8', 'ISO-8859-1', '10 €')); echo bin2hex(iconv('UTF-8', 'BIG5', '日')), '|', iconv('SHIFT_JIS', 'UTF-8', \"\\x93\\xfa\");",
+  ),
+  {
+    status: "ok",
+    stdout: "bool(false)\na4e9|日",
+    places: ["1:1 3 iconv(): Detected an illegal character in input string"],
+  },
+);
+expect(
+  "and writes it otherwise or leaves it out if asked, as GNU libiconv does",
+  await run(
+    "<?php foreach (['ISO-8859-1//TRANSLIT', 'ASCII//TRANSLIT', 'ASCII//IGNORE'] as $to) echo iconv('UTF-8', $to, '10 € café'), '|';",
+  ),
+  { status: "ok", stdout: "10 EUR caf\u{fffd}|10 EUR caf'e|10  caf|", places: [] },
+);
+expect(
+  "a document's own character set is written with references for what it has not",
+  await run(
+    "<?php $d = new DOMDocument; $d->loadXML(\"<?xml version='1.0' encoding='SHIFT_JIS'?><a>\\x93\\xfa</a>\"); echo $d->documentElement->textContent; $d->encoding = 'ISO-8859-1'; echo substr_count($d->saveXML(), '&#');",
+  ),
+  { status: "ok", stdout: "日1" },
 );
 expect(
   "no shell and no socket",

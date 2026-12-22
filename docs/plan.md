@@ -1430,7 +1430,7 @@ reader's browser.
   follows the recipe it started from (`soyuka/php-wasm`, MIT and Apache-2.0, named in web-php's
   pull request 1097), which patches nothing in PHP and turns PHP's allocator off
   (`USE_ZEND_ALLOC=0`). This package takes those options, that setting, and from the recipe
-  bcmath, filter and PDO with SQLite; and it adds session and iconv (with musl's converters), which
+  bcmath, filter and PDO with SQLite; and it adds session and iconv (with GNU libiconv), which
   PHP builds unless told not to. Neither project's code is in the package.
 - **Not taken.** WordPress Playground's php-wasm: GPL-2.0-or-later, which rule 7 does not name;
   PHP 8.5 at the newest; and patches to PHP's streams and process functions for each version.
@@ -1439,14 +1439,39 @@ reader's browser.
 - **No patch.** PHP's sources are as released. One C file of the package's, linked beside them
   (`languages/php/playground.c`), calls PHP 8.6's `do_php_cli()`, the command line as a library
   call, and records each message with its line, and the token of a syntax error. It gives
-  `readline()` over STDIN, since PHP's needs a terminal library. Where this build cannot answer it
-  says so: `new Fiber` and `memory_get_peak_usage()` throw an error (a fiber switches C stacks,
-  which WebAssembly cannot do; the allocator below never notes the peak, and PHP would say 0), and
-  `set_time_limit()` gives `false`, its answer for a limit that was not set. And it defines a few C
-  library functions where Emscripten's are missing or wrong for PHP: local time is UTC, for SQLite
-  too, as PHP's own dates are, and not the reader's; no name has an address and no socket opens,
-  where Emscripten invents both, so that PHP says it cannot connect; a protocol it does not know is
-  no JavaScript error.
+  `readline()` over STDIN, since PHP's needs a terminal library. And it defines a few C library
+  functions where Emscripten's are missing or wrong for PHP: local time is UTC, for SQLite too, as
+  PHP's own dates are, and not the reader's; no name has an address and no socket opens, where
+  Emscripten invents both, so that PHP says it cannot connect; a protocol it does not know is no
+  JavaScript error; `chown()` fails and `flock()` keeps one handle's lock from another, where
+  Emscripten says yes to both and does nothing. A wait for a lock that the program itself holds
+  would never end: it gives `false` with a warning.
+- **What a page cannot answer.** Emscripten fills such functions with invented values. Here each
+  warns in plain words and gives the value PHP documents for a failure: `getrusage()`,
+  `sys_getloadavg()`, `disk_free_space()`, `disk_total_space()`, `getservbyname()`,
+  `getservbyport()`, `gethostbyname()`, `gethostbynamel()`, `gethostbyaddr()` and `proc_nice()`;
+  `syslog()` warns too, and gives its only value, `true`. `set_time_limit()` and
+  `ini_set('max_execution_time', …)` give `false`. `new Fiber` and `memory_get_peak_usage()` have
+  no value for a failure and throw an error: a fiber switches C stacks, which WebAssembly cannot
+  do, and the allocator below never notes the peak, for which PHP would say 0.
+- **Harmless ones that stay**, from a look at each of the 944 functions: `getmypid()` is 42,
+  `gethostname()` "emscripten", `php_uname()` names Emscripten, the owner of a file and of the
+  program is number 0 and `get_current_user()` empty, `getenv()` holds Emscripten's `USER`, `HOME`
+  and `_`, `PHP_BINARY` is empty, `openlog()` and `closelog()` do nothing, `link()` always fails
+  ("Too many links"), and `strptime()`, deprecated, reads no name of a time zone.
+  `sys_get_temp_dir()`, `memory_get_usage()`, `umask()`, `chmod()` and `sleep()` are right.
+- **`setlocale()`** says yes to every name in Emscripten's C library, which has one locale. Here it
+  gives `false` for every name but `C`, `POSIX` and `C.UTF-8`, as PHP does for a locale that is not
+  installed. Numbers and sorting are the same for every reader.
+- **`iconv()`** is GNU libiconv 1.19, its library alone, from GNU's tarball and unpatched; libxml2
+  uses it too. The C library's own converters write `*` in silence for a character the target has
+  not, and know neither `//TRANSLIT`, which many programs use to get plain letters, nor
+  `//IGNORE`. It adds 383 kB to a compressed `php.wasm` of 2.87 MB, nearly all of it tables. PHP
+  on Linux mostly has glibc's converters, which differ in small things. `//TRANSLIT` writes an
+  accent as a sign of its own here (`café` gives `caf'e`, there `cafe`), and gives `false` with
+  PHP's notice for a character it cannot write otherwise, there `?`. `UTF-16` and `UTF-32` are
+  big-endian here and little-endian there, both with a byte order mark. The names `UTF8` (without
+  its hyphen), `UNICODE` and `CP437` are not known here, which PHP says.
 - **64-bit integers.** Emscripten's own `-sMEMORY64=2` compiles PHP and its libraries for a 64-bit
   machine (`long`, `size_t` and pointers of 8 bytes, a kind of target PHP supports), and Binaryen
   then lowers the module to the 32-bit memory every engine has. `PHP_INT_MAX` is so what it is on
@@ -1457,34 +1482,41 @@ reader's browser.
   2^61 elements. The cost against 32 bits is 7% of `php.wasm` (11.3 MB against 10.6 before session
   and iconv; compressed 2.85 against 2.75) and no speed that can be measured (a loop of strings,
   calls and objects under Node: the fastest of 32 runs took 0.20 s against 0.25 s, the median 0.61
-  s against 0.51 s, on a busy machine).
-- **PHP's own tests** are the check `php-tests`: 14,949 of them, from the release's source (the
-  language, the standard library but for files, streams and the network, and every extension built),
-  under Node.js with a stack as small as Chromium's. 14,049 pass, 670 are skipped, and 230 fail,
-  each listed by cause in `languages/php/phpt.known`; one that fails and is not listed fails the
-  check, and so does one that is listed and passes. It takes about 290 s of processor time on four
-  threads. A native 64-bit PHP 8.6.1 of the same options passes 14,304 under the same rules. No test
-  of integers, of numbers in strings, of serialization or of JSON is among those that pass there and
-  fail here, which are 186: 138 need a fiber, 31 a process, 8 opcache's shared memory, 1 a mail
-  program, 3 PHP's own allocator, 2 a deeper stack in C, and 3 meet Emscripten's own error numbers
-  and file names. 41 fail in both and 3 are skipped natively. Five tests of PHP's time limit would
-  never end here and are not run (the page's own limit ends a run), nor is one that takes too long.
-  71 are skipped only here: 23 want a locale musl has not, 17 PHP's check of the C stack, 14 a web
-  server's request, the rest processes and the like. On 14,578 of these tests, before session and
-  iconv were added, the 32-bit build passed 13,525 where this one passed 13,643.
+  s against 0.51 s, on a busy machine). Of 14,578 of PHP's tests, before session and iconv were
+  added, the 32-bit build passed 13,525 and this one 13,643.
+- **PHP's own tests** are the check `php-tests`: 15,345 of them, from the release's source, under
+  Node.js with a stack as small as Chromium's: the language, every extension built, and the
+  standard library but for its directories `file`, `streams`, `poll`, `network`, `dns`, `http` and
+  `mail`, which are about a system's disk, sockets and processes. 14,362 pass, 733 are skipped and
+  250 fail. `languages/php/phpt.known` lists by cause each that fails and each that asks to be
+  skipped, with the text a failing one must print where its cause has one, "Fibers are not
+  available" among them. The check fails when a test does anything else, also when a listed one
+  passes. It takes about 320 s of processor time on four threads. Six tests are listed and not
+  run: five of PHP's time limit would never end here (the page's own limit ends a run), and one
+  takes too long.
+- **Against a native PHP** 8.6.1 of the same options and under the same rules, where 14,631 pass.
+  207 tests pass there and fail here: 138 need a fiber, 38 another process, 8 opcache's shared
+  memory, 8 the peak of memory, the processor's time, the machine's load, the disk's size or the
+  system's log, 5 meet Emscripten's own error numbers, 2 a deeper stack in C, 2 a socket, 2
+  `strptime()`, and one each PHP's own allocator, a mail program, a hard link and a long file
+  name. 38 fail in both, and 5 are skipped there. 72 ask to be skipped here only: 32 want another
+  locale, 18 PHP's check of the C stack, 8 other processes, 7 a user who is not number 0, 4
+  SQLite's loadable extensions and 3 the name Linux. No test of integers, of numbers in strings,
+  of serialization or of JSON is among those that pass there and fail here.
 - **Allocation** is PHP's own tracked mode (`USE_ZEND_ALLOC=0` with `USE_TRACKED_ALLOC=1`), since
   Emscripten's `munmap` cannot give back a part of a mapping, which PHP's allocator asks for.
   `memory_limit` holds as elsewhere, at PHP's 128 MB: an endless recursion of PHP functions ends
   with PHP's own message.
 - **The stack.** PHP's C code calls itself for each level of nested objects and arrays, when it
   frees, encodes or compiles them, and of callbacks (`array_map` within `array_map`), on the
-  browser's stack. A page cannot make a worker's larger: 0.5 MB in Chromium, where PHP elsewhere has
-  8 MB. A chain of objects ends after about 1,400 links in Chromium, 2,600 in Firefox and 16,000 in
-  WebKit, nested `array_map` after 900, 1,700 and 9,500 levels, `json_encode` after 1,200, 2,400
-  and 7,000. The program then ends with a message that says so, also where it only frees such a
-  chain at its end, with all it printed shown before. A level costs three small frames (340 bytes in
-  all), so other compiler flags would win little. PHP functions that call each other use no C stack:
-  32,000 levels run in all three.
+  browser's stack. A page cannot make a worker's larger: 0.5 MB in Chromium, where PHP elsewhere
+  has 8 MB. On a page just opened a chain of objects ends after about 1,400 links in Chromium,
+  2,700 in Firefox and 2,300 in WebKit, nested `array_map` after 900, 1,800 and 1,900 levels,
+  `json_encode` after 1,100, 2,400 and 3,400. WebKit takes several times more after some runs. A
+  program that nests deeper ends with a message that says so, also where it only frees such a
+  chain at its end, with all it printed shown before. A level costs three small frames (340 bytes
+  in all), so other compiler flags would win little. PHP functions that call each other use no C
+  stack: 32,000 levels run in all three.
 - **Licences.** PHP is BSD-3-Clause from 8.6 on (its `LICENSE`, its README and its sources'
   headers), and L20's PHP-3.01 concerns PHP up to 8.5. One header, `main/php_io.h`, still names
   PHP-3.01; the file is unchanged. The licence line comes from the notices of every file the build
@@ -1495,11 +1527,12 @@ reader's browser.
   Unicode tables (`OLDAP-2.8`), `php_crypt_r.c` (`Beerware`), `ps_title.c` (`PostgreSQL`),
   `brg_endian.h` (`Brian-Gladman-3-Clause`), the calendar's date conversions
   (`LicenseRef-Scott-E-Lee`), and the parsers Bison made (GPL-3.0 with the exception that frees
-  them). Beside PHP: libxml2 (MIT), Oniguruma (BSD-2-Clause), SQLite (blessing), Emscripten's
-  runtime, musl and compiler-rt. The author allowed the unusual ones on 2026-12-21 and 2026-12-22
-  (rule 7). Every notice ships with the package. `Apache-1.0` and `BSD-4-Clause-UC` also ask that
-  advertising which mentions their code credits the Apache Group and the University of California,
-  Berkeley. "PHP" is the language's name here; the package is not php.net's.
+  them). Beside PHP: GNU libiconv (LGPL-2.1-or-later, its notice names the source), libxml2 (MIT),
+  Oniguruma (BSD-2-Clause), SQLite (blessing), Emscripten's runtime, musl and compiler-rt. The
+  author allowed the unusual ones on 2026-12-21 and 2026-12-22 (rule 7). Every notice ships with
+  the package. `Apache-1.0` and `BSD-4-Clause-UC` also ask that advertising which mentions their
+  code credits the Apache Group and the University of California, Berkeley. "PHP" is the
+  language's name here; the package is not php.net's.
 - **Two workers on one module.** `lsp` compiles the text as `php -l` does and runs nothing;
   `run` is a fresh interpreter for each run, its files in memory, also when several playgrounds
   of a page run at once: an instance goes to one run only, and a run that has begun waits for
@@ -1511,21 +1544,28 @@ reader's browser.
   from a scan of it: a variable's class is known when the text assigns `new C` to it or declares
   a parameter's type; nothing infers more.
 - **Input.** The page's standard input is a file given whole before the run, so the build needs
-  neither Asyncify nor JSPI; the arguments are `$argv[1]` on.
-- **Setup and prelude** are PHP files without a closing tag (`document.terminator` is `?>`), and
-  the reader's code begins with `<?php` again. The run cuts the document at `firstLine` and gives
-  PHP the hidden part as a file of its own (`/app/setup.php`, `auto_prepend_file`), so every line
-  PHP names in `/app/main.php` is the reader's, in messages, traces and `__LINE__`, and the
-  reader's code may begin with `declare(strict_types=1)` or `namespace`. As in any other file, what
-  the setup imports with `use` holds in the setup only. The language server is not told where the
-  reader's code begins. It takes a new file to begin where `<?php` follows a line `?>` at once, as
-  it does after hidden code; in a text whose author wrote that, it does not mark a `namespace` that
-  comes too late, and the run does. Its messages name no line, since the editor may show others.
+  neither Asyncify nor JSPI; the arguments are `$argv[1]` on. `/dev/stdin`, `/dev/stdout` and
+  `/dev/stderr` are the run's streams as well, where Emscripten's are the browser's console, and
+  there is no `/dev/tty`.
+- **Setup and prelude** are PHP files without a closing tag (`document.terminator` is `?>`), and the
+  reader's code begins with `<?php` again. The run cuts the document at `firstLine` and gives PHP
+  the hidden part as a file of its own (`/app/setup.php`, `auto_prepend_file`), so every line PHP
+  names in `/app/main.php` is the reader's, in messages, traces and `__LINE__`, and the reader's
+  code may begin with `declare(strict_types=1)` or `namespace`. As in any other file, what the
+  setup imports with `use` holds in the setup only. The language server is not told where the
+  reader's code begins, so it checks the document as one text first, where hidden code is in
+  order. Only at a compile error, which a `declare` or `namespace` after hidden code is, it checks
+  each part alone that `<?php` begins after a line `?>`, and tells nothing if a part does not
+  parse: the document was then one text that holds such lines. So right programs stay unmarked
+  (`php-input` holds fourteen texts, right and wrong), and some errors are left to the run: a
+  function that the setup declares already, and after two such lines of the reader's own a late
+  `namespace`, code outside a braced one, a function declared twice and a second `use` of a name.
+  Its messages name no line, since the editor may show others.
 - **Not there.** The network, processes, mail, fibers and timers; of the extensions a plain
   `./configure` builds, posix, fileinfo and Phar; and those that need a library: intl, curl, gd,
   openssl, zlib, gettext, gmp, sodium, zip and others.
-- **Numbers.** 3.1 MB compressed (brotli) and 12.5 MB on disk; a first run fetches 2.9 MB of it
-  (`php.wasm` 2.87 MB, of which session and iconv are 0.02). Measured on a machine with a load of
+- **Numbers.** 3.5 MB compressed (brotli) and 13.3 MB on disk; a first run fetches 3.3 MB of it
+  (`php.wasm` 3.25 MB, of which GNU libiconv is 0.38). Measured on a machine with a load of
   70 to 107 on 16 cores: from the start of the workers to ready 0.5 to 1.6 s in Chromium, 1.9 to
   2.8 s in Firefox, 1.7 s in WebKit; a small run 0.03 to 0.13 s; a syntax error is marked 0.2 to
   0.3 s after it is typed. At half a core 0.9 s in Chromium and 2.5 s in Firefox to ready, and a

@@ -14,11 +14,14 @@
  * PHP names the line of a message. For a syntax error its scanner still holds the
  * token it stopped at when the error is thrown, so that one has its exact bytes.
  */
+#include <emscripten/em_js.h>
 #include <errno.h>
+#include <locale.h>
 #include <netdb.h>
 #include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <ucontext.h>
@@ -169,6 +172,83 @@ static ZEND_NAMED_FUNCTION(pg_no_time_limit) {
   RETURN_FALSE;
 }
 
+/* What a page cannot know or do, where Emscripten answers with invented values or with
+ * nothing: a warning in plain words, and the function's own answer for a failure. */
+static ZEND_NAMED_FUNCTION(pg_no_rusage) {
+  zend_long mode = 0;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "|l", &mode) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, "A page cannot measure the processor's time; hrtime() "
+                                    "tells the time that passes");
+  RETURN_FALSE;
+}
+
+static ZEND_NAMED_FUNCTION(pg_no_load) {
+  ZEND_PARSE_PARAMETERS_NONE();
+  php_error_docref(NULL, E_WARNING, "A page cannot see how busy the machine is");
+  RETURN_FALSE;
+}
+
+static ZEND_NAMED_FUNCTION(pg_no_disk) {
+  zend_string *path;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "P", &path) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, "There is no disk in the browser: files are in memory");
+  RETURN_FALSE;
+}
+
+#define PG_NO_SERVICES "There is no list of services in the browser"
+
+static ZEND_NAMED_FUNCTION(pg_no_service_name) {
+  zend_string *service, *protocol;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "PP", &service, &protocol) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, PG_NO_SERVICES);
+  RETURN_FALSE;
+}
+
+static ZEND_NAMED_FUNCTION(pg_no_service_port) {
+  zend_long port;
+  zend_string *protocol;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "lP", &port, &protocol) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, PG_NO_SERVICES);
+  RETURN_FALSE;
+}
+
+/* gethostbyname() and gethostbyaddr() give back what they got when they find nothing,
+ * gethostbynamel() gives false. */
+static void pg_no_host(INTERNAL_FUNCTION_PARAMETERS, bool back) {
+  zend_string *host;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "P", &host) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, "There is no network in the browser");
+  if (back) RETURN_STR_COPY(host);
+  RETURN_FALSE;
+}
+
+static ZEND_NAMED_FUNCTION(pg_no_host_back) {
+  pg_no_host(INTERNAL_FUNCTION_PARAM_PASSTHRU, true);
+}
+static ZEND_NAMED_FUNCTION(pg_no_host_false) {
+  pg_no_host(INTERNAL_FUNCTION_PARAM_PASSTHRU, false);
+}
+
+/* syslog() has no failure value. */
+static ZEND_NAMED_FUNCTION(pg_no_syslog) {
+  zend_long priority;
+  zend_string *message;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "lS", &priority, &message) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, "There is no system log in the browser");
+  RETURN_TRUE;
+}
+
+/* Emscripten's nice() fails, for which PHP gives a reason that is not this one. */
+static ZEND_NAMED_FUNCTION(pg_no_nice) {
+  zend_long change;
+  if (zend_parse_parameters(ZEND_NUM_ARGS(), "l", &change) == FAILURE) RETURN_THROWS();
+  php_error_docref(NULL, E_WARNING, "A page cannot change its priority");
+  RETURN_FALSE;
+}
+
+/* ini_set('max_execution_time', …) is set_time_limit() by another name. */
+static ZEND_INI_MH(pg_no_ini_change) { return FAILURE; }
+
 static void pg_replace(const char *name, zif_handler handler) {
   zend_function *function = zend_hash_str_find_ptr(CG(function_table), name, strlen(name));
   if (function) function->internal_function.handler = handler;
@@ -187,6 +267,73 @@ int gethostbyname_r(const char *name, struct hostent *host, char *buffer, size_t
 int socket(int domain, int type, int protocol) {
   errno = ENETDOWN;
   return -1;
+}
+
+/* Emscripten's own do nothing and report success. A system refuses them to a user. */
+int chown(const char *path, uid_t owner, gid_t group) {
+  errno = EPERM;
+  return -1;
+}
+int lchown(const char *path, uid_t owner, gid_t group) { return chown(path, owner, group); }
+
+/* Emscripten's flock() says yes to everything. A lock belongs to one opening of a file, which the
+ * copies of a handle share (`shared`), and ends with the last of them. `mode`: 0 frees, 1 is
+ * LOCK_SH, 2 is LOCK_EX. Gives 1 if another opening holds the file. */
+EM_JS(int, pg_lock, (int fd, int mode), {
+  const stream = FS.getStream(fd);
+  if (!stream) return -1;
+  const locks = (stream.node.pgLocks ??= new Map());
+  for (const [owner, held] of locks) {
+    if (!FS.streams.some((other) => other?.shared === owner)) locks.delete(owner);
+    else if (owner !== stream.shared && mode + held > 2) return 1;
+  }
+  if (mode) locks.set(stream.shared, mode);
+  else locks.delete(stream.shared);
+  return 0;
+});
+
+int flock(int fd, int operation) {
+  int taken = pg_lock(fd, operation & LOCK_UN ? 0 : operation & LOCK_EX ? 2 : 1);
+  if (taken == 0) return 0;
+  if (taken == 1 && !(operation & LOCK_NB))
+    php_error_docref(NULL, E_WARNING, "The program itself holds this lock through another handle: "
+                                      "to wait for it would never end");
+  errno = taken < 0 ? EBADF : operation & LOCK_NB ? EWOULDBLOCK : EDEADLK;
+  return -1;
+}
+
+/* The C library takes any name for a locale and goes on as before. It has this one, under
+ * three names; a text for all categories holds one for each, between semicolons. The link
+ * puts this function in place of setlocale (_php/php.nix). */
+char *__real_setlocale(int category, const char *name);
+
+static bool pg_known_locale(const char *name) {
+  static const char *const known[] = {"C", "POSIX", "C.UTF-8", "C.utf8"};
+  for (;;) {
+    size_t length = strcspn(name, ";"), i = 0;
+    while (i < 4 && (strlen(known[i]) != length || strncmp(name, known[i], length))) i++;
+    if (i == 4) return false;
+    if (!name[length]) return true;
+    name += length + 1;
+  }
+}
+
+char *__wrap_setlocale(int category, const char *name) {
+  if (name && *name && !pg_known_locale(name)) return NULL;
+  if (name && !*name) {
+    /* The environment names it, which the program can change: LC_ALL before the category's own
+     * variable before LANG. */
+    static const char *const own[LC_ALL] = {"LC_CTYPE",   "LC_NUMERIC",  "LC_TIME",
+                                            "LC_COLLATE", "LC_MONETARY", "LC_MESSAGES"};
+    for (int i = 0; i < LC_ALL; i++) {
+      if (category != LC_ALL && category != i) continue;
+      const char *const variables[] = {"LC_ALL", own[i], "LANG"};
+      const char *value = NULL;
+      for (int j = 0; j < 3 && !(value && *value); j++) value = getenv(variables[j]);
+      if (value && *value && !pg_known_locale(value)) return NULL;
+    }
+  }
+  return __real_setlocale(category, name);
 }
 
 /* What PHP names and Emscripten has not. `php://fd/3` asks for the first; the others are
@@ -237,6 +384,20 @@ static zend_result pg_started(void) {
   if (constructor) constructor->internal_function.handler = pg_no_fiber;
   pg_replace("memory_get_peak_usage", pg_no_peak);
   pg_replace("set_time_limit", pg_no_time_limit);
+  zend_ini_entry *limit = zend_hash_str_find_ptr(EG(ini_directives), ZEND_STRL("max_execution_time"));
+  if (limit) limit->on_modify = pg_no_ini_change;
+  pg_replace("getrusage", pg_no_rusage);
+  pg_replace("sys_getloadavg", pg_no_load);
+  pg_replace("disk_free_space", pg_no_disk);
+  pg_replace("diskfreespace", pg_no_disk);
+  pg_replace("disk_total_space", pg_no_disk);
+  pg_replace("getservbyname", pg_no_service_name);
+  pg_replace("getservbyport", pg_no_service_port);
+  pg_replace("gethostbyname", pg_no_host_back);
+  pg_replace("gethostbyaddr", pg_no_host_back);
+  pg_replace("gethostbynamel", pg_no_host_false);
+  pg_replace("syslog", pg_no_syslog);
+  pg_replace("proc_nice", pg_no_nice);
   /* How the allocator was chosen (engine.ts) is not the program's environment. */
   unsetenv("USE_ZEND_ALLOC");
   unsetenv("USE_TRACKED_ALLOC");

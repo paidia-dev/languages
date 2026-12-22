@@ -21,8 +21,9 @@
 #                           what PHP itself says of messages and exits
 #                           (languages/php/input.check.ts)
 #   checks.php-tests        PHP's own tests of what is built, from the release's
-#                           source, against the list of those known to fail here
-#                           and why (languages/php/phpt.check.ts, phpt.known)
+#                           source, against the list of those that fail or are
+#                           skipped here and why (languages/php/phpt.check.ts,
+#                           phpt.known)
 #
 # Two workers (the framework's docs/protocol.md §3), on the same module:
 #   lsp   compiles the text as `php -l` does, for diagnostics; hover and

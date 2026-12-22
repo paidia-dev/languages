@@ -1,7 +1,7 @@
-# PHP's own tests that are known to fail in this build, by cause (phpt.check.ts reads this file).
-# A test listed here that passes fails the check too, so that the list stays true.
+# PHP's own tests that do not pass in this build, by cause. phpt.check.ts reads this file and tells
+# its form. A test listed here that passes fails the check too, so that the list stays true.
 
-# PHP's time limit, for which a program needs a timer that interrupts it. These would never end, so they are not run.
+# PHP's time limit, for which a program needs a timer that interrupts it. They would never end.
 endless tests/basic/timeout_variation_0.phpt
 endless tests/basic/timeout_variation_7.phpt
 endless tests/basic/timeout_variation_8.phpt
@@ -12,6 +12,7 @@ endless tests/lang/045.phpt
 endless ext/xml/tests/oom_xml_parse_attributes.phpt
 
 # Fibers, which switch C stacks.
+says Fibers are not available in PHP in the browser
 Zend/tests/fibers/backtrace-deep-nesting.phpt
 Zend/tests/fibers/backtrace-nested.phpt
 Zend/tests/fibers/backtrace-object.phpt
@@ -111,7 +112,6 @@ Zend/tests/fibers/resume-terminated-fiber.phpt
 Zend/tests/fibers/resume.phpt
 Zend/tests/fibers/return-by-ref.phpt
 Zend/tests/fibers/silence-operator-inside-fiber.phpt
-Zend/tests/fibers/silence-operator-outside-fiber-should-no-widen-error-reporting.phpt
 Zend/tests/fibers/silence-operator-outside-fiber.phpt
 Zend/tests/fibers/start-arguments.phpt
 Zend/tests/fibers/suspend-in-force-close-fiber-after-shutdown.phpt
@@ -151,41 +151,21 @@ ext/reflection/tests/ReflectionFiber_notrace_1.phpt
 ext/reflection/tests/ReflectionFiber_notrace_2.phpt
 ext/spl/tests/gh24264_5.phpt
 
-# Another process: `proc_open()`, `proc_nice()`, `shell_exec()` and PHP started by PHP.
-Zend/tests/bug40236.phpt
-Zend/tests/bug64677.phpt
-Zend/tests/bug80811.phpt
-Zend/tests/exit/bug60978.phpt
-Zend/tests/exit/exit_named_arg.phpt
-Zend/tests/exit/exit_statements.phpt
-Zend/tests/exit/exit_values.phpt
-Zend/tests/gh21504.phpt
-Zend/tests/new_oom.phpt
-ext/spl/tests/SplFileInfo_getInode_basic.phpt
-ext/spl/tests/phpinfo_out.phpt
-ext/standard/tests/general_functions/bug49847.phpt
-ext/standard/tests/general_functions/bug50732.phpt
-ext/standard/tests/general_functions/bug70018.phpt
-ext/standard/tests/general_functions/bug72306.phpt
-ext/standard/tests/general_functions/gh12655.phpt
-ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-utf8.phpt
-ext/standard/tests/general_functions/proc_nice_basic.phpt
-ext/standard/tests/general_functions/proc_nice_variation2.phpt
-ext/standard/tests/general_functions/proc_open-mb0.phpt
-ext/standard/tests/general_functions/proc_open-mb1.phpt
-ext/standard/tests/general_functions/proc_open_array.phpt
-ext/standard/tests/general_functions/proc_open_multiplex.phpt
-ext/standard/tests/general_functions/proc_open_null.phpt
-ext/standard/tests/general_functions/proc_open_pipes1.phpt
-ext/standard/tests/general_functions/proc_open_pipes2.phpt
-ext/standard/tests/general_functions/proc_open_pipes3.phpt
-ext/standard/tests/general_functions/proc_open_redirect.phpt
-ext/standard/tests/general_functions/proc_open_sockets1.phpt
-ext/standard/tests/general_functions/proc_open_sockets2.phpt
-ext/standard/tests/general_functions/proc_open_sockets3.phpt
-tests/basic/bug71273.phpt
+# A fiber too, in a program that shows no messages.
+Zend/tests/fibers/silence-operator-outside-fiber-should-no-widen-error-reporting.phpt
 
-# Mail, and files PHP's own runner writes for it.
+# The most memory a program held, which the allocator of this build does not note.
+says memory_get_peak_usage() is not available
+Zend/tests/memory_get_peak_usage.phpt
+Zend/tests/memory_reset_peak_usage.phpt
+
+# Deeper than the stack a worker has in Chromium.
+says Maximum call stack size exceeded
+Zend/tests/generators/bug71441.phpt
+Zend/tests/gh18572.phpt
+
+# Mail.
+says Could not execute mail delivery program
 ext/mbstring/tests/bug52681.phpt
 ext/mbstring/tests/gh16229.phpt
 ext/mbstring/tests/gh25737.phpt
@@ -201,17 +181,101 @@ ext/mbstring/tests/mb_send_mail07.phpt
 tests/basic/gh20858.phpt
 
 # Extensions loaded at run time.
+says Unable to load dynamic library
 ext/standard/tests/general_functions/dl-001.phpt
 ext/standard/tests/general_functions/dl-002.phpt
 ext/standard/tests/general_functions/dl-003.phpt
 ext/standard/tests/general_functions/dl-use_register_functions_directly.phpt
 
-# PHP's own allocator, in whose place the build has one that keeps no peak.
-Zend/tests/GHSA-8mjj-2r7p-4hg2.phpt
-Zend/tests/memory_get_peak_usage.phpt
-Zend/tests/memory_reset_peak_usage.phpt
+# The processor's time.
+says getrusage(): A page cannot measure the processor's time
+ext/standard/tests/general_functions/getrusage.phpt
+ext/standard/tests/general_functions/getrusage_basic.phpt
 
-# opcache, which needs shared memory. Two thirds fail in a native build too, run the same way.
+# The machine's load.
+says sys_getloadavg(): A page cannot see how busy the machine is
+ext/standard/tests/general_functions/sys_getloadavg.phpt
+
+# The disk's size.
+says There is no disk in the browser
+ext/standard/tests/dir/bug71542.phpt
+tests/security/open_basedir_disk_free_space.phpt
+
+# Names of services.
+says There is no list of services in the browser
+ext/standard/tests/general_functions/getservbyname_basic.phpt
+ext/standard/tests/general_functions/getservbyport_variation1.phpt
+
+# The system's log.
+says There is no system log in the browser
+ext/standard/tests/misc/syslog_basic.phpt
+
+# Sockets.
+says Failed to create sockets
+ext/standard/tests/filters/user_filter_feed_me_across_reads.phpt
+
+# zlib, which this build has not. Their question for it starts a process, so they are not skipped.
+says undefined function deflate_init()
+ext/standard/tests/image/oom_getimagesize_cws.phpt
+ext/standard/tests/image/oom_getimagesizefromstring_cws.phpt
+
+# Another process: `exec()` and its kind.
+says Unable to fork
+Zend/tests/bug80811.phpt
+Zend/tests/exit/bug60978.phpt
+Zend/tests/exit/exit_named_arg.phpt
+Zend/tests/exit/exit_statements.phpt
+Zend/tests/exit/exit_values.phpt
+ext/standard/tests/general_functions/bug49847.phpt
+ext/standard/tests/general_functions/bug50732.phpt
+ext/standard/tests/general_functions/bug70018.phpt
+ext/standard/tests/ini_info/php_ini_loaded_file.phpt
+ext/standard/tests/ini_info/php_ini_scanned_files.phpt
+ext/standard/tests/strings/setlocale_variation2.phpt
+
+# The priority of a process.
+says proc_nice(): A page cannot change its priority
+ext/standard/tests/general_functions/proc_nice_basic.phpt
+ext/standard/tests/general_functions/proc_nice_variation2.phpt
+
+# Another process: `shell_exec()`.
+says Unable to execute
+Zend/tests/bug40236.phpt
+Zend/tests/bug64677.phpt
+Zend/tests/gh21504.phpt
+Zend/tests/new_oom.phpt
+ext/spl/tests/SplFileInfo_getInode_basic.phpt
+ext/spl/tests/phpinfo_out.phpt
+ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-utf8.phpt
+tests/basic/bug71273.phpt
+
+# Another process: `proc_open()`.
+says proc_open(
+ext/standard/tests/filters/proc_close_in_filter.phpt
+ext/standard/tests/filters/proc_release_in_filter.phpt
+ext/standard/tests/filters/proc_release_in_filter_nested_pclose.phpt
+ext/standard/tests/general_functions/bug72306.phpt
+ext/standard/tests/general_functions/gh12655.phpt
+ext/standard/tests/general_functions/proc_open-mb0.phpt
+ext/standard/tests/general_functions/proc_open-mb1.phpt
+ext/standard/tests/general_functions/proc_open_array.phpt
+ext/standard/tests/general_functions/proc_open_multiplex.phpt
+ext/standard/tests/general_functions/proc_open_null.phpt
+ext/standard/tests/general_functions/proc_open_pipes1.phpt
+ext/standard/tests/general_functions/proc_open_pipes2.phpt
+ext/standard/tests/general_functions/proc_open_pipes3.phpt
+ext/standard/tests/general_functions/proc_open_redirect.phpt
+ext/standard/tests/general_functions/proc_open_sockets1.phpt
+ext/standard/tests/general_functions/proc_open_sockets2.phpt
+ext/standard/tests/general_functions/proc_open_sockets3.phpt
+
+# PHP started by PHP, whose path the runner does not give.
+ext/standard/tests/misc/bug79410.phpt
+
+# PHP's own allocator, in whose place the build has another.
+Zend/tests/GHSA-8mjj-2r7p-4hg2.phpt
+
+# opcache, which needs shared memory: its dumps, its preloading, what its optimizer changes.
 Zend/tests/attributes/delayed_target_validation/opcache_validator_errors.phpt
 Zend/tests/first_class_callable/constexpr/gh22782.phpt
 Zend/tests/inheritance/gh16508.phpt
@@ -238,25 +302,414 @@ Zend/tests/partial_application/references_004.phpt
 Zend/tests/partial_application/variation_variadics_001.phpt
 Zend/tests/partial_application/variation_variadics_002.phpt
 
-# Deeper than the stack a worker has in Chromium.
-Zend/tests/generators/bug71441.phpt
-Zend/tests/gh18572.phpt
-
-# Emscripten numbers errors in its own way, and has no list of services.
-ext/session/tests/session_save_path_variation2.phpt
-ext/session/tests/session_save_path_variation3.phpt
-ext/standard/tests/general_functions/getservbyname_basic.phpt
-ext/standard/tests/general_functions/getservbyport_basic.phpt
-ext/standard/tests/general_functions/getservbyport_variation1.phpt
+# A second name for a file (`link()`), which Emscripten's file system has not.
+says link(): Too many links
+tests/security/open_basedir_link.phpt
 
 # Emscripten allows longer file names than Linux.
 ext/standard/tests/strings/007.phpt
 
-# They include files of other test directories, a web server's among them, which this runner does not give them.
-ext/pdo_sqlite/tests/bug33841.phpt
-ext/pdo_sqlite/tests/bug46139.phpt
-ext/pdo_sqlite/tests/bug52487.phpt
+# They include files of another directory's tests, which this runner does not give them.
+says Failed to open stream: No such file or directory
 ext/session/tests/session_regenerate_id_cookie.phpt
 ext/standard/tests/url/get_headers_error_003.phpt
 tests/basic/bug67198.phpt
 tests/output/stream_isatty_no_warning_on_cast.phpt
+
+# A server's socket, with the message switched off.
+says fclose(): Argument #1 ($stream) must be of type resource, false given
+ext/standard/tests/gh10885.phpt
+
+# Emscripten numbers errors in its own way.
+ext/session/tests/session_save_path_variation2.phpt
+ext/session/tests/session_save_path_variation3.phpt
+ext/standard/tests/filters/bug35916.phpt
+ext/standard/tests/filters/gh17345.phpt
+tests/security/open_basedir_scandir.phpt
+
+# `strptime()`, deprecated, is Emscripten's own: it reads no name of a time zone, and a text without a year is of 1970.
+ext/standard/tests/time/strptime_basic.phpt
+ext/standard/tests/time/strptime_parts.phpt
+
+# It names the systems it knows, and Emscripten is none.
+says Emscripten unsupported
+ext/standard/tests/general_functions/getservbyport_basic.phpt
+
+# A locale: the C library has only `C`.
+skip ext/ctype/tests/lc_ctype_inheritance.phpt
+skip ext/iconv/tests/iconv_basic_001.phpt
+skip ext/json/tests/bug41403.phpt
+skip ext/json/tests/bug42785.phpt
+skip ext/pcre/tests/ctype_back_to_c.phpt
+skip ext/pcre/tests/locales.phpt
+skip ext/standard/tests/array/sort/locale_sort.phpt
+skip ext/standard/tests/general_functions/ghsa-m3cg-vcm6-v2vc-hang.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-bash.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-output.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-reverse-gb18030.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-reverse.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32.phpt
+skip ext/standard/tests/general_functions/var_export-locale.phpt
+skip ext/standard/tests/strings/bug39873.phpt
+skip ext/standard/tests/strings/bug68636.phpt
+skip ext/standard/tests/strings/gh24552.phpt
+skip ext/standard/tests/strings/htmlentities02.phpt
+skip ext/standard/tests/strings/htmlentities03.phpt
+skip ext/standard/tests/strings/locale_independent_float_to_string.phpt
+skip ext/standard/tests/strings/printf_h_H.phpt
+skip ext/standard/tests/strings/setlocale_basic1.phpt
+skip ext/standard/tests/strings/setlocale_basic2.phpt
+skip ext/standard/tests/strings/setlocale_basic3.phpt
+skip ext/standard/tests/strings/setlocale_variation1.phpt
+skip ext/standard/tests/strings/setlocale_variation3.phpt
+skip ext/standard/tests/strings/setlocale_variation4.phpt
+skip ext/standard/tests/strings/setlocale_variation5.phpt
+skip ext/standard/tests/strings/sprintf_f_3.phpt
+skip tests/basic/consistent_float_string_casts.phpt
+skip tests/lang/034.phpt
+skip tests/lang/bug30638.phpt
+
+# PHP's own check of the C stack, which it has for some systems only.
+says No stack limit support
+skip Zend/tests/gh23088.phpt
+skip ext/date/tests/bug-gh20503.phpt
+skip ext/dom/tests/gh23116.phpt
+skip ext/dom/tests/gh23120.phpt
+skip ext/dom/tests/modern/spec/gh23117.phpt
+skip ext/dom/tests/modern/xml/gh22570.phpt
+skip ext/filter/tests/filter_recursive_stack_limit.phpt
+skip ext/json/tests/gh15168.phpt
+skip ext/mbstring/tests/gh20836_stack_limit.phpt
+skip ext/mbstring/tests/mb_encoding_recursive_stack_limit.phpt
+skip ext/standard/tests/array/count_recursive_stack_limit.phpt
+skip ext/standard/tests/array/gh23111.phpt
+skip ext/standard/tests/array/gh23113.phpt
+skip ext/standard/tests/array/gh23115.phpt
+skip ext/standard/tests/general_functions/gh20840.phpt
+skip ext/standard/tests/general_functions/gh24605_var_export_stack_guard.phpt
+skip ext/standard/tests/general_functions/var_dump_stack_limit.phpt
+skip ext/standard/tests/serialize/gh15169.phpt
+
+# The files' owner is number 0, which these tests take for a user who may do anything.
+says Cannot be run as root
+skip ext/standard/tests/dir/dir_variation3.phpt
+skip ext/standard/tests/dir/dir_variation7.phpt
+skip ext/standard/tests/dir/opendir_variation5.phpt
+skip ext/standard/tests/dir/opendir_variation7.phpt
+skip ext/standard/tests/dir/readdir_variation5.phpt
+skip ext/standard/tests/dir/scandir_variation5.phpt
+skip ext/standard/tests/dir/scandir_variation7.phpt
+
+# SQLite's extensions loaded at run time.
+skip ext/pdo_sqlite/tests/subclasses/pdosqlite_load_extension_failure.phpt
+skip ext/sqlite3/tests/sqlite3_22_loadextension.phpt
+skip ext/sqlite3/tests/sqlite3_33_load_extension_param.phpt
+skip ext/sqlite3/tests/sqlite3_34_load_extension_ext_dir.phpt
+
+# Other processes and their files.
+skip ext/standard/tests/general_functions/bug34794.phpt
+skip ext/standard/tests/general_functions/bug39322.phpt
+skip ext/standard/tests/general_functions/bug44667.phpt
+skip ext/standard/tests/general_functions/proc_open.phpt
+skip ext/standard/tests/general_functions/proc_open02.phpt
+skip ext/standard/tests/general_functions/proc_open_descriptor_0_setup_failure.phpt
+skip ext/standard/tests/general_functions/proc_open_fd_leak_on_setup_failure.phpt
+skip ext/standard/tests/general_functions/proc_open_socket_descriptor_0_setup_failure.phpt
+
+# Only for Linux, or for Linux and Windows.
+skip ext/standard/tests/directory/bug74589_utf8.phpt
+skip ext/standard/tests/general_functions/gh10239_1.phpt
+skip ext/standard/tests/general_functions/gh10239_2.phpt
+
+# A native build on Linux skips these too: they are for other systems, for debug builds, slow, or need what its options leave out as well.
+skip Zend/tests/binary-32bit.phpt
+skip Zend/tests/bug46701.phpt
+skip Zend/tests/bug55509.phpt
+skip Zend/tests/bug62097.phpt
+skip Zend/tests/bug67436/bug67436.phpt
+skip Zend/tests/bug70173.phpt
+skip Zend/tests/comparison/compare_001.phpt
+skip Zend/tests/comparison/compare_002.phpt
+skip Zend/tests/comparison/compare_003.phpt
+skip Zend/tests/comparison/compare_004.phpt
+skip Zend/tests/comparison/compare_005.phpt
+skip Zend/tests/comparison/compare_006.phpt
+skip Zend/tests/double_to_string.phpt
+skip Zend/tests/gc/bug78010.phpt
+skip Zend/tests/hex_overflow_32bit.phpt
+skip Zend/tests/in-de-crement/decrement_001.phpt
+skip Zend/tests/in-de-crement/increment_001.phpt
+skip Zend/tests/int_overflow_32bit.phpt
+skip Zend/tests/int_underflow_32bit.phpt
+skip Zend/tests/magic_methods/bug68412.phpt
+skip Zend/tests/multibyte/multibyte_encoding_006.phpt
+skip Zend/tests/oom_request_parsing.phpt
+skip Zend/tests/type_coercion/float_to_int/dval_to_lval_32.phpt
+skip Zend/tests/type_coercion/float_to_int/explicit_casts_should_not_warn_32bit.phpt
+skip Zend/tests/type_coercion/float_to_int/warning_float_does_not_fit_zend_long_strings_32bit.phpt
+skip Zend/tests/type_declarations/scalar_return_basic.phpt
+skip Zend/tests/type_declarations/scalar_strict.phpt
+skip Zend/tests/vm_kind_tailcall_clang_windows.phpt
+skip Zend/tests/zend_signed_multiply-32bit.phpt
+skip ext/bcmath/tests/number/construct_32bit.phpt
+skip ext/calendar/tests/bug53574_1.phpt
+skip ext/calendar/tests/bug55797_1.phpt
+skip ext/calendar/tests/bug80185_32bit.phpt
+skip ext/calendar/tests/easter_date_32bit.phpt
+skip ext/calendar/tests/easter_date_checks_upper_bound_32bit.phpt
+skip ext/calendar/tests/jdtogregorian_overflow.phpt
+skip ext/date/tests/009_win32.phpt
+skip ext/date/tests/bug36988.phpt
+skip ext/date/tests/bug41523.phpt
+skip ext/date/tests/bug52062.phpt
+skip ext/date/tests/bug53437_var3.phpt
+skip ext/date/tests/bug65184.phpt
+skip ext/date/tests/createFromTimestamp_32bit.phpt
+skip ext/date/tests/gmdate_variation12.phpt
+skip ext/date/tests/mktime-3.phpt
+skip ext/date/tests/strtotime-mysql.phpt
+skip ext/date/tests/strtotime3.phpt
+skip ext/date/tests/time/duration/methods/add_32.phpt
+skip ext/date/tests/time/duration/methods/fromHours_32.phpt
+skip ext/date/tests/time/duration/methods/fromMinutes_32.phpt
+skip ext/date/tests/time/duration/methods/multiplyBy_32.phpt
+skip ext/date/tests/time/duration/methods/sub_32.phpt
+skip ext/dom/tests/DOMDocument_loadHTMLfile_variation1.phpt
+skip ext/dom/tests/DOMDocument_saveHTMLFile_basic.phpt
+skip ext/dom/tests/DOMDocument_saveHTMLFile_formatOutput.phpt
+skip ext/dom/tests/bug80268.phpt
+skip ext/dom/tests/dom004.phpt
+skip ext/dom/tests/dom_xinclude.phpt
+skip ext/dom/tests/ghsa-p3x9-6h7p-cgfc_001.phpt
+skip ext/dom/tests/ghsa-p3x9-6h7p-cgfc_002.phpt
+skip ext/dom/tests/ghsa-p3x9-6h7p-cgfc_003.phpt
+skip ext/dom/tests/modern/common/template_indirect_removal.phpt
+skip ext/dom/tests/modern/common/template_simplexml.phpt
+skip ext/dom/tests/modern/html/encoding/HTMLDocument_createFromFile_http_header.phpt
+skip ext/dom/tests/parentnode_childnode_too_long_text.phpt
+skip ext/filter/tests/oom_filter_default_encoded.phpt
+skip ext/filter/tests/oom_filter_input.phpt
+skip ext/filter/tests/oom_filter_input_array.phpt
+skip ext/hash/tests/gh16711_1.phpt
+skip ext/hash/tests/gh16711_2.phpt
+skip ext/hash/tests/gost_snefru_512mib.phpt
+skip ext/hash/tests/mhash_001.phpt
+skip ext/hash/tests/mhash_002.phpt
+skip ext/hash/tests/mhash_003.phpt
+skip ext/hash/tests/mhash_004.phpt
+skip ext/hash/tests/mhash_sensitive_parameter.phpt
+skip ext/iconv/tests/iconv_basic_001-win32.phpt
+skip ext/mbstring/tests/mb_ereg_search_named_subpatterns_1.phpt
+skip ext/pcre/tests/bug70345_old.phpt
+skip ext/pcre/tests/bug72463_2.phpt
+skip ext/pcre/tests/bug76909.phpt
+skip ext/pcre/tests/check_jit_enabled.phpt
+skip ext/pcre/tests/errors05.phpt
+skip ext/pcre/tests/grep2.phpt
+skip ext/pcre/tests/no_jit_bug70110.phpt
+skip ext/pcre/tests/preg_match_error3.phpt
+skip ext/pdo_sqlite/tests/bug81740.phpt
+skip ext/pdo_sqlite/tests/bug_63916-2.phpt
+skip ext/pdo_sqlite/tests/subclasses/pdosqlite_003.phpt
+skip ext/random/tests/03_randomizer/methods/nextInt_64_engine_on_32_platform.phpt
+skip ext/session/tests/rfc1867_incomplete_class_reserved_props.phpt
+skip ext/session/tests/rfc1867_no_user_code.phpt
+skip ext/spl/tests/SplFileInfo_getExtension_basic-win32.phpt
+skip ext/spl/tests/dit_001_noglob.phpt
+skip ext/spl/tests/spl_object_storage_gethash_bailout.phpt
+skip ext/sqlite3/tests/bug63921-32bit.phpt
+skip ext/sqlite3/tests/sqlite3_15_open_error-win.phpt
+skip ext/sqlite3/tests/sqlite3_15_open_error.phpt
+skip ext/standard/tests/GHSA-96wq-48vp-hh57.phpt
+skip ext/standard/tests/array/array_values_variation.phpt
+skip ext/standard/tests/array/bug35014.phpt
+skip ext/standard/tests/array/end.phpt
+skip ext/standard/tests/array/range/bug41121.phpt
+skip ext/standard/tests/array/range/range_variation1.phpt
+skip ext/standard/tests/array/sort/natcasesort_variation3.phpt
+skip ext/standard/tests/array/sort/rsort_variation3.phpt
+skip ext/standard/tests/dir/bug72625.phpt
+skip ext/standard/tests/dir/bug73877.phpt
+skip ext/standard/tests/dir/bug78220.phpt
+skip ext/standard/tests/dir/bug80960.phpt
+skip ext/standard/tests/dir/chdir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/chdir_error2-win32-mb.phpt
+skip ext/standard/tests/dir/chdir_variation2-win32-mb.phpt
+skip ext/standard/tests/dir/closedir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/closedir_variation2-win32-mb.phpt
+skip ext/standard/tests/dir/dir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/dir_bug73971.phpt
+skip ext/standard/tests/dir/dir_variation4-win32-mb.phpt
+skip ext/standard/tests/dir/getcwd_basic-win32-mb.phpt
+skip ext/standard/tests/dir/opendir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/opendir_variation3-win32-mb.phpt
+skip ext/standard/tests/dir/opendir_variation4-win32-mb.phpt
+skip ext/standard/tests/dir/opendir_variation6-win32.phpt
+skip ext/standard/tests/dir/readdir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/readdir_variation2-win32-mb.phpt
+skip ext/standard/tests/dir/readdir_variation3-win32-mb.phpt
+skip ext/standard/tests/dir/readdir_variation4-win32-mb.phpt
+skip ext/standard/tests/dir/readdir_variation6-win32-mb.phpt
+skip ext/standard/tests/dir/rewinddir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/rewinddir_variation2-win32-mb.phpt
+skip ext/standard/tests/dir/scandir_basic-win32-mb.phpt
+skip ext/standard/tests/dir/scandir_variation10-win32-mb.phpt
+skip ext/standard/tests/dir/scandir_variation4-win32-mb.phpt
+skip ext/standard/tests/dir/scandir_variation8-win32-mb.phpt
+skip ext/standard/tests/directory/directory_constants-win32.phpt
+skip ext/standard/tests/general_functions/bug44295-win.phpt
+skip ext/standard/tests/general_functions/bug69646.phpt
+skip ext/standard/tests/general_functions/bug78569.phpt
+skip ext/standard/tests/general_functions/escapeshellarg_basic-win32-mb.phpt
+skip ext/standard/tests/general_functions/escapeshellarg_basic-win32.phpt
+skip ext/standard/tests/general_functions/escapeshellcmd-win32.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation1.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation2.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation3.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation4.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation5.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation6.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation7.phpt
+skip ext/standard/tests/general_functions/gettype_settype_variation8.phpt
+skip ext/standard/tests/general_functions/ghsa-9fcc-425m-g385_001.phpt
+skip ext/standard/tests/general_functions/ghsa-9fcc-425m-g385_002.phpt
+skip ext/standard/tests/general_functions/ghsa-9fcc-425m-g385_003.phpt
+skip ext/standard/tests/general_functions/ghsa-pc52-254m-w9w7_1.phpt
+skip ext/standard/tests/general_functions/ghsa-pc52-254m-w9w7_2.phpt
+skip ext/standard/tests/general_functions/ghsa-pc52-254m-w9w7_3.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-bsd.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-win32-dbcs.phpt
+skip ext/standard/tests/general_functions/ghsa-wxf2-5vpc-9r32-win32.phpt
+skip ext/standard/tests/general_functions/header_over_4gib.phpt
+skip ext/standard/tests/general_functions/ini_get_all.phpt
+skip ext/standard/tests/general_functions/intval.phpt
+skip ext/standard/tests/general_functions/proc_nice_basic-win.phpt
+skip ext/standard/tests/general_functions/proc_nice_variation5.phpt
+skip ext/standard/tests/general_functions/proc_open_cmd.phpt
+skip ext/standard/tests/general_functions/putenv_bug75574_cp936_win.phpt
+skip ext/standard/tests/general_functions/var_dump_ints_32bit.phpt
+skip ext/standard/tests/general_functions/var_export-locale_32.phpt
+skip ext/standard/tests/general_functions/var_export_basic1_32.phpt
+skip ext/standard/tests/image/gh20582.phpt
+skip ext/standard/tests/math/bindec_basic.phpt
+skip ext/standard/tests/math/bindec_variation1.phpt
+skip ext/standard/tests/math/bug30695.phpt
+skip ext/standard/tests/math/decbin_variation1.phpt
+skip ext/standard/tests/math/dechex_variation1.phpt
+skip ext/standard/tests/math/decoct_variation1.phpt
+skip ext/standard/tests/math/hexdec_basic.phpt
+skip ext/standard/tests/math/hexdec_variation1.phpt
+skip ext/standard/tests/math/octdec_basic.phpt
+skip ext/standard/tests/math/pow_basic.phpt
+skip ext/standard/tests/math/pow_variation1.phpt
+skip ext/standard/tests/password/bug75221.phpt
+skip ext/standard/tests/password/password_get_info_argon2.phpt
+skip ext/standard/tests/password/password_hash_argon2.phpt
+skip ext/standard/tests/password/password_hash_error_argon2.phpt
+skip ext/standard/tests/password/password_needs_rehash_argon2.phpt
+skip ext/standard/tests/password/password_verify_argon2.phpt
+skip ext/standard/tests/php_version_win_const.phpt
+skip ext/standard/tests/serialize/serialization_miscTypes_001.phpt
+skip ext/standard/tests/strings/007-win32.phpt
+skip ext/standard/tests/strings/basename_invalid_path_win.phpt
+skip ext/standard/tests/strings/bug23894_32bit.phpt
+skip ext/standard/tests/strings/bug65230.phpt
+skip ext/standard/tests/strings/bug65769.phpt
+skip ext/standard/tests/strings/chunk_split_variation1_32bit.phpt
+skip ext/standard/tests/strings/chunk_split_variation2_32bit.phpt
+skip ext/standard/tests/strings/crc32_variation2.phpt
+skip ext/standard/tests/strings/crc32_variation3.phpt
+skip ext/standard/tests/strings/crc32_variation4.phpt
+skip ext/standard/tests/strings/dirname_multi_win.phpt
+skip ext/standard/tests/strings/fprintf_variation_003.phpt
+skip ext/standard/tests/strings/fprintf_variation_006.phpt
+skip ext/standard/tests/strings/fprintf_variation_007.phpt
+skip ext/standard/tests/strings/fprintf_variation_008.phpt
+skip ext/standard/tests/strings/gh15613.phpt
+skip ext/standard/tests/strings/gh18976.phpt
+skip ext/standard/tests/strings/pack.phpt
+skip ext/standard/tests/strings/pack64_32.phpt
+skip ext/standard/tests/strings/pack_endian_modifiers_32.phpt
+skip ext/standard/tests/strings/printf.phpt
+skip ext/standard/tests/strings/printf_basic7.phpt
+skip ext/standard/tests/strings/printf_basic8.phpt
+skip ext/standard/tests/strings/sapi_windows_cp_conv.phpt
+skip ext/standard/tests/strings/sapi_windows_cp_negative_codepage.phpt
+skip ext/standard/tests/strings/setlocale-win32.phpt
+skip ext/standard/tests/strings/sprintf_basic7.phpt
+skip ext/standard/tests/strings/sprintf_basic8.phpt
+skip ext/standard/tests/strings/sprintf_variation28.phpt
+skip ext/standard/tests/strings/sprintf_variation34.phpt
+skip ext/standard/tests/strings/sprintf_variation4.phpt
+skip ext/standard/tests/strings/sprintf_variation40.phpt
+skip ext/standard/tests/strings/sscanf_basic6.phpt
+skip ext/standard/tests/strings/str_pad_variation5.phpt
+skip ext/standard/tests/strings/vfprintf_basic7.phpt
+skip ext/standard/tests/strings/vprintf_basic7.phpt
+skip ext/standard/tests/strings/vprintf_variation11.phpt
+skip ext/standard/tests/strings/vprintf_variation12.phpt
+skip ext/standard/tests/strings/vprintf_variation13.phpt
+skip ext/standard/tests/strings/vprintf_variation14.phpt
+skip ext/standard/tests/strings/vprintf_variation15.phpt
+skip ext/standard/tests/strings/vprintf_variation16.phpt
+skip ext/standard/tests/strings/vprintf_variation19.phpt
+skip ext/standard/tests/strings/vprintf_variation4.phpt
+skip ext/standard/tests/strings/vsprintf_basic7.phpt
+skip ext/standard/tests/strings/wordwrap_memory_limit_32bit.phpt
+skip ext/uri/tests/rfc3986/general/GHSA-mg3p-mxj9-g2mm-1.phpt
+skip ext/uri/tests/rfc3986/general/GHSA-mg3p-mxj9-g2mm-2.phpt
+skip ext/uri/tests/rfc3986/general/GHSA-mg3p-mxj9-g2mm-3.phpt
+skip ext/xml/tests/bug26614.phpt
+skip ext/xml/tests/bug26614_libxml_pre2_11.phpt
+skip ext/xml/tests/bug32001b.phpt
+skip ext/xml/tests/bug81481.phpt
+skip ext/xml/tests/xml001.phpt
+skip ext/xml/tests/xml002.phpt
+skip ext/xml/tests/xml003.phpt
+skip ext/xml/tests/xml007.phpt
+skip ext/xml/tests/xml_error_string_basic_expat.phpt
+skip ext/xml/tests/xml_set_start_namespace_decl_handler_basic_expat.phpt
+skip ext/xmlreader/tests/bug70309.phpt
+skip tests/basic/GHSA-626f-5vcj-8h2p.phpt
+skip tests/basic/GHSA-626f-5vcj-8h2p_hard_memory_limit.phpt
+skip tests/basic/GHSA-626f-5vcj-8h2p_hard_timeout.phpt
+skip tests/basic/GHSA-9pqp-7h25-4f32.phpt
+skip tests/basic/GHSA-f883-x959-3vr9_007.phpt
+skip tests/basic/gh16998.phpt
+skip tests/basic/gh7896.phpt
+skip tests/basic/oom_rfc1867_array_upload_name.phpt
+skip tests/basic/oom_rfc1867_early_report.phpt
+skip tests/basic/oom_rfc1867_field_name.phpt
+skip tests/basic/oom_rfc1867_files.phpt
+skip tests/basic/oom_rfc1867_files_registration.phpt
+skip tests/basic/oom_rfc1867_files_registration_full_path.phpt
+skip tests/basic/oom_rfc1867_form_value.phpt
+skip tests/basic/oom_rfc1867_header_continuation.phpt
+skip tests/basic/oom_rfc1867_header_count.phpt
+skip tests/basic/oom_rfc1867_long_header_line.phpt
+skip tests/basic/oom_rfc1867_mb_encoding.phpt
+skip tests/basic/oom_rfc1867_post_vars.phpt
+skip tests/basic/oom_rfc1867_upload_progress.phpt
+skip tests/basic/req60524-win.phpt
+skip tests/basic/timeout_variation_1.phpt
+skip tests/basic/timeout_variation_10.phpt
+skip tests/basic/timeout_variation_2.phpt
+skip tests/basic/timeout_variation_4.phpt
+skip tests/basic/timeout_variation_9.phpt
+skip tests/lang/bug38579.phpt
+skip tests/lang/constants/PHP_INT_32bit.phpt
+skip tests/lang/integer_literals/binary_32bit.phpt
+skip tests/lang/integer_literals/hexadecimal_32bit.phpt
+skip tests/lang/integer_literals/octal_32bit.phpt
+skip tests/lang/operators/operator_equals_variation.phpt
+skip tests/lang/operators/operator_gt_or_equal_variation.phpt
+skip tests/lang/operators/operator_identical_variation.phpt
+skip tests/lang/operators/operator_lt_or_equal_variation.phpt
+skip tests/lang/operators/operator_notequals_variation.phpt
+skip tests/lang/operators/operator_notidentical_variation.phpt
+skip tests/output/sapi_windows_vt100_support_no_warning_on_cast.phpt
+skip tests/output/sapi_windows_vt100_support_non_castable_user_stream.phpt
+skip tests/security/open_basedir_001.phpt
+skip tests/security/open_basedir_nul_win32.phpt
+skip tests/security/open_basedir_parse_ini_file.phpt
+skip tests/security/open_basedir_realpath.phpt

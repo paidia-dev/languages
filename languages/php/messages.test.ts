@@ -68,6 +68,13 @@ describe("PHP's reports", () => {
     const uncaught =
       "Uncaught Error: no in /app/x in /app/main.php:3\nStack trace:\n#0 {main}\n  thrown";
     expect(headline(uncaught)).toBe("Uncaught Error: no in /app/x");
+    expect(
+      headline(
+        "Uncaught TypeError: f(): Argument #1 ($x) must be of type int, string given, called in /app/main.php on line 5 and defined in /app/main.php:3\nStack trace:\n#0 {main}",
+      ),
+    ).toBe(
+      "Uncaught TypeError: f(): Argument #1 ($x) must be of type int, string given, called in /app/main.php on line 5",
+    );
     expect(headline("Undefined variable $a")).toBe("Undefined variable $a");
   });
 

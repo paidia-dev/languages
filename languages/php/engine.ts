@@ -13,6 +13,7 @@ import { parseReports, type Report } from "./messages.ts";
 
 interface Stream {
   fd: number;
+  seekable: boolean;
 }
 
 export interface FileSystem {
@@ -21,6 +22,7 @@ export interface FileSystem {
   chdir(path: string): void;
   writeFile(path: string, data: string | Uint8Array): void;
   unlink(path: string): void;
+  chmod(path: string, mode: number): void;
   open(path: string, flags: string): Stream;
   close(stream: Stream): void;
   getStream(fd: number): Stream;
@@ -93,11 +95,14 @@ export interface Php {
   lint(code: string): Outcome;
 }
 
-/** Opens a stream for writing that passes on what is written to it. */
-function openSink(fs: FileSystem, minor: number, write: (bytes: Uint8Array) => void) {
+/** Makes and opens the device `path`, which passes on what is written to it. */
+function openSink(fs: FileSystem, path: string, minor: number, write: (bytes: Uint8Array) => void) {
   const device = fs.makedev(64, minor);
   fs.registerDevice(device, {
-    open() {},
+    // With no place in it to go to, as in a pipe: else opening it to append fails.
+    open(stream: Stream) {
+      stream.seekable = false;
+    },
     close() {},
     read: () => 0,
     write(_stream: Stream, buffer: ArrayBufferView, offset: number, length: number) {
@@ -105,8 +110,8 @@ function openSink(fs: FileSystem, minor: number, write: (bytes: Uint8Array) => v
       return length;
     },
   });
-  fs.mkdev(`/dev/pg-${minor}`, device);
-  fs.open(`/dev/pg-${minor}`, "w");
+  fs.mkdev(path, device);
+  fs.open(path, "w");
 }
 
 /**
@@ -149,13 +154,16 @@ export function instances(
     const reports = () => parseReports(php.ccall("pg_reports", "string", [], []));
 
     const execute: Php["execute"] = (program, { settings, argv = [], stdin = "", write }) => {
-      // The three streams in their order: each `open` takes the lowest number that is free.
+      // Emscripten's own are the browser's console, and here is no terminal.
       for (const fd of [0, 1, 2]) fs.close(fs.getStream(fd));
-      fs.writeFile("/dev/input", stdin);
-      fs.open("/dev/input", "r");
-      fs.unlink("/dev/input");
-      openSink(fs, 1, (bytes) => write("stdout", bytes));
-      openSink(fs, 2, (bytes) => write("stderr", bytes));
+      for (const name of ["stdin", "stdout", "stderr", "tty", "tty1"]) fs.unlink(`/dev/${name}`);
+      // The three streams in their order: each `open` takes the lowest number that is free.
+      fs.writeFile("/dev/stdin", stdin);
+      fs.open("/dev/stdin", "r");
+      openSink(fs, "/dev/stdout", 1, (bytes) => write("stdout", bytes));
+      openSink(fs, "/dev/stderr", 2, (bytes) => write("stderr", bytes));
+      // PHP would make a file of any other name (`/dev/tty`) that is opened for writing.
+      fs.chmod("/dev", 0o555);
 
       const options = settings.flatMap((setting) => ["-d", setting]);
       for (const argument of ["php", ...options, program, ...argv]) call("pg_argument", argument);
