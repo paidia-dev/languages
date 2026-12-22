@@ -1,9 +1,10 @@
 read 42
 21
 read forty
-Exception in thread "main" java.lang.NumberFormatException: String contains digits out of radix 10: forty
-	at java.lang.Integer.parseIntImpl(Unknown Source)
-	at java.lang.Integer.parseInt(TInteger.java:106)
-	at java.lang.Integer.parseInt(TInteger.java:163)
+Exception in thread "main" java.lang.NumberFormatException: For input string: "forty"
+	at java.lang.Integer.notNumber(Integer.java:115)
+	at java.lang.Integer.parseIntImpl(Integer.java:148)
+	at java.lang.Integer.parseInt(Integer.java:106)
+	at java.lang.Integer.parseInt(Integer.java:165)
 	at Main.parse(Main.java:3)
 	at Main.main(Main.java:11)

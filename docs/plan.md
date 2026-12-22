@@ -1946,7 +1946,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   long-term release, and its changes to javac and its class library are matched to that version.
   Matching them to a newer one is that project's work, not this repository's (L47), and was not
   tried. The package moves when teavm-javac does.
-- **Three patches,** each for something a program needs and does not get:
+- **Patches of teavm-javac,** each for something a program needs and does not get:
   - `stdin.patch`: TeaVM's `System.in` always fails and its `IO` has no `readln`. One class reads
     `System.in` through two imports beside the console's own, and `IO` gets its two `readln`.
   - `patterns.patch`: javac fails on a switch with two patterns of one record that has a primitive
@@ -1954,7 +1954,83 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     names for them were not in the library it reads, and are now, as stubs.
   - `messages.patch`: one line. TeaVM's errors came with their places unfilled (`Method {{m0}} was
     not found`).
-  None is sent upstream yet: they are the author's to send.
+  - `checks.patch`: one line, `strict = true`. The module was built without Java's checks of
+    division, null, casts and indices, where javac relies on catching the exception: `10 / 0` in a
+    program stopped the compiler. The checks make the module 1.35 MB larger, 0.17 MB of the
+    download. In Node.js 24, at a load of 82 to 91, a first run took 5.3, 6.7 and 8.2 s for 4.4,
+    5.6 and 6.9 without them, and one after it 2.6 s for 1.8 (medians).
+  - `library.patch`: the wiring of the patches of TeaVM (below). The changed classes are read
+    before TeaVM's own by the build, by the compilers in the module and in both class libraries. Of
+    TeaVM's source, as published beside its jars, only the changed files are compiled. It also adds
+    a few classes that the class libraries name and lacked, without which the compiler failed on
+    `WeakHashMap` and `ThreadLocal`, and javac on `FileInputStream` and `FileOutputStream`; and it
+    takes TeaVM's browser API out, whose `File` stood beside Java's, and which has no page here.
+
+  None is sent upstream yet, nor are those of TeaVM: they are the author's to send.
+- **Patches of TeaVM** (2026-12-22), in `_java/library`. They mend what gave an ordinary program a
+  wrong result without a word, the words of the errors a beginner meets first, and what a line or
+  two make work; the rest is refused with a plain message, or named below. Each patch has at its
+  top what goes wrong without it, and applies alone, so that it can go when TeaVM has it. All are
+  written from Java's documentation and from what the JDK's `java` was seen to do, never from
+  OpenJDK's source: TeaVM's library is Apache-2.0 and stays so. The lines are those of code added.
+
+  | Patch | Lines | Without it |
+  |---|---|---|
+  | `numbers` | 181 | Literals and `parseDouble` off by one in the last digit, `4.9e-324` and hexadecimal ones refused; some numbers printed with a wrong last digit |
+  | `hash-order` | 86 | Every printed `HashMap`, `HashSet` and `ConcurrentHashMap` in another order; `ConcurrentHashMap` takes `null` |
+  | `streams` | 52 | A `Stream` used twice gives nothing, for an exception |
+  | `format` | 37 | `%.2f` rounded from other digits; `%d` fails on `BigInteger`, `null`, and prints `Long.MIN_VALUE` with two signs |
+  | `exceptions` | 34 | No words in the errors of an array's index, a cast and a division by zero |
+  | `random` | 34 | Other numbers from a seeded `Random`, and another `shuffle` |
+  | `messages` | 32 | No words, or others, in the errors of `charAt`, `substring`, `get` and `parseInt` |
+  | `daemons` | 15 | A daemon thread keeps the program running after the others have ended |
+  | `characters` | 13 | `println(char[])` prints an address; `reverse()` splits an emoji |
+  | `decimal-format` | 13 | `DecimalFormat` rounds from other digits, and up where nothing is to round |
+  | `unused` | 11 | `int x = a[5];`, `int n = s.length;` of a null or `Dog d = (Dog) animal;` throws nothing where the result is not used |
+  | `to-string` | 10 | `Optional.of(1)` for `Optional[1]`; the statistics' text |
+  | `long-cache` | 8 | Two boxed `Long` of 1 are not `==` |
+  | `threads` | 8 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever |
+  | `hash-codes` | 4 | Other hash codes of records, `BigInteger` and `BigDecimal` |
+  | `iterator` | 4 | An `Iterator` without `remove` does not compile |
+  | `timer` | 3 | A `Timer`'s task never runs; now its constructor says so |
+  | `version` | 3 | A program that asks is told that this is Java 21 |
+  | `enum` | 2 | `compareTo` of two constants gives a sign for a distance |
+  | `escapes` | 2 | The character after an octal escape is lost, in a literal too: `"\033[1m"` has no bracket |
+  | `files` | 2 | `FileReader`, `FileWriter` and `Files.readString` do not compile |
+  | `phis` | 2 | TeaVM refuses some programs with a `try` in a loop, and the module's own strict build |
+  | `time-zone` | 1 | The time zone is GMT, not the reader's: `LocalTime.now()` is hours off |
+
+- **What still differs from Java.** `java-results` runs one set of programs here and with the JDK's
+  `java`; its `known.java` has a line for each difference that a program can print, and fails when
+  one is gone.
+  - *In TeaVM's code generator, not ours to change:* a class is initialized before its superclass;
+    a class whose initializer failed throws that exception itself, for an
+    `ExceptionInInitializerError`, and can then be used; an array takes an element of another type,
+    for an `ArrayStoreException`. None shows in javac's class files cheaply enough to warn of it.
+  - *Ends the program and cannot be caught:* a stack that runs over, an array of negative length
+    (one that is not used does nothing), `System.arraycopy` between arrays of different types,
+    `Integer.divideUnsigned` by zero.
+  - *Refused with a message:* `Timer`, and `%e`, `%g`, `%a` and `%t` in a format.
+  - *Order:* nine or more keys in one place of a hash table, a `ConcurrentHashMap` once it has
+    grown past 12 entries, and now and then a map whose computing function returned null just as
+    the table was full.
+  - *Silent:* a stream of `int`, `long` or `double` used twice, and `limit(-1)`; `HashMap` changed
+    inside its own `merge` or `compute`; `Math`'s last digit (`log`, `exp`, `sin`, `tan`, `sinh`),
+    and `expm1` and `log1p` of small numbers after the eleventh; numbers and names of any locale
+    but English, and the short names of time zones; `ß` in upper case; `Date.toString()`;
+    `getDeclaredMethods` and `getDeclaredFields`, which are empty; `UUID.fromString` of a wrong
+    text; a program whose threads all wait for each other, which ends. The locale is `en_GB`.
+  - *In words only:* a null has no explanation, `addExact` no "integer overflow", an interrupted
+    `sleep` no "sleep interrupted", a missing file no name in `java.io`'s exceptions. A wrong
+    regular expression, a wrong place in `StringBuilder`'s `insert` and `delete` and in
+    `LinkedList`, a key or an element twice in `Map.of` and `Set.of`, a negative capacity and a
+    wrong radix have other words, as have `Long.parseLong`, a key that comes twice in
+    `Collectors.toMap`, and rarer ones. `os.name` is TeaVM. A format with an argument too few is an
+    index error, and the program's own `printStackTrace` shows no suppressed exception and does not
+    end on causes that go in a circle.
+  - *Missing, beside the list of the class library below:* `Thread.getState`,
+    `UUID.nameUUIDFromBytes`, `HexFormat`, `SplittableRandom`, `StringJoiner`, `String.indent`,
+    `Class.isRecord`, a `PrintWriter` made from a file's name.
 - **`Scanner`** (2026-12-22), which nearly every first program that reads input uses, is not in
   TeaVM's library. Apache Harmony's (Apache-2.0, as is TeaVM's regular expression engine, which
   comes from it) is added to it, with `InputMismatchException`: two files in `_java/classlib`,
@@ -1975,61 +2051,71 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   (Apache-2.0), which GPL-2.0 alone does not allow and the exception does. So the build fails on a
   source file of javac whose header does not grant it, and the package carries the complete source
   of the javac it holds, with the recipe and the patches (`javac-source.tar.xz`, 1.1 MB, which no
-  page loads). The recipe replaces six method bodies of javac and deletes one call, as it
-  compiles (`Patches.java`): annotation processing, plugins, doclint, the file manager's
-  registration and late closing, and a warning on incubator modules are off. The three patches
-  here do not touch javac. TeaVM's own parts bring BSD-3-Clause (ASM, jzlib, threeten-bp),
-  MPL-2.0 (Rhino, unmodified) and Unicode-3.0 (CLDR's data); JOpt Simple in javac is MIT. Each
-  text is beside the files. L20 allows a toolchain under this licence shipped unmodified; this one
-  is changed, compiled to another form and linked, which is a case of its own.
+  page loads). The recipe replaces six method bodies of javac and deletes one call, as it compiles
+  (`Patches.java`): annotation processing, plugins, doclint, the file manager's registration and
+  late closing, and a warning on incubator modules are off. The patches here do not touch javac.
+  TeaVM's own parts bring BSD-3-Clause (ASM, jzlib, threeten-bp), MPL-2.0 (Rhino, its packages
+  renamed) and Unicode-3.0 (CLDR's data); JOpt Simple in javac is MIT. Each text is beside the
+  files. L20 allows a toolchain under this licence shipped unmodified; this one is changed,
+  compiled to another form and linked, which is a case of its own.
 - **A run** is javac, TeaVM and the program's own WebAssembly module, a new instance each time. It
-  ends when `main` has returned and no thread waits. Threads are TeaVM's: they take turns on the
-  worker's event loop. The policy is `eval`: TeaVM's runtime makes its calls with `new Function`.
-  Two playgrounds of a page share the worker, so their runs can overlap: each has its own instance,
-  input, output and answer, the compilers take one program at a time, and Stop ends one run alone
-  (`java-input` checks both).
+  ends as in Java, when all threads but daemons have ended, also after an exception in `main`.
+  Threads are TeaVM's: they take turns on the worker's event loop. The first 200 lines are shown
+  one by one and later ones every 40 ms, so a program that never ends has shown what it printed.
+  The policy is `eval`: TeaVM's runtime makes its calls with `new Function`. Two playgrounds of a
+  page share the worker, so their runs can overlap: each has its own instance, input, output and
+  answer, the compilers take one program at a time, and Stop ends one run alone (`java-input`
+  checks both).
 - **An uncaught exception** reaches JavaScript without its class or its stack. A small class,
   compiled by the same javac beside the program (`launcher.ts`), calls `main` and prints the
-  exception as `java` does, with its causes; the line in the document gets a diagnostic. The places
-  come from TeaVM's deobfuscator, a file of its published jar. A stack that runs over is the
-  browser's error, not a `StackOverflowError`: a program cannot catch it.
+  exception as `java` does, in any thread, with its causes and what they suppressed; the line in
+  the document gets a diagnostic. The places come from TeaVM's deobfuscator, a file of its
+  published jar, which gives one of several places where an address begins a new one: it is asked
+  for the address after (`program.ts`). The frames are the program's and the library's, without
+  TeaVM's own. Line numbers
+  count from the reader's first line, and a line of the page's hidden code is `Hidden.java`'s
+  (`firstLine`). A `main` that `java` does not start (a private one, or one that is not static in a
+  class with no constructor it could call) is refused with the reason.
 - **Two outputs.** `run`, with standard input and arguments, and `bytecode`: the class files as
   `javap -c -p` lists them, each instruction linked to its line. The listing is written here (no
   `javap` is in the module), and `java-bytecode` compares it with the JDK's.
 - **The class library** is TeaVM's: collections, streams, records, `java.time`, text, regular
-  expressions, `BigDecimal`, threads; `java.nio.file` on a file system in memory, with part of its
-  methods. Not there: virtual threads, the executors and `CompletableFuture`,
-  `java.util.concurrent.locks`, `Gatherers`, `java.io`'s file streams, `HttpClient`. An import of
-  one, or its full name, gets a sentence that this playground does not have it, in place of
-  javac's `cannot find symbol`; its short name alone keeps javac's words, which are also those for
-  a misspelt name. TeaVM says where a method is missing, with the place in its own library where
-  the library is what calls it. An unimported `File` is ambiguous: TeaVM's browser API has one too.
+  expressions, `BigDecimal`, threads; `java.nio.file`, with part of its methods, and `java.io`'s
+  files, in the program's memory. Not there: virtual threads, the executors, `CompletableFuture`
+  and `CountDownLatch`, `java.util.concurrent.locks`, `Gatherers`, `HttpClient`. An import of one,
+  or its full name, gets a sentence that this playground does not have it, in place of javac's
+  `cannot find symbol`; its short name alone keeps javac's words, which are also those for a
+  misspelt name. A method that TeaVM's library calls and does not have gets the same sentence, with
+  the place that calls it.
 - **No hover and no completion:** teavm-javac gives javac's diagnostics and class files, and no
   access to its trees and types (on its roadmap).
 - **V8 13.6 and 14.6 miscompile the module** (Node.js 24 and 26): once V8 has optimized it, a
-  link traps, and so does each after it, on a new compiler too; with the optimizer off
-  (`--liftoff-only`) none does. The worker loads the module again with a custom section of four
-  bytes added, since V8 keeps its code for equal bytes, and links once more. Chromium 159 and
+  link traps, and so does each after it, on a new compiler too. It takes two optimizations
+  together, and is gone without either (`--no-turboshaft-wasm-load-elimination`,
+  `--no-wasm-loop-peeling`). The worker loads the module again with a custom section of four
+  bytes added, since V8 keeps its code for equal bytes, and does the step once more; so the reader
+  is told of a failure only when a new module fails with the same words. Chromium 156 and 159 and
   Firefox need none of this: there and on the JVM TeaVM makes the same bytes of the same program.
-  A Chromium with one of those versions of V8 was not tried.
-- **Size and speed.** 4.0 MB to download (`compiler.wasm` 1.3 MB, the class library a program is
-  linked with 2.4 MB), 8.6 MB on disk. Seconds in the tests' browsers, at a load of 76 to 87 on 16
-  cores:
+  Chromium 137 to 155 were not tried. A program made by TeaVM could meet the same error; none of
+  the 100 run in Node.js 24 did.
+- **Size and speed.** 4.1 MB to download (`compiler.wasm` 1.5 MB, the class library a program is
+  linked with 2.4 MB), 10.3 MB on disk. Seconds in the tests' browsers at a load of 36 on 16 cores,
+  each the mean of two pages; in each cell the browser as it is, then held to half a core:
 
-  | | Editor ready | First run | Next run | A larger program |
-  |---|---|---|---|---|
-  | Chromium, half a core | 1.0, 1.9 | 1.8, 4.7 | 0.5, 1.1 | 2.3, 4.0 |
-  | Firefox, half a core | 2.8, 5.5 | 4.5, 8.0 | 0.9, 1.8 | 6.6, 8.9 |
-  | WebKit, half a core | 1.9, 2.9 | 3.6, 6.8 | 0.8, 1.8 | 5.0, 5.9 |
+  | | Editor ready | First run | Next run | A larger program | With a `Scanner` |
+  |---|---|---|---|---|---|
+  | Chromium | 0.8, 1.6 | 2.4, 6.5 | 0.5, 1.3 | 1.8, 3.4 | 1.9, 3.1 |
+  | Firefox | 1.7, 5.6 | 2.6, 7.0 | 0.6, 1.4 | 2.6, 5.4 | 3.1, 7.7 |
+  | WebKit | 0.9, 2.8 | 2.0, 6.5 | 0.5, 1.9 | 1.5, 4.2 | 1.8, 4.6 |
 
-  The slowest run seen was 29 s, in Firefox at a load of 130, so a run may take one minute
+  The slowest run seen was 30 s, in Firefox at a load of 130, so a run may take one minute
   (`timeoutMs`).
 - **WebKit** gives no places in WebAssembly: an uncaught exception there has its class and message,
   and neither a stack nor a diagnostic.
 
 Checked by `java-conformance` (a type error at its place, every example with its output, a
-cancelled run), `java-examples`, `java-input`, `java-bytecode`, the unit tests of `sources.ts` and
-the spec in three browsers.
+cancelled run), `java-examples`, `java-input`, `java-bytecode`, `java-results`, the unit tests of
+`sources.ts` and the spec in three browsers.
 
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 

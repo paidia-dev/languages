@@ -1,0 +1,78 @@
+Without it a printed Optional reads Optional.of(1) for Optional[1], and the summary statistics have
+other names, another order and other digits.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TDoubleSummaryStatistics.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TDoubleSummaryStatistics.java
+@@ -84,7 +84,7 @@
+ 
+     @Override
+     public String toString() {
+-        return "DoubleSummaryStatistics{" + "count=" + count + ", sum=" + sum + ", min=" + min
+-                + ", max=" + max + ", avg=" + getAverage() + "}";
++        return String.format("DoubleSummaryStatistics{count=%d, sum=%f, min=%f, average=%f, max=%f}",
++                count, sum, min, getAverage(), max);
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TIntSummaryStatistics.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TIntSummaryStatistics.java
+@@ -78,7 +78,7 @@
+ 
+     @Override
+     public String toString() {
+-        return "IntSummaryStatistics{" + "count=" + count + ", sum=" + sum + ", min=" + min
+-                + ", max=" + max + ", avg=" + getAverage() + "}";
++        return String.format("IntSummaryStatistics{count=%d, sum=%d, min=%d, average=%f, max=%d}",
++                count, sum, min, getAverage(), max);
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TLongSummaryStatistics.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TLongSummaryStatistics.java
+@@ -82,7 +82,7 @@
+ 
+     @Override
+     public String toString() {
+-        return "LongSummaryStatistics{" + "count=" + count + ", sum=" + sum + ", min=" + min
+-                + ", max=" + max + ", avg=" + getAverage() + "}";
++        return String.format("LongSummaryStatistics{count=%d, sum=%d, min=%d, average=%f, max=%d}",
++                count, sum, min, getAverage(), max);
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TOptional.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TOptional.java
+@@ -148,6 +148,6 @@
+ 
+     @Override
+     public String toString() {
+-        return value != null ? "Optional.of(" + value + ")" : "Optional.empty()";
++        return value != null ? "Optional[" + value + "]" : "Optional.empty";
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TOptionalDouble.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TOptionalDouble.java
+@@ -119,6 +119,6 @@
+ 
+     @Override
+     public String toString() {
+-        return isPresent() ? "OptionalDouble.of(" + value + ")" : "OptionalDouble.empty()";
++        return isPresent() ? "OptionalDouble[" + value + "]" : "OptionalDouble.empty";
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TOptionalInt.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TOptionalInt.java
+@@ -119,6 +119,6 @@
+ 
+     @Override
+     public String toString() {
+-        return isPresent() ? "OptionalInt.of(" + value + ")" : "OptionalInt.empty()";
++        return isPresent() ? "OptionalInt[" + value + "]" : "OptionalInt.empty";
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TOptionalLong.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TOptionalLong.java
+@@ -119,6 +119,6 @@
+ 
+     @Override
+     public String toString() {
+-        return isPresent() ? "OptionalLong.of(" + value + ")" : "OptionalLong.empty()";
++        return isPresent() ? "OptionalLong[" + value + "]" : "OptionalLong.empty";
+     }
+ }

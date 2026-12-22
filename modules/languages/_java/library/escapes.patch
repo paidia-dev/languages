@@ -1,0 +1,21 @@
+Without it the character after an octal escape is lost, in every string literal too, as javac takes
+its strings from here: "\033[1m" has no bracket.
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TString.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TString.java
+@@ -1148,7 +1148,7 @@
+                     case '6':
+                     case '7': {
+                         var value = 0;
+-                        var max = Math.min(3, length() - i);
++                        var max = Math.min(charactersGet(i) <= '3' ? 3 : 2, length() - i);
+                         for (var k = 0; k < max; ++k) {
+                             c = charactersGet(i);
+                             if (c >= '0' && c <= '7') {
+@@ -1158,6 +1158,7 @@
+                                 break;
+                             }
+                         }
++                        --i;
+                         chars[j++] = (char) value;
+                         break;
+                     }

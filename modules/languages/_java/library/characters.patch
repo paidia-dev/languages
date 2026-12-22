@@ -1,0 +1,48 @@
+Without it println(char[]) prints the array's address, and StringBuilder.reverse() splits a character
+of two code units, such as an emoji.
+--- a/classlib/src/main/java/org/teavm/classlib/java/io/TPrintStream.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/io/TPrintStream.java
+@@ -232,6 +232,11 @@
+         printSB();
+     }
+ 
++    public void println(char[] s) {
++        print(s);
++        print('\n');
++    }
++
+     public void println(boolean b) {
+         sb.append(b).append('\n');
+         printSB();
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TAbstractStringBuilder.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TAbstractStringBuilder.java
+@@ -740,13 +740,22 @@
+     }
+ 
+     public TAbstractStringBuilder reverse() {
+-        int half = length / 2;
+-        for (int i = 0; i < half; ++i) {
+-            char tmp = buffer[i];
+-            buffer[i] = buffer[length - i - 1];
+-            buffer[length - i - 1] = tmp;
+-        }
+-        return this;
++        for (int i = 0, j = length - 1; i < j; ++i, --j) {
++            swap(i, j);
++        }
++        // Two halves of one character keep their order.
++        for (int i = 1; i < length; ++i) {
++            if (Character.isHighSurrogate(buffer[i]) && Character.isLowSurrogate(buffer[i - 1])) {
++                swap(i - 1, i++);
++            }
++        }
++        return this;
++    }
++
++    private void swap(int i, int j) {
++        char tmp = buffer[i];
++        buffer[i] = buffer[j];
++        buffer[j] = tmp;
+     }
+ 
+     public TString substring(int from, int to) {

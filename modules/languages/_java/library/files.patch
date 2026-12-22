@@ -1,0 +1,76 @@
+Without it FileReader and FileWriter, which name a class that is not there, and Files.readString,
+which calls a method that is not there, do not compile.
+--- a/classlib/src/main/java/org/teavm/classlib/java/io/TFileReader.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/io/TFileReader.java
+@@ -17,7 +17,6 @@
+ package org.teavm.classlib.java.io;
+ 
+ import java.io.File;
+-import java.io.FileDescriptor;
+ import java.io.FileInputStream;
+ import java.io.FileNotFoundException;
+ import java.io.InputStreamReader;
+@@ -27,10 +26,6 @@
+         super(new FileInputStream(file));
+     }
+ 
+-    public TFileReader(FileDescriptor fd) {
+-        super(new FileInputStream(fd));
+-    }
+-
+     public TFileReader(String filename) throws FileNotFoundException {
+         super(new FileInputStream(filename));
+     }
+--- a/classlib/src/main/java/org/teavm/classlib/java/io/TFileWriter.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/io/TFileWriter.java
+@@ -17,7 +17,6 @@
+ package org.teavm.classlib.java.io;
+ 
+ import java.io.File;
+-import java.io.FileDescriptor;
+ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.OutputStreamWriter;
+@@ -31,10 +30,6 @@
+         super(new FileOutputStream(file, append));
+     }
+ 
+-    public TFileWriter(FileDescriptor fd) {
+-        super(new FileOutputStream(fd));
+-    }
+-
+     public TFileWriter(String filename) throws IOException {
+         super(new FileOutputStream(new File(filename)));
+     }
+--- a/classlib/src/main/java/org/teavm/classlib/java/nio/file/TFiles.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/nio/file/TFiles.java
+@@ -22,7 +22,6 @@
+ import java.io.InputStreamReader;
+ import java.io.OutputStream;
+ import java.io.OutputStreamWriter;
+-import java.io.StringWriter;
+ import java.io.UncheckedIOException;
+ import java.nio.charset.Charset;
+ import java.nio.charset.StandardCharsets;
+@@ -442,19 +441,11 @@
+     }
+ 
+     public static String readString(TPath path) throws IOException {
+-        var out = new StringWriter();
+-        try (var reader = newBufferedReader(path)) {
+-            reader.transferTo(out);
+-        }
+-        return out.toString();
++        return readString(path, StandardCharsets.UTF_8);
+     }
+ 
+     public static String readString(TPath path, Charset cs) throws IOException {
+-        var out = new StringWriter();
+-        try (var reader = newBufferedReader(path, cs)) {
+-            reader.transferTo(out);
+-        }
+-        return out.toString();
++        return new String(readAllBytes(path), cs);
+     }
+ 
+     public static List<String> readAllLines(TPath path, Charset cs) throws IOException {

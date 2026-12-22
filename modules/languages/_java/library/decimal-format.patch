@@ -1,0 +1,196 @@
+Without it DecimalFormat and NumberFormat round a double from its shortest digits and not from its
+value (0.125 is right, 1.005 is not), and CEILING, FLOOR and UP add one to a number that needs no
+rounding.
+--- a/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormat.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormat.java
+@@ -17,11 +17,10 @@
+ 
+ import java.math.BigDecimal;
+ import java.math.BigInteger;
++import java.math.MathContext;
+ import java.text.DecimalFormatSymbols;
+ import java.util.Arrays;
+-import org.teavm.classlib.impl.text.DoubleAnalyzer;
+ import org.teavm.classlib.impl.text.DoubleSynthesizer;
+-import org.teavm.classlib.impl.text.FloatAnalyzer;
+ import org.teavm.classlib.impl.unicode.CLDRHelper;
+ import org.teavm.classlib.java.lang.TArithmeticException;
+ import org.teavm.classlib.java.util.TLocale;
+@@ -527,12 +526,18 @@
+         return format(new BigDecimal(value), buffer, field);
+     }
+ 
+-    private StringBuffer format(BigDecimal value, StringBuffer buffer,
+-            @SuppressWarnings("unused") TFieldPosition field) {
++    private StringBuffer format(BigDecimal value, StringBuffer buffer, TFieldPosition field) {
++        return format(value, value.signum() >= 0, buffer);
++    }
++
++    private StringBuffer format(BigDecimal value, boolean positive, StringBuffer buffer) {
++        value = value.multiply(BigDecimal.valueOf(multiplier));
+         if (exponentDigits > 0) {
+-            formatExponent(value, buffer);
++            int digits = getMinimumIntegerDigits() + getMaximumFractionDigits();
++            formatExponent(value.round(new MathContext(digits, getRoundingMode())), positive, buffer);
+         } else {
+-            formatRegular(value, buffer);
++            formatRegular(value.setScale(Math.min(value.scale(), getMaximumFractionDigits()), getRoundingMode()),
++                    positive, buffer);
+         }
+         return buffer;
+     }
+@@ -556,13 +561,7 @@
+             fieldsToText(value > 0 ? positivePrefix : negativePrefix, buffer).append(symbols.getInfinity());
+             appendSuffix(value > 0, buffer);
+         } else {
+-            DoubleAnalyzer.Result analysisResult = Constants.doubleAnalysisResult;
+-            DoubleAnalyzer.analyze(value, analysisResult);
+-            if (exponentDigits > 0) {
+-                formatExponent(analysisResult.mantissa, analysisResult.exponent, !analysisResult.sign, buffer);
+-            } else {
+-                formatRegular(analysisResult.mantissa, analysisResult.exponent, !analysisResult.sign, buffer);
+-            }
++            format(new BigDecimal(value), value > 0 || 1 / value > 0, buffer);
+         }
+         return buffer;
+     }
+@@ -589,7 +588,7 @@
+             if (tenMultiplier == multiplier) {
+                 exponent += multiplierDigits;
+             } else if (mantissa >= Long.MAX_VALUE / multiplier)  {
+-                formatExponent(new BigDecimal(BigInteger.valueOf(mantissa), visibleExponent - exponent), buffer);
++                format(new BigDecimal(BigInteger.valueOf(mantissa), visibleExponent - exponent), sign, buffer);
+                 return;
+             } else {
+                 mantissa *= multiplier;
+@@ -681,7 +680,7 @@
+             if (tenMultiplier == multiplier) {
+                 exponent += multiplierDigits;
+             } else if (mantissa >= Long.MAX_VALUE / multiplier)  {
+-                formatRegular(new BigDecimal(BigInteger.valueOf(mantissa), mantissaLength - exponent), buffer);
++                format(new BigDecimal(BigInteger.valueOf(mantissa), mantissaLength - exponent), sign, buffer);
+                 return;
+             } else {
+                 mantissa *= multiplier;
+@@ -785,11 +784,7 @@
+         appendSuffix(sign, buffer);
+     }
+ 
+-    private void formatExponent(BigDecimal value, StringBuffer buffer) {
+-        if (multiplier != 1) {
+-            value = value.multiply(BigDecimal.valueOf(multiplier));
+-        }
+-        boolean positive = value.compareTo(BigDecimal.ZERO) >= 0;
++    private void formatExponent(BigDecimal value, boolean positive, StringBuffer buffer) {
+         int mantissaLength = value.precision();
+         int visibleExponent = mantissaLength - 1;
+         int exponent = visibleExponent - value.scale();
+@@ -808,8 +803,6 @@
+ 
+         if (significantSize < 0) {
+             mantissa = BigInteger.ZERO;
+-        } else if (significantSize < mantissaLength) {
+-            mantissa = applyRounding(mantissa, mantissaLength, significantSize);
+         }
+ 
+         // Append pattern prefix
+@@ -876,22 +869,10 @@
+         }
+     }
+ 
+-    private void formatRegular(BigDecimal value, StringBuffer buffer) {
+-        if (multiplier != 1) {
+-            value = value.multiply(BigDecimal.valueOf(multiplier));
+-        }
++    private void formatRegular(BigDecimal value, boolean positive, StringBuffer buffer) {
+         BigInteger mantissa = value.unscaledValue();
+-        boolean positive = mantissa.compareTo(BigInteger.ZERO) >= 0;
+         int mantissaLength = value.precision();
+         int exponent = value.precision() - value.scale();
+-
+-        // Apply rounding if necessary
+-        int roundingPos = exponent + getMaximumFractionDigits();
+-        if (roundingPos < 0) {
+-            mantissa = BigInteger.ZERO;
+-        } else if (roundingPos < mantissaLength) {
+-            mantissa = applyRounding(mantissa, mantissaLength, roundingPos);
+-        }
+ 
+         // Append pattern prefix
+         fieldsToText(positive ? positivePrefix : negativePrefix, buffer);
+@@ -1034,65 +1015,6 @@
+         return mantissa;
+     }
+ 
+-    private BigInteger applyRounding(BigInteger mantissa, int mantissaLength, int exponent) {
+-        BigInteger rounding = pow10(BigInteger.ONE, mantissaLength - exponent);
+-        BigInteger signedRounding = mantissa.compareTo(BigInteger.ZERO) >= 0 ? rounding : rounding.negate();
+-        switch (getRoundingMode()) {
+-            case CEILING:
+-                mantissa = mantissa.divide(rounding).multiply(rounding);
+-                if (mantissa.compareTo(BigInteger.ZERO) >= 0) {
+-                    mantissa = mantissa.add(rounding);
+-                }
+-                break;
+-            case FLOOR:
+-                mantissa = mantissa.divide(rounding).multiply(rounding);
+-                if (mantissa.compareTo(BigInteger.ZERO) <= 0) {
+-                    mantissa = mantissa.subtract(rounding);
+-                }
+-                break;
+-            case UP:
+-                mantissa = mantissa.divide(rounding).multiply(rounding).add(signedRounding);
+-                break;
+-            case DOWN:
+-                mantissa = mantissa.divide(rounding).multiply(rounding);
+-                break;
+-            case UNNECESSARY:
+-                if (mantissa.remainder(rounding).equals(BigInteger.ZERO)) {
+-                    throw new TArithmeticException("Can't avoid rounding");
+-                }
+-                break;
+-            case HALF_DOWN:
+-                if (mantissa.remainder(rounding).equals(signedRounding.divide(BigInteger.valueOf(2)))) {
+-                    mantissa = mantissa.divide(rounding).multiply(rounding);
+-                } else {
+-                    mantissa = mantissa.add(signedRounding.divide(BigInteger.valueOf(2)))
+-                            .divide(rounding).multiply(rounding);
+-                }
+-                break;
+-            case HALF_UP:
+-                if (mantissa.remainder(rounding).equals(signedRounding.divide(BigInteger.valueOf(2)))) {
+-                    mantissa = mantissa.divide(rounding).multiply(rounding).add(signedRounding);
+-                } else {
+-                    mantissa = mantissa.add(signedRounding.divide(BigInteger.valueOf(2)))
+-                            .divide(rounding).multiply(rounding);
+-                }
+-                break;
+-            case HALF_EVEN: {
+-                if (mantissa.remainder(rounding).equals(signedRounding.divide(BigInteger.valueOf(2)))) {
+-                    mantissa = mantissa.divide(rounding).multiply(rounding);
+-                    if (!mantissa.divide(rounding).remainder(BigInteger.valueOf(2)).equals(BigInteger.ZERO)) {
+-                        mantissa = mantissa.add(signedRounding);
+-                    }
+-                } else {
+-                    mantissa = mantissa.add(signedRounding.divide(BigInteger.valueOf(2)))
+-                            .divide(rounding).multiply(rounding);
+-                }
+-                break;
+-            }
+-        }
+-        return mantissa;
+-    }
+-
+     private int fastLn10(long value) {
+         if (value == Long.MIN_VALUE) {
+             return 18;
+@@ -1273,9 +1195,4 @@
+             return 3;
+         }
+     }
+-
+-    static class Constants {
+-        static final DoubleAnalyzer.Result doubleAnalysisResult = new DoubleAnalyzer.Result();
+-        static final FloatAnalyzer.Result floatAnalysisResult = new FloatAnalyzer.Result();
+-    }
+ }

@@ -1,0 +1,75 @@
+// hash-order, hash-codes, to-string, streams, iterator, enum
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.concurrent.ConcurrentHashMap;
+
+record Point(int x, String name) {}
+
+enum Color { RED, GREEN, BLUE }
+
+/** An iterator without `remove`. */
+class Countdown implements Iterator<Integer> {
+    int left = 3;
+    public boolean hasNext() { return left > 0; }
+    public Integer next() { return left--; }
+}
+
+void attempt(String name, java.util.concurrent.Callable<Object> code) {
+    try {
+        IO.println(name + ": " + code.call());
+    } catch (Exception e) {
+        IO.println(name + ": " + e);
+    }
+}
+
+void main() {
+    var words = "the quick brown fox jumps over the lazy dog and runs away from the zebra Aa BB C#".split(" ");
+    var counts = new HashMap<String, Integer>();
+    for (var word : words) counts.merge(word, 1, Integer::sum);
+    IO.println(counts);
+    IO.println(new HashSet<>(List.of(words).subList(3, 12)) + " " + new HashMap<>(counts).keySet());
+    IO.println(Stream.of(words).distinct().collect(Collectors.groupingBy(String::length)));
+    var numbers = new HashSet<Object>();
+    for (int i = 0; i < 40; i++) numbers.add(i * 1000003);
+    numbers.removeIf(n -> (Integer) n % 5 == 0);
+    Collections.addAll(numbers, 2.5, 'c', 100000L, true, null);
+    IO.println(numbers);
+    IO.println(Stream.of(16, 0, 48, 32, 17, 1, 16).collect(Collectors.groupingBy(n -> n, Collectors.counting())));
+    IO.println(Stream.of(16, 0, 48, 32, 17, 1).collect(Collectors.toMap(n -> n, n -> 1)));
+    var linked = new LinkedHashMap<>(counts);
+    linked.remove("the");
+    IO.println(linked.get("quick") + " " + linked.containsKey("the") + " " + linked.getOrDefault("cat", -1));
+    var points = new HashMap<Point, String>();
+    for (var name : List.of("a", "b", "c", "d")) points.put(new Point(name.charAt(0) % 3, name), name);
+    IO.println(points);
+    IO.println(new Point(7, "z").hashCode() + " " + new BigInteger("-123456789012345678901234567890").hashCode()
+        + " " + new BigDecimal("12.50").hashCode() + " " + new BigDecimal("12.5").hashCode());
+    var concurrent = new ConcurrentHashMap<String, Integer>();
+    for (int i = 0; i < 11; i++) concurrent.put("key" + i * 7, i);
+    concurrent.merge("key7", 1, Integer::sum);
+    IO.println(concurrent);
+    attempt("null value", () -> concurrent.put("a", null));
+    attempt("changed inside", () -> counts.computeIfAbsent("new", w -> counts.put("newer", 1)));
+
+    IO.println(Optional.of(1) + " " + Optional.empty() + " " + OptionalInt.of(2) + " " + OptionalDouble.empty());
+    IO.println(IntStream.range(0, 10).summaryStatistics() + " " + DoubleStream.of(1, 2.5).summaryStatistics());
+    attempt("twice", () -> {
+        var s = Stream.of(3, 1, 2);
+        IO.println(s.sorted().map(x -> x * 2).count());
+        return s.toList();
+    });
+    attempt("counted", () -> {
+        var s = Stream.of(3, 1, 2).filter(x -> x > 1);
+        IO.println(s.count());
+        s.forEach(IO::println);
+        return "";
+    });
+    IO.println(Stream.concat(Stream.of(1), Stream.of(2, 3)).skip(1).limit(5).sorted(Comparator.reverseOrder()).toList());
+
+    for (var it = new Countdown(); it.hasNext();) IO.print(it.next() + " ");
+    IO.println();
+    attempt("remove", () -> { new Countdown().remove(); return ""; });
+    attempt("past the end", () -> new ArrayList<>().iterator().next());
+    IO.println(Color.BLUE.compareTo(Color.RED) + " " + Color.valueOf("RED"));
+    attempt("no constant", () -> Color.valueOf("PINK"));
+}

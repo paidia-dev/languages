@@ -1,0 +1,21 @@
+Without it compareTo of two constants of an enum gives -1 or 1 and not the difference of their places,
+and valueOf of an unknown name another message.
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TEnum.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TEnum.java
+@@ -67,7 +67,7 @@
+             throw new TIllegalArgumentException("Can't compare "
+                     + getDeclaringClass() + " to " + o.getDeclaringClass());
+         }
+-        return TInteger.compare(ordinal, o.ordinal());
++        return ordinal - o.ordinal();
+     }
+ 
+     public static <T extends TEnum<T>> T valueOf(TClass<T> enumType, TString name) {
+@@ -81,6 +81,6 @@
+                 return constant;
+             }
+         }
+-        throw new TIllegalArgumentException("Enum " + enumType + " does not have the " + name + " constant");
++        throw new TIllegalArgumentException("No enum constant " + enumType.getCanonicalName() + "." + name);
+     }
+ }

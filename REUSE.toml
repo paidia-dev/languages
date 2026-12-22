@@ -182,9 +182,10 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Emscripten authors"
 SPDX-License-Identifier = "MIT"
 
-# Patches of teavm-javac (Apache-2.0), with files of TeaVM's class library and of this repository's.
+# Patches of teavm-javac and TeaVM (Apache-2.0), with files of TeaVM's class library and of this
+# repository's.
 [[annotations]]
-path = "modules/languages/_java/*.patch"
+path = ["modules/languages/_java/*.patch", "modules/languages/_java/library/*.patch"]
 precedence = "override"
 SPDX-FileCopyrightText = ["The TeaVM authors", "The Paidia contributors"]
 SPDX-License-Identifier = "Apache-2.0"

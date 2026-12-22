@@ -1,0 +1,30 @@
+Without it a program that asks is told that this is Java 21, for the 25 that it is compiled as.
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TRuntime.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TRuntime.java
+@@ -109,7 +109,7 @@
+         }
+ 
+         public int feature() {
+-            return 21;
++            return 25;
+         }
+ 
+         @Override
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TSystem.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TSystem.java
+@@ -185,13 +185,13 @@
+     private static void initPropertiesIfNeeded() {
+         if (properties == null) {
+             Properties defaults = new Properties();
+-            defaults.put("java.version", "21");
++            defaults.put("java.version", "25");
+             defaults.put("os.name", "TeaVM");
+             defaults.put("file.separator", VirtualFileSystemProvider.getInstance().isWindows() ? "\\" : "/");
+             defaults.put("path.separator", VirtualFileSystemProvider.getInstance().isWindows() ? ";" : ":");
+             defaults.put("line.separator", lineSeparator());
+             defaults.put("java.io.tmpdir", getTempDir());
+-            defaults.put("java.vm.version", "21");
++            defaults.put("java.vm.version", "25");
+             defaults.put("user.home", getHomeDir());
+             properties = new Properties(defaults);
+         }

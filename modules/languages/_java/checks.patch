@@ -1,0 +1,10 @@
+--- a/compiler/build.gradle
++++ b/compiler/build.gradle
+@@ -55,6 +55,7 @@
+         outOfProcess = true
+         processMemory = 4096
+         modularRuntime = true
++        strict = true
+     }
+ }
+ 

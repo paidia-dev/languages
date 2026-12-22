@@ -1,0 +1,135 @@
+--- a/compiler/build.gradle
++++ b/compiler/build.gradle
+@@ -14,6 +14,7 @@
+     dist {
+         transitive = false
+     }
++    library
+ }
+ 
+ dependencies {
+@@ -24,8 +25,6 @@
+     implementation libs.teavm.bootstrap.compiler
+     implementation libs.asm.core
+     classlibInput libs.teavm.classlib
+-    classlibInput libs.teavm.jso
+-    classlibInput libs.teavm.jso.apis
+     bootstrapCompiler libs.teavm.bootstrap.compiler
+ 
+     testImplementation libs.teavm.browser.runner
+@@ -37,9 +36,15 @@
+ sourceSets {
+     classlibEmu {
+     }
++    // The changed classes of TeaVM. They go before its own wherever those are read.
++    library {
++        compileClasspath = configurations.library
++    }
+ }
+ 
+ dependencies {
++    library libs.teavm.classlib
++    library libs.teavm.core
+     classlibEmuCompileOnly "org.teavm:teavm-interop:${libs.versions.teavm.get()}"
+ }
+ 
+@@ -59,6 +64,37 @@
+     }
+ }
+ 
++// This compiler, which is a program that TeaVM compiles too, and the TeaVM that compiles it.
++tasks.named("generateWasmGC") {
++    classpath.setFrom(sourceSets.library.output, classpath.from.toList())
++    daemonClasspath.setFrom(sourceSets.library.output, daemonClasspath.from.toList())
++}
++
++// What of them a program is linked with.
++def programClasses = sourceSets.library.output.asFileTree.matching {
++    include "org/teavm/classlib/**", "org/teavm/runtime/**", "org/teavm/backend/wasm/runtime/**"
++}
++def coreClasses = zipTree(providers.provider {
++    configurations.library.files.find { it.name.startsWith("teavm-core-") }
++})
++// What the compiler copies into `ReferenceQueue`, for `WeakHashMap` and `ThreadLocal`; its own
++// library lacks them.
++def queueClasses = coreClasses.matching {
++    include "org/teavm/backend/wasm/transformation/ReferenceQueueEntry.class"
++    include "org/teavm/backend/wasm/transformation/ReferenceQueueTemplate.class"
++}
++// What of them javac types a program against.
++def libraryJar = tasks.register("libraryJar", Jar) {
++    archiveBaseName = "library"
++    from(sourceSets.library.output) {
++        include "org/teavm/classlib/java/**"
++    }
++    // Constructors of `FileInputStream` and `FileOutputStream` name them.
++    from(coreClasses) {
++        include "org/teavm/runtime/fs/VirtualFile*.class"
++    }
++}
++
+ def classlibOutDir = project.layout.buildDirectory.dir("classlib")
+ 
+ tasks.register("generateClassLib", JavaExec) {
+@@ -66,6 +102,7 @@
+     dependsOn configurations.classlibInput
+     dependsOn sourceSets.classlibEmu.output
+     inputs.files configurations.classlibInput
++    inputs.files libraryJar
+     inputs.files {
+         sourceSets.classlibEmu.output.classesDirs.collect { fileTree(it) }
+     }
+@@ -74,6 +111,7 @@
+         [
+             output.get().asFile.absolutePath,
+             *configurations.classlibInput.files.collect { it.absolutePath },
++            libraryJar.get().archiveFile.get().asFile.absolutePath,
+             *sourceSets.classlibEmu.output.classesDirs.files.collect { it.absolutePath }
+         ].iterator()
+     }
+@@ -87,6 +125,7 @@
+     def emulated = sourceSets.classlibEmu.output
+     inputs.files input
+     inputs.files emulated
++    inputs.files programClasses, queueClasses
+     outputs.file outputFile
+     doLast {
+         def jar = input.singleFile
+@@ -98,18 +137,31 @@
+             if (entry == null) {
+                 throw new GradleException("$classlibEntry not found in $jar")
+             }
+-            // The library, then the classes changed and added: the last of a name is the one read.
++            def changed = [:]
++            (programClasses + queueClasses).visit { if (!it.directory) changed[it.path] = it.file.bytes }
++            for (name in ["lang/TConsoleInputStream", "lang/TIO", "util/TInputMismatchException",
++                    "util/TScanner", 'util/TScanner$DataType', 'util/TScanner$DecimalFormat']) {
++                def path = "org/teavm/classlib/java/${name}.class".toString()
++                changed[path] = emulated.classesDirs.asFileTree.matching { include path }.singleFile.bytes
++            }
++            // The library without the classes changed, then those and the classes added.
+             new DataOutputStream(new java.util.zip.GZIPOutputStream(file.newOutputStream())).withCloseable { out ->
+-                new java.util.zip.GZIPInputStream(zip.getInputStream(entry)).withCloseable { out << it }
+-                for (name in ["lang/TConsoleInputStream", "lang/TIO", "util/TInputMismatchException",
+-                        "util/TScanner", 'util/TScanner$DataType', 'util/TScanner$DecimalFormat']) {
+-                    def path = "org/teavm/classlib/java/${name}.class".toString()
+-                    def data = emulated.classesDirs.asFileTree.matching { include path }.singleFile.bytes
++                def add = { String path, byte[] data ->
+                     out.writeShort(path.bytes.length)
+                     out.write(path.bytes)
+                     out.writeInt(data.length)
+                     out.write(data)
+                 }
++                new DataInputStream(new java.util.zip.GZIPInputStream(zip.getInputStream(entry))).withCloseable { records ->
++                    for (int high = records.read(); high >= 0; high = records.read()) {
++                        def path = new String(records.readNBytes(high << 8 | records.read()))
++                        def data = records.readNBytes(records.readInt())
++                        if (!changed.containsKey(path)) {
++                            add(path, data)
++                        }
++                    }
++                }
++                changed.each(add)
+             }
+         }
+     }

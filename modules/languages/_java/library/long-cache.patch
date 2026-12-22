@@ -1,0 +1,24 @@
+Without it two boxed Longs from -128 to 127 are not the same object, as they are in Java.
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TLong.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TLong.java
+@@ -37,8 +37,19 @@
+         this(parseLong(value));
+     }
+ 
++    private static class Cache {
++        static final TLong[] VALUES = new TLong[256];
++    }
++
+     public static TLong valueOf(long value) {
+-        return new TLong(value);
++        if (value < -128 || value > 127) {
++            return new TLong(value);
++        }
++        int index = (int) value + 128;
++        if (Cache.VALUES[index] == null) {
++            Cache.VALUES[index] = new TLong(value);
++        }
++        return Cache.VALUES[index];
+     }
+ 
+     public static long parseLong(String s, int radix) throws TNumberFormatException {

@@ -1,0 +1,66 @@
+Without it a daemon thread keeps the program running after its other threads have ended, and so does an
+exception that ends main: the page is told by kill(-1), a number that no event has.
+--- a/core/src/main/java/org/teavm/runtime/EventQueue.java
++++ b/core/src/main/java/org/teavm/runtime/EventQueue.java
+@@ -129,6 +129,9 @@
+     }
+ 
+     public static void stop() {
++        if (PlatformDetector.isWebAssemblyGC()) {
++            killWasmGC(-1);
++        }
+         finished = true;
+     }
+ 
+--- a/core/src/main/java/org/teavm/runtime/Fiber.java
++++ b/core/src/main/java/org/teavm/runtime/Fiber.java
+@@ -25,7 +25,8 @@
+     public static final int STATE_RUNNING = 0;
+     public static final int STATE_SUSPENDING = 1;
+     public static final int STATE_RESUMING = 2;
+-    public static int userThreadCount = 1;
++    // No initializer: with TeaVM's optimizations on, that of a @StaticInit class never runs.
++    public static int userThreadCount;
+ 
+     private int[] intValues;
+     private int intTop;
+@@ -335,6 +336,7 @@
+     }
+ 
+     static void startMain(String[] args) {
++        userThreadCount++;
+         start(() -> runMain(args), false);
+     }
+ 
+@@ -343,17 +345,20 @@
+     private void start() {
+         Fiber former = current;
+         current = this;
+-        while (true) {
+-            runner.run();
+-            if (!isPendingResume) {
+-                break;
+-            }
+-            isPendingResume = false;
+-            state = STATE_RESUMING;
+-        }
+-        current = former;
+-        if (!isSuspending() && !daemon && --userThreadCount == 0) {
+-            EventQueue.stop();
++        try {
++            while (true) {
++                runner.run();
++                if (!isPendingResume) {
++                    break;
++                }
++                isPendingResume = false;
++                state = STATE_RESUMING;
++            }
++        } finally {
++            current = former;
++            if (!isSuspending() && !daemon && --userThreadCount == 0) {
++                EventQueue.stop();
++            }
+         }
+     }
+ 

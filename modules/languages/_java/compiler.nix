@@ -19,7 +19,20 @@ let
   rev = "b89345ad7448692ca06fc5e77dfef96eccdbea88";
   # `jdk.revision' of its gradle.properties: OpenJDK 25.
   jdkRevision = "6c48f4ed707bf0b15f9b6098de30db8aae6fa40f";
+  teavmVersion = "0.17.0";
   gradle = gradle_9.override { java = jdk25_headless; };
+
+  # As ./deps.json locks it, whose list names each jar's sources too.
+  teavmSource =
+    module:
+    let
+      maven = "https://repo.maven.apache.org/maven2";
+    in
+    fetchurl {
+      url = "${maven}/org/teavm/teavm-${module}/${teavmVersion}/teavm-${module}-${teavmVersion}-sources.jar";
+      hash =
+        (lib.importJSON ./deps.json).${maven}."org/teavm#teavm-${module}/${teavmVersion}/sources".jar;
+    };
 
   # The part of OpenJDK its recipe compiles: javac, the API, and the build's tools.
   jdkSource = fetchzip {
@@ -60,10 +73,18 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   #             classes javac names for them are not in the library it reads.
   #   messages  TeaVM's errors come with their places unfilled (`{{m0}}'): the
   #             rendered text is made and not returned.
+  #   checks    the module is built without Java's own checks, so that an exception
+  #             that javac or TeaVM throws and catches traps instead: javac does
+  #             on `10 / 0'.
+  #   library   the classes of TeaVM that ./library changes are compiled and read
+  #             before its own: by this build, by the module's compilers, in the
+  #             two class libraries.
   patches = [
     ./stdin.patch
     ./patterns.patch
     ./messages.patch
+    ./checks.patch
+    ./library.patch
   ];
 
   nativeBuildInputs = [
@@ -72,11 +93,31 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     unzip
   ];
 
+  # ./library has a patch for each thing that TeaVM's compiler or class library does
+  # otherwise than Java, with the wrong result it prevents at its top (docs/plan.md
+  # L38 lists them). Each applies alone (`-F0': to exactly the lines it was made
+  # for), so that one can go when TeaVM has it. Of TeaVM's source, as published
+  # beside its jars, only the changed files are compiled here; the jars have HPPC
+  # under a name of their own.
+  #
   # The recipe downloads the JDK's archive, and keeps one that is there: it gets
   # `jdkSource', so that what is compiled is what the package checks and ships. The
   # archive goes beside `build/', which Gradle empties before a first build.
   # Its page (`ui') is not built.
   postPatch = ''
+    mkdir -p teavm/{classlib,core}/src/main/java
+    unzip -q ${teavmSource "classlib"} -d teavm/classlib/src/main/java
+    unzip -q ${teavmSource "core"} -d teavm/core/src/main/java
+    for patch in ${./library}/*.patch; do
+      patch -d teavm -p1 -F0 < "$patch"
+    done
+    sed -n 's|^+++ b/||p' ${./library}/*.patch | sort -u | while read -r file; do
+      install -Dm644 "teavm/$file" "compiler/src/library/java/''${file#*/java/}"
+    done
+    rm -r teavm
+    find compiler/src/library -name '*.java' \
+      -exec sed -i 's/com\.carrotsearch\.hppc/org.teavm.hppc/' {} +
+
     cp -r ${./classlib} compiler/src/classlibEmu/java/org/teavm/classlib/java/util
     grep -qx 'jdk.revision=${jdkRevision}' <(sed 's/\r$//; $a\' gradle.properties)
     sed -i '/^include "ui"$/d' settings.gradle
@@ -109,7 +150,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     # TeaVM's reader of a program's debug information, which gives an exception
     # its places: in TeaVM's published jar, not in the distribution.
     deobfuscator = fetchurl {
-      url = "https://repo.maven.apache.org/maven2/org/teavm/teavm-wasm-gc-deobfuscator/0.17.0/teavm-wasm-gc-deobfuscator-0.17.0.jar";
+      url = "https://repo.maven.apache.org/maven2/org/teavm/teavm-wasm-gc-deobfuscator/${teavmVersion}/teavm-wasm-gc-deobfuscator-${teavmVersion}.jar";
       hash = "sha256-LhNjgPgJ2z52qRdVI6jRiPOjWfBfQnDA//Qtcr3D08Q=";
     };
   };

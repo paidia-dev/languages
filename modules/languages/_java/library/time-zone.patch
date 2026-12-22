@@ -1,0 +1,13 @@
+Without it the time zone is GMT wherever the reader is: LocalTime.now() is hours off. As TimeZone's
+documentation says, the property user.timezone names it; the page's launcher sets that.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TTimeZone.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TTimeZone.java
+@@ -154,7 +154,7 @@
+         if (defaultTz == null) {
+             defaultTz = detectTimezone();
+             if (defaultTz == null) {
+-                defaultTz = TTimeZone.GMT;
++                defaultTz = getTimeZone(System.getProperty("user.timezone", "GMT"));
+             }
+         }
+         return (TTimeZone) defaultTz.clone();

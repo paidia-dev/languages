@@ -1,0 +1,241 @@
+Without it an ArrayIndexOutOfBoundsException, a ClassCastException and the ArithmeticException of a
+division by zero have no message.
+--- a/core/src/main/java/org/teavm/backend/wasm/dependencies/WasmGCDependencies.java
++++ b/core/src/main/java/org/teavm/backend/wasm/dependencies/WasmGCDependencies.java
+@@ -120,6 +120,11 @@
+         analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "aiiobe", ArrayIndexOutOfBoundsException.class))
+                 .use();
+         analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "cce", ClassCastException.class)).use();
++        analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "aiiobe", int.class, int.class,
++                ArrayIndexOutOfBoundsException.class)).use();
++        var cce = new MethodReference(WasmGCSupport.class, "cce", Object.class, String.class,
++                ClassCastException.class);
++        analyzer.linkMethod(cce).propagate(2, String.class).use();
+         analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "throwCloneNotSupportedException",
+                 void.class)).use();
+         analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "defaultClone", Object.class, Object.class)).use();
+@@ -130,6 +135,7 @@
+         analyzer.addDependencyListener(new AbstractDependencyListener() {
+             @Override
+             public void classReached(DependencyAgent agent, String className) {
++                agent.linkMethod(cce).propagateClass(1, className);
+                 if (className.equals(Throwable.class.getName())) {
+                     agent.linkMethod(new MethodReference(Throwable.class, "getMessage", String.class))
+                             .propagate(0, Throwable.class)
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
+@@ -785,7 +785,7 @@
+                     var block = builder.block(blockType).inheritLocation();
+                     block.nullBranch(WasmNullCondition.NULL, block.list).drop();
+                     if (context.isStrict()) {
+-                        generateThrowCce(block);
++                        generateThrowCce(block, insn);
+                     } else {
+                         block.unreachable();
+                     }
+@@ -800,7 +800,7 @@
+                 if (canInsertCast) {
+                     var block = builder.block(context.functionTypes().of(targetType, sourceRef).asBlock());
+                     block.castBranch(WasmCastCondition.SUCCESS, sourceRef, targetType, block);
+-                    generateThrowCce(block);
++                    generateThrowCce(block, insn);
+                 }
+             } else {
+                 var objectClass = context.classInfoProvider().getClassInfo("java.lang.Object");
+@@ -814,7 +814,7 @@
+                 block
+                         .call(context.supertypeFunctions().getIsSupertypeFunction(insn.getTargetType()))
+                         .branch(block);
+-                generateThrowCce(block);
++                generateThrowCce(block, insn);
+                 emitLocal(builder, insn.getValue());
+                 if (canInsertCast) {
+                     builder.cast(targetType);
+@@ -1709,6 +1709,7 @@
+                     .branch(block.list);
+         }
+ 
++        emitLocals(block, insn.getIndex(), insn.getArray()).arrayLength();
+         generateThrowAioobe(block);
+ 
+         var indexConstant = constants[insn.getIndex().getIndex()];
+@@ -1837,7 +1838,10 @@
+         target.throw_(context.getExceptionTag());
+     }
+ 
+-    private void generateThrowCce(WasmInstructionBuilder target) {
++    private void generateThrowCce(WasmInstructionBuilder target, CastInstruction insn) {
++        var type = insn.getTargetType();
++        var name = type instanceof ValueType.Object object ? object.getClassName() : type.toString().replace('/', '.');
++        emitLocal(target, insn.getValue()).getGlobal(context.strings().getStringConstant(name).global);
+         target.call(context.cceMethod());
+         target.throw_(context.getExceptionTag());
+     }
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCGenerationContext.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCGenerationContext.java
+@@ -194,7 +194,7 @@
+     public WasmFunction aaiobeMethod() {
+         if (aaiobeMethod == null) {
+             aaiobeMethod = functions().forStaticMethod(new MethodReference(WasmGCSupport.class, "aiiobe",
+-                    ArrayIndexOutOfBoundsException.class));
++                    int.class, int.class, ArrayIndexOutOfBoundsException.class));
+         }
+         return aaiobeMethod;
+     }
+@@ -210,7 +210,7 @@
+     public WasmFunction cceMethod() {
+         if (cceMethod == null) {
+             cceMethod = functions().forStaticMethod(new MethodReference(WasmGCSupport.class, "cce",
+-                    ClassCastException.class));
++                    Object.class, String.class, ClassCastException.class));
+         }
+         return cceMethod;
+     }
+--- a/core/src/main/java/org/teavm/backend/wasm/runtime/WasmGCSupport.java
++++ b/core/src/main/java/org/teavm/backend/wasm/runtime/WasmGCSupport.java
+@@ -32,12 +32,31 @@
+         return new ArrayIndexOutOfBoundsException();
+     }
+ 
++    public static ArrayIndexOutOfBoundsException aiiobe(int index, int length) {
++        return new ArrayIndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
++    }
++
+     public static ArithmeticException ae() {
+-        return new ArithmeticException();
++        return new ArithmeticException("/ by zero");
+     }
+ 
+     public static ClassCastException cce() {
+         return new ClassCastException();
++    }
++
++    public static ClassCastException cce(Object value, String target) {
++        var source = value.getClass().getName();
++        var same = moduleOf(source).equals(moduleOf(target));
++        return new ClassCastException("class " + source + " cannot be cast to class " + target + " (" + source
++                + (same ? " and " + target + " are in " : " is in " + moduleOf(source) + "; " + target + " is in ")
++                + moduleOf(target) + ")");
++    }
++
++    private static String moduleOf(String className) {
++        var start = className.lastIndexOf('[') + 1;
++        return className.startsWith("java.", start) || className.startsWith("Ljava.", start)
++                || start > 0 && !className.endsWith(";") ? "module java.base of loader 'bootstrap'"
++                : "unnamed module of loader 'app'";
+     }
+ 
+     public static void throwCloneNotSupportedException() throws CloneNotSupportedException {
+--- a/core/src/main/java/org/teavm/model/transformation/BoundCheckInsertion.java
++++ b/core/src/main/java/org/teavm/model/transformation/BoundCheckInsertion.java
+@@ -34,26 +34,18 @@
+ import org.teavm.model.instructions.BoundCheckInstruction;
+ import org.teavm.model.instructions.BranchingInstruction;
+ import org.teavm.model.instructions.ConstructArrayInstruction;
+-import org.teavm.model.instructions.ConstructInstruction;
+ import org.teavm.model.instructions.GetElementInstruction;
+ import org.teavm.model.instructions.IntegerConstantInstruction;
+-import org.teavm.model.instructions.InvocationType;
+-import org.teavm.model.instructions.InvokeInstruction;
+ import org.teavm.model.instructions.NullCheckInstruction;
+ import org.teavm.model.instructions.NumericOperandType;
+ import org.teavm.model.instructions.PutElementInstruction;
+-import org.teavm.model.instructions.RaiseInstruction;
+ import org.teavm.model.instructions.UnwrapArrayInstruction;
+-import org.teavm.model.optimization.UnreachableBasicBlockEliminator;
+ import org.teavm.model.util.DominatorWalker;
+ import org.teavm.model.util.DominatorWalkerCallback;
+ import org.teavm.model.util.DominatorWalkerContext;
+ import org.teavm.model.util.PhiUpdater;
+ 
+ public class BoundCheckInsertion {
+-    private static final MethodReference AIOOBE_CONSTRUCTOR = new MethodReference(
+-            ArrayIndexOutOfBoundsException.class, "<init>", void.class);
+-
+     public static void contributeDependencies(DependencyAnalyzer dependencyAnalyzer) {
+         dependencyAnalyzer.setArrayBoundsChecked(true);
+     }
+@@ -65,9 +57,6 @@
+ 
+         InsertionVisitor visitor = new InsertionVisitor(program.variableCount());
+         new DominatorWalker(program).walk(visitor);
+-        if (visitor.cfgChanged) {
+-            new UnreachableBasicBlockEliminator().optimize(program, methodReference.parameterCount());
+-        }
+         if (visitor.changed) {
+             new PhiUpdater().updatePhis(program, methodReference.parameterCount() + 1);
+         }
+@@ -77,7 +66,6 @@
+             implements DominatorWalkerCallback<BlockBounds> {
+         BlockBounds bounds;
+         boolean changed;
+-        boolean cfgChanged;
+         private boolean[] isConstant;
+         private boolean[] isConstantSizedArray;
+         private int[] constantValue;
+@@ -370,13 +358,8 @@
+             boolean upper = true;
+             int index = index(indexVar);
+             int array = index(arrayVar);
+-            var error = false;
+-            if (isConstant[index] && isConstantSizedArray[array]) {
+-                if (constantValue[index] >= constantValue[array]) {
+-                    error = true;
+-                } else {
+-                    upper = false;
+-                }
++            if (isConstant[index] && isConstantSizedArray[array] && constantValue[index] < constantValue[array]) {
++                upper = false;
+             }
+             if (upper) {
+                 IntSet bounds = upperArrayLengths[index];
+@@ -387,8 +370,6 @@
+ 
+             if ((isConstant[index] && constantValue[index] >= 0) || nonNegative[index]) {
+                 lower = false;
+-            } else if (isConstant[index] && constantValue[index] < 0) {
+-                error = true;
+             }
+ 
+             if (upper) {
+@@ -396,38 +377,12 @@
+             }
+             markAsNonNegative(index);
+ 
+-            if (error) {
+-                var constructInsn = new ConstructInstruction();
+-                constructInsn.setType(ArrayIndexOutOfBoundsException.class.getName());
+-                constructInsn.setReceiver(instruction.getProgram().createVariable());
+-                constructInsn.setLocation(instruction.getLocation());
+-                instruction.insertPrevious(constructInsn);
+-
+-                var initInsn = new InvokeInstruction();
+-                initInsn.setType(InvocationType.SPECIAL);
+-                initInsn.setMethod(AIOOBE_CONSTRUCTOR);
+-                initInsn.setInstance(constructInsn.getReceiver());
+-                initInsn.setLocation(instruction.getLocation());
+-                instruction.insertPrevious(initInsn);
+-
+-                var throwInsn = new RaiseInstruction();
+-                throwInsn.setException(constructInsn.getReceiver());
+-                throwInsn.setLocation(instruction.getLocation());
+-                instruction.insertPrevious(throwInsn);
+-
+-                while (instruction.getNext() != null) {
+-                    instruction.getNext().delete();
+-                }
+-                instruction.delete();
+-                cfgChanged = true;
+-            } else if (lower || upper) {
++            if (lower || upper) {
+                 BoundCheckInstruction boundCheck = new BoundCheckInstruction();
+                 if (lower) {
+                     boundCheck.setLower(true);
+                 }
+-                if (upper) {
+-                    boundCheck.setArray(arrayVar);
+-                }
++                boundCheck.setArray(arrayVar);
+                 boundCheck.setIndex(indexVar);
+                 boundCheck.setReceiver(indexVar);
+                 boundCheck.setLocation(instruction.getLocation());

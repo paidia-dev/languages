@@ -1,0 +1,1019 @@
+Without it Double.parseDouble, and so javac for a literal, is off by one in the last digit of many
+numbers and refuses 4.9e-324 and hexadecimal ones; Double.toString prints some numbers with a digit
+too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards zero.
+--- a/classlib/src/main/java/org/teavm/classlib/impl/text/DoubleAnalyzer.java
++++ b/classlib/src/main/java/org/teavm/classlib/impl/text/DoubleAnalyzer.java
+@@ -57,52 +57,60 @@
+         } else {
+             mantissa |= 1L << 52;
+         }
+-
+-        int decExponent = Arrays.binarySearch(exp10Table, (short) exponent);
+-        if (decExponent < 0) {
+-            decExponent = -decExponent;
++        // Halfway to the next value, in quarters of the mantissa's last place. It is half as far
++        // downwards from a power of two, but for the lowest.
++        long half = 2L << Math.max(1 - exponent, 0);
++        boolean even = (bits & 1) == 0;
++        analyze(mantissa, exponent, half, mantissa == 1L << 52 && exponent > 1 ? half / 2 : half, even, result);
++    }
++
++    /** The shortest decimal between the two halfway values that has two digits, and of these the nearest. */
++    static void analyze(long mantissa, int exponent, long upperHalf, long lowerHalf, boolean even, Result result) {
++        int index = Math.abs(Arrays.binarySearch(exp10Table, (short) exponent)) + 1;
++        while (Long.compareUnsigned(scale(4 * mantissa, index, exponent), DOUBLE_MAX_POS * 10) < 0) {
++            --index;
+         }
+-        int binExponentCorrection = exponent - exp10Table[decExponent + 1];
+-        int mantissaShift = 12 + binExponentCorrection;
+-
+-        long decMantissa = mulAndShiftRight(mantissa, mantissa10Table[decExponent + 1], mantissaShift);
+-        if (decMantissa <= MAX_MANTISSA) {
+-            while (Long.compareUnsigned(decMantissa, MAX_MANTISSA) <= 0) {
+-                --decExponent;
+-                decMantissa = decMantissa * 10 + 9;
++        if (Long.compareUnsigned(scale(4 * mantissa, index, exponent), DOUBLE_MAX_POS * 100) >= 0) {
++            ++index;
++        }
++        long value = scale(4 * mantissa, index, exponent);
++        long lower = scale(4 * mantissa - lowerHalf, index, exponent);
++        long upper = scale(4 * mantissa + upperHalf, index, exponent);
++        long best = value;
++        for (long pos = 10; pos <= DOUBLE_MAX_POS; pos *= 10) {
++            long down = Long.divideUnsigned(value, pos) * pos;
++            long up = down + pos;
++            boolean hasDown = compare(down, lower, 4 * mantissa - lowerHalf, index, exponent) >= (even ? 0 : 1);
++            boolean hasUp = compare(up, upper, 4 * mantissa + upperHalf, index, exponent) <= (even ? 0 : -1);
++            if (!hasDown && !hasUp) {
++                break;
+             }
+-            binExponentCorrection = exponent - exp10Table[decExponent + 1];
+-            mantissaShift = 12 + binExponentCorrection;
+-            decMantissa = mulAndShiftRight(mantissa, mantissa10Table[decExponent + 1], mantissaShift);
++            int middle = hasDown && hasUp ? compare(down + pos / 2, value, 4 * mantissa, index, exponent) : 0;
++            if (middle == 0 && hasDown && hasUp) {
++                middle = Long.remainderUnsigned(down, pos * 2) == 0 ? 1 : -1;
++            }
++            best = hasUp && (!hasDown || middle < 0) ? up : down;
+         }
+-        var decMantissaHi = mulAndShiftRight((mantissa << 1) + 1, mantissa10Table[decExponent + 1],
+-                mantissaShift - 1);
+-        var decMantissaLow = mulAndShiftRight((mantissa << 1) - 1, mantissa10Table[decExponent + 1],
+-                mantissaShift - 1);
+-
+-        var lowerPos = findLowerDistance(decMantissa, decMantissaLow);
+-        var upperPos = findUpperDistance(decMantissa, decMantissaHi);
+-        var posCmp = Long.compareUnsigned(lowerPos, upperPos);
+-        if (posCmp > 0) {
+-            decMantissa = Long.divideUnsigned(decMantissa, lowerPos) * lowerPos;
+-        } else if (posCmp < 0) {
+-            decMantissa = Long.divideUnsigned(decMantissa, upperPos) * upperPos + upperPos;
+-        } else {
+-            decMantissa = Long.divideUnsigned(decMantissa + (upperPos / 2), upperPos) * upperPos;
++
++        int decExponent = index - 1;
++        while (Long.compareUnsigned(best, DOUBLE_MAX_POS * 10) >= 0) {
++            decExponent++;
++            best = Long.divideUnsigned(best, 10);
+         }
+-
+-        if (Long.compareUnsigned(decMantissa, 1000000000000000000L) >= 0) {
+-            do {
+-                decExponent++;
+-                decMantissa = Long.divideUnsigned(decMantissa, 10);
+-            } while (Long.compareUnsigned(decMantissa, 1000000000000000000L) >= 0);
+-        } else if (Long.compareUnsigned(decMantissa, 100000000000000000L) < 0) {
+-            decExponent--;
+-            decMantissa *= 10;
+-        }
+-
+-        result.mantissa = decMantissa;
++        result.mantissa = best;
+         result.exponent = decExponent - MAX_ABS_DEC_EXP;
++    }
++
++    /** {@code mantissa}, in quarters, in decimal: nineteen digits, too few by less than three. */
++    private static long scale(long mantissa, int index, int exponent) {
++        return mulAndShiftRight(mantissa, mantissa10Table[index], 10 + exponent - exp10Table[index]);
++    }
++
++    /** The sign of {@code decimal - mantissa}, by {@code scaled} where that is clear and else exactly. */
++    private static int compare(long decimal, long scaled, long mantissa, int index, int exponent) {
++        long difference = decimal - scaled;
++        return difference > 3 || difference < -3 ? Long.signum(difference)
++                : Magnitude.of(decimal).compare(index - MAX_ABS_DEC_EXP - DECIMAL_PRECISION, mantissa, exponent - 1077);
+     }
+ 
+     static long findLowerDistance(long mantissa, long lower) {
+--- /dev/null
++++ b/classlib/src/main/java/org/teavm/classlib/impl/text/DoubleParser.java
+@@ -0,0 +1,155 @@
++/*
++ *  Copyright 2026 The Paidia contributors.
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *       http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++package org.teavm.classlib.impl.text;
++
++/**
++ * Reads a {@code double} or a {@code float} as {@code Double.valueOf} describes the text: the
++ * nearest value and, halfway between two, the even one.
++ */
++public final class DoubleParser {
++    /** More than a value halfway between two doubles has: what follows can only break a tie. */
++    private static final int MAX_DIGITS = 800;
++    private static final long INFINITY = 0x7FFL << 52;
++
++    /** The text's value is {@code digits * 10^ten * 2^two}. */
++    private final Magnitude digits = new Magnitude();
++    private int ten;
++    private int two;
++
++    public static double parseDouble(String text) {
++        return parse(text, false);
++    }
++
++    public static float parseFloat(String text) {
++        return (float) parse(text, true);
++    }
++
++    private static double parse(String text, boolean toFloat) {
++        var s = text.trim();
++        if (s.isEmpty()) {
++            throw new NumberFormatException("empty String");
++        }
++        boolean negative = s.charAt(0) == '-';
++        var number = negative || s.charAt(0) == '+' ? s.substring(1) : s;
++        if (number.equals("NaN")) {
++            return Double.NaN;
++        }
++        double result = Double.POSITIVE_INFINITY;
++        if (!number.equals("Infinity")) {
++            var parser = new DoubleParser();
++            double guess = parser.read(number);
++            if (guess < 0) {
++                throw new NumberFormatException("For input string: \"" + text + "\"");
++            }
++            long bits = Double.doubleToLongBits(guess);
++            while (parser.isAbove(bits)) {
++                ++bits;
++            }
++            while (bits > 0 && !parser.isAbove(bits - 1)) {
++                --bits;
++            }
++            int side = toFloat && bits < INFINITY ? parser.compare(bits, 0) : 0;
++            if (side != 0) {
++                // The odd one of the doubles beside the text: rounded to a float, it gives the text's.
++                bits = (side < 0 ? bits - 1 : bits) | 1;
++            }
++            result = Double.longBitsToDouble(bits);
++        }
++        return negative ? -result : result;
++    }
++
++    /** Takes the text in and gives a number near it, or -1 for a text that is no number. */
++    private double read(String s) {
++        int end = s.length();
++        boolean hex = s.startsWith("0x") || s.startsWith("0X");
++        int base = hex ? 16 : 10;
++        int count = 0;
++        int scale = 0;
++        long head = 0;
++        int headCount = 0;
++        boolean point = false;
++        boolean any = false;
++        boolean more = false;
++        int pos = hex ? 2 : 0;
++        for (; pos < end; ++pos) {
++            char c = s.charAt(pos);
++            int digit = c < 128 ? Character.digit(c, base) : -1;
++            if (c == '.' && !point) {
++                point = true;
++                continue;
++            } else if (digit < 0) {
++                break;
++            }
++            any = true;
++            scale -= point ? 1 : 0;
++            if (count == MAX_DIGITS) {
++                more |= digit > 0;
++                ++scale;
++            } else if (count > 0 || digit > 0) {
++                digits.multiply(base, digit);
++                ++count;
++                if (headCount < (hex ? 15 : 19)) {
++                    head = head * base + digit;
++                    ++headCount;
++                }
++            }
++        }
++        boolean marked = pos < end && (s.charAt(pos) | ' ') == (hex ? 'p' : 'e');
++        int written = 0;
++        if (marked) {
++            boolean minus = s.startsWith("-", ++pos);
++            pos += minus || s.startsWith("+", pos) ? 1 : 0;
++            int start = pos;
++            for (; pos < end && s.charAt(pos) >= '0' && s.charAt(pos) <= '9'; ++pos) {
++                written = Math.min(written * 10 + s.charAt(pos) - '0', 100000);
++            }
++            any &= pos > start;
++            written = minus ? -written : written;
++        }
++        pos += pos < end && "fFdD".indexOf(s.charAt(pos)) >= 0 ? 1 : 0;
++        if (!any || pos < end || hex && !marked) {
++            return -1;
++        }
++        if (more) {
++            digits.multiply(base, 1);
++            ++count;
++            --scale;
++        }
++        // Past these bounds a value is infinite, or zero.
++        if (hex) {
++            two = Math.max(-1400 - 4 * count, Math.min(4 * scale + written, 1400));
++            return Math.scalb((double) head, two + 4 * (count - headCount));
++        }
++        ten = Math.max(-400 - count, Math.min(scale + written, 400));
++        for (; headCount < 19; ++headCount) {
++            head *= 10;
++        }
++        int first = ten + count - 1;
++        return first < -324 ? 0 : DoubleSynthesizer.synthesizeDouble(head, first, false);
++    }
++
++    /** Whether the text is nearer to the double after this one, or halfway and that one is even. */
++    private boolean isAbove(long bits) {
++        return bits < INFINITY && compare(bits, 1) >= 1 - (int) (bits & 1);
++    }
++
++    /** The sign of the text's value less this double's and so many halves of its last place. */
++    private int compare(long bits, int halves) {
++        int exponent = (int) (bits >>> 52);
++        long mantissa = (bits & (1L << 52) - 1) + (exponent > 0 ? 1L << 52 : 0);
++        return digits.compare(ten, 2 * mantissa + halves, Math.max(exponent, 1) - 1076 - two);
++    }
++}
+--- a/classlib/src/main/java/org/teavm/classlib/impl/text/FloatAnalyzer.java
++++ b/classlib/src/main/java/org/teavm/classlib/impl/text/FloatAnalyzer.java
+@@ -15,108 +15,29 @@
+  */
+ package org.teavm.classlib.impl.text;
+ 
+-import java.util.Arrays;
+-
+ public final class FloatAnalyzer {
+     public static final int PRECISION = 9;
+     public static final int MAX_POS = 100000000;
+-    static final int MAX_ABS_DEC_EXP = 50;
+-    private static final int MAX_MANTISSA = Integer.divideUnsigned(-1, 10);
++    private static final DoubleAnalyzer.Result doubleResult = new DoubleAnalyzer.Result();
+ 
+     private FloatAnalyzer() {
+     }
+ 
+     public static void analyze(float d, Result result) {
+-        int bits = Float.floatToIntBits(d);
+-        result.sign = (bits & (1 << 31)) != 0;
+-        int mantissa = bits & ((1 << 23) - 1);
+-        int exponent = (bits >> 23) & ((1 << 8) - 1);
+-        if (mantissa == 0 && exponent == 0) {
+-            result.mantissa = 0;
+-            result.exponent = 0;
+-            return;
++        long bits = Double.doubleToLongBits(d);
++        result.sign = bits < 0;
++        result.mantissa = 0;
++        result.exponent = 0;
++        if (d != 0) {
++            // As a double it has 29 more places, and no float's exponent is below 897.
++            long mantissa = bits & (1L << 52) - 1 | 1L << 52;
++            int exponent = (int) (bits >>> 52) & 0x7FF;
++            long half = 1L << 30 + Math.max(897 - exponent, 0);
++            DoubleAnalyzer.analyze(mantissa, exponent, half, mantissa == 1L << 52 && exponent > 897 ? half / 2 : half,
++                    (Float.floatToIntBits(d) & 1) == 0, doubleResult);
++            result.mantissa = (int) (doubleResult.mantissa / 1000000000);
++            result.exponent = doubleResult.exponent;
+         }
+-
+-        if (exponent == 0) {
+-            mantissa <<= 1;
+-            while ((mantissa & (1L << 23)) == 0) {
+-                mantissa <<= 1;
+-                exponent--;
+-            }
+-        } else {
+-            mantissa |= 1 << 23;
+-        }
+-
+-        int decExponent = Arrays.binarySearch(exp10Table, exponent);
+-        if (decExponent < 0) {
+-            decExponent = -decExponent;
+-        }
+-        int binExponentCorrection = exponent - exp10Table[decExponent + 1];
+-        int mantissaShift = 9 + binExponentCorrection;
+-
+-        int decMantissa = mulAndShiftRight(mantissa, mantissa10Table[decExponent + 1], mantissaShift);
+-        if (decMantissa < MAX_MANTISSA) {
+-            while (Integer.compareUnsigned(decMantissa, MAX_MANTISSA) <= 0) {
+-                --decExponent;
+-                decMantissa = decMantissa * 10 + 9;
+-            }
+-            binExponentCorrection = exponent - exp10Table[decExponent + 1];
+-            mantissaShift = 9 + binExponentCorrection;
+-            decMantissa = mulAndShiftRight(mantissa, mantissa10Table[decExponent + 1], mantissaShift);
+-        }
+-        var decMantissaHi = mulAndShiftRight((mantissa << 1) + 1, mantissa10Table[decExponent + 1],
+-                mantissaShift - 1);
+-        var decMantissaLow = mulAndShiftRight((mantissa << 1) - 1, mantissa10Table[decExponent + 1],
+-                mantissaShift - 1);
+-
+-        var lowerPos = findLowerDistance(decMantissa, decMantissaLow);
+-        var upperPos = findUpperDistance(decMantissa, decMantissaHi);
+-        var posCmp = Integer.compareUnsigned(lowerPos, upperPos);
+-        if (posCmp > 0) {
+-            decMantissa = Integer.divideUnsigned(decMantissa, lowerPos) * lowerPos;
+-        } else if (posCmp < 0) {
+-            decMantissa = Integer.divideUnsigned(decMantissa, upperPos) * upperPos + upperPos;
+-        } else {
+-            decMantissa = Integer.divideUnsigned(decMantissa + (upperPos / 2), upperPos) * upperPos;
+-        }
+-
+-        if (Long.compareUnsigned(decMantissa, 1000000000) >= 0) {
+-            do {
+-                decExponent++;
+-                decMantissa = Integer.divideUnsigned(decMantissa, 10);
+-            } while (Integer.compareUnsigned(decMantissa, 1000000000) >= 0);
+-        } else if (Integer.compareUnsigned(decMantissa, 100000000) < 0) {
+-            decExponent--;
+-            decMantissa *= 10;
+-        }
+-
+-        result.mantissa = decMantissa;
+-        result.exponent = decExponent - MAX_ABS_DEC_EXP;
+-    }
+-
+-    private static int findLowerDistance(int mantissa, int lower) {
+-        int pos = 1;
+-        while (Integer.compareUnsigned(
+-                Integer.divideUnsigned(mantissa, pos * 10),
+-                Integer.divideUnsigned(lower, pos * 10)) > 0) {
+-            pos *= 10;
+-        }
+-        return pos;
+-    }
+-
+-    private static int findUpperDistance(int mantissa, int upper) {
+-        int pos = 1;
+-        while (Integer.compareUnsigned(
+-                Integer.divideUnsigned(mantissa, pos * 10),
+-                Integer.divideUnsigned(upper, pos * 10)) < 0) {
+-            pos *= 10;
+-        }
+-        return pos;
+-    }
+-
+-    static int mulAndShiftRight(int a, int b, int shift) {
+-        var result = (a & 0xFFFFFFFFL) * (b & 0xFFFFFFFFL);
+-        return (int) (result >>> (32 - shift));
+     }
+ 
+     public static class Result {
+@@ -124,212 +45,4 @@
+         public int exponent;
+         public boolean sign;
+     }
+-
+-    // The code below was generated by FloatAnalyzerGenerator
+-
+-    private static final int[] mantissa10Table = {
+-            -18543760,
+-            -873828468,
+-            -1558056233,
+-            -2105438446,
+-            -791721136,
+-            -1492370368,
+-            -2052889754,
+-            -707643228,
+-            -1425108042,
+-            -1999079893,
+-            -621547450,
+-            -1356231419,
+-            -1943978595,
+-            -533385374,
+-            -1285701758,
+-            -1887554866,
+-            -443107408,
+-            -1213479385,
+-            -1829776968,
+-            -350662770,
+-            -1139523676,
+-            -1770612400,
+-            -255999462,
+-            -1063793029,
+-            -1710027882,
+-            -159064234,
+-            -986244846,
+-            -1647989336,
+-            -59802560,
+-            -906835507,
+-            -1584461865,
+-            -2126562952,
+-            -825520345,
+-            -1519409735,
+-            -2074521247,
+-            -742253618,
+-            -1452796353,
+-            -2021230542,
+-            -656988489,
+-            -1384584251,
+-            -1966660860,
+-            -569676998,
+-            -1314735058,
+-            -1910781505,
+-            -480270031,
+-            -1243209484,
+-            -1853561046,
+-            -388717296,
+-            -1169967296,
+-            -1794967296,
+-            -294967296,
+-            -1094967296,
+-            -1734967296,
+-            -198967296,
+-            -1018167296,
+-            -1673527296,
+-            -100663296,
+-            -939524096,
+-            -1610612736,
+-            -2147483648,
+-            -858993460,
+-            -1546188227,
+-            -2095944041,
+-            -776530088,
+-            -1480217529,
+-            -2043167483,
+-            -692087595,
+-            -1412663535,
+-            -1989124287,
+-            -605618482,
+-            -1343488245,
+-            -1933784055,
+-            -517074110,
+-            -1272652747,
+-            -1877115657,
+-            -426404674,
+-            -1200117198,
+-            -1819087218,
+-            -333559171,
+-            -1125840796,
+-            -1759666096,
+-            -238485376,
+-            -1049781760,
+-            -1698818867,
+-            -141129810,
+-            -971897307,
+-            -1636511305,
+-            -41437710,
+-            -892143627,
+-            -1572708361,
+-            -2117160148,
+-            -810475859,
+-            -1507374147,
+-            -2064892777,
+-            -726848065,
+-            -1440471911,
+-            -2011370988,
+-            -641213203,
+-            -1371964022,
+-            -1956564688,
+-    };
+-
+-    private static final int[] exp10Table = {
+-            -37,
+-            -34,
+-            -31,
+-            -28,
+-            -24,
+-            -21,
+-            -18,
+-            -14,
+-            -11,
+-            -8,
+-            -4,
+-            -1,
+-            2,
+-            6,
+-            9,
+-            12,
+-            16,
+-            19,
+-            22,
+-            26,
+-            29,
+-            32,
+-            36,
+-            39,
+-            42,
+-            46,
+-            49,
+-            52,
+-            56,
+-            59,
+-            62,
+-            65,
+-            69,
+-            72,
+-            75,
+-            79,
+-            82,
+-            85,
+-            89,
+-            92,
+-            95,
+-            99,
+-            102,
+-            105,
+-            109,
+-            112,
+-            115,
+-            119,
+-            122,
+-            125,
+-            129,
+-            132,
+-            135,
+-            139,
+-            142,
+-            145,
+-            149,
+-            152,
+-            155,
+-            158,
+-            162,
+-            165,
+-            168,
+-            172,
+-            175,
+-            178,
+-            182,
+-            185,
+-            188,
+-            192,
+-            195,
+-            198,
+-            202,
+-            205,
+-            208,
+-            212,
+-            215,
+-            218,
+-            222,
+-            225,
+-            228,
+-            232,
+-            235,
+-            238,
+-            242,
+-            245,
+-            248,
+-            252,
+-            255,
+-            258,
+-            261,
+-            265,
+-            268,
+-            271,
+-            275,
+-            278,
+-            281,
+-            285,
+-            288,
+-            291,
+-    };
+ }
+--- /dev/null
++++ b/classlib/src/main/java/org/teavm/classlib/impl/text/Magnitude.java
+@@ -0,0 +1,67 @@
++/*
++ *  Copyright 2026 The Paidia contributors.
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *       http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++package org.teavm.classlib.impl.text;
++
++/** A whole number of up to 6400 bits, enough to compare any decimal text with any double exactly. */
++final class Magnitude {
++    /** The lowest word first. */
++    private int[] words = new int[200];
++    private int length;
++
++    void multiply(int factor, int add) {
++        long carry = add;
++        for (int i = 0; i < length || carry != 0; ++i) {
++            carry += (words[i] & 0xFFFFFFFFL) * factor;
++            words[i] = (int) carry;
++            carry >>>= 32;
++            length = Math.max(length, i + 1);
++        }
++    }
++
++    private void multiplyByPower(int base, int exponent, int chunk, int chunkExponent) {
++        for (; exponent >= chunkExponent; exponent -= chunkExponent) {
++            multiply(chunk, 0);
++        }
++        for (; exponent > 0; --exponent) {
++            multiply(base, 0);
++        }
++    }
++
++    /** The sign of {@code this * 10^ten - mantissa * 2^two}. */
++    int compare(int ten, long mantissa, int two) {
++        var left = new Magnitude();
++        left.words = words.clone();
++        left.length = length;
++        var right = of(mantissa);
++        left.multiplyByPower(2, -two, 1 << 30, 30);
++        right.multiplyByPower(2, two, 1 << 30, 30);
++        left.multiplyByPower(10, ten, 1000000000, 9);
++        right.multiplyByPower(10, -ten, 1000000000, 9);
++        int i = Math.max(left.length, right.length);
++        while (--i > 0 && left.words[i] == right.words[i]) {
++            // The highest word that differs decides.
++        }
++        return Integer.compareUnsigned(left.words[Math.max(i, 0)], right.words[Math.max(i, 0)]);
++    }
++
++    static Magnitude of(long value) {
++        var result = new Magnitude();
++        result.words[0] = (int) value;
++        result.words[1] = (int) (value >>> 32);
++        result.length = 2;
++        return result;
++    }
++}
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TDouble.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TDouble.java
+@@ -17,7 +17,7 @@
+ 
+ import org.teavm.backend.javascript.spi.InjectedBy;
+ import org.teavm.classlib.PlatformDetector;
+-import org.teavm.classlib.impl.text.DoubleSynthesizer;
++import org.teavm.classlib.impl.text.DoubleParser;
+ import org.teavm.interop.Import;
+ import org.teavm.interop.NoSideEffects;
+ import org.teavm.interop.Unmanaged;
+@@ -25,19 +25,11 @@
+ 
+ @NoSideEffects
+ public class TDouble extends TNumber implements TComparable<TDouble> {
+-    static class Constants {
+-        static final long[] longPowersOfTen = {
+-            1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000L,
+-            100000000000L, 1000000000000L, 10000000000000L, 100000000000000L, 1000000000000000L,
+-            10000000000000000L, 100000000000000000L, 1000000000000000000L
+-        };
+-    }
+-
+     public static final double POSITIVE_INFINITY = 1 / 0.0;
+     public static final double NEGATIVE_INFINITY = -POSITIVE_INFINITY;
+     public static final double NaN = 0 / 0.0;
+     public static final double MAX_VALUE = 0x1.FFFFFFFFFFFFFP+1023;
+-    public static final double MIN_NORMAL = 0x1.0P+1022;
++    public static final double MIN_NORMAL = 0x1.0P-1022;
+     public static final double MIN_VALUE = 0x0.0000000000001P-1022;
+     public static final int MAX_EXPONENT = 1023;
+     public static final int MIN_EXPONENT = -1022;
+@@ -88,152 +80,7 @@
+     }
+ 
+     public static double parseDouble(String string) throws NumberFormatException {
+-        // TODO: parse different radix
+-
+-        if (string.isEmpty()) {
+-            throw new NumberFormatException();
+-        }
+-        int start = 0;
+-        int end = string.length();
+-        while (string.charAt(start) <= ' ') {
+-            if (++start == end) {
+-                throw new NumberFormatException();
+-            }
+-        }
+-        while (string.charAt(end - 1) <= ' ') {
+-            --end;
+-        }
+-        int endForNamedDouble = end; // InfinityF/f/D/d, NaNF/f/D/d cannot be parsed
+-        if (string.charAt(end - 1) == 'f' || string.charAt(end - 1) == 'F'
+-                || string.charAt(end - 1) == 'd' || string.charAt(end - 1) == 'D') {
+-            --end;
+-        }
+-
+-        boolean negative = false;
+-        int index = start;
+-        if (string.charAt(index) == '-') {
+-            ++index;
+-            negative = true;
+-        } else if (string.charAt(index) == '+') {
+-            ++index;
+-        }
+-        if (index == end) {
+-            throw new NumberFormatException();
+-        }
+-        char c = string.charAt(index);
+-
+-        // Up to 19 significant digits are collected. Digits are accumulated in int chunks of 9 digits,
+-        // which are then added to long mantissa, since long arithmetic is much slower on JS.
+-        long mantissa = 0;
+-        int chunk = 0;
+-        int chunkSize = 0;
+-        int digitCount = 0;
+-        int exp = -1;
+-        boolean hasOneDigit = false;
+-        if (c != '.') {
+-            hasOneDigit = true;
+-            if (c < '0' || c > '9') {
+-                if (c == 'I') {
+-                    if (endForNamedDouble - index == 8 && string.regionMatches(false, index, "Infinity", 0, 8)) {
+-                        return negative ? NEGATIVE_INFINITY : POSITIVE_INFINITY;
+-                    }
+-                }
+-                if (c == 'N') {
+-                    if (endForNamedDouble - index == 3 && string.regionMatches(false, index, "NaN", 0, 3)) {
+-                        return NaN;
+-                    }
+-                }
+-                throw new NumberFormatException();
+-            }
+-            while (index < end && string.charAt(index) == '0') {
+-                ++index;
+-            }
+-            while (index < end) {
+-                c = string.charAt(index);
+-                if (c < '0' || c > '9') {
+-                    break;
+-                }
+-                if (digitCount < 19) {
+-                    chunk = chunk * 10 + (c - '0');
+-                    if (++chunkSize == 9) {
+-                        mantissa = mantissa * 1000000000L + chunk;
+-                        chunk = 0;
+-                        chunkSize = 0;
+-                    }
+-                    ++digitCount;
+-                }
+-                ++exp;
+-                ++index;
+-            }
+-        }
+-        if (index < end && string.charAt(index) == '.') {
+-            ++index;
+-            while (index < end) {
+-                c = string.charAt(index);
+-                if (c < '0' || c > '9') {
+-                    break;
+-                }
+-                if (digitCount == 0 && c == '0') {
+-                    exp--;
+-                } else if (digitCount < 19) {
+-                    chunk = chunk * 10 + (c - '0');
+-                    if (++chunkSize == 9) {
+-                        mantissa = mantissa * 1000000000L + chunk;
+-                        chunk = 0;
+-                        chunkSize = 0;
+-                    }
+-                    ++digitCount;
+-                }
+-                ++index;
+-                hasOneDigit = true;
+-            }
+-            if (!hasOneDigit) {
+-                throw new NumberFormatException();
+-            }
+-        }
+-        if (index < end) {
+-            c = string.charAt(index);
+-            if (c != 'e' && c != 'E') {
+-                throw new NumberFormatException();
+-            }
+-            ++index;
+-            boolean negativeExp = false;
+-            if (index == end) {
+-                throw new NumberFormatException();
+-            }
+-            if (string.charAt(index) == '-') {
+-                ++index;
+-                negativeExp = true;
+-            } else if (string.charAt(index) == '+') {
+-                ++index;
+-            }
+-            int numExp = 0;
+-            hasOneDigit = false;
+-            while (index < end) {
+-                c = string.charAt(index);
+-                if (c < '0' || c > '9') {
+-                    break;
+-                }
+-                numExp = 10 * numExp + (c - '0');
+-                hasOneDigit = true;
+-                ++index;
+-            }
+-            if (!hasOneDigit) {
+-                throw new NumberFormatException();
+-            }
+-            if (negativeExp) {
+-                numExp = -numExp;
+-            }
+-            exp += numExp;
+-        }
+-
+-        // Add remaining digits and align them, so that the first digit corresponds to 10^18
+-        if (digitCount > 0) {
+-            mantissa = mantissa * Constants.longPowersOfTen[chunkSize] + chunk;
+-            mantissa *= Constants.longPowersOfTen[19 - digitCount];
+-        }
+-
+-        return DoubleSynthesizer.synthesizeDouble(mantissa, exp, negative);
++        return DoubleParser.parseDouble(string);
+     }
+ 
+     @Override
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TFloat.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TFloat.java
+@@ -15,7 +15,7 @@
+  */
+ package org.teavm.classlib.java.lang;
+ 
+-import org.teavm.classlib.impl.text.FloatSynthesizer;
++import org.teavm.classlib.impl.text.DoubleParser;
+ import org.teavm.interop.Import;
+ import org.teavm.interop.NoSideEffects;
+ import org.teavm.interop.Unmanaged;
+@@ -119,135 +119,7 @@
+     public static native boolean isFinite(float v);
+ 
+     public static float parseFloat(String string) throws NumberFormatException {
+-        // TODO: parse different radix
+-
+-        if (string.isEmpty()) {
+-            throw new NumberFormatException();
+-        }
+-        int start = 0;
+-        int end = string.length();
+-        while (string.charAt(start) <= ' ') {
+-            if (++start == end) {
+-                throw new NumberFormatException();
+-            }
+-        }
+-        while (string.charAt(end - 1) <= ' ') {
+-            --end;
+-        }
+-        int endForNamedFloat = end; // InfinityF/f/D/d, NaNF/f/D/d cannot be parsed
+-        if (string.charAt(end - 1) == 'f' || string.charAt(end - 1) == 'F'
+-                || string.charAt(end - 1) == 'd' || string.charAt(end - 1) == 'D') {
+-            --end;
+-        }
+-
+-        boolean negative = false;
+-        int index = start;
+-        if (string.charAt(index) == '-') {
+-            ++index;
+-            negative = true;
+-        } else if (string.charAt(index) == '+') {
+-            ++index;
+-        }
+-        if (index == end) {
+-            throw new NumberFormatException();
+-        }
+-        char c = string.charAt(index);
+-
+-        int mantissa = 0;
+-        int exp = -1;
+-        int mantissaPos = 100000000;
+-
+-        boolean hasOneDigit = false;
+-        if (c != '.') {
+-            hasOneDigit = true;
+-            if (c < '0' || c > '9') {
+-                if (c == 'I') {
+-                    if (endForNamedFloat - index == 8 && string.regionMatches(false, index, "Infinity", 0, 8)) {
+-                        return negative ? NEGATIVE_INFINITY : POSITIVE_INFINITY;
+-                    }
+-                }
+-                if (c == 'N') {
+-                    if (endForNamedFloat - index == 3 && string.regionMatches(false, index, "NaN", 0, 3)) {
+-                        return NaN;
+-                    }
+-                }
+-                throw new NumberFormatException();
+-            }
+-
+-            while (index < end && string.charAt(index) == '0') {
+-                ++index;
+-            }
+-            while (index < end) {
+-                c = string.charAt(index);
+-                if (c < '0' || c > '9') {
+-                    break;
+-                }
+-                if (mantissaPos > 0) {
+-                    mantissa = mantissa + (mantissaPos * (c - '0'));
+-                    mantissaPos = Integer.divideUnsigned(mantissaPos, 10);
+-                }
+-                ++exp;
+-                ++index;
+-            }
+-        }
+-
+-        if (index < end && string.charAt(index) == '.') {
+-            ++index;
+-            while (index < end) {
+-                c = string.charAt(index);
+-                if (c < '0' || c > '9') {
+-                    break;
+-                }
+-                if (mantissa == 0 && c == '0') {
+-                    exp--;
+-                } else if (mantissaPos > 0) {
+-                    mantissa = mantissa + (mantissaPos * (c - '0'));
+-                    mantissaPos = Integer.divideUnsigned(mantissaPos, 10);
+-                }
+-                ++index;
+-                hasOneDigit = true;
+-            }
+-            if (!hasOneDigit) {
+-                throw new NumberFormatException();
+-            }
+-        }
+-        if (index < end) {
+-            c = string.charAt(index);
+-            if (c != 'e' && c != 'E') {
+-                throw new NumberFormatException();
+-            }
+-            ++index;
+-            boolean negativeExp = false;
+-            if (index == end) {
+-                throw new NumberFormatException();
+-            }
+-            if (string.charAt(index) == '-') {
+-                ++index;
+-                negativeExp = true;
+-            } else if (string.charAt(index) == '+') {
+-                ++index;
+-            }
+-            int numExp = 0;
+-            hasOneDigit = false;
+-            while (index < end) {
+-                c = string.charAt(index);
+-                if (c < '0' || c > '9') {
+-                    break;
+-                }
+-                numExp = 10 * numExp + (c - '0');
+-                hasOneDigit = true;
+-                ++index;
+-            }
+-            if (!hasOneDigit) {
+-                throw new NumberFormatException();
+-            }
+-            if (negativeExp) {
+-                numExp = -numExp;
+-            }
+-            exp += numExp;
+-        }
+-
+-        return FloatSynthesizer.synthesizeFloat(mantissa, exp, negative);
++        return DoubleParser.parseFloat(string);
+     }
+ 
+     public static TFloat valueOf(String s) throws TNumberFormatException {
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TMath.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TMath.java
+@@ -95,8 +95,7 @@
+     }
+ 
+     public static double IEEEremainder(double f1, double f2) {
+-        int n = (int) (f1 / f2);
+-        return f1 - n * f2;
++        return f1 - rint(f1 / f2) * f2;
+     }
+ 
+     @InjectedBy(MathNativeGenerator.class)

@@ -1,0 +1,258 @@
+Without it an index error of a String, a StringBuilder or a list has no message, and substring takes
+two equal places past the end; and parseInt says it in other words than Java.
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TAbstractStringBuilder.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TAbstractStringBuilder.java
+@@ -572,7 +572,7 @@
+     @Override
+     public char charAt(int index) {
+         if (index < 0 || index >= length) {
+-            throw new TIndexOutOfBoundsException();
++            throw new TStringIndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
+         }
+         return buffer[index];
+     }
+@@ -650,7 +650,7 @@
+ 
+     public TAbstractStringBuilder deleteCharAt(int index) {
+         if (index < 0 || index >= length) {
+-            throw new TStringIndexOutOfBoundsException();
++            throw new TStringIndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
+         }
+         length--;
+         for (int i = index; i < length; ++i) {
+@@ -762,7 +762,7 @@
+ 
+     public void setCharAt(int index, char ch) {
+         if (index > length) {
+-            throw new TIndexOutOfBoundsException();
++            throw new TStringIndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
+         }
+         buffer[index] = ch;
+     }
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TInteger.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TInteger.java
+@@ -101,19 +101,24 @@
+ 
+     public static int parseInt(String s, int radix) throws TNumberFormatException {
+         if (s == null) {
+-            throw new TNumberFormatException("String is null");
++            throw new TNumberFormatException("Cannot parse null string");
+         }
+         return parseIntImpl(s, 0, s.length(), radix);
+     }
+ 
+     public static int parseInt(CharSequence s, int beginIndex, int endIndex, int radix) throws TNumberFormatException {
+         return parseIntImpl(Objects.requireNonNull(s), beginIndex, endIndex, radix);
++    }
++
++    static TNumberFormatException notNumber(CharSequence s, int beginIndex, int endIndex, int radix) {
++        return new TNumberFormatException("For input string: \"" + s.subSequence(beginIndex, endIndex) + "\""
++                + (radix != 10 ? " under radix " + radix : ""));
+     }
+ 
+     private static int parseIntImpl(CharSequence s, int beginIndex, int endIndex, int radix)
+             throws TNumberFormatException {
+         if (beginIndex == endIndex) {
+-            throw new TNumberFormatException("String is empty");
++            throw notNumber(s, beginIndex, endIndex, radix);
+         }
+         if (radix < TCharacter.MIN_RADIX || radix > TCharacter.MAX_RADIX) {
+             throw new TNumberFormatException("Illegal radix: " + radix);
+@@ -132,28 +137,25 @@
+         int value = 0;
+         int maxValue = 1 + TInteger.MAX_VALUE / radix;
+         if (index == endIndex) {
+-            throw new TNumberFormatException();
++            throw notNumber(s, beginIndex, endIndex, radix);
+         }
+         while (index < endIndex) {
+             int digit = decodeDigit(s.charAt(index++));
+             if (digit < 0) {
+-                throw new TNumberFormatException("String contains invalid digits: "
+-                        + s.subSequence(beginIndex, endIndex));
++                throw notNumber(s, beginIndex, endIndex, radix);
+             }
+             if (digit >= radix) {
+-                throw new TNumberFormatException("String contains digits out of radix " + radix + ": "
+-                        + s.subSequence(beginIndex, endIndex));
++                throw notNumber(s, beginIndex, endIndex, radix);
+             }
+             if (value > maxValue) {
+-                throw new TNumberFormatException("The value is too big for integer type");
++                throw notNumber(s, beginIndex, endIndex, radix);
+             }
+             value = radix * value + digit;
+             if (value < 0) {
+                 if (index == endIndex && value == MIN_VALUE && negative) {
+                     return MIN_VALUE;
+                 }
+-                throw new TNumberFormatException("The value is too big for int type: "
+-                        + s.subSequence(beginIndex, endIndex));
++                throw notNumber(s, beginIndex, endIndex, radix);
+             }
+         }
+         return negative ? -value : value;
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TString.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TString.java
+@@ -160,7 +160,7 @@
+     @Override
+     public char charAt(int index) {
+         if (index < 0 || index >= charactersLength()) {
+-            throw new TStringIndexOutOfBoundsException();
++            throw new TStringIndexOutOfBoundsException("Index " + index + " out of bounds for length " + charactersLength());
+         }
+         return charactersGet(index);
+     }
+@@ -431,6 +431,10 @@
+ 
+     public TString substring(int beginIndex, int endIndex) {
+         int length = charactersLength();
++        if (beginIndex < 0 || beginIndex > endIndex || endIndex > length) {
++            throw new TStringIndexOutOfBoundsException("Range [" + beginIndex + ", " + endIndex
++                    + ") out of bounds for length " + length);
++        }
+         if (beginIndex == endIndex) {
+             return EMPTY;
+         }
+@@ -440,9 +444,6 @@
+         }
+ 
+         if (PlatformDetector.isJavaScript()) {
+-            if (beginIndex < 0 || beginIndex > endIndex || endIndex > length) {
+-                throw new TStringIndexOutOfBoundsException();
+-            }
+             return new TString(substringJS(nativeString(), beginIndex, endIndex));
+         }
+         return new TString(fastCharArray(), beginIndex, endIndex - beginIndex);
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TAbstractSequentialList.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TAbstractSequentialList.java
+@@ -25,8 +25,8 @@
+ public abstract class TAbstractSequentialList<E> extends TAbstractList<E> {
+     @Override
+     public E get(int index) {
+-        if (index < 0) {
+-            throw new TIndexOutOfBoundsException();
++        if (index < 0 || index >= size()) {
++            throw new TIndexOutOfBoundsException("Index: " + index + ", Size: " + size());
+         }
+         TIterator<E> iter = listIterator(index);
+         return iter.next();
+@@ -34,8 +34,8 @@
+ 
+     @Override
+     public E set(int index, E element) {
+-        if (index < 0) {
+-            throw new TIndexOutOfBoundsException();
++        if (index < 0 || index >= size()) {
++            throw new TIndexOutOfBoundsException("Index: " + index + ", Size: " + size());
+         }
+         TListIterator<E> iter = listIterator(index);
+         E old = iter.next();
+@@ -54,8 +54,8 @@
+ 
+     @Override
+     public E remove(int index) {
+-        if (index < 0) {
+-            throw new TIndexOutOfBoundsException();
++        if (index < 0 || index >= size()) {
++            throw new TIndexOutOfBoundsException("Index: " + index + ", Size: " + size());
+         }
+         TListIterator<E> iter = listIterator(index);
+         E elem = iter.next();
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TArrayList.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TArrayList.java
+@@ -64,7 +64,7 @@
+ 
+     @Override
+     public E get(int index) {
+-        checkIndex(index);
++        TObjects.checkIndex(index, size);
+         return array[index];
+     }
+ 
+@@ -92,7 +92,7 @@
+ 
+     @Override
+     public E set(int index, E element) {
+-        checkIndex(index);
++        TObjects.checkIndex(index, size);
+         E old = array[index];
+         array[index] = element;
+         return old;
+@@ -148,7 +148,7 @@
+ 
+     @Override
+     public E remove(int index) {
+-        checkIndex(index);
++        TObjects.checkIndex(index, size);
+         E old = array[index];
+         --size;
+         for (int i = index; i < size; ++i) {
+@@ -216,15 +216,9 @@
+         ++modCount;
+     }
+ 
+-    private void checkIndex(int index) {
+-        if (index < 0 || index >= size) {
+-            throw new TIndexOutOfBoundsException();
+-        }
+-    }
+-
+     private void checkIndexForAdd(int index) {
+         if (index < 0 || index > size) {
+-            throw new TIndexOutOfBoundsException();
++            throw new TIndexOutOfBoundsException("Index: " + index + ", Size: " + size);
+         }
+     }
+ 
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TLinkedList.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TLinkedList.java
+@@ -73,8 +73,8 @@
+ 
+     @Override
+     public TListIterator<E> listIterator(int index) {
+-        if (index < 0) {
+-            throw new IndexOutOfBoundsException();
++        if (index < 0 || index > size) {
++            throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + size);
+         }
+         if (index <= size / 2) {
+             Entry<E> next = firstEntry;
+@@ -83,9 +83,6 @@
+             }
+             return new SequentialListIterator(next, next != null ? next.previous : null, index);
+         } else {
+-            if (index > size) {
+-                throw new IndexOutOfBoundsException();
+-            }
+             Entry<E> prev = lastEntry;
+             for (int i = index; i < size; ++i) {
+                 prev = prev.previous;
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TObjects.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TObjects.java
+@@ -48,7 +48,7 @@
+     }
+ 
+     public static <T> T requireNonNull(T obj) {
+-        return requireNonNull(obj, "");
++        return requireNonNull(obj, (String) null);
+     }
+ 
+     public static <T> T requireNonNull(T obj, String message) {
+@@ -131,14 +131,14 @@
+ 
+     public static int checkIndex(int index, int length) {
+         if (index < 0 || index >= length) {
+-            throw new IndexOutOfBoundsException();
++            throw new IndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
+         }
+         return index;
+     }
+ 
+     public static long checkIndex(long index, long length) {
+         if (index < 0 || index >= length) {
+-            throw new IndexOutOfBoundsException();
++            throw new IndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
+         }
+         return index;
+     }

@@ -1,0 +1,59 @@
+Without it a thread without a name of its own is called null for Java's Thread-0, one that has not
+started is said to be alive, and join waits for it for ever; a printed Thread is an address.
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TThread.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TThread.java
+@@ -23,14 +23,15 @@
+ import org.teavm.runtime.Fiber;
+ 
+ public class TThread extends TObject implements TRunnable {
++    private static int nextId = 3;
++    private static int nextNumber;
+     private static TThread mainThread = new TThread("main");
+     private static TThread currentThread = mainThread;
+-    private static int nextId = 1;
+     private static int activeCount = 1;
+     private static UncaughtExceptionHandler defaultUncaughtExceptionHandler = new TDefaultUncaughtExceptionHandler();
+     private UncaughtExceptionHandler uncaughtExceptionHandler;
+     private long id;
+-    private int priority;
++    private int priority = 5;
+     private boolean daemon;
+     private long timeSliceStart;
+     private int yieldCount;
+@@ -40,7 +41,8 @@
+     public Object key;
+ 
+     private String name;
+-    private boolean alive = true;
++    /** The main thread, the first one made, runs already. */
++    private boolean alive = mainThread == null;
+     TRunnable target;
+ 
+     public TThread() {
+@@ -56,12 +58,13 @@
+     }
+ 
+     public TThread(TRunnable target, String name) {
+-        this.name = name;
++        this.name = name != null ? name : "Thread-" + nextNumber++;
+         this.target = target;
+         id = nextId++;
+     }
+ 
+     public void start() {
++        alive = true;
+         if (PlatformDetector.isLowLevel() || PlatformDetector.isWebAssemblyGC()) {
+             boolean daemon = this.daemon;
+             if (!daemon) {
+@@ -191,6 +194,11 @@
+         return alive;
+     }
+ 
++    @Override
++    public String toString() {
++        return "Thread[#" + id + "," + name + "," + priority + ",main]";
++    }
++
+     public static int activeCount() {
+         return activeCount;
+     }

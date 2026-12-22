@@ -1,0 +1,56 @@
+Without it a record's, a BigInteger's and a BigDecimal's hashCode differ from Java's, and with them
+the order of a HashMap that has them as keys. A record's is what Java gives for the same fields.
+--- a/classlib/src/main/java/org/teavm/classlib/impl/record/ObjectMethodsSubstitutor.java
++++ b/classlib/src/main/java/org/teavm/classlib/impl/record/ObjectMethodsSubstitutor.java
+@@ -110,7 +110,7 @@
+     private ValueEmitter substituteHashCode(DynamicCallSite callSite, ProgramEmitter pe) {
+         ValueEmitter thisVar = callSite.getArguments().get(0);
+         String names = callSite.getBootstrapArguments().get(1).getString();
+-        ValueEmitter resultVar = pe.constant(1);
++        ValueEmitter resultVar = pe.constant(0);
+ 
+         int argIndex = 2;
+         int index = 0;
+--- a/classlib/src/main/java/org/teavm/classlib/java/math/TBigDecimal.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/math/TBigDecimal.java
+@@ -117,8 +117,6 @@
+     private transient String toStringImage;
+ 
+     /** Cache for the hash code. */
+-    private transient int hashCode;
+-
+     /**
+      * An array with powers of five that fit in the type <code>long</code>
+      * (<code>5^0,5^1,...,5^27</code>).
+@@ -2235,17 +2233,7 @@
+      */
+     @Override
+     public int hashCode() {
+-        if (hashCode != 0) {
+-            return hashCode;
+-        }
+-        if (bitLength < 64) {
+-            hashCode = (int) smallValue;
+-            hashCode = 33 * hashCode + (int) (smallValue >> 32);
+-            hashCode = 17 * hashCode + scale;
+-            return hashCode;
+-        }
+-        hashCode = 17 * intVal.hashCode() + scale;
+-        return hashCode;
++        return 31 * unscaledValue().hashCode() + scale;
+     }
+ 
+     /**
+--- a/classlib/src/main/java/org/teavm/classlib/java/math/TBigInteger.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/math/TBigInteger.java
+@@ -1000,8 +1000,8 @@
+         if (hashCode != 0) {
+             return hashCode;
+         }
+-        for (int i = 0; i < digits.length; i++) {
+-            hashCode = hashCode * 33 + digits[i];
++        for (int i = numberLength - 1; i >= 0; i--) {
++            hashCode = hashCode * 31 + digits[i];
+         }
+         hashCode = hashCode * sign;
+         return hashCode;

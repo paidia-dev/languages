@@ -1,0 +1,38 @@
+Without it what a program reads and does not use is dropped with the exception it should throw:
+`int x = numbers[5];` alone, `int n = text.length;` of a null, or `Dog d = (Dog) animal;`.
+--- a/core/src/main/java/org/teavm/model/optimization/VariableEscapeAnalyzer.java
++++ b/core/src/main/java/org/teavm/model/optimization/VariableEscapeAnalyzer.java
+@@ -157,6 +157,33 @@
+         }
+ 
+         @Override
++        public void visit(CastInstruction insn) {
++            if (!insn.isWeak()) {
++                escaping[insn.getReceiver().getIndex()] = true;
++            }
++        }
++
++        /** As of divisions: the checks of null and of bounds are not inserted yet. */
++        private void visitUnchecked(Variable receiver) {
++            escaping[receiver.getIndex()] |= allDivisionsUnsafe;
++        }
++
++        @Override
++        public void visit(GetElementInstruction insn) {
++            visitUnchecked(insn.getReceiver());
++        }
++
++        @Override
++        public void visit(ArrayLengthInstruction insn) {
++            visitUnchecked(insn.getReceiver());
++        }
++
++        @Override
++        public void visit(GetFieldInstruction insn) {
++            visitUnchecked(insn.getReceiver());
++        }
++
++        @Override
+         public void visit(NullCheckInstruction insn) {
+             if (insn.getValue() != null) {
+                 escaping[insn.getValue().getIndex()] = true;

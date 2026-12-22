@@ -1,0 +1,26 @@
+Without it the task of a java.util.Timer that is still to come when main returns never runs, and one
+that cancels its own timer fails.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TTimer.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TTimer.java
+@@ -17,6 +17,7 @@
+ 
+ import java.util.Date;
+ import java.util.Objects;
++import org.teavm.classlib.PlatformDetector;
+ import org.teavm.classlib.java.lang.TIllegalStateException;
+ import org.teavm.classlib.java.lang.TObject;
+ import org.teavm.jso.browser.TimerHandler;
+@@ -27,6 +28,13 @@
+     private volatile boolean cancelled;
+     private String threadName;
+     private boolean daemon;
++
++    {
++        if (PlatformDetector.isWebAssemblyGC()) {
++            throw new UnsupportedOperationException(
++                    "This playground does not have java.util.Timer: start a thread that calls Thread.sleep.");
++        }
++    }
+ 
+     public TTimer() {
+     }

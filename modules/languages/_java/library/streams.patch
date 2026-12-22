@@ -1,0 +1,353 @@
+Without it the second use of a Stream does nothing and says nothing, where Java throws an
+IllegalStateException. The streams of int, long and double still do.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TArrayStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TArrayStreamImpl.java
+@@ -46,7 +46,7 @@
+     }
+ 
+     @Override
+-    public long count() {
++    protected long size() {
+         return size;
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TEmptyStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TEmptyStreamImpl.java
+@@ -29,7 +29,7 @@
+     }
+ 
+     @Override
+-    public long count() {
++    protected long size() {
+         return 0;
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TGenericConcatStream.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TGenericConcatStream.java
+@@ -51,7 +51,7 @@
+     }
+ 
+     @Override
+-    public long count() {
++    protected long size() {
+         return first.count() + second.count();
+     }
+ 
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingStreamImpl.java
+@@ -32,7 +32,7 @@
+     }
+ 
+     @Override
+-    public long count() {
+-        return sourceStream.count();
++    protected long size() {
++        return sourceStream.size();
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingToDoubleStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingToDoubleStreamImpl.java
+@@ -45,6 +45,6 @@
+ 
+     @Override
+     public long count() {
+-        return source.count();
++        return source.size();
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingToIntStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingToIntStreamImpl.java
+@@ -45,6 +45,6 @@
+ 
+     @Override
+     public long count() {
+-        return source.count();
++        return source.size();
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingToLongStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TMappingToLongStreamImpl.java
+@@ -45,6 +45,6 @@
+ 
+     @Override
+     public long count() {
+-        return source.count();
++        return source.size();
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSimpleStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSimpleStreamImpl.java
+@@ -40,54 +40,65 @@
+ import org.teavm.classlib.java.util.stream.TStream;
+ 
+ public abstract class TSimpleStreamImpl<T> implements TStream<T> {
++    private boolean used;
++
++    /** A stream takes one operation. */
++    final TSimpleStreamImpl<T> use() {
++        if (used) {
++            throw new IllegalStateException("stream has already been operated upon or closed");
++        }
++        used = true;
++        return this;
++    }
++
+     @Override
+     public TStream<T> filter(Predicate<? super T> predicate) {
+-        return new TFilteringStreamImpl<>(this, predicate);
++        return new TFilteringStreamImpl<>(use(), predicate);
+     }
+ 
+     @Override
+     public <R> TStream<R> map(Function<? super T, ? extends R> mapper) {
+-        return new TMappingStreamImpl<>(this, mapper);
++        return new TMappingStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TIntStream mapToInt(ToIntFunction<? super T> mapper) {
+-        return new TMappingToIntStreamImpl<>(this, mapper);
++        return new TMappingToIntStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TLongStream mapToLong(ToLongFunction<? super T> mapper) {
+-        return new TMappingToLongStreamImpl<>(this, mapper);
++        return new TMappingToLongStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TDoubleStream mapToDouble(ToDoubleFunction<? super T> mapper) {
+-        return new TMappingToDoubleStreamImpl<>(this, mapper);
++        return new TMappingToDoubleStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public <R> TStream<R> flatMap(Function<? super T, ? extends TStream<? extends R>> mapper) {
+-        return new TFlatMappingStreamImpl<>(this, mapper);
++        return new TFlatMappingStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TIntStream flatMapToInt(Function<? super T, ? extends TIntStream> mapper) {
+-        return new TFlatMappingToIntStreamImpl<>(this, mapper);
++        return new TFlatMappingToIntStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TLongStream flatMapToLong(Function<? super T, ? extends TLongStream> mapper) {
+-        return new TFlatMappingToLongStreamImpl<>(this, mapper);
++        return new TFlatMappingToLongStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TDoubleStream flatMapToDouble(Function<? super T, ? extends TDoubleStream> mapper) {
+-        return new TFlatMappingToDoubleStreamImpl<>(this, mapper);
++        return new TFlatMappingToDoubleStreamImpl<>(use(), mapper);
+     }
+ 
+     @Override
+     public TStream<T> distinct() {
+-        return new TDistinctStreamImpl<>(this);
++        return new TDistinctStreamImpl<>(use());
+     }
+ 
+     @Override
+@@ -103,27 +114,27 @@
+ 
+     @Override
+     public TStream<T> peek(Consumer<? super T> action) {
+-        return new TPeekingStreamImpl<>(this, action);
++        return new TPeekingStreamImpl<>(use(), action);
+     }
+ 
+     @Override
+     public TStream<T> limit(long maxSize) {
+-        return new TLimitingStreamImpl<>(this, (int) maxSize);
++        return new TLimitingStreamImpl<>(use(), (int) maxSize);
+     }
+ 
+     @Override
+     public TStream<T> takeWhile(Predicate<? super T> predicate) {
+-        return new TTakeWhileStream<>(this, predicate);
++        return new TTakeWhileStream<>(use(), predicate);
+     }
+ 
+     @Override
+     public TStream<T> dropWhile(Predicate<? super T> predicate) {
+-        return new TDropWhileStream<>(this, predicate);
++        return new TDropWhileStream<>(use(), predicate);
+     }
+ 
+     @Override
+     public TStream<T> skip(long n) {
+-        return new TSkippingStreamImpl<>(this, (int) n);
++        return new TSkippingStreamImpl<>(use(), (int) n);
+     }
+ 
+     @Override
+@@ -133,6 +144,7 @@
+ 
+     @Override
+     public void forEachOrdered(Consumer<? super T> action) {
++        use();
+         while (true) {
+             boolean hasMore = next(e -> {
+                 action.accept(e);
+@@ -152,6 +164,7 @@
+     @Override
+     @SuppressWarnings("unchecked")
+     public <A> A[] toArray(IntFunction<A[]> generator) {
++        use();
+         int estimatedSize = estimateSize();
+         if (estimatedSize < 0) {
+             List<T> list = new ArrayList<>();
+@@ -178,6 +191,7 @@
+ 
+     @Override
+     public T reduce(T identity, BinaryOperator<T> accumulator) {
++        use();
+         TReducingConsumer<T> consumer = new TReducingConsumer<>(accumulator, identity, true);
+         while (next(consumer)) {
+             // go on
+@@ -187,6 +201,7 @@
+ 
+     @Override
+     public Optional<T> reduce(BinaryOperator<T> accumulator) {
++        use();
+         TReducingConsumer<T> consumer = new TReducingConsumer<>(accumulator, null, false);
+         while (next(consumer)) {
+             // go on
+@@ -196,6 +211,7 @@
+ 
+     @Override
+     public <U> U reduce(U identity, BiFunction<U, ? super T, U> accumulator, BinaryOperator<U> combiner) {
++        use();
+         TReducingConsumer2<T, U> consumer = new TReducingConsumer2<>(accumulator, identity);
+         while (next(consumer)) {
+             // go on
+@@ -205,6 +221,7 @@
+ 
+     @Override
+     public <R> R collect(Supplier<R> supplier, BiConsumer<R, ? super T> accumulator, BiConsumer<R, R> combiner) {
++        use();
+         R collection = supplier.get();
+         while (true) {
+             boolean hasMore = next(e -> {
+@@ -220,6 +237,7 @@
+ 
+     @Override
+     public <R, A> R collect(TCollector<? super T, A, R> collector) {
++        use();
+         A collection = collector.supplier().get();
+         BiConsumer<A, ? super T> accumulator = collector.accumulator();
+         while (true) {
+@@ -245,7 +263,12 @@
+     }
+ 
+     @Override
+-    public long count() {
++    public final long count() {
++        use();
++        return size();
++    }
++
++    protected long size() {
+         TCountingConsumer<T> consumer = new TCountingConsumer<>();
+         while (next(consumer)) {
+             // go on
+@@ -255,6 +278,7 @@
+ 
+     @Override
+     public boolean anyMatch(Predicate<? super T> predicate) {
++        use();
+         TAnyMatchConsumer<T> consumer = new TAnyMatchConsumer<>(predicate);
+         while (!consumer.matched && next(consumer)) {
+             // go on
+@@ -264,6 +288,7 @@
+ 
+     @Override
+     public boolean allMatch(Predicate<? super T> predicate) {
++        use();
+         TAllMatchConsumer<T> consumer = new TAllMatchConsumer<>(predicate);
+         while (consumer.matched && next(consumer)) {
+             // go on
+@@ -278,6 +303,7 @@
+ 
+     @Override
+     public Optional<T> findFirst() {
++        use();
+         TFindFirstConsumer<T> consumer = new TFindFirstConsumer<>();
+         while (consumer.result == null && next(consumer)) {
+             // go on
+@@ -292,12 +318,12 @@
+ 
+     @Override
+     public Iterator<T> iterator() {
+-        return new TSimpleStreamIterator<>(this);
++        return new TSimpleStreamIterator<>(use());
+     }
+ 
+     @Override
+     public Spliterator<T> spliterator() {
+-        return new TSimpleStreamSpliterator<>(this);
++        return new TSimpleStreamSpliterator<>(use());
+     }
+ 
+     @Override
+@@ -322,7 +348,7 @@
+ 
+     @Override
+     public TStream<T> onClose(Runnable closeHandler) {
+-        return new TCloseHandlingStream<>(this, closeHandler);
++        return new TCloseHandlingStream<>(use(), closeHandler);
+     }
+ 
+     @Override
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSingleStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSingleStreamImpl.java
+@@ -36,7 +36,7 @@
+     }
+ 
+     @Override
+-    public long count() {
++    protected long size() {
+         return 1;
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSpecializedConcatStream.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSpecializedConcatStream.java
+@@ -53,7 +53,7 @@
+     }
+ 
+     @Override
+-    public long count() {
++    protected long size() {
+         return first.count() + second.count();
+     }
+ 
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliterator.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliterator.java
+@@ -58,7 +58,7 @@
+     }
+ 
+     @Override
+-    public long count() {
+-        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : super.count();
++    protected long size() {
++        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : super.size();
+     }
+ }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliteratorSupplier.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliteratorSupplier.java
+@@ -70,8 +70,8 @@
+     }
+ 
+     @Override
+-    public long count() {
++    protected long size() {
+         init();
+-        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : super.count();
++        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : super.size();
+     }
+ }

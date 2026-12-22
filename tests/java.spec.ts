@@ -75,13 +75,13 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
   // WebKit gives no places in WebAssembly.
   if (browserName !== "webkit") expect(boom.text).toContain("at Main.main(Main.java:2)");
 
-  // A method TeaVM's library lacks: refused before the program runs, and named.
+  // A class TeaVM's library lacks: refused before the program runs, and named.
   const missing = await run(
     "Missing",
-    'void main() throws Exception {\n    IO.println(java.nio.file.Files.readString(java.nio.file.Path.of("x")));\n}\n',
+    "import java.util.concurrent.Executors;\nvoid main() {\n    Executors.newCachedThreadPool();\n}\n",
   );
   expect(missing.status).toBe("error");
-  expect(missing.text).toMatch(/Method java\.\S+ was not found/);
+  expect(missing.text).toContain("does not have java.util.concurrent.Executors");
 
   // The class file's instructions, each linked to its line.
   const bytecode = await page.evaluate(async (text) => {

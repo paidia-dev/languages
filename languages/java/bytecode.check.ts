@@ -27,7 +27,9 @@ if (files.length === 0) throw new Error(`${dir}: no class files`);
 for (const file of files) {
   const path = join(dir, file);
   const want = normal(
-    execFileSync(join(jdk, "bin/javap"), ["-c", "-p", path], { encoding: "utf8" }),
+    execFileSync(join(jdk, "bin/javap"), ["-J-Dstdout.encoding=UTF-8", "-c", "-p", path], {
+      encoding: "utf8",
+    }),
   );
   const got = normal(listClass(new Uint8Array(readFileSync(path))).text);
   const at = want.findIndex((line, i) => line !== got[i]);

@@ -1,0 +1,27 @@
+Without it an Iterator without remove() does not compile, and next() of a list past its end gives an
+index error for Java's NoSuchElementException.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TAbstractList.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TAbstractList.java
+@@ -43,6 +43,9 @@
+             }
+             @Override public E next() {
+                 checkConcurrentModification();
++                if (index >= size) {
++                    throw new TNoSuchElementException();
++                }
+                 removeIndex = index;
+                 return get(index++);
+             }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TIterator.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TIterator.java
+@@ -22,7 +22,9 @@
+ 
+     E next();
+ 
+-    void remove();
++    default void remove() {
++        throw new UnsupportedOperationException("remove");
++    }
+ 
+     default void forEachRemaining(Consumer<? super E> action) {
+         while (hasNext()) {
