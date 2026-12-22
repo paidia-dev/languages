@@ -1,17 +1,68 @@
 /**
  * Checks that the reader's input reaches an Elixir program: the `run` output takes `stdin` and
  * `argv`, and the program reads the first with `IO.gets` and `IO.stream`, the second as
- * `System.argv()`; that a run leaves nothing to the next; and that two at once do not mix. Run by
- * the `elixir-input` check:
+ * `System.argv()`; that a run leaves nothing to the next, though its modules take the places of
+ * Elixir's own; and that two at once do not mix. Run by the `elixir-input` check:
  *
  *   node languages/elixir/input.check.ts <package-dir>
  */
-import { checkHidden, checkInput, checkTogether } from "../erlang/input-cases.check.ts";
+import { type Case, checkHidden, checkInput, checkTogether } from "../erlang/input-cases.check.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
 
+/** After it, Elixir's own modules must be there again. */
+const next = (name: string): Case => ({
+  name: `the next run after ${name}`,
+  text: `
+[1] = Map.values(Map.new(a: 1))
+[2, 4] = Enum.map([1, 2], &(&1 * 2))
+{1, "A", 1, 1} = {List.first([1]), String.upcase("a"), Access.get([a: 1], :a), Keyword.get([a: 1], :a)}
+true = is_pid(Process.whereis(:init))
+IO.inspect({"#{7}", String.Chars.impl_for(%{}), Code.ensure_loaded?(Shape), System.get_env("LEFT")})
+`,
+  prints: '{"7", nil, false, nil}\n',
+});
+
+/** Elixir's compiler calls some of them, so such a program fails, as it does elsewhere. */
+const own = (module: string, status: Case["status"] = "ok"): Case[] => [
+  {
+    name: `a program's own ${module}`,
+    text: `defmodule ${module} do\n  def mine, do: :mine\nend\n:io.format("~p~n", [${module}.mine()])\n`,
+    prints: new RegExp(`redefining module ${module} [^]*^mine$`, "m"),
+    status,
+  },
+  next(module),
+];
+
 await checkInput(dir, 1, [
+  ...own("Map", "error"),
+  ...own("List", "error"),
+  ...own("Enum", "error"),
+  ...own("String"),
+  ...own("Process"),
+  ...own("Access"),
+  ...own("Keyword", "error"),
+  {
+    name: "a protocol for built-in types, and Elixir's own for two more",
+    text: `defprotocol Shape do
+  def area(x)
+end
+defimpl Shape, for: [List, Integer] do
+  def area(_), do: 7
+end
+defimpl String.Chars, for: Map do
+  def to_string(m), do: "map of #{map_size(m)}"
+end
+defimpl String.Chars, for: Integer do
+  def to_string(_), do: "seven"
+end
+System.put_env("LEFT", "x")
+IO.puts("#{%{a: 1}} #{Shape.area([]) + Shape.area(1)} #{7}")
+`,
+    prints: /map of seven seven seven\n$/,
+  },
+  next("implementations"),
   {
     name: "a line of stdin and the arguments reach the program",
     text: 'IO.write(IO.gets(""))\nIO.inspect(System.argv())\n',
@@ -78,4 +129,5 @@ await checkTogether(dir, 1, {
       "",
     ].join("\n"),
   forever: 'Process.register(self(), :same)\nIO.puts("ready")\nProcess.sleep(:infinity)\n',
+  prints: "Stream.iterate(0, &(&1 + 1)) |> Enum.each(&IO.puts/1)\n",
 });

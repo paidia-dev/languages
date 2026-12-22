@@ -8,11 +8,15 @@ import { type Produced, startPackage } from "@paidia/core/conformance";
 
 export interface Case {
   name: string;
+  /** The one virtual machine it is for: its place in the manifest. */
+  variant?: number;
   text: string;
   stdin?: string;
   argv?: string[];
-  /** All it prints. */
-  prints: string;
+  /** All it prints, or a part of it. */
+  prints: string | RegExp;
+  /** `ok` by default. */
+  status?: Produced["status"];
 }
 
 /** Runs each program on each variant of the package `dir`; the process fails if one differs. */
@@ -20,7 +24,8 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
   let failed = 0;
   for (let variant = 0; variant < variants; variant++) {
     const pkg = await startPackage(dir, { roles: ["outputs"], variant });
-    for (const { name, text, prints, ...input } of cases) {
+    for (const { name, variant: only, text, prints, status: wanted = "ok", ...input } of cases) {
+      if (only !== undefined && only !== variant) continue;
       const uri = pkg.open(text, { uri: "playground:///check/input" });
       const { status, items } = await pkg.produce(
         { output: "run", textDocument: { uri }, trigger: "run", ...input },
@@ -31,9 +36,11 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
         .filter((i) => i.kind === "text/x-ansi")
         .map((i) => (i.data as { text: string }).text)
         .join("");
-      const ok = status === "ok" && printed === prints;
+      const right = typeof prints === "string" ? printed === prints : prints.test(printed);
+      const ok = status === wanted && right;
       if (!ok) failed++;
-      const difference = `: ${status} ${JSON.stringify(printed)}, wanted ${JSON.stringify(prints)}`;
+      const said = typeof prints === "string" ? JSON.stringify(prints) : prints;
+      const difference = `: ${status} ${JSON.stringify(printed)}, wanted ${wanted} ${said}`;
       console.log(`${ok ? "ok  " : "FAIL"} ${variant} ${name}${ok ? "" : difference}`);
     }
     await pkg.close();
@@ -89,6 +96,8 @@ export interface Together {
   waits(first: string, ms: number, last: string): string;
   /** Prints `ready` and waits for a message that never comes. */
   forever: string;
+  /** Prints without an end, and never waits. */
+  prints: string;
 }
 
 /**
@@ -98,7 +107,7 @@ export interface Together {
 export async function checkTogether(
   dir: string,
   variants: number,
-  { waits, forever }: Together,
+  { waits, forever, prints }: Together,
 ): Promise<void> {
   for (let variant = 0; variant < variants; variant++) {
     const pkg = await startPackage(dir, { roles: ["outputs"], variant });
@@ -169,6 +178,20 @@ export async function checkTogether(
     expect("a run after a Stop", said(again), ["ok", "again 1", "again 2", ""]);
     expect("the one beside", said(await beside.done), ["ok", "beside 1", "beside 2", ""]);
     expect("what the stopped one printed", endless.printed(), "ready\n");
+
+    // More of them than a page's playgrounds have virtual machines: each ends at its Stop.
+    const calm = run("calm", waits("calm 1", 5000, "calm 2"));
+    await calm.ready;
+    for (let i = 0; i < 5; i++) {
+      const busy = run("busy", prints);
+      await busy.ready;
+      await new Promise((resolve) => setTimeout(resolve, 30 * i));
+      busy.stop.abort();
+      await busy.done.catch(() => {});
+    }
+    const last = await run("busy", waits("last 1", 10, "last 2")).done;
+    expect("a run after Stops of one that prints", said(last), ["ok", "last 1", "last 2", ""]);
+    expect("the one beside those", said(await calm.done), ["ok", "calm 1", "calm 2", ""]);
     await pkg.close();
   }
 }

@@ -2,10 +2,12 @@
  * Checks that the reader's input reaches an Erlang program, on each of the package's virtual
  * machines: the `run` output takes `stdin` and `argv`, and the program reads the first with
  * `io:get_line`, `io:fread` and `io:read`, the second as the argument of `main/1`; that a run
- * leaves nothing to the next; and that two at once do not mix. Run by the `erlang-input` check:
+ * leaves nothing to the next; what each virtual machine does where it is not the ordinary one
+ * (behaviours.check.ts); and that two at once do not mix. Run by the `erlang-input` check:
  *
  *   node languages/erlang/input.check.ts <package-dir>
  */
+import { behaviours } from "./behaviours.check.ts";
 import { checkHidden, checkInput, checkTogether } from "./input-cases.check.ts";
 
 const dir = process.argv[2];
@@ -55,6 +57,7 @@ await checkInput(dir, 2, [
     stdin: "again\n",
     prints: '"again\\n" undefined none notice',
   },
+  ...behaviours,
 ]);
 
 await checkHidden(dir, 2, [
@@ -86,6 +89,12 @@ main(None) ->
       [3, "variable 'Z' is unbound"],
     ],
   },
+  {
+    name: "a missing parenthesis is one error",
+    text: 'help() ->\n    ok.\nmain(_) ->\n    io:format("a".\n',
+    says: ["main.erl:2:18: syntax error before: '.'\n"],
+    places: [[3, "syntax error before: '.'"]],
+  },
 ]);
 
 await checkTogether(dir, 2, {
@@ -97,4 +106,5 @@ await checkTogether(dir, 2, {
       "",
     ].join("\n"),
   forever: 'main(_) -> register(same, self()), io:format("ready~n"), receive never -> ok end.\n',
+  prints: 'main(_) -> loop(0).\nloop(N) -> io:format("~p~n", [N]), loop(N + 1).\n',
 });
