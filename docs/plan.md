@@ -2484,7 +2484,9 @@ built a virtual machine for them for the browser, and the package takes both (L4
   setting, a file. JavaScript ends it, by ending the BEAM's threads or by letting AtomVM leave
   its stack, so a Stop needs nothing of the program: it may compute, take memory or start processes
   without an end. The next virtual machine starts then, and only a Run pressed at once waits for
-  it. At most four are there at a time; a listing leaves its own to the next request.
+  it. At most four are there at a time; a listing leaves its own to the next request. One that
+  crashes ends its own run, with an error: OTP 29's compiler has a bug by which
+  `try spawn(fun(X) -> X end), ok catch _ -> ok end` crashes the ordinary BEAM too.
 - The `<id>-input` checks run all this: two at once, a Stop beside a run of programs that print,
   compute, sort, start processes or send to themselves without an end, and what a run may leave.
 - **Built from source, but for two.** OTP, Popcorn's port and AtomVM are pinned in `nix/inputs/`.

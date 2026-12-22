@@ -42,7 +42,7 @@ export function provideWorkers(): void {
   const { Worker: Thread } = threads;
   class ModuleWorker {
     onmessage: ((event: { data: unknown }) => void) | null = null;
-    onerror: ((event: { message: string }) => void) | null = null;
+    onerror: ((event: { message: string; preventDefault(): void }) => void) | null = null;
     #thread: InstanceType<Threads["Worker"]>;
     constructor(url: URL, { name }: { name?: string } = {}) {
       this.#thread = new Thread(SCOPE, {
@@ -50,7 +50,9 @@ export function provideWorkers(): void {
         workerData: { url: String(url), name },
       });
       this.#thread.on("message", (data) => this.onmessage?.({ data }));
-      this.#thread.on("error", (error) => this.onerror?.({ message: String(error) }));
+      this.#thread.on("error", (error) =>
+        this.onerror?.({ message: String(error), preventDefault() {} }),
+      );
     }
     postMessage(message: unknown, transfer?: import("node:worker_threads").Transferable[]) {
       this.#thread.postMessage(message, transfer);

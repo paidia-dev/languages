@@ -142,6 +142,14 @@ export async function startBeam(applications: string[], module: string): Promise
       constructor(...given: ConstructorParameters<typeof Worker>) {
         super(...given);
         threads.push(this);
+        // The loader's own handler throws, which ends this worker, and with it every playground's
+        // runs. A thread that crashes ends its virtual machine alone.
+        const crashed = (event: ErrorEvent) => {
+          event.preventDefault();
+          end(new Halted(`The BEAM stopped: ${event.message.replace(/^Uncaught /, "")}`));
+        };
+        this.onerror = crashed;
+        Object.defineProperty(this, "onerror", { get: () => crashed, set() {} });
       }
     };
     create(options).catch(end);

@@ -21,7 +21,7 @@ start([Module]) ->
     %% Registered by now, or gone.
     registered(Server, Ref),
     %% A program may end it, which nothing can answer then.
-    spawn(fun() -> Alive = monitor(process, Server), receive {'DOWN', Alive, _, _, _} -> halt(1) end end),
+    spawn(fun() -> Alive = monitor(process, Server), receive {'DOWN', Alive, _, _, _} -> wait_if_stopping(), halt(1) end end),
     wasm:send(#{ready => true}).
 
 registered(Server, Ref) ->
@@ -54,9 +54,13 @@ load(Module, File, Beam) ->
 
 begin_run(_) -> ok.
 
+%% After `init:stop/1' the end that the program asked for is the answer: who asks here waits for it.
+wait_if_stopping() -> case init:get_status() of {stopping, _} -> receive after infinity -> ok end; _ -> ok end.
+
 %% What the run logged and wrote to `standard_error' has been written: the emulator's
 %% own reports pass through a process of the logger's. A program may have ended any of them.
 end_run() ->
+    wait_if_stopping(),
     try gen_server:call(logger_proxy, get_ref, 1000) catch _:_ -> ok end,
     [try io:put_chars(Device, []) catch _:_ -> ok end || Device <- [standard_error, user]].
 
