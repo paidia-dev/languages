@@ -98,7 +98,7 @@ export type End =
    * read or to write there, or could not since the address is not aligned; `from`
    * the instruction before this one.
    */
-  | { by: "fault"; at: number; from: number; trap: number; fault: number; access: Access }
+  | { by: "fault"; at: number; from: number; trap: number; fault: bigint; access: Access }
   /** A system call that is not answered here. */
   | { by: "call"; at: number; call: number }
   /** The address after the last instruction of a section. */
@@ -296,16 +296,10 @@ export class Machine {
   #stopped() {
     const { buffer } = this.#blink.HEAPU8;
     const at = this.#blink._stopped();
-    const [
-      address = 0,
-      from = 0,
-      fault = 0,
-      call = 0,
-      sleep = 0,
-      count = 0,
-      flagless = 0,
-      more = 0,
-    ] = new Float64Array(buffer, at, 8);
+    const [address = 0, from = 0, , call = 0, sleep = 0, count = 0, flagless = 0, more = 0] =
+      new Float64Array(buffer, at, 8);
+    // An address in full, which may be no place in memory.
+    const [fault = 0n] = new BigUint64Array(buffer, at + 16, 1);
     const [trap = 0, , access = 0, status = 0] = new Int32Array(buffer, at + 64, 4);
     return {
       at: address,

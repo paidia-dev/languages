@@ -38,7 +38,7 @@ static struct Machine *m;
 static struct {
   double at;       // the address of the instruction it stopped at
   double from;     // that of the instruction before it
-  double fault;    // the address that cannot be used
+  u64 fault;       // the address that cannot be used
   double call;     // the number of the system call
   double sleep;    // how many milliseconds it asks to wait
   double count;    // the instructions that ran
@@ -51,10 +51,12 @@ static struct {
 } stop;
 /// The instruction that runs, the one before it, and how many ran.
 static u64 at, from, count;
+/// `rsp` before that instruction.
+static u64 sp;
 
 /// The system calls that are answered here.
 static bool calls[kMostCalls];
-/// The addresses after each section of code, the lowest first.
+/// The addresses after each section of code, the lowest first, and then 0.
 static u64 ends[kMostEnds];
 
 /// By page, how many bytes the last write to each address had; the first page written comes first.
@@ -131,20 +133,13 @@ static void noteWrite(u64 rde, int op) {
     m->writesize = 0;
     return;
   }
-  if (size == 10) {
-    // A number of 80 bits: its digits, then its exponent.
-    note(m->writeaddr, 8, 8);
-    note(m->writeaddr + 8, 2, 2);
-    m->writesize = 0;
-    return;
-  }
   if (wide && size == 16 && op != 0x319 && op != 0x339 && op != 0x31D) {
     // Blink writes these in two halves, the lower one first.
     note(m->writeaddr - 16, 32, 32);
     m->writesize = 0;
     return;
   }
-  note(m->writeaddr, size, size <= 32 && !(size & (size - 1)) ? size : 1);
+  note(m->writeaddr, size, size == 10 || (size <= 32 && !(size & (size - 1))) ? size : 1);
   m->writesize = 0;
 }
 
@@ -177,13 +172,48 @@ static void beforeString(u64 rde, int op) {
 /// It has ended, or stopped in the middle by a fault. How many parts ran.
 static u64 afterString(void) {
   u64 done = string.now - (Get64(m->cx) & string.mask);
-  Put64(m->cx, done ? (string.cx & string.mask) - done : string.cx);
+  Put64(m->cx, done || !string.now ? (string.cx & string.mask) - done : string.cx);
   if (done && string.writes)
     note(GetFlag(m->flags, FLAGS_DF) ? string.di - (done - 1) * string.size : string.di, done * string.size,
          string.size);
   string.runs = false;
   m->writesize = 0;
   return done;
+}
+
+/// The vectors that an AVX instruction with memory changes on its way, as they were before it: Blink
+/// runs one of 32 bytes as two of 16.
+static struct {
+  bool kept;
+  int to, with;
+  u8 low[2][16], high[2][16];
+} vectors;
+
+static void keepVectors(u64 rde) {
+  vectors.kept = true;
+  vectors.to = RexrReg(rde);
+  vectors.with = Vreg(rde);
+  memcpy(vectors.low[0], m->xmm[vectors.to], 16);
+  memcpy(vectors.high[0], m->ymmh[vectors.to], 16);
+  memcpy(vectors.low[1], m->xmm[vectors.with], 16);
+  memcpy(vectors.high[1], m->ymmh[vectors.with], 16);
+}
+
+/// Blink calls it at a fault, before the program ends or its handler gets the registers: as they were
+/// before the instruction, but for the parts of a string instruction that ran. So the instruction can
+/// run again when the handler returns.
+void RestoreRegisters(void) {
+  if (string.runs) afterString();
+  Put64(m->sp, sp);
+  if (vectors.kept) {
+    memcpy(m->xmm[vectors.to], vectors.low[0], 16);
+    memcpy(m->ymmh[vectors.to], vectors.high[0], 16);
+    memcpy(m->xmm[vectors.with], vectors.low[1], 16);
+    memcpy(m->ymmh[vectors.with], vectors.high[1], 16);
+    vectors.kept = false;
+  }
+  // What it would have written over the end of a page.
+  m->stashaddr = 0;
 }
 
 /// Whether a string instruction of which `done` parts ran goes on.
@@ -282,7 +312,7 @@ static int errorOf(u32 call) {
       if (call == 229 && !Get64(m->si)) return 0;
       return IsValidMemory(m, Get64(m->si), 16, PROT_WRITE) ? 0 : EFAULT_LINUX;
     case 318: // getrandom
-      return Get64(m->dx) & ~(u64)7 ? EINVAL_LINUX : 0;
+      return Get64(m->dx) & ~(u64)7 || (Get64(m->dx) & 6) == 6 ? EINVAL_LINUX : 0;
     default: return 0;
   }
 }
@@ -293,9 +323,9 @@ static enum End beforeCall(u32 call) {
   // Linux looks at 32 bits of the number.
   stop.call = (double)(i32)call;
   if (call >= kMostCalls || !calls[call]) return kCall;
-  // A file would not get what a program writes to memory that it shares: MAP_SHARED, PROT_WRITE.
-  if (call == 9 && Get64(m->r10) & 1 && Get64(m->dx) & 2 && !(Get64(m->r10) & MAP_ANONYMOUS_LINUX) && !errorOf(call))
-    return kCall;
+  // Neither would a file get what is written to memory shared with it (MAP_SHARED), nor the memory
+  // what is written to the file.
+  if (call == 9 && Get64(m->r10) & 1 && !(Get64(m->r10) & MAP_ANONYMOUS_LINUX) && !errorOf(call)) return kCall;
   if ((call == 0 || call == 19) && waits(Get64(m->di))) return kInput;
   // Blink would hold the worker while it sleeps.
   if (call == 35 || call == 230) {
@@ -338,7 +368,7 @@ EMSCRIPTEN_KEEPALIVE void load(int argc, char *args, char *answered, int answers
   char **argv = (char **)calloc(argc + 1, sizeof *argv), *vars[] = {0};
   for (int i = 0; i < argc; ++i, args += strlen(args) + 1) argv[i] = args;
   for (int i = 0; i < answers; ++i) calls[i] = answered[i];
-  for (int i = 0; i < kMostEnds; ++i) ends[i] = i < n ? (u64)after[i] : ~(u64)0;
+  for (int i = 0; i < kMostEnds; ++i) ends[i] = i < n ? (u64)after[i] : 0;
   // The program's addresses are no pointers of WebAssembly's.
   FLAG_nolinear = true;
   // What `cpuid` must not say there is: `refused` has these instructions.
@@ -377,11 +407,9 @@ EMSCRIPTEN_KEEPALIVE void slept(void) {
 /// Runs `n` instructions, or fewer if the program stops, or one or a system call is more work.
 EMSCRIPTEN_KEEPALIVE int go(int n) {
   static int left;
-  static u64 sp;
   int rc;
   left = n;
   if ((rc = sigsetjmp(m->onhalt, 0))) {
-    if (string.runs) afterString();
     m->writesize = 0;
     if (m->system->exited) {
       stop.status = m->system->exitcode & 255;
@@ -391,8 +419,6 @@ EMSCRIPTEN_KEEPALIVE int go(int n) {
     stop.trap = m->trapno;
     if (rc == kTerminated) {
       m->insyscall = false;
-      // An instruction that cannot be done leaves the stack as it was.
-      Put64(m->sp, sp);
       stop.fault = m->faultaddr;
       stop.access = m->segvcode ? m->faultwrite : 2;
       return kFault;
@@ -440,7 +466,9 @@ EMSCRIPTEN_KEEPALIVE int go(int n) {
         if (why) HaltMachine(m, why);
         if (Rep(rde) && isString(op)) beforeString(rde, op);
       }
+      if (op >= 0x100 && IsVex(rde) && !IsModrmRegister(rde)) keepVectors(rde);
       execute(rde);
+      vectors.kept = false;
       if (string.runs) {
         u64 done = afterString();
         left -= done / (string.writes ? 16 : 1);

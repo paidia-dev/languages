@@ -239,6 +239,8 @@ export function explain(said: string, statement: string, intel: boolean): string
     return `The size is missing: ${(said.match(/'\w+'/g) ?? []).map((one) => `\`${one.slice(1, -1)}\``).join(", ")} say it`;
   if (said.startsWith("unknown use of instruction mnemonic without a size suffix"))
     return `The size is missing: write ${["b", "w", "l", "q"].map((size) => `\`${name}${size}\``).join(", ")} for 1, 2, 4 or 8 bytes`;
+  if (intel && /\boffset\s+flat:/i.test(statement))
+    return "Write `offset` alone before a name: `flat:` is GCC's";
   if (said.startsWith("ambiguous operand size"))
     return "The size is missing: write `byte ptr`, `word ptr`, `dword ptr` or `qword ptr` before the `[`";
   if (

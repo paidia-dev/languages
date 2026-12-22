@@ -162,6 +162,18 @@
    flags = SetFlag(flags, FLAGS_F0, false);
    flags = flags & ~((u64)1 << FLAGS_PF);
    flags |= GetLazyParityBool(flags) << FLAGS_PF;
+--- a/blink/loader.c
++++ b/blink/loader.c
+@@ -408,7 +408,8 @@
+   int i, prot;
+   Elf64_Phdr_ *phdr;
+   i64 end = INT64_MIN;
+-  bool execstack = true;
++  // what linux does for x86-64 when there's no PT_GNU_STACK
++  bool execstack = false;
+   elf->aslr = ChooseAslr(ehdr, esize, m->system->brk, &elf->base);
+   m->ip = elf->at_entry = elf->aslr + Read64(ehdr->entry);
+   m->cs.sel = USER_CS_LINUX;
 --- a/blink/machine.c
 +++ b/blink/machine.c
 @@ -240,7 +240,7 @@
@@ -195,7 +207,7 @@
    if (Lock(rde))
      LockBus(p);
    a = Read64(p + 0);
-@@ -347,14 +349,14 @@
+@@ -347,26 +349,29 @@
  
  static void OpMovAlOb(P) {
    i64 addr = AddressOb(A);
@@ -213,16 +225,38 @@
  }
  
  static void OpMovRaxOvqp(P) {
-@@ -366,7 +368,7 @@
+   i64 v = DataSegment(A, disp);
+-  SetReadAddr(m, v, 1 << RegLog2(rde));
+-  WriteRegister(rde, m->ax, ReadMemory(rde, ResolveAddress(m, v)));
++  u8 b[8];
++  WriteRegister(rde, m->ax,
++                ReadMemory(rde, Load(m, v, 1 << RegLog2(rde), b)));
+ }
+ 
  static void OpMovOvqpRax(P) {
    i64 v = DataSegment(A, disp);
-   SetWriteAddr(m, v, 1 << RegLog2(rde));
+-  SetWriteAddr(m, v, 1 << RegLog2(rde));
 -  WriteMemory(rde, ResolveAddress(m, v), Get64(m->ax));
-+  WriteMemory(rde, ResolveAddressWrite(m, v), Get64(m->ax));
++  void *p[2];
++  u8 b[8];
++  WriteMemory(rde, BeginStore(m, v, 1 << RegLog2(rde), p, b), Get64(m->ax));
++  EndStore(m, v, 1 << RegLog2(rde), p, b);
  }
  
  static void OpMovEbGb(P) {
-@@ -1052,6 +1054,7 @@
+@@ -1004,8 +1009,10 @@
+ 
+ static void OpCmovImpl(P, bool cond) {
+   u64 x;
++  // memory is read whether or not the condition holds
++  u8 *p = GetModrmRegisterWordPointerReadOszRexw(A);
+   if (cond) {
+-    x = ReadMemory(rde, GetModrmRegisterWordPointerReadOszRexw(A));
++    x = ReadMemory(rde, p);
+   } else {
+     x = Get64(RegRexrReg(m, rde));
+   }
+@@ -1052,6 +1059,7 @@
    m->flags = SetFlag(m->flags, FLAGS_CF, false);
    m->flags = SetFlag(m->flags, FLAGS_SF, false);
    m->flags = SetFlag(m->flags, FLAGS_OF, false);
@@ -230,7 +264,7 @@
    m->flags = SetFlag(m->flags, FLAGS_PF, false);
    return popcount(x);
  }
-@@ -1099,9 +1102,11 @@
+@@ -1099,9 +1107,11 @@
  }
  
  static void Bitscan(P, u64 op(u64, struct Machine *)) {
@@ -245,7 +279,7 @@
    if (IsMakingPath(m)) {
      Jitter(A,
             "wB"     // res0 = GetRegOrMem[force16+bit](RexbRm)
-@@ -1952,7 +1957,7 @@
+@@ -1952,7 +1962,7 @@
      /*126*/ OpUd,                    //
      /*127*/ OpUd,                    //
      /*128*/ OpMov0f28,               // #100  (0.002220%)
@@ -346,6 +380,47 @@
    memset(m->beg, 0, sizeof(m->beg));
    memset(m->bofram, 0, sizeof(m->bofram));
    memset(&m->freelist, 0, sizeof(m->freelist));
+--- a/blink/signal.c
++++ b/blink/signal.c
+@@ -26,6 +26,7 @@
+ #include "bitscan.h"
+ #include "builtin.h"
+ #include "endian.h"
++#include "flags.h"
+ #include "fpu.h"
+ #include "linux.h"
+ #include "log.h"
+@@ -102,8 +103,10 @@
+       sig == SIGSEGV_LINUX ||  //
+       sig == SIGBUS_LINUX ||   //
+       sig == SIGTRAP_LINUX) {
+-    Write64(sf.si.addr, m->faultaddr);
+-    if (sig == SIGSEGV_LINUX) {
++    Write64(sf.si.addr, code == SI_KERNEL_LINUX ? 0 : m->faultaddr);
++    if (sig == SIGSEGV_LINUX && code == SI_KERNEL_LINUX) {
++      Write64(sf.uc.trapno, 13);
++    } else if (sig == SIGSEGV_LINUX) {
+       // linux reports the x86 page fault error code to signal handlers
+       // which programs like qemu need, to detect self-modifying code.
+       // bit 0 means page was present, bit 1 means the access was write
+@@ -138,7 +141,7 @@
+   memcpy(sf.uc.rcx, m->cx, 8);
+   memcpy(sf.uc.rsp, m->sp, 8);
+   Write64(sf.uc.rip, m->ip);
+-  Write64(sf.uc.eflags, m->flags);
++  Write64(sf.uc.eflags, ExportFlags(m->flags));
+   Write16(sf.fp.cwd, m->fpu.cw);
+ #ifndef DISABLE_X87
+   Write16(sf.fp.swd, m->fpu.sw);
+@@ -241,7 +244,7 @@
+   SYS_LOGF("rt_sigreturn(%#" PRIx64 ")", Read64(m->sp) - 8);
+   unassert(!CopyFromUserRead(m, &sf, Read64(m->sp) - 8, sizeof(sf)));
+   m->ip = Read64(sf.uc.rip);
+-  m->flags = Read64(sf.uc.eflags);
++  ImportFlags(m, Read64(sf.uc.eflags));
+   m->sigmask = Read64(sf.uc.sigmask);
+   SIG_LOGF("sigmask restore %" PRIx64, m->sigmask);
+   memcpy(m->r8, sf.uc.r8, 8);
 --- a/blink/sse42.c
 +++ b/blink/sse42.c
 @@ -145,7 +145,10 @@
@@ -458,19 +533,55 @@
    IGNORE_RACES_END();
    if (IsMakingPath(m)) {
      Jitter(A, "z4B"    // 128-bit GetRegOrMem
-@@ -106,10 +109,9 @@
+@@ -106,10 +109,13 @@
  static void MovdqaWdqVdq(P) {
    u8 *dst;
    IGNORE_RACES_START();
 -  if (IsVex(rde) && !IsModrmRegister(rde)) {
-+  dst = GetXmmAddress(A);
-+  if (!IsModrmRegister(rde)) {
-     dst = ComputeReserveAddressWrite(A, 16);
--  } else {
+-    dst = ComputeReserveAddressWrite(A, 16);
++  if (IsModrmRegister(rde)) {
++    dst = XmmRexbRm(m, rde);
+   } else {
 -    dst = GetXmmAddress(A);
++    // legacy sse instructions require alignment
++    if (!IsVex(rde) && (ComputeAddress(A) & 15))
++      ThrowSegmentationFault(m, ComputeAddress(A));
++    dst = ComputeReserveAddressWrite(A, 16);
    }
    if (!IsRomAddress(m, dst)) {
      memcpy(dst, XmmRexrReg(m, rde), 16);
+@@ -164,10 +170,10 @@
+ }
+ 
+ static void MovdVdqEd(P) {
+-  memset(XmmRexrReg(m, rde), 0, 16);
+   IGNORE_RACES_START();
+   memcpy(XmmRexrReg(m, rde), GetModrmRegisterWordPointerRead4(A), 4);
+   IGNORE_RACES_END();
++  memset(XmmRexrReg(m, rde) + 4, 0, 12);
+ }
+ 
+ static void MovqPqEqp(P) {
+@@ -608,17 +614,13 @@
+ }
+ 
+ void OpMaskMovDiXmmRegXmmRm(P) {
+-  void *p[2];
+-  u64 v;
+   unsigned i, n;
+-  u8 *mem, b[16];
+-  v = AddressDi(A);
++  u8 *mem;
+   n = Osz(rde) ? 16 : 8;
+-  mem = BeginStore(m, v, n, p, b);
++  mem = ReserveAddress(m, AddressDi(A), n, true);
+   for (i = 0; i < n; ++i) {
+     if (XmmRexbRm(m, rde)[i] & 0x80) {
+       mem[i] = XmmRexrReg(m, rde)[i];
+     }
+   }
+-  EndStore(m, v, n, p, b);
+ }
 --- a/blink/stack.c
 +++ b/blink/stack.c
 @@ -101,7 +101,7 @@
@@ -482,7 +593,7 @@
    WriteStackWord(w, rde, osz, x);
    EndStore(m, v, osz, p, b);
  }
-@@ -219,6 +219,26 @@
+@@ -219,6 +219,28 @@
    u16 allocsz = (u16)uimm0;
    u8 nesting = (u8)(uimm0 >> 16);
    unsigned osz = kStackOsz[Osz(rde)][Mode(rde)];
@@ -499,6 +610,8 @@
 +        Push(A, ReadStackWord(AccessRam(m, bp -= osz, osz, p, b, true), osz));
 +      Push(A, frame);
 +    }
++    // the top of the new frame must be writable
++    AccessRam(m, Get64(m->sp) - allocsz, osz, p, b, false);
 +    if (osz == 2)
 +      Put16(m->bp, frame);
 +    else
@@ -509,7 +622,7 @@
    if (nesting != 0)
      OpUdImpl(m);
    Push(A, Get64(m->bp));
-@@ -307,5 +327,7 @@
+@@ -307,5 +329,7 @@
  
  void OpPopEvq(P) {
    unsigned osz = kStackOsz[Osz(rde)][Mode(rde)];
@@ -563,3 +676,41 @@
        if (!IsRomAddress(m, direal)) {
          switch (n) {
            case 1:
+--- a/blink/syscall.c
++++ b/blink/syscall.c
+@@ -4929,7 +4929,7 @@
+   if ((rc = gettimeofday(&htimeval, htimezonep)) != -1) {
+     Write64(gtimeval.sec, htimeval.tv_sec);
+     Write64(gtimeval.usec, htimeval.tv_usec);
+-    if (CopyToUserWrite(m, tv, &gtimeval, sizeof(gtimeval)) == -1) {
++    if (tv && CopyToUserWrite(m, tv, &gtimeval, sizeof(gtimeval)) == -1) {
+       return -1;
+     }
+     // "If tzp is not a null pointer, the behavior is unspecified."
+--- a/blink/throw.c
++++ b/blink/throw.c
+@@ -32,8 +32,13 @@
+ #include "machine.h"
+ #include "signal.h"
+ 
++// the embedder's: puts back what the instruction changed before its fault
++void RestoreRegisters(void);
++
+ void RestoreIp(struct Machine *m) {
+   if (m) {
++    if (m->oplen)
++      RestoreRegisters();
+     m->ip -= m->oplen;
+     m->oplen = 0;
+   }
+@@ -110,8 +115,9 @@
+       break;
+     case kMachineSegmentationFault:
+       RestoreIp(m);
++      // an address that isn't aligned is a general protection fault
+       DeliverSignalToUser(m, SIGSEGV_LINUX,
+-                          m->segvcode ? m->segvcode : SEGV_MAPERR_LINUX);
++                          m->segvcode ? m->segvcode : SI_KERNEL_LINUX);
+       break;
+     case 1:
+     case 3:

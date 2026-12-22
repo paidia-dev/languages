@@ -163,6 +163,26 @@ cmp rbx, 1`,
   );
 }
 {
+  const memory = await program(
+    "nasm",
+    nasm(
+      "fld qword [half]\nfst dword [r]\nfstp tword [r+16]\nfldpi\nfchs\nfstp tword [r+4090]\nfild dword [r]\nfbstp [r+32]",
+      "section .data\nhalf: dq 1.5\nsection .bss\nalignb 4096\nr: resb 8192\n",
+    ),
+  )("memory");
+  expect(
+    "a number of 80 bits in the memory, as it is and as a double",
+    memory.tables[0]?.map((row) => row.replace(/^0x\S+ /, "")).join() ===
+      [
+        "r 0x3fc00000 1069547520 ",
+        "r+16 0x3fffc000000000000000  1.5",
+        "r+32 0x00000000001069547520  ",
+        "r+4090 0xc000c90fdaa22168c235  -3.141592653589793",
+      ].join(),
+    () => memory,
+  );
+}
+{
   const p = await program(
     "nasm",
     nasm("push rax\nfldz\nfchs\nfld1\nfldz\nfdivp\nfldz\nfldz\nfdivp"),
@@ -419,8 +439,12 @@ more: inc qword [kept+24]
 call 1, [kept+16], room, 1 << 20
 test rax, rax
 jns more
-mov [kept+32], rax            ; -ENOSPC`,
-        'section .data\nname: db "/large", 0\nsection .bss\nkept: resq 5\nroom: resb 1 << 20\n',
+mov [kept+32], rax            ; -ENOSPC
+call 318, room, 16, 6
+mov [kept+40], rax            ; -EINVAL
+call 96, 0, 0
+mov [kept+48], rax            ; 0`,
+        'section .data\nname: db "/large", 0\nsection .bss\nkept: resq 7\nroom: resb 1 << 20\n',
       ),
     { argv: Array.from({ length: 64 }, () => "x") },
   );
@@ -447,14 +471,16 @@ mov [kept+32], rax            ; -ENOSPC`,
     place.get("kept") === "16" &&
       place.get("kept+8") !== "0" &&
       /^6[45]$/.test(place.get("kept+24") ?? "") &&
-      place.get("kept+32") === "-28",
+      place.get("kept+32") === "-28" &&
+      place.get("kept+40") === "-22" &&
+      place.get("kept+48") === "0",
     () => wrote,
   );
   const shared = await program(
     "nasm",
     CALL +
       nasm(
-        "call 2, name, 0x42, 0x1b6\nmov ebx, eax\ncall 9, 0, 4096, 3, 1, rbx",
+        "call 2, name, 0x42, 0x1b6\nmov ebx, eax\ncall 9, 0, 4096, 1, 1, rbx",
         'section .data\nname: db "/shared", 0\n',
       ),
   )("run");
@@ -476,6 +502,116 @@ mov [kept+32], rax            ; -ENOSPC`,
     first?.tables[0]?.[1] === second?.tables[0]?.[1] &&
       /^rbx 0x\d+ \d+$/.test(first?.tables[0]?.find((r) => r.startsWith("rbx")) ?? ""),
     () => ({ first, second }),
+  );
+
+  // A program's own handler mends a fault, and the instruction runs again with the registers it had.
+  // The numbers are those of a processor.
+  const HANDLER = `
+section .text
+; opens the page of a fault, and lets the instruction run again
+handler:
+inc qword [faults]
+cmp qword [faults], 1
+jne .open
+mov rax, [rdx+152]
+mov [left], rax                 ; \`rcx\` where it stopped, and the flags
+mov rax, [rdx+176]
+and eax, 0x8d5
+mov [flags], rax
+.open: mov rdi, [rsi+16]
+and rdi, -4096
+mov eax, 10
+mov esi, 4096
+mov edx, 3
+syscall
+ret
+restorer: mov eax, 15
+syscall
+section .data
+act: dq handler, 0x04000004, restorer, 0
+section .bss
+alignb 4096
+pages: resb 16 * 4096
+faults: resq 1
+left: resq 1
+flags: resq 1
+`;
+  const registers = async (body: string) =>
+    (await program("nasm", `default abs\n${CALL}${nasm(body, HANDLER)}`)("registers")).tables;
+  const mended = await registers(
+    `call 13, 11, act, 0, 8          ; the handler of SIGSEGV
+call 10, pages+4*4096, 4096, 1  ; a page to read only, and others to use not at all
+mov edi, pages
+mov ecx, 30000
+mov al, 1
+cmp al, al
+rep stosb                       ; more than runs at once
+mov r12, rdi
+sub r12, pages
+mov edi, pages
+mov ecx, 60000
+repe scasb                      ; how many are 1
+mov r13, rdi
+sub r13, pages+1
+call 10, pages+2*4096, 4096, 0
+mov esi, pages+29999
+mov edi, pages+28999
+mov ecx, 29000
+std
+repe cmpsb                      ; downwards, all equal
+cld
+mov r14, rcx
+push 1
+push 2
+push 3
+call 10, pages+4096, 4096, 0
+pop qword [pages+4096]
+pop rbx                         ; 2, as \`rsp\` moved once
+mov r15, [pages+4096]           ; 3
+call 10, pages+8192, 4096, 0
+vmovdqu ymm1, [pages]
+vpaddb ymm1, ymm1, [pages+8176] ; its upper half is behind the end of a page
+vpaddb ymm1, ymm1, ymm1
+call 10, pages+8192, 4096, 1
+mov rax, -1
+mov [pages+8190], rax           ; over the end of a page
+mov rsi, [faults]
+mov rbp, [left]
+mov r8, [flags]`,
+  );
+  const rows = [
+    "rbx 0x2 2",
+    "rbp 0x3530 13616",
+    "rsi 0x5 5",
+    "r8 0x44 68",
+    "r12 0x7530 30000",
+    "r13 0x7530 30000",
+    "r14 0x0 0",
+    "r15 0x3 3",
+  ];
+  expect(
+    "a handler mends faults of long string instructions, `pop`, a vector and a write in two pages",
+    rows.every((row) => mended[0]?.includes(row)) &&
+      mended[2]?.[0]?.startsWith(`ymm1 ${Array(4).fill("04".repeat(8)).join(" ")} `) === true,
+    () => mended,
+  );
+  const ends = await registers(
+    `mov rax, 0x1122334455667788
+mov [qword pages+4092], rax     ; each over the end of a page
+mov rbx, [qword pages+4090]
+mov rcx, -1
+mov [pages+4100], rcx
+movdqu xmm1, [pages+4100]
+mov edi, pages+4090
+maskmovdqu xmm1, xmm1           ; writes the first 8 bytes
+mov r12, [pages+4098]`,
+  );
+  expect(
+    "a number and a masked write over the end of a page",
+    ["rbx 0x3344556677880000 3694171492931076096", "r12 0xffffffffffff1122 -61150"].every((row) =>
+      ends[0]?.includes(row),
+    ),
+    () => ends,
   );
 }
 
@@ -501,6 +637,20 @@ for (const [name, body, status, said, line] of [
     1,
   ],
   [
+    "a condition that is false, on nothing",
+    "cmp eax, eax\ncmovne rax, [16]",
+    "error",
+    "This reads address 0x10, where",
+    1,
+  ],
+  [
+    "a write of 16 bytes to nothing",
+    "movaps [16], xmm0",
+    "error",
+    "This writes to address 0x10,",
+    0,
+  ],
+  [
     "a write into the code",
     "mov [_start], eax",
     "error",
@@ -521,6 +671,14 @@ for (const [name, body, status, said, line] of [
     "This goes to address 0x0, where no code is",
     1,
   ],
+  ["a jump into the stack", "push 0x90\njmp rsp", "error", "This goes to address 0x4ffff", 1],
+  [
+    "a jump to the last address",
+    "mov rax, -1\njmp rax",
+    "error",
+    "This goes to address 0xffffffffffffffff, where no code is",
+    1,
+  ],
   ["a jump to a number", "nop\njmp 8", "error", "This goes to address 0x8, where no code is", 1],
   [
     "a jump into data",
@@ -537,10 +695,24 @@ for (const [name, body, status, said, line] of [
     undefined,
   ],
   [
+    "a frame that the stack has no place for",
+    "sub rsp, (8 << 20) - 40000\nenter 65535, 0",
+    "error",
+    "below the 8 MiB of the stack. Is the stack full",
+    1,
+  ],
+  [
     "an address that is not aligned",
     "mov [rw], eax\nmovaps xmm0, [rw+1]",
     "error",
     "This wants an address that is a multiple of 16, and gets 0x402001",
+    1,
+  ],
+  [
+    "one that no memory has",
+    "mov rax, (1 << 63) + 8\nmovaps xmm0, [rax]",
+    "error",
+    "a multiple of 16, and gets 0x8000000000000008",
     1,
   ],
   ["ud2", "ud2", "error", "`ud2` stops a program", 0],
@@ -851,6 +1023,7 @@ for (const [syntax, name, text, at, said] of [
     undefined,
     /at most one name/,
   ],
+  ["gnu", "GCC's `flat:`", `${INTEL}a: mov edi, OFFSET FLAT:a`, undefined, /`offset` alone/],
   ["gnu", "two calls of the C library", "call puts@PLT\ncall exit@PLT", undefined, /`puts`/],
   ["gnu", "a number that is too large", ".float 1, 1e39", "1e39", /too large for `\.float`/],
   ["gnu", "an instruction of older modes", "push %eax", undefined, /of the older modes/],

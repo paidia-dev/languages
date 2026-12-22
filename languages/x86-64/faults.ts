@@ -31,7 +31,7 @@ const TRAP = {
   breakpoint: 3,
 };
 
-const hex = (value: number) => `0x${BigInt.asUintN(64, BigInt(Math.trunc(value))).toString(16)}`;
+const hex = (value: number | bigint) => `0x${value.toString(16)}`;
 
 const exit = (syntax: Syntax) =>
   syntax === "nasm"
@@ -53,16 +53,19 @@ export function labelAt({ labels, sections }: Program, address: number): string 
 
 /** An access to memory that failed, or a jump to where no code is. */
 function segment(
-  { at, from, fault, access }: Extract<End, { by: "fault" }>,
+  { at, from, fault: address, access }: Extract<End, { by: "fault" }>,
   program: Program,
   machine: Machine,
   syntax: Syntax,
 ): Fault {
+  const fault = Number(address);
   const target = program.sections.find(inside(fault));
   if (!program.sections.some((s) => s.code && inside(at)(s))) {
+    // In full, where the address of an instruction is a rounded number.
+    const to = hex(fault === at ? address : at);
     const where = target
-      ? `${hex(at)}, in \`${target.name}\`, which is not for code`
-      : `${hex(at)}, ${machine.read(at, 1).length === 1 ? "memory that is not for code" : "where no code is"}`;
+      ? `${to}, in \`${target.name}\`, which is not for code`
+      : `${to}, ${machine.read(at, 1).length === 1 ? "memory that is not for code" : "where no code is"}`;
     // `ret`, with a prefix or with a number of bytes.
     const [first = 0, second = 0] = machine.read(from, 2);
     if (![0xc2, 0xc3].includes(first === 0xf2 || first === 0xf3 ? second : first))
@@ -80,23 +83,23 @@ function segment(
   if (access === "unaligned")
     return {
       at,
-      message: `This wants an address that is a multiple of ${fault % 16 === 0 ? "32" : "16"}, and gets ${hex(fault)}: put \`${syntax === "nasm" ? "align 32" : ".balign 32"}\` before the data, or take the instruction for any address (\`movups\`, \`movdqu\`)`,
+      message: `This wants an address that is a multiple of ${address % 16n === 0n ? "32" : "16"}, and gets ${hex(address)}: put \`${syntax === "nasm" ? "align 32" : ".balign 32"}\` before the data, or take the instruction for any address (\`movups\`, \`movdqu\`)`,
     };
   const verb = access === "write" ? "writes to" : "reads";
   if (fault < STACK_TOP - STACK_SIZE && fault > STACK_TOP - 9 * STACK_SIZE)
     return {
       at,
-      message: `This ${verb} address ${hex(fault)}, below the ${STACK_SIZE >> 20} MiB of the stack. Is the stack full, by a function that calls itself without an end?`,
+      message: `This ${verb} address ${hex(address)}, below the ${STACK_SIZE >> 20} MiB of the stack. Is the stack full, by a function that calls itself without an end?`,
     };
   if (access === "write" && machine.read(fault, 1).length === 1)
     return {
       at,
-      message: `This writes to ${hex(fault)}, ${target ? `in \`${target.name}\`, which` : "memory that"} can only be read`,
+      message: `This writes to ${hex(address)}, ${target ? `in \`${target.name}\`, which` : "memory that"} can only be read`,
     };
   const small = fault >= 0 && fault < 65536 ? ". Should a register hold an address here?" : "";
   return {
     at,
-    message: `This ${verb} address ${hex(fault)}, where the program has no memory${small}`,
+    message: `This ${verb} address ${hex(address)}, where the program has no memory${small}`,
   };
 }
 

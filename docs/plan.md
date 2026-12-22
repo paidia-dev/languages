@@ -2650,23 +2650,27 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   with it. The files of a program take 64 MiB together; after that `write` answers that the disk is
   full.
 - **A page's setup** (`firstLine`) is a part of the program. The listing leaves out what the setup
-  made; the registers and the memory cannot tell it apart, and say that it is included.
+  made, and with it data of the reader's without a label right after some of the setup's; the
+  registers and the memory cannot tell it apart, and say that it is included.
 - **One machine for each run.** Blink keeps its state in globals, so each run is a WebAssembly
   instance of its own, with its own memory and files. Two playgrounds on a page share the worker
   and never a machine; one that crashes or is stopped takes nothing with it.
 - **What the machine has.** The instructions up to AVX2, FMA, BMI and x87. What it lacks is an
-  error at its line, never another result: MMX, AES, SHA, AVX-512, `fxsave` and `xsave`, and all
-  that only a kernel may run. Blink would have run some of these wrongly. `cpuid` names none of
-  them. Of Linux it has input,
-  output, files in memory, memory, time, handlers for its own faults, and `getrandom`. Any other
-  call (a thread, another process, a socket) is an error with the call's name, not `ENOSYS`, which
-  many programs overlook.
+  error at its line: MMX, AES, SHA, AVX-512, `fxsave` and `xsave`, and all that only a kernel may
+  run. Blink would have run some of these wrongly. `cpuid` names none of them. Of Linux it has
+  input, output, files in memory, memory, time, handlers for its own faults, and `getrandom`. A
+  handler may mend a fault and return: the instruction then runs again with the registers it had,
+  and a `rep stosb` with what is left of its count. Any other call (a thread, another process, a
+  socket) is an error with the call's name, not `ENOSYS`, which many programs overlook; so is
+  memory shared with a file (`MAP_SHARED`), as neither would see what is written to the other.
 - **Compared with a processor.** `x86-64-reference` runs 7,535 forms of 1,160 instructions, those
   of NASM's own table that the machine has, each from 24 states full of values at the edges, and
   compares registers, defined flags, memory and signals with what an Intel processor gave
   (`reference.txt`). The same forms run on places that are not aligned, that are read-only, and at
   the end of memory. Another part assembles each form with both assemblers: the bytes agree, or are
-  another encoding of the same instruction.
+  another encoding of the same instruction. Compared once, without a check that repeats it: each
+  form with memory where the pages are closed and a handler opens them, the instructions of the
+  stack the same way, and 50,000 random ones, most of them long string instructions.
 - **Patches of Blink** (`blink.patch`), each a fault that comparison found:
   - flags: `inc` and `neg` set AF; `popcnt` and `comiss` clear it; bits 1 and 3 have their fixed
     values; `popf` leaves IF, and a program starts with IF set;
@@ -2676,9 +2680,16 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   - vector operands that must be aligned stop the program when they are not;
   - read-only memory: string instructions, pushes, `fstp tword`, masked stores and system calls
     wrote to it in silence;
-  - a fault of a push or of `mov [address], al` says where it wrote;
+  - a fault of a push, of `movaps [address], xmm0` or of `mov [address], al` says where it wrote;
   - `pop [rsp+8]` takes the address after `rsp` moved; `enter` copies the frames that its second
-    number asks for;
+    number asks for, and stops where the top of its own cannot be written;
+  - `cmov` reads its place in memory also where its condition is false;
+  - over the end of a page, `mov rax, [qword address]` and `maskmovdqu` read or wrote other bytes;
+  - a fault puts the registers back as they were (`rsp`, the vectors of AVX, the count of a string
+    instruction), so that a handler can mend it, and no number is written in part that crosses the
+    end of a page; the handler gets the flags with PF, and no address for one that is not aligned;
+  - the stack is not for code, as on Linux since 5.8 for a program that does not ask for it;
+  - `gettimeofday` without a place for the time is no error;
   - `cpuid` can leave out `fxsave`.
 - **Patch of NASM** (`nasm.patch`):
   - repetitions by `times`, each round of a `%rep`, and the lines only the preprocessor reads, count
@@ -2708,7 +2719,12 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   which of two NaNs `dpps` passes on; the addresses in `fnstenv`'s result. The flags that the manual
   leaves undefined after an instruction (`mul`, `bsf`, `lzcnt`, `shld`, `andn` and others) are not
   a processor's. A segment register that is read or written to memory is an error. `rdtsc` reads
-  the browser's clock, which moves in coarse steps.
+  the browser's clock, which moves in coarse steps. An AVX instruction that a processor refuses for
+  its encoding (a `vvvv` that must be ones, a prefix 0x66 before it) runs here; only bytes from
+  `db` or `.byte` make one. `vmovddup` with 32 bytes of memory does not touch the last eight. A
+  handler learns of a fault what the processor says but for small things: which of two bad
+  addresses of `movs` or `cmps` came first, which byte of a masked store, a bit of the error code,
+  the flags in the middle of a `repne`, and how far a `vpgatherdd` came.
 - **Editor.** Errors are the assembler's own, at their lines, as the reader types. NASM takes
   `mov [x], 5` as one byte without a word; here that is a warning. Hover and completion know 945
   instructions, the directives, the registers and the text's own names. Their words are this

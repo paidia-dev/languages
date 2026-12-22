@@ -126,10 +126,19 @@ export function registers(
   return items;
 }
 
-/** The double in eight bytes, if they look like one: not so large or small as an address or a count would be. */
+/**
+ * The double in eight bytes, or in the ten of a number of 80 bits, if they look like one: not so
+ * large or small as an address or a count would be.
+ */
 function double(bytes: Uint8Array): Cell {
-  if (bytes.length !== 8) return null;
-  const value = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, true);
+  if (bytes.length < 8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  let value = view.getFloat64(0, true);
+  if (bytes.length === 10) {
+    const high = view.getUint16(8, true);
+    const digits = Number(view.getBigUint64(0, true)) / 2 ** 63;
+    value = (high >> 15 ? -digits : digits) * 2 ** ((high & 0x7fff) - 0x3fff);
+  }
   return Math.abs(value) > 1e-9 && Math.abs(value) < 1e15 ? value : null;
 }
 
@@ -173,19 +182,20 @@ export function memory(machine: Machine, program: Program, setup: boolean): Item
         continue;
       }
     }
-    const width = Math.min(size, 8);
+    // A number of 80 bits is one row, and no whole number.
+    const width = size === 10 ? size : Math.min(size, 8);
     const bytes = machine.read(address, width);
     const value = bytes.reduceRight((all, b) => (all << 8n) | BigInt(b), 0n);
     rows.push([
       hex(address),
       label(address),
       hex(value, 2 * width),
-      whole(BigInt.asIntN(8 * width, value)),
+      width === 10 ? null : whole(BigInt.asIntN(8 * width, value)),
       double(bytes),
     ]);
     next = address + width;
     // A vector's place is as many rows as it has eight bytes.
-    if (size > 8) written.splice(i + 1, 0, { address: next, size: size - 8 });
+    if (size > width) written.splice(i + 1, 0, { address: next, size: size - 8 });
   }
   const columns = ["Address", "Label", "Hexadecimal", "Value", "As a double"];
   const doubles = rows.some((row) => row[4] !== null);
