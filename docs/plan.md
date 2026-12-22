@@ -1446,7 +1446,7 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   lists the files left. The JavaScript wasm-bindgen writes is not changed but wrapped, so that a
   stack overflow inside a microtask ends the run with a message instead of being lost.
   `bzip2`'s codec, a Rust translation of the original, is under `bzip2-1.0.6` (rule 7).
-- **Two patches**, about 200 lines added. Their rule: a script gives Bash's result or says that it
+- **Two patches**, about 320 lines added. Their rule: a script gives Bash's result or says that it
   cannot, never a wrong result in silence.
   - `_shell/bashkit.patch`. Limits meant for a server of many tenants are raised, since the host
     ends a long run (`seq` stopped with an error at 100,000 lines), and a brace expansion over a
@@ -1457,7 +1457,11 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     An array made from another has its elements (`b=("${a[@]%.txt}")` made one of them all,
     `b=(${a[@]:0:2})` did not split), a backslash in the replacement of `"${v//a/b}"` stays one,
     `${b}` is whole in the pattern and the replacement (`${v/a/${b}}` left a `}`), and an unquoted
-    `&` is the text matched, as since Bash 5.2. `gunzip` and `bunzip2` read every file in a stream
+    `&` is the text matched, as since Bash 5.2. A `${…}` inside another or in `$((…))`, and the key
+    of an associative array, is read whole (`${1:-${a[0]}}`, `$((${v//./} + 1))` and
+    `${m[${f%.txt}]}` took it for empty), and what is not read is an error. The quoted text of a
+    default is text, not a pattern (`x=${1:-"who?"}` gave `who\?`). `local a=("${a[@]}" x)` reads
+    the array that it hides, and `{ log >&3; } 3>&1` keeps what goes to 3. `gunzip` and `bunzip2` read every file in a stream
     of several.
     Refused, where they gave a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the
     checksum tools that were taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and
@@ -1502,8 +1506,15 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   floating point, which is wrong in silence where `bc` is exact. `$((…))` and awk remain. The
   module's memory is 1 GiB at most; a script that needs more ends with "out of memory".
 - **What differs from GNU Bash**, refused aloud:
-  - `$(…)` in the pattern or the replacement of `${v/a/$(date)}` and `${v#$(pwd)}`, or in a `${…}`
-    inside another: put it in a variable first. `${v:-$(date)}` works.
+  - `$(…)` in the pattern or the replacement of `${v/a/$(date)}` and `${v#$(pwd)}`, and in a `${…}`
+    inside another; there also a key that is an expansion itself (`${v:-${m[${k%.c}]}}`) and
+    `${v@P}`. `$(…)` in an offset (`${v:$(f)}`) or in a subscript with an operator after it
+    (`${a[$(f)]:-none}`), and `${v:+1}` in an offset. Put it in a variable first. `${v:-$(date)}`,
+    `${a[$(f)]}` and `${m[$(f)]:-none}`, with `m` associative, work.
+  - Such an error gives up the rest of its line, or the whole loop or function call around it, with
+    `$?` 1, as Bash does for `$((1/0))`. The next line runs, also under `set -e`, so the script
+    usually ends with status 0 and the mark is only a warning. Inside `$(…)`, `( … )` or a pipeline
+    only that part ends. In a here-document the command still runs, with a gap in its input.
   - `read x <&3` in a loop that ends in `done 3< f` ("3: Bad file descriptor"); after `exec 3< f` it
     works.
   - Tools: no `diff -r` or `diff --label`, no `ls -S` or `ls --color`, no `split -b`, no `zcat`; an
@@ -1512,8 +1523,8 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     64 deep. `printf` pads to 10,000 at most.
   - A script ends when its background jobs have: `sleep 100 & echo now` runs into the time limit.
   - The script is not a file: `grep '^#' "$0"` finds none. `. /dev/stdin` does not work.
-  - An unclosed `a=(` or `"${x"` stops the whole script, where Bash runs the lines before it. An
-    escaped `\${` inside a quoted `${…}` counts as unclosed.
+  - An unclosed `a=(` or `"${x"` stops the whole script, where Bash runs the lines before it. So
+    does a lone `{` in a quoted `${…}` (`"${v//{/(}"`), which `\{` avoids, or an escaped `\${` there.
   - A function calls itself about 150 deep in Chromium (100 through `$(…)`), over 400 in Firefox
     and WebKit: the browser's stack holds the calls. Past that the run ends with "calls nested too
     deep". `eval` and `bash -c` nest eight deep.
@@ -1523,15 +1534,23 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     it runs. `command read`, `builtin read` and `dd count=3` use up all of it. `exec 3<&0; exec < f`
     loses the input that 3 should keep, and after `(exec < f)` the script itself reads `f`.
   - Expansions: backquotes inside `${…}` stay text (``${x:-`date`}``; `${x:-$(date)}` works). A
-    backslash that an unquoted `$r` brings into `${v//a/$r}` quotes nothing, where Bash makes `\\`
-    and `\&` from there `\` and `&`. `"${m[a\\b]}"` does not find the key `a\b`, and `${x:-a\\b}`
-    in a here-document keeps both.
+    backslash that an unquoted `$r` brings into `${v//a/$r}` quotes nothing, where Bash makes
+    `\\` and `\&` from there `\` and `&`; an `&` from `${r#x}` there stays one. In a
+    here-document `${x:-a\\b}` and `${x:-\$}` keep every backslash. `${x:-"*"}` as a whole word
+    becomes file names; between double quotes it does not. `${v#a{}` removes nothing, `${v#a\{}`
+    does. A key in single quotes that holds `$`, `\` or `"` is not found (`${m['$x']}`); from a
+    variable it is. `declare -A m=("${pairs[@]}")` makes keys and values of the elements, where
+    Bash makes one key of them all; `a=("[1]=x")` sets element 1; and in
+    `local a=([1]="${a[0]}")` the `a` read is the new one. `set -u` does not notice a missing
+    element (`${a[9]}`) or an unset name inside another `${…}`.
   - Files: `tar -xv` writes the names to standard error. `ls -l` shows no link count, owner or
     group, so the size is its second column, not the fifth. `umask` does not change a new file's
     mode. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB, except for `dd`.
   - Order: `set -x` writes a command's trace after its output, `cat a missing b` its error after the
-    text of `b`, and background output comes at `wait`. No notice when a job ends. An error in a
-    pipeline over several lines names the first.
+    text of `b`, and background output comes at `wait`. What a group writes to a descriptor of its
+    own (`{ …; } 3>&1`) comes after its other output, and what `$(…)` or a pipeline's stage writes
+    there joins its own output. No notice when a job ends. An error in a pipeline over several lines
+    names the first.
   - Numbers: `printf '%.2f'` rounds the number as written (2.675 to 2.68, Bash 2.67). `seq -f` with
     fewer digits than its numbers have can round otherwise too, or end a number earlier or later
     (`seq -f '%.0f' 1 0.7 3`). `numfmt` rounds integers from 2^53. `jq` prints 1.10 as 1.1 and 1e2

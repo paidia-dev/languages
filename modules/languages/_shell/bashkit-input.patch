@@ -120,32 +120,32 @@
 +
  /// `head [-n N | -c N | -N]` with no file operands; anything else reads all.
  fn head_demand(args: &[String]) -> StdinDemand {
-@@ -7613,4 +7628,5 @@
+@@ -7617,4 +7632,5 @@
              ))?;
          let mut input: Option<Arc<pipe::Pipe>> = None;
 +        let left = Arc::new(StdMutex::new(None));
          let mut stages =
              crate::limits::BudgetedVec::<(
-@@ -7637,4 +7653,5 @@
+@@ -7641,4 +7657,5 @@
                  child.pipe_in = input.clone();
              }
 +            let left = (k == 0 && stdin.is_none()).then(|| Arc::clone(&left));
              let sink = Arc::clone(&pipe);
              child.output_callback = Some(Box::new(move |out, _err| {
-@@ -7666,4 +7683,5 @@
+@@ -7670,4 +7687,5 @@
                  let jobs = Arc::clone(&child.jobs);
                  let result = jobs::with_jobs(&jobs, child.execute_command(command)).await;
 +                left.map(|left| *left.lock().unwrap() = child.pipeline_stdin.take());
                  jobs.finish_all().await;
                  let (out, err) = jobs.lock().take_finished_output(&child.execution_budget)?;
-@@ -7755,5 +7773,5 @@
+@@ -7759,5 +7777,5 @@
          self.pipe_in = saved_pipe_in;
          drop(stages);
 -        self.pipeline_stdin = saved_stdin;
 +        self.pipeline_stdin = left.lock().unwrap().take().or(saved_stdin);
  
          let mut results = Vec::with_capacity(done.len() + 1);
-@@ -7819,4 +7837,16 @@
+@@ -7823,4 +7841,16 @@
      }
  
 +    /// Takes from the shared stdin what a builtin that looked at it uses up: `want`, or all.
@@ -162,14 +162,14 @@
 +
      /// Start a pipeline stage: with `subshell`, snapshot state so changes
      /// (variables, cwd, options, fds) roll back in `exit_pipeline_stage` and
-@@ -9049,4 +9079,6 @@
+@@ -9053,4 +9083,6 @@
  
              let inherits = stdin.is_none();
 +            let want = stdin_demand(name, &args);
 +            let mut used: Option<Arc<AtomicBool>> = None;
              // If no explicit stdin, inherit from pipeline_stdin (for compound cmds in pipes).
              // For `read`, consume one line; for other commands, provide all remaining data.
-@@ -9066,5 +9098,8 @@
+@@ -9070,5 +9102,8 @@
                          Some(bytes[..used].into())
                      } else {
 -                        Some(ps.clone())
@@ -179,27 +179,27 @@
 +                        Some(data)
                      }
                  }
-@@ -9086,4 +9121,6 @@
+@@ -9090,4 +9125,6 @@
              if let Some(left) = self.stdin_left.take().filter(|_| inherits) {
                  self.pipeline_stdin = Some(left);
 +            } else if used.is_some_and(|used| used.load(Ordering::Relaxed)) {
 +                self.use_up_stdin(want);
              }
  
-@@ -9899,5 +9936,5 @@
+@@ -9903,5 +9940,5 @@
              ),
              "bash" | "sh" => Some(self.execute_shell(name, args, stdin, redirects).await),
 -            "source" | "." => Some(Box::pin(self.execute_source(name, args, redirects)).await),
 +            "source" | "." => Some(Box::pin(self.execute_source(name, args, stdin, redirects)).await),
              "eval" => Some(Box::pin(self.execute_eval(args, stdin, redirects)).await),
              "command" => Some(Box::pin(self.execute_command_builtin(args, stdin, redirects)).await),
-@@ -10551,4 +10588,5 @@
+@@ -10555,4 +10592,5 @@
          name: &str,
          args: &[String],
 +        stdin: Option<crate::StreamData>,
          redirects: &[Redirect],
      ) -> Result<ExecResult> {
-@@ -10720,8 +10758,12 @@
+@@ -10724,8 +10762,12 @@
          let tempenv_pushed = self.push_pending_tempenv(false);
          let region = self.enter_output_region(redirects);
 +        let caller_stdin = stdin.map(|own| self.pipeline_stdin.replace(own));

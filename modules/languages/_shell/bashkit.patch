@@ -235,6 +235,29 @@
 +            RunAsKind::Busybox => "",
          };
          if self.kind == RunAsKind::Busybox
+--- a/src/interpreter/arithmetic.rs
++++ b/src/interpreter/arithmetic.rs
+@@ -1115,4 +1115,5 @@
+             && trimmed.matches('$').count() <= 1
+             && let Some(name) = trimmed.strip_prefix('$')
++            && Interpreter::is_parameter(name.trim_start_matches('{').trim_end_matches('}'))
+         {
+             let key = self.expand_variable(name.trim_start_matches('{').trim_end_matches('}'))?;
+@@ -1251,5 +1252,5 @@
+     fn expand_brace_expr_in_arithmetic(&mut self, inner: &str) -> ArithResult<BudgetedString> {
+         // ${#arr[@]} or ${#arr[*]} — array length
+-        if let Some(rest) = inner.strip_prefix('#') {
++        if let Some(rest) = inner.strip_prefix('#').filter(|rest| !rest.is_empty()) {
+             if let Some(bracket) = rest.find('[') {
+                 if !rest.ends_with(']') {
+@@ -1292,4 +1293,7 @@
+             return self.expand_param_op_in_arithmetic(inner);
+         }
++        if !Interpreter::is_parameter(inner) {
++            return Err(format!("${{{inner}}} is not supported here: put it in a variable first"));
++        }
+ 
+         self.expand_variable(inner)
 --- a/src/interpreter/brace_expansion.rs
 +++ b/src/interpreter/brace_expansion.rs
 @@ -12,5 +12,5 @@
@@ -333,7 +356,34 @@
              let mut i = start_num as i128;
 --- a/src/interpreter/declare.rs
 +++ b/src/interpreter/declare.rs
-@@ -1568,33 +1568,12 @@
+@@ -801,5 +801,5 @@
+     ) -> Result<Option<String>> {
+         // Split NAME[=VALUE] / NAME+=VALUE.
+-        let (lhs, value, append) = match operand_eq_pos(arg) {
++        let (lhs, mut value, append) = match operand_eq_pos(arg) {
+             Some(eq) => {
+                 let lhs = &arg[..eq];
+@@ -954,4 +954,12 @@
+                 ));
+             }
++            // `local a=("${a[@]}" x)`: the elements are read before the name is new.
++            if let Some(DeclValue::Compound(words)) = &mut value {
++                for word in std::mem::take(words) {
++                    if split_keyed_word(&word).is_some() { words.push(word); continue }
++                    let fields = self.expand_element_fields(&word, usize::MAX).await?.into_parts().0;
++                    words.extend(fields.into_iter().map(|field| Word::quoted_literal(field.into_inner())));
++                }
++            }
+             self.make_local(name);
+         }
+@@ -1248,5 +1256,5 @@
+             // this future small on the assignment path).
+             let expanded;
+-            let sub = if sub.contains("$(") || sub.contains('`') {
++            let sub = if Self::nested(sub) {
+                 expanded = Box::pin(self.expand_command_subs_in_arithmetic(sub)).await?;
+                 expanded.as_str()
+@@ -1568,33 +1576,12 @@
  
      /// One brace-expanded compound element: splitting, splats, then globbing
 -    /// for words with unquoted literal text.
@@ -372,12 +422,12 @@
 +                match self.expand_glob_item(&field, word.quoted).await {
                      Ok(items) => fields.extend(items),
                      Err(pat) => return Err(self.failglob_abort(&pat)),
-@@ -1604,31 +1583,5 @@
+@@ -1604,31 +1591,5 @@
                  }
              }
 -            fields.truncate(limit);
 -            return Ok(fields);
-         }
+-        }
 -        // `"${a[@]:1}"`, `"x${a[@]}y"`: a quoted word with an `@` splat
 -        // keeps one field per element.
 -        if is_splat || word.quoted && !word.has_unquoted_glob && word_has_at_splat(word) {
@@ -394,7 +444,7 @@
 -        };
 -        if !globbable {
 -            return Ok(vec![value.into_inner()]);
--        }
+         }
 -        let mut fields = match self
 -            .expand_glob_item(&value, word.quoted && word.has_unquoted_glob)
 -            .await
@@ -404,7 +454,7 @@
 -        };
          fields.truncate(limit);
          Ok(fields)
-@@ -1665,14 +1618,4 @@
+@@ -1665,14 +1626,4 @@
  }
  
 -/// A part that expands to one field per element inside double quotes.
@@ -428,53 +478,235 @@
 +
  /// Case change for `${v^}`, `${v,}` and `${v~}`.
  #[derive(Clone, Copy)]
-@@ -2342,5 +2344,6 @@
+@@ -356,4 +358,5 @@
+     /// quoted expansions from `append_expansion_for_word`.
+     pub(super) async fn expand_pattern_word(&mut self, word: &Word) -> Result<String> {
++        self.operand_pattern = !word.quoted;
+         let expanded = Box::pin(self.expand_word_inner(word, None)).await?;
+         if word.quoted && !word.has_unquoted_glob {
+@@ -396,4 +399,5 @@
+             )?);
+         }
++        let pattern = std::mem::take(&mut self.operand_pattern);
+         let mut result = BudgetedString::new(leased.then_some(&self.execution_budget))?;
+         // Unleased words retain substitution charges until consumed. Leased
+@@ -493,5 +497,5 @@
+                 }
+                 WordPart::ArithmeticExpansion(expr) => {
+-                    let expanded_expr = if expr.contains("$(") || expr.contains('`') {
++                    let expanded_expr = if Self::nested(expr) {
+                         // Boxed: keeps expand_word's frame small (TM-DOS-089).
+                         Box::pin(self.expand_command_subs_in_arithmetic(expr)).await?
+@@ -510,4 +514,5 @@
+                 }
+                 WordPart::Length(name) => {
++                    let name = &*Box::pin(self.read_key(name)).await?;
+                     let value = if let Some(bracket_pos) = name.find('[') {
+                         let arr_name = &name[..bracket_pos];
+@@ -558,4 +563,5 @@
+                     );
+ 
++                    let name = &*Box::pin(self.read_key(name)).await?;
+                     let (is_set, value) = self.resolve_param_expansion_name(name);
+ 
+@@ -592,4 +598,5 @@
+                     // depth 32 in debug builds — see stack_overflow_regression_tests).
+                     self.operand_outer_unquoted = !part_quoted;
++                    self.operand_pattern = pattern;
+                     let colon_variant = self.star_colon_variant(
+                         name,
+@@ -607,4 +614,5 @@
+                     );
+                     self.operand_outer_unquoted = false;
++                    self.operand_pattern = false;
+                     Self::append_expansion_for_word(&mut result, word, part_quoted, &expanded)?;
+                 }
+@@ -613,5 +621,5 @@
+                     // first (source text, not data: L-ARITH-001 is about
+                     // values read into arithmetic).
+-                    let value = if index.contains("$(") && !self.is_assoc_array(name) {
++                    let value = if Self::nested(index) {
+                         self.array_access_after_subst(name, index).await?
+                     } else if arith_has_side_effect(index)
+@@ -647,4 +655,5 @@
+                     length,
+                 } => {
++                    let name = &*Box::pin(self.read_key(name)).await?;
+                     self.nounset_check_plain(name);
+                     let value = self
+@@ -754,4 +763,5 @@
+                 }
+                 WordPart::Transformation { name, operator } => {
++                    let name = &*Box::pin(self.read_key(name)).await?;
+                     let value = match prompts.as_mut().and_then(Vec::pop) {
+                         Some(decoded) if *operator == 'P' => decoded,
+@@ -839,4 +849,9 @@
+     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String>> + Send + 'a>> {
+         Box::pin(async move {
++            if self.is_assoc_array(self.resolve_nameref(name)) {
++                let name = format!("{name}[{index}]");
++                let name = self.read_key(&name).await?;
++                return Ok(self.resolve_param_expansion_name(&name).1);
++            }
+             let index = self.expand_command_subs_in_arithmetic(index).await?;
+             Ok(self.expand_array_access_part(name, &index))
+@@ -872,4 +887,7 @@
+             self.nounset_error = Some(self.unbound_variable_diag(name));
+         }
++        if !(if Self::is_multi_substring(name) { "aELPQuU" } else { "aAEkKLPQuU" }).contains(operator) {
++            return self.unread(&format!("@{operator}"));
++        }
+         self.apply_transformation(name, operator)
+     }
+@@ -1781,5 +1799,5 @@
+         (operand.contains("$@")
+             || operand.contains("${@")
+-            || operand.contains("[@]}")
++            || operand.contains("[@]")
+             || operand.contains("${!"))
+         .then_some((
+@@ -2280,5 +2298,6 @@
+     }
+ 
+-    fn expand_operand_inner(&mut self, operand: &str, tilde: bool, repl: bool) -> String {
++    fn expand_operand_inner(&mut self, operand: &str, tilde: bool, replacement: bool) -> String {
++        let repl = replacement || !self.operand_pattern;
+         // Strip quotes from operand before parsing.
+         // For pattern-removal operators, quoted glob chars must stay literal.
+@@ -2323,5 +2342,7 @@
+                     };
+                     let text = tilde_expanded.as_deref().unwrap_or(s);
+-                    if repl {
++                    if repl && !replacement {
++                        result.extend(text.chars().filter(|c| Some(*c) != quote_mark));
++                    } else if repl {
+                         Self::push_replacement_literal(
+                             &mut result,
+@@ -2342,5 +2363,6 @@
                  }
                  WordPart::Variable(name) => {
 -                    let expanded = self.expand_variable(name);
-+                    let from = if repl && !in_marked && !force_quoted { "&" } else { MATCHED };
++                    let from = if replacement && !in_marked && !force_quoted { "&" } else { MATCHED };
 +                    let expanded = self.expand_variable(name).replace(from, MATCHED);
                      Self::push_operand_expansion(
                          &mut result,
-@@ -2405,4 +2408,6 @@
+@@ -2364,14 +2386,4 @@
+                 } => {
+                     let (is_set, value) = self.resolve_param_expansion_name(name);
+-                    // The nested operand still holds this level's quote
+-                    // marks: give it back its `"` (`${a:-${b:-"1 2"}}`).
+-                    let restored;
+-                    let inner_operand = match quote_mark {
+-                        Some(m) if inner_operand.contains(m) => {
+-                            restored = inner_operand.replace(m, "\"");
+-                            &restored
+-                        }
+-                        _ => inner_operand,
+-                    };
+                     let expanded = self.apply_parameter_op(
+                         &value,
+@@ -2405,4 +2417,6 @@
                              !repl && (in_marked || force_quoted),
                          );
 +                    } else {
-+                        self.record_arith_error("$(...) is not supported in this ${...}".to_string());
++                        self.unread("$(...)");
                      }
                  }
-@@ -2561,5 +2566,5 @@
+@@ -2412,6 +2426,17 @@
+                     self.record_arith_error(format!("{text}: bad substitution"));
+                 }
+-                // TODO: process substitution in sync operand expansion
+-                _ => {}
++                _ => {
++                    let value = match part {
++                        WordPart::ArrayAccess { name, index } => self.expand_array_access_part(name, index),
++                        WordPart::ArrayLength(name) => self.array_values(name).len().to_string(),
++                        WordPart::Transformation { name, operator } if *operator != 'P' => self.transformation_part(name, *operator),
++                        WordPart::Substring { name, offset, length } => {
++                            self.nounset_check_plain(name);
++                            self.substring_part(name, offset, length.as_deref()).unwrap_or_else(|_| self.unread("a negative length"))
++                        }
++                        _ => self.unread("this expansion"),
++                    };
++                    Self::push_operand_expansion(&mut result, &value, !repl && (in_marked || force_quoted));
++                }
+             }
+         }
+@@ -2451,4 +2476,10 @@
+                 result.push(chars[i + 1]);
+                 i += 2;
++            } else if chars[i..].starts_with(&['$', '{']) {
++                // A nested `${…}` keeps its quotes, for its own operand.
++                let rest: String = chars[i + 2..].iter().collect();
++                let nested = Parser::new("").read_brace_operand(&mut rest.chars().peekable());
++                result.extend(["${", &nested, "}"]);
++                i += nested.chars().count() + 3;
+             } else if chars[i] == '"' {
+                 // Unescaped double quote: skip it (strip the quote character).
+@@ -2561,5 +2592,5 @@
                  continue;
              }
 -            out.push(ch);
 +            if ch == '&' && !*in_marked && !force_quoted { out.push_str(MATCHED) } else { out.push(ch) }
          }
      }
-@@ -3272,5 +3277,5 @@
+@@ -3018,4 +3049,20 @@
+     }
+ 
++    /// Gives up the line at what a `${…}` does not read.
++    pub(super) fn unread(&self, what: &str) -> String {
++        self.record_arith_error(format!("{what} is not supported in this ${{...}}: put it in a variable first"));
++        String::new()
++    }
++
++    /// `m[key]` with a [`Self::nested`] key of an associative array read, and escaped as `expand_key_text` takes it.
++    async fn read_key<'a>(&mut self, name: &'a str) -> Result<std::borrow::Cow<'a, str>> {
++        let subscript = name.strip_suffix(']').and_then(|name| name.split_once('['));
++        let ours = |(array, key): &(&str, &str)| Self::nested(key) && self.is_assoc_array(self.resolve_nameref(array));
++        let Some((array, key)) = subscript.filter(ours) else { return Ok(name.into()) };
++        let key = self.expand_raw_assoc_key(key).await?;
++        let key: String = key.chars().flat_map(|c| (!c.is_alphanumeric()).then_some('\\').into_iter().chain([c])).collect();
++        Ok(format!("{array}[{key}]").into())
++    }
++
+     /// `[start, end)` of `${v:offset:length}` over `count` items. A negative
+     /// offset counts back from the end; one reaching before the start, or an
+@@ -3272,5 +3319,5 @@
      /// THREAT[TM-DOS]: Maximum expansion result size (10MB) to prevent memory
      /// amplification in global pattern replacement.
 -    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 10 * 1024 * 1024;
 +    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 512 * 1024 * 1024;
  
      /// Expand a `#`/`%` pattern operand. Bash removes quotes there even in a
-@@ -3314,6 +3319,8 @@
-     /// NUL-escaped, so operand expansion treats them as quoted literals.
-     pub(super) fn single_quotes_as_quoted(operand: &str) -> std::borrow::Cow<'_, str> {
-+        // The lexer marks the backslash that `\\` is in a double-quoted word: escaped, in a pattern.
-+        let operand = &operand.replace("\0\\", "\\\\");
-         if !operand.contains('\'') {
--            return std::borrow::Cow::Borrowed(operand);
-+            return std::borrow::Cow::Owned(operand.clone());
-         }
-         let mut out = String::with_capacity(operand.len() + 8);
-@@ -3384,4 +3391,6 @@
+@@ -3279,5 +3326,12 @@
+         // A pattern tilde-expands even inside double quotes (`"${x#~}"`).
+         self.operand_tilde = true;
+-        self.expand_operand(&Self::single_quotes_as_quoted(operand))
++        self.pattern_text(operand)
++    }
++
++    fn pattern_text(&mut self, operand: &str) -> String {
++        let outer = std::mem::replace(&mut self.operand_pattern, true);
++        let text = self.expand_operand(&Self::single_quotes_as_quoted(operand));
++        self.operand_pattern = outer;
++        text
+     }
+ 
+@@ -3300,5 +3354,5 @@
+         // After a `#`/`%` anchor the `~` is not at the pattern's start.
+         let expanded = if anchor.is_some() {
+-            self.expand_operand(&Self::single_quotes_as_quoted(raw))
++            self.pattern_text(raw)
+         } else {
+             self.expand_pattern_operand(raw)
+@@ -3384,4 +3438,6 @@
              return value.to_string();
          }
 +        let off = self.scoped.variables.get("SHOPT_patsub_replacement").is_some_and(|v| v == "0");
 +        let filled = |matched: &str| replacement.replace(MATCHED, if off { "&" } else { matched });
          let (anchor, pat) = if let Some(rest) = pattern.strip_prefix('#') {
              (PatternAnchor::Start, rest)
-@@ -3410,6 +3419,6 @@
+@@ -3410,6 +3466,6 @@
              // ${var/#/rep} prepends, ${var/%/rep} appends.
              let joined = match anchor {
 -                PatternAnchor::Start => concat_or_original(&[replacement, value]),
@@ -483,7 +715,7 @@
 +                PatternAnchor::End => concat_or_original(&[value, &filled("")]),
                  PatternAnchor::None => None,
              };
-@@ -3424,5 +3433,5 @@
+@@ -3424,5 +3480,5 @@
          for (start, end) in ranges {
              out.push_str(&value[last..start]);
 -            out.push_str(replacement);
@@ -593,19 +825,38 @@
 +    stdin_left: Option<crate::StreamData>,
      /// Streaming stdin from a concurrent pipeline stage; read into
      /// `pipeline_stdin` on demand (see `fill_stdin_from_pipe`).
-@@ -2585,4 +2507,5 @@
+@@ -2041,4 +1963,6 @@
+     /// (literal text, not a pattern; consumed by it).
+     operand_replacement: bool,
++    /// The text an operand makes is a pattern, or part of one: quoted characters are escaped in it.
++    operand_pattern: bool,
+     /// Active function calls and `source`s: `return` is valid only when > 0.
+     return_depth: usize,
+@@ -2585,4 +2509,5 @@
              ssh_client: None,
              pipeline_stdin: None,
 +            stdin_left: None,
              pipe_in: None,
              pipe_out: None,
-@@ -2808,4 +2731,5 @@
+@@ -2657,4 +2582,5 @@
+             operand_outer_unquoted: false,
+             operand_replacement: false,
++            operand_pattern: false,
+             return_depth: 0,
+             cond_regex_error: false,
+@@ -2808,4 +2734,5 @@
              ssh_client: self.ssh_client.clone(),
              pipeline_stdin: None,
 +            stdin_left: None,
              pipe_in: None,
              pipe_out: None,
-@@ -3350,4 +3274,7 @@
+@@ -2888,4 +2815,5 @@
+             operand_outer_unquoted: false,
+             operand_replacement: false,
++            operand_pattern: false,
+             return_depth: self.return_depth,
+             cond_regex_error: false,
+@@ -3350,4 +3278,7 @@
          positional: Vec<String>,
      ) {
 +        // `$0` is a script file, as for `bash NAME`.
@@ -613,14 +864,28 @@
 +        self.update_bash_source();
          self.call_stack.push(CallFrame {
              name: name.unwrap_or_else(|| Self::DEFAULT_ARG0.to_string()),
-@@ -6791,5 +6718,5 @@
+@@ -5941,5 +5872,5 @@
+ 
+     async fn execute_arithmetic_command(&mut self, expr: &str, raw: &str) -> Result<ExecResult> {
+-        let expr = if expr.contains("$(") || expr.contains('`') {
++        let expr = if Self::nested(expr) {
+             Box::pin(self.expand_command_subs_in_arithmetic(expr)).await?
+         } else {
+@@ -5975,5 +5906,5 @@
+     /// time it is evaluated, as `((...))` does.
+     async fn arith_for_expr<'e>(&mut self, expr: &'e str) -> Result<std::borrow::Cow<'e, str>> {
+-        if expr.contains("$(") || expr.contains('`') {
++        if Self::nested(expr) {
+             Ok(Box::pin(self.expand_command_subs_in_arithmetic(expr))
+                 .await?
+@@ -6791,5 +6722,5 @@
  
          // Restore stdin
 -        self.pipeline_stdin = saved_stdin;
 +        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, saved_stdin);
          self.leave_output_region(region);
  
-@@ -7827,6 +7754,6 @@
+@@ -7827,6 +7758,6 @@
          drop(read_end);
          self.pipe_in = saved_pipe_in;
 -        self.pipeline_stdin = saved_stdin;
@@ -628,13 +893,13 @@
 +        self.pipeline_stdin = saved_stdin;
  
          let mut results = Vec::with_capacity(done.len() + 1);
-@@ -9121,4 +9048,5 @@
+@@ -9121,4 +9052,5 @@
              }
  
 +            let inherits = stdin.is_none();
              // If no explicit stdin, inherit from pipeline_stdin (for compound cmds in pipes).
              // For `read`, consume one line; for other commands, provide all remaining data.
-@@ -9155,4 +9083,8 @@
+@@ -9155,4 +9087,8 @@
  
              let result = self.dispatch_command(name, command, args, stdin).await;
 +            // What a function, `eval` or child shell left of the stdin is for the next command.
@@ -643,7 +908,7 @@
 +            }
  
              // TRACE: Record command exit event for all dispatch paths
-@@ -10550,7 +10482,4 @@
+@@ -10550,7 +10486,4 @@
          // Forward pipeline stdin so commands inside the script (cat, read, etc.) can consume it
          let prev_pipeline_stdin = self.pipeline_stdin.take();
 -        // Stdin shared with the caller (no pipe or redirect of its own): what
@@ -651,7 +916,7 @@
 -        let shares_caller_stdin = stdin.is_some() && stdin == prev_pipeline_stdin;
          self.pipeline_stdin = stdin;
  
-@@ -10595,9 +10524,6 @@
+@@ -10595,9 +10528,6 @@
          self.bash_source_stack = saved_source_stack;
          self.cwd = saved_cwd;
 -        self.pipeline_stdin = if shares_caller_stdin {
@@ -663,20 +928,74 @@
 +        self.pipeline_stdin = prev_pipeline_stdin;
  
          match result {
-@@ -10944,5 +10870,5 @@
+@@ -10944,5 +10874,5 @@
          Self::end_abort_at_boundary(&mut result);
  
 -        self.pipeline_stdin = prev_pipeline_stdin;
 +        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, prev_pipeline_stdin);
  
          result = self.apply_redirections(result, redirects).await?;
-@@ -11153,5 +11079,5 @@
+@@ -11153,5 +11083,5 @@
  
          // Restore previous pipeline stdin
 -        self.pipeline_stdin = prev_pipeline_stdin;
 +        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, prev_pipeline_stdin);
  
          // Interpreter metadata entries are never charged, but a script may
+@@ -12922,4 +12852,7 @@
+     /// variable `$key`. (Issue #861)
+     fn expand_variable_or_literal(&self, s: &str) -> String {
++        if Self::nested(s) {
++            return self.unread("this key");
++        }
+         // Handle $var and ${var} references in assoc array keys
+         let trimmed = s.trim();
+@@ -12927,4 +12860,5 @@
+             && trimmed.matches('$').count() <= 1
+             && let Some(var_name) = trimmed.strip_prefix('$')
++            && Self::is_parameter(var_name.trim_start_matches('{').trim_end_matches('}'))
+         {
+             let var_name = var_name.trim_start_matches('{').trim_end_matches('}');
+@@ -12938,4 +12872,14 @@
+     }
+ 
++    /// Whether `${s}` is a parameter alone: a name, a number, or a sign as `#`.
++    fn is_parameter(s: &str) -> bool {
++        is_valid_var_name(s) || s.len() == 1 || s.parse::<u32>().is_ok()
++    }
++
++    /// Whether `s` holds `$(…)`, or a `${…}` that is more than a parameter.
++    fn nested(s: &str) -> bool {
++        s.contains("$(") || s.contains('`') || s.split("${").skip(1).any(|r| !Self::is_parameter(r.split('}').next().unwrap_or(r)))
++    }
++
+     /// An assoc key with several references or quotes (`"$i$i"`, `'k'`,
+     /// `a$b`): quotes are removed and `$name`/`${name}` expand. `$(...)`
+@@ -14026,5 +13970,8 @@
+                 continue;
+             }
+-            if ch == '$' && chars.peek() == Some(&'(') {
++            if ch == '$' && chars.next_if_eq(&'{').is_some() {
++                let text = format!("${{{}}}", Parser::new("").read_brace_operand(&mut chars));
++                result.push_str(&self.expand_raw_assoc_key(&text).await?);
++            } else if ch == '$' && chars.peek() == Some(&'(') {
+                 // Check it's not $(( ... )) (arithmetic)
+                 let remaining: String = chars.clone().collect();
+--- a/src/interpreter/redirection.rs
++++ b/src/interpreter/redirection.rs
+@@ -1196,5 +1196,5 @@
+                 1 => Some(fd1.clone()),
+                 2 => Some(fd2.clone()),
+-                _ => None,
++                n => self.pending_fd_targets.iter().rfind(|(fd, _)| *fd == n).map(|(_, target)| target.clone()),
+             };
+             if let Some(target) = resolved {
+@@ -1282,4 +1282,5 @@
+                 | RedirectKind::Append
+                 | RedirectKind::ReadWrite
++                | RedirectKind::DupOutput
+         ) && r.fd.is_some_and(|fd| fd >= 3)
+     })
 --- a/src/limits.rs
 +++ b/src/limits.rs
 @@ -35,5 +35,5 @@
@@ -697,6 +1016,32 @@
  /// Maximum AST command node count before static rejection.
 --- a/src/parser/lexer.rs
 +++ b/src/parser/lexer.rs
+@@ -1981,9 +1981,8 @@
+                     Some(n) => {
+                         self.advance();
+-                        word.push('\\');
+                         if subscript > 0 {
+-                            word.push(n);
+-                        } else {
+-                            push_literal_char(word, n);
++                            word.extend(['\\', n]);
++                        } else if n != '\n' {
++                            word.extend(['"', '\x00', n, '"']);
+                         }
+                     }
+@@ -2016,4 +2015,5 @@
+                         self.advance();
+                         match q {
++                            '"' if inner > 0 => {}
+                             '"' => {
+                                 closed = true;
+@@ -2021,5 +2021,5 @@
+                             }
+                             '\\' => {
+-                                word.push('\\');
++                                word.push(if matches!(self.peek_char(), Some('$' | '`' | '"' | '\\')) { '\x00' } else { '\\' });
+                                 if let Some(n) = self.peek_char() {
+                                     self.advance();
 @@ -2085,4 +2085,7 @@
              }
          }
@@ -705,15 +1050,37 @@
 +        }
          Ok(())
      }
-@@ -2863,4 +2866,7 @@
+@@ -2781,4 +2784,5 @@
+                         self.advance();
+                         match q {
++                            '"' if inner > 0 => content.push('"'),
+                             '"' => {
+                                 content.push('"');
+@@ -2786,5 +2790,5 @@
                              }
-                             '\\' | '`' => {
-+                                if esc == '\\' {
-+                                    content.push('\x00');
-+                                }
+                             '\\' => {
+-                                content.push('\\');
++                                content.push(if matches!(self.peek_char(), Some('$' | '`' | '"' | '\\')) { '\x00' } else { '\\' });
+                                 if let Some(n) = self.peek_char() {
+                                     self.advance();
+@@ -2862,5 +2866,9 @@
+                                 self.advance();
+                             }
+-                            '\\' | '`' => {
++                            '\\' => {
++                                content.push_str(if subscript > 0 { r"\\" } else { "\"\0\\\"" });
++                                self.advance();
++                            }
++                            '`' => {
                                  content.push(esc);
                                  self.advance();
-@@ -2917,4 +2923,7 @@
+@@ -2879,4 +2887,5 @@
+                             _ => {
+                                 content.push('\\');
++                                if esc == '{' { content.push('\x00') }
+                                 if subscript > 0 {
+                                     content.push(esc);
+@@ -2917,4 +2926,7 @@
              }
          }
 +        if depth > 0 {
@@ -765,7 +1132,7 @@
 +                                }
                                  if ch == '\x00' {
                                      repl.push(chars.next().unwrap());
-@@ -4930,4 +4943,13 @@
+@@ -4930,6 +4943,15 @@
      }
  
 +    /// Moves a `${…}` in a pattern or a replacement whole: a `/` or `}` in it is its own.
@@ -778,4 +1145,7 @@
 +    }
 +
      /// Read operand for brace expansion (everything until closing brace)
-     fn read_brace_operand(&self, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+-    fn read_brace_operand(&self, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
++    pub(crate) fn read_brace_operand(&self, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+         let mut operand = String::new();
+         let mut depth = 1; // Track nested braces

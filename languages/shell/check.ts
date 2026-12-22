@@ -166,7 +166,26 @@ const REFUSED: [text: string, message: string, status: number][] = [
   ["echo {1..1000}{1..1001}", "main.sh: line 1: brace expansion: too many words", 1],
   ["a=(1 2", "main.sh: line 1: unexpected EOF while looking for matching `)'", 2],
   ["echo ${x", "main.sh: line 1: unexpected EOF while looking for matching `}'", 2],
-  [`t=cat; echo \${t/a/$(pwd)}`, `main.sh: line 1: $(...) is not supported in this \${...}`, 1],
+  [
+    `t=cat; echo \${t/a/$(pwd)}`,
+    `main.sh: line 1: $(...) is not supported in this \${...}: put it in a variable first`,
+    1,
+  ],
+  [
+    `declare -A m=([k]=v); k=k.c; echo "\${n:-\${m[\${k%.c}]}}"`,
+    `main.sh: line 1: this key is not supported in this \${...}: put it in a variable first`,
+    1,
+  ],
+  [
+    `x=a; echo "\${n:-\${x@P}}"`,
+    `main.sh: line 1: this expansion is not supported in this \${...}: put it in a variable first`,
+    1,
+  ],
+  [
+    `s=ab; echo "\${s:\${s:+1}}"`,
+    `main.sh: line 1: \${s:+1}: \${s:+1} is not supported here: put it in a variable first`,
+    1,
+  ],
   ["bc <<< 1/3", "main.sh: line 1: bc: command not found", 127],
   [
     "seq 9007199254740993 9007199254740995",
