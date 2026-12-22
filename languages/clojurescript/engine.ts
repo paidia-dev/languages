@@ -2,7 +2,8 @@
  * ClojureScript's compiler and its libraries, as both workers use them (engine/): `runtime.js`,
  * `compiler.js` and `libraries.json`, compiled from ClojureScript's own sources.
  */
-import { type Made, newInstance, type Unit } from "./instance.ts";
+import { consoleOf } from "../javascript/console.ts";
+import { type Made, newInstance, putBack, type Unit } from "./instance.ts";
 
 /** The program's name in messages, and that of what a page runs before it. */
 export const FILE = "main.cljs";
@@ -64,8 +65,10 @@ export interface Program {
 }
 
 export interface Engine {
-  /** Compiles a program to run. Its macros run as it is compiled. */
-  compile(sources: Source[]): Promise<Program>;
+  /** Compiles a program to run. Its macros run as it is compiled, and `print` gets what they print. */
+  compile(sources: Source[], print: (text: string) => void): Promise<Program>;
+  /** Makes the next program's compiler, if the last one's is used up: what a run leaves to its end. */
+  renew(): void;
   /** The document's problems, without running any of it; the next calls answer about this document. */
   analyse(text: string): Problem[];
   describe: Compiler["describe"];
@@ -83,28 +86,26 @@ export async function loadEngine(): Promise<Engine> {
   scope.importScripts("runtime.js", "compiler.js");
   const libraries = (await (await fetch("libraries.json")).json()) as Record<string, string>;
 
+  let told: (text: string) => void = () => {};
   const make = () => {
-    // Macros print nowhere.
-    const instance = newInstance({ console: {} });
+    putBack();
+    const tell = (text: string) => told(text);
+    const instance = newInstance({ console: consoleOf((_, text) => tell(text)) });
+    instance.runtime.prepare(tell, tell, []);
     const { compiler, macros } = scope.cljsCompiler.call(instance.global, instance.made);
     compiler.start(libraries, macros);
     return { compiler, instance };
   };
   let current: ReturnType<typeof make> | undefined = make();
 
-  const compile = async (sources: Source[]): Promise<Program> => {
+  const compile = async (sources: Source[], print: typeof told): Promise<Program> => {
     current ??= make();
+    told = print;
     const { compiler, instance } = current;
     compiler.open(sources, false);
     for (let macro = compiler.step(); macro; macro = compiler.step()) {
       // A program's macros can change the compiler they run in: it is this program's alone.
-      if (current) {
-        current = undefined;
-        // Made while nothing waits for it.
-        setTimeout(() => {
-          current ??= make();
-        }, 100);
-      }
+      current = undefined;
       instance.enter(macro.namespace ?? "");
       const { functions } = await instance.load([macro]);
       for (const define of functions) define();
@@ -115,10 +116,16 @@ export async function loadEngine(): Promise<Engine> {
   // One program at a time: the compiler holds the one it works on.
   let last: Promise<unknown> = Promise.resolve();
   return {
-    compile: (sources) => {
-      const compiled = last.then(() => compile(sources));
+    compile: (sources, print) => {
+      const compiled = last.then(() => compile(sources, print));
       last = compiled.catch(() => {});
       return compiled;
+    },
+    renew: () => {
+      // After what waits to be compiled.
+      last = last.then(() => {
+        current ??= make();
+      });
     },
     analyse: (text) => {
       current ??= make();

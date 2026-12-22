@@ -9,7 +9,7 @@
 import { type Diagnostic, type Document, type Position, serve } from "@paidia/worker";
 import { type Engine, loadEngine, type Problem } from "./engine.ts";
 import { completionItem, hover } from "./names.ts";
-import { diagnostic, nameAt } from "./places.ts";
+import { diagnostic, locals, nameAt } from "./places.ts";
 
 declare const __CLOJURESCRIPT_VERSION__: string;
 
@@ -29,7 +29,8 @@ async function start() {
   const at = (text: string, position: Position) => {
     analyse(text);
     const token = nameAt(text, position);
-    return token && { ...token, described: engine.describe(token.name) ?? null };
+    if (!token || locals(text, position).has(token.name)) return null;
+    return { ...token, described: engine.describe(token.name) ?? null };
   };
 
   const definition = (params: unknown) => {
@@ -82,7 +83,11 @@ async function start() {
         start: { line: position.line, character: token.start },
         end: { line: position.line, character: token.end },
       };
-      return (engine.complete(token.name) ?? []).map((d) => completionItem(d, range));
+      const near = locals(document.text, { line: position.line, character: token.start - 1 });
+      return [
+        ...[...near].map((name) => ({ name, own: true })),
+        ...(engine.complete(token.name) ?? []).filter((d) => !near.has(d.label ?? d.name)),
+      ].map((d) => completionItem(d, range));
     },
     requests: { "textDocument/definition": definition },
   });

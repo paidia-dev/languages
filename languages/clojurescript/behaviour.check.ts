@@ -155,18 +155,52 @@ expect(
       "(main)",
     ].join("\n"),
   ),
-  "ok\nstdout one\ntwo\n\nvalue #object[Promise [object Promise]]\n",
+  "ok\nstdout one\ntwo\n\nstderr The run ended with an interval still set, which it does not wait for.\n\nvalue #object[Promise [object Promise]]\n",
 );
 expect(
-  "an error in a promise that a form gives or in a timer ends the run at its place",
-  `${await run("(defn ^:async f []\n  (await 1)\n  (.nope js/Math))\n(f)\n1")}${await run('(js/setTimeout\n  (fn [] (throw (js/Error. "late"))) 1)\n1')}`,
-  /^error\nstderr main\.cljs:3:\d+: TypeError: [\s\S]*error\nstderr main\.cljs:2:17: late\n/,
+  "an error in a promise that nothing handles or in a timer ends the run at its place",
+  (
+    await Promise.all([
+      run(
+        "(defn ^:async f []\n  (await 1)\n  (.nope js/Math))\n(def p (f))\n(defn g [] (f) 1)\n(g)",
+      ),
+      run('(def p (js/Promise.reject\n  (js/Error. "said")))\n1'),
+      run('(js/setTimeout\n  (fn [] (throw (js/Error. "late"))) 1)\n1'),
+    ])
+  ).join("\n"),
+  /^error\nstderr main\.cljs:3:\d+: TypeError: [\s\S]*error\nstderr main\.cljs:2:3: said\n[\s\S]*error\nstderr main\.cljs:2:17: late\n/,
 );
 
 expect(
   "a run knows nothing of the one before, and cannot change it: names, js/Math, the console",
   `${await run("(def kept 1)\n(set! (.-sqrt js/Math) (fn [_] 7))\n(enable-console-print!)\n(set! js/globalThis.gone 1)\n(println (Math/sqrt 4))")}${await run("(println (Math/sqrt 4) js/globalThis.gone (exists? js/postMessage))\n(println kept)")}`,
   "ok\nstdout 7\nok\nstderr main.cljs:2:10: warning: Use of undeclared Var cljs.user/kept\n\nstdout 2 nil false\nnil\n",
+);
+const shape = "(defprotocol Shape (area [_]))\n";
+const dates =
+  "(println (inst? (js/Date.)) (= 2 (count (sort [(js/Date. 2) (js/Date. 1)]))) (= (js/Date. 1) (js/Date. 1)))";
+expect(
+  "what a run writes on JavaScript's own types is gone with it",
+  `${await run(`${shape}(extend-type js/Date Shape (area [_] 1))\n(extend-type js/Map ICounted (-count [_] 42))\n(println (area (js/Date.)) (count (js/Map.)))`)}${await run(`${shape}(println (for [f [#(area (js/Date.)) #(count (js/Map.))]] (try (f) (catch :default _ "none"))))`)}`,
+  "ok\nstdout 1 42\nok\nstdout (none none)\n",
+);
+expect(
+  "and no program that runs beside it sees them",
+  (
+    await Promise.all(
+      [30, 1].map((ms) =>
+        run(
+          `${shape}(extend-type js/Date Shape (area [_] ${ms}))\n(js/setTimeout #(do (println (area (js/Date.))) ${dates}) ${ms})\nnil`,
+        ),
+      ),
+    )
+  ).join(""),
+  "ok\nstdout 30\ntrue true true\nok\nstdout 1\ntrue true true\n",
+);
+expect(
+  "nor does the next compiler, made for a program with a macro, take them from it",
+  `${await run(`(defmacro m [] (set! (.-kept js/Object) 1) (extend-type js/Date ICounted (-count [_] 9)) (count (js/Date.)))\n(println (m))\n(js/setTimeout #(do ${dates} (.nope js/Math)) 400)\nnil`)}${await run("(defmacro m [] (str (.-kept js/Object)))\n(println (m))")}`,
+  /^error\nstdout 9\ntrue true true\n\nstderr main\.cljs:3:\d+: TypeError: [\s\S]*ok\nstdout \n$/,
 );
 expect(
   "two runs at once keep apart",
@@ -180,6 +214,11 @@ expect(
     )
   ).join(""),
   "ok\nstdout a a\na\nok\nstdout b b\nb\n",
+);
+expect(
+  "what a macro prints as it runs comes first",
+  await run('(defmacro m [] (println "x") (js/console.log "y") 1)\n(println (m))'),
+  "ok\nstderr x\ny\n\nstdout 1\n",
 );
 expect(
   "a macro of the program runs as it is compiled, and one that needs the program's functions says so",
@@ -200,6 +239,37 @@ expect(
     ].join("\n"),
   ),
   /^error\nstdout :ok\n\[app\/half\] \[app\/half\]\n\nstderr main\.cljs:\d+:\d+: Call to #'app\/half did not conform to spec\./,
+);
+expect(
+  "an unclosed form names its line as the reader counts",
+  await run("(let [x 1]\n\n(println 1)", { firstLine: 2 }),
+  /starting at line 1 of setup\.cljs/,
+);
+
+/** How the run of a program that never ends does, how many lines it printed, and the run after it. */
+async function endless(text: string) {
+  const uri = pkg.open(text, { uri: `playground:///run/${opened++}.cljs` });
+  let printed = "";
+  const onItems = (items: { data?: unknown }[]) => {
+    for (const { data } of items) printed += (data as { text: string }).text;
+  };
+  const ended = await pkg
+    .produce({ output: "run", textDocument: { uri }, trigger: "run" }, { timeoutMs: 3000, onItems })
+    .then(
+      () => "an answer",
+      (error: { code?: string }) => error.code,
+    );
+  return `${ended} ${printed.split("\n").length - 1} ${await run("1")}`;
+}
+expect(
+  "a program that never ends shows all it printed before",
+  await endless("(dotimes [i 1000] (println i))\n(while true)\n"),
+  "timeout 1000 ok\nvalue 1\n",
+);
+expect(
+  "and one that prints without end is stopped too",
+  await endless("(while true (println 1))"),
+  /^timeout \d{4,} ok\nvalue 1\n$/,
 );
 expect(
   "to call a number is an error before the run",
@@ -247,6 +317,27 @@ expect(
   "after a macro that defines nothing, unknown names are marked",
   await marks("(defmacro unless [c x] `(when-not ~c ~x))\n(unless 1 (println a))\n(println b)"),
   "2 3:10 Use of undeclared Var cljs.user/b",
+);
+
+const uri = pkg.open("(defn f [name] name)\n(let [area 1 name (name :a)]\n  (println name))\n");
+const hovers = [];
+for (const [line, character] of [
+  [0, 16],
+  [1, 14],
+  [1, 20],
+  [2, 12],
+  [2, 4],
+])
+  hovers.push(
+    await pkg.request("textDocument/hover", {
+      textDocument: { uri },
+      position: { line, character },
+    }),
+  );
+expect(
+  "a name that a form around the cursor binds has no hover of another",
+  hovers.map((h) => /cljs\.core\/\w+/.exec(JSON.stringify(h))?.[0] ?? "none").join(" "),
+  "none none none none cljs.core/println",
 );
 
 await pkg.close();

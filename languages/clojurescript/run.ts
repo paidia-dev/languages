@@ -1,20 +1,20 @@
 /**
  * The run worker of the ClojureScript package: `run` compiles the program with ClojureScript's own
- * compiler and, if it has no error, runs it (./execute.ts). What it prints streams as
- * `text/x-ansi`, after the compiler's warnings on stderr; then comes the last form's value as the
- * REPL prints it (`text/plain`). An error ends the run with its message, its place and the calls it
- * came through on stderr, and a diagnostic.
+ * compiler and, if it has no error, runs it in a worker of its own (./execute.ts). What it prints
+ * streams as `text/x-ansi`, after the compiler's warnings on stderr; then comes the last form's
+ * value as the REPL prints it (`text/plain`). An error ends the run with its message, its place and
+ * the calls it came through on stderr, and a diagnostic.
  *
- * Nothing interrupts a program from outside, so one that never ends is the host's timeout, which
- * restarts this worker (the framework's docs/protocol.md §4.4).
+ * A program that never ends is stopped with its worker, on Stop or at the host's limit (the
+ * framework's docs/protocol.md §4.4). A macro that never ends is not, for it runs in this one: the
+ * host restarts it.
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import type { Stream } from "../javascript/console.ts";
-import { warmUp } from "../javascript/module.ts";
 import { FILE, loadEngine, type Problem, SETUP } from "./engine.ts";
-import { execute } from "./execute.ts";
-import { diagnostic, report, told } from "./places.ts";
+import { loadExecute } from "./execute.ts";
+import { diagnostic, ownLines, report, told } from "./places.ts";
 
 declare const __CLOJURESCRIPT_VERSION__: string;
 
@@ -26,10 +26,7 @@ const world = (
 const AT_ONCE = 100;
 
 async function start(outputs: OutputDecl[]) {
-  // Chromium's stacks have 10 lines otherwise, which a few lazy sequences fill.
-  (Error as { stackTraceLimit?: number }).stackTraceLimit = 200;
-  await warmUp();
-  const engine = await loadEngine();
+  const [execute, engine] = await Promise.all([loadExecute(), loadEngine()]);
   serve({
     name: "clojurescript",
     version: __CLOJURESCRIPT_VERSION__,
@@ -39,19 +36,20 @@ async function start(outputs: OutputDecl[]) {
         const setup = context.filter((c) => c.role === "prelude" || c.role === "setup");
         let pending: { stream: Stream; text: string } = { stream: "stdout", text: "" };
         let lines = 0;
-        let flushed = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const flush = () => {
-          if (pending.text !== "") emit([{ kind: "text/x-ansi", data: pending }]);
+          clearTimeout(timer);
+          timer = undefined;
+          // A stopped run takes no more.
+          if (pending.text !== "" && !signal.aborted)
+            emit([{ kind: "text/x-ansi", data: pending }]);
           pending = { ...pending, text: "" };
-          flushed = performance.now();
         };
-        // A program that never ends shows what it printed before: the first lines go at once, and
-        // only one that prints much has the rest sent every 40 ms.
         const print = (stream: Stream, text: string) => {
           if (stream !== pending.stream) flush();
           pending = { stream, text: pending.text + text };
-          const due = text.endsWith("\n") && lines++ < AT_ONCE;
-          if (due || performance.now() - flushed > 40) flush();
+          if (text.endsWith("\n") && lines++ < AT_ONCE) flush();
+          else timer ??= setTimeout(flush, 40);
         };
         const failed = (text: string, problems: Problem[]) => {
           const marks = problems.flatMap((p) => diagnostic(p, document.text, firstLine) ?? []);
@@ -61,15 +59,22 @@ async function start(outputs: OutputDecl[]) {
           return { status: "error" as const, items };
         };
 
-        const program = await engine.compile([
-          ...setup.map(({ text }) => ({ file: SETUP, text, hidden: 0 })),
-          { file: FILE, text: document.text, hidden: firstLine },
-        ]);
-        const errors = program.problems.filter((p) => p.severity === "error");
-        for (const problem of program.problems)
+        // The next run's, once this one has answered.
+        const renew = () => setTimeout(() => engine.renew());
+        const program = await engine.compile(
+          [
+            ...setup.map(({ text }) => ({ file: SETUP, text, hidden: 0 })),
+            { file: FILE, text: document.text, hidden: firstLine },
+          ],
+          (text) => print("stderr", text),
+        );
+        const problems = program.problems.map((p) => ownLines(p, firstLine));
+        const errors = problems.filter((p) => p.severity === "error");
+        for (const problem of problems)
           if (problem.severity === "warning") print("stderr", told(problem, firstLine));
         if (errors.length > 0) {
           flush();
+          renew();
           return failed(errors.map((e) => told(e, firstLine)).join(""), errors);
         }
 
@@ -78,7 +83,7 @@ async function start(outputs: OutputDecl[]) {
           input: stdin ?? "",
           print,
           signal,
-        });
+        }).finally(renew);
         flush();
         if (error)
           return failed(

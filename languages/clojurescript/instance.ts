@@ -1,6 +1,6 @@
 /**
  * One `cljs.core` with its libraries, and the global object that code compiled for it sees as
- * `js/globalThis`. Every run has an instance of its own, and so has the compiler.
+ * `js/globalThis`. The compiler has one, and so has each program, in a worker of its own.
  *
  * Compiled code names its namespaces and the browser's functions alike as global variables
  * (`cljs.user.area`, `Math.sqrt`). It is loaded as a module whose one function has a parameter for
@@ -20,6 +20,8 @@ export interface Unit {
   column?: number;
   /** What the form defines: `cljs.user/area`. */
   name?: string | null;
+  /** The compiler's own, of where the code comes from. */
+  places?: unknown;
 }
 
 /** What engine/src/page/runtime.cljs exports. */
@@ -29,19 +31,18 @@ export interface Runtime {
   describe(error: unknown): { message: string; data?: string | null };
 }
 
-/** Objects of functions that a program may change: each instance has a copy. */
-const COPIED = ["Atomics", "Intl", "JSON", "Math", "Reflect"];
-/** What reaches nothing of the worker. The instances share it, prototypes included. */
-const SHARED = [
-  ...["AbortController", "AbortSignal", "AggregateError", "Array", "ArrayBuffer", "BigInt"],
-  ...["BigInt64Array", "BigUint64Array", "Blob", "Boolean", "DOMException", "DataView", "Date"],
-  ...["Error", "EvalError", "Event", "EventTarget", "FinalizationRegistry", "Float32Array"],
-  ...["Float64Array", "Function", "Int16Array", "Int32Array", "Int8Array", "Iterator", "Map"],
-  ...["Number", "Object", "Promise", "Proxy", "RangeError", "ReferenceError", "RegExp", "Set"],
-  ...["String", "Symbol", "SyntaxError", "TextDecoder", "TextEncoder", "TypeError", "URIError"],
-  ...["URL", "URLSearchParams", "Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray"],
-  ...["WeakMap", "WeakRef", "WeakSet", "crypto", "decodeURI", "decodeURIComponent", "encodeURI"],
-  ...["encodeURIComponent", "isFinite", "isNaN", "parseFloat", "parseInt", "performance"],
+/** What reaches nothing of the worker. */
+const PLAIN = [
+  ...["AbortController", "AbortSignal", "AggregateError", "Array", "ArrayBuffer", "Atomics"],
+  ...["BigInt", "BigInt64Array", "BigUint64Array", "Blob", "Boolean", "DOMException", "DataView"],
+  ...["Date", "Error", "EvalError", "Event", "EventTarget", "FinalizationRegistry"],
+  ...["Float32Array", "Float64Array", "Function", "Int16Array", "Int32Array", "Int8Array", "Intl"],
+  ...["Iterator", "JSON", "Map", "Math", "Number", "Object", "Promise", "Proxy", "RangeError"],
+  ...["ReferenceError", "Reflect", "RegExp", "Set", "String", "Symbol", "SyntaxError"],
+  ...["TextDecoder", "TextEncoder", "TypeError", "URIError", "URL", "URLSearchParams"],
+  ...["Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray", "WeakMap", "WeakRef"],
+  ...["WeakSet", "crypto", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent"],
+  ...["isFinite", "isNaN", "parseFloat", "parseInt", "performance"],
 ];
 /** The same, but for the global object they must be called on. */
 const BOUND = ["atob", "btoa", "structuredClone"];
@@ -58,17 +59,31 @@ for (const name of ["arguments", "constructor", "eval", "undefined", "Infinity",
 
 function globals(given: Record<string, unknown>): Record<string, unknown> {
   const global: Record<string, unknown> = {};
-  for (const name of COPIED)
-    if (scope[name])
-      global[name] = Object.create(
-        Object.prototype,
-        Object.getOwnPropertyDescriptors(scope[name] as object),
-      );
-  for (const name of SHARED) if (name in scope) global[name] = scope[name];
+  for (const name of PLAIN) if (name in scope) global[name] = scope[name];
   for (const name of BOUND)
     if (name in scope) global[name] = (scope[name] as () => unknown).bind(globalThis);
   // Some code asks the Closure library's COMPILED whether it is in a build or in development.
   return Object.assign(global, given, { COMPILED: true, globalThis: global, self: global });
+}
+
+/** JavaScript's own types as they were before any instance: ClojureScript writes on them. */
+const untouched = PLAIN.flatMap((name) => {
+  const type = scope[name] as { prototype?: object } | undefined;
+  return [type, type?.prototype].flatMap((object) =>
+    Object(object) === object
+      ? [{ object: object as object, own: Object.getOwnPropertyDescriptors(object as object) }]
+      : [],
+  );
+});
+
+/** Puts JavaScript's own types back as they were. An instance made before is of no more use. */
+export function putBack(): void {
+  for (const { object, own } of untouched) {
+    for (const key of Reflect.ownKeys(object))
+      if (!Object.hasOwn(own, key)) Reflect.deleteProperty(object, key);
+    for (const key of Reflect.ownKeys(own))
+      Reflect.defineProperty(object, key, Reflect.get(own, key) as PropertyDescriptor);
+  }
 }
 
 /** Units loaded: a function for each that has code, and where each one's text is in the module. */

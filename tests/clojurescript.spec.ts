@@ -96,6 +96,13 @@ test("ClojureScript runs a program with input, completes and shows an error", as
   );
   expect(waited.text).toBe("a\nb\nc\n");
 
+  // Each run is a worker of its own: what one writes on JavaScript's types is not in the next.
+  const shape = "(defprotocol Shape (area [_]))\n";
+  const written = `${shape}(extend-type js/Date Shape (area [_] 7))\n(area (js/Date.))\n`;
+  expect((await run("written", written)).values).toEqual(["7\n"]);
+  const gone = await run("gone", `${shape}(area (js/Date.))\n`);
+  expect(gone.text).toContain("No protocol method Shape.area");
+
   await expectLongPrint(
     page,
     "clojurescript",

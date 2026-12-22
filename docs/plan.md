@@ -2064,31 +2064,36 @@ unmodified (L20).
   one script. A program is one text and can require only the libraries.
 - **Run** compiles the whole program first. Warnings go to stderr; with an error nothing runs. Then
   printed text streams (`text/x-ansi`), and the last form's value comes as the REPL prints it
-  (`text/plain`), of an endless sequence its first 100 items; a definition's is left out. What a
+  (`text/plain`), of a collection its first 100 items; a definition's is left out. What a
   program prints itself has no such limit: `(prn (range))` shows nothing until the run is stopped,
   unless `*print-length*` is set. An error shows its place, an `ex-info`'s data and the program's
-  calls, and a diagnostic. Each run has libraries loaded afresh (10 to 40 ms), and its own console,
-  timers and `js/Math`.
+  calls, and a diagnostic.
+- **Each program runs in a worker of its own** (`program.ts`), which the run worker starts from a
+  `blob:` URL, as the JavaScript package does, and ends with the run. ClojureScript writes on
+  JavaScript's own types (`extend-type js/Date`), so runs in one worker would see each other's. An
+  endless program is stopped with its worker, on Stop or at the limit, and the compiler stays. The
+  next run's worker is started once a run has ended, with the libraries loaded: a run costs what it
+  did in one worker, and 0.1 to 0.3 s more only right after another, under a load of 60 to 80.
 - **Promises.** `^:async` and `await` work. A run ends when the last form's promise has settled and
-  its timers have fired, 15 s after the program at the latest; then what still waits is dropped, and
-  a line says so. An error in a timer or in a promise that a form gives ends the run at its place.
-  One in a promise that a function starts and nothing handles restarts the worker instead, and the
-  reader sees the browser's words: the frame takes every unhandled rejection for a fault of the
-  worker's, in the JavaScript package too.
+  its timeouts have fired, 15 s after the program at the latest; then what still waits is dropped,
+  and a line says so, of an interval too. An error in a timer, or in a promise that nothing handles,
+  ends the run at its place.
 - **What a program reaches:** its output, the reader's input by `js/prompt`, a line at a time,
   `*command-line-args*`, and the browser's plain functions through `js/`. No files, and no network,
-  by the frame's policy. JavaScript's own types are the worker's, as in the JavaScript package: a
-  program that changes `js/Array.prototype` changes it for the next runs too.
+  by the frame's policy.
 - **Macros of the program** are defined in its own text, though ClojureScript wants them in a file
-  of their own. One runs as the program is compiled, so it cannot call the program's functions: an
-  error says so.
+  of their own. One runs as the program is compiled, in the run worker, so it cannot call the
+  program's functions: an error says so. What it prints goes to stderr. The next program gets a new
+  compiler, and JavaScript's types as they were.
 - **The editor compiles and runs nothing of the document,** its macros neither: a macro's use counts
   as nothing. Where one may define a name, a hint says once that no unknown name is marked from
-  there on.
+  there on. A name counts as local where it stands in the first vector of a form around it, so a
+  program's own binding macros count too.
 - **Size and time.** 0.5 MB (brotli), 5.3 MB on disk; both workers load the compiler. The first
-  result, on 16 threads under a load of 60 to 95, comes after 0.7 to 1.1 s in Chromium and WebKit and
-  1.1 to 1.4 s in Firefox; at half a core after 1.5 s, and 2.2 s in WebKit. The next runs take 0.04 to
-  0.25 s. Calls nest 2000 deep in all three. The limit is 30 s.
+  result, on 16 threads under a load of 60 to 80, comes after 1.1 to 1.7 s in Chromium, 1.3 to 2.2 s
+  in Firefox and 1.9 to 2.1 s in WebKit; at half a core after 1.9 s, 2.5 s and 2.8 s. The next runs
+  take 0.05 to 0.3 s, right after another up to 0.7 s, and with a macro of the program's own 0.4 to
+  2.5 s. Calls nest 2000 deep in all three. The limit is 30 s.
 
 **Logo** (`logo`), by jslogo, pinned by commit since it has no releases; Apache-2.0.
 

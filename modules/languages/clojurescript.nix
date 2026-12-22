@@ -6,7 +6,7 @@
 #                                     their licences
 #   packages.clojurescript-engine     the compiler and its libraries as JavaScript
 #                                     (_clojurescript/engine.nix)
-#   packages.clojurescript-workers    lsp.js and run.js, the two workers bundled
+#   packages.clojurescript-workers    lsp.js, run.js and program.js, bundled
 #   packages.clojurescript-grammar    the grammar, from Shiki
 #   checks.clojurescript-conformance  the conformance kit: errors, hover, completion, definition,
 #                                     every example
@@ -17,7 +17,8 @@
 # Two workers (the framework's docs/protocol.md §3) on the same files:
 #   lsp   compiles the document and runs nothing of it, its macros neither: errors, warnings,
 #         hover, completion, definitions.
-#   run   compiles it and runs it as a module, on libraries loaded afresh for each run.
+#   run   compiles it and runs it in a worker of its own, program.js, which starts with the
+#         libraries and ends with the run.
 #
 # A program is imported as a module from a blob: URL, not evaluated, so the policy is `plain'.
 #
@@ -119,6 +120,7 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
+                  "program.js"
                   "config.json"
                 ]
                 ++ engine;
@@ -165,7 +167,7 @@ let
       };
       src = pkgs.runCommand "playground-clojurescript-files" { } ''
         mkdir -p $out/examples
-        cp ${clojurescript-workers}/{lsp,run}.js $out/
+        cp ${clojurescript-workers}/{lsp,run,program}.js $out/
         cp ${clojurescript-engine}/{runtime.js,compiler.js,libraries.json,clojurescript.LICENSES.txt} $out/
         cp ${clojurescript-grammar}/{clojure.tmLanguage.json,LICENSE.grammar} $out/
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json

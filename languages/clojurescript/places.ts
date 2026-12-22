@@ -52,6 +52,14 @@ function placed(
     : `${file ?? FILE}:${line}:${column ?? 1}`;
 }
 
+/** A problem whose words name a line, of an unclosed form, as the reader counts it. */
+export function ownLines(problem: Problem, hidden: number): Problem {
+  const message = problem.message.replace(/(?<=starting at line )-?\d+/, (line) =>
+    Number(line) > 0 ? line : `${Number(line) + hidden} of ${SETUP}`,
+  );
+  return { ...problem, message };
+}
+
 /** A problem as a line of text. */
 export function told(problem: Problem, hidden: number): string {
   const place = placed(problem, hidden);
@@ -73,19 +81,21 @@ export function report(failure: Failure, hidden: number): string {
   return `${lines.join("\n")}\n`;
 }
 
+const TOKENS = /"(?:[^"\\]|\\[\s\S])*"?|;.*|\\(?:\w+|[\s\S])|#?'|#_|[^\s,()[\]{}"\\;@^`~]+|[\s\S]/g;
+
+const offsetOf = (text: string, { line, character }: Position) =>
+  text
+    .split("\n")
+    .slice(0, line)
+    .reduce((sum, l) => sum + l.length + 1, 0) + character;
+
 /** The name that ends at or holds a place; none in a string, a comment or a character. */
 export function nameAt(
   text: string,
   position: Position,
 ): { name: string; start: number; end: number } | null {
-  const offset =
-    text
-      .split("\n")
-      .slice(0, position.line)
-      .reduce((sum, l) => sum + l.length + 1, 0) + position.character;
-  const tokens =
-    /"(?:[^"\\]|\\[\s\S])*"?|;.*|\\(?:\w+|[\s\S])|#?'|#_|[^\s,()[\]{}"\\;@^`~]+|[\s\S]/g;
-  for (const found of text.matchAll(tokens)) {
+  const offset = offsetOf(text, position);
+  for (const found of text.matchAll(TOKENS)) {
     const start = found.index;
     const end = start + found[0].length;
     if (start > offset) return null;
@@ -94,4 +104,69 @@ export function nameAt(
     return { name: found[0], start: from, end: from + found[0].length };
   }
   return null;
+}
+
+/** The forms whose vector holds pairs: a name, or several taken apart, and its value. */
+const PAIRS = /^(?:let|loop|for|doseq|dotimes|when-first|with-open|(?:if|when)-(?:let|some))$/;
+/** Those whose vector gives no name: a library's names, and vars. */
+const NAMELESS = /^(?::.*|binding|with-redefs)$/;
+
+/**
+ * The names that the forms around a place bind, up to it: those in the first vector of each list
+ * (`fn`, `let`, a method, and what a program's own macros make alike), and of `catch` and `as->`.
+ */
+export function locals(text: string, position: Position): Set<string> {
+  interface Form {
+    open: string;
+    head: string;
+    /** How many items it has, and the last one that is a name. */
+    items: number;
+    last: string;
+    names: Set<string>;
+    /** Whether its vector has come. */
+    bound: boolean;
+    /** Where the names in it go, and whether only every other item is one. */
+    into?: Set<string> | undefined;
+    pairs: boolean;
+  }
+  const offset = offsetOf(text, position);
+  const around: Form[] = [];
+  /** Whether the next item is left out: `#_x`, and the `^x` that says something of a name. */
+  let skip = false;
+  for (const { 0: token, index } of text.matchAll(TOKENS)) {
+    const closes = /^[)\]}]$/.test(token);
+    if (index > offset || (closes && index === offset)) break;
+    const form = around.at(-1);
+    if (token === "#_" || token === "^") skip = true;
+    else if (closes) around.pop();
+    else if (/^(?:[\s,;@`~]|#?'$|#$)/.test(token)) continue;
+    else {
+      const skipped = skip;
+      skip = false;
+      const at = form && !skipped ? form.items++ : -1;
+      const into = form?.into && !(form.pairs && at % 2 !== 0) ? form.into : undefined;
+      if (/^[([{]$/.test(token)) {
+        const next: Form = {
+          ...{ open: token, head: "", items: 0, last: "" },
+          ...{ names: new Set<string>(), bound: false, into, pairs: false },
+        };
+        if (form?.open === "(" && token === "[" && !form.bound && !skipped) {
+          form.bound = true;
+          if (!NAMELESS.test(form.head)) next.into = form.names;
+          next.pairs = PAIRS.test(form.head);
+        } else if (form?.last === ":let") Object.assign(next, { into: form.into, pairs: true });
+        around.push(next);
+        continue;
+      }
+      if (!form || skipped) continue;
+      if (at === 0) form.head = token;
+      form.last = token;
+      into?.add(token);
+      if (at === 2 && form.open === "(" && /^(?:catch|as->)$/.test(form.head))
+        form.names.add(token);
+    }
+  }
+  const names = new Set(around.flatMap(({ names }) => [...names]));
+  for (const name of names) if (/^[&:"\\\d]/.test(name)) names.delete(name);
+  return names;
 }

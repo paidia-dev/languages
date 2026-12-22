@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { diagnostic, nameAt, report, told } from "./places.ts";
+import { diagnostic, locals, nameAt, report, told } from "./places.ts";
 
 const at = (text: string, character: number, line = 0) => nameAt(text, { line, character })?.name;
 
@@ -64,4 +64,22 @@ test("a place in the hidden lines is one of the setup, counted from its start", 
   expect(told({ ...warning, line: -1 }, 2)).toBe("setup.cljs:1:3: warning: m\n");
   expect(told({ ...warning, file: "setup.cljs", line: 4 }, 0)).toBe("setup.cljs:4:3: warning: m\n");
   expect(told({ severity: "error", message: "m" }, 0)).toBe("m\n");
+});
+
+test("the names that the forms around a place bind", () => {
+  /** The cursor is at the `|`. */
+  const at = (marked: string) => {
+    const before = marked.slice(0, marked.indexOf("|")).split("\n");
+    const position = { line: before.length - 1, character: before.at(-1)?.length ?? 0 };
+    return [...locals(marked.replace("|", ""), position)].join(" ");
+  };
+  expect(at("(let [name 1 [a {:keys [b]}] (f name)] (|))")).toBe("name a b");
+  expect(at("(let [a 1] a) (|)")).toBe("");
+  expect(at("(let [xs (map f |ys)] xs)")).toBe("xs");
+  expect(at('(defn ^:async f "doc" [^js x & more]\n  (for [y x :let [z (g y)] :when z] |))')).toBe(
+    "x more y z",
+  );
+  expect(at("(fn ([a] 1) ([b #_c d] |))")).toBe("b d");
+  expect(at("(reify P (area [this] (try 1 (catch :default e (|)))))")).toBe("this e");
+  expect(at("(ns a (:require [b :refer [c]]) |) (binding [*out* x] |)")).toBe("");
 });

@@ -1,7 +1,7 @@
 /**
  * Runs JavaScript given as text as an ES module, by importing it: the worker's policy allows no
  * `eval`. Used by the packages whose programs become JavaScript (./execute.ts, and ClojureScript's
- * ../clojurescript/execute.ts).
+ * ../clojurescript/instance.ts).
  */
 let node: ReturnType<typeof findNode> | null | undefined;
 

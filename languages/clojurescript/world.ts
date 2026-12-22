@@ -1,15 +1,13 @@
 /**
- * What a program has of the browser that is its own: a console and timers that print and fail into
- * its run and end with it, and `prompt`, which reads its input.
+ * What a program has of the browser that is the run's: a console and timers that print and fail
+ * into it, and `prompt`, which reads its input.
  */
 import { consoleOf, type Print } from "../javascript/console.ts";
 
-/** How long a run goes on for what the program left waiting, as in the JavaScript package. */
-export const SETTLE_MS = 15_000;
-
 type Handler = (...args: unknown[]) => unknown;
 
-export function newWorld(print: Print, input: string, failed: (error: unknown) => void) {
+/** `lines` are those of the input that the program has not read. */
+export function newWorld(print: Print, lines: string[], failed: (error: unknown) => void) {
   const timeouts = new Set<unknown>();
   const intervals = new Set<unknown>();
   const call = (handler: Handler, args: unknown[]) => {
@@ -19,15 +17,6 @@ export function newWorld(print: Print, input: string, failed: (error: unknown) =
       failed(error);
     }
   };
-  const stop = () => {
-    for (const id of timeouts) clearTimeout(id as never);
-    for (const id of intervals) clearInterval(id as never);
-    timeouts.clear();
-    intervals.clear();
-  };
-
-  const lines = input === "" ? [] : input.replace(/\r?\n$/, "").split(/\r?\n/);
-
   return {
     given: {
       console: consoleOf(print),
@@ -59,8 +48,8 @@ export function newWorld(print: Print, input: string, failed: (error: unknown) =
         return lines.shift() ?? null;
       },
     },
-    /** How many timeouts are still to come. */
-    waiting: () => timeouts.size,
-    stop,
+    /** How many timeouts are still to come, and how many intervals are set. */
+    timeouts: () => timeouts.size,
+    intervals: () => intervals.size,
   };
 }

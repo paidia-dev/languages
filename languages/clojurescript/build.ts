@@ -1,6 +1,7 @@
 /**
- * Bundles the two workers of the ClojureScript package, each into one classic script (`lsp.js`, `run.js`).
- * The compiler and its libraries are not bundled: both load them from the package's files. Run by
+ * Bundles the workers of the ClojureScript package, each into one classic script: `lsp.js`,
+ * `run.js`, and `program.js`, which the run worker starts for each program. The compiler and its
+ * libraries are not bundled: the workers load them from the package's files. Run by
  * modules/languages/clojurescript.nix.
  *
  *   node languages/clojurescript/build.ts <ClojureScript's version> <out-dir>
@@ -11,7 +12,7 @@ import { build } from "vite";
 const [version, out] = process.argv.slice(2);
 if (!version || !out) throw new Error("usage: build.ts <version> <out-dir>");
 
-for (const name of ["lsp", "run"]) {
+for (const name of ["lsp", "run", "program"]) {
   await build({
     configFile: false,
     resolve: { preserveSymlinks: true },
