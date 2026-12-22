@@ -1,9 +1,8 @@
 /**
  * Runs a linked program (TeaVM's WebAssembly) once, in an instance of its own: what it prints,
  * its standard input and arguments, the places of its exceptions, and how it ends. A program
- * ends as in Java, when all its threads have but daemons, also after an exception in `main`:
- * TeaVM's threads take turns on this worker's event loop, and TeaVM says when only daemons are
- * left. It ends too when no thread has a turn to come, where Java waits for ever. A thread that
+ * ends as in Java, when all its threads have, also after an exception in `main`: TeaVM's threads
+ * take turns on this worker's event loop. It ends too when no thread has a turn to come, where Java waits for ever. A thread that
  * reads input the reader has yet to type waits the same way, and `ask` gets the line. Other
  * programs run meanwhile: all a run has is in its call of `runProgram`, and its `signal` stops
  * it alone.
@@ -177,7 +176,6 @@ export async function runProgram(
   let offered = 0;
   /** Whether an exception left `main`. The other threads go on. */
   let threw = false;
-  let onlyDaemons = false;
   const turn = (run: () => void) => {
     if (over) return;
     try {
@@ -194,7 +192,7 @@ export async function runProgram(
     }
     // What it printed so far, before it waits: a line may be unfinished.
     if (!over) out.flush();
-    if (turns.size === 0 || onlyDaemons) end({ ended: threw ? "threw" : "returned" });
+    if (turns.size === 0) end({ ended: threw ? "threw" : "returned" });
   };
 
   /** The program's next turn waits for the reader's line, not for a time. */
@@ -248,8 +246,6 @@ export async function runProgram(
           return id;
         },
         kill(id: number) {
-          // Not a turn: only daemon threads are left (modules/languages/_java/library/daemons.patch).
-          if (id === -1) onlyDaemons = true;
           clearTimeout(turns.get(id));
           turns.delete(id);
         },

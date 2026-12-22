@@ -1,6 +1,6 @@
 Without it a thread without a name of its own is called null for Java's Thread-0, one that has not
 started is said to be alive, and join waits for it for ever; one that is started twice runs twice; a
-printed Thread is an address.
+printed Thread is an address; and setDaemon does nothing: the program waits for that thread too.
 --- /dev/null
 +++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TIllegalThreadStateException.java
 @@ -0,0 +1,19 @@
@@ -73,17 +73,18 @@ printed Thread is an address.
          if (PlatformDetector.isLowLevel() || PlatformDetector.isWebAssemblyGC()) {
              boolean daemon = this.daemon;
              if (!daemon) {
-@@ -127,6 +135,9 @@
+@@ -127,6 +135,10 @@
      }
  
      public final void setDaemon(boolean daemon) {
-+        if (alive) {
-+            throw new TIllegalThreadStateException();
++        if (daemon) {
++            throw new UnsupportedOperationException(
++                    "This playground has no daemon threads: a program ends when all of its threads have");
 +        }
          this.daemon = daemon;
      }
  
-@@ -189,6 +200,11 @@
+@@ -189,6 +201,11 @@
  
      public boolean isAlive() {
          return alive;

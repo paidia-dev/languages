@@ -1976,7 +1976,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   | `catch-values` | 34 | After an exception that was caught, a variable has the value it should have prevented: a failed payment is taken from the balance. Or an older one, if the `try` is in a loop and holds another, a `synchronized` or a resource. A variable set in one handler can be null in the next |
   | `try-blocks` | 14 | An endless loop that comes first in a `try` is not inside it, so neither `catch` nor `finally` runs; a `finally` that throws after a `break` out of its `try` runs twice; some programs with one `try` in another give an invalid module, or stop |
   | `waiting-branches` | 5 | An `if` with an `else` runs both, where one is left early and the other waits (`Thread.sleep`, input); some programs that wait in a loop in a branch give an invalid module |
-  | `hash-order` | 86 | Every printed `HashMap`, `HashSet` and `ConcurrentHashMap` in another order; `ConcurrentHashMap` takes `null` |
+  | `hash-order` | 66 | Every printed `HashMap` and `HashSet` in another order; `ConcurrentHashMap` takes `null` |
   | `messages` | 32 | No words, or others, in the errors of `charAt`, `substring`, `get` and `parseInt` |
   | `exceptions` | 38 | No words in the errors of an array's index, a cast and a division by zero; another exception for a wrong cast between arrays |
   | `unused` | 11 | `int x = a[5];`, `int n = s.length;` of a null or `Dog d = (Dog) animal;` throws nothing where the result is not used |
@@ -1988,9 +1988,9 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   | `big-decimal` | 2 | `BigDecimal.round`, `add` and `multiply` with a `MathContext` leave some numbers unrounded: 1.5 to one digit |
   | `format` | 37 | `%.2f` rounded from other digits; `%d` fails on `BigInteger`, `null`, and prints `Long.MIN_VALUE` with two signs |
   | `sums` | 20 | `DoubleStream.of(0.1, 0.2, 0.3).sum()` is 0.6000000000000001, for 0.6 |
-  | `random` | 34 | Other numbers from a seeded `Random`, and another `shuffle` |
+  | `random` | 22 | Other numbers from a seeded `Random`'s `nextInt` with a bound, and another `shuffle` |
   | `streams` | 52 | A `Stream` used twice gives nothing, for an exception |
-  | `numbers` | 181 | Literals and `parseDouble` off by one in the last digit, `4.9e-324` and hexadecimal ones refused; some numbers printed with a wrong last digit |
+  | `numbers` | 165 | Literals and `parseDouble` off by one in the last digit, `4.9e-324` refused, a hexadecimal literal is NaN (now refused); some numbers printed with a wrong last digit |
   | `null-values` | 30 | TeaVM fails on a program that uses a variable which is null wherever it is set; compared with one, another variable counts as never null: in another branch `text == null` is false, and `text.length()` ends the program. The same after `if (text != null) continue;` at the end of a `do` loop |
   | `locals` | 6 | In a method with one `try` in another, two variables can share one place: `synchronized (lock) { … lock = other; }` gives back the wrong lock |
   | `characters` | 13 | `println(char[])` prints an address; `reverse()` splits an emoji |
@@ -1998,8 +1998,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   | `long-cache` | 8 | Two boxed `Long` of 1 are not `==` |
   | `enum` | 2 | `compareTo` of two constants gives a sign for a distance |
   | `hash-codes` | 4 | Other hash codes of records, `BigInteger` and `BigDecimal` |
-  | `threads` | 15 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever; one that is started twice runs twice |
-  | `daemons` | 15 | A daemon thread keeps the program running after the others have ended |
+  | `threads` | 16 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever; one that is started twice runs twice; a daemon thread keeps the program running after the others have ended (now `setDaemon` says so) |
   | `escapes` | 2 | The character after an octal escape is lost, in a literal too: `"\033[1m"` has no bracket |
   | `files` | 2 | `FileReader`, `FileWriter` and `Files.readString` do not compile |
   | `time-zone` | 1 | The time zone is GMT, not the reader's: `LocalTime.now()` is hours off |
@@ -2036,10 +2035,11 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   - *Refused, though right:* a program for which TeaVM makes an invalid module, or fails itself. It
     gets one sentence that says so. One is known: a class with more than about 60 superclasses,
     which WebAssembly does not allow.
-  - *Refused with a message:* `Timer`, and `%e`, `%g`, `%a` and `%t` in a format.
-  - *Order:* nine or more keys in one place of a hash table, a `ConcurrentHashMap` once it has
-    grown past 12 entries, and now and then a map whose computing function returned null just as
-    the table was full.
+  - *Refused with a message:* `Timer`, daemon threads, a hexadecimal `double`, a `double` written with
+    more than 800 characters, and `%e`, `%g`, `%a` and `%t` in a format.
+  - *Order:* a `ConcurrentHashMap`, for which Java promises none; nine or more keys in one place of
+    a hash table; and now and then a map whose computing function returned null just as the table
+    was full.
   - *Collections changed while they are walked:* lists do as Java's. `HashMap.forEach` throws at the
     first change, not at the end; `ArrayDeque` does not throw, and `PriorityQueue` does.
   - *Silent, in streams:* `count()` runs `peek` where Java need not, and skips a `map` after a
@@ -2047,17 +2047,18 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     null key.
   - *Silent:* `List.of(1).contains(null)`, and other questions about null to what `List.of`,
     `Set.of` and `Map.of` make, are answered, for an exception, as is a call that would change
-    nothing in an unchangeable list (`List.of(1).sort(null)`); `findFirst()` passes over a null;
-    `StringBuilder.setLength(-1)` is accepted; `split("")` keeps an emoji whole, where Java splits
-    it in two; `DecimalFormat` with a pattern such as `##0.##E0` or `#E0`; a stream of `int`,
-    `long` or `double` used twice, and `limit(-1)` and `skip(-1)`; a `reduce` whose function
-    returns null, which is empty; `Thread.sleep(-1)` and `setPriority(11)`; `HashMap`
-    changed inside its own `merge` or `compute`; `Math`'s last digit (`log`, `exp`, `sin`, `tan`,
-    `sinh`, `cosh`), and `expm1` and `log1p` of small numbers after the eleventh; numbers and
+    nothing in an unchangeable list (`List.of(1).sort(null)`); `ConcurrentHashMap.get(null)` is
+    null, for an exception; a seeded `Random` gives other numbers for `nextLong` with a bound;
+    `findFirst()` passes over a null; `StringBuilder.setLength(-1)` is accepted; `split("")` keeps
+    an emoji whole, where Java splits it in two; `DecimalFormat` with a pattern such as `##0.##E0`
+    or `#E0`; a stream of `int`, `long` or `double` used twice, and `limit(-1)` and `skip(-1)`; a
+    `reduce` whose function returns null, which is empty; `Thread.sleep(-1)` and `setPriority(11)`;
+    `HashMap` changed inside its own `merge` or `compute`; `Math`'s last digit (`log`, `exp`, `sin`,
+    `tan`, `sinh`, `cosh`), and `expm1` and `log1p` of small numbers after the eleventh; numbers and
     names of any locale but English, and the short names of time zones; `ß` in upper case;
     `Date.toString()`; `getDeclaredMethods` and `getDeclaredFields`, which are empty;
-    `UUID.fromString` of a wrong text; the class names of the library's own objects; a program
-    whose threads all wait for each other, which ends.
+    `UUID.fromString` of a wrong text; the class names of the library's own objects; a program whose
+    threads all wait for each other, which ends.
   - *In words only:* a null has no explanation, `addExact` no "integer overflow", an interrupted
     `sleep` no "sleep interrupted", an empty `Optional`'s `get` no "No value present", a missing
     file no name in `java.io`'s exceptions. A wrong regular expression, a wrong place in
@@ -2099,17 +2100,16 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   files. L20 allows a toolchain under this licence shipped unmodified; this one is changed,
   compiled to another form and linked, which is a case of its own.
 - **A run** is javac, TeaVM and the program's own WebAssembly module, a new instance each time. It
-  ends as in Java, when all threads but daemons have ended, also after an exception in `main`.
-  Threads are TeaVM's: they take turns on the worker's event loop. What a program prints goes to
-  the framework's `print()` (D177) line by line, and where a program waits, also what stands on an
-  unfinished line: so one that then computes without end has shown its whole lines, but for the last
-  40 ms of more than 500.
-  The policy is `eval`: TeaVM's runtime makes its calls with `new Function`. Two playgrounds of a
-  page share the worker, so their runs can overlap: each has its own instance, input, output and
-  answer, the compilers take one program at a time, and Stop ends one run alone (`java-input`
-  checks both), if the program sleeps or reads now and then. A loop that does neither keeps the
-  worker busy: Stop then waits for the run's limit of one minute, and a run that another playground
-  starts meanwhile can reach its own limit first.
+  ends as in Java, when all threads have ended, also after an exception in `main`. Threads are
+  TeaVM's: they take turns on the worker's event loop. What a program prints goes to the framework's
+  `print()` (D177) line by line, and where a program waits, also what stands on an unfinished line:
+  so one that then computes without end has shown its whole lines, but for the last 40 ms of more
+  than 500. The policy is `eval`: TeaVM's runtime makes its calls with `new Function`. Two
+  playgrounds of a page share the worker, so their runs can overlap: each has its own instance,
+  input, output and answer, the compilers take one program at a time, and Stop ends one run alone
+  (`java-input` checks both), if the program sleeps or reads now and then. A loop that does neither
+  keeps the worker busy: Stop then waits for the run's limit of one minute, and a run that another
+  playground starts meanwhile can reach its own limit first.
 - **An uncaught exception** reaches JavaScript without its class or its stack. A small class,
   compiled by the same javac beside the program (`launcher.ts`), calls `main` and prints the
   exception as `java` does, in any thread, with its causes and what they suppressed; the line in

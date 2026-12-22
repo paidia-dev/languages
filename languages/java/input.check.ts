@@ -255,6 +255,12 @@ await expect(
   },
   "error: undefined|half; end|The program ended with exit code 3.\n",
 );
+// javac would take it for NaN (modules/languages/_java/library/numbers.patch).
+await expect(
+  "a hexadecimal double is refused in words, not taken for another number",
+  () => ends("void main() { IO.println(0x1p3); }\n"),
+  "error: [0: javac failed on this program: This playground reads a double only in decimal, and of at most 800 characters. The program may be right: the fault is this playground's, or it lacks a part of Java.]",
+);
 // WebAssembly allows a type 63 supertypes, Java any number of superclasses (docs/plan.md L38).
 await expect(
   "a program for which TeaVM makes an invalid module is refused in words, and the next one runs",

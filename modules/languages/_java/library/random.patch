@@ -1,5 +1,5 @@
-Without it a seeded Random gives other numbers than Java for every bounded form, and
-Collections.shuffle another order. The algorithm is the one in the documentation of java.util.Random
+Without it a seeded Random gives other numbers than Java for nextInt with bounds, and
+Collections.shuffle another order. nextLong with bounds still gives others. The algorithm is the one in the documentation of java.util.Random
 and java.util.random.RandomGenerator.
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/TRandom.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/TRandom.java
@@ -29,7 +29,7 @@ and java.util.random.RandomGenerator.
      }
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/random/TRandomGenerator.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/random/TRandomGenerator.java
-@@ -169,45 +169,47 @@
+@@ -169,17 +169,21 @@
  
      default int nextInt(int origin, int bound) {
          RandomUtils.checkRange(origin, bound);
@@ -61,46 +61,3 @@ and java.util.random.RandomGenerator.
      }
  
      long nextLong();
- 
-     default long nextLong(long bound) {
-         RandomUtils.checkBound(bound);
--        long mask = (Long.highestOneBit(bound) << 1) - 1;
--        while (true) {
--            long res = nextLong() & mask;
--            if (res < bound) {
--                return res;
--            }
--        }
-+        return nextLong(0, bound);
-     }
- 
-     default long nextLong(long origin, long bound) {
-         RandomUtils.checkRange(origin, bound);
-+        long result = nextLong();
-         long range = bound - origin;
--        if (range > 0) {
--            return nextLong(range) + origin;
--        } else {
--            while (true) {
--                long res = nextLong();
--                if (res >= origin && res < bound) {
--                    return res;
--                }
--            }
--        }
-+        if ((range & range - 1) == 0) {
-+            return (result & range - 1) + origin;
-+        } else if (range > 0) {
-+            long bits = result >>> 1;
-+            for (result = bits % range; bits + range - 1 - result < 0; result = bits % range) {
-+                bits = nextLong() >>> 1;
-+            }
-+            return result + origin;
-+        }
-+        while (result < origin || result >= bound) {
-+            result = nextLong();
-+        }
-+        return result;
-     }
- 
-     default double nextGaussian() {

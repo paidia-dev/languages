@@ -56,11 +56,13 @@ void main() {
         for (int i = 12; i > 0; i--) set.add(i * 1024);
         return set;
     });
-    known("a ConcurrentHashMap that has grown", () -> {
-        Map<Integer, Integer> map = new java.util.concurrent.ConcurrentHashMap<>();
-        for (int i = 0; i < 30; i++) map.put(i * 16, i);
-        return map.keySet();
+    known("the order of a ConcurrentHashMap", () -> {
+        var map = new java.util.concurrent.ConcurrentHashMap<String, Integer>();
+        for (var word : "the quick brown fox jumps over the lazy dog".split(" ")) map.merge(word, 1, Integer::sum);
+        return map;
     });
+    known("a ConcurrentHashMap asked for null", () -> new java.util.concurrent.ConcurrentHashMap<>().get(null));
+    known("a seeded nextLong with a bound", () -> new Random(42).nextLong(1000));
     known("no %e in a format", () -> String.format("%e", 1.5));
     known("a format with an argument too few", () -> String.format("%s %s", 1));
     known("another locale's numbers", () -> String.format(Locale.GERMANY, "%,.2f", 1234.5));
@@ -77,5 +79,7 @@ void main() {
         e.printStackTrace(new PrintWriter(text));
         return text.toString().contains("Suppressed");
     });
+    known("no hexadecimal doubles", () -> Double.parseDouble("0x1p3"));
+    known("no daemon threads", () -> { new Thread(() -> {}).setDaemon(true); return "set"; });
     known("no Timer", () -> { new Timer(true); return "made"; });
 }

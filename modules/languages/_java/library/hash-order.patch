@@ -1,6 +1,6 @@
-Without it a HashMap, a HashSet and a ConcurrentHashMap have another order than Java's wherever one is
-printed or looped over; ConcurrentHashMap also takes null. Still another order than Java's: nine or
-more keys in one place of the table, and a ConcurrentHashMap once it has grown past 12 entries.
+Without it a HashMap and a HashSet have another order than Java's wherever one is printed or looped
+over, and a ConcurrentHashMap takes null. Still another order than Java's: nine or more keys in one
+place of the table, and a ConcurrentHashMap, for which Java promises none.
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/THashMap.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/THashMap.java
 @@ -19,6 +19,8 @@
@@ -267,110 +267,17 @@ more keys in one place of the table, and a ConcurrentHashMap once it has grown p
      public V putIfAbsent(K key, V value) {
 -        var hash = Objects.hashCode(key);
 +        Objects.requireNonNull(value);
-+        var hash = hash(key);
++        var hash = key.hashCode();
          var entry = getEntry(key, hash);
  
          if (entry != null) {
-@@ -457,7 +458,7 @@
-     public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
-         Objects.requireNonNull(mappingFunction);
- 
--        var hash = Objects.hashCode(key);
-+        var hash = hash(key);
-         var entry = getEntry(key, hash);
-         if (entry != null) {
-             return entry.getValue();
-@@ -476,7 +477,7 @@
- 
-     @Override
-     public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
--        int hash = Objects.hashCode(key);
-+        int hash = hash(key);
- 
-         V newValue = null;
-         var newValueComputed = false;
-@@ -503,7 +504,7 @@
- 
-     @Override
-     public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
--        var hash = Objects.hashCode(key);
-+        var hash = hash(key);
- 
-         while (true) {
-             var entry = getEntry(key, hash);
-@@ -534,7 +535,7 @@
-     }
- 
-     private HashEntry<K, V> getEntry(Object key) {
--        return getEntry(key, Objects.hashCode(key));
-+        return getEntry(key, hash(key));
-     }
- 
-     private HashEntry<K, V> getEntry(Object key, int hash) {
-@@ -579,7 +580,7 @@
-     }
- 
-     private HashEntry<K, V> getEntryByKeyAndValue(Object key, Object value) {
--        var hash = Objects.hashCode(key);
-+        var hash = hash(key);
-         repeatTable:
-         do {
-             var table = elementData;
 @@ -671,7 +672,8 @@
      }
  
      private V putImpl(K key, V value) {
 -        var hash = Objects.hashCode(key);
 +        Objects.requireNonNull(value);
-+        var hash = hash(key);
++        var hash = key.hashCode();
          var entry = getEntry(key, hash);
          var index = computeIndex(hash);
  
-@@ -687,16 +689,34 @@
-     private HashEntry<K, V> placeHashedEntry(K key, int index, int hash) {
-         var entry = createHashedEntry(key, index, hash);
-         modCount++;
--        if (++elementCount > threshold) {
-+        if (++elementCount >= threshold) {
-             rehash();
-         }
-         return entry;
-+    }
-+
-+    /** The high bits count too: they are lost where a small table takes the low ones. */
-+    private static int hash(Object key) {
-+        int hash = key.hashCode();
-+        return hash ^ hash >>> 16;
-+    }
-+
-+    private static <K, V> void append(HashEntry<K, V>[] table, int index, HashEntry<K, V> entry) {
-+        entry.next = null;
-+        var last = table[index];
-+        if (last == null) {
-+            table[index] = entry;
-+            return;
-+        }
-+        while (last.next != null) {
-+            last = last.next;
-+        }
-+        last.next = entry;
-     }
- 
-     private HashEntry<K, V> createHashedEntry(K key, int index, int hash) {
-         var entry = new HashEntry<K, V>(key, hash);
--        entry.next = elementData[index];
--        elementData[index] = entry;
-+        append(elementData, index, entry);
-         return entry;
-     }
- 
-@@ -728,8 +748,7 @@
-             while (entry != null) {
-                 int index = entry.origKeyHash & (length - 1);
-                 var next = entry.next;
--                entry.next = newData[index];
--                newData[index] = entry;
-+                append(newData, index, entry);
-                 entry = next;
-             }
-         }

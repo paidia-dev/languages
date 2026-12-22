@@ -1,4 +1,4 @@
-// threads, daemons; the launcher
+// threads; the launcher
 void main() throws InterruptedException {
     var named = new Thread(() -> IO.println("in " + Thread.currentThread().getName()));
     IO.println(named.getName() + " " + named.isAlive() + " " + new Thread("mine").getName() + " " + Thread.currentThread().getName());
@@ -12,7 +12,6 @@ void main() throws InterruptedException {
     });
     sleeping.start();
     try { sleeping.start(); } catch (IllegalThreadStateException e) { IO.println("started"); }
-    try { sleeping.setDaemon(true); } catch (IllegalThreadStateException e) { IO.println("too late"); }
     sleeping.interrupt();
     sleeping.join();
     var own = ThreadLocal.withInitial(() -> 7);
@@ -24,12 +23,6 @@ void main() throws InterruptedException {
     var failing = new Thread(() -> { throw new IllegalStateException("in a thread"); }, "T1");
     failing.start();
     failing.join();
-    var endless = new Thread(() -> {
-        while (true)
-            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
-    });
-    endless.setDaemon(true);
-    endless.start();
     new Thread(() -> {
         try { Thread.sleep(50); } catch (InterruptedException e) { return; }
         IO.println("still here");

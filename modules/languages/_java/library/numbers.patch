@@ -1,5 +1,5 @@
 Without it Double.parseDouble, and so javac for a literal, is off by one in the last digit of many
-numbers and refuses 4.9e-324 and hexadecimal ones; Double.toString prints some numbers with a digit
+numbers and refuses 4.9e-324, or gives NaN for a hexadecimal one, which is now refused in words; Double.toString prints some numbers with a digit
 too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards zero.
 --- a/classlib/src/main/java/org/teavm/classlib/impl/text/DoubleAnalyzer.java
 +++ b/classlib/src/main/java/org/teavm/classlib/impl/text/DoubleAnalyzer.java
@@ -107,7 +107,7 @@ too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards
      static long findLowerDistance(long mantissa, long lower) {
 --- /dev/null
 +++ b/classlib/src/main/java/org/teavm/classlib/impl/text/DoubleParser.java
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,138 @@
 +/*
 + *  Copyright 2026 The Paidia contributors.
 + *
@@ -130,14 +130,13 @@ too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards
 + * nearest value and, halfway between two, the even one.
 + */
 +public final class DoubleParser {
-+    /** More than a value halfway between two doubles has: what follows can only break a tie. */
-+    private static final int MAX_DIGITS = 800;
++    /** Any value halfway between two doubles can be written so. */
++    private static final int MAX_LENGTH = 800;
 +    private static final long INFINITY = 0x7FFL << 52;
 +
-+    /** The text's value is {@code digits * 10^ten * 2^two}. */
++    /** The text's value is {@code digits * 10^ten}. */
 +    private final Magnitude digits = new Magnitude();
 +    private int ten;
-+    private int two;
 +
 +    public static double parseDouble(String text) {
 +        return parse(text, false);
@@ -156,6 +155,13 @@ too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards
 +        var number = negative || s.charAt(0) == '+' ? s.substring(1) : s;
 +        if (number.equals("NaN")) {
 +            return Double.NaN;
++        }
++        boolean hex = (number.startsWith("0x") || number.startsWith("0X"))
++                && (number.indexOf('p') > 0 || number.indexOf('P') > 0);
++        if (hex || number.length() > MAX_LENGTH) {
++            // Not a NumberFormatException: javac takes a literal with one for NaN, without a word.
++            throw new UnsupportedOperationException(
++                    "This playground reads a double only in decimal, and of at most 800 characters");
 +        }
 +        double result = Double.POSITIVE_INFINITY;
 +        if (!number.equals("Infinity")) {
@@ -184,67 +190,44 @@ too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards
 +    /** Takes the text in and gives a number near it, or -1 for a text that is no number. */
 +    private double read(String s) {
 +        int end = s.length();
-+        boolean hex = s.startsWith("0x") || s.startsWith("0X");
-+        int base = hex ? 16 : 10;
 +        int count = 0;
-+        int scale = 0;
 +        long head = 0;
-+        int headCount = 0;
 +        boolean point = false;
 +        boolean any = false;
-+        boolean more = false;
-+        int pos = hex ? 2 : 0;
++        int pos = 0;
 +        for (; pos < end; ++pos) {
 +            char c = s.charAt(pos);
-+            int digit = c < 128 ? Character.digit(c, base) : -1;
 +            if (c == '.' && !point) {
 +                point = true;
 +                continue;
-+            } else if (digit < 0) {
++            } else if (c < '0' || c > '9') {
 +                break;
 +            }
 +            any = true;
-+            scale -= point ? 1 : 0;
-+            if (count == MAX_DIGITS) {
-+                more |= digit > 0;
-+                ++scale;
-+            } else if (count > 0 || digit > 0) {
-+                digits.multiply(base, digit);
-+                ++count;
-+                if (headCount < (hex ? 15 : 19)) {
-+                    head = head * base + digit;
-+                    ++headCount;
-+                }
++            ten -= point ? 1 : 0;
++            if (count > 0 || c > '0') {
++                digits.multiply(10, c - '0');
++                head = ++count > 19 ? head : head * 10 + c - '0';
 +            }
 +        }
-+        boolean marked = pos < end && (s.charAt(pos) | ' ') == (hex ? 'p' : 'e');
-+        int written = 0;
-+        if (marked) {
++        if (pos < end && (s.charAt(pos) | ' ') == 'e') {
 +            boolean minus = s.startsWith("-", ++pos);
 +            pos += minus || s.startsWith("+", pos) ? 1 : 0;
 +            int start = pos;
++            int written = 0;
 +            for (; pos < end && s.charAt(pos) >= '0' && s.charAt(pos) <= '9'; ++pos) {
 +                written = Math.min(written * 10 + s.charAt(pos) - '0', 100000);
 +            }
 +            any &= pos > start;
-+            written = minus ? -written : written;
++            ten += minus ? -written : written;
 +        }
 +        pos += pos < end && "fFdD".indexOf(s.charAt(pos)) >= 0 ? 1 : 0;
-+        if (!any || pos < end || hex && !marked) {
++        if (!any || pos < end) {
 +            return -1;
 +        }
-+        if (more) {
-+            digits.multiply(base, 1);
-+            ++count;
-+            --scale;
-+        }
 +        // Past these bounds a value is infinite, or zero.
-+        if (hex) {
-+            two = Math.max(-1400 - 4 * count, Math.min(4 * scale + written, 1400));
-+            return Math.scalb((double) head, two + 4 * (count - headCount));
-+        }
-+        ten = Math.max(-400 - count, Math.min(scale + written, 400));
-+        for (; headCount < 19; ++headCount) {
++        ten = Math.max(-400 - count, Math.min(ten, 400));
++        for (int i = count; i < 19; ++i) {
 +            head *= 10;
 +        }
 +        int first = ten + count - 1;
@@ -260,7 +243,7 @@ too many or a wrong last one; and Math.IEEEremainder rounds the quotient towards
 +    private int compare(long bits, int halves) {
 +        int exponent = (int) (bits >>> 52);
 +        long mantissa = (bits & (1L << 52) - 1) + (exponent > 0 ? 1L << 52 : 0);
-+        return digits.compare(ten, 2 * mantissa + halves, Math.max(exponent, 1) - 1076 - two);
++        return digits.compare(ten, 2 * mantissa + halves, Math.max(exponent, 1) - 1076);
 +    }
 +}
 --- a/classlib/src/main/java/org/teavm/classlib/impl/text/FloatAnalyzer.java

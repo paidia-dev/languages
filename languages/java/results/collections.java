@@ -47,8 +47,9 @@ void main() {
     var concurrent = new ConcurrentHashMap<String, Integer>();
     for (int i = 0; i < 11; i++) concurrent.put("key" + i * 7, i);
     concurrent.merge("key7", 1, Integer::sum);
-    IO.println(concurrent);
+    IO.println(new TreeMap<>(concurrent));
     attempt("null value", () -> concurrent.put("a", null));
+    attempt("null key", () -> concurrent.putIfAbsent(null, 1));
     attempt("changed inside", () -> counts.computeIfAbsent("new", w -> counts.put("newer", 1)));
 
     IO.println(Optional.of(1) + " " + Optional.empty() + " " + OptionalInt.of(2) + " " + OptionalDouble.empty());
