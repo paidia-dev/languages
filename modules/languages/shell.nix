@@ -46,8 +46,9 @@
 #     result in silence gives Bash's or is refused aloud: `read' in a function took its line from
 #     the caller too, `BASH_SOURCE' was empty in the script itself, `a=(1' and `${x' were taken as
 #     closed, `cp -i' and other options were ignored, `date' counted a month as 30 days, `seq 0
-#     0.1 0.3' stopped at 0.2, `xargs' told only of its last command's failure. No advice follows
-#     `command not found', which names features of the crate; and no text of BusyBox's
+#     0.1 0.3' stopped at 0.2, `xargs' told only of its last command's failure, an array made from
+#     another (`b=("${a[@]%.txt}")') had one element, `"${v//a/\\}"' doubled the backslash. No advice
+#     follows `command not found', which names features of the crate; and no text of BusyBox's
 #     (GPL-2.0-only) is left, the help of `busybox', a command the engine leaves out.
 #   - _shell/bashkit-input.patch, on top: a command that reads the shell's input uses it up, so that
 #     `{ head -n 1; sort; } < f' and `sort' in a `while read' loop work. It stands alone so that a

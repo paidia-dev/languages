@@ -320,6 +320,94 @@
 +                return Some(self.too_many_braces());
              }
              let mut i = start_num as i128;
+--- a/src/interpreter/declare.rs
++++ b/src/interpreter/declare.rs
+@@ -1568,33 +1568,12 @@
+ 
+     /// One brace-expanded compound element: splitting, splats, then globbing
+-    /// for words with unquoted literal text.
++    /// for words with unquoted literal text, all as for a command's argument.
+     async fn expand_element_word(&mut self, word: &Word, limit: usize) -> Result<Vec<String>> {
+-        let is_unquoted_expansion = !word.quoted
+-            && word.parts.iter().any(|p| {
+-                matches!(
+-                    p,
+-                    WordPart::Variable(_)
+-                        | WordPart::CommandSubstitution(_)
+-                        | WordPart::ArithmeticExpansion(_)
+-                        | WordPart::ParameterExpansion { .. }
+-                        | WordPart::ArrayAccess { .. }
+-                )
+-            });
+-        let is_splat = word.quoted
+-            && word.parts.len() == 1
+-            && matches!(
+-                &word.parts[0],
+-                WordPart::ArrayAccess { index, .. } if index == "@"
+-            )
+-            || word.quoted
+-                && word.parts.len() == 1
+-                && matches!(&word.parts[0], WordPart::Variable(n) if n == "@");
+-        if is_unquoted_expansion {
++        let mut fields = self.expand_word_to_fields(word).await?;
++        if !word.quoted || word.has_unquoted_glob {
+             // Split fields are pathname-expanded like command words:
+             // `p='*.txt'; a=($p)` holds the matching files.
+-            let expanded = self.expand_array_word(word).await?;
+-            let mut fields = Vec::new();
+-            for field in self.ifs_split_limited(&expanded, limit)? {
+-                match self.expand_glob_item(&field, false).await {
++            for field in std::mem::take(&mut fields) {
++                match self.expand_glob_item(&field, word.quoted).await {
+                     Ok(items) => fields.extend(items),
+                     Err(pat) => return Err(self.failglob_abort(&pat)),
+@@ -1604,31 +1583,5 @@
+                 }
+             }
+-            fields.truncate(limit);
+-            return Ok(fields);
+         }
+-        // `"${a[@]:1}"`, `"x${a[@]}y"`: a quoted word with an `@` splat
+-        // keeps one field per element.
+-        if is_splat || word.quoted && !word.has_unquoted_glob && word_has_at_splat(word) {
+-            let mut fields = self.expand_word_to_fields(word).await?;
+-            fields.truncate(limit);
+-            return Ok(fields);
+-        }
+-        let value = self.expand_array_word(word).await?;
+-        let literal_only = word.parts.iter().all(|p| matches!(p, WordPart::Literal(_)));
+-        let globbable = if word.quoted {
+-            word.has_unquoted_glob
+-        } else {
+-            literal_only
+-        };
+-        if !globbable {
+-            return Ok(vec![value.into_inner()]);
+-        }
+-        let mut fields = match self
+-            .expand_glob_item(&value, word.quoted && word.has_unquoted_glob)
+-            .await
+-        {
+-            Ok(items) => items,
+-            Err(pat) => return Err(self.failglob_abort(&pat)),
+-        };
+         fields.truncate(limit);
+         Ok(fields)
+@@ -1665,14 +1618,4 @@
+ }
+ 
+-/// A part that expands to one field per element inside double quotes.
+-fn word_has_at_splat(word: &Word) -> bool {
+-    word.parts.iter().any(|p| match p {
+-        WordPart::ArrayAccess { index, .. } => index == "@",
+-        WordPart::Variable(n) => n == "@",
+-        WordPart::Substring { name, .. } => name == "@" || name.ends_with("[@]"),
+-        _ => false,
+-    })
+-}
+-
+ #[cfg(test)]
+ mod tests {
 --- a/src/interpreter/expansion.rs
 +++ b/src/interpreter/expansion.rs
 @@ -3272,5 +3272,5 @@
@@ -329,6 +417,16 @@
 +    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 512 * 1024 * 1024;
  
      /// Expand a `#`/`%` pattern operand. Bash removes quotes there even in a
+@@ -3314,6 +3314,8 @@
+     /// NUL-escaped, so operand expansion treats them as quoted literals.
+     pub(super) fn single_quotes_as_quoted(operand: &str) -> std::borrow::Cow<'_, str> {
++        // The lexer marks the backslash that `\\` is in a double-quoted word: escaped, in a pattern.
++        let operand = &operand.replace("\0\\", "\\\\");
+         if !operand.contains('\'') {
+-            return std::borrow::Cow::Borrowed(operand);
++            return std::borrow::Cow::Owned(operand.clone());
+         }
+         let mut out = String::with_capacity(operand.len() + 8);
 --- a/src/interpreter/mod.rs
 +++ b/src/interpreter/mod.rs
 @@ -901,52 +901,4 @@
@@ -544,7 +642,15 @@
 +        }
          Ok(())
      }
-@@ -2917,4 +2920,7 @@
+@@ -2863,4 +2866,7 @@
+                             }
+                             '\\' | '`' => {
++                                if esc == '\\' {
++                                    content.push('\x00');
++                                }
+                                 content.push(esc);
+                                 self.advance();
+@@ -2917,4 +2923,7 @@
              }
          }
 +        if depth > 0 {
@@ -580,3 +686,33 @@
 +        let joined = words.last().filter(|last| !last.quoted).and_then(|last| {
              last.parts
                  .iter()
+@@ -4532,4 +4539,7 @@
+                         let mut in_dq = false;
+                         while let Some(&ch) = chars.peek() {
++                            if self.nested_expansion(chars, &mut pattern) {
++                                continue;
++                            }
+                             if ch == '\x00' {
+                                 pattern.push(chars.next().unwrap());
+@@ -4565,4 +4575,7 @@
+                             let mut in_dq = false;
+                             while let Some(&ch) = chars.peek() {
++                                if self.nested_expansion(chars, &mut repl) {
++                                    continue;
++                                }
+                                 if ch == '\x00' {
+                                     repl.push(chars.next().unwrap());
+@@ -4930,4 +4943,13 @@
+     }
+ 
++    /// Moves a `${…}` in a pattern or a replacement whole: a `/` or `}` in it is its own.
++    fn nested_expansion(&self, chars: &mut std::iter::Peekable<std::str::Chars<'_>>, out: &mut String) -> bool {
++        let mut ahead = chars.clone();
++        if (ahead.next(), ahead.next()) != (Some('$'), Some('{')) { return false }
++        *chars = ahead;
++        out.extend(["${", &self.read_brace_operand(chars), "}"]);
++        true
++    }
++
+     /// Read operand for brace expansion (everything until closing brace)
+     fn read_brace_operand(&self, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {

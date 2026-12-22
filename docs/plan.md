@@ -1446,7 +1446,7 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   lists the files left. The JavaScript wasm-bindgen writes is not changed but wrapped, so that a
   stack overflow inside a microtask ends the run with a message instead of being lost.
   `bzip2`'s codec, a Rust translation of the original, is under `bzip2-1.0.6` (rule 7).
-- **Two patches**, about 145 lines added. Their rule: a script gives Bash's result or says that it
+- **Two patches**, about 170 lines added. Their rule: a script gives Bash's result or says that it
   cannot, never a wrong result in silence.
   - `_shell/bashkit.patch`. Limits meant for a server of many tenants are raised, since the host
     ends a long run (`seq` stopped with an error at 100,000 lines), and a brace expansion over a
@@ -1454,6 +1454,9 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     child shell uses up the caller's input; `BASH_SOURCE` is set in the script itself; an unclosed
     `a=(` or `${x` is a syntax error; a quoted `{x}` before `>` is a word. `seq 0 0.1 0.3` reaches
     0.3, and `xargs` ends with GNU's status (123 if a command failed) and stops where GNU's does.
+    An array made from another has its elements (`b=("${a[@]%.txt}")` made one of them all,
+    `b=(${a[@]:0:2})` did not split), a backslash in the replacement of `"${v//a/b}"` stays one, and
+    `${b}` is whole in the pattern and the replacement (`${v/a/${b}}` left a `}`).
     Refused, where they gave a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the
     checksum tools that were taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and
     years in `date -d`, integers from 2^53 in `seq`, `numfmt --format` with `--to`.
@@ -1509,6 +1512,10 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
 - **What differs in silence**, left as it is to keep the patches small:
   - Input: `command read` and `builtin read` use up all of it. `read` reads the text given before
     the run, not the reader's keys while it runs.
+  - Expansions: backquotes inside `${…}` stay text (``${x:-`date`}``; `${x:-$(date)}` works). A
+    backslash that an unquoted `$r` brings into `${v//a/$r}` quotes nothing, where Bash makes `\\`
+    and `\&` from there `\` and `&`. `"${m[a\\b]}"` does not find the key `a\b`, and `${x:-a\\b}`
+    in a here-document keeps both.
   - Traps: `$BASH_COMMAND` is empty at `ERR` and `DEBUG`; at `ERR` a subshell's line is wrong. With
     `set -e` a command that fails in a function runs the `ERR` trap, as if `set -E` were on.
     `caller` names the wrong line.
