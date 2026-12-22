@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 import { drawings, image } from "./diagram.ts";
 import type { Answer, Hole } from "./engine.ts";
-import { diagnostics, goalOf, message, place, progress, syntaxMessage } from "./messages.ts";
+import {
+  diagnostics,
+  goalOf,
+  message,
+  place,
+  progress,
+  summary,
+  syntaxMessage,
+} from "./messages.ts";
 import { commands, completions } from "./words.ts";
 
 test("a place counts code points and marks the word there", () => {
@@ -16,6 +24,9 @@ test("a place counts code points and marks the word there", () => {
   expect(at(2, null)).toEqual([1, 2, 3]);
   // Past the end, as an error at the end of the text is.
   expect(at(3, 1)).toEqual([1, 0, 1]);
+  // A tab reaches to the next multiple of 8.
+  const { start, end } = place(["#def b\t:\tUnit := foo"], 1, 25);
+  expect([start.character, end.character]).toEqual([17, 20]);
 });
 
 test("a message leaves out its own place and counts the others from the reader's code", () => {
@@ -28,6 +39,9 @@ test("a message leaves out its own place and counts the others from the reader's
   expect(syntaxMessage("syntax error at line 2, column 5 before `x'\nmore")).toBe(
     "syntax error before `x'",
   );
+  // A term printed at each level, cut within a character of two UTF-16 units.
+  const long = message(`${"x".repeat(9_999)}𝓕${"y".repeat(1_000_000)}`);
+  expect(long).toBe(`${"x".repeat(9_999)} … cut`);
 });
 
 test("an error at the end of the text, and Rzk stopped", () => {
@@ -124,6 +138,37 @@ test("nothing of the hidden commands but their errors", () => {
     "error 1",
     "warning 2",
   ]);
+});
+
+test("the summary counts what is left open or taken for granted, hidden or not", () => {
+  const said = (document: string, holes: number[], firstLine = 0) => {
+    const found = holes.map((line) => ({ severity: "warning", hole: {}, location: { line } }));
+    return summary(document, { diagnostics: found } as unknown as Answer, firstLine).trim();
+  };
+  expect(said("#def a : U := U", [])).toBe("Everything is ok!");
+  expect(said("\n", [2], 1)).toBe("Checked, with 1 hole left to fill.");
+  expect(said("\n", [1], 1)).toBe("Checked, with 1 hole left in the hidden lines.");
+  expect(said("\n", [1, 1, 2], 1)).toBe(
+    "Checked, with 3 holes left to fill, 2 of them in the hidden lines.",
+  );
+  expect(said("#postulate a : U -- #postulate", [1])).toBe(
+    "Checked, with 1 hole left to fill. 1 postulate is taken without a proof.",
+  );
+  expect(said("#postulate a : U\n#postulate b : U\n", [], 2)).toBe(
+    "Everything is ok! 2 postulates in the hidden lines are taken without a proof.",
+  );
+  // An assumption is an argument of what uses it.
+  expect(said("#postulate a : U\n#assume A : U\n#postulate b : U\n", [], 1)).toBe(
+    "Everything is ok! 2 postulates are taken without a proof, 1 of them in the hidden lines.",
+  );
+});
+
+test("of a Markdown document only the blocks of Rzk are read", () => {
+  const text =
+    "# `#def`\n```rzk\n#def a : U := U\n```\n```text\n#def\n```\n``` {.rzk #x}\n#def b : U := a\n";
+  expect(commands(text)).toBe(2);
+  expect(commands(text, 8)).toBe(1);
+  expect(commands(text.replace("```rzk\n", ""))).toBe(4);
 });
 
 test("a diagram stands alone, in the page's colours", () => {

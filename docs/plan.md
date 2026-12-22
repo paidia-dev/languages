@@ -2828,8 +2828,10 @@ types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
 - **Outputs**, each its own:
   - *Check* (`run`) is Rzk's default checker, with what `#compute` answers. A hole is not an error
     here, as with Rzk's `--allow-holes`: the check says how many are left, each marked in the text.
+    It also says how many postulates the text takes without a proof, which Rzk does not. An `#assume`
+    does not count: Rzk makes it an argument of the definitions that use it.
   - *Goals* gives a hole's goal, cube variables, topes and variables as the goals kind: the hole
-    at the cursor, or else each one.
+    at the cursor, or else each one, and the file's errors after them.
   - *Diagrams* draws each definition that maps from a cube or a shape. The library's classic checker
     draws them, the only one of its two that can, so an error there may be worded otherwise than in
     Check. The worker adds the style that Rzk's documents give for its SVG, in the page's colours.
@@ -2840,12 +2842,16 @@ types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
 - **Against native Rzk** of the same version and source, on 434 programs (its test suite, its
   documents, its two benchmarks and the examples here): every diagnostic, place, hole and computed
   term is the same. `rzk-upstream` runs the 356 cases of its test suite with the verdicts they
-  state. What differs from `rzk typecheck`: holes, as above.
+  state. What differs from `rzk typecheck`: holes and postulates, as above, and a message ends after
+  10,000 characters. Rzk prints the term at each level around an error, a megabyte for 520 nested
+  applications and more than the framework lets through for 5,000.
 - **Limits.** 512 MB of heap, past which the run says so. No case comes near; a normal form that
   doubles with each step does, after about half a minute. `timeoutMs` is 60 s for each definition.
-  Nothing can interrupt Rzk inside a definition, so Stop restarts the worker.
+- **Stop** ends the run at once. Rzk's runtime works in turns with the worker's other work, so the
+  worker hears it, and a run of another playground goes on.
 - **Hidden lines.** Of the commands before the reader's code only the errors are shown: no answer of
-  a `#compute`, no hole and no diagram.
+  a `#compute`, no goal and no diagram. How many holes and postulates they have is said, since
+  what the reader proves may rest on them.
 - **One file.** Rzk's projects have several, in one scope. The framework gives a run its other
   files but not the language server, so the package takes none and the description promises none.
 - **No stdin, argv or long print**: Rzk runs no program.

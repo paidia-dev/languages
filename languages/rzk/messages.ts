@@ -11,6 +11,7 @@ import {
 } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import type { Answer, Found, Hole } from "./engine.ts";
+import { postulates } from "./words.ts";
 
 /** The document's path, as Rzk names it in its messages. */
 export const MAIN = "main.rzk";
@@ -22,7 +23,10 @@ const SEVERITY = { error: 1, warning: 2, information: 3, hint: 4 } as const;
 /** What ends the word that a diagnostic marks. */
 const DELIMITER = /[\s()[\]{},;]/;
 
-/** The range of the word at a line and a column that Rzk counts from 1, in code points. */
+/**
+ * The range of the word at a line and a column that Rzk counts from 1, in code points, a tab up to
+ * the next multiple of 8.
+ */
 export function place(lines: string[], line: number, column: number | null): Diagnostic["range"] {
   const at = Math.min(Math.max(line, 1), lines.length) - 1;
   const text = lines[at] ?? "";
@@ -32,7 +36,13 @@ export function place(lines: string[], line: number, column: number | null): Dia
       start: { line: at, character: text.length - text.trimStart().length },
       end: { line: at, character: text.length },
     };
-  const start = [...text].slice(0, column - 1).join("").length;
+  let start = 0;
+  let next = 1;
+  for (const c of text) {
+    next += c === "\t" ? 8 - ((next - 1) % 8) : 1;
+    if (next > column) break;
+    start += c.length;
+  }
   const word = text.slice(start).split(DELIMITER, 1)[0] ?? "";
   // A bracket or a line's end marks one character.
   return {
@@ -41,12 +51,18 @@ export function place(lines: string[], line: number, column: number | null): Dia
   };
 }
 
+/** Rzk prints a term at each level around an error, so megabytes for a deep one. */
+const LONG = 10_000;
+
 /**
- * Rzk's message without its own place, which the diagnostic's place says. The lines it names in
- * the text count from the reader's code, and a hidden one is said to be hidden. The language server
- * names the file by its whole path.
+ * Rzk's message without its own place, which the diagnostic's place says, and cut if it is long. The
+ * lines it names in the text count from the reader's code, and a hidden one is said to be hidden. The
+ * language server names the file by its whole path.
  */
 export function message(text: string, firstLine = 0): string {
+  // Not within a character of two UTF-16 units.
+  if (text.length > LONG)
+    return `${message(text.slice(0, LONG).replace(/[\uD800-\uDBFF]$/, ""), firstLine)} … cut`;
   return text
     .replaceAll(`/${MAIN}`, MAIN)
     .replace(/^(Hole(?: \?\S+)?) at main\.rzk:\d+:\d+/, "$1")
@@ -64,10 +80,10 @@ export function message(text: string, firstLine = 0): string {
 
 /** A syntax error's words without its place, which the diagnostic's place says. */
 export const syntaxMessage = (text: string) =>
-  (text.split("\n")[0] ?? "").replace(/ at (?:line \d+, column \d+|end of file):?/g, "").trim();
+  (text.split("\n")[0] ?? "").replace(/ at (?:line \d+, column \d+|end of file)/g, "").trim();
 
 /** A syntax error's place and words: Rzk says `syntax error at line 3, column 5 before `x'`. */
-function syntaxError(lines: string[], text: string): Diagnostic {
+export function syntaxError(lines: string[], text: string): Diagnostic {
   // A layout error names the token before the place it is at: the last place is the one to show.
   const places = [...text.matchAll(/line (\d+), column (\d+)/g)];
   const last = places.at(-1);
@@ -113,7 +129,7 @@ export function diagnostics(document: string, answer: Answer, firstLine = 0): Di
     }));
 }
 
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** `?name`, or `?` for a hole without one. */
 export const title = (hole: Hole) => `?${hole.name ?? ""}`;
@@ -123,19 +139,38 @@ function conclusion({ goal, shape }: Hole): string {
   return shape ? `(${shape.binder} : ${goal} | ${shape.tope})` : goal;
 }
 
-/** The holes of the reader's code. */
-export const holesOf = (answer: Answer, firstLine = 0): (Found & { hole: Hole })[] =>
-  "diagnostics" in answer
-    ? answer.diagnostics.filter(
-        (d): d is Found & { hole: Hole } => d.hole !== null && shown(d, firstLine),
-      )
-    : [];
+/** The holes: those of the reader's code, and how many are in the hidden lines before it. */
+export function holesOf(answer: Answer, firstLine = 0) {
+  const all = ("diagnostics" in answer ? answer.diagnostics : []).filter(
+    (d): d is Found & { hole: Hole } => d.hole !== null,
+  );
+  const holes = all.filter((d) => shown(d, firstLine));
+  return { holes, hidden: all.length - holes.length };
+}
 
-/** What the check says at its end when it found no error. */
-export function summary(answer: Answer, firstLine = 0): string {
-  const holes = holesOf(answer, firstLine).length;
-  if (holes === 0) return "Everything is ok!\n";
-  return `Checked, with ${plural(holes, "hole")} left to fill.\n`;
+/** Whether Rzk did not check the whole text, or found an error in it. */
+export const fails = (answer: Answer) =>
+  !("diagnostics" in answer) || answer.diagnostics.some((d) => d.severity === "error");
+
+/** What the check says at its end when it found no error: what is left open or taken for granted. */
+export function summary(document: string, answer: Answer, firstLine = 0): string {
+  const { holes, hidden } = holesOf(answer, firstLine);
+  const all = holes.length + hidden;
+  const some = (n: number) => (n > 0 ? `, ${n} of them in the hidden lines` : "");
+  const checked =
+    all === 0
+      ? "Everything is ok!"
+      : holes.length === 0
+        ? `Checked, with ${plural(all, "hole")} left in the hidden lines.`
+        : `Checked, with ${plural(all, "hole")} left to fill${some(hidden)}.`;
+  const taken = postulates(document);
+  if (taken.length === 0) return `${checked}\n`;
+  const before = taken.filter((line) => line < firstLine).length;
+  const what = plural(taken.length, "postulate");
+  const are = taken.length === 1 ? "is" : "are";
+  return before === taken.length
+    ? `${checked} ${what} in the hidden lines ${are} taken without a proof.\n`
+    : `${checked} ${what} ${are} taken without a proof${some(before)}.\n`;
 }
 
 /**

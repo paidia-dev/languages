@@ -49,7 +49,13 @@ let
       src = pkgs.runCommand "rzk-package-src" { } ''
         mkdir -p $out/examples
         cp ${rzk-workers}/{check,lsp}.js ${rzk-wasm}/rzk.wasm $out/
-        cp ${rzk-wasm}/{rzk.LICENSE,gmp.LICENSE,rzk.THIRD-PARTY-NOTICES.txt} $out/
+        cp ${rzk-wasm}/{rzk.LICENSE,gmp.LICENSE} $out/
+        # GHC's `text' links simdutf, taken under MIT. GHC's own files do not name it.
+        {
+          cat ${rzk-wasm}/rzk.THIRD-PARTY-NOTICES.txt
+          printf '\n==== simdutf, in text ====\n\n'
+          cat ${pkgs.simdutf.src}/LICENSE-MIT
+        } > $out/rzk.THIRD-PARTY-NOTICES.txt
         cp ${rzk-grammar}/* $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${../../languages/rzk/examples}/*.{rzk,expected} $out/examples/

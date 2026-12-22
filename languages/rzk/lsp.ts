@@ -15,7 +15,7 @@
  */
 import { File } from "@bjorn3/browser_wasi_shim";
 import { instantiate, loadRzk, reason } from "./engine.ts";
-import { MAIN, message as readable, syntaxMessage } from "./messages.ts";
+import { MAIN, message as readable, syntaxError } from "./messages.ts";
 import { completions } from "./words.ts";
 
 type Message = Record<string, unknown> & { id?: unknown; method?: string };
@@ -230,10 +230,12 @@ class Document {
         params: { textDocument: { uri: FILE }, position: { line: 0, character: 0 } },
       });
       this.#publish(
-        diagnostics.map((d) => ({
-          ...d,
-          message: d.code === "parse-error" ? syntaxMessage(d.message) : readable(d.message),
-        })),
+        diagnostics.map((d) =>
+          // The server marks some of these elsewhere than its message says.
+          d.code === "parse-error"
+            ? syntaxError(this.#text.split("\n"), d.message)
+            : { ...d, message: readable(d.message) },
+        ),
       );
       return;
     }

@@ -11,7 +11,7 @@ const COLOURS: Record<string, string> = {
   purple: "var(--pg-ansi-5, #7b1fa2)",
   orange: "var(--pg-ansi-3, #b26a00)",
   gray: "var(--pg-muted, #757575)",
-  white: "var(--pg-bg, #fff)",
+  white: "var(--pg-surface, #fff)",
 };
 
 const colour = (name: string) => COLOURS[name] ?? name;

@@ -41,17 +41,55 @@ const VARIABLE = 6;
 /** What an identifier may hold (the framework's grammar of Rzk: Syntax.cf). */
 const NAME = /[^\s\-?!.\\;,#"[\]()}{><|][^\s\\;,#"[\]()}{><|]*/gu;
 
-/** A text without its comments and strings. */
-const plain = (text: string) =>
-  text.replace(/\{-.*?(?:-\}|$)|(?<![^\s()[\]{},;])--[^\n]*|"[^"\n]*"/gs, " ");
+/** The language that a line opens a Markdown block of, as Rzk reads it: "```rzk", "``` {.rzk". */
+const BLOCK = /^```\s*(?:\{\s*\.)?([^\s]*)/;
 
-/** How many commands a text has. Rzk numbers its steps by them; `#lang` is none. */
-export const commands = (text: string) =>
-  [
-    ...plain(text).matchAll(
-      /#(?:def|data|postulate|assume|variable|section|end|check|compute|set-|unset-)/g,
-    ),
-  ].length;
+/** What Rzk reads of a text: of a Markdown document, its blocks of Rzk alone. */
+function code(text: string): string {
+  if (!text.includes("```rzk\n")) return text;
+  let block: string | undefined;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (block === undefined) block = BLOCK.exec(line)?.[1];
+      else if (line.trimEnd() === "```") block = undefined;
+      else if (block === "rzk") return line;
+      return "";
+    })
+    .join("\n");
+}
+
+/** Rzk's code of a text without its comments and strings, each line in its place. */
+const plain = (text: string) =>
+  code(text).replace(/\{-.*?(?:-\}|$)|(?<![^\s()[\]{},;])--[^\n]*|"[^"\n]*"/gs, (gap) =>
+    gap.replace(/[^\n]/g, " "),
+  );
+
+const COMMAND =
+  /#(?:def|data|postulate|assume|variable|section|end|check|compute|set-|unset-)[a-z]*/g;
+
+/** The commands of a text, each with its line, from 0. */
+function split(text: string) {
+  const read = plain(text);
+  let line = 0;
+  let from = 0;
+  return [...read.matchAll(COMMAND)].map(({ 0: word, index }) => {
+    line += read.slice(from, index).split("\n").length - 1;
+    from = index;
+    return { word, line };
+  });
+}
+
+/** How many commands the first `lines` lines have. Rzk numbers its steps by them; `#lang` is none. */
+export const commands = (text: string, lines = Number.POSITIVE_INFINITY) =>
+  split(text).filter(({ line }) => line < lines).length;
+
+/**
+ * The lines, from 0, of what the text takes without a proof: its postulates. An assumption is none,
+ * as Rzk makes it an argument of the definitions that use it.
+ */
+export const postulates = (text: string) =>
+  split(text).flatMap(({ word, line }) => (word === "#postulate" ? [line] : []));
 
 /** The names a text uses, for the ones that are bound in a term. */
 export function names(text: string): string[] {

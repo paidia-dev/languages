@@ -8,10 +8,12 @@
  * Every `<name>.rzk` of the examples directory is checked twice (a second run shows that runs do not
  * affect each other). A program that checks prints its text, which must equal `<name>.expected`;
  * `error.rzk` must fail at the place given here. The programs after that cover holes, diagrams, a
- * hidden prelude, syntax errors, runs at the same time and after a stop, and the editor's requests.
+ * hidden prelude, syntax errors, runs at the same time and after a stop, a full memory, and the
+ * editor's requests.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { printedText, startPackage } from "@paidia/core/conformance";
 import type { Goals, Item, Position } from "@paidia/protocol";
@@ -41,13 +43,33 @@ const shown = (diagnostics: Diagnostic[]) =>
       `${start.line + 1}:${start.character + 1}-${end.character + 1} ${["", "error", "warning"][severity]}: ${message.split("\n\n")[0]?.replace(/\s+/g, " ")}`,
   );
 
+/** Its normal form is a tree that fills any memory. */
+const ENDLESS = `#lang rzk-1
+#data nat := zero | suc (n : nat)
+#data tree := leaf | node (l r : tree)
+#define full (n : nat) : tree := rec-nat tree leaf (\\ _ t → node t t) n
+#define add (m n : nat) : nat := rec-nat nat n (\\ _ r → suc r) m
+#define many : nat := add (suc (suc (suc (suc (suc zero))))) (suc (suc (suc zero)))
+#compute-nf full (add many (add many (add many (add many many))))
+`;
+
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 let count = 0;
 
 async function produce(
   output: "run" | "goals" | "diagrams",
   code: string,
-  { hidden = "", at, signal }: { hidden?: string; at?: Position; signal?: AbortSignal } = {},
+  {
+    hidden = "",
+    at,
+    signal,
+    onStep = () => {},
+  }: {
+    hidden?: string;
+    at?: Position;
+    signal?: AbortSignal;
+    onStep?: (step: string) => void;
+  } = {},
 ) {
   const uri = pkg.open(hidden + code, { uri: `playground:///check/${++count}.rzk` });
   const firstLine = hidden.split("\n").length - 1;
@@ -59,7 +81,7 @@ async function produce(
       ...(at ? { range: { start: at, end: at } } : {}),
       ...(firstLine > 0 ? { firstLine } : {}),
     },
-    { timeoutMs: 300_000, ...(signal ? { signal } : {}) },
+    { timeoutMs: 300_000, onStep, ...(signal ? { signal } : {}) },
   );
   const of = (kind: string): Item[] => items.filter((i) => i.kind === kind);
   return {
@@ -76,6 +98,7 @@ async function produce(
       ]),
     ),
     images: of("image/svg+xml").map((i) => i.data as string),
+    size: JSON.stringify(items).length,
   };
 }
 
@@ -125,6 +148,21 @@ expect("goals: a hole's goal and context", (await produce("goals", hole)).goals,
     ["?", "t : 2", "s : 2", "tope : s ≤ t", "A : U", "f : ((t, s) : 2 × 2 | s ≤ t) → A", "⊢ A"],
   ]);
 }
+{
+  const { status, goals, found } = await produce(
+    "goals",
+    "#lang rzk-1\n#define a : U := ?\n#define b : U := c\n",
+  );
+  expect(
+    "goals: with an error in the file, both",
+    [status, goals, found],
+    [
+      "error",
+      [["?", "⊢ U"]],
+      ["3:18-19 error: undefined variable: c", "2:18-19 warning: Hole Goal: U"],
+    ],
+  );
+}
 
 // Diagrams.
 const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
@@ -136,6 +174,14 @@ const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
     "diagrams: a triangle, its vertices and its sides",
     [...hom2.matchAll(/<text[^>]*>([^<]*)</g)].map(([, label]) => label),
     ["f", "h", "g", "x", "y", "z"],
+  );
+  const wrong = await produce("diagrams", await example("error.rzk"));
+  expect("diagrams: a file with an error", [wrong.status, wrong.found.length], ["error", 1]);
+  const off = `${await example("segal.rzk")}`.replace("\n", '\n#set-option "render" = "none"\n');
+  expect(
+    "diagrams: turned off by the text",
+    (await produce("diagrams", off)).text,
+    "No diagrams: the text turns them off with its option `render`.\n",
   );
 }
 
@@ -161,19 +207,51 @@ const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
   const { goals } = await produce("goals", code, { hidden: all });
   const diagrams = await produce("diagrams", "#define k : U := U\n", { hidden: all });
   expect(
-    "hidden lines: nothing of what they compute, leave open or draw",
+    "hidden lines: of what they compute, draw or leave open only that there is a hole",
     [text, found, goals, diagrams.images],
     [
-      "Computing NF for l\n  ?mine\nChecked, with 1 hole left to fill.\n",
+      "Computing NF for l\n  ?mine\nChecked, with 2 holes left to fill, 1 of them in the hidden lines.\n",
       ["33:18-23 warning: Hole ?mine Goal: U"],
       [["?mine", "⊢ U"]],
       [],
     ],
   );
+  const lemma = "#lang rzk-1\n#define lemma (A : U) : A := ?\n#postulate other (A : U) : A\n";
+  const rests = "#define x : Unit := lemma Unit\n";
+  expect(
+    "hidden lines: a proof that rests on a hole or a postulate there",
+    [
+      (await produce("run", rests, { hidden: lemma })).text,
+      (await produce("goals", rests, { hidden: lemma })).text,
+      (await produce("goals", `${rests}#define y : U := ?\n`, { hidden: lemma })).text,
+    ],
+    [
+      "Checked, with 1 hole left in the hidden lines. 1 postulate in the hidden lines is taken without a proof.\n",
+      "1 hole in the hidden lines before the code.\n",
+      "1 hole in the hidden lines before the code.\n",
+    ],
+  );
+  const document = `# A note on \`#define\`\n\n\`\`\`rzk\n#lang rzk-1\n#compute-nf Unit\n`;
+  expect(
+    "hidden lines: of a Markdown document",
+    (await produce("run", "#compute-nf U\n```\n", { hidden: document })).text,
+    "Computing NF for U\n  U\nEverything is ok!\n",
+  );
+}
+{
+  const { status, found, size } = await produce(
+    "run",
+    `#lang rzk-1\n#define a (A : U) (f : A → A) (x : A) : A := ${"f (".repeat(600)}x${")".repeat(600)}\n`,
+  );
+  expect(
+    "a message of megabytes is cut",
+    [status, found.length, size < 25_000],
+    ["error", 1, true],
+  );
 }
 
-// Syntax errors.
-for (const [code, wanted] of [
+// Syntax errors, for the editor below too.
+const SYNTAX = [
   [
     "#lang rzk-1\n#define a : U := )\n",
     "2:18-19 error: Layout error: found ) without an explicit layout block.",
@@ -181,9 +259,28 @@ for (const [code, wanted] of [
   ["#lang rzk-1\n#define a : U\n", "2:14-15 error: syntax error before `;'"],
   ["#define a : U := U\n", "1:1-8 error: syntax error before `#define'"],
   ["#lang rzk-1\n#define é : U := (U\n", "2:20-21 error: syntax error before `;'"],
-] as const) {
+  [
+    "#lang rzk-1\n#define a : Unit := unit)\n#define b : U := U\n",
+    "2:25-26 error: Layout error: found ) without an explicit layout block.",
+  ],
+] as const;
+for (const [code, wanted] of SYNTAX) {
   const { status, found } = await produce("run", code);
   expect(`a syntax error: ${JSON.stringify(code)}`, [status, found], ["error", [wanted]]);
+}
+
+// The page takes a hundred steps in a second at most, and says so in its console if there are more.
+{
+  const steps: string[] = [];
+  const start = performance.now();
+  await produce("run", `#lang rzk-1\n${"#check U : U\n".repeat(1000)}`, {
+    onStep: (step) => steps.push(step),
+  });
+  expect(
+    "steps: some of a thousand short ones",
+    [steps[0], steps.length <= (performance.now() - start) / 50 + 1],
+    ["Checking U : U", true],
+  );
 }
 
 // Two playgrounds share this worker: runs at the same time stay apart, and one that is stopped
@@ -203,22 +300,26 @@ for (const [code, wanted] of [
       ["ok", DRAWN],
     ],
   );
-  const endless = `#lang rzk-1
-#data nat := zero | suc (n : nat)
-#data tree := leaf | node (l r : tree)
-#define full (n : nat) : tree := rec-nat tree leaf (\\ _ t → node t t) n
-#define add (m n : nat) : nat := rec-nat nat n (\\ _ r → suc r) m
-#define many : nat := add (suc (suc (suc (suc (suc zero))))) (suc (suc (suc zero)))
-#compute-nf full (add many (add many (add many (add many many))))
-`;
-  const why = await produce("run", endless, { signal: AbortSignal.timeout(500) }).catch(
+  // How much of a second's work is done: nothing of a stopped run goes on.
+  const work = async () => {
+    const before = process.cpuUsage();
+    await sleep(1000);
+    const { user, system } = process.cpuUsage(before);
+    return user + system;
+  };
+  const stop = new AbortController();
+  const run = produce("run", ENDLESS, { signal: stop.signal }).catch(
     (error: unknown) => (error as Error).name,
   );
+  await sleep(2000);
+  const during = await work();
+  stop.abort();
+  const why = await run;
   const after = await produce("run", await example("nat.rzk"));
   expect(
     "a run after one that was stopped",
-    [why, after.status, after.text],
-    ["AbortError", "ok", await example("nat.expected")],
+    [why, after.status, after.text, (await work()) < during / 2],
+    ["AbortError", "ok", await example("nat.expected"), true],
   );
 }
 
@@ -262,6 +363,12 @@ expect(
   shown((await lsp.diagnostics(other)) as Diagnostic[]),
   ["2:21-24 error: undefined variable: hom"],
 );
+for (const [code, wanted] of SYNTAX)
+  expect(
+    `editor: ${JSON.stringify(code)}`,
+    shown((await lsp.diagnostics(lsp.open(code))) as Diagnostic[]),
+    [wanted],
+  );
 // While the text does not parse, the names known before are still offered.
 lsp.open(`${segal}#define next : U := `, { uri });
 expect("editor: a syntax error", shown((await lsp.diagnostics(uri)) as Diagnostic[]), [
@@ -277,6 +384,22 @@ expect("editor: a syntax error", shown((await lsp.diagnostics(uri)) as Diagnosti
     "editor: completion",
     offered.map(({ label, detail }) => `${label} ${detail}`),
     ["id-hom (A : U) → (x : A) → hom A x x", "next undefined", "#define a definition"],
+  );
+}
+
+// A full memory: Rzk's limit is 512 MB in each of the two, and neither calls the text checked. The
+// editor computes nothing, so its text is a term of two million parts.
+{
+  const FULL = "error: Rzk stopped: it needs more memory than it may use.";
+  const long = lsp.open(`#lang rzk-1\n#define a : U := ${"(U) ".repeat(2_000_000)}\n`);
+  const [{ status, found }, marks] = await Promise.all([
+    produce("run", ENDLESS),
+    lsp.diagnostics(long, { timeoutMs: 300_000 }) as Promise<Diagnostic[]>,
+  ]);
+  expect(
+    "a full memory, in a run and in the editor",
+    [status, found, shown(marks), process.resourceUsage().maxRSS < 3 * 2 ** 20],
+    ["error", [`1:1-12 ${FULL}`], [`1:1-1 ${FULL}`], true],
   );
 }
 await lsp.close();
