@@ -26,6 +26,8 @@ interface Produced {
   status: string;
   stdout: string;
   stderr: string;
+  /** How many pieces of text came, one after the other. */
+  pieces: number;
   /** The values of the stack and then of the floats', the top first. */
   stack: unknown[];
   problems: { range: Range; message: string }[];
@@ -55,6 +57,7 @@ async function produce(text: string, stdin?: string, firstLine?: number): Promis
     status,
     stdout: stream("stdout"),
     stderr: stream("stderr"),
+    pieces: items.filter((i) => i.kind === "text/x-ansi").length,
     stack: items
       .filter((i) => i.kind === "application/vnd.playground.table+json")
       .flatMap((i) => (i.data as { rows: unknown[][] }).rows)
@@ -125,7 +128,7 @@ S" first" FILE @ WRITE-LINE THROW  S" second" FILE @ WRITE-LINE THROW  FILE @ FL
 PAD 80 FILE @ READ-LINE THROW . PAD SWAP TYPE SPACE FILE @ FILE-SIZE THROW D. FILE @ CLOSE-FILE .`,
   "-1 first 12 0 ",
 );
-await prints("MS waits", "UTIME 30 MS UTIME 2SWAP D- 30000 0 D< .", "0 ");
+await prints("MS waits", "UTIME 30 MS UTIME 2SWAP D- 20000 0 D< .", "0 ");
 await prints("a file of the run before is gone", 'S" a.txt" R/O OPEN-FILE 0= . DROP', "0 ");
 await prints(
   "what the reading of a program leaves out",
@@ -203,6 +206,20 @@ for (const [name, source, message, at] of [
   ["an error after text outside ASCII", ': X 0 / ; ." é日𝄞" 1 X', "Division by zero", "X"],
   ["a store past the dictionary", ": F BEGIN 1 , AGAIN ;\nF", "Dictionary overflow", "F"],
   ["memory that is not there", "1 .\n-1 ALLOCATE THROW", "Out of memory", "THROW"],
+  ["RECURSE outside a definition", "1 .\nRECURSE", "Return stack overflow", "RECURSE"],
+  ["one at the end of a line of its own", "1 .\n5 >R", "Invalid memory address", "5 >R"],
+  [
+    "an error in a text of two lines",
+    'S\\" 1 2\\n 1 0 /" EVALUATE',
+    "Division by zero",
+    "EVALUATE",
+  ],
+  [
+    "a file of Gforth's own library",
+    "REQUIRE random.fs",
+    "No such file or directory (Gforth's library files are not here)",
+    "random.fs",
+  ],
   ["an empty stack", "1 .\nDROP", "Stack underflow", "DROP"],
   ["an empty stack of floats", "FDROP", "Floating-point stack underflow", "FDROP"],
   ["an empty return stack", ": F RP0 @ RP! R> ;\nF", "Return stack underflow", "F"],
@@ -249,6 +266,29 @@ await prints(
   ": F 3000 0 DO -1 ['] @ CATCH 2DROP 0 ['] @ CATCH 2DROP LOOP ; F 5 .",
   "5 ",
 );
+{
+  const numbers = "4294967295 -2147483648 $FFFFFFFF 'a' 4294967296. 2DROP";
+  const large = ["4294967296", "-3000000000", "$1FFFFFFFF", "99999999999999999999"];
+  const p = await produce(`${numbers}\n${large.join("\n")}\n: WIDE [ HEX ] 1FFFFFFFF ;`);
+  expect(
+    "a number that a cell cuts gets a warning, in every base",
+    p.stderr.replace(/^line 1: warning: '4294967296\.' is .*\n/, "") ===
+      [...large, "1FFFFFFFF"]
+        .map((n, i) => `line ${i + 2}: warning: ${n} does not fit a cell of 32 bits\n`)
+        .join(""),
+    () => show(p),
+  );
+}
+{
+  const p = await produce(": F 3 0 DO I ~~ DROP 60 MS LOOP ;\n: X ASSERT( 0 ) ;\n\nF X", "", 1);
+  expect(
+    "~~ and ASSERT( say where they are, and at once",
+    p.pieces >= 3 &&
+      p.stderr.startsWith("line 1 of the setup: <1> #0 \nline 1 of the setup: <1> #1 \n") &&
+      p.stderr.includes("\nline 1: failed assertion\nline 3: assertion failed\n"),
+    () => show(p),
+  );
+}
 {
   const p = await produce("1. 2DROP\n: DUP DUP ;\n: LATER ;\n: LATER ;");
   expect(

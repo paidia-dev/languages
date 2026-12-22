@@ -72,8 +72,11 @@ test("a definition and a comment without an end", () => {
 });
 
 test("a number that Gforth would cut, but not one of two cells", () => {
-  expect(messages("4294967295 -2147483648 4294967296. $1FFFFFFFF 1E99")).toEqual([]);
+  expect(
+    messages("4294967295 -2147483648 4294967296. $FFFFFFFF 0xDEADBEEF 1E99 10000000000Z"),
+  ).toEqual([]);
   expect(messages("1 4294967296 .")).toEqual(["0:2 4294967296 does not fit a cell of 32 bits"]);
+  expect(messages("$1ffffffff -$80000001 0x100000000 $-80000001 &5000000000")).toHaveLength(5);
 });
 
 test("the words are neither in a comment nor in a text", () => {

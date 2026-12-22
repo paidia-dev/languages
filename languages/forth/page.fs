@@ -16,6 +16,33 @@ get-current  page-words >order definitions
     dp @ tuck +  dup dictionary-end u> -8 and throw  dp ! ;
 ' page-allot ' small-allot replace-word
 
+\ A failed assertion is said on stderr, where the worker counts the lines as the reader does.
+: page-assert ( flag view -- )
+    swap IF  drop  ELSE
+	[: cr .sourceview ." : failed assertion" cr ;] do-debug  true abort" assertion failed"
+    THEN ;
+' page-assert ' (end-assert) replace-word
+
+\ A warning ends its line, so that it is shown at once.
+:noname ( flag xt -- )
+    over warnings @ 0<> and >r  defers ?warning  r> IF  ['] cr do-debug  THEN ; is ?warning
+
+\ A cell keeps the lower 32 bits of a number: one that has more gets a warning.
+: page-large? ( c-addr u -- flag )
+    over c@ [char] ' = IF  2drop false EXIT  THEN
+    >num-warnings @ base @ 2>r
+    sign? >r getbase sign? r> or >r
+    0e bounds ?DO  I c@ digit? IF  base @ s>f f* s>f f+  THEN  LOOP
+    r> IF  2147483648e  ELSE  4294967295e  THEN  f>
+    2r> base ! >num-warnings ! ;
+: page-number ( c-addr u -- translation )
+    2dup 2>r rec-number  dup translate-cell = 2r@ rot IF  page-large?  ELSE  2drop false  THEN
+    2r> rot [: 2dup type ."  does not fit a cell of 32 bits" ;] ?warning 2drop ;
+:noname ( -- )
+    ['] rec-forth defer@ $@ bounds ?DO
+	I @ ['] rec-number = IF  ['] page-number I !  THEN
+    cell +LOOP ; execute
+
 \ The line of the program that is read, and whether the reading came to its end. A word that
 \ drops its own return address can end it early, without a word from Gforth.
 : page-line? ( -- flag ) sourcefilename s" main.fs" str= ;

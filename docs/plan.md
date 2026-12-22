@@ -1458,8 +1458,11 @@ and an image with every word that Gforth writes in Forth, compiled.
 - **What is not looked at.** An address from 1,048,576 on that is not the program's, but in the
   module's memory: `2000000 @` gives what the engine has there, where a native Gforth would stop.
   A program that writes there, or takes the interpreter's own items from the return stack, can
-  break Gforth: it then stops with a message, or never ends, until the time is over. A number
-  too large for a cell is cut, as in any Gforth; the editor warns.
+  break Gforth: it then stops with a message, or never ends, until the time is over.
+- **A number too large for a cell** is cut, as in any Gforth. A cell has 32 bits here, 64 in most
+  others, so the run warns of it, in every base, and the editor in the bases a number names. One
+  from 2,147,483,648 to 4,294,967,295 fits and gets no warning: `U.` prints it as it is, `.` as the
+  negative number with the same bits.
 - **Text is UTF-8**, as in a Gforth with such a locale (`LANG`): `CHAR` and `XKEY` give a character,
   `KEY` a byte. Emscripten's reader of the input takes a byte from 128 on for its end;
   `playground.c` has one that does not.
@@ -1467,9 +1470,10 @@ and an image with every word that Gforth writes in Forth, compiled.
   `objects.fs`), and what needs a terminal, such as `AT-XY`. `SEE` shows a word written in Forth,
   and ends with an error at one written in C.
 - **What the image holds beside Gforth** (`page.fs`): `ACCEPT` takes a line of the input as it is,
-  without the line editor, and `QUIT` ends the run, as nobody types a next line. It tells the
-  worker where the reading ended. A word that drops its own return address can end it early,
-  which Gforth does not say: here it is an error.
+  without the line editor, and `QUIT` ends the run, as nobody types a next line. A warning ends its
+  line and shows at once, as what `~~` prints does. The image tells the worker where the reading
+  ended: a word that drops its own return address can end it early, which Gforth does not say, and
+  which is an error here.
 - **The run** interprets the program as a file, on a new instance each time. What it prints is text;
   the stack it leaves is a table, top first, decimal and hexadecimal, and so are its floats: a
   kind of their own beside the text. Files are in the module's memory, and gone after the run. No

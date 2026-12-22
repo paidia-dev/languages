@@ -78,16 +78,17 @@ async function start(outputs: OutputDecl[]) {
         const onNewLine = () => (last.endsWith("\n") ? "" : "\n");
         /** Warnings, and what `~~` shows. Gforth starts such a line with a line's end. */
         let notes = "";
-        const sayNotes = () => {
+        const sayNotes = (length = notes.length) => {
           const said = notes
-            .replace(/^\n/, "")
+            .slice(0, length)
+            .replace(/^\n(?=\S+:\d+:\d+:)/, "")
             // Where Gforth itself defined a word that the program defines again.
             .replace(/^(?!main\.fs:)\S+:\d+:\d+: warning: original location\n?/gm, "")
             .replace(
-              /^main\.fs:(\d+):\d+:/gm,
-              (_, line: string) => `${lineName(Number(line) - 1, firstLine)}:`,
+              /^main\.fs:(\d+):\d+: ?/gm,
+              (_, line: string) => `${lineName(Number(line) - 1, firstLine)}: `,
             );
-          notes = "";
+          notes = notes.slice(length);
           if (said) out("stderr", `${onNewLine()}${said}${said.endsWith("\n") ? "" : "\n"}`);
         };
         const { failure, stack, floats } = interpret(
@@ -97,6 +98,9 @@ async function start(outputs: OutputDecl[]) {
           (stream, text) => {
             if (stream === 2) {
               notes += text;
+              // Its whole lines at once: the program may never print again.
+              const end = notes.lastIndexOf("\n") + 1;
+              if (end > 1) sayNotes(end);
               return;
             }
             sayNotes();

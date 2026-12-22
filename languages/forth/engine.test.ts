@@ -47,6 +47,31 @@ Backtrace:
   });
 });
 
+test("of a text of several lines that is evaluated, the reason is without its lines", () => {
+  const report = `
+in file included from main.fs:1:20: 
+*evaluated string*:-2:5: error: Division by zero
+1 2
+ 1 0 >>>/<<<
+`;
+  expect(failureOf(report, 's\\" 1 2\\n 1 0 /"   EVALUATE')).toMatchObject({
+    message: "Division by zero",
+    at: { line: 0, from: 19, to: 27 },
+  });
+});
+
+test("line 0 is no place, and one after the last line with text is that line", () => {
+  expect(failureOf("\nmain.fs:0:0: error: Return stack overflow\n", "RECURSE")).toEqual({
+    message: "Return stack overflow",
+    calls: [],
+  });
+  expect(failureOf("\nmain.fs:3:1: error: Invalid memory address\n", "1 .\n5 >R\n").at).toEqual({
+    line: 1,
+    from: 0,
+    to: 4,
+  });
+});
+
 test("a report without a place is its last line", () => {
   expect(failureOf("\nuncaught exception: Invalid memory address\n", "x")).toEqual({
     message: "Invalid memory address",

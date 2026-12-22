@@ -41,6 +41,8 @@ const INVALID_ADDRESS = -9;
 const OUT_OF_RANGE = -11;
 /** Gforth reads text as UTF-8 where the locale says so. */
 const LOCALE = "LANG=C.UTF-8\0";
+/** The words that read a file of source text, at the end of a line cut there. */
+const INCLUDES = /(?:^|\s)(?:(?:include|require|needs)\s+\S+|included|required)$/i;
 /** `errno` for a function this system does not have. */
 const NOT_SUPPORTED = 52;
 
@@ -218,6 +220,10 @@ export function interpret(
     // Gforth takes the end of the input for an error whose number is 0.
     if (failure.message === "Success" && pastEnd)
       failure.message = "the program reads more than the input holds";
+    const { at } = failure;
+    const read = at && source.split("\n")[at.line]?.slice(0, at.to);
+    if (failure.message === "No such file or directory" && read && INCLUDES.test(read))
+      failure.message += " (Gforth's library files are not here)";
     if (!failure.at && how === FAILED && line >= 0) failure.at = wholeLine(source, line);
     return failed(failure);
   }
@@ -230,8 +236,14 @@ export function interpret(
   return { left: false, stack, floats };
 }
 
-function wholeLine(source: string, line: number): Place {
-  const text = source.split("\n")[line]?.trimEnd() ?? "";
+/** A line, or the last one before it that has text. */
+function wholeLine(source: string, last: number): Place {
+  const lines = source.split("\n").slice(0, last + 1);
+  const line = Math.max(
+    lines.findLastIndex((text) => text.trim()),
+    0,
+  );
+  const text = lines[line]?.trimEnd() ?? "";
   return { line, from: text.length - text.trimStart().length, to: text.length };
 }
 
@@ -248,18 +260,22 @@ function wholeLine(source: string, line: number): Place {
  */
 export function failureOf(report: string, source: string): Failure {
   const [said = "", trace = ""] = report.split("\nBacktrace:");
-  const [, given, word] =
-    /^\S.*?:-?\d+:-?\d+: error: (.*(?:\n(?!.*>>>).*)*)(?:\n.*?>>>([\s\S]*?)<<<)?/m.exec(said) ?? [];
+  const [, file, given, word] =
+    /^(\S.*?):-?\d+:-?\d+: error: (.*(?:\n(?!.*>>>).*)*)(?:\n.*?>>>([\s\S]*?)<<<)?/m.exec(said) ??
+    [];
   // The place in the program: of a string of `EVALUATE`, the word that evaluates it.
-  const place = [...said.matchAll(/main\.fs:(\d+):(\d+):/g)].at(-1);
+  // A line or a column 0 is none.
+  const place = [...said.matchAll(/main\.fs:([1-9]\d*):([1-9]\d*):/g)].at(-1);
   const at = place && wordAt(source, place);
 
   // Without a place, the reason is the last line.
   const last = said.trim().split("\n").at(-1) ?? "";
   let message = (given ?? last.replace(/^uncaught exception: /, "")).trim() || "an unknown error";
+  // The lines of the text before the error follow.
+  if (file === "*evaluated string*") message = message.replace(/\n.*/s, "");
   if (message === "Undefined word" && word) message += `: ${word}`;
   // The word as the program has it: Gforth's `/` calls itself `/f`.
-  const calls = [...trace.matchAll(/^main\.fs:(\d+):(\d+):\s+\d+ \$/gm)].map((call) => {
+  const calls = [...trace.matchAll(/^main\.fs:([1-9]\d*):([1-9]\d*):\s+\d+ \$/gm)].map((call) => {
     const { line, from, to } = wordAt(source, call);
     return { line, word: (source.split("\n")[line] ?? "").slice(from, to) };
   });
@@ -274,7 +290,8 @@ function wordAt(source: string, [, row, column]: RegExpExecArray): Place {
   const to = from + (/^\S*/.exec(text.slice(from))?.[0].length ?? 0);
   if (to > from) return { line, from, to };
   // At a line's end, where a name is missing: the word before.
-  return { line, from: Math.max(text.search(/\S+\s*$/), 0), to: text.trimEnd().length };
+  if (text.trim()) return { line, from: text.search(/\S+\s*$/), to: text.trimEnd().length };
+  return wholeLine(source, line);
 }
 
 /** The character at byte `offset` of a line, which is how Gforth counts. */

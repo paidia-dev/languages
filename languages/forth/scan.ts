@@ -106,10 +106,17 @@ const OTHER_CONTROL = set(
 /** What Gforth can read as a number, a character or a text; it checks them itself. */
 const LITERAL = /^(?:[+-]?[0-9]|[+-]?\.[0-9]|[$%&#][+-]?[0-9a-z]|'.|"|`|->|<.+>$|\$\{|.+:.+)/iu;
 
+/** The base a number says it is in. */
+const BASES: Record<string, number> = { "": 10, "#": 10, "&": 10, $: 16, "0x": 16, "%": 2 };
+
 /** Whether it is a number of one cell in which Gforth keeps only the lower bits. */
 function tooLarge(text: string): boolean {
-  const digits = /^#?([+-]?[0-9]+)$/.exec(text)?.[1];
-  return digits !== undefined && (Number(digits) >= 2 ** 32 || Number(digits) < -(2 ** 31));
+  const [, minus, prefix = "", after, digits = ""] =
+    /^(-?)(0x|[$%&#]?)(-?)([0-9a-z]+)$/i.exec(text) ?? [];
+  const base = BASES[prefix.toLowerCase()];
+  const isDigit = (digit: string) => !Number.isNaN(Number.parseInt(digit, base));
+  if (![...digits].every(isDigit)) return false;
+  return Number.parseInt(digits, base) > (minus || after ? 2 ** 31 : 2 ** 32 - 1);
 }
 
 /** The words of a line. */
