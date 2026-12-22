@@ -90,7 +90,8 @@ fix-ups as consuming sites report them.
    Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
-   where it would otherwise not work.
+   where it would otherwise not work. The author allowed one larger one: the waits and locks of .NET
+   on one thread, about 450 lines (L53, 2026-12-22).
 
 ## Writing
 
