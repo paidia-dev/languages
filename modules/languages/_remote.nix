@@ -1,7 +1,7 @@
 # What the packages on a remote share (lean.nix, rocq-server.nix):
 #
 #   import ./_remote.nix { inherit pkgs; }  ->  {
-#     nodejs         the Node that runs their workers: without npm, which a worker never calls
+#     nodejs         the Node that runs their workers
 #     notices id ps  the licence texts of Node and of the packages `ps' whose files a jail holds, a
 #                    directory each; a worker carries it as `licenses/' beside its `remote.js'
 #   }

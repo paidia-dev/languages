@@ -41,6 +41,15 @@ export interface Rendered {
 const INFORMATION = 3;
 
 /**
+ * A message of Rocq's in plain words. `psatz` needs a solver that neither package has: the browser's
+ * Rocq says how to install it, and the remote's fails with an anomaly to report (docs/plan.md L46).
+ */
+export const plain = (message: string): string =>
+  /external\s+tool\s+called\s+CSDP|"create_process",\s+"csdpcert"/.test(message)
+    ? "psatz needs the solver CSDP, which is not here."
+    : message;
+
+/**
  * The commands' output and the problems of a checked document. coq-lsp gives
  * a command's output (`Compute`, `Check`, `Print`, …) as information (3), its
  * "x is defined" notes as hints (4), and warnings and errors as 2 and 1.
@@ -126,7 +135,7 @@ function notes(answer: Answer<unknown>): string[] {
   if (given > 0) parts.push(`${given} admitted`);
   const said = (answer.messages ?? []).map((m) => (typeof m === "string" ? m : m.text));
   if (said.length > 0) parts.push(clip(said.join("\n\n"), MOST_NOTES));
-  if (answer.error) parts.push(`Error: ${answer.error}`);
+  if (answer.error) parts.push(`Error: ${plain(answer.error)}`);
   return parts;
 }
 

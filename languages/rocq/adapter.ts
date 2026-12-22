@@ -33,6 +33,7 @@ import {
   hypothesisNamed,
   parseGoalsId,
   parseTagId,
+  plain,
   ROCQ_NAME,
   renderGoals,
   renderRun,
@@ -334,6 +335,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       const version = (params["version"] as number | undefined) ?? 0;
       // A closed copy has no name left: nothing waits for its last word.
       const list = ((params["diagnostics"] as Json[]) ?? []).filter(aboutDocument);
+      for (const d of list) d["message"] = plain(String(d["message"]));
       if (
         sizeOf(list as unknown as Diagnostic[]) > MOST_DIAGNOSTICS ||
         list.some((d) => d["code"] === TOO_LONG)

@@ -104,6 +104,17 @@ describe("goals", () => {
     expect(text.length).toBeLessThan(70_000);
   });
 
+  test("a failure of `psatz` says that its solver is not here", () => {
+    for (const error of [
+      "Tactic failure: Skipping the rest of this tactic: the complexity of the goal requires the " +
+        'use of an external tool called CSDP. \n\nHowever, the "csdp" binary is not present …',
+      'Anomaly\n"Uncaught exception Unix.Unix_error(Unix.ENOENT, "create_process", "csdpcert")."\n…',
+    ])
+      expect(renderGoals({ result: { error } }).items[0]?.data).toMatch(
+        /\n\nError: psatz needs the solver CSDP, which is not here\.\n$/,
+      );
+  });
+
   test("no proof, and no goals", () => {
     expect(renderGoals({ result: {} }).items[0]?.data).toContain("No proof is open");
     expect(renderGoals({ result: { goals: { goals: [] } } }).items[0]?.data).toContain("No goals.");

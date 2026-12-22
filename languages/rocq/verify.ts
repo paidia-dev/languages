@@ -9,9 +9,9 @@
  * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
  * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
  * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
- * errors; and a `Search` with more output than a page is sent. On the remote also a run and goals
- * whose document changed. With `--native`, each example's messages are also those that `rocq
- * compile` prints.
+ * errors; `psatz` without its solver; and a `Search` with more output than a page is sent. On the
+ * remote also a run and goals whose document changed. With `--native`, each example's messages are
+ * also those that `rocq compile` prints.
  */
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -240,6 +240,27 @@ try {
       () => `${said}`,
     );
   }
+
+  // --- `psatz` needs a solver, which is not here: it says so, and the check goes on. -----------
+  const squares = [
+    "From Stdlib Require Import Reals Psatz.",
+    "Open Scope R_scope.",
+    "Lemma squares (x y : R) : 2 * x * y <= x ^ 2 + y ^ 2.",
+    "Proof. psatz R 2. Abort.",
+    "Check 7.",
+    "",
+  ].join("\n");
+  const unproved = await produce(pkg.open(squares), "run");
+  const why = unproved.items
+    .filter((i) => i.kind === DIAGNOSTICS_KIND)
+    .flatMap((i) => i.data as Diagnostic[])
+    .map((d) => d.message);
+  expect(
+    "psatz: says that its solver is not here",
+    why.join() === "psatz needs the solver CSDP, which is not here." &&
+      printedText(unproved.items).startsWith("7\n"),
+    () => JSON.stringify(unproved.items),
+  );
 
   // --- Many messages: a part of them, and every other command's. ------------------------------
   // A run may have more than its diagnostics: what the browser's Rocq loads by itself fits.

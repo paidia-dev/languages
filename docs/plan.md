@@ -2271,7 +2271,7 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 
 - **A package of its own,** neither a variant nor a remote of `rocq`. A manifest names its engine
   on a remote by the hash of that engine's build, so every site with Rocq, with a server or
-  without, would have to build this one (its closure is 0.8 GiB). And the versions differ: the
+  without, would have to build this one (its closure is 0.6 GiB). And the versions differ: the
   browser's is Rocq 9.1, the newest that coq-lsp's WebAssembly build has. So `rocq` stays the
   default. A site with a server may offer `rocq-server` beside it, or in its place
   (`engines.rocq-server pkgs { id = "rocq"; aliases = [ "coq" "v" ]; }`); the reader's code leaves
@@ -2304,9 +2304,9 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   edits a document. `Search nat.` with MathComp loaded and 60 sentences after it were 260 MB; now
   they are 12 MB from the server and 0.3 MB to the page.
 - **One check for both** (`languages/rocq/verify.ts`): every example twice, goals, names, detail,
-  steps, diagnostics, a document with 200 errors, a `Search _.` with 60 commands after it, and on
-  the remote an edit during a run. Each example's messages are also those of `rocq compile`, on the
-  remote's own Rocq.
+  steps, diagnostics, a document with 200 errors, `psatz` without its solver, a `Search _.` with 60
+  commands after it, and on the remote an edit during a run. Each example's messages are also those
+  of `rocq compile`, on the remote's own Rocq.
 - **MathComp is a library, required by name** (`From mathcomp Require Import boot algebra.`).
   It overrides notations of the prelude and warns of each. MathComp's own files turn those
   warnings off, and so do the two examples, in their first line.
@@ -2316,7 +2316,11 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 - **The jail holds a copy of what rocq-lsp loads** (`_rocq/server.nix`): its program, the compiled
   libraries, and of OCaml and its libraries only the plugins and `META` files. nixpkgs' own
   packages refer to their `dev` and `doc` outputs and to the OCaml compiler, 2.6 GiB in place of
-  0.8.
+  0.6.
+- **`psatz` does not work,** here or in the browser. Rocq's tactic starts a solver, CSDP, through a
+  program of Rocq's own, `csdpcert`; the jail holds neither. The adapter says that the solver is not
+  here, in place of Rocq's words: how to install it, or an anomaly to report. `lia`, `lra`, `nia` and
+  `nra` need no solver.
 - **Its limits.** 3072 MiB of memory, 1200 CPU seconds, and 130 s of work without a word, since an
   output may take 120 s (60 s in the browser, which has no MathComp to load). Measured 2026-12-22
   under the real jail (bubblewrap, seccomp, Landlock, a cgroup), with a limit of 8192 MiB so that
@@ -2338,7 +2342,7 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed
   for it on 2026-12-18. The texts of all that the jail's copy was made from, and of Node, lie in
   `licenses/` beside the worker (`nix build .#rocq-server-remote`; `_remote.nix`), Node's also beside
-  Lean's. Node is nixpkgs' `nodejs-slim`, which is the same program without npm.
+  Lean's.
 
 Checked by `rocq-server-conformance` (the kit through an unsafe-process remote),
 `rocq-server-examples`, and `tests/rocq-server.spec.ts` in three browsers.

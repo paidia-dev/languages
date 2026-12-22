@@ -99,12 +99,14 @@ let
 
   # Of OCaml and its libraries rocq-lsp needs at run time only the plugins (`.cmxs') and the META
   # files that name them. A copy without the rest, and without the names of the packages it came
-  # from, leaves the compiler and the libraries' `dev' and `doc' outputs out of the jail.
+  # from, leaves the compiler and the libraries' `dev' and `doc' outputs out of the jail; and CSDP,
+  # the solver that Rocq's `psatz' needs (docs/plan.md L46).
   built = [
     rocq
     ocaml
     findlib
     zarith
+    pkgs.csdp
   ];
   runtime =
     pkgs.runCommand "rocq-server-runtime-${rocq.version}"
@@ -136,12 +138,8 @@ in
     ;
   inherit (rocq) version;
 
-  # What `runtime' holds files of (`seq' is a name without code), and the solver that Rocq's `psatz'
-  # starts.
-  parts = lib.filter (p: p ? src && p != ocamlPackages.seq) parts ++ [
-    ocaml
-    pkgs.csdp
-  ];
+  # What `runtime' holds files of (`seq' is a name without code).
+  parts = lib.filter (p: p ? src && p != ocamlPackages.seq) parts ++ [ ocaml ];
   env = {
     ROCQPATH = "${runtime}/${rocqTree}";
     OCAMLPATH = "${runtime}/${ocamlTree}:${runtime}/lib/ocaml";
