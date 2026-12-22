@@ -137,6 +137,29 @@ export class Connection {
       throw new SqliteError(capi.sqlite3_errmsg(this.db));
   }
 
+  /** Attaches a copy of the database `bytes`, in memory, by the name that `as` gives it: `AS shop`. */
+  attach(bytes: Uint8Array, as: string): void {
+    this.exec(`ATTACH ':memory:' ${as}`);
+    const [newest] = this.rows("select name from pragma_database_list order by seq desc limit 1");
+    this.open(bytes, String(newest?.[0]));
+  }
+
+  /** Puts a copy of the database `bytes`, in memory, in the place of `database`. */
+  open(bytes: Uint8Array, database = "main"): void {
+    const { capi, wasm } = this.#sqlite;
+    // Made with sqlite3_malloc: SQLite frees it, and lets it grow.
+    const copy = wasm.allocFromTypedArray(bytes);
+    const flags = capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE;
+    const { length } = bytes;
+    const rc = capi.sqlite3_deserialize(this.db, database, copy, length, length, flags);
+    if (rc !== capi.SQLITE_OK) throw new SqliteError(capi.sqlite3_errmsg(this.db));
+  }
+
+  /** The database as the bytes of a file. */
+  export(): Uint8Array {
+    return this.#sqlite.capi.sqlite3_js_db_export(this.db);
+  }
+
   /** The rows of one query. */
   rows(sql: string): Value[][] {
     const rows: Value[][] = [];

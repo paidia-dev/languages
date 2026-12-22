@@ -103,15 +103,20 @@ export function tokenize(text: string, from = 0, to = text.length): Token[] {
 
 /** The name a word or quoted token stands for, lower-cased: `"A b"` is `a b`. */
 export function nameOf(token: Token): string | undefined {
-  if (token.kind === "word") return token.text.toLowerCase();
-  if (token.kind !== "quoted") return undefined;
+  return token.kind === "string" ? undefined : textOf(token)?.toLowerCase();
+}
+
+/** What a word or a token in quotes says: `'it''s'` is `it's`. */
+export function textOf(token: Token): string | undefined {
+  if (token.kind === "word") return token.text;
+  if (token.kind !== "quoted" && token.kind !== "string") return undefined;
   const open = token.text[0] ?? "";
   const close = open === "[" ? "]" : open;
   const body =
     token.text.endsWith(close) && token.text.length > 1
       ? token.text.slice(1, -1)
       : token.text.slice(1);
-  return (open === "[" ? body : body.split(open + open).join(open)).toLowerCase();
+  return open === "[" ? body : body.split(open + open).join(open);
 }
 
 /** The offset of `text` from `i` on, past whitespace, comments and (if asked) semicolons. */

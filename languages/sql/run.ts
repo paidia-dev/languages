@@ -10,14 +10,15 @@
  * host keeps the last good schema while the script is half typed (schema.ts).
  *
  * A statement that never ends is the host's timeout, which restarts the
- * worker (the framework's docs/protocol.md §4.4). Every run opens a new database, so runs
- * share nothing.
+ * worker (the framework's docs/protocol.md §4.4). Every run opens a new database, and a copy of
+ * each of the site's own that it attaches (databases.ts), so runs share nothing.
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import { analyze, locate } from "./analysis.ts";
+import { attach, type Databases, loadDatabases, refused } from "./databases.ts";
 import { Connection, load, type Sqlite, type Value } from "./engine.ts";
-import { eachStatement, isDml, messageOf, refusal, significant } from "./script.ts";
+import { eachStatement, isDml, messageOf, significant } from "./script.ts";
 import { schemaOutput } from "./schema.ts";
 import { lineStarts, type Range, rangeAt } from "./text.ts";
 
@@ -64,7 +65,7 @@ const text = (stream: "stdout" | "stderr", line: string, source: Range): Item =>
   source,
 });
 
-function start(sqlite: Sqlite, config: Config) {
+function start(sqlite: Sqlite, config: Config, databases: Databases) {
   serve({
     name: "sqlite",
     outputs: config.outputs,
@@ -97,12 +98,13 @@ function start(sqlite: Sqlite, config: Config) {
             const statement = s.prepared;
             try {
               const tokens = significant(source, s.start, s.end);
-              const refused = refusal(tokens);
-              if (refused !== undefined) {
+              const reason = refused(tokens, databases);
+              if (reason !== undefined) {
                 status = "error";
-                print([text("stderr", `error: ${refused}`, range)]);
+                print([text("stderr", `error: ${reason}`, range)]);
                 return false;
               }
+              if (attach(db, source, tokens, databases)) return undefined;
               const columns = statement.columnNames();
               const dml = isDml(tokens);
               if (columns.length > 0) {
@@ -141,7 +143,7 @@ function start(sqlite: Sqlite, config: Config) {
         if (!printed) print([text("stdout", "ok", rangeAt(starts, 0, source.length))]);
         return status;
       },
-      schema: ({ document }) => schemaOutput(analyze(sqlite, document.text)),
+      schema: ({ document }) => schemaOutput(analyze(sqlite, document.text, databases)),
     },
   });
 }
@@ -150,7 +152,9 @@ const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
 world.starting(
-  Promise.all([load(), fetch("config.json").then((r) => r.json() as Promise<Config>)]).then(
-    ([sqlite, config]) => start(sqlite, config),
-  ),
+  Promise.all([
+    load(),
+    fetch("config.json").then((r) => r.json() as Promise<Config>),
+    loadDatabases(),
+  ]).then((loaded) => start(...loaded)),
 );

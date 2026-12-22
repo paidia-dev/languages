@@ -12,6 +12,15 @@
 #                          completion, every example, cancellation
 #   checks.sql-examples    the examples again, as the kit does not count them
 #                          separately
+#   checks.sql-libraries   a script and a database file of the site's own, in the
+#                          run and the editor; one with a mistake stops the build
+#
+# `engines.sql pkgs { sources.shop = ./shop.sql; }' adds databases of the site's own
+# (docs/plan.md L62): `ATTACH 'shop' AS shop' opens one, as SQLite opens a file,
+# and each run gets a copy. A source is a script of SQL, which this SQLite runs
+# when the package is built, or a database file; both workers load it as
+# `libraries/<name>.db'. There are no `libraries': SQLite has no packages, and an
+# extension of it is C, which would have to be in its build.
 #
 # Two workers (the framework's docs/protocol.md §3), both loading sqlite3.js
 # with importScripts; it fetches sqlite3.wasm through the world's fetch:
@@ -19,7 +28,8 @@
 #         sqlite3_error_offset names; hover and completion from the schema
 #         the script builds. Only the script's schema statements run, in a
 #         scratch database; everything else is prepared, never stepped.
-#   run   the `run` output (the script, in a fresh in-memory database; a table
+#   run   the `run` output (the script, in a fresh in-memory database, with
+#         fresh copies of the site's own that it attaches; a table
 #         for each statement that returns rows) and the `schema` output.
 # `config.json` carries the outputs the run worker declares. The policy is
 # `wasm`: sqlite3.js compiles WebAssembly and evaluates no JavaScript.
@@ -112,9 +122,28 @@ let
     }
   ];
 
+  # `sources': scripts of SQL and database files by the name that ATTACH takes
+  # (./_libraries.nix).
   mkPackage =
     pkgs:
+    {
+      sources ? { },
+    }:
     let
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "sql";
+        libraries = [ ];
+        inherit sources;
+        scripts = map (f: root + "/${f}") [
+          "analysis.ts"
+          "databases.ts"
+          "engine.ts"
+          "libraries.ts"
+          "script.ts"
+          "text.ts"
+        ];
+        arguments = [ "${self.packages.${pkgs.stdenv.hostPlatform.system}.sql-wasm}" ];
+      };
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sql-wasm sql-workers;
       manifest = {
         name = "SQL";
@@ -155,7 +184,8 @@ let
                   "lsp.js"
                   "sqlite3.js"
                   "sqlite3.wasm"
-                ];
+                ]
+                ++ added.files [ ".db" ];
                 policy = "wasm";
               }
             ];
@@ -172,7 +202,8 @@ let
                   "sqlite3.js"
                   "sqlite3.wasm"
                   "config.json"
-                ];
+                ]
+                ++ added.files [ ".db" ];
                 policy = "wasm";
               }
             ];
@@ -201,21 +232,25 @@ let
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/sql.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
       id = "sql";
       inherit src;
       source = manifest;
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.sql = cp.mkEngine "sql" (pkgs: { }: mkPackage pkgs);
+  flake.engines.sql = cp.mkEngine "sql" mkPackage;
 
   perSystem =
     { config, pkgs, ... }:
     let
-      package = mkPackage pkgs;
+      package = mkPackage pkgs { };
     in
     {
       packages = {
@@ -266,6 +301,7 @@ in
           name = "sql-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/libraries.ts
           ];
           script = "node languages/sql/build.ts $TMPDIR/workers ${config.packages.sql-wasm}/sqlite3.js";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -290,5 +326,42 @@ in
         };
       };
       checks.sql-examples = cp.checkLanguage pkgs package { };
+      checks.sql-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+        language = "sql";
+        package = self.engines.sql pkgs {
+          sources = {
+            shop = root + "/fixtures/shop.sql";
+            # A database file, as SQLite's own shell writes one.
+            stock = pkgs.runCommand "stock.db" { nativeBuildInputs = [ pkgs.sqlite ]; } ''
+              sqlite3 $out < ${root}/fixtures/stock.sql
+            '';
+          };
+        };
+        program = ''
+          ATTACH 'shop' AS shop;
+          ATTACH DATABASE 'stock' AS stock;
+          UPDATE stock.items SET pieces = pieces - 1 WHERE sku = 'tea';
+          SELECT name, pieces FROM shop.products JOIN items USING (sku);
+        '';
+        prints = "1 row changed\nname\tpieces\nGreen tea\t11\nCoffee\t0\n2 rows\n";
+        hover = {
+          "products JOIN" = "`name`: TEXT, not null";
+          "pieces FROM" = "**column** `items.pieces`: INTEGER";
+        };
+        completion = {
+          "FROM shop." = "products";
+          "ATTACH DATABASE '" = "stock";
+        };
+        missing = {
+          program = "ATTACH 'shpo' AS shop;\n";
+          message = "no such database: shpo. This playground has shop, stock";
+        };
+        refused = [
+          {
+            package = self.engines.sql pkgs { sources.broken = root + "/fixtures/broken.sql"; };
+            message = "broken: broken.sql:3: no such table: orders";
+          }
+        ];
+      };
     };
 }

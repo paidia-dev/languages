@@ -4,7 +4,7 @@
  * semicolons) and what is an error.
  */
 import type { Connection, SqliteError, Statement } from "./engine.ts";
-import { nameOf, skipTrivia, type Token, tokenize } from "./text.ts";
+import { nameOf, skipTrivia, textOf, type Token, tokenize } from "./text.ts";
 
 export interface Step {
   /** Where the statement starts (its first token) and ends (after its `;`, if it has one). */
@@ -73,25 +73,38 @@ export const significant = (text: string, start: number, end: number): Token[] =
 const lower = (t: Token | undefined): string => (t?.kind === "word" ? t.text.toLowerCase() : "");
 
 /**
+ * What an ATTACH opens, and where the rest of it starts (`AS name`), or undefined if the
+ * statement is no ATTACH of one text. SQLite reads a name there as text.
+ */
+export function attachment(tokens: Token[]): { file: string; rest: number } | undefined {
+  if (lower(tokens[0]) !== "attach") return undefined;
+  const at = lower(tokens[1]) === "database" ? 2 : 1;
+  const [file, as] = tokens.slice(at);
+  const name = file && textOf(file);
+  return name !== undefined && as && lower(as) === "as"
+    ? { file: name, rest: as.start }
+    : undefined;
+}
+
+/**
  * Why a statement may not run, or undefined. The database is in memory and
  * ends with the run, but a file ATTACHed or written by VACUUM INTO lives in
- * the worker's memory file system, and the next run would find it.
+ * the worker's memory file system, and the next run would find it. A site's own
+ * databases are no files there (databases.ts).
  */
 export function refusal(tokens: Token[]): string | undefined {
   const first = lower(tokens[0]);
   if (first === "vacuum" && tokens.some((t) => lower(t) === "into"))
     return "VACUUM INTO is not available: the database is in memory";
   if (first !== "attach") return undefined;
-  const file = tokens[lower(tokens[1]) === "database" ? 2 : 1];
-  const memory = file?.kind === "string" && ["':memory:'", "''"].includes(file.text);
-  return memory && lower(tokens[tokens.indexOf(file) + 1]) === "as"
+  return ["", ":memory:"].includes(attachment(tokens)?.file ?? "a file")
     ? undefined
     : "ATTACH is available only for ':memory:': the database is in memory";
 }
 
-/** CREATE, ALTER and DROP change the schema. */
+/** CREATE, ALTER and DROP change a schema, ATTACH and DETACH which schemas there are. */
 export function changesSchema(tokens: Token[]): boolean {
-  return ["create", "alter", "drop"].includes(lower(tokens[0]));
+  return ["create", "alter", "drop", "attach", "detach"].includes(lower(tokens[0]));
 }
 
 const DML = ["insert", "replace", "update", "delete"];

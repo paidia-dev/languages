@@ -235,6 +235,63 @@ describe("schema", () => {
   });
 });
 
+describe("a site's own databases", () => {
+  let databases: Map<string, Uint8Array>;
+  beforeAll(() => {
+    const db = new sqlite.oo1.DB(":memory:");
+    db.exec("create table users (nick text); insert into users values ('ada');");
+    databases = new Map([["shop", sqlite.capi.sqlite3_js_db_export(db)]]);
+    db.close();
+  });
+  const analysis = (text: string) => analyze(sqlite, text, databases);
+
+  test("an attached one is a copy, and gone with its connection", () => {
+    for (const nick of ["eve", "eve"]) {
+      const db = new Connection(sqlite);
+      db.attach(databases.get("shop") ?? new Uint8Array(), "AS s");
+      expect(db.rows("select nick from users")).toEqual([["ada"]]);
+      db.exec(`create table s.t as select 1; update s.users set nick = '${nick}'`);
+      expect(db.rows("select nick from users")).toEqual([[nick]]);
+      db.close();
+    }
+  });
+
+  test("statements prepare against its tables, and its name tells it from the script's", () => {
+    const text = `${SCHEMA}attach 'shop' as s; select name, nick from main.users, s.users; detach s;`;
+    const found = analysis(text);
+    expect(found.problems).toEqual([]);
+    expect([...schemaAt(found, text.indexOf(" detach")).keys()]).toContain("s.table:users");
+    expect([...found.schema.keys()]).toEqual(["table:users", "table:orders"]);
+    expect(hover(found, text.indexOf("nick"))).toBe("**column** `users.nick`: TEXT");
+    expect(hover(found, text.indexOf("s.users") + 3)).toContain("`nick`");
+    expect(hover(found, text.indexOf("s.users"))).toContain("**database** `s`");
+  });
+
+  test("a file that is not there is a problem that lists those there are", () => {
+    expect(analysis("attach 'shpo' as s;").problems.map((p) => p.message)).toEqual([
+      "no such database: shpo. This playground has shop",
+    ]);
+    expect(analyze(sqlite, "attach 'shop' as s;").problems[0]?.message).toMatch(/only for/);
+  });
+
+  test("completion offers it after ATTACH, then its tables", () => {
+    const labels = (text: string, offset = text.length) =>
+      complete(analysis(text), offset, ["shop"]).map((c) => c.label);
+    expect(labels("ATTACH ")).toEqual(["'shop'"]);
+    expect(labels("ATTACH DATABASE 'sh' AS s", 19)).toEqual(["shop"]);
+    expect(labels("attach 'shop' as s; select * from s.")).toEqual(["users"]);
+    expect(labels("attach 'shop' as s; select * from ")).toContain("s");
+  });
+
+  test("the schema output has a tree for each", () => {
+    const names = (text: string) =>
+      schemaOutput(analysis(text)).items.map((i) => (i.data as { label: string }).label);
+    expect(names("attach 'shop' as s;")).toEqual(["s"]);
+    expect(names(`${SCHEMA}attach 'shop' as s;`)).toEqual(["main", "s"]);
+    expect(names("")).toEqual(["main (no tables yet)"]);
+  });
+});
+
 describe("hover", () => {
   const at = (text: string, needle: string, nth = 0) => {
     let i = -1;
@@ -311,7 +368,7 @@ describe("references", () => {
     const t = "select * from users as u, main.orders o join users on o.user_id = users.id";
     expect(references(significant(t, 0, t.length))).toEqual([
       { alias: "u", table: "users" },
-      { alias: "o", table: "orders" },
+      { alias: "o", table: "orders", database: "main" },
       { alias: "users", table: "users" },
     ]);
   });

@@ -45,6 +45,10 @@ function place(text: string, mark: string, end = false) {
   return { line: before.length - 1, character: (before.at(-1) ?? "").length };
 }
 
+/** A table as text, a line for each row. */
+const tableText = ({ columns, rows }: { columns: string[]; rows: unknown[][] }) =>
+  [columns, ...rows].map((row) => `${row.join("\t")}\n`).join("");
+
 /** The errors and warnings: a tool may also tell what it did. */
 const messages = (diagnostics: readonly Diagnostic[]) =>
   diagnostics.filter((d) => (d.severity ?? 1) <= 2).map((d) => d.message);
@@ -67,9 +71,11 @@ for (let variant = 0, count = 1; variant < count; variant++) {
         ? messages(i.data as Diagnostic[])
         : i.kind === "text/x-ansi"
           ? [(i.data as { text: string }).text]
-          : i.kind === "text/plain"
-            ? [String(i.data)]
-            : [],
+          : i.kind === "application/vnd.playground.table+json"
+            ? [tableText(i.data as { columns: string[]; rows: unknown[][] })]
+            : i.kind === "text/plain"
+              ? [String(i.data)]
+              : [],
     );
     return { status, printed: said.join(""), said };
   };

@@ -3,11 +3,12 @@
  * statement it rejects, and the schema the script builds.
  *
  * A scratch database receives the script's schema statements (CREATE, ALTER,
- * DROP; `schemaOnly` for the ones that would run a query) so that later
- * statements prepare against the tables they use. Every other statement is
+ * DROP; `schemaOnly` for the ones that would run a query) and the databases it
+ * ATTACHes, so that later statements prepare against the tables they use. Every other statement is
  * only prepared, never stepped: what the editor does on each pause in typing
  * cannot loop or change data.
  */
+import { attach, type Databases, refused } from "./databases.ts";
 import { Connection, type Sqlite, type SqliteError, type Value } from "./engine.ts";
 import {
   changesSchema,
@@ -32,6 +33,8 @@ export interface Column {
 export interface Entry {
   kind: "table" | "view" | "index" | "trigger";
   name: string;
+  /** The database that holds it, by its name in the script: `main`, `temp` or an attached one's. */
+  database: string;
   /** The table an index or trigger belongs to. */
   table: string;
   columns: Column[];
@@ -40,7 +43,7 @@ export interface Entry {
   end: number;
 }
 
-/** Objects by `kind:lower-case name`, in creation order. */
+/** Objects by `kind:lower-case name` (`shop.table:users` in an attached database), in creation order. */
 export type Schema = ReadonlyMap<string, Entry>;
 
 export interface Problem {
@@ -59,43 +62,45 @@ export interface Analysis {
   schema: Schema;
 }
 
-const keyOf = (kind: string, name: string) => `${kind}:${name.toLowerCase()}`;
-
-const SCHEMA_QUERY = `
-  select m.type, m.name, m.tbl_name, p.name, p.type, p."notnull", p.pk, p.dflt_value
-  from (
-    select type, name, tbl_name, rowid as id, 0 as temp from sqlite_master
-    union all
-    select type, name, tbl_name, rowid, 1 from sqlite_temp_master
-  ) m
-  left join pragma_table_info(m.name) p on m.type in ('table', 'view')
-  where m.name not like 'sqlite\\_%' escape '\\'
-  order by m.temp, m.id, p.cid`;
-
-const VIRTUAL_QUERY = `
-  select name from sqlite_master where type = 'table' and sql like 'create virtual table%'
-  union all
-  select name from sqlite_temp_master where type = 'table' and sql like 'create virtual table%'`;
+const keyOf = (database: string, kind: string, name: string) =>
+  `${database === "main" ? "" : `${database.toLowerCase()}.`}${kind}:${name.toLowerCase()}`;
 
 const quote = (name: string) => `'${name.replaceAll("'", "''")}'`;
+const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+const schemaQuery = (database: string) => `
+  select m.type, m.name, m.tbl_name, p.name, p.type, p."notnull", p.pk, p.dflt_value
+  from ${identifier(database)}.sqlite_master m
+  left join pragma_table_info(m.name, ${quote(database)}) p on m.type in ('table', 'view')
+  where m.name not like 'sqlite\\_%' escape '\\'
+  order by m.rowid, p.cid`;
+
+const virtualQuery = (database: string) => `
+  select name from ${identifier(database)}.sqlite_master
+  where type = 'table' and sql like 'create virtual table%'`;
 
 type Found = Omit<Entry, "start" | "end">;
 
 /**
- * The objects of a database and their columns; not the shadow tables a
+ * The objects of each database and their columns; not the shadow tables a
  * virtual table keeps its data in (FTS5's `t_data`, R-tree's `t_node`).
  * Only a table named after a virtual table is asked about: `pragma_table_list`
  * counts the columns of what it lists, which for deep views is slow.
  */
 function readSchema(db: Connection): Map<string, Found> {
+  const databases = db.rows("select name from pragma_database_list order by seq = 1, seq");
+  return new Map(databases.flatMap(([name]) => [...readDatabase(db, String(name))]));
+}
+
+function readDatabase(db: Connection, database: string): Map<string, Found> {
   const found = new Map<string, Found>();
-  const rows: Value[][] = db.rows(SCHEMA_QUERY);
+  const rows: Value[][] = db.rows(schemaQuery(database));
   for (const [kind, name, table, column, type, notNull, pk, dflt] of rows) {
     const k = String(kind) as Found["kind"];
-    const key = keyOf(k, String(name));
+    const key = keyOf(database, k, String(name));
     let entry = found.get(key);
     if (!entry) {
-      entry = { kind: k, name: String(name), table: String(table), columns: [] };
+      entry = { kind: k, name: String(name), database, table: String(table), columns: [] };
       found.set(key, entry);
     }
     if (column !== null)
@@ -107,11 +112,14 @@ function readSchema(db: Connection): Map<string, Found> {
         default: dflt === null || dflt === undefined ? null : String(dflt),
       });
   }
-  const prefixes = db.rows(VIRTUAL_QUERY).map(([name]) => `${String(name).toLowerCase()}_`);
+  const prefixes = db
+    .rows(virtualQuery(database))
+    .map(([name]) => `${String(name).toLowerCase()}_`);
   for (const [key, entry] of found) {
     const name = entry.name.toLowerCase();
     if (entry.kind !== "table" || !prefixes.some((p) => name.startsWith(p))) continue;
-    const [type] = db.rows(`select type from pragma_table_list(${quote(entry.name)})`)[0] ?? [];
+    const list = `pragma_table_list(${quote(entry.name)}) where schema = ${quote(database)}`;
+    const [type] = db.rows(`select type from ${list}`)[0] ?? [];
     if (type === "shadow") found.delete(key);
   }
   return found;
@@ -160,7 +168,7 @@ export function locate(
   return whole;
 }
 
-export function analyze(sqlite: Sqlite, text: string): Analysis {
+export function analyze(sqlite: Sqlite, text: string, databases: Databases = new Map()): Analysis {
   const db = new Connection(sqlite);
   const statements: Analysis["statements"] = [];
   const problems: Problem[] = [];
@@ -174,9 +182,11 @@ export function analyze(sqlite: Sqlite, text: string): Analysis {
         return;
       }
       const tokens = significant(text, s.start, s.end);
-      if (!changesSchema(tokens)) return;
+      const reason = refused(tokens, databases);
+      if (reason !== undefined) problems.push(locate(text, s.start, s.end, reason));
+      if (reason !== undefined || !changesSchema(tokens)) return;
       try {
-        db.exec(schemaOnly(text, tokens));
+        if (!attach(db, text, tokens, databases)) db.exec(schemaOnly(text, tokens));
       } catch (thrown) {
         problems.push(locate(text, s.start, s.end, messageOf(thrown)));
         return;

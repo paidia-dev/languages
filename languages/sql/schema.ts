@@ -1,6 +1,6 @@
 /**
  * The `schema` output: the tables, views, indexes and triggers a script creates
- * as a tree, each linked to its statement. A script with a problem (a statement
+ * as a tree, each linked to its statement, and a tree for each database it attaches. A script with a problem (a statement
  * SQLite rejects) has no schema to show: the answer is status `error` with the
  * problems as diagnostics, never a tree of what came before them (the framework's docs/protocol.md
  * §5.2), so a host that keeps the last good result while the reader types keeps it.
@@ -12,7 +12,7 @@ import { lineStarts, rangeAt } from "./text.ts";
 const TREE = "application/vnd.playground.tree+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-function treeOf(entries: Entry[], starts: number[]) {
+function treeOf(database: string, entries: Entry[], starts: number[]) {
   const label = (e: Entry) => {
     if (e.kind === "index") return `index ${e.name} on ${e.table}`;
     if (e.kind === "trigger") return `trigger ${e.name} on ${e.table}`;
@@ -29,7 +29,7 @@ function treeOf(entries: Entry[], starts: number[]) {
       .filter(Boolean)
       .join(" ");
   return {
-    label: entries.length ? "main" : "main (no tables yet)",
+    label: entries.length ? database : `${database} (no tables yet)`,
     kind: "database",
     children: entries.map((e) => ({
       label: label(e),
@@ -61,8 +61,19 @@ export function schemaOutput(analysis: Analysis): { status: "ok" | "error"; item
         },
       ],
     };
+  const entries = [...analysis.schema.values()];
+  // What is temporary shows with the script's own.
+  const own = (e: Entry) => (e.database === "temp" ? "main" : e.database);
+  const databases = entries.length > 0 ? new Set(entries.map(own)) : ["main"];
   return {
     status: "ok",
-    items: [{ kind: TREE, data: treeOf([...analysis.schema.values()], starts) }],
+    items: [...databases].map((database) => ({
+      kind: TREE,
+      data: treeOf(
+        database,
+        entries.filter((e) => own(e) === database),
+        starts,
+      ),
+    })),
   };
 }

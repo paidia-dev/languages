@@ -14,6 +14,8 @@ const RESERVED = new Set(KEYWORDS.map((k) => k.toLowerCase()));
 export interface Reference {
   alias: string;
   table: string;
+  /** The database it names: `shop.users`. */
+  database?: string;
 }
 
 const lower = (t: Token | undefined): string => (t?.kind === "word" ? t.text.toLowerCase() : "");
@@ -26,9 +28,11 @@ export function references(tokens: Token[]): Reference[] {
     const first = tokens[at];
     if (!first || nameOf(first) === undefined) return at;
     let name = nameOf(first) ?? "";
+    let database: string | undefined;
     let i = at + 1;
     const second = tokens[i + 1];
     if (tokens[i]?.text === "." && second && nameOf(second) !== undefined) {
+      database = name;
       name = nameOf(second) ?? name;
       i += 2;
     }
@@ -45,7 +49,7 @@ export function references(tokens: Token[]): Reference[] {
       alias = nameOf(next) ?? name;
       i++;
     }
-    found.push({ alias, table: name });
+    found.push({ alias, table: name, ...(database === undefined ? {} : { database }) });
     return i;
   };
   for (let i = 0; i < tokens.length; i++) {
@@ -60,11 +64,21 @@ export function references(tokens: Token[]): Reference[] {
 
 const isRelation = (e: Entry) => e.kind === "table" || e.kind === "view";
 
+/** Whether an entry is the table or view that a reference names. */
+const isNamed = (e: Entry, { table, database }: Omit<Reference, "alias">) =>
+  isRelation(e) &&
+  e.name.toLowerCase() === table &&
+  (database === undefined || e.database.toLowerCase() === database);
+
 /** The table or view a name stands for in a statement: an alias first, then the schema's. */
 function resolve(name: string, refs: Reference[], entries: Entry[]): Entry | undefined {
-  const table = refs.find((r) => r.alias === name)?.table ?? name;
-  return entries.find((e) => isRelation(e) && e.name.toLowerCase() === table);
+  const reference = refs.find((r) => r.alias === name) ?? { table: name };
+  return entries.find((e) => isNamed(e, reference));
 }
+
+/** The tables and views of the database a name stands for. */
+const inDatabase = (name: string, entries: Entry[]): Entry[] =>
+  entries.filter((e) => isRelation(e) && e.database.toLowerCase() === name);
 
 /** The statement a cursor is in: after its start, up to its end (a `;` included). */
 function statementAt(analysis: Analysis, offset: number) {
@@ -110,7 +124,7 @@ export function hover(analysis: Analysis, offset: number): string | null {
     const column = table?.columns.find((c) => c.name.toLowerCase() === name);
     if (table && column) return columnHover(table, column);
     // `main.users`: a table behind a schema name.
-    const behind = entries.find((e) => isRelation(e) && e.name.toLowerCase() === name);
+    const behind = entries.find((e) => isNamed(e, { table: name, database: qualifier }));
     return behind ? tableHover(behind) : null;
   }
 
@@ -118,12 +132,16 @@ export function hover(analysis: Analysis, offset: number): string | null {
   if (table) return tableHover(table);
 
   const scope = refs.length
-    ? refs.flatMap((r) => entries.filter((e) => isRelation(e) && e.name.toLowerCase() === r.table))
+    ? refs.flatMap((r) => entries.filter((e) => isNamed(e, r)))
     : entries.filter(isRelation);
   const lines = scope.flatMap((t) =>
     t.columns.filter((c) => c.name.toLowerCase() === name).map((c) => columnHover(t, c)),
   );
-  return lines.length ? lines.join("\n\n") : null;
+  if (lines.length) return lines.join("\n\n");
+  const held = inDatabase(name, entries);
+  return held.length
+    ? [`**database** \`${name}\``, ...held.map((e) => `- ${e.kind} \`${e.name}\``)].join("\n")
+    : null;
 }
 
 export interface Completion {
@@ -136,7 +154,9 @@ export interface Completion {
 const FUNCTION = 3;
 const FIELD = 5;
 const CLASS = 7;
+const MODULE = 9;
 const KEYWORD = 14;
+const FILE = 17;
 const TYPE = 25;
 
 const KEYWORD_ITEMS: Completion[] = [
@@ -149,8 +169,12 @@ const KEYWORD_ITEMS: Completion[] = [
   })),
 ];
 
-/** What could be typed at an offset. */
-export function complete(analysis: Analysis, offset: number): Completion[] {
+/** What could be typed at an offset; `databases` are those the script may ATTACH. */
+export function complete(
+  analysis: Analysis,
+  offset: number,
+  databases: readonly string[] = [],
+): Completion[] {
   const { text } = analysis;
   // An unfinished statement goes on past its last token, through whitespace.
   const last = analysis.statements.findLast((s) => s.start <= offset);
@@ -170,8 +194,6 @@ export function complete(analysis: Analysis, offset: number): Completion[] {
         t.start < offset &&
         (offset < t.end || !/^'(?:[^']|'')*'$/.test(t.text)),
   );
-  if (inside) return [];
-
   const tokens = all.filter((t) => t.kind !== "comment");
   const entries = [...schemaAt(analysis, from).values()];
   const relations = entries.filter(isRelation);
@@ -181,20 +203,36 @@ export function complete(analysis: Analysis, offset: number): Completion[] {
   const upto = tokens.filter((t) => t.start < offset);
   const typing = upto.at(-1);
   const word = typing && typing.end >= offset && nameOf(typing) !== undefined ? typing : undefined;
-  const before = word ? upto.slice(0, -1) : upto;
+  const before = word || inside ? upto.slice(0, -1) : upto;
+  // The file of an ATTACH, with its quotes unless they are there.
+  if (/^attach( database)?$/.test(before.map(lower).join(" ")) && inside?.kind !== "comment") {
+    const quote = inside ? "" : "'";
+    return databases.map((name) => ({
+      label: `${quote}${name}${quote}`,
+      kind: FILE,
+      detail: "database",
+    }));
+  }
+  if (inside) return [];
   if (before.at(-1)?.text === ".") {
     const q = before.at(-2);
-    const table =
-      q && nameOf(q) !== undefined ? resolve(nameOf(q) ?? "", refs, entries) : undefined;
-    return (table?.columns ?? []).map((c) => ({
+    const qualifier = (q && nameOf(q)) ?? "";
+    const table = resolve(qualifier, refs, entries);
+    if (!table)
+      return inDatabase(qualifier, entries).map((e) => ({
+        label: e.name,
+        kind: CLASS,
+        detail: e.kind,
+      }));
+    return table.columns.map((c) => ({
       label: c.name,
       kind: FIELD,
-      detail: `${table?.name}: ${c.type || "no declared type"}`,
+      detail: `${table.name}: ${c.type || "no declared type"}`,
     }));
   }
 
   const scope = refs.length
-    ? refs.flatMap((r) => relations.filter((e) => e.name.toLowerCase() === r.table))
+    ? refs.flatMap((r) => relations.filter((e) => isNamed(e, r)))
     : relations;
   const seen = new Set<string>();
   const columns: Completion[] = [];
@@ -210,5 +248,12 @@ export function complete(analysis: Analysis, offset: number): Completion[] {
       });
     }
   const tables = relations.map((e) => ({ label: e.name, kind: CLASS, detail: e.kind }));
-  return [...columns, ...tables, ...KEYWORD_ITEMS];
+  const attached = new Set(relations.map((e) => e.database));
+  const names = [...attached].filter((name) => name !== "main" && name !== "temp");
+  return [
+    ...columns,
+    ...tables,
+    ...names.map((label) => ({ label, kind: MODULE, detail: "database" })),
+    ...KEYWORD_ITEMS,
+  ];
 }
