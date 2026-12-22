@@ -101,14 +101,51 @@ expect(
   'ok\n=> 3\n=> 3\n=> 1\n=> "a\nb"\n=> ("a" #\\b C :D 1/2 1.5 1.0d0)\n=> NIL\nstdout printed\n\n"x" \n=> (A . B)',
 );
 expect(
-  "a circular list shows its start",
-  await run("(let ((l (list 1))) (setf (cdr l) l) l)"),
-  /^ok\n=> \((1\s+)+\.\.\.\)$/,
+  "a value that holds itself is shown with labels, one that is there twice without, a long one cut",
+  await run(
+    [
+      "(let ((l (list 1))) (setf (cdr l) l) l)",
+      "(let ((l (list 1))) (list l l))",
+      "(let ((v (make-array '(1 2) :initial-element 0))) (setf (aref v 0 1) v) v)",
+      "(defstruct node name parent (children nil))",
+      "(defun tree (depth parent)",
+      "  (let ((node (make-node :name depth :parent parent)))",
+      "    (dotimes (i (min depth 3) node) (push (tree (1- depth) node) (node-children node)))))",
+      "(tree 1 nil)",
+      "(count #\\# (let ((*print-circle* t)) (prin1-to-string (tree 6 nil))))",
+      "(tree 6 nil)",
+    ].join("\n"),
+  ),
+  /^ok\n=> #1=\(1 \. #1#\)\n=> \(\(1\) \(1\)\)\n=> #1=#2A\(\(0 #1#\)\)\n=> #1=#S\(NODE :NAME 1 :PARENT NIL\s+:CHILDREN \(#S\(NODE :NAME 0 :PARENT #1# :CHILDREN NIL\)\)\)\n=> \d+\n=> #1=#S\(NODE/,
+);
+expect(
+  "a list shows 200 elements, and what a method prints is the method's",
+  await run(
+    [
+      "(loop repeat 201 collect 1)",
+      "(defstruct pair (one nil) (other nil))",
+      "(defvar *asked* 0)",
+      '(defmethod print-object ((p pair) stream) (incf *asked*) (format stream "<~a>" (pair-one p)))',
+      "(let ((p (make-pair :one 1))) (setf (pair-other p) p) p)",
+      "*asked*",
+    ].join("\n"),
+  ),
+  /^ok\n=> \((?:1\s+){200}\.\.\.\)\n=> <1>\n=> 1$/,
 );
 expect(
   "what is printed comes in its order, on its stream",
   await run('(princ 1)\n(princ 2 *error-output*)\n(princ 3)\n(warn "careful")\n'),
   /^ok\nstdout 1\nstderr 2\nstdout 3\nstderr .*[Ww]arning.*careful/s,
+);
+expect(
+  "and so inside one form",
+  await run('(progn (princ "a") (format *error-output* "b~%") (princ "c") (values))'),
+  "ok\nstdout a\nstderr b\n\nstdout c",
+);
+expect(
+  "`step' evaluates its form, and the program goes on; there is no listener",
+  await run("(step (+ 1 2))\n(print :after)\n(si::tpl)\n(print :never)"),
+  /^error\n=> 3\nstdout \n:AFTER \nstderr main\.lisp:3: There is no listener here\n/,
 );
 
 expect(
@@ -136,6 +173,28 @@ expect(
   /^error\n=> 8\nstderr main\.lisp:2: SIMPLE-TYPE-ERROR: .*\n.*\n.*NUMBER\n {2}in HALF \(setup\.lisp:1\)\n\n\[\{"range":\{"start":\{"line":4,/,
 );
 expect(
+  "a hidden line with characters of any width hides no value after it",
+  await run("(list 1) ; 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂\n(list 2)", { firstLine: 1 }),
+  "ok\n=> (2)",
+);
+expect(
+  "the last hidden line is hidden, and the next is the first",
+  `${await run('1\n(error "a")\n2', { firstLine: 2 })}${await run('1\n2\n(error "b")', { firstLine: 2 })}`,
+  /^error\nstderr setup\.lisp:2: a\nerror\nstderr main\.lisp:1: b\n/,
+);
+expect(
+  "of a long form its first line is marked, and of many calls the first and the last are named",
+  await run(
+    "(defun down (n)\n  (if (zerop n)\n      (car 1)\n      (1+ (down (1- n)))))\n(list\n 1\n (down 20))",
+  ),
+  /^error\nstderr main\.lisp:5: SIMPLE-TYPE-ERROR: .*\n(?:.*\n)?.*CONS\n(?: {2}in DOWN \(main\.lisp:1\)\n){8} {2}…\n(?: {2}in DOWN \(main\.lisp:1\)\n){3}\n\[\{"range":\{"start":\{"line":4,"character":0\},"end":\{"line":4,"character":5\}\}/,
+);
+expect(
+  "a program that changes how numbers are printed has its errors at their places",
+  await run('(setf *print-base* 2 *print-radix* t)\n\n\n(error "no")'),
+  /^error\nstderr main\.lisp:4: no\n/,
+);
+expect(
   "a hidden setup runs first, and an error in it has no mark",
   `${await run("(twice 4)", { setup: "(defun twice (x) (* 2 x))\n(twice 1)\n" })}\n${await run("1", { setup: '\n(error "no")' })}`,
   "ok\n=> 8\nerror\nstderr setup.lisp:2: no\n",
@@ -154,6 +213,11 @@ expect(
   "an operation on numbers says itself",
   await run("(defun f (x) (/ 1 x))\n(f 0)"),
   /^error\nstderr main\.lisp:2: DIVISION-BY-ZERO in \(\/ 1 0\)\n {2}in F \(main\.lisp:1\)\n/,
+);
+expect(
+  "one that ECL does not name says what is wrong, and so does a question with nobody to answer",
+  `${await run("(exp 1000.0)")}\n${await run('(y-or-n-p "Well?")')}`,
+  /^error\nstderr main\.lisp:1: FLOATING-POINT-OVERFLOW: The result is too large for a float\n[\s\S]*END-OF-FILE: The program read past the end of its input\n/,
 );
 expect(
   "an error that cannot be printed is told",
@@ -183,12 +247,64 @@ const count = "(defun count-up (n) (1+ (count-up (1+ n))))\n(print 1)\n(count-up
 expect(
   "calls that never end are told as that, and the next run is well",
   `${await run(count)}\n${await run("(+ 1 1)")}`,
-  /^error\nstdout \n1 \nstderr main\.lisp:3: The calls are nested too deeply: the browser's stack holds no more than \d{3,} here, the last of COUNT-UP\n[\s\S]*\nok\n=> 2$/,
+  /^error\nstdout \n1 \nstderr main\.lisp:3: The calls are nested too deeply: the stack holds no more than \d{5} here, the last of COUNT-UP\n[\s\S]*\nok\n=> 2$/,
+);
+expect(
+  "calls nested in 38 stacks return, are left and are cleaned up after, as in one",
+  await run(
+    [
+      "(defvar *cleaned* 0)",
+      "(defun sum (list) (if list (+ (first list) (sum (rest list))) 0))",
+      "(defun down (n f)",
+      "  (if (zerop n) (funcall f) (unwind-protect (1+ (down (1- n) f)) (incf *cleaned*))))",
+      "(sum (loop for i to 9000 collect i))",
+      "(down 9000 (lambda () 0))",
+      "(catch 'out (down 9000 (lambda () (throw 'out :thrown))))",
+      '(handler-case (down 9000 (lambda () (error "deep"))) (error (e) (princ-to-string e)))',
+      "(restart-case (down 3000 (lambda () (invoke-restart 'back 7))) (back (x) (* 2 x)))",
+      "*cleaned*",
+      "(sum (loop for i to 9000 collect i))",
+      "(down 1000 (lambda () (ext:quit 4)))",
+    ].join("\n"),
+  ),
+  'error\n=> 40504500\n=> 9000\n=> :THROWN\n=> "deep"\n=> 14\n=> 30000\n=> 40504500\nstderr The program ended itself with code 4\n',
+);
+expect(
+  "the function named is the program's, not a form that `eval' was given",
+  await run("(defun again () (eval '(again)))\n(again)"),
+  /^error\nstderr main\.lisp:2: The calls are nested too deeply: the stack holds no more than \d{4,} here, the last of AGAIN\n/,
+);
+const through = "(defun through (n) (first (mapcar (lambda (x) (1+ (through x))) (list (1+ n)))))";
+expect(
+  "calls through ECL's own functions fill its stack, which a program can handle",
+  `${await run(`${through}\n(through 0)`)}\n${await run(`${through}\n(handler-case (through 0) (storage-condition () :full))\n(+ 1 1)`)}`,
+  /^error\nstderr main\.lisp:2: The calls are nested too deeply: the stack holds no more than \d{4} here, the last of THROUGH\n[\s\S]*\nok\n=> :FULL\n=> 2$/,
+);
+expect(
+  "and once they have ended the program has its stacks again, and all its memory",
+  await run(
+    `${through}\n(dotimes (i 5) (block nil (handler-bind ((storage-condition (lambda (c) c (return)))) (through 0))))\n(length (loop for i below 100000 collect (list i)))`,
+  ),
+  "ok\n=> NIL\n=> 100000",
+);
+expect(
+  "data nested too deeply is told as that, not as calls",
+  await run(
+    "(defun nest (n) (let ((l nil)) (dotimes (i n l) (setf l (list l)))))\n(progn (equal (nest 100000) (nest 100000)) (copy-tree (nest 100000)))",
+  ),
+  /^error\nstderr main\.lisp:2: This data is nested too deeply for the stack, or it holds itself\n/,
 );
 expect(
   "a full memory is an error that a program can handle",
   `${await run("(defvar *l* nil)\n(loop (push (make-array 1000000) *l*))")}\n${await run("(handler-case (let ((l nil)) (loop (push (make-array 1000000) l))) (storage-condition () :full))")}`,
   /^error\nstderr main\.lisp:2: STORAGE-EXHAUSTED: The program's data filled the memory it can have, 512 MB\n[\s\S]*\nok\n=> :FULL$/,
+);
+expect(
+  "it is the 512 MB that the message names",
+  await run(
+    "(let ((l nil)) (handler-case (loop (push (make-array 1000000) l)) (storage-condition () (length l))))",
+  ),
+  /^ok\n=> 13\d$/,
 );
 
 // Runs apart.
@@ -237,6 +353,28 @@ expect(
   await endless('(loop (write-line "x"))'),
   /^timeout \d{3,} ok\n=> :BESIDE ok\n=> 1$/,
 );
+/** What a program that sleeps for good has shown, which then is stopped. */
+async function asleep(text: string) {
+  const uri = pkg.open(text, { uri: `playground:///run/${opened++}.lisp` });
+  const stop = new AbortController();
+  let printed = "";
+  const onItems = (items: { data?: unknown }[]) => {
+    for (const { data } of items) printed += (data as { text: string }).text;
+    stop.abort();
+  };
+  await pkg
+    .produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      { timeoutMs: 60_000, onItems, signal: stop.signal },
+    )
+    .catch(() => {});
+  return printed;
+}
+expect(
+  "a program that sleeps has shown first what it printed",
+  await asleep('(princ "a")\n(sleep 1000)'),
+  "a",
+);
 expect("no command of the machine is run", await run('(ext:system "echo no")'), "ok\n=> -1");
 
 // The other outputs.
@@ -246,6 +384,11 @@ expect(
   "the form at the cursor is expanded until it uses no macro of the program",
   await run(macros, { output: "expand", at: [2, 9] }),
   "ok\n(unless* nil (f 1) (f 1))\n(when (not nil) (f 1) (f 1))",
+);
+expect(
+  "a macro that gives itself is expanded once, and an error in a form before the cursor names it",
+  `${await run("(defmacro self () '(self))\n(self)", { output: "expand", at: [1, 2] })}\n${await run('(print "🙂")\n(defvar *x* (car 5))\n(when 1 2)', { output: "expand", at: [2, 2] })}\n${await run("(defmacro bad (x) (car x))\n(bad 1)", { output: "expand", at: [1, 2] })}`,
+  /^ok\n\(self\)\nerror\nstderr This form needs those before it, and one of them fails:\nmain\.lisp:2: SIMPLE-TYPE-ERROR: [\s\S]*\nerror\nstderr main\.lisp:2: SIMPLE-TYPE-ERROR: /,
 );
 expect(
   "a form with no macro says so, and the program before it is not run",
@@ -291,9 +434,34 @@ expect(
       '(macrolet ((n () (error "ran"))) (n))',
       '(eval-when (:compile-toplevel) (error "ran"))',
       '(print (load-time-value (error "ran")))',
+      '(macrole\\T ((n () (error "ran"))) (n))',
+      '(print (LOAD-|TIME|-value (error "ran")))',
+      '(ext:compiler-let ((*a* (error "ran"))) 1)',
+      '(defpackage :zz (:use :cl) (:documentation (error "ran")) (:lock (error "ran")))',
+      "(in-package :zz)",
+      "(print 1d99999999)",
     ].join("\n"),
   ),
   "",
+);
+expect(
+  "a form that uses a macro of the document is not compiled, for ECL does not know what it means",
+  await marks(
+    "(defmacro with ((name value) &body body) `(let ((,name ,value)) ,@body))\n(print (with (x 1) (car x 2)))",
+  ),
+  "",
+);
+expect(
+  "after a form that changes the reader nothing is checked, and it says so; its name in a text is none",
+  await marks(
+    '(defun f () "Not *readtable*." 1)\n(print one)\n(set-macro-character #\\! (lambda (s c) c (read s)))\n(print !two)',
+  ),
+  "4 3:2 This may change how the text after this form is read, so that is not checked\n2 2:8 The variable one is defined nowhere",
+);
+expect(
+  "lists too deep for the editor are told, and the next text is checked",
+  `${await marks(`'${"(".repeat(100_000)}${")".repeat(100_000)}`)}\n${await marks(`(print ${"(list ".repeat(900)}${")".repeat(900)})`)}\n${await marks("(f)")}`,
+  /^1 1:1002 More than 1000 lists are around this one\n[\s\S]*2 1:2 The function f is defined nowhere$/,
 );
 expect(
   "a name that the document defines in any way is known",
@@ -313,9 +481,57 @@ expect(
       "(print level)",
       "#+ecl (print 1) #-ecl (other)",
       "(labels ((up (n) (down n)) (down (n) (up n))) (up 1))",
+      "(print (list (d-x (make-dot :x 1)) '#S(point :x 1)))",
+      "(multiple-value-setq (quotient rest-of-it) (floor 7 2))",
+      "(setf one 1 (values two three) (floor 7 2))",
+      "(print (list quotient rest-of-it one two three))",
+      "(define-setf-expander lastguy (x) (values nil nil nil nil x))",
+      "(push 2 (lastguy (list 1)))",
+      "(defun outer () (defun inner () 1) (inner))",
     ].join("\n"),
   ),
   "",
+);
+expect(
+  "a call with the standard's parameters has no mark, where ECL's documentation has others",
+  await marks(
+    [
+      "(last '(1 2) 2)",
+      "(count-if-not #'oddp '(1 2) :start 1)",
+      "(constantp 1 nil)",
+      "(macro-function 'when nil)",
+      '(pathname-name "a" :case :local)',
+      "(lcm)",
+      "(gethash 1 (make-hash-table))",
+      "(gethash 1 (make-hash-table) 2 3)",
+      "(last)",
+    ].join("\n"),
+  ),
+  [
+    "2 8:2 gethash takes (key hash-table &optional (default nil)), and is given 4 arguments",
+    "2 9:2 last takes (list &optional (n 1)), and is given 0 arguments",
+  ].join("\n"),
+);
+
+/** What the editor answers for a place in a text. */
+async function ask(method: "hover" | "definition", text: string, character: number) {
+  const uri = pkg.open(text, { uri: `playground:///ask/${opened++}.lisp` });
+  const answer = await pkg.request(`textDocument/${method}`, {
+    textDocument: { uri },
+    position: { line: 0, character },
+  });
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  return JSON.stringify(answer);
+}
+expect(
+  "a name with its package has a hover, and the parameters are the right ones",
+  `${await ask("hover", "(ext:getenv 1)", 6)}\n${await ask("hover", "(last l)", 2)}`,
+  /ext:getenv[\s\S]*package `EXT`[\s\S]*\(last list &optional \(n 1\)\)/,
+);
+expect(
+  "the definition of a local name is where it is bound, not that of the same name outside",
+  await ask("definition", "(progn (defvar x 1) (let ((x 2)) (print x)))", 41),
+  /"range":\{"start":\{"line":0,"character":27\},"end":\{"line":0,"character":28\}\}/,
 );
 expect(
   "one text's packages and names are not the next one's",

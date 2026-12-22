@@ -16,9 +16,9 @@ import { type ProduceContext, serve } from "@paidia/worker";
 import { Lines } from "../scheme/reader.ts";
 import { loadExecute } from "./execute.ts";
 import { definitions } from "./names.ts";
-import { formAt, offsetOf, type Part, placed, plain } from "./places.ts";
+import { charactersBefore, formAt, offsetOf, type Part, placed, plain } from "./places.ts";
 import type { End } from "./program.ts";
-import { listAt, read } from "./reader.ts";
+import { listAt, read, type Span } from "./reader.ts";
 
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
@@ -34,10 +34,20 @@ const stderr = (text: string): Item => ({
   data: { stream: "stderr", text },
 });
 
+/** A full stack, in words. Calls alone fill none with fewer than some hundreds: then it was data. */
+const full = (calls: number, last: string | undefined) =>
+  calls < 200
+    ? "This data is nested too deeply for the stack, or it holds itself"
+    : `The calls are nested too deeply: the stack holds no more than ${calls} here${
+        last ? `, the last of ${last}` : ""
+      }`;
+
 /** What ended a program, in words; none if it came to its end. */
 function said({ failure, ending, deepest }: End): { message: string; type?: string } | undefined {
   if (failure) {
-    const { message, type } = failure;
+    const { message, type, deep, calls } = failure;
+    if (deep !== undefined)
+      return { message: full(deep, calls.find((call) => !call.standard)?.name) };
     if (type === "STORAGE-EXHAUSTED")
       return { message: "The program's data filled the memory it can have, 512 MB", type };
     if (type === "SIMPLE-CONDITION")
@@ -48,12 +58,9 @@ function said({ failure, ending, deepest }: End): { message: string; type?: stri
     return { message: plain(message), ...(type ? { type } : {}) };
   }
   if (!ending || "exit" in ending) return undefined;
-  if ("deep" in ending)
-    return {
-      message: `The calls are nested too deeply: the browser's stack holds no more than ${ending.deep} here${
-        deepest ? `, the last of ${deepest}` : ""
-      }`,
-    };
+  if ("deep" in ending) return { message: full(ending.deep, deepest) };
+  if (ending.crash === "out of memory")
+    return { message: "The browser has no memory left for this program" };
   return { message: `ECL itself failed: ${ending.crash}` };
 }
 
@@ -143,19 +150,25 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
           items: [{ kind: "text/plain", data: "Put the cursor in a form." }],
         };
       const parts = partsOf(given);
+      const main = parts.at(-1) as Part;
       const before = [
-        ...parts.slice(0, -1).flatMap((p) => sources(p.text)),
-        ...sources(text, top.start),
+        ...parts.slice(0, -1).flatMap((p) => sources(p)),
+        ...sources(main, top.start),
       ];
+      const [start = 0] = charactersBefore(text, [form.start]);
       const items: Item[] = [];
       const end = await execute(
         call,
-        `(:definitions (${before.map(lisp).join(" ")}) :form ${lisp(text.slice(form.start, form.end))})`,
+        `(:definitions (${before.join(" ")}) :form ${place(main, start, form)})`,
         (some) => items.push(...some),
         signal,
       );
-      const words = said(end);
-      if (words) return { status: "error", items: [stderr(`${words.message}\n`)] };
+      const failed = report(end, parts, text).filter((i) => i.kind !== DIAGNOSTICS);
+      if (failed.length > 0) {
+        const itself = end.part === main.name && end.form === start;
+        const why = "This form needs those before it, and one of them fails:\n";
+        return { status: "error", items: itself ? failed : [stderr(why), ...failed] };
+      }
       const codes = items.filter((i) => i.kind === "application/vnd.playground.code+json");
       if (codes.length === 0)
         return {
@@ -226,11 +239,21 @@ const listing = (text: string) =>
     )
     .join("\n");
 
-/** The forms of a text, up to an offset, each as text. */
-const sources = (text: string, to = text.length): string[] =>
-  read(text)
-    .forms.filter((f) => f.end <= to && !(f.type === "list" && !f.closed))
-    .map((f) => text.slice(f.start, f.end));
+/** A form for the driver: the name of its part, where in that it begins, in characters, its text. */
+const place = (part: Part, start: number, form: Span) =>
+  `(${lisp(part.name)} ${start} ${lisp(part.text.slice(form.start, form.end))})`;
+
+/** The forms of a part, up to an offset. */
+function sources(part: Part, to = part.text.length): string[] {
+  const forms = read(part.text).forms.filter(
+    (f) => f.end <= to && !(f.type === "list" && !f.closed),
+  );
+  const starts = charactersBefore(
+    part.text,
+    forms.map((f) => f.start),
+  );
+  return forms.map((form) => place(part, starts.next().value as number, form));
+}
 
 world.starting(
   fetch("config.json")

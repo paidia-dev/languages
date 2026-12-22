@@ -6,8 +6,8 @@
  * and compiles it to bytecode, with the macros that ECL itself defines and without evaluating it
  * (`check` in driver.lisp): the compiler's errors, and the functions and variables that are used and
  * defined nowhere. Only `defpackage` and `in-package` are evaluated, for they say how the names after
- * them are read, and a `require` of one of the site's own libraries. A form is not compiled if that would run code of the document: one that names a
- * macro the document defines, or has `macrolet`, `load-time-value` or `#.`.
+ * them are read, and a `require` of one of the site's own libraries. A form is not compiled if that
+ * would run code of the document (`runs` in driver.lisp) or if it names a macro the document defines.
  */
 import {
   type CompletionItem,
@@ -21,7 +21,7 @@ import { type Ecl, startEcl } from "./ecl.ts";
 import { fetchLibraries } from "./libraries.ts";
 import { type Defined, definitions, locals } from "./names.ts";
 import { type Problem, marks } from "./places.ts";
-import { type Atom, changesReader, nameOf, read, within } from "./reader.ts";
+import { type Atom, changesReader, type Datum, nameOf, read, within } from "./reader.ts";
 import { isCalled, signature, type Word, written } from "./words.ts";
 
 const scope = globalThis as unknown as {
@@ -57,8 +57,13 @@ async function start(): Promise<void> {
 }
 scope.playground.starting(start());
 
-/** What compiling would run code of; and `:include`, which wants a structure that is there. */
-const RUNS = new Set(["MACROLET", "LOAD-TIME-VALUE", "COMPILER-LET", "INCLUDE"]);
+/** What is not read: `#.` runs code, `#1=` can hold itself, and `1d99999999` takes too long. */
+const unreadable = (datum: Datum) =>
+  datum.type === "marked"
+    ? /^#(\.|\d+=)/.test(datum.mark)
+    : datum.type === "atom" && /^[+-]?[\d.]+[defls][+-]?\d{6,}$/i.test(datum.text);
+
+const SEVERITY = { error: 1, warning: 2, hint: 4 } as const;
 
 async function diagnose(document: Document): Promise<Diagnostic[]> {
   const { text } = document;
@@ -74,14 +79,21 @@ async function diagnose(document: Document): Promise<Diagnostic[]> {
     let whole = true;
     let readable = true;
     for (const datum of within(form)) {
-      if (datum.type === "marked" && /^#(\.|\d+=)/.test(datum.mark)) readable = false;
-      if (datum.type !== "atom") continue;
-      const { name } = nameOf(datum);
-      if (macros.has(name) && datum !== definedBy(form)) whole = false;
-      if (RUNS.has(name)) whole = false;
+      if (unreadable(datum)) readable = false;
+      if (datum.type === "atom" && macros.has(nameOf(datum).name) && datum !== definedBy(form))
+        whole = false;
     }
     if (readable) requests.push(`(${form.start} ${lisp(source)} ${whole ? "t" : "nil"})`);
-    if (changesReader(source)) break;
+    const change = changesReader(form);
+    if (change && form !== forms.at(-1)) {
+      problems.push({
+        start: change.start,
+        end: change.end,
+        severity: "hint",
+        message: "This may change how the text after this form is read, so that is not checked",
+      });
+      break;
+    }
   }
 
   if (ecl) {
@@ -98,7 +110,7 @@ async function diagnose(document: Document): Promise<Diagnostic[]> {
   const lines = new Lines(text);
   return problems.map(({ message, severity, ...span }) => ({
     range: lines.range(span),
-    severity: severity === "error" ? 1 : 2,
+    severity: SEVERITY[severity],
     source: "common-lisp",
     message,
   }));

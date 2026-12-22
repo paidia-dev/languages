@@ -6,6 +6,29 @@
 
 (in-package "PLAYGROUND")
 
+;;; What differs from ECL as it is
+
+;; Both read commands from the input, and at its end they end the program.
+(ext:package-lock "COMMON-LISP" nil)
+(defmacro step (form)
+  "Evaluates FORM: there is nobody to answer a stepper here."
+  form)
+(ext:package-lock "COMMON-LISP" t)
+(defun si::tpl (&rest options)
+  (declare (ignore options))
+  (error "There is no listener here"))
+
+;; The parameters that ECL's documentation has wrong, for the editor.
+(loop for (name . parameters) in
+      '((code-char code) (constantp form &optional environment) (digit-char weight &optional (radix 10))
+        (count-if-not predicate sequence &key (start 0) end from-end key)
+        (last list &optional (n 1)) (lcm &rest integers)
+        (macro-function symbol &optional environment)
+        (pathname-device pathname &key (case :local)) (pathname-directory pathname &key (case :local))
+        (pathname-host pathname &key (case :local)) (pathname-name pathname &key (case :local))
+        (pathname-type pathname &key (case :local)))
+      do (ext:annotate name :lambda-list nil parameters))
+
 ;;; The program
 
 (defvar *arguments* '())
@@ -50,10 +73,47 @@
                        (t (incf start))))))
             (t (return start))))))
 
+(defun holds-itself (value)
+  "Whether VALUE is inside itself, as far as `printed' looks."
+  (let ((state (make-hash-table :test 'eq)))
+    (labels ((shows-slots (x)
+               ;; Not if a method of the program prints it.
+               (let ((method (first (compute-applicable-methods #'print-object (list x t)))))
+                 (eq (first (clos:method-specializers method)) (find-class 'structure-object))))
+             (inside (x depth)
+               (when (< depth *print-level*)
+                 (typecase x
+                   (cons
+                    (loop repeat *print-length*
+                          for rest = x then (cdr rest)
+                          while (consp rest) do
+                            (enter (car rest) (1+ depth))
+                            (when (eq (cdr rest) x) (return-from holds-itself t))))
+                   ((array t)
+                    (loop for i below (min *print-length* (array-total-size x)) do
+                      (enter (row-major-aref x i) (1+ depth))))
+                   (structure-object
+                    (when (shows-slots x)
+                      (loop for nil in (clos:class-slots (class-of x)) for i from 0 do
+                        (enter (si:structure-ref x (type-of x) i) (1+ depth))))))))
+             (enter (x depth)
+               (when (typep x '(or cons (array t) structure-object))
+                 (case (gethash x state)
+                   (:open (return-from holds-itself t))
+                   (:done)
+                   (t (setf (gethash x state) :open)
+                      (inside x depth)
+                      (setf (gethash x state) :done))))))
+      (enter value 0)
+      nil)))
+
 (defun printed (value)
-  "VALUE as a listener prints it, of a circular list only the start."
-  (let ((*print-length* (or *print-length* 200))
-        (*print-level* (or *print-level* 100)))
+  "VALUE as a listener prints it, but no more than 200 elements of a list, and with labels if it
+holds itself."
+  (let* ((*print-length* (or *print-length* 200))
+         (*print-level* (or *print-level* 100))
+         ;; Always on, it would also label what is only there twice.
+         (*print-circle* (or *print-circle* (holds-itself value))))
     (handler-case (prin1-to-string value)
       (serious-condition () "a value that cannot be printed"))))
 
@@ -84,8 +144,12 @@
 (defvar *reading* nil
   "The stream a form is being read from.")
 
-(defvar *input* nil
-  "The stream of the reader's input.")
+(defvar *inputs* '()
+  "The streams that end with the reader's input.")
+
+(defun decimal (number)
+  "NUMBER as text, however the program has numbers printed."
+  (let ((*print-base* 10) (*print-radix* nil)) (princ-to-string number)))
 
 (defvar *end*)
 (setf (documentation '*end* 'variable) "What is thrown to when the run ends.")
@@ -96,21 +160,28 @@
       (let ((*print-length* 16) (*print-level* 8) (*print-circle* t) (*print-pretty* nil)
             (*print-readably* nil))
         (cond ((and (typep condition 'end-of-file)
-                    (eq (stream-error-stream condition) *input*))
+                    (member (stream-error-stream condition) *inputs*))
                "The program read past the end of its input")
               ;; ECL has no words for these: `#<a DIVISION-BY-ZERO 0x13e7860>'.
-              ((and (typep condition 'arithmetic-error)
-                    (ignore-errors (arithmetic-error-operation condition)))
-               (format nil "~a in (~a~{ ~s~})" (type-of condition)
-                       (arithmetic-error-operation condition)
-                       (arithmetic-error-operands condition)))
+              ((typep condition 'arithmetic-error)
+               (if (ignore-errors (arithmetic-error-operation condition))
+                   (format nil "~a in (~a~{ ~s~})" (type-of condition)
+                           (arithmetic-error-operation condition)
+                           (arithmetic-error-operands condition))
+                   (typecase condition
+                     (division-by-zero "A division by zero")
+                     (floating-point-overflow "The result is too large for a float")
+                     (floating-point-invalid-operation "The result is not a number")
+                     (t "The result is no number that there is"))))
               (t (string-right-trim '(#\Newline #\Space) (princ-to-string condition)))))
     (serious-condition () "an error that cannot be printed")))
 
 (defun end-with (condition)
   "Tells CONDITION, which nothing in the program handled, and ends the run."
   (when *reading*
-    (tell "at" (princ-to-string (file-position *reading*))))
+    (tell "at" (decimal (file-position *reading*))))
+  (when (typep condition 'ext:stack-overflow)
+    (tell "deep" (decimal (- (si::ihs-top) *base*))))
   (tell "message" (words-of condition))
   (tell "type" (let ((*print-case* :upcase)) (princ-to-string (type-of condition))))
   (dolist (name (ignore-errors (calls)))
@@ -139,7 +210,7 @@
   (let ((stream (make-string-input-stream text)))
     (loop
       (let ((start (blank-end text (file-position stream))))
-        (tell "form" (princ-to-string start))
+        (tell "form" (decimal start))
         (let ((form (let ((*reading* stream)) (read stream nil stream))))
           (when (eq form stream) (return))
           (evaluate form (and shown-from (>= start shown-from))))))))
@@ -160,12 +231,12 @@
      (setf *end* (list 'end)
            *arguments* ,arguments
            ext:*unprocessed-ecl-command-args* (cons "main.lisp" *arguments*)
-           *input* (make-string-input-stream ,input)
-           *standard-input* *input*
-           *terminal-io* (make-two-way-stream *input* *standard-output*)
+           *standard-input* (make-string-input-stream ,input)
+           *terminal-io* (make-two-way-stream *standard-input* *standard-output*)
+           *inputs* (list *standard-input* *terminal-io* *query-io* *debug-io*)
            *base* (si::ihs-top))
      (catch *end*
-       (let ((*package* (find-package "COMMON-LISP-USER"))) ,@body)
+       (let ((*package* (find-package "COMMON-LISP-USER")) (*gensym-counter* 1)) ,@body)
        (tell "end" ""))))
 
 (defun request (text)
@@ -181,10 +252,17 @@
 
 ;;; What a form means
 
-(defun define (texts)
-  "Evaluates the forms of TEXTS that define something."
-  (dolist (text texts)
-    (let ((form (read-from-string text)))
+(defun form-of (place)
+  "The form of PLACE, (part start text), which is told."
+  (destructuring-bind (part start text) place
+    (tell "part" part)
+    (tell "form" (decimal start))
+    (read-from-string text)))
+
+(defun define (places)
+  "Evaluates the forms of PLACES that define something."
+  (dolist (place places)
+    (let ((form (form-of place)))
       (when (and (consp form)
                  (or (member (car form) *defining*) (eq (car form) 'eval-when)))
         (eval form)))))
@@ -197,16 +275,17 @@
     (prin1-to-string form)))
 
 (defun expand (text)
-  "(:definitions (text...) :form text): the form with its macro expanded, and again as long as
+  "(:definitions (place...) :form place): the form with its macro expanded, and again as long as
 that gives a use of a macro that is not Common Lisp's own."
   (destructuring-bind (&key definitions form) (request text)
     (with-program ()
       (define definitions)
-      (let ((form (read-from-string form)))
+      (let ((form (form-of form)))
         (loop repeat 20 do
           (multiple-value-bind (expansion expanded) (macroexpand-1 form)
             (unless expanded (return))
             (tell "code" (source expansion))
+            (when (equal expansion form) (return))
             (setf form expansion)
             (when (and (consp form)
                        (symbolp (car form))
@@ -214,11 +293,11 @@ that gives a use of a macro that is not Common Lisp's own."
               (return))))))))
 
 (defun bytecode (text)
-  "(:definitions (text...) :form text): the bytecode of the form, or of the function it defines."
+  "(:definitions (place...) :form place): the bytecode of the form, or of the function it defines."
   (destructuring-bind (&key definitions form) (request text)
     (with-program ()
       (define definitions)
-      (let ((form (read-from-string form)))
+      (let ((form (form-of form)))
         (tell "code"
               (with-output-to-string (*standard-output*)
                 (if (and (consp form) (eq (car form) 'defun))
@@ -322,20 +401,42 @@ with each global variable it reads, and nil."
                   (t (unless state (incf least)) (incf most))))
           (and (>= count least) (or (null most) (<= count most)))))))
 
+(defun runs (form)
+  "Whether to compile FORM may run code that it holds, or needs a structure that is not there."
+  (loop while (consp form)
+        thereis (runs (pop form))
+        finally (return (member form '(macrolet load-time-value ext:compiler-let ffi:c-inline
+                                       :include)))))
+
+(defvar *checking* (copy-readtable nil)
+  "How the document is read: a structure `#S(...)' is nil, for its type is not defined here.")
+(set-dispatch-macro-character #\# #\S
+                              (lambda (stream character number)
+                                (declare (ignore character number))
+                                (read stream t nil t)
+                                nil)
+                              *checking*)
+
 (defun check-form (start text whole)
   "Reads the form that begins at START; if WHOLE, compiles it and tells what it refers to."
-  (tell "form" (princ-to-string start))
+  (tell "form" (decimal start))
   (let ((form (with-input-from-string (stream text)
                 (let ((*reading* stream))
                   (handler-bind ((error (lambda (condition)
-                                          (tell "at" (princ-to-string (file-position stream)))
+                                          (tell "at" (decimal (file-position stream)))
                                           (tell "unread" (words-of condition))
                                           (return-from check-form nil))))
                     ;; Of `#-ecl (print 1)' there is no form.
                     (read stream nil nil))))))
     (when (and (consp form)
                (member (car form) '(defpackage in-package)))
-      (handler-case (eval form)
+      (handler-case
+          (eval (if (eq (car form) 'defpackage)
+                    ;; ECL evaluates what these two hold.
+                    (remove-if (lambda (option)
+                                 (and (consp option) (member (car option) '(:documentation :lock))))
+                               form)
+                    form))
         (error (condition) (tell "error" (words-of condition))))
       (return-from check-form nil))
     (let ((library (library-of form)))
@@ -343,7 +444,7 @@ with each global variable it reads, and nil."
         (handler-case (use-library library)
           (error (condition) (tell "error" (words-of condition))))
         (return-from check-form nil)))
-    (when whole
+    (when (and whole (not (runs form)))
       (let ((ext:*action-on-undefined-variable*
               (lambda (text variable)
                 (declare (ignore text))
@@ -369,7 +470,8 @@ with each global variable it reads, and nil."
 libraries that the text asks for."
   (forget)
   (let ((*package* (find-package "COMMON-LISP-USER"))
-        (*read-eval* nil))
+        (*read-eval* nil)
+        (*readtable* *checking*))
     (dolist (form (request text))
       (apply #'check-form form)))
   (tell "end" ""))

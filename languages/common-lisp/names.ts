@@ -45,7 +45,11 @@ const KINDS: Record<string, Defined["kind"]> = {
   "DEFINE-CONDITION": "condition",
   DEFSTRUCT: "structure",
   DEFTYPE: "type",
+  "DEFINE-SETF-EXPANDER": "accessor",
 };
+
+/** Forms that give variables a value, of which each second item is a place. */
+const SETS = new Set(["SETF", "SETQ", "PSETF", "PSETQ"]);
 
 /** Forms whose own forms are at the top as well, or may define functions all the same. */
 const AROUND = new Set([
@@ -71,6 +75,8 @@ const words = (text: string, { start, end }: Str) =>
 
 export function definitions(text: string, forms: readonly Datum[] = read(text).forms): Defined[] {
   const found: Defined[] = [];
+  /** The slots of each structure, for one that includes it. */
+  const structures = new Map<string, Atom[]>();
   const add = (atom: Atom, kind: Defined["kind"], more: Partial<Defined> = {}) => {
     const { name } = nameOf(atom);
     found.push({ name, kind, signature: atom.text, atom, ...more });
@@ -85,17 +91,24 @@ export function definitions(text: string, forms: readonly Datum[] = read(text).f
       for (const inner of form.items.slice(1)) visit(inner);
       return;
     }
-    if ((operator === "SETF" || operator === "SETQ") && isAtom(second)) add(second, "variable");
-    if (operator === "SETF" && isList(second)) {
-      // (setf (fdefinition 'name) ...)
-      const [place, of] = second.items;
-      if (
-        (named(place, "FDEFINITION") || named(place, "SYMBOL-FUNCTION")) &&
-        of?.type === "marked" &&
-        isAtom(of.datum)
-      )
-        add(of.datum, "function");
-    }
+    if (operator === "MULTIPLE-VALUE-SETQ" && isList(second))
+      for (const name of second.items) if (isAtom(name)) add(name, "variable");
+    if (SETS.has(operator))
+      for (let i = 1; i < form.items.length; i += 2) {
+        const place = form.items[i];
+        if (isAtom(place)) add(place, "variable");
+        if (!isList(place)) continue;
+        // (setf (values a b) ...), and (setf (fdefinition 'name) ...)
+        const [kind, of] = place.items;
+        if (named(kind, "VALUES"))
+          for (const name of place.items.slice(1)) if (isAtom(name)) add(name, "variable");
+        if (
+          (named(kind, "FDEFINITION") || named(kind, "SYMBOL-FUNCTION")) &&
+          of?.type === "marked" &&
+          isAtom(of.datum)
+        )
+          add(of.datum, "function");
+      }
     if (operator === "DECLAIM")
       for (const declaration of form.items.slice(1))
         if (isList(declaration) && named(declaration.items[0], "SPECIAL"))
@@ -125,7 +138,7 @@ export function definitions(text: string, forms: readonly Datum[] = read(text).f
                 signature: `(${of.text} ${head.text})`,
               });
           }
-    if (kind === "structure") structure(form, second as Datum, head, add);
+    if (kind === "structure") structure(form, second as Datum, head, structures, add);
   };
   for (const form of forms) visit(form);
   return found;
@@ -158,12 +171,13 @@ function structure(
   form: List,
   second: Datum,
   head: Atom,
+  structures: Map<string, Atom[]>,
   add: (atom: Atom, kind: Defined["kind"], more: Partial<Defined>) => void,
 ): void {
   const lower = head.text;
   const more = (made: string, kind: Defined["kind"], signature: string) =>
     add(head, kind, { name: made.toUpperCase(), signature });
-  const slots = form.items
+  let slots = form.items
     .slice(2)
     .map((slot) => (isList(slot) ? slot.items[0] : slot))
     .filter(isAtom);
@@ -179,6 +193,9 @@ function structure(
     const given = isAtom(value) ? nameOf(value).name : undefined;
     const none = given === "NIL";
     switch (nameOf(key).name) {
+      case "INCLUDE":
+        slots = [...(structures.get(given ?? "") ?? []), ...slots];
+        break;
       case "CONC-NAME":
         prefix = !given || none ? "" : (value as Atom).text.replace(/^[:#]+/, "");
         break;
@@ -197,6 +214,7 @@ function structure(
         break;
     }
   }
+  structures.set(nameOf(head).name, slots);
   const keys = slots.map((slot) => ` ${slot.text}`).join("");
   for (const maker of makers) more(maker, "function", `(${maker}${keys ? ` &key${keys}` : ""})`);
   if (copier) more(copier, "function", `(${copier} ${lower})`);

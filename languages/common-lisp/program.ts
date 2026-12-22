@@ -17,6 +17,8 @@ export interface Failure {
   calls: { name: string; standard: boolean }[];
   /** Where in the text the reader stood, if it was reading. */
   at?: number;
+  /** How many calls there were when one of ECL's own stacks was full. */
+  deep?: number;
 }
 
 /** How a call of the driver ended. */
@@ -80,6 +82,9 @@ const TOLD: Record<string, (text: string) => void> = {
   standard: (name) => failure().calls.push({ name, standard: true }),
   at: (text) => {
     failure().at = Number(text);
+  },
+  deep: (text) => {
+    failure().deep = Number(text);
   },
   deepest: (text) => {
     end.deepest = text;

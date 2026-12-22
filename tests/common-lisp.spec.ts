@@ -79,7 +79,7 @@ test("Common Lisp runs a program, completes and shows an error", async ({ page }
     code: [],
   });
 
-  // An error with its place and calls; calls as deep as this browser's stack holds.
+  // An error with its place and calls; calls deeper than one of the browser's stacks holds.
   const boom = await run("boom", "(defun f (x) (list (/ 1 x)))\n(print 1)\n(f 0)\n");
   expect(boom.status).toBe("error");
   expect(boom.text).toMatch(
@@ -87,10 +87,10 @@ test("Common Lisp runs a program, completes and shows an error", async ({ page }
   );
   const deep = await run(
     "deep",
-    "(defun depth (n) (if (zerop n) 0 (1+ (depth (1- n)))))\n(print (depth 800))\n(depth 1000000)\n",
+    "(defun depth (n) (if (zerop n) 0 (1+ (depth (1- n)))))\n(print (depth 9500))\n(depth 1000000)\n",
   );
   expect(deep.text).toMatch(
-    /800 main\.lisp:3: The calls are nested too deeply: the browser's stack holds no more than \d{3,} here, the last of DEPTH/,
+    /9500 main\.lisp:3: The calls are nested too deeply: the stack holds no more than \d{5} here, the last of DEPTH/,
   );
 
   // The macro at the cursor, written out, and a function's bytecode.
@@ -145,7 +145,8 @@ test("a Common Lisp program that never ends holds neither the playground beside 
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(async () => {
     await window.harness.playground("common-lisp", "endless", {
-      code: '(defvar *x* 1)\n(princ "going")\n(terpri)\n(loop)\n',
+      // It prints "forty": the text of the program is in the playground too.
+      code: '(defvar *x* 1)\n(format t "~r~%" 40)\n(loop)\n',
     });
     await window.harness.playground("common-lisp", "beside", {
       code: "(list :bound (boundp '*x*))\n",
@@ -154,7 +155,7 @@ test("a Common Lisp program that never ends holds neither the playground beside 
   const endless = page.locator("#endless");
   const beside = page.locator("#beside");
   await endless.locator(".pg-run").click();
-  await expect(endless).toContainText("going", { timeout: 60_000 });
+  await expect(endless).toContainText("forty", { timeout: 60_000 });
   await beside.locator(".pg-run").click();
   await expect(beside).toContainText("=> (:BOUND NIL)", { timeout: 30_000 });
 
@@ -168,7 +169,7 @@ test("a Common Lisp program that never ends holds neither the playground beside 
   await expect(beside).toContainText("=> 42", { timeout: 30_000 });
   await endless.locator(".pg-run").click();
   await expect(endless.locator(".pg-stop")).toBeEnabled();
-  await expect(endless).toContainText("going");
+  await expect(endless).toContainText("forty");
   await endless.locator(".pg-stop").click();
   await expect(endless.locator(".pg-run")).toBeEnabled();
 });

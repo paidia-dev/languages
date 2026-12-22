@@ -6,6 +6,15 @@ const all = (text: string) =>
   definitions(text).map(({ kind, signature }) => `${kind} ${signature}`);
 
 describe("definitions", () => {
+  it("knows every variable that a form at the top sets", () => {
+    expect(all("(setf a 1 (values b c) (f) (car d) 2) (multiple-value-setq (e) 1)")).toEqual([
+      "variable a",
+      "variable b",
+      "variable c",
+      "variable e",
+    ]);
+  });
+
   it("knows functions, macros and variables, with what they say of themselves", () => {
     const text =
       '(defun half (n &optional\n (by 2)) "Half." (/ n by))\n(defmacro my-if (c a) `(if ,c ,a))\n(defvar *x* "a" "An x.")\n(progn (defconstant +k+ 1))\n(setf y 2)';
@@ -39,6 +48,15 @@ describe("definitions", () => {
         "(defstruct (node (:conc-name n-) (:constructor new (v)) (:copier nil) (:predicate nil)) v)",
       ),
     ).toEqual(["structure node", "function (new &key v)", "accessor (n-v node)"]);
+    expect(
+      all("(defstruct a x) (defstruct (b (:include a (x 1)) (:copier nil)) y)").slice(5),
+    ).toEqual([
+      "structure b",
+      "function (make-b &key x y)",
+      "function (b-p object)",
+      "accessor (b-x b)",
+      "accessor (b-y b)",
+    ]);
   });
 });
 

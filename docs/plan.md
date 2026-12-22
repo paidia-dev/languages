@@ -3849,8 +3849,9 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   |---|---|
   | `-O2`, where ECL has `-O0` | at `-O0` the Fibonacci number of 24 overflowed Chromium's stack |
   | WebAssembly's own exceptions for `longjmp` | not JavaScript's, which are slower |
-  | Binaryen's passes before and after `--spill-pointers` | the collector finds a value only on the stack in memory. The pass puts there what is in a local, and `--flatten` first puts every value in one. Without it a collection at the wrong moment lost values; with it a collection at every allocation changes nothing |
+  | Binaryen's passes before and after `--spill-pointers` | the collector finds a value only on the stack in memory. The pass puts there what is in a local, and `--flatten` first puts every value in one. Without it a collection at the wrong moment lost values. With it a test program prints the same with a collection at every allocation |
   | a stack of 16 MB, the program's data 512 MB at most | ECL then reports a full memory itself, as `storage-exhausted`, which a program can handle |
+  | three functions behind the linker's `--wrap` (`playground.c`) | the interpreter's call goes on in another of the browser's stacks ("Calls" below); the collector does not clear the stack by a recursion that is as deep; a program that sleeps shows first what it printed |
 
 - **The patch** (`ecl.patch`, LGPL-2.1-or-later, applied with `-F0`):
 
@@ -3866,54 +3867,72 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   ECL's own `ext:octets-to-string` asks for all memory for more than 4,191 bytes, natively too.
 - **Run** evaluates the program form by form, as `load` does. Printed text streams (`text/x-ansi`).
   The values of a form come as a listener prints them (`text/plain`), but for a definition's, and
-  for a `nil` or an echo right after printed text. An error that nothing handles ends the run: its
-  place, its type, the program's functions it came through, and a mark. Arithmetic errors say their
-  operation (`DIVISION-BY-ZERO in (/ 1 0)`), for which ECL has no words. `break` and `*debugger-hook*`
-  work, and there is no debugger to wait in. The output, the values and the marks are one output:
-  only the run gives them.
+  for a `nil` or an echo right after printed text. Of a list 200 elements are shown, then `...`; a
+  value that holds itself is shown with labels, `#1=(1 . #1#)`. An error that nothing handles ends
+  the run: its place, its type, the program's functions it came through, and a mark. Arithmetic
+  errors say their operation (`DIVISION-BY-ZERO in (/ 1 0)`), for which ECL has no words. `break`
+  and `*debugger-hook*` work, and there is no debugger to wait in; `step` evaluates its form. The
+  output, the values and the marks are one output: only the run gives them.
 - **Two more outputs, on demand:** the form at the cursor with its macro expanded, until it is one of
   Common Lisp's own, and the bytecode of the function at the cursor. They evaluate the definitions
-  before that form, and nothing else.
-- **Each program runs in an ECL of its own,** in a worker that ends with the run (as ClojureScript's,
-  L41). So a run can redefine a standard function, a package or the reader, fill the memory or never end,
-  and no other run notices. The next one's ECL is started once a run has ended.
-- **The editor runs nothing of the document** but `defpackage` and `in-package`, which say how the
-  names after them are read, and the `require` of a library that the site itself gave. A scan with
-  places finds what is not closed; then ECL reads each form and compiles it. Marked are the compiler's errors, functions and variables that nothing defines, and calls
-  with a wrong number of arguments (from the constants and the listing of the bytecode). A form is not
-  compiled if that would run code of the document: a use of its own macros, `macrolet`,
-  `load-time-value`, `#.`. Hover and completion have ECL's own documentation strings, and for the 50 names
-  most used of those without one a line written here; definitions are those of the document.
-- **Libraries of a site's own:** `sources = { mine = ./mine.lisp; }`. The package's ECL compiles each
-  to its bytecode file when the package is built, and `(require "mine")` finds it, in the editor too. One
-  that does not compile stops the build with its name and the reason. Published libraries need an order
-  for their files, which ASDF gives natively (`asdf:concatenate-source-op`): not built.
+  before that form, and nothing else; an error in one of those is told with its line.
+- **Each program runs in an ECL of its own,** in a worker that ends with the run (as
+  ClojureScript's, L41). So a run can redefine a standard function, a package or the reader, fill
+  the memory or never end, and no other run notices. The next one's ECL is started once a run has
+  ended.
+- **The editor runs nothing of the document** but `defpackage`, without the two options that ECL
+  evaluates (`:documentation`, `:lock`), and `in-package`: they say how the names after them are
+  read; and the `require` of a library that the site itself gave. A scan with places finds what is
+  not closed; then ECL reads each form and compiles it. Marked are the compiler's errors, functions
+  and variables that nothing defines, and calls with a wrong number of arguments (from the constants
+  and the listing of the bytecode). Read but not compiled is a form that uses a macro of the
+  document, or that names `macrolet`, `load-time-value` or `compiler-let`, as ECL itself reads the
+  names: to compile these runs what they hold. One with `#.` or `#1=` is not read. After a form that
+  may change the reader nothing is checked, and a hint says so. Hover and completion have ECL's own
+  documentation strings, and for the 50 names most used of those without one a line written here;
+  twelve functions have the standard's parameters, for which ECL's documentation has others.
+  Definitions are those of the document.
+- **Libraries of a site's own:** `sources = { mine = ./mine.lisp; }`. The package's ECL compiles
+  each to its bytecode file when the package is built, and `(require "mine")` finds it, in the
+  editor too. One that does not compile stops the build with its name and the reason. Published
+  libraries need an order for their files, which ASDF gives natively (`asdf:concatenate-source-op`):
+  not built.
 - **As native ECL.** The ANSI test suite, 21 of its 24 chapters (not files, pathnames and system
-  construction): 21,420 tests, of which none fails that passes natively, but for six in `numbers` that
-  compare the last digit of `acos` or `cis` or the sign of a zero in `asinh` and `acosh` (musl's
-  functions, not glibc's). Two programs of 313 lines, floats and their errors above all, print the
-  same.
+  construction): 21,420 tests, of which none fails that passes natively, but for six in `numbers`
+  that compare the last digit of `acos` or `cis` or the sign of a zero in `asinh` and `acosh`
+  (musl's functions, not glibc's). Two programs of 313 lines, floats and their errors above all,
+  print the same.
 - **What differs:**
-  - **Calls nest less deep.** A plain recursion reaches about 1,150 calls in Chromium, 2,300 in
-    Firefox and 2,600 in WebKit, through `mapcar` 580, 800 and 1,500; natively over 10,000. The run then
-    ends, and the message names the depth. The stack is the browser's: `WebAssembly.promising` runs the
-    program on one about twice as deep, and Binaryen's passes give the interpreter fewer locals.
-  - **Long floats** print 34 digits. Emscripten computes `exp`, `log`, `expt` and what is made of them
-    as of double floats: 16 digits are right. A program that uses one is told so, once.
-  - Fixnums have 30 bits, which shows only in `most-positive-fixnum` and in speed.
-  - No files but in memory, no processes (`ext:system` gives -1, `ext:run-program` an error), no network.
-- **Size and times.** 1.28 MB to download (the module 0.98, the documentation strings 0.19; a program
-  alone 1.22), 5.6 MB on disk. Starting takes 0.6 to 0.9 s in the three browsers under a load of 40, a run
-  10 to 140 ms, 0.1 to 0.4 s right after another. With half a core (363 of 636 periods throttled)
-  1.4 to 2.8 s and 40 to 170 ms, 0.2 to 0.5 s right after another. A run may take 20 s, seven times
-  the slowest start with its first run. At half a core a program that fills its memory one cons at a
-  time meets that limit first.
-- **Licences.** ECL and GMP are LGPL-2.1-or-later, some of ECL's files LGPL-2.0-or-later; the package
-  has their source's address, the patch and `playground.c`, and says how to link it anew. The author
-  allowed on 2026-12-22 `Boehm-GC` (the collector), the notices of MIT and Symbolics on `loop`
-  (`LicenseRef-MIT-Symbolics-Loop`) and Boeing's on `defpackage` (`LicenseRef-Boeing-Defpackage`). The
-  last asks that changes to its file be recorded, and the file is unchanged. `format` and the pretty
-  printer are CMU Common Lisp's, in the public domain. Their notices are in `ecl.NOTICES.txt`.
+  - **Calls nest less deep.** A plain recursion reaches 10,900 calls in Chromium, 11,800 in Firefox
+    and 12,300 in WebKit, natively 16,800; through `mapcar` 1,500 in each, natively 5,900. The run
+    then ends, and the message names the depth. One of Chromium's stacks holds about 1,150 calls. So
+    after 250 the next goes on in a new one, 40 at most: WebAssembly's stack switching, which a
+    browser without it does not do (WebKit then reaches about 2,500). A stack takes up to 500 calls
+    if deeper ones come back soon, or a loop there would switch at each call. Firefox takes 0.2 ms
+    for a switch, and after very many in one run it has no memory left, which the message says. Only
+    ECL's own stack of 16 MB, which calls through its C functions fill first, gives a condition that
+    a program can handle (`storage-condition`).
+  - **Long floats** print 34 digits. Emscripten computes `exp`, `log`, `expt` and what is made of
+    them as of double floats: 16 digits are right. A program that uses one is told so, once.
+  - Fixnums have 30 bits. Above 536,870,911 an integer is no `fixnum`: `(check-type x fixnum)`, a
+    slot of `:type fixnum` and an array of `:element-type 'fixnum` refuse it, and a method on
+    `fixnum` is not chosen, where natively all of these work.
+  - No files but in memory, no processes (`ext:system` gives -1, `ext:run-program` an error), no
+    network.
+- **Size and times.** 1.28 MB to download (the module 0.98, the documentation strings 0.19; a
+  program alone 1.21), 5.6 MB on disk. Starting takes 0.3 to 0.6 s in the three browsers under a
+  load of 33, a first run 10 to 40 ms, one right after another 0.1 to 0.2 s. With half a core 1.4 to
+  2.8 s, 40 to 170 ms and 0.2 to 0.5 s. A run may take 20 s, seven times the slowest start with its
+  first run. At half a core a program that fills its memory one cons at a time meets that limit
+  first.
+- **Licences.** ECL and GMP are LGPL-2.1-or-later, some of ECL's files LGPL-2.0-or-later; the
+  package has their source's address, the patch and `playground.c`, and says how to link it anew.
+  The author allowed on 2026-12-22 `Boehm-GC` (the collector), the notices of MIT and Symbolics on
+  `loop` (`LicenseRef-MIT-Symbolics-Loop`) and Boeing's on `defpackage`
+  (`LicenseRef-Boeing-Defpackage`). The last asks that changes to its file be recorded, and the file
+  is unchanged. `format` and the pretty printer are CMU Common Lisp's, in the public domain. Their
+  notices are in `ecl.NOTICES.txt`. Linked from Emscripten are musl and its own runtime (MIT) and
+  LLVM's compiler-rt, which computes long doubles (`Apache-2.0 WITH LLVM-exception`).
 
 Checked by the unit tests (the reader with places, definitions), `common-lisp-conformance`,
 `-behaviour`, `-input`, `-libraries`, `-native` and `-ansi` (about 80 s for the module's part), and

@@ -42,6 +42,9 @@ describe("read", () => {
     expect(messages('(a "b)')).toEqual(['3 This string is not closed: " is missing']);
     expect(messages("#| a")).toEqual(["0 This comment is not closed: |# is missing"]);
     expect(messages("(a ')")).toEqual(["3 Nothing comes after '"]);
+    expect(messages(`a ${"(".repeat(100_000)}`)).toEqual([
+      "1002 More than 1000 lists are around this one",
+    ]);
   });
 });
 
@@ -49,6 +52,7 @@ it("names symbols as Common Lisp does", () => {
   const name = (text: string) => nameOf(read(text).forms[0] as Datum & { type: "atom" });
   expect(name("foo")).toEqual({ name: "FOO" });
   expect(name("|Foo|")).toEqual({ name: "Foo" });
+  expect(name("mac|ro|le\\t")).toEqual({ name: "MACroLEt" });
   expect(name(":key")).toEqual({ name: "KEY", package: "KEYWORD" });
   expect(name("ext:quit")).toEqual({ name: "QUIT", package: "EXT" });
   expect(name("si::x")).toEqual({ name: "X", package: "SI" });

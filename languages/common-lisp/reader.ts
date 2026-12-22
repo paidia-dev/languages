@@ -46,6 +46,9 @@ export interface Read {
   errors: ReadError[];
 }
 
+/** How many lists may be around a place: one forgotten in a loop that writes text would fill the stack. */
+const DEEPEST = 1000;
+
 const isSpace = (c: string) => /[\s]/.test(c);
 /** What ends a token: a macro character that is one inside tokens too. */
 const isDelimiter = (c: string) => isSpace(c) || "()\"';`,".includes(c);
@@ -102,8 +105,12 @@ export function read(text: string): Read {
 
   function list(start: number, open: number, plain: boolean): List {
     i = open + 1;
-    depth++;
     const items: Datum[] = [];
+    if (++depth > DEEPEST) {
+      if (!unfinished) error(open, i, `More than ${DEEPEST} lists are around this one`);
+      unfinished = true;
+      i = end;
+    }
     for (;;) {
       const item = next();
       if (item) items.push(item);
@@ -215,8 +222,12 @@ export function* within(form: Datum): Generator<Datum> {
 /** The name a symbol has, as Common Lisp reads it: in capitals, its package apart. */
 export function nameOf({ text }: Atom): { name: string; package?: string } {
   const at = text.search(/(?<=[^:#]):|^:/);
+  // But for what is between bars or after a backslash.
   const upper = (part: string) =>
-    /[|\\]/.test(part) ? part.replace(/\|([^|]*)\||\\(.)/g, "$1$2") : part.toUpperCase();
+    part.replace(
+      /\|([^|]*)\||\\(.)|[^|\\]+/gs,
+      (all, bars?: string, one?: string) => bars ?? one ?? all.toUpperCase(),
+    );
   if (text.startsWith("#:")) return { name: upper(text.slice(2)) };
   if (at < 0) return { name: upper(text) };
   return {
@@ -241,8 +252,20 @@ export function listAt(form: Datum, offset: number): List | undefined {
   return found;
 }
 
-const READER =
-  /\b(set-macro-character|set-dispatch-macro-character|make-dispatch-macro-character|set-syntax-from-char|copy-readtable|readtable-case|\*readtable\*|\*read-base\*)/i;
+const READER = new Set([
+  "SET-MACRO-CHARACTER",
+  "SET-DISPATCH-MACRO-CHARACTER",
+  "MAKE-DISPATCH-MACRO-CHARACTER",
+  "SET-SYNTAX-FROM-CHAR",
+  "COPY-READTABLE",
+  "READTABLE-CASE",
+  "*READTABLE*",
+  "*READ-BASE*",
+]);
 
-/** Whether a form may change how the text after it is read. */
-export const changesReader = (text: string): boolean => READER.test(text);
+/** The name in a form by which it may change how the text after it is read. */
+export function changesReader(form: Datum): Atom | undefined {
+  for (const datum of within(form))
+    if (datum.type === "atom" && READER.has(nameOf(datum).name)) return datum;
+  return undefined;
+}

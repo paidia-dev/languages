@@ -3,7 +3,7 @@ import type { Defined } from "./names.ts";
 import { type Datum, type List, nameOf, operatorOf, read, type Span, within } from "./reader.ts";
 
 export interface Problem extends Span {
-  severity: "error" | "warning";
+  severity: "error" | "warning" | "hint";
   message: string;
 }
 
@@ -15,6 +15,17 @@ export function offsetOf(text: string, characters: number): number {
     at += character.length;
   }
   return at;
+}
+
+/** The offset in characters of each of some places that are in the order of the text. */
+export function* charactersBefore(text: string, offsets: Iterable<number>): Generator<number> {
+  let at = 0;
+  let characters = 0;
+  for (const offset of offsets) {
+    characters += [...text.slice(at, offset)].length;
+    at = offset;
+    yield characters;
+  }
 }
 
 /** ECL's words for an error, without the names it gives a text that is no file. */
@@ -50,10 +61,14 @@ export function marks(
   const problems: Problem[] = [];
   const known = new Set(own.map((d) => d.name));
   const macros = new Set(own.filter((d) => d.kind === "macro").map((d) => d.name));
-  // A macro of the program can define what its form names.
-  for (const form of forms)
+  for (const form of forms) {
+    // A macro of the program can define what its form names.
     if (macros.has(operatorOf(form) ?? ""))
       for (const datum of within(form)) if (datum.type === "atom") known.add(nameOf(datum).name);
+    // A function that another one defines when it is called.
+    for (const { items } of lists(form).filter((list) => operatorOf(list) === "DEFUN"))
+      if (items[1]?.type === "atom") known.add(nameOf(items[1]).name);
+  }
 
   let form: Datum | undefined;
   let at = 0;
