@@ -5,8 +5,8 @@
  */
 import type { Print } from "../javascript/console.ts";
 import type { Program } from "./engine.ts";
+import { nested } from "../nested.ts";
 import type { Unit } from "./instance.ts";
-import { nested } from "./nested.ts";
 import type { Call, Job, Said, Stop } from "./program.ts";
 
 /** A place of the program. Lines and columns count from 1, hidden lines from 0 down. */

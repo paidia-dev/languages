@@ -82,7 +82,7 @@ const NODE_WORLD = `{
     playground: { node: { getBuiltinModule: process.getBuiltinModule } },
   });
   parentPort.on("message", (data) => tell("message", { data }));
-  // Node's note that the loader of ../javascript/module.ts is experimental.
+  // Node's note that the loader of javascript/module.ts is experimental.
   process.removeAllListeners("warning");
   process.on("unhandledRejection", (reason) => tell("unhandledrejection", { reason }));
 }`;
