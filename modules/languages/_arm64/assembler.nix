@@ -171,6 +171,8 @@ let
     cp ${src}/llvm/LICENSE.TXT $out/llvm.LICENSE.txt
     # LLVM's own files with other terms, of those a link map shows in the module.
     sed -n '1,/^ \*\//p' ${src}/llvm/lib/Support/xxhash.cpp > $out/llvm-xxhash.LICENSE.txt
+    sed -n '1,/^ \*\//p' ${src}/llvm/lib/Support/MD5.cpp > $out/llvm-md5.LICENSE.txt
+    grep -q 'public domain' $out/llvm-md5.LICENSE.txt
     cp ${wasi-libc}/LICENSE $out/wasi-libc.LICENSE.txt
     cp ${wasi-libc}/LICENSE-MIT $out/wasi-libc-mit.LICENSE.txt
     cp ${wasi-libc}/LICENSE-APACHE-LLVM $out/wasi-libc-apache.LICENSE.txt

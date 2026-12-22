@@ -38,8 +38,9 @@
 # LLVM is nixpkgs' (_arm64/assembler.nix).
 #
 # Licences: ASim is MIT (its LICENSE; the `ISC' of its package.json is npm's default). LLVM is
-# Apache-2.0 with LLVM's exception, and BSD in one file; the C library MIT, BSD and CC0 in parts.
-# Each is shipped beside the files. The help texts and the grammar are this package's.
+# Apache-2.0 with LLVM's exception, BSD in one file and the public domain in another (MD5); the C
+# library MIT, BSD and CC0 in parts. Each is shipped beside the files. The help texts and the
+# grammar are this package's.
 {
   lib,
   self,
@@ -221,7 +222,7 @@ let
             status = "error";
           }
         ];
-    license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND CC0-1.0";
+    license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND CC0-1.0 AND LicenseRef-Public-Domain";
   };
 
   mkArm64Engine =
