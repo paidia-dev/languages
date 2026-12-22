@@ -312,9 +312,9 @@ in
         cp -r ${./_java} $TMPDIR/javac-source/nix
         cp ${pkgs.writeText "README" ''
           The source of the javac in compiler.wasm: openjdk/ (OpenJDK ${compiler.jdkRevision}),
-          compiled by the recipe in teavm-javac/, which holds that project's changes
-          (compiler/src/main/java/org/teavm/javac/Patches.java), with the patches in nix/ and
-          built as nix/compiler.nix says.
+          compiled by the recipe in teavm-javac/. That project changed javac as it compiles it, the
+          last time on 2026-11-08: compiler/src/main/java/org/teavm/javac/Patches.java. The patches
+          in nix/ change the recipe and TeaVM, not javac; nix/compiler.nix builds with them.
         ''} $TMPDIR/javac-source/README
         tar -C $TMPDIR --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
           -c javac-source | ${pkgs.xz}/bin/xz -9e > $out/javac-source.tar.xz
