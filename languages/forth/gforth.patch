@@ -1,7 +1,7 @@
 What Gforth 1.0.0 needs on WebAssembly (docs/plan.md L35). Everything but the constraint in
-engine.c, the two lines of main.c and the two of startup.fs stands in for memory protection.
-engine/prim.i is generated from prim, and shipped with the release; the changes there are the
-same words in both.
+engine.c, the two lines of main.c and the two of startup.fs stands in for memory protection,
+or for what a C library checks when memory is freed. engine/prim.i is generated from prim and
+shipped with the release: the patch changes only the generated file.
 
 diff -ru a/engine/engine.c b/engine/engine.c
 --- a/engine/engine.c
@@ -15,7 +15,7 @@ diff -ru a/engine/engine.c b/engine/engine.c
    } while(0)
  #else
  #define ALIVE_DEBUGGING(x) ((void)0)
-@@ -222,21 +222,59 @@
+@@ -222,21 +222,63 @@
  
  /* conversion on fetch */
  
@@ -37,9 +37,13 @@ diff -ru a/engine/engine.c b/engine/engine.c
 +#ifdef __EMSCRIPTEN__
 +/* WebAssembly has no guard pages. So a primitive looks, at the deepest item it reads, whether
 +   that is in the page after its stack; a branch, whether a stack has reached the page before
-+   it; and what reads or writes at an address, whether that is in the first 1024 bytes, which
-+   hold nothing. */
++   it; and what reads or writes at an address, whether that is below the module's data, where
++   nothing is. */
 +extern void gforth_segv(void *addr);
++extern char __global_base;
++extern UCell gforth_traps;
++extern void *block_allocate(size_t size), *block_resize(void *addr, size_t size);
++extern void block_free(void *addr);
 +#define IN_PAGE(addr,page) ((UCell)((Address)(addr)-(Address)(page))<65536)
 +#define SEGV_IF(bad,addr) if (__builtin_expect((bad),0)) gforth_segv((void *)(addr))
 +#define DEEPEST(a,i,stack,page) \
@@ -53,7 +57,7 @@ diff -ru a/engine/engine.c b/engine/engine.c
 +#define READ_F(item) \
 +  (*({ typeof(item) *_a=&(item); Cell _i=_a-(typeof(_a))fp; DEEPEST(_a,_i,fp,up->fp0) _a; }))
 +#define PICKED(item,page) (*({ typeof(item) *_a=&(item); SEGV_IF(IN_PAGE(_a,page),_a); _a; }))
-+#define AT(addr) (*({ typeof(addr) _a=(addr); SEGV_IF((UCell)_a<1024,_a); _a; }))
++#define AT(addr) (*({ typeof(addr) _a=(addr); SEGV_IF((char *)_a<&__global_base,_a); _a; }))
 +/* forth.h's own, as support.c uses them too. */
 +#undef vm_twoCell2d
 +#undef vm_twoCell2ud
@@ -90,7 +94,7 @@ diff -ru a/engine/engine.c b/engine/engine.c
  
  /* conversion on store */
  
-@@ -351,7 +389,7 @@
+@@ -351,7 +393,7 @@
  #if DEBUG
  #define NAME(string) if(debug) { saved_ip=ip; asmcomment(string); fprintf(stderr,"%08lx depth=%3ld tos=%016lx: "string"\n",(Cell)ip,((user_area*)up)->sp0+DEPTHOFF-sp,sp[0]);}
  #else /* !DEBUG */
@@ -99,7 +103,7 @@ diff -ru a/engine/engine.c b/engine/engine.c
  /* the asm here is to avoid reordering of following stuff above the
     assignment; this is an old-style asm (no operands), and therefore
     is treated like "asm volatile ..."; i.e., it prevents most
-@@ -549,6 +587,7 @@
+@@ -549,6 +591,7 @@
    void * prv;
  #endif
    register user_area* up UPREG = gforth_UP;
@@ -131,7 +135,15 @@ diff -ru a/engine/main.c b/engine/main.c
 diff -ru a/engine/prim.i b/engine/prim.i
 --- a/engine/prim.i
 +++ b/engine/prim.i
-@@ -2744,7 +2744,7 @@
+@@ -2373,6 +2373,7 @@
+ {
+ #line 575 "prim"
+ SPs->handler = a_oldhandler;
++gforth_traps = 0;
+ #line 2377 "prim.i"
+ }
+ 
+@@ -2744,7 +2745,7 @@
  sp += -1;
  {
  #line 638 "prim"
@@ -140,7 +152,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 2749 "prim.i"
  }
  
-@@ -9146,7 +9146,7 @@
+@@ -9146,7 +9147,7 @@
  sp += 1;
  {
  #line 1694 "prim"
@@ -149,7 +161,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9151 "prim.i"
  }
  
-@@ -9633,7 +9633,7 @@
+@@ -9633,7 +9634,7 @@
  #endif
  {
  #line 1740 "prim"
@@ -158,7 +170,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9638 "prim.i"
  }
  
-@@ -9672,7 +9672,7 @@
+@@ -9672,7 +9673,7 @@
  sp += -1;
  {
  #line 1745 "prim"
@@ -167,7 +179,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9677 "prim.i"
  }
  
-@@ -9713,7 +9713,7 @@
+@@ -9713,7 +9714,7 @@
  sp += 2;
  {
  #line 1749 "prim"
@@ -176,7 +188,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9718 "prim.i"
  }
  
-@@ -9752,7 +9752,7 @@
+@@ -9752,7 +9753,7 @@
  sp += 2;
  {
  #line 1753 "prim"
@@ -185,7 +197,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9757 "prim.i"
  }
  
-@@ -9788,7 +9788,7 @@
+@@ -9788,7 +9789,7 @@
  #endif
  {
  #line 1759 "prim"
@@ -194,7 +206,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9793 "prim.i"
  }
  
-@@ -9829,7 +9829,7 @@
+@@ -9829,7 +9830,7 @@
  sp += 2;
  {
  #line 1785 "prim"
@@ -203,7 +215,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 9834 "prim.i"
  }
  
-@@ -9871,7 +9871,7 @@
+@@ -9871,7 +9872,7 @@
  sp += 3;
  {
  #line 1815 "prim"
@@ -212,7 +224,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  a_addr[1] = w1;
  #line 9877 "prim.i"
  }
-@@ -9911,7 +9911,7 @@
+@@ -9911,7 +9912,7 @@
  sp += -1;
  {
  #line 1823 "prim"
@@ -221,7 +233,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  w1 = a_addr[1];
  #line 9917 "prim.i"
  }
-@@ -10069,7 +10069,7 @@
+@@ -10069,7 +10070,7 @@
  sp += -1;
  {
  #line 1854 "prim"
@@ -230,7 +242,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  c_addr2 = c_addr1+1;
  #line 10075 "prim.i"
  }
-@@ -10268,7 +10268,7 @@
+@@ -10268,7 +10269,7 @@
  sp += 1;
  {
  #line 1890 "prim"
@@ -239,7 +251,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 10273 "prim.i"
  }
  
-@@ -10312,7 +10312,7 @@
+@@ -10312,7 +10313,7 @@
  sp += 3;
  {
  #line 1896 "prim"
@@ -248,7 +260,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 10317 "prim.i"
  }
  
-@@ -10741,7 +10741,7 @@
+@@ -10741,7 +10742,7 @@
  sp += 1;
  {
  #line 2025 "prim"
@@ -257,7 +269,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
    ;
  u2 = (c_addr1+u1)-c_addr2;
  #if 0
-@@ -10798,7 +10798,7 @@
+@@ -10798,7 +10799,7 @@
  sp += 1;
  {
  #line 2048 "prim"
@@ -266,7 +278,37 @@ diff -ru a/engine/prim.i b/engine/prim.i
    ;
  u2 = (c_addr1+u1)-c_addr2;
  #line 10805 "prim.i"
-@@ -14460,7 +14460,7 @@
+@@ -11863,7 +11864,7 @@
+ sp += -1;
+ {
+ #line 2273 "prim"
+-a_addr = (Cell *)malloc_l(u?u:1);
++a_addr = (Cell *)block_allocate(u?u:1);
+ wior = IOR(a_addr==NULL);
+ #line 11869 "prim.i"
+ }
+@@ -11907,7 +11908,7 @@
+ #endif
+ {
+ #line 2281 "prim"
+-free_l(a_addr);
++block_free(a_addr);
+ wior = 0;
+ #line 11913 "prim.i"
+ }
+@@ -11960,9 +11961,9 @@
+    on SunOS 4.1.2. */
+ /* close ' to keep fontify happy */
+ if (a_addr1==NULL)
+-  a_addr2 = (Cell *)malloc_l(u);
++  a_addr2 = (Cell *)block_allocate(u);
+ else
+-  a_addr2 = (Cell *)realloc_l(a_addr1, (u ? u : 1));
++  a_addr2 = (Cell *)block_resize(a_addr1, (u ? u : 1));
+ wior = IOR(a_addr2==NULL);	/* !! Define a return code */
+ if(wior)
+   a_addr2 = a_addr1; /* in case of an error, keep a_addr1 */
+@@ -14460,7 +14461,7 @@
  fp += 1;
  {
  #line 2657 "prim"
@@ -275,7 +317,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 14465 "prim.i"
  }
  
-@@ -14498,7 +14498,7 @@
+@@ -14498,7 +14499,7 @@
  fp += -1;
  {
  #line 2661 "prim"
@@ -284,7 +326,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 14503 "prim.i"
  }
  
-@@ -14539,7 +14539,7 @@
+@@ -14539,7 +14540,7 @@
  {
  #line 2665 "prim"
  #ifdef IEEE_FP
@@ -293,7 +335,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  !! df@
  #endif
-@@ -14586,7 +14586,7 @@
+@@ -14586,7 +14587,7 @@
  {
  #line 2674 "prim"
  #ifdef IEEE_FP
@@ -302,7 +344,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  !! df!
  #endif
-@@ -14628,7 +14628,7 @@
+@@ -14628,7 +14629,7 @@
  {
  #line 2682 "prim"
  #ifdef IEEE_FP
@@ -311,7 +353,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  !! sf@
  #endif
-@@ -14675,7 +14675,7 @@
+@@ -14675,7 +14676,7 @@
  {
  #line 2691 "prim"
  #ifdef IEEE_FP
@@ -320,7 +362,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  !! sf!
  #endif
-@@ -18444,7 +18444,7 @@
+@@ -18444,7 +18445,7 @@
  sp += 1;
  {
  #line 3188 "prim"
@@ -329,7 +371,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #line 18449 "prim.i"
  }
  
-@@ -18813,7 +18813,7 @@
+@@ -18813,7 +18814,7 @@
  u = *(UWyde*)c_addr;
  #else
  UWyde wy;
@@ -338,7 +380,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  u = wy;
  #endif
  #line 18820 "prim.i"
-@@ -18860,7 +18860,7 @@
+@@ -18860,7 +18861,7 @@
  *(UWyde*)c_addr = w;
  #else
  UWyde wy = w;
@@ -347,7 +389,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #endif
  #line 18866 "prim.i"
  }
-@@ -18901,7 +18901,7 @@
+@@ -18901,7 +18902,7 @@
  u = *(UTetrabyte*)c_addr;
  #else
  UTetrabyte tb;
@@ -356,7 +398,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  u = tb;
  #endif
  #line 18908 "prim.i"
-@@ -18948,7 +18948,7 @@
+@@ -18948,7 +18949,7 @@
  *(UTetrabyte*)c_addr = w;
  #else
  UTetrabyte tb = w;
@@ -365,7 +407,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #endif
  #line 18954 "prim.i"
  }
-@@ -19118,7 +19118,7 @@
+@@ -19118,7 +19119,7 @@
  *(UOctabyte*)c_addr = w;
  #else
  UOctabyte ob = w;
@@ -374,7 +416,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #endif
  #line 19124 "prim.i"
  }
-@@ -19159,7 +19159,7 @@
+@@ -19159,7 +19160,7 @@
  u = *(UOctabyte*)c_addr;
  #else
  UOctabyte ob;
@@ -383,7 +425,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  u = ob;
  #endif
  #line 19166 "prim.i"
-@@ -19230,7 +19230,7 @@
+@@ -19230,7 +19231,7 @@
  UTetrabyte tb[2];
  tb[1]=DHI(ud);
  tb[0]=DLO(ud);
@@ -392,7 +434,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #   endif
  #  else
  UOctabyte ob=DLO(ud);
-@@ -19294,7 +19294,7 @@
+@@ -19294,7 +19295,7 @@
  # if defined(BUGGY_LL_SIZE) || (SIZEOF_CHAR_P == 4)
  #  if (SIZEOF_CHAR_P == 4)
  UTetrabyte tb[2];
@@ -401,34 +443,34 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #   ifdef WORDS_BIGENDIAN
  D_IS(ud, tb[0], tb[1]);
  #   else
-@@ -19793,7 +19793,7 @@
+@@ -19791,7 +19792,7 @@
+ #ifdef HAS_ATOMIC
+ w2 = __atomic_exchange_n(a_addr, w1, __ATOMIC_SEQ_CST);
  #elif defined(HAS_SYNC)
- w2 = __sync_lock_test_and_set(a_addr, w1);
+-w2 = __sync_lock_test_and_set(a_addr, w1);
++w2 = __sync_lock_test_and_set(&AT(a_addr), w1);
  #else
--w2 = *a_addr;
-+w2 = AT(a_addr);
+ w2 = *a_addr;
  *a_addr = w1;
- #endif
- #line 19800 "prim.i"
-@@ -19843,7 +19843,7 @@
+@@ -19841,7 +19842,7 @@
+ #ifdef HAS_ATOMIC
+ u2 = __atomic_fetch_add(a_addr, u1, __ATOMIC_SEQ_CST);
  #elif defined(HAS_SYNC)
- u2 = __sync_fetch_and_add(a_addr, u1);
+-u2 = __sync_fetch_and_add(a_addr, u1);
++u2 = __sync_fetch_and_add(&AT(a_addr), u1);
  #else
--u2 = *a_addr;
-+u2 = AT(a_addr);
+ u2 = *a_addr;
  *a_addr += u1;
- #endif
- #line 19850 "prim.i"
-@@ -19899,7 +19899,7 @@
+@@ -19897,7 +19898,7 @@
+ __atomic_compare_exchange_n(a_addr, &uprev, unew, 0,
+ 			    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
  #elif defined(HAS_SYNC)
- uprev = __sync_val_compare_and_swap(a_addr, uold, unew);
+-uprev = __sync_val_compare_and_swap(a_addr, uold, unew);
++uprev = __sync_val_compare_and_swap(&AT(a_addr), uold, unew);
  #else
--uprev = *a_addr;
-+uprev = AT(a_addr);
+ uprev = *a_addr;
  if(*a_addr == uold) *a_addr = unew;
- #endif
- #line 19906 "prim.i"
-@@ -19981,7 +19981,7 @@
+@@ -19981,7 +19982,7 @@
  sp += 1;
  {
  #line 3535 "prim"
@@ -437,7 +479,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  *a_addr = w1;
  #line 19987 "prim.i"
  }
-@@ -20025,7 +20025,7 @@
+@@ -20025,7 +20026,7 @@
  sp += 1;
  {
  #line 3541 "prim"
@@ -449,14 +491,19 @@ diff -ru a/engine/prim.i b/engine/prim.i
 diff -ru a/engine/signals.c b/engine/signals.c
 --- a/engine/signals.c
 +++ b/engine/signals.c
-@@ -263,6 +263,15 @@
+@@ -263,6 +263,20 @@
    throw(code);
  }
  
 +#ifdef __EMSCRIPTEN__
++/* The faults since an exception last reached its handler. Many in a row mean that Gforth's own
++   memory is damaged, and then only the host can end the run. */
++UCell gforth_traps;
++
 +/* What a system with guard pages does of itself. */
 +void gforth_segv(void *addr)
 +{
++  if (gforth_traps++ > 1000) __builtin_trap();
 +  siginfo_t info={.si_addr=addr};
 +  segv_handler(SIGSEGV,&info,NULL);
 +}
@@ -465,6 +512,57 @@ diff -ru a/engine/signals.c b/engine/signals.c
  #endif /* defined(SA_SIGINFO) */
  
  #ifdef SIGCONT
+diff -ru a/engine/support.c b/engine/support.c
+--- a/engine/support.c
++++ b/engine/support.c
+@@ -110,6 +110,47 @@
+ }
+ #endif
+ 
++#ifdef __EMSCRIPTEN__
++/* ALLOCATE, FREE and RESIZE. Emscripten's free takes any address, and one twice; elsewhere the C
++   library stops the program. So each block has its own address, inverted, before it. */
++#define BEFORE 16
++extern void gforth_segv(void *addr);
++static void *marked(Cell *start)
++{
++  if (start == NULL) {
++    errno = ENOMEM;
++    return NULL;
++  }
++  *start = ~(Cell)start;
++  return (Address)start + BEFORE;
++}
++static Cell *unmarked(void *addr)
++{
++  Cell *start = (Cell *)((Address)addr - BEFORE);
++  if (((Cell)addr & (sizeof(Cell) - 1)) || *start != ~(Cell)start)
++    gforth_segv(addr);
++  *start = 0;
++  return start;
++}
++void *block_allocate(size_t size)
++{
++  return marked(size + BEFORE < size ? NULL : malloc(size + BEFORE));
++}
++void block_free(void *addr)
++{
++  if (addr)
++    free(unmarked(addr));
++}
++void *block_resize(void *addr, size_t size)
++{
++  Cell *start = unmarked(addr);
++  void *new = marked(size + BEFORE < size ? NULL : realloc(start, size + BEFORE));
++  if (new == NULL)
++    marked(start);
++  return new;
++}
++#endif
++
+ #ifdef HAS_FILE
+ char *cstr(Char *from, UCell size)
+ /* return a C-string corresponding to the Forth string ( FROM SIZE ).
 diff -ru a/engine/threaded.h b/engine/threaded.h
 --- a/engine/threaded.h
 +++ b/engine/threaded.h

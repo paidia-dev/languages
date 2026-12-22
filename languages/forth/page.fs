@@ -11,6 +11,11 @@ warnings !
 wordlist constant page-words
 get-current  page-words >order definitions
 
+\ `,` and its like look for the dictionary's end, where Gforth has a guard page.
+: page-allot ( n -- addr )
+    dp @ tuck +  dup dictionary-end u> -8 and throw  dp ! ;
+' page-allot ' small-allot replace-word
+
 \ The line of the program that is read, and whether the reading came to its end. A word that
 \ drops its own return address can end it early, without a word from Gforth.
 : page-line? ( -- flag ) sourcefilename s" main.fs" str= ;

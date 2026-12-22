@@ -324,10 +324,12 @@ in
               -e "savesystem two.fi"
             forth -i kernl32l.fi $load comp-i.fs -e "comp-image one.fi two.fi gforth.fi bye"
 
-            # The module: no glue, an `_initialize', and files in its own memory (WASMFS).
+            # The module: no glue, an `_initialize', files in its own memory (WASMFS), and the first
+            # megabyte left empty, so that a number is seldom an address.
             compile indirect INDIRECT_THREADED ${root + "/playground.c"}
             rm indirect/libmain.o
-            link indirect/*.o -sSTANDALONE_WASM -sWASMFS --no-entry -sMAXIMUM_MEMORY=268435456 \
+            link indirect/*.o -sSTANDALONE_WASM -sWASMFS --no-entry -sGLOBAL_BASE=1048576 \
+              -sMAXIMUM_MEMORY=268435456 \
               -sEXPORTED_FUNCTIONS=_malloc,_emscripten_stack_get_current,__emscripten_stack_restore \
               ${pkgs.lib.concatMapStringsSep " " (name: "-Wl,--wrap=${name}") wrapped} \
               -o gforth.wasm

@@ -34,11 +34,11 @@ const FAILED = 1;
 const AT_THE_END = 2;
 const EARLY = 3;
 const IN_A_DEFINITION = 4;
+/** What `resume` gives when one fault follows the other and nothing goes on (playground.c). */
+const DAMAGED = 5;
 /** The numbers of the standard for what WebAssembly stops. */
 const INVALID_ADDRESS = -9;
 const OUT_OF_RANGE = -11;
-/** So many traps in one run mean that Gforth's own memory is damaged. */
-const MOST_TRAPS = 10_000;
 /** Gforth reads text as UTF-8 where the locale says so. */
 const LOCALE = "LANG=C.UTF-8\0";
 /** `errno` for a function this system does not have. */
@@ -171,21 +171,20 @@ export function interpret(
 
   const depth = instance.emscripten_stack_get_current();
   let ended: number | undefined;
-  let traps = 0;
   let go = () => instance.run();
   while (ended === undefined) {
     try {
       ended = go();
     } catch (error) {
       if (error instanceof Exit) ended = error.status;
-      else if (error instanceof WebAssembly.RuntimeError && ++traps < MOST_TRAPS) {
+      else if (error instanceof WebAssembly.RuntimeError) {
         const thrown = /unrepresentable|overflow/i.test(error.message)
           ? OUT_OF_RANGE
           : INVALID_ADDRESS;
         // The C stack stays where the trap left it.
         instance._emscripten_stack_restore(depth);
         go = () => instance.resume(thrown);
-      } else break;
+      } else ended = DAMAGED << 24;
     }
   }
   // A character the program did not finish.
@@ -198,10 +197,10 @@ export function interpret(
   const floats: number[] = [];
   if (ended === LEFT) return { left: true, stack, floats };
   const failed = (failure: Failure) => ({ failure, left: false, stack, floats });
-  if (ended === undefined)
-    return failed({ message: "the program has damaged Gforth's own memory", calls: [] });
   const line = (ended & 0xffffff) - 1;
   const how = ended >>> 24;
+  if (how === DAMAGED)
+    return failed({ message: "the program has damaged Gforth's own memory", calls: [] });
   if (how === EARLY) {
     const message = "the program ended here: a word dropped its own return address";
     return failed({ message, at: wholeLine(source, line), calls: [] });

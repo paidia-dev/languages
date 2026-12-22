@@ -1433,7 +1433,7 @@ and an image with every word that Gforth writes in Forth, compiled.
 - **What is right.** Gforth's own tests, all of them, and the standard's (forth2012-test-suite
   0.13.4) but two of `SUBSTITUTE` with an empty text, which fail in a native Gforth too. Both are
   checks here (`forth-own-tests`, `forth-standard-tests`).
-- **The patch** (`gforth.patch`, GPL-3.0-or-later, about 100 lines). Gforth finds a stack that is
+- **The patch** (`gforth.patch`, GPL-3.0-or-later, about 150 lines). Gforth finds a stack that is
   empty or full, and an address that is none, by pages that the system protects around each. In
   WebAssembly there are none: `+` on an empty stack would add what lies there, and `0 @` would be
   0. So most of the patch looks where the system would:
@@ -1443,21 +1443,23 @@ and an image with every word that Gforth writes in Forth, compiled.
   | `READ`, `READ_F` (`engine.c`) | a primitive looks at the deepest item it takes from the data stack or the floats, and at each it takes from the return stack |
   | `PICKED` (`prim.i`) | the same for `PICK`, `RPICK` and `FPICK`, whose depth is known only as they run |
   | `CHECK_STACKS` (`threaded.h`) | at each branch and call: whether one of the four stacks is full |
-  | `AT` (`prim.i`) | what reads or writes at an address looks whether that is below 1024, where nothing is |
-  | `gforth_segv` (`signals.c`) | gives the address to Gforth's own handler of a memory fault, which says which stack it was and throws the standard's number |
+  | `AT` (`prim.i`) | what reads or writes at an address looks whether that is below the module's data. The module is linked with its first megabyte empty (`-sGLOBAL_BASE`), so a number is seldom an address |
+  | `gforth_segv` (`signals.c`) | gives the address to Gforth's own handler of a memory fault, which says which stack it was and throws the standard's number. After 1,000 faults in a row that reach no `CATCH` the run ends as damaged |
+  | `block_allocate`, `block_free`, `block_resize` (`support.c`) | a mark before each block of `ALLOCATE`, so that `FREE` and `RESIZE` refuse an address that is none, or freed already, where a C library stops the program |
   | two lines in `main.c` | the image is read, not mapped at a fixed address, as on Android |
   | one constraint in `engine.c` | clang has no `X` for a value in WebAssembly |
   | two lines in `startup.fs` | leaves out the C interface, which needs a C compiler, and the disassembler, which needs gdb |
 
   The same look is put around the C functions that work on a range (`MOVE`, `FILL`, `COMPARE`,
-  `TYPE`, files) when the module is linked (`playground.c`). An address outside the module's
-  memory is WebAssembly's own trap: the worker catches it and lets Gforth throw. With all this a
-  program takes about 1.6 times as long.
-- **What is not looked at.** An address from 1024 on that is not the program's, but in the module's
-  memory: `2000 @` gives what the engine has there, where a native Gforth would stop. A program
-  that writes there, or takes the interpreter's own items from the return stack, can break Gforth:
-  it then stops with a message, or never ends, until the time is over. A number too large for a
-  cell is cut, as in any Gforth; the editor warns.
+  `TYPE`, files) when the module is linked (`playground.c`); there it also refuses a range that
+  ends past the memory. `page.fs` lets `,`, `C,`, `2,` and `F,` look for the dictionary's end. An
+  address outside the module's memory is WebAssembly's own trap: the worker catches it and lets
+  Gforth throw. With all this a program takes about 1.6 times as long.
+- **What is not looked at.** An address from 1,048,576 on that is not the program's, but in the
+  module's memory: `2000000 @` gives what the engine has there, where a native Gforth would stop.
+  A program that writes there, or takes the interpreter's own items from the return stack, can
+  break Gforth: it then stops with a message, or never ends, until the time is over. A number
+  too large for a cell is cut, as in any Gforth; the editor warns.
 - **Text is UTF-8**, as in a Gforth with such a locale (`LANG`): `CHAR` and `XKEY` give a character,
   `KEY` a byte. Emscripten's reader of the input takes a byte from 128 on for its end;
   `playground.c` has one that does not.
@@ -1490,7 +1492,7 @@ and an image with every word that Gforth writes in Forth, compiled.
   `playground.c` and `page.fs`, which are linked with it, are under it too. The package's notice
   (`gforth.SOURCE.txt`) says where Gforth's source is, and has these three beside it.
 
-483 kB to download, of which the image is 309, and 527 kB on disk. Load, start and first run in
+483 kB to download, of which the image is 309, and 532 kB on disk. Load, start and first run in
 Chromium, Firefox and WebKit: 0.3, 0.6 and 0.3 s (16 cores, load 41), 0.3, 0.4 and 0.5 s at half a
 core (load 40). `timeoutMs` is 10 s, for the program's own work.
 

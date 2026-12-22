@@ -73,14 +73,18 @@ int __wrap_pselect(int count, fd_set *reads, fd_set *writes, fd_set *errors,
 }
 
 /*
- * The first 1024 bytes hold nothing, and an address there is a mistake, which
+ * Below the module's data is nothing, and an address there is a mistake, which
  * a system with memory protection stops. The engine looks at the addresses
  * that `@`, `!` and their like take (gforth.patch); these are the C functions
  * behind the words that work on a range: MOVE, FILL, COMPARE, TYPE and others.
+ * They refuse one that goes past the end of the memory, too.
  */
 extern void gforth_segv(void *address);
+extern char __global_base;
 static void look(const void *address, UCell length) {
-  if ((UCell)address < 1024 && length) gforth_segv((void *)address);
+  UCell from = (UCell)address, size = __builtin_wasm_memory_size(0) * 65536;
+  if (length && (from < (UCell)&__global_base || from > size || length > size - from))
+    gforth_segv((void *)address);
 }
 void *__real_memmove(void *, const void *, size_t);
 void *__wrap_memmove(void *to, const void *from, size_t n) {
@@ -164,8 +168,12 @@ EMSCRIPTEN_KEEPALIVE int run(void) {
 /*
  * Goes on after the engine was stopped by an access outside the memory: Gforth
  * throws `code`, as `gforth_go' does after a signal, whose stacks these are.
+ * After many faults in a row that reach no handler the run ends, with a number
+ * beside those of page.fs.
  */
+extern UCell gforth_traps;
 EMSCRIPTEN_KEEPALIVE int resume(int code) {
+  if (gforth_traps++ > 1000) return 5 << 24;
   static Cell data[24], returns[16];
   static Float floats[1];
   data[15] = code;

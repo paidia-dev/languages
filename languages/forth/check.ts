@@ -153,7 +153,7 @@ await prints(
   "-3 -5 -44 -4 -4 -6 ",
 );
 {
-  // Below 1024 is nothing of the program's. Elsewhere the system would stop each of these.
+  // Below the module's data is nothing. Elsewhere the system would stop each of these.
   const reads = "@ C@ W@ L@ 2@ F@ SF@ DF@ COUNT".split(" ").map((w) => `0 ' ${w} T`);
   const writes = "! C! W! L! +!".split(" ").map((w) => `1 0 ' ${w} T`);
   const ranges = [
@@ -167,10 +167,18 @@ await prints(
     "0 5 ' >FLOAT T",
     "0 5 BL ' SCAN T",
     "0 5 ' ACCEPT T",
+    "2000 ' @ T",
+    "5 1000000 ' ! T",
+    "PAD -3 ' TYPE T",
+    "-1 5 ' TYPE T",
+    "PAD ' FREE T",
+    ": TWICE 9 ALLOCATE THROW DUP FREE THROW FREE ;  ' TWICE T",
+    "PAD 9 ' RESIZE T",
+    "9 0 ' ATOMIC!@ T",
   ];
   const all = [...reads, ...writes, ...ranges, "1 0 2 ' 2! T"];
   await prints(
-    "a word that reads or writes at address 0",
+    "a word that reads or writes where nothing is",
     `: T CATCH . CLEARSTACK FCLEARSTACK ;\n1e 1e\n${all.join("\n")}`,
     "-9 ".repeat(all.length),
     [],
@@ -193,6 +201,8 @@ for (const [name, source, message, at] of [
   ["ABORT", "1 . ABORT", "the program stopped itself with ABORT", "ABORT"],
   ["a number thrown", "1 . 42 THROW", "error #42", "THROW"],
   ["an error after text outside ASCII", ': X 0 / ; ." é日𝄞" 1 X', "Division by zero", "X"],
+  ["a store past the dictionary", ": F BEGIN 1 , AGAIN ;\nF", "Dictionary overflow", "F"],
+  ["memory that is not there", "1 .\n-1 ALLOCATE THROW", "Out of memory", "THROW"],
   ["an empty stack", "1 .\nDROP", "Stack underflow", "DROP"],
   ["an empty stack of floats", "FDROP", "Floating-point stack underflow", "FDROP"],
   ["an empty return stack", ": F RP0 @ RP! R> ;\nF", "Return stack underflow", "F"],
@@ -234,6 +244,11 @@ for (const [name, source, message, at] of [
     () => show(p),
   );
 }
+await prints(
+  "a program that catches many faults goes on",
+  ": F 3000 0 DO -1 ['] @ CATCH 2DROP 0 ['] @ CATCH 2DROP LOOP ; F 5 .",
+  "5 ",
+);
 {
   const p = await produce("1. 2DROP\n: DUP DUP ;\n: LATER ;\n: LATER ;");
   expect(
