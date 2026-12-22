@@ -81,7 +81,7 @@ let
         llvm-ar rc $out/program.a program.o
 
         export EM_CACHE=$TMPDIR/cache
-        emcc -sMEMORY64=1 -O2 "''${flags[@]}" -o program64.o
+        emcc -sMEMORY64=1 -O2 -isystem ${library64}/include "''${flags[@]}" -o program64.o
         llvm-ar rc wide/libprogram.a program64.o
         lib=${library64}/lib
         cp $lib/{crt1.o,libc.a} wide/
@@ -119,6 +119,7 @@ let
           libclang_rt.builtins-wasmsjlj libstandalonewasm-nocatch-memgrow-pure
         mkdir -p $out/lib
         cp -r $EM_CACHE/sysroot/lib/wasm64-emscripten/* $out/lib/
+        cp -r $EM_CACHE/sysroot/include $out/
       '';
 in
 {

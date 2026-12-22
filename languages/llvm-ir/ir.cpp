@@ -293,20 +293,57 @@ static json::Object namesOf(const Reading &R, const Function &F, ModuleSlotTrack
 }
 
 /**
- * Functions of C's library that fill or read a structure, or a number, which Linux has in another
- * form than the library here: that of a 64-bit text has all but one as Linux.
+ * Functions of C's library that fill or read a structure, or a number, which the text's system has
+ * in another form than the library here: that of a 64-bit text has nearly all as Linux.
  */
-static constexpr StringLiteral OfLinux64[] = {"regexec"};
+static constexpr StringLiteral OfLinux64[] = {"pthread_attr_init", "regcomp", "regexec"};
 static constexpr StringLiteral OfLinux32[] = {
     "__errno_location", "clock", "clock_gettime", "ctime", "difftime", "fcntl", "fstat", "fstatat",
     "getrusage", "gettimeofday", "gmtime", "gmtime_r", "localeconv", "localtime", "localtime_r",
     "lstat", "mktime", "nanosleep", "open", "openat", "readdir", "scandir", "select", "sigaction",
     "stat", "strerror", "strftime", "time", "times"};
+/** Those that Linux has as here and macOS, for one, has not; and those of Windows alone. */
+static constexpr StringLiteral OfOthers[] = {
+    "clock_getres", "clock_gettime", "fcntl", "fgetpos", "fsetpos", "getrlimit", "glob", "kill",
+    "localeconv", "mmap", "nl_langinfo", "open", "openat", "pthread_sigmask", "raise", "setrlimit",
+    "sigaction", "sigaddset", "sigdelset", "sigemptyset", "sigfillset", "sigismember", "sigpending",
+    "sigprocmask", "strsignal", "sysconf", "uname"};
+static constexpr StringLiteral OfWindows[] = {"gettimeofday", "gmtime_r", "localtime_r", "mktime",
+                                              "signal"};
+/** Parts of the names of functions for strings of wide characters, which have four bytes here. */
+static constexpr StringLiteral Wide[] = {"wcs", "wcp", "wmem", "wprintf", "wscanf", "getws", "putws", "towc"};
+
+/** Whether a wide character has two bytes in the text, as on Windows. */
+static bool shortWide(const Module &M) {
+  const auto *Size = mdconst::extract_or_null<ConstantInt>(M.getModuleFlag("wchar_size"));
+  return Size ? Size->equalsInt(2) : M.getTargetTriple().getDefaultWCharSize() == 2;
+}
 
 /** What WebAssembly has nothing of, and the library answers as if it did. */
 static constexpr StringLiteral OfRounding[] = {
     "feholdexcept", "feraiseexcept", "fesetenv", "fesetexceptflag", "fesetround", "fetestexcept",
     "feupdateenv", "llvm.set.rounding"};
+
+/** The C library's name for a function that glibc's headers call by another: of a newer standard. */
+static StringRef plainName(const Function &F) {
+  StringRef Name = F.getName();
+  if (!Name.consume_front("__isoc99_"))
+    Name.consume_front("__isoc23_");
+  return Name;
+}
+
+/**
+ * Whether a call gives the C library a list of values, C's `va_list', by its place in memory, as
+ * Linux has it on x86-64 and AArch64. Here the library takes what lies there.
+ */
+static bool givesList(const CallBase &Call) {
+  static constexpr StringLiteral Take =
+      " vasprintf vdprintf vfprintf vfscanf vprintf vscanf vsnprintf vsprintf vsscanf ";
+  const Function *To = Call.getCalledFunction();
+  const Triple &T = Call.getModule()->getTargetTriple();
+  return To && To->isDeclaration() && Take.contains((" " + plainName(*To) + " ").str()) &&
+         Call.arg_size() > 1 && T.isOSLinux() && (T.getArch() == Triple::x86_64 || T.isAArch64());
+}
 
 /**
  * Where a function that is no WebAssembly reads or passes on what `va_start' left for it, by other
@@ -328,6 +365,13 @@ static const Instruction *readsArguments(const Function &F) {
     for (const User *U : Place->users()) {
       const auto *I = dyn_cast<Instruction>(U);
       if (!I || isa<VAStartInst, VAEndInst, VACopyInst, VAArgInst, LifetimeIntrinsic>(I))
+        continue;
+      if (const auto *Copy = dyn_cast<MemCpyInst>(I)) {
+        Places.append({getUnderlyingObject(Copy->getRawDest()),
+                       getUnderlyingObject(Copy->getRawSource())});
+        continue;
+      }
+      if (const auto *Call = dyn_cast<CallBase>(I); Call && givesList(*Call))
         continue;
       if (!isa<GetElementPtrInst, CastInst, PHINode, SelectInst>(I))
         return I;
@@ -387,6 +431,16 @@ static void system(const Reading &R, json::Array &Problems) {
         Refuse(Kind, *F->user_begin(), Name);
   };
   RefuseUses("other", is64Bit(M) ? ArrayRef(OfLinux64) : ArrayRef(OfLinux32));
+  const Triple &System = M.getTargetTriple();
+  if (!System.isOSLinux() && System.getOS() != Triple::UnknownOS)
+    RefuseUses("other", OfOthers);
+  if (System.isOSWindows())
+    RefuseUses("other", OfWindows);
+  if (shortWide(M))
+    for (const Function &F : M)
+      if (F.isDeclaration() && !F.use_empty() &&
+          any_of(Wide, [&](StringRef Part) { return F.getName().contains(Part); }))
+        Refuse("other", *F.user_begin(), F.getName());
   RefuseUses("rounding", OfRounding);
   for (const Function &F : M)
     if (const Instruction *I = readsArguments(F))
@@ -679,82 +733,120 @@ class Program {
         stop(*I, nullptr, "`unreachable` was reached");
       else if (auto *Call = dyn_cast<CallBase>(I); Call && Call->isIndirectCall())
         checkCall(*Call);
+      else if (Call && givesList(*Call)) {
+        const unsigned Last = Call->arg_size() - 1;
+        B.SetInsertPoint(Call);
+        Call->setArgOperand(Last, B.CreateLoad(Ptr, Call->getArgOperand(Last)));
+        Call->removeParamAttr(Last, Attribute::DeadOnReturn);
+      }
     }
   }
 
   /**
-   * `printf' and its like, whose format is the parameter `Format': a call of the type the C library
-   * has it with, whatever the text declares, and before it a check of the format against a letter
-   * for the type of each value (runtime/program.c).
+   * Before a call of `printf' or its like, a check of the format against a letter for the type of
+   * each value (runtime/program.c).
    */
-  void print(Function &F, unsigned Format) {
-    if (F.arg_size() <= Format || (F.isVarArg() && F.arg_size() > Format + 1))
-      return;
-    SmallVector<Type *> Parameters(F.getFunctionType()->params().take_front(Format + 1));
-    const std::string Name = F.getName().str();
-    F.setName("");
-    Function *New = Function::Create(FunctionType::get(I32, Parameters, true),
-                                     GlobalValue::ExternalLinkage, Name, M);
-    FunctionCallee Check = M.getOrInsertFunction("__playground_format", B.getVoidTy(), Ptr, Ptr, I32, I32);
-    for (User *U : make_early_inc_range(F.users())) {
-      auto *Call = dyn_cast<CallInst>(U);
-      if (!Call || Call->getCalledOperand() != &F || Call->arg_size() <= Format ||
-          Call->isMustTailCall() || !(Call->getType()->isVoidTy() || Call->getType() == I32))
-        continue;
-      B.SetInsertPoint(Call);
-      std::string Types;
-      SmallVector<Value *> Arguments(Call->args());
-      for (const Value *V : ArrayRef(Arguments).drop_front(Format + 1)) {
-        const Type *T = V->getType();
-        Types += T->isPointerTy()         ? 'p'
-                 : T->isIntegerTy()       ? letter_of_integer(T->getIntegerBitWidth())
-                 : T->isFloatingPointTy() ? letter_of_float(T->getPrimitiveSizeInBits())
-                                          : '?';
-      }
-      FileLoc At = R.at(Call);
-      B.CreateCall(Check, {string(Types), Arguments[Format], B.getInt32(At.Line + 1),
-                           B.getInt32(At.Col + 1)});
-      CallInst *Replaced = B.CreateCall(New, Arguments);
-      if (!Call->getType()->isVoidTy()) {
-        Replaced->takeName(Call);
-        Call->replaceAllUsesWith(Replaced);
-      }
-      Call->eraseFromParent();
+  void checkFormat(CallBase &I, unsigned Format) {
+    std::string Types;
+    for (const Value *V : drop_begin(I.args(), Format + 1)) {
+      const Type *T = V->getType();
+      Types += T->isPointerTy()         ? shortWide(M) ? 'w' : 'p'
+               : T->isIntegerTy()       ? letter_of_integer(T->getIntegerBitWidth())
+               : T->isFloatingPointTy() ? letter_of_float(T->getPrimitiveSizeInBits())
+                                        : '?';
     }
+    FileLoc At = R.at(&I);
+    B.SetInsertPoint(&I);
+    B.CreateCall(M.getOrInsertFunction("__playground_format", B.getVoidTy(), Ptr, Ptr, I32, I32),
+                 {string(Types), I.getArgOperand(Format), B.getInt32(At.Line + 1),
+                  B.getInt32(At.Col + 1)});
+  }
+
+  /**
+   * Gives the calls of a function the types of what they pass. C's old `int puts();' is `i32
+   * @puts(...)', which says nothing of them, and here the values of a `...' go through memory.
+   * `Fixed' values come before the `...' of a function that has one. A function of the library is
+   * then declared as its first call has it, and lld says if it is another.
+   */
+  void callAsPassed(Function &F, std::optional<unsigned> Fixed, bool Prints) {
+    SmallVector<CallBase *> Calls;
+    for (User *U : F.users())
+      if (auto *Call = dyn_cast<CallBase>(U); Call && Call->getCalledOperand() == &F &&
+                                              !Call->isMustTailCall() &&
+                                              Call->arg_size() >= Fixed.value_or(0))
+        Calls.push_back(Call);
+    // One that does not fit would end in a trap without a place.
+    const DataLayout &DL = M.getDataLayout();
+    auto Fits = [&](Type *From, Type *To) {
+      return CastInst::isBitOrNoopPointerCastable(From, To, DL);
+    };
+    FunctionType *Form = F.isDeclaration() ? nullptr : F.getFunctionType();
+    for (CallBase *Call : Calls) {
+      SmallVector<Type *> Types;
+      for (const Value *V : Call->args())
+        Types.push_back(V->getType());
+      Type *Result = Call->getType();
+      if (Result->isVoidTy())
+        Result = Prints ? I32 : F.getReturnType();
+      if (Prints)
+        checkFormat(*Call, *Fixed - 1);
+      if (Fixed)
+        Types.truncate(*Fixed);
+      FunctionType *Own = FunctionType::get(Result, Types, Fixed.has_value());
+      Call->mutateFunctionType(Own);
+      Form = Form ? Form : Own;
+      Type *Given = Form->getReturnType();
+      if (!all_of(zip(Types, Form->params()), [&](auto Both) { return std::apply(Fits, Both); }) ||
+          !(Given->isVoidTy() || Fits(Given, Result)))
+        stop(*Call, nullptr, "a call with other types than the function has");
+    }
+    if (!Form || !F.isDeclaration() || Form == F.getFunctionType())
+      return;
+    Function *New = Function::Create(Form, GlobalValue::ExternalLinkage, "", M);
+    New->takeName(&F);
     F.replaceAllUsesWith(New);
     F.eraseFromParent();
   }
 
   void useLibrary() {
-    static const std::pair<StringLiteral, unsigned> Printing[] = {
-        {"printf", 0}, {"fprintf", 1}, {"sprintf", 1}, {"snprintf", 2}, {"dprintf", 1}};
-    // Those of the text: `print' adds others to the module.
-    SmallVector<Function *> Declared;
-    for (Function &F : M)
-      if (F.isDeclaration() && !F.isIntrinsic())
-        Declared.push_back(&F);
-    for (Function *Of : Declared) {
-      Function &F = *Of;
-      StringRef Name = F.getName();
-      // glibc's names for functions of newer standards, and for C's `setjmp', which a pass looks
-      // for by that name.
-      if (Name.consume_front("__isoc99_") || Name.consume_front("__isoc23_") ||
-          (Name == "_setjmp" && Name.consume_front("_"))) {
+    /** Functions with a `...', by how many values come before it. */
+    static constexpr StringLiteral Variadic[] = {
+        "", " printf scanf warn warnx wprintf wscanf ",
+        " asprintf dprintf err errx execl execle execlp fcntl fprintf fscanf fwprintf fwscanf ioctl "
+        "open sem_open sprintf sscanf swscanf syslog ",
+        " openat snprintf strfmon swprintf ", " mremap strfmon_l "};
+    for (Function &F : make_early_inc_range(M)) {
+      if (!F.isDeclaration() || F.isIntrinsic())
+        continue;
+      StringRef Name = plainName(F);
+      // glibc's name for C's `setjmp', which a pass looks for by that name.
+      if (Name == "_setjmp")
+        Name = "setjmp";
+      if (Name != F.getName()) {
         if (Function *Known = M.getFunction(Name)) {
           F.replaceAllUsesWith(Known);
           F.eraseFromParent();
         } else
           F.setName(Name.str());
-        continue;
-      }
-      // The two numbers of a `div_t' in one register.
-      if (Name == "div" && F.getReturnType()->isIntegerTy(64))
+      } else if (Name == "div" && F.getReturnType()->isIntegerTy(64))
+        // The two numbers of a `div_t' in one register.
         F.setName("__playground_div");
-      for (auto [Known, Format] : Printing)
-        if (Name == Known) {
-          print(F, Format);
-          break;
-        }
+    }
+    SmallVector<Function *> All;
+    for (Function &F : M)
+      if (!F.isIntrinsic())
+        All.push_back(&F);
+    for (Function *F : All) {
+      const bool Library = F->isDeclaration();
+      const std::string Name = F->getName().str();
+      std::optional<unsigned> Fixed;
+      if (F->isVarArg() && !(Library && F->arg_empty()))
+        Fixed = F->arg_size();
+      for (const auto &[Before, Names] : enumerate(Variadic))
+        if (Library && Names.contains(" " + Name + " "))
+          Fixed = Before;
+      callAsPassed(*F, Fixed, Library && Fixed && StringRef(Name).ends_with("printf") &&
+                                  !StringRef(Name).ends_with("wprintf"));
     }
   }
 

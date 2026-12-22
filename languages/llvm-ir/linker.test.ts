@@ -29,6 +29,7 @@ test("each name once, at its declaration", () => {
 
 test("what the text does not call itself", () => {
   const said = `wasm-ld: error: main.o: undefined symbol: __printf_chk
+wasm-ld: error: main.o: undefined symbol: _ZN4core9panicking5panic17h0123456789abcdefE
 wasm-ld: error: main.o: undefined symbol: roundevenl
 wasm-ld: error: /wide/libc.a(rename.o): undefined symbol: __syscall_renameat
 `;
@@ -37,6 +38,10 @@ wasm-ld: error: /wide/libc.a(rename.o): undefined symbol: __syscall_renameat
     [
       "main.ll:2:13",
       "nothing defines `@__printf_chk`: neither the text nor the C library. clang writes it with `-D_FORTIFY_SOURCE`: compile with `-U_FORTIFY_SOURCE`.",
+    ],
+    [
+      "",
+      "nothing defines `@_ZN4core9panicking5panic17h0123456789abcdefE`: neither the text nor the C library. It is of Rust's library.",
     ],
     [
       "",

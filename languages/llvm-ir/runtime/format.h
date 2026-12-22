@@ -5,7 +5,8 @@
  * (modules/languages/_llvm-ir/llubi.patch).
  *
  * A letter stands for the type of each value: `b' i8, `s' i16, `i' i32, `l' i64, `f' float,
- * `d' double, `L' fp128, `p' a pointer, `?' another one.
+ * `d' double, `L' fp128, `p' a pointer, `w' one in a text whose wide characters have two bytes, where
+ * they have four here, `?' another one.
  */
 #pragma once
 
@@ -29,6 +30,7 @@ static inline const char *format_type(char letter) {
          : letter == 'd' ? "a double"
          : letter == 'L' ? "an fp128"
          : letter == 'p' ? "a pointer"
+         : letter == 'w' ? "a pointer, and a wide character has two bytes in this text"
                          : "a value of a type C has not";
 }
 
@@ -48,6 +50,8 @@ static inline bool format_fits(const char *size, char what, char passed, bool wi
   }
   if (strchr("aAeEfFgG", what))
     return passed == (*size == 'L' ? 'L' : 'd');
+  if (passed == 'w')
+    return what != 'S' && *size != 'l';
   return passed == (what == 'C' ? 'i' : 'p');
 }
 

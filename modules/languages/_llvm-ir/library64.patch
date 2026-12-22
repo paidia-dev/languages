@@ -1,5 +1,7 @@
 What a check of the allocator found is undefined behaviour in Emscripten's build. Here it ends the
-program with a message, as in the C package's library (../_cc/libc.patch).
+program with a message, as in the C package's library (../_cc/libc.patch). Three types get the sizes
+they have on 64-bit Linux, for which most texts are written. `raise' does what `sigaction' was asked:
+it takes a handler away after one signal, blocks signals while it runs, and tells it the number.
 --- a/system/lib/dlmalloc.c
 +++ b/system/lib/dlmalloc.c
 @@ -13,7 +13,8 @@
@@ -12,3 +14,64 @@ program with a message, as in the C package's library (../_cc/libc.patch).
  /* allow malloc stats only in debug builds, which brings in stdio code. */
  #define NO_MALLOC_STATS 1
  #endif
+--- a/system/lib/libc/musl/arch/emscripten/bits/alltypes.h
++++ b/system/lib/libc/musl/arch/emscripten/bits/alltypes.h
+@@ -34,7 +34,7 @@
+ #endif
+ 
+ #if defined(__NEED_clock_t) && !defined(__DEFINED_clock_t)
+-typedef int clock_t;
++typedef long clock_t;
+ #define __DEFINED_clock_t
+ #endif
+ 
+@@ -44,7 +44,7 @@
+ #endif
+ 
+ #if defined(__NEED_suseconds_t) && !defined(__DEFINED_suseconds_t)
+-typedef int suseconds_t;
++typedef long suseconds_t;
+ #define __DEFINED_suseconds_t
+ #endif
+ 
+@@ -412,7 +412,7 @@
+ // 32 - 34 - pthread-specific signals (see pthread_impl.h>
+ // 35 - 65 - user-defined RT signals (we don't currently have any test coverage of these).
+ #if defined(__NEED_sigset_t) && !defined(__DEFINED_sigset_t)
+-typedef struct __sigset_t { unsigned long __bits[2]; } sigset_t;
++typedef struct __sigset_t { unsigned long __bits[16]; } sigset_t;
+ #define __DEFINED_sigset_t
+ #endif
+ 
+--- a/system/lib/libc/raise.c
++++ b/system/lib/libc/raise.c
+@@ -59,11 +59,18 @@
+     sigaddset(&__sig_pending, sig);
+     return 0;
+   }
+-  if (__sig_actions[sig].sa_flags & SA_SIGINFO) {
+-    siginfo_t t = {0};
+-    __sig_actions[sig].sa_sigaction(sig, &t, NULL);
++  const struct sigaction now = __sig_actions[sig];
++  if (now.sa_flags & SA_RESETHAND)
++    __sig_actions[sig] = (struct sigaction){0};
++  sigset_t blocked = now.sa_mask, before;
++  if (!(now.sa_flags & SA_NODEFER))
++    sigaddset(&blocked, sig);
++  pthread_sigmask(SIG_BLOCK, &blocked, &before);
++  if (now.sa_flags & SA_SIGINFO) {
++    siginfo_t t = {.si_signo = sig, .si_code = SI_TKILL};
++    now.sa_sigaction(sig, &t, NULL);
+   } else {
+-    sighandler_t handler = __sig_actions[sig].sa_handler;
++    sighandler_t handler = now.sa_handler;
+     if (handler == SIG_DFL) {
+       handler = default_actions[sig];
+       if (handler) {
+@@ -76,5 +83,6 @@
+       __call_sighandler(handler, sig);
+     }
+   }
++  pthread_sigmask(SIG_SETMASK, &before, NULL);
+   return 0;
+ }

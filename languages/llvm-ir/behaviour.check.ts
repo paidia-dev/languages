@@ -165,13 +165,13 @@ const cases: Produces[] = [
     (triple): Produces => ({
       name: `values of \`...\` read as ${triple} keeps them`,
       text: `target triple = "${triple}"\n${LIST}  %first = load i32, ptr %list\n  ret i32 %first\n}\n${main("%x = call i32 (i32, ...) @last(i32 1, i32 7)", "ret i32 0")}`,
-      want: ["error", "5:3", "as the text's machine keeps them"],
+      want: ["error", "5:3", "as the text's machine keeps them", "--target=wasm32-wasip1"],
     }),
   ),
   {
-    name: "the list of values given to the library",
-    text: `declare i32 @vprintf(ptr, ptr)\n${LIST}  %got = call i32 @vprintf(ptr null, ptr %list)\n  ret i32 %got\n}\n${main("ret i32 0")}`,
-    want: ["error", "5:3", "as the text's machine keeps them"],
+    name: "the list of values given to another function",
+    text: `target triple = "x86_64-unknown-linux-gnu"\ndeclare void @other(ptr)\n${LIST}  call void @other(ptr %list)\n  ret i32 0\n}\n${main("ret i32 0")}`,
+    want: ["error", "6:3", "as the text's machine keeps them"],
   },
   {
     name: "a structure that a 32-bit Linux lays out otherwise",
@@ -180,17 +180,67 @@ const cases: Produces[] = [
   },
   ...(
     [
-      ["i386", "localtime", "shares structures or numbers"],
-      ["x86_64", "regexec", "shares structures or numbers"],
-      ["x86_64", "fesetround", "WebAssembly has neither"],
+      ["i386-unknown-linux-gnu", "localtime", "shares structures or numbers"],
+      ["x86_64-unknown-linux-gnu", "regcomp", "shares structures or numbers"],
+      ["x86_64-unknown-linux-gnu", "pthread_attr_init", "shares structures or numbers"],
+      ["x86_64-unknown-linux-gnu", "fesetround", "WebAssembly has neither"],
+      ["arm64-apple-macosx14.0.0", "clock_gettime", "shares structures or numbers"],
+      ["x86_64-w64-windows-gnu", "gmtime_r", "shares structures or numbers"],
     ] as const
   ).map(
-    ([machine, name, why]): Produces => ({
-      name: `\`${name}\` of a Linux for ${machine}`,
-      text: `target triple = "${machine}-unknown-linux-gnu"\ndeclare i32 @${name}(i32)\n${main(`%t = call i32 @${name}(i32 0)`, "ret i32 0")}`,
+    ([system, name, why]): Produces => ({
+      name: `\`${name}\` of ${system}`,
+      text: `target triple = "${system}"\ndeclare i32 @${name}(i32)\n${main(`%t = call i32 @${name}(i32 0)`, "ret i32 0")}`,
       want: ["error", "4:3", `\`@${name}\` `, why],
     }),
   ),
+  {
+    name: "wide characters of two bytes",
+    text: `target triple = "x86_64-w64-windows-gnu"
+@s = constant [2 x i16] [i16 97, i16 0]
+@f = constant [4 x i8] c"%ls\\00"
+declare i64 @wcslen(ptr)
+declare i32 @printf(ptr, ...)
+${main("%n = call i64 @wcslen(ptr @s)", "ret i32 0")}`,
+    want: ["error", "7:3", "`@wcslen` shares"],
+  },
+  {
+    name: "wide characters of two bytes on Linux, printed",
+    text: `target triple = "x86_64-unknown-linux-gnu"
+@s = constant [2 x i16] [i16 97, i16 0]
+@f = constant [7 x i8] c"%p %ls\\00"
+declare i32 @printf(ptr, ...)
+${main("%n = call i32 (ptr, ...) @printf(ptr @f, ptr @s, ptr @s)", "ret i32 0")}!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"wchar_size", i32 2}`,
+    want: ["error", "6:", "the format has `%ls`", "two bytes"],
+  },
+  {
+    name: "wide characters in the interpreter",
+    output: "interpreter",
+    text: `@s = constant [2 x i32] [i32 97, i32 0]
+@f = constant [4 x i8] c"%ls\\00"
+declare i32 @printf(ptr, ...)
+${main("%n = call i32 (ptr, ...) @printf(ptr @f, ptr @s)", "ret i32 0")}`,
+    want: ["error", "5:", "does not know `%ls`"],
+    not: ["undefined behaviour"],
+  },
+  ...(
+    [
+      ["i32 1", "i32"],
+      ["i64 1", "double"],
+    ] as const
+  ).map(
+    ([value, result]): Produces => ({
+      name: `a function of the text called with ${value} for ${result}`,
+      text: `define i32 @f(i64 %n) {\n  ret i32 0\n}\n${main(`%v = call ${result} @f(${value})`, "ret i32 0")}`,
+      want: ["error", "5:", "a call with other types than the function has"],
+    }),
+  ),
+  {
+    name: "a function of the library declared without its types, and called with others",
+    text: `declare ptr @malloc(...)\n${main("%p = call ptr (i32, ...) @malloc(i32 4)", "ret i32 0")}`,
+    want: ["error", "the C library has `@malloc` with other types", "(i64) -> i64"],
+  },
   ...(["run", "interpreter"] as const).flatMap((output) =>
     (
       [
@@ -231,6 +281,24 @@ ${main("%n = call i32 (ptr, ...) @printf(ptr @f, double 3.14159, i32 5, i32 4, i
     name: "LLVM's own instruction for the values of `...`",
     text: `target triple = "arm64-apple-macosx11.0.0"\n${LIST}  %first = va_arg ptr %list, i32\n  ret i32 %first\n}\n${main("%x = call i32 (i32, ...) @last(i32 1, i32 7)", "ret i32 %x")}`,
     want: ["error", "ended with status 7"],
+  },
+  {
+    name: "values passed on to the library as AArch64's Linux has them",
+    text: `target triple = "aarch64-unknown-linux-gnu"
+%list = type { ptr, ptr, ptr, i32, i32 }
+@f = constant [10 x i8] c"%d %s %g\\0A\\00"
+declare i32 @vprintf(ptr, ptr)
+define void @say(ptr %format, ...) {
+  %values = alloca %list, align 8
+  %copy = alloca %list, align 8
+  call void @llvm.va_start.p0(ptr %values)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %copy, ptr align 8 %values, i64 32, i1 false)
+  %n = call i32 @vprintf(ptr %format, ptr align 8 dead_on_return %copy)
+  call void @llvm.va_end.p0(ptr %values)
+  ret void
+}
+${main("call void (ptr, ...) @say(ptr @f, i32 7, ptr @f, double 2.5)", "ret i32 0")}`,
+    want: ["ok", "7 %d %s %g\\n", " 2.5\\n"],
   },
   {
     name: "the main that clang writes for WebAssembly",

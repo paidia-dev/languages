@@ -49,13 +49,15 @@ export function linkerErrors(said: string, source: Source, wide: boolean): Linke
     }
     const { declared, ...at } = placeOf(source, `@${symbol}`);
     if (missing !== undefined) {
-      const more = /^_Z|^__(?:cxa|gxx)_/.test(symbol)
-        ? " It is of C++'s library."
-        : /^__\w+_chk$/.test(symbol)
-          ? " clang writes it with `-D_FORTIFY_SOURCE`: compile with `-U_FORTIFY_SOURCE`."
-          : declared
-            ? ""
-            : " LLVM makes a call of it for an instruction of the text.";
+      const more = /^_R|^_ZN.*17h[0-9a-f]{16}E$/.test(symbol)
+        ? " It is of Rust's library."
+        : /^_Z|^__(?:cxa|gxx)_/.test(symbol)
+          ? " It is of C++'s library."
+          : /^__\w+_chk$/.test(symbol)
+            ? " clang writes it with `-D_FORTIFY_SOURCE`: compile with `-U_FORTIFY_SOURCE`."
+            : declared
+              ? ""
+              : " LLVM makes a call of it for an instruction of the text.";
       all.set(symbol, {
         message: `nothing defines \`@${symbol}\`: neither the text nor the C library.${more}`,
         ...at,

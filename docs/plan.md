@@ -2643,12 +2643,17 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
   in memory there, as one with an `i64` does on i386, is found by its layout, and the text refused.
 - **The C library for 64 bits** is Emscripten's (6.0.9, nixpkgs'; musl and dlmalloc): wasi-libc has
   no build with 8-byte pointers. In its form for programs outside a page it asks the host only for
-  functions of WASI, so the C package's host serves it (`cc/wasi.ts`, `wide`). It is built with Linux's
-  error numbers, and with a check of the heap that says what is wrong (`library64.patch`). A text
-  of 64 bits takes a `long` and a `size_t` as `i64`, as on Linux. Small functions beside it
-  (`runtime/program.c`) open and delete files, which are in memory, call a handler of `SIGABRT`, and
-  return `div`'s result in one number, as Linux does. No other file operation is there: a program that asks for one is not linked,
-  and the message names it.
+  functions of WASI, so the C package's host serves it (`cc/wasi.ts`, `wide`). It is built with
+  Linux's error numbers. A patch (`library64.patch`) gives `clock_t`, `suseconds_t` and `sigset_t`
+  Linux's sizes, lets `raise` do what `sigaction` was asked, and adds a check of the heap that says
+  what is wrong. A text of 64 bits takes a `long` and a `size_t` as `i64`, as on Linux. Small
+  functions beside it (`runtime/program.c`) open and delete files, which are in memory, call a
+  handler of `SIGABRT`, and return `div`'s result in one number, as Linux does. `stat`, `fstat`,
+  `lstat`, `mkdir`, `dup`, `fcntl`, `ioctl` and `poll` return -1, "Function not implemented". A
+  program that calls for another file operation is not linked, and the message names it.
+- **Functions of the C library** are called with the types that the text's calls have. C's old
+  `int puts();` is `declare i32 @puts(...)`, which says nothing of them. One that the library has
+  with other types is an error that names both.
 - **Browsers.** 64-bit memories are in Chrome and Edge since 133, Firefox since 134 and Safari since
   27.3: 75.9 % of readers (caniuse.com, "Memory64", 2026-12-22). The three browsers of the tests have
   them (Chromium 159, Firefox 159, WebKit 27.2). The worker asks when such a text runs, and says in a
@@ -2697,12 +2702,18 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
 - **What does not run says why:** another processor's intrinsics, types (`x86_fp80`) and assembly,
   a pointer of another width than 32 or 64 bits, a function that nothing defines, C++'s library, a
   function that shares a structure with the program that Linux has in another form (on 32 bits most
-  that do, on 64 `regexec`), rounding modes.
-  C's `va_list` is refused for every machine but WebAssembly: clang writes into the text how that
-  machine keeps the values of `...`, and a program made of it would read others. `va_arg`, LLVM's
-  own instruction, works; clang writes it for Apple's ARM.
-- **Compared with LLVM on Linux** (`llvm-ir-native`; nixpkgs' LLVM is 23.1.6). Seven C programs,
-  compiled by clang for x86-64 at O0 and O2, and seven texts print the same here at O0 and O2, and
+  that do; on 64 `regcomp`, `regexec` and `pthread_attr_init`), rounding modes.
+- **C's `va_list`** is refused where a program reads it by hand, for every machine but WebAssembly:
+  clang writes into the text how that machine keeps the values of `...`, and a program made of it
+  would read others. Handing the list to `vprintf` or its like works in a text for Linux on x86-64
+  or AArch64, by a load in front of the call; through another function of the text it is refused.
+  `va_arg`, LLVM's own instruction, works; clang writes it for Apple's ARM.
+- **A text for macOS or Windows** runs with this library, whose numbers are Linux's: `O_CREAT` and
+  `CLOCK_MONOTONIC` are others on macOS, and a wide character has two bytes on Windows. A program is
+  refused if it calls a function where that matters: `open`, `clock_gettime`, `sigaction`, on Windows
+  `wcslen` and its like too (`OfOthers`, `OfWindows` and `Wide` in `ir.cpp`).
+- **Compared with LLVM on Linux** (`llvm-ir-native`; nixpkgs' LLVM is 23.1.6). Ten C programs,
+  compiled by clang for x86-64 at O0 and O2, and eight texts print the same here at O0 and O2, and
   end with the same status; so do four of them in the interpreter. One of the texts has every
   operation and intrinsic that LLVM makes a call of for WebAssembly (`native/calls.ts`), but for
   three that no library here has: `roundeven` of an `fp128`, and a `half` from one or back. Four

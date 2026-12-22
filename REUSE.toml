@@ -161,7 +161,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "The musl and wasi-libc authors"
 SPDX-License-Identifier = "MIT"
 
-# A patch of Emscripten's copy of dlmalloc (MIT).
+# A patch of Emscripten's C library (MIT).
 [[annotations]]
 path = "modules/languages/_llvm-ir/library64.patch"
 precedence = "override"

@@ -206,7 +206,7 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
       return {
         ...found(
           2,
-          `\`@${first}\` shares structures or numbers with the program that Linux has in another form than the C library here: a program that calls it does not run here.`,
+          `\`@${first}\` shares structures or numbers with the program, and the text's system has them in another form than the C library here: a program that calls it does not run here.`,
         ),
         noProgram: true,
       };
@@ -222,7 +222,7 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
       return {
         ...found(
           2,
-          "This reads the values of `...` as the text's machine keeps them (C's `va_list`), and WebAssembly keeps them in another way: a program made of it would read wrong values, and does not run here. LLVM's own `va_arg` suits every machine.",
+          "This reads the values of `...` as the text's machine keeps them (C's `va_list`), and WebAssembly keeps them in another way: a program made of it would read wrong values, and does not run here. Compile the C with `--target=wasm32-wasip1`, or take the LLVM IR that a C playground shows. LLVM's own `va_arg` suits every machine.",
         ),
         noProgram: true,
       };
