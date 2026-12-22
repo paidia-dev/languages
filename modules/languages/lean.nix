@@ -12,7 +12,7 @@
 #   packages.lean-wasm         Lean's Emscripten build (-pthread) on it: the toolchain of the
 #                              browser variants, not a variant yet (_lean/wasm.nix); on
 #                              x86_64-linux only
-#   packages.lean-remote       remote.js, the worker for the remote, bundled
+#   packages.lean-remote       remote.js, the worker for the remote, bundled, with Node's licences
 #   checks.lean-conformance    the conformance kit through a loopback remote (unsafe-process):
 #                              a diagnostic, hover, completion, every example, cancellation
 #   checks.lean-examples       what the kit does not ask: every example twice, the goals with
@@ -56,6 +56,7 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) lean-remote;
+      remote = import ./_remote.nix { inherit pkgs; };
       toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
       workspace = import ./_lean/workspace.nix { inherit pkgs toolchain; };
       src = pkgs.runCommand "playground-lean-files" { } ''
@@ -70,7 +71,7 @@ let
       remote.lean = {
         # `lake serve` in the workspace, as Lean's editors start the server.
         command = [
-          "${pkgs.nodejs_24}/bin/node"
+          "${remote.nodejs}/bin/node"
           "${lean-remote}/remote.js"
           "${workspace}"
           "${toolchain}/bin/lake"
@@ -109,6 +110,7 @@ in
       lean = mkPackage pkgs;
       toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
       wasm = import ./_lean/wasm.nix { inherit pkgs; };
+      remote = import ./_remote.nix { inherit pkgs; };
     in
     {
       # No page of a site here (its host runs no server); a browser spec, through a remote.
@@ -129,7 +131,10 @@ in
             (root + "/outputs.json")
           ];
           script = "node languages/_remote/build.ts languages/lean/remote.ts $TMPDIR/worker";
-          installPhase = "cp -r $TMPDIR/worker $out";
+          installPhase = ''
+            cp -r $TMPDIR/worker $out
+            cp -r ${remote.notices "lean" [ ]} $out/licenses
+          '';
         };
       }
       # The browser variants' toolchain, not a variant yet (docs/plan.md L23): on x86-64 Linux

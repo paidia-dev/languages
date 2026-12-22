@@ -4,9 +4,10 @@
 #                                   licence, and the examples. Its one worker runs on a remote
 #                                   (the framework's D71, D99), never in the browser.
 #                                   `engines.rocq-server pkgs { }'.
-#   packages.rocq-server-remote     remote.js, the worker for the remote, bundled
-#   packages.rocq-server-libraries  the Standard Library and MathComp, as rocq-lsp finds them
-#   packages.rocq-lsp               rocq-lsp for that Rocq (_rocq/server.nix)
+#   packages.rocq-server-remote     remote.js, the worker for the remote, bundled, with the
+#                                   licences of what the jail holds
+#   packages.rocq-server-runtime    what the jail holds beside it: rocq-lsp, the Standard Library
+#                                   and MathComp (_rocq/server.nix)
 #   checks.rocq-server-conformance  the conformance kit through a loopback remote
 #                                   (unsafe-process): a diagnostic, hover, completion, every
 #                                   example, cancellation, stepping
@@ -40,6 +41,7 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) rocq-server-remote;
+      remote = import ./_remote.nix { inherit pkgs; };
       server = import ./_rocq/server.nix { inherit pkgs; };
       own = lib.importJSON (root + "/source.json");
       source =
@@ -72,14 +74,13 @@ let
       inherit src source;
       remote.rocq = {
         command = [
-          "${pkgs.nodejs_24}/bin/node"
+          "${remote.nodejs}/bin/node"
           "${rocq-server-remote}/remote.js"
-          (lib.getExe server.rocq-lsp)
+          "${server.runtime}/bin/coq-lsp"
         ];
         closure = [
           rocq-server-remote
-          server.rocq-lsp
-          server.libraries
+          server.runtime
         ];
         inherit (server) env;
         limits = {
@@ -104,6 +105,7 @@ in
     let
       rocq-server = mkPackage pkgs;
       server = import ./_rocq/server.nix { inherit pkgs; };
+      remote = import ./_remote.nix { inherit pkgs; };
       sources = lib.fileset.unions (
         map (dir: lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) dir) [
           root
@@ -119,14 +121,16 @@ in
 
       packages = {
         inherit rocq-server;
-        inherit (server) rocq-lsp;
-        rocq-server-libraries = server.libraries;
+        rocq-server-runtime = server.runtime;
 
         rocq-server-remote = config.npmTask {
           name = "rocq-server-remote";
           files = [ sources ];
           script = "node languages/_remote/build.ts languages/rocq-server/remote.ts $TMPDIR/worker";
-          installPhase = "cp -r $TMPDIR/worker $out";
+          installPhase = ''
+            cp -r $TMPDIR/worker $out
+            cp -r ${remote.notices "rocq-server" server.parts} $out/licenses
+          '';
         };
       };
 

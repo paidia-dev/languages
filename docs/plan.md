@@ -2263,7 +2263,7 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 
 - **A package of its own,** neither a variant nor a remote of `rocq`. A manifest names its engine
   on a remote by the hash of that engine's build, so every site with Rocq, with a server or
-  without, would have to build this one (its closure is 2.5 GiB). And the versions differ: the
+  without, would have to build this one (its closure is 0.8 GiB). And the versions differ: the
   browser's is Rocq 9.1, the newest that coq-lsp's WebAssembly build has. So `rocq` stays the
   default. A site with a server may offer `rocq-server` beside it, or in its place
   (`engines.rocq-server pkgs { id = "rocq"; aliases = [ "coq" "v" ]; }`); the reader's code leaves
@@ -2300,7 +2300,11 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 - **The outputs are two results,** each its own: `goals` at a place, and `run`, the messages
   and problems of the whole document. The messages (`text/plain`) and the problems (the
   diagnostics kind) come from one check, so they stay one output.
-- **The jail.** 3072 MiB of memory, 1200 CPU seconds, and 130 s of work without a word, since an
+- **The jail holds a copy of what rocq-lsp loads** (`_rocq/server.nix`): its program, the compiled
+  libraries, and of OCaml and its libraries only the plugins and `META` files. nixpkgs' own
+  packages refer to their `dev` and `doc` outputs and to the OCaml compiler, 2.6 GiB in place of
+  0.8.
+- **Its limits.** 3072 MiB of memory, 1200 CPU seconds, and 130 s of work without a word, since an
   output may take 120 s (60 s in the browser, which has no MathComp to load). Measured 2026-12-22
   under the real jail (bubblewrap, seccomp, Landlock, a cgroup), with a limit of 8192 MiB so that
   the numbers are the need:
@@ -2319,7 +2323,9 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   own. A session has at most 12 processes and threads.
 - **Licences.** Rocq and rocq-lsp are LGPL-2.1; the libraries under them, Elpi and Hierarchy
   Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed
-  for it on 2026-12-18.
+  for it on 2026-12-18. The texts of all that the jail's copy was made from, and of Node, lie in
+  `licenses/` beside the worker (`nix build .#rocq-server-remote`; `_remote.nix`), Node's also beside
+  Lean's. Node is nixpkgs' `nodejs-slim`, which is the same program without npm.
 
 Checked by `rocq-server-conformance` (the kit through an unsafe-process remote),
 `rocq-server-examples`, and `tests/rocq-server.spec.ts` in three browsers.
