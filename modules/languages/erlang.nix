@@ -6,10 +6,11 @@
 #                              virtual machines and their archives, the documentation, the
 #                              grammar and the examples, with their licences
 #   packages.erlang-beam       the BEAM and its OTP, by Popcorn (_erlang/beam.nix)
-#   packages.erlang-otp        otp.tar: kernel, stdlib, the compiler and the package's own
-#                              modules, as files for the BEAM
+#   packages.erlang-otp        otp.tar: kernel, stdlib, the compiler, eunit, their include
+#                              files and the package's own modules, as files for the BEAM
 #   packages.erlang-atomvm     AtomVM.js and AtomVM.wasm (_erlang/atomvm.nix)
-#   packages.erlang-library    erlang.avm: the same for AtomVM
+#   packages.erlang-library    erlang.avm: the same for AtomVM, without eunit and the include
+#                              files
 #   packages.erlang-docs       docs.json: what hover and completion know of OTP's library
 #   packages.erlang-workers, packages.erlang-grammar
 #                              the workers, bundled; Shiki's Erlang grammar
@@ -18,8 +19,9 @@
 #                              second must answer as the first
 #   checks.erlang-examples     the examples again
 #   checks.erlang-input        on each: a line of stdin and arguments reach the program, a run
-#                              leaves nothing to the next, lines count from the reader's own
-#                              first, two runs at once do not mix (languages/erlang/input.check.ts)
+#                              leaves nothing to the next, OTP's behaviours work, what it lacks is
+#                              an error, lines count from the reader's own first, two runs at once
+#                              do not mix (languages/erlang/input.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), each on either virtual machine:
 #   lsp   OTP's preprocessor, parser and compiler, for the errors and warnings as the text
@@ -29,8 +31,8 @@
 #
 # Licences: OTP, Popcorn, AtomVM, mbedTLS in it and the grammar are Apache-2.0. In the BEAM
 # also PCRE2 (its own SPDX line), Ryu (Apache-2.0 WITH LLVM-exception, with a part BSL-1.0),
-# Zstandard (BSD-3-Clause) and zlib; in both the C library (musl) and Emscripten's runtime
-# (MIT); in OTP's library Unicode's data.
+# Zstandard (BSD-3-Clause) and zlib; in AtomVM a decoder of UTF-8 (MIT); in both the C library
+# (musl) and Emscripten's runtime (MIT); in OTP's library Unicode's data.
 {
   lib,
   self,
@@ -65,7 +67,7 @@ let
         "text/x-ansi"
         "application/vnd.playground.diagnostics+json"
       ];
-      timeoutMs = 30000;
+      timeoutMs = 60000;
     }
     {
       id = "beam";
@@ -153,8 +155,10 @@ let
         "integers of more than 256 bits"
         "regular expressions (re)"
         "ets: ordered tables, traversal, match and select"
-        "native records (OTP 29)"
+        "files, and so -include and -include_lib"
         "new code for a module that is loaded"
+        "lists:keyfind and keymember: 1 does not find 1.0"
+        "the fun and its arguments in a badarity error"
         "speed: a program of 100 lines takes several seconds to start"
       ];
       policy = "wasm";
@@ -178,7 +182,7 @@ let
       inherit (erlang-beam) version;
       source = {
         name = "Erlang";
-        description = "Erlang/OTP 29 in your browser: compiled by OTP's own compiler, with its errors and warnings as you type, and run on its own virtual machine, the BEAM (Popcorn's build): processes, messages and the whole standard library. Where the browser gives the page no threads (Firefox and Safari today), it runs on AtomVM, a smaller one: what that lacks is an error that says so.";
+        description = "Erlang/OTP 29 in your browser: compiled by OTP's own compiler, with its errors and warnings as you type, and run on its own virtual machine, the BEAM (Popcorn's build): processes, messages and the whole standard library. Where the browser gives the page no threads (Firefox and Safari today), it runs on AtomVM, a smaller one: a call of what that lacks is an error that says so.";
         aliases = [ "erl" ];
         extensions = [
           ".erl"
@@ -272,6 +276,11 @@ in
           name = "erlang-otp";
           erlang = otp;
           beam = config.packages.erlang-beam;
+          otp = inputs.popcorn-otp;
+          # Under a name without its version.
+          applications = [
+            "${pkgs.runCommand "eunit" { } "mkdir $out; cp -r ${otp}/lib/erlang/lib/eunit-* $out/eunit"}/eunit"
+          ];
           sources = root + "/beam";
         };
 
@@ -301,7 +310,11 @@ in
           cp $erts/ryu/LICENSE-Apache2 $out/ryu.LICENSE.txt
           cp $erts/ryu/LICENSE-Boost $out/ryu-boost.LICENSE.txt
           cp ${pkgs.spdx-license-list-data.text}/text/Unicode-3.0.txt $out/unicode.LICENSE.txt
-          cp ${inputs.atomvm}/LICENSES/Apache-2.0.txt $out/atomvm.LICENSE.txt
+          # And the MIT licence of a decoder in it (src/libAtomVM/unicode.c).
+          { cat ${inputs.atomvm}/LICENSES/Apache-2.0.txt; echo
+            sed 's/\[year\] \[fullname\]/2008-2010 Bjoern Hoehrmann <bjoern@hoehrmann.de>/' \
+              ${inputs.atomvm}/LICENSES/MIT.txt
+          } > $out/atomvm.LICENSE.txt
           tar xOf ${pkgs.zlib.src} --wildcards '*/LICENSE' > $out/zlib.LICENSE.txt
           cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE.txt
           cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE.txt
@@ -353,6 +366,7 @@ in
           files = [
             (root + "/input.check.ts")
             (root + "/input-cases.check.ts")
+            (root + "/behaviours.check.ts")
           ];
           script = "node languages/erlang/input.check.ts ${erlang}";
         };

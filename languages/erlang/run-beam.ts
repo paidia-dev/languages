@@ -2,4 +2,4 @@
 import { startBeam } from "./popcorn.ts";
 import { start } from "./run.ts";
 
-start(() => startBeam(["kernel", "stdlib", "compiler"], "playground"));
+start(() => startBeam(["kernel", "stdlib", "compiler", "eunit"], "playground"));

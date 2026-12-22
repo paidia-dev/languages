@@ -30,6 +30,7 @@
   lib,
   self,
   cp,
+  inputs,
   ...
 }:
 let
@@ -222,6 +223,7 @@ in
           inherit pkgs erlang;
           name = "elixir-otp";
           beam = config.packages.erlang-beam;
+          otp = inputs.popcorn-otp;
           sources = ../../languages/erlang/beam;
           applications = map (a: "${elixir}/lib/elixir/lib/${a}") [
             "elixir"

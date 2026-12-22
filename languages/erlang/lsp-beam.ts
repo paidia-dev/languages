@@ -2,4 +2,4 @@
 import { start } from "./lsp.ts";
 import { startBeam } from "./popcorn.ts";
 
-start(() => startBeam(["kernel", "stdlib", "compiler"], "playground"));
+start(() => startBeam(["kernel", "stdlib", "compiler", "eunit"], "playground"));

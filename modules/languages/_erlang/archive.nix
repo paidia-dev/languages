@@ -7,11 +7,13 @@
   name,
   # The Erlang of the machine that builds.
   erlang,
-  # Popcorn's build (./beam.nix).
+  # Popcorn's build (./beam.nix), and OTP's source, for the include files of the same release.
   beam,
+  otp,
   # languages/erlang/beam
   sources,
-  # Directories with an `ebin' each, beside kernel, stdlib and the compiler.
+  # Directories with an `ebin' each, and `include' if they have one, beside kernel, stdlib and
+  # the compiler.
   applications ? [ ],
   tools ? [ ],
   # Shell commands that add to the playground's modules, in the directory of `$ebin'.
@@ -21,9 +23,14 @@ pkgs.runCommand name { nativeBuildInputs = [ erlang ] ++ tools; } ''
   ebin=$PWD/tree/lib/playground/ebin
   mkdir -p $ebin $out
   cp -r --no-preserve=mode ${beam}/{bin,lib} tree/
+  for app in kernel stdlib; do
+    cp -r --no-preserve=mode ${otp}/lib/$app/include tree/lib/$app/
+  done
   ${pkgs.lib.concatMapStrings (a: ''
     mkdir tree/lib/${baseNameOf a}
-    cp -r --no-preserve=mode ${a}/ebin tree/lib/${baseNameOf a}/
+    for part in ebin include; do
+      [ ! -d ${a}/$part ] || cp -r --no-preserve=mode ${a}/$part tree/lib/${baseNameOf a}/
+    done
   '') applications}
   cp ${sources}/playground*.erl ${sources}/popcorn/*.erl .
   erlc +deterministic -o $ebin *.erl
