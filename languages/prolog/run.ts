@@ -16,7 +16,7 @@ import { serve } from "@paidia/worker";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import RUNNER from "./runner.pl?raw";
 import { siteLibraries } from "./site.ts";
-import { boot, fresh, Halted, type Stream } from "./swipl.ts";
+import { boot, fresh, Halted } from "./swipl.ts";
 
 const MAX_ANSWERS = 100;
 const INFERENCES = 300_000_000;
@@ -158,36 +158,15 @@ function start(config: Config) {
     outputs: config.outputs,
     produce: {
       proof: ({ document, context, range: at }) => prove(document, context, at?.start),
-      run: async ({ document, context, emit, stdin, argv }) => {
+      run: async ({ document, context, emit, print, stdin, argv }) => {
         const { files, order } = program(document, context);
-
-        let pending: { stream: Stream; text: string } | undefined;
-        let flushed = performance.now();
-        const flush = () => {
-          if (pending === undefined) return;
-          const item: Item = { kind: "text/x-ansi", data: pending };
-          pending = undefined;
-          flushed = performance.now();
-          emit([item]);
-        };
         let failed = false;
-        const write = (stream: Stream, text: string) => {
-          if (pending !== undefined && pending.stream !== stream) flush();
-          pending = { stream, text: (pending?.text ?? "") + text };
-          if (performance.now() - flushed > 40) flush();
-        };
-        const note = (text: string) => {
-          flush();
-          write("stderr", text);
-          flush();
-        };
 
         try {
-          const prolog = await fresh(files, { write }, { stdin, argv });
+          const prolog = await fresh(files, { write: print }, { stdin, argv });
           const loaded = prolog.call("load", "run", order) as Loaded;
           if (loaded.errors > 0) failed = true;
           prolog.flush();
-          flush();
 
           const lines = splitLines(document.text);
           for (const query of loaded.queries) {
@@ -206,10 +185,10 @@ function start(config: Config) {
               ]);
             const solved = prolog.call("solve", query.n, MAX_ANSWERS, INFERENCES) as Solved;
             prolog.flush();
-            flush();
             if (solved.status !== "true" && solved.status !== "false") failed = true;
             if (solved.status === "limit")
-              note(
+              print(
+                "stderr",
                 `Stopped after ${million(INFERENCES)} inferences: the query may not terminate.\n`,
               );
             if (solved.status === "error" || solved.status === "limit") continue;
@@ -252,13 +231,10 @@ function start(config: Config) {
           }
         } catch (error) {
           if (!(error instanceof Halted)) throw error;
-          flush();
           if (error.status !== 0) {
             failed = true;
-            note(`% halt(${error.status})\n`);
+            print("stderr", `% halt(${error.status})\n`);
           }
-        } finally {
-          flush();
         }
         return failed ? "error" : "ok";
       },

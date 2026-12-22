@@ -45,6 +45,20 @@ async function expect(
 }
 
 await expect(
+  "what a program printed is shown before it waits",
+  async () => {
+    const uri = pkg.open('import asyncio\nprint("one")\nawait asyncio.sleep(0.2)\nprint("two")\n');
+    const shown: string[] = [];
+    const { status } = await pkg.produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      { timeoutMs: 60_000, onItems: (items) => shown.push(JSON.stringify(items)) },
+    );
+    const together = shown.some((s) => s.includes("one") && s.includes("two"));
+    return { status, printed: together ? "together" : "apart" };
+  },
+  "apart",
+);
+await expect(
   "a stdin line and an argument reach the program",
   () =>
     stdout("import sys\nname = input()\nprint(name, sys.argv[1:])\n", {

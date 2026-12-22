@@ -51,15 +51,22 @@ test("TypeScript runs a program, answers hover, and checks strictly without the 
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // An uncaught exception: status error, and its message.
+  // What it printed before a wait is shown before it goes on. An uncaught exception: status
+  // error, and its message.
   const boom = await page.evaluate(async () => {
     const uri = "playground:///typescript/boom.ts";
-    window.harness.open("typescript", uri, 'console.log("before");\nthrow new Error("boom");\n');
+    const wait = "await new Promise((done) => setTimeout(done, 50));";
+    const text = `console.log("before");\n${wait}\nconsole.log("after");\nthrow new Error("boom");\n`;
+    window.harness.open("typescript", uri, text);
     const { streamed, result } = await window.harness.run("typescript", uri);
-    return { status: result.status, text: JSON.stringify(streamed) };
+    return {
+      status: result.status,
+      printed: streamed.map((item) => (item.data as { text: string }).text),
+    };
   });
   expect(boom.status).toBe("error");
-  expect(boom.text).toContain("Uncaught Error: boom");
+  expect(boom.printed.slice(0, 2)).toEqual(["before\n", "after\n"]);
+  expect(boom.printed.join("")).toContain("Uncaught Error: boom");
 
   // A worker the program starts: typed by the environment, its console in the output.
   const worker = await page.evaluate(async () => {

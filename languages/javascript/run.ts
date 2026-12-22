@@ -7,7 +7,7 @@
 import type * as TS from "typescript";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { execute, streamer } from "./execute.ts";
+import { execute } from "./execute.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
 import { lineStarts, positionAt, shifted } from "./positions.ts";
@@ -64,7 +64,7 @@ async function start(config: Config, prelude: string, site: SiteModules) {
     // They print through the worker's one `console` (./execute.ts).
     inTurn: ["run"],
     produce: {
-      run: async ({ document, context, emit, signal }) => {
+      run: async ({ document, context, print, signal }) => {
         // Hidden and visible context files come first, as one source: the
         // document's own lines are `skip` lines further down.
         const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
@@ -81,10 +81,8 @@ async function start(config: Config, prelude: string, site: SiteModules) {
               },
             ],
           };
-        const out = streamer(emit);
         const program = { js, imports: importsOf(js) };
-        const ok = await execute(program, out.print, signal, prelude, site);
-        out.flush();
+        const ok = await execute(program, print, signal, prelude, site);
         return ok ? "ok" : "error";
       },
     },

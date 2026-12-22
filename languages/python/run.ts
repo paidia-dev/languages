@@ -188,7 +188,7 @@ async function start(config: Config) {
     // They share the interpreter, and `print`.
     inTurn: ["run"],
     produce: {
-      run: async ({ document, context, emit, step, stdin, argv }) => {
+      run: async ({ document, context, emit, print: show, step, stdin, argv }) => {
         // Hidden and visible context files come first, then the document. A
         // traceback names it `main.py`, whatever the page calls the document.
         const parts: [string, string][] = [
@@ -198,21 +198,7 @@ async function start(config: Config) {
           ["main.py", document.text],
         ];
 
-        let pending: { stream: Stream; text: string } | undefined;
-        let flushed = performance.now();
-        const flush = () => {
-          if (pending === undefined) return;
-          const item: Item = { kind: "text/x-ansi", data: pending };
-          pending = undefined;
-          flushed = performance.now();
-          emit([item]);
-        };
-        print = (stream, text) => {
-          if (pending !== undefined && pending.stream !== stream) flush();
-          pending = { stream, text: (pending?.text ?? "") + text };
-          if (performance.now() - flushed > 40) flush();
-        };
-
+        print = show;
         let answer: unknown;
         try {
           // The installation and the program each get the run's time limit (D57): the first
@@ -225,15 +211,13 @@ async function start(config: Config) {
           answer = await run(
             JSON.stringify(parts),
             (stream: Stream | "image", text: string) => {
-              if (stream !== "image") return print(stream, text);
-              flush();
-              emit([{ kind: "image/svg+xml", data: text }]);
+              if (stream === "image") emit([{ kind: "image/svg+xml", data: text }]);
+              else print(stream, text);
             },
             stdin ?? "",
             JSON.stringify(argv ?? []),
           );
         } finally {
-          flush();
           print = () => {};
         }
         if (answer === null || answer === undefined) return "ok";

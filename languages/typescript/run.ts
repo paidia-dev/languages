@@ -8,7 +8,7 @@
 import { isStringLiteralLikeNode } from "typescript-7/ast/is";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { execute, streamer } from "../javascript/execute.ts";
+import { execute } from "../javascript/execute.ts";
 import { type Import, type SiteModules, siteModules } from "../javascript/library.ts";
 import { warmUp } from "../javascript/module.ts";
 import { shifted } from "../javascript/positions.ts";
@@ -70,7 +70,7 @@ async function start(config: Config, prelude: string, compiler: Compiler, site: 
     // They print through the worker's one `console` (../javascript/execute.ts).
     inTurn: ["run"],
     produce: {
-      run: async ({ document, context, emit, signal }) => {
+      run: async ({ document, context, print, signal }) => {
         // Hidden and visible context files come first, as one source: the
         // document's own lines are `skip` lines further down.
         const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
@@ -78,10 +78,8 @@ async function start(config: Config, prelude: string, compiler: Compiler, site: 
         const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
         const { js, diagnostics } = transpile(compiler, prefix + document.text);
         if (diagnostics.some((d) => d.severity === 1)) return failed(shifted(diagnostics, skip));
-        const out = streamer(emit);
         const program = { js, imports: importsOf(compiler, js) };
-        const ok = await execute(program, out.print, signal, prelude, site);
-        out.flush();
+        const ok = await execute(program, print, signal, prelude, site);
         return ok ? "ok" : "error";
       },
       js: ({ document }) => {

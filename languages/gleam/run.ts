@@ -218,29 +218,12 @@ world.starting(
       // They print through the worker's one `console`.
       inTurn: ["run"],
       produce: {
-        run: async ({ document, emit }) => {
+        run: async ({ document, print }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
           if (!analysis.ok || analysis.code === undefined)
             return { status: "error", items: [diagnosticsItem(analysis, site)] };
 
-          let pending: { stream: Stream; text: string } | undefined;
-          let flushed = performance.now();
-          const flush = () => {
-            if (pending === undefined) return;
-            const item: Item = { kind: "text/x-ansi", data: pending };
-            pending = undefined;
-            flushed = performance.now();
-            emit([item]);
-          };
-          const print: Print = (stream, text) => {
-            if (pending !== undefined && pending.stream !== stream) flush();
-            pending = { stream, text: (pending?.text ?? "") + text };
-            if (performance.now() - flushed > 40) flush();
-          };
-          const { code } = analysis;
-          const ok = await execute(code, link, print);
-          flush();
-          return ok ? "ok" : "error";
+          return (await execute(analysis.code, link, print)) ? "ok" : "error";
         },
         javascript: generated("javascript"),
         erlang: generated("erlang"),

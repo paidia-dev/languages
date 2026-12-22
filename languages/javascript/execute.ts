@@ -25,8 +25,7 @@
  *   ends is the host's timeout, which restarts the worker (the framework's
  *   docs/protocol.md §4.4).
  */
-import type { Item } from "@paidia/protocol";
-import { captureConsole, isEnvelope, type Print, type Stream } from "./console.ts";
+import { captureConsole, isEnvelope, type Print } from "./console.ts";
 import { inspect } from "./inspect.ts";
 import { type Import, link, type SiteModules, thereIs } from "./library.ts";
 import { loadProgram, moduleSpace } from "./module.ts";
@@ -246,26 +245,4 @@ export async function execute(
       print("stderr", `${thereIs(site.available)}\n`);
   }
   return failures.length === 0;
-}
-
-/**
- * A `Print` that streams to `emit` as `text/x-ansi` items: text of one stream is gathered for
- * up to 40 ms. Call `flush` when the run ends.
- */
-export function streamer(emit: (items: Item[]) => void) {
-  let pending: { stream: Stream; text: string } | undefined;
-  let flushed = performance.now();
-  const flush = () => {
-    if (pending === undefined) return;
-    const item: Item = { kind: "text/x-ansi", data: pending };
-    pending = undefined;
-    flushed = performance.now();
-    emit([item]);
-  };
-  const print: Print = (stream, text) => {
-    if (pending !== undefined && pending.stream !== stream) flush();
-    pending = { stream, text: (pending?.text ?? "") + text };
-    if (performance.now() - flushed > 40) flush();
-  };
-  return { print, flush };
 }
