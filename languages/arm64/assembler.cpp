@@ -61,25 +61,12 @@ bool Regex::match(StringRef Text, SmallVectorImpl<StringRef> *Matches, std::stri
 }
 
 namespace {
-/// The texts, one for each use of a macro or a repetition, after which it stops: the time for one
-/// grows with their number, and repetitions in repetitions make them without an end.
-constexpr unsigned MaxTexts = 20'000;
-const SourceMgr *Texts = nullptr;
-} // namespace
-
-/// Every `malloc` of the module (the linker's `--wrap`). LLVM does not look whether it got the room
-/// for such a text: with none left it would read on in an empty one and drop the rest of the program.
-extern "C" void *__real_malloc(size_t Size);
-extern "C" void *__wrap_malloc(size_t Size) {
-  void *Room = Texts && Texts->getNumBuffers() > MaxTexts ? nullptr : __real_malloc(Size);
-  if (!Room) __builtin_trap();
-  return Room;
-}
-
-namespace {
 constexpr uint64_t MaxMemory = 16 << 20;
 /// The errors after which it stops: a text with thousands holds the caller for long.
 constexpr unsigned MaxErrors = 300;
+/// The uses of macros and repetitions after which it stops: each makes a text, the time for one
+/// grows with their number, and repetitions in repetitions make them without an end.
+constexpr unsigned MaxUses = 20'000;
 
 /// The answer is empty unless it is whole.
 std::string Input, Answer;
@@ -131,11 +118,7 @@ struct Source {
       *Asked = D.getLoc();
       return;
     }
-    // The parser has no other end than that of the text.
-    if (D.getKind() == SourceMgr::DK_Error && ++Errors > MaxErrors) {
-      Answer = "{\"more\":true,\"forms\":[],\"instructions\":0," + problems() + "}";
-      __builtin_trap();
-    }
+    if (D.getKind() == SourceMgr::DK_Error && ++Errors > MaxErrors) stop("\"more\":true,");
     Problems.push_back({D.getLoc(), D.getKind() == SourceMgr::DK_Warning,
                         D.getKind() == SourceMgr::DK_Note, D.getMessage().str(),
                         D.getLineContents().str(), D.getColumnNo()});
@@ -178,8 +161,34 @@ struct Source {
     }
     return Out += ']';
   }
+  /// Ends the assembler with the problems so far: its parser has no other end than that of the text.
+  [[noreturn]] void stop(StringRef Why) {
+    Answer = ("{" + Why + "\"forms\":[],\"instructions\":0,").str() + problems() + "}";
+    __builtin_trap();
+  }
+  [[noreturn]] void tooManyUses() {
+    Problems.push_back({outer(Parser->getTok().getLoc()), false, false, "too many uses", "", 0});
+    stop("");
+  }
 };
 
+/// The text that is being read.
+Source *Reading = nullptr;
+} // namespace
+
+/// Every `malloc` of the module (the linker's `--wrap`). LLVM does not look whether it got the room
+/// for the text of a use: with none left it would read on in an empty one and drop the rest of the
+/// program.
+extern "C" void *__real_malloc(size_t Size);
+extern "C" void *__wrap_malloc(size_t Size) {
+  // The program is a text too.
+  if (Reading && Reading->Buffers.getNumBuffers() > MaxUses + 1) std::exchange(Reading, nullptr)->tooManyUses();
+  void *Room = __real_malloc(Size);
+  if (!Room) __builtin_trap();
+  return Room;
+}
+
+namespace {
 /// Something with a place in the text and one in the program: an instruction, or an address to fill in.
 struct Placed {
   int At;
@@ -320,16 +329,22 @@ struct Link : JITLinkContext {
 
 /// Whether `Section` is one that no program reads: notes for tools, and what the caller asked for.
 bool isApart(StringRef Section) {
-  return any_of(ArrayRef<StringRef>{".asim.", ".comment", ".debug", ".note", ".stab"},
+  return any_of(ArrayRef<StringRef>{".asim.", ".comment", ".debug", ".GCC.command.line", ".gnu.lto_",
+                                    ".gnu.warning", ".llvm.", ".note", ".stab"},
                 [&](StringRef Start) { return Section.starts_with(Start); });
 }
 
 /// Reports the names that nothing defines, each where it is used, the sections that would not be in
-/// the memory, and a program that is too large.
+/// the memory, and a program that is too large. Warns of a number that LLVM takes as an address.
 /// Gives the places where an address is filled in.
 std::vector<Placed> checkLayout(MCAssembler &Asm, MCContext &Context, Source &Text) {
   std::vector<Placed> Places;
   uint64_t Total = 0;
+  // The layout makes room for what an alignment skips.
+  if (any_of(Asm, [](const MCSection &S) { return S.getAlign().value() > MaxMemory; })) {
+    Context.reportError(SMLoc(), "the program is too large");
+    return Places;
+  }
   Asm.layout();
   for (MCSection &Section : Asm) {
     uint64_t Size = Asm.getSectionAddressSize(Section);
@@ -345,6 +360,8 @@ std::vector<Placed> checkLayout(MCAssembler &Asm, MCContext &Context, Source &Te
           if (!Fixup.getValue()->evaluateAsRelocatable(Value, &Asm)) continue;
           if (!Value.isAbsolute() && Fixup.getKind() == FK_Data_2) // JITLink has no such relocation.
             Context.reportError(Fixup.getValue()->getLoc(), "too few bytes for an address");
+          if (Value.isAbsolute() && Fixup.isPCRel())
+            Context.reportWarning(Fixup.getValue()->getLoc(), "a number as an address");
           for (const MCSymbol *Symbol : {Value.getAddSym(), Value.getSubSym()})
             if (Symbol && Symbol->isUndefined() && !Symbol->isCommon())
               Context.reportError(Fixup.getValue()->getLoc(), "undefined symbol '" + Symbol->getName() + "'");
@@ -371,7 +388,7 @@ void run() {
   TooLarge = -1;
 
   Source Text(Input);
-  Texts = &Text.Buffers;
+  Reading = &Text;
   MCTargetOptions Options;
   std::unique_ptr<MCRegisterInfo> Registers(T->createMCRegInfo(TT));
   std::unique_ptr<MCAsmInfo> Info(T->createMCAsmInfo(*Registers, TT, Options));
@@ -460,7 +477,7 @@ void run() {
   for (StringRef Name : Forms) Out << NextForm << quoted(Name);
   Out << "],\"instructions\":" << Emitter->Instructions.size() << ',' << Text.problems() << '}';
   Answer = std::move(Whole);
-  Texts = nullptr;
+  Reading = nullptr;
 }
 } // namespace
 

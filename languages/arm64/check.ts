@@ -685,6 +685,30 @@ for (const [name, text, at, said] of [
     /^`.inst` does not run/,
   ],
   [
+    "a constant for `mov` that is defined later",
+    "mov w0, #(b-a)<<20\nmov x0, #K+K\na: nop\nb: nop\nK = 1",
+    "mov w0, #(b-a)<<20",
+    /65535: define `b` and `a` before$/,
+  ],
+  [
+    "an alignment that does not fit",
+    "nop\n.data\n.word 1\n.p2align 30\n.word 1",
+    ".p2align 30",
+    /16 MiB at most$/,
+  ],
+  [
+    "more uses of macros than there may be",
+    `nop\n${"msr console, x0\n".repeat(20_000)}msr nzcv, x0\nmovx wrong`,
+    "msr nzcv, x0",
+    /^More than 20,000 uses of macros and repetitions/,
+  ],
+  [
+    "repetitions in repetitions",
+    `nop\n${".rept 2\n".repeat(30)}${".endr\n".repeat(30)}`,
+    ".rept 2",
+    /^More than 20,000 uses/,
+  ],
+  [
     "a repetition without an end",
     ".rept 1000000000\nnop\n.endr",
     ".rept 1000000000",
@@ -692,7 +716,7 @@ for (const [name, text, at, said] of [
   ],
   [
     "repetitions that fill the assembler's memory",
-    `nop\n.rept 5000\n.rept 200\nnop // ${"-".repeat(600)}\n.endr\n.endr\nmovx wrong`,
+    `nop\n.rept 5000\n.rept 200\n// ${"-".repeat(600)}\n.endr\n.endr\nmovx wrong`,
     ".rept 5000",
     /grows too large/,
   ],
@@ -751,6 +775,24 @@ console: .ascii "msr console, x0"
       /calls macOS, which is not here/.test(warned[1]?.message ?? ""),
     () => warned,
   );
+  // In the order of the lines: a name defined later, one that is a label, and a difference.
+  const late = assembler.assemble(
+    "a: adr x0, k\nldr x0, k\ntbz x0, #1, k\nbl k\nadr x0, l\nb.eq b - a\nb: hlt #0\nk = 16\nl = .\n",
+  );
+  expect(
+    "a warning of a number that is an address, as it is known too late",
+    late.program !== undefined &&
+      late.problems.map((p) => `${p.severity} ${p.range.start.line}`).join() ===
+        "2 0,2 1,2 2,2 3,2 5" &&
+      late.problems.every((p) => p.message.startsWith("This number is not known yet")),
+    () => late,
+  );
+  const notes = assembler.assemble(
+    [".GCC.command.line", ".gnu.warning.gets", ".gnu.lto_.opts", ".llvm.lto", ".comment"]
+      .map((name) => `.section ${name}\n.asciz "x"\n`)
+      .join("") + ".text\nhlt #0\n",
+  );
+  expect("notes for tools are left out", notes.program?.image.length === 4, () => notes);
   for (const [name, text] of [
     ["wrong lines", "movx x0\n".repeat(20_000)],
     ["lines that do not run", "fmov d0, #1.0\n".repeat(20_000)],

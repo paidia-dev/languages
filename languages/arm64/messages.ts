@@ -55,6 +55,10 @@ const SIZE_OF: Record<string, number> = {
 export const DISTANCE =
   "A plain number here is a distance from this instruction, not an address: write a label, or `. + 8` for a distance";
 
+/** What to say of a number LLVM learns too late for that: a name defined after its use, `end - start`. */
+const ADDRESS =
+  "This number is not known yet at this line, and so it is an address; a known one is a distance: write a label, or `. + 8` for a distance";
+
 /** The last line where there are too many. */
 export const MORE = "There are more problems than these, and only the first are shown";
 
@@ -156,6 +160,12 @@ export function explain(
     };
   if (/^expected (readable|writable) system register/.test(said))
     return { message: notRun(statement, "MRS ") };
+  if (said === "a number as an address") return { whole: true, message: ADDRESS };
+  if (said === "too many uses")
+    return {
+      whole: true,
+      message: "More than 20,000 uses of macros and repetitions (`msr` and `mrs` count too)",
+    };
   if (/target is not (32-bit )?aligned|not sufficiently aligned|improper alignment/.test(said))
     return {
       whole: true,
@@ -163,10 +173,14 @@ export function explain(
         ? `\`${name}\` goes only to addresses that are a multiple of 4: put \`.align 2\` before the label`
         : `\`${name}\` reaches only addresses that are a multiple of the size it loads: put \`.balign 8\` before the label`,
     };
-  if (name === "mov" && said.startsWith("fixup value out of range"))
+  if (name === "mov" && said.startsWith("fixup value out of range")) {
+    const names = statement.replace(/^[^,]*,/, "").match(/(?<![\w.$])[a-z_.$][\w.$]*/gi) ?? [];
+    const what = [...new Set(names)].map((n) => `\`${n}\``).join(" and ") || "it";
     return {
-      message: `\`mov\` takes a constant that is defined after it only from -65535 to 65535: define \`${marked}\` before`,
+      whole: true,
+      message: `\`mov\` takes a constant that is defined after it only from -65535 to 65535: define ${what} before`,
     };
+  }
   if (said === "fixup value out of range" || / is out of range of /.test(said))
     return {
       whole: true,

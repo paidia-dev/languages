@@ -2420,7 +2420,7 @@ teaching (MIT licence), runs it.
   JSON.
 - **What runs.** Integer arithmetic, bits, moves, conditional selects, branches, loads and stores,
   `hlt`, `brk`, `mrs` and `msr`: 120 mnemonics and the conditional branches. ASim reads some of the
-  others as a wrong instruction, so what runs is a list of what was found right, 239 of LLVM's
+  others as a wrong instruction, so what runs is a list of what was found right, 241 of LLVM's
   names for the forms of instructions, not a list of what was found wrong. Any other is an error at
   its line that names what is missing: floating point and vectors, atomics, barriers, pointer
   authentication.
@@ -2480,7 +2480,9 @@ data have 16 MiB at most.
 - *From the GNU assembler,* as LLVM does: a name that was a constant may become a label; forms whose
   result the processor's manual leaves open are errors, not warnings; `x31` is another name of `xzr`,
   with a warning here; a shift by 64 or more goes by its remainder (`1<<64` is 1, not 0). In `b 8` the
-  number is a distance for both, and a warning says so.
+  number is a distance for both, and a warning says so. A number known only later (`adr x0, k` before
+  `k = 16`) is an address here, by LLVM's linker; GNU's takes it as a distance, and makes a `nop` of
+  `b k`. This has a warning too.
 - *From the GNU assembler and linker,* here: one text is the whole program, so `.include` and
   `.incbin` find no file and a `.weak` name must be defined; two different sections of code cannot
   share a name; what stands in a section without flags would not be in the memory, and is an error;
@@ -2514,7 +2516,7 @@ ASim reads as other instructions or not at all.
 and 30 statements that must be refused, against what `llvm-mc`, `ld.lld` and Unicorn gave
 (`reference.jsonl`). `checks.arm64-asim-tests` runs 21 of ASim's own test programs.
 
-1.0 MB to download (LLVM's assembler 0.83 MB, ASim 48 kB, the workers 33 and 38 kB), 6.7 MB on disk.
+1.0 MB to download (LLVM's assembler 0.83 MB, ASim 48 kB, the workers 34 and 41 kB), 6.7 MB on disk.
 Times on a machine of 16 cores with other work on it (the load average beside each), at full speed
 and with the browser held to half a core:
 
