@@ -85,8 +85,9 @@ fix-ups as consuming sites report them.
    `libpng-2.0`, `HPND-sell-variant` (Fontconfig), AT&T's notice on R's `loess`,
    `LicenseRef-ATT-Loess`, the word "Unlimited" on R's packages KernSmooth and boot,
    `LicenseRef-Unlimited`, Olin Shivers' notice on the vector sort in Chez Scheme,
-   `LicenseRef-Olin-Shivers`, and code its author put in the public domain,
-   `LicenseRef-Public-Domain` (the author, 2026-12-22). Any other: ask first.
+   `LicenseRef-Olin-Shivers`, `CC-BY-3.0` (the division of large integers in Chez Scheme), and code
+   its author put in the public domain, `LicenseRef-Public-Domain` (the author, 2026-12-22).
+   Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
    where it would otherwise not work.
