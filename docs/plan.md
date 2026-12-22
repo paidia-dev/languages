@@ -30,6 +30,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Standard ML | D46 |
 | Typst | D47 |
 | Scala (after the split) | L30 |
+| Go (after the split) | L37 |
 | Scheme | D48 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
@@ -386,8 +387,8 @@ none of the old ones is kept. What changed here:
 - **Input during a run.** Python, Lua, Prolog and Scheme keep their input up front: the fields of
   the framework's D91, filled before Run. Input while a program runs (its D97, `ctx.input()`)
   needs a runtime that pauses the program while it waits for a line; in a worker without
-  `SharedArrayBuffer` (D7) that is JSPI. Each language takes it up on its own when its runtime
-  can; none does yet.
+  `SharedArrayBuffer` (D7) that is JSPI, or a runtime that can return to the event loop by itself.
+  Each language takes it up on its own when its runtime can; Go's does (L37).
 - **Flake inputs** (2026-12-17), each in its own commit, each kept after the full check passed
   with it against the framework's line:
 
@@ -1329,17 +1330,35 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
 - **A run** compiles `main.go`, links it with the packages it imports, directly or not, and runs
   it: goroutines take turns on one thread. Given standard input is the whole input; without it
   the reader is asked for each line. The run ends with `exit status N` as `go run` does. A panic
-  or a deadlock prints Go's trace and is marked at the reader's line. The port waits for
-  JavaScript's events where another system reports a deadlock, so the worker reports it once
-  nothing is left to wait for; a program that imports `syscall/js` is not judged. The trace then
-  also shows the port's own goroutine (`syscall/js.handleEvent`).
+  or a deadlock prints Go's trace and is marked at the reader's line.
+- **A program that waits for ever.** The port waits for JavaScript's events where another system
+  reports a deadlock, so the worker tells the runtime once nothing is left to wait for. The runtime
+  hears it through `syscall/js`, which every program is therefore linked with. If the trace holds a
+  server's `accept` or `os/signal`'s wait, the run ends without an error and says that no
+  connection or signal can come from outside. A program that imports `syscall/js` is not judged.
+- **One thread, and no preemption.** The port cannot interrupt a goroutine that computes, so it
+  gives way to no other until it waits or calls `runtime.Gosched`: a timer of 300 ms beside a loop
+  of two seconds is late, and `for !flag.Load() {}` runs to the limit, where Go elsewhere goes on.
+- **Programs that run at once.** Playgrounds on one page share the worker, so a run can start while
+  another waits. Each has its own memory, files, directory, streams and end. Stopping one that
+  waits ends it alone; one that computes ends with the worker, and the others with it. Only the
+  browser's global scope is shared, by programs that import `syscall/js`. What they set there is
+  removed once the last of them has ended. A JavaScript timer or listener that such a program
+  leaves behind stays until the worker restarts, with the program's memory; it reaches the ended
+  program no more.
+- **Time zones.** The release's `lib/time/zoneinfo.zip` ships in the first pack (0.1 MB more), so
+  `time.LoadLocation` finds every zone. `time.Local` is the port's own: the browser's offset of
+  today, for every date, so where clocks change a date in July is an hour off in December.
 - **Three outputs, each on its own.** `run`; `assembly`, the compiler's `-S` listing of the
   reader's functions, linked to their lines; `optimizer`, what `-m` says of inlining and escapes,
   at its place. The last two follow the text and use only what ships for the run. No group of
   them is offered: few readers want the three together.
 - **The network.** `net/http`'s client reaches a server of the same program over Go's network in
   memory, which the library uses when `process.argv0` is `node`; the worker says so. Otherwise
-  it would call `fetch`, which the frame refuses.
+  it would call `fetch`, which the default frame refuses. The choice is the library's, for all of a
+  program's requests, so on a site that lists origins for its frames (`sandbox.network`) Go still
+  reaches none of them. After an error for an outside address the run adds that a program here has
+  no network.
 - **The editor** is all gopls offers for one file: the compiler's errors, `go vet`'s and
   staticcheck's checks, hover with documentation, completion that adds imports, signature help,
   inlay hints, definitions, references, rename, code actions, folding and `gofmt`. gopls reads the
@@ -1353,7 +1372,7 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
   the run 37 MB (the compiler 6.9, the linker 2.3, the library's archives 28). A built site holds
   161 MB of it, since WebAssembly is stored uncompressed and compressed by the host. All of it
   loads at start, as a source manifest cannot name a lazy file. The archives are in four packs
-  (`library.ts`: core 6.3, text 5.9, net 9.7 and the rest 6.4) and the worker asks for one when a
+  (`library.ts`: core 6.4, text 5.9, net 9.7 and the rest 6.4) and the worker asks for one when a
   program needs it, so declaring them lazy is all that is left: a program that needs core alone
   would then take 22 MB less.
 - **Times**, on a machine with 16 cores that others used too (load 78 to 84 at full speed, 64 to 87
@@ -1374,13 +1393,17 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
   | half a core: `optimizer` first, with `net/http` | 14.3 s | 3.1 s | 9.1 s |
 
   The limits are at least twice the slowest: 60 s for the run, 40 s for the other two outputs.
-  The editor's memory is large: Node.js with gopls after three documents holds 0.6 GB. In a
-  browser it is not measured.
+- **Memory.** Go needs over 1 GB, so a phone may not hold it. All of Chromium's processes together
+  (proportional set size), where the page alone takes 0.13 GB: 0.9 GB with both workers started,
+  1.1 GB after the first run, 1.4 GB after a run with `net/http` and a hover. Under Node.js, which
+  takes 0.08 GB itself, the run worker alone holds 0.95 GB once started and 1.1 GB at its peak,
+  and both 1.0 to 1.2 GB. A program can grow to 4 GB, the most a WebAssembly memory holds, before
+  Go's own `out of memory`. What a reader sees if the browser ends the tab first is not known.
 - **The check `remote-sources`** now counts `go`, as `logic`, only as a quoted id: it is an
   English word.
 - **Licences.** Go, its library and gopls are BSD-3-Clause; what gopls is linked with is
-  BSD-3-Clause, MIT and Apache-2.0, listed in `gopls.LICENSES.txt`, gopls's own list. The patch is
-  under Go's licence (`REUSE.toml`).
+  BSD-3-Clause, MIT and Apache-2.0, listed in `gopls.LICENSES.txt`: gopls's own list, and three
+  notices it leaves out. The patch is under Go's licence (`REUSE.toml`).
 
 Checked by `go-conformance`, `go-examples`, `go-behaviour`, the unit tests of `library.ts` and
 `messages.ts` and the spec in three browsers.

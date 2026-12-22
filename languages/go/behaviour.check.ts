@@ -1,13 +1,13 @@
 /**
  * Checks what a Go program may do in the playground, and what the outputs say of it: input and
- * arguments, files, timers, exit codes, a panic, imports from every pack of the library, hidden
- * code before the reader's, and two outputs asked for at once. Run by the `go-behaviour` check,
- * under Node.js in the world the sandbox frame gives a worker:
+ * arguments, files, time zones, exit codes, a panic, a program that waits for ever, imports from
+ * every pack of the library, hidden code before the reader's, and programs that run at once. Run by
+ * the `go-behaviour` check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/go/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
-import { type Produced, startPackage } from "@paidia/core/conformance";
+import { type Produced, type RunOptions, startPackage } from "@paidia/core/conformance";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -19,12 +19,19 @@ const pkg = await startPackage(dir, {
 
 type Given = { stdin?: string; argv?: string[]; firstLine?: number };
 
-async function produce(output: string, text: string, given: Given = {}): Promise<Produced> {
+async function produce(
+  output: string,
+  text: string,
+  given: Given = {},
+  options?: RunOptions,
+): Promise<Produced> {
   const uri = pkg.open(text);
   const trigger = output === "run" ? "run" : "change";
-  const result = await pkg.produce({ output, textDocument: { uri }, trigger, ...given });
-  pkg.notify("textDocument/didClose", { textDocument: { uri } });
-  return result;
+  try {
+    return await pkg.produce({ output, textDocument: { uri }, trigger, ...given }, options);
+  } finally {
+    pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  }
 }
 
 /** What a run wrote, on both streams, and the places it named: `line:column message`, from 1. */
@@ -32,7 +39,8 @@ function shown({ status, items }: Produced) {
   let out = "";
   let err = "";
   const places: string[] = [];
-  for (const { kind, data } of items) {
+  // An item sent again under its id takes the place of the one before.
+  for (const { kind, data } of new Map(items.map((item, i) => [item.id ?? i, item])).values()) {
     if (kind === "text/x-ansi") {
       const { stream, text } = data as { stream: string; text: string };
       if (stream === "stderr") err += text;
@@ -49,7 +57,8 @@ function shown({ status, items }: Produced) {
 
 const main = (imports: string[], body: string) =>
   `package main\n\nimport (\n${imports.map((i) => `\t"${i}"\n`).join("")})\n\nfunc main() {\n${body}\n}\n`;
-const run = async (text: string, given?: Given) => shown(await produce("run", text, given));
+const run = async (text: string, given?: Given, options?: RunOptions) =>
+  shown(await produce("run", text, given, options));
 const ok = (out: string) => ({ status: "ok", out, err: "", places: [] });
 
 const checks: [name: string, check: () => Promise<void>][] = [
@@ -64,6 +73,7 @@ const checks: [name: string, check: () => Promise<void>][] = [
         await run(text, { stdin: "one\nzwei ü\n", argv: ["a b", "ç"] }),
         ok('"one\\nzwei ü\\n" <nil> ["main" "a b" "ç"]\n'),
       );
+      assert.deepEqual(await run(text, { stdin: "" }), ok('"" <nil> ["main"]\n'));
     },
   ],
   [
@@ -74,6 +84,27 @@ const checks: [name: string, check: () => Promise<void>][] = [
         '\tfor lines := bufio.NewScanner(os.Stdin); lines.Scan(); {\n\t\tfmt.Println("hello", lines.Text())\n\t}',
       );
       assert.deepEqual(await run(text), ok("hello Ada\nhello Grace\n"));
+    },
+  ],
+  [
+    "what a program writes shows while it computes, to its last byte",
+    async () => {
+      const text = main(
+        ["fmt", "os", "time"],
+        [
+          '\tos.Stdout.Write([]byte("\\xef\\xbb\\xbf"))',
+          '\tfmt.Println("one")',
+          '\tfmt.Println("two")',
+          "\tfor start := time.Now(); time.Since(start) < time.Second; {\n\t}",
+          '\tos.Stdout.Write([]byte("caf\\xc3"))',
+        ].join("\n"),
+      );
+      let before = 0;
+      const onItems = (items: Produced["items"]) => {
+        if (shown({ status: "ok", items }).out === "\uFEFFone\ntwo\n") before = performance.now();
+      };
+      assert.deepEqual(await run(text, {}, { onItems }), ok("\uFEFFone\ntwo\ncaf\uFFFD"));
+      assert.ok(before > 0 && performance.now() - before > 900);
     },
   ],
   [
@@ -92,6 +123,30 @@ const checks: [name: string, check: () => Promise<void>][] = [
       );
       assert.match(err, /\nexit status 2\n$/);
       assert.deepEqual(places, ["10:2 panic: runtime error: index out of range [0] with length 0"]);
+    },
+  ],
+  [
+    "a program that waits for ever ends: a deadlock with its place, a wait for the outside without",
+    async () => {
+      const send = await run("package main\n\nfunc main() {\n\tmake(chan int) <- 1\n}\n");
+      const said = "fatal error: all goroutines are asleep - deadlock!";
+      assert.match(send.err, new RegExp(`^${said}\n\ngoroutine 1 \\[chan send\\]:\nmain.main\\(`));
+      assert.deepEqual(send.places, [`4:2 ${said}`]);
+      const goexit = await run(main(["runtime"], "\truntime.Goexit()"));
+      assert.equal(
+        goexit.err,
+        "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\nexit status 2\n",
+      );
+      const waits = (thing: string) => ({
+        ...ok(""),
+        err: `The program waits for a ${thing}, and none can come from outside: it ends here.\n`,
+      });
+      assert.deepEqual(
+        await run(main(["net/http"], '\tprintln(http.ListenAndServe(":8080", nil))')),
+        waits("connection"),
+      );
+      const signal = "\tc := make(chan os.Signal, 1)\n\tsignal.Notify(c, os.Interrupt)\n\t<-c";
+      assert.deepEqual(await run(main(["os", "os/signal"], signal)), waits("signal"));
     },
   ],
   [
@@ -121,7 +176,7 @@ const checks: [name: string, check: () => Promise<void>][] = [
     "files last as long as the run",
     async () => {
       const text = main(
-        ["fmt", "os", "path/filepath"],
+        ["fmt", "os", "path/filepath", "time"],
         [
           '\tfmt.Println(filepath.Glob("*"))',
           '\tif err := os.MkdirAll("a/b", 0o755); err != nil { panic(err) }',
@@ -135,8 +190,15 @@ const checks: [name: string, check: () => Promise<void>][] = [
           "\tfmt.Println(err, missing)",
           '\ttext, err := os.ReadFile("a/d.txt")',
           "\tfmt.Println(string(text), err)",
-          '\ttemporary, err := os.CreateTemp("", "x")',
-          '\tfmt.Println(temporary != nil, err, os.RemoveAll("a"))',
+          '\tonly, _ := os.Open("a/d.txt")',
+          '\t_, err = only.Write([]byte("more"))',
+          '\ttemporary, _ := os.CreateTemp("", "x")',
+          "\twriting, _ := os.OpenFile(temporary.Name(), os.O_WRONLY, 0)",
+          "\t_, unread := writing.Read(make([]byte, 1))",
+          "\tfmt.Println(err, unread != nil, only.Truncate(0))",
+          '\tberlin, err := time.LoadLocation("Europe/Berlin")',
+          "\tsummer := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)",
+          '\tfmt.Println(summer.In(berlin), err, os.RemoveAll("a"))',
         ].join("\n"),
       );
       const wanted = ok(
@@ -148,7 +210,8 @@ const checks: [name: string, check: () => Promise<void>][] = [
           "a/d.txt false true",
           "<nil> open a/b/c.txt: No such file or directory",
           "text <nil>",
-          "true <nil> <nil>",
+          "write a/d.txt: Bad file number true truncate a/d.txt: Invalid argument",
+          "2026-07-01 14:00:00 +0200 CEST <nil> <nil>",
           "",
         ].join("\n"),
       );
@@ -165,6 +228,7 @@ const checks: [name: string, check: () => Promise<void>][] = [
           "go/parser",
           "html/template",
           "io",
+          "net",
           "net/http",
           "net/http/httptest",
           "os",
@@ -186,9 +250,16 @@ const checks: [name: string, check: () => Promise<void>][] = [
           "\tbody, _ := io.ReadAll(answer.Body)",
           "\tfmt.Println(answer.StatusCode, string(body))",
           "\tfmt.Println(testing.AllocsPerRun(1, func() {}))",
+          '\t_, err = net.Dial("tcp", "192.0.2.1:80")',
+          "\tfmt.Println(err)",
         ].join("\n"),
       );
-      assert.deepEqual(await run(text), ok("*ast.BinaryExpr <nil>\n<p>a &lt; b</p>\n418 x y\n0\n"));
+      assert.deepEqual(await run(text), {
+        ...ok(
+          "*ast.BinaryExpr <nil>\n<p>a &lt; b</p>\n418 x y\n0\ndial tcp 192.0.2.1:80: address 192.0.2.1:80: connect: Connection refused\n",
+        ),
+        err: "A program here has no network: it reaches only its own servers.\n",
+      });
     },
   ],
   [
@@ -205,6 +276,8 @@ const checks: [name: string, check: () => Promise<void>][] = [
   [
     "a program without main says so",
     async () => {
+      const other = await run("package foo\n\nfunc main() {}\n");
+      assert.deepEqual(other.places, ["1:9 package foo is not a main package"]);
       assert.deepEqual(await run("package main\n"), {
         status: "error",
         out: "",
@@ -237,9 +310,9 @@ const checks: [name: string, check: () => Promise<void>][] = [
   [
     "the assembly holds the reader's functions, linked to their lines",
     async () => {
-      const text =
-        "package main\n\nfunc add(a, b int) int {\n\treturn a + b\n}\n\nfunc main() { println(add(1, 2)) }\n";
-      const { status, items } = await produce("assembly", text);
+      const setup = "package main\n\nfunc hidden() {}\n";
+      const text = `${setup}\nfunc add(a, b int) int {\n\treturn a + b\n}\n\nfunc main() { println(add(1, 2)) }\n`;
+      const { status, items } = await produce("assembly", text, { firstLine: 3 });
       assert.equal(status, "ok");
       const [item] = items;
       assert.ok(item);
@@ -250,23 +323,67 @@ const checks: [name: string, check: () => Promise<void>][] = [
       assert.match(code, /^TEXT\tmain\.add\(SB\).*\n\tI64Add\n.*\n\nTEXT\tmain\.main\(SB\)/s);
       const added = code.split("\n").indexOf("\tI64Add");
       const line = mappings.findLast((m) => m.from.start.line <= added)?.to.start.line;
-      assert.equal(line, 3);
+      assert.equal(line, 5);
     },
   ],
   [
-    "two outputs at once do not disturb each other",
+    "what a program sets on the global scope goes with it",
     async () => {
-      const text = main(
-        ["fmt", "time"],
-        '\tfor i := range 20 {\n\t\ttime.Sleep(20 * time.Millisecond)\n\t\tfmt.Print(i, " ")\n\t}',
+      const set = '\tjs.Global().Set("left", 1)\n\tjs.Global().Set("name", "x")';
+      assert.deepEqual(await run(main(["syscall/js"], set)), ok(""));
+      const get = '\tfmt.Println(js.Global().Get("left"), js.Global().Get("name"))';
+      assert.deepEqual(
+        await run(main(["fmt", "syscall/js"], get)),
+        ok("<undefined> <undefined>\n"),
       );
-      const [first, second, listing] = await Promise.all([
-        run(text),
-        run(text),
+    },
+  ],
+  [
+    "programs that run at once keep their own files, input and end, and one alone is stopped",
+    async () => {
+      // Each waits often enough that the others compile, start and end meanwhile.
+      const text = main(
+        ["fmt", "os", "syscall/js", "time"],
+        [
+          '\tname, line := os.Args[1], ""',
+          "\tfmt.Scan(&line)",
+          "\tos.Mkdir(name, 0o755)",
+          "\tos.Chdir(name)",
+          '\tos.WriteFile("own", []byte(name+line), 0o644)',
+          "\tjs.Global().Set(name, line)",
+          "\tfor i := range 40 {",
+          "\t\ttime.Sleep(50 * time.Millisecond)",
+          '\t\tfmt.Print(i, " ")',
+          "\t}",
+          '\town, _ := os.ReadFile("own")',
+          "\there, _ := os.Getwd()",
+          "\tfmt.Println(string(own), here, js.Global().Get(name))",
+          '\tif name == "b" {\n\t\tpanic(name)\n\t}',
+        ].join("\n"),
+      );
+      const stop = new AbortController();
+      let first: ReturnType<typeof run> | undefined;
+      await new Promise<void>((begun) => {
+        first = run(text, { argv: ["a"], stdin: "1" }, { onItems: () => begun() });
+      });
+      const [a, b, c, listing] = await Promise.allSettled([
+        first,
+        run(text, { argv: ["b"], stdin: "2" }),
+        run(
+          text,
+          { argv: ["c"], stdin: "3" },
+          { signal: stop.signal, onItems: () => stop.abort() },
+        ),
         produce("assembly", text),
       ]);
-      const wanted = ok(Array.from({ length: 20 }, (_, i) => `${i} `).join(""));
-      assert.deepEqual([first, second, listing.status], [wanted, wanted, "ok"]);
+      const counted = Array.from({ length: 40 }, (_, i) => `${i} `).join("");
+      const wanted = ok(`${counted}a1 /home/a 1\n`);
+      assert.deepEqual(a, { status: "fulfilled", value: wanted });
+      assert.ok(b.status === "fulfilled" && listing.status === "fulfilled");
+      assert.deepEqual([b.value.status, b.value.out], ["error", `${counted}b2 /home/b 2\n`]);
+      assert.match(b.value.err, /^panic: b\n/);
+      assert.equal(listing.value.status, "ok");
+      assert.equal(c.status, "rejected");
     },
   ],
 ];

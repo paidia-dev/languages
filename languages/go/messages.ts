@@ -5,6 +5,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
+import { fileHead, isInternal, lineOf } from "./imports.ts";
 
 export type { Diagnostic };
 
@@ -62,11 +63,16 @@ function end(line: string, at: number): number {
   return at + (token?.[0].length ?? 0);
 }
 
-/** The `go` command's words for an import the library does not have; the compiler's name a file. */
+/**
+ * What a message of the compiler means here: for an import the library does not have, the `go`
+ * command's words (the compiler's name a file); for an embedded file, that there is none.
+ */
 function reworded(message: string): string {
+  if (message.endsWith("build system did not supply embed configuration"))
+    return "go:embed: there are no files to embed here";
   const missing = /^could not import (\S+) \(/.exec(message)?.[1];
   if (missing === undefined) return message;
-  if (/(^|\/)internal(\/|$)/.test(missing)) return `use of internal package ${missing} not allowed`;
+  if (isInternal(missing)) return `use of internal package ${missing} not allowed`;
   if (missing === "C") return "cgo is not available here";
   return `package ${missing} is not in std, and this playground has the standard library only`;
 }
@@ -84,6 +90,9 @@ export function diagnostics(output: string, { text, firstLine }: Source): Diagno
     const place = /^(?:\.\/)?(\w+\.go):(\d+)(?::(\d+))?: (.*)$/.exec(line);
     if (!place) continue;
     const [, file, row = "", column = "1", message = ""] = place;
+    // Not the file ./toolchain.ts adds, nor the compiler's own end of the list, at the error it
+    // did not write.
+    if ((file !== MAIN && file !== HIDDEN) || message === "too many errors") continue;
     const at = Number(row) - 1 + (file === MAIN ? firstLine : 0);
     const content = lines[at] ?? "";
     const start = character(content, Number(column));
@@ -102,10 +111,18 @@ export function diagnostics(output: string, { text, firstLine }: Source): Diagno
 
 const ORIGIN = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
-/** Why a tool failed: the places it names, or else its words: a missing `main`, or a fault of it. */
+/**
+ * Why a tool failed: the places it names, or else its words: another package than `main`, no
+ * function `main`, or a fault of the tool.
+ */
 export function failure(output: string, source: Source): Diagnostic[] {
   const found = diagnostics(output, source);
   if (found.length > 0) return found;
+  const { name, at } = fileHead(source.text);
+  if (output.trimEnd().endsWith("not package main")) {
+    const range = { start: lineOf(source.text, at), end: lineOf(source.text, at + name.length) };
+    return [{ range, severity: 1, source: "go", message: `package ${name} is not a main package` }];
+  }
   const missing = "function main is undeclared in the main package";
   const message = output.includes(missing) ? missing : output.trim();
   return [{ range: ORIGIN, severity: 1, source: "go", message }];
@@ -128,6 +145,42 @@ export function decisions(output: string, source: Source): Diagnostic[] {
       a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character,
   );
 }
+
+/** A goroutine of a trace that waits for what only the world outside the program can send. */
+const OUTSIDE: [waits: RegExp, thing: string][] = [
+  [/^net\.\(\*fakeNetFD\)\.accept\(/m, "connection"],
+  [/^os\/signal\.signal_recv\(/m, "signal"],
+];
+/** The port's own goroutine, which takes the browser's events. */
+const EVENTS = /^goroutine \d+ \[.*\]:\nsyscall\/js\.handleEvent\(/;
+
+/**
+ * What to say of a program whose goroutines wait for ever, from the runtime's words and trace
+ * (./process.ts). A server, or a program that waits for a signal, has done nothing wrong: elsewhere
+ * it would go on. Else it is the deadlock the runtime says, in the words it has on a computer.
+ */
+export function asleep(trace: string): { deadlock: boolean; text: string } {
+  const thing = OUTSIDE.find(([waits]) => waits.test(trace))?.[1];
+  if (thing !== undefined)
+    return {
+      deadlock: false,
+      text: `The program waits for a ${thing}, and none can come from outside: it ends here.\n`,
+    };
+  const [said = "", ...goroutines] = trace.trimEnd().split("\n\n");
+  const own = goroutines.filter((goroutine) => !EVENTS.test(goroutine));
+  const words =
+    own.length > 0
+      ? said
+      : said.replace("all goroutines are asleep", "no goroutines (main called runtime.Goexit)");
+  return { deadlock: true, text: `${[words, ...own].join("\n\n")}\n` };
+}
+
+/** What `net` says when a program looks for an address outside it: a name, or a number. */
+const ADDRESS =
+  /\blookup \S+ on \S+:53\b|\bdial (?:tcp|udp)[46]? (?!127\.|\[::1?\]|0\.0\.0\.0|:)[\d[]/;
+
+/** Whether a program's output has such an error. */
+export const seeksNetwork = (text: string): boolean => ADDRESS.test(text);
 
 /** Where a program stopped itself, if its trace names a line of the document, and what it said. */
 export function stopped(stderr: string, { text, firstLine }: Source): Diagnostic | undefined {

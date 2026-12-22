@@ -9,15 +9,16 @@
 #   packages.go-wasm      with it, for the js port: `cmd/compile' and `cmd/link', and every archive
 #                         of the standard library
 #   packages.go-gopls     gopls for the js port, from its release, with _go/gopls.patch
-#   packages.go-library   the library packed for the workers: its archives, its sources, and gopls's
-#                         cache of them (languages/go/pack.ts, cache.ts)
+#   packages.go-library   the library packed for the workers: its archives with the time zones, its
+#                         sources, and gopls's cache of them (languages/go/pack.ts, cache.ts)
 #   packages.go-workers   run.js and lsp.js (languages/go/build.ts)
 #   packages.go-grammar   Shiki's Go grammar with its licence
 #   checks.go-conformance the conformance kit: a type error, hover, completion, an inlay hint,
 #                         formatting, every example, cancellation
 #   checks.go-examples    the examples again, as the kit does not count them separately
-#   checks.go-behaviour   input and arguments, a panic, a deadlock, exit codes, files, timers, each
-#                         pack of the library (languages/go/behaviour.check.ts)
+#   checks.go-behaviour   input and arguments, a panic, a deadlock, exit codes, files, time zones,
+#                         each pack of the library, programs that run at once
+#                         (languages/go/behaviour.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   run   the compiler, the linker and then the program, one after the other, each a process of
@@ -44,8 +45,8 @@
 # examples' expected output, and run `nix flake check'.
 #
 # Licences, each shipped beside the files: Go, its library and gopls are BSD-3-Clause; what gopls
-# is linked with is BSD-3-Clause, MIT and Apache-2.0 (gopls's own list, `gopls.LICENSES.txt'); the
-# grammar is MIT.
+# is linked with is BSD-3-Clause, MIT and Apache-2.0 (gopls's own list and what it leaves out,
+# `gopls.LICENSES.txt'); the grammar is MIT.
 {
   lib,
   self,
@@ -142,7 +143,7 @@ let
         ;
       source = {
         name = "Go";
-        description = "Go ${lib.versions.majorMinor release.version} in your browser: compiled and linked by Go's own toolchain and run there, goroutines included, with the whole standard library and Go's language server, gopls.";
+        description = "Go ${lib.versions.majorMinor release.version} in your browser: compiled and linked by Go's own toolchain and run there, goroutines included, with the whole standard library and Go's language server, gopls. One file, with no network and no modules from it.";
         aliases = [ "golang" ];
         extensions = [ ".go" ];
         inherit outputs;
@@ -344,6 +345,12 @@ in
               GOOS=js GOARCH=wasm go build -mod=vendor -trimpath -ldflags='-s -w' -o $out/gopls.wasm .
               cp ../LICENSE $out/gopls.LICENSE
               cp internal/licenses/licenses.txt $out/gopls.LICENSES.txt
+              chmod u+w $out/gopls.LICENSES.txt
+              # The notices that list leaves out: of code its modules took from elsewhere.
+              for notice in honnef.co/go/tools/{LICENSE-THIRD-PARTY,go/ir/LICENSE} mvdan.cc/gofumpt/LICENSE.google; do
+                printf -- '\n-- %s %s --\n\n' "$(dirname $notice)" "$(basename $notice)"
+                cat vendor/$notice
+              done >> $out/gopls.LICENSES.txt
             '';
 
         go-grammar = config.npmTask {

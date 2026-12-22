@@ -64,7 +64,7 @@ export function startServer(
       },
     },
     alone: false,
-  }).then((code) => `gopls ended with exit code ${code}: ${errors}`, String);
+  }).then(({ code }) => `gopls ended with exit code ${code}: ${errors}`, String);
 
   return {
     ended,

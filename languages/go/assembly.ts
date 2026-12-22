@@ -7,8 +7,13 @@
 import type { Item } from "@paidia/protocol";
 import { MAIN, type Source } from "./messages.ts";
 
-/** `	0x0010 00016 (./main.go:5)	I64Const	$24`: the file, the line, the instruction. */
-const INSTRUCTION = /^\t0x[0-9a-f]+ \d+ \((?:\.\/)?(.+):(\d+)\)\t(.*)$/;
+/**
+ * `	0x0010 00016 (./main.go:5)	I64Const	$24`: the file, the line, the instruction. After a line
+ * directive (./messages.ts, `compiled`) the real place follows: `(main.go:1[./main.go:5])`.
+ */
+const INSTRUCTION = /^\t0x[0-9a-f]+ \d+ \((?:\.\/)?([^:[]+):(\d+)(?:\[[^\]]*\])?\)\t(.*)$/;
+/** The start of a function the compiler made to call another. */
+const WRAPPER = /^TEXT\t.*\(SB\), [^,]*\bWRAPPER\b/;
 /** The garbage collector's tables and the debugger's marks. */
 const TABLES = /^(?:FUNCDATA|PCDATA)\b/;
 
@@ -23,7 +28,7 @@ export function assembly(listing: string, { text, firstLine }: Source): Item[] {
     const [, file, number = "", instruction = ""] = INSTRUCTION.exec(line) ?? [];
     if (file === undefined || TABLES.test(instruction)) continue;
     const starts = instruction.startsWith("TEXT\t");
-    if (starts) own = file === MAIN;
+    if (starts) own = file === MAIN && !WRAPPER.test(instruction);
     if (!own) continue;
     if (starts && lines.length > 0) lines.push("");
     lines.push(starts ? instruction : `\t${instruction}`);

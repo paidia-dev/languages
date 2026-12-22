@@ -17,16 +17,24 @@ describe("fileHead", () => {
     ].join("\n");
     expect(fileHead(text)).toEqual({
       name: "p",
-      imports: ["a/b", "fmt", "math", "embed", "math/rand/v2"],
+      at: 38,
+      imports: new Map([
+        ["a/b", 48],
+        ["fmt", 63],
+        ["math", 72],
+        ["embed", 90],
+        ["math/rand/v2", 101],
+      ]),
     });
   });
 
   it("stops where the reader is still typing", () => {
     expect(fileHead('package main\nimport (\n\t"fmt"\n\t"os\n)\n')).toEqual({
       name: "main",
-      imports: ["fmt"],
+      at: 8,
+      imports: new Map([["fmt", 23]]),
     });
-    expect(fileHead("func main() {}")).toEqual({ name: "", imports: [] });
+    expect(fileHead("func main() {}")).toMatchObject({ name: "", imports: new Map() });
   });
 });
 
@@ -61,9 +69,15 @@ it("unpacks what it packed", () => {
 describe("goCommand", () => {
   const files = new Files();
   files.write("/tmp/copy.go", 'package main\nimport ("net"; "nope")\n');
+  files.write("/tmp/alone.go", '//go:build ignore\n\npackage main\n\nimport "vendor/x/dns"\n');
   files.write(
     "/tmp/overlay.json",
-    JSON.stringify({ replace: { [`${WORKSPACE}/p1/main.go`]: "/tmp/copy.go" } }),
+    JSON.stringify({
+      replace: {
+        [`${WORKSPACE}/p1/main.go`]: "/tmp/copy.go",
+        [`${WORKSPACE}/p2/main.go`]: "/tmp/alone.go",
+      },
+    }),
   );
   const go = goCommand(
     files,
@@ -92,6 +106,16 @@ describe("goCommand", () => {
       Name: "main",
       GoFiles: ["main.go"],
       Imports: ["net", "nope"],
+    });
+  });
+
+  it("lists a file that a build tag leaves out by its path, and names an internal import", () => {
+    const found = list(`${WORKSPACE}/p2/main.go`);
+    expect(found.map((p) => p["ImportPath"])).toEqual(["vendor/x/dns", "command-line-arguments"]);
+    expect(found[1]?.["Error"]).toEqual({
+      ImportStack: ["command-line-arguments"],
+      Pos: `${WORKSPACE}/p2/main.go:5:8`,
+      Err: "use of internal package vendor/x/dns not allowed",
     });
   });
 

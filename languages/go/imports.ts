@@ -13,8 +13,19 @@ const TEXT = /"((?:[^"\\\n]|\\.)*)"|`([^`]*)`/y;
 export interface FileHead {
   /** The package's name; empty without a package clause. */
   name: string;
-  /** The paths imported, each once, in order. */
-  imports: string[];
+  /** Where the name starts in the text. */
+  at: number;
+  /** The paths imported, in order, each with where it first is in the text. */
+  imports: Map<string, number>;
+}
+
+/** Whether only the library itself may import a package of it. */
+export const isInternal = (path: string): boolean => /(^|\/)(internal|vendor)(\/|$)/.test(path);
+
+/** The line and the column, from 0, of a place in a text. */
+export function lineOf(text: string, at: number): { line: number; character: number } {
+  const lines = text.slice(0, at).split("\n");
+  return { line: lines.length - 1, character: lines.at(-1)?.length ?? 0 };
 }
 
 export function fileHead(text: string): FileHead {
@@ -36,22 +47,25 @@ export function fileHead(text: string): FileHead {
     return take(NAME)?.[0] ?? "";
   };
 
-  const imports = new Set<string>();
+  const imports = new Map<string, number>();
   /** One import: a name or a dot, perhaps, and the path. */
   const spec = (): boolean => {
     if (!token(".")) name();
     take(SPACE);
+    const start = at;
     const path = take(TEXT);
-    if (path) imports.add(path[1] ?? path[2] ?? "");
+    const named = path?.[1] ?? path?.[2] ?? "";
+    if (path && !imports.has(named)) imports.set(named, start);
     return path !== null;
   };
-  const head: FileHead = { name: name() === "package" ? name() : "", imports: [] };
+  const own = name() === "package" ? name() : "";
+  const head: FileHead = { name: own, at: at - own.length, imports };
   while (head.name !== "" && name() === "import") {
     if (!token("(")) {
       if (!spec()) break;
       continue;
     }
-    while (!token(")")) if (!spec()) return { ...head, imports: [...imports] };
+    while (!token(")")) if (!spec()) return head;
   }
-  return { ...head, imports: [...imports] };
+  return head;
 }

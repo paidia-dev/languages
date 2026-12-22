@@ -4,7 +4,7 @@
  * its imports need; for the language server, the library's sources in one pack and what it computed
  * of them (./cache.ts) in another.
  */
-import { fileHead } from "./imports.ts";
+import { fileHead, isInternal } from "./imports.ts";
 
 /**
  * The library's packs, in order: each has the packages named and what they import, less what the
@@ -21,6 +21,9 @@ export const PACKS: { name: string; packages: RegExp }[] = [
   { name: "rest", packages: /^/ },
 ];
 
+/** The time zones, `lib/time/zoneinfo.zip` of the release, in the first pack beside the archives. */
+export const ZONES = "zoneinfo.zip";
+
 /** `library.json`: the release, and each package by its path. */
 export interface LibraryIndex {
   /** Go's version, as `1.27.5`. */
@@ -29,7 +32,7 @@ export interface LibraryIndex {
 }
 
 /** A package of the library that programs may import. */
-export const isPublic = (path: string): boolean => !/(^|\/)(internal|vendor)(\/|$)/.test(path);
+export const isPublic = (path: string): boolean => !isInternal(path);
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -79,7 +82,7 @@ export function closure(index: LibraryIndex, paths: Iterable<string>): Set<strin
 export function importsOf(index: LibraryIndex, texts: Iterable<string>): Set<string> {
   const imports = new Set<string>();
   for (const text of texts)
-    for (const path of fileHead(text).imports)
+    for (const path of fileHead(text).imports.keys())
       if (isPublic(path) && index.packages[path] !== undefined) imports.add(path);
   return imports;
 }

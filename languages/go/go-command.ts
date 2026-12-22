@@ -5,7 +5,7 @@
  * their text, which gopls writes beside the question (`-overlay`).
  */
 import type { Files } from "./files.ts";
-import { fileHead } from "./imports.ts";
+import { fileHead, isInternal, lineOf } from "./imports.ts";
 
 /** What `go list -json` says of a package, as much as gopls reads. */
 export interface ListedPackage {
@@ -28,6 +28,9 @@ export const LIBRARY = `${GOROOT}/src/`;
 /** The module every document is a package of, each in a directory of its own. */
 export const WORKSPACE = "/play";
 const MODULE = "play";
+
+/** The build tag of a file that is a program of its own, which `go build` leaves out. */
+const IGNORED = /^\/\/go:build ignore\s*$/m;
 
 const answered = (stdout: string): Answer => ({ stdout, stderr: "", code: 0 });
 
@@ -107,20 +110,36 @@ export function goCommand(files: Files, packages: readonly ListedPackage[], vers
       if (library.has(path)) add(path, false);
     }
     for (const [path, text] of documents(overlay)) {
-      const at = path.lastIndexOf("/");
-      const directory = path.slice(0, at);
-      if (!patterns.some((pattern) => matches(pattern, directory))) continue;
-      const { name, imports } = fileHead(text);
-      for (const needed of imports) add(needed, true);
-      const file = path.slice(at + 1);
-      const importPath = MODULE + directory.slice(WORKSPACE.length);
+      const slash = path.lastIndexOf("/");
+      const directory = path.slice(0, slash);
+      const { name, at, imports } = fileHead(text);
+      // A file that is in no package by its build tag is one of its own, by its path.
+      const alone = IGNORED.test(text.slice(0, at));
+      if (!patterns.some((pattern) => (alone ? pattern === path : matches(pattern, directory))))
+        continue;
+      for (const needed of imports.keys()) add(needed, true);
+      const file = path.slice(slash + 1);
+      const importPath = alone
+        ? "command-line-arguments"
+        : MODULE + directory.slice(WORKSPACE.length);
+      const [internal, place = 0] = [...imports].find(([needed]) => isInternal(needed)) ?? [];
+      const { line, character } = lineOf(text, place);
       found.set(importPath, {
         ImportPath: importPath,
         Name: name || "main",
         Dir: directory,
         GoFiles: [file],
         CompiledGoFiles: [file],
-        Imports: imports,
+        Imports: [...imports.keys()],
+        ...(internal === undefined
+          ? {}
+          : {
+              Error: {
+                ImportStack: [importPath],
+                Pos: `${path}:${line + 1}:${character + 1}`,
+                Err: `use of internal package ${internal} not allowed`,
+              },
+            }),
         Module: {
           Path: MODULE,
           Main: true,
@@ -165,7 +184,7 @@ export function goCommand(files: Files, packages: readonly ListedPackage[], vers
   };
 }
 
-/** Whether a pattern of `go list` names a directory: its path, `…/...`, or a file in it. */
+/** Whether a pattern of `go list` names a directory: its path, its package's, or `…/...`. */
 function matches(pattern: string, directory: string): boolean {
   if (pattern.endsWith("/...")) {
     const root = pattern.slice(0, -"/...".length);

@@ -4,13 +4,18 @@
  * the library's archives in memory, a WebAssembly module out.
  */
 import { Files, type Stdio } from "./files.ts";
-import { closure, importsOf, isPublic, type LibraryIndex, PACKS, unpack } from "./library.ts";
+import { fileHead } from "./imports.ts";
+import {
+  closure,
+  importsOf,
+  isPublic,
+  type LibraryIndex,
+  PACKS,
+  unpack,
+  ZONES,
+} from "./library.ts";
+import { MAIN } from "./messages.ts";
 import { run } from "./process.ts";
-
-export interface Source {
-  name: string;
-  text: string;
-}
 
 /** What the compiler made of a program: what the linker needs, and what it wrote. */
 export type Compiled =
@@ -20,14 +25,19 @@ export type Compiled =
 export interface Toolchain {
   /** Go's version, as `1.27.5`. */
   version: string;
-  /** Compiles the files as the one package of a program, with further flags of the compiler. */
-  compile(files: readonly Source[], flags: string[], signal: AbortSignal): Promise<Compiled>;
+  /** Go's table of time zones, `lib/time/zoneinfo.zip`. */
+  zones: Uint8Array;
+  /** Compiles a program of one file, with further flags of the compiler. */
+  compile(text: string, flags: string[], signal: AbortSignal): Promise<Compiled>;
   /** Links a compiled program: the program, or what the linker wrote. */
   link(
     compiled: Compiled & { ok: true },
     signal: AbortSignal,
   ): Promise<{ ok: true; program: WebAssembly.Module } | { ok: false; output: string }>;
 }
+
+/** The library's package that takes the browser's events. */
+const EVENTS = "syscall/js";
 
 const ENVIRONMENT = { GOOS: "js", GOARCH: "wasm", TMPDIR: "/tmp" };
 
@@ -53,7 +63,8 @@ export async function loadToolchain(): Promise<Toolchain> {
     }
     return pack;
   };
-  await load(PACKS[0]?.name ?? "");
+  const zones = (await load(PACKS[0]?.name ?? "")).get(ZONES);
+  if (zones === undefined) throw new Error(`library: no ${ZONES}`);
 
   /** Runs a tool; its exit code and what it wrote. */
   const tool = async (
@@ -72,8 +83,8 @@ export async function loadToolchain(): Promise<Toolchain> {
     };
     const env = ENVIRONMENT;
     const cwd = "/program";
-    const code = await run({ module, argv, env, files, cwd, stdio, alone: true, signal });
-    return { code, output };
+    const ended = await run({ module, argv, env, files, cwd, stdio, alone: true, signal });
+    return { code: ended.code, output: output + (ended.asleep ?? "") };
   };
 
   const language = /^\d+\.\d+/.exec(index.version)?.[0] ?? "";
@@ -82,14 +93,13 @@ export async function loadToolchain(): Promise<Toolchain> {
 
   return {
     version: index.version,
+    zones,
 
-    async compile(sources, flags, signal) {
-      const imports = importsOf(
-        index,
-        sources.map((s) => s.text),
-      );
-      // The linker takes the runtime with every program.
-      const packages = [...closure(index, ["runtime", ...imports])];
+    async compile(text, flags, signal) {
+      const imports = importsOf(index, [text]);
+      // The linker takes the runtime with every program, and through EVENTS the runtime hears that
+      // no event will come (./process.ts, `alone`).
+      const packages = [...closure(index, ["runtime", EVENTS, ...imports])];
       const files = new Files();
       files.makeDirectory("/tmp");
       const names = [...new Set(packages.map((path) => index.packages[path]?.pack ?? ""))];
@@ -100,13 +110,15 @@ export async function loadToolchain(): Promise<Toolchain> {
         files.write(`/library/${path}.a`, archive);
       }
       files.write("/build/compile.cfg", config(packages.filter(isPublic)));
-      for (const { name, text } of sources) files.write(`/program/${name}`, text);
+      files.write(`/program/${MAIN}`, text);
+      const name = fileHead(text).name || "main";
+      files.write("/program/events.go", `package ${name}\n\nimport _ "${EVENTS}"\n`);
       const { code, output } = await tool(
         compiler,
         [
           ...["compile", "-o", "/build/main.a", "-p", "main", `-lang=go${language}`, "-complete"],
           ...["-dwarf=false", "-pack", "-trimpath", "/program=>.", ...flags],
-          ...["-importcfg", "/build/compile.cfg", ...sources.map((s) => `./${s.name}`)],
+          ...["-importcfg", "/build/compile.cfg", `./${MAIN}`, "./events.go"],
         ],
         files,
         signal,

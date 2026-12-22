@@ -36,13 +36,24 @@ export interface Process {
   stdio: Stdio;
   /**
    * Whether every event the program can wait for is its own timer or a read of standard input. Then,
-   * with neither pending, its goroutines wait for each other for ever, and Go's runtime is told:
-   * it ends the program with "all goroutines are asleep - deadlock!". Under Node.js the glue tells
-   * it when the event loop is empty; a worker's never is.
+   * with neither pending, its goroutines wait for ever, and Go's runtime is told: it ends the
+   * program with "all goroutines are asleep - deadlock!". Under Node.js the glue tells it when the
+   * event loop is empty; a worker's never is.
    */
   alone: boolean;
   /** Aborted, the process is abandoned where it waits. */
   signal?: AbortSignal;
+}
+
+/** How a process ended. */
+export interface Ended {
+  code: number;
+  /**
+   * What the runtime wrote of goroutines that wait for ever (`alone`), with the trace. Standard
+   * error does not get it: whether it is the program's fault depends on what they wait for
+   * (./messages.ts, `asleep`).
+   */
+  asleep?: string;
 }
 
 /** How long a program waits for nothing before the runtime is told, in ms. */
@@ -55,13 +66,42 @@ const FATAL = 2;
 const isTooDeep = (error: Error): boolean =>
   error instanceof RangeError || error.name === "InternalError";
 
-/** Runs a process to its end; its exit code. */
-export async function run(process: Process): Promise<number> {
+/** The global scope before the first of the programs with `syscall/js` that run now. */
+let kept = new Map<string | symbol, PropertyDescriptor | undefined>();
+let sharing = 0;
+
+/**
+ * Before a program with `syscall/js` runs; what it returns, once the program has ended. After the
+ * last of those that run at once, the global scope is as it was: what they added is removed, and
+ * what they set has its value again.
+ */
+export function shareGlobals(): () => void {
+  if (sharing++ === 0)
+    kept = new Map(
+      Reflect.ownKeys(scope).map((name) => [name, Reflect.getOwnPropertyDescriptor(scope, name)]),
+    );
+  return () => {
+    if (--sharing > 0) return;
+    for (const name of Reflect.ownKeys(scope))
+      if (!kept.has(name)) Reflect.deleteProperty(scope, name);
+    for (const [name, was] of kept)
+      if (was && Reflect.getOwnPropertyDescriptor(scope, name)?.value !== was.value)
+        Reflect.defineProperty(scope, name, was);
+  };
+}
+
+/** Runs a process to its end. */
+export async function run(process: Process): Promise<Ended> {
   const { files, cwd, stdio, signal } = process;
   let reading = 0;
+  let asleep: string | undefined;
+  const trace = new TextDecoder();
   const system = files.system(
     {
-      write: stdio.write,
+      write: (stream, bytes) => {
+        if (asleep === undefined || stream === 1) stdio.write(stream, bytes);
+        else asleep += trace.decode(bytes, { stream: true });
+      },
       read: async (max) => {
         reading++;
         try {
@@ -97,19 +137,22 @@ export async function run(process: Process): Promise<number> {
     if (!process.alone || go.exited || reading > 0 || go._scheduledTimeouts.size > 0) return;
     idle = setTimeout(() => {
       if (go.exited || reading > 0 || go._scheduledTimeouts.size > 0) return;
+      asleep = "";
       go._pendingEvent = { id: 0 };
       go._resume();
     }, DEADLOCK_MS);
   };
   const resume = go._resume.bind(go);
   go._resume = () => {
-    try {
-      enter();
-      if (!over && !go.exited) resume();
-    } catch (error) {
-      over = true;
-      stop(error);
-    }
+    // A timer the program set through `syscall/js` can outlive it.
+    if (!over && !go.exited)
+      try {
+        enter();
+        resume();
+      } catch (error) {
+        over = true;
+        stop(error);
+      }
     // The glue's timer asks again until its event is taken; no one takes it any more.
     if (over || go.exited) go._scheduledTimeouts.clear();
     else rest();
@@ -124,14 +167,14 @@ export async function run(process: Process): Promise<number> {
     const ended = go.run(instance);
     rest();
     await Promise.race([ended, stopped]);
-    return code;
+    return { code, ...(asleep === undefined ? {} : { asleep }) };
   } catch (error) {
     if (signal?.aborted || !(error instanceof Error)) throw error;
     const text = isTooDeep(error)
       ? "stack overflow: the calls are deeper than this browser allows"
       : error.message;
     stdio.write(2, new TextEncoder().encode(`fatal error: ${text}\n`));
-    return FATAL;
+    return { code: FATAL };
   } finally {
     over = true;
     clearTimeout(idle);

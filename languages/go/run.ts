@@ -3,12 +3,15 @@
  *
  * - `run` links the program and runs it in this worker (./process.ts): goroutines take turns on its
  *   one thread, and a sleep or a read lets the worker go on.
- *   - What it writes comes as it runs, as `text/x-ansi`, standard error apart.
+ *   - What it writes comes as it runs, as `text/x-ansi`, standard error apart: its first writes at
+ *     once, so that they show even if it then computes for ever.
  *   - It reads the reader's input text, or, where the page gives none, asks for each line as it
  *     needs it (`playground/input`); its arguments are `os.Args[1:]`.
- *   - It has files of its own, in memory, in an empty directory, gone with the run.
+ *   - It has files of its own, in memory, in an empty directory, gone with the run, as is what it
+ *     sets on the global scope through `syscall/js`.
  *   - An exit code other than 0 ends the output as `go run` does, with `exit status 1`; a panic and
  *     a deadlock with the runtime's own message and goroutine trace, and a diagnostic at the line.
+ *     A program that waits for a connection or a signal from outside ends with a line that says so.
  * - `assembly` is what the compiler generates for the reader's functions (`-S`, ./assembly.ts).
  * - `optimizer` is what it decided on the way: calls inlined, values moved to the heap (`-m`).
  *
@@ -19,25 +22,46 @@ import type { OutputDecl } from "@paidia/protocol";
 import { type ProduceContext, serve } from "@paidia/worker";
 import { assembly } from "./assembly.ts";
 import { Files, type Stdio } from "./files.ts";
-import { compiled, decisions, failure, listed, MAIN, type Source, stopped } from "./messages.ts";
-import { run } from "./process.ts";
+import { GOROOT } from "./go-command.ts";
+import {
+  asleep,
+  compiled,
+  decisions,
+  failure,
+  listed,
+  type Source,
+  seeksNetwork,
+  stopped,
+} from "./messages.ts";
+import { run, shareGlobals } from "./process.ts";
 import { loadToolchain, type Toolchain } from "./toolchain.ts";
 
-/** How often what a program writes is sent, in ms; its first write at once. */
+/** How many writes are sent at once; after them what a program writes is gathered for `FLUSH_MS`. */
+const AT_ONCE = 50;
 const FLUSH_MS = 40;
+/** The longest text an item grows to, in characters. */
+const LONGEST = 16 * 1024;
 /** How much of standard error is kept to find where the program stopped, in characters. */
 const KEPT = 64 * 1024;
+
+/** Where `time.LoadLocation` finds the time zones. */
+const ZONEINFO = `${GOROOT}/lib/time/zoneinfo.zip`;
 
 const encoder = new TextEncoder();
 
 /** The program's standard streams on the run's items. */
 function streams({ emit, stdin, input }: ProduceContext) {
   const names = { 1: "stdout", 2: "stderr" } as const;
-  const decoders = { 1: new TextDecoder(), 2: new TextDecoder() };
+  const decoder = () => new TextDecoder("utf-8", { ignoreBOM: true });
+  const decoders = { 1: decoder(), 2: decoder() };
   let pending: { stream: 1 | 2; text: string } | undefined;
+  /** The last item sent, and how many were. */
+  let last: { id: string; stream: 1 | 2; text: string } | undefined;
+  let sent = 0;
   let flushed = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let errors = "";
+  let network = false;
 
   const flush = () => {
     clearTimeout(timer);
@@ -46,20 +70,27 @@ function streams({ emit, stdin, input }: ProduceContext) {
     const { stream, text } = pending;
     pending = undefined;
     flushed = performance.now();
-    emit([{ kind: "text/x-ansi", data: { stream: names[stream], text } }]);
+    sent++;
+    // The page draws an item as a block of its own, so text in a row is one item, sent again as it
+    // grows. Longer text has no id: the worker library cuts it to fit messages.
+    if (last?.stream === stream && last.text.length + text.length <= LONGEST) last.text += text;
+    else last = { id: `text-${sent}`, stream, text };
+    const item = { kind: "text/x-ansi", data: { stream: names[stream], text: last.text } };
+    emit([last.text.length > LONGEST ? item : { ...item, id: last.id, op: "replace" }]);
   };
   const show = (stream: 1 | 2, text: string) => {
     if (text === "") return;
     if (stream === 2) errors = (errors + text).slice(-KEPT);
+    network ||= seeksNetwork(text);
     if (pending !== undefined && pending.stream !== stream) flush();
     pending = { stream, text: (pending?.text ?? "") + text };
-    if (performance.now() - flushed > FLUSH_MS) flush();
+    if (sent < AT_ONCE || performance.now() - flushed > FLUSH_MS) flush();
     // A program that waits writes nothing more: the rest goes when the worker is next free.
     else timer ??= setTimeout(flush, FLUSH_MS);
   };
 
   // The input text whole, or the reader line by line.
-  let rest: Uint8Array | undefined = stdin ? encoder.encode(stdin) : undefined;
+  let rest: Uint8Array | undefined = stdin === undefined ? undefined : encoder.encode(stdin);
   const asks = rest === undefined;
   const stdio: Stdio = {
     write: (stream, bytes) => show(stream, decoders[stream].decode(bytes, { stream: true })),
@@ -74,14 +105,19 @@ function streams({ emit, stdin, input }: ProduceContext) {
       return bytes;
     },
   };
-  return { stdio, show, flush, errors: () => errors };
+  /** Ends the program's own text: the bytes of a character it did not finish, and a hint. */
+  const end = () => {
+    show(1, decoders[1].decode());
+    show(2, decoders[2].decode());
+    if (network) show(2, "A program here has no network: it reaches only its own servers.\n");
+  };
+  return { stdio, show, end, flush, errors: () => errors };
 }
 
 function start(toolchain: Toolchain, outputs: OutputDecl[]) {
   const compile = async ({ document, firstLine, signal }: ProduceContext, flags: string[]) => {
     const source = { text: document.text, firstLine };
-    const files = [{ name: MAIN, text: compiled(source) }];
-    return { source, result: await toolchain.compile(files, flags, signal) };
+    return { source, result: await toolchain.compile(compiled(source), flags, signal) };
   };
   const failed = (output: string, source: Source) => ({
     status: "error" as const,
@@ -101,25 +137,36 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         const linked = await toolchain.link(result, signal);
         if (!linked.ok) return failed(linked.output, source);
 
-        const { stdio, show, flush, errors } = streams(context);
+        const { stdio, show, end, flush, errors } = streams(context);
         const files = new Files();
         files.makeDirectory("/tmp");
         files.makeDirectory("/home");
+        files.write(ZONEINFO, toolchain.zones);
+        // Through `syscall/js` a program can wait for the browser's own events, and set globals.
+        const js = result.imports.has("syscall/js");
+        const restore = js ? shareGlobals() : undefined;
         let code: number;
         try {
-          code = await run({
+          const ended = await run({
             module: linked.program,
             argv: ["main", ...argv],
-            env: { HOME: "/home", TMPDIR: "/tmp" },
+            env: { HOME: "/home", TMPDIR: "/tmp", ZONEINFO },
             files,
             cwd: "/home",
             stdio,
-            // Through `syscall/js` a program can wait for the browser's own events.
-            alone: !result.imports.has("syscall/js"),
+            alone: !js,
             signal,
           });
+          code = ended.code;
+          end();
+          if (ended.asleep !== undefined) {
+            const { deadlock, text } = asleep(ended.asleep);
+            show(2, text);
+            if (!deadlock) code = 0;
+          }
           if (code !== 0) show(2, `exit status ${code}\n`);
         } finally {
+          restore?.();
           flush();
         }
         if (code === 0) return "ok";

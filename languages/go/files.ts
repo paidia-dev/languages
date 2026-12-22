@@ -43,6 +43,7 @@ export interface Stdio {
 
 /** `open`'s flags, by Linux's values; Go reads them from `fs.constants`. */
 const constants = {
+  O_RDONLY: 0,
   O_WRONLY: 1,
   O_RDWR: 2,
   O_CREAT: 0o100,
@@ -51,6 +52,9 @@ const constants = {
   O_APPEND: 0o2000,
   O_DIRECTORY: 0o200000,
 };
+
+/** The bits of the flags that say whether a file is read, written or both. */
+const O_ACCMODE = 3;
 
 const S_IFREG = 0o100000;
 const S_IFDIR = 0o040000;
@@ -198,6 +202,8 @@ export class Files {
     interface Open {
       node: Node;
       position: number;
+      /** `O_RDONLY`, `O_WRONLY` or `O_RDWR`. */
+      access: number;
       append: boolean;
     }
     const opened = new Map<number, Open>();
@@ -243,6 +249,7 @@ export class Files {
         return bytes.length;
       }
       const file = fileOf(fd);
+      if (file.access === constants.O_RDONLY) throw failure("EBADF");
       const { node } = file;
       const at = file.append ? node.size : (position ?? file.position);
       if (!node.owned || at + bytes.length > node.size)
@@ -303,7 +310,7 @@ export class Files {
         } else {
           if ((flags & constants.O_CREAT) !== 0 && (flags & constants.O_EXCL) !== 0)
             throw failure("EEXIST", path);
-          const writes = (flags & (constants.O_WRONLY | constants.O_RDWR)) !== 0;
+          const writes = (flags & O_ACCMODE) !== constants.O_RDONLY;
           if (node.kind === "directory" && writes) throw failure("EISDIR", path);
           if (node.kind === "file" && (flags & constants.O_DIRECTORY) !== 0)
             throw failure("ENOTDIR", path);
@@ -311,7 +318,12 @@ export class Files {
         }
         let fd = 3;
         while (opened.has(fd)) fd++;
-        opened.set(fd, { node, position: 0, append: (flags & constants.O_APPEND) !== 0 });
+        opened.set(fd, {
+          node,
+          position: 0,
+          access: flags & O_ACCMODE,
+          append: (flags & constants.O_APPEND) !== 0,
+        });
         return fd;
       }),
       close: call((fd: number) => {
@@ -337,6 +349,7 @@ export class Files {
         }
         call(() => {
           const file = fileOf(fd);
+          if (file.access === constants.O_WRONLY) throw failure("EBADF");
           const at = position ?? file.position;
           const bytes = file.node.data.subarray(at, Math.min(at + length, file.node.size));
           buffer.set(bytes, offset);
@@ -386,7 +399,11 @@ export class Files {
         if (node.kind !== "file") throw failure("EISDIR", path);
         this.#resize(node, size);
       }),
-      ftruncate: call((fd: number, size: number) => this.#resize(fileOf(fd).node, size)),
+      ftruncate: call((fd: number, size: number) => {
+        const { node, access } = fileOf(fd);
+        if (access === constants.O_RDONLY) throw failure("EINVAL");
+        this.#resize(node, size);
+      }),
       utimes: call((path: string, _atime: number, mtime: number) => {
         this.#find(absolute(path)).mtime = mtime * 1000;
       }),
@@ -410,7 +427,8 @@ export class Files {
 
     const process = {
       // `net/http` asks this name: under Node.js its client talks to the servers of the program
-      // itself, on Go's own network in memory, and otherwise calls `fetch`, which the frame refuses.
+      // itself, on Go's own network in memory, and otherwise calls `fetch`, which the frame refuses
+      // unless the site lists origins.
       argv0: "node",
       pid: 1,
       ppid: 0,
