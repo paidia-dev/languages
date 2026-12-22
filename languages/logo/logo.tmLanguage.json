@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Logo",
+  "scopeName": "source.logo",
+  "patterns": [{ "include": "#tokens" }],
+  "repository": {
+    "tokens": {
+      "patterns": [
+        { "name": "comment.line.semicolon.logo", "match": ";.*$" },
+        {
+          "match": "(?i)(?<![^\\s\\[(])(to)\\s+([^\\s\\[\\](){}:]+)",
+          "captures": {
+            "1": { "name": "keyword.control.definition.logo" },
+            "2": { "name": "entity.name.function.logo" }
+          }
+        },
+        {
+          "name": "keyword.control.definition.logo",
+          "match": "(?i)(?<![^\\s\\[(])end(?![^\\s\\](;])"
+        },
+        {
+          "name": "string.quoted.word.logo",
+          "match": "\"(?:\\\\.|[^\\s\\[\\](){}\\\\;])*"
+        },
+        { "name": "variable.parameter.logo", "match": ":[^\\s\\[\\](){}+\\-*/%^=<>;]+" },
+        { "name": "variable.language.slot.logo", "match": "\\?[0-9]*(?![\\w.?])" },
+        {
+          "name": "constant.numeric.logo",
+          "match": "(?<![\\w.?])(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?![\\w?])"
+        },
+        {
+          "name": "keyword.control.logo",
+          "match": "(?i)(?<![\\w.?])(?:if|ifelse|test|iftrue|ift|iffalse|iff|repeat|forever|for|dotimes|while|until|do\\.while|do\\.until|case|cond|run|runresult|foreach|map|map\\.se|filter|find|reduce|crossmap|cascade|cascade\\.2|transfer|apply|invoke|stop|output|op|catch|throw|error|wait|bye|ignore|local|localmake|make|name|define|def|copydef)(?![\\w.?])"
+        },
+        {
+          "name": "support.function.logo",
+          "match": "(?i)(?<![\\w.?])(?:forward|fd|back|bk|left|lt|right|rt|setpos|setxy|setx|sety|setheading|seth|home|arc|pos|xcor|ycor|heading|towards|scrunch|showturtle|st|hideturtle|ht|clean|clearscreen|cs|wrap|window|fence|fill|filled|label|setlabelheight|setlabelfont|labelfont|labelsize|setscrunch|pendown|pd|penup|pu|penpaint|ppt|penerase|pe|penreverse|px|setpencolor|setpc|setcolor|setpalette|setpensize|setwidth|setpw|setbackground|setbg|setscreencolor|setsc|pencolor|pc|palette|pensize|background|bg|setturtle|turtle|print|pr|type|show|readlist|readword|word|list|sentence|se|fput|lput|array|listtoarray|arraytolist|combine|reverse|gensym|first|firsts|last|butfirst|bf|butfirsts|bfs|butlast|bl|item|pick|remove|remdup|split|quoted|setitem|push|pop|queue|dequeue|random|rerandom|sum|difference|product|quotient|power|remainder|modulo|minus|abs|int|round|sqrt|exp|log10|ln|arctan|sin|cos|tan|iseq|rseq|count|char|ascii|lowercase|uppercase|and|or|xor|not|true|false|repcount|#)(?![\\w.?])"
+        },
+        {
+          "name": "support.function.predicate.logo",
+          "match": "(?i)(?<![\\w.?])[a-z]+(?:p|\\?)(?![\\w.?])(?=\\s+[:\"\\[(\\d?])"
+        },
+        { "name": "keyword.operator.logo", "match": "<=|>=|<>|[+\\-*/%^=<>~]" },
+        { "name": "punctuation.section.logo", "match": "[\\[\\](){}]" },
+        { "name": "meta.function-call.logo", "match": "[^\\s\\[\\](){}+\\-*/%^=<>;\"]+" }
+      ]
+    }
+  }
+}

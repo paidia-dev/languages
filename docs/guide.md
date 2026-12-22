@@ -47,6 +47,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `effekt`: Scala.js
 - `sml`: SOSML
 - `clojure`: SCI
+- `logo`: jslogo
 
 Routes of one language or two:
 

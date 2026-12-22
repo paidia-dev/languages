@@ -1,0 +1,15 @@
+; A tree is a branch with two smaller trees at its end.
+to tree :depth :length
+  if :depth = 0 [stop]
+  setpensize :depth
+  setpencolor ifelse :depth > 2 ["sienna] ["seagreen]
+  forward :length
+  left 25   tree :depth - 1 :length * 0.78
+  right 50  tree :depth - 1 :length * 0.78
+  left 25
+  penup back :length pendown
+end
+
+penup  back 250  pendown
+tree 9 105
+hideturtle

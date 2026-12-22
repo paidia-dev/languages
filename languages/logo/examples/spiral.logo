@@ -1,0 +1,16 @@
+; Squares that turn and grow, each in the next colour.
+make "colours [crimson darkorange gold seagreen steelblue rebeccapurple]
+
+to square :side
+  repeat 4 [forward :side right 90]
+end
+
+setpensize 2
+repeat 60 [
+  setpencolor item 1 + modulo repcount 6 :colours
+  square repcount * 3
+  right 10
+]
+
+print [Six colours:]
+foreach :colours [(print # ?)]

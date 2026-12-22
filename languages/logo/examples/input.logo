@@ -1,0 +1,8 @@
+; readlist and readword read the lines typed under the program. Here each is a move.
+make "line readlist
+until [emptyp :line] [
+  print sentence "> :line
+  run :line
+  make "line readlist
+]
+(print [The turtle is at] pos)

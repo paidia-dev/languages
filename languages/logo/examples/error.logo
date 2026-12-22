@@ -1,0 +1,11 @@
+; The error names its place, and the calls that led there.
+to polygon :sides :length
+  repeat :sides [forward :length right 360 / :side]
+end
+
+to flower :petals
+  repeat :petals [polygon 5 80 right 360 / :petals]
+end
+
+print "Start
+flower 6

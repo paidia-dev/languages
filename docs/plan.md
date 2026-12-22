@@ -39,7 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
-| Uiua, BQN, egglog, Clojure | L41 |
+| Uiua, BQN, egglog, Clojure, Logo | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1930,7 +1930,7 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
-### L41. Uiua, BQN, egglog and Clojure (2026-12-21)
+### L41. Uiua, BQN, egglog, Clojure and Logo (2026-12-21)
 
 Each package here wires in what the language's own project already runs in the browser (L47).
 
@@ -2048,6 +2048,34 @@ Each package here wires in what the language's own project already runs in the b
 - **Size and time.** 0.3 MB (brotli), 1.6 MB on disk. The first result, on 16 threads under a load
   of 60 to 85, comes after 0.5 s in Chromium, 0.8 s in Firefox and 0.6 s in WebKit; at half
   a core after 0.7 s, 0.9 s and 1.1 s. The limit is 20 s.
+
+**Logo** (`logo`), by jslogo, pinned by commit since it has no releases; Apache-2.0.
+
+- **Whose build.** Joshua Bell's interpreter is written in JavaScript for the browser, follows
+  UCBLogo, and is maintained: its tests grew all through 2026. One patch (`_logo/arity.patch`)
+  sets a function's number of inputs without the interpreter's one `eval`, so the worker's policy
+  needs none. jslogo's own tests run as a check on the patched script. Its flood fill, a file from
+  another project without a licence, is left out; `drawing.ts` has its own.
+- **Run** gives what the program prints (`text/x-ansi`), then the turtle's drawing
+  (`image/svg+xml`): two kinds in one output, since only the one run gives them. jslogo's own
+  turtle draws on a canvas that keeps its lines as SVG, so the picture is sharp at any size.
+  `FILL`, `BITCUT`, `BITPASTE` and `PENREVERSE` need pixels: then, and for a drawing of more than
+  1.5 million characters, the picture is a PNG of 600 by 600 inside the SVG.
+- **No animation.** The drawing is shown when the program ends, so `WAIT` does not wait. A program
+  without an end is stopped after 15 s with its drawing, and a recursion without an end after
+  20 000 lists inside each other, before the browser's memory ends.
+- **What a program reaches:** its output, and the reader's input line by line (`READLIST`,
+  `READWORD`). jslogo gives a program no arguments, sound or files; `MOUSEPOS` and the like
+  answer as if nothing were touched.
+- **Errors with places.** jslogo's errors have none. The package reads the text as jslogo does
+  (`tokens.ts`, compared on each program of jslogo's tests) and follows which words run, so an
+  error has its place and the procedure calls it came through.
+- **The editor runs nothing.** It has jslogo read the inputs of each instruction, at the top
+  level, in procedures and in the lists of `REPEAT`, `IF` and the like, which finds unknown names
+  and missing inputs. Hover and completion come from jslogo's own guide, read at build time.
+- **Size and time.** 0.1 MB (brotli), 0.5 MB on disk. The first result, on 16 threads under a load
+  of 60 to 85, comes after 0.2 s in Chromium, 1.2 s in Firefox and 0.6 s in WebKit; at half a
+  core after 0.4 s in all three. The limit is 30 s.
 
 ### L47. No backend or port of our own (2026-12-21)
 

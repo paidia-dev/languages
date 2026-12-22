@@ -97,6 +97,7 @@ in
         "egglog"
         "scheme"
         "clojure"
+        "logo"
         "shell"
         "rocq"
         "agda"

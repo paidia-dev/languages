@@ -1,0 +1,25 @@
+A procedure's number of inputs is its function's `length`, which jslogo sets by evaluating the
+text of a new function. Here it is set directly, so a page's policy need not allow `eval`
+(modules/languages/logo.nix).
+
+--- a/logo.js
++++ b/logo.js
+@@ -149,17 +149,10 @@
+   // Based on: https://www.jbouchard.net/chris/blog/2008/01/currying-in-javascript-fun-for-whole.html
+   // Argument is `$$func$$` to avoid issue if passed function is named `func`.
+   function to_arity($$func$$, arity) {
+-    const parms = [];
+-
+     if ($$func$$.length === arity)
+       return $$func$$;
+ 
+-    for (let i = 0; i < arity; ++i)
+-      parms.push('a' + i);
+-
+-    const f = eval('(function ' + $$func$$.name + '(' + parms.join(',') + ')' +
+-                 '{ return $$func$$.apply(this, arguments); })');
+-    return f;
++    return Object.defineProperty($$func$$, 'length', {value: arity});
+   }
+ 
+ 

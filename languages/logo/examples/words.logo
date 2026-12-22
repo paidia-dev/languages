@@ -1,0 +1,16 @@
+; Logo is a Lisp: words and lists, recursion, templates with ?.
+to pig :word
+  if member? first :word "aeiou [output word :word "ay]
+  output pig word butfirst :word first :word
+end
+
+to pascal :row
+  output (map [?1 + ?2] fput 0 :row lput 0 :row)
+end
+
+print map "pig [logo turtles draw with words]
+show filter [0 = modulo ? 7] iseq 1 50
+show reduce "sum iseq 1 100
+
+make "row [1]
+repeat 8 [print :row make "row pascal :row]
