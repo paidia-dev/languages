@@ -1,0 +1,466 @@
+--- a/src/c/number.d
++++ b/src/c/number.d
+@@ -22,7 +22,16 @@
+ #include <ecl/internal.h>
+ #include <ecl/impl/math_fenv.h>
+ 
+-#if defined(ECL_IEEE_FP)
++#if defined(__EMSCRIPTEN__)
++/*
++ * There are no exceptions: ECL_MATHERR_TEST_OF looks at what an operation was given.
++ */
++#  define DO_DETECT_FPE(f) do {                                  \
++    unlikely_if (!isfinite(f))                                   \
++      ecl_float_not_finite |= isnan(f) ? FE_INVALID : FE_OVERFLOW; \
++  } while (0)
++#  define DO_DETECT_FPE2(f1,f2) DO_DETECT_FPE(f1); DO_DETECT_FPE(f2)
++#elif defined(ECL_IEEE_FP)
+ # if defined(ECL_AVOID_FPE_H)
+ /*
+  * We don't check for floating point exceptions
+@@ -492,6 +501,57 @@
+   }
+ }
+ 
++#ifdef __EMSCRIPTEN__
++int ecl_float_not_finite;
++
++void
++ecl_test_float(cl_object x, cl_object y)
++{
++  /* A zero makes a pole, as in 1/0 and log(0), and so does one alone, as in atanh(1). */
++  bool pole = 0, zeros = y != OBJNULL, infinite = 0;
++  int i, made = ecl_float_not_finite;
++  ecl_float_not_finite = 0;
++  for (i = 0; i < 2; i++) {
++    cl_object z = i ? y : x;
++    long double f = 2;
++    if (z == OBJNULL) continue;
++    switch (ecl_t_of(z)) {
++    case t_fixnum: f = ecl_fixnum(z); break;
++    case t_singlefloat: f = ecl_single_float(z); break;
++    case t_doublefloat: f = ecl_double_float(z); break;
++    case t_longfloat: f = ecl_long_float(z); break;
++#ifdef ECL_COMPLEX_FLOAT
++    case t_csfloat: f = cabsf(ecl_csfloat(z)); break;
++    case t_cdfloat: f = cabs(ecl_cdfloat(z)); break;
++    case t_clfloat: f = cabsl(ecl_clfloat(z)); break;
++#endif
++    default: break;
++    }
++    if (isnan(f)) return;
++    if (isinf(f)) infinite = 1;
++    if (f != 0) zeros = 0;
++    if (f == 0 || (y == OBJNULL && fabsl(f) == 1)) pole = 1;
++  }
++  if (infinite && !(made & FE_INVALID)) return;
++  ecl_deliver_fpe(infinite || zeros ? FE_INVALID : pole ? FE_DIVBYZERO : FE_OVERFLOW);
++}
++
++void
++ecl_test_quotient(cl_object x, cl_object y)
++{
++  if (cl_realp(x) == ECL_T && cl_realp(y) == ECL_T
++      && (floatp(x) || floatp(y) || y == ecl_make_fixnum(0)))
++    ecl_divide(x, y);
++}
++
++/* A number too large for the float it is converted to. */
++# define TEST_CONVERTED(from,to) do {                                      \
++    unlikely_if (isinf(to) && isfinite(from)) ecl_deliver_fpe(FE_OVERFLOW); \
++  } while (0)
++#else
++# define TEST_CONVERTED(from,to)
++#endif
++
+ cl_object
+ ecl_make_single_float(float f)
+ {
+@@ -715,7 +775,9 @@
+     ? ecl_fixnum(mantissa)
+     : _ecl_big_to_double(mantissa);
+ #endif
+-  return ldexpf(output, exponent);
++  float f = ldexpf(output, exponent);
++  TEST_CONVERTED(1, f);
++  return f;
+ }
+ 
+ static double
+@@ -731,7 +793,9 @@
+     ? ecl_fixnum(mantissa)
+     : _ecl_big_to_double(mantissa);
+ #endif
+-  return ldexp(output, exponent);
++  double f = ldexp(output, exponent);
++  TEST_CONVERTED(1, f);
++  return f;
+ }
+ 
+ static long double
+@@ -747,7 +811,9 @@
+     ? ecl_fixnum(mantissa)
+     : _ecl_big_to_long_double(mantissa);
+ #endif
+-  return ldexpl(output, exponent);
++  long double f = ldexpl(output, exponent);
++  TEST_CONVERTED(1, f);
++  return f;
+ }
+ 
+ float
+@@ -764,10 +830,16 @@
+     return ratio_to_float(x->ratio.num, x->ratio.den);
+   case t_singlefloat:
+     return ecl_single_float(x);
+-  case t_doublefloat:
+-    return (float)ecl_double_float(x);
+-  case t_longfloat:
+-    return (float)ecl_long_float(x);
++  case t_doublefloat: {
++    float f = (float)ecl_double_float(x);
++    TEST_CONVERTED(ecl_double_float(x), f);
++    return f;
++  }
++  case t_longfloat: {
++    float f = (float)ecl_long_float(x);
++    TEST_CONVERTED(ecl_long_float(x), f);
++    return f;
++  }
+   default:
+     FEwrong_type_nth_arg(@[coerce], 1, x, @[real]);
+   }
+@@ -787,8 +859,11 @@
+     return (double)ecl_single_float(x);
+   case t_doublefloat:
+     return(ecl_double_float(x));
+-  case t_longfloat:
+-    return (double)ecl_long_float(x);
++  case t_longfloat: {
++    double f = (double)ecl_long_float(x);
++    TEST_CONVERTED(ecl_long_float(x), f);
++    return f;
++  }
+   default:
+     FEwrong_type_nth_arg(@[coerce], 1, x, @[real]);
+   }
+--- a/src/c/numbers/atan.d
++++ b/src/c/numbers/atan.d
+@@ -44,7 +44,7 @@
+       }
+     }
+   }
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return output;
+ }
+ 
+--- a/src/c/numbers/ceiling.d
++++ b/src/c/numbers/ceiling.d
+@@ -71,7 +71,7 @@
+     FEwrong_type_nth_arg(@[ceiling],1,x,@[real]);
+   }
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, OBJNULL);
+   @(return v0 v1);
+ }
+ 
+@@ -82,6 +82,7 @@
+   cl_object v0, v1;
+   cl_type ty;
+   ECL_MATHERR_CLEAR;
++  ECL_MATHERR_TEST_QUOTIENT(x, y);
+ 
+   v0 = v1 = ECL_NIL;
+   ty = ecl_t_of(y);
+@@ -230,6 +231,6 @@
+     FEwrong_type_nth_arg(@[ceiling], 1, x, @[real]);
+   }
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   ecl_return2(the_env, v0, v1);
+ }
+--- a/src/c/numbers/divide.d
++++ b/src/c/numbers/divide.d
+@@ -270,6 +270,6 @@
+     }
+   MATH_DISPATCH2_END;
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return ret;
+ }
+--- a/src/c/numbers/expt.d
++++ b/src/c/numbers/expt.d
+@@ -142,7 +142,7 @@
+       (powf(ecl_to_float(x), ecl_to_float(y)));
+     break;
+   }
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return ret;
+ }
+ 
+@@ -167,7 +167,7 @@
+     ret = ecl_make_csfloat
+       (cpowf(ecl_to_csfloat(x), ecl_to_csfloat(y)));
+   }
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return ret;
+ }
+ #endif
+--- a/src/c/numbers/floor.d
++++ b/src/c/numbers/floor.d
+@@ -73,7 +73,7 @@
+     FEwrong_type_nth_arg(@[floor],1,x,@[real]);
+   }
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, OBJNULL);
+   ecl_return2(the_env, v0, v1);
+ }
+ 
+@@ -83,6 +83,7 @@
+   const cl_env_ptr the_env = ecl_process_env();
+   cl_object v0, v1;
+   ECL_MATHERR_CLEAR;
++  ECL_MATHERR_TEST_QUOTIENT(x, y);
+ 
+   MATH_DISPATCH2_BEGIN(x,y)
+     {
+@@ -244,7 +245,7 @@
+     }
+   MATH_DISPATCH2_END;
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   ecl_return2(the_env, v0, v1);
+ }
+ 
+--- a/src/c/numbers/minus.d
++++ b/src/c/numbers/minus.d
+@@ -270,6 +270,6 @@
+     }
+   MATH_DISPATCH2_END;
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return ret;
+ }
+--- a/src/c/numbers/plus.d
++++ b/src/c/numbers/plus.d
+@@ -265,6 +265,6 @@
+     }
+   MATH_DISPATCH2_END;
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return ret;
+ }
+--- a/src/c/numbers/round.d
++++ b/src/c/numbers/round.d
+@@ -143,7 +143,7 @@
+     FEwrong_type_nth_arg(@[round],1,x,@[real]);
+   }
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, OBJNULL);
+   ecl_return2(the_env, v0, v1);
+ }
+ 
+--- a/src/c/numbers/times.d
++++ b/src/c/numbers/times.d
+@@ -271,6 +271,6 @@
+     }
+   MATH_DISPATCH2_END;
+ 
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, y);
+   return ret;
+ }
+--- a/src/c/numbers/truncate.d
++++ b/src/c/numbers/truncate.d
+@@ -65,7 +65,7 @@
+   default:
+     FEwrong_type_nth_arg(@[truncate],1,x,@[real]);
+   }
+-  ECL_MATHERR_TEST;
++  ECL_MATHERR_TEST_OF(x, OBJNULL);
+   {
+     const cl_env_ptr the_env = ecl_process_env();
+     ecl_return2(the_env, v0, v1);
+--- a/src/c/num_co.d
++++ b/src/c/num_co.d
+@@ -35,6 +35,7 @@
+   } else {
+     ty = t_singlefloat;
+   }
++  ECL_MATHERR_CLEAR;
+   switch (tx = ecl_t_of(x)) {
+   case t_singlefloat:
+   case t_doublefloat:
+@@ -46,7 +47,10 @@
+   case t_ratio:
+     switch (ty) {
+     case t_singlefloat:
+-      x = ecl_make_single_float(ecl_to_double(x)); break;
++      y = x;
++      x = ecl_make_single_float(ecl_to_double(x));
++      ECL_MATHERR_TEST_OF(y, y);
++      break;
+     case t_doublefloat:
+       x = ecl_make_double_float(ecl_to_double(x)); break;
+     case t_longfloat:
+@@ -169,6 +173,8 @@
+   } else {
+     FEwrong_type_nth_arg(@[scale-float],2,y,@[fixnum]);
+   }
++  y = x;
++  ECL_MATHERR_CLEAR;
+   switch (ecl_t_of(x)) {
+   case t_singlefloat:
+     x = ecl_make_single_float(ldexpf(ecl_single_float(x), k));
+@@ -182,6 +188,7 @@
+   default:
+     FEwrong_type_nth_arg(@[scale-float],1,x,@[float]);
+   }
++  ECL_MATHERR_TEST_OF(y, y);
+   ecl_return1(the_env, x);
+ }
+ 
+--- a/src/c/reader/parse_number.d
++++ b/src/c/reader/parse_number.d
+@@ -82,6 +82,7 @@
+       num = ecl_divide(num, expt10(-fix_exp));
+     }
+   }
++  ECL_MATHERR_CLEAR;
+  AGAIN:
+   switch (exp_char) {
+   case 'e': case 'E':
+@@ -89,7 +90,9 @@
+     goto AGAIN;
+   case 's':  case 'S':
+   case 'f':  case 'F':
+-    return ecl_make_single_float(sign * ecl_to_double(num));
++    exp = ecl_make_single_float(sign * ecl_to_double(num));
++    ECL_MATHERR_TEST_OF(num, num);
++    return exp;
+   case 'd':  case 'D': {
+     return ecl_make_double_float(sign * ecl_to_double(num));
+   case 'l':  case 'L':
+--- a/src/clos/load.lsp.in
++++ b/src/clos/load.lsp.in
+@@ -38,7 +38,6 @@
+   "ext:bytecmp;bytecmp.lsp"
+   "ext:ecl-cdb;ecl-cdb.lisp" ; Needed for DOCUMENTATION
+   "ext:ecl-cdb;ecl-help.lisp"
+-  "src:clos;walk.lsp"
+   ))
+ 
+ (mapc #'(lambda (x)
+--- a/src/h/impl/math_dispatch.h
++++ b/src/h/impl/math_dispatch.h
+@@ -60,7 +60,7 @@
+         cl_object out;                                                  \
+         ECL_MATHERR_CLEAR;                                              \
+         out = ecl_##name##_ne(arg);                                     \
+-        ECL_MATHERR_TEST;                                               \
++        ECL_MATHERR_TEST_OF(arg, OBJNULL);                              \
+         return out;                                                     \
+     }
+ 
+--- a/src/h/impl/math_fenv.h
++++ b/src/h/impl/math_fenv.h
+@@ -46,6 +46,17 @@
+ # include <ecl/impl/math_fenv_msvc.h>
+ #endif
+ 
++#ifdef __EMSCRIPTEN__
++/* WebAssembly does not record what goes wrong in an operation, and Emscripten names no exception. */
++# undef FE_ALL_EXCEPT
++# define FE_INVALID 1
++# define FE_DIVBYZERO 4
++# define FE_OVERFLOW 8
++# define FE_UNDERFLOW 16
++# define FE_INEXACT 32
++# define FE_ALL_EXCEPT 61
++#endif
++
+ #if defined(HAVE_FENV_H) && !defined(__COSMOPOLITAN__)
+ # define ECL_WITHOUT_FPE_BEGIN do { fenv_t env; feholdexcept(&env);
+ # define ECL_WITHOUT_FPE_END        fesetenv(&env); } while (0)
+@@ -103,7 +114,18 @@
+ # define ECL_WITH_LISP_FPE_END } while (0)
+ #endif
+ 
+-#if defined(HAVE_FENV_H) && defined(ECL_IEEE_FP) && !defined(HAVE_FEENABLEEXCEPT) && !defined(ECL_AVOID_FPE_H)
++#ifdef __EMSCRIPTEN__
++/* number.d notes an infinity or a NaN that is made; what the operation was given tells the error. */
++extern ECL_API int ecl_float_not_finite;
++extern ECL_API void ecl_test_float(cl_object x, cl_object y);
++extern ECL_API void ecl_test_quotient(cl_object x, cl_object y);
++# define ECL_MATHERR_CLEAR ecl_float_not_finite = 0
++# define ECL_MATHERR_TEST_OF(x,y) do {                                 \
++        if (ecl_float_not_finite) ecl_test_float(x, y);                \
++        } while(0)
++/* Before a quotient becomes an integer: no infinity has one, and x / 0 stops WebAssembly. */
++# define ECL_MATHERR_TEST_QUOTIENT(x,y) ecl_test_quotient(x, y)
++#elif defined(HAVE_FENV_H) && defined(ECL_IEEE_FP) && !defined(HAVE_FEENABLEEXCEPT) && !defined(ECL_AVOID_FPE_H)
+ # define ECL_USED_EXCEPTIONS (FE_DIVBYZERO|FE_INVALID|FE_OVERFLOW|FE_UNDERFLOW)
+ # define ECL_MATHERR_CLEAR feclearexcept(FE_ALL_EXCEPT)
+ # define ECL_MATHERR_TEST do {                                         \
+@@ -118,6 +140,13 @@
+ # define ECL_MATHERR_TEST
+ #endif
+ 
++#ifndef ECL_MATHERR_TEST_OF
++# define ECL_MATHERR_TEST_OF(x,y) ECL_MATHERR_TEST
++#endif
++#ifndef ECL_MATHERR_TEST_QUOTIENT
++# define ECL_MATHERR_TEST_QUOTIENT(x,y)
++#endif
++
+ extern void ecl_deliver_fpe(int flags);
+ 
+ #endif /* !ECL_MATH_FENV_H */
+--- a/src/lsp/numlib.lsp
++++ b/src/lsp/numlib.lsp
+@@ -49,7 +49,10 @@
+       "The smallest postive double-float E that satisfies
+         (not (= (float 1 E) (+ (float 1 E) E)))")
+     (defconstant long-float-epsilon
+-      ,(binary-search #'epsilon+ (coerce 0 'long-float) (coerce 1 'long-float))
++      ;; Of this machine's long floats, not of the one that compiles this.
++      (locally (declare (notinline float-digits scale-float + -))
++        (let ((digits (float-digits 1l0)))
++          (scale-float (+ 1l0 (scale-float 1l0 (- 1 digits))) (- digits))))
+       "The smallest postive long-float E that satisfies
+         (not (= (float 1 E) (+ (float 1 E) E)))")
+     (defconstant short-float-negative-epsilon
+@@ -65,7 +68,10 @@
+       "The smallest positive double-float E that satisfies
+         (not (= (float 1 E) (- (float 1 E) E)))")
+     (defconstant long-float-negative-epsilon
+-      ,(binary-search #'epsilon- (coerce 0 'long-float) (coerce 1 'long-float))
++      ;; Of this machine's long floats, not of the one that compiles this.
++      (locally (declare (notinline float-digits scale-float + -))
++        (let ((digits (float-digits 1l0)))
++          (scale-float (+ 1l0 (scale-float 1l0 (- 1 digits))) (- (+ 1 digits)))))
+       "The smallest positive long-float E that satisfies
+         (not (= (float 1 E) (- (float 1 E) E)))")
+     ))
+@@ -321,6 +327,10 @@
+   #+ecl-min
+   (complex-atanh x)
+   #-ecl-min
++  ;; The library's function gives an infinity there, and tells nobody.
++  (when (and (realp x) (= (abs x) 1))
++    (return-from atanh (/ x (- 1 (abs x)))))
++  #-ecl-min
+   (c-num-op "atanh" x
+       (<= -1.0 x 1.0)
+     (complex-atanh x)))

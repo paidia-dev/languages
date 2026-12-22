@@ -227,6 +227,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "Free Software Foundation, Inc. and the Paidia contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# A patch of Embeddable Common Lisp's source (LGPL-2.1-or-later).
+[[annotations]]
+path = "languages/common-lisp/ecl.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The ECL authors"
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
 # Pyodide's lock file, the release's own (MPL-2.0): what a Python package's `packages` resolve
 # against.
 [[annotations]]

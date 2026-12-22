@@ -1,0 +1,184 @@
+/*
+ * What the package's workers call of ECL (driver.lisp is the Lisp side), and the few functions of
+ * the C library that Emscripten has no answer for. Linked with ECL's own library by
+ * modules/languages/_common-lisp/ecl.nix.
+ */
+#include <ecl/ecl.h>
+#include <emscripten.h>
+#include <emscripten/stack.h>
+#include <errno.h>
+#include <float.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+
+/* A string to JavaScript, as `Module.told(what, text)`: Latin-1 or 32-bit characters. */
+EM_JS(void, told, (const char *what, const void *text, int length, int wide), {
+  let s = "";
+  for (let i = 0; i < length; ) {
+    const some = Math.min(length, i + 8192);
+    s += String.fromCodePoint(...(wide ? HEAPU32.subarray((text >> 2) + i, (text >> 2) + some)
+                                       : HEAPU8.subarray(text + i, text + some)));
+    i = some;
+  }
+  Module["told"](UTF8ToString(what), s);
+});
+
+EM_JS(void, waiting, (), { Module["waiting"]?.(); });
+
+/* (tell "what" "text") */
+static cl_object tell(cl_object what, cl_object text) {
+  what = si_copy_to_simple_base_string(what);
+  /* After what was printed before it. */
+  fflush(stdout);
+  fflush(stderr);
+  if (ecl_t_of(text) == t_base_string)
+    told((char *)what->base_string.self, text->base_string.self, text->base_string.fillp, 0);
+  else
+    told((char *)what->base_string.self, text->string.self, text->string.fillp, 1);
+  ecl_return0(ecl_process_env());
+}
+
+/* Boots ECL with a heap of so many bytes at most, and loads the driver from its folder. */
+EMSCRIPTEN_KEEPALIVE void pg_boot(int heap) {
+  static char *argv[] = { "ecl", NULL };
+  /* Whole lines, or what a program flushes (`finish-output'). */
+  setvbuf(stdout, NULL, _IOLBF, 1 << 16);
+  setvbuf(stderr, NULL, _IOLBF, 1 << 12);
+  ecl_set_option(ECL_OPT_HEAP_SIZE, heap);
+  cl_boot(1, argv);
+  cl_make_package(3, ecl_make_simple_base_string("PLAYGROUND", -1), ecl_make_keyword("USE"),
+                  ecl_list1(ecl_make_simple_base_string("COMMON-LISP", -1)));
+  ecl_def_c_function(ecl_read_from_cstring("PLAYGROUND::TELL"), (cl_objectfn_fixed)tell, 2);
+  cl_eval(ecl_read_from_cstring("(load \"SYS:driver.lisp\" :verbose nil)"));
+}
+
+/* Calls a function of the driver with a string, given as so many characters of 32 bits: ECL's own
+ * decoder of UTF-8 asks for more and more memory for a text of more than 4191 bytes. */
+EMSCRIPTEN_KEEPALIVE void pg_call(const char *function, const ecl_character *text, int length) {
+  cl_env_ptr env = ecl_process_env();
+  volatile bool quits = 0;
+  ECL_CATCH_ALL_BEGIN(env) {
+    cl_object string = ecl_alloc_simple_extended_string(length);
+    memcpy(string->string.self, text, length * sizeof(ecl_character));
+    cl_funcall(2, ecl_read_from_cstring(function), string);
+  } ECL_CATCH_ALL_IF_CAUGHT {
+    /* `ext:quit' runs what waits to clean up, and arrives here. */
+    quits = 1;
+  } ECL_CATCH_ALL_END;
+  if (quits) {
+    cl_object code = ecl_symbol_value(ecl_make_symbol("*PROGRAM-EXIT-CODE*", "EXT"));
+    cl_shutdown();
+    exit(ECL_FIXNUMP(code) ? ecl_fixnum(code) : 0);
+  }
+  fflush(stdout);
+  fflush(stderr);
+}
+
+/*
+ * How many calls the browser's stack held when it ran out, and the function that was called last;
+ * read after the error, when ECL runs no more.
+ */
+EMSCRIPTEN_KEEPALIVE int pg_depth(void) { return ecl_process_env()->ihs_stack.top->index; }
+EMSCRIPTEN_KEEPALIVE void pg_deepest(void) {
+  struct ecl_ihs_frame *frame = ecl_process_env()->ihs_stack.top;
+  for (; frame && frame->index; frame = frame->next) {
+    cl_object name = frame->function;
+    if (name && ecl_t_of(name) == t_bytecodes) name = name->bytecodes.name;
+    else if (name && ecl_t_of(name) == t_bclosure) name = name->bclosure.code->bytecodes.name;
+    if (name && !Null(name) && ECL_SYMBOLP(name)) {
+      tell(ecl_make_simple_base_string("deepest", -1), name->symbol.name);
+      return;
+    }
+  }
+}
+
+EMSCRIPTEN_KEEPALIVE void pg_flush(bool errors) {
+  fflush(stdout);
+  if (errors) fflush(stderr);
+}
+
+/* ECL asks how large its C stack may grow, and takes 1 MB if nobody knows. */
+int getrlimit(int which, struct rlimit *limit) {
+  limit->rlim_cur = limit->rlim_max = which == RLIMIT_STACK
+    ? emscripten_stack_get_base() - emscripten_stack_get_end() - 65536 : RLIM_INFINITY;
+  return 0;
+}
+int setrlimit(int which, const struct rlimit *limit) { errno = EPERM; return -1; }
+
+/* The time of `time' and `get-internal-run-time'. */
+int getrusage(int who, struct rusage *usage) {
+  double now = emscripten_get_now();
+  memset(usage, 0, sizeof *usage);
+  usage->ru_utime.tv_sec = now / 1000;
+  usage->ru_utime.tv_usec = (now - 1000.0 * usage->ru_utime.tv_sec) * 1000;
+  return 0;
+}
+
+/* No other program can be started, also not under Node.js, where Emscripten's own would. */
+int system(const char *command) { errno = ENOSYS; return command ? -1 : 0; }
+
+/* A program that sleeps shows first what it has printed. */
+int __real_nanosleep(const struct timespec *time, struct timespec *left);
+int __wrap_nanosleep(const struct timespec *time, struct timespec *left) {
+  fflush(stdout);
+  waiting();
+  return __real_nanosleep(time, left);
+}
+
+/* Emscripten's C library computes these of a `long double' as of a `double' (its `expl' is `exp').
+ * A program that prints 34 digits of one is told, once, that 16 are right. */
+static void as_double(void) {
+  static bool said;
+  if (said || !ecl_get_option(ECL_OPT_BOOTED)) return;
+  said = 1;
+  fflush(stdout);
+  fputs("Note: of long floats, exp, log, expt and what is made of them have the precision of double floats here.\n",
+        stderr);
+}
+#define AS_DOUBLE(type, name)                                     \
+  type __real_##name(type x);                                     \
+  type __wrap_##name(type x) { as_double(); return __real_##name(x); }
+#define AS_DOUBLE_2(type, name)                                   \
+  type __real_##name(type x, type y);                             \
+  type __wrap_##name(type x, type y) { as_double(); return __real_##name(x, y); }
+typedef long double real;
+typedef _Complex long double complex_real;
+AS_DOUBLE(real, expl)
+AS_DOUBLE(real, sinhl)
+AS_DOUBLE(real, coshl)
+AS_DOUBLE(real, tanhl)
+AS_DOUBLE(real, asinhl)
+AS_DOUBLE(real, acoshl)
+AS_DOUBLE(real, atanhl)
+AS_DOUBLE_2(real, powl)
+AS_DOUBLE(complex_real, cexpl)
+AS_DOUBLE(complex_real, clogl)
+AS_DOUBLE(complex_real, csqrtl)
+AS_DOUBLE(complex_real, csinhl)
+AS_DOUBLE(complex_real, ccoshl)
+AS_DOUBLE(complex_real, ctanhl)
+AS_DOUBLE(complex_real, csinl)
+AS_DOUBLE(complex_real, ccosl)
+AS_DOUBLE(complex_real, ctanl)
+AS_DOUBLE(complex_real, casinl)
+AS_DOUBLE(complex_real, cacosl)
+AS_DOUBLE(complex_real, catanl)
+AS_DOUBLE(complex_real, casinhl)
+AS_DOUBLE(complex_real, cacoshl)
+AS_DOUBLE(complex_real, catanhl)
+AS_DOUBLE_2(complex_real, cpowl)
+
+real __real_logl(real x);
+real __wrap_logl(real x) {
+  int exponent;
+  as_double();
+  /* One that no double holds: by its logarithm to base 2. */
+  if (x > 0 && isfinite(x) && (x > DBL_MAX || x < DBL_MIN)) {
+    x = __real_logl(frexpl(x, &exponent));
+    return x + exponent * 0.693147180559945309417232121458176568L;
+  }
+  return __real_logl(x);
+}
