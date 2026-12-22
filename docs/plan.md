@@ -3030,9 +3030,12 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
 **Abella (`abella`).** Abella 2.1.0.2, a proof assistant for languages with binders.
 
 - **Whose build.** Abella's library, which its own web page also runs, with an adapter of this
-  package (`languages/abella/playground`) in the place of that page's. One patch, `poll.patch`:
-  normalization, which every search does, calls a function now and then, so that a command that
-  takes too long ends with a message. Abella has a time limit only where OCaml has signals.
+  package (`languages/abella/playground`) in the place of that page's.
+- **`poll.patch`.** Normalization, which every search does, calls a function now and then, so
+  that a command that takes too long ends with a message. Abella has a time limit only where
+  OCaml has signals.
+- **`names.patch`.** The counters behind the names Abella makes up (`?4`) can be read and set:
+  its own snapshots leave them out, and a text printed other names each time it was checked.
 - **Steps and goals** are the framework's, as Rocq's are (D95): a command on or back, or to the
   cursor; the goals where the proof stands or at the cursor, each name with its detail. The state
   after each command is a value that is kept, so a step back or an edit runs nothing before it
@@ -3040,13 +3043,18 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
 - **Three outputs, each on its own.** `goals`; `run`, which says what `Query` and `Show` answer
   and how many theorems are proved; `theorems`, a table that follows the text. All three and the
   editor read the same states: nothing is checked twice. No group is offered.
-- **Checking stops at the first command that fails,** as the command `abella` does. A theorem whose
-  proof is not finished is an error at its name.
+- **Checking stops at the first command that fails,** as the command `abella` does, and at
+  `Quit`. A theorem whose proof is not finished there or at the end is an error at its name.
 - **Time.** A command has 3 s while the reader types, 15 s for the goals and 50 s on Run. One that
-  takes longer in the editor is an information that says to press Run.
+  takes longer in the editor is an information that says to press Run. A press of Run tries again a
+  command that took too long.
+- **A term nested too deeply** (`s (s (s …))`) fills the browser's stack, and a message at the
+  command says so.
 - **Files.** `Specification` and `Import` find the page's files, and `Specification` also the 33
   specifications of Abella's own examples by name; pointing at the name shows the text. The editor
-  knows the page's files only once an output was asked for: the host sends them with that.
+  knows the page's files only once an output was asked for: the host sends them with that. Until
+  then a name it does not find is an information. A fault in a file is an error at the command
+  that reads it: in a `.mod` with the file's name and line, in a `.sig` without, as Abella says it.
 - **Left out.** The notes `Reading specification` and `Importing`, and writing a compiled file.
 
 **Elpi (`elpi`).** Elpi 4.1.3, a λProlog with constraints.
@@ -3055,25 +3063,41 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
   its language server, with the driver for a worker. The grammar is that of its VS Code extension.
 - **`web.patch`.** That interface finds only the first answer; the patch adds the REPL's loop over
   all of them, the program's input and output, and files to read. Elpi's builtins that open a file
-  or run a command now ask functions a host can set.
+  or run a command now ask functions a host can set. A channel that a program closed stays closed:
+  the backends' runtimes read and wrote on.
 - **`integers.patch`.** An integer of OCaml has 63 bits natively, 32 in JavaScript and 31 in
   WebAssembly, and wraps in silence: `X is 100000 * 100000` was negative. The patch keeps a
-  program's integers in 64-bit ones, cut to 63 bits, so each result is the native one.
+  program's integers in 64-bit ones, cut to 63 bits, so each result is the native one. `truncate`,
+  `floor` and `ceil` of a float that is not a number, or that 64 bits do not hold, give 0, as the
+  command does on x86-64: OCaml leaves that result open. The keys of `std.int.set` and
+  `std.int.map` stay OCaml's own: one of 2^30 or more is an error that says so.
+- **`stack.patch`.** Elpi goes through a list with a call for each element where it copies a term,
+  substitutes in it, or passes it to a builtin: `std.rev` filled Chromium's stack at some
+  2000 elements. The patch does these in a loop along the list. It also lets a full stack end the
+  printing of a term: Elpi's printer catches every exception, and in JavaScript, where a full stack
+  is one, the program went on with a text that was cut.
 - **A run** has an instance of its own, so nothing of a run is left for the next. It runs `main`,
   if the text or a file of the page has one, as `elpi -test` does (or `elpi -exec main -- ARGS`, if
   `main` takes a list), then answers every query, a comment `% ?- goal.`, as the REPL does: a table
   with a column for each variable and one for the constraints left, or `true.` and `false.`; the
   first 100 answers, and a note if there may be more. The two are parts of one output: what `main`
-  prints, and the answers.
+  prints, and the answers. Elpi's warnings are shown with them, as the command prints them.
 - **What a program cannot do here** ends in a message that says so: write a file, run a command.
-  It reads the page's files. Comparing or printing a term nested about a thousand levels deep
-  (`s (s (s …))`) fills the browser's stack, and a message says so; the command goes past 300 000.
-  A list is no such term: one of a million elements works.
+  It reads the page's files.
+- **Depth.** `std.rev`, `std.append`, `std.map` and printing work on a list of 100 000 elements
+  in the three browsers and both variants. A term nested deeply (`s (s (s …))`, or a list type of
+  the program's own) still takes a call for each level, as does a list written out in the text; when
+  the stack is full, a message says so. The lowest numbers that worked, all in Chromium: printing
+  400 levels, comparing 1500, a written list of 500 elements; in the JavaScript variant 100, 1000
+  and 250. The command goes past 200 000. More would take a printer, a unifier and a type checker
+  that do without calls.
 - **The editor** has elpi-lsp's syntax, type and determinacy errors, types on hover, definitions,
   other uses and colours. elpi-lsp has no completion: that is this package's, from the
   documentation of Elpi's builtins and the names of the text. A program that accumulates a file of
-  the page has only its syntax checked before Run, and an information at that line says so.
-- **Left out.** Tracing, `elpi.toml`, plugins and Elpi's tests' own quotation.
+  the page has only its syntax checked before Run, and an information at that line says so. An
+  error in a query is told on Run only: to elpi-lsp a query is a comment.
+- **Left out.** Tracing, `elpi.toml`, plugins and Elpi's tests' own quotation. A float that is
+  not a number prints as `nan`, where the command has `-nan` for some.
 
 **Both.** The runtime of a program compiled by js_of_ocaml or wasm_of_ocaml listens for the
 worker's errors for ever, which keeps the program's memory. A worker that loads it again (a run of
@@ -3081,9 +3105,10 @@ Elpi, a prover whose stack was full) loads it through `languages/ocaml-script.ts
 listener out. `languages/text.ts` turns OCaml's places, in bytes, into the protocol's.
 
 **Licences,** all of rule 7: Abella GPL-3.0-only (a bundled toolchain); Elpi LGPL-2.1-or-later;
-OCaml's library, the two backends' runtimes, re, menhirLib and stdlib-shims, LGPL with OCaml's
-linking exception; yojson BSD-3-Clause; base64, lsp and uutf ISC; ppx_deriving, atdgen, findlib,
-ppx_yojson_conv and Elpi's grammar MIT. Each text is beside the module.
+OCaml's library, stdlib-shims and the two backends' runtimes LGPL-2.1-only, re LGPL-2.1-or-later and
+menhirLib LGPL-2.0-only, each with OCaml's linking exception; yojson and atdgen BSD-3-Clause;
+base64, lsp and uutf ISC; ppx_deriving, findlib, ppx_yojson_conv and Elpi's grammar MIT. Each text
+is beside the module.
 
 **Sizes and times.** Abella 0.19 MB to download, 1.8 MB on disk with both variants; Elpi 0.52 MB and
 4.6 MB. On a machine with 16 cores that others used too (load 61 to 65 at full speed, 67 to 73 at
@@ -3106,7 +3131,9 @@ In the JavaScript variant a run of Elpi after the first takes 0.6 to 1.6 s, and 
 core. `timeoutMs` is 20 s for Elpi and 60 s for Abella: the rest is for the program and the proof.
 
 Checked by `<id>-conformance`, `<id>-examples` and the specs in three browsers; `abella-native`
-(every example of Abella's source, the goals of its proofs and files with a fault, against the
-command); `elpi-native` (the programs of Elpi's test suite, queries and inputs, against the command
-and its REPL); `abella-steps` and `elpi-behaviour` (documents at the same time, a stopped run, one
-without end, a full stack, files, hidden lines), each in both variants.
+(every example of Abella's source, the goals of its proofs, files with a fault and the names it
+makes up, against the command); `elpi-native` (the programs of Elpi's test suite, lists of 100 000
+elements, queries, warnings and inputs, against the command and its REPL); `abella-steps` and
+`elpi-behaviour` (documents at the same time, a stopped run, one without end, a full stack, files,
+hidden lines, and for each sentence a run can end with a program that makes it say so), each in both
+variants.
