@@ -7,7 +7,7 @@
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
 #   docs-languages   every language under languages/ is in README.md's table
-#               (`nix build .#<id>`) and in docs/guide.md's table of routes,
+#               (`nix build .#<id>`) and in docs/guide.md's list of routes,
 #               the two lists that drift when a language is added
 #   language-inputs   no language package depends on a file of the framework
 #               outside its protocol layer, worker library and builder (its
@@ -107,7 +107,7 @@
           fail=0
           for id in ${lib.escapeShellArgs languageIds}; do
             grep -qF ".#$id" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
-            grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the table of routes"; fail=1; }
+            grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the list of routes"; fail=1; }
           done
           [ $fail = 0 ] && touch $out
         '';

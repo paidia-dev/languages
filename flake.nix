@@ -1,8 +1,6 @@
-# languages: the ready-made language packages of Paidia (OCaml,
-# OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog,
-# Scheme, Rocq, Agda, Rust, Go, Gleam, Scala, SQL, Standard ML, Typst and the
-# logics of deduxit), each a package the framework's sandboxed frame runs, and
-# the site that shows them. The framework is the input `paidia'
+# languages: the ready-made language packages of Paidia (README.md lists them),
+# each a package the framework's sandboxed frame runs, and the site that shows
+# them. The framework is the input `paidia'
 # (https://github.com/paidia-dev/paidia); docs/plan.md here
 # points to its decisions.
 #

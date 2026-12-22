@@ -9,13 +9,10 @@ Block comments like this one are stripped before an agent sees the file. -->
 ## What this is
 
 **languages** is the ready-made language packages for **Paidia**, the framework that
-runs code playgrounds in the reader's browser (`github.com/paidia-dev/paidia`):
-OCaml, OxCaml, Koka, Effekt, Haskell, JavaScript, TypeScript, Python, Lua, Prolog, Scheme,
-Rocq, Agda, Lean (native, on a remote), Rust (check only), Go, Gleam, Scala, SQL, Standard ML,
-Typst, WebAssembly's text format, jq and deduxit's logics. Each is a package (a manifest, a TextMate
-grammar, workers speaking LSP
-plus `playground/*` methods), built with Nix from the upstream project, with its checks, and a
-flake module that puts them on a site. `site/` is a demo site on them.
+runs code playgrounds in the reader's browser (`github.com/paidia-dev/paidia`). README's table
+lists them. Each is a package (a manifest, a TextMate grammar, workers speaking LSP plus
+`playground/*` methods), built with Nix from the upstream project, with its checks, and a flake
+module that puts them on a site. `site/` is a demo site on them.
 
 The framework owns the protocol, the sandbox, the element, the Nix library, the conformance kit
 and the docs. This repository was split from it (framework D72) and depends on it two ways: the
@@ -25,7 +22,7 @@ anything structural: each is `docs/decisions/D<n>.md` there (D1, D2, …), and i
 lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This repository's
 `docs/plan.md` holds what came after.
 
-- `docs/guide.md`: the table of routes and what a language touches here. The framework's
+- `docs/guide.md`: the list of routes and what a language touches here. The framework's
   `docs/guide.md` is the route to a package; its `docs/protocol.md` is the protocol.
 - The security baseline binds: a strict CSP sent as a header, no `style` attributes,
   inline scripts only by hash, never `'unsafe-eval'` or `'wasm-unsafe-eval'` in a page's
@@ -39,8 +36,7 @@ slowly, L30), and its page on the site, except Lean (L23): native on a remote on
 and no page; its browser build waits for threaded variants. The languages' inputs are in
 `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
 `paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
-(L7). Python, Lua, Prolog, Scheme, Go, Lean and jq take stdin and argv (L15, L23, L35, L37),
-WebAssembly argv (L35). There is no CI. Next: nothing planned;
+(L7). README's table of input says which take stdin and argv. There is no CI. Next: nothing planned;
 fix-ups as consuming sites report them.
 
 ## Hard rules

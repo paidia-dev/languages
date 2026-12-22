@@ -51,15 +51,23 @@ site, and a site of examples.
 Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
 (brotli); data files are gzip, stored that way.
 
-**Input.** The run of Python, Lua, Prolog, Scheme, Go, Lean and jq takes standard input and arguments
-(`takes: ["stdin", "argv"]`): a page that sets `inputs` on the playground (or the fence flag
-`inputs`) shows the fields below the code. Python reads them as `sys.stdin` and `sys.argv`, Lua
-with `io.read` and `arg`, Prolog with `read/1` and the flag `argv`, Scheme with `read-line` and
-`(command-line)`, Go with `os.Stdin` and `os.Args`, Lean's `main` with `IO.getStdin` and its
-`List String` argument; jq reads its JSON from the one and its options from the other. WebAssembly's
-run takes arguments only: a call of an exported function, such as `fib 10`. Where the page sets no
-input, Go asks the reader for each line while the program runs. The run of every other language
-takes neither yet; `docs/plan.md` L15 says what each needs.
+### Input
+
+A run that takes standard input or arguments (`takes`) reads what the page or the reader gives: a page
+that sets `inputs` on the playground (or the fence flag `inputs`) shows the fields below the code.
+A language that asks takes a line from the reader while the program runs, if the page set no input.
+The run of a language that is not here takes neither yet; `docs/plan.md` L15 says what each needs.
+
+| Language | Standard input | Arguments | Asks |
+|---|---|---|---|
+| Python | `sys.stdin` | `sys.argv` | |
+| Lua | `io.read` | `arg` | |
+| Prolog | `read/1` | the flag `argv` | |
+| Go | `os.Stdin` | `os.Args` | yes |
+| WebAssembly | | a call of an exported function, such as `fib 10` | |
+| jq | the JSON it filters | its options | |
+| Lean | `IO.getStdin` | the `List String` argument of `main` | |
+| Scheme | `read-line` | `(command-line)` | |
 
 ## Using it on a site
 

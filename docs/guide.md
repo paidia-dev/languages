@@ -3,7 +3,7 @@
 The ready-made languages of [Paidia](https://github.com/paidia-dev/paidia),
 and how to add one. The framework's `docs/guide.md` is the route to a language package (a
 runtime, the protocol, a grammar, the build, the kit); read it first. This guide is what a
-language in this repository adds to it, and the table of routes: the package on each route is
+language in this repository adds to it, and the list of routes: the package on each route is
 the example to read beside the framework's templates.
 
 ## Routes
@@ -12,19 +12,50 @@ Each language is `languages/<id>/` and `modules/languages/<id>.nix`, with its de
 framework's `docs/decisions/` (D22 to D31, D37, D42 to D48, each `D<n>.md`) or, for a later one,
 in this repository's `docs/plan.md`.
 
-| Route | Packages |
-|---|---|
-| A server in TypeScript on a C program built by Emscripten | `lua`, `scheme`, `sql` (SQLite's own `ext/wasm`), `prolog` (SWI-Prolog's own Emscripten build), `jq` (jq-wasm's recipe), `python`'s runner (Pyodide) |
-| A server in TypeScript on a Rust crate built by wasm-bindgen | `wat` (wasm-tools, a small crate over its parser, validator and printer), `logic` (deduxit), `linear-logic`, `modal-logic`, `lambda`, `calculus` (the same build, five packages that differ by `config.json`), `gleam` (the compiler and its language server), `rust` (rust-analyzer), `python`'s editor (ty) |
-| A server in TypeScript on GHC's WebAssembly backend | `haskell`, `agda`, `koka` |
-| A server in TypeScript on a compiler or interpreter in JavaScript | `javascript` (TypeScript 6), `effekt` (Scala.js), `sml` (SOSML) |
-| A server in TypeScript on a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), driven through its own worker protocol | `scala` (the Scala 3 compiler and the Scala.js linker in one module, EPFL's fork) |
-| A compiler's official WASI build as its own language server, its input suspended on JSPI, the compiler's API for browsers without | `typescript` (TypeScript 7's `tsc.wasm`: `tsc --lsp`, else `typescript/wasm`) |
-| A toolchain and a language server built for Go's own js port, each run in the worker as a process with files in memory | `go` (`cmd/compile`, `cmd/link`, gopls) |
-| A server in Rust, JSON-RPC by hand, as the framework's `templates/rust` | `typst` |
-| A toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to, under a TypeScript server; Merlin by js_of_ocaml | `ocaml`, `oxcaml` |
-| An existing worker behind an adapter | `rocq` (coq-lsp) |
-| A native server on a remote, behind an adapter in TypeScript | `lean` (`lake serve`; the adapter would serve a browser build unchanged) |
+A server in TypeScript on a C program built by Emscripten:
+
+- `lua`
+- `scheme`
+- `sql`: SQLite's own `ext/wasm`
+- `prolog`: SWI-Prolog's own Emscripten build
+- `jq`: jq-wasm's recipe
+- `python`'s runner: Pyodide
+
+A server in TypeScript on a Rust crate built by wasm-bindgen:
+
+- `wat`: wasm-tools, a small crate over its parser, validator and printer
+- `logic`, `linear-logic`, `modal-logic`, `lambda`, `calculus`: deduxit, one build, five packages that
+  differ by `config.json`
+- `gleam`: the compiler and its language server
+- `rust`: rust-analyzer
+- `python`'s editor: ty
+
+A server in TypeScript on GHC's WebAssembly backend:
+
+- `haskell`, `agda`, `koka`
+
+A server in TypeScript on a compiler or interpreter in JavaScript:
+
+- `javascript`: TypeScript 6
+- `effekt`: Scala.js
+- `sml`: SOSML
+
+Routes of one language or two:
+
+- `scala`: a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), the Scala 3 compiler and
+  the Scala.js linker in one module (EPFL's fork), driven through its own worker protocol by a server
+  in TypeScript
+- `typescript`: a compiler's official WASI build as its own language server (TypeScript 7's
+  `tsc.wasm`, `tsc --lsp`), its input suspended on JSPI; the compiler's API for browsers without
+  (`typescript/wasm`)
+- `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
+  port, each run in the worker as a process with files in memory
+- `typst`: a server in Rust, JSON-RPC by hand, as the framework's `templates/rust`
+- `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
+  under a TypeScript server; Merlin by js_of_ocaml
+- `rocq`: an existing worker (coq-lsp) behind an adapter
+- `lean`: a native server on a remote (`lake serve`) behind an adapter in TypeScript, which would serve
+  a browser build unchanged
 
 Most put the language server and the runner in two workers, so a long run never holds the
 editor. The logic packages are the larger server of the TypeScript kind: proofs built step by
@@ -43,15 +74,16 @@ A language touches these files, besides its own:
 | `modules/dev/site.nix`, `site/` | the site's languages, the page's examples, and the list `checks.site` looks for |
 | `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`); `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
-| `README.md`, `AGENTS.md`, `package.json` | the languages table (sizes in brotli, `nix build .#<id>`), the status, the description |
+| `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |
+| `docs/guide.md` | a line in the list of routes above |
 
 `check` builds and tests all of it; `e2e tests/<id>.spec.ts` runs the browsers.
 `checks.docs-languages` fails when a language is missing from README's table or from the
-table of routes above.
+list of routes above.
 
 **Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
-module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python`, `lua`,
-`prolog`, `scheme` and `go` do. An interpreter or a toplevel takes both; a compiled language
+module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python` and `go`
+do. An interpreter or a toplevel takes both; a compiled language
 takes both on its run step; a checker or a proof assistant takes neither. The kit only proves the
 worker accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python`'s), a
 `checks.<id>-input` that runs a program reading both (`go` does it in `go-behaviour`), and an
@@ -112,9 +144,8 @@ perSystem = { config, pkgs, ... }: {
 ```
 
 Without the module: `inputs.languages.engines.ocaml pkgs { id = "ocaml-optics"; … }`. Every
-engine takes `id`, `name` and `aliases`: for the languages that have no arguments of their own
-(SQL, Prolog, Rocq, Lua, Standard ML, Scheme, JavaScript, TypeScript, Go, Scala) that is all they
-take.
+engine takes `id`, `name` and `aliases`. A language with arguments of its own names them in the
+header of `modules/languages/<id>.nix`; the others take only these.
 
 ```html
 <paidia-playground language="optics">…</paidia-playground>
