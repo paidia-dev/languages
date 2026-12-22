@@ -6,8 +6,8 @@
 #   typecheck   tsc --noEmit: strict TypeScript over the repository
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
-#   docs-languages   every language under languages/ (`_<name>/' is none) is in README.md's table
-#               (`nix build .#<id>`) and in docs/guide.md's list of routes,
+#   docs-languages   every package of `packageIds', and those of a remote, is in README.md's
+#               table (`nix build .#<id>`) and in docs/guide.md's list of routes,
 #               the two lists that drift when a language is added
 #   language-inputs   no language package depends on a file of the framework
 #               outside its protocol layer, worker library and builder (its
@@ -37,11 +37,11 @@
     let
       inherit (config) fileSets;
 
-      languageIds = lib.attrNames (
-        lib.filterAttrs (name: type: type == "directory" && !lib.hasPrefix "_" name) (
-          builtins.readDir ../../languages
-        )
-      );
+      # Those on a remote only are not in the list of the browser's packages.
+      languageIds = packageIds ++ [
+        "lean"
+        "rocq-server"
+      ];
 
       nixSources = lib.fileset.toSource {
         root = ../../.;
