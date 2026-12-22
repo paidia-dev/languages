@@ -95,13 +95,12 @@ export async function loadEngine(): Promise<Engine> {
           return {};
         },
         stdin: () => streams.input[read++] ?? null,
-        // No terminals: these get single bytes, and what a write is does not show in them.
+        // No terminals, and two devices whose writes come here whole (below).
         stdout: () => {},
         stderr: () => {},
       }).then(resolve, reject);
     });
     for (const descriptor of [1, 2] as const) {
-      const stream = cbqn.FS.getStream(descriptor);
       const decoder = new TextDecoder();
       const write: Write = (_, buffer, offset, length) => {
         const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset + offset, length);
@@ -109,7 +108,8 @@ export async function loadEngine(): Promise<Engine> {
         if (text !== "") streams.write(descriptor, text);
         return length;
       };
-      stream.stream_ops = { ...stream.stream_ops, write };
+      // The device's own operations, so also of a program that opens `/dev/stdout`.
+      cbqn.FS.getStream(descriptor).stream_ops.write = write;
     }
     return cbqn;
   };

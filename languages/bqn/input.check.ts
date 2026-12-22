@@ -72,6 +72,14 @@ expect(
   await produce('•Out "before"\n•Exit 3\n•Out "after"\n'),
   "error: before\nexit status 3\n",
 );
+expect(
+  "the devices behind the two streams are the run's output",
+  await produce(
+    '•Out "1"\n"/dev/stdout" •file.Chars "λ\n"\n"/dev/stderr" •file.Chars "err\n"\na←•file.Lines "/dev/stdin"\n•Show a\n',
+    { stdin: "in" },
+  ),
+  'ok: 1\nλ\nerr\n⟨ "in" ⟩\n',
+);
 expect("an assignment shows no value", await produce("a←5\n"), "ok: ");
 expect(
   "nor does an export, or a value too large to draw",
@@ -99,6 +107,7 @@ expect(
     "[3:1 𝕨+𝕩: Expected equal shape prefix (⟨3⟩ ≡ ≢𝕨, ⟨2⟩ ≡ ≢𝕩)]",
   ].join("\n"),
 );
+expect("and their value is not the program's", await produce("1+1\n", { firstLine: 1 }), "ok: ");
 expect(
   "an error only in those has no mark",
   await produce("•Nope 1\n\n1", { firstLine: 2 }),

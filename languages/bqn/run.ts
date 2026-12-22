@@ -51,6 +51,7 @@ async function start(outputs: OutputDecl[]) {
           .join("");
         const others = before.split("\n").length - 1;
         const hidden = others + firstLine;
+        const seen = document.text.split("\n").slice(firstLine).join("\n");
         /** CBQN counts lines from the first hidden one, the reader from the first they see. */
         const own = (text: string) =>
           text.replace(/^main\.bqn:(\d+):$/gm, (_, n: string) =>
@@ -58,8 +59,8 @@ async function start(outputs: OutputDecl[]) {
           );
 
         let pending = { stream: "stdout", text: "" };
-        // A program that never ends (the timeout) shows what it printed before: the first writes
-        // go at once, and only one that prints much has the rest sent every 40 ms.
+        // A program that never ends (the timeout) shows what it printed before, but for the end of
+        // a burst: the first writes go at once, a later one only 40 ms after the last that went.
         let writes = 0;
         let flushed = 0;
         const flush = () => {
@@ -71,7 +72,7 @@ async function start(outputs: OutputDecl[]) {
         };
         const outcome = await engine.run(
           before + document.text,
-          { argv: argv ?? [], stdin: stdin ?? "", show: shows(document.text) },
+          { argv: argv ?? [], stdin: stdin ?? "", show: shows(seen) },
           (stream, text) => {
             if (stream !== pending.stream) flush();
             pending = { stream, text: pending.text + text };
