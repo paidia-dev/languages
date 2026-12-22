@@ -39,7 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
-| Uiua, BQN, egglog, Clojure, Logo | L41 |
+| Uiua, BQN, egglog, Clojure, Logo, miniKanren | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1930,7 +1930,7 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
-### L41. Uiua, BQN, egglog, Clojure and Logo (2026-12-21)
+### L41. Uiua, BQN, egglog, Clojure, Logo and miniKanren (2026-12-21)
 
 Each package here wires in what the language's own project already runs in the browser (L47).
 
@@ -2076,6 +2076,17 @@ Each package here wires in what the language's own project already runs in the b
 - **Size and time.** 0.1 MB (brotli), 0.5 MB on disk. The first result, on 16 threads under a load
   of 60 to 85, comes after 0.2 s in Chromium, 1.2 s in Firefox and 0.6 s in WebKit; at half a
   core after 0.4 s in all three. The limit is 30 s.
+
+**miniKanren** is a library of the Scheme package, not a package: `(import (faster-minikanren))`.
+
+- It is faster-miniKanren, pinned by commit since it has no releases; MIT. Its `mk.scm` and
+  `numbers.scm` are unmodified but for `[` and `]`, which Chibi-Scheme does not read as
+  parentheses. The project supports Racket, Chez Scheme and Guile; a library file of about 60
+  lines here gives it the few names of R6RS that it needs.
+- `(faster-minikanren numbers)` has the relational arithmetic. The project's own tests, 361, run
+  as `checks.scheme-minikanren`.
+- The editor knows both libraries' names, and offers them once the text names the library.
+- It adds 11 KB (brotli) to the package's download.
 
 ### L47. No backend or port of our own (2026-12-21)
 

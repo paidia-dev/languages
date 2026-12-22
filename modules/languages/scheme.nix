@@ -5,13 +5,16 @@
 #                                libraries, the grammar and the examples
 #   packages.scheme-workers      lsp.js and run.js, the two workers bundled
 #   packages.scheme-chibi-wasm   chibi.js and chibi.wasm (_scheme/chibi.nix)
-#   packages.scheme-library      lib.json: Chibi's Scheme libraries as one file
+#   packages.scheme-library      lib.json: Chibi's Scheme libraries and
+#                                miniKanren as one file
 #   checks.scheme-conformance    the conformance kit: a diagnostic, hover and
 #                                completion, every example, cancellation
 #   checks.scheme-examples       the examples again, as the kit does not count
 #                                them separately
 #   checks.scheme-input          a stdin line and an argument reach the program
 #                                (languages/scheme/input.check.ts)
+#   checks.scheme-minikanren     faster-miniKanren's own tests on the library
+#                                (languages/scheme/minikanren.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), the same interpreter in both:
 #   lsp   diagnostics, hover and completion: the reader for syntax errors,
@@ -21,8 +24,9 @@
 # the editor's diagnostics. Each worker loads its own copy of the module (the
 # browser fetches the files once).
 #
-# Pinned: Chibi-Scheme 0.12 by tag and hash (BSD-3-Clause), Emscripten from
-# nixpkgs. The runtime evaluates no JavaScript, so the policy is `wasm`.
+# Pinned: Chibi-Scheme 0.12 by tag and hash (BSD-3-Clause), faster-miniKanren by
+# commit and hash (MIT, docs/plan.md L41), Emscripten from nixpkgs. The runtime
+# evaluates no JavaScript, so the policy is `wasm`.
 # Moving Chibi is a decision: edit the version and hash in _scheme/chibi.nix,
 # then check the driver (languages/scheme/driver.scm) against the new
 # interpreter.
@@ -74,7 +78,7 @@ let
       inherit (self.packages.${system}) scheme-workers scheme-chibi-wasm scheme-library;
       source = {
         name = "Scheme";
-        description = "Scheme (R7RS-small), run by Chibi-Scheme built to WebAssembly in your browser, with its standard libraries. Macro expansion, and syntax errors and unbound names as you type.";
+        description = "Scheme (R7RS-small), run by Chibi-Scheme built to WebAssembly in your browser, with its standard libraries and miniKanren. Macro expansion, and syntax errors and unbound names as you type.";
         aliases = [
           "r7rs"
           "chibi"
@@ -174,20 +178,25 @@ let
             status = "error";
           }
           {
+            name = "miniKanren: a program that prints itself";
+            path = "examples/minikanren.scm";
+            expected = "examples/minikanren.expected";
+          }
+          {
             name = "Input and arguments";
             path = "examples/input.scm";
             expected = "examples/input.expected";
           }
         ];
         # The package's own code (MIT OR Apache-2.0), Chibi-Scheme (BSD-3-Clause), and
-        # Emscripten's runtime and C library in the module (MIT).
+        # Emscripten's runtime and C library in the module (MIT), and faster-miniKanren (MIT).
         license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND MIT";
       };
       src = pkgs.runCommand "playground-scheme-files" { } ''
         mkdir -p $out/examples
         cp ${scheme-workers}/{lsp,run}.js $out/
         cp ${scheme-chibi-wasm}/{chibi.js,chibi.wasm,*.LICENSE} $out/
-        cp ${scheme-library}/lib.json $out/
+        cp ${scheme-library}/{lib.json,faster-minikanren.LICENSE} $out/
         cp ${root}/scheme.tmLanguage.json $out/
         cp ${
           pkgs.writeText "config.json" (
@@ -222,7 +231,10 @@ in
         inherit (config) nodejs;
         sources = lib.fileset.toSource {
           root = ../..;
-          fileset = root + "/pack-library.ts";
+          fileset = lib.fileset.unions [
+            (root + "/pack-library.ts")
+            (root + "/libraries")
+          ];
         };
       };
       scheme = mkPackage pkgs;
@@ -269,6 +281,13 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "node languages/scheme/input.check.ts ${scheme}";
+        };
+
+        scheme-minikanren = config.npmTask {
+          name = "scheme-minikanren";
+          full = true;
+          files = [ (root + "/minikanren.check.ts") ];
+          script = "node languages/scheme/minikanren.check.ts ${scheme} ${chibi.minikanrenSource}";
         };
       };
     };

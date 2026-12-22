@@ -1,8 +1,8 @@
 /**
- * The names of R7RS-small with their signatures: what hover shows and
- * completion offers for the standard libraries. One line per name, a
- * signature in the report's notation and a short description, grouped by
- * library.
+ * The names of R7RS-small and of the miniKanren library (`libraries/`) with
+ * their signatures: what hover shows and completion offers. One line per
+ * name, a signature in the report's notation and a short description,
+ * grouped by library.
  */
 
 export interface Standard {
@@ -383,6 +383,39 @@ _ | in a syntax-rules pattern: matches anything
 (current-jiffy) | the current time in jiffies
 (jiffies-per-second) | the number of jiffies in a second
 `,
+  "(faster-minikanren)": `
+(run n (q ...) goal ...) | the first n answers for q, a list; what is not known in one is _.0, _.1 and so on
+(run* (q ...) goal ...) | every answer for q; does not end if there are endlessly many
+(defrel (name arg ...) goal ...) | defines a relation, a procedure that gives a goal
+(fresh (x ...) goal ...) | a goal: all of the goals, with new logic variables
+(conde (goal ...) ...) | a goal: the goals of any one clause
+(== u v) | a goal: the two terms are equal
+(=/= u v) | a goal: the two terms are never equal
+(symbolo u) | a goal: the term is a symbol
+(numbero u) | a goal: the term is a number
+(stringo u) | a goal: the term is a string
+(absento u v) | a goal: the term u is nowhere in the term v
+(project (x ...) goal ...) | a goal: the goals, with each x the value it has so far; it is not relational
+succeed | the goal that always holds
+fail | the goal that never holds
+`,
+  "(faster-minikanren numbers)": `
+(build-num n) | the number n as this arithmetic has it: its binary digits, the lowest first
+(zeroo n) | a goal: n is 0
+(poso n) | a goal: n is above 0
+(>1o n) | a goal: n is above 1
+(pluso n m k) | a goal: n + m = k
+(minuso n m k) | a goal: n - m = k
+(*o n m p) | a goal: n * m = p
+(/o n m q r) | a goal: n divided by m is q, with the remainder r
+(expo b q n) | a goal: b to the power of q is n
+(logo n b q r) | a goal: n = b to the power of q, plus r, with q as large as can be
+(<o n m) | a goal: n < m
+(<=o n m) | a goal: n <= m
+(=lo n m) | a goal: n and m have as many digits
+(<lo n m) | a goal: n has fewer digits than m
+(<=lo n m) | a goal: n has no more digits than m
+`,
 };
 
 function parse(): Standard[] {
@@ -411,6 +444,12 @@ function parse(): Standard[] {
 
 /** The keywords of the language that take a form of their own. */
 const SYNTAX = new Set([
+  "run",
+  "run*",
+  "defrel",
+  "fresh",
+  "conde",
+  "project",
   "define",
   "define-values",
   "define-record-type",

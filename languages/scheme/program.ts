@@ -57,7 +57,10 @@ export interface Definition {
   pattern?: List;
 }
 
-/** What a top-level form binds with `define` or `define-values`, `begin` included. */
+/**
+ * What a top-level form binds with `define`, `define-values` or miniKanren's `defrel`, `begin`
+ * included.
+ */
 export function definitions(form: Datum): Definition[] {
   const found: Definition[] = [];
   const visit = (f: Datum) => {
@@ -65,7 +68,7 @@ export function definitions(form: Datum): Definition[] {
     const items = (f as List).items;
     if (head === "begin") {
       for (const item of items.slice(1)) visit(item);
-    } else if (head === "define") {
+    } else if (head === "define" || head === "defrel") {
       // (define name ...), (define (name . formals) ...), (define ((name a) b) ...)
       const pattern = items[1]?.type === "list" ? items[1] : undefined;
       let target = items[1];

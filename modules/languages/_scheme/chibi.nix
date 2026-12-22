@@ -7,9 +7,14 @@
 #             libraries linked in (no `dlopen` in WebAssembly), and two entry
 #             points (languages/scheme/playground.c); with the licence notices
 #             of Chibi-Scheme, Emscripten and the C library
-#   library   lib.json: the Scheme libraries (the .sld and .scm files of `lib`)
-#             as one JSON object, path to text, for the worker to write into
-#             the module's in-memory file system
+#   library   lib.json: the Scheme libraries (the .sld and .scm files of `lib`,
+#             and miniKanren) as one JSON object, path to text, for the worker
+#             to write into the module's in-memory file system
+#   minikanrenSource
+#             faster-miniKanren, pinned by commit (it has no releases) and hash.
+#             The library `(faster-minikanren)` is its own files with the
+#             definitions of languages/scheme/libraries. Chibi reads `[` and
+#             `]` as symbols, so they become parentheses.
 #
 # The build follows the release's own `make js` (its Makefile target for
 # Emscripten), with these changes:
@@ -37,6 +42,20 @@ let
     hash = "sha256-TQT3/fZqgQP5UfCKN1ShvGgxdjfNdUWnpqdHKQMJHzY=";
   };
 
+  minikanrenSource = pkgs.fetchFromGitHub {
+    owner = "michaelballantyne";
+    repo = "faster-minikanren";
+    rev = "a25c70209800ab781983ace5c6840784bb32b4da";
+    hash = "sha256-aIlconvApKJZj4/f8WqUf/HFHIqloKnGV/kkvnxc7To=";
+  };
+  minikanren = pkgs.runCommand "faster-minikanren-library" { } ''
+    cp -r ${sources}/languages/scheme/libraries $out
+    chmod -R u+w $out
+    for file in mk-vicare mk numbers; do
+      tr '[]' '()' < ${minikanrenSource}/$file.scm > $out/faster-minikanren/$file.scm
+    done
+  '';
+
   # Strict top-level bindings, and the C libraries compiled in, not loaded
   # (WebAssembly has no `dlopen`).
   cppFlags = "-DSEXP_USE_STRICT_TOPLEVEL_BINDINGS=1 -DSEXP_USE_ALIGNED_BYTECODE=1 -DSEXP_USE_STATIC_LIBS=1 -DSEXP_USE_STATIC_LIBS_NO_INCLUDE=0";
@@ -44,7 +63,7 @@ let
   features = "--features chibi,threads,emscripten,wasm32,little-endian";
 in
 {
-  inherit src version;
+  inherit src version minikanrenSource;
 
   wasm = pkgs.stdenv.mkDerivation {
     pname = "chibi-scheme-wasm";
@@ -98,6 +117,7 @@ in
 
   library = pkgs.runCommand "chibi-scheme-library-${version}" { nativeBuildInputs = [ nodejs ]; } ''
     mkdir $out
-    node ${sources}/languages/scheme/pack-library.ts ${src}/lib $out/lib.json
+    node ${sources}/languages/scheme/pack-library.ts $out/lib.json ${src}/lib ${minikanren}
+    cp ${minikanrenSource}/LICENSE $out/faster-minikanren.LICENSE
   '';
 }

@@ -16,8 +16,8 @@
  * gives up after two seconds, so that a macro that never stops expanding
  * does not hang the worker.
  *
- * Hover and completion know the names the program defines and those of R7RS
- * (`standard.ts`).
+ * Hover and completion know the names the program defines, those of R7RS and,
+ * where the program imports it, those of miniKanren (`standard.ts`).
  */
 import {
   type CompletionItem,
@@ -29,7 +29,7 @@ import {
 import { type Chibi, startChibi } from "./chibi.ts";
 import { definitions, prepare } from "./program.ts";
 import { type Atom, atomAt, atoms, type Datum, Lines, read } from "./reader.ts";
-import { STANDARD, standard } from "./standard.ts";
+import { STANDARD, type Standard, standard } from "./standard.ts";
 
 const world = (
   globalThis as unknown as {
@@ -126,6 +126,10 @@ function defined(text: string, forms: readonly Datum[]): Defined[] {
   return found;
 }
 
+/** R7RS is always there; a name of another library is where the text names the library. */
+const available = (entry: Standard, text: string) =>
+  entry.library.startsWith("(scheme ") || text.includes(entry.library);
+
 function hover(document: Document, position: Position): string | null {
   const { text } = document;
   const lines = new Lines(text);
@@ -148,7 +152,7 @@ function hover(document: Document, position: Position): string | null {
     return `\`\`\`scheme\n${own.signature}\n\`\`\`\n\nDefined on line ${line}: ${what}.`;
   }
   const entry = standard(atom.text);
-  if (!entry) return null;
+  if (!entry || !available(entry, text)) return null;
   return `\`\`\`scheme\n${entry.signature}\n\`\`\`\n\n${entry.description}\n\n*${entry.library}*`;
 }
 
@@ -171,7 +175,7 @@ function completion(document: Document): CompletionItem[] {
               : KIND.variable,
       detail: d.signature === d.name ? "defined here" : `${d.signature}, defined here`,
     })),
-    ...STANDARD.filter((s) => !names.has(s.name)).map((s) => ({
+    ...STANDARD.filter((s) => !names.has(s.name) && available(s, document.text)).map((s) => ({
       label: s.name,
       kind: s.kind === "syntax" ? KIND.keyword : KIND.function,
       detail: `${s.signature}  ${s.library}`,
