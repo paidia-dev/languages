@@ -166,6 +166,39 @@ export function machines(start: () => Promise<Machine>, first: Machine) {
   };
 }
 
+/**
+ * The virtual machine of an editor's worker, which answers one request at a time and stays. After
+ * one that ended it, as a text whose macros take all memory does, the next request gets a new one.
+ */
+export function checker(start: () => Promise<Machine>, first: Machine) {
+  let machine: Promise<Machine> | undefined = Promise.resolve(first);
+  let last: Promise<unknown> = Promise.resolve();
+  const answered = async (request: Request): Promise<Answer> => {
+    machine ??= start();
+    const asked = machine;
+    try {
+      const answer = await (await asked).ask(request);
+      if (answer.error !== undefined) throw new Error(answer.error);
+      return answer;
+    } catch (error) {
+      machine = undefined;
+      asked.then(
+        (m) => m.end(),
+        () => {},
+      );
+      if (!(error instanceof Halted)) throw error;
+      const message = error.message.trim();
+      const found: Finding = { line: 1, column: 0, severity: 1, message };
+      return { status: "error", diagnostics: [found] };
+    }
+  };
+  return (request: Request): Promise<Answer> => {
+    const answer = last.then(() => answered(request));
+    last = answer.catch(() => {});
+    return answer;
+  };
+}
+
 export interface Runner {
   /** One request. That `playground.erl` itself failed is an error. */
   ask(request: Request, signal: AbortSignal): Promise<Answer>;

@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
-import { machines, written } from "./output.ts";
+import { checker, machines, written } from "./output.ts";
 
 const request = (text: string): Request => ({
   do: "run",
@@ -157,4 +157,20 @@ test("a character cut between two writes comes whole", () => {
     ["stderr", "für"],
     ["stdout", "ür"],
   ]);
+});
+
+test("the editor's virtual machine stays, and one that ended is followed by a new one", async () => {
+  const { made, start, seen } = fakes();
+  const ask = checker(start, await start());
+  const [a, b, c] = ["a", "b", "c"].map((text) => ask(request(text)));
+  await settled();
+  made[0]?.answer({ status: "ok" });
+  expect(await a).toEqual({ status: "ok" });
+  await settled();
+  made[0]?.fail(new Halted("no memory"));
+  expect((await b)?.diagnostics).toMatchObject([{ line: 1, message: "no memory" }]);
+  await settled();
+  expect(seen()).toEqual(["a b ended", "c"]);
+  made[1]?.answer({ status: "ok" });
+  expect(await c).toEqual({ status: "ok" });
 });

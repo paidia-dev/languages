@@ -6,10 +6,10 @@
  *
  * The same virtual machine as the outputs', so that a page downloads one.
  */
-import { type Diagnostic, serve } from "@paidia/worker";
+import { serve } from "@paidia/worker";
 import { completion, type Docs, hover } from "./docs.ts";
 import { type Machine, world } from "./machine.ts";
-import { placed } from "./output.ts";
+import { checker, placed } from "./output.ts";
 import { FILE } from "./places.ts";
 
 async function serveEditor(startMachine: () => Promise<Machine>): Promise<void> {
@@ -18,19 +18,14 @@ async function serveEditor(startMachine: () => Promise<Machine>): Promise<void> 
     fetch("docs.json").then((r) => r.json() as Promise<Docs>),
     fetch("config.json").then((r) => r.json() as Promise<{ version: string }>),
   ]);
-  /** One check at a time: the virtual machine answers in turn. */
-  let last: Promise<unknown> = Promise.resolve();
+  const ask = checker(startMachine, machine);
   serve({
     name: "erlang",
     version,
     capabilities: { completionProvider: { triggerCharacters: [":", "#", "?", "-"] } },
-    diagnose: (document) => {
-      const answer = last.then(() => machine.ask({ do: "check", text: document.text, file: FILE }));
-      last = answer.catch(() => {});
-      return answer.then(({ diagnostics, error }): Diagnostic[] => {
-        if (error !== undefined) throw new Error(error);
-        return placed(diagnostics ?? [], document.text, "erlang");
-      });
+    diagnose: async ({ text }) => {
+      const { diagnostics } = await ask({ do: "check", text, file: FILE });
+      return placed(diagnostics ?? [], text, "erlang");
     },
     hover: (document, position) => hover(docs, document.text, position),
     completion: (document, position) => completion(docs, document.text, position),

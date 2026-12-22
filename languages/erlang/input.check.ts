@@ -9,7 +9,13 @@
  *   node languages/erlang/input.check.ts <package-dir>
  */
 import { behaviours } from "./behaviours.check.ts";
-import { checkHidden, checkInput, checkMemory, checkTogether } from "./input-cases.check.ts";
+import {
+  checkEditor,
+  checkHidden,
+  checkInput,
+  checkMemory,
+  checkTogether,
+} from "./input-cases.check.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -121,6 +127,8 @@ loop() -> spawn(fun() -> receive never -> ok end end), loop().
 `,
   },
 });
+
+await checkEditor(dir, 2);
 
 const plain = 'main(_) -> io:format("done").\n';
 const timed = 'main(_) -> erlang:send_after(3_600_000, self(), late), io:format("done").\n';

@@ -7,8 +7,8 @@
  * The same virtual machine as the outputs', so that a page downloads one.
  */
 import { serve } from "@paidia/worker";
-import { type Answer, type Request, world } from "../erlang/machine.ts";
-import { placed } from "../erlang/output.ts";
+import { world } from "../erlang/machine.ts";
+import { checker, placed } from "../erlang/output.ts";
 import { lines } from "../erlang/places.ts";
 import { completion, type Docs, hover } from "./docs.ts";
 import { FILE, startElixir } from "./machine.ts";
@@ -19,15 +19,7 @@ async function serveEditor(): Promise<void> {
     fetch("docs.json").then((r) => r.json() as Promise<Docs>),
     fetch("config.json").then((r) => r.json() as Promise<{ version: string }>),
   ]);
-  /** One request at a time: the virtual machine answers in turn. */
-  let last: Promise<unknown> = Promise.resolve();
-  const ask = async (request: Request): Promise<Answer> => {
-    const answer = last.then(() => machine.ask(request));
-    last = answer.catch(() => {});
-    const answered = await answer;
-    if (answered.error !== undefined) throw new Error(answered.error);
-    return answered;
-  };
+  const ask = checker(startElixir, machine);
   /** The open documents, for a request that names one. */
   const texts = new Map<string, string>();
   serve({

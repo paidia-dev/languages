@@ -218,6 +218,34 @@ export async function checkTogether(
   }
 }
 
+/**
+ * The editor's checks go on after a text that takes all the memory of their virtual machine,
+ * which is marked with what the machine said.
+ */
+export async function checkEditor(dir: string, variants: number): Promise<void> {
+  // 4096 times a string of 50,000 characters, each a cell of a list: 1.6 GB.
+  const bomb = `-define(S, "${"x".repeat(50_000)}").
+-define(A(X), [X, X, X, X, X, X, X, X]).
+main() -> ?A(?A(?A(?A(?S)))).
+`;
+  for (let variant = 0; variant < variants; variant++) {
+    const pkg = await startPackage(dir, { roles: ["lsp"], variant });
+    const found: string[] = [];
+    for (const text of [bomb, "main() -> X.\n"]) {
+      const uri = pkg.open(text, { uri: "playground:///check/editor" });
+      const diagnostics = (await pkg.diagnostics(uri, { timeoutMs: 300_000 })) as {
+        message: string;
+      }[];
+      found.push(diagnostics.map((d) => d.message).join("; "));
+    }
+    const ok = /memory/.test(found[0] ?? "") && found[1] === "variable 'X' is unbound";
+    console.log(`${ok ? "ok  " : "FAIL"} ${variant} the editor after a text that ends its machine`);
+    if (!ok) console.log(JSON.stringify(found));
+    if (!ok) process.exitCode = 1;
+    await pkg.close();
+  }
+}
+
 /** The address space this process holds, in GB. Only Linux says it: elsewhere the check passes. */
 function addressSpace(): number {
   if (process.platform !== "linux") return 0;
