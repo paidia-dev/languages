@@ -1,0 +1,10 @@
+12.56636
+** (FunctionClauseError) no function clause matching in Area.area/1    
+    
+    The following arguments were given to Area.area/1:
+    
+        # 1
+        {:triangle, 3, 4, 5}
+    
+    main.exs:2: Area.area/1
+    main.exs:7: (file)
