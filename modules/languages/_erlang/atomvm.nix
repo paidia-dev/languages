@@ -23,8 +23,8 @@
 #     has a stack frame (`process_info/2' of another process), returns to the right place
 #   - `undef' says which function is missing, and `{badkey, Key}' which key
 #   - a process made to run a function that is missing (`spawn/3') fails alone, where it ended
-#     the virtual machine; one can run a built-in function, or `fun M:F/0'; for a fun that takes
-#     arguments none is made (`badarity'), where they were `[]'
+#     the virtual machine; one can run a function built into `erlang', or `fun M:F/0'; for a fun
+#     that takes arguments none is made (`badarity'), where they were `[]'
 #   - `term_to_binary', which the compiler uses for a program's literals, keeps a list of more
 #     than 65535 bytes whole
 #

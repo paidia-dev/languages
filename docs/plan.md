@@ -2384,137 +2384,81 @@ unmodified (L20).
 ### L45. Erlang on the BEAM and on AtomVM; Elixir on the BEAM (2026-12-22)
 
 Both languages run on their own compilers: OTP 29.0.6's, and Elixir 1.20.5's. Two projects have
-built a virtual machine for them for the browser, and the package takes both (L47):
+built a virtual machine for them for the browser, and the package takes both (L47), the more
+complete one first:
 
 | | The BEAM, by Popcorn | AtomVM |
 |---|---|---|
-| Whose | Software Mansion's port of OTP's own virtual machine (Popcorn 1.0.2, Apache-2.0), built from OTP's source with their patches and by their steps, with none of ours | The AtomVM project's own build for Emscripten (Apache-2.0 or LGPL-2.1), branch `release-0.7` at `a0bb8cd`, with a patch of 139 lines |
+| Whose | Software Mansion's port of OTP's own virtual machine (Popcorn 1.0.2, Apache-2.0), with their patches and none of ours | The AtomVM project's build for Emscripten (Apache-2.0 or LGPL-2.1), branch `release-0.7` at `a0bb8cd`, with a patch of 139 lines |
 | Needs | threads: an isolated frame (Chromium), or a page its site isolates (every browser) | JSPI (Chrome 137, Firefox 153, Safari 27) |
 | Variant | the first | the second, Erlang's only |
 
-- **Why the BEAM needs threads.** OTP removed the emulator without them in OTP 21. Its
-  schedulers, its auxiliary and poll threads share one memory, which a browser gives only to an
-  isolated frame. A site that isolates its whole page (`Cross-Origin-Opener-Policy: same-origin`,
-  `Cross-Origin-Embedder-Policy: require-corp`) gets it in every browser: both specs test this in
-  Firefox and WebKit, Elixir's too.
-- **Why AtomVM beside it.** Without it Erlang would not run on an ordinary page in Firefox and
-  Safari. It costs the reader nothing where the BEAM runs, and a site 2.4 MB on disk. It runs the
-  same compiler, library and examples, with the same output.
-- **The patch** (`_erlang/atomvm.patch`, 139 lines). AtomVM's build for the web is itself
-  threaded, so it would not run where it is needed:
-  - 83 lines are a build option, `AVM_EMSCRIPTEN_JSPI`: no `-pthread`; with nothing to do, the
-    virtual machine suspends until a message or a timer; while it computes, it does so for a
-    moment every 50 ms, or a Stop would not reach it (a computing program takes at most 4 %
-    longer), and one that the page has done with leaves its stack, as V8 keeps a suspended stack
-    for good, and the memory with it; what the other build hands to the page's thread is a plain
-    call; a module that is missing is not asked of the network;
-  - 11 lines are OTP 29's instruction `is_any_native_record`, which OTP's own library uses. Its
-    answer is no, as AtomVM has no such records;
-  - 45 lines mend six errors of its own: a function that ends in a call which waits for another
-    process (`process_info/2`, `demonitor/2`) ran again from its middle; `undef` did not say which
-    function is missing; `M#{q := 1}` raised `badarg` for `{badkey, q}`; a process made for a
-    function that is missing (`spawn/3`) ended the virtual machine, as `spawn(fun M:F/0)` did, and
-    one made for a function built in failed; a process made for a fun that takes arguments ran it
-    with `[]`; a string of more than 65535 bytes in a program or a `term_to_binary/1` lost most of them.
-- **The library's gaps on AtomVM** are filled by about 355 lines of Erlang in
-  `languages/erlang/beam/atomvm/`, each module with a line on which gap it is for. They are for
-  AtomVM 0.7.0: when it fills one, the module goes, and with the last one `merge.erl`, which joins
-  the two projects' modules. An option they do not honour is an error, never ignored.
-- **What AtomVM cannot do is an error that names it, but for what the list below has.** A
-  function it lacks raises `{not_supported_by_atomvm, …}`, and so do an option it lacks and new
-  code for a loaded module. One of a module that is missing (`re`), or left out here (`dets`, some
-  of `application` and `logger`), raises `undef` with its name. A program with native records or a
-  number that is too large is refused with a sentence. A few wrong arguments, such as
-  `binary:copy/2` with a negative number, end the virtual machine, and the run says so. The
-  package's description names the virtual machine, and `lacks` lists the gaps on the page.
-- **OTP's own tests on both**, each case inside a run of the package, with a limit of 10 s. The
-  table gives the cases that pass:
-
-  | Suite | Cases | The BEAM | AtomVM | Most of what AtomVM fails |
-  |---|---|---|---|---|
-  | `lists` | 78 | 76 | 53 | 13 over the limit; 8 use `erts_debug:same/2` |
-  | `maps` | 32 | 30 | 6 | 10 compare a stack trace; 8 over the limit, with large maps |
-  | `string` | 45 | 44 | 42 | what follows a number: `"1.5e"` |
-  | `binary` | 19 | 12 | 4 | integers over 256 bits, over the limit |
-  | `timer` | 48 | 47 | 13 | the shape of a timer's reference, OTP's timer server |
-  | `proc_lib` | 17 | 14 | 10 | `process_info/2`, reports to a handler |
-  | `gen_server` | 74 | 55 | 31 | `process_info/2`, names in `global`, handlers of the logger's |
-  | `gen_statem` | 62 | 58 | 44 | the same |
-  | `gen_event` | 31 | 31 | 20 | the same |
-  | `supervisor` | 96 | 86 | 75 | 12 over the limit, 8 of them on the BEAM too |
-  | `logger` | 30 | 18 | 0 | handlers, filters and formatters |
-  | `ets` | 162 | 127 | 8 | 74 list all tables at their end; the traversals |
-
-  The BEAM fails the cases that start another node, use the emulator's test hooks or take longer.
-  On AtomVM a case fails at its first difference, in a check most often. What a reader can meet:
-  - with an error that says so: `ets:tab2list`, `foldl`, `info`, `match`, `select`, the traversals,
-    ordered tables and heirs; `counters` and `atomics`; `re`; files, OTP's include files too;
-    names in `global`; integers over 256 bits; native records; a new version of a loaded module;
-    some keys of `process_info/2`; the local time of another day; `apply/3` with more than 12
-    arguments;
-  - without an error, as each would need a change of the virtual machine: `lists:keyfind/3` and
-    `keymember/3` do not match 1 with 1.0; a fun called with the wrong number of arguments raises
-    `badarity` without the fun and the arguments, and `spawn/1` of one raises it where it is
-    called, not in the new process; `0.0 =:= -0.0` is true; `max(1, 1.0)` is the second,
-    `min(1.0, 1)` too; `~p` prints `1500.0`, not `1.5e3`; `erlang:display_string/1` prints nothing;
-    `string:to_float("1.5e")` finds no number; `erlang:hibernate/3` with wrong arguments waits for
-    good; the reason a monitor or a link gets has an empty stack trace; a stack trace leaves out the
-    caller of a function that itself calls nothing, may show a call twice, and gives the number of
-    the arguments for the arguments; a map's keys come in another order, and `phash2` gives other
-    numbers; `is_process_alive/1` holds for a moment after `exit(P, kill)`;
-    `erlang:system_info(otp_release)` is 27;
-  - in time: it interprets, so the compiler, itself Erlang, takes 3 to 7 s for a program of 100
-    lines, for a run as for a listing, and 12 s where it has large records (the BEAM: 0.2 to
-    0.5 s). Both leave out the compiler's optimizer (`no_ssa_opt`), which takes longer than it gains.
-- **Checks as you type.** Erlang's compiler gives its errors and warnings. Elixir's cannot: to
-  compile a module is to run its body and its macros, and nothing runs before Run. So the text
-  gets its errors of syntax as it changes, and the compiler's findings come with a run.
-- **Outputs.** Each stands alone: Erlang's `run`, `core` (Core Erlang) and `beam` (its
-  instructions), Elixir's `run` and `quoted` (the syntax tree). `run` holds two kinds, the
-  printed text and the diagnostics. No group: nobody needs two of them side by side. Text goes out
-  in whole lines (L35), the last of a burst after 50 ms.
-- **Lines count from the reader's own first.** The text a page puts before the code is a file of its
-  own to the compiler (`hidden.erl` by `-file` attributes, `hidden.exs` evaluated first), so
-  messages, stack traces and `?LINE` match the editor, and a place in that text names its file.
-  With such a text Elixir evaluates the program's top level, where it else compiles it. The text
-  may not open a `defmodule` that the program closes (Erlang's may stop anywhere between two
-  functions), and what Elixir warns of in it is printed, though the editor leaves it out.
+- **Why both.** OTP has had no emulator without threads since OTP 21. Without AtomVM, Erlang would
+  not run on an ordinary page in Firefox and Safari. AtomVM costs the reader nothing where the BEAM
+  runs, and a site 2.4 MB on disk.
+- **What is ours on AtomVM.** Of the patch (`atomvm.nix` says what each part is for), 83 lines build
+  it without threads, 11 are an instruction of OTP 29's, and 45 mend six errors. About 355 lines of
+  Erlang (`languages/erlang/beam/atomvm/`) fill gaps of its library, each module with the gap it is
+  for; when AtomVM fills one, the module goes. Both are accepted at this size (2026-12-22); more of
+  either is a new decision.
+- **What AtomVM cannot do is an error that names it,** `{not_supported_by_atomvm, …}` or `undef`, or
+  a sentence: `ets:tab2list`, `foldl`, `info`, `match`, `select`, the traversals, ordered tables and
+  heirs; `counters` and `atomics`; `re`; files, OTP's include files too; names in `global`; integers
+  over 256 bits; native records; new code for a loaded module; some keys of `process_info/2`; the
+  local time of another day; `apply/3` with more than 12 arguments; a process that starts in a
+  function built in, but for `erlang`'s own (`spawn(ets, insert, …)`). A few wrong arguments, such
+  as `binary:copy/2` with a negative number, end the virtual machine, and the run says so.
+- **What differs there without an error** would need a change of the virtual machine.
+  - Numbers: `lists:keyfind/3` and `keymember/3` do not match 1 with 1.0; `0.0 =:= -0.0` is true;
+    `max(1, 1.0)` and `min(1.0, 1)` are the second; `~p` prints `1500.0`, not `1.5e3`;
+    `string:to_float("1.5e")` finds no number; `phash2` gives other numbers.
+  - Errors: `badarity` comes without the fun and its arguments, and `spawn/1` raises it in the
+    caller; the reason that a monitor or a link gets has an empty stack trace; a stack trace leaves
+    out the caller of a function that itself calls nothing, may show a call twice, and has the
+    number of the arguments for the arguments.
+  - Others: a map's keys come in another order; `is_process_alive/1` holds for a moment after
+    `exit(P, kill)`; `erlang:display_string/1` prints nothing; `erlang:hibernate/3` with wrong
+    arguments waits for good; `erlang:system_info(otp_release)` is 27.
+  - Time: it interprets, so the compiler, itself Erlang, takes 3 to 7 s for a program of 100 lines,
+    and 12 s where it has large records (the BEAM: 0.2 to 0.5 s). The compiler's optimizer is left
+    out there (`no_ssa_opt`): it takes longer than it gains.
+- **OTP's own tests on both,** each case inside a run, with a limit of 10 s: of 694 cases in twelve
+  suites the BEAM passes 598, AtomVM 306. AtomVM misses most of `ets` (8 of 162 pass: they list all
+  tables at their end), `logger`, `maps`, `timer` and `binary`, and passes 75 of `supervisor`'s 96.
+- **Checks as you type** are the compiler's in Erlang. In Elixir they are the errors of syntax
+  alone: to compile a module is to run its body and its macros, and nothing runs before Run. A text
+  that ends the editor's virtual machine, by macros that take all memory, is marked with what the
+  machine said, and the next text gets a new one.
+- **Outputs.** Erlang's `run`, `core` (Core Erlang) and `beam` (its instructions), Elixir's `run`
+  and `quoted` (the syntax tree). No group: nobody needs two of them side by side.
 - **Every run has a virtual machine of its own, which ends with it.** Playgrounds on a page share a
-  worker, so nothing else would keep a run from what another left: a process, a timer, a module, a
-  setting, a file. JavaScript ends it, by ending the BEAM's threads or by letting AtomVM leave
-  its stack, so a Stop needs nothing of the program: it may compute, take memory or start processes
-  without an end. The next virtual machine starts then, and only a Run pressed at once waits for
-  it. At most four are there at a time; a listing leaves its own to the next request. One that
-  crashes ends its own run, with an error: OTP 29's compiler has a bug by which
-  `try spawn(fun(X) -> X end), ok catch _ -> ok end` crashes the ordinary BEAM too.
-- The `<id>-input` checks run all this: two at once, a Stop beside a run of programs that print,
-  compute, sort, start processes or send to themselves without an end, and what a run may leave.
-- **Built from source, but for two.** OTP, Popcorn's port and AtomVM are pinned in `nix/inputs/`.
-  Elixir's modules are nixpkgs' (`elixir_1_20` on OTP 29), as compiled Elixir is the same
-  anywhere; so are `eunit`'s, and OTP's documentation is that of nixpkgs' OTP 29.2.
-- **Not there.** Mix, Hex and packages; the network; `crypto` on the BEAM (Popcorn builds
-  without OpenSSL). OTP's applications but for `kernel`, `stdlib`, the compiler and, on the BEAM,
-  `eunit`; there also the include files of the first two. `~tp` prints "日本" as text, where `erl`
-  without `+pc unicode` prints numbers. Both grammars ship as source, as the precompiler does not
-  take a pattern of each.
+  worker, so nothing else would keep a run from what another left. JavaScript ends it, by ending the
+  BEAM's threads or by letting AtomVM leave its stack, so a Stop needs nothing of the program. The
+  next one starts then. At most four are there at a time. One that crashes ends its own run, with an
+  error: OTP 29's compiler has a bug by which `try spawn(fun(X) -> X end), ok catch _ -> ok end`
+  crashes the ordinary BEAM too.
+- **The text a page puts before the code** is a file of its own to the compiler, so messages, stack
+  traces and `?LINE` count from the reader's first line. With such a text Elixir evaluates the
+  program's top level, where it else compiles it, and the text may not open a `defmodule` that the
+  program closes.
+- **Built from source, but for two:** Elixir's modules and `eunit`'s are nixpkgs' (`elixir_1_20` on
+  OTP 29), as compiled Elixir is the same anywhere. OTP's documentation is that of nixpkgs' OTP
+  29.2.
+- **Not there.** Mix, Hex and packages; the network; `crypto` on the BEAM (Popcorn builds without
+  OpenSSL). OTP's applications but for `kernel`, `stdlib`, the compiler and, on the BEAM, `eunit`.
+  `~tp` prints "日本" as text, where `erl` without `+pc unicode` prints numbers. Both grammars ship as
+  source: the precompiler refuses a pattern of each.
 
 | | Download | First run: Chromium | Firefox | WebKit | Next run | Pressed at once |
 |---|---|---|---|---|---|---|
 | Erlang on the BEAM | 3.5 MB | 2.1 s | 3.9 s, isolated | 2.3 s, isolated | 0.2 to 0.4 s | 0.6 to 1.0 s |
-| the same at half a core | | 5.0 s | 7.0 s, isolated | | | 0.9 to 1.3 s |
 | Erlang on AtomVM | 2.6 MB | | 1.9 s | 1.3 s | 0.2 to 0.3 s | 0.2 to 0.3 s |
-| the same at half a core | | | 2.3 s | 2.8 s | | 0.5 to 0.8 s |
 | Elixir | 4.8 MB | 3.4 s | 6.2 s, isolated | 3.9 s, isolated | 0.2 to 0.6 s | 0.9 to 1.5 s |
-| the same at half a core | | 9.1 s | 10.8 s, isolated | 12.8 s, isolated | | 2.1 to 2.7 s |
 
-  Seconds from the press of Run, the virtual machine's start included, on a machine at a load of
-  40 to 55 on 16 cores; "pressed at once" is as the last run ends, before the next virtual machine
-  is ready. "Half a core" is the same under `CPUQuota=50%`, throttled in 75 to 100 % of its
-  periods. Two hundred runs in a row of each, in each browser, end well, take no longer at the end
-  and leave the browser's memory level. The limit of a run is 60 s (`timeoutMs`).
-
-The order is the author's rule: the more complete build is the first variant. The patch and the
-filled gaps are accepted at this size (2026-12-22); more of either is a new decision.
+Seconds from the press of Run, the virtual machine's start included, on 16 cores at a load of 40 to
+55; "pressed at once" is as the last run ends. At half a core a first run takes 2.3 to 12.8 s, one
+pressed at once 0.5 to 2.7 s. Two hundred runs in a row of each, in each browser, end well, take no
+longer at the end and leave the browser's memory level. The limit of a run is 60 s (`timeoutMs`).
 
 ### L46. The packages on a remote: checked as a page runs them, and Rocq 9.3 with MathComp (2026-12-21)
 
