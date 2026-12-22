@@ -137,16 +137,15 @@ function hover(document: Document, position: Position): string | null {
 
   const own = defined(text, forms).find((d) => d.name === atom.text);
   if (own) {
-    const line = lines.position(own.atom.start).line + 1;
     const what =
       own.kind === "procedure"
-        ? "a procedure"
+        ? "A procedure"
         : own.kind === "syntax"
-          ? "a macro"
+          ? "A macro"
           : own.kind === "record"
-            ? "part of a record type"
-            : "a variable";
-    return `\`\`\`scheme\n${own.signature}\n\`\`\`\n\nDefined on line ${line}: ${what}.`;
+            ? "Part of a record type"
+            : "A variable";
+    return `\`\`\`scheme\n${own.signature}\n\`\`\`\n\n${what}.`;
   }
   const entry = standard(atom.text);
   if (!entry || !available(entry, text)) return null;

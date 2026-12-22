@@ -33,6 +33,7 @@ describe("read", () => {
       { start: 6, end: 7, message: "Chibi-Scheme does not read [ ] as parentheses: write ( )" },
     ]);
     expect(read('(display "[" #\\[)').errors).toEqual([]);
+    expect(read("#;(a [b]) 1").errors).toEqual([]);
     expect(forms).toHaveLength(1);
     const [form] = forms;
     expect(form).toMatchObject({ type: "list", closed: true });

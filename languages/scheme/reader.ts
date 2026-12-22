@@ -114,7 +114,11 @@ export function read(text: string): Read {
       } else if (c === "#" && text[i + 1] === ";") {
         const start = i;
         i += 2;
+        // What it leaves out, no one evaluates.
+        const before = bracket;
+        bracket = true;
         const datum = datumOrEnd();
+        bracket = before;
         if (datum === undefined)
           error(start, start + 2, "a datum comment (#;) with no datum after it");
       } else return;
