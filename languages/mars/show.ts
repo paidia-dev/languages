@@ -3,7 +3,7 @@ import type { Item } from "@paidia/protocol";
 import { type Cell, type Dialect, hex, type Names } from "./dialect.ts";
 import { whole } from "./memory.ts";
 import { definitions, has, mask, statementOn } from "./scan.ts";
-import type { Program, Statement } from "./simulator.ts";
+import { KIND, layout, type Program, type Statement } from "./simulator.ts";
 
 type Range = { start: Place; end: Place };
 type Place = { line: number; character: number };
@@ -22,15 +22,28 @@ const table = (columns: string[], rows: Cell[][]): Item => ({
 const title = ([name = "", ...others]: Names) =>
   others.length > 0 ? `${name} (${others.join(", ")})` : name;
 
-/** The registers that the program names or changed, then what else it left. */
+/** What to say if a page's hidden setup, the lines above `firstLine`, has instructions. */
+export const included = (program: Program, firstLine: number): Item[] =>
+  Array.from(program.getCompiledStatements()).some(({ sourceLine }) => sourceLine <= firstLine)
+    ? [
+        {
+          kind: "text/plain",
+          data: "The page's setup is a part of this program: what it did is shown too.",
+        },
+      ]
+    : [];
+
+/** The registers that the reader's code names or the program changed, then what else it left. */
 export function registers(
   program: Program,
   dialect: Dialect,
   /** `dialect.bits` as the program started. */
   before: bigint[],
   text: string,
+  /** Where the reader's code starts, below a page's hidden setup. */
+  firstLine: number,
 ): Item[] {
-  const code = mask(text);
+  const code = mask(text).split("\n").slice(firstLine).join("\n");
   const named = (names: Names) => names.some((name) => has(code, name));
   const width = dialect.width(text);
   const rows = dialect.bits(program).flatMap((bits, i): Cell[][] => {
@@ -45,7 +58,7 @@ export function registers(
     return zero && !named(names) ? [] : [[title(names), ...cells]];
   });
   const rest: [string, Cell][] = [
-    ...dialect.rest(program, text),
+    ...dialect.rest(program, code),
     ["pc", hex(program.programCounter >>> 0)],
     ["Instructions", program.getInstructionsExecuted()],
   ];
@@ -85,31 +98,35 @@ interface Line {
   to?: Range;
 }
 
-/** How many numbers `getSymbolValues` and `getLayoutItems` hold of one. */
+/** How many numbers `getSymbolValues` holds of one. */
 const SYMBOL = 4;
-const LAYOUT = 5;
-const CODE = 0;
-const RESERVED = 2;
 
-/** The program as it stands in the memory before it runs. */
-export function listing(program: Program, dialect: Dialect, text: string): Item[] {
+/** The program as it stands in the memory before it runs, from the reader's first line on. */
+export function listing(
+  program: Program,
+  dialect: Dialect,
+  text: string,
+  firstLine: number,
+  /** The addresses of the data that a page's setup makes. */
+  hidden: Set<number>,
+): Item[] {
   const statements = new Map(
     Array.from(program.getCompiledStatements(), (one) => [one.address >>> 0, one]),
   );
   const written = new Map(definitions(text).map((d) => [d.name, d]));
   const places = program.getSymbolValues();
+  const above = (address: number) =>
+    hidden.has(address) || (statements.get(address)?.sourceLine ?? Infinity) <= firstLine;
   const labels = Array.from(program.getSymbolNames(), (name, i) => ({
     name,
     address: (places[SYMBOL * i] ?? 0) >>> 0,
-  })).sort((a, b) => a.address - b.address);
-  const sections = program.getSectionNames();
-  const layout = program.getLayoutItems();
-  const items = Array.from({ length: layout.length / LAYOUT }, (_, i) => ({
-    address: (layout[LAYOUT * i] ?? 0) >>> 0,
-    length: layout[LAYOUT * i + 1] ?? 0,
-    kind: layout[LAYOUT * i + 2] ?? 0,
-    section: sections[layout[LAYOUT * i + 3] ?? 0] ?? "",
-  })).sort((a, b) => a.address - b.address);
+  }))
+    .filter(({ name, address }) => {
+      const line = written.get(name)?.line;
+      return line === undefined ? !above(address) : line >= firstLine;
+    })
+    .sort((a, b) => a.address - b.address);
+  const items = layout(program).filter(({ address }) => !above(address));
 
   const lines: Line[] = [];
   let section = "";
@@ -137,7 +154,7 @@ export function listing(program: Program, dialect: Dialect, text: string): Item[
     }
     name(address);
     const left = address.toString(16).padStart(8, "0");
-    if (kind === CODE) {
+    if (kind === KIND.code) {
       const one = statements.get(address);
       const line = (one?.sourceLine ?? 0) - 1;
       const { text: statement, range } = statementOn(text, line);
@@ -151,7 +168,7 @@ export function listing(program: Program, dialect: Dialect, text: string): Item[
       i++;
       continue;
     }
-    if (kind === RESERVED) {
+    if (kind === KIND.reserved) {
       if (length > 0)
         lines.push({ left: `${left}  ${length} byte${length === 1 ? "" : "s"} of 0` });
       i++;

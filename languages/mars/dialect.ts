@@ -10,6 +10,8 @@ export type Cell = string | number;
 export interface Help {
   forms: string[];
   summary: string;
+  /** Whether only the program that `Dialect.other` makes has it. */
+  other?: boolean;
 }
 
 /** A problem that the simulator has no message for; `line` is 0-based. */
@@ -33,14 +35,22 @@ export interface Dialect {
   width(text: string): 32 | 64;
   /** What the text asks for and does not get. */
   refuse(text: string): Refusal[];
-  /** Another program, which may take a line that this one refuses, and what asks for that one. */
-  other?(simulator: Simulator, text: string): { program: Program; advice: string } | undefined;
+  /** The same, for what only the assembled program shows. */
+  refuseCode?(program: Program, text: string): Refusal[];
+  /** Another program, which may take a line that this one refuses. */
+  other?(simulator: Simulator, text: string): Program | undefined;
+  /** What to say of a line that only that one takes, in a text that is not one. */
+  advice?: string;
   /** Every instruction with the simulator's own description, mended. */
-  instructions(simulator: Simulator): Pick<Instruction, "example" | "description">[];
+  instructions(
+    simulator: Simulator,
+  ): (Pick<Instruction, "example" | "description"> & Pick<Help, "other">)[];
   /** What ends a program, for a message. */
   exit: string;
-  /** What goes back to a caller. */
+  /** What goes back to a caller, every way to write it, and the register it goes by. */
   back: string;
+  returns: RegExp;
+  link: string;
   /** A statement up to the number of a system call. */
   call: RegExp;
   calls: Record<number, Help>;
@@ -157,13 +167,15 @@ interface Places {
   result: string;
   float: string;
   floatResult: string;
+  /** The digits of a register in binary, or in hexadecimal. */
+  digits(of32: number): string;
   /** Whose numbers are not the same in both. */
   numbers: { read: number; write: number; exit: number };
 }
 
 /** The system calls that work here. */
 export function calls(places: Places): Record<number, Help> {
-  const { result, float, floatResult, numbers } = places;
+  const { result, float, floatResult, digits, numbers } = places;
   const [a0, a1, a2] = places.a;
   const call = (name: string, summary: string): Help => ({ forms: [name], summary });
   return {
@@ -171,7 +183,10 @@ export function calls(places: Places): Record<number, Help> {
     2: call("PrintFloat", `Prints the single-precision number in \`${float}\`.`),
     3: call("PrintDouble", `Prints the double-precision number in \`${float}\`.`),
     4: call("PrintString", `Prints the text at the address in \`${a0}\`, up to its byte 0.`),
-    5: call("ReadInt", `Reads a line of the input, a whole number, into \`${result}\`.`),
+    5: call(
+      "ReadInt",
+      `Reads a line of the input, a whole number from -2147483648 to 2147483647, into \`${result}\`.`,
+    ),
     6: call(
       "ReadFloat",
       `Reads a line of the input, a number, into \`${floatResult}\`, single precision.`,
@@ -186,7 +201,7 @@ export function calls(places: Places): Record<number, Help> {
     ),
     9: call("Sbrk", `Takes \`${a0}\` more bytes of memory: their address is in \`${result}\`.`),
     10: call("Exit", "Ends the program."),
-    11: call("PrintChar", `Prints the character whose code is in \`${a0}\`.`),
+    11: call("PrintChar", `Prints the character whose code is in the low 8 bits of \`${a0}\`.`),
     12: call(
       "ReadChar",
       `Reads one character of the input into \`${result}\`. A line ends with 10, the line feed.`,
@@ -196,8 +211,8 @@ export function calls(places: Places): Record<number, Help> {
       `The milliseconds since 1970: the low 32 bits in \`${a0}\`, the high ones in \`${a1}\`.`,
     ),
     32: call("Sleep", `Waits for as many milliseconds as \`${a0}\` says.`),
-    34: call("PrintIntHex", `Prints \`${a0}\` in hexadecimal, 8 digits.`),
-    35: call("PrintIntBinary", `Prints \`${a0}\` in binary, 32 digits.`),
+    34: call("PrintIntHex", `Prints \`${a0}\` in hexadecimal, ${digits(8)}.`),
+    35: call("PrintIntBinary", `Prints \`${a0}\` in binary, ${digits(32)}.`),
     36: call("PrintIntUnsigned", `Prints \`${a0}\` as a number without a sign.`),
     40: call(
       "RandSeed",
@@ -218,11 +233,11 @@ export function calls(places: Places): Record<number, Help> {
     ),
     [numbers.read]: call(
       "Read",
-      `Reads at most \`${a2}\` bytes of a line of the input to the address in \`${a1}\`; \`${a0}\` is 0, the input. \`${result}\` is how many it read, 0 at the end.`,
+      `Reads at most \`${a2}\` bytes of a line of the input to the address in \`${a1}\`; \`${a0}\` is 0, the input. \`${result}\` is how many it read: 0 at the end, -1 for an error, such as a negative length.`,
     ),
     [numbers.write]: call(
       "Write",
-      `Prints \`${a2}\` bytes from the address in \`${a1}\`; \`${a0}\` is 1, the output, or 2, the errors.`,
+      `Prints \`${a2}\` bytes from the address in \`${a1}\`; \`${a0}\` is 1, the output, or 2, the errors. \`${result}\` is how many it printed, -1 for an error, such as a negative length.`,
     ),
     [numbers.exit]: call(
       "Exit2",

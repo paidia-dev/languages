@@ -70,8 +70,8 @@ test("where a program starts", () => {
   expect(entry("nop\nmain: nop")).toBe("");
   expect(entry(".globl main\nf: nop\nmain: nop")).toBe("main");
   expect(entry(".globl f, main\nf: nop\nmain: nop")).toBe("main");
-  // `main` is a function there, which the code above calls.
-  expect(entry(".globl main\ncall main\nli a7, 10\necall\nmain: ret")).toBe("");
+  // Also where the code above names it.
+  expect(entry(".globl main\nretry: j main\nmain: nop")).toBe("main");
   expect(entry(".globl main\n# call main\nmain: nop\nj main")).toBe("main");
   expect(entry(".global _start\n.globl main\nmain: ret\n_start: call main")).toBe("_start");
   expect(entry(".globl main")).toBe("");

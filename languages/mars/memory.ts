@@ -3,9 +3,11 @@ import type { Item } from "@paidia/protocol";
 import { type Cell, double, hex, single } from "./dialect.ts";
 import type { Program } from "./simulator.ts";
 
-/** The data, the heap and the stack. */
+/** The data, the heap and the stack, and in MIPS `.kdata`. */
 const FROM = 0x10000000;
 const TO = 0x7ffffffc;
+const KERNEL_FROM = 0x90000000;
+const KERNEL_TO = 0xfffefffc;
 const HEAP = 0x10040000;
 const STACK = 0x70000000;
 
@@ -53,12 +55,10 @@ export class Written {
     };
     // Of an instruction that stores 8 bytes, the half that came first.
     let half = -1;
-    program.addMemoryWriteObserver(
-      FROM,
-      TO,
+    const seen =
       marks.size === 0
         ? note
-        : (address, size) => {
+        : (address: number, size: number) => {
             // It has gone on by one.
             const found = marks.get(program.programCounter - 4);
             if (found === undefined) return note(address, size);
@@ -68,7 +68,10 @@ export class Written {
               note(Math.min(half, address), found);
               half = -1;
             }
-          },
+          };
+    program.addMemoryWriteObserver(FROM, TO, seen);
+    program.addMemoryWriteObserver(KERNEL_FROM, KERNEL_TO, (address, size) =>
+      seen(address >>> 0, size),
     );
   }
 
@@ -87,13 +90,16 @@ function names(program: Program): (address: number) => string {
   const values = program.getSymbolValues();
   const labels = Array.from(program.getSymbolNames(), (name, i) => ({
     name,
-    address: values[4 * i] ?? 0,
+    address: (values[4 * i] ?? 0) >>> 0,
+    data: values[4 * i + 1] === 1,
   }))
-    .filter(({ address }) => address >= FROM)
+    .filter(({ data }) => data)
     .sort((a, b) => b.address - a.address);
   return (address) => {
-    if (address >= STACK) return "stack";
-    if (address >= HEAP) return "heap";
+    if (address < KERNEL_FROM) {
+      if (address >= STACK) return "stack";
+      if (address >= HEAP) return "heap";
+    }
     const label = labels.find((one) => one.address <= address);
     if (!label) return "";
     return label.address === address ? label.name : `${label.name}+${address - label.address}`;

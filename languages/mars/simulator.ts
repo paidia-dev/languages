@@ -91,6 +91,21 @@ export interface Program {
   getConditionFlags(): ArrayLike<number>;
 }
 
+/** What `getLayoutItems` holds: instructions, data that a text gives, and room of 0. */
+export const KIND = { code: 0, data: 1, reserved: 2 } as const;
+
+/** What the assembler put into the memory, by address. */
+export function layout(program: Program) {
+  const sections = program.getSectionNames();
+  const items = program.getLayoutItems();
+  return Array.from({ length: items.length / 5 }, (_, i) => ({
+    address: (items[5 * i] ?? 0) >>> 0,
+    length: items[5 * i + 1] ?? 0,
+    kind: items[5 * i + 2] ?? 0,
+    section: sections[items[5 * i + 3] ?? 0] ?? "",
+  })).sort((a, b) => a.address - b.address);
+}
+
 export interface Instruction {
   /** One of its forms: `lw t1, -100(t2)`. */
   example: string;

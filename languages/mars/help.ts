@@ -8,7 +8,7 @@ const MAX_FORMS = 6;
 /** The instructions by name, in the simulator's order, from its own descriptions. */
 export function instructions(simulator: Simulator, dialect: Dialect): Map<string, Help> {
   const found = new Map<string, Help>();
-  for (const { example, description } of dialect.instructions(simulator)) {
+  for (const { example, description, other = false } of dialect.instructions(simulator)) {
     const form = example.trim().replace(/\s+/g, " ");
     const name = /^\S+/.exec(form)?.[0] ?? "";
     const known = found.get(name);
@@ -22,7 +22,7 @@ export function instructions(simulator: Simulator, dialect: Dialect): Map<string
       .filter(Boolean)
       .map((part) => (/[.!?]$/.test(part) ? part : `${part}.`))
       .join(" ");
-    found.set(name, { forms: [form], summary });
+    found.set(name, { forms: [form], summary, other });
   }
   return found;
 }

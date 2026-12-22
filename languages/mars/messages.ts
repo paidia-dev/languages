@@ -20,6 +20,13 @@ const INSTEAD: Record<string, string> = {
   ".rept": "a loop, or `.word 0:8` for eight words of 0",
 };
 
+/** What a number of these can be, signed or not. */
+const RANGES: Record<string, string> = {
+  ".byte": "-128 to 255",
+  ".half": "-32768 to 65535",
+  ".word": "-2147483648 to 4294967295",
+};
+
 const PLAIN: [said: RegExp, plain: string][] = [
   [
     /^"(.+)" is not a recognized operator$/,
@@ -45,14 +52,9 @@ const PLAIN: [said: RegExp, plain: string][] = [
     /^"(.+)" directive cannot appear in text segment$/,
     "`$1` cannot stand among the instructions: `.data` starts the data",
   ],
-  [/^"(.+)" is an out-of-range value$/, "`$1` does not fit here"],
   [
-    /^"(.+)" is out-of-range for a signed value and possibly truncated$/,
-    "`$1` does not fit here: only its low bits are stored",
-  ],
-  [
-    /^value (\S+) is out-of-range and truncated to (\S+)$/,
-    "This does not fit here: $2 is stored, the low bits of $1",
+    /^section name "(.+)" is unknown$/,
+    "`$1` is no section here: `.data`, `.rodata`, `.bss` and `.text` are",
   ],
   [/^Error reading include file (.*)$/, "There is no other file to read here"],
   [/^String is not terminated\.$/, "This string has no closing quote"],
@@ -65,10 +67,17 @@ const PLAIN: [said: RegExp, plain: string][] = [
   [/^MARS currently ignores the \.set directive\.$/, "MARS does nothing with this `.set`"],
 ];
 
+/** The instruction or directive of a line. */
+const nameOf = (statement: string): string =>
+  /^\s*(?:[\w.$]+\s*:\s*)?([\w.]+)/.exec(statement)?.[1] ?? "";
+
 /** An assembler's message for the reader; `statement` is the text of its line. */
 export function explain(said: string, statement: string, dialect: Dialect): string {
   // It repeats the line.
   const element = /\nInvalid language element: ([^\n]*)$/.exec(said)?.[1];
+  const binary = /^0b([01]{1,64})$/.exec(element ?? /^"([^"]*)"/.exec(said)?.[1] ?? "")?.[1];
+  if (binary !== undefined)
+    return `\`0b${binary}\` is no number here: write \`0x${BigInt(`0b${binary}`).toString(16)}\``;
   if (element !== undefined) return `\`${element}\` cannot stand here`;
   const directive = /^\w+ does not recognize the (\S+) directive\.$/.exec(said)?.[1];
   if (directive !== undefined) {
@@ -79,19 +88,28 @@ export function explain(said: string, statement: string, dialect: Dialect): stri
   const operands =
     /^"(.+)": Too (?:few|many) or incorrectly formatted operands\. Expected: (.*?)\s*$/.exec(said);
   if (operands) return `\`${operands[1]}\` has other operands: \`${operands[2]}\``;
+  const name = nameOf(statement);
+  const outside =
+    /^"(.+)" is an out-of-range value$/.exec(said)?.[1] ??
+    // A number, but of too many digits.
+    /^"(-?(?:[1-9]\d*|0x[\da-f]+))" is not a valid integer constant or label$/i.exec(said)?.[1];
+  if (outside !== undefined) {
+    const range = Object.hasOwn(RANGES, name) ? RANGES[name] : undefined;
+    return `\`${outside}\` does not fit here${range ? `: \`${name}\` takes ${range}` : ""}`;
+  }
   const type = /^"(.+)": operand is of incorrect type$/.exec(said)?.[1];
   if (type !== undefined) {
-    const name = /^\s*(?:[\w.$]+\s*:\s*)?([\w.]+)/.exec(statement)?.[1];
-    return `\`${type}\` cannot stand here${name ? `, as an operand of \`${name}\`` : ""}`;
+    const own = /^c[ft]c1$/.test(name) && /^\$\d+$/.exec(type);
+    return `\`${type}\` cannot stand here${name ? `, as an operand of \`${name}\`` : ""}${own ? `: write \`$f${type.slice(1)}\`` : ""}`;
   }
   for (const [pattern, plain] of PLAIN) if (pattern.test(said)) return said.replace(pattern, plain);
-  const rest = said.replace(/"([^"]+)"/g, "`$1`").replace(/\.\s*$/, "");
+  const rest = said.replace(/"("[^"]*"|[^"]+)"/g, "`$1`").replace(/\.\s*$/, "");
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
 /** What the address of a load or a store has to be a multiple of, by the instruction's name. */
 function size(statement: string): string {
-  const name = /^\s*(?:[\w.$]+\s*:\s*)?([\w.]+)/.exec(statement)?.[1] ?? "";
+  const name = nameOf(statement);
   // RARS asks no more of 8 bytes, and in MIPS `ld` is two instructions.
   if (/^(f?[ls]d|\w+\.d)$/.test(name) && !/^[ls]\.d$/.test(name)) return "4";
   const bytes = /^[ls]hu?$/.test(name) ? 2 : /^[ls](dc1|\.d)$/.test(name) ? 8 : 4;
@@ -107,10 +125,13 @@ export function explainFault(
   const message = said
     .replace(/^Runtime exception at 0x[0-9a-f]+: /, "")
     .replace(/^Handler \w+ \w+: /, "");
+  const name = nameOf(statement);
   const target = /^jump to 0x([0-9a-f]+)$/.exec(message)?.[1];
+  if (target !== undefined && /^[eu]ret$/.test(name))
+    return `\`${name}\` goes back to where an exception interrupted the program: 0x${target}, where no instruction is`;
   if (target !== undefined)
-    return /^0+$/.test(target)
-      ? `\`${dialect.back}\` goes back to a caller, and there is none: end a program with ${dialect.exit}`
+    return /^0+$/.test(target) && dialect.returns.test(statement)
+      ? `\`${dialect.back}\` goes to the address in \`${dialect.link}\`, which is 0: end a program with ${dialect.exit}`
       : `This goes to 0x${target}, where no instruction is`;
   const outside = /^(?:.* )?address out of range (0x[0-9a-f]+)$/i.exec(message)?.[1];
   if (outside !== undefined)
@@ -125,19 +146,24 @@ export function explainFault(
   if (call !== undefined) return `There is no system call ${call}`;
   const wanted = /^invalid (integer|float|double|char) input/.exec(message)?.[1];
   if (wanted !== undefined)
-    return `The program reads ${wanted === "integer" ? "a whole number from -2147483648 to 2147483647" : "a number"}, alone on its line, and this line is \`${typed ?? ""}\``;
+    return `The program reads ${wanted === "integer" ? "a whole number from -2147483648 to 2147483647" : "a number"}, alone on its line, and this line is ${typed ? `\`${typed}\`` : "empty"}`;
   if (/^arithmetic overflow$/.test(message))
     return "The result does not fit in 32 bits, and this instruction checks that; the one with `u` does not";
   if (/^break instruction executed/.test(message))
-    return /^\s*(?:[\w.$]+\s*:\s*)?(div|rem)/.test(statement)
+    return /^(div|rem)/.test(name)
       ? "This divides by 0"
-      : /^\s*(?:[\w.$]+\s*:\s*)?mulou?\b/.test(statement)
+      : /^mulou?$/.test(name)
         ? "The product does not fit in 32 bits, and this instruction checks that; `mul` does not"
         : "`break` ended the program";
   if (/^trap$/.test(message)) return "The condition of this trap holds, which ends the program";
   if (/exceeds available heap storage/.test(message)) return "There is not so much memory left";
   if (/^all registers must be even-numbered|must be even-numbered$/.test(message))
     return "A number of 64 bits is in two registers, of which the first has an even number: `$f0`, `$f2`, …";
+  if (/^Upper bound of range/.test(message))
+    return `The upper bound in \`${dialect.id === "mips" ? "$a1" : "a1"}\` has to be 1 or more`;
+  // A fault of the simulator: what it says more is in words of Java's or JavaScript's.
+  if (/^Internal error|\b(java|JavaScript)\b/.test(message))
+    return `${dialect.tool.toUpperCase()} itself failed here, and says no more`;
   const plain = message.replace(/ \(syscall (\d+)\)$/, " (system call $1)");
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }

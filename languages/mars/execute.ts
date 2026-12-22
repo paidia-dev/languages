@@ -198,12 +198,13 @@ export async function execute(program: Program, io: Console): Promise<Outcome> {
     } catch (error) {
       flush();
       if (signal.aborted) return { by: "stopped" };
-      const { line, message } = error as RuntimeError;
+      const { kind, line, message } = error as RuntimeError;
       const typed = input.line;
       return {
         by: "fault",
         line: line ?? null,
-        message,
+        // One without a kind is the engine's: no memory left, say.
+        message: kind === undefined || kind === "internal" ? "Internal error" : message,
         ...(typed === undefined ? {} : { typed }),
       };
     }

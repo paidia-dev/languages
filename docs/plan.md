@@ -2647,10 +2647,16 @@ without the window.
   runs, which the simulator waits for.
 
 **The outputs.** `run` is the console: what the program prints, and where a fault stopped it, as
-text and as a diagnostic. `registers` and `memory` show what that run left, also one that Stop
-ended: the registers that the program names or changed, and each place it wrote, by its label. Asked
-alone, they run the program themselves. `listing` is the machine code beside its lines, with the
+text and as a diagnostic. `registers` and `memory` show what that run left: the registers that the
+program names or changed, and each place it wrote, by its label. Asked alone, they run the program
+themselves and say what ended it. `listing` is the machine code beside its lines, with the
 instructions that stand for a pseudo-instruction, made as the text changes.
+
+- *Stop.* The host asks for the other outputs of a stopped run too, at once. They show it, and say
+  that it was stopped. After a second without such a request the run is forgotten, so a later press
+  never shows it.
+- *A page's hidden setup* is a part of the program. `listing` starts at the reader's first line;
+  `registers` and `memory` say that what the setup did is shown too.
 
 **The dialect** is RARS's and MARS's own.
 
@@ -2662,10 +2668,10 @@ instructions that stand for a pseudo-instruction, made as the text changes.
 - *64 bits.* A RISC-V program is one for 32 bits, or for 64 if it says `.attribute arch, "rv64gc"`,
   as for GNU's assembler. An instruction for 64 bits in another program is an error that says so.
 - *Delay slots.* A MIPS branch takes effect at once, unless `.set noreorder` stands above. MARS then
-  has delay slots for the whole program, so a branch outside is an error.
+  has delay slots for the whole program, so a branch outside is an error. So is a delay slot with an
+  instruction that stands for several, of which only the first would run there.
 - *Where a program starts:* at a global `_start`, else at a global `main`, else at the first
-  instruction. A `main` that the code above it calls does not count: there the program starts at the
-  top.
+  instruction.
 - *System calls* have the numbers of RARS and MARS (`ecall` with `a7`, `syscall` with `$v0`):
   printing, reading, memory, time, random numbers and the end. Hover on the number says what it
   does. In a program for 64 bits those that print a whole number (1, 34, 35, 36) print all 64 bits,
@@ -2677,7 +2683,10 @@ instructions that stand for a pseudo-instruction, made as the text changes.
   0 gives 0 there.
 - *The end* is a system call. A code other than 0 is an error. Running past the last instruction and
   `ebreak` end a program too, with a note. A program that does not end is stopped after 20 s by the
-  package, so its registers and memory are still shown; `timeoutMs` is 45 s.
+  package, so its registers and memory are still shown; `timeoutMs` is 45 s. The call `Sleep` counts
+  toward the 20 s, waiting for the reader does not.
+- *The manual's forms that RARS writes otherwise:* `fence` alone and with letters (`fence rw, w`),
+  `csrw`, `csrs` and `csrc` with the CSR first, `fsrmi` and `fsflagsi`. RARS's own forms work too.
 
 **Hover** on an instruction shows the simulators' own descriptions, with their slips mended
 (`riscv.ts`); nothing is from a processor's manual.

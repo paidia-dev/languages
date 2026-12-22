@@ -79,6 +79,25 @@ export const mips: Dialect = {
         }),
       );
   },
+  refuseCode(program, text) {
+    if (!delays(text).some(({ delayed }) => delayed)) return [];
+    const statements = Array.from(program.getCompiledStatements());
+    return statements.flatMap(({ assemblyStatement, sourceLine }, i): Refusal[] => {
+      const [first, second] = [statements[i + 1]?.sourceLine, statements[i + 2]?.sourceLine];
+      return /^\s*(?:b(?!reak\b)|j)/.test(assemblyStatement) &&
+        first !== undefined &&
+        first !== sourceLine &&
+        first === second
+        ? [
+            {
+              line: first - 1,
+              message:
+                "This stands for more than one instruction, and only the first is in the delay slot of the branch above: write it above the branch, and `nop` here",
+            },
+          ]
+        : [];
+    });
+  },
   instructions: (simulator) =>
     Array.from(simulator.getInstructionSet(), ({ example, description }) => ({
       example,
@@ -89,12 +108,15 @@ export const mips: Dialect = {
     })),
   exit: "`li $v0, 10` and `syscall`",
   back: "jr $ra",
+  returns: /\bjr\s+\$(?:ra|31)\b/,
+  link: "$ra",
   call: /^(?:li\s+\$(?:v0|2)\s*,|(?:addiu?|ori)\s+\$(?:v0|2)\s*,\s*\$(?:zero|0)\s*,)$/,
   calls: calls({
     a: ["$a0", "$a1", "$a2"],
     result: "$v0",
     float: "$f12",
     floatResult: "$f0",
+    digits: (of32) => `${of32} digits`,
     numbers: { read: 14, write: 15, exit: 17 },
   }),
   directives: {

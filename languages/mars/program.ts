@@ -5,7 +5,7 @@ import type { Dialect } from "./dialect.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { Written } from "./memory.ts";
 import { explainFault } from "./messages.ts";
-import { definitionOf, entry, statementOn } from "./scan.ts";
+import { definitionOf, entry, mask, statementOn } from "./scan.ts";
 import type { Program, Simulator } from "./simulator.ts";
 
 export type Status = "ok" | "error";
@@ -61,6 +61,18 @@ export async function run(
   return { program, outcome, written, before };
 }
 
+/** Where a program started, if that may be why it went astray. */
+function where(text: string): string {
+  const main = definitionOf(text, "main");
+  if (!main) return "";
+  // It started in a function that stands above.
+  if (!entry(text)) return ". Without `.globl main` a program starts at its first instruction";
+  const above = mask(text).split("\n").slice(0, main.line);
+  return entry(text) === "main" && above.some((line) => /\b(?:call|jal|bal)\s+main\b/.test(line))
+    ? ". This one started at `main`, which is global, and not at its first instruction"
+    : "";
+}
+
 /** What to say of how a program ended, and whether that is an error. */
 export function report(
   { program, outcome }: Ran,
@@ -81,9 +93,7 @@ export function report(
       const { line } = outcome;
       const statement = line === null ? "" : statementOn(text, line - 1).text;
       let message = explainFault(outcome, statement, dialect);
-      // It may have started in a function that stands above.
-      if (/jump to 0x0+$/.test(outcome.message) && definitionOf(text, "main") && !entry(text))
-        message += ". Without `.globl main` a program starts at its first instruction";
+      if (/jump to 0x0+$/.test(outcome.message)) message += where(text);
       if (line === null) return { status: "error", items: [stderr(message)] };
       const { range } = statementOn(text, line - 1);
       return {
@@ -117,6 +127,6 @@ export function report(
     case "nothing":
       return note("There is no instruction to start at.");
     case "stopped":
-      return { status: "ok", items: [] };
+      return { status: "error", items: [stderr("The program was stopped.")] };
   }
 }

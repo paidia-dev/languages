@@ -101,19 +101,14 @@ export function statementOn(text: string, line: number): { text: string; range: 
 export const has = (code: string, name: string): boolean =>
   new RegExp(`(?<![\\w.$%])${name.replace(/[$.]/g, "\\$&")}(?![\\w.$])`).test(code);
 
-/**
- * The label that a program starts at: `_start` or `main`, if it is global. Without one, or if the
- * code above `main` names it, and so calls it, a program starts at its first instruction.
- */
+/** The label that a program starts at, if it is global; else it starts at its first instruction. */
 export function entry(text: string): "_start" | "main" | "" {
-  const lines = mask(text).split("\n");
-  const GLOBAL = /^\s*(?:[\w.$]+\s*:)?\s*\.globa?l\b/;
-  const line = (name: string) =>
-    lines.some((one) => GLOBAL.test(one) && has(one, name))
-      ? definitions(text).find((d) => d.kind === "label" && d.name === name)?.line
-      : undefined;
-  if (line("_start") !== undefined) return "_start";
-  const main = line("main");
-  if (main === undefined) return "";
-  return lines.slice(0, main).some((one) => !GLOBAL.test(one) && has(one, "main")) ? "" : "main";
+  const global = mask(text)
+    .split("\n")
+    .filter((line) => /^\s*(?:[\w.$]+\s*:)?\s*\.globa?l\b/.test(line));
+  const labels = definitions(text).filter(({ kind }) => kind === "label");
+  for (const start of ["_start", "main"] as const)
+    if (global.some((line) => has(line, start)) && labels.some(({ name }) => name === start))
+      return start;
+  return "";
 }

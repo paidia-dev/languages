@@ -64,6 +64,7 @@ let
       triggers = [ "run" ];
       kinds = [
         "text/x-ansi"
+        "text/plain"
         "application/vnd.playground.table+json"
       ];
       timeoutMs = runLimit;
@@ -122,7 +123,7 @@ let
           text = "mulh t0, t1, t2\n";
           line = 0;
           character = 2;
-          contains = "upper 32 bits";
+          contains = "upper half";
         };
         completion = {
           text = "fmadd\n";

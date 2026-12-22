@@ -32,7 +32,10 @@ function start({ dialect: id }: { dialect: Dialect["id"] }) {
   const known = instructions(simulator, dialect);
 
   const fence = (code: string) => `\`\`\`${id}\n${code}\n\`\`\``;
-  const show = ({ forms, summary }: Help) => `${fence(forms.join("\n"))}\n${summary}`;
+  /** What a word does, and in a text that cannot have it, what makes it one that can. */
+  const said = ({ summary, other }: Help, text: string) =>
+    other && dialect.width(text) === 32 ? `${summary} ${dialect.advice}.` : summary;
+  const show = (help: Help, text: string) => `${fence(help.forms.join("\n"))}\n${said(help, text)}`;
 
   /** A register by any of its names. */
   const register = (name: string): string | undefined => {
@@ -56,11 +59,11 @@ function start({ dialect: id }: { dialect: Dialect["id"] }) {
     if (own && !(word.first && instruction))
       // Without its line: a page may have hidden ones before the reader's, of which this hears nothing.
       return `${fence(own.source)}\n${DEFINED[own.kind]}.`;
-    if (word.first && instruction) return show(instruction);
+    if (word.first && instruction) return show(instruction, text);
     const directive = Object.hasOwn(dialect.directives, word.text)
       ? dialect.directives[word.text]
       : undefined;
-    return directive ? show(directive) : (register(word.text) ?? null);
+    return directive ? show(directive, text) : (register(word.text) ?? null);
   }
 
   function completion(text: string, position: Position): CompletionItem[] {
@@ -89,8 +92,8 @@ function start({ dialect: id }: { dialect: Dialect["id"] }) {
     if (word.first)
       return [
         ...own.filter((d) => d.kind === "macro").map((d) => item(d.name, KIND.function, d.source)),
-        ...[...known, ...Object.entries(dialect.directives)].map(([name, { forms, summary }]) =>
-          item(name, KIND.keyword, forms[0], summary),
+        ...[...known, ...Object.entries(dialect.directives)].map(([name, help]) =>
+          item(name, KIND.keyword, help.forms[0], said(help, text)),
         ),
       ];
     return [

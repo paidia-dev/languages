@@ -51,7 +51,7 @@ li a7, 10
 ecall
 `,
     /** Where a hover is asked, and what it says. */
-    hover: { line: 6, character: 9, says: "lower 32 bits" },
+    hover: { line: 6, character: 9, says: "lower half" },
     typed: "fmad",
     completed: "fmadd.d",
   },

@@ -9,13 +9,26 @@ import type { Program, Simulator } from "./simulator.ts";
 
 const FILE = "main.s";
 const ATTRIBUTE = /^([ \t]*)\.attribute[ \t]+arch[ \t]*,[ \t]*"rv(32|64)[\w.]*"[ \t]*$/m;
-const ADVICE = '`.attribute arch, "rv64gc"` at the top makes a program one';
 
 const widthOf = (text: string): 32 | 64 =>
   ATTRIBUTE.exec(mask(text, "comments"))?.[2] === "64" ? 64 : 32;
 
+/** `fence rw, w`: what is ordered, by the letters of the manual. RARS takes only their numbers. */
+const FENCE =
+  /^([ \t]*(?:[\w.$]+[ \t]*:)?[ \t]*fence[ \t]+)([iorw]+)([ \t]*,[ \t]*)([iorw]+)(?![\w.$])/gm;
+const BITS: Record<string, number> = { i: 8, o: 4, r: 2, w: 1 };
+
+/** Their numbers in the same places. */
+function numbered(_: string, name: string, before: string, comma: string, after: string): string {
+  const number = (letters: string) =>
+    String([...letters].reduce((sum, letter) => sum | (BITS[letter] ?? 0), 0)).padStart(
+      letters.length,
+    );
+  return name + number(before) + comma + number(after);
+}
+
 function program(simulator: Simulator, text: string, is64Bit: boolean): Program {
-  const source = mask(text, "comments").replace(ATTRIBUTE, "");
+  const source = mask(text, "comments").replace(ATTRIBUTE, "").replace(FENCE, numbered);
   return simulator.makeRiscVFromFilesWithOptions(
     [FILE],
     [source],
@@ -43,8 +56,15 @@ const MENDED: [RegExp, string][] = [
 ];
 
 /** Those of one instruction, which are another's there. */
-const OWN: Record<string, [string, string][]> = {
+const OWN: Record<string, [string | RegExp, string][]> = {
   sltiu: [["16-bit", "12-bit"]],
+  li: [[/ : .*/, ": Set t1 to a number"]],
+  ...Object.fromEntries(
+    ["mul", "mulh", "mulhu", "mulhsu"].map((name) => [
+      name,
+      [["32 bits of t2*t3", "half of t2*t3 (32 bits, or 64 in a program for 64 bits)"]],
+    ]),
+  ),
   srlw: [
     ["Shift left logical", "Shift right logical"],
     ["shifting t2 left", "shifting t2 right"],
@@ -101,8 +121,8 @@ export const riscv: Dialect = {
         : [],
     );
   },
-  other: (simulator, text) =>
-    widthOf(text) === 64 ? undefined : { program: program(simulator, text, true), advice: ADVICE },
+  other: (simulator, text) => (widthOf(text) === 64 ? undefined : program(simulator, text, true)),
+  advice: 'This is for 64 bits: `.attribute arch, "rv64gc"` at the top makes a program one',
   instructions(simulator) {
     simulator.setIs64Bit(true);
     return Array.from(simulator.getInstructionSet(), (instruction) => {
@@ -110,18 +130,20 @@ export const riscv: Dialect = {
       let { description } = instruction;
       for (const [slip, right] of [...MENDED, ...(OWN[/^\S+/.exec(example)?.[0] ?? ""] ?? [])])
         description = description.replace(slip, right);
-      const wide = instruction.getIsRv64Only?.() ? `. For 64 bits only: ${ADVICE}` : "";
-      return { example, description: `${description.trim()}${wide}` };
+      return { example, description, other: instruction.getIsRv64Only?.() ?? false };
     });
   },
   exit: "`li a7, 10` and `ecall`",
   back: "ret",
+  returns: /\bret\b|\bjr\s+(?:ra|x1)\b|\bjalr\s+(?:zero|x0)\b.*\b(?:ra|x1)\b/,
+  link: "ra",
   call: /^(?:li\s+(?:a7|x17)\s*,|addi\s+(?:a7|x17)\s*,\s*(?:zero|x0)\s*,)$/,
   calls: calls({
     a: ["a0", "a1", "a2"],
     result: "a0",
     float: "fa0",
     floatResult: "fa0",
+    digits: (of32) => `${of32} digits, or ${2 * of32} in a program for 64 bits`,
     numbers: { read: 63, write: 64, exit: 93 },
   }),
   directives: {
