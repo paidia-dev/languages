@@ -1,0 +1,11 @@
+of (lam x\ x) T.
+T
+arrow X0 X0
+of (lam f\ lam x\ app f (app f x)) T.
+T
+arrow (arrow X0 X0) (arrow X0 X0)
+of (lam x\ app x x) T.
+false.
+eval (app (lam x\ lam y\ x) (lam z\ z)) V.
+V
+lam c0 \ lam c1 \ c1

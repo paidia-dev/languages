@@ -1,0 +1,26 @@
+% Types for the lambda calculus. A term holds a function of Elpi for each
+% binder: renaming and substitution are the language's own.
+%
+% Each comment that starts with ?- is a query: its answers appear as a table.
+
+kind term, ty type.
+
+type app term -> term -> term.
+type lam (term -> term) -> term.
+
+type arrow ty -> ty -> ty.
+type nat ty.
+
+pred of i:term, o:ty.
+of (app F A) T :- of F (arrow S T), of A S.
+% Under the binder: a new name x, and what is known of it.
+of (lam F) (arrow S T) :- pi x\ of x S => of (F x) T.
+
+func eval term -> term.
+eval (lam F) (lam F).
+eval (app F A) V :- eval F (lam B), eval A W, eval (B W) V.
+
+% ?- of (lam x\ x) T.
+% ?- of (lam f\ lam x\ app f (app f x)) T.
+% ?- of (lam x\ app x x) T.
+% ?- eval (app (lam x\ lam y\ x) (lam z\ z)) V.

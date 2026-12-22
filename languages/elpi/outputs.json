@@ -1,0 +1,16 @@
+[
+  {
+    "id": "run",
+    "title": "Output",
+    "triggers": ["run"],
+    "takes": ["stdin", "argv"],
+    "kinds": [
+      "text/x-ansi",
+      "text/plain",
+      "application/vnd.playground.code+json",
+      "application/vnd.playground.table+json",
+      "application/vnd.playground.diagnostics+json"
+    ],
+    "timeoutMs": 20000
+  }
+]

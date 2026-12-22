@@ -1,0 +1,283 @@
+--- a/src/builtin.ml
++++ b/src/builtin.ml
+@@ -168,6 +168,74 @@
+   ];
+   }|> ContextualConversion.(!<)
+ 
++(* what the builtins ask of the system, see set_system *)
++type system = {
++  open_in : string -> in_channel;
++  open_out : open_flag list -> int -> string -> out_channel;
++  open_string : string -> in_channel;
++  command : string -> int;
++  stdin : (unit -> string) option;
++}
++let system = ref {
++  open_in;
++  open_out = open_out_gen;
++  open_string = (fun data ->
++    let filename, outch = Filename.open_temp_file "elpi" "tmp" in
++    output_string outch data;
++    close_out outch;
++    let v = open_in filename in
++    Sys.remove filename;
++    v);
++  command = Sys.command;
++  stdin = None;
++}
++let set_system s = system := s
++
++(* the standard input that a host gives: what it gave last, how much of it is
++   used, and whether it has ended *)
++let given = ref ""
++let used = ref 0
++let ended = ref false
++let rec more read =
++  !used < String.length !given
++  || not !ended && begin
++    given := read ();
++    used := 0;
++    ended := String.length !given = 0;
++    more read
++  end
++let input ic s ofs len =
++  match !system.stdin with
++  | Some read when ic == stdin ->
++      let len = if more read then min len (String.length !given - !used) else 0 in
++      Bytes.blit_string !given !used s ofs len;
++      used := !used + len;
++      len
++  | _ -> input ic s ofs len
++let input_line ic =
++  match !system.stdin with
++  | Some read when ic == stdin ->
++      if not (more read) then raise End_of_file;
++      let b = Buffer.create 80 in
++      let rec line () =
++        if more read then begin
++          let c = !given.[!used] in
++          incr used;
++          if c <> '\n' then begin Buffer.add_char b c; line () end
++        end in
++      line ();
++      Buffer.contents b
++  | _ -> input_line ic
++(* the next character, which stays to be read *)
++let peek ic =
++  match !system.stdin with
++  | Some read when ic == stdin -> if more read then Some !given.[!used] else None
++  | _ ->
++      let pos = pos_in ic in
++      match input_char ic with
++      | c -> Stdlib.seek_in ic pos; Some c
++      | exception End_of_file -> None
++
+ let really_input ic s ofs len =
+   let rec unsafe_really_input read ic s ofs len =
+     if len <= 0 then read else begin
+@@ -700,7 +768,7 @@
+     Out(in_stream, "InStream",
+     Easy           "opens FileName for input")),
+   (fun s _ ~depth ->
+-     try !:(open_in s,s)
++     try !:(!system.open_in s,s)
+      with Sys_error msg -> error msg)),
+   DocAbove);
+ 
+@@ -709,7 +777,7 @@
+     Out(out_stream, "OutStream",
+     Easy            "opens FileName for output")),
+   (fun s _ ~depth ->
+-     try !:(open_out s,s)
++     try !:(!system.open_out [Open_wronly; Open_creat; Open_trunc; Open_text] 0o666 s,s)
+      with Sys_error msg -> error msg)),
+   DocAbove);
+ 
+@@ -719,7 +787,7 @@
+     Easy            "opens FileName for output in append mode")),
+   (fun s _ ~depth ->
+      let flags = [Open_wronly; Open_append; Open_creat; Open_text] in
+-     try !:(open_out_gen flags 0o664 s,s)
++     try !:(!system.open_out flags 0o664 s,s)
+      with Sys_error msg -> error msg)),
+   DocAbove);
+ 
+@@ -785,14 +853,10 @@
+     In(in_stream, "InStream",
+     Easy          "checks if no more data can be read from InStream"),
+   (fun (i,_) ~depth ->
+-     try
+-       let pos = pos_in i in
+-       let _ = input_char i in
+-       Stdlib.seek_in i pos;
+-       raise No_clause
+-     with
+-     | End_of_file -> ()
+-     | Sys_error msg -> error msg)),
++     match peek i with
++     | None -> ()
++     | Some _ -> raise No_clause
++     | exception Sys_error msg -> error msg)),
+   DocAbove);
+ 
+   LPDoc " -- Pretty printing (OCaml's Format) --";
+@@ -886,7 +950,7 @@
+     In(string, "Command",
+     Out(int,   "RetVal",
+     Easy       "executes Command and sets RetVal to the exit code")),
+-   (fun s _ ~depth -> !:(Sys.command s))),
++   (fun s _ ~depth -> !:(!system.command s))),
+   DocAbove);
+ 
+   MLCode(Pred("sys.chdir",
+@@ -1028,13 +1092,7 @@
+     Out(in_stream, "InStream",
+     Easy           "opens DataIn as an input stream")),
+   (fun data _ ~depth ->
+-     try
+-       let filename, outch = Filename.open_temp_file "elpi" "tmp" in
+-       output_string outch data;
+-       close_out outch ;
+-       let v = open_in filename in
+-       Sys.remove filename ;
+-       !:(v,"<string>")
++     try !:(!system.open_string data,"<string>")
+      with Sys_error msg -> error msg)),
+   DocAbove);
+ 
+@@ -1043,14 +1101,10 @@
+     Out(string,   "NextChar",
+     Easy          "peeks one byte from InStream")),
+   (fun (i,_) _ ~depth ->
+-     try
+-       let pos = pos_in i in
+-       let c = input_char i in
+-       Stdlib.seek_in i pos;
+-       !:(String.make 1 c)
+-     with
+-     | End_of_file -> !:""
+-     | Sys_error msg -> error msg)),
++     match peek i with
++     | Some c -> !:(String.make 1 c)
++     | None -> !:""
++     | exception Sys_error msg -> error msg)),
+   DocAbove);
+ 
+   LPCode "pred printterm out_stream, A.";
+--- a/src/builtin.mli
++++ b/src/builtin.mli
+@@ -21,6 +21,18 @@
+ 
+ val set_runtime_warn : (?loc:API.Ast.Loc.t -> id:API.Error.warning_id -> string -> unit) -> unit
+ 
++(* What the builtins ask of the system: OCaml's own functions, unless a host
++   that has no system under it, as a web worker, sets others. [stdin] gives the
++   next part of the standard input, "" at its end; without it, that is OCaml's. *)
++type system = {
++  open_in : string -> in_channel;
++  open_out : open_flag list -> int -> string -> out_channel;
++  open_string : string -> in_channel;
++  command : string -> int;
++  stdin : (unit -> string) option;
++}
++val set_system : system -> unit
++
+ (* Builtins that are part of the language, like "is" or "!" *)
+ val core_builtins : declaration list
+ 
+--- a/webrunner/web_api.ml
++++ b/webrunner/web_api.ml
+@@ -169,6 +169,46 @@
+   (* setStdFormatter(f), setErrFormatter(f): f(string) gets what Elpi prints *)
+   "setStdFormatter", fn1 (fun f -> Setup.set_std_formatter (formatter_of f); null);
+   "setErrFormatter", fn1 (fun f -> Setup.set_err_formatter (formatter_of f); null);
++  (* setChannels({ stdin, stdout, stderr }, width): the standard channels, of
++     which std_in, std_out and std_err are the ones a program uses. stdin()
++     gives the next part of the input, "" at its end; stdout(string) and
++     stderr(string) get what is written, a character for each byte. The lines
++     Elpi prints are [width] wide, as the REPL sets it. A program can open the
++     files of addFile to read them: there is no other file, and no command. *)
++  "setChannels", fn2 (fun channels width ->
++    let call name args = Js.Unsafe.meth_call channels name args in
++    let open_in name =
++      if Sys.file_exists name then open_in name
++      else raise (Sys_error (name ^ ": No such file or directory")) in
++    let strings = ref 0 in
++    Builtin.set_system {
++      open_in;
++      open_out = (fun _ _ name -> raise (Sys_error (name ^ ": A program cannot write files here")));
++      open_string = (fun content ->
++        incr strings;
++        let name = Printf.sprintf "/static/elpi-string-%d" !strings in
++        Sys_js.create_file ~name ~content;
++        open_in name);
++      command = (fun _ -> failwith "caml_sys_system_command not implemented");
++      stdin = Some (fun () -> Js.to_bytestring (call "stdin" [||]));
++    };
++    List.iter (fun (name, channel) ->
++      Sys_js.set_channel_flusher channel (fun s -> ignore (call name [| inject (Js.bytestring s) |])))
++      [ "stdout", stdout; "stderr", stderr ];
++    List.iter (fun fmt -> Format.pp_set_margin fmt (to_int width); Format.pp_set_max_boxes fmt 0)
++      [ Format.std_formatter; Format.err_formatter ];
++    null);
++  (* addFile(name, content): a file that a program can open to read it, a
++     character for each byte *)
++  "addFile", fn2 (fun name content ->
++    Sys_js.create_file ~name:(to_string name)
++      ~content:(Js.to_bytestring (Js.Unsafe.coerce content));
++    null);
++  (* flush(): what is written goes to stdout and stderr *)
++  "flush", fn1 (fun _ ->
++    Format.pp_print_flush Format.std_formatter ();
++    Format.pp_print_flush Format.err_formatter ();
++    flush stdout; flush stderr; null);
+ ]
+ 
+ (* Parse *)
+@@ -218,12 +258,26 @@
+ 
+ (* Execute *)
+ 
++(* what [pp] prints of [x], on one line *)
++let one_line pp x =
++  let b = Buffer.create 80 in
++  let fmt = Format.formatter_of_buffer b in
++  Format.pp_set_geometry fmt ~max_indent:999_999 ~margin:1_000_000;
++  pp fmt x;
++  Format.pp_print_flush fmt ();
++  Buffer.contents b
++
+ let outcome = function
+-  | Execute.Success { Data.assignments; constraints; state; pp_ctx; _ } -> obj [
++  | Execute.Success { Data.assignments; constraints; state; pp_ctx; _ } ->
++      (* in the order of the REPL, which names the unknowns as they come *)
++      let term fmt t = Format.fprintf fmt "@[<hov 1>%a@]" (Pp.term pp_ctx) t in
++      let assignments = List.map (fun (name, t) -> name, str (one_line term t))
++        (Data.StrMap.bindings assignments) in
++      let constraints = str (one_line (Pp.constraints pp_ctx) constraints) in
++      obj [
+       "outcome", str "success";
+-      "assignments", obj (List.map (fun (name, t) -> name, str (Format.asprintf "%a" (Pp.term pp_ctx) t))
+-        (Data.StrMap.bindings assignments));
+-      "constraints", str (Format.asprintf "%a" (Pp.constraints pp_ctx) constraints);
++      "assignments", obj assignments;
++      "constraints", constraints;
+       "state", str (Format.asprintf "%a" Pp.state state);
+     ]
+   | Failure -> obj [ "outcome", str "failure" ]
+@@ -238,6 +292,15 @@
+   "once", fn2 (fun exe options ->
+     outcome (Execute.once ?max_steps:(Option.map to_int (field options "maxSteps"))
+       ?delay_outside_fragment:(delay options) (of_opaque exe)));
++  (* loop(executable, f, { delayOutsideFragment }): as the REPL, gives each
++     outcome to f, the last one is a failure; f(outcome) tells whether to look
++     for the next solution *)
++  "loop", fn3 (fun exe f options ->
++    let more = ref false in
++    Execute.loop ?delay_outside_fragment:(delay options) (of_opaque exe)
++      ~more:(fun () -> !more)
++      ~pp:(fun _ o -> more := to_bool (Js.Unsafe.fun_call f [| outcome o |]));
++    null);
+ ]
+ 
+ (* the API, to elpi-api.js; without it (the build loaded by itself) nothing *)

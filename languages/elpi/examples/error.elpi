@@ -1,0 +1,9 @@
+% Elpi checks types before it runs a program: the last rule gives a string
+% where `age` declares a number.
+
+pred age i:string, o:int.
+age "Ada" 36.
+age "Alan" 41.
+age "Grace" "85".
+
+% ?- age Name Years.

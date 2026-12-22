@@ -1,0 +1,89 @@
+/**
+ * What the package reads from the text of a program itself: its queries, and the names it
+ * declares. Elpi has no syntax for a query in a file; here it is a comment, so that the program
+ * stays one that Elpi's command runs. Pure, so that unit tests import it.
+ */
+
+/** A query of the document, `% ?- goal.`: it may go on over the comment lines after it. */
+export interface Query {
+  /** The goal, without what marks the lines as comments. */
+  goal: string;
+  /** Where the goal is in the document. */
+  start: number;
+  end: number;
+  /** For each UTF-16 unit of the goal, and its end, the offset in the document. */
+  places: number[];
+}
+
+const FIRST = /^[ \t]*%+[ \t]*\?-[ \t]*/;
+const NEXT = /^[ \t]*%+[ \t]?/;
+/** The full stop that ends a goal, with nothing but white space after it. */
+const ENDED = /\.[ \t\r]*$/;
+
+/** The queries of a document from `from` on (an offset). */
+export function queriesOf(text: string, from = 0): Query[] {
+  const queries: Query[] = [];
+  let open: { goal: string; places: number[] } | undefined;
+  const close = () => {
+    if (!open) return;
+    const goal = open.goal.trimEnd();
+    const places = open.places.slice(0, goal.length);
+    const end = (places.at(-1) ?? 0) + 1;
+    if (goal) queries.push({ goal, start: places[0] as number, end, places: [...places, end] });
+    open = undefined;
+  };
+  const read = (line: string, offset: number, skipped: number) => {
+    if (!open) return;
+    if (open.goal) {
+      open.goal += "\n";
+      open.places.push(offset);
+    }
+    for (let i = skipped; i < line.length; i++) {
+      open.goal += line[i];
+      open.places.push(offset + i);
+    }
+    if (ENDED.test(line)) close();
+  };
+  let offset = 0;
+  for (const line of text.split("\n")) {
+    const first = FIRST.exec(line);
+    const next = NEXT.exec(line);
+    if (first) {
+      close();
+      if (offset >= from && line.trimEnd().length > first[0].length) {
+        open = { goal: "", places: [] };
+        read(line, offset, first[0].length);
+      }
+    } else if (next) read(line, offset, next[0].length);
+    else close();
+    offset += line.length + 1;
+  }
+  close();
+  return queries;
+}
+
+/** The text with its comments and strings as blanks of the same length. */
+export function code(text: string): string {
+  const blank = (s: string) => s.replace(/[^\n]/g, " ");
+  return text.replace(/"(?:[^"\\]|\\[\s\S])*"|%[^\n]*|\/\*[\s\S]*?\*\//g, blank);
+}
+
+/** Whether a program has a `main`, or at least speaks of one. */
+export const hasMain = (text: string): boolean =>
+  /(?<![\w\-'>!?.])main(?![\w\-'>!?])/.test(code(text));
+
+const PLACE = /File "([^"]*)", line (\d+), column \d+, characters? \d+(?:-\d+)?/g;
+
+/**
+ * A message with its places in words that hold whatever lines are hidden before the code:
+ * `line` (from 1) is the message's own, in `source`.
+ */
+export function placed(message: string, source: string, line: number): string {
+  return message.replace(PLACE, (_, file: string, at: string) => {
+    if (file !== source) return `${file}, line ${at}`;
+    const lines = Number(at) - line;
+    if (lines === 0) return "this line";
+    const n = Math.abs(lines);
+    return `${n} line${n === 1 ? "" : "s"} ${lines < 0 ? "above" : "below"}`;
+  });
+}

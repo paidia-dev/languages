@@ -1,0 +1,8 @@
+leq X 10, leq X 3, leq X 7.
+X	constraints
+X0	leq X0 3  /* suspended on X0 */
+leq X 10, leq X 3, X = 2.
+X
+2
+leq X 10, leq X 3, X = 5.
+false.

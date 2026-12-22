@@ -1,0 +1,16 @@
+% main is the program: its arguments are a list of strings, and std_in is
+% its input.
+
+func greet string.
+greet Name :- print "Hello," Name.
+
+func words in_stream -> list string.
+words In [] :- eof In, !.
+words In All :-
+  input_line In Line, rex.split " +" Line Here,
+  words In Rest, std.append Here Rest All.
+
+main Names :-
+  std.forall Names greet,
+  words std_in Words, std.length Words N,
+  print N "words in the input:" Words.

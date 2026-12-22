@@ -1,0 +1,15 @@
+% A goal about an unknown can wait: declare_constraint keeps it until the
+% unknown is set, and rules combine the goals that wait.
+
+func leq int, int.
+leq X Y :- var X, !, declare_constraint (leq X Y) [X].
+leq X Y :- X =< Y.
+
+% Of two bounds of the same unknown the smaller one is enough.
+constraint leq {
+  rule (leq X A) \ (leq X B) | (A =< B).
+}
+
+% ?- leq X 10, leq X 3, leq X 7.
+% ?- leq X 10, leq X 3, X = 2.
+% ?- leq X 10, leq X 3, X = 5.
