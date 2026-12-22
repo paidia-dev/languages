@@ -107,6 +107,7 @@ in
         "twelf"
         "abella"
         "elpi"
+        "idris2"
         "rust"
         "go"
         "arm64"

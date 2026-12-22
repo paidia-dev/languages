@@ -191,6 +191,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "Pete Sanderson, Kenneth Vollmar, Benjamin Landers and Dario Speciale"
 SPDX-License-Identifier = "MIT"
 
+# A patch of Chez Scheme's kernel (Apache-2.0).
+[[annotations]]
+path = "modules/languages/_idris2/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "Cisco Systems, Inc. and the Chez Scheme contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
 [[annotations]]
 path = "languages/rust/ra_ap_paths.patch"

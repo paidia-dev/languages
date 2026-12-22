@@ -1,0 +1,21 @@
+Chez Scheme's compiler calls a C function directly if it knows the shape of the call (the table
+`define-pb-prototypes` in s/cmacros.ss). For two of the shapes the kernel has no case, and a call
+stops it with "unsupported call prototype". These are the two; each is written as those beside it.
+
+--- a/c/pb.c
++++ b/c/pb.c
+@@ -460,6 +460,14 @@
+           regs[Cretval] = ((pb_uptr_double_double_double_double_double_double_t)proc)(fpregs[Cfparg1], fpregs[Cfparg2], fpregs[Cfparg3],
+                                                                                       fpregs[Cfparg4], fpregs[Cfparg5], fpregs[Cfparg6]);
+           break;
++        case pb_call_uptr_uptr_voids_uptr_uptr:
++          regs[Cretval] = ((pb_uptr_uptr_voids_uptr_uptr_t)proc)(regs[Carg1], TO_VOIDP(regs[Carg2]), regs[Carg3],
++                                                                 regs[Carg4]);
++          break;
++        case pb_call_int32_uptr_uptr_uptr_uptr_uptr:
++          regs[Cretval] = ((pb_int32_uptr_uptr_uptr_uptr_uptr_t)proc)(regs[Carg1], regs[Carg2], regs[Carg3],
++                                                                      regs[Carg4], regs[Carg5]);
++          break;
+         case pb_call_voids:
+           regs[Cretval] = TO_PTR(((pb_voids_t)proc)());
+           break;

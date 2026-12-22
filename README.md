@@ -60,6 +60,7 @@ site, and a site of examples.
 | Twelf | Twelf 1.7.1 with the changes since (its commit `4224d07`), an implementation of the logical framework LF, built to WebAssembly by MLton: the declarations with the types it reconstructed, the answers of queries, and what it proved (modes, worlds, termination, coverage, totality), each an output of its own; one file | Twelf's own check as you type, without its searches: errors with places, hover with types, completion, definitions | built (`nix build .#twelf`: 0.8 MB) |
 | Abella | Abella 2.1.0.2, its own prover compiled by wasm_of_ocaml (js_of_ocaml fallback): `Query`'s answers, what `Show` prints, the theorems as a table; the specifications of Abella's own examples by name, those of the page's files on Run | the same: it steps through a proof (a command on or back, or to the cursor), with the goals where it stands or at the cursor; the command that fails, hover, completion of names, commands and tactics | built (`nix build .#abella`: 0.19 MB) |
 | Elpi | Elpi 4.1.3, a λProlog with constraints: its own web runner, compiled by wasm_of_ocaml (js_of_ocaml fallback): `main`, then every query `% ?- goal.` answered as a table, with the constraints left; reads the page's files, writes none and runs no command | elpi-lsp, Elpi's own language server: syntax, type and determinacy errors, types on hover, definitions; completion of its builtins and the program's names; a program that accumulates a file of the page is checked in full only on Run | built (`nix build .#elpi`: 0.52 MB) |
+| Idris 2 | Idris 2 0.8.0's own compiler, on Chez Scheme 10.4.1 built to WebAssembly, with `prelude`, `base`, `contrib` and `linear`; a run compiles `main` to Scheme, as Idris does by default; input and arguments; the generated JavaScript, and the type or value of a selection | idris2-lsp: the compiler's errors and warnings, each hole's goal and context with the detail of each name, hover with documentation, completion, definitions, signature help, semantic colours, code actions for case split and proof search | built (`nix build .#idris2`: 10.8 MB, the libraries 3.7 MB of it) |
 | SQL | SQLite 3.55.0, its own WebAssembly build (FTS5, R-tree, exact 64-bit integers), a script run in a fresh in-memory database, each query's result a table | SQLite's own parser, each error at the token SQLite names, with the schema the script builds for hover and completion | built (`nix build .#sql`: 0.44 MB) |
 | SMT-LIB | Z3 5.5.0, its own CMake build for WebAssembly on one thread: each answer at its command; the model as a table, the unsat core with what it asserts and the proof, each an output of its own; a search past its limits answers `unknown` with the reason | Z3 reads the script as you type and solves nothing: its own syntax and sort errors, each declared name with its sort on hover, completion of commands, options and names, go to definition | built (`nix build .#smtlib`: 3.8 MB) |
 | Clingo | clingo 5.8.3 (gringo, clasp and Lua), its own CMake build for WebAssembly on one thread: the command's text; each answer set as a table, the way to an optimum, the statistics and the ground program, each an output of its own; a search that reaches its limit shows the best found | clingo reads the program as you type: its own syntax errors and unsafe variables; hover, completion and definition of the program's predicates and of clingo's directives | built (`nix build .#clingo`: 0.7 MB) |
@@ -101,6 +102,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Forth | `KEY`, `ACCEPT` | | |
 | Clingo | a second file of facts and rules | its options, such as `0` for all answer sets | |
 | MiniZinc | the model's data | its options, such as `--solver chuffed` or `-a` | |
+| Idris 2 | `getLine` | `getArgs` | |
 | Lean | `IO.getStdin` | the `List String` argument of `main` | |
 | Scheme | `read-line` | `(command-line)` | |
 | ClojureScript | `js/prompt` | `*command-line-args*` | |
@@ -174,6 +176,9 @@ where the language has them, `libraries` and `sources`:
   file or a directory each.
 - `engines.dart pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }` adds Dart packages,
   published ones or the site's own, to the compiler and the language server.
+- `engines.idris2 pkgs { libraries = [ "contrib" … ]; sources = { My = ./My; }; }` adds packages
+  of Idris's distribution by name, any other as nixpkgs' `buildIdris` makes it, each with what it
+  depends on, and modules of the site's own.
 - The logic packages take a default fragment (`engines.logic pkgs { fragment = "intuitionistic"; }`,
   likewise `linear-logic`, `modal-logic`, `lambda`, `calculus`), which a cell overrides with a
   line `% fragment: minimal`.

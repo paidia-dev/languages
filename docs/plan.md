@@ -51,6 +51,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | WebAssembly, jq, Forth | L35 |
 | Uiua, BQN, egglog, ClojureScript, Logo, miniKanren | L41 |
 | x86-64 assembly (after the split) | L50 |
+| Idris 2 | L58 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -342,6 +343,7 @@ none of the old ones is kept. What changed here:
   | Scala | none | the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal; arguments are not passed to `main` (L30) |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
+  | Idris 2 | `stdin`, `argv` | `getLine`, `getChar`, `fRead stdin`; `getArgs`, after the program's name (L58) |
   | jq | `stdin`, `argv` | the JSON it reads; its own options, such as `-r` or `--arg name value` (L35) |
   | Forth | `stdin` | `KEY` a character, `ACCEPT` a line (L35); Forth has no arguments |
   | x86-64 assembly | `stdin`, `argv` | Linux's `read`; the arguments on the stack, `[rsp + 8]` on; without input the program asks for each line (L50) |
@@ -3497,3 +3499,82 @@ elements, queries, warnings and inputs, against the command and its REPL); `abel
 `elpi-behaviour` (documents at the same time, a stopped run, one without end, a full stack, files,
 hidden lines, and for most sentences a run can end with, a program that makes it say so), each in
 both variants.
+
+### L58. Idris 2 on Chez Scheme (2026-12-22)
+
+The Idris 2 package runs the compiler of Idris 2 0.8.0, the newest release, and idris2-lsp, its
+language server, in the browser. Both are written in Idris 2, which compiles to Chez Scheme unless
+told otherwise; so a page needs a Chez Scheme.
+
+- **Chez Scheme in a page.** Chez's own portable machine, `tpb32l`: a bytecode, with its interpreter in
+  C, which Emscripten compiles. Chez's own tool `pbchunk-convert-file` makes C of chosen bytecode, so
+  WebAssembly. Release 10.4.1, one thread, no `eval`: the policy is `wasm`.
+- **What is compiled.** The 98 modules of the compiler and the seven files of Chez's library that take
+  a thousandth or more of the time of a check, and four files a program prints with (`hot.txt`):
+  3,630 of the compiler's 7,478 functions, with those of its Chez backend. The rest stays bytecode, which is smaller. `pack.ss` takes the
+  compiler apart for it: the functions of the chosen modules stay one form, so that they call each
+  other directly.
+- **Whose build.** nixpkgs' Idris 2, idris2-lsp and LSP-lib, none of them patched, with a main module
+  of ours (`languages/idris2/server`): it answers one message at a time where idris2-lsp's reads
+  standard input for ever.
+- **A patch of Chez's kernel,** `kernel.patch`, 8 lines: Chez's compiler makes two shapes of calls to C that
+  its interpreter has no case for, and a program that sorts or divides large numbers stopped there.
+- **A flag of the linker,** `--table-base=4096`. Chez's collector marks an object it has moved with the
+  number 0x3E in its first word. The first word of a code object can be the address of a C
+  function, which in WebAssembly is a small number: function 62 was taken for the mark, and memory was
+  lost. Now functions are numbered from 4096.
+- **Libraries stay in memory.** Idris reads the libraries a module imports at every check; of the
+  time of a second check that was nearly all. The server keeps the last four sets of imports as
+  the compiler left them after reading, and starts each check from one. With and without this, 944
+  modules of Idris's own tests gave the same errors, holes, colours and answers of the REPL, and
+  153 programs the same Scheme. Three things differ: the numbers in names the compiler makes up
+  (`{_:810}`), with the order that follows from them; a module with an error, of which this shows
+  the names it could still read; and a missing import, which this marks at its place.
+- **Two workers.** `lsp` for the editor; `run` for the outputs. A run is Scheme, as native: the second
+  worker compiles the module, and the program runs in a worker of its own, in a new Chez
+  Scheme that compiles it, and ends with the run or at Stop. So a loop, a crash or a full memory is
+  the program's alone, each run has its own files, and playgrounds that share the package never mix.
+- **A result is what native Idris gives,** since the backend is the same: `idris2-native` compares
+  the 390 lines that four programs print, at each build. Exceptions: the system's name, `os`, is
+  "unknown"; after `srand`, a random number from a range of 2^29 or more is another one, as Chez
+  draws those differently on 32 bits; and the numbers of C's errors are Emscripten's, so `strerror 2` is
+  "Permission denied" and not "No such file or directory".
+- **An error stops the outputs, a missing case does not.** Native Idris runs a module after any
+  error. Here a function without all its cases is marked, and the program still runs, as one is
+  often asked for a hole before all cases are there; a call without a case ends the program. After any
+  other error, such as a wrong type or a function that is not total, an output shows the errors alone.
+- **Outputs.** `run`; `holes`, each hole's goal and context as the goals kind, each name in them
+  with its detail through `inspect`, as Agda's (L21); `type` and `value` of a selection;
+  `javascript`, what Idris's other backend makes of `main`, without that backend's own functions. A
+  sentence beside it says how it can differ from the run. A module without `main` is checked, and its
+  holes listed.
+- **The editor** has case split, proof search, missing cases and a lemma from a hole as code
+  actions: idris2-lsp's own.
+- **Libraries of a site.** `libraries` are published packages: names of Idris's distribution, and
+  packages built by nixpkgs' `buildIdris`. `sources` are the site's own modules, by the name a
+  program imports. Their compiled form is `.ttc`, which only the same version of Idris reads; the site's
+  nixpkgs gives it. What a library depends on, by its package file, comes with it from the
+  distribution. The build stops at a library that depends on what is not there or has a C part, and at a
+  module that is there twice. An example that imports from a library goes to the engines that have it.
+- **Not in a page,** and said so when a program asks: threads, sockets, other programs, C
+  functions beside Idris's own, and a C function that is given one of Idris to call. Input is given before the run; a program cannot ask for a line while it
+  runs, since a page has no shared memory to wait on.
+- **Size and time.** 10.8 MB as served. At half a core, in the three browsers, for a module of 27
+  lines: 3.5 to 5 s until the workers are ready, then the first check 5 to 8 s, one after an edit
+  1.1 to 1.6 s, a run 2.3 to 3.2 s. At a full core a module of 1,759 lines takes 14 s.
+- **What a reader sees at the start.** On such a slow processor the first check is done 10 to 12 s
+  after the press of Run, the program one to two seconds later; the download comes on top. In that
+  time Run is disabled and, after half a second, a small ring turns beside it; its tooltip says
+  "Downloading", "Starting" or "Running". No text on the page says how long it takes. The code can
+  be read and edited, but has no errors, hover or completion yet: the first error in the editor
+  comes after 5 to 7 s.
+- **Stop ends a program, not a check.** The framework only asks the worker to cancel, and the
+  compiler does not hear that while it works. A type that computes without end holds the outputs until
+  the compiler's memory is full or the time limit of 60 s restarts the workers.
+- **Limits.** A run and the compiler have 1 GB of memory each. Recursion has no other limit. A
+  compiler whose memory is full says so and starts again.
+- **Considered: Idris's JavaScript backend,** which made one script of the compiler, 4.8 MB as served. Five
+  patches, 470 lines, brought the results of programs to those of the default backend and made loops of
+  recursion that a worker's small stack could not hold. A module of 1,760 lines and a program that
+  recurses 100,000 deep were still too much, and a full memory ended the page in Chromium. It was two to
+  six times as fast in arithmetic.

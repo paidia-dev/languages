@@ -1,0 +1,142 @@
+{
+  "name": "Idris 2",
+  "version": "0.8.0",
+  "description": "Idris 2: a functional language with dependent and linear types. The Idris 2 compiler runs in your browser on Chez Scheme: it checks the module, shows its holes, and compiles it to Scheme to run it.",
+  "aliases": ["idris"],
+  "extensions": [".idr"],
+  "grammar": { "scopeName": "source.idris2", "path": "idris2.tmLanguage.json" },
+  "editor": {
+    "comments": { "line": "--", "block": ["{-", "-}"] },
+    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+    "indentUnit": "  ",
+    "wordChars": "'?"
+  },
+  "workers": [
+    {
+      "id": "run",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "run.js",
+          "files": [
+            "run.js",
+            "chez.js",
+            "chez.wasm",
+            "petite.boot",
+            "scheme.boot",
+            "page.so",
+            "server.so",
+            "libraries.json",
+            "libraries.bin",
+            "program.js"
+          ],
+          "policy": "wasm",
+          "features": ["inspect"]
+        }
+      ]
+    },
+    {
+      "id": "lsp",
+      "serves": ["lsp"],
+      "variants": [
+        {
+          "runtime": "wasm",
+          "entry": "lsp.js",
+          "files": [
+            "lsp.js",
+            "chez.js",
+            "chez.wasm",
+            "petite.boot",
+            "page.so",
+            "server.so",
+            "libraries.json",
+            "libraries.bin"
+          ],
+          "policy": "wasm"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Output",
+      "triggers": ["run"],
+      "takes": ["stdin", "argv"],
+      "kinds": ["text/x-ansi", "text/plain", "application/vnd.playground.diagnostics+json"],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "holes",
+      "title": "Holes",
+      "triggers": ["demand"],
+      "needs": "position",
+      "kinds": [
+        "application/vnd.playground.goals+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "type",
+      "title": "Type",
+      "triggers": ["demand"],
+      "needs": "selection",
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "value",
+      "title": "Value",
+      "triggers": ["demand"],
+      "needs": "selection",
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "javascript",
+      "title": "JavaScript",
+      "triggers": ["demand"],
+      "kinds": [
+        "application/vnd.playground.code+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ],
+      "timeoutMs": 60000
+    }
+  ],
+  "examples": [
+    {
+      "name": "Vectors with their length",
+      "path": "examples/vectors.idr",
+      "expected": "examples/vectors.expected"
+    },
+    {
+      "name": "A door used once",
+      "path": "examples/door.idr",
+      "expected": "examples/door.expected"
+    },
+    {
+      "name": "Holes",
+      "path": "examples/holes.idr",
+      "expected": "examples/holes.expected"
+    },
+    {
+      "name": "Input and arguments",
+      "path": "examples/input.idr",
+      "expected": "examples/input.expected"
+    },
+    { "name": "A type error", "path": "examples/error.idr", "status": "error" }
+  ],
+  "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND Apache-2.0 AND MIT AND Zlib AND Unicode-3.0 AND LicenseRef-Olin-Shivers AND CC-BY-3.0"
+}

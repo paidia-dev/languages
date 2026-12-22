@@ -59,6 +59,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   elixir: "format",
   go: "format rename code-actions",
   dart: "format rename code-actions",
+  idris2: "code-actions",
   koka: "code-actions",
   rocq: "code-actions",
   rzk: "format",
