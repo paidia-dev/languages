@@ -1,0 +1,4 @@
+Name	Statement	Proof
+plus_zero	forall N, nat N -> plus N z N	proved
+plus_succ	forall M N K, plus M N K -> plus M (s N) (s K)	proved
+plus_comm	forall M N K, nat N -> plus M N K -> plus N M K	proved

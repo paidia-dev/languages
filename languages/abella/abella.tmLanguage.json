@@ -1,0 +1,256 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Abella",
+  "scopeName": "source.abella",
+  "fileTypes": ["thm", "thmod", "sig", "mod"],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#declaration"
+    },
+    {
+      "include": "#binder"
+    },
+    {
+      "include": "#command"
+    },
+    {
+      "include": "#tactic"
+    },
+    {
+      "include": "#word"
+    },
+    {
+      "include": "#constant"
+    },
+    {
+      "include": "#type"
+    },
+    {
+      "include": "#bullet"
+    },
+    {
+      "include": "#abstraction"
+    },
+    {
+      "include": "#variable"
+    },
+    {
+      "include": "#hypothesis"
+    },
+    {
+      "include": "#nominal"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#operator"
+    },
+    {
+      "include": "#name"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        {
+          "include": "#block-comment"
+        },
+        {
+          "match": "(%).*$",
+          "name": "comment.line.percentage.abella",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.abella"
+            }
+          }
+        }
+      ]
+    },
+    "block-comment": {
+      "begin": "/\\*",
+      "end": "\\*/",
+      "name": "comment.block.abella",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.begin.abella"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.end.abella"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "string": {
+      "match": "(\")[^\"]*(\")",
+      "name": "string.quoted.double.abella",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.string.begin.abella"
+        },
+        "2": {
+          "name": "punctuation.definition.string.end.abella"
+        }
+      }
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "(?<![\\w`'?$\\-/@+#!~=])(Theorem|Axiom|Define|CoDefine|Split|Show)\\s+([A-Za-z=`'?$][\\w`'?$\\-/*@+#!~=]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.abella"
+            },
+            "2": {
+              "name": "entity.name.function.abella"
+            }
+          }
+        },
+        {
+          "begin": "(?<![\\w`'?$\\-/@+#!~=])(Kind|Type)(?![\\w`'?$\\-/*@+#!~=])",
+          "end": "(?=\\.(?:\\s|$|%))",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.abella"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#type"
+            },
+            {
+              "match": "(?<![\\w`'?$\\-/@+#!~=])type(?![\\w`'?$\\-/*@+#!~=])",
+              "name": "storage.type.abella"
+            },
+            {
+              "match": "[A-Za-z=`'?$][\\w`'?$\\-/*@+#!~=]*(?=\\s*,)|(?<=Kind|Type|,)\\s+[A-Za-z=`'?$][\\w`'?$\\-/*@+#!~=]*",
+              "name": "entity.name.type.abella"
+            },
+            {
+              "include": "#operator"
+            },
+            {
+              "include": "#punctuation"
+            }
+          ]
+        }
+      ]
+    },
+    "binder": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])(?:forall|exists|nabla)(?![\\w`'?$\\-/*@+#!~=])",
+      "name": "keyword.other.quantifier.abella"
+    },
+    "command": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])(?:Axiom|Close|CoDefine|Define|Import|Kind|Module|Query|Quit|Set|Show|Specification|Split|Suspend|Theorem|Type|accum_sig|accumulate|end|kind|module|sig|type)(?![\\w`'?$\\-/*@+#!~=])",
+      "name": "keyword.control.abella"
+    },
+    "tactic": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])(?:split\\*|(?:abbrev|abort|apply|assert|backchain|case|clear|coinduction|compute|cut|fchain|induction|inst|intros|left|monotone|permute|rename|repeat|right|search|split|try|unabbrev|undo|unfold|witness)(?![\\w`'?$\\-/*@+#!~=]))",
+      "name": "support.function.tactic.abella"
+    },
+    "word": {
+      "patterns": [
+        {
+          "match": "(?<![\\w`'?$\\-/@+#!~=])(?:skip)(?![\\w`'?$\\-/*@+#!~=])",
+          "name": "keyword.other.skip.abella"
+        },
+        {
+          "match": "(?<![\\w`'?$\\-/@+#!~=])(?:all|as|by|from|keep|on|to|with)(?![\\w`'?$\\-/*@+#!~=])",
+          "name": "keyword.other.abella"
+        }
+      ]
+    },
+    "constant": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])(?:true|false)(?![\\w`'?$\\-/*@+#!~=])",
+      "name": "constant.language.abella"
+    },
+    "type": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])(?:prop|olist|list|nt|o)(?![\\w`'?$\\-/*@+#!~=])",
+      "name": "support.type.abella"
+    },
+    "bullet": {
+      "match": "^\\s*(-+|\\++|\\*+)(?=\\s|$)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.list.begin.abella"
+        }
+      }
+    },
+    "abstraction": {
+      "match": "([A-Za-z=`'?$][\\w`'?$\\-/*@+#!~=]*)\\s*(\\\\)(?!/)",
+      "captures": {
+        "1": {
+          "name": "variable.parameter.abella"
+        },
+        "2": {
+          "name": "keyword.operator.abstraction.abella"
+        }
+      }
+    },
+    "hypothesis": {
+      "match": "(?:^|(?<=[.]))\\s*([A-Za-z=`'?$][\\w`'?$\\-/*@+#!~=]*)\\s*(:)(?![=:\\-])",
+      "captures": {
+        "1": {
+          "name": "variable.other.hypothesis.abella"
+        },
+        "2": {
+          "name": "punctuation.separator.abella"
+        }
+      }
+    },
+    "variable": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])[A-Z][\\w`'?$\\-/*@+#!~=]*",
+      "name": "variable.other.abella"
+    },
+    "nominal": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])n[0-9]+(?![\\w`'?$\\-/*@+#!~=])",
+      "name": "variable.language.nominal.abella"
+    },
+    "number": {
+      "match": "(?<![\\w`'?$\\-/@+#!~=])[0-9]+(?![\\w`'?$\\-/*@+#!~=])",
+      "name": "constant.numeric.abella"
+    },
+    "operator": {
+      "match": ":=|:-|=>|<=|->|/\\\\|\\\\/|\\|\\||\\|-|::|\\\\|=|&|\\^|\\*+|@+|\\++|#|\\|",
+      "name": "keyword.operator.abella"
+    },
+    "name": {
+      "match": "[A-Za-z=`'?$][\\w`'?$\\-/*@+#!~=]*",
+      "name": "variable.other.constant.abella"
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "match": "\\.",
+          "name": "punctuation.terminator.abella"
+        },
+        {
+          "match": "[,;:]",
+          "name": "punctuation.separator.abella"
+        },
+        {
+          "match": "[(){}\\[\\]]",
+          "name": "punctuation.section.abella"
+        }
+      ]
+    }
+  }
+}

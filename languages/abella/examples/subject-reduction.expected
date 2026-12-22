@@ -1,0 +1,3 @@
+Show subject_reduction.
+Theorem subject_reduction : forall E V T, {eval E V} -> {of E T} -> {of V T}.
+Checked. 1 theorem proved.

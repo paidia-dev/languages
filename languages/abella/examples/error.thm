@@ -1,0 +1,17 @@
+% The second proof stops: put the cursor in it to see its goal.
+
+Kind nat  type.
+Type z    nat.
+Type s    nat -> nat.
+
+Define leq : nat -> nat -> prop by
+  leq z N ;
+  leq (s M) (s N) := leq M N.
+
+Theorem leq_two : leq (s z) (s (s z)).
+search.
+
+Theorem leq_succ : forall M N,
+  leq (s M) N -> leq M N.
+induction on 1. intros. case H1.
+search.

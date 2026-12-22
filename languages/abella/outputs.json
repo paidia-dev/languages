@@ -1,0 +1,32 @@
+[
+  {
+    "id": "goals",
+    "title": "Goals",
+    "triggers": ["demand"],
+    "needs": "position",
+    "follow": "cursor",
+    "timeoutMs": 60000,
+    "kinds": ["application/vnd.playground.goals+json", "text/plain"]
+  },
+  {
+    "id": "run",
+    "title": "Output",
+    "triggers": ["run"],
+    "timeoutMs": 60000,
+    "kinds": [
+      "application/vnd.playground.code+json",
+      "text/plain",
+      "application/vnd.playground.diagnostics+json"
+    ]
+  },
+  {
+    "id": "theorems",
+    "title": "Theorems",
+    "triggers": ["change"],
+    "timeoutMs": 60000,
+    "kinds": [
+      "application/vnd.playground.table+json",
+      "application/vnd.playground.diagnostics+json"
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+--- a/src/term.ml
++++ b/src/term.ml
+@@ -195,8 +195,15 @@
+     else aux (n-1) (List.tl args) (Binding(List.hd args, 0)::e)
+   in aux n args []
+ 
++(* Called once in 8192 head normalizations, which every search does: a program
++   around Abella ends a command that takes too long by raising from it. *)
++let poll : (unit -> unit) ref = ref ignore
++let polls = ref 0
++
+ (** Head normalization function.*)
+ let rec hnorm term =
++  incr polls ;
++  if !polls land 8191 = 0 then !poll () ;
+   match observe term with
+     | Var _
+     | DB _ -> term
+--- a/src/term.mli
++++ b/src/term.mli
+@@ -161,6 +161,7 @@
+ val has_eigen_head : term -> bool
+ 
+ val hnorm : term -> term
++val poll : (unit -> unit) ref
+ 
+ val pretty_ty : ty -> Pretty.expr
+ val format_ty : Format.formatter -> ty -> unit

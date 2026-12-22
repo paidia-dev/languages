@@ -1,0 +1,12 @@
+Query plus M N (s (s z)).
+Found solution:
+M = z
+N = s^2 z
+Found solution:
+M = s z
+N = s z
+Found solution:
+M = s^2 z
+N = z
+No more solutions.
+Checked. 3 theorems proved.

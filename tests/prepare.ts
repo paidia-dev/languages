@@ -3,8 +3,8 @@
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
- * the specs of scopes, of chat items, of Rocq's steps, of Python's packages and of the BEAM's
- * threads load.
+ * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages and of the
+ * BEAM's threads load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
@@ -95,6 +95,30 @@ await writeFile(
       "",
       "Lemma slow : 1000 * 30 = 30000.",
       "Proof. reflexivity. Qed.",
+      "</code></pre>",
+      "</paidia-playground>",
+    ],
+    ['<link rel="stylesheet" href="/element/static.css">'],
+  ),
+);
+// Abella's steps (docs/plan.md L56): the step controls over a proof.
+await writeFile(
+  join(out, "abella.html"),
+  page(
+    "Abella steps test",
+    [
+      '<paidia-playground id="proof" language="abella" base="/" toolbar="run step-back step step-to">',
+      "<pre><code>Kind nat type.",
+      "Type z nat.",
+      "Type s nat -> nat.",
+      "Define plus : nat -> nat -> nat -> prop by",
+      "  plus z N N ;",
+      "  plus (s M) N (s K) := plus M N K.",
+      "",
+      "Theorem right_zero : forall M K, plus M z K -> plus K z M.",
+      "induction on 1. intros. case H1.",
+      "  search.",
+      "  apply IH to H2. search.",
       "</code></pre>",
       "</paidia-playground>",
     ],

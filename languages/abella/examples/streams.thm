@@ -1,0 +1,22 @@
+% Infinite lists, and proofs by coinduction that two of them are the same.
+
+Kind bit, stream  type.
+Type off, on      bit.
+Type cons         bit -> stream -> stream.
+
+% The largest relation with this clause: equal heads, and related tails.
+CoDefine same : stream -> stream -> prop by
+  same (cons B S) (cons B T) := same S T.
+
+CoDefine alternate : bit -> bit -> stream -> prop by
+  alternate A B (cons A S) := alternate B A S.
+
+Theorem alternate_unique : forall A B S T,
+  alternate A B S -> alternate A B T -> same S T.
+coinduction. intros. case H1. case H2.
+apply CH to H3 H4. search.
+
+Theorem same_sym : forall S T,
+  same S T -> same T S.
+coinduction. intros. case H1.
+apply CH to H2. search.

@@ -1,0 +1,22 @@
+% Evaluation keeps types, in the simply typed lambda calculus.
+%
+% The rules of `of` and `eval` are lambda Prolog, in the specification "eval"
+% from Abella's own examples: point at its name to read it. A formula in
+% braces is a derivation from them.
+
+Specification "eval".
+
+Theorem subject_reduction : forall E V T,
+  {eval E V} -> {of E T} -> {of V T}.
+IH : induction on 1. intros Eval Of. case Eval.
+- search.
+- App : case Of.
+  Fun : apply IH to H1 App.
+  Body : case Fun.
+  % The body has its type for a new name n1: put the argument in its place.
+  Inst : inst Body with n1 = N.
+  Typed : cut Inst with H3.
+  apply IH to H2 Typed.
+  search.
+
+Show subject_reduction.

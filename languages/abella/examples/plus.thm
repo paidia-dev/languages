@@ -1,0 +1,34 @@
+% Addition on the natural numbers commutes.
+
+Kind nat  type.
+Type z    nat.
+Type s    nat -> nat.
+
+Define nat : nat -> prop by
+  nat z ;
+  nat (s N) := nat N.
+
+Define plus : nat -> nat -> nat -> prop by
+  plus z N N ;
+  plus (s M) N (s K) := plus M N K.
+
+% Query finds every answer: here, each way to write 2 as a sum.
+Query plus M N (s (s z)).
+
+Theorem plus_zero : forall N,
+  nat N -> plus N z N.
+induction on 1. intros. case H1.
+  search.
+  apply IH to H2. search.
+
+Theorem plus_succ : forall M N K,
+  plus M N K -> plus M (s N) (s K).
+induction on 1. intros. case H1.
+  search.
+  apply IH to H2. search.
+
+Theorem plus_comm : forall M N K,
+  nat N -> plus M N K -> plus N M K.
+induction on 2. intros. case H2.
+  apply plus_zero to H1. search.
+  apply IH to H1 H3. apply plus_succ to H4. search.

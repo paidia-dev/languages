@@ -1,0 +1,7 @@
+; The prover behind the package's worker: Abella's own library, compiled by
+; wasm_of_ocaml and by js_of_ocaml. The build puts this directory into
+; Abella's source tree (modules/languages/abella.nix).
+(executable
+ (name abella_playground)
+ (modes js wasm)
+ (libraries abella_lib js_of_ocaml))
