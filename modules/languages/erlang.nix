@@ -358,6 +358,9 @@ in
             character = 19;
             label = "reverse";
           };
+          waits.text = ''
+            main() -> io:format("one~n"), timer:sleep(100), io:format("two~n").
+          '';
         };
         erlang-examples = cp.checkLanguage pkgs erlang { };
 

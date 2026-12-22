@@ -285,6 +285,11 @@ in
             character = 9;
             label = "reduce";
           };
+          waits.text = ''
+            IO.puts("one")
+            Process.sleep(100)
+            IO.puts("two")
+          '';
         };
         elixir-examples = cp.checkLanguage pkgs package { };
 

@@ -302,6 +302,13 @@ in
               character = 15;
             };
           };
+          # Each search ends at the script's limit; another script has its turn between two.
+          waits.text = ''
+            (set-option :timeout 60)
+            (declare-const x Int) (declare-const y Int) (declare-const z Int)
+            (assert (= (+ (* x x x) (* y y y) (* z z z)) 114))
+            (check-sat) (check-sat) (check-sat) (check-sat) (check-sat) (check-sat) (check-sat)
+          '';
           wordCompletion = {
             text = "(set-option :produce-unsat-c";
             line = 0;

@@ -527,6 +527,12 @@ in
             character = 7;
             label = "sqrt";
           };
+          waits.text = ''
+            import asyncio
+            print("one")
+            await asyncio.sleep(0.1)
+            print("two")
+          '';
         };
         python-examples = cp.checkLanguage pkgs python { };
 

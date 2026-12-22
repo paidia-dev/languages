@@ -302,6 +302,11 @@ in
             text = "const xs = [1, 2];\n";
             contains = "number[]";
           };
+          waits.text = ''
+            console.log("one");
+            await new Promise((done) => setTimeout(done, 100));
+            console.log("two");
+          '';
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } (

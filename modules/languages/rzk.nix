@@ -128,6 +128,8 @@ in
             character = 0;
             label = "identity";
           };
+          # Rzk's runtime gives the worker's other work a turn meanwhile.
+          waits.text = "#lang rzk-1\n" + lib.strings.replicate 3000 "#check U : U\n";
         };
 
         rzk-examples = config.npmTask {

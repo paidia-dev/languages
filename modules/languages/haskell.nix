@@ -298,6 +298,15 @@ in
             character = 14;
             label = "putStrLn";
           };
+          waits.text = ''
+            import Control.Concurrent (threadDelay)
+
+            main :: IO ()
+            main = do
+              putStrLn "one"
+              threadDelay 100000
+              putStrLn "two"
+          '';
         };
 
         haskell-examples = nodeCheck "check-haskell-examples" ''

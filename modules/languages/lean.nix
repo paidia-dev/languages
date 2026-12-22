@@ -246,6 +246,12 @@ in
             label = "xyzzy";
           };
           patienceMs = 120000;
+          waits.text = ''
+            #eval do
+              IO.println "one"
+              IO.sleep 100
+              IO.println "two"
+          '';
         };
 
         lean-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {

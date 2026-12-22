@@ -416,6 +416,11 @@ in
             character = 3;
             label = "greet";
           };
+          waits.text = ''
+            echo one
+            sleep 0.1
+            echo two
+          '';
         };
 
         shell-examples = cp.checkLanguage pkgs shell { };
