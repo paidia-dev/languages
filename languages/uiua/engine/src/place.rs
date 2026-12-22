@@ -102,18 +102,36 @@ pub fn error_diagnostics(text: &str, error: &UiuaError) -> Vec<Json> {
         .collect()
 }
 
-/// A program of lines its reader does not see and the text they do. Uiua runs both as one text;
-/// this puts what it says of a place there at the line of the reader's text, or, of a hidden line,
-/// at that line of `setup.ua`.
+/// A program of lines its reader does not see and the text they do, which Uiua compiles one after
+/// the other. This puts what it says of a place at the line of the reader's text, or, of a hidden
+/// line, at that line of `setup.ua`.
 pub struct Split<'a> {
     hidden: &'a str,
     text: &'a str,
+    /// The number of hidden lines.
+    lines: usize,
 }
 
 impl<'a> Split<'a> {
     /// `hidden` ends with its last line's end.
     pub fn new(hidden: &'a str, text: &'a str) -> Self {
-        Self { hidden, text }
+        let lines = hidden.matches('\n').count();
+        Self {
+            hidden,
+            text,
+            lines,
+        }
+    }
+
+    /// What Uiua compiles first.
+    pub fn first(&self) -> &str {
+        self.hidden
+    }
+
+    /// What it compiles next: the reader's text below as many empty lines, since Uiua keeps apart
+    /// by their numbers the lines whose values are on the stack.
+    pub fn second(&self) -> String {
+        "\n".repeat(self.lines) + self.text
     }
 
     pub fn remark(&self, mut remark: Diagnostic) -> Diagnostic {
@@ -170,10 +188,9 @@ impl<'a> Split<'a> {
 
     fn code(&self, mut span: CodeSpan) -> CodeSpan {
         match &span.src {
-            InputSrc::Str(0) if (span.start.byte_pos as usize) < self.hidden.len() => {
-                span.src = InputSrc::File(Path::new(SETUP).into());
-            }
-            InputSrc::Str(0) => {
+            InputSrc::Str(0) => span.src = InputSrc::File(Path::new(SETUP).into()),
+            InputSrc::Str(1) => {
+                span.src = InputSrc::Str(0);
                 span.start = self.loc(span.start);
                 span.end = self.loc(span.end);
             }
@@ -185,10 +202,10 @@ impl<'a> Split<'a> {
 
     fn loc(&self, loc: Loc) -> Loc {
         Loc {
-            line: loc.line - self.hidden.matches('\n').count() as u16,
+            line: loc.line - self.lines as u16,
             col: loc.col,
-            byte_pos: loc.byte_pos - self.hidden.len() as u32,
-            char_pos: loc.char_pos - self.hidden.chars().count() as u32,
+            byte_pos: loc.byte_pos - self.lines as u32,
+            char_pos: loc.char_pos - self.lines as u32,
         }
     }
 

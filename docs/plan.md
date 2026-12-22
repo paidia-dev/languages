@@ -2035,7 +2035,8 @@ Each package here wires in what the language's own project already runs in the b
   with two to four channels, 0 dark and 1 light. The picture is a PNG inside an SVG, since the
   protocol's image kind is SVG. One output with three kinds: only the one run gives them. An error
   is Uiua's own report, and it and the compiler's remarks each have a diagnostic at their place.
-  `&exit` ends the run with its status.
+  `&exit` ends the run with its status. A value that a page's hidden lines left is not shown,
+  unless the reader's code takes it: the hidden lines are compiled first, on their own.
 - **Pictures the website shows and this does not:** animations, arrays of complex numbers, and what
   `&ims` and `&gifs` are given, which Uiua refuses in its own words. Leaving an array on the stack
   is the way to show it. Next, once the protocol has raster images: the crate's features `image` and

@@ -91,6 +91,11 @@ await expect(
   "error",
 );
 await expect(
+  "a value that the hidden lines leave is not shown",
+  () => stdout("Double ← ×2\nDouble 21\nDouble 4\n", { firstLine: 2 }),
+  "8\n",
+);
+await expect(
   "&exit ends the run with its status",
   () => stdout("&p 1\n&exit 3\n&p 2\n"),
   "1\nexit status 3\n",
