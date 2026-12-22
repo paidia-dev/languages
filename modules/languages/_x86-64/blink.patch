@@ -118,6 +118,17 @@
        Put32(p + 4, 0);
      }
    } else {
+--- a/blink/cpuid.c
++++ b/blink/cpuid.c
+@@ -184,7 +184,7 @@
+       dx |= 1 << 15;   // cmov
+       dx |= 1 << 19;   // clflush
+       dx |= ENABLE(MMX) << 23;
+-      dx |= 1 << 24;  // fxsave
++      dx |= ENABLE(FXSAVE) << 24;
+       dx |= 1 << 25;  // sse
+       dx |= 1 << 26;  // sse2
+       cx |= ENABLE(SSE4_1) << 19;
 --- a/blink/divmul.c
 +++ b/blink/divmul.c
 @@ -237,7 +237,7 @@
@@ -470,6 +481,42 @@
 +  w = BeginStore(m, v, osz, p, b);
    WriteStackWord(w, rde, osz, x);
    EndStore(m, v, osz, p, b);
+ }
+@@ -219,6 +219,26 @@
+   u16 allocsz = (u16)uimm0;
+   u8 nesting = (u8)(uimm0 >> 16);
+   unsigned osz = kStackOsz[Osz(rde)][Mode(rde)];
++  if (Mode(rde) == XED_MODE_LONG) {
++    u8 b[8];
++    void *p[2];
++    u64 frame, bp = Get64(m->bp);
++    nesting = m->xedd->bytes[Oplength(rde) - 1] & 31;
++    Push(A, bp);
++    frame = Get64(m->sp);
++    if (nesting) {
++      // the frames of the procedures around this one, then its own
++      while (--nesting)
++        Push(A, ReadStackWord(AccessRam(m, bp -= osz, osz, p, b, true), osz));
++      Push(A, frame);
++    }
++    if (osz == 2)
++      Put16(m->bp, frame);
++    else
++      Put64(m->bp, frame);
++    Put64(m->sp, Get64(m->sp) - allocsz);
++    return;
++  }
+   if (nesting != 0)
+     OpUdImpl(m);
+   Push(A, Get64(m->bp));
+@@ -307,5 +327,7 @@
+ 
+ void OpPopEvq(P) {
+   unsigned osz = kStackOsz[Osz(rde)][Mode(rde)];
+-  WriteMemWord(GetModrmRegisterWordPointerWrite(A, osz), rde, osz, Pop(A, 0));
++  // an address by rsp is that after the pop
++  u64 x = Pop(A, 0);
++  WriteMemWord(GetModrmRegisterWordPointerWrite(A, osz), rde, osz, x);
  }
 --- a/blink/string.c
 +++ b/blink/string.c

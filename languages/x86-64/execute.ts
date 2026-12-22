@@ -1,8 +1,9 @@
 /**
  * Runs a machine (machine.ts) to its end in slices, so that the worker hears the
  * host between two of them: Stop, or another document's run. A program that does
- * not end is stopped after `MAX_MS`, before the host's own limit, which would
- * lose the machine and with it the registers.
+ * not end is stopped after `MAX_MS`, and one that prints without an end after
+ * `MAX_OUTPUT`, before the host's own limits: those would end the worker, and with
+ * it the registers and the other documents' runs.
  */
 import type { Stream } from "../print.ts";
 import type { End, Machine } from "./machine.ts";
@@ -12,8 +13,27 @@ export const MAX_MS = 20_000;
 /** How long it computes between two sends of what it printed. */
 const SLICE_MS = 40;
 
+/**
+ * How much a program prints, in characters as JSON has them. The host takes 32 Mi of a run, and
+ * 20,000 items: each new one counts as `PIECE` characters.
+ */
+export const MAX_OUTPUT = 24 << 20;
+const PIECE = 1500;
+/** The characters that are counted at once. */
+const PART = 1 << 16;
+
 /** How a program ended, or why it did not. */
-export type Outcome = End | { by: "time" } | { by: "stopped" };
+export type Outcome = End | { by: "time" } | { by: "output" } | { by: "stopped" };
+
+/** The beginning of `text` that fits into `room` characters of JSON, and how many all that is. */
+function fitting(text: string, room: number): { shown: string; size: number } {
+  let size = 0;
+  for (let at = 0; at < text.length; at += PART) {
+    size += JSON.stringify(text.slice(at, at + PART)).length - 2;
+    if (size > room) return { shown: text.slice(0, at), size };
+  }
+  return { shown: text, size };
+}
 
 /** Where a program's input comes from and what it prints goes to. */
 export interface Console {
@@ -56,13 +76,28 @@ const sleep = (ms: number, signal: AbortSignal) =>
 export async function execute(machine: Machine, io: Console): Promise<Outcome> {
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   let left = MAX_MS;
+  let room = MAX_OUTPUT;
+  let last: Stream | undefined;
   for (;;) {
     const start = performance.now();
     const pause = machine.run(start + Math.min(SLICE_MS, left));
     const printed = machine.printed();
-    for (const { stream, bytes } of printed)
-      io.print(stream, decoders[stream].decode(bytes, { stream: true }));
-    if (printed.length === 0 || pause) io.flush();
+    for (const { stream, bytes } of printed) {
+      if (stream !== last) room -= PIECE;
+      last = stream;
+      const { shown, size } = fitting(decoders[stream].decode(bytes, { stream: true }), room);
+      io.print(stream, shown);
+      room -= size;
+      if (room < 0) break;
+    }
+    if (printed.length === 0 || pause) {
+      io.flush();
+      last = undefined;
+    }
+    if (room < 0) {
+      io.flush();
+      return { by: "output" };
+    }
     if (pause === undefined) await turn();
     else if (pause !== "input" && "sleep" in pause) {
       await sleep(Math.min(pause.sleep, left), io.signal);

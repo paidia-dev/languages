@@ -507,6 +507,7 @@ a00ec70d4ce3 int jrcxz+inc
 2ff12d4a43e0 int js+not+l%$:
 68ddf1c23e59 int lahf
 22cf5d94c5ca int lea
+bd27b25ba4fc int lea+enter+add+pop+sub
 6c8cc9fb7d55 int lock add
 e032994e68ba int lock dec
 9d9b0edd50f6 int lodsb
@@ -537,7 +538,7 @@ f3baf9e29fcf int mulx
 7b40f4a7cae6 int pdep
 ba9db88c0f6d int pext
 9ef08c1b0172 int popcnt
-40fe7eb954bc int push+pop
+8fae9e0ecdd8 int push+pop
 b175d5bbe25c int push+pop+sub
 e4c74ee7c21c int pushfq+pop
 c287eadef048 int rcl

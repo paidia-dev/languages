@@ -64,7 +64,7 @@ export const callName = (call: number): string | undefined =>
 
 const ANSWERED = `
 read write open close stat fstat lstat lseek mmap mprotect munmap brk rt_sigaction rt_sigprocmask
-rt_sigreturn ioctl pread64 pwrite64 readv writev access sched_yield mremap msync madvise dup dup2
+rt_sigreturn ioctl pread64 pwrite64 readv writev access sched_yield msync madvise dup dup2
 nanosleep getpid exit uname fcntl fsync fdatasync truncate ftruncate getcwd chdir fchdir rename
 mkdir rmdir creat unlink symlink readlink chmod fchmod umask gettimeofday getuid getgid geteuid
 getegid getppid getpgrp sigaltstack arch_prctl gettid time getdents64 set_tid_address clock_gettime

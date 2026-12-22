@@ -1,2 +1,2 @@
 line 6: This reads address 0xba3200, where the program has no memory
-The program wrote nothing to the memory.
+No write to the memory was seen.

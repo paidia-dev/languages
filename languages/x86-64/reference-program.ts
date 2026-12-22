@@ -96,10 +96,18 @@ const SINGLE: [text: string, flags?: number][] = [
     "push qword [buf+32]\npop qword [buf+40]",
     "pushfq\npop rbx",
     "push rsp\npop rbx\nsub rbx, rsp",
+    // The address is that after the stack pointer moved.
+    "push rbx\npush rsi\npop qword [rsp]\npop rdi",
+    "push rbx\npush rbx\npush rsi\npop qword [rsp+8]\npop rdi\npop rsi",
   ],
   ...[
     "and ebx, 0xcd5\npush rbx\npopfq\npushfq\npop rsi",
     "enter 32, 0\nleave",
+    // Each frame's address less the stack pointer, and what `enter` took from the frames before.
+    ...["", "pop rsi\n", "pop rsi\npop rdi\n"].map(
+      (outer, i) =>
+        `lea rbp, [buf+64]\nenter 16, ${i + 1}\nadd rsp, 16\npop rbx\nsub rbx, rsp\n${outer}pop r8\nsub rbp, rsp`,
+    ),
     "std\npushfq\npop rbx\ncld",
     "mov ecx, ecx",
   ],

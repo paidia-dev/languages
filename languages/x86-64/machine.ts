@@ -7,13 +7,44 @@
 import { answered } from "./calls.ts";
 import type { Program } from "./program.ts";
 
+/** A file, a directory or a link of Emscripten's files in memory. */
+interface Node {
+  mode: number;
+  /** The size of a file. */
+  usedBytes?: number;
+  /** Of a directory: what is in it, by name. */
+  contents?: Record<string, Node> | Uint8Array;
+}
+interface Stream {
+  node: Node;
+  position: number;
+  flags: number;
+}
+/** Emscripten's files; its own code calls these functions by their names here. */
+interface Files {
+  root: Node;
+  streams: (Stream | null | undefined)[];
+  ErrnoError: new (code: number) => Error;
+  isDir(mode: number): boolean;
+  isFile(mode: number): boolean;
+  writeFile(path: string, data: Uint8Array): void;
+  chmod(path: string, mode: number): void;
+  unlink(path: string): void;
+  createNode(parent: Node, name: string, mode: number, device: number): Node;
+  doTruncate(stream: Stream | null, node: Node, length: number): void;
+  write(
+    stream: Stream,
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position?: number,
+    canOwn?: boolean,
+  ): number;
+}
+
 /** What Emscripten makes of Blink. */
 export interface BlinkModule {
-  FS: {
-    writeFile(path: string, data: Uint8Array): void;
-    chmod(path: string, mode: number): void;
-    unlink(path: string): void;
-  };
+  FS: Files;
   TTY: { stream_ops: { read: TtyOperation; write: TtyOperation } };
   HEAPU8: Uint8Array;
   _malloc(size: number): number;
@@ -56,14 +87,18 @@ export interface Printed {
   bytes: Uint8Array;
 }
 
+const ACCESSES = ["read", "write", "unaligned"] as const;
+type Access = (typeof ACCESSES)[number];
+
 /** Why a machine stopped, at the instruction `at`; `text` of blink.c's `enum End`. */
 export type End =
   | { by: "exit"; status: number }
   /**
-   * `trap` is Blink's reason; `fault` the address, which it was to write or not;
-   * `from` the instruction before this one.
+   * `trap` is Blink's reason; `fault` the address; `access` whether it was to
+   * read or to write there, or could not since the address is not aligned; `from`
+   * the instruction before this one.
    */
-  | { by: "fault"; at: number; from: number; trap: number; fault: number; write: boolean }
+  | { by: "fault"; at: number; from: number; trap: number; fault: number; access: Access }
   /** A system call that is not answered here. */
   | { by: "call"; at: number; call: number }
   /** The address after the last instruction of a section. */
@@ -103,8 +138,16 @@ export interface Written {
 
 /** How much a program prints before its slice ends. */
 const MAX_PRINTED = 1 << 20;
-/** The instructions between two looks at the clock. */
+/** What is kept of it: far more than `execute.ts` lets a program print. */
+const MAX_HELD = 1 << 27;
+/** The instructions between two looks at the clock; fewer where one is more work. */
 const STRIDE = 100_000;
+/** What a program's files may hold, each counted with `NODE` bytes more. */
+const MAX_FILES = 64 << 20;
+const NODE = 4096;
+/** Emscripten's numbers: the error of a disk that is full, and the flag of a file that is added to. */
+const ENOSPC = 51;
+const O_APPEND = 1024;
 const PAGE = 4096;
 /** The sections whose end blink.c looks for. */
 const MAX_ENDS = 64;
@@ -124,6 +167,46 @@ function extended(view: DataView, at: number): number {
   return (
     sign * Number(mantissa) * 2 ** Math.trunc(power / 2) * 2 ** (power - Math.trunc(power / 2))
   );
+}
+
+/** Keeps the files of a program below `MAX_FILES`: a write past it finds the disk full. */
+function limitFiles(FS: Files): void {
+  let held = 0;
+  /** What the files hold now, also those that are open and have no name any more. */
+  const count = () => {
+    const nodes = new Set([FS.root, ...FS.streams.flatMap((s) => (s ? [s.node] : []))]);
+    let bytes = 0;
+    // A set is walked to its end, also over what is added on the way.
+    for (const node of nodes) {
+      bytes += NODE + (node.usedBytes ?? 0);
+      if (FS.isDir(node.mode))
+        for (const inner of Object.values(node.contents ?? {})) nodes.add(inner);
+    }
+    return bytes;
+  };
+  const grow = (bytes: number) => {
+    if (bytes <= 0) return;
+    if (held + bytes > MAX_FILES) held = count();
+    if (held + bytes > MAX_FILES) throw new FS.ErrnoError(ENOSPC);
+    held += bytes;
+  };
+  const { createNode, doTruncate, write } = FS;
+  FS.createNode = (...all) => {
+    grow(NODE);
+    return createNode(...all);
+  };
+  FS.doTruncate = (stream, node, length) => {
+    grow(length - (node.usedBytes ?? 0));
+    doTruncate(stream, node, length);
+  };
+  FS.write = (stream, buffer, offset, length, position, canOwn) => {
+    const { node, flags } = stream;
+    if (FS.isFile(node.mode)) {
+      const size = node.usedBytes ?? 0;
+      grow((flags & O_APPEND ? size : (position ?? stream.position)) + length - size);
+    }
+    return write(stream, buffer, offset, length, position, canOwn);
+  };
 }
 
 export class Machine {
@@ -171,13 +254,15 @@ export class Machine {
       return part.length;
     };
     stream_ops.write = (stream, buffer, offset, length) => {
-      this.#printed.push({
-        stream: stream.node.name === "tty1" ? "stderr" : "stdout",
-        bytes: new Uint8Array(buffer.subarray(offset, offset + length)),
-      });
+      if (this.#size < MAX_HELD)
+        this.#printed.push({
+          stream: stream.node.name === "tty1" ? "stderr" : "stdout",
+          bytes: new Uint8Array(buffer.subarray(offset, offset + length)),
+        });
       this.#size += length;
       return length;
     };
+    limitFiles(blink.FS);
   }
 
   #start({ file, sections }: Program, args: string[]): void {
@@ -211,9 +296,17 @@ export class Machine {
   #stopped() {
     const { buffer } = this.#blink.HEAPU8;
     const at = this.#blink._stopped();
-    const [address = 0, from = 0, fault = 0, call = 0, sleep = 0, count = 0, flagless = 0] =
-      new Float64Array(buffer, at, 7);
-    const [trap = 0, , write = 0, status = 0] = new Int32Array(buffer, at + 56, 4);
+    const [
+      address = 0,
+      from = 0,
+      fault = 0,
+      call = 0,
+      sleep = 0,
+      count = 0,
+      flagless = 0,
+      more = 0,
+    ] = new Float64Array(buffer, at, 8);
+    const [trap = 0, , access = 0, status = 0] = new Int32Array(buffer, at + 64, 4);
     return {
       at: address,
       from,
@@ -222,8 +315,9 @@ export class Machine {
       sleep,
       count,
       flagless,
+      unkept: more !== 0,
       trap,
-      write: write !== 0,
+      access: ACCESSES[access] ?? "read",
       status,
     };
   }
@@ -250,12 +344,12 @@ export class Machine {
 
   /** The end that blink.c gave the number `why`. */
   #ended(why: number): End {
-    const { at, from, trap, fault, write, call, status } = this.#stopped();
+    const { at, from, trap, fault, access, call, status } = this.#stopped();
     switch (why) {
       case 1:
         return { by: "exit", status };
       case 2:
-        return { by: "fault", at, from, trap, fault, write };
+        return { by: "fault", at, from, trap, fault, access };
       case 5:
         return { by: "call", at, call };
       case 6:
@@ -337,12 +431,18 @@ export class Machine {
     return found;
   }
 
-  /** Every place it wrote, by address. */
+  /** Whether it wrote to more pages than `written` knows: to more than 4 MiB. */
+  get unkept(): boolean {
+    return this.#stopped().unkept;
+  }
+
+  /** The places it wrote, by address. */
   written(): Written[] {
     const pages: { address: number; sizes: number }[] = [];
-    for (let i = 0; i < 1024; i++) {
+    for (let i = 0; ; i++) {
       const address = this.#blink._page(i);
-      if (address >= 0) pages.push({ address, sizes: this.#blink._sizes(i) });
+      if (address < 0) break;
+      pages.push({ address, sizes: this.#blink._sizes(i) });
     }
     pages.sort((a, b) => a.address - b.address);
     return pages.flatMap(({ address, sizes }) => {

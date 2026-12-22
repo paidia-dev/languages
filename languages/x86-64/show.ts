@@ -26,6 +26,9 @@ const table = (columns: string[], rows: Cell[][]): Item => ({
 });
 const text = (value: string): Item => ({ kind: "text/plain", data: value });
 
+/** Said where the hidden lines before the reader's code are a part of what ran. */
+const SETUP = "The page's setup is a part of this program: what it did is shown too.";
+
 const hex = (value: bigint | number, digits = 1) => `0x${value.toString(16).padStart(digits, "0")}`;
 const byte = (value: number) => value.toString(16).padStart(2, "0");
 
@@ -61,7 +64,12 @@ const FLAGS: [name: string, bit: number][] = [
 ];
 
 /** The registers the program names or changed, then the flags and the counters. */
-export function registers(machine: Machine, source: string, syntax: Syntax): Item[] {
+export function registers(
+  machine: Machine,
+  source: string,
+  syntax: Syntax,
+  setup: boolean,
+): Item[] {
   const words = new Set(
     mask(source, syntax)
       .toLowerCase()
@@ -114,11 +122,19 @@ export function registers(machine: Machine, source: string, syntax: Syntax): Ite
         stack.map((value, i) => [`st${i}`, real(value)]),
       ),
     );
+  if (setup) items.push(text(SETUP));
   return items;
 }
 
+/** The double in eight bytes, if they look like one: not so large or small as an address or a count would be. */
+function double(bytes: Uint8Array): Cell {
+  if (bytes.length !== 8) return null;
+  const value = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, true);
+  return Math.abs(value) > 1e-9 && Math.abs(value) < 1e15 ? value : null;
+}
+
 /** What the program wrote, by address. */
-export function memory(machine: Machine, program: Program): Item[] {
+export function memory(machine: Machine, program: Program, setup: boolean): Item[] {
   const rows: Cell[][] = [];
   const written = machine.written();
   let more = 0;
@@ -151,6 +167,7 @@ export function memory(machine: Machine, program: Program): Item[] {
           label(address),
           characters.map(byte).join(" "),
           JSON.stringify(String.fromCharCode(...characters)).replaceAll("\\u0000", "\\0"),
+          null,
         ]);
         next = address + characters.length;
         continue;
@@ -164,24 +181,77 @@ export function memory(machine: Machine, program: Program): Item[] {
       label(address),
       hex(value, 2 * width),
       whole(BigInt.asIntN(8 * width, value)),
+      double(bytes),
     ]);
     next = address + width;
     // A vector's place is as many rows as it has eight bytes.
     if (size > 8) written.splice(i + 1, 0, { address: next, size: size - 8 });
   }
+  const columns = ["Address", "Label", "Hexadecimal", "Value", "As a double"];
+  const doubles = rows.some((row) => row[4] !== null);
   return [
     rows.length > 0
-      ? table(["Address", "Label", "Hexadecimal", "Value"], rows)
-      : text("The program wrote nothing to the memory."),
+      ? table(
+          doubles ? columns : columns.slice(0, 4),
+          doubles ? rows : rows.map((row) => row.slice(0, 4)),
+        )
+      : text("No write to the memory was seen."),
     ...(more > 0 ? [text(`and ${more} more places`)] : []),
+    ...(machine.unkept
+      ? [
+          text(
+            "The program wrote to more than 1,024 pages of memory: the table is about the first 1,024.",
+          ),
+        ]
+      : []),
+    ...(setup ? [text(SETUP)] : []),
   ];
+}
+
+interface Row {
+  left: string;
+  right: string;
+  /** The text it comes from. */
+  to?: Range;
+}
+
+/**
+ * Tells the lines of the page's setup, which come before `firstLine`. Those in a macro are not
+ * among them: what a macro makes belongs to the text that uses it.
+ */
+function setupLines(sources: string[], firstLine: number): Set<number> {
+  const lines = new Set<number>();
+  let depth = 0;
+  sources.slice(0, firstLine).forEach((line, i) => {
+    if (/^\s*(%i?r?macro|\.macro)\b/i.test(line)) depth++;
+    else if (/^\s*(%endm(acro)?|\.endm)\b/i.test(line)) depth--;
+    else if (depth === 0) lines.add(i);
+  });
+  return lines;
+}
+
+/** Takes the setup's lines from the section whose name is at `heading`, and says if there were any. */
+function dropSetup(rows: Row[], heading: number, setup: Set<number>): boolean {
+  let last = rows.findLastIndex(({ to }, i) => i > heading && to && setup.has(to.start.line));
+  if (last < 0) return false;
+  // The bytes after a label of the setup, up to what has a place in the text again.
+  while (last + 1 < rows.length && !rows[last + 1]?.to) last++;
+  const from = last + 1 < rows.length ? heading + 1 : heading;
+  rows.splice(from, last + 1 - from);
+  return true;
 }
 
 /**
  * The assembled program: each instruction as its address, its bytes and the
  * statement it comes from; data as its bytes and, where they are text, that.
+ * The lines before `firstLine` are the page's own, and what they made is left out.
  */
-export function listing(program: Program, source: string, syntax: Syntax): Item[] {
+export function listing(
+  program: Program,
+  source: string,
+  syntax: Syntax,
+  firstLine: number,
+): Item[] {
   const { file, code, gaps, labels } = program;
   const sources = source.split("\n");
   const written = new Map(
@@ -190,12 +260,15 @@ export function listing(program: Program, source: string, syntax: Syntax): Item[
       .map((d) => [d.name, d]),
   );
   const starts = [...code.keys(), ...(gaps?.keys() ?? [])].sort((a, b) => a - b);
-  const lines: { left: string; right: string; to?: Range }[] = [];
+  const lines: Row[] = [];
+  const setup = setupLines(sources, firstLine);
+  let dropped = false;
   let label = 0;
   let instruction = 0;
   for (const { name, start, size, at: offset } of program.sections) {
     if (lines.length >= MAX_LINES) break;
     const end = start + size;
+    const heading = lines.length;
     lines.push({ left: name, right: "" });
     if (name === STARTUP) {
       const address = start.toString(16).padStart(8, "0");
@@ -280,13 +353,15 @@ export function listing(program: Program, source: string, syntax: Syntax): Item[
       });
       at = stop;
     }
+    if (dropSetup(lines, heading, setup)) dropped = true;
   }
-  if (lines.length === 0) return [];
+  const note = dropped ? [text("What the page's setup made is not listed.")] : [];
+  if (lines.length === 0) return note;
   if (lines.length >= MAX_LINES) lines.push({ left: "…", right: "" });
   const width = Math.max(...lines.map(({ left, right }) => (right ? left.length : 0)));
   const shown = lines.map(({ left, right }) => (right ? `${left.padEnd(width)}  ${right}` : left));
   const mappings = lines.flatMap(({ to }, line) =>
-    to
+    to && to.start.line >= firstLine
       ? [
           {
             from: {
@@ -303,5 +378,6 @@ export function listing(program: Program, source: string, syntax: Syntax): Item[
       kind: "application/vnd.playground.code+json",
       data: { language: "text", text: shown.join("\n"), mappings },
     },
+    ...note,
   ];
 }

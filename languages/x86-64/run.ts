@@ -92,6 +92,7 @@ function report(
     machine.flagless > 0
       ? [stderr(`${line(machine.flagless)}: ${FLAGLESS}`), ...mark(machine.flagless, 2, FLAGLESS)]
       : [];
+  const count = `${machine.count.toLocaleString("en")} instructions`;
   if (outcome.by === "stopped") return { status: "ok", items: [] };
   if (outcome.by === "time")
     return {
@@ -99,7 +100,17 @@ function report(
       items: [
         ...warned,
         stderr(
-          `The program did not end: stopped after ${MAX_MS / 1000} seconds and ${machine.count.toLocaleString("en")} instructions, at ${line(machine.ip)}.`,
+          `The program did not end: stopped after ${MAX_MS / 1000} seconds and ${count}, at ${line(machine.ip)}.`,
+        ),
+      ],
+    };
+  if (outcome.by === "output")
+    return {
+      status: "error",
+      items: [
+        ...warned,
+        stderr(
+          `\nThe program printed more than the page takes: stopped after ${count}, at ${line(machine.ip)}. The last it printed is not shown.`,
         ),
       ],
     };
@@ -185,9 +196,10 @@ async function start({ syntax, outputs }: Config) {
     const told = report(outcome, program, machine, syntax, firstLine);
     if (outcome.by !== "stopped") {
       const { status } = told;
+      const setup = [...program.code.values()].some((r) => r.start.line < firstLine);
       keep({
-        registers: { status, items: registers(machine, text, syntax) },
-        memory: { status, items: memory(machine, program) },
+        registers: { status, items: registers(machine, text, syntax, setup) },
+        memory: { status, items: memory(machine, program, setup) },
       });
     }
     return told;
@@ -230,7 +242,7 @@ async function start({ syntax, outputs }: Config) {
       listing: async ({ document, firstLine }) => {
         const { problems, program } = await assembler.assemble(document.text);
         return program
-          ? { status: "ok", items: listing(program, document.text, syntax) }
+          ? { status: "ok", items: listing(program, document.text, syntax, firstLine) }
           : { status: "error", items: errors(problems, firstLine) };
       },
     },

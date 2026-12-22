@@ -1,2 +1,2 @@
 line 7: This division has no result: the divisor is 0, or the quotient is too large for its register. Has `rdx` the upper half of the number? (`xor edx, edx`, or `cqo` if it has a sign)
-The program wrote nothing to the memory.
+No write to the memory was seen.

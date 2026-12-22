@@ -53,43 +53,45 @@ export function labelAt({ labels, sections }: Program, address: number): string 
 
 /** An access to memory that failed, or a jump to where no code is. */
 function segment(
-  { at, from, fault, write }: Extract<End, { by: "fault" }>,
+  { at, from, fault, access }: Extract<End, { by: "fault" }>,
   program: Program,
   machine: Machine,
   syntax: Syntax,
 ): Fault {
   const target = program.sections.find(inside(fault));
   if (!program.sections.some((s) => s.code && inside(at)(s))) {
-    const where = target ? `${hex(at)}, in \`${target.name}\`` : hex(at);
+    const where = target
+      ? `${hex(at)}, in \`${target.name}\`, which is not for code`
+      : `${hex(at)}, ${machine.read(at, 1).length === 1 ? "memory that is not for code" : "where no code is"}`;
     // `ret`, with a prefix or with a number of bytes.
     const [first = 0, second = 0] = machine.read(from, 2);
     if (![0xc2, 0xc3].includes(first === 0xf2 || first === 0xf3 ? second : first))
-      return { at: from, message: `This goes to address ${where}, where no code is` };
+      return { at: from, message: `This goes to address ${where}` };
     if (machine.registers().general[4] === machine.top + 8n)
       return {
         at: from,
-        message: `Nothing called this code, so \`ret\` has no way back: end the program with the system call \`exit\` (${exit(syntax)})`,
+        message: `\`ret\` has no way back, as the stack holds no call here: a program ends with the system call \`exit\` (${exit(syntax)})`,
       };
     return {
       at: from,
-      message: `\`ret\` goes to the address on top of the stack, which is ${where}, where no code is: does this function pop all that it pushed?`,
+      message: `\`ret\` goes to the address on top of the stack, which is ${where}: does this function pop all that it pushed?`,
     };
   }
+  if (access === "unaligned")
+    return {
+      at,
+      message: `This wants an address that is a multiple of ${fault % 16 === 0 ? "32" : "16"}, and gets ${hex(fault)}: put \`${syntax === "nasm" ? "align 32" : ".balign 32"}\` before the data, or take the instruction for any address (\`movups\`, \`movdqu\`)`,
+    };
+  const verb = access === "write" ? "writes to" : "reads";
   if (fault < STACK_TOP - STACK_SIZE && fault > STACK_TOP - 9 * STACK_SIZE)
     return {
       at,
-      message: `The stack is full: its ${STACK_SIZE >> 20} MiB are used up. Does a function call itself without an end?`,
+      message: `This ${verb} address ${hex(fault)}, below the ${STACK_SIZE >> 20} MiB of the stack. Is the stack full, by a function that calls itself without an end?`,
     };
-  const verb = write ? "writes to" : "reads";
-  if (write && target && !target.writable)
+  if (access === "write" && machine.read(fault, 1).length === 1)
     return {
       at,
-      message: `This writes to ${hex(fault)}, in \`${target.name}\`, which can only be read`,
-    };
-  if (machine.read(fault, 1).length === 1 && fault % 32 !== 0)
-    return {
-      at,
-      message: `This ${verb} ${hex(fault)}, and it wants an address that is a multiple of ${fault % 16 === 0 ? "32" : "16"}: put \`${syntax === "nasm" ? "align 32" : ".balign 32"}\` before the data, or take the instruction for any address (\`movups\`, \`movdqu\`)`,
+      message: `This writes to ${hex(fault)}, ${target ? `in \`${target.name}\`, which` : "memory that"} can only be read`,
     };
   const small = fault >= 0 && fault < 65536 ? ". Should a register hold an address here?" : "";
   return {
@@ -126,7 +128,7 @@ function trap(
       if (first === 0xf0)
         return say("`lock` goes only with an instruction that reads and writes memory");
       return say(
-        "The processor here does not have this instruction. It has those of a processor with AVX2, BMI2 and FMA, without AES, SHA, AVX-512 and MMX",
+        "The processor here does not have this instruction. It has those of a processor with AVX2, BMI2 and FMA, without AES, SHA, AVX-512, MMX, `fxsave` and `xsave`",
       );
     }
     case TRAP.halt:
@@ -172,6 +174,12 @@ export function faultOf(
         : undefined;
     case "call": {
       const name = callName(end.call);
+      if (name === "mmap")
+        return {
+          at: end.at,
+          message:
+            "This asks for memory shared with a file (`MAP_SHARED`), and what is written there would not reach the file here: write with the system call `write`, or take `MAP_PRIVATE`",
+        };
       return {
         at: end.at,
         message: name
