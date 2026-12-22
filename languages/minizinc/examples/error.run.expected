@@ -1,0 +1,3 @@
+Error: type error: type error in operator application for `'+''. No matching operator found with left-hand side type `var int' and right-hand side type `string'
+model.mzn:5.12-22
+5:12 error: type error in operator application for `'+''. No matching operator found with left-hand side type `var int' and right-hand side type `string'

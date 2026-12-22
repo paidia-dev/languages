@@ -1,0 +1,13 @@
+Solution	row
+1	[4, 2, 7, 3, 6, 8, 5, 1]
+1 solution. There may be more: the argument -a asks for all.
+row:
+Index	Value
+1	4
+2	2
+3	7
+4	3
+5	6
+6	8
+7	5
+8	1

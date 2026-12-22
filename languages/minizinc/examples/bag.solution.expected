@@ -1,0 +1,25 @@
+Solution	packed
+1	{}
+2	{Lamp}
+3	{Camera}
+4	{Stove}
+5	{Lamp, Camera}
+6	{Stove, Lamp}
+7	{Rope, Camera}
+8	{Water}
+9	{Stove, Camera}
+10	{Lamp, Water}
+11	{Stove, Lamp, Camera}
+12	{Camera, Water}
+13	{Stove, Water}
+14	{Lamp, Camera, Water}
+15	{Stove, Lamp, Water}
+16	{Rope, Camera, Water}
+17	{Lamp, Book, Camera, Water}
+18	{Stove, Camera, Water}
+19	{Stove, Lamp, Camera, Water}
+20	{Stove, Rope, Camera, Water}
+21	{Stove, Lamp, Book, Camera, Water}
+22	{Tent, Camera, Water}
+23	{Stove, Lamp, Rope, Camera, Water}
+The last solution is optimal.

@@ -1,0 +1,110 @@
+{
+  "name": "MiniZinc",
+  "scopeName": "source.minizinc",
+  "patterns": [{ "include": "#all" }],
+  "repository": {
+    "all": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#item" },
+        { "include": "#word" },
+        { "include": "#number" },
+        { "include": "#call" },
+        { "include": "#symbol" }
+      ]
+    },
+    "comment": {
+      "patterns": [
+        { "name": "comment.line.percentage.minizinc", "match": "%.*$" },
+        { "name": "comment.block.minizinc", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.minizinc",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "meta.interpolation.minizinc",
+          "begin": "\\\\\\(",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.minizinc" } },
+          "end": "\\)",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.minizinc" } },
+          "patterns": [{ "include": "#nested" }, { "include": "#all" }]
+        },
+        {
+          "name": "constant.character.escape.minizinc",
+          "match": "\\\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)"
+        }
+      ]
+    },
+    "nested": {
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [{ "include": "#nested" }, { "include": "#all" }]
+    },
+    "item": {
+      "patterns": [
+        {
+          "match": "\\b(enum|type)\\s+('[^'\\n]*'|[A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.minizinc" },
+            "2": { "name": "entity.name.type.minizinc" }
+          }
+        },
+        {
+          "match": "\\b(predicate|test|annotation)\\s+('[^'\\n]*'|[A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.minizinc" },
+            "2": { "name": "entity.name.function.minizinc" }
+          }
+        },
+        {
+          "name": "keyword.control.minizinc",
+          "match": "\\b(?:constraint|solve|satisfy|minimize|maximize|output|include)\\b"
+        }
+      ]
+    },
+    "word": {
+      "patterns": [
+        {
+          "name": "keyword.control.minizinc",
+          "match": "\\b(?:if|then|elseif|else|endif|let|in|where|case|of|default|op)\\b"
+        },
+        {
+          "name": "storage.modifier.minizinc",
+          "match": "\\b(?:var|par|opt|any|function)\\b"
+        },
+        {
+          "name": "storage.type.minizinc",
+          "match": "\\b(?:int|float|bool|string|ann|array|list|set|tuple|record|enum|type|predicate|test|annotation)\\b"
+        },
+        {
+          "name": "keyword.operator.word.minizinc",
+          "match": "\\b(?:not|xor|div|mod|union|intersect|diff|symdiff|subset|superset)\\b"
+        },
+        { "name": "constant.language.minizinc", "match": "\\b(?:true|false|infinity)\\b|<>" }
+      ]
+    },
+    "number": {
+      "name": "constant.numeric.minizinc",
+      "match": "\\b(?:0x[0-9A-Fa-f]+|0o[0-7]+|0b[01]+|\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)\\b"
+    },
+    "call": {
+      "patterns": [
+        { "name": "entity.name.function.minizinc", "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()" },
+        { "name": "variable.other.minizinc", "match": "'[^'\\n]*'|\\$*\\b[A-Za-z_]\\w*" }
+      ]
+    },
+    "symbol": {
+      "patterns": [
+        {
+          "name": "keyword.operator.minizinc",
+          "match": "<->|->|<-|::|\\.\\.|/\\\\|\\\\/|\\+\\+|[<>!=]=|~[-+*/=]?|[-+*/^<>=]"
+        },
+        { "name": "punctuation.minizinc", "match": "\\[\\||\\|\\]|[()\\[\\]{},;:|.]" }
+      ]
+    }
+  }
+}

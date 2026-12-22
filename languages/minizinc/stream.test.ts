@@ -1,0 +1,92 @@
+import { describe, expect, test } from "vitest";
+import { countLines, type Message, rangeOf, Text } from "./stream.ts";
+
+const printed = (argv: string[], messages: Message[]) => {
+  const text = new Text(argv);
+  return messages.map((message) => text.of(message).text).join("");
+};
+
+const SOLUTION: Message = { type: "solution", output: { dzn: "x = 1;\n" }, time: 120 };
+const STATUS: Message = { type: "status", status: "OPTIMAL_SOLUTION", time: 250 };
+
+describe("the text of the command", () => {
+  test("a solution, its separator and the status", () => {
+    expect(printed([], [SOLUTION, STATUS])).toBe("x = 1;\n----------\n==========\n");
+  });
+
+  test("the separator has a line of its own, whatever the model prints", () => {
+    const solution: Message = { type: "solution", output: { raw: "one" } };
+    expect(printed([], [solution])).toBe("one\n----------\n");
+    expect(printed([], [{ type: "solution", output: { raw: "" } }])).toBe("----------\n");
+  });
+
+  test("a warning names each place on the way once", () => {
+    const frame = (firstColumn: number, description: string, isCompIter = false) => ({
+      location: { filename: "/model.mzn", firstLine: 2, firstColumn, lastLine: 2, lastColumn: 9 },
+      description,
+      isCompIter,
+    });
+    const stack = [frame(1, "call 'forall'"), frame(3, "i = 1", true)];
+    expect(printed([], [{ type: "warning", message: "odd", stack }])).toBe(
+      "Warning: odd\n/model.mzn:2.1-9\n  in call 'forall'\n    with i = 1\n\n",
+    );
+  });
+
+  test("the reader's options shape it", () => {
+    expect(printed(["--output-time"], [SOLUTION, STATUS])).toBe(
+      "x = 1;\n% time elapsed: 0.12 s\n----------\n==========\n% time elapsed: 0.25 s\n",
+    );
+    expect(
+      printed(
+        ["--soln-sep", "", "--soln-comma", ",", "--search-complete-msg", "done"],
+        [SOLUTION, SOLUTION, STATUS],
+      ),
+    ).toBe("x = 1;\n,\nx = 1;\ndone\n");
+  });
+
+  test("statistics are printed when the reader asks", () => {
+    const messages: Message[] = [
+      { type: "statistics", statistics: { flatTime: 0.1, method: "minimize" } },
+      { type: "statistics", statistics: { failures: 3 } },
+    ];
+    expect(printed([], messages)).toBe("");
+    expect(printed(["-s"], messages)).toBe(
+      '% Generated FlatZinc statistics:\n%%%mzn-stat: flatTime=0.1\n%%%mzn-stat: method="minimize"\n%%%mzn-stat-end\n%%%mzn-stat: failures=3\n%%%mzn-stat-end\n',
+    );
+    expect(printed(["--solver-statistics"], messages)).toBe(
+      "%%%mzn-stat: failures=3\n%%%mzn-stat-end\n",
+    );
+  });
+});
+
+describe("places", () => {
+  const location = (firstLine: number, firstColumn: number, lastColumn: number) => ({
+    filename: "/model.mzn",
+    firstLine,
+    firstColumn,
+    lastLine: firstLine,
+    lastColumn,
+  });
+
+  test("a place in the document, whose columns count bytes", () => {
+    const message = "";
+    expect(rangeOf({ message, location: location(2, 5, 6) }, "% a\né = xy;\n")).toEqual({
+      start: { line: 1, character: 3 },
+      end: { line: 1, character: 5 },
+    });
+    const library = { ...location(2, 1, 1), filename: "std/redefs.mzn" };
+    expect(rangeOf({ message, location: library }, "a\nb")).toBeUndefined();
+    const stack = [{ location: location(1, 1, 1), description: "call 'p'", isCompIter: false }];
+    expect(rangeOf({ message, location: library, stack }, "a\nb")).toEqual({
+      start: { line: 0, character: 0 },
+      end: { line: 0, character: 1 },
+    });
+  });
+
+  test("lines count from the reader's first; a hidden one is named", () => {
+    expect(countLines("/model.mzn:5.3-9\n", 2)).toBe("model.mzn:3.3-9\n");
+    expect(countLines("model.mzn:5.3-7.9: x", 2)).toBe("model.mzn:3.3-5.9: x");
+    expect(countLines("model.mzn:2.3-9", 2)).toBe("model.mzn:hidden line 2.3-9");
+    expect(countLines("model.mzn:2.3-9", 0)).toBe("model.mzn:2.3-9");
+  });
+});

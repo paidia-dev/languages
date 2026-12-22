@@ -1,0 +1,12 @@
+Solution	colour
+1	[WA: Blue, NT: Green, SA: Red, Q: Blue, NSW: Green, V: Blue, T: Red]
+1 solution. There may be more: the argument -a asks for all.
+colour:
+Index	Value
+WA	Blue
+NT	Green
+SA	Red
+Q	Blue
+NSW	Green
+V	Blue
+T	Red

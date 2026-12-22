@@ -1,0 +1,253 @@
+/**
+ * The messages of `minizinc --json-stream`, and the text the command prints without it: a run of
+ * this package reads the first, for its tables and marks, and shows the second.
+ */
+import type { Range } from "@paidia/protocol";
+
+/** The names the reader's document and input have in MiniZinc's messages. */
+export const MODEL = "model.mzn";
+export const DATA = "data";
+/** Where the model is flattened to: a device that solver.ts reads. */
+export const FLAT = "/dev/flat";
+/** Characters of the flat model that are shown; one more is sent, to know that there is more. */
+export const MAX_FLAT = 1 << 19;
+/** As many solutions come whole; then they are counted, and one each second still comes. */
+export const WHOLE = 1000;
+
+export interface Location {
+  filename: string | null;
+  firstLine: number;
+  firstColumn: number;
+  lastLine: number;
+  lastColumn: number;
+}
+
+interface Frame {
+  location: Location;
+  description: string;
+  /** Whether it is a variable of a comprehension, with its value. */
+  isCompIter: boolean;
+}
+
+interface Problem {
+  location?: Location;
+  message: string;
+  /** What was being evaluated, from the outside in. */
+  stack?: Frame[];
+}
+
+export type Message =
+  | {
+      type: "solution";
+      output: { raw?: string; dzn?: string; json?: unknown; [section: string]: unknown };
+      /** Milliseconds since the start. */
+      time?: number;
+    }
+  | { type: "statistics"; statistics: Record<string, unknown> }
+  | { type: "status"; status: Status; time?: number }
+  | ({ type: "error"; what: string } & Problem)
+  | ({ type: "warning" } & Problem)
+  | { type: "trace"; section: string; message: string | { message: string; location: Location } }
+  | { type: "comment"; comment: string }
+  | { type: "core"; core: string[] }
+  /** Solutions that are counted only: of this package (solver.ts). */
+  | { type: "more"; solutions: number }
+  /** A piece of the flat model: of this package (solver.ts). */
+  | { type: "flat"; text: string };
+
+export type Status =
+  | "ALL_SOLUTIONS"
+  | "OPTIMAL_SOLUTION"
+  | "UNSATISFIABLE"
+  | "UNBOUNDED"
+  | "UNSAT_OR_UNBOUNDED"
+  | "UNKNOWN"
+  | "ERROR";
+
+const STATUS_TEXT: Record<Status, string> = {
+  ALL_SOLUTIONS: "==========",
+  OPTIMAL_SOLUTION: "==========",
+  UNSATISFIABLE: "=====UNSATISFIABLE=====",
+  UNBOUNDED: "=====UNBOUNDED=====",
+  UNSAT_OR_UNBOUNDED: "=====UNSATorUNBOUNDED=====",
+  UNKNOWN: "=====UNKNOWN=====",
+  ERROR: "=====ERROR=====",
+};
+
+/** The options that only shape the text, with what they stand for. */
+const SEPARATOR = ["--soln-sep", "--soln-separator", "--solution-separator"];
+const COMMA = ["--soln-comma", "--solution-comma"];
+const STATUS_OPTIONS: Record<string, Status[]> = {
+  "--unsat-msg": ["UNSATISFIABLE"],
+  "--unsatisfiable-msg": ["UNSATISFIABLE"],
+  "--unbounded-msg": ["UNBOUNDED"],
+  "--unsatorunbnd-msg": ["UNSAT_OR_UNBOUNDED"],
+  "--unknown-msg": ["UNKNOWN"],
+  "--error-msg": ["ERROR"],
+  "--search-complete-msg": ["ALL_SOLUTIONS", "OPTIMAL_SOLUTION"],
+};
+
+const seconds = (ms: number) => `% time elapsed: ${(ms / 1000).toFixed(2)} s\n`;
+
+/** `model.mzn:3.12-45`, or `model.mzn:3.12-4.5` over several lines, as MiniZinc writes it. */
+export function placeText({ filename, firstLine, firstColumn, lastLine, lastColumn }: Location) {
+  const end = firstLine === lastLine ? `${lastColumn}` : `${lastLine}.${lastColumn}`;
+  return `${filename ?? ""}:${firstLine}.${firstColumn}-${end}`;
+}
+
+/** Where a problem arose, from the outside in: each place once, above what stands there. */
+function stackText(stack: Frame[]): string {
+  let line = "";
+  return stack
+    .map(({ location, isCompIter, description }) => {
+      const before = line;
+      line = `${location.filename}:${location.firstLine}`;
+      const place = line === before ? "" : `${placeText(location)}\n`;
+      return `${place}${isCompIter ? "    with" : "  in"} ${description}\n`;
+    })
+    .join("");
+}
+
+/** What the command prints, message by message, for the reader's arguments. */
+export class Text {
+  /** Whether the reader wants the better and better solutions, not only the best. */
+  readonly intermediate: boolean;
+  readonly #json: boolean;
+  readonly #time: boolean;
+  readonly #compiler: boolean;
+  readonly #solver: boolean;
+  readonly #separator: string;
+  readonly #comma: string;
+  readonly #status = { ...STATUS_TEXT };
+  #solutions = 0;
+
+  constructor(argv: string[]) {
+    const has = (...names: string[]) => argv.some((arg) => names.includes(arg));
+    const value = (names: string[]) => {
+      const at = argv.findLastIndex((arg) => names.includes(arg));
+      return at < 0 ? undefined : argv[at + 1];
+    };
+    this.intermediate =
+      has("-a", "--all", "--all-solns", "--all-solutions") ||
+      has("-i", "--intermediate", "--intermediate-solutions");
+    this.#json = has("--json-stream");
+    this.#time = has("--output-time");
+    this.#compiler = has("-s", "--statistics", "--compiler-statistics");
+    this.#solver = has("-s", "--statistics", "--solver-statistics");
+    this.#separator = value(SEPARATOR) ?? "----------";
+    this.#comma = value(COMMA) ?? "";
+    for (const [name, statuses] of Object.entries(STATUS_OPTIONS)) {
+      const text = value([name]);
+      if (text !== undefined) for (const status of statuses) this.#status[status] = text;
+    }
+  }
+
+  /** The text of a message; errors go to standard error by themselves (playground.cpp). */
+  of(message: Message): { stream: "stdout" | "stderr"; text: string } {
+    const out = (text: string) => ({ stream: "stdout" as const, text });
+    if (message.type === "flat" || message.type === "more") return out("");
+    if (message.type === "statistics")
+      if (!(isCompiler(message.statistics) ? this.#compiler : this.#solver)) return out("");
+    if (this.#json) return out(`${JSON.stringify(message)}\n`);
+    switch (message.type) {
+      case "solution": {
+        const comma = this.#comma !== "" && this.#solutions++ > 0 ? `${this.#comma}\n` : "";
+        const time = this.#time && message.time !== undefined ? seconds(message.time) : "";
+        const separator = this.#separator === "" ? "" : `${this.#separator}\n`;
+        return out(`${comma}${solutionText(message.output)}${time}${separator}`);
+      }
+      case "status": {
+        const text = this.#status[message.status];
+        const time = this.#time && message.time !== undefined ? seconds(message.time) : "";
+        return out(`${text === "" ? "" : `${text}\n`}${time}`);
+      }
+      case "statistics": {
+        const title = "% Generated FlatZinc statistics:";
+        return out(
+          [
+            ...(isCompiler(message.statistics) ? [title] : []),
+            ...Object.entries(message.statistics).map(
+              ([name, value]) => `%%%mzn-stat: ${name}=${JSON.stringify(value)}`,
+            ),
+            "%%%mzn-stat-end\n",
+          ].join("\n"),
+        );
+      }
+      case "warning": {
+        const { location, stack = [] } = message;
+        const place = location ? `${placeText(location)}\n` : "";
+        return {
+          stream: "stderr",
+          text: `Warning: ${message.message}\n${stack.length > 0 ? stackText(stack) : place}\n`,
+        };
+      }
+      case "trace":
+        return typeof message.message === "string"
+          ? out(message.message)
+          : {
+              stream: "stderr",
+              text: `${placeText(message.message.location)}:\n  ${message.message.message}\n`,
+            };
+      case "comment":
+        return out(message.comment);
+      case "core":
+        return out(`%%%mzn-core: [${message.core.join(", ")}]\n`);
+      case "error":
+        return out("");
+      default:
+        // A message this package does not know is shown as it came.
+        return out(`${JSON.stringify(message)}\n`);
+    }
+  }
+}
+
+/** Whether statistics are those of the compiler, not of a solver. */
+export const isCompiler = (statistics: Record<string, unknown>) => "flatTime" in statistics;
+
+/**
+ * The text of a solution: of the model's own output items, or else the values of its variables. An
+ * `--output-mode' of the reader's gives one section only.
+ */
+function solutionText({ raw, dzn, json }: { raw?: string; dzn?: string; json?: unknown }): string {
+  if (json !== undefined) return `${JSON.stringify(json, null, 2)}\n`;
+  const text = raw ?? dzn ?? "";
+  return text === "" || text.endsWith("\n") ? text : `${text}\n`;
+}
+
+/** The innermost place of a message in the document; none when it is about another file. */
+export function rangeOf({ location, stack = [] }: Problem, source: string): Range | undefined {
+  const places = [...stack.map((frame) => frame.location), ...(location ? [location] : [])];
+  const place = places.findLast(
+    ({ filename, firstLine }) => filename?.endsWith(MODEL) && firstLine > 0,
+  );
+  if (!place) return undefined;
+  const lines = source.split("\n");
+  // Columns count bytes, from 1, and the last one is inside.
+  const at = (line: number, bytes: number) => {
+    const index = Math.min(line - 1, lines.length - 1);
+    const head = new TextEncoder().encode(lines[index] ?? "").subarray(0, Math.max(0, bytes));
+    return { line: index, character: new TextDecoder().decode(head).length };
+  };
+  return {
+    start: at(place.firstLine, place.firstColumn - 1),
+    end: at(place.lastLine, place.lastColumn),
+  };
+}
+
+/**
+ * MiniZinc's text with its line numbers as the reader counts them, from the first line of their
+ * code: the first `firstLine` lines of the document are hidden from them, and a place there says so.
+ */
+export function countLines(text: string, firstLine: number): string {
+  return text.replace(
+    /\/?\bmodel\.mzn:(\d+)(?:\.(\d+)-(?:(\d+)\.)?(\d+))?/g,
+    (_, line: string, first?: string, lastLine?: string, last?: string) => {
+      const hidden = Number(line) <= firstLine;
+      const own = (n: string) => (hidden ? n : String(Number(n) - firstLine));
+      const place = `${MODEL}:${hidden ? "hidden line " : ""}${own(line)}`;
+      return first === undefined
+        ? place
+        : `${place}.${first}-${lastLine ? `${own(lastLine)}.` : ""}${last}`;
+    },
+  );
+}
