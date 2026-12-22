@@ -18,6 +18,20 @@ precedence = "override"
 SPDX-FileCopyrightText = "The js_of_ocaml and wasm_of_ocaml authors"
 SPDX-License-Identifier = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"
 
+# A patch of Abella's source (GPL-3.0-only).
+[[annotations]]
+path = "modules/languages/_abella/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Abella authors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# Patches of Elpi's source (LGPL-2.1-or-later).
+[[annotations]]
+path = "modules/languages/_elpi/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Elpi authors"
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
 # Patches of Lean's source (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_lean/*.patch"

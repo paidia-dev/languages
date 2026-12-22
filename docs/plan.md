@@ -21,6 +21,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Python | D28, Pyodide's packages L28 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
 | Agda | D30, Agda 2.9.0 built from its release L27 |
+| Abella, Elpi (after the split) | L56 |
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
 | SQL | D42, SQLite's own WebAssembly build L22 |
@@ -328,6 +329,7 @@ none of the old ones is kept. What changed here:
   | Elixir | `stdin`, `argv` | `IO.gets`, `IO.stream`; `System.argv/0`, as for `elixir main.exs` (L45) |
   | Scheme | `stdin`, `argv` | the current input port, `(command-line)` after `main.scm`, set by the driver (`i` and `v` requests) |
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
+  | Elpi | `stdin`, `argv` | `std_in`; `main` with the arguments as a list of strings (L56) |
   | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
   | JavaScript, TypeScript | none | a browser worker has no input stream: the packages need a convention first (a global the program reads), which the protocol does not name |
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
@@ -338,7 +340,7 @@ none of the old ones is kept. What changed here:
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
   | jq | `stdin`, `argv` | the JSON it reads; its own options, such as `-r` or `--arg name value` (L35) |
   | Forth | `stdin` | `KEY` a character, `ACCEPT` a line (L35); Forth has no arguments |
-  | SQL, Rocq, Agda, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
+  | SQL, Rocq, Agda, Abella, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
 
   Each declared language has an example `input.<ext>` with a default for an empty input, so the
   kit runs it as it is; the site shows `inputs` on that example only.
@@ -3017,3 +3019,94 @@ release, 1.7.1, is of 2011 and has no WebAssembly build.
 Checked by the unit tests (messages, places, the outline), `twelf-conformance`, `twelf-examples`
 (the outputs, runs at the same time, one that is stopped, a full memory, the editor),
 `twelf-upstream` and the spec in three browsers, which stops an endless search too.
+
+
+### L56. Abella and Elpi, by OCaml's WebAssembly backend (2026-12-22)
+
+Two programs in OCaml whose own projects compile them for the browser. Each is built here from its
+release with nixpkgs' OCaml 5.5, by wasm_of_ocaml, and by js_of_ocaml for a browser without
+WebAssembly's garbage collection. Neither needs a thread, a network or evaluated JavaScript.
+
+**Abella (`abella`).** Abella 2.1.0.2, a proof assistant for languages with binders.
+
+- **Whose build.** Abella's library, which its own web page also runs, with an adapter of this
+  package (`languages/abella/playground`) in the place of that page's. One patch, `poll.patch`:
+  normalization, which every search does, calls a function now and then, so that a command that
+  takes too long ends with a message. Abella has a time limit only where OCaml has signals.
+- **Steps and goals** are the framework's, as Rocq's are (D95): a command on or back, or to the
+  cursor; the goals where the proof stands or at the cursor, each name with its detail. The state
+  after each command is a value that is kept, so a step back or an edit runs nothing before it
+  again.
+- **Three outputs, each on its own.** `goals`; `run`, which says what `Query` and `Show` answer
+  and how many theorems are proved; `theorems`, a table that follows the text. All three and the
+  editor read the same states: nothing is checked twice. No group is offered.
+- **Checking stops at the first command that fails,** as the command `abella` does. A theorem whose
+  proof is not finished is an error at its name.
+- **Time.** A command has 3 s while the reader types, 15 s for the goals and 50 s on Run. One that
+  takes longer in the editor is an information that says to press Run.
+- **Files.** `Specification` and `Import` find the page's files, and `Specification` also the 33
+  specifications of Abella's own examples by name; pointing at the name shows the text. The editor
+  knows the page's files only once an output was asked for: the host sends them with that.
+- **Left out.** The notes `Reading specification` and `Importing`, and writing a compiled file.
+
+**Elpi (`elpi`).** Elpi 4.1.3, a λProlog with constraints.
+
+- **Whose build.** Elpi's web runner (`webrunner/`): its interface for JavaScript, and elpi-lsp,
+  its language server, with the driver for a worker. The grammar is that of its VS Code extension.
+- **`web.patch`.** That interface finds only the first answer; the patch adds the REPL's loop over
+  all of them, the program's input and output, and files to read. Elpi's builtins that open a file
+  or run a command now ask functions a host can set.
+- **`integers.patch`.** An integer of OCaml has 63 bits natively, 32 in JavaScript and 31 in
+  WebAssembly, and wraps in silence: `X is 100000 * 100000` was negative. The patch keeps a
+  program's integers in 64-bit ones, cut to 63 bits, so each result is the native one.
+- **A run** has an instance of its own, so nothing of a run is left for the next. It runs `main`,
+  if the text or a file of the page has one, as `elpi -test` does (or `elpi -exec main -- ARGS`, if
+  `main` takes a list), then answers every query, a comment `% ?- goal.`, as the REPL does: a table
+  with a column for each variable and one for the constraints left, or `true.` and `false.`; the
+  first 100 answers, and a note if there may be more. The two are parts of one output: what `main`
+  prints, and the answers.
+- **What a program cannot do here** ends in a message that says so: write a file, run a command.
+  It reads the page's files. Comparing or printing a term nested about a thousand levels deep
+  (`s (s (s …))`) fills the browser's stack, and a message says so; the command goes past 300 000.
+  A list is no such term: one of a million elements works.
+- **The editor** has elpi-lsp's syntax, type and determinacy errors, types on hover, definitions,
+  other uses and colours. elpi-lsp has no completion: that is this package's, from the
+  documentation of Elpi's builtins and the names of the text. A program that accumulates a file of
+  the page has only its syntax checked before Run, and an information at that line says so.
+- **Left out.** Tracing, `elpi.toml`, plugins and Elpi's tests' own quotation.
+
+**Both.** The runtime of a program compiled by js_of_ocaml or wasm_of_ocaml listens for the
+worker's errors for ever, which keeps the program's memory. A worker that loads it again (a run of
+Elpi, a prover whose stack was full) loads it through `languages/ocaml-script.ts`, which leaves the
+listener out. `languages/text.ts` turns OCaml's places, in bytes, into the protocol's.
+
+**Licences,** all of rule 7: Abella GPL-3.0-only (a bundled toolchain); Elpi LGPL-2.1-or-later;
+OCaml's library, the two backends' runtimes, re, menhirLib and stdlib-shims, LGPL with OCaml's
+linking exception; yojson BSD-3-Clause; base64, lsp and uutf ISC; ppx_deriving, atdgen, findlib,
+ppx_yojson_conv and Elpi's grammar MIT. Each text is beside the module.
+
+**Sizes and times.** Abella 0.19 MB to download, 1.8 MB on disk with both variants; Elpi 0.52 MB and
+4.6 MB. On a machine with 16 cores that others used too (load 61 to 65 at full speed, 67 to 73 at
+half a core), so upper bounds. Half a core is a CPU quota on the browser and the test's driver
+together. In the WebAssembly variant:
+
+| | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Abella: start | 0.2 s | 0.3 s | 0.3 s |
+| Abella: first run | 0.1 s | 0.1 s | 0.1 s |
+| Elpi: both workers start | 0.8 s | 1.0 s | 1.2 s |
+| Elpi: first run | 0.1 s | 0.1 s | 0.1 s |
+| Elpi: next run, with a new instance | 0.2 s | 0.4 s | 0.5 s |
+| half a core: Abella: start | 0.4 s | 0.4 s | 0.7 s |
+| half a core: Abella: first run | 0.2 s | 0.1 s | 0.2 s |
+| half a core: Elpi: both workers start | 1.0 s | 1.5 s | 1.6 s |
+| half a core: Elpi: next run | 0.6 s | 1.3 s | 1.0 s |
+
+In the JavaScript variant a run of Elpi after the first takes 0.6 to 1.6 s, and 1.9 to 4.8 s at half a
+core. `timeoutMs` is 20 s for Elpi and 60 s for Abella: the rest is for the program and the proof.
+
+Checked by `<id>-conformance`, `<id>-examples` and the specs in three browsers; `abella-native`
+(every example of Abella's source, the goals of its proofs and files with a fault, against the
+command); `elpi-native` (the programs of Elpi's test suite, queries and inputs, against the command
+and its REPL); `abella-steps` and `elpi-behaviour` (documents at the same time, a stopped run, one
+without end, a full stack, files, hidden lines), each in both variants.

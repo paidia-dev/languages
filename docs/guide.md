@@ -78,6 +78,9 @@ Routes of one language or two:
 - `typst`: a server in Rust, JSON-RPC by hand, as the framework's `templates/rust`
 - `ocaml`, `oxcaml`: a toplevel built by wasm_of_ocaml, with a js_of_ocaml variant to fall back to,
   under a TypeScript server; Merlin by js_of_ocaml
+- `abella`, `elpi`: programs in OCaml with a web build of their own, compiled by wasm_of_ocaml, with
+  a js_of_ocaml variant to fall back to, under a server in TypeScript: a prover's library behind a
+  small adapter in OCaml, and an interpreter's web runner and its language server
 - `rocq`: an existing worker (coq-lsp) behind an adapter
 - `rocq-server`: a native server on a remote (rocq-lsp) behind the adapter of `rocq`
 - `lean`: a native server on a remote (`lake serve`) behind an adapter in TypeScript, which would serve
@@ -124,7 +127,7 @@ do. An interpreter or a toplevel takes both; a compiled language
 takes both on its run step; a checker or a proof assistant takes neither. The kit proves that the
 worker accepts them, and runs an example with the input it names (`stdin`, a file, and `argv`). The
 language adds `languages/<id>/input.check.ts` (copy `python`'s), a `checks.<id>-input` that runs a
-program reading both (`go` does it in `go-behaviour`), and an
+program reading both (`go` and `elpi` do it in `<id>-behaviour`), and an
 example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
 Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
 takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
@@ -136,12 +139,14 @@ for as the program needs them. `arm64`'s `check.ts` proves both.
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
 and serves the methods: `rocq` steps a sentence at a time, says what coq-lsp is still checking,
 and gives its goals as the goals kind, each name a tag whose detail `playground/inspect` gives;
-its goals output follows the cursor (`follow: "cursor"`). On the first example the kit checks
+its goals output follows the cursor (`follow: "cursor"`). `abella` does the same a command at a
+time, from states it keeps, and needs no `viewRange`. On the first example the kit checks
 that the manifest's features are the worker's, and the answers of `playground/step`,
 `playground/checking` and `playground/viewRange`; it skips `playground/inspect`, as it lists
-no goals kind. `tests/rocq.spec.ts` steps and asks a name's detail in three browsers. A checker
-that takes a module whole declares only `inspect` and gives the goals kind: `agda` after a
-check, from Agda's holes; its examples check (`verify.ts`) asks a name's detail.
+no goals kind. `tests/rocq.spec.ts` and `tests/abella.spec.ts` step in three browsers. The site
+gives a package with `steps` the step controls. A checker that takes a module whole declares only
+`inspect` and gives the goals kind: `agda` after a check, from Agda's holes; its examples check
+(`verify.ts`) asks a name's detail.
 
 The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm-core` and `packages.test-harness`), and the npm packages it builds, which

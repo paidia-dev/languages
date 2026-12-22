@@ -105,6 +105,8 @@ in
         "cpp"
         "rzk"
         "twelf"
+        "abella"
+        "elpi"
         "rust"
         "go"
         "arm64"
