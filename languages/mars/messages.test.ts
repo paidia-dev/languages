@@ -130,7 +130,7 @@ test.each([
     "error",
     "The program did not end: stopped after 20 seconds and 1,234 instructions, at line 3.\n",
   ],
-  [{ by: "stopped" }, "error", "The program was stopped.\n"],
+  [{ by: "stopped" }, "error", ""],
 ] as [Outcome, string, string][])("an end: %o", (outcome, status, said) => {
   const program = {
     getCompiledStatements: () => [

@@ -18,8 +18,10 @@ export interface Ran {
   before: bigint[];
 }
 
+/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
+  id: "end",
   data: { stream: "stderr", text: `${text}\n` },
 });
 
@@ -127,6 +129,6 @@ export function report(
     case "nothing":
       return note("There is no instruction to start at.");
     case "stopped":
-      return { status: "error", items: [stderr("The program was stopped.")] };
+      return { status: "error", items: [] };
   }
 }

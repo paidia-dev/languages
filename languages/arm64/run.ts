@@ -5,15 +5,15 @@
  *
  * - `run` streams what the program prints and gives it the reader's input; where
  *   it stopped by a fault is a diagnostic, and what `.mverify` found a verdict.
- * - `registers` and `memory` show the machine the document's last run left. The host asks for
- *   them after `run`, unless the reader stopped that; asked again, or alone, they run the program
- *   themselves, on what its last run was given.
+ * - `registers` and `memory` show the machine the document's last run left; asked again, or alone,
+ *   they run the program themselves (../last-run.ts).
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { type ProduceContext, serve } from "@paidia/worker";
+import { LastRuns } from "../last-run.ts";
 import type { Problem, Program } from "./assembler.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { loadAssembler, loadMachine } from "./load.ts";
@@ -31,8 +31,6 @@ const world = (
 type Status = "ok" | "error";
 
 const MAX_VERDICTS = 256;
-/** The documents whose machine is kept after their last run. */
-const MAX_KEPT = 4;
 
 /** A program that ran, and how. */
 interface Ran {
@@ -61,19 +59,6 @@ const errors = (problems: Problem[], firstLine: number): Item[] => [
       .join("\n"),
   ),
 ];
-
-/** Gives the lines of `input`, then those of `more`, which it adds to them. */
-const reader = (input: string[], more: () => Promise<string | null>) => {
-  let next = 0;
-  return async () => {
-    if (next === input.length) {
-      const line = await more();
-      if (line === null) return null;
-      input.push(line);
-    }
-    return input[next++] ?? null;
-  };
-};
 
 /** What to say of how a program ended, and whether that is an error. */
 function report(
@@ -167,58 +152,33 @@ async function start(config: Config) {
   const assembler = await loadAssembler();
   const machineOf = loadMachine();
 
-  /** What a document's last run was given, from the run's start. */
-  interface Given {
-    text: string;
-    /** The whole text of the page's field, or the lines that the reader has typed so far. */
-    input: string[];
-  }
-  /** What that run left. A stopped one leaves nothing. */
+  /** What a run leaves: the errors of a program that did not assemble, or what ran. */
   interface Left {
     status: Status;
-    /** The errors of a program that did not assemble, or what ran. */
     result: Problem[] | Ran;
-    /** The outputs that have shown it. */
-    shown: Set<string>;
   }
-  /** Both by the document's URI. */
-  const given = new Map<string, Given>();
-  const left = new Map<string, Left>();
-
-  /** A new run of the document: what an older one leaves, also if it ends later, is forgotten. */
-  function begin({ uri, text }: { uri: string; text: string }): Given {
-    const mine = { text, input: [] };
-    given.set(uri, mine);
-    left.delete(uri);
-    return mine;
-  }
-
-  function keep(uri: string, one: Left) {
-    // The newest last.
-    left.delete(uri);
-    left.set(uri, one);
-    for (const old of [...left.keys()].slice(0, -MAX_KEPT)) left.delete(old);
-  }
+  const runs = new LastRuns<Left>();
 
   async function run(
-    text: string,
-    firstLine: number,
-    io: Console,
-  ): Promise<{ status: Status; items: Item[]; left?: Left }> {
+    { document: { text }, firstLine, signal }: ProduceContext,
+    io: Omit<Console, "signal">,
+  ): Promise<{ answer: { status: Status; items: Item[] }; left?: Left }> {
     const { problems, program } = assembler.assemble(text);
     if (!program) {
       const data = problems.map((problem) => ({ ...problem, source: "llvm" }));
       return {
-        status: "error",
-        items: [
-          ...errors(problems, firstLine),
-          { kind: "application/vnd.playground.diagnostics+json", data },
-        ],
-        left: { status: "error", result: problems, shown: new Set() },
+        answer: {
+          status: "error",
+          items: [
+            ...errors(problems, firstLine),
+            { kind: "application/vnd.playground.diagnostics+json", data },
+          ],
+        },
+        left: { status: "error", result: problems },
       };
     }
     const machine = machineOf(program);
-    const outcome = await execute(machine, io);
+    const outcome = await execute(machine, { ...io, signal });
     const ran = { program, machine, outcome };
     const told = report(ran, firstLine);
     const status: Status =
@@ -226,54 +186,40 @@ async function start(config: Config) {
         ? "error"
         : told.status;
     return {
-      status,
-      items: [...told.items, ...verdicts(machine)],
-      ...(outcome.by === "stopped" ? {} : { left: { status, result: ran, shown: new Set() } }),
+      answer: { status, items: [...told.items, ...verdicts(machine)] },
+      ...(outcome.by === "stopped" ? {} : { left: { status, result: ran } }),
     };
   }
 
   /** Shows the machine after a run of the program: the last one, if `output` has not shown it. */
   async function after(
     output: string,
-    { document, firstLine, signal }: ProduceContext,
+    context: ProduceContext,
     show: (ran: Ran) => Item[],
   ): Promise<{ status: Status; items: Item[] }> {
-    const { uri, text } = document;
-    const known = given.get(uri);
-    const mine = known?.text === text ? known : begin(document);
-    const kept = left.get(uri);
-    let one = kept;
-    if (!one || one.shown.has(output)) {
-      const read = reader(mine.input, async () => null);
-      one = (await run(text, firstLine, { read, write: () => {}, signal })).left;
-      // The reader's own run may have begun or ended meanwhile, and has left its own.
-      if (one && given.get(uri) === mine && left.get(uri) === kept) keep(uri, one);
-    }
-    if (!one) return { status: "error", items: [] };
-    one.shown.add(output);
-    const { status, result } = one;
-    return { status, items: Array.isArray(result) ? errors(result, firstLine) : show(result) };
+    const left = await runs.after(output, context, (_, read) =>
+      run(context, { read, write: () => {} }),
+    );
+    if (!left) return { status: "error", items: [] };
+    const { status, result } = left;
+    return {
+      status,
+      items: Array.isArray(result) ? errors(result, context.firstLine) : show(result),
+    };
   }
 
   serve({
     name: "asim",
     outputs: config.outputs,
     produce: {
-      run: async (context) => {
-        const { document, firstLine, signal } = context;
-        const mine = begin(document);
-        // The page's text is there at once: also a run that is stopped soon has all of it.
-        if (context.stdin)
-          for (let line = await context.input(); line !== null; line = await context.input())
-            mine.input.push(line);
-        const { left: one, ...told } = await run(document.text, firstLine, {
-          read: reader(mine.input, () => context.input()),
-          write: (printed) => context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
-          signal,
-        });
-        if (one && given.get(document.uri) === mine) keep(document.uri, one);
-        return told;
-      },
+      run: (context) =>
+        runs.run(context, (_, read) =>
+          run(context, {
+            read,
+            write: (printed) =>
+              context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
+          }),
+        ),
       registers: (context) =>
         after("registers", context, ({ machine }) => registers(machine, context.document.text)),
       memory: (context) => after("memory", context, ({ machine }) => memory(machine)),

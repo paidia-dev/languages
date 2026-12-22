@@ -2648,13 +2648,11 @@ without the window.
 
 **The outputs.** `run` is the console: what the program prints, and where a fault stopped it, as
 text and as a diagnostic. `registers` and `memory` show what that run left: the registers that the
-program names or changed, and each place it wrote, by its label. Asked alone, they run the program
-themselves and say what ended it. `listing` is the machine code beside its lines, with the
-instructions that stand for a pseudo-instruction, made as the text changes.
+program names or changed, and each place it wrote, by its label. Asked again or alone, they run the
+program themselves, on what its last run was given (`languages/last-run.ts`, as for ARM), and say
+what ended it. `listing` is the machine code beside its lines, with the instructions that stand for
+a pseudo-instruction, made as the text changes.
 
-- *Stop.* The host asks for the other outputs of a stopped run too, at once. They show it, and say
-  that it was stopped. After a second without such a request the run is forgotten, so a later press
-  never shows it.
 - *A page's hidden setup* is a part of the program. `listing` starts at the reader's first line;
   `registers` and `memory` say that what the setup did is shown too.
 
@@ -2716,17 +2714,18 @@ runs at the same time, the messages, the help and the colours.
 **Where they differ from a processor.** The registers start at 0 but for `sp` and `gp`. A program
 can neither read nor change its own instructions. RISC-V: a load or store at an address that is no
 multiple of its size is an error, though for 8 bytes a multiple of 4 is enough; there are no
-compressed instructions and no vectors; an address is the low 32 bits of a register, also in a
-program for 64; `fence` does nothing, and `cycle` counts instructions. MIPS: `ctc1` that asks for
-another rounding is an error.
+compressed instructions and no vectors; an address, a length or a code is the low 32 bits of a
+register, also in a program for 64; `fence` does nothing, and `cycle` counts instructions. MIPS:
+`ctc1` that asks for another rounding is an error.
 
 **Licences.** RARS, MARS, their maintained form and RARS's JSoftFloat are MIT; TeaVM's class library
 is Apache-2.0, with parts of Apache Harmony; its tables of characters are Unicode's (Unicode-3.0).
 The texts are beside the module.
 
-RISC-V is 0.25 MB to download and 1.1 MB on disk, MIPS 0.21 MB and 1.0 MB. Times on a machine of 16
-cores with other work on it (the load average beside each), at full speed and with the browser and
-the test held to half a core; the first number is RISC-V's (32 bits), the second MIPS's:
+RISC-V is 0.25 MB to download and 1.1 MB on disk, MIPS 0.21 MB and 1.0 MB. The times are from before
+the lock's move to framework 1c0452c, which prints otherwise (L60): on a machine of 16 cores with
+other work on it (the load average beside each), at full speed and with the browser and the test
+held to half a core; the first number is RISC-V's (32 bits), the second MIPS's:
 
 | | Load average | Load, start and first run | Next run | Instructions a second, computing | The same, with a load and a store in five | Printing 17.8 million characters |
 |---|---|---|---|---|---|---|

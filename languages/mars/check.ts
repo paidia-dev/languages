@@ -1020,15 +1020,16 @@ ${EXIT}`).replace(/^sw (.*), value.*$/m, (line, register) =>
   expect("which end by the limit", last.stderr.includes("after 20 seconds"), () => last);
 }
 
-// Stop, at once: while a program computes, sleeps or waits for the reader.
+// Stop, at once: while a program computes, sleeps or waits for the reader. It prints nothing more.
 for (const [name, text] of [
   ["computes", "loop: j loop\n"],
-  ["sleeps", "li a0, 0x7fffffff\nli a7, 32\necall\n"],
+  ["sleeps", "li a0, 0x7fffffff\nli a7, 32\necall\nli a7, 1\necall\n"],
   ["waits for a number", "li a7, 5\necall\n"],
   ["waits for bytes", "la a1, b\nli a2, 4\nli a0, 0\nli a7, 63\necall\n.data\nb: .word 0\n"],
 ] as const) {
   const { program: assembled } = assemble(fresh(), dialect, local(text));
   const stop = new AbortController();
+  let late = 0;
   setTimeout(() => stop.abort(), 100);
   if (!assembled) throw new Error(`${name}: not assembled`);
   assembled.setUndoEnabled(false);
@@ -1039,16 +1040,18 @@ for (const [name, text] of [
         new Promise((_, reject) => {
           stop.signal.addEventListener("abort", () => reject(stop.signal.reason));
         }),
-      write: () => {},
+      write: () => {
+        if (stop.signal.aborted) late += 1;
+      },
       signal: stop.signal,
     }),
     new Promise((resolve) => setTimeout(resolve, 60_000, "it runs on").unref()),
   ]);
-  same(`Stop ends a program that ${name}`, end, { by: "stopped" });
+  same(`Stop ends a program that ${name}`, [end, late], [{ by: "stopped" }, 0]);
 }
 
-// What a run leaves for the other outputs, and for how long. Each run ends with another number in
-// `s0`, and `s1` has the number of its arguments.
+// What a run leaves for the other outputs. Each run ends with another number in `s0`, and `s1` has
+// the number of its arguments.
 {
   const turns = (n: string) =>
     local(`mv s1, a0
@@ -1103,35 +1106,21 @@ ${n}`);
   const done = first(await again("run"));
   const begun = again("run", { stdin: "3000000\n" });
   const during = row("s0", await again("registers"));
-  expect(
-    "a run that begins forgets the last one",
-    during !== done && during !== first(await begun),
-    () => ({ during, done }),
-  );
+  const own = first(await begun);
+  expect("a run that begins forgets the last one", during !== done && during !== own, () => ({
+    during,
+    done,
+    own,
+  }));
+  const kept = row("s0", await again("registers"));
+  same("and leaves its registers, though they were asked for while it went on", kept, own);
 
-  // The host asks for the other outputs as soon as Stop is pressed, and they run nothing again:
-  // this program has no end.
+  // After a Stop `registers` alone is a new run, on what the stopped one was given: also the input
+  // that it had not read yet.
   const stop = new AbortController();
-  const endless = program(turns("li t0, 1\nj loop\n"), { stdin: "1\n" });
-  const running = endless("run", { signal: stop.signal }).catch(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  stop.abort();
-  const [registers, memory] = [await endless("registers"), await endless("memory")];
-  await running;
-  expect(
-    "Stop leaves the registers and the memory",
-    Number.isInteger(row("s0", registers)) &&
-      [registers, memory].every(
-        (p) => p.status === "error" && p.stderr === "The program was stopped.\n",
-      ),
-    () => ({ registers, memory }),
-  );
-
-  // A later press is a new run, though the stopped one was never shown.
-  const pressed = new AbortController();
-  // It reads what the page's field had, also what the stopped run had not read yet.
   const slow = program(
-    local(`li t0, 3000000
+    local(`mv s1, a0
+li t0, 3000000
 loop: addi t0, t0, -1
 bnez t0, loop
 li a7, 5
@@ -1139,17 +1128,18 @@ ecall
 take
 mv s0, a0
 ${EXIT}`),
-    { stdin: "7\n" },
+    { argv: ["one"], stdin: "7\n" },
   );
-  const aborted = slow("run", { signal: pressed.signal }).catch(() => {});
-  setTimeout(() => pressed.abort(), 300);
-  await aborted;
-  await new Promise((resolve) => setTimeout(resolve, 1500));
+  setTimeout(() => stop.abort(), 100);
+  const early = await slow("run", { signal: stop.signal }).then(
+    () => false,
+    () => true,
+  );
   const later = await slow("registers");
   expect(
-    "a stopped run is not shown for a new one",
-    row("s0", later) === 7 && later.stderr === "",
-    () => later,
+    "a stopped run leaves what it was given, and no registers",
+    early && row("s0", later) === 7 && row("s1", later) === 1 && later.stderr === "",
+    () => ({ early, later }),
   );
 }
 

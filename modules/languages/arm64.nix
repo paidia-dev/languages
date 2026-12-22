@@ -297,21 +297,23 @@ in
 
         arm64-workers = config.npmTask {
           name = "arm64-workers";
-          files = files [
-            "asim.ts"
-            "assembler.ts"
-            "build.ts"
-            "execute.ts"
-            "forms.ts"
-            "instructions.ts"
-            "load.ts"
-            "lsp.ts"
-            "machine.ts"
-            "messages.ts"
-            "run.ts"
-            "scan.ts"
-            "show.ts"
-          ];
+          files =
+            files [
+              "asim.ts"
+              "assembler.ts"
+              "build.ts"
+              "execute.ts"
+              "forms.ts"
+              "instructions.ts"
+              "load.ts"
+              "lsp.ts"
+              "machine.ts"
+              "messages.ts"
+              "run.ts"
+              "scan.ts"
+              "show.ts"
+            ]
+            ++ [ ../../languages/last-run.ts ];
           script = "node languages/arm64/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
         };

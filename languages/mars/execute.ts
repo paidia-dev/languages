@@ -7,13 +7,14 @@
  * timer or a callback, which would end the worker that other documents share: a wait ends early,
  * and the run is given up after the slice.
  */
-import type { Stream } from "../print.ts";
 import { type Handlers, type Program, type RuntimeError, STOP } from "./simulator.ts";
 
 /** How long a program runs, without its waits for input. */
 export const MAX_MS = 20_000;
 /** How long it computes before the worker hears the host. */
 const SLICE_MS = 40;
+
+type Stream = "stdout" | "stderr";
 
 export type Outcome =
   | { by: "exit"; code: number }
@@ -122,6 +123,10 @@ const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 /** Runs `program`, which is assembled and at its start. */
 export async function execute(program: Program, io: Console): Promise<Outcome> {
   const { signal } = io;
+  // A Stop ends a wait, and the program may go on to print before its slice is over.
+  const write: Console["write"] = (stream, printed) => {
+    if (!signal.aborted) io.write(stream, printed);
+  };
   /** The time that waits for the reader have taken. */
   let waited = 0;
   const input = new Input(async () => {
@@ -142,11 +147,11 @@ export async function execute(program: Program, io: Console): Promise<Outcome> {
   };
   // Bytes a program writes can end amid a character, which its next ones complete.
   const bytes = (stream: Stream) => (written: ArrayLike<number>) =>
-    io.write(stream, text[stream].decode(Uint8Array.from(written), { stream: true }));
+    write(stream, text[stream].decode(Uint8Array.from(written), { stream: true }));
   const flush = () => {
     for (const stream of ["stdout", "stderr"] as const) {
       const rest = text[stream].decode();
-      if (rest) io.write(stream, rest);
+      if (rest) write(stream, rest);
     }
   };
   const line = () => input.whole();
@@ -159,7 +164,7 @@ export async function execute(program: Program, io: Console): Promise<Outcome> {
     stdIn: (length) => input.bytes(length),
     printString: (printed) => {
       flush();
-      io.write("stdout", printed);
+      write("stdout", printed);
     },
     stdOut: bytes("stdout"),
     stdErr: bytes("stderr"),
