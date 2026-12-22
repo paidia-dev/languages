@@ -2083,10 +2083,10 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   numbers as English writes them, the one locale of TeaVM's library here; that library's
   `DecimalFormat`, which Harmony's asks, made a program half as large again. A program with a
   `Scanner` is about 230 KB larger, made in the page, and the download 15 KB.
-- **Input during a run** (the framework's D97). Without input given before Run, a read of
+- **Input during a run** (the framework's D97). Where the reader's input text is empty, a read of
   `System.in` asks the reader for a line and waits for it. The read sleeps as any of TeaVM's
   threads does, so no JSPI is needed and every browser can. The typed line is printed where the
-  program asked, as a terminal shows it. Input given before Run is all of it, as from a file.
+  program asked, as a terminal shows it. A text is the whole input, as from a file.
 - **Licences.** javac is GPL-2.0-only WITH Classpath-exception-2.0. The module links it with TeaVM
   (Apache-2.0), which GPL-2.0 alone does not allow and the exception does. So the build fails on a
   source file of javac whose header does not grant it, and the package carries the complete source
@@ -2100,8 +2100,10 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   compiled to another form and linked, which is a case of its own.
 - **A run** is javac, TeaVM and the program's own WebAssembly module, a new instance each time. It
   ends as in Java, when all threads but daemons have ended, also after an exception in `main`.
-  Threads are TeaVM's: they take turns on the worker's event loop. The first 200 lines are shown
-  one by one and later ones every 40 ms, so a program that never ends has shown what it printed.
+  Threads are TeaVM's: they take turns on the worker's event loop. What a program prints goes to
+  the framework's `print()` (D177) line by line, and where a program waits, also what stands on an
+  unfinished line: so one that then computes without end has shown its whole lines, but for the last
+  40 ms of more than 500.
   The policy is `eval`: TeaVM's runtime makes its calls with `new Function`. Two playgrounds of a
   page share the worker, so their runs can overlap: each has its own instance, input, output and
   answer, the compilers take one program at a time, and Stop ends one run alone (`java-input`

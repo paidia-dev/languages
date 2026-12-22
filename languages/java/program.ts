@@ -23,13 +23,14 @@ export type Outcome =
   | { ended: "stopped"; error: unknown };
 
 export interface ProgramInput {
+  /** The program's whole input. Where it is empty, `ask` gives each line. */
   stdin: string;
   argv: string[];
   /**
-   * Asks for a line once `stdin` is read, with what the program printed last on its line; `null`
-   * is the end of the input. Without it the input ends with `stdin`.
+   * Asks for the next line, with what the program printed last on its line; `null` is the end of
+   * the input.
    */
-  ask?: ((prompt: string) => Promise<string | null>) | undefined;
+  ask: (prompt: string) => Promise<string | null>;
   /** The file and the line that an exception's stack shows for those of a class file. */
   place: (file: string, line: number) => Place;
   /** Stops the program: `runProgram` rejects, and no thread of it has another turn. */
@@ -96,16 +97,14 @@ export function ownFrames(frames: Frame[], thrown: string | null, place: Program
   return shown;
 }
 
-/** This many lines are shown one by one: a program that then never ends has shown them. */
-const FIRST_LINES = 200;
-
-/** Collects the characters a program prints, one call each, into texts. */
-export function printer(print: (stream: Stream, text: string) => void, now = performance.now) {
-  const units = new Uint16Array(16384);
+/**
+ * Collects the characters a program prints, one call each, into texts: `print` gets each line as it
+ * ends, and a longer one in pieces.
+ */
+function printer(print: (stream: Stream, text: string) => void) {
+  const units = new Uint16Array(256);
   let used = 0;
   let current: Stream = "stdout";
-  let printed = Number.NEGATIVE_INFINITY;
-  let lines = 0;
   /** What stands on the last line of stdout, without a line feed: where a program asks. */
   let line = "";
   const say = (said: string) => {
@@ -116,10 +115,8 @@ export function printer(print: (stream: Stream, text: string) => void, now = per
     if (used === 0) return;
     const said = String.fromCharCode(...units.subarray(0, used));
     used = 0;
-    printed = now.call(performance);
     say(said);
   };
-  const late = () => now.call(performance) - printed > 40;
   return {
     put(stream: Stream, unit: number) {
       if (stream !== current) {
@@ -127,11 +124,7 @@ export function printer(print: (stream: Stream, text: string) => void, now = per
         current = stream;
       }
       units[used++] = unit;
-      // The first lines at once; then every 40 ms, also in the middle of a line.
-      const due = unit === 10 ? lines++ < FIRST_LINES || late() : used % 256 === 0 && late();
-      // Not between the two units of one character.
-      const half = (unit & 0xfc00) === 0xd800;
-      if (used === units.length || (!half && (due || used === units.length - 1))) flush();
+      if (unit === 10 || used === units.length) flush();
     },
     flush,
     /** The prompt: what the program printed since its last line feed. */
@@ -156,7 +149,7 @@ export async function runProgram(
   const out = printer(print);
   let input = new TextEncoder().encode(stdin);
   let read = 0;
-  let ended = ask === undefined;
+  let ended = stdin !== "";
 
   let resolve: (outcome: Outcome) => void = () => {};
   let reject: (error: unknown) => void = () => {};
@@ -209,7 +202,7 @@ export async function runProgram(
   /** The one request for a line that is open, whichever threads wait for it. */
   let asking: Promise<void> | undefined;
   const nextLine = () => {
-    asking ??= (ask?.(out.prompt()) ?? Promise.resolve(null)).then((line) => {
+    asking ??= ask(out.prompt()).then((line) => {
       asking = undefined;
       if (over) return;
       if (line === null) ended = true;

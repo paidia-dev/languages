@@ -8,8 +8,8 @@
  * as `text/x-ansi`. A compile error ends with status `error` and javac's diagnostics; an
  * uncaught exception with its stack on stderr and a diagnostic at the document's line, where the
  * browser gives WebAssembly's places (WebKit does not). `System.in`, `Scanner` and
- * `IO.readln` read the reader's input text, or without one ask for each line as they need it (the
- * framework's D97); the arguments are `main`'s. A program that never ends is the host's
+ * `IO.readln` read the reader's input text, or where that is empty ask for each line as they need
+ * it (the framework's D97); the arguments are `main`'s. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
@@ -58,8 +58,10 @@ function ending(
 ) {
   if (outcome.ended === "returned" || (outcome.ended === "exit" && outcome.code === 0))
     return { status: "ok" as const, items: [] };
+  // The `id` keeps it apart from what the program wrote to stderr.
   const printed = (text: string): Item => ({
     kind: "text/x-ansi",
+    id: "end",
     data: { stream: "stderr", text: `${text}\n` },
   });
   if (outcome.ended === "exit")
@@ -90,7 +92,7 @@ function start(java: Java, outputs: OutputDecl[]) {
     name: "java",
     outputs,
     produce: {
-      run: async ({ document, context, firstLine, emit, stdin, argv, host, input, signal }) => {
+      run: async ({ document, context, firstLine, print, stdin, argv, input, signal }) => {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
         const compiled = await java.compile(sources(document.text, hidden), signal);
         const items = report(compiled);
@@ -144,8 +146,7 @@ function start(java: Java, outputs: OutputDecl[]) {
           {
             stdin: stdin ?? "",
             argv: argv ?? [],
-            // Input given before the run is all of it, as with `java Main.java < file`.
-            ask: stdin === undefined && host.features.includes("input") ? input : undefined,
+            ask: input,
             place: (file, line) => shown({ file, line }, path, firstLine),
             signal,
           },
@@ -156,7 +157,7 @@ function start(java: Java, outputs: OutputDecl[]) {
               const at = stderr.lastIndexOf(UNCAUGHT);
               stderr = at < 0 ? stderr.slice(-UNCAUGHT.length) : stderr.slice(at, at + 65536);
             }
-            emit([{ kind: "text/x-ansi", data: { stream, text } }]);
+            print(stream, text);
           },
         );
         const end = ending(outcome, stderr, document.text, (stack) =>

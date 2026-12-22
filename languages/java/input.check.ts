@@ -1,7 +1,7 @@
 /**
  * Checks that the reader's input reaches a Java program: the `run` output takes `stdin` and
  * `argv`, and the program reads the first with `IO.readln`, `System.in` or `Scanner`, the second
- * from `main`'s argument; without `stdin` it asks for each line as it needs it. What `Scanner`
+ * from `main`'s argument; with an empty `stdin` it asks for each line as it needs it. What `Scanner`
  * gives is what OpenJDK 25's does for the same text. Two programs that run at once, as those of
  * two playgrounds of a page do in one worker, each keep their own, and a stopped one ends alone.
  * Then what a run shows: the lines of an exception's stack count from the reader's first, a `main`
@@ -222,6 +222,21 @@ await expect(
     "[4: java.lang.IllegalStateException: end]",
   ].join("\n"),
 );
+await expect(
+  "a program's own exit code is said on a line apart from what it printed",
+  async () => {
+    const uri = pkg.open('void main() { System.err.print("half"); System.exit(3); }\n', {
+      uri: "playground:///check/Main.java",
+    });
+    const { status, items } = await pkg.produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      { timeoutMs: 120_000 },
+    );
+    pkg.notify("textDocument/didClose", { textDocument: { uri } });
+    return `${status}: ${items.map((i) => `${i.id}|${(i.data as { text: string }).text}`).join("; ")}`;
+  },
+  "error: undefined|half; end|The program ended with exit code 3.\n",
+);
 // WebAssembly allows a type 63 supertypes, Java any number of superclasses (docs/plan.md L38).
 await expect(
   "a program for which TeaVM makes an invalid module is refused in words, and the next one runs",
@@ -271,12 +286,18 @@ await expect(
 );
 await endless.close();
 
-// A page that can ask: the program waits for each line, and sees nothing of the next one.
+// A page that can ask, its input field empty: the program waits for each line, and sees nothing of the next one.
 const typed = await startPackage(dir, {
   roles: ["outputs"],
   variant: 0,
   features: { input: ["2", "Ada", "Grace Hopper"] },
 });
+await expect(
+  "a program given its input asks for nothing, also at its end",
+  () =>
+    stdout("void main() { IO.println(IO.readln() + IO.readln()); }\n", { stdin: "one\n" }, typed),
+  "ok: onenull\n",
+);
 await expect(
   "a program asks for each line as it reads it, and then for the end",
   () =>
@@ -295,7 +316,7 @@ await expect(
         "}",
         "",
       ].join("\n"),
-      {},
+      { stdin: "" },
       typed,
     ),
   "ok: How many? 2\nName? Ada\nName? Grace Hopper\nAda and Grace Hopper falsenull\n",

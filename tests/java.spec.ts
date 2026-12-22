@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -33,7 +34,7 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   const download = await page.evaluate(() => window.harness.load("java"));
   expect(download).toMatchObject({ runtime: "wasm+wasm" });
@@ -109,7 +110,7 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
 
 test("a Java program that reads its input asks for each line while it runs", async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto(`${SITE}/java.html`);
+  await openPage(page, `${SITE}/java.html`);
   const playground = page.locator("#ask");
   await playground.getByRole("button", { name: /^Run(:|$)/ }).click();
   const line = playground.locator(".pg-ask input");
