@@ -75,6 +75,8 @@ Routes of one language or two:
   language server like `typescript`'s
 - `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
   port, each run in the worker as a process with files in memory
+- `csharp`, `fsharp`: a compiler written in .NET (Roslyn, F#'s) and the reader's program, on .NET's
+  own browser runtime, under a server in TypeScript; a runtime for each run (`languages/_dotnet`)
 - `ruby`: an interpreter's own WASI build (CRuby, on wasi-sdk and Asyncify) under a server in TypeScript;
   its editor is a server in Ruby in the same module
 - `arm64`: a compiler's libraries (LLVM's assembler), called by a small C++ file and compiled with the
@@ -236,6 +238,7 @@ set one name, or both set an argument that is not a collection (such as Haskell'
 | Idris 2 | a file is the module of that name; a directory's modules are named by their paths below it (`{ My = ./My; }` gives `My.A` from `./My/A.idr`) |
 | Haskell | `{ mine = ./mine; }`: a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) |
 | Dart | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` |
+| C#, F# | `{ mine = ./mine; }`: a directory, or a list of files, becomes the assembly `mine.dll`. F# compiles the files in that order, a directory's by name (`1-Line.fs`, `2-Basket.fs`) |
 
 Koka compiles every module of `sources` with the standard library when the package is built.
 `onReject = "fail"` (the default) stops the build at a module the compiler rejects and names

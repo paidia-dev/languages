@@ -1,0 +1,25 @@
+<linker>
+  <!-- What ./Waits.cs finds by name in .NET's core library, for a program that is trimmed: the compilers
+       (../../csharp, ../../fsharp), which wait for their own tasks. -->
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.Threading.ThreadPool">
+      <field name="s_workQueue" />
+    </type>
+    <type fullname="System.Threading.ThreadPoolWorkQueue">
+      <field name="highPriorityWorkItems" />
+      <field name="workItems" />
+      <method name="DispatchWorkItem" />
+    </type>
+    <type fullname="System.Threading.ExecutionContext">
+      <method name="ResetThreadPoolThread" />
+    </type>
+    <type fullname="System.Threading.TimerQueue">
+      <field name="s_scheduledTimersToFire" />
+      <method name="PumpTimerQueue" />
+      <method name="ShortestDueTime" />
+    </type>
+    <type fullname="System.Threading.WaitSubsystem">
+      <method name="Wait" />
+    </type>
+  </assembly>
+</linker>

@@ -1,0 +1,5 @@
+Circle { Radius = 1 } is round, area 3.14
+Square { Side = 2 } is straight, area 4
+Rectangle { Width = 2, Height = 3 } is straight, area 6
+Rectangle { Width = 4, Height = 4 } is a square in disguise, area 16
+10

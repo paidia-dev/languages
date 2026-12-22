@@ -1,0 +1,4 @@
+Sum (Product (Number 1, Variable "x"), Product (Number 0, Variable "y"))
+Variable "x"
+Some 6
+None

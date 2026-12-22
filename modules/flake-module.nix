@@ -120,6 +120,8 @@ in
         "smtlib"
         "clingo"
         "minizinc"
+        "csharp"
+        "fsharp"
         "sml"
         "bqn"
         "uiua"

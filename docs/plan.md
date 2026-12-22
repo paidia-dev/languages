@@ -39,6 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | RISC-V and MIPS assembly (after the split) | L49 |
 | Erlang (after the split) | L45 |
 | Elixir (after the split) | L45 |
+| C#, F# (after the split) | L53 |
 | Scheme | D48 |
 | C, C++ (after the split) | L34 |
 | Shell (after the split) | L39 |
@@ -3114,6 +3115,124 @@ Seconds on a machine of 16 cores with other work on it (load average 50 to 58):
 | WebKit, half a core | 6.7 | 5.9 | 3.7 to 4.5 |
 
 `timeoutMs` is 60 s. The browser's process takes 0.6 to 1.1 GiB after 16 runs with the editor.
+
+### L53. C# and F# on .NET's own browser runtime (2026-12-22)
+
+The C# package (`csharp`, aliases `cs` and `c-sharp`) runs C# 15 with Roslyn, .NET's own compiler;
+the F# package (`fsharp`, aliases `fs` and `f-sharp`) runs F# 11 with F#'s. Both run a program on
+.NET 11 with its whole class library. Compiler, editor and program run in the page, on one thread.
+
+- **Whose builds.** Nixpkgs builds .NET's SDK 11.0.100 from source, and the package takes from it
+  Roslyn 5.12 with its services for editors (those of `dotnet format`), F#'s compiler service
+  43.13 and core library, the reference assemblies with their documentation, and the trimmer
+  ILLink. The disassembler is ILSpy's, 11.2, also nixpkgs' build. One thing comes from
+  Microsoft, by hash from NuGet, since nixpkgs builds .NET only for the systems it runs on: the
+  runtime pack for browsers (`Microsoft.NETCore.App.Runtime.Mono.browser-wasm` 11.0.1), which
+  holds the runtime (Mono's interpreter, one thread), the class library and ICU's data.
+- **F# by its own compiler, not Fable.** Fable makes JavaScript, with JavaScript's numbers and a
+  part of .NET's library. F#'s compiler is a .NET program, so here F# is what `dotnet run` gives.
+- **Two engines, one runtime part.** The packages share the runtime, the class library, the reference
+  assemblies and the workers' code (`languages/_dotnet`); the compilers share next to nothing. A
+  page with one language does not download the other's compiler. A built directory stores a file
+  once by its hash, so a page with both downloads the common 8.5 MB once.
+- **A worker and a runtime for each run.** A .NET runtime cannot be cleaned: static fields,
+  `Console.Out`, the culture, files, tasks and timers stay. So each run starts one (0.1 to 0.5 s), in
+  a worker (`execute.ts`) that Stop and the limit of 60 s end, also in a loop without end. The
+  compiler stays in its own runtime, and gets a new one if a program nested too deeply ends it, or
+  when it has grown to 1.4 GB.
+- **The library is whole; the compilers are cut.** No reader's program reaches the compiler's
+  files, so ILLink cuts them to what the server uses. What a program runs on is not cut: a class
+  missing at run time would be a wrong answer. A program is compiled against the SDK's reference
+  assemblies, as elsewhere.
+- **Outputs, each on its own.** `run`; `il`, the instructions the compiler made, linked to the
+  reader's lines; F#'s `types`, the signature its compiler infers. The source generators of
+  .NET's library (`[GeneratedRegex]`, `[JsonSerializable]`) run in C#.
+- **The editor.** C#: Roslyn's diagnostics with their codes, hover with .NET's documentation,
+  completion, signature help and formatting. F#: the same from its compiler service, without
+  formatting, which the SDK does not have (Fantomas is a project of its own).
+- **Waiting on one thread** (`host/Waits.cs`). .NET's browser library refuses to wait
+  (`task.Result`, `Monitor.Wait`) or stops for ever (`Async.RunSynchronously`). Here the
+  waiting thread does the work it waits for: the pool's tasks and the timers that are due. A task that
+  sleeps with a lock, mutex or semaphore keeps the others out. A wait that nothing could end ends the
+  run, and says so.
+- **Hidden lines** of a page have numbers from 1,000,001 for the compilers (`#line`, `# 1`), so
+  messages and traces count the reader's lines and name a hidden one as `hidden code`.
+- **What is changed in .NET**, at build time:
+  - `bundle.ts` makes one classic script of .NET's loader modules, so that a run can have a fresh
+    copy, and drops the loader's demand for `crypto.subtle`: a sandboxed frame is no secure context.
+  - `patch/native.ts` repairs a fault of Mono's interpreter in its WebAssembly file: optimized
+    code could jump to the start of its method. F#'s compiler hung on it at its fourth compile.
+    `checks/jumps.cs` shows the fault.
+  - `patch/Patch.cs` turns some methods of the class library to the package's own
+    (`host/`), each named beside its replacement; a release whose methods differ fails the build. They
+    are the waits; the console, which has no browser version (`Console.ReadLine`, colours, a
+    redirected input); lines in traces, which the browser's library never looks up; the depth of the
+    stack, which the runtime measures on the wrong one, so that the compilers ended where they now
+    refuse; what is missing, by name; and .NET's own report of an unhandled exception.
+  - The DTDs of XHTML 1.0 and RSS 0.91 that `XmlPreloadedResolver` carries are left out, for their
+    terms. A program that asks for them gets a plain error.
+- **Compared with the SDK.** `csharp-results` and `fsharp-results` run twelve programs here and
+  natively and want the same output, errors, traces and exit code: records, patterns, generics,
+  spans, LINQ, async, `decimal`, formats in twelve cultures, time zones, JSON, regular expressions,
+  the console, exceptions. The native side uses ICU 72, as .NET's browser data does. What differs:
+  - The culture is `en-US` for every reader. .NET's cut of ICU's data lacks the names of time zones,
+    and dates in calendars other than the Gregorian (`fa-IR`) and a few names and separators
+    (`fr-CH`, `ar-EG`, `zh-CN`, `ko-KR`) differ from a full ICU. A newer ICU than 72 writes a
+    narrow space before AM and PM.
+  - The last digit of some functions (`Math.Cbrt(27)` is 3, natively 3.0000000000000004), and what
+    C# leaves open: `(byte)259.7` is 3, natively 255; a static field can get its value earlier.
+  - `nint` has 4 bytes, `Vector<int>.Count` is 4, `Environment.ProcessorCount` 1, and the operating
+    system is called "Other".
+  - A failed cast says "Specified cast is not valid." without the types.
+  - What is missing throws and is named: `new Thread(…).Start()`, processes, sockets, AES, RSA, ECDSA
+    and Brotli's streams (`PlatformNotSupportedException`), `HttpClient`, MD5 (as .NET throws it).
+  - A task that sleeps or computes holds up the code that waits meanwhile, and a note says so. That
+    code cannot cancel it, and its `Monitor.TryEnter(l, 10)` gets a lock that natively is still held.
+    A task that waits for that code in turn ends the run, such as one at a full `BlockingCollection`.
+  - The stack is 1 MB: some 10,000 nested calls of a small method. Past it the run ends with
+    `Stack overflow.` and the innermost frames, without their lines. Memory ends at 2 GB with
+    `Out of memory.`
+  - A program ends with its `Main`, as elsewhere. Tasks it left that never began would have had a
+    thread of their own natively; the run says how many there were.
+  - Also: `while (!done) {}` never ends; a sleep keeps a processor busy; `Environment.StackTrace` has
+    no lines; a failed `Debug.Assert` shows .NET's own frames; `[MethodImpl(Synchronized)]` keeps no
+    task out; F#'s `--tailcalls+`, for the small stack, takes some frames from a trace; there is no
+    `#r` or `#:package`, and so no type provider.
+- **A site's own libraries.** `libraries` takes NuGet packages, `sources` the site's own code; both
+  are compiled against, run with and known to the editor. The build stops at a package that needs an
+  assembly, type or method the browser's .NET lacks, or has no IL (`patch/Check.cs`).
+- **Size.** C# is 15.5 MB as downloaded: the compiler 5.9, the class library with ICU's data 6.5, the
+  runtime 1.0, the reference assemblies 1.0, their documentation 1.1. F# is 15.5 MB: the compiler
+  4.8, its core library 1.0, the rest as C#'s. The editor alone takes 9 MB, the run alone 14 MB.
+  Files are packs of assemblies, stored uncompressed and compressed by the host, so a package takes
+  70 MB on disk. Packs stay under 16 MiB: the framework cuts a larger file into parts, which hosts
+  do not compress.
+- **Times**, on a machine others used too (load 31 to 45), so upper bounds. Half a core is a CPU quota
+  on the browser and the test's driver together:
+
+  | | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | C#: first run | 2.4 s | 2.6 s | 2.6 s |
+  | C#: next run | 0.3 s | 0.3 s | 0.3 s |
+  | F#: first run | 3.9 s | 4.5 s | 4.4 s |
+  | F#: next run | 1.5 s | 1.5 s | 1.6 s |
+  | half a core, C#: first run | 9.1 s | 12.7 s | 11.3 s |
+  | half a core, C#: next run | 0.8 s | 1.0 s | 1.3 s |
+  | half a core, F#: first run | 13.7 s | 17.7 s | 15.1 s |
+  | half a core, F#: next run | 2.4 s | 4.0 s | 3.2 s |
+
+- **Memory.** All of the browser's processes together (proportional set size), with both workers and
+  after three runs and a hover: 0.7 GB for C# and 0.8 GB for F# in Chromium, 1.1 GB for either in
+  Firefox, 0.9 and 1.0 GB in WebKit.
+- **C#'s grammar** ships as its source only: some of its patterns call themselves (`\g<…>`), which the
+  framework's compiled form does not hold, so the highlighter translates it in the page.
+- **Licences.** .NET, Roslyn, F#, ILSpy, Humanizer and Emscripten's library are MIT or Apache-2.0,
+  LLVM's Apache-2.0 with its exception. The notices of .NET and Roslyn name the rest; all lie beside
+  the files. PSF-2.0 is one function in F#'s compiler that comes from Python's, `LicenseRef-RFC-3492`
+  (the Internet Society's notice) .NET's Punycode.
+
+Checked by conformance, the examples, `<id>-input` (also that one run leaves nothing for the next),
+`<id>-behaviour`, `<id>-results`, `<id>-libraries`, unit tests, and the specs in three browsers.
 
 ### L55. clingo and MiniZinc, each from its own sources (2026-12-22)
 

@@ -1,0 +1,30 @@
+<linker>
+  <!-- Roslyn's services for editors find each other by attributes, which the trimmer cannot follow:
+       these stay whole, with all they use, and the rest of the four assemblies goes. ./parts lists
+       those that then can be made. -->
+  <assembly fullname="Microsoft.CodeAnalysis.Workspaces">
+    <namespace fullname="Microsoft.CodeAnalysis" preserve="all" />
+    <namespace fullname="Microsoft.CodeAnalysis.Host" preserve="all" />
+    <namespace fullname="Microsoft.CodeAnalysis.Host.Mef" preserve="all" />
+    <namespace fullname="Microsoft.CodeAnalysis.Options" preserve="all" />
+    <namespace fullname="Microsoft.CodeAnalysis.Shared.TestHooks" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.*Factory" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.Extensions.ServicesLayerExtensionManager" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.SolutionCrawler.DefaultDocumentTrackingService" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.CodeAnalysis.CSharp.Workspaces" preserve="all" />
+  <assembly fullname="Microsoft.CodeAnalysis.Features">
+    <type fullname="Microsoft.CodeAnalysis.Completion.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.QuickInfo.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.Shared.DefaultDocumentSupportsFeatureService" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.CodeAnalysis.CSharp.Features">
+    <type fullname="Microsoft.CodeAnalysis.CSharp.Completion.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.CSharp.QuickInfo.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.CSharp.DocumentationComments.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.CSharp.GoToDefinition.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.CSharp.ImplementInterface.CSharpImplementInterfaceService" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.CSharp.LanguageService.*" preserve="all" />
+    <type fullname="Microsoft.CodeAnalysis.Editor.CSharp.LanguageServices.*" preserve="all" />
+  </assembly>
+</linker>

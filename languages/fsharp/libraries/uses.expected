@@ -1,0 +1,6 @@
+["tea"; "cake"] 6.5
+Error in Ln: 1 Col: 10
+tea 2.5, 4
+         ^
+Expecting: a name
+

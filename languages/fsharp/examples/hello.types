@@ -1,0 +1,14 @@
+module Program
+
+type Book =
+  {
+    Title: string
+    Year: int
+    Rating: float
+  }
+
+val books: Book list
+
+val decade: book: Book -> int
+
+val average: ratings: float list -> float

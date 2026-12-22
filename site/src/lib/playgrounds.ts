@@ -65,6 +65,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   rzk: "format",
   shell: "code-actions",
   bqn: "format",
+  csharp: "format",
   uiua: "format",
 };
 
