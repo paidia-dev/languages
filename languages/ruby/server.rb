@@ -50,13 +50,19 @@ module Playground
 
     def version = RUBY_VERSION
 
-    # Prism's errors, and its warnings: those Ruby always prints, and those `ruby -w` adds.
-    def diagnose(text)
+    # Prism's errors, and its warnings: those Ruby always prints, and those `ruby -w` adds. Where the
+    # site added libraries, `there` lists them, and a file that `require` does not find is a warning.
+    def diagnose(text, there = "")
       result = Prism.parse(text, filepath: FILE)
       found = result.errors.map { [_1, 1] } +
         result.warnings.map { [_1, _1.level == :default ? 2 : 4] }
-      found.map do |entry, severity|
+      found = found.map do |entry, severity|
         { range: range(entry.location), severity:, source: "ruby", message: entry.message }
+      end
+      return found if there.empty? || !result.success?
+      found + not_there(result.value).map do |name|
+        message = "cannot load such file -- #{name.unescaped}\nThis playground has #{there}."
+        { range: range(name.location), severity: 2, source: "ruby", message: }
       end
     end
 
@@ -142,6 +148,9 @@ module Playground
         found[label] ||= [kind_of(label, receiver), nil] if has[label] || !receiver && reserved?(label)
       end
       mine.each { |name, known| found[name] ||= [known.kind, nil] }
+      site_constants.each do |name, library|
+        found[name] ||= [CLASS, nil] if !receiver && name.start_with?(prefix) && libraries.include?(library)
+      end
       found.map { |label, (kind, detail)| [label, own[label]&.kind || kind, detail] }
     end
 
@@ -162,6 +171,16 @@ module Playground
     end
 
     private
+
+    # The names of files that a `require` of the program does not find, but where it says what then.
+    def not_there(node)
+      case node
+      in Prism::BeginNode[rescue_clause: Prism::RescueNode] | Prism::RescueModifierNode then []
+      in Prism::CallNode[name: :require, receiver: nil, arguments: { arguments: [Prism::StringNode => name] }]
+        $LOAD_PATH.resolve_feature_path(name.unescaped) ? [] : [name]
+      else node.compact_child_nodes.flat_map { not_there(_1) }
+      end
+    end
 
     def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
@@ -411,6 +430,15 @@ module Playground
       end
     end
 
+    # The constants that the libraries a site added define, `{ name => library }`: ./libraries.ts names
+    # their files so.
+    def site_constants
+      @site_constants ||= $raw_rbs_env.declarations.filter_map do |declaration|
+        library = declaration.location.buffer.name.to_s[%r{/([^/]+)/0/[^/]+\.site\.rbs\z}, 1]
+        [declaration.name.to_s.delete_prefix("::")[/\A\w+/], library] if library
+      end.to_h
+    end
+
     # The class of a type as TypeProf shows it: an array literal is `[Integer, String]`, a hash
     # literal `{ a: Integer }`, a symbol `:a`.
     def class_of(type)
@@ -432,6 +460,8 @@ module Playground
       return if owner.nil? || !$raw_rbs_env.class_decls.key?(type_name(owner))
       type = type_name(owner)
       (singleton ? @builder.build_singleton(type) : @builder.build_instance(type)).methods[method]
+    rescue RBS::BaseError
+      # A site's library may name a class or a module that no signature here has.
     end
 
     def class_comments(name)

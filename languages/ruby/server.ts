@@ -1,7 +1,7 @@
 /** The Ruby that stays and answers about a program without running it (./server.rb). */
 import { Directory, type Inode } from "@bjorn3/browser_wasi_shim";
 import { addFiles, type Bundle, serveScript, Trap } from "./engine.ts";
-import SERVER from "./server.rb?raw";
+import type { Site } from "./site.ts";
 
 export interface Server {
   /** Calls a method of ./server.rb that needs only Ruby itself. */
@@ -12,25 +12,34 @@ export interface Server {
   typed(method: string, ...args: unknown[]): Promise<unknown>;
 }
 
+/** What it starts on. */
+export interface Start {
+  module: WebAssembly.Module;
+  /** ./server.rb. */
+  script: string;
+  /** Ruby's library, and those a site added. */
+  library: Bundle;
+  site: Site;
+  /** Fetches the bundles with TypeProf and the signatures. */
+  types: () => Promise<Bundle[]>;
+}
+
 /**
- * Starts it on Ruby's `library`. `types` fetches the bundles with TypeProf and the signatures
+ * Starts it. `types` fetches the bundles with TypeProf and the signatures
  * (./library.ts), which take seconds to load: they are loaded at the first `typed` call, in many short
  * steps, so that `call` is answered in between, and a run in the same worker.
  */
-export function startServer(
-  module: WebAssembly.Module,
-  library: Bundle,
-  types: () => Promise<Bundle[]>,
-): Server {
+export function startServer({ module, script, library, site, types }: Start): Server {
   const boot = () => {
     const root = new Map<string, Inode>([["tmp", new Directory(new Map())]]);
     addFiles(root, library);
-    addFiles(root, { "playground/server.rb": SERVER });
+    addFiles(root, site.files);
+    addFiles(root, { "playground/server.rb": script });
     const decoder = new TextDecoder();
     const ask = serveScript(
       module,
       root,
-      ["--disable=gems", "-I/types/lib", "/playground/server.rb"],
+      ["--disable=gems", "-I/types/lib", ...site.options, "/playground/server.rb"],
       { write: (_, chunk) => console.warn(decoder.decode(chunk, { stream: true })) },
     );
     return { root, ask, loaded: undefined as Promise<void> | undefined, ready: false };
@@ -52,6 +61,7 @@ export function startServer(
   };
   const load = async (it: typeof ruby) => {
     for (const bundle of await types()) addFiles(it.root, bundle);
+    addFiles(it.root, site.signatures);
     while (it === ruby && call("load")) await new Promise((done) => setTimeout(done));
     it.ready = true;
   };

@@ -4,7 +4,8 @@
  * `run` executes the program as `ruby main.rb …`, in a fresh Ruby with a fresh file system each
  * time, and streams what it prints as `text/x-ansi`. An uncaught exception ends it with Ruby's own
  * message on stderr, status `error`, and a diagnostic at its place. The reader's input text is the
- * standard input (`gets`, `ARGF`, `$stdin`), their arguments are `ARGV`.
+ * standard input (`gets`, `ARGF`, `$stdin`), their arguments are `ARGV`. `require` finds the
+ * libraries a site added (./site.ts) beside Ruby's own.
  *
  * The other three do not run the program: a second Ruby, started at the first of them, stays and
  * answers (./server.rb).
@@ -19,7 +20,9 @@ import { addFiles, type Bundle, readFile, runProgram, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
 import { countFrom, instructionLines, refused, stopped, uncaught } from "./messages.ts";
 import RUN from "./run.rb?raw";
+import SERVER from "./server.rb?raw";
 import { type Server, startServer } from "./server.ts";
+import { loadSite } from "./site.ts";
 
 interface Config {
   outputs: OutputDecl[];
@@ -43,17 +46,24 @@ const world = (
 const json = <T>(path: string) => fetch(path).then((r) => r.json() as Promise<T>);
 
 async function start() {
-  const [config, bytes, bundle] = await Promise.all([
+  const [config, bytes, bundle, site] = await Promise.all([
     json<Config>("config.json"),
     fetch("ruby.wasm").then((r) => r.arrayBuffer()),
     json<Bundle>("ruby-lib.json"),
+    loadSite(),
   ]);
   const module = await WebAssembly.compile(bytes);
 
   let stays: Server | undefined;
   /** The Ruby that stays. */
   const server = () => {
-    stays ??= startServer(module, bundle, async () => [await json<Bundle>("ruby-types.json")]);
+    stays ??= startServer({
+      module,
+      script: SERVER,
+      library: bundle,
+      site,
+      types: async () => [await json<Bundle>("ruby-types.json")],
+    });
     return stays;
   };
   const syntaxErrors = (text: string) =>
@@ -85,12 +95,14 @@ async function start() {
         // Built anew, library and all: whatever a program writes ends with its run.
         const root = new Map<string, Inode>();
         addFiles(root, bundle);
+        addFiles(root, site.files);
         root.set("tmp", new Directory(new Map()));
         addFiles(root, {
           "main.rb": program,
           "playground/run.rb": RUN,
           "playground/hidden.rb": HIDDEN,
           "playground/hidden": before,
+          ...(site.there === "" ? {} : { "playground/there": site.there }),
         });
 
         const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
@@ -123,6 +135,7 @@ async function start() {
             root,
             [
               "--disable=gems",
+              ...site.options,
               "-r/playground/run.rb",
               before.trim() === "" ? "main.rb" : "/playground/hidden.rb",
               ...(argv ?? []),

@@ -26,9 +26,15 @@ export type Bundle = Record<string, string>;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Adds `files` to the tree `root`, with the directories they need. */
-export function addFiles(root: Map<string, Inode>, files: Record<string, string>): void {
-  for (const [path, text] of Object.entries(files)) {
+/**
+ * Adds `files`, texts or bytes, to the tree `root`, with the directories they need. Each is a copy: a
+ * program may write to it.
+ */
+export function addFiles(
+  root: Map<string, Inode>,
+  files: Record<string, string | Uint8Array>,
+): void {
+  for (const [path, data] of Object.entries(files)) {
     const parts = path.split("/").filter(Boolean);
     const name = parts.pop();
     if (name === undefined) continue;
@@ -41,7 +47,10 @@ export function addFiles(root: Map<string, Inode>, files: Record<string, string>
       }
       directory = (next as Directory).contents;
     }
-    directory.set(name, touch(new File(encoder.encode(text))));
+    directory.set(
+      name,
+      touch(new File(typeof data === "string" ? encoder.encode(data) : data.slice())),
+    );
   }
 }
 

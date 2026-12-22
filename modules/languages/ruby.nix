@@ -14,6 +14,16 @@
 #   checks.ruby-behaviour    the standard library, what cannot work and how it says so, hidden
 #                            code, deep recursion, fibers, the editor's answers
 #                            (languages/ruby/behaviour.check.ts)
+#   checks.ruby-libraries    the gem `rainbow' and a file of the site's own in a run and in the
+#                            editor; a gem with a C part, and a file that needs one, stop the build
+#                            (./_libraries-check.nix)
+#
+# `engines.ruby pkgs { libraries = [ "rainbow" ]; sources = { mine = ./mine; }; }' adds libraries
+# (./_libraries.nix, docs/plan.md L61, L62), which `require' finds: names in nixpkgs'
+# `rubyPackages_4_0', gems like them (`pkgs.buildRubyGem'), or sources with a gemspec; and files or
+# directories of Ruby. Each is two files of the package's, `libraries/<name>.pack' with what a
+# program loads and the signatures the editor knows it from, and `libraries/<name>.json'
+# (languages/ruby/site.ts). nixpkgs' Ruby of the same release writes the signatures.
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same ruby.wasm:
 #   lsp   a Ruby that stays: Prism for diagnostics, TypeProf and RBS for hover and completion
@@ -91,6 +101,10 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
@@ -100,6 +114,42 @@ let
         ruby-wasm
         ruby-workers
         ;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "ruby";
+        inherit libraries sources;
+        set = pkgs.rubyPackages_4_0;
+        setName = "pkgs.rubyPackages_4_0";
+        # nixpkgs' name of a gem starts with that of its Ruby.
+        describe =
+          library:
+          {
+            name = library.gemName or library.pname or "${library}";
+            path = "${library}";
+          }
+          // lib.optionalAttrs (library ? version) { inherit (library) version; };
+        needs = library: lib.filter (needed: needed ? gemName) (library.propagatedBuildInputs or [ ]);
+        modules = "rb";
+        scripts = map (name: root + "/${name}") [
+          "libraries.ts"
+          "engine.ts"
+          "files.ts"
+          "server.ts"
+          "site.ts"
+          "run.rb"
+          "server.rb"
+          "gemspec.rb"
+          "signatures.rb"
+        ];
+        arguments = [
+          "${ruby-wasm}/ruby.wasm"
+          "${ruby-libraries}"
+          "${pkgs.ruby_4_0}/bin/ruby"
+        ];
+        nodeModules = pkgs.runCommand "ruby-libraries-node-modules" { } ''
+          mkdir -p $out/node_modules/@bjorn3
+          ln -s ${koka-shim} $out/node_modules/@bjorn3/browser_wasi_shim
+        '';
+      };
       # nixpkgs' version of Ruby is a set that prints as one.
       version = toString ruby-wasm.version;
       example = name: file: {
@@ -156,6 +206,10 @@ let
                   "ruby-lib.json"
                   "ruby-types.json"
                   "ruby-docs.json"
+                ]
+                ++ added.files [
+                  ".json"
+                  ".pack"
                 ];
                 policy = "wasm";
               }
@@ -174,6 +228,10 @@ let
                   "ruby-lib.json"
                   "ruby-types.json"
                   "config.json"
+                ]
+                ++ added.files [
+                  ".json"
+                  ".pack"
                 ];
                 policy = "wasm";
               }
@@ -209,20 +267,24 @@ let
           )
         } $out/config.json
         cp ${root}/examples/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
       id = "ruby";
       inherit src source;
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.ruby = cp.mkEngine "ruby" (pkgs: { }: mkPackage pkgs);
+  flake.engines.ruby = cp.mkEngine "ruby" mkPackage;
 
   perSystem =
     { config, pkgs, ... }:
     let
-      ruby = mkPackage pkgs;
+      ruby = mkPackage pkgs { };
     in
     {
       packages = {
@@ -251,6 +313,8 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "rb") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            ../../languages/libraries.ts
+            ../../languages/pack.ts
           ];
           script = ''
             mkdir -p languages/ruby/node_modules/@bjorn3
@@ -283,6 +347,50 @@ in
           };
         };
         ruby-examples = cp.checkLanguage pkgs ruby { };
+
+        ruby-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = "ruby";
+          package = self.engines.ruby pkgs {
+            libraries = [ "rainbow" ];
+            sources.greeting = root + "/fixtures/greeting";
+          };
+          program = ''
+            require "rainbow"
+            require "greeting/polite"
+            Rainbow.enabled = true
+            greeted = Rainbow(Greeting.hello("Ada"))
+            p greeted.red
+            puts Greeting.everyone
+          '';
+          prints = ''
+            "\e[31mGood day, Ada!\e[0m"
+            Good day, everyone!
+          '';
+          hover = {
+            "hello(" = "Greeting.hello: (untyped name) -> String\n\nGreets someone by name.";
+            "Rainbow(" = "Rainbow::Presenter";
+          };
+          completion = {
+            "puts Greeting.eve" = "everyone";
+            "p greeted.r" = "red";
+            "greeted = Rainb" = "Rainbow";
+            "require \"greeting/" = "polite";
+          };
+          missing = {
+            program = "require 'nothere'\n";
+            message = "This playground has rainbow, greeting/polite.";
+          };
+          refused = [
+            {
+              package = self.engines.ruby pkgs { libraries = [ "redcarpet" ]; };
+              message = "redcarpet: it has a C part (ext/redcarpet/extconf.rb), which the Ruby of a page cannot load";
+            }
+            {
+              package = self.engines.ruby pkgs { sources.broken = root + "/fixtures/broken.rb"; };
+              message = "broken: `require \"broken\"` fails: cannot load such file -- socket";
+            }
+          ];
+        };
 
         ruby-input = config.npmTask {
           name = "ruby-input";

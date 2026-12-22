@@ -31,6 +31,17 @@ eval("at_exit { finish.($!) }", binding, "main.rb", 0)
 require "error_highlight"
 require "did_you_mean"
 
+# With libraries of the site's own, a file that `require` does not find is an error that says what
+# there is (./site.ts).
+if File.exist?("/playground/there")
+  there = File.read("/playground/there")
+  LoadError.prepend(Module.new do
+    define_method(:detailed_message) do |**options|
+      path ? "#{super(**options)}\nThis playground has #{there}." : super(**options)
+    end
+  end)
+end
+
 # WASI starts no programs. `Process.fork` says so itself, and `Process.respond_to?(:fork)` is false.
 no_programs = ->(*, **) do
   raise NotImplementedError, "this playground has no other programs", caller_locations(1)

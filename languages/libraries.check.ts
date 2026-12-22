@@ -85,6 +85,16 @@ for (let variant = 0, count = 1; variant < count; variant++) {
   const uri = pkg.open(wanted.program);
   const found = messages(await pkg.diagnostics(uri, { timeoutMs }));
   expect(`${label}the editor has nothing against it`, found.length === 0, found);
+  // Completion first: an editor may answer a hover at once, and say that its types still load.
+  for (const [mark, name] of Object.entries(wanted.completion)) {
+    const answer = (await pkg.request(
+      "textDocument/completion",
+      { textDocument: { uri }, position: place(wanted.program, mark, true) },
+      { timeoutMs },
+    )) as { label: string }[] | { items: { label: string }[] } | null;
+    const labels = (Array.isArray(answer) ? answer : (answer?.items ?? [])).map((i) => i.label);
+    expect(`${label}completion after ${mark}`, labels.includes(name), labels.slice(0, 20));
+  }
   for (const [mark, contains] of Object.entries(wanted.hover)) {
     const position = place(wanted.program, mark);
     const answer = (await pkg.request(
@@ -94,15 +104,6 @@ for (let variant = 0, count = 1; variant < count; variant++) {
     )) as { contents: unknown } | null;
     const text = answer === null ? "" : hoverText(answer.contents);
     expect(`${label}hover at ${mark}`, text.includes(contains), text);
-  }
-  for (const [mark, name] of Object.entries(wanted.completion)) {
-    const answer = (await pkg.request(
-      "textDocument/completion",
-      { textDocument: { uri }, position: place(wanted.program, mark, true) },
-      { timeoutMs },
-    )) as { label: string }[] | { items: { label: string }[] } | null;
-    const labels = (Array.isArray(answer) ? answer : (answer?.items ?? [])).map((i) => i.label);
-    expect(`${label}completion after ${mark}`, labels.includes(name), labels.slice(0, 20));
   }
 
   const { status, said } = await run(wanted.missing.program);
