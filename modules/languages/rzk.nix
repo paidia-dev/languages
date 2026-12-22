@@ -98,7 +98,6 @@ in
         rzk-workers = config.npmTask {
           name = "rzk-workers";
           files = [
-            ../../languages/print.ts
             ../../languages/rzk/source.json
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/rzk)
           ];

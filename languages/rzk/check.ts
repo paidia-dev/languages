@@ -10,7 +10,6 @@
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
-import { printer } from "../print.ts";
 import { drawings } from "./diagram.ts";
 import { type Answer, loadRzk, run } from "./engine.ts";
 import {
@@ -67,17 +66,15 @@ function start(module: WebAssembly.Module) {
     version: source.version,
     outputs: source.outputs as OutputDecl[],
     produce: {
-      run: async ({ document, firstLine, emit, step, signal }) => {
-        const out = printer(emit);
+      run: async ({ document, firstLine, print, step, signal }) => {
         const steps = paced(step);
         const log = progress(
-          { step: steps.step, print: (t) => out.print("stdout", t) },
+          { step: steps.step, print: (t) => print("stdout", t) },
           commands(document.text, firstLine),
         );
         const answer = await run(module, "check", [[MAIN, document.text]], log, signal);
         steps.end();
         if (signal.aborted) return "error";
-        out.flush();
         const items = found(document.text, answer, firstLine);
         return fails(answer)
           ? { status: "error", items }

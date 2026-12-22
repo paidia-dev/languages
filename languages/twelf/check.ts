@@ -13,7 +13,6 @@
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, type ProduceContext, type Produced, serve } from "@paidia/worker";
 import { nested } from "../nested.ts";
-import { printer } from "../print.ts";
 import { type End, loadTwelf } from "./engine.ts";
 import { diagnostic, type Message, type Part, sorter, stopped } from "./messages.ts";
 import type { Job, Said } from "./signature.ts";
@@ -21,8 +20,6 @@ import source from "./source.json" with { type: "json" };
 
 /** How often a step is named, in milliseconds; the host takes at most 100 a second. */
 const STEP = 50;
-/** After how long the last lines are shown, in milliseconds: a search may go on for ever after them. */
-const QUIET = 100;
 
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
@@ -70,20 +67,14 @@ async function loadCheck(): Promise<Check> {
 /** Checks the document, printing the parts named; `none` is said when there was nothing of them. */
 async function produce(
   check: Check,
-  { document, firstLine, emit, step, signal }: ProduceContext,
+  { document, firstLine, print, step, signal }: ProduceContext,
   parts: readonly Part[],
   none: string,
 ): Promise<Produced> {
-  const out = printer(emit);
   const part = sorter();
   const errors: Diagnostic[] = [];
   let printed = false;
   let stepped = Number.NEGATIVE_INFINITY;
-  let quiet: ReturnType<typeof setTimeout> | undefined;
-  const show = () => {
-    quiet = undefined;
-    out.flush();
-  };
   const end = await check(document.text, firstLine, signal, (message) => {
     const of = part(message);
     if (of === "error") {
@@ -101,11 +92,9 @@ async function produce(
     }
     if (message.hidden || !parts.includes(of)) return;
     printed = true;
-    out.print("stdout", message.text);
-    quiet ??= setTimeout(show, QUIET);
-  }).finally(() => clearTimeout(quiet));
+    print("stdout", message.text);
+  });
   if ("stopped" in end) errors.push(stopped(document.text, end.stopped, end.line, firstLine));
-  out.flush();
   const items: Item[] =
     errors.length > 0
       ? [{ kind: "application/vnd.playground.diagnostics+json", data: errors }]

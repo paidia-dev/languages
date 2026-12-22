@@ -86,7 +86,6 @@ in
           name = "twelf-workers";
           files = [
             ../../languages/nested.ts
-            ../../languages/print.ts
             ../../languages/twelf/source.json
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -37,7 +38,7 @@ test("Twelf checks a signature, shows answers and theorems apart, answers hover 
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("twelf"));
 
@@ -93,7 +94,7 @@ test("Twelf's search without end holds up no other playground, and Stop ends it"
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   // Two ways at each of 40 steps, none to an end, and an answer before them.
   const code = `nat : type.\nz : nat.\ns : nat -> nat.\np : nat -> type.\npl : p (s N) <- p N.\npr : p (s N) <- p N.\na : type.\na1 : a.\na2 : a <- p ${"(s ".repeat(40)}z${")".repeat(40)}.\n%query 2 * a.\n`;
