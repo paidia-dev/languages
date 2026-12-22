@@ -97,11 +97,15 @@ interface Running {
 
 /** A request of ours that the server has not answered. */
 interface Asked {
-  /** The document it is about; none for those of `answerWaiting`. */
-  uri?: string | undefined;
-  /** Whether it asks for the whole document (`coq/getDocument`), not for a place in it. */
-  whole: boolean;
   answer(reply: Json): void;
+  /** What it is about; nothing for those of `answerWaiting`. */
+  about?: {
+    uri: string | undefined;
+    /** The place it asks about; none for the whole document (`coq/getDocument`). */
+    place: Position | undefined;
+    /** Asks the server the same again. */
+    again(): void;
+  };
 }
 
 /** The answer about a place that Rocq does not come to. */
@@ -139,11 +143,16 @@ function rewrite(value: unknown, change: (uri: string) => string, key = ""): unk
 const documentOf = (params: unknown) =>
   (params as { textDocument?: { uri?: string } } | undefined)?.textDocument?.uri;
 
-/** How far coq-lsp's answer to `coq/getDocument` says it checked: "Yes", "Stopped" or "Failed". */
-function completion(answer: Json): unknown {
-  const result = answer["result"] as { completed?: { status?: unknown } } | undefined;
-  const status = result?.completed?.status;
-  return Array.isArray(status) ? status[0] : status;
+/**
+ * How far coq-lsp's answer to `coq/getDocument` says it checked: "Yes", "Stopped" or "Failed", and
+ * where that is.
+ */
+function completion(answer: Json): { status: unknown; end: Position } {
+  const result = answer["result"] as
+    | { completed?: { status?: unknown; range?: Range } }
+    | undefined;
+  const { status, range } = result?.completed ?? {};
+  return { status: Array.isArray(status) ? status[0] : status, end: range?.end ?? START };
 }
 
 /** A fenced block of Markdown that holds `text` whatever its backticks. */
@@ -265,7 +274,14 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
   function ask(method: string, params: unknown): { id: number; reply: Promise<Json> } {
     const id = -++counter;
     const reply = new Promise<Json>((answer) =>
-      mine.set(id, { uri: documentOf(params), whole: method === "coq/getDocument", answer }),
+      mine.set(id, {
+        answer,
+        about: {
+          uri: documentOf(params),
+          place: (params as { position?: Position }).position,
+          again: () => void ask(method, params).reply.then(answer),
+        },
+      }),
     );
     toServer({ jsonrpc: "2.0", id, method, params });
     return { id, reply };
@@ -273,24 +289,28 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
 
   /**
    * Answers what waits for a check that ended early. When Rocq fails with an anomaly (a stack
-   * overflow, for one) coq-lsp checks no further, and leaves what waits for more without an answer.
-   * Asked for the document anew, it says how far it came. That is the answer for a run; for a place
-   * further on there is none.
+   * overflow, for one) coq-lsp checks no further, and leaves what waits without an answer. Asked
+   * for the document anew, it says how far it came. That is the answer for a run. A place that it
+   * came to is asked about again, which it answers at once; for one further on there is no answer.
    */
   function answerWaiting(): void {
-    for (const uri of new Set([...mine.values()].map((asked) => asked.uri))) {
+    for (const uri of new Set([...mine.values()].map((asked) => asked.about?.uri))) {
       if (uri === undefined) continue;
       const id = -++counter;
       const answer = (reply: Json) => {
-        if (completion(reply) !== "Failed") return;
+        const { status, end } = completion(reply);
+        if (status !== "Failed") return;
         const error = { code: ErrorCodes.RequestFailed, message: STOPPED };
-        for (const [waiting, asked] of mine) {
-          if (asked.uri !== uri) continue;
+        for (const [waiting, { about, answer }] of mine) {
+          // The ids fall. What was asked after this one may be about another text.
+          if (about?.uri !== uri || waiting < id) continue;
           mine.delete(waiting);
-          asked.answer(asked.whole ? reply : { error });
+          if (!about.place) answer(reply);
+          else if (before(end, about.place)) answer({ error });
+          else about.again();
         }
       };
-      mine.set(id, { whole: true, answer });
+      mine.set(id, { answer });
       const params = { textDocument: { uri } };
       toServer({ jsonrpc: "2.0", id, method: "coq/getDocument", params });
     }
@@ -728,7 +748,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     const result = (answer["result"] ?? {}) as { spans?: { range: Range }[] };
     return {
       ranges: (result.spans ?? []).map((s) => s.range),
-      complete: ["Yes", "Failed"].includes(String(completion(answer))),
+      complete: ["Yes", "Failed"].includes(String(completion(answer).status)),
     };
   }
 

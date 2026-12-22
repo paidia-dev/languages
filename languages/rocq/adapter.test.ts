@@ -44,16 +44,17 @@ function harness() {
       method: "textDocument/didOpen",
       params: { textDocument: { uri, languageId: "rocq", version: 1, text } },
     });
+  let version = 1;
   const edit = (text: string) =>
     host({
       method: "textDocument/didChange",
-      params: { textDocument: { uri, version: 2 }, contentChanges: [{ text }] },
+      params: { textDocument: { uri, version: ++version }, contentChanges: [{ text }] },
     });
   const close = () => host({ method: "textDocument/didClose", params: { textDocument: { uri } } });
   const publish = (...diagnostics: Json[]) =>
     server({
       method: "textDocument/publishDiagnostics",
-      params: { uri: file, version: 1, diagnostics },
+      params: { uri: file, version, diagnostics },
     });
   /** The document is checked to line `lines[0]`, or to its end. */
   const progress = (...lines: number[]) =>
@@ -312,6 +313,60 @@ describe("the adapter", () => {
     const before = t.toServer.length;
     await idle();
     expect(t.toServer).toHaveLength(before);
+  });
+
+  it("does not answer a run of a new text with where the old one's check ended", async () => {
+    const t = harness();
+    const run = (id: number) =>
+      t.host({
+        id,
+        method: "playground/produce",
+        params: { output: "run", textDocument: { uri } },
+      });
+    const failed = { spans: [], completed: { status: ["Failed"] } };
+    t.open("Eval compute in big.");
+    run(2);
+    t.server({ method: "$/coq/serverStatus", params: { status: "Idle" } });
+    await vi.advanceTimersByTimeAsync(200);
+    const asked = t.toServer.at(-1);
+    expect(asked?.["method"]).toBe("coq/getDocument");
+    // Before the answer comes, the reader edits and runs again.
+    t.edit("Check 6. Check nonsense.");
+    run(3);
+    t.server({ id: asked?.["id"], result: failed });
+    await vi.advanceTimersByTimeAsync(0);
+    const answerTo = (id: number) => t.toHost.find((m) => m["id"] === id);
+    expect(answerTo(2)?.["error"]).toMatchObject({ code: ErrorCodes.ContentModified });
+    expect(answerTo(3)).toBeUndefined();
+    t.publish(said("6 : nat"), said("nonsense was not found", 1));
+    await t.answer({ result: { spans: [], completed: { status: ["Yes"] } } });
+    expect(answerTo(3)?.["result"]).toMatchObject({ status: "error" });
+  });
+
+  it("asks again about a place that Rocq came to before an anomaly", async () => {
+    const t = harness();
+    t.open("Check 0.\nEval compute in big.\nCheck 1.");
+    const goals = (id: number, line: number) =>
+      t.host({
+        id,
+        method: "playground/produce",
+        params: {
+          output: "goals",
+          textDocument: { uri },
+          range: { start: { line, character: 0 } },
+        },
+      });
+    goals(2, 0);
+    goals(3, 2);
+    t.server({ method: "$/coq/serverStatus", params: { status: "Idle" } });
+    await vi.advanceTimersByTimeAsync(200);
+    const range = { start: at, end: { line: 1, character: 20 } };
+    await t.answer({ result: { spans: [], completed: { status: ["Failed"], range } } });
+    const answerTo = (id: number) => t.toHost.find((m) => m["id"] === id);
+    expect(answerTo(3)?.["error"]).toMatchObject({ code: ErrorCodes.RequestFailed });
+    expect(answerTo(2)).toBeUndefined();
+    expect(await t.answer({ result: {} })).toBe("proof/goals");
+    expect(answerTo(2)?.["result"]).toMatchObject({ status: "ok" });
   });
 
   it("answers with an error of coq-lsp's as it is", async () => {

@@ -2297,8 +2297,8 @@ jail, from nixpkgs' `rocqPackages_9_3`.
     stops, and answers no request that waits.
   - It also stops, and answers none, where Rocq fails with an anomaly, such as a stack overflow.
     Once it is idle, the adapter asks it for the document again: a run is answered with what was
-    checked, a step goes as far as that, and goals further on are answered with an error that says
-    so.
+    checked, a step goes as far as that, goals up to there are asked for again, and those further on
+    are answered with an error that says so.
 - **Many messages** are bounded as above. When a document has more of them than a page is sent, the
   adapter also tells rocq-lsp to say them only at the end of a check, until the reader opens or
   edits a document. `Search nat.` with MathComp loaded and 60 sentences after it were 260 MB; now
