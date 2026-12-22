@@ -229,6 +229,7 @@ in
         typescript-workers = config.npmTask {
           name = "typescript-workers";
           files = [
+            ../../languages/in-turn.ts
             (tsFiles root)
             (tsFiles javascript)
           ];

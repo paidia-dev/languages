@@ -7,6 +7,7 @@
  */
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
+import { inTurn } from "../in-turn.ts";
 import { execute, streamer } from "../javascript/execute.ts";
 import { warmUp } from "../javascript/module.ts";
 import { shifted } from "../javascript/positions.ts";
@@ -15,6 +16,9 @@ import { COMPILER_OPTIONS, type Compiler, startCompiler, toDiagnostic, version }
 interface Config {
   outputs: OutputDecl[];
 }
+
+/** One program at a time: they print through the worker's one `console` (../javascript/execute.ts). */
+const turn = inTurn();
 
 /** The document as JavaScript, and its syntax errors. */
 function transpile({ api }: Compiler, code: string) {
@@ -49,7 +53,7 @@ async function start(config: Config, prelude: string, compiler: Compiler) {
         const { js, diagnostics } = transpile(compiler, prefix + document.text);
         if (diagnostics.some((d) => d.severity === 1)) return failed(shifted(diagnostics, skip));
         const out = streamer(emit);
-        const ok = await execute(js, out.print, signal, prelude);
+        const ok = await turn(signal, () => execute(js, out.print, signal, prelude));
         out.flush();
         return ok ? "ok" : "error";
       },

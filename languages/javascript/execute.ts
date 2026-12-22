@@ -19,7 +19,8 @@
  *   the browser's own `Worker` (`Object.getPrototypeOf(Worker)`) starts one the run does not
  *   track, which lives as long as the run worker: no more than the frame allowed before.
  * - **Isolation.** Every run imports afresh and removes the globals the program added, so runs
- *   affect each other as little as possible in a worker that lives on. A program that never
+ *   affect each other as little as possible in a worker that lives on. `execute` replaces the
+ *   worker's `console` and timers, so one ends before the next (../in-turn.ts). A program that never
  *   ends is the host's timeout, which restarts the worker (the framework's
  *   docs/protocol.md §4.4).
  */

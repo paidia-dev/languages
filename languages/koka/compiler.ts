@@ -14,8 +14,12 @@
  */
 import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
+import { inTurn } from "../in-turn.ts";
 import { type Bundle, compile, filesOf, MAIN_FILE, run } from "./engine.ts";
 import { type Message, toMessage, withoutModule } from "./messages.ts";
+
+/** One program at a time: they print through the worker's one `console` (./engine.ts). */
+const turn = inTurn();
 
 const OUTPUTS: OutputDecl[] = [
   {
@@ -125,7 +129,7 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
           items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
         return { status: compiled.success ? "ok" : "error", items };
       },
-      run: async ({ document, context, emit }) => {
+      run: async ({ document, context, emit, signal }) => {
         const { prefix, skip } = withContext(context);
 
         let pending = "";
@@ -137,10 +141,11 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
           flushed = performance.now();
           emit([item]);
         };
-        const outcome = await run(module, files, prefix + document.text, (text) => {
+        const print = (text: string) => {
           pending += text;
           if (performance.now() - flushed > 40) flush();
-        });
+        };
+        const outcome = await turn(signal, () => run(module, files, prefix + document.text, print));
         flush();
 
         const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text, skip));

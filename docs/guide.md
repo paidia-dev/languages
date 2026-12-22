@@ -128,6 +128,11 @@ names it, as `tests/lean.spec.ts` does. The site has no page for it.
 `checks.docs-languages` fails when a language is missing from README's table or from the
 list of routes above.
 
+**Runs at the same time.** The playgrounds of a page share one worker, and the host may ask for a second
+run before the first has ended. A run that waits for anything (an `import`, a timer, a fetch) while it
+uses what the worker has only once, such as its `console` or one instance of a compiler, goes through
+`inTurn` (`languages/in-turn.ts`): the next one starts when it has ended.
+
 **Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
 module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python` and `go`
 do. An interpreter or a toplevel takes both; a compiled language

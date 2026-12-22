@@ -59,6 +59,24 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
   expect(boom.status).toBe("error");
   expect(boom.text).toContain("Uncaught Error: boom");
 
+  // Two programs started at once wait for each other: each prints to its own run.
+  const both = await page.evaluate(() =>
+    Promise.all(
+      [
+        ["a", 50],
+        ["b", 200],
+      ].map(async ([name, ms]) => {
+        const uri = `playground:///javascript/${name}.js`;
+        const wait = `await new Promise((done) => setTimeout(done, ${ms}));`;
+        const print = (when: string) => `console.log("${name} ${when}");`;
+        window.harness.open("javascript", uri, [print("first"), wait, print("last")].join("\n"));
+        const { streamed } = await window.harness.run("javascript", uri);
+        return streamed.map((item) => (item.data as { text: string }).text).join("");
+      }),
+    ),
+  );
+  expect(both).toEqual(["a first\na last\n", "b first\nb last\n"]);
+
   // Hover: the language service's answer for `console`.
   const hover = await page.evaluate((uri) => window.harness.hover("javascript", uri, 3, 2), URI);
   expect(JSON.stringify(hover)).toContain("console");

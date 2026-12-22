@@ -203,6 +203,7 @@ in
         koka-workers = config.npmTask {
           name = "koka-workers";
           files = [
+            ../../languages/in-turn.ts
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/koka)
           ];
           script = ''

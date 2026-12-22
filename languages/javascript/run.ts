@@ -7,6 +7,7 @@
 import type * as TS from "typescript";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
+import { inTurn } from "../in-turn.ts";
 import { execute, streamer } from "./execute.ts";
 import { warmUp } from "./module.ts";
 import { lineStarts, positionAt, shifted } from "./positions.ts";
@@ -17,6 +18,9 @@ const ts = (globalThis as unknown as { ts: typeof TS }).ts;
 interface Config {
   outputs: OutputDecl[];
 }
+
+/** One program at a time: they print through the worker's one `console` (./execute.ts). */
+const turn = inTurn();
 
 function transpile(code: string) {
   const out = ts.transpileModule(code, {
@@ -70,7 +74,7 @@ async function start(config: Config, prelude: string) {
             ],
           };
         const out = streamer(emit);
-        const ok = await execute(js, out.print, signal, prelude);
+        const ok = await turn(signal, () => execute(js, out.print, signal, prelude));
         out.flush();
         return ok ? "ok" : "error";
       },

@@ -21,6 +21,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
+import { inTurn } from "../in-turn.ts";
 import { type Analysis, createCompiler } from "./compiler.ts";
 
 type Stream = "stdout" | "stderr";
@@ -175,6 +176,9 @@ function explain(failure: unknown): string {
   return `error: ${String(failure)}\n`;
 }
 
+/** One program at a time: they print through the worker's one `console`. */
+const turn = inTurn();
+
 /** Runs the compiled program; whether `main` returned. */
 async function execute(js: string, print: Print): Promise<boolean> {
   // The library is imported once, on the first run (it prints nothing).
@@ -249,7 +253,7 @@ world.starting(
       name: "gleam",
       outputs: OUTPUTS as never,
       produce: {
-        run: async ({ document, emit }) => {
+        run: async ({ document, emit, signal }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
           if (!analysis.ok || analysis.code === undefined)
             return { status: "error", items: [diagnosticsItem(analysis)] };
@@ -263,11 +267,13 @@ world.starting(
             flushed = performance.now();
             emit([item]);
           };
-          const ok = await execute(analysis.code, (stream, text) => {
+          const print: Print = (stream, text) => {
             if (pending !== undefined && pending.stream !== stream) flush();
             pending = { stream, text: (pending?.text ?? "") + text };
             if (performance.now() - flushed > 40) flush();
-          });
+          };
+          const { code } = analysis;
+          const ok = await turn(signal, () => execute(code, print));
           flush();
           return ok ? "ok" : "error";
         },
