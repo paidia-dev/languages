@@ -1415,7 +1415,9 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   their notes and fixes, hover, completion, signature help, inlay hints, definitions, references,
   rename, formatting, folding, semantic colours. It waits for its next message by JSPI, a probe. Off
   are clang-tidy, and its index of the whole standard library, which takes it 20 s even as a native
-  program: it completes the names of what a text includes.
+  program: it completes the names of what a text includes. A text that is too much for it ends it, a
+  sum of some thousand terms, say: another clangd starts in the same worker, with one diagnostic on that text
+  until it changes. The page's other editors and runs go on.
 - **Without JSPI, clang.** The second variant is the compiler itself: diagnostics and quick fixes;
   hover, completion and signature help from its code completion (`-code-completion-at`). It
   `lacks` the rest, and is no faster.

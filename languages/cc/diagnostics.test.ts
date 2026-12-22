@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, pieces } from "./diagnostics.ts";
+import { parse, pieces, stopped } from "./diagnostics.ts";
 import { Source } from "./source.ts";
 
 const at = (line: number, character: number, end: number) => ({
@@ -101,5 +101,14 @@ describe("pieces", () => {
       "    1 | \x1b[0;34mint\x1b[0m a = \x1b[0;32m1\x1b[0m;\x1b[0m\n",
     );
     expect(shown("      | \x1b[0;1;32m     ^")).toBe("      | \x1b[0;1;32m    ^\n");
+  });
+});
+
+describe("stopped", () => {
+  it("stands at the first line that is new, else at the last one with code", () => {
+    const text = "int a;\nint deep;\nint b;\n\n";
+    expect(stopped("too deep", text, "int a;\nint b;\n").range).toEqual(at(1, 0, 9));
+    expect(stopped("too deep", text).range).toEqual(at(2, 0, 6));
+    expect(stopped("too deep", "").range).toEqual(at(0, 0, 0));
   });
 });

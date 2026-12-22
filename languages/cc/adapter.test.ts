@@ -33,6 +33,7 @@ function connected() {
     next: async () =>
       JSON.parse(await server.next()) as { method: string; params: Json; id?: unknown },
     answer: (message: Json) => server.answer(JSON.stringify(message)),
+    restart: server.restart,
   };
 }
 
@@ -162,6 +163,71 @@ describe("adapt", () => {
     answer({ id: 1, result: [{ uri: file }, { uri: "file:///sysroot/include/stdio.h" }] });
     answer({ method: "textDocument/publishDiagnostics", params: { uri: "file:///b/main.cpp" } });
     expect(received).toEqual([{ id: 1, result: [{ uri }, { uri: "playground://outside/" }] }]);
+  });
+
+  it("goes on with a new clangd when one ends on a text, and leaves that text out", async () => {
+    const { say, next, received, answer, restart } = connected();
+    const other = "playground:///b/main.cpp";
+    const about = (id: number, uri: string) => ({
+      id,
+      method: "textDocument/hover",
+      params: { textDocument: { uri } },
+    });
+    const opened = async () => {
+      expect(await next()).toMatchObject({ method: "workspace/didChangeConfiguration" });
+      return next();
+    };
+    say({ id: 1, method: "initialize", params: { capabilities: {} } });
+    await next();
+    answer({ id: 1, result: { capabilities: {} } });
+    say({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri: other, languageId: "cpp", version: 1, text: "int y;" } },
+    });
+    await opened();
+    say(open("int x;\nint z;\n"));
+    await opened();
+    say(change(2, "int x;\ndeep\n"));
+    say(about(2, uri));
+    await next();
+    await next();
+    received.length = 0;
+
+    expect(restart("too deep")).toBe(true);
+    const range = { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } };
+    expect(received).toMatchObject([
+      { id: 2, result: null },
+      {
+        method: "textDocument/publishDiagnostics",
+        params: { uri, version: 2, diagnostics: [{ range, message: "too deep" }] },
+      },
+    ]);
+    const first = await next();
+    expect(first).toMatchObject({ method: "initialize", params: { rootUri: null } });
+    received.length = 0;
+    answer({ id: first.id as string, result: { capabilities: {} } });
+    expect(received).toEqual([]);
+    expect((await next()).method).toBe("initialized");
+
+    // The text that ended it is asked nothing; the other one is there again when it is asked.
+    say(about(3, uri));
+    say(about(4, other));
+    expect(await opened()).toMatchObject({ params: { textDocument: { text: "int y;" } } });
+    expect((await next()).id).toBe(4);
+    expect(received).toEqual([{ jsonrpc: "2.0", id: 3, result: null }]);
+
+    say(change(3, "int x;\n"));
+    expect(await opened()).toMatchObject({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri: file, languageId: "cpp", version: 3, text: "int x;\n" } },
+    });
+  });
+
+  it("does not start another clangd if one ends on no text", async () => {
+    const { say, next, restart } = connected();
+    say({ id: 1, method: "initialize", params: { capabilities: {} } });
+    await next();
+    expect(restart("broken")).toBe(false);
   });
 
   it("closes the worker on exit", () => {

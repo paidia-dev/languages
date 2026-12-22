@@ -20,12 +20,16 @@
  *   ./diagnostics.ts has them; clangd would write line numbers there, hidden lines included.
  * - **A completion** has the name alone as its label, by which the editor filters, and the whole
  *   declaration as its detail, as ./completion.ts has it.
+ * - **clangd ends** on a text that is too much for it, a template without its base case, say: that
+ *   fills the browser's stack. A new one starts (`restart`), and the page's other documents and runs
+ *   notice nothing. It gets each document again with the next message about it; the text that ended
+ *   the last one stays out, with one diagnostic that says why, until it changes.
  * - **`exit`** ends the worker here: clangd would start a thread to watch its own end.
  */
 import type { Range } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
 import { rewriteUris } from "../typescript/adapter.ts";
-import { NOTES, noted } from "./diagnostics.ts";
+import { NOTES, noted, stopped } from "./diagnostics.ts";
 
 const HOST = "playground:///";
 const OUTSIDE = "playground://outside/";
@@ -38,6 +42,8 @@ export const PAUSE_MS = 250;
 const NONNULL = /(\*(?:(?:__)?restrict)?)(?: _Nonnull)+/g;
 /** LSP's error for a request its client cancelled. */
 const CANCELLED = -32800;
+/** The id of the `initialize` that a new clangd gets: the host has its answer already. */
+const AGAIN = "again";
 
 type Json = Record<string, unknown>;
 
@@ -45,6 +51,20 @@ interface Published {
   range: Range;
   message: string;
   relatedInformation?: { location: { uri: string; range: Range }; message: string }[];
+}
+
+interface Document {
+  uri: string;
+  languageId: string;
+  version: number;
+  text: string;
+  modules: string[];
+  /** clangd has it. */
+  open: boolean;
+  /** The last text clangd checked to its end. */
+  checked?: string | undefined;
+  /** clangd ended on this text. */
+  refused?: boolean;
 }
 
 interface Item {
@@ -85,17 +105,30 @@ function withNotes({ relatedInformation, ...of }: Published, uri: string, text: 
   return { ...of, message: of.message + [...new Set(notes)].slice(0, NOTES).join("") };
 }
 
-/** Connects `host` to clangd: gives what clangd asks its next message of, and tells it the last. */
+export interface Server {
+  /** The next message for clangd. */
+  next(): Promise<string>;
+  /** A message of clangd's. */
+  answer(message: string): void;
+  /**
+   * clangd ended on its last message, for the reason `why`: what `next` gives now is for a new one.
+   * False if that message was about no document: a new one would end the same way.
+   */
+  restart(why: string): boolean;
+}
+
+/** Connects `host` to clangd. */
 export function adapt(
   host: Endpoint,
   { serverInfo, main, modules, command, opened, close }: Program,
-): { next(): Promise<string>; answer(message: string): void } {
+): Server {
   const queue: Json[] = [];
-  /** The open documents by clangd's URI. */
-  const documents = new Map<
-    string,
-    { uri: string; version: number; text: string; modules: string }
-  >();
+  /** The host's `initialize`, as clangd got it. */
+  let started: Json | undefined;
+  /** What clangd is at work on. */
+  let current: Json | undefined;
+  /** The host's open documents by clangd's URI. */
+  const documents = new Map<string, Document>();
   /** The changed documents whose diagnostics are not asked for yet. */
   const unchecked = new Set<string>();
   let arrived = () => {};
@@ -104,8 +137,8 @@ export function adapt(
   const toServer = (uri: string) => (uri.startsWith(HOST) ? `file://${path(uri)}` : uri);
   const toHost = (uri: string) => documents.get(uri)?.uri ?? OUTSIDE;
   const documentOf = (message: Json) =>
-    (message["params"] as { textDocument?: { uri: string; version: number; text?: string } })
-      .textDocument;
+    (message["params"] as { textDocument?: { uri: string } & Partial<Document> } | undefined)
+      ?.textDocument;
   const post = (message: Json) => host.post(JSON.stringify({ jsonrpc: "2.0", ...message }));
 
   host.listen((text) => {
@@ -183,60 +216,122 @@ export function adapt(
           codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ["quickfix"] } } },
         },
       };
-      ready.push({
+      started = {
         ...message,
         params: { ...params, capabilities, rootUri: null, workspaceFolders: null },
-      });
+      };
+      ready.push(started);
       return;
     }
-    const document = message["params"] ? documentOf(message) : undefined;
+    const about = documentOf(message);
     const changed = rewriteUris(message, toServer) as Json;
-    ready.push(changed);
-    if (!document) return;
-    const uri = toServer(document.uri);
-    if (method === "textDocument/didClose") {
+    const uri = about && toServer(about.uri);
+    const before = uri === undefined ? undefined : documents.get(uri);
+    if (method === "textDocument/didClose" && uri !== undefined) {
       documents.delete(uri);
       unchecked.delete(uri);
+      if (before?.open) ready.push(changed);
+      return;
     }
     const params = changed["params"] as Json;
-    let text = document.text;
-    if (method === "textDocument/didChange" && document.uri.startsWith(HOST)) {
-      text = (params["contentChanges"] as { text: string }[]).at(-1)?.text;
-      params["wantDiagnostics"] = false;
-      unchecked.add(uri);
+    const isChange = method === "textDocument/didChange" && about?.uri.startsWith(HOST);
+    const text = isChange
+      ? (params["contentChanges"] as { text: string }[]).at(-1)?.text
+      : about?.text;
+    if (!about || uri === undefined || text === undefined) {
+      if (before?.refused) {
+        if (message["id"] !== undefined) post({ id: message["id"], result: null });
+        return;
+      }
+      const isNew = before && !before.open;
+      if (isNew) open(before);
+      // Opening a document checks it.
+      if (!isNew || method !== "textDocument/didChange") ready.push(changed);
+      return;
     }
-    if (text === undefined) return;
+    if (isChange) unchecked.add(uri);
     // A module that does not load is clangd's to report where the text imports it; the next
     // change tries again.
     const imported = await modules(text).catch((error: unknown) => {
       console.warn(error);
       return [];
     });
-    const before = documents.get(uri);
-    documents.set(uri, {
-      uri: document.uri,
-      version: document.version,
+    const document: Document = {
+      uri: about.uri,
+      languageId: about.languageId ?? before?.languageId ?? "",
+      version: about.version ?? 0,
       text,
-      modules: imported.join(" "),
-    });
-    if (before?.modules === imported.join(" ")) return;
-    const file = path(document.uri);
+      modules: imported,
+      open: true,
+      checked: before?.checked,
+    };
+    documents.set(uri, document);
+    if (!isChange || !before?.open) return open(document);
+    params["wantDiagnostics"] = false;
+    if (before.modules.join() !== imported.join()) ready.push(commandFor(document));
+    ready.push(changed);
+  };
+
+  const commandFor = ({ uri, modules }: Document) => {
+    const file = path(uri);
     opened(file);
-    const entry = { workingDirectory: "/", compilationCommand: command(file, imported) };
-    ready.unshift({
+    const entry = { workingDirectory: "/", compilationCommand: command(file, modules) };
+    return {
       jsonrpc: "2.0",
       method: "workspace/didChangeConfiguration",
       params: { settings: { compilationDatabaseChanges: { [file]: entry } } },
+    };
+  };
+  const open = (document: Document) => {
+    document.open = true;
+    const { languageId, version, text } = document;
+    const textDocument = { uri: toServer(document.uri), languageId, version, text };
+    ready.push(commandFor(document), {
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      params: { textDocument },
     });
+  };
+
+  /** clangd has done its last message to the end. */
+  const done = () => {
+    const uri = current && documentOf(current)?.uri;
+    const document = uri === undefined ? undefined : documents.get(uri);
+    const { wantDiagnostics = true } = (current?.["params"] ?? {}) as { wantDiagnostics?: boolean };
+    if (document && current?.["id"] === undefined && wantDiagnostics)
+      document.checked = document.text;
+    current = undefined;
   };
 
   return {
     next: async () => {
+      done();
       while (ready.length === 0) await prepare(await take());
-      return JSON.stringify(ready.shift());
+      current = ready.shift();
+      return JSON.stringify(current);
+    },
+    restart: (why) => {
+      const lost = [...(current ? [current] : []), ...ready];
+      const uri = lost.map((message) => documentOf(message)?.uri).find((uri) => uri !== undefined);
+      const document = documents.get(uri ?? "");
+      if (!started || uri === undefined || !document) return false;
+      for (const { id, method } of lost) if (id !== undefined && method) post({ id, result: null });
+      for (const each of documents.values()) each.open = false;
+      document.refused = true;
+      unchecked.delete(uri);
+      const { version, text, checked } = document;
+      post({
+        method: "textDocument/publishDiagnostics",
+        params: { uri: document.uri, version, diagnostics: [stopped(why, text, checked)] },
+      });
+      current = undefined;
+      const initialized = { jsonrpc: "2.0", method: "initialized", params: {} };
+      ready.splice(0, ready.length, { ...started, id: AGAIN }, initialized);
+      return true;
     },
     answer: (sent) => {
       const message = JSON.parse(sent.replace(NONNULL, "$1")) as Json;
+      if (message["id"] === AGAIN) return;
       const result = message["result"] as
         | { capabilities?: Json; serverInfo?: Json; items?: Item[] }
         | undefined;

@@ -373,6 +373,31 @@ for (const [variant, worker] of ["clangd", "clang"].entries()) {
     JSON.stringify((await lsp.diagnostics(twice, TIMEOUT)).map((d) => d.message)),
     ['revious definition is here: int x;"]'],
   );
+  const deep = lsp.open(TOO_DEEP.both, { uri: "playground:///check/deep" });
+  const messages = async (uri: string) =>
+    (await lsp.diagnostics(uri, TIMEOUT))
+      .map((d) => `${d.range.start.line}:${d.range.start.character} ${d.message}`)
+      .join("\n");
+  expect(`${worker}: a text that is nested too deeply says so`, await messages(deep), [
+    "nested too deeply for clang in this browser",
+  ]);
+  expect(
+    `${worker}: the other documents are served as before`,
+    await ask("hover", { position: at(1, 22) }),
+    ["add"],
+  );
+  lsp.open("int right() { return wrong; }\n", { uri: deep });
+  expect(`${worker}: the text is checked again once it changes`, await messages(deep), [
+    "0:21",
+    "wrong",
+  ]);
+  if (id === "cpp") {
+    const template = lsp.open(TOO_DEEP.cpp, { uri: "playground:///check/template" });
+    expect(`${worker}: a template without its base case`, await messages(template), [
+      "0:59",
+      "ecursive template instantiation exceeded maximum depth",
+    ]);
+  }
   if (worker === "clangd") {
     expect(
       "clangd: a function is renamed where it is defined and called",

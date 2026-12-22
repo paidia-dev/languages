@@ -19,7 +19,7 @@ import {
   signatures,
   wordAt,
 } from "./completion.ts";
-import { type Fix, type Found, parse, READABLE } from "./diagnostics.ts";
+import { type Fix, type Found, parse, READABLE, stopped } from "./diagnostics.ts";
 import { MAIN, Source } from "./source.ts";
 import type { Toolchain } from "./toolchain.ts";
 import { type Config, start } from "./worker.ts";
@@ -52,8 +52,9 @@ function language(toolchain: Toolchain, { id, version }: Config) {
       // The host has a newer text: that one is checked.
       if (documents.get(document.uri) !== document) return [];
       const source = new Source(id, document.text);
-      const { stderr } = await toolchain.compile(source, ["-fsyntax-only"], READABLE);
-      const found = parse(stderr, source);
+      const ran = await toolchain.compile(source, ["-fsyntax-only"], READABLE);
+      if (ran.stopped) return [stopped(ran.stopped, document.text)];
+      const found = parse(ran.stderr, source);
       checked.set(document.uri, { document, found });
       return found.map(({ fixes: _, ...diagnostic }) => diagnostic);
     });

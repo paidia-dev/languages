@@ -102,6 +102,7 @@ function read(output: string): Said[] {
   return all;
 }
 
+const LINE_BREAK = /\r\n|\r|\n/;
 const TOP: Position = { line: 0, character: 0 };
 const SEVERITY = { error: 1, warning: 2, remark: 3 } as const;
 /** The document's range a diagnostic is about: the part of it that holds its place, or a token. */
@@ -123,6 +124,34 @@ const plain = (line: string) =>
     const colored = number === "" ? code : code.replace(EARLY, "$2$1");
     return head + colored.replace(" ", "");
   });
+
+/**
+ * What ended clang itself on `text`, as a diagnostic. It does not say where it was, so this stands at
+ * the first line that is not as in `before`, the last text it could read; else at the last line
+ * with code, which is the reader's and not one of the hidden lines.
+ */
+export function stopped(
+  message: string,
+  text: string,
+  before?: string,
+): Diagnostic & { range: Range } {
+  const lines = text.split(LINE_BREAK);
+  const old = before?.split(LINE_BREAK);
+  let line = old ? lines.findIndex((l, i) => l !== old[i]) : -1;
+  if (line < 0)
+    line = Math.max(
+      0,
+      lines.findLastIndex((l) => l.trim() !== ""),
+    );
+  const { length } = lines[line] as string;
+  const start = { line, character: 0 };
+  return {
+    range: { start, end: { line, character: length } },
+    severity: 1,
+    source: "clang",
+    message,
+  };
+}
 
 /** The most notes a diagnostic shows in the editor. clang gives all of them to a run. */
 export const NOTES = 6;

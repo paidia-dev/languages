@@ -7,14 +7,23 @@
  *
  * clangd reads its messages from standard input and waits there: `fd_read` suspends it
  * (`WebAssembly.Suspending`) until the adapter has one, and the worker is free meanwhile. It
- * runs without threads (`-sync`), over the headers in memory.
+ * runs without threads (`-sync`), over the headers in memory. One that ends is followed by another,
+ * in the same worker: the host would restart the language's other worker too, and end its runs.
  */
 import { encodeFrame, FrameDecoder } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
 import { adapt } from "./adapter.ts";
 import { MAIN } from "./source.ts";
 import { untar } from "./tar.ts";
-import { FLAGS, LANGUAGE, load, loadProgram, modulesOf } from "./toolchain.ts";
+import {
+  FLAGS,
+  LANGUAGE,
+  load,
+  loadProgram,
+  modulesOf,
+  EDITOR_DEPTH,
+  whyStopped,
+} from "./toolchain.ts";
 import { Files, Wasi } from "./wasi.ts";
 import { configured } from "./worker.ts";
 
@@ -79,47 +88,67 @@ configured(async ({ id, version }) => {
     serverInfo: { name: id, version },
     main: MAIN[id],
     modules: (text) => modulesOf(id, text, files, load),
-    command: (file, modules) => [driver, ...FLAGS, ...flags, ...modules, file],
+    command: (file, modules) => [
+      driver,
+      ...FLAGS,
+      ...flags,
+      ...(id === "cpp" ? [EDITOR_DEPTH] : []),
+      ...modules,
+      file,
+    ],
     opened: (path) => files.write(path, ""),
     close: () => scope.close(),
   });
 
-  const jspi = WebAssembly as unknown as Jspi;
-  const stdin: { rest: Uint8Array } = { rest: new Uint8Array() };
-  const said = new FrameDecoder(MAX_BYTES);
-  const decoder = new TextDecoder();
-  let errors = "";
-  const wasi = new Wasi({
-    files,
-    args: ARGS,
-    stdin,
-    piped: true,
-    write: (stream, bytes) => {
-      if (stream === 1) for (const message of said.push(bytes.slice())) server.answer(message);
-      else {
-        const lines = (errors + decoder.decode(bytes, { stream: true })).split("\n");
-        errors = lines.pop() as string;
-        for (const line of lines) if (line.trim() !== "") console.debug(line);
-      }
-    },
-  });
-  const read = wasi.imports["fd_read"] as (...args: number[]) => number;
-  wasi.imports["fd_read"] = new jspi.Suspending((...args: number[]) => {
-    if (args[0] !== 0 || stdin.rest.length > 0) return read(...args);
-    return server.next().then((message) => {
-      stdin.rest = encodeFrame(message);
-      return read(...args);
+  /** Runs a clangd until it ends, which none does by itself: gives why. */
+  const run = async (): Promise<unknown> => {
+    const jspi = WebAssembly as unknown as Jspi;
+    const stdin: { rest: Uint8Array } = { rest: new Uint8Array() };
+    const said = new FrameDecoder(MAX_BYTES);
+    const decoder = new TextDecoder();
+    let errors = "";
+    const wasi = new Wasi({
+      files,
+      args: ARGS,
+      stdin,
+      piped: true,
+      write: (stream, bytes) => {
+        if (stream === 1) for (const message of said.push(bytes.slice())) server.answer(message);
+        else {
+          const lines = (errors + decoder.decode(bytes, { stream: true })).split("\n");
+          errors = lines.pop() as string;
+          for (const line of lines) if (line.trim() !== "") console.debug(line);
+        }
+      },
     });
-  });
-  const instance = await WebAssembly.instantiate(module, {
-    wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
-  });
-  wasi.attach(instance);
-  // It runs until the worker ends: an end of its own is a failure, which the frame reports for an
-  // exception thrown from a task and not for a rejection.
-  const ended = (error?: unknown) =>
-    setTimeout(() => {
-      throw error ?? new Error(`clangd ended with status ${wasi.exitCode ?? 0}`);
+    const read = wasi.imports["fd_read"] as (...args: number[]) => number;
+    wasi.imports["fd_read"] = new jspi.Suspending((...args: number[]) => {
+      if (args[0] !== 0 || stdin.rest.length > 0) return read(...args);
+      return server.next().then((message) => {
+        stdin.rest = encodeFrame(message);
+        return read(...args);
+      });
     });
-  jspi.promising(instance.exports["_start"])().then(ended, ended);
+    const instance = await WebAssembly.instantiate(module, {
+      wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
+    });
+    wasi.attach(instance);
+    const ended = () => new Error(`status ${wasi.exitCode ?? 0}`);
+    return jspi
+      .promising(instance.exports["_start"])()
+      .then(ended, (error: unknown) => error);
+  };
+  const serve = async () => {
+    for (;;) {
+      const error = await run();
+      console.debug(String(error));
+      if (server.restart(whyStopped(error))) continue;
+      // The frame reports an exception thrown from a task, and not a rejection.
+      setTimeout(() => {
+        throw error;
+      });
+      return;
+    }
+  };
+  serve();
 });
