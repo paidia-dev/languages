@@ -22,7 +22,7 @@ import {
   type Program,
 } from "./engine.ts";
 import { OUTPUTS } from "./outputs.ts";
-import { hasMain, placed, type Query, queriesOf } from "./program.ts";
+import { hasMain, placed, type Query, queriesOf, reason } from "./program.ts";
 
 const CODE_KIND = "application/vnd.playground.code+json" satisfies KnownKind;
 const TABLE_KIND = "application/vnd.playground.table+json" satisfies KnownKind;
@@ -59,7 +59,7 @@ function accumulates(text: Text, file: string): Range {
 
 /** A fault of the program: at its place, or at the `accumulate` of the file it is in. */
 function inProgram(text: Text, { loc, message }: Fault, severity: 1 | 2 = 1): Problem {
-  if (!loc) return problem(text.range(0, 0), plain(message), severity);
+  if (!loc) return problem(text.range(0, 0), message, severity);
   const said = placed(message, loc.source, loc.line);
   if (loc.source !== MAIN)
     return problem(
@@ -80,25 +80,11 @@ function inQuery(text: Text, query: Query, { loc, message }: Fault, severity: 1 
     return inProgram(text, { component: "", loc, message }, severity);
   const goal = new Text(query.goal);
   const place = (byte: number) => query.places[goal.fromBytes(byte)] ?? query.end;
-  if (!loc) return problem(text.range(query.start, query.end), plain(message), severity);
+  if (!loc) return problem(text.range(query.start, query.end), message, severity);
   const said = placed(message, QUERY, loc.line);
   const start = place(loc.start);
   return problem(text.range(start, Math.max(place(loc.stop), start + 1)), said, severity);
 }
-
-/** What stopped a program, in plain words where Elpi's own would not be. */
-function plain(message: string): string {
-  if (/^caml_\w+ not implemented$|^(?:Type|Reference)Error\b/.test(message))
-    return "The program asks for something of the operating system that a browser does not give.";
-  if (message === "int_of_string") return "A text is no whole number, or the number is too large.";
-  if (/call stack|too much recursion|stack.overflow/i.test(message))
-    return "The program goes deeper than the browser's stack.";
-  if (/out.of.memory|allocat/i.test(message))
-    return "The program needs more memory than the browser gives.";
-  return message;
-}
-
-const reason = (error: unknown) => plain(error instanceof Error ? error.message : String(error));
 
 const text = (data: string): Item => ({ kind: "text/plain", data });
 
@@ -126,13 +112,13 @@ function running(ctx: ProduceContext, elpi: Elpi) {
     stdin: ctx.stdin ?? "",
     print,
   });
-  const wrong = (problems: Problem[]) => ({
-    status: "error" as const,
-    items: [{ kind: DIAGNOSTICS_KIND, data: problems }],
-  });
+  const problems = (data: Problem[]) => [{ kind: DIAGNOSTICS_KIND, data }];
+  const wrong = (found: Problem[]) => ({ status: "error" as const, items: problems(found) });
 
-  const { program, faults } = elpi.compile(ctx.document.text);
-  if (!program) return wrong(faults.map((f) => inProgram(document, f)));
+  const { program, faults, warnings } = elpi.compile(ctx.document.text);
+  const warned = warnings.map((w) => inProgram(document, w, 2));
+  if (!program) return wrong([...faults.map((f) => inProgram(document, f)), ...warned]);
+  if (warned.length > 0) ctx.emit(problems(warned));
 
   let failed = false;
   /** Runs a query to its end; what stops it goes to stderr, as Elpi's command says it. */
@@ -169,15 +155,15 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   const from = document.offset({ line: ctx.firstLine, character: 0 });
   const queries = queriesOf(ctx.document.text, from);
   if (!main && queries.length === 0)
-    ctx.emit([text("The program has no main and no query. A query is a comment: % ?- goal.\n")]);
+    ctx.emit([text("There is no main and no query to run. A query is a comment: % ?- goal.\n")]);
   for (const [n, query] of queries.entries()) {
     const source = document.range(query.start, query.end);
     ctx.step(`query ${n + 1} of ${queries.length}`);
     ctx.emit([{ kind: CODE_KIND, data: { language: "elpi", text: query.goal }, source }]);
     const asked = elpi.query(program, query.goal, QUERY);
-    const problems = asked.warnings.map((w) => inQuery(document, query, w, 2));
-    if (asked.error) problems.push(inQuery(document, query, asked.error));
-    if (problems.length > 0) ctx.emit([{ kind: DIAGNOSTICS_KIND, data: problems }]);
+    const found = asked.warnings.map((w) => inQuery(document, query, w, 2));
+    if (asked.error) found.push(inQuery(document, query, asked.error));
+    if (found.length > 0) ctx.emit(problems(found));
     if (!asked.query) {
       failed = true;
       continue;

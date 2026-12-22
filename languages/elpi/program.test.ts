@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { beside, found } from "./engine.ts";
-import { code, placed, queriesOf } from "./program.ts";
+import { code, placed, queriesOf, reason } from "./program.ts";
 
 describe("queriesOf", () => {
   it("reads the goals in comments, with their places", () => {
@@ -50,6 +50,32 @@ describe("placed", () => {
 
   it("names another file", () => {
     expect(placed(at("lib.elpi", 3), "main.elpi", 5)).toBe("lib.elpi, line 3");
+  });
+});
+
+describe("reason", () => {
+  const SYSTEM =
+    "The program asks for something of the operating system that a browser does not give.";
+  const STACK = "The program goes deeper than the browser's stack.";
+  const MEMORY = "The program needs more memory than the browser gives.";
+
+  it.each([
+    ["caml_unix_pipe not implemented", SYSTEM],
+    ["int_of_string", "A text is no whole number, or the number is too large."],
+    ["Stack overflow", STACK],
+    ["Maximum call stack size exceeded", STACK],
+    ["too much recursion", STACK],
+    ["Maximum call stack size exceeded.", STACK],
+    ["Out of memory", MEMORY],
+    ["Array buffer allocation failed", MEMORY],
+    ["Division_by_zero", "Division_by_zero"],
+  ])("says of %s", (message, said) => {
+    expect(reason(new Error(message))).toBe(said);
+  });
+
+  it("tells an error of Elpi or of the program as it is", () => {
+    for (const message of ["Stack overflow", "out of memory", "int_of_string"])
+      expect(reason(Object.assign(new Error(message), { component: "builtins" }))).toBe(message);
   });
 });
 

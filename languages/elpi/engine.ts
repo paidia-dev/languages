@@ -7,6 +7,7 @@
  * for its start.
  */
 import { loadOcaml } from "../ocaml-script.ts";
+import { reason } from "./program.ts";
 
 /** A place, in bytes of the text called `source`; `line` counts from 1. */
 export interface Loc {
@@ -17,11 +18,11 @@ export interface Loc {
   stop: number;
 }
 
-/** What Elpi says is wrong: an error, or a warning with its `id`. */
 interface Flags {
   maxErrors: number;
 }
 
+/** What Elpi says is wrong: an error, or a warning with its `id`. */
 export interface Fault {
   id?: string;
   component: string;
@@ -185,21 +186,27 @@ export class Elpi {
     this.#api.Setup.flush();
   }
 
-  /** The program, unless it has errors: as many as Elpi's command tells, in its order. */
-  compile(text: string): { program?: Program; faults: Fault[] } {
+  /**
+   * The program, unless it has errors: as many as Elpi's command tells, in its order. The
+   * warnings are of what was checked.
+   */
+  compile(text: string): { program?: Program; faults: Fault[]; warnings: Fault[] } {
     const faults: Fault[] = [];
+    const warnings: Fault[] = [];
     try {
       const flags = { maxErrors: MAX_ERRORS };
       const parsed = this.#api.Parse.programFrom(this.#elpi, text, { source: MAIN, flags });
       faults.push(...parsed.errors);
+      warnings.push(...parsed.warnings);
       // What could be parsed is checked too.
       const compiled = this.#api.Compile.program(this.#elpi, parsed.program, { flags });
       faults.push(...compiled.errors);
-      if (faults.length === 0) return { program: compiled.program, faults };
+      warnings.push(...compiled.warnings);
+      if (faults.length === 0) return { program: compiled.program, faults, warnings };
     } catch (error) {
       faults.push(thrown(error));
     }
-    return { faults: faults.sort(byPlace) };
+    return { faults: faults.sort(byPlace), warnings };
   }
 
   /** A goal, unless it has an error; its places are in the text called `source`. */
@@ -230,10 +237,10 @@ function byPlace({ loc: a }: Fault, { loc: b }: Fault): number {
   return a.source === b.source ? a.start - b.start : a.source < b.source ? -1 : 1;
 }
 
-/** What a check that stops at its first error throws. */
+/** What Elpi throws, as a fault: what a check that stops at its first error found, or what ended it. */
 function thrown(error: unknown): Fault {
-  const { component = "", loc = null, message = String(error) } = error as Partial<Fault>;
-  return { component, loc, message };
+  const { component = "", loc = null } = error as Partial<Fault>;
+  return { component, loc, message: reason(error) };
 }
 
 const code = (c: string): number => c.charCodeAt(0);

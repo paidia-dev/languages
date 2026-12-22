@@ -4,8 +4,8 @@
  *
  *   node languages/elpi/native.check.ts <package-dir> <native-dir>
  *
- * - The programs of Elpi's test suite print the same and end the same as under `elpi -test`; one
- *   with an error has the same one, at the same line.
+ * - The programs of Elpi's test suite, and some more, print the same and end the same as under
+ *   `elpi -test`; one with an error has the same one, at the same line, and the same warnings.
  * - Queries have the answers of Elpi's REPL, all of them and in the same order, with the same
  *   constraints, or the same error.
  * - Programs that read their input read the same, up to its end and after it.
@@ -85,6 +85,19 @@ function complaint(stderr: string, file: string) {
   return plain === undefined ? undefined : { message: plain.replace(/^\w+: /, ""), line: null };
 }
 
+/** The lines of the warnings on stderr that are in `file`, each with what it says. */
+const warned = (stderr: string, file: string) =>
+  [
+    ...stderr.matchAll(
+      /^Warning: File "([^"]*)", line (\d+), .*:\n([\s\S]*?)(?=\n(?:Warning|Error): |\n\n|$(?![\s\S]))/gm,
+    ),
+  ]
+    .filter(([, source = ""]) => source.endsWith(`/${file}`))
+    .map(([, source = "", line = "", said = ""]) => ({
+      line: Number(line),
+      message: squeeze(placed(said.replace(/^\w+: /, ""), source, Number(line))),
+    }));
+
 /** The files a program takes in, and those they take in. */
 function beside(file: string, seen = new Set<string>()): Set<string> {
   const text = readFileSync(join(tests, file), "utf8");
@@ -115,13 +128,38 @@ const OTHER = new Set([
   "quotation_unknown.elpi", // the command declares a quotation, for its tests
   "random.elpi",
   "set.elpi",
+  "set_ho.elpi",
   "set_nooc.elpi",
   "unix.elpi",
 ]);
 
-/** Programs that go through terms deeper than the stack of a browser: they end with that. */
-const DEEP = new Set(["rev.elpi", "rev14.elpi", "set_ho.elpi"]);
+/** Programs that go through a list of their own, not Elpi's, longer than the stack allows. */
+const DEEP = new Set(["rev.elpi", "rev14.elpi"]);
 const TOO_DEEP = "Error: The program goes deeper than the browser's stack.\n";
+
+/** Programs of ours: the lists are longer than a call for each element would allow. */
+const N = 100_000;
+const MORE: Record<string, string> = {
+  "lists.elpi": `main :- std.iota ${N} L, std.rev L R, std.rev R K, L = K, std.append L R A,
+  std.length A N, print N, std.map L (x\\ y\\ y is x + 1) M, std.last M E, print E,
+  F = (x\\ [x|L]), F 0 = [_|B], (pi x\\ sigma C\\ C = B, C = [_|_]), L == B,
+  std.findall (std.mem L _) S, std.length S T, print T, term_to_string A X, Y is size X, print Y,
+  std.fold L {std.int.set.empty} std.int.set.add I, std.int.set.elements I J, J = L, print "set".
+`,
+  "closed-in.elpi": `main :- open_string "a" S, close_in S, input_line S L, print L.\n`,
+  "closed-stdin.elpi": `main :- close_in std_in, eof std_in, print "end".\n`,
+  "closed-out.elpi": `main :- print "a", close_out std_out, print "b".\n`,
+};
+
+/** The terms the browser's stack has no room for: a program that meets one ends with that. */
+const NESTED = `kind t type.
+type z t.
+type s t -> t.
+pred nest i:int, o:t.
+nest 0 z :- !.
+nest N (s X) :- M is N - 1, nest M X.
+main :- nest 200000 X, print "made", GOAL, print "and on".
+`;
 
 /** What the command says as OCaml does, and the package in words. */
 const WORDS: Record<string, string> = {
@@ -168,6 +206,8 @@ const GOALS = [
   "X = 3000000000, Y is ~ X, Z is abs Y, X > 2, Y < Z.",
   'X is string_to_int "4611686018427387903", Y is int_to_string (X - 1).',
   "X is truncate 5000000000.5, Y is int_to_real X, Z is max X 3.",
+  "X is truncate 10000000000000000000.0, Y is truncate -10000000000000000000.0.",
+  "X is floor (1.0 / 0.0), Y is ceil (0.0 / 0.0), Z is truncate 9223372036854774784.0.",
   "X = 9223372036854775807.",
   'X is substring "hello" 1 3, Y is size "é", Z is 1.0 / 3.0.',
   "nothing X.",
@@ -233,20 +273,22 @@ for (const variant of [0, 1]) {
   const thrown = (items: Item[]) =>
     /^Error: ([\s\S]*)$/m.exec(printed(items, "stderr"))?.[1]?.trim() ?? "";
 
+  for (const [file, text] of Object.entries(MORE)) writeFileSync(join(work, file), text);
+
   // The JavaScript variant is slower: the small programs do for it.
-  for (const file of programs) {
+  for (const file of [...programs, ...Object.keys(MORE)]) {
     if (OTHER.has(file)) continue;
-    const text = readFileSync(join(tests, file), "utf8");
-    if (variant > 0 && text.length > 400) continue;
-    const there = command(tests, ["-test", "-no-config", file], "");
+    const text = MORE[file] ?? readFileSync(join(tests, file), "utf8");
+    if (variant > 0 && text.length > 400 && !MORE[file]) continue;
+    const there = command(MORE[file] ? work : tests, ["-test", "-no-config", file], "");
     if (!there) continue;
-    const context = [...beside(file)].map((name) => ({
+    const context = [...(MORE[file] ? [] : beside(file))].map((name) => ({
       role: "file",
       name,
       text: readFileSync(join(tests, name), "utf8"),
     }));
     const { ok, items } = await run(text, { context });
-    if (items.some((i) => String(i.data).startsWith("The program has no main"))) {
+    if (items.some((i) => String(i.data).startsWith("There is no main"))) {
       expect(of(`${file}: no main`), there.ok, false);
       continue;
     }
@@ -257,6 +299,11 @@ for (const variant of [0, 1]) {
     expect(of(`${file}: its status`), ok, there.ok);
     const [output = ""] = printed(items, "stdout").split("Constraints left:\n");
     expect(of(`${file}: its output`), output, there.stdout);
+    const warnings = items
+      .flatMap((i) => (i.kind.includes("diagnostics") ? (i.data as Diagnostic[]) : []))
+      .filter((d) => d.severity === 2 && !/^\S+, line \d+: /.test(d.message))
+      .map((d) => ({ line: d.range.start.line + 1, message: squeeze(d.message) }));
+    expect(of(`${file}: its warnings`), warnings, warned(there.stderr, file));
     const wrong = complaint(there.stderr, file);
     if (!wrong) continue;
     // The command's first error is one of the package's, at the same line. Its text ends at a
@@ -270,6 +317,16 @@ for (const variant of [0, 1]) {
     if (thrown(items)) said.push({ message: thrown(items), line: null });
     if (!said.some((s) => s.line === line && squeeze(s.message).startsWith(want)))
       expect(of(`${file}: its error`), said, { message: want, line });
+  }
+
+  // Comparing or printing a term nested that deep has no room, and says so.
+  for (const goal of ["nest 200000 Y, X = Y", "term_to_string X _", "print X"]) {
+    const { ok, items } = await run(NESTED.replace("GOAL", goal));
+    // What was printed of the term before it is there.
+    const [first] = printed(items, "stdout").split("\n");
+    const went = printed(items, "stdout").includes("and on");
+    const said = [ok, first, went, printed(items, "stderr")];
+    expect(of(`${goal} of a nested term`), said, [false, "made", false, TOO_DEEP]);
   }
 
   writeFileSync(join(work, "program.elpi"), PROGRAM);

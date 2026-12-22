@@ -1,6 +1,6 @@
 --- a/src/builtin.ml
 +++ b/src/builtin.ml
-@@ -168,6 +168,74 @@
+@@ -168,6 +168,90 @@
    ];
    }|> ContextualConversion.(!<)
  
@@ -27,6 +27,19 @@
 +}
 +let set_system s = system := s
 +
++(* what a program closed stays closed: js_of_ocaml and wasm_of_ocaml let some
++   of it be read and written on *)
++let closed_in = ref []
++let closed_out = ref []
++let bad _ = raise (Sys_error "Bad file descriptor")
++let close_in ic = closed_in := ic :: !closed_in; close_in ic
++let close_out oc =
++  closed_out := oc :: !closed_out;
++  if oc == stdout then Format.set_formatter_output_functions (fun _ _ -> bad) ignore;
++  close_out oc
++let output_string oc s = if List.memq oc !closed_out then bad () else output_string oc s
++let flush oc = if List.memq oc !closed_out then bad () else flush oc
++
 +(* the standard input that a host gives: what it gave last, how much of it is
 +   used, and whether it has ended *)
 +let given = ref ""
@@ -41,6 +54,7 @@
 +    more read
 +  end
 +let input ic s ofs len =
++  if List.memq ic !closed_in then bad ();
 +  match !system.stdin with
 +  | Some read when ic == stdin ->
 +      let len = if more read then min len (String.length !given - !used) else 0 in
@@ -49,6 +63,7 @@
 +      len
 +  | _ -> input ic s ofs len
 +let input_line ic =
++  if List.memq ic !closed_in then bad ();
 +  match !system.stdin with
 +  | Some read when ic == stdin ->
 +      if not (more read) then raise End_of_file;
@@ -64,6 +79,7 @@
 +  | _ -> input_line ic
 +(* the next character, which stays to be read *)
 +let peek ic =
++  if List.memq ic !closed_in then bad ();
 +  match !system.stdin with
 +  | Some read when ic == stdin -> if more read then Some !given.[!used] else None
 +  | _ ->
@@ -75,7 +91,7 @@
  let really_input ic s ofs len =
    let rec unsafe_really_input read ic s ofs len =
      if len <= 0 then read else begin
-@@ -700,7 +768,7 @@
+@@ -700,7 +784,7 @@
      Out(in_stream, "InStream",
      Easy           "opens FileName for input")),
    (fun s _ ~depth ->
@@ -84,7 +100,7 @@
       with Sys_error msg -> error msg)),
    DocAbove);
  
-@@ -709,7 +777,7 @@
+@@ -709,7 +793,7 @@
      Out(out_stream, "OutStream",
      Easy            "opens FileName for output")),
    (fun s _ ~depth ->
@@ -93,7 +109,7 @@
       with Sys_error msg -> error msg)),
    DocAbove);
  
-@@ -719,7 +787,7 @@
+@@ -719,7 +803,7 @@
      Easy            "opens FileName for output in append mode")),
    (fun s _ ~depth ->
       let flags = [Open_wronly; Open_append; Open_creat; Open_text] in
@@ -102,7 +118,7 @@
       with Sys_error msg -> error msg)),
    DocAbove);
  
-@@ -785,14 +853,10 @@
+@@ -785,14 +869,10 @@
      In(in_stream, "InStream",
      Easy          "checks if no more data can be read from InStream"),
    (fun (i,_) ~depth ->
@@ -121,7 +137,7 @@
    DocAbove);
  
    LPDoc " -- Pretty printing (OCaml's Format) --";
-@@ -886,7 +950,7 @@
+@@ -886,7 +966,7 @@
      In(string, "Command",
      Out(int,   "RetVal",
      Easy       "executes Command and sets RetVal to the exit code")),
@@ -130,7 +146,7 @@
    DocAbove);
  
    MLCode(Pred("sys.chdir",
-@@ -1028,13 +1092,7 @@
+@@ -1028,13 +1108,7 @@
      Out(in_stream, "InStream",
      Easy           "opens DataIn as an input stream")),
    (fun data _ ~depth ->
@@ -145,7 +161,7 @@
       with Sys_error msg -> error msg)),
    DocAbove);
  
-@@ -1043,14 +1101,10 @@
+@@ -1043,14 +1117,10 @@
      Out(string,   "NextChar",
      Easy          "peeks one byte from InStream")),
    (fun (i,_) _ ~depth ->
@@ -187,7 +203,7 @@
  
 --- a/webrunner/web_api.ml
 +++ b/webrunner/web_api.ml
-@@ -169,6 +169,46 @@
+@@ -169,6 +169,48 @@
    (* setStdFormatter(f), setErrFormatter(f): f(string) gets what Elpi prints *)
    "setStdFormatter", fn1 (fun f -> Setup.set_std_formatter (formatter_of f); null);
    "setErrFormatter", fn1 (fun f -> Setup.set_err_formatter (formatter_of f); null);
@@ -226,15 +242,17 @@
 +    Sys_js.create_file ~name:(to_string name)
 +      ~content:(Js.to_bytestring (Js.Unsafe.coerce content));
 +    null);
-+  (* flush(): what is written goes to stdout and stderr *)
++  (* flush(): what is written goes to stdout and stderr, if the program did not
++     close them *)
 +  "flush", fn1 (fun _ ->
-+    Format.pp_print_flush Format.std_formatter ();
-+    Format.pp_print_flush Format.err_formatter ();
-+    flush stdout; flush stderr; null);
++    List.iter (fun (fmt, channel) ->
++      try Format.pp_print_flush fmt (); flush channel with Sys_error _ -> ())
++      [ Format.std_formatter, stdout; Format.err_formatter, stderr ];
++    null);
  ]
  
  (* Parse *)
-@@ -218,12 +258,26 @@
+@@ -218,12 +260,26 @@
  
  (* Execute *)
  
@@ -265,7 +283,7 @@
        "state", str (Format.asprintf "%a" Pp.state state);
      ]
    | Failure -> obj [ "outcome", str "failure" ]
-@@ -238,6 +292,15 @@
+@@ -238,6 +294,15 @@
    "once", fn2 (fun exe options ->
      outcome (Execute.once ?max_steps:(Option.map to_int (field options "maxSteps"))
        ?delay_outside_fragment:(delay options) (of_opaque exe)));

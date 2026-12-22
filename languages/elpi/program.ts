@@ -1,7 +1,8 @@
 /**
- * What the package reads from the text of a program itself: its queries, and the names it
- * declares. Elpi has no syntax for a query in a file; here it is a comment, so that the program
- * stays one that Elpi's command runs. Pure, so that unit tests import it.
+ * What the package reads from the text of a program itself, its queries and whether it has a
+ * `main`, and Elpi's messages in the package's words. Elpi has no syntax for a query in a file;
+ * here it is a comment, so that the program stays one that Elpi's command runs. Pure, so that unit
+ * tests import it.
  */
 
 /** A query of the document, `% ?- goal.`: it may go on over the comment lines after it. */
@@ -71,6 +72,23 @@ export function code(text: string): string {
 /** Whether a program has a `main`, or at least speaks of one. */
 export const hasMain = (text: string): boolean =>
   /(?<![\w\-'>!?.])main(?![\w\-'>!?])/.test(code(text));
+
+/**
+ * What ended Elpi, in words. An error of Elpi's own, also one the program throws, has a
+ * `component` and is told as it is; the others are OCaml's exceptions and the browser's errors.
+ */
+export function reason(error: unknown): string {
+  const { component, message = String(error) } = error as { component?: string; message?: string };
+  if (component !== undefined) return message;
+  if (/^caml_\w+ not implemented$/.test(message))
+    return "The program asks for something of the operating system that a browser does not give.";
+  if (message === "int_of_string") return "A text is no whole number, or the number is too large.";
+  if (/call stack|too much recursion|^stack overflow$/i.test(message))
+    return "The program goes deeper than the browser's stack.";
+  if (/out of memory|allocation/i.test(message))
+    return "The program needs more memory than the browser gives.";
+  return message;
+}
 
 const PLACE = /File "([^"]*)", line (\d+), column \d+, characters? \d+(?:-\d+)?/g;
 

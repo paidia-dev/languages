@@ -1,0 +1,183 @@
+--- a/src/API.ml
++++ b/src/API.ml
+@@ -650,7 +650,7 @@
+    
+   let map_acc f s l =
+     let rec aux acc extra s = function
+-    | [] -> s, List.rev acc, List.(concat (rev extra))
++    | [] -> s, List.rev acc, List.fold_left (fun l gls -> gls @ l) [] extra
+     | x :: xs ->
+         let s, x, gls = f s x in
+         aux (x :: acc) (gls :: extra) s xs
+--- a/src/runtime/runtime.ml
++++ b/src/runtime/runtime.ml
+@@ -382,7 +382,10 @@
+     | CData d -> CData.pp f d
+     | Discard -> Fmt.fprintf f "_"
+   in
+-    try aux min_prec depth0 f t with e -> Fmt.fprintf f "EXN PRINTING: %s" (Printexc.to_string e)
++    (* a full stack is not one of these: a text that is cut would go unnoticed *)
++    try aux min_prec depth0 f t
++    with (ElpiError _ | Failure _ | Invalid_argument _ | Not_found | Assert_failure _) as e ->
++      Fmt.fprintf f "EXN PRINTING: %s" (Printexc.to_string e)
+ ;;
+ 
+ let ppterm = xppterm ~nice:false
+@@ -986,6 +989,23 @@
+   | CData _ -> true
+   | Builtin(_,xs) -> List.for_all no_discard xs *)
+ 
++(* f on each element of a list and on its end, in a loop, as the stack of a
++   browser is small. deref gives what an assigned end stands for; a cell that
++   does not change stays the same. *)
++let map_list f ~deref t =
++  let rec back tl' = function
++    | [] -> tl'
++    | (Cons (hd, tl) as x, hd') :: cells when hd == hd' && tl == tl' -> back x cells
++    | (_, hd') :: cells -> back (Cons (hd', tl')) cells in
++  let rec forth cells t =
++    match t with
++    | Cons (hd, tl) -> let hd' = f hd in forth ((t, hd') :: cells) tl
++    | _ ->
++      match deref t with
++      | Some t -> forth cells t
++      | None -> back (f t) cells in
++  forth [] t
++
+ let rec move ~argsdepth (e:env) ?(oc=No) ~from ~to_ t =
+ (* TODO: to disable occur_check add something like: let avoid = None in *)
+  let delta = from - to_ in
+@@ -1021,10 +1041,14 @@
+        let l' = smart_map3 maux e depth l in
+        if l == l' then x else Builtin (c,l')
+     | CData _ -> x
+-    | Cons(hd,tl) ->
+-       let hd' = maux e depth hd in
+-       let tl' = maux e depth tl in
+-       if hd == hd' && tl == tl' then x else Cons(hd',tl')
++    | Cons _ ->
++       (* an end that is a heap term of the same depth, see deref below *)
++       let deref = function
++         | UVar ({ contents = t } as r, 0)
++           when t != C.dummy && depth == 0 && r.vardepth == from
++             && not (delta == 0 && (oc == No || oc == Skip)) -> Some t
++         | _ -> None in
++       map_list (maux e depth) ~deref x
+     | Nil -> x
+     | Discard when oc == No -> x
+     | Discard ->
+@@ -1222,10 +1246,12 @@
+    | Builtin(c,xs) as orig ->
+       let xs' = smart_map (aux depth) xs in
+       if xs == xs' then orig else Builtin(c,xs')
+-   | Cons(hd,tl) as orig ->
+-       let hd' = aux depth hd in
+-       let tl' = aux depth tl in
+-       if hd == hd' && tl == tl' then orig else Cons(hd',tl')
++   | Cons _ ->
++       let deref = function
++         | UVar ({ contents = g } as r, argsno) when g != C.dummy ->
++            Some (deref_uv ~to_:depth r argsno)
++         | _ -> None in
++       map_list (aux depth) ~deref tt
+    | Nil -> tt
+    | Discard -> tt
+    | UVar({contents = g } as r,argsno) when g != C.dummy ->
+@@ -1377,6 +1403,11 @@
+ 
+ ;;
+ 
++let deref_end ~depth = function
++  | UVar ({ contents = t } as r, args) when t != C.dummy ->
++     Some (deref_uv ~to_:depth r args)
++  | _ -> None
++
+ let copy_heap_drop_csts ~depth ?keep_if_outside x =
+   let m : uvar IntMap.t ref =
+     match keep_if_outside with
+@@ -1407,10 +1438,7 @@
+      let l' = smart_map2 maux depth l in
+      if l == l' then x else Builtin (c,l')
+   | CData _ -> x
+-  | Cons(hd,tl) ->
+-     let hd' = maux depth hd in
+-     let tl' = maux depth tl in
+-     if hd == hd' && tl == tl' then x else Cons(hd',tl')
++  | Cons _ -> map_list (maux depth) ~deref:(deref_end ~depth) x
+   | Nil -> x
+   | Discard ->
+      let r = oref ~depth C.dummy in
+@@ -1683,7 +1711,7 @@
+ ;;
+ (* exception Non_linear *)
+ 
+-let rec list_to_lp_list = function
++let[@tail_mod_cons] rec list_to_lp_list = function
+   | [] -> Nil
+   | x::xs -> Cons(x,list_to_lp_list xs)
+ ;;
+@@ -2127,11 +2155,7 @@
+       let xs' = smart_map (deref d) xs in
+       if x == x' && xs == xs' then orig
+       else App(n, x', xs')
+-  | Cons(hd,tl) as orig ->
+-      let hd' = deref d hd in
+-      let tl' = deref d tl in
+-      if hd == hd' && tl == tl' then orig
+-      else Cons(hd', tl')
++  | Cons _ as x -> map_list (deref d) ~deref:(deref_end ~depth:d) x
+   | Nil as x -> x
+   | Discard as x -> x
+   | Arg (i,ano) when env.(i) != C.dummy ->
+@@ -2177,11 +2201,7 @@
+       let xs' = smart_map (shift d) xs in
+       if x == x' && xs == xs' then orig
+       else App(shift_db d n, x', xs')
+-  | Cons(hd,tl) as orig ->
+-      let hd' = shift d hd in
+-      let tl' = shift d tl in
+-      if hd == hd' && tl == tl' then orig
+-      else Cons(hd', tl')
++  | Cons _ as x -> map_list (shift d) ~deref:(fun _ -> None) x
+   | Nil as x -> x
+   | Discard as x -> x
+   | Arg _ as x -> x
+@@ -2225,11 +2245,7 @@
+       let xs' = smart_map (shift d) xs in
+       if x == x' && xs == xs' then orig
+       else App(shift_db d n, x', xs')
+-  | Cons(hd,tl) as orig ->
+-      let hd' = shift d hd in
+-      let tl' = shift d tl in
+-      if hd == hd' && tl == tl' then orig
+-      else Cons(hd', tl')
++  | Cons _ as x -> map_list (shift d) ~deref:(fun _ -> None) x
+   | Nil as x -> x
+   | Discard as x -> x
+   | Arg _ as x -> x
+@@ -2345,7 +2361,7 @@
+ 
+ let map_acc f s l =
+    let rec aux acc extra s = function
+-   | [] -> s, List.rev acc, List.(concat (rev extra))
++   | [] -> s, List.rev acc, List.fold_left (fun l gls -> gls @ l) [] extra
+    | x :: xs ->
+        let s, x, gls = f s x in
+        aux (x :: acc) (gls :: extra) s xs
+@@ -3285,14 +3301,14 @@
+   | _ as f -> [ f ]
+ ;;
+ 
+-let rec lp_list_to_list ~depth = function
++let[@tail_mod_cons] rec lp_list_to_list ~depth = function
+   | Cons(hd, tl) -> hd :: lp_list_to_list ~depth tl
+   | Nil -> []
+   | UVar ({ contents=g } as r,args) when g != C.dummy ->
+     lp_list_to_list ~depth (deref_uv ~to_:depth r args)
+   | AppUVar ({contents=g} as r,args) when g != C.dummy ->
+     lp_list_to_list ~depth (deref_appuv ~to_:depth r args)
+-  | x -> error (Fmt.sprintf "%s is not a list" (show_term x))
++  | x -> (error [@tailcall false]) (Fmt.sprintf "%s is not a list" (show_term x))
+ ;;
+ 
+ let rec get_lambda_body ~depth = function

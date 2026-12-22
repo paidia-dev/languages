@@ -37,7 +37,10 @@ interface Open {
   diagnostics: Diagnostic[];
 }
 
-/** The most documents the server has open: each takes some 3 MB, and nothing tells of its end. */
+/**
+ * The most documents the server has open: each takes some 3 MB. The host tells of a document's
+ * end, but `serve` keeps that to itself.
+ */
 const MAX_OPEN = 8;
 
 /** Those the server has open, the one asked about last at the end. */
@@ -112,7 +115,7 @@ const STOPPED: Diagnostic = {
   range: { start: START, end: START },
   severity: 3,
   source: "elpi",
-  message: "This program goes deeper than the browser's stack: it is not checked here.",
+  message: "Elpi's language server stopped at this program: it is not checked as you type.",
 };
 
 /** A file it does not find; the host gives this worker none. */

@@ -9,17 +9,23 @@
 #   native   its own command, unpatched, with the programs of its test suite:
 #            what the checks compare the package with
 #
-# Two patches:
+# Three patches:
 #
 #   web.patch       the interface for JavaScript gains the REPL's loop over all
 #                   solutions (it has the first one only), answers on one line,
 #                   the standard channels (a program's std_in, std_out and
 #                   std_err are otherwise out of reach) and files to read. The
 #                   builtins that open a file or run a command go through
-#                   functions a host can set: a worker has neither under it.
+#                   functions a host can set: a worker has neither under it. A
+#                   channel that a program closed stays closed: the backends'
+#                   runtimes read and write on.
 #   integers.patch  a program's integers have 63 bits, as natively. OCaml's own
 #                   have 32 bits in JavaScript and 31 in WebAssembly, and wrap
 #                   in silence: 100000 * 100000 gave a negative number.
+#   stack.patch     a list is copied, substituted in and read in a loop: with a
+#                   call for each element std.rev filled a browser's stack at
+#                   some 2000. A full stack ends the printing of a term: its
+#                   text was cut, and the program went on with it.
 { pkgs, root }:
 let
   inherit (pkgs) lib ocamlPackages;
@@ -94,11 +100,15 @@ in
       patches = [
         ./web.patch
         ./integers.patch
+        ./stack.patch
       ];
       patchFlags = [
         "-p1"
         "-F0"
       ];
+      # The runtime without its trace, the one that runs a program, is the same file: a link in
+      # Elpi's repository, a copy in its release.
+      postPatch = "cp src/runtime/runtime.ml src/runtime/runtime_trace_off.ml";
       buildPhase = ''
         runHook preBuild
         export HOME=$TMPDIR

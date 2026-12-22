@@ -12,10 +12,12 @@
 #                            completion, every example, cancellation
 #   checks.elpi-examples     the examples in both variants
 #   checks.elpi-native       what the package says of the programs of Elpi's
-#                            own test suite is what the native command says
+#                            own test suite, and of ours with long lists, is
+#                            what the native command says
 #                            (languages/elpi/native.check.ts)
 #   checks.elpi-behaviour    two documents at once, a stopped run, input,
-#                            files, hidden lines, what a browser does not have
+#                            files, hidden lines, what a browser does not have,
+#                            each way a run ends
 #                            (languages/elpi/behaviour.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
@@ -59,7 +61,7 @@ let
       source = {
         name = "Elpi";
         inherit version;
-        description = "Elpi ${version}, a λProlog with constraints, in your browser: run a program's main, or ask queries, written as comments (% ?- goal.), and see every answer. Types are checked as you type by its own language server.";
+        description = "Elpi ${version}, a λProlog with constraints, in your browser: run a program's main, or ask queries, written as comments (% ?- goal.), and see the answers. Types are checked as you type by its own language server.";
         aliases = [ ];
         extensions = [ ".elpi" ];
         grammar = {
@@ -184,7 +186,7 @@ let
         # The package's own code; Elpi, and the libraries with it: OCaml's runtime, the backends',
         # menhirLib, stdlib-shims and re (LGPL, most with the linking exception), yojson
         # (BSD-3-Clause), lsp and uutf (ISC), ppx_deriving, atdgen, findlib and the grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND BSD-3-Clause AND ISC AND MIT";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND BSD-3-Clause AND ISC AND MIT";
       };
       src = pkgs.runCommand "playground-elpi-files" { } ''
         mkdir -p $out/examples

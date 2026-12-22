@@ -8,6 +8,7 @@
  * - Runs of two documents at the same time each give their own answer; so does a run after one
  *   that was stopped, one without end, and one that filled the stack.
  * - The answers found before a run is stopped are shown.
+ * - What the package says itself is said when it is so, and only then.
  * - The files beside the code are taken in and read, by their own document's run only.
  * - The arguments and the input reach the program; hidden lines are not counted and not asked.
  * - What only an operating system gives ends in a message that says so.
@@ -26,6 +27,7 @@ interface Diagnostic {
 interface Item {
   kind: string;
   data: unknown;
+  id?: string;
 }
 
 /** A program whose answers and output name the document they are of. */
@@ -44,15 +46,13 @@ const ENDLESS = `pred p i:int.
 p X :- Y is X + 1, p Y.
 % ?- X = 1 ; X = 2 ; p 0.
 `;
-const DEEP = `pred q i:int, o:int.
-q X R :- Y is X + 1, q Y Z, R is Z + 1.
-pred deep i:int, o:any.
-deep 0 z.
-deep N (s X) :- N > 0, M is N - 1, deep M X.
-kind any type.
-type z any.
-type s any -> any.
-% ?- deep 3000000 X.
+const DEEP = `kind nat type.
+type z nat.
+type s nat -> nat.
+pred deep i:int, o:nat.
+deep 0 z :- !.
+deep N (s X) :- M is N - 1, deep M X.
+% ?- deep 200000 X.
 `;
 
 let failed = 0;
@@ -63,6 +63,56 @@ function expect(name: string, ok: boolean, got: unknown) {
     console.log(`FAIL ${name}: got ${JSON.stringify(got)?.slice(0, 2000)}`);
   }
 }
+/** Ways to end: the program, the status, and what is said besides its answers and their cells. */
+const COUNT = "pred num i:int, o:int.\nnum N N.\nnum N X :- N > 1, M is N - 1, num M X.\n";
+const WAIT = "func wait int.\nwait X :- var X, !, declare_constraint (wait X) [X].\nwait _.\n";
+const NOTHING = "There is no main and no query to run. A query is a comment: % ?- goal.\n";
+const ENDS: [name: string, text: string, status: string, said: string[], rows?: string[][]][] = [
+  ["an empty text", "\n", "ok", [NOTHING]],
+  ["a hidden query only", "% ?- true.\nkind t type.\n", "ok", [NOTHING]],
+  ["a query that holds", "\n% ?- true.\n", "ok", ["true.\n"]],
+  ["one that does not", "\n% ?- fail.\n", "ok", ["false.\n"]],
+  ["99 answers", `${COUNT}% ?- num 99 _.\n`, "ok", ["true.\n"]],
+  [
+    "100 answers",
+    `${COUNT}% ?- num 100 _.\n`,
+    "ok",
+    ["true.\n", "The first 100 answers: there may be more.\n"],
+  ],
+  [
+    "answers before an error",
+    "\n% ?- X = 1 ; X is 1 div 0.\n",
+    "error",
+    ["stderr Error: Division_by_zero\n"],
+    [["1"]],
+  ],
+  ["an error in a query", "\n% ?- nobody X.\n% ?- true.\n", "error", ["error", "true.\n"]],
+  ["a main that fails", "\nmain :- fail.\n", "error", ["stderr Failure: main has no solution.\n"]],
+  [
+    "a main that leaves constraints",
+    `${WAIT}main :- wait _.\n`,
+    "ok",
+    ["stdout Constraints left:\nwait X0  /* suspended on X0 */\n"],
+  ],
+  [
+    "constraints of a later answer",
+    `${WAIT}% ?- X = 1 ; wait X.\n`,
+    "ok",
+    [],
+    [
+      ["1", ""],
+      ["X0", "wait X0  /* suspended on X0 */"],
+    ],
+  ],
+  [
+    "an error of the program's own",
+    '\n% ?- std.fatal-error "out of memory".\n',
+    "error",
+    ["stderr Error: out of memory\n"],
+  ],
+  ["a warning", "pred p o:int.\np X :- Y = 1, X = 2.\n% ?- p 2.\n", "ok", ["warning", "true.\n"]],
+];
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 for (const variant of [0, 1]) {
@@ -88,7 +138,7 @@ for (const variant of [0, 1]) {
   ) => {
     const uri = pkg.open(text);
     const request = { output: "run", textDocument: { uri }, trigger: "run" as const, ...params };
-    const { status, items } = await pkg.produce(request, { timeoutMs: 60_000, ...options });
+    const { status, items } = await pkg.produce(request, { timeoutMs: 20_000, ...options });
     return { status, items: items as Item[] };
   };
   /** Whether a run of \`lists\` shows its own answers and nothing else. */
@@ -108,14 +158,38 @@ for (const variant of [0, 1]) {
     both,
   );
 
-  // Stop, in the middle of a search that has no end. The host starts the worker again.
+  for (const [name, text, status, said, rows] of ENDS) {
+    const got = await run(text, { firstLine: 1 });
+    // A table or `true.` may be sent again with the answers found since.
+    const last = got.items.filter(
+      (item, i) => item.id === undefined || !got.items.slice(i + 1).some((j) => j.id === item.id),
+    );
+    const words = last.flatMap(({ kind, data }) => {
+      if (kind === "text/plain") return [data];
+      if (kind === "text/x-ansi") {
+        const { stream, text } = data as { stream: string; text: string };
+        return [`${stream} ${text}`];
+      }
+      if (!kind.includes("diagnostics")) return [];
+      return (data as Diagnostic[]).map((d) => (d.severity === 2 ? "warning" : "error"));
+    });
+    const table = tables(got.items).at(-1)?.rows;
+    expect(of(name), same([got.status, words, table], [status, said, rows]), [got, words, table]);
+  }
+
+  // Stop, in the middle of a search that has no end. The host starts the worker again, after the
+  // time the output has.
   const stop = new AbortController();
-  setTimeout(() => stop.abort(), 4000);
+  setTimeout(() => stop.abort(), 3000);
   let shown: Item[] = [];
   const ended = await run(
     ENDLESS,
     {},
-    { signal: stop.signal, onItems: (items) => (shown = [...shown, ...(items as Item[])]) },
+    {
+      timeoutMs: 8000,
+      signal: stop.signal,
+      onItems: (items) => (shown = [...shown, ...(items as Item[])]),
+    },
   ).then(
     () => "ended",
     () => "stopped",
@@ -133,14 +207,11 @@ for (const variant of [0, 1]) {
     after,
   );
 
-  // The JavaScript variant's stack may be deep enough.
   const deep = await run(DEEP);
   expect(
     of("a term deeper than the stack"),
-    (tables(deep.items)[0]?.rows[0]?.[0] ?? "").startsWith("s (s (s (") ||
-      /^Error: The program (?:goes deeper|needs more memory) than the browser('s stack| gives)\.$/m.test(
-        stream(deep.items, "stderr"),
-      ),
+    deep.status === "error" &&
+      stream(deep.items, "stderr") === "Error: The program goes deeper than the browser's stack.\n",
     deep,
   );
   const next = await own("one", 7);
@@ -243,6 +314,20 @@ main :- twice 3 X, std.map [X] twice Z, print Z.
     of("a file the editor's side has not"),
     unknown?.severity === 3 && unknown.message.startsWith("lib.elpi is read when"),
     unknown,
+  );
+  const unread = await pkg.diagnostics(
+    pkg.open('accumulate lib.\npred p o:int.\np "a".\nmain :- from-lib X, p X\n'),
+  );
+  expect(
+    of("without it, only the syntax"),
+    same(
+      unread.map((d) => [d.severity, d.range.start.line]),
+      [
+        [3, 0],
+        [1, 4],
+      ],
+    ),
+    unread,
   );
   const nested = `kind t type.\ntype z t.\ntype s t -> t.\nmain :- X = ${"s (".repeat(50_000)}z${")".repeat(50_000)}.\n`;
   const stopped = await pkg.diagnostics(pkg.open(nested));

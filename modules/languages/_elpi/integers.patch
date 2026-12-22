@@ -113,7 +113,7 @@
    val of_int : int -> Data.term
 --- a/src/builtin.ml
 +++ b/src/builtin.ml
-@@ -621,8 +621,8 @@
+@@ -637,8 +637,8 @@
       let t2 = look ~depth (Calc.eval ~depth state t2) in
       match t1, t2 with
       | CData x, CData y ->
@@ -220,7 +220,7 @@
      Ast.cfloat
 --- a/src/utils/util.ml
 +++ b/src/utils/util.ml
-@@ -732,6 +732,30 @@
+@@ -732,6 +732,31 @@
    let morph2 { cin; cout; _ } f x y = cin (f (cout x) (cout y))
    
    let map { cout; _ } { cin; _ } f x = cin (f (cout x))
@@ -236,7 +236,8 @@
 +    let i = Int64.to_int x in
 +    if Int64.equal (Int64.of_int i) x then i
 +    else error (Printf.sprintf "the integer %Ld is too large for this builtin here" x)
-+  let of_float x = wrap (Int64.of_float x)
++  (* 0 for what 64 bits do not hold, as natively on x86-64 *)
++  let of_float x = if Float.abs x < 0x1p63 then wrap (Int64.of_float x) else 0L
 +  let of_string s =
 +    match Int64.of_string_opt s with
 +    | Some x when Int64.equal (wrap x) x -> x
