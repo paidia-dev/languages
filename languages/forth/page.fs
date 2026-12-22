@@ -1,3 +1,5 @@
+\ SPDX-License-Identifier: GPL-3.0-or-later
+\
 \ What the image holds beside Gforth: how a run reads the program (playground.c, engine.ts).
 
 warnings @ warnings off

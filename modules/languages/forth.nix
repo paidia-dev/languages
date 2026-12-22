@@ -352,7 +352,7 @@ in
 
             Its source: ${url}
             The changes, beside this file: gforth.patch.txt, applied to that source; playground.c.txt and
-            page.fs.txt, added to it.
+            page.fs.txt, added to it. words.json quotes that source on what its words do.
             How they are built: modules/languages/forth.nix of https://github.com/paidia-dev/languages
             EOF
           '';
