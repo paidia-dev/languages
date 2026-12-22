@@ -1,0 +1,138 @@
+{
+  "name": "x86-64",
+  "displayName": "x86-64 assembly (NASM)",
+  "scopeName": "source.x86-64",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#preprocessor" },
+    { "include": "#constant" },
+    { "include": "#label" },
+    { "include": "#data" },
+    { "include": "#directive" },
+    { "include": "#prefix" },
+    { "include": "#control" },
+    { "include": "#instruction" },
+    { "include": "#operands" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.semicolon.x86-64",
+      "match": ";.*$"
+    },
+    "preprocessor": {
+      "patterns": [
+        {
+          "match": "(?i)^\\s*(%i?r?macro)\\s+([._?@A-Za-z$][\\w.$?@#~]*)",
+          "captures": {
+            "1": { "name": "keyword.control.directive.x86-64" },
+            "2": { "name": "entity.name.function.macro.x86-64" }
+          }
+        },
+        {
+          "match": "(?i)^\\s*(%i?x?(?:define|assign|defstr|deftok|strlen|substr|strcat|undef))\\s+([._?@A-Za-z$][\\w.$?@#~]*)",
+          "captures": {
+            "1": { "name": "keyword.control.directive.x86-64" },
+            "2": { "name": "variable.other.constant.x86-64" }
+          }
+        },
+        {
+          "name": "keyword.control.directive.x86-64",
+          "match": "^\\s*%[a-zA-Z]\\w*"
+        }
+      ]
+    },
+    "constant": {
+      "match": "(?i)^\\s*([._?@A-Za-z$][\\w.$?@#~]*):?\\s+(equ)(?=\\s)",
+      "captures": {
+        "1": { "name": "variable.other.constant.x86-64" },
+        "2": { "name": "storage.type.directive.x86-64" }
+      }
+    },
+    "label": {
+      "patterns": [
+        {
+          "match": "^\\s*((?:%%|%\\$+)?[._?@A-Za-z$][\\w.$?@#~]*)(:)",
+          "captures": {
+            "1": { "name": "entity.name.function.label.x86-64" },
+            "2": { "name": "punctuation.separator.label.x86-64" }
+          }
+        },
+        {
+          "match": "(?i)^\\s*([._?@A-Za-z$][\\w.$?@#~]*)(?=\\s+(?:times\\s.*?)?(?:d[bwdqtoyz]|res[bwdqtoyz])(?:\\s|$))(?<!\\btimes)",
+          "captures": { "1": { "name": "entity.name.function.label.x86-64" } }
+        }
+      ]
+    },
+    "data": {
+      "name": "storage.type.x86-64",
+      "match": "(?i)(?<![\\w.$?@%])(?:d[bwdqtoyz]|res[bwdqtoyz]|times|incbin|dup)(?![\\w.$?@])"
+    },
+    "directive": {
+      "name": "storage.type.directive.x86-64",
+      "match": "(?i)^\\s*\\[?(?:section|segment|global|extern|static|common|default|bits|align|alignb|struc|endstruc|istruc|iend|at|cpu|warning)(?![\\w.$?@])"
+    },
+    "prefix": {
+      "name": "keyword.control.prefix.x86-64",
+      "match": "(?i)(?<![\\w.$?@%,\\[])(?:lock|rep(?:n?[ez])?|bnd|notrack)(?=\\s+[A-Za-z])"
+    },
+    "control": {
+      "name": "keyword.control.x86-64",
+      "match": "(?i)(?<![\\w.$?@%])(?:j(?:mp|r?cxz|ecxz|n?(?:[abceglopsz]|ae|be|ge|le)|p[eo])|call|ret[fnq]?|loop(?:n?[ez])?|syscall|int3?|ud2|hlt|leave|enter)(?![\\w.$?@:])"
+    },
+    "instruction": {
+      "match": "(?i)(?:^\\s*|(?<=:)\\s*|(?<=\\b(?:lock|rep|repe|repz|repne|repnz|bnd|notrack))\\s+)([a-z][a-z\\d_]*)(?![\\w.$?@:])",
+      "captures": { "1": { "name": "keyword.other.instruction.x86-64" } }
+    },
+    "operands": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.x86-64",
+          "match": "\"[^\"]*(?:\"|$)"
+        },
+        {
+          "name": "string.quoted.single.x86-64",
+          "match": "'[^']*(?:'|$)"
+        },
+        {
+          "name": "string.quoted.other.x86-64",
+          "begin": "`",
+          "end": "`|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.x86-64",
+              "match": "\\\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3}|.)"
+            }
+          ]
+        },
+        {
+          "name": "variable.parameter.function.macro.x86-64",
+          "match": "%(?:[-+]?\\d+|\\{[^}]*\\}|%[\\w.]+|\\$+[\\w.]+|\\?\\??)"
+        },
+        {
+          "name": "variable.parameter.function.register.x86-64",
+          "match": "(?i)(?<![\\w.$?@])(?:[re]?(?:ax|bx|cx|dx|si|di|bp|sp)|[abcd][hl]|(?:si|di|bp|sp)l|r(?:[89]|1[0-5])[dwb]?|[xy]mm(?:\\d|1[0-5])|st[0-7]|mm[0-7]|[c-g]s|ss|rip)(?![\\w.$?@])"
+        },
+        {
+          "name": "keyword.other.size.x86-64",
+          "match": "(?i)(?<![\\w.$?@])(?:byte|word|dword|qword|tword|oword|yword|zword|ptr|rel|abs|short|near|far|strict|nosplit)(?![\\w.$?@])"
+        },
+        {
+          "name": "constant.numeric.x86-64",
+          "match": "(?i)(?<![\\w.$?@])(?:0[xh][0-9a-f_]+(?:\\.[0-9a-f_]*)?(?:p[-+]?\\d+)?|0[by][01_]+|0[oq][0-7_]+|\\d[0-9a-f_]*h|[01][01_]*[by]|\\d[\\d_]*\\.[\\d_]*(?:e[-+]?\\d+)?|\\d[\\d_]*(?:e[-+]?\\d+)?|__\\?(?:infinity|nan|qnan|snan)\\?__)(?![\\w$?@])"
+        },
+        {
+          "name": "variable.other.location.x86-64",
+          "match": "(?<![\\w.$?@])\\$\\$?(?![\\w.$?@])"
+        },
+        {
+          "name": "variable.other.x86-64",
+          "match": "[._?@A-Za-z$][\\w.$?@#~]*"
+        },
+        {
+          "name": "keyword.operator.x86-64",
+          "match": "<<|>>|//|%%|&&|\\|\\||[=!<>]=|<>|[-+*/%~&|^!=<>]"
+        }
+      ]
+    }
+  }
+}

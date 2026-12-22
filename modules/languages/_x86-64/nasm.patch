@@ -1,0 +1,100 @@
+--- a/asm/assemble.c
++++ b/asm/assemble.c
+@@ -3575,7 +3575,7 @@
+             /* if either one are a vector register... */
+             if ((ix|bx) & (XMMREG|YMMREG|ZMMREG) & ~REG_EA) {
+                 opflags_t sok = BITS32 | BITS64;
+-                int32_t o = input->offset;
++                int64_t o = input->offset;
+                 int mod, scale, index, base;
+ 
+                 /*
+@@ -3658,7 +3658,7 @@
+                  * to check that all registers involved are type E/Rxx.
+                  */
+                 opflags_t sok = BITS32 | BITS64;
+-                int32_t o = input->offset;
++                int64_t o = input->offset;
+ 
+                 if (it != -1) {
+                     if (!(REG64 & ~ix) || !(REG32 & ~ix))
+--- a/asm/nasm.c
++++ b/asm/nasm.c
+@@ -1793,6 +1793,11 @@
+ 
+             /* Not a directive, or even something that starts with [ */
+             parse_line(line, &output_ins, globl.bits);
++            /* Each repetition by TIMES counts as a line */
++            if (output_ins.times > 1 &&
++                (globallineno += output_ins.times) > nasm_limit[LIMIT_LINES])
++                nasm_fatal("overall line count exceeds the maximum %"PRId64"\n",
++                           nasm_limit[LIMIT_LINES]);
+             forward_refs(&output_ins);
+             process_insn(&output_ins);
+             cleanup_insn(&output_ins);
+--- a/asm/preproc.c
++++ b/asm/preproc.c
+@@ -8638,6 +8638,9 @@
+     define_smacro("__?PASS?__", true, make_tok_num(NULL, apass), NULL);
+ }
+ 
++/* The lines read in this pass, also those that are the preprocessor's alone */
++static int64_t pp_lines;
++
+ void pp_reset(const char *file, enum preproc_mode mode,
+               struct strlist *dep_list)
+ {
+@@ -8645,6 +8648,7 @@
+     defining = NULL;
+     nested_mac_count = 0;
+     nested_rep_count = 0;
++    pp_lines = 0;
+     unique = 0;
+     deplist = dep_list;
+     pp_mode = mode;
+@@ -8746,6 +8750,10 @@
+         char *line = NULL;
+         bool suppressed = false;
+ 
++        if (++pp_lines > nasm_limit[LIMIT_LINES])
++            nasm_fatal("overall line count exceeds the maximum %"PRId64"\n",
++                       nasm_limit[LIMIT_LINES]);
++
+         check_mmacro_refcounts();
+ 
+         /*
+--- a/output/outelf.c
++++ b/output/outelf.c
+@@ -1470,7 +1470,9 @@
+         if (segment == segto)
+             nasm_panic("intra-segment OUT_REL1ADR");
+         if (segment == NO_SEG) {
+-            /* Do nothing */
++            /* A number is an address, and the linker knows the distance to it */
++            elf_add_reloc(s, segment, addr, reltype);
++            addr = 0;
+         } else if (segment & 1) {
+             nasm_nonfatal("ELF format does not support"
+                           " segment base references");
+@@ -1490,7 +1492,9 @@
+         if (segment == segto)
+             nasm_panic("intra-segment OUT_REL4ADR");
+         if (segment == NO_SEG) {
+-            /* Do nothing */
++            /* A number is an address, and the linker knows the distance to it */
++            elf_add_reloc(s, segment, addr, R_X86_64_PC32);
++            addr = 0;
+         } else if (segment & 1) {
+             nasm_nonfatal("ELF64 format does not support"
+                           " segment base references");
+@@ -1528,7 +1532,9 @@
+         if (segment == segto)
+             nasm_panic("intra-segment OUT_REL8ADR");
+         if (segment == NO_SEG) {
+-            /* Do nothing */
++            /* A number is an address, and the linker knows the distance to it */
++            elf_add_reloc(s, segment, addr, R_X86_64_PC64);
++            addr = 0;
+         } else if (segment & 1) {
+             nasm_nonfatal("ELF64 format does not support"
+                           " segment base references");

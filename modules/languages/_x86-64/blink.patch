@@ -1,0 +1,518 @@
+--- a/blink/alu.c
++++ b/blink/alu.c
+@@ -249,7 +249,8 @@
+   u8 x;
+   bool cf, of, af;
+   x = x64;
+-  af = cf = !!x;
++  cf = !!x;
++  af = !!(x & 15);
+   of = x == 0x80;
+   x = ~x + 1;
+   return AluFlags8(m, x, af, of, cf);
+@@ -259,7 +260,8 @@
+   u32 x;
+   bool cf, of, af;
+   x = x64;
+-  af = cf = !!x;
++  cf = !!x;
++  af = !!(x & 15);
+   of = x == 0x80000000;
+   x = ~x + 1;
+   return AluFlags32(m, x, af, of, cf);
+@@ -269,7 +271,8 @@
+   u64 x;
+   bool cf, of, af;
+   x = x64;
+-  af = cf = !!x;
++  cf = !!x;
++  af = !!(x & 15);
+   of = x == 0x8000000000000000;
+   x = ~x + 1;
+   return AluFlags64(m, x, af, of, cf);
+@@ -294,7 +297,7 @@
+   x = x64;
+   z = x + 1;
+   sf = z >> 31;
+-  af = (z & 15) < (y & 15);
++  af = !(z & 15);
+   of = ((z ^ x) & (z ^ 1)) >> 31;
+   return BumpFlags(m, z, af, of, sf);
+ }
+@@ -304,7 +307,7 @@
+   u32 of, sf, af;
+   z = x + 1;
+   sf = z >> 63;
+-  af = (z & 15) < (y & 15);
++  af = !(z & 15);
+   of = ((z ^ x) & (z ^ 1)) >> 63;
+   return BumpFlags(m, z, af, of, sf);
+ }
+@@ -325,7 +328,7 @@
+   x = x64;
+   z = x + 1;
+   sf = z >> 7;
+-  af = (z & 15) < (y & 15);
++  af = !(z & 15);
+   of = ((z ^ x) & (z ^ 1)) >> 7;
+   return BumpFlags(m, z, af, of, sf);
+ }
+@@ -675,7 +678,8 @@
+   u16 x;
+   bool cf, of, af;
+   x = x64;
+-  af = cf = !!x;
++  cf = !!x;
++  af = !!(x & 15);
+   of = x == 0x8000;
+   x = ~x + 1;
+   return AluFlags16(m, x, af, of, cf);
+@@ -687,7 +691,7 @@
+   x = x64;
+   z = x + 1;
+   sf = z >> 15;
+-  af = (z & 15) < (y & 15);
++  af = !(z & 15);
+   of = ((z ^ x) & (z ^ 1)) >> 15;
+   return BumpFlags(m, z, af, of, sf);
+ }
+--- a/blink/avx.c
++++ b/blink/avx.c
+@@ -326,8 +326,28 @@
+   return n;
+ }
+ 
++// vex encoded instructions don't require alignment, except for these
++static bool IsAlignedMove(u64 rde) {
++  switch (Mopcode(rde)) {
++    case 0x128:  // vmovaps, vmovapd
++    case 0x129:  // vmovaps, vmovapd (store)
++    case 0x12B:  // vmovntps, vmovntpd
++    case 0x1E7:  // vmovntdq
++    case 0x22A:  // vmovntdqa
++      return true;
++    case 0x16F:  // vmovdqa, vmovdqu
++    case 0x17F:  // vmovdqa, vmovdqu (store)
++      return Osz(rde);
++    default:
++      return false;
++  }
++}
++
+ static void RunGeneric(P, int cls) {
+   int i, j, n, regs[3];
++  if (!IsModrmRegister(rde) && IsAlignedMove(rde) &&
++      (ComputeAddress(A) & (Ymm(rde) ? 31 : 15)))
++    ThrowSegmentationFault(m, ComputeAddress(A));
+   if (Ymm(rde) && !(cls & kVexYmm)) {
+     OpUdImpl(m);
+   }
+--- a/blink/cmpxchg.c
++++ b/blink/cmpxchg.c
+@@ -130,7 +130,7 @@
+       if (Lock(rde))
+         UnlockBus(p);
+     }
+-    if (IsModrmRegister(rde)) {
++    if (didit && IsModrmRegister(rde)) {
+       Put32(p + 4, 0);
+     }
+   } else {
+--- a/blink/divmul.c
++++ b/blink/divmul.c
+@@ -237,7 +237,7 @@
+     i64 edxeax = (i64)(i32)Get32(m->ax) * (i32)Load32(p);
+     unsigned of = edxeax != (i32)edxeax;
+     Put64(m->ax, (u32)edxeax);
+-    Put64(m->dx, edxeax >> 32);
++    Put64(m->dx, (u32)(edxeax >> 32));
+     m->flags = SetFlag(m->flags, FLAGS_CF, of);
+     m->flags = SetFlag(m->flags, FLAGS_OF, of);
+   } else {
+--- a/blink/flags.c
++++ b/blink/flags.c
+@@ -40,7 +40,6 @@
+   mask |= 1 << FLAGS_ZF;
+   mask |= 1 << FLAGS_SF;
+   mask |= 1 << FLAGS_TF;
+-  mask |= 1 << FLAGS_IF;
+   mask |= 1 << FLAGS_DF;
+   mask |= 1 << FLAGS_OF;
+   mask |= 1 << FLAGS_NT;
+@@ -59,9 +58,8 @@
+ }
+ 
+ u64 ExportFlags(u64 flags) {
+-  // iopl is 3 for linux programs (see ResetCpu) and can only be changed
+-  // by bare metal code, so it's passed along as is
+-  flags = SetFlag(flags, FLAGS_F1, true);
++  flags = SetFlag(flags, FLAGS_VF, true);
++  flags = SetFlag(flags, FLAGS_F1, false);
+   flags = SetFlag(flags, FLAGS_F0, false);
+   flags = flags & ~((u64)1 << FLAGS_PF);
+   flags |= GetLazyParityBool(flags) << FLAGS_PF;
+--- a/blink/machine.c
++++ b/blink/machine.c
+@@ -240,7 +240,7 @@
+ static void OpCmpxchg8b(P) {
+   uint8_t *p;
+   uint32_t d, a;
+-  p = GetModrmRegisterXmmPointerRead8(A);
++  p = GetModrmRegisterXmmPointerWrite8(A);
+   if (Lock(rde))
+     LockBus(p);
+   a = Read32(p + 0);
+@@ -251,8 +251,8 @@
+     memcpy(p + 4, m->cx, 4);
+   } else {
+     m->flags = SetFlag(m->flags, FLAGS_ZF, false);
+-    Write32(m->ax, a);
+-    Write32(m->dx, d);
++    Put64(m->ax, a);
++    Put64(m->dx, d);
+   }
+   if (Lock(rde))
+     UnlockBus(p);
+@@ -261,7 +261,9 @@
+ static void OpCmpxchg16b(P) {
+   uint8_t *p;
+   uint64_t d, a;
+-  p = GetModrmRegisterXmmPointerRead16(A);
++  if (ComputeAddress(A) & 15)
++    ThrowSegmentationFault(m, ComputeAddress(A));
++  p = GetModrmRegisterXmmPointerWrite16(A);
+   if (Lock(rde))
+     LockBus(p);
+   a = Read64(p + 0);
+@@ -347,14 +349,14 @@
+ 
+ static void OpMovAlOb(P) {
+   i64 addr = AddressOb(A);
+-  SetWriteAddr(m, addr, 1);
++  SetReadAddr(m, addr, 1);
+   Put8(m->ax, Load8(ResolveAddress(m, addr)));
+ }
+ 
+ static void OpMovObAl(P) {
+   i64 addr = AddressOb(A);
+-  SetReadAddr(m, addr, 1);
+-  Store8(ResolveAddress(m, addr), Get8(m->ax));
++  SetWriteAddr(m, addr, 1);
++  Store8(ResolveAddressWrite(m, addr), Get8(m->ax));
+ }
+ 
+ static void OpMovRaxOvqp(P) {
+@@ -366,7 +368,7 @@
+ static void OpMovOvqpRax(P) {
+   i64 v = DataSegment(A, disp);
+   SetWriteAddr(m, v, 1 << RegLog2(rde));
+-  WriteMemory(rde, ResolveAddress(m, v), Get64(m->ax));
++  WriteMemory(rde, ResolveAddressWrite(m, v), Get64(m->ax));
+ }
+ 
+ static void OpMovEbGb(P) {
+@@ -1052,6 +1054,7 @@
+   m->flags = SetFlag(m->flags, FLAGS_CF, false);
+   m->flags = SetFlag(m->flags, FLAGS_SF, false);
+   m->flags = SetFlag(m->flags, FLAGS_OF, false);
++  m->flags = SetFlag(m->flags, FLAGS_AF, false);
+   m->flags = SetFlag(m->flags, FLAGS_PF, false);
+   return popcount(x);
+ }
+@@ -1099,9 +1102,11 @@
+ }
+ 
+ static void Bitscan(P, u64 op(u64, struct Machine *)) {
+-  WriteRegister(
+-      rde, RegRexrReg(m, rde),
+-      op(ReadMemory(rde, GetModrmRegisterWordPointerReadOszRexw(A)), m));
++  u64 x = ReadMemory(rde, GetModrmRegisterWordPointerReadOszRexw(A));
++  u64 r = op(x, m);
++  // bsf and bsr of zero leave their register as it is
++  if (x || (op != AluBsf && op != AluBsr))
++    WriteRegister(rde, RegRexrReg(m, rde), r);
+   if (IsMakingPath(m)) {
+     Jitter(A,
+            "wB"     // res0 = GetRegOrMem[force16+bit](RexbRm)
+@@ -1952,7 +1957,7 @@
+     /*126*/ OpUd,                    //
+     /*127*/ OpUd,                    //
+     /*128*/ OpMov0f28,               // #100  (0.002220%)
+-    /*129*/ OpMovWpsVps,             // #99   (0.002294%)
++    /*129*/ OpMov0f29,               // #99   (0.002294%)
+     /*12A*/ OpCvt0f2a,               // #173  (0.000112%)
+     /*12B*/ OpMov0f2b,               //
+     /*12C*/ OpCvtt0f2c,              // #172  (0.000112%)
+--- a/blink/machine.h
++++ b/blink/machine.h
+@@ -569,6 +569,7 @@
+ u8 *RealAddress(struct Machine *, i64);
+ u8 *ReserveAddress(struct Machine *, i64, size_t, bool);
+ u8 *ResolveAddress(struct Machine *, i64);
++u8 *ResolveAddressWrite(struct Machine *, i64);
+ u8 *GetAddress(struct Machine *, i64);
+ void CommitStash(struct Machine *);
+ int CopyFromUser(struct Machine *, void *, i64, u64);
+--- a/blink/memory.c
++++ b/blink/memory.c
+@@ -352,6 +352,23 @@
+   ThrowSegmentationFault(m, v);
+ }
+ 
++static u8 *LookupAddressWrite(struct Machine *m, i64 v) {
++  u64 need = 0;
++  if (HasLinearMapping())
++    return ToHost(v);
++  if (Cpl(m) == 3)
++    need = PAGE_U | PAGE_RW;
++  return LookupAddress2(m, v, need, need);
++}
++
++// same as ResolveAddress() but for memory that's going to be written
++u8 *ResolveAddressWrite(struct Machine *m, i64 v) {
++  u8 *r;
++  if ((r = LookupAddressWrite(m, v)))
++    return r;
++  ThrowSegmentationFault(m, v);
++}
++
+ bool IsValidMemory(struct Machine *m, i64 virt, i64 size, int prot) {
+   i64 p, pe;
+   u64 pte, mask, need;
+@@ -393,7 +410,7 @@
+   k = 4096 - (v & 4095);
+   while (n) {
+     k = MIN(k, n);
+-    if (!(p = LookupAddress(m, v)))
++    if (!(p = d ? LookupAddress(m, v) : LookupAddressWrite(m, v)))
+       return -1;
+     if (d) {
+       memcpy(r, p, k);
+@@ -506,9 +523,11 @@
+                       bool copy, bool protect_rom) {
+   u8 *a, *b;
+   unsigned k;
++  u8 *(*resolve)(struct Machine *, i64) =
++      protect_rom ? ResolveAddressWrite : ResolveAddress;
+   unassert(n <= 4096);
+   if ((v & 4095) + n <= 4096) {
+-    a = ResolveAddress(m, v);
++    a = resolve(m, v);
+     if (!protect_rom || !IsRomAddress(m, a))
+       return a;
+     if (copy)
+@@ -519,8 +538,8 @@
+   k = 4096;
+   k -= v & 4095;
+   unassert(k <= 4096);
+-  a = ResolveAddress(m, v);
+-  b = ResolveAddress(m, v + k);
++  a = resolve(m, v);
++  b = resolve(m, v + k);
+   if (copy) {
+     memcpy(tmp, a, k);
+     memcpy(tmp + k, b, n - k);
+--- a/blink/modrm.c
++++ b/blink/modrm.c
+@@ -269,7 +269,8 @@
+ }
+ 
+ u8 *GetModrmRegisterXmmPointerRead16(P) {
+-  return GetModrmRegisterXmmPointerRead(A, 16);
++  // legacy sse instructions require alignment
++  return GetXmmAddress(A);
+ }
+ 
+ static u8 *GetModrmRegisterXmmPointerWrite(P, size_t n) {
+--- a/blink/reset.c
++++ b/blink/reset.c
+@@ -90,7 +90,7 @@
+   m->readsize = 0;
+   m->flags = 0;
+   m->flags = SetFlag(m->flags, FLAGS_VF, 1);
+-  m->flags = SetFlag(m->flags, FLAGS_IOPL, 3);
++  m->flags = SetFlag(m->flags, FLAGS_IF, 1);
+   memset(m->beg, 0, sizeof(m->beg));
+   memset(m->bofram, 0, sizeof(m->bofram));
+   memset(&m->freelist, 0, sizeof(m->freelist));
+--- a/blink/sse42.c
++++ b/blink/sse42.c
+@@ -145,7 +145,10 @@
+   imm = uimm0;
+   n = imm & 1 ? 8 : 16;
+   memcpy(a, XmmRexrReg(m, rde), 16);
+-  memcpy(b, GetModrmRegisterXmmPointerRead16(A), 16);
++  memcpy(b,
++         IsModrmRegister(rde) ? XmmRexbRm(m, rde)
++                              : ComputeReserveAddressRead(A, 16),
++         16);
+   if (haslen) {
+     la = GetExplicitLength(rde, m->ax, n);
+     lb = GetExplicitLength(rde, m->dx, n);
+--- a/blink/ssefloat.c
++++ b/blink/ssefloat.c
+@@ -16,6 +16,7 @@
+ │ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR             │
+ │ PERFORMANCE OF THIS SOFTWARE.                                                │
+ ╚─────────────────────────────────────────────────────────────────────────────*/
++#include <float.h>
+ #include <math.h>
+ #include <string.h>
+ #include "builtin.h"
+@@ -88,7 +89,7 @@
+ void OpUnpcklpsd(P) {
+   u8 *a, *b;
+   a = XmmRexrReg(m, rde);
+-  b = GetModrmRegisterXmmPointerRead8(A);
++  b = GetModrmRegisterXmmPointerRead16(A);
+   IGNORE_RACES_START();
+   if (Osz(rde)) {
+     memcpy(a + 8, b, 8);
+@@ -305,6 +306,11 @@
+   IGNORE_RACES_END();
+ }
+ 
++// the approximations take and give zero for a denormal number
++static float Normal(float x) {
++  return fabsf(x) < FLT_MIN ? copysignf(0, x) : x;
++}
++
+ void OpRsqrtps(P) {
+   IGNORE_RACES_START();
+   if (Rep(rde) != 3) {
+@@ -317,7 +323,7 @@
+     u[2].i = Read32(p + 2 * 4);
+     u[3].i = Read32(p + 3 * 4);
+     for (i = 0; i < 4; ++i)
+-      u[i].f = 1.f / FixNan1f(sqrtf(u[i].f), u[i].f);
++      u[i].f = 1.f / FixNan1f(sqrtf(Normal(u[i].f)), u[i].f);
+     p = XmmRexrReg(m, rde);
+     Write32(p + 0 * 4, u[0].i);
+     Write32(p + 1 * 4, u[1].i);
+@@ -326,7 +332,7 @@
+   } else {
+     union FloatPun u;
+     u.i = Read32(GetModrmRegisterXmmPointerRead4(A));
+-    u.f = 1.f / FixNan1f(sqrtf(u.f), u.f);
++    u.f = 1.f / FixNan1f(sqrtf(Normal(u.f)), u.f);
+     Write32(XmmRexrReg(m, rde), u.i);
+   }
+   IGNORE_RACES_END();
+@@ -344,7 +350,7 @@
+     u[2].i = Read32(p + 2 * 4);
+     u[3].i = Read32(p + 3 * 4);
+     for (i = 0; i < 4; ++i)
+-      u[i].f = FixNan2f(1.f / u[i].f, 1.f, u[i].f);
++      u[i].f = Normal(FixNan2f(1.f / Normal(u[i].f), 1.f, u[i].f));
+     p = XmmRexrReg(m, rde);
+     Write32(p + 0 * 4, u[0].i);
+     Write32(p + 1 * 4, u[1].i);
+@@ -353,7 +359,7 @@
+   } else {
+     union FloatPun u;
+     u.i = Read32(GetModrmRegisterXmmPointerRead4(A));
+-    u.f = FixNan2f(1.f / u.f, 1.f, u.f);
++    u.f = Normal(FixNan2f(1.f / Normal(u.f), 1.f, u.f));
+     Write32(XmmRexrReg(m, rde), u.i);
+   }
+   IGNORE_RACES_END();
+@@ -432,6 +438,7 @@
+   m->flags = SetFlag(m->flags, FLAGS_CF, cf);
+   m->flags = SetFlag(m->flags, FLAGS_SF, false);
+   m->flags = SetFlag(m->flags, FLAGS_OF, false);
++  m->flags = SetFlag(m->flags, FLAGS_AF, false);
+   if (!isucomiss) {
+     m->mxcsr &= ~kMxcsrIe;
+     if (ie) {
+@@ -632,7 +639,7 @@
+ 
+ void OpCmppsd(P) {
+   IGNORE_RACES_START();
+-  int imm = uimm0;
++  int imm = uimm0 & 7;
+   if (Rep(rde) == 2) {
+     union DoublePun x, y;
+     y.i = Read64(GetModrmRegisterXmmPointerRead8(A));
+--- a/blink/ssemov.c
++++ b/blink/ssemov.c
+@@ -41,7 +41,10 @@
+ 
+ static void MovdquVdqWdq(P) {
+   IGNORE_RACES_START();
+-  memcpy(XmmRexrReg(m, rde), GetModrmRegisterXmmPointerRead16(A), 16);
++  memcpy(XmmRexrReg(m, rde),
++         IsModrmRegister(rde) ? XmmRexbRm(m, rde)
++                              : ComputeReserveAddressRead(A, 16),
++         16);
+   IGNORE_RACES_END();
+   if (IsMakingPath(m)) {
+     Jitter(A, "z4B"    // 128-bit GetRegOrMem
+@@ -106,10 +109,9 @@
+ static void MovdqaWdqVdq(P) {
+   u8 *dst;
+   IGNORE_RACES_START();
+-  if (IsVex(rde) && !IsModrmRegister(rde)) {
++  dst = GetXmmAddress(A);
++  if (!IsModrmRegister(rde)) {
+     dst = ComputeReserveAddressWrite(A, 16);
+-  } else {
+-    dst = GetXmmAddress(A);
+   }
+   if (!IsRomAddress(m, dst)) {
+     memcpy(dst, XmmRexrReg(m, rde), 16);
+--- a/blink/stack.c
++++ b/blink/stack.c
+@@ -101,7 +101,7 @@
+     default:
+       __builtin_unreachable();
+   }
+-  w = AccessRam(m, v, osz, p, b, false);
++  w = BeginStore(m, v, osz, p, b);
+   WriteStackWord(w, rde, osz, x);
+   EndStore(m, v, osz, p, b);
+ }
+--- a/blink/string.c
++++ b/blink/string.c
+@@ -165,12 +165,13 @@
+         break;
+       case STRING_LODS:
+         memmove(m->ax, Load(m, AddressSi(A), n, s[1]), n);
++        if (n == 4) Put32(m->ax + 4, 0);
+         AddSi(A, sgn * n);
+         break;
+       case STRING_SCAS:
+         kAlu[ALU_SUB][RegLog2(rde)](
+-            m, ReadInt(Load(m, AddressDi(A), n, s[1]), RegLog2(rde)),
+-            ReadInt(m->ax, RegLog2(rde)));
++            m, ReadInt(m->ax, RegLog2(rde)),
++            ReadInt(Load(m, AddressDi(A), n, s[1]), RegLog2(rde)));
+         AddDi(A, sgn * n);
+         stop = (Rep(rde) == 2 && GetFlag(m->flags, FLAGS_ZF)) ||
+                (Rep(rde) == 3 && !GetFlag(m->flags, FLAGS_ZF));
+@@ -257,7 +258,7 @@
+       StringOne(A, STRING_MOVS);
+     } else {
+       k = MIN(cx, (u64)k);
+-      direal = ResolveAddress(m, diactual);
++      direal = ResolveAddressWrite(m, diactual);
+       sireal = ResolveAddress(m, siactual);
+       if (!IsRomAddress(m, direal)) {
+         CopyForward(direal, sireal, k, n);
+@@ -285,7 +286,7 @@
+     IGNORE_RACES_START();
+     atomic_thread_fence(memory_order_acquire);
+     do {
+-      direal = ResolveAddress(m, diactual);
++      direal = ResolveAddressWrite(m, diactual);
+       sireal = ResolveAddress(m, siactual);
+       dilow = Get16(m->di);
+       silow = Get16(m->si);
+@@ -329,7 +330,7 @@
+       StringOne(A, STRING_STOS);
+     } else {
+       k = MIN(cx, (u64)k);
+-      direal = ResolveAddress(m, diactual);
++      direal = ResolveAddressWrite(m, diactual);
+       if (!IsRomAddress(m, direal)) {
+         switch (n) {
+           case 1:

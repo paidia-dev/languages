@@ -157,6 +157,19 @@ precedence = "override"
 SPDX-FileCopyrightText = "The AtomVM authors"
 SPDX-License-Identifier = "Apache-2.0 OR LGPL-2.1-or-later"
 
+# Patches of Blink (ISC) and of NASM (BSD-2-Clause).
+[[annotations]]
+path = "modules/languages/_x86-64/blink.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "2022 Justin Alexander Roberts Tunney"
+SPDX-License-Identifier = "ISC"
+
+[[annotations]]
+path = "modules/languages/_x86-64/nasm.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The NASM Authors"
+SPDX-License-Identifier = "BSD-2-Clause"
+
 # A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
 [[annotations]]
 path = "languages/rust/ra_ap_paths.patch"

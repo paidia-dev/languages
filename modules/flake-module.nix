@@ -125,6 +125,8 @@ in
         "wat"
         "jq"
         "forth"
+        "x86-64"
+        "x86-64-gas"
         "logic"
         "linear-logic"
         "modal-logic"

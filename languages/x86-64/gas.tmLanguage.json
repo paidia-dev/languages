@@ -1,0 +1,109 @@
+{
+  "name": "x86-64-gas",
+  "displayName": "x86-64 assembly (GNU syntax)",
+  "scopeName": "source.x86-64-gas",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#label" },
+    { "include": "#assignment" },
+    { "include": "#macro" },
+    { "include": "#directive" },
+    { "include": "#prefix" },
+    { "include": "#control" },
+    { "include": "#instruction" },
+    { "include": "#operands" }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        { "name": "comment.line.number-sign.x86-64-gas", "match": "#.*$" },
+        { "name": "comment.line.double-slash.x86-64-gas", "match": "//.*$" },
+        { "name": "comment.block.x86-64-gas", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "label": {
+      "match": "(?<![\\w.$\\\\%])((?:[._$A-Za-z][\\w.$]*(?:\\\\@)?)|\\d+)(:)",
+      "captures": {
+        "1": { "name": "entity.name.function.label.x86-64-gas" },
+        "2": { "name": "punctuation.separator.label.x86-64-gas" }
+      }
+    },
+    "assignment": {
+      "match": "(?:^|(?<=[;:]))\\s*([._$A-Za-z][\\w.$]*)\\s*(=)",
+      "captures": {
+        "1": { "name": "variable.other.constant.x86-64-gas" },
+        "2": { "name": "keyword.operator.assignment.x86-64-gas" }
+      }
+    },
+    "macro": {
+      "match": "(?:^|(?<=[;:]))\\s*(\\.macro)\\s+([._$A-Za-z][\\w.$]*)",
+      "captures": {
+        "1": { "name": "keyword.control.directive.x86-64-gas" },
+        "2": { "name": "entity.name.function.macro.x86-64-gas" }
+      }
+    },
+    "directive": {
+      "name": "storage.type.directive.x86-64-gas",
+      "match": "(?:^|(?<=[;:]))\\s*\\.[a-zA-Z]\\w*(?![\\w.$])"
+    },
+    "prefix": {
+      "name": "keyword.control.prefix.x86-64-gas",
+      "match": "(?i)(?:^|(?<=[;:]))\\s*(?:lock|rep(?:n?[ez])?|bnd|notrack)(?=\\s+[A-Za-z])"
+    },
+    "control": {
+      "name": "keyword.control.x86-64-gas",
+      "match": "(?i)(?:^|(?<=[;:]))\\s*(?:j(?:mpq?|r?cxz|ecxz|n?(?:[abceglopsz]|ae|be|ge|le)|p[eo])|callq?|retq?|loop(?:n?[ez])?|syscall|int3?|ud2|hlt|leaveq?|enterq?)(?![\\w.$])"
+    },
+    "instruction": {
+      "match": "(?i)(?:^\\s*|(?<=[;:])\\s*|(?<=\\b(?:lock|rep|repe|repz|repne|repnz|bnd|notrack))\\s+)([a-z][a-z\\d_]*)(?![\\w.$:])",
+      "captures": { "1": { "name": "keyword.other.instruction.x86-64-gas" } }
+    },
+    "operands": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.x86-64-gas",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.x86-64-gas",
+              "match": "\\\\(?:x[0-9a-fA-F]+|[0-7]{1,3}|.)"
+            }
+          ]
+        },
+        {
+          "name": "constant.character.x86-64-gas",
+          "match": "'(?:\\\\.|[^\\\\])'?"
+        },
+        {
+          "name": "variable.parameter.function.macro.x86-64-gas",
+          "match": "\\\\(?:[._$A-Za-z][\\w.$]*|@|\\(\\))"
+        },
+        {
+          "name": "variable.parameter.function.register.x86-64-gas",
+          "match": "(?i)%[a-z][a-z\\d]*(?:\\(\\d\\))?|(?<![\\w.$])(?:[re]?(?:ax|bx|cx|dx|si|di|bp|sp)|[abcd][hl]|(?:si|di|bp|sp)l|r(?:[89]|1[0-5])[dwb]?|[xy]mm(?:\\d|1[0-5])|rip)(?![\\w.$])"
+        },
+        {
+          "name": "keyword.other.size.x86-64-gas",
+          "match": "(?i)(?<![\\w.$])(?:(?:byte|word|dword|qword|tbyte|xmmword|ymmword)\\s+ptr|offset)(?![\\w.$])"
+        },
+        {
+          "name": "constant.numeric.x86-64-gas",
+          "match": "(?i)\\$?-?(?<![\\w.])(?:0x[0-9a-f]+|0b[01]+|\\d+\\.\\d*(?:e[-+]?\\d+)?|\\d+)(?![\\w.])"
+        },
+        {
+          "name": "variable.other.label.x86-64-gas",
+          "match": "(?<![\\w.])\\d+[fb](?!\\w)"
+        },
+        {
+          "name": "variable.other.x86-64-gas",
+          "match": "\\$?[._A-Za-z][\\w.$]*(?:@\\w+)?"
+        },
+        {
+          "name": "keyword.operator.x86-64-gas",
+          "match": "<<|>>|==|!=|[-+*/%~&|^!=<>@]"
+        }
+      ]
+    }
+  }
+}

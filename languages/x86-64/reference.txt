@@ -1,0 +1,1506 @@
+aa7478b416bb at+16 int div
+ce5d24363035 at+16 int idiv
+fa69a3a22966 at+16 vec vmovapd
+fa69a3a22966 at+16 vec vmovaps
+fa69a3a22966 at+16 vec vmovdqa
+d2b31f72f421 at+16 vec vmovntdq
+df0734985df7 at+16 vec vmovntdqa
+d2b31f72f421 at+16 vec vmovntpd
+d2b31f72f421 at+16 vec vmovntps
+e7cf46a078fe at+16 vec vmovntqq
+be1f70063a01 at+16 vec vmovqqa
+e7cf46a078fe at+8 int cmpxchg16b
+9a300c6d7b37 at+8 int div
+0f97f82de970 at+8 int idiv
+e7cf46a078fe at+8 vec addpd
+e7cf46a078fe at+8 vec addps
+e7cf46a078fe at+8 vec addsubpd
+e7cf46a078fe at+8 vec addsubps
+e7cf46a078fe at+8 vec andnpd
+e7cf46a078fe at+8 vec andnps
+e7cf46a078fe at+8 vec andpd
+e7cf46a078fe at+8 vec andps
+4dc7623f1481 at+8 vec blendpd
+4dc7623f1481 at+8 vec blendps
+be1f70063a01 at+8 vec blendvpd
+be1f70063a01 at+8 vec blendvps
+e7cf46a078fe at+8 vec cmpeqpd
+e7cf46a078fe at+8 vec cmpeqps
+e7cf46a078fe at+8 vec cmplepd
+e7cf46a078fe at+8 vec cmpleps
+e7cf46a078fe at+8 vec cmpltpd
+e7cf46a078fe at+8 vec cmpltps
+e7cf46a078fe at+8 vec cmpneqpd
+e7cf46a078fe at+8 vec cmpneqps
+e7cf46a078fe at+8 vec cmpnlepd
+e7cf46a078fe at+8 vec cmpnleps
+e7cf46a078fe at+8 vec cmpnltpd
+e7cf46a078fe at+8 vec cmpnltps
+e7cf46a078fe at+8 vec cmpordpd
+e7cf46a078fe at+8 vec cmpordps
+4dc7623f1481 at+8 vec cmppd
+4dc7623f1481 at+8 vec cmpps
+e7cf46a078fe at+8 vec cmpunordpd
+e7cf46a078fe at+8 vec cmpunordps
+e7cf46a078fe at+8 vec cvtdq2ps
+e7cf46a078fe at+8 vec cvtpd2dq
+e7cf46a078fe at+8 vec cvtpd2ps
+e7cf46a078fe at+8 vec cvtps2dq
+e7cf46a078fe at+8 vec cvttpd2dq
+e7cf46a078fe at+8 vec cvttps2dq
+e7cf46a078fe at+8 vec divpd
+e7cf46a078fe at+8 vec divps
+4dc7623f1481 at+8 vec dppd
+4dc7623f1481 at+8 vec dpps
+e7cf46a078fe at+8 vec haddpd
+e7cf46a078fe at+8 vec haddps
+e7cf46a078fe at+8 vec hsubpd
+e7cf46a078fe at+8 vec hsubps
+e7cf46a078fe at+8 vec maxpd
+e7cf46a078fe at+8 vec maxps
+e7cf46a078fe at+8 vec minpd
+e7cf46a078fe at+8 vec minps
+be1f70063a01 at+8 vec movapd
+be1f70063a01 at+8 vec movaps
+be1f70063a01 at+8 vec movdqa
+e7cf46a078fe at+8 vec movntdq
+e7cf46a078fe at+8 vec movntdqa
+e7cf46a078fe at+8 vec movntpd
+e7cf46a078fe at+8 vec movntps
+e7cf46a078fe at+8 vec movshdup
+e7cf46a078fe at+8 vec movsldup
+4dc7623f1481 at+8 vec mpsadbw
+e7cf46a078fe at+8 vec mulpd
+e7cf46a078fe at+8 vec mulps
+e7cf46a078fe at+8 vec orpd
+e7cf46a078fe at+8 vec orps
+e7cf46a078fe at+8 vec pabsb
+e7cf46a078fe at+8 vec pabsd
+e7cf46a078fe at+8 vec pabsw
+e7cf46a078fe at+8 vec packssdw
+e7cf46a078fe at+8 vec packsswb
+e7cf46a078fe at+8 vec packusdw
+e7cf46a078fe at+8 vec packuswb
+e7cf46a078fe at+8 vec paddb
+e7cf46a078fe at+8 vec paddd
+e7cf46a078fe at+8 vec paddq
+e7cf46a078fe at+8 vec paddsb
+e7cf46a078fe at+8 vec paddsw
+e7cf46a078fe at+8 vec paddusb
+e7cf46a078fe at+8 vec paddusw
+e7cf46a078fe at+8 vec paddw
+4dc7623f1481 at+8 vec palignr
+e7cf46a078fe at+8 vec pand
+e7cf46a078fe at+8 vec pandn
+e7cf46a078fe at+8 vec pavgb
+e7cf46a078fe at+8 vec pavgw
+be1f70063a01 at+8 vec pblendvb
+4dc7623f1481 at+8 vec pblendw
+e7cf46a078fe at+8 vec pclmulhqhqdq
+e7cf46a078fe at+8 vec pclmulhqlqdq
+e7cf46a078fe at+8 vec pclmullqhqdq
+e7cf46a078fe at+8 vec pclmullqlqdq
+4dc7623f1481 at+8 vec pclmulqdq
+e7cf46a078fe at+8 vec pcmpeqb
+e7cf46a078fe at+8 vec pcmpeqd
+e7cf46a078fe at+8 vec pcmpeqq
+e7cf46a078fe at+8 vec pcmpeqw
+e7cf46a078fe at+8 vec pcmpgtb
+e7cf46a078fe at+8 vec pcmpgtd
+e7cf46a078fe at+8 vec pcmpgtq
+e7cf46a078fe at+8 vec pcmpgtw
+e7cf46a078fe at+8 vec phaddd
+e7cf46a078fe at+8 vec phaddsw
+e7cf46a078fe at+8 vec phaddw
+e7cf46a078fe at+8 vec phminposuw
+e7cf46a078fe at+8 vec phsubd
+e7cf46a078fe at+8 vec phsubsw
+e7cf46a078fe at+8 vec phsubw
+e7cf46a078fe at+8 vec pmaddubsw
+e7cf46a078fe at+8 vec pmaddwd
+e7cf46a078fe at+8 vec pmaxsb
+e7cf46a078fe at+8 vec pmaxsd
+e7cf46a078fe at+8 vec pmaxsw
+e7cf46a078fe at+8 vec pmaxub
+e7cf46a078fe at+8 vec pmaxud
+e7cf46a078fe at+8 vec pmaxuw
+e7cf46a078fe at+8 vec pminsb
+e7cf46a078fe at+8 vec pminsd
+e7cf46a078fe at+8 vec pminsw
+e7cf46a078fe at+8 vec pminub
+e7cf46a078fe at+8 vec pminud
+e7cf46a078fe at+8 vec pminuw
+e7cf46a078fe at+8 vec pmuldq
+e7cf46a078fe at+8 vec pmulhrsw
+e7cf46a078fe at+8 vec pmulhuw
+e7cf46a078fe at+8 vec pmulhw
+e7cf46a078fe at+8 vec pmulld
+e7cf46a078fe at+8 vec pmullw
+e7cf46a078fe at+8 vec pmuludq
+e7cf46a078fe at+8 vec por
+e7cf46a078fe at+8 vec psadbw
+e7cf46a078fe at+8 vec pshufb
+4dc7623f1481 at+8 vec pshufd
+4dc7623f1481 at+8 vec pshufhw
+4dc7623f1481 at+8 vec pshuflw
+e7cf46a078fe at+8 vec psignb
+e7cf46a078fe at+8 vec psignd
+e7cf46a078fe at+8 vec psignw
+e7cf46a078fe at+8 vec pslld
+e7cf46a078fe at+8 vec psllq
+e7cf46a078fe at+8 vec psllw
+e7cf46a078fe at+8 vec psrad
+e7cf46a078fe at+8 vec psraw
+e7cf46a078fe at+8 vec psrld
+e7cf46a078fe at+8 vec psrlq
+e7cf46a078fe at+8 vec psrlw
+e7cf46a078fe at+8 vec psubb
+e7cf46a078fe at+8 vec psubd
+e7cf46a078fe at+8 vec psubq
+e7cf46a078fe at+8 vec psubsb
+e7cf46a078fe at+8 vec psubsw
+e7cf46a078fe at+8 vec psubusb
+e7cf46a078fe at+8 vec psubusw
+e7cf46a078fe at+8 vec psubw
+e7cf46a078fe at+8 vec ptest
+e7cf46a078fe at+8 vec punpckhbw
+e7cf46a078fe at+8 vec punpckhdq
+e7cf46a078fe at+8 vec punpckhqdq
+e7cf46a078fe at+8 vec punpckhwd
+e7cf46a078fe at+8 vec punpcklbw
+e7cf46a078fe at+8 vec punpckldq
+e7cf46a078fe at+8 vec punpcklqdq
+e7cf46a078fe at+8 vec punpcklwd
+e7cf46a078fe at+8 vec pxor
+e7cf46a078fe at+8 vec rcpps
+4dc7623f1481 at+8 vec roundpd
+4dc7623f1481 at+8 vec roundps
+e7cf46a078fe at+8 vec rsqrtps
+4dc7623f1481 at+8 vec shufpd
+4dc7623f1481 at+8 vec shufps
+e7cf46a078fe at+8 vec sqrtpd
+e7cf46a078fe at+8 vec sqrtps
+e7cf46a078fe at+8 vec subpd
+e7cf46a078fe at+8 vec subps
+e7cf46a078fe at+8 vec unpckhpd
+e7cf46a078fe at+8 vec unpckhps
+e7cf46a078fe at+8 vec unpcklpd
+e7cf46a078fe at+8 vec unpcklps
+7db9c102bbd1 at+8 vec vmovapd
+7db9c102bbd1 at+8 vec vmovaps
+7db9c102bbd1 at+8 vec vmovdqa
+be1f70063a01 at+8 vec vmovntdq
+be1f70063a01 at+8 vec vmovntdqa
+be1f70063a01 at+8 vec vmovntpd
+be1f70063a01 at+8 vec vmovntps
+e7cf46a078fe at+8 vec vmovntqq
+be1f70063a01 at+8 vec vmovqqa
+e7cf46a078fe at+8 vec xorpd
+e7cf46a078fe at+8 vec xorps
+3501f39fd9bd edge int div
+e8e6e5e8df30 edge int idiv
+be1f70063a01 fixed fpu fbstp
+be1f70063a01 fixed fpu fist
+892b04956a38 fixed fpu fistp
+892b04956a38 fixed fpu fisttp
+e7cf46a078fe fixed fpu fnstcw
+e7cf46a078fe fixed fpu fnstsw
+be1f70063a01 fixed fpu fst
+e7cf46a078fe fixed fpu fstcw
+892b04956a38 fixed fpu fstp
+e7cf46a078fe fixed fpu fstsw
+4dc7623f1481 fixed fpu push+fldcw+add+fistp
+4dc7623f1481 fixed fpu push+fldcw+add+fst
+b6832ed51ba2 fixed int adc
+4c84018c86f2 fixed int add
+098dc5215403 fixed int and
+e7cf46a078fe fixed int and+btc
+e7cf46a078fe fixed int and+btr
+e7cf46a078fe fixed int and+bts
+5af4845a5af8 fixed int btc
+5af4845a5af8 fixed int btr
+5af4845a5af8 fixed int bts
+7db9c102bbd1 fixed int cmpxchg
+e7cf46a078fe fixed int cmpxchg16b
+e7cf46a078fe fixed int cmpxchg8b
+7db9c102bbd1 fixed int dec
+918bd027f590 fixed int div
+918bd027f590 fixed int idiv
+7db9c102bbd1 fixed int inc
+e7cf46a078fe fixed int lock add
+e7cf46a078fe fixed int lock dec
+fe5ff632e9b8 fixed int mov
+17b18f7b339c fixed int movbe
+e7cf46a078fe fixed int movnti
+e7cf46a078fe fixed int movsb
+e7cf46a078fe fixed int movsd
+e7cf46a078fe fixed int movsq
+e7cf46a078fe fixed int movsw
+7db9c102bbd1 fixed int neg
+7db9c102bbd1 fixed int not
+60c35308ecd3 fixed int or
+e7cf46a078fe fixed int push+pop
+e50df3fa7254 fixed int rcl
+e50df3fa7254 fixed int rcr
+e7cf46a078fe fixed int rep movsb
+e7cf46a078fe fixed int rep movsd
+e7cf46a078fe fixed int rep movsq
+e7cf46a078fe fixed int rep movsw
+e7cf46a078fe fixed int rep stosb
+e7cf46a078fe fixed int rep stosd
+e7cf46a078fe fixed int rep stosq
+e7cf46a078fe fixed int rep stosw
+e50df3fa7254 fixed int rol
+e50df3fa7254 fixed int ror
+e50df3fa7254 fixed int sar
+065763264e06 fixed int sbb
+e7cf46a078fe fixed int seta
+e7cf46a078fe fixed int setae
+e7cf46a078fe fixed int setb
+e7cf46a078fe fixed int setbe
+e7cf46a078fe fixed int sete
+e7cf46a078fe fixed int setg
+e7cf46a078fe fixed int setge
+e7cf46a078fe fixed int setl
+e7cf46a078fe fixed int setle
+e7cf46a078fe fixed int setne
+e7cf46a078fe fixed int setno
+e7cf46a078fe fixed int setnp
+e7cf46a078fe fixed int setns
+e7cf46a078fe fixed int seto
+e7cf46a078fe fixed int setp
+e7cf46a078fe fixed int sets
+e50df3fa7254 fixed int shl
+76f86a2a854f fixed int shld
+e50df3fa7254 fixed int shr
+76f86a2a854f fixed int shrd
+e7cf46a078fe fixed int std rep movsb
+e7cf46a078fe fixed int std rep movsd
+e7cf46a078fe fixed int std rep movsq
+e7cf46a078fe fixed int std rep movsw
+e7cf46a078fe fixed int std rep stosb
+e7cf46a078fe fixed int std rep stosd
+e7cf46a078fe fixed int std rep stosq
+e7cf46a078fe fixed int std rep stosw
+e7cf46a078fe fixed int stosb
+e7cf46a078fe fixed int stosd
+e7cf46a078fe fixed int stosq
+e7cf46a078fe fixed int stosw
+4595e8b240b2 fixed int sub
+7db9c102bbd1 fixed int xadd
+7db9c102bbd1 fixed int xchg
+64688f660a48 fixed int xor
+4dc7623f1481 fixed vec extractps
+e7cf46a078fe fixed vec mov+maskmovdqu
+6c14db637251 fixed vec movapd
+6c14db637251 fixed vec movaps
+1d00a357909e fixed vec movd
+6c14db637251 fixed vec movdqa
+6c14db637251 fixed vec movdqu
+7fafc0887114 fixed vec movhpd
+469d96e483db fixed vec movhps
+724020e93193 fixed vec movlpd
+77c2d13483fc fixed vec movlps
+e7cf46a078fe fixed vec movntdq
+e7cf46a078fe fixed vec movntpd
+e7cf46a078fe fixed vec movntps
+e2636fcd7a6a fixed vec movq
+1efc17595065 fixed vec movsd
+29169fe70ae1 fixed vec movss
+6c14db637251 fixed vec movupd
+6c14db637251 fixed vec movups
+4dc7623f1481 fixed vec pextrb
+4dc7623f1481 fixed vec pextrd
+4dc7623f1481 fixed vec pextrq
+4dc7623f1481 fixed vec pextrw
+5af4845a5af8 fixed vec vcvtps2ph
+4dc7623f1481 fixed vec vextractf128
+4dc7623f1481 fixed vec vextracti128
+4dc7623f1481 fixed vec vextractps
+10b1ff2212f7 fixed vec vmaskmovpd
+10b1ff2212f7 fixed vec vmaskmovps
+4cfe36305993 fixed vec vmovapd
+4cfe36305993 fixed vec vmovaps
+71e72a68f339 fixed vec vmovd
+4cfe36305993 fixed vec vmovdqa
+4cfe36305993 fixed vec vmovdqu
+50d44dd6d2e2 fixed vec vmovhpd
+50d44dd6d2e2 fixed vec vmovhps
+f9dc60afd9a8 fixed vec vmovlpd
+f9dc60afd9a8 fixed vec vmovlps
+be1f70063a01 fixed vec vmovntdq
+be1f70063a01 fixed vec vmovntpd
+be1f70063a01 fixed vec vmovntps
+e7cf46a078fe fixed vec vmovntqq
+28de79897e32 fixed vec vmovq
+5f610bff86c3 fixed vec vmovqqa
+5f610bff86c3 fixed vec vmovqqu
+44ba552efe59 fixed vec vmovsd
+71e72a68f339 fixed vec vmovss
+4cfe36305993 fixed vec vmovupd
+4cfe36305993 fixed vec vmovups
+4dc7623f1481 fixed vec vpextrb
+4dc7623f1481 fixed vec vpextrd
+4dc7623f1481 fixed vec vpextrq
+4dc7623f1481 fixed vec vpextrw
+10b1ff2212f7 fixed vec vpmaskmovd
+10b1ff2212f7 fixed vec vpmaskmovq
+974a07c650e4 fpu fabs
+7202a6df3f48 fpu fadd
+bf62c3a03b88 fpu faddp
+d7292dcb3d69 fpu fbld
+23900ad9ebf1 fpu fbstp
+1ef2226e46c0 fpu fchs
+0feda41c86fe fpu fcmovb
+5feda7bb9326 fpu fcmovbe
+73002987b86b fpu fcmove
+987a31bec05b fpu fcmovnb
+2e0bf46b02a3 fpu fcmovnbe
+004971b59b7d fpu fcmovne
+4c78a6c5d182 fpu fcmovnu
+78c89b7fe0e9 fpu fcmovu
+bee2aa42c718 fpu fcom
+537d53413891 fpu fcomi
+f373ad66c884 fpu fcomip
+d0738de68f46 fpu fcomp
+2435ab8d312a fpu fcompp
+23bbfb571da7 fpu fdecstp
+86125905aa6e fpu fdiv
+3a3e12099163 fpu fdivp
+c23ffd4975da fpu fdivr
+a2ba54f2817e fpu fdivrp
+1968cc1a0d69 fpu ffree
+59fd3b20be73 fpu fiadd
+a8fdd3914707 fpu ficom
+d95e97171a85 fpu ficomp
+88ca9e49f2ac fpu fidiv
+52fa8bfe63f8 fpu fidivr
+b09e9fe150e7 fpu fild
+d087760858a0 fpu fimul
+f319fbe8be3e fpu fincstp
+873ff6e77e8d fpu fist
+cbd79bdb79e1 fpu fistp
+717e35493868 fpu fisttp
+345e9d1df851 fpu fisub
+c23d8560799f fpu fisubr
+e84d8155de61 fpu fld
+a89fabdcd8b4 fpu fld1
+275faba3d712 fpu fldcw
+4f706241ff64 fpu fldl2e
+67f3de3390d8 fpu fldl2t
+68c9fc86f54c fpu fldlg2
+4b0b02320101 fpu fldln2
+f0e09415594f fpu fldpi
+c67994265fac fpu fldz
+889bc5d113a1 fpu fmul
+8a01b3bba829 fpu fmulp
+1624d9ff889d fpu fnstcw
+de59687db34f fpu fnstsw
+9262989a15a9 fpu fprem
+58906c0ddbac fpu fprem1
+90a08d7e0d31 fpu frndint
+b87d09bc5877 fpu fscale
+275faba3d712 fpu fsetpm
+268302b41043 fpu fsqrt
+d555ec926509 fpu fst
+1624d9ff889d fpu fstcw
+f3bf93885c6e fpu fstp
+de59687db34f fpu fstsw
+5a3ea710c717 fpu fsub
+953c9a0d96e3 fpu fsubp
+759fcc6c33aa fpu fsubr
+79379d2b3ebf fpu fsubrp
+a8e74c8efe02 fpu ftst
+04705978e90d fpu fucom
+fba640db3918 fpu fucomi
+70b6060764e5 fpu fucomip
+f54865d4f35e fpu fucomp
+ee251bccc783 fpu fucompp
+8070012f4f45 fpu fxam
+c47657f5998a fpu fxch
+5f6f2197dddc fpu fxtract
+1a45b36476b2 fpu push+fldcw+add+fadd
+a5959810ceaa fpu push+fldcw+add+fdiv
+9ce856626e21 fpu push+fldcw+add+fistp
+268c6d25411a fpu push+fldcw+add+frndint
+5f416fc5fdce fpu push+fldcw+add+fsqrt
+589cd1273324 fpu push+fldcw+add+fst
+1cefae9e5ece int adc
+cfcd66b6b3fc int adcx
+96586c17a7fa int add
+bd3ea461b124 int adox
+b2560e047c5b int and
+c4f999d18594 int and+bt
+c900e0561d2c int and+btc
+5b4ff20ef6b1 int and+btr
+b63c5cb9300b int and+bts
+cbcbe5809def int and+push+popfq+pushfq+pop
+00b86e5425af int andn
+b2e3840f84d5 int bextr
+50214f797992 int blsi
+5e8a139fb5b0 int blsmsk
+f8e674631487 int blsr
+5c15976a8e92 int bsf
+71880a2a6672 int bsr
+ddee53cad3d9 int bswap
+9835c67c9775 int bt
+bef6fe226b51 int btc
+5bce3d0854c4 int btr
+161b294ed63b int bts
+cbe1ae0508db int bzhi
+a00062f2efa2 int cbw
+87ea85daf4f6 int cdq
+8291a5908d35 int cdqe
+1acd76f85da1 int clc
+dab43a4d8616 int cmc
+e43c52151362 int cmova
+619735890193 int cmovae
+4342e3b76d24 int cmovb
+abd4a932c145 int cmovbe
+65afc5c23670 int cmove
+8fc45394d50a int cmovg
+2e9f56afbbfd int cmovge
+9ffc1bce0c79 int cmovl
+9aa33d2d6098 int cmovle
+6e0a77cdf248 int cmovne
+9f1c9c619e97 int cmovno
+d4465decd3bc int cmovnp
+31e76eb123a3 int cmovns
+480dfe87eef7 int cmovo
+ca3e20bd21f3 int cmovp
+772768a0606d int cmovs
+ff32755c7420 int cmp
+33b2a651cbf6 int cmpsb
+8e9ae029632c int cmpsd
+0bb557d49180 int cmpsq
+2253e951e27f int cmpsw
+427529cb855b int cmpxchg
+3ba786ba0269 int cmpxchg16b
+b8c30c3ac4b3 int cmpxchg8b
+79be432160e0 int cqo
+1067a904e906 int crc32
+dedee6f5e1a4 int cwd
+97783fee5eb6 int cwde
+cd5335f342b5 int dec
+8cfc99e8fec1 int div
+51218950c83a int enter+leave
+51033fa9b96e int idiv
+089c68dd27d3 int imul
+262ad42e116b int inc
+2539ce353e9a int ja+not+l%$:
+d7f22acf8487 int jae+not+l%$:
+cbbca72361d0 int jb+not+l%$:
+bf0c2e8edc03 int jbe+not+l%$:
+5bfc86a54ae3 int je+not+l%$:
+5a1e9ac276bb int jecxz+inc
+1c9a0ff2be14 int jg+not+l%$:
+331cca3474e5 int jge+not+l%$:
+524255259bf6 int jl+not+l%$:
+85d2b0ceddb9 int jle+not+l%$:
+b1933f0c3f1b int jne+not+l%$:
+d5b0240a1b4f int jno+not+l%$:
+302180dbecfe int jnp+not+l%$:
+d7d7e34ddecc int jns+not+l%$:
+51cba548d6db int jo+not+l%$:
+73e059b18f41 int jp+not+l%$:
+a00ec70d4ce3 int jrcxz+inc
+2ff12d4a43e0 int js+not+l%$:
+68ddf1c23e59 int lahf
+22cf5d94c5ca int lea
+6c8cc9fb7d55 int lock add
+e032994e68ba int lock dec
+9d9b0edd50f6 int lodsb
+5dff79acfff6 int lodsd
+f4699e26e5fd int lodsq
+fb2b5ea0a4bb int lodsw
+934536f2a274 int lzcnt
+4c8f95ad6410 int mov
+83faa3c9aef5 int mov+and+xlatb
+1e9d816ec54f int mov+l%$:+loop
+be3e7d6fd623 int mov+l%$:+loope
+1e9d816ec54f int mov+l%$:+loopne
+adf453a7a4e4 int movbe
+078458ac9102 int movnti
+6f78d678d101 int movsb
+edd55d054c46 int movsd
+77f32d92a4ce int movsq
+4ba5d67f7de7 int movsw
+e7b48b0ff97c int movsx
+6133d7e6ac2b int movsxd
+fd1f2da4b179 int movzx
+6a4337b8b37b int mul
+f3baf9e29fcf int mulx
+146fd6fce44a int neg
+51218950c83a int nop
+80b8dba053b1 int not
+1ca3721352a0 int or
+7b40f4a7cae6 int pdep
+ba9db88c0f6d int pext
+9ef08c1b0172 int popcnt
+40fe7eb954bc int push+pop
+b175d5bbe25c int push+pop+sub
+e4c74ee7c21c int pushfq+pop
+c287eadef048 int rcl
+0d269ccc7f3f int rcr
+cdc63b8573a5 int rep lodsb
+5040e9b960c6 int rep lodsd
+33f44931ebfc int rep lodsq
+b962c204b4ed int rep lodsw
+47fc85abae81 int rep movsb
+919cbb2035ab int rep movsd
+d07602fc6251 int rep movsq
+9b9f3491984a int rep movsw
+6d441ba194da int rep stosb
+7f7dc34174d3 int rep stosd
+5f40d85e4e2b int rep stosq
+d4a613a3b793 int rep stosw
+2956bb977918 int repe cmpsb
+729c5dcfa353 int repe cmpsd
+ec3ce32362b9 int repe cmpsq
+f27d76328432 int repe cmpsw
+2c22105273e8 int repe scasb
+1a1032bce129 int repe scasd
+25cb32183f01 int repe scasq
+8e3d7f29af0f int repe scasw
+3b62dbfbc275 int repne cmpsb
+f1c17871482e int repne cmpsd
+4d640e6c2477 int repne cmpsq
+1d519d8ee9d0 int repne cmpsw
+d39039f4b427 int repne scasb
+0beab7d3f944 int repne scasd
+766352f58f80 int repne scasq
+3a5c7775849d int repne scasw
+b6e8ede7d588 int rol
+e968e3e9a5ad int ror
+0d0d4318bdb0 int rorx
+660429c54c6e int sahf
+4e928058aab4 int sar
+bcd5777e6d07 int sarx
+27a95949ab39 int sbb
+43de4c86481c int scasb
+08e31b61da79 int scasd
+46c35ab9e169 int scasq
+31cbec5f9076 int scasw
+41e1086f2a91 int seta
+1634c348e78a int setae
+6be47b6eff8b int setb
+d659791b0445 int setbe
+c6959d1c83a0 int sete
+21f78b1edb45 int setg
+a741f78c172b int setge
+b392320e1e2a int setl
+7d8da242018e int setle
+94b122cf7198 int setne
+3cd17cf80061 int setno
+63b8a5deb3bd int setnp
+47fb18f955b6 int setns
+952ff69f7aca int seto
+e856ebdc63a2 int setp
+b051a5664803 int sets
+b00f9e851928 int shl
+4d3c15042300 int shld
+54f4b1f8c1e0 int shlx
+8a5408c080b8 int shr
+31e2035b751c int shrd
+9de4ab544bcd int shrx
+77093267f4a3 int stc
+2f0a081f01cc int std rep lodsb
+61ca8290debf int std rep lodsd
+c1b525ec5b87 int std rep lodsq
+737bcaf583aa int std rep lodsw
+ecca53f25c7b int std rep movsb
+3049100fb1ee int std rep movsd
+93c9dad5bb2e int std rep movsq
+9d1bfc98551d int std rep movsw
+e0048a493480 int std rep stosb
+bb97621b2c53 int std rep stosd
+640c96dc5884 int std rep stosq
+2039e6b5a3bd int std rep stosw
+b26a714cc45d int std repe cmpsb
+041afe49a044 int std repe cmpsd
+993aab387a12 int std repe cmpsq
+e6b3c54e6870 int std repe cmpsw
+8dcee0bc913e int std repe scasb
+35c214378971 int std repe scasd
+e9ad61fae7b0 int std repe scasq
+457ba5a81eb8 int std repe scasw
+a42d74b88c7f int std repne cmpsb
+52741c784728 int std repne cmpsd
+90f038b2ae88 int std repne cmpsq
+9fe9da0c737b int std repne cmpsw
+1a8bbb7ffc99 int std repne scasb
+13b2ed9bdcc6 int std repne scasd
+8c8eb40173b0 int std repne scasq
+2260cc221825 int std repne scasw
+69b736cab00d int std+pushfq+pop+cld
+29386da9f40e int stosb
+5617845df17a int stosd
+bab2355992cc int stosq
+3643465bc5a8 int stosw
+215abe836fc7 int sub
+2f4329dae25f int test
+0e0c8da87178 int tzcnt
+fdd69d415ab3 int xadd
+7a197b8cc59d int xchg
+b98e649bdd1b int xor
+df44f6c1ede6 vec addpd
+cdb53723bb69 vec addps
+9e7f52bf441b vec addsd
+89e80f985921 vec addss
+97b34693fec9 vec addsubpd
+6337d92a7ec5 vec addsubps
+81587c8135b8 vec andnpd
+81587c8135b8 vec andnps
+f779c9f6d604 vec andpd
+f779c9f6d604 vec andps
+6624ae6e60ad vec blendpd
+fca464f9b419 vec blendps
+1f934cdd9e3b vec blendvpd
+648ad5664dc3 vec blendvps
+54f007d67f56 vec cmpeqpd
+32c60016678c vec cmpeqps
+0871057c3754 vec cmpeqsd
+2229329b7f4d vec cmpeqss
+3e8d5f04b7f0 vec cmplepd
+9e7b8ace6b45 vec cmpleps
+51efefeb368d vec cmplesd
+1f4d328de7b4 vec cmpless
+b0b73761a90f vec cmpltpd
+35cb2ead1494 vec cmpltps
+cc31f9259ce6 vec cmpltsd
+ffc01053ca93 vec cmpltss
+07e9db6514ab vec cmpneqpd
+9686cf848dc2 vec cmpneqps
+d59a83e8b6ba vec cmpneqsd
+e87b98698365 vec cmpneqss
+089964f65377 vec cmpnlepd
+5f67c4bebde5 vec cmpnleps
+3f666c30f61b vec cmpnlesd
+bd838f8f3784 vec cmpnless
+e0d83b52cd47 vec cmpnltpd
+da46b348f9bd vec cmpnltps
+a285b02ebd74 vec cmpnltsd
+937aa233db7f vec cmpnltss
+46a462909453 vec cmpordpd
+8e8e6778eb61 vec cmpordps
+9faf5afd3f33 vec cmpordsd
+0a369875e54f vec cmpordss
+822db471b885 vec cmppd
+89d57796eefe vec cmpps
+6e0320bcbc48 vec cmpsd
+3411f1716b25 vec cmpss
+681a987de4b9 vec cmpunordpd
+217c78001fe4 vec cmpunordps
+f45539ff4fc2 vec cmpunordsd
+8854c65cd119 vec cmpunordss
+63608815d7e1 vec comisd
+35ca7cc5822e vec comiss
+3d35f1ca682c vec cvtdq2pd
+a5d8aaabc91d vec cvtdq2ps
+2f73cdccc4e6 vec cvtpd2dq
+8c0f24fa701c vec cvtpd2ps
+509181c7d4c3 vec cvtps2dq
+3865b59972cf vec cvtps2pd
+055211da5878 vec cvtsd2si
+258b297475d7 vec cvtsd2ss
+35cefe9967c4 vec cvtsi2sd
+9294e2a7fda1 vec cvtsi2ss
+b65e75707f00 vec cvtss2sd
+b6fec52c09ac vec cvtss2si
+5cf1efff00d6 vec cvttpd2dq
+3743e24c2d6d vec cvttps2dq
+055211da5878 vec cvttsd2si
+1d6c0048add1 vec cvttss2si
+7c8057795b96 vec divpd
+4dae9efa4349 vec divps
+5ad67c11c449 vec divsd
+31cbf06f1546 vec divss
+b3f1e47f23d0 vec dppd
+2614c14ee0f4 vec dpps
+bc87a2740299 vec extractps
+2e248fd01cd0 vec haddpd
+ccc7c860b67a vec haddps
+dcc4318899c3 vec hsubpd
+ef78b22561da vec hsubps
+1d2ca7bb7d03 vec insertps
+6c165e81a213 vec lddqu
+490916a118f0 vec maxpd
+fcc0e2702082 vec maxps
+50f6f48fb352 vec maxsd
+31e75bb2ce75 vec maxss
+8180ed3add7e vec minpd
+ad994147407f vec minps
+ff38b8c8ffcc vec minsd
+c55e7c7d67f2 vec minss
+f9607b5ecf1e vec mov+maskmovdqu
+a79f8333ff32 vec movapd
+a79f8333ff32 vec movaps
+7ab12380b314 vec movd
+13cfec76a99a vec movddup
+a79f8333ff32 vec movdqa
+a79f8333ff32 vec movdqu
+c74277a5265f vec movhlps
+dbacfd35b714 vec movhpd
+a4ffd516ead2 vec movhps
+84b4e61dc300 vec movlhps
+5dd7f0010e65 vec movlpd
+cbd74d1cef5d vec movlps
+8cf7021868e4 vec movmskpd
+04d77f764cca vec movmskps
+74630799578b vec movntdq
+6c165e81a213 vec movntdqa
+74630799578b vec movntpd
+74630799578b vec movntps
+ee78a97162dd vec movq
+beb62462612d vec movsd
+75fcbad65a10 vec movshdup
+e5b4e1c7a6df vec movsldup
+d666950fcb63 vec movss
+a79f8333ff32 vec movupd
+a79f8333ff32 vec movups
+17619b41ae02 vec mpsadbw
+b75fa25375b4 vec mulpd
+96cb581329e5 vec mulps
+1a9cbb226f4b vec mulsd
+b609fac14b46 vec mulss
+0d7b393d701e vec orpd
+0d7b393d701e vec orps
+2208dffaa104 vec pabsb
+eb63094149f1 vec pabsd
+4cc649970961 vec pabsw
+3f78896d4aa3 vec packssdw
+8acf6ef14606 vec packsswb
+88b2ca5a9ad8 vec packusdw
+d799a716f62f vec packuswb
+bb547cb985ee vec paddb
+85f4d4c00202 vec paddd
+b70c49d85c40 vec paddq
+e2f7a03ff7d8 vec paddsb
+f0e48bfb8461 vec paddsw
+37ce6710cb55 vec paddusb
+252e56918f9b vec paddusw
+a3c2c588cb2c vec paddw
+34cd3c94bab2 vec palignr
+f779c9f6d604 vec pand
+81587c8135b8 vec pandn
+00142ae8bb82 vec pavgb
+7558c3ae4818 vec pavgw
+8498a7a8678b vec pblendvb
+e75cb444fabe vec pblendw
+d27e333d7194 vec pclmulhqhqdq
+758be8951393 vec pclmulhqlqdq
+783964965af5 vec pclmullqhqdq
+3c74834d3b77 vec pclmullqlqdq
+3f947e0fc336 vec pclmulqdq
+1eec48684e5a vec pcmpeqb
+b6db3285961d vec pcmpeqd
+aa65e9109e87 vec pcmpeqq
+3836e278d647 vec pcmpeqw
+acc6e30ade2a vec pcmpestri
+da96f11c8d16 vec pcmpestrm
+83c9f02c8f2f vec pcmpgtb
+c4a8bc097072 vec pcmpgtd
+4347de4347b5 vec pcmpgtq
+43521b7cb7e4 vec pcmpgtw
+426ae38d08ae vec pcmpistri
+dc3f37e2ac09 vec pcmpistrm
+49be11de8c1b vec pextrb
+b256695f3225 vec pextrd
+4922ea01b621 vec pextrq
+24a8f4d39113 vec pextrw
+876c637d2a66 vec phaddd
+80e2ef01aae2 vec phaddsw
+f86079657339 vec phaddw
+dfcfa4e4fb31 vec phminposuw
+232608d1bc0e vec phsubd
+43e1c8286e6b vec phsubsw
+b055e27ef0f8 vec phsubw
+7c980f6fff3b vec pinsrb
+f17345b9af5e vec pinsrd
+40f54ada35a3 vec pinsrq
+a29225cd72e6 vec pinsrw
+4837851df4a2 vec pmaddubsw
+e9877e9d260a vec pmaddwd
+d23cab3f158a vec pmaxsb
+dd2c1fd4a5b9 vec pmaxsd
+3c80191b7219 vec pmaxsw
+4a4f69f7b4fc vec pmaxub
+4508134f5e18 vec pmaxud
+e179aba83ec4 vec pmaxuw
+6bd78378f294 vec pminsb
+2ca211e1709f vec pminsd
+5f6700bc11b9 vec pminsw
+b7b694f07622 vec pminub
+651aa9061bbd vec pminud
+d98b3d9ff75b vec pminuw
+15bf59be1ea5 vec pmovmskb
+80b83c51eb49 vec pmovsxbd
+02627d7f5249 vec pmovsxbq
+b4cb1d6b0efb vec pmovsxbw
+7513fe5e2282 vec pmovsxdq
+87df89cb06df vec pmovsxwd
+fa2758c71ad7 vec pmovsxwq
+b87f138dd74c vec pmovzxbd
+c24f433abb75 vec pmovzxbq
+b14b490f5f8b vec pmovzxbw
+cc17bd99bdd2 vec pmovzxdq
+a02074335cc0 vec pmovzxwd
+e3e7435da998 vec pmovzxwq
+142c1059fbf7 vec pmuldq
+8c1e24c375af vec pmulhrsw
+d86fc877820f vec pmulhuw
+49c21ec9a549 vec pmulhw
+d78ce15696ce vec pmulld
+d3a07357af67 vec pmullw
+d67d7d9a8153 vec pmuludq
+0d7b393d701e vec por
+6787310e5a0f vec psadbw
+ec7de68824ee vec pshufb
+733945076b71 vec pshufd
+618bccb30b8c vec pshufhw
+9b402cd3557c vec pshuflw
+420e741030e6 vec psignb
+0b0edd5afe8a vec psignd
+ab194d7f9afe vec psignw
+5f7f3aa3d70f vec pslld
+fd2c1a50896d vec pslldq
+5ff34334dd93 vec psllq
+7ddd9ff81325 vec psllw
+96cee5b6edaf vec psrad
+1d2119ca8da6 vec psraw
+0f280bb952da vec psrld
+5f0a5a0a77e0 vec psrldq
+41b788cdfe9c vec psrlq
+4396e6a5a151 vec psrlw
+2c66d82f046d vec psubb
+11b2c31b3c75 vec psubd
+da52be955a94 vec psubq
+3618523bcc38 vec psubsb
+7135123fa30b vec psubsw
+432dc7aa9360 vec psubusb
+06032b855506 vec psubusw
+1b62126c28e7 vec psubw
+d485c674df5c vec ptest
+107ae613d3ef vec punpckhbw
+3d1a29fe1515 vec punpckhdq
+081974dcd5a7 vec punpckhqdq
+69aa3fedfe6b vec punpckhwd
+1f89a0403951 vec punpcklbw
+aa8d7fb289c1 vec punpckldq
+6d6b9c6c6d32 vec punpcklqdq
+ab4eebbb3c3e vec punpcklwd
+4d10b9c4eb47 vec pxor
+a0ca410606e7 vec rcpps
+e9123f5eb8d1 vec rcpss
+0e54ca29ac1e vec roundpd
+ef44d68095c4 vec roundps
+e40b964b4a6c vec roundsd
+1e4f9e666f71 vec roundss
+13fd3e19bee8 vec rsqrtps
+ad6e5226bd8d vec rsqrtss
+e81174ae4fdb vec shufpd
+6f7665bd7a61 vec shufps
+6b4c2675d8cf vec sqrtpd
+98e6095a9059 vec sqrtps
+d723a9ce7d0e vec sqrtsd
+95f7f330e299 vec sqrtss
+daf319cf0dfb vec subpd
+b4361e5558b6 vec subps
+64b390142997 vec subsd
+c1e7778654d9 vec subss
+63608815d7e1 vec ucomisd
+35ca7cc5822e vec ucomiss
+081974dcd5a7 vec unpckhpd
+3d1a29fe1515 vec unpckhps
+6d6b9c6c6d32 vec unpcklpd
+aa8d7fb289c1 vec unpcklps
+5d50bbae6b62 vec vaddpd
+4694511a53c7 vec vaddps
+178727f681ad vec vaddsd
+cc0d534fa323 vec vaddss
+09b3ab8d1d59 vec vaddsubpd
+0b7470356b82 vec vaddsubps
+cb317fefb4f4 vec vandnpd
+cb317fefb4f4 vec vandnps
+e7f34da48e54 vec vandpd
+e7f34da48e54 vec vandps
+d927c3dca543 vec vblendpd
+07898cc22ed4 vec vblendps
+25d21663b9cb vec vblendvpd
+eb355877ffbb vec vblendvps
+6c787bd225cd vec vbroadcastf128
+6c787bd225cd vec vbroadcasti128
+66d1d5c6ff58 vec vbroadcastsd
+86911b13a864 vec vbroadcastss
+0c2bfb0a9e50 vec vcmpeq_ospd
+86a5dea443e7 vec vcmpeq_osps
+891ebcfd1b16 vec vcmpeq_ossd
+45d65d70d8d0 vec vcmpeq_osss
+88f8412a6162 vec vcmpeq_uqpd
+3629b35b67ed vec vcmpeq_uqps
+3ba8395fc0c3 vec vcmpeq_uqsd
+3b650bd54800 vec vcmpeq_uqss
+88f8412a6162 vec vcmpeq_uspd
+3629b35b67ed vec vcmpeq_usps
+3ba8395fc0c3 vec vcmpeq_ussd
+3b650bd54800 vec vcmpeq_usss
+0c2bfb0a9e50 vec vcmpeqpd
+86a5dea443e7 vec vcmpeqps
+891ebcfd1b16 vec vcmpeqsd
+45d65d70d8d0 vec vcmpeqss
+1abb6cd312a7 vec vcmpfalse_oqpd
+1abb6cd312a7 vec vcmpfalse_oqps
+cdf3ab160b3c vec vcmpfalse_oqsd
+5a37655d8dea vec vcmpfalse_oqss
+1abb6cd312a7 vec vcmpfalse_ospd
+1abb6cd312a7 vec vcmpfalse_osps
+cdf3ab160b3c vec vcmpfalse_ossd
+5a37655d8dea vec vcmpfalse_osss
+1abb6cd312a7 vec vcmpfalsepd
+1abb6cd312a7 vec vcmpfalseps
+cdf3ab160b3c vec vcmpfalsesd
+5a37655d8dea vec vcmpfalsess
+1780094f520d vec vcmpge_oqpd
+06cd7eec6630 vec vcmpge_oqps
+bfe97e4259b0 vec vcmpge_oqsd
+3ffebfc51efd vec vcmpge_oqss
+1780094f520d vec vcmpge_ospd
+06cd7eec6630 vec vcmpge_osps
+bfe97e4259b0 vec vcmpge_ossd
+3ffebfc51efd vec vcmpge_osss
+1780094f520d vec vcmpgepd
+06cd7eec6630 vec vcmpgeps
+bfe97e4259b0 vec vcmpgesd
+3ffebfc51efd vec vcmpgess
+a386e20a7a0d vec vcmpgt_oqpd
+bd1c6323e2ac vec vcmpgt_oqps
+78e910125f64 vec vcmpgt_oqsd
+5dbb49d80848 vec vcmpgt_oqss
+a386e20a7a0d vec vcmpgt_ospd
+bd1c6323e2ac vec vcmpgt_osps
+78e910125f64 vec vcmpgt_ossd
+5dbb49d80848 vec vcmpgt_osss
+a386e20a7a0d vec vcmpgtpd
+bd1c6323e2ac vec vcmpgtps
+78e910125f64 vec vcmpgtsd
+5dbb49d80848 vec vcmpgtss
+c8e28d18932a vec vcmple_oqpd
+8cff36823786 vec vcmple_oqps
+7a7e6935aea9 vec vcmple_oqsd
+a612ee865128 vec vcmple_oqss
+c8e28d18932a vec vcmple_ospd
+8cff36823786 vec vcmple_osps
+7a7e6935aea9 vec vcmple_ossd
+a612ee865128 vec vcmple_osss
+c8e28d18932a vec vcmplepd
+8cff36823786 vec vcmpleps
+7a7e6935aea9 vec vcmplesd
+a612ee865128 vec vcmpless
+0a9c58b3fdf6 vec vcmplt_oqpd
+579d60dfbcb1 vec vcmplt_oqps
+9dead7b72a9d vec vcmplt_oqsd
+fb4c51ae8fd9 vec vcmplt_oqss
+0a9c58b3fdf6 vec vcmplt_ospd
+579d60dfbcb1 vec vcmplt_osps
+9dead7b72a9d vec vcmplt_ossd
+fb4c51ae8fd9 vec vcmplt_osss
+0a9c58b3fdf6 vec vcmpltpd
+579d60dfbcb1 vec vcmpltps
+9dead7b72a9d vec vcmpltsd
+fb4c51ae8fd9 vec vcmpltss
+a83ed763f37f vec vcmpneq_oqpd
+1d1058ea9340 vec vcmpneq_oqps
+c5d7bbbf5c30 vec vcmpneq_oqsd
+cfa4e6e4d88e vec vcmpneq_oqss
+a83ed763f37f vec vcmpneq_ospd
+1d1058ea9340 vec vcmpneq_osps
+c5d7bbbf5c30 vec vcmpneq_ossd
+cfa4e6e4d88e vec vcmpneq_osss
+5d450462f64f vec vcmpneq_uqpd
+439107c456e4 vec vcmpneq_uqps
+d8a390dec474 vec vcmpneq_uqsd
+48f7444d5fb8 vec vcmpneq_uqss
+5d450462f64f vec vcmpneq_uspd
+439107c456e4 vec vcmpneq_usps
+d8a390dec474 vec vcmpneq_ussd
+48f7444d5fb8 vec vcmpneq_usss
+5d450462f64f vec vcmpneqpd
+439107c456e4 vec vcmpneqps
+d8a390dec474 vec vcmpneqsd
+48f7444d5fb8 vec vcmpneqss
+938c270de781 vec vcmpnge_uqpd
+9c980e0e85c5 vec vcmpnge_uqps
+b4c923722404 vec vcmpnge_uqsd
+33b0da5f0885 vec vcmpnge_uqss
+938c270de781 vec vcmpnge_uspd
+9c980e0e85c5 vec vcmpnge_usps
+b4c923722404 vec vcmpnge_ussd
+33b0da5f0885 vec vcmpnge_usss
+938c270de781 vec vcmpngepd
+9c980e0e85c5 vec vcmpngeps
+b4c923722404 vec vcmpngesd
+33b0da5f0885 vec vcmpngess
+5c27ac0780c7 vec vcmpngt_uqpd
+65f2d1ed2263 vec vcmpngt_uqps
+eddd25b4e80e vec vcmpngt_uqsd
+b0d9247a3c37 vec vcmpngt_uqss
+5c27ac0780c7 vec vcmpngt_uspd
+65f2d1ed2263 vec vcmpngt_usps
+eddd25b4e80e vec vcmpngt_ussd
+b0d9247a3c37 vec vcmpngt_usss
+5c27ac0780c7 vec vcmpngtpd
+65f2d1ed2263 vec vcmpngtps
+eddd25b4e80e vec vcmpngtsd
+b0d9247a3c37 vec vcmpngtss
+59d43d8aad88 vec vcmpnle_uqpd
+488d0e067981 vec vcmpnle_uqps
+f725afac7bd2 vec vcmpnle_uqsd
+4c8f02653e21 vec vcmpnle_uqss
+59d43d8aad88 vec vcmpnle_uspd
+488d0e067981 vec vcmpnle_usps
+f725afac7bd2 vec vcmpnle_ussd
+4c8f02653e21 vec vcmpnle_usss
+59d43d8aad88 vec vcmpnlepd
+488d0e067981 vec vcmpnleps
+f725afac7bd2 vec vcmpnlesd
+4c8f02653e21 vec vcmpnless
+ec083e7c338f vec vcmpnlt_uqpd
+3268f2dd76c8 vec vcmpnlt_uqps
+4eb3d0a9fc31 vec vcmpnlt_uqsd
+063de6e122bd vec vcmpnlt_uqss
+ec083e7c338f vec vcmpnlt_uspd
+3268f2dd76c8 vec vcmpnlt_usps
+4eb3d0a9fc31 vec vcmpnlt_ussd
+063de6e122bd vec vcmpnlt_usss
+ec083e7c338f vec vcmpnltpd
+3268f2dd76c8 vec vcmpnltps
+4eb3d0a9fc31 vec vcmpnltsd
+063de6e122bd vec vcmpnltss
+67aed082193d vec vcmpord_qpd
+e8e3f626fc0b vec vcmpord_qps
+63ec6b5b3a85 vec vcmpord_qsd
+9bf458cf6e63 vec vcmpord_qss
+67aed082193d vec vcmpord_spd
+e8e3f626fc0b vec vcmpord_sps
+63ec6b5b3a85 vec vcmpord_ssd
+9bf458cf6e63 vec vcmpord_sss
+67aed082193d vec vcmpordpd
+e8e3f626fc0b vec vcmpordps
+63ec6b5b3a85 vec vcmpordsd
+9bf458cf6e63 vec vcmpordss
+0835cd20d1c1 vec vcmppd
+ca883327dc72 vec vcmpps
+42aa1120fae8 vec vcmpsd
+760c7c0b5d7c vec vcmpss
+9aa376c09deb vec vcmptrue_uqpd
+9aa376c09deb vec vcmptrue_uqps
+3ad447595b5a vec vcmptrue_uqsd
+051e132eb08b vec vcmptrue_uqss
+9aa376c09deb vec vcmptrue_uspd
+9aa376c09deb vec vcmptrue_usps
+3ad447595b5a vec vcmptrue_ussd
+051e132eb08b vec vcmptrue_usss
+9aa376c09deb vec vcmptruepd
+9aa376c09deb vec vcmptrueps
+3ad447595b5a vec vcmptruesd
+051e132eb08b vec vcmptruess
+18f5f4923a37 vec vcmpunord_qpd
+1c3a2dd731c5 vec vcmpunord_qps
+99a7edbe0c03 vec vcmpunord_qsd
+1ae8731309de vec vcmpunord_qss
+18f5f4923a37 vec vcmpunord_spd
+1c3a2dd731c5 vec vcmpunord_sps
+99a7edbe0c03 vec vcmpunord_ssd
+1ae8731309de vec vcmpunord_sss
+18f5f4923a37 vec vcmpunordpd
+1c3a2dd731c5 vec vcmpunordps
+99a7edbe0c03 vec vcmpunordsd
+1ae8731309de vec vcmpunordss
+63608815d7e1 vec vcomisd
+35ca7cc5822e vec vcomiss
+260752865abe vec vcvtdq2pd
+e54aa62be4e6 vec vcvtdq2ps
+039653d8f976 vec vcvtpd2dq
+0590bfd9a8ee vec vcvtpd2ps
+34dcb42ca43b vec vcvtph2ps
+fb241ce1cc98 vec vcvtps2dq
+0e56e90b7b0f vec vcvtps2pd
+1dcfbafe6242 vec vcvtps2ph
+055211da5878 vec vcvtsd2si
+69ed4bd538dd vec vcvtsd2ss
+0c8f7364c75f vec vcvtsi2sd
+f945d36f6a1d vec vcvtsi2ss
+1c8391807672 vec vcvtss2sd
+b6fec52c09ac vec vcvtss2si
+1bf15026ad34 vec vcvttpd2dq
+e35d1eae5cbe vec vcvttps2dq
+055211da5878 vec vcvttsd2si
+1d6c0048add1 vec vcvttss2si
+09712329314b vec vdivpd
+4d59de956d38 vec vdivps
+2676d1082db9 vec vdivsd
+d144c9cde98f vec vdivss
+7484a8d78216 vec vdppd
+b214e5ec9050 vec vdpps
+315343a77c76 vec vextractf128
+315343a77c76 vec vextracti128
+b256695f3225 vec vextractps
+0e398496e176 vec vfmadd123pd
+9fa7bff0ed76 vec vfmadd123ps
+2b81e7a22c0c vec vfmadd123sd
+a1ed657d27a6 vec vfmadd123ss
+6633648331fb vec vfmadd132pd
+441b249958b3 vec vfmadd132ps
+cf6b6033232c vec vfmadd132sd
+b6320a7cae50 vec vfmadd132ss
+0e398496e176 vec vfmadd213pd
+9fa7bff0ed76 vec vfmadd213ps
+2b81e7a22c0c vec vfmadd213sd
+a1ed657d27a6 vec vfmadd213ss
+b58f52bc29a3 vec vfmadd231pd
+1672ef8cd4a5 vec vfmadd231ps
+d94a0017b4f8 vec vfmadd231sd
+e3b2d9a87421 vec vfmadd231ss
+6633648331fb vec vfmadd312pd
+441b249958b3 vec vfmadd312ps
+cf6b6033232c vec vfmadd312sd
+b6320a7cae50 vec vfmadd312ss
+b58f52bc29a3 vec vfmadd321pd
+1672ef8cd4a5 vec vfmadd321ps
+d94a0017b4f8 vec vfmadd321sd
+e3b2d9a87421 vec vfmadd321ss
+d8fd04da68b6 vec vfmaddsub123pd
+9a4cfc4101c0 vec vfmaddsub123ps
+cb2a16b49abb vec vfmaddsub132pd
+9524b276fb86 vec vfmaddsub132ps
+d8fd04da68b6 vec vfmaddsub213pd
+9a4cfc4101c0 vec vfmaddsub213ps
+227d680dbfaf vec vfmaddsub231pd
+be518537f3fc vec vfmaddsub231ps
+cb2a16b49abb vec vfmaddsub312pd
+9524b276fb86 vec vfmaddsub312ps
+227d680dbfaf vec vfmaddsub321pd
+be518537f3fc vec vfmaddsub321ps
+8656a9a13dd0 vec vfmsub123pd
+7b0ed1c3f9b3 vec vfmsub123ps
+042252a214a3 vec vfmsub123sd
+e9c314cdae78 vec vfmsub123ss
+f1a05a574d7c vec vfmsub132pd
+304a2d07fe56 vec vfmsub132ps
+35d4e06872fd vec vfmsub132sd
+2e1a5896a41c vec vfmsub132ss
+8656a9a13dd0 vec vfmsub213pd
+7b0ed1c3f9b3 vec vfmsub213ps
+042252a214a3 vec vfmsub213sd
+e9c314cdae78 vec vfmsub213ss
+f6cfc039f0f7 vec vfmsub231pd
+bc472782507e vec vfmsub231ps
+09be2b8ea160 vec vfmsub231sd
+8e4c4c9bc947 vec vfmsub231ss
+f1a05a574d7c vec vfmsub312pd
+304a2d07fe56 vec vfmsub312ps
+35d4e06872fd vec vfmsub312sd
+2e1a5896a41c vec vfmsub312ss
+f6cfc039f0f7 vec vfmsub321pd
+bc472782507e vec vfmsub321ps
+09be2b8ea160 vec vfmsub321sd
+8e4c4c9bc947 vec vfmsub321ss
+6730e2aa4bac vec vfmsubadd123pd
+a0537865a3b7 vec vfmsubadd123ps
+9a215c0e6014 vec vfmsubadd132pd
+82125beba17d vec vfmsubadd132ps
+6730e2aa4bac vec vfmsubadd213pd
+a0537865a3b7 vec vfmsubadd213ps
+3918b46fe693 vec vfmsubadd231pd
+cc586108aa79 vec vfmsubadd231ps
+9a215c0e6014 vec vfmsubadd312pd
+82125beba17d vec vfmsubadd312ps
+3918b46fe693 vec vfmsubadd321pd
+cc586108aa79 vec vfmsubadd321ps
+0d5580fdbee4 vec vfnmadd123pd
+242cb335db0f vec vfnmadd123ps
+236402edc998 vec vfnmadd123sd
+830ef0914063 vec vfnmadd123ss
+cb92c58ae4d8 vec vfnmadd132pd
+e6db0893e4cc vec vfnmadd132ps
+454ed4c51654 vec vfnmadd132sd
+c32f6f9e75e2 vec vfnmadd132ss
+0d5580fdbee4 vec vfnmadd213pd
+242cb335db0f vec vfnmadd213ps
+236402edc998 vec vfnmadd213sd
+830ef0914063 vec vfnmadd213ss
+368b7bb19221 vec vfnmadd231pd
+7c640fe34a83 vec vfnmadd231ps
+3ea5580f88e9 vec vfnmadd231sd
+608ab6d52e77 vec vfnmadd231ss
+cb92c58ae4d8 vec vfnmadd312pd
+e6db0893e4cc vec vfnmadd312ps
+454ed4c51654 vec vfnmadd312sd
+c32f6f9e75e2 vec vfnmadd312ss
+368b7bb19221 vec vfnmadd321pd
+7c640fe34a83 vec vfnmadd321ps
+3ea5580f88e9 vec vfnmadd321sd
+608ab6d52e77 vec vfnmadd321ss
+f7dd95a3a721 vec vfnmsub123pd
+712d25d55229 vec vfnmsub123ps
+01438bf0af59 vec vfnmsub123sd
+25c895a5f34e vec vfnmsub123ss
+9bfba24273f5 vec vfnmsub132pd
+ac93ac94434c vec vfnmsub132ps
+f2f3fda35062 vec vfnmsub132sd
+871cbb083f66 vec vfnmsub132ss
+f7dd95a3a721 vec vfnmsub213pd
+712d25d55229 vec vfnmsub213ps
+01438bf0af59 vec vfnmsub213sd
+25c895a5f34e vec vfnmsub213ss
+7f54e757516b vec vfnmsub231pd
+6165f2e127fa vec vfnmsub231ps
+fd7d55fe9728 vec vfnmsub231sd
+ae90b642d2a6 vec vfnmsub231ss
+9bfba24273f5 vec vfnmsub312pd
+ac93ac94434c vec vfnmsub312ps
+f2f3fda35062 vec vfnmsub312sd
+871cbb083f66 vec vfnmsub312ss
+7f54e757516b vec vfnmsub321pd
+6165f2e127fa vec vfnmsub321ps
+fd7d55fe9728 vec vfnmsub321sd
+ae90b642d2a6 vec vfnmsub321ss
+05187cc4a6a9 vec vhaddpd
+50c2c7d8c376 vec vhaddps
+4b3094d9992c vec vhsubpd
+057692198199 vec vhsubps
+9e70391c12dc vec vinsertf128
+9e70391c12dc vec vinserti128
+a5e5e5a45424 vec vinsertps
+1326657f761a vec vlddqu
+a9fb57276641 vec vldqqu
+8480c39d9a0c vec vmaskmovpd
+9447cd3fe4c5 vec vmaskmovps
+428814b75f6e vec vmaxpd
+bbe20a2e851b vec vmaxps
+bb65d8ebfc6e vec vmaxsd
+419305800337 vec vmaxss
+4ff40f78e745 vec vminpd
+299a7f8d91c4 vec vminps
+6719af17879f vec vminsd
+8916f7286a80 vec vminss
+c2b895f61ff4 vec vmovapd
+c2b895f61ff4 vec vmovaps
+74c8eb003d3e vec vmovd
+eb3ce7310c08 vec vmovddup
+c2b895f61ff4 vec vmovdqa
+c2b895f61ff4 vec vmovdqu
+0e7acab947da vec vmovhlps
+fa4e5264a5ee vec vmovhpd
+fa4e5264a5ee vec vmovhps
+a08bc5c04985 vec vmovlhps
+076d9eba86e2 vec vmovlpd
+076d9eba86e2 vec vmovlps
+479415194bb8 vec vmovmskpd
+f7d21e391ede vec vmovmskps
+050c4099f415 vec vmovntdq
+1326657f761a vec vmovntdqa
+050c4099f415 vec vmovntpd
+050c4099f415 vec vmovntps
+c39653b5b995 vec vmovntqq
+b74629eb538e vec vmovq
+e19af0f3a40f vec vmovqqa
+e19af0f3a40f vec vmovqqu
+148a56e6cd80 vec vmovsd
+1dd69cd6b595 vec vmovshdup
+14ac908068b2 vec vmovsldup
+4d0d18299f07 vec vmovss
+c2b895f61ff4 vec vmovupd
+c2b895f61ff4 vec vmovups
+8e9b8925d244 vec vmpsadbw
+4def70083308 vec vmulpd
+65458a457ff2 vec vmulps
+be30dbed22e0 vec vmulsd
+b0ec1190d1c0 vec vmulss
+4c0f7b19dec1 vec vorpd
+4c0f7b19dec1 vec vorps
+dbb5486cbe34 vec vpabsb
+abf8301e5fa1 vec vpabsd
+7a5ddce46530 vec vpabsw
+21b56c392ed1 vec vpackssdw
+c4693a52ba84 vec vpacksswb
+4236175c70c4 vec vpackusdw
+42a7668c54ce vec vpackuswb
+e98cbc466651 vec vpaddb
+cd15254ddd27 vec vpaddd
+f0e508100aaa vec vpaddq
+64e3c94cf132 vec vpaddsb
+b71d1fa63d62 vec vpaddsw
+53d3a2c9e548 vec vpaddusb
+1a15713cac23 vec vpaddusw
+3b0aa83151cc vec vpaddw
+6372c00992ac vec vpalignr
+e7f34da48e54 vec vpand
+cb317fefb4f4 vec vpandn
+03cb9a9d8067 vec vpavgb
+691695fe3eed vec vpavgw
+07898cc22ed4 vec vpblendd
+fdafc2e25079 vec vpblendvb
+e2431bf43d4a vec vpblendw
+36637ab3d100 vec vpbroadcastb
+6030988ea6bd vec vpbroadcastd
+87162c9cecc8 vec vpbroadcastq
+f0bc6793ebaa vec vpbroadcastw
+29756e1a4cbb vec vpclmulhqhqdq
+a2ced4e2abe0 vec vpclmulhqlqdq
+3720d8d9d27b vec vpclmullqhqdq
+357d4281a5a6 vec vpclmullqlqdq
+9550655de319 vec vpclmulqdq
+58e2701624a2 vec vpcmpeqb
+cc2b34db18d1 vec vpcmpeqd
+8011c4de7cf0 vec vpcmpeqq
+7580565d8f47 vec vpcmpeqw
+acc6e30ade2a vec vpcmpestri
+682e7a012a87 vec vpcmpestrm
+c0ec5b6ef1fe vec vpcmpgtb
+dd601efc6cad vec vpcmpgtd
+44f83094c11b vec vpcmpgtq
+0275a074f42f vec vpcmpgtw
+426ae38d08ae vec vpcmpistri
+69946276db7d vec vpcmpistrm
+3128dfc33c44 vec vperm2f128
+3128dfc33c44 vec vperm2i128
+4b3e2f1b1d0e vec vpermd
+14208c5c32c4 vec vpermilpd
+3afcfcc43b58 vec vpermilps
+06807d68e698 vec vpermpd
+4b3e2f1b1d0e vec vpermps
+06807d68e698 vec vpermq
+84d46ccb0d4f vec vpextrb
+a57cd76324f3 vec vpextrd
+4922ea01b621 vec vpextrq
+d7d93d97fbad vec vpextrw
+76e8639b62f4 vec vphaddd
+54a41da0f09b vec vphaddsw
+c84f83740ecc vec vphaddw
+ca4f6eb02118 vec vphminposuw
+166f28ee3de7 vec vphsubd
+b75ae9e4a7ec vec vphsubsw
+9b54d7de26c0 vec vphsubw
+9621eac397f7 vec vpinsrb
+db582e96f077 vec vpinsrd
+4b7f0c9d3ec0 vec vpinsrq
+6b1ac65863fb vec vpinsrw
+7ed22b8f9d57 vec vpmaddubsw
+02bd4ee45fbb vec vpmaddwd
+9447cd3fe4c5 vec vpmaskmovd
+8480c39d9a0c vec vpmaskmovq
+852682ab2826 vec vpmaxsb
+06c18c13cc93 vec vpmaxsd
+79b5b65980be vec vpmaxsw
+7ce737ab2d1d vec vpmaxub
+46600d723bdd vec vpmaxud
+8ed5ea09d85f vec vpmaxuw
+608279085e85 vec vpminsb
+075c62482a45 vec vpminsd
+82e0998bed1c vec vpminsw
+fe7934543292 vec vpminub
+99752250010d vec vpminud
+3c0a514a6f4c vec vpminuw
+b7cd435068db vec vpmovmskb
+151839e1a554 vec vpmovsxbd
+e1334bd498fa vec vpmovsxbq
+70bfb0aa726f vec vpmovsxbw
+9f2be07482de vec vpmovsxdq
+65e931c8ecaa vec vpmovsxwd
+964694e5a8e5 vec vpmovsxwq
+eea44a5fe672 vec vpmovzxbd
+744ad6e19071 vec vpmovzxbq
+68e77695a4de vec vpmovzxbw
+8761601d149e vec vpmovzxdq
+a993a8492937 vec vpmovzxwd
+aa9fab3873c7 vec vpmovzxwq
+41c1e90c04b9 vec vpmuldq
+0f8d849da95e vec vpmulhrsw
+75a36926ed0c vec vpmulhuw
+ee3816cc69cc vec vpmulhw
+c6462561ba8c vec vpmulld
+b505dc54ca71 vec vpmullw
+ea3a88443972 vec vpmuludq
+4c0f7b19dec1 vec vpor
+f824ad1b8036 vec vpsadbw
+22a6cf22981e vec vpshufb
+6563337afb55 vec vpshufd
+89f2ba68c9ba vec vpshufhw
+d64dec1edf43 vec vpshuflw
+3d176aa401ef vec vpsignb
+7324057dfb1a vec vpsignd
+6384e84f918b vec vpsignw
+f58e9a782628 vec vpslld
+a6138d113898 vec vpslldq
+2350cdc19c1f vec vpsllq
+b65d13b3dc21 vec vpsllvd
+dfd28827231e vec vpsllvq
+ca99c1a45910 vec vpsllw
+4975630ce79e vec vpsrad
+2edc6295ff84 vec vpsravd
+14c8976f249c vec vpsraw
+4f3538c3d065 vec vpsrld
+69e21f532c3f vec vpsrld+vgatherdpd
+eaab285a1c11 vec vpsrld+vgatherdps
+eaab285a1c11 vec vpsrld+vpgatherdd
+69e21f532c3f vec vpsrld+vpgatherdq
+a8bde0762139 vec vpsrldq
+4fb755a35e2e vec vpsrlq
+b015a1eb8405 vec vpsrlq+vgatherqpd
+4e871265969a vec vpsrlq+vgatherqps
+4e871265969a vec vpsrlq+vpgatherqd
+b015a1eb8405 vec vpsrlq+vpgatherqq
+40164c5aa34b vec vpsrlvd
+0753c3aee925 vec vpsrlvq
+23e72cf423b9 vec vpsrlw
+ee1cf8d56acc vec vpsubb
+0b654210f29f vec vpsubd
+8ac89e13f4e6 vec vpsubq
+4f05d973a6a6 vec vpsubsb
+67360af9992e vec vpsubsw
+1b6fa6297693 vec vpsubusb
+517cd137d2c9 vec vpsubusw
+a8575cc88fe4 vec vpsubw
+b269568d2b06 vec vptest
+8a0ce62e45f4 vec vpunpckhbw
+cce716e19c52 vec vpunpckhdq
+1bbc3d8cd7dd vec vpunpckhqdq
+768f3666369a vec vpunpckhwd
+8b2757063aaf vec vpunpcklbw
+7300f7d716a2 vec vpunpckldq
+43b2f9456b90 vec vpunpcklqdq
+e99d34f3afbe vec vpunpcklwd
+6dd956a2a08b vec vpxor
+d3be7a58bea8 vec vrcpps
+1a1465d658e8 vec vrcpss
+7c7204f4f736 vec vroundpd
+92273c5e5bf3 vec vroundps
+d0cd47334662 vec vroundsd
+3713f008778e vec vroundss
+2d2a27d7e652 vec vrsqrtps
+dc6a5ffbff94 vec vrsqrtss
+83f1dea48a12 vec vshufpd
+0f5275b74590 vec vshufps
+1fca9ab95268 vec vsqrtpd
+b9fd5749704d vec vsqrtps
+f4e52957925a vec vsqrtsd
+19ca5b0fd892 vec vsqrtss
+0f7c11f2edc8 vec vsubpd
+fcd736045d1f vec vsubps
+076038ee1bb3 vec vsubsd
+df954db412d6 vec vsubss
+d6c19c98f2af vec vtestpd
+ba56ef674714 vec vtestps
+63608815d7e1 vec vucomisd
+35ca7cc5822e vec vucomiss
+1bbc3d8cd7dd vec vunpckhpd
+cce716e19c52 vec vunpckhps
+43b2f9456b90 vec vunpcklpd
+7300f7d716a2 vec vunpcklps
+6dd956a2a08b vec vxorpd
+6dd956a2a08b vec vxorps
+002ce334d152 vec vzeroall
+07f4bcdc05e7 vec vzeroupper
+4d10b9c4eb47 vec xorpd
+4d10b9c4eb47 vec xorps

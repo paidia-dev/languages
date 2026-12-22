@@ -48,6 +48,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq, Forth | L35 |
 | Uiua, BQN, egglog, ClojureScript, Logo, miniKanren | L41 |
+| x86-64 assembly (after the split) | L50 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -340,6 +341,7 @@ none of the old ones is kept. What changed here:
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
   | jq | `stdin`, `argv` | the JSON it reads; its own options, such as `-r` or `--arg name value` (L35) |
   | Forth | `stdin` | `KEY` a character, `ACCEPT` a line (L35); Forth has no arguments |
+  | x86-64 assembly | `stdin`, `argv` | Linux's `read`; the arguments on the stack, `[rsp + 8]` on; without input the program asks for each line (L50) |
   | SQL, Rocq, Agda, Abella, Rust, the logics | none | a script, a checker or a proof assistant takes neither |
 
   Each declared language has an example `input.<ext>` with a default for an empty input, so the
@@ -2609,6 +2611,110 @@ target or backend that others maintain (Emscripten, wasi-sdk, js_of_ocaml, GHC's
   backend exists. Each new package's decision names whose it takes.
 
 Decided by the author, 2026-12-21.
+
+### L50. x86-64 assembly on Blink, by NASM or by LLVM (2026-12-22)
+
+Two packages run a program for 64-bit Linux in the browser: `x86-64` in NASM's syntax, and
+`x86-64-gas` in the GNU syntax, with AT&T's order of operands or Intel's. An assembler makes an
+object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs it.
+
+- **Whose builds.** Each part comes from its own project's sources, compiled by a compiler that
+  others maintain (L47). Blink (`5d4016b`, its newest commit; its last release is of 2023) and NASM
+  3.02 by Emscripten 6.0.9; LLVM 23.1.6's assembler for x86 and JITLink by clang with the WASI
+  SDK's libraries, and with YoWASP's patch, which lets LLVM's support library do without signals
+  and processes. Blink runs as an interpreter: no JIT, no threads, no `SharedArrayBuffer`.
+- **Two assemblers, two packages.** Books, courses and the NASM manual write
+  `mov [answer], rbx`; gcc, clang and the kernel write `movq %rbx, answer(%rip)`. Neither assembler
+  reads the other's text. LLVM's costs 0.9 MB more, so only a page in that syntax loads it. It has
+  the GNU syntax and a permissive licence, so GNU's own assembler (GPL) is not needed. Left out:
+  FASM, whose licence is not on rule 7's list; YASM, which reads NASM's syntax and had its last
+  release in 2014; MASM, which is not free software. There is no C library: a program calls Linux
+  itself.
+- **The linker** is JITLink, LLVM's linking library, in both: it works in memory and takes
+  0.15 MB. The sections lie where Linux's linkers put them: `.text` at 0x401000, code and
+  `.rodata` read-only, each on pages of its own. In the GNU package a text with `main` and
+  no `_start` gets a start that calls `main` and exits with its result, as compiled C expects.
+- **Four outputs, each on its own.** `run`, the console, with input and arguments; `registers`,
+  the general registers, flags, and what vector and floating-point registers were used; `memory`,
+  what the program wrote, by label; `listing`, the bytes beside the lines, which follows the text
+  and runs nothing. The first three are one run of the program.
+- **How a program stops.** A fault is an error at its line with the reason: a division by 0, an
+  address with no memory, a write to `.rodata`, an address that is not aligned, a `ret` that
+  nothing called, code that ends without `exit`. A program that does not end is stopped after 20 s
+  of its own time, and shows the registers and memory it had. A run gives way every 40 ms, so
+  Stop, input and another playground's run are heard.
+- **One machine for each run.** Blink keeps its state in globals, so each run is a WebAssembly
+  instance of its own, with its own memory and files. Two playgrounds on a page share the worker
+  and never a machine; one that crashes or is stopped takes nothing with it.
+- **What the machine has.** The instructions up to AVX2, FMA, BMI and x87. What it lacks is an
+  error at its line, never another result: MMX, AES, SHA, AVX-512, `fxsave` and `xsave`, and all
+  that only a kernel may run. Blink would have run some of these wrongly. Of Linux it has input,
+  output, files in memory, memory, time, handlers for its own faults, and `getrandom`. Any other
+  call (a thread, another process, a socket) is an error with the call's name, not `ENOSYS`, which
+  many programs overlook.
+- **Compared with a processor.** `x86-64-reference` runs 7,530 forms of 1,159 instructions, those
+  of NASM's own table that the machine has, each from 24 states full of values at the edges, and
+  compares registers, defined flags, memory and signals with what an Intel processor gave
+  (`reference.txt`). The same forms run on places that are not aligned, that are read-only, and at
+  the end of memory. Another part assembles each form with both assemblers: the bytes agree, or are
+  another encoding of the same instruction.
+- **Patches of Blink** (`blink.patch`), each a fault that comparison found:
+  - flags: `inc` and `neg` set AF; `popcnt` and `comiss` clear it; bits 1 and 3 have their fixed
+    values; `popf` leaves IF, and a program starts with IF set;
+  - 32-bit results clear the upper half: `imul`, `lodsd`, `cmpxchg8b`; a failed `cmpxchg` keeps it;
+  - `bsf` and `bsr` of 0 leave the register; `scas` compared in the wrong order; `cmpps` took more
+    than 3 bits of its number; `rcpps` and `rsqrtps` take denormals as 0;
+  - vector operands that must be aligned stop the program when they are not;
+  - read-only memory: string instructions, pushes, `fstp tword`, masked stores and system calls
+    wrote to it in silence;
+  - a fault of a push or of `mov [address], al` says where it wrote.
+- **Patch of NASM** (`nasm.patch`):
+  - repetitions by `times`, and the lines only the preprocessor reads, count against NASM's own
+    limit of lines (here 1,000,000): `times 1000000000 nop` and a `%rep` in a `%rep` in a `%rep`
+    are errors, and do not fill the memory or run for minutes;
+  - `[rax + 0x1ffffffff]` lost its upper bits in silence; it warns now, as smaller ones did;
+  - `jmp 0x401000` went elsewhere in silence: the ELF writer took the address for a distance.
+- **LLVM's assembler** has no patch of ours. Around it, `assembler.cpp` mends three things. LLVM
+  dropped the rest of a program in silence once a repetition's text did not fit in memory: now an
+  error. It took `movb $300, %al` in silence: now a warning, by the rule of GNU's assembler. A text
+  may use macros and repetitions 20,000 times, as repetitions in repetitions went on without an end.
+- **Known differences.** The last digit of `fsin`, `fcos`, `fptan`, `fpatan`, `f2xm1`, `fyl2x` and
+  `fyl2xp1`; the digits after the twelfth bit of `rcpps` and `rsqrtps`, which differ between
+  processors too; which of two NaNs `dpps` passes on; the addresses in `fnstenv`'s result. A write
+  of a segment register to memory is an error. `rdtsc` reads the browser's clock, which moves in
+  coarse steps.
+- **Editor.** Errors are the assembler's own, at their lines, as the reader types. NASM takes
+  `mov [x], 5` as one byte without a word; here that is a warning. Hover and completion know 945
+  instructions, the directives, the registers and the text's own names. Their words are this
+  package's (`instructions.ts`), as the processor makers' manuals may not be copied. So are both
+  grammars.
+- **Licences.** Blink ISC, its instruction decoder Apache-2.0 (from Intel's Xed); NASM BSD-2-Clause,
+  with zlib's inflate; LLVM Apache-2.0 WITH LLVM-exception, with xxHash (BSD-2-Clause);
+  Emscripten's and WASI's C libraries MIT, BSD-2-Clause, CC0-1.0 and Apache-2.0. The texts are
+  beside the files. Files with other terms are left out, and nothing here needs them: Blink's BIOS,
+  `getopt`, `fma` and `realpath`, and LLVM's MD5, which only a `.pseudoprobe` of inlined code asks
+  for: that is an error. LLVM's build fails if one of its own such files is linked.
+- **Size.** 0.61 MB to download for `x86-64` (NASM 0.28, the linker 0.15, Blink 0.10, the workers
+  0.08) and 1.1 MB for `x86-64-gas` (the assembler with its linker 0.92).
+- **Times**, on a machine with 16 cores that others used too (load 49 to 53), so upper bounds. Half
+  a core is a CPU quota on the browser and the test's driver together:
+
+  | | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | both workers start: NASM, GNU | 0.33, 0.47 s | 0.42, 0.86 s | 0.51, 0.57 s |
+  | first run | 0.10, 0.09 s | 0.05, 0.04 s | 0.12, 0.10 s |
+  | instructions a second | 40 million | 32 million | 26 million |
+  | half a core: both workers start | 0.49, 0.61 s | 0.52, 0.71 s | 0.80, 0.87 s |
+  | half a core: first run | 0.18, 0.08 s | 0.09, 0.06 s | 0.26, 0.12 s |
+  | half a core: instructions a second | 31 million | 31 million | 25 million |
+
+  At a load of 40 it was 64, 54 and 56 million instructions a second. The limit of the three
+  outputs of a run is 45 s, over twice the 20 s after which the worker stops a program; the
+  listing's is 10 s.
+
+Checked by `x86-64-conformance`, `x86-64-examples`, the same two of `x86-64-gas`,
+`x86-64-behaviour`, `x86-64-reference`, the unit tests of `scan.ts`, `lines.ts` and `nasm.ts`, and
+the spec in three browsers.
 
 ### L51. ARM assembly: LLVM's assembler, ASim's simulator (2026-12-22)
 

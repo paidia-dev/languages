@@ -85,6 +85,9 @@ Routes of one language or two:
 - `rocq-server`: a native server on a remote (rocq-lsp) behind the adapter of `rocq`
 - `lean`: a native server on a remote (`lake serve`) behind an adapter in TypeScript, which would serve
   a browser build unchanged
+- `x86-64`, `x86-64-gas`: a compiler's libraries (LLVM's assembler and linker), called by a small C++
+  file and compiled with the WASI SDK, and C programs built by Emscripten (Blink, NASM), one instance a
+  run, under a server in TypeScript
 
 `clojurescript` is not Clojure on the JVM, and has no alias `clojure`: a program for the JVM may be
 refused or print something else. A page that teaches Clojure should say so, and point to
@@ -127,7 +130,7 @@ do. An interpreter or a toplevel takes both; a compiled language
 takes both on its run step; a checker or a proof assistant takes neither. The kit proves that the
 worker accepts them, and runs an example with the input it names (`stdin`, a file, and `argv`). The
 language adds `languages/<id>/input.check.ts` (copy `python`'s), a `checks.<id>-input` that runs a
-program reading both (`go` and `elpi` do it in `<id>-behaviour`), and an
+program reading both (`go`, `elpi` and `x86-64` do it in `<id>-behaviour`), and an
 example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
 Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
 takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
