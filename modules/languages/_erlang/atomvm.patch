@@ -1,5 +1,6 @@
-A build of AtomVM for the web without threads (AVM_EMSCRIPTEN_JSPI), and OTP 29's
-instruction is_any_native_record; modules/languages/_erlang/atomvm.nix says why.
+A build of AtomVM for the web without threads (AVM_EMSCRIPTEN_JSPI), OTP 29's instruction
+is_any_native_record, and three errors of its interpreter mended;
+modules/languages/_erlang/atomvm.nix says why.
 SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
 
 --- a/src/libAtomVM/opcodes.def
@@ -13,7 +14,118 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
  // Remember to keep this list in sync with libs/jit/src/opcodes.hrl
 --- a/src/libAtomVM/opcodesswitch.h
 +++ b/src/libAtomVM/opcodesswitch.h
-@@ -5118,6 +5118,17 @@
+@@ -148,6 +148,12 @@
+     SET_ERROR_MFA(error_type_atom, m, f, a)       \
+     goto handle_error;
+ 
++// As on the BEAM, the first call of the stack is the function that is missing.
++#define RAISE_UNDEF(index, arity)                                                 \
++    term module_atom, function_atom;                                              \
++    module_get_imported_function_module_and_name_atoms(mod, (index), &module_atom, &function_atom); \
++    RAISE_ERROR_MFA(UNDEF_ATOM, module_atom, function_atom, (arity));
++
+ #define VM_ABORT() \
+     goto do_abort;
+ 
+@@ -1114,13 +1120,11 @@
+         } else {                                                        \
+             fun_module = globalcontext_get_module(ctx->global, term_to_atom_index(module)); \
+             if (IS_NULL_PTR(fun_module)) {                              \
+-                SET_ERROR(UNDEF_ATOM);                                  \
+-                HANDLE_ERROR();                                         \
++                RAISE_ERROR_MFA(UNDEF_ATOM, module, index_or_function, fun_arity); \
+             }                                                           \
+             label = module_search_exported_function(fun_module, function_name, fun_arity); \
+             if (UNLIKELY(label == 0)) {                                 \
+-                SET_ERROR(UNDEF_ATOM);                                  \
+-                HANDLE_ERROR();                                         \
++                RAISE_ERROR_MFA(UNDEF_ATOM, module, index_or_function, fun_arity); \
+             }                                                           \
+         }                                                               \
+     } else {                                                            \
+@@ -1929,7 +1933,7 @@
+ 
+                 const struct ExportedFunction *func = module_resolve_function(mod, index, glb);
+                 if (IS_NULL_PTR(func)) {
+-                    RAISE_ERROR(UNDEF_ATOM);
++                    RAISE_UNDEF(index, arity);
+                 }
+ 
+                 switch (func->type) {
+@@ -2046,13 +2050,18 @@
+ 
+                 const struct ExportedFunction *func = module_resolve_function(mod, index, glb);
+                 if (IS_NULL_PTR(func)) {
+-                    RAISE_ERROR(UNDEF_ATOM);
++                    RAISE_UNDEF(index, arity);
+                 }
+ 
+                 switch (func->type) {
+                     case NIFFunctionType: {
+                         const struct Nif *nif = EXPORTED_FUNCTION_TO_NIF(func);
+                         term return_value = nif->nif_ptr(ctx, arity, x_regs);
++                        // One that waits for another process returns to the caller's caller.
++                        if (term_is_invalid_term(return_value) && context_get_flags(ctx, Trap)) {
++                            ctx->cp = ctx->e[n_words];
++                            ctx->e += (n_words + 1);
++                        }
+                         PROCESS_MAYBE_TRAP_RETURN_VALUE_LAST(return_value);
+                         x_regs[0] = return_value;
+ 
+@@ -3119,7 +3128,7 @@
+ 
+                 const struct ExportedFunction *func = module_resolve_function(mod, index, glb);
+                 if (IS_NULL_PTR(func)) {
+-                    RAISE_ERROR(UNDEF_ATOM);
++                    RAISE_UNDEF(index, arity);
+                 }
+ 
+                 switch (func->type) {
+@@ -4639,14 +4648,12 @@
+                     Module *target_module = globalcontext_get_module(ctx->global, term_to_atom_index(module));
+                     if (IS_NULL_PTR(target_module)) {
+                         pc = orig_pc;
+-                        SET_ERROR(UNDEF_ATOM);
+-                        HANDLE_ERROR();
++                        RAISE_ERROR_MFA(UNDEF_ATOM, module, function, arity);
+                     }
+                     int target_label = module_search_exported_function(target_module, function_name, arity);
+                     if (target_label == 0) {
+                         pc = orig_pc;
+-                        SET_ERROR(UNDEF_ATOM);
+-                        HANDLE_ERROR();
++                        RAISE_ERROR_MFA(UNDEF_ATOM, module, function, arity);
+                     }
+                     ctx->cp = module_address(mod->module_index, pc - code);
+                     JUMP_TO_LABEL(target_module, target_label);
+@@ -4690,13 +4697,11 @@
+                 } else {
+                     Module *target_module = globalcontext_get_module(ctx->global, term_to_atom_index(module));
+                     if (IS_NULL_PTR(target_module)) {
+-                        SET_ERROR(UNDEF_ATOM);
+-                        HANDLE_ERROR();
++                        RAISE_ERROR_MFA(UNDEF_ATOM, module, function, arity);
+                     }
+                     int target_label = module_search_exported_function(target_module, function_name, arity);
+                     if (target_label == 0) {
+-                        SET_ERROR(UNDEF_ATOM);
+-                        HANDLE_ERROR();
++                        RAISE_ERROR_MFA(UNDEF_ATOM, module, function, arity);
+                     }
+                     JUMP_TO_LABEL(target_module, target_label);
+                 }
+@@ -5062,7 +5067,9 @@
+ 
+                     int map_pos = term_find_map_pos(src, key, ctx->global);
+                     if (map_pos == TERM_MAP_NOT_FOUND) {
+-                        RAISE_ERROR(BADARG_ATOM);
++                        // It raises {badkey, Key}.
++                        bif_erlang_map_get_2(ctx, 0, key, src);
++                        HANDLE_ERROR();
+                     } else if (map_pos == TERM_MAP_MEMORY_ALLOC_FAIL) {
+                         RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+                     }
+@@ -5118,6 +5125,17 @@
                  break;
              }
  
@@ -103,7 +215,7 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
      pthread_mutex_unlock(&platform->poll_mutex);
  }
  
-@@ -632,9 +637,52 @@
+@@ -632,9 +637,66 @@
      }
  }
  
@@ -112,11 +224,23 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
 +EM_ASYNC_JS(void, sys_suspend, (int ms), {
 +    await new Promise((resolve) => {
 +        Module["wake"] = resolve;
-+        if (ms >= 0) {
++        if (ms > 0) {
 +            setTimeout(resolve, ms);
++        } else if (ms == 0) {
++            // A browser makes a timer of 0 ms wait for 4. A channel for each turn: Node
++            // empties a port's queue before it looks at another.
++            const { port1, port2 } = new MessageChannel();
++            port1.onmessage = () => {
++                port1.close();
++                resolve();
++            };
++            port2.postMessage(null);
 +        }
 +    });
 +});
++
++// Processes that never wait let JavaScript have a turn so often: it may have a message.
++#define TURN_MS 50
 +
 +// What the other build hands to the main thread is called at once.
 +int emscripten_dispatch_to_thread_(pthread_t target, EM_FUNC_SIGNATURE sig, void *func, void *satellite, ...)
@@ -148,15 +272,17 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
  {
      struct EmscriptenPlatformData *platform = glb->platform_data;
 +#ifdef AVM_EMSCRIPTEN_JSPI
-+    if (timeout_ms != 0 && list_is_empty(&platform->messages)) {
++    static double last_turn = 0;
++    if (list_is_empty(&platform->messages) && (timeout_ms != 0 || emscripten_get_now() - last_turn > TURN_MS)) {
 +        sys_suspend(timeout_ms);
++        last_turn = emscripten_get_now();
 +    }
 +    timeout_ms = 0;
 +#endif
      if (timeout_ms > 0) {
          struct timespec abstime;
          sys_monotonic_time(&abstime);
-@@ -772,6 +820,10 @@
+@@ -772,6 +834,10 @@
          return NULL;
      }
  

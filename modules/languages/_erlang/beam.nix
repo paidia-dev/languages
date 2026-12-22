@@ -96,8 +96,9 @@ pkgs.stdenv.mkDerivation {
   ];
 
   prePatch = ''
+    # OTP and Popcorn are pinned apart: a change of the source around a patch is an error.
     for p in ${popcorn}/popcorn/patches/*.patch; do
-      patch -p1 --no-backup-if-mismatch < "$p"
+      patch -p1 -F0 --no-backup-if-mismatch < "$p"
     done
     patchShebangs .
     # The configure scripts are made again, with the autoconf nixpkgs has.

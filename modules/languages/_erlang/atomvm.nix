@@ -7,15 +7,19 @@
 #            have one (languages/erlang/beam/atomvm/merge.erl), and the playground's
 #            own; the archive is AtomVM's format, made by its packbeam
 #
-# The patch (75 lines; AtomVM's build for the web needs threads, so shared
-# memory, which only an isolated frame has):
+# The patch (107 lines; AtomVM's build for the web needs threads, so shared memory, which
+# only an isolated frame has):
 #   - AVM_EMSCRIPTEN_JSPI, a build option: no `-pthread'; where the virtual machine
 #     has nothing to do it suspends (JavaScript Promise Integration) until a message
-#     or a timer, instead of waiting on a condition variable; what the other build
-#     hands to the browser's main thread is a call; a module that is not there is not
-#     asked of the network; a classic script, which the sandbox's workers load
+#     or a timer, instead of waiting on a condition variable, and while it computes it
+#     does so for a moment every 50 ms, or a Stop would never reach it; what the other
+#     build hands to the browser's main thread is a call; a module that is not there is
+#     not asked of the network; a classic script, which the sandbox's workers load
 #   - OTP 29's instruction `is_any_native_record', whose answer is no: OTP's
 #     evaluator and formatter use it, and AtomVM has no such records
+#   - a native function that waits for another process, called last in a function that
+#     has a stack frame (`process_info/2' of another process), returns to the right place
+#   - `undef' says which function is missing, and `{badkey, Key}' which key
 #
 # Build options: AVM_DISABLE_SMP, one scheduler; AVM_PRINT_PROCESS_CRASH_DUMPS, the
 # error report of a process that ends with an exception; the interpreter alone, as
@@ -47,6 +51,11 @@ rec {
     pname = "atomvm-wasm";
     inherit version src;
     patches = [ ./atomvm.patch ];
+    # A change of the source around it is an error, not a guess.
+    patchFlags = [
+      "-p1"
+      "-F0"
+    ];
     nativeBuildInputs = [
       pkgs.emscripten
       pkgs.cmake
