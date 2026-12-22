@@ -106,6 +106,18 @@ await prints(
   "Ada\nxy\n",
 );
 await prints(
+  "input outside ASCII, by line, by byte and by character",
+  "CREATE TEXT 40 ALLOT  TEXT 40 ACCEPT DUP . TEXT SWAP TYPE SPACE  KEY . KEY . XKEY . KEY EMIT TEXT 40 ACCEPT . STDIN SLURP-FID TYPE",
+  "10 Zoë Smith 195 171 233 !0 Größe\nend",
+  [],
+  "Zoë Smith\nëé!\nGröße\nend",
+);
+await prints(
+  "Gforth reads and counts characters, not bytes",
+  "CHAR é . 'é' . 960 XEMIT SPACE S\" é日\" 2DUP X-WIDTH . NIP . 233 EMIT",
+  "233 233 π 3 5 \uFFFD",
+);
+await prints(
   "a file, which lasts as long as the run",
   `VARIABLE FILE  S" a.txt" R/W CREATE-FILE THROW FILE !
 S" first" FILE @ WRITE-LINE THROW  S" second" FILE @ WRITE-LINE THROW  FILE @ FLUSH-FILE THROW
@@ -180,6 +192,7 @@ for (const [name, source, message, at] of [
   ['ABORT"', ': CHECK ABORT" too big" ;\n1 CHECK', "too big", "CHECK"],
   ["ABORT", "1 . ABORT", "the program stopped itself with ABORT", "ABORT"],
   ["a number thrown", "1 . 42 THROW", "error #42", "THROW"],
+  ["an error after text outside ASCII", ': X 0 / ; ." é日𝄞" 1 X', "Division by zero", "X"],
   ["an empty stack", "1 .\nDROP", "Stack underflow", "DROP"],
   ["an empty stack of floats", "FDROP", "Floating-point stack underflow", "FDROP"],
   ["an empty return stack", ": F RP0 @ RP! R> ;\nF", "Return stack underflow", "F"],

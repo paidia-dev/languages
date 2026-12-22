@@ -239,10 +239,11 @@ in
           touch $out
         '';
 
-      # The C functions playground.c stands before: printing, `KEY?', `MS', and those that take a
-      # range of memory.
+      # The C functions playground.c stands before: printing, reading the input, `KEY?', `MS', and
+      # those that take a range of memory.
       wrapped = [
         "__wasi_fd_write"
+        "_wasmfs_stdin_get_char"
         "ioctl"
         "pselect"
         "memmove"

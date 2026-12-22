@@ -39,6 +39,8 @@ const INVALID_ADDRESS = -9;
 const OUT_OF_RANGE = -11;
 /** So many traps in one run mean that Gforth's own memory is damaged. */
 const MOST_TRAPS = 10_000;
+/** Gforth reads text as UTF-8 where the locale says so. */
+const LOCALE = "LANG=C.UTF-8\0";
 /** `errno` for a function this system does not have. */
 const NOT_SUPPORTED = 52;
 
@@ -134,11 +136,15 @@ export function interpret(
       return 0;
     },
     environ_sizes_get: (count: number, size: number) => {
-      view().setUint32(count, 0, true);
-      view().setUint32(size, 0, true);
+      view().setUint32(count, 1, true);
+      view().setUint32(size, LOCALE.length, true);
       return 0;
     },
-    environ_get: () => 0,
+    environ_get: (list: number, at: number) => {
+      view().setUint32(list, at, true);
+      encoder.encodeInto(LOCALE, new Uint8Array(memory(), at, LOCALE.length));
+      return 0;
+    },
   };
   const instance = new WebAssembly.Instance(module, {
     page,
@@ -181,6 +187,11 @@ export function interpret(
         go = () => instance.resume(thrown);
       } else break;
     }
+  }
+  // A character the program did not finish.
+  for (const stream of [1, 2] as const) {
+    const rest = decoders[stream].decode();
+    if (rest) write(stream, rest);
   }
 
   const stack: number[] = [];

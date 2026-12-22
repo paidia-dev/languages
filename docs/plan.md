@@ -1458,6 +1458,9 @@ and an image with every word that Gforth writes in Forth, compiled.
   that writes there, or takes the interpreter's own items from the return stack, can break Gforth:
   it then stops with a message, or never ends, until the time is over. A number too large for a
   cell is cut, as in any Gforth; the editor warns.
+- **Text is UTF-8**, as in a Gforth with such a locale (`LANG`): `CHAR` and `XKEY` give a character,
+  `KEY` a byte. Emscripten's reader of the input takes a byte from 128 on for its end;
+  `playground.c` has one that does not.
 - **Not there:** the C interface, threads, the library files that are not in the image (such as
   `objects.fs`), and what needs a terminal, such as `AT-XY`. `SEE` shows a word written in Forth,
   and ends with an error at one written in C.

@@ -53,6 +53,16 @@ int __wrap_ioctl(int fd, int request, ...) {
   *argument = page_left();
   return 0;
 }
+/* Emscripten's gives a byte from 128 on as a number below 0, which its files take for the end. */
+__attribute__((import_module("wasi_snapshot_preview1"), import_name("fd_read")))
+__wasi_errno_t page_read(__wasi_fd_t, const __wasi_iovec_t *, size_t, __wasi_size_t *);
+int __wrap__wasmfs_stdin_get_char(void) {
+  uint8_t byte;
+  __wasi_iovec_t into = {&byte, 1};
+  __wasi_size_t length = 0;
+  page_read(0, &into, 1, &length);
+  return length ? byte : -1;
+}
 /* What `MS' waits with: Emscripten's returns at once. Nothing else is to be done meanwhile. */
 int __real_pselect(int, fd_set *, fd_set *, fd_set *, const struct timespec *, const sigset_t *);
 int __wrap_pselect(int count, fd_set *reads, fd_set *writes, fd_set *errors,
