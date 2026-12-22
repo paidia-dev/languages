@@ -21,7 +21,7 @@
  * - **Isolation.** Every run imports afresh and removes the globals the program added, so runs
  *   affect each other as little as possible in a worker that lives on; what a site added
  *   (./library.ts) is imported afresh too, while the run lasts. `execute` replaces the worker's
- *   `console` and timers, so one ends before the next (../in-turn.ts). A program that never
+ *   `console` and timers, so one ends before the next begins (`inTurn`, ./run.ts). A program that never
  *   ends is the host's timeout, which restarts the worker (the framework's
  *   docs/protocol.md §4.4).
  */

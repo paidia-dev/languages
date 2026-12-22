@@ -162,6 +162,8 @@ export class Toolchain extends Commands {
   readonly #heads = new Map<string, string>();
   /** The last head that cannot be used: clang says something about it. */
   #refused = "";
+  /** The task that has the files. */
+  #last: Promise<unknown> = Promise.resolve();
 
   /** `load` gives a file of the package: a module of the standard library, when it is needed. */
   constructor(
@@ -175,6 +177,13 @@ export class Toolchain extends Commands {
     this.#load = load;
     for (const archive of archives)
       for (const [path, content] of untar(archive)) this.files.write(path, content);
+  }
+
+  /** Runs `task` once the ones before it are done: all of them use the same files. */
+  exclusive<T>(task: () => Promise<T>): Promise<T> {
+    const done = this.#last.then(task);
+    this.#last = done.catch(() => {});
+    return done;
   }
 
   /** clang's version, "23.1.8". */

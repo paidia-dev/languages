@@ -24,7 +24,6 @@
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
-import { inTurn } from "../in-turn.ts";
 import BACKEND from "./backend.py?raw";
 import RUNNER from "./runner.py?raw";
 
@@ -182,65 +181,64 @@ async function start(config: Config) {
       );
   };
 
-  const turn = inTurn();
   serve({
     name: "pyodide",
     version: pyodide.version,
     outputs: config.outputs,
+    // They share the interpreter, and `print`.
+    inTurn: ["run"],
     produce: {
-      // One program at a time: they share the interpreter, and `print`.
-      run: ({ document, context, emit, signal, step, stdin, argv }) =>
-        turn(signal, async () => {
-          // Hidden and visible context files come first, then the document. A
-          // traceback names it `main.py`, whatever the page calls the document.
-          const parts: [string, string][] = [
-            ...context
-              .filter((c) => c.role === "prelude" || c.role === "setup")
-              .map((c): [string, string] => [c.name, c.text]),
-            ["main.py", document.text],
-          ];
+      run: async ({ document, context, emit, step, stdin, argv }) => {
+        // Hidden and visible context files come first, then the document. A
+        // traceback names it `main.py`, whatever the page calls the document.
+        const parts: [string, string][] = [
+          ...context
+            .filter((c) => c.role === "prelude" || c.role === "setup")
+            .map((c): [string, string] => [c.name, c.text]),
+          ["main.py", document.text],
+        ];
 
-          let pending: { stream: Stream; text: string } | undefined;
-          let flushed = performance.now();
-          const flush = () => {
-            if (pending === undefined) return;
-            const item: Item = { kind: "text/x-ansi", data: pending };
-            pending = undefined;
-            flushed = performance.now();
-            emit([item]);
-          };
-          print = (stream, text) => {
-            if (pending !== undefined && pending.stream !== stream) flush();
-            pending = { stream, text: (pending?.text ?? "") + text };
-            if (performance.now() - flushed > 40) flush();
-          };
+        let pending: { stream: Stream; text: string } | undefined;
+        let flushed = performance.now();
+        const flush = () => {
+          if (pending === undefined) return;
+          const item: Item = { kind: "text/x-ansi", data: pending };
+          pending = undefined;
+          flushed = performance.now();
+          emit([item]);
+        };
+        print = (stream, text) => {
+          if (pending !== undefined && pending.stream !== stream) flush();
+          pending = { stream, text: (pending?.text ?? "") + text };
+          if (performance.now() - flushed > 40) flush();
+        };
 
-          let answer: unknown;
-          try {
-            // The installation and the program each get the run's time limit (D57): the first
-            // import of matplotlib takes seconds on a slow machine.
-            if (config.packages.length > 0) {
-              step("installing the packages");
-              await install(parts);
-              step("the program");
-            }
-            answer = await run(
-              JSON.stringify(parts),
-              (stream: Stream | "image", text: string) => {
-                if (stream !== "image") return print(stream, text);
-                flush();
-                emit([{ kind: "image/svg+xml", data: text }]);
-              },
-              stdin ?? "",
-              JSON.stringify(argv ?? []),
-            );
-          } finally {
-            flush();
-            print = () => {};
+        let answer: unknown;
+        try {
+          // The installation and the program each get the run's time limit (D57): the first
+          // import of matplotlib takes seconds on a slow machine.
+          if (config.packages.length > 0) {
+            step("installing the packages");
+            await install(parts);
+            step("the program");
           }
-          if (answer === null || answer === undefined) return "ok";
-          return { status: "error", items: diagnostics(String(answer)) };
-        }),
+          answer = await run(
+            JSON.stringify(parts),
+            (stream: Stream | "image", text: string) => {
+              if (stream !== "image") return print(stream, text);
+              flush();
+              emit([{ kind: "image/svg+xml", data: text }]);
+            },
+            stdin ?? "",
+            JSON.stringify(argv ?? []),
+          );
+        } finally {
+          flush();
+          print = () => {};
+        }
+        if (answer === null || answer === undefined) return "ok";
+        return { status: "error", items: diagnostics(String(answer)) };
+      },
     },
   });
 }

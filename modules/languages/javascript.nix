@@ -269,7 +269,6 @@ in
         javascript-workers = config.npmTask {
           name = "javascript-workers";
           files = [
-            ../../languages/in-turn.ts
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             ../../languages/libraries.ts
             ../../languages/pack.ts

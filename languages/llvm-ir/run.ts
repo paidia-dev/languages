@@ -136,17 +136,14 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
     const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
     emit(warnings.slice(0, WARNINGS).map((f) => shown(source, f)));
     step("compiling");
-    const program = await toolchain.exclusive(async () => {
-      const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
-      const said = tidy(compiled.stderr);
-      if (said !== "") emit([ansi("stderr", said)]);
-      if (!compiled.ok) return undefined;
-      const { program, stderr } = await toolchain.link(wide);
-      const errors = linkerErrors(stderr, source, wide);
-      emit(errors.map(({ message: text, place, range }) => message(place, "error", text, range)));
-      return errors.length === 0 ? program : undefined;
-    }, signal);
-    if (!program) return "error";
+    const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
+    const said = tidy(compiled.stderr);
+    if (said !== "") emit([ansi("stderr", said)]);
+    if (!compiled.ok) return "error";
+    const { program, stderr } = await toolchain.link(wide);
+    const errors = linkerErrors(stderr, source, wide);
+    emit(errors.map(({ message: text, place, range }) => message(place, "error", text, range)));
+    if (errors.length > 0 || !program) return "error";
     signal.throwIfAborted();
     step("the program");
     const { print, flush } = printer(emit);
@@ -246,20 +243,18 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
       const { pipelines, notes } = askedBy(context);
       const forSize = small(context.options["optimize"]);
       const said: string[] = [];
-      const listing = await toolchain.exclusive(async () => {
-        let { text } = reader.prepare("opt", source.text, forSize);
-        for (const pipeline of pipelines) {
-          const ran = await toolchain.opt(text, pipeline);
-          said.push(tidy(ran.stderr));
-          if (!ran.ok) return undefined;
-          text = toolchain.listing;
-        }
-        return reader.finish(text);
-      }, context.signal);
+      let passed: string | undefined = reader.prepare("opt", source.text, forSize).text;
+      for (const pipeline of pipelines) {
+        const ran = await toolchain.opt(passed, pipeline);
+        said.push(tidy(ran.stderr));
+        passed = ran.ok ? toolchain.listing : undefined;
+        if (passed === undefined) break;
+      }
       // The lines' places are debug information, which a text without any does not show.
       const words = said.join("").replace(/!dbg\b/.test(source.text) ? "" : /, !dbg !\d+/g, "");
-      if (!listing)
+      if (passed === undefined)
         return { status: "error", items: [message("", "error", words.trim() || "`opt` failed")] };
+      const listing = reader.finish(passed);
       const alone = untouched(source);
       const [processor = ""] = (checked.triple ?? "").split("-");
       const head = [
@@ -327,14 +322,11 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
   const wasm = async (context: ProduceContext): Promise<Produced> => {
     const { source, refused } = read(context);
     if (refused.length > 0) return { status: "error", items: refused };
-    const { ran, listing } = await toolchain.exclusive(async () => {
-      const { optimize } = context.options;
-      const { text, wide } = reader.prepare("listing", source.text, small(optimize));
-      const ran = await toolchain.compile(text, wide, level(optimize, "-O1"), true);
-      return { ran, listing: ran.ok ? toolchain.listing : "" };
-    }, context.signal);
+    const { optimize } = context.options;
+    const { text, wide } = reader.prepare("listing", source.text, small(optimize));
+    const ran = await toolchain.compile(text, wide, level(optimize, "-O1"), true);
     return ran.ok
-      ? { status: "ok", items: [wasmText(listing, source)] }
+      ? { status: "ok", items: [wasmText(toolchain.listing, source)] }
       : { status: "error", items: [ansi("stderr", tidy(ran.stderr))] };
   };
 
@@ -342,6 +334,8 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
     name: "llvm-ir",
     version,
     outputs,
+    // They share the toolchain's files, and no program can wait for anything.
+    inTurn: ["run", "passes", "optimized", "wasm"],
     produce: {
       run,
       interpreter,

@@ -204,16 +204,10 @@ export async function load(
   await ready;
   const send = (message: ForkMessage) => deliver?.({ data: message });
 
-  // One request at a time, as the fork takes them.
-  let queue: Promise<unknown> = Promise.resolve();
-  const serial = <T>(task: () => Promise<T>): Promise<T> => {
-    const next = queue.then(task, task);
-    queue = next.catch(() => {});
-    return next;
-  };
-
-  const compile = (files: SourceFile[], options: string[] = []) =>
-    serial(
+  // The fork takes one request at a time. Those of a worker that runs programs come so (./run.ts).
+  let last: Promise<unknown> = Promise.resolve();
+  const compile = (files: SourceFile[], options: string[] = []) => {
+    const compiled = last.then(
       () =>
         new Promise<Compiled>((resolve, reject) => {
           receive = (message) => {
@@ -231,60 +225,59 @@ export async function load(
           send({ type: "compile", files, scalacOptions: options });
         }),
     );
+    last = compiled.catch(() => {});
+    return compiled;
+  };
 
   const run: Scala["run"] = (files, more, print) =>
-    serial(
-      () =>
-        new Promise<Ran>((resolve, reject) => {
-          // Each line the program waits for runs it again from its start with the input so far
-          // (the fork's runner): what it printed before is printed again, so only the rest is new.
-          let printed = 0;
-          const show = (output: string) => {
-            if (output.length > printed) print(output.slice(printed));
-            printed = Math.max(printed, output.length);
-          };
-          receive = (message) => {
-            switch (message.type) {
-              case "awaiting-input": {
-                show(String(message["output"] ?? ""));
-                more().then(
-                  (line) => {
-                    if (line === null)
-                      resolve({ ok: true, output: "", diagnostics: [], starved: true });
-                    else send({ type: "stdin", line });
-                  },
-                  (error: unknown) => reject(error),
-                );
-                return;
-              }
-              case "run-result": {
-                const output = String(message["output"] ?? "");
-                const diagnostics = (message["diagnostics"] ?? []) as ForkDiagnostic[];
-                const exception = message["exception"];
-                const ran = typeof exception === "string" && exception !== "";
-                // The fork's output ends with the exception, as the JVM prints it; it is shown
-                // apart, on stderr (./run.ts).
-                const line = `Exception in thread "main" ${String(exception)}\n`;
-                const printed =
-                  ran && output.endsWith(line) ? output.slice(0, -line.length) : output;
-                if (message["ok"] === true || ran) show(printed);
-                resolve({
-                  ok: message["ok"] === true,
-                  output: printed,
-                  ...(ran ? { exception } : {}),
-                  diagnostics,
-                  starved: false,
-                });
-                return;
-              }
-              case "runtime-error":
-                reject(new Error(String(message["error"])));
-                return;
-            }
-          };
-          send({ type: "run", files });
-        }),
-    );
+    new Promise<Ran>((resolve, reject) => {
+      // Each line the program waits for runs it again from its start with the input so far
+      // (the fork's runner): what it printed before is printed again, so only the rest is new.
+      let printed = 0;
+      const show = (output: string) => {
+        if (output.length > printed) print(output.slice(printed));
+        printed = Math.max(printed, output.length);
+      };
+      receive = (message) => {
+        switch (message.type) {
+          case "awaiting-input": {
+            show(String(message["output"] ?? ""));
+            more().then(
+              (line) => {
+                if (line === null)
+                  resolve({ ok: true, output: "", diagnostics: [], starved: true });
+                else send({ type: "stdin", line });
+              },
+              (error: unknown) => reject(error),
+            );
+            return;
+          }
+          case "run-result": {
+            const output = String(message["output"] ?? "");
+            const diagnostics = (message["diagnostics"] ?? []) as ForkDiagnostic[];
+            const exception = message["exception"];
+            const ran = typeof exception === "string" && exception !== "";
+            // The fork's output ends with the exception, as the JVM prints it; it is shown
+            // apart, on stderr (./run.ts).
+            const line = `Exception in thread "main" ${String(exception)}\n`;
+            const printed = ran && output.endsWith(line) ? output.slice(0, -line.length) : output;
+            if (message["ok"] === true || ran) show(printed);
+            resolve({
+              ok: message["ok"] === true,
+              output: printed,
+              ...(ran ? { exception } : {}),
+              diagnostics,
+              starved: false,
+            });
+            return;
+          }
+          case "runtime-error":
+            reject(new Error(String(message["error"])));
+            return;
+        }
+      };
+      send({ type: "run", files });
+    });
 
   return { version: manifest.compilerVersion, compile, run };
 }

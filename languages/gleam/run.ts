@@ -19,7 +19,6 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { inTurn } from "../in-turn.ts";
 import { type Analysis, createCompiler } from "./compiler.ts";
 import { createLinker, type Made, type Namespace } from "./link.ts";
 import { loadSite, type Site } from "./packages.ts";
@@ -134,9 +133,6 @@ function explain(failure: unknown): string {
   return `error: ${String(failure)}\n`;
 }
 
-/** One program at a time: they print through the worker's one `console`. */
-const turn = inTurn();
-
 type Link = ReturnType<typeof createLinker>;
 
 /** Runs the compiled program; whether `main` returned. */
@@ -219,8 +215,10 @@ world.starting(
     serve({
       name: "gleam",
       outputs: OUTPUTS as never,
+      // They print through the worker's one `console`.
+      inTurn: ["run"],
       produce: {
-        run: async ({ document, emit, signal }) => {
+        run: async ({ document, emit }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
           if (!analysis.ok || analysis.code === undefined)
             return { status: "error", items: [diagnosticsItem(analysis, site)] };
@@ -240,7 +238,7 @@ world.starting(
             if (performance.now() - flushed > 40) flush();
           };
           const { code } = analysis;
-          const ok = await turn(signal, () => execute(code, link, print));
+          const ok = await execute(code, link, print);
           flush();
           return ok ? "ok" : "error";
         },

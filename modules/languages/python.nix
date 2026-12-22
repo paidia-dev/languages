@@ -499,7 +499,6 @@ in
         python-workers = config.npmTask {
           name = "python-workers";
           files = [
-            ../../languages/in-turn.ts
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "py") && !lib.hasSuffix ".test.ts" f.name
             ) root)

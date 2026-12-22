@@ -82,15 +82,12 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
     const { emit, step, stdin = "", argv = [], signal } = context;
     const source = sourceOf(context);
     step("compiling");
-    const program = await toolchain.exclusive(async () => {
-      const compiled = await compile(source, [OPTIMIZE, ...CHECKED, "-c", "-o", "main.o"]);
-      emit(said(compiled, source));
-      if (!compiled.ok) return undefined;
-      const { program, stderr } = await toolchain.link("main.o");
-      // A warning of lld's: a function that is not what the code declares.
-      if (stderr !== "") emit(program ? [ansi("stderr", stderr)] : await unlinked(stderr, source));
-      return program;
-    }, signal);
+    const compiled = await compile(source, [OPTIMIZE, ...CHECKED, "-c", "-o", "main.o"]);
+    emit(said(compiled, source));
+    if (!compiled.ok) return "error";
+    const { program, stderr } = await toolchain.link("main.o");
+    // A warning of lld's: a function that is not what the code declares.
+    if (stderr !== "") emit(program ? [ansi("stderr", stderr)] : await unlinked(stderr, source));
     if (!program) return "error";
     signal.throwIfAborted();
     step("the program");
@@ -124,7 +121,7 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
   /** clang's own text, with its lines of source: what the editor's diagnostics are made of. */
   const messages = async (context: ProduceContext): Promise<Produced> => {
     const source = sourceOf(context);
-    const ran = await toolchain.exclusive(() => compile(source, ["-fsyntax-only"]), context.signal);
+    const ran = await compile(source, ["-fsyntax-only"]);
     return { status: ran.ok ? "ok" : "error", items: said(ran, source) };
   };
 
@@ -133,14 +130,11 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
     (action: string[], show: (text: string, source: Source) => Item) =>
     async (context: ProduceContext): Promise<Produced> => {
       const source = sourceOf(context);
-      const { ran, written } = await toolchain.exclusive(async () => {
-        // The choice "o2" is -O2; the preprocessed source has none.
-        const optimize = context.options["optimize"]?.replace(/^o/, "-O");
-        const ran = await compile(source, [optimize ?? OPTIMIZE, ...action, "-o", "listing"]);
-        return { ran, written: ran.ok ? text("listing") : "" };
-      }, context.signal);
+      // The choice "o2" is -O2; the preprocessed source has none.
+      const optimize = context.options["optimize"]?.replace(/^o/, "-O");
+      const ran = await compile(source, [optimize ?? OPTIMIZE, ...action, "-o", "listing"]);
       return ran.ok
-        ? { status: "ok", items: [show(written, source)] }
+        ? { status: "ok", items: [show(text("listing"), source)] }
         : { status: "error", items: said(ran, source) };
     };
 
@@ -148,6 +142,8 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
     name: id,
     version,
     outputs,
+    // They share the toolchain's files, and no program can wait for anything.
+    inTurn: ["run", "compile", "wasm", "llvm-ir", "preprocessed"],
     produce: {
       run,
       compile: messages,

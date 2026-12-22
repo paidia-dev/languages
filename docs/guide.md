@@ -147,9 +147,11 @@ names it, as `tests/lean.spec.ts` does. The site has no page for it.
 list of routes above.
 
 **Runs at the same time.** The playgrounds of a page share one worker, and the host may ask for a second
-run before the first has ended. A run that waits for anything (an `import`, a timer, a fetch) while it
-uses what the worker has only once, such as its `console` or one instance of a compiler, goes through
-`inTurn` (`languages/in-turn.ts`): the next one starts when it has ended.
+run before the first has ended. Best is a state of its own for each run. Outputs that use what the
+worker has only once, such as its `console` or one instance of a compiler, are named in
+`serve({ inTurn: ["run"] })` (the framework's D184): one starts when the one before has ended. The kit
+runs programs at the same time, which proves something only with one that waits: an example that does,
+or the program that the check of a language that can wait names (`waits.text` in `checkLanguage`).
 
 **Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
 module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python` and `go`

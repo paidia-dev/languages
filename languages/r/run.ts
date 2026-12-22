@@ -78,6 +78,8 @@ async function start() {
     name: "r",
     outputs: config.outputs,
     features: ["files"],
+    // They share one R, and a program waits for stacks of its own (`deeper`, engine.ts).
+    inTurn: ["run"],
     produce: {
       run: async ({
         document,

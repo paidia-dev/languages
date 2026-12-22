@@ -523,7 +523,6 @@ in
         gleam-workers = config.npmTask {
           name = "gleam-workers";
           files = [
-            ../../languages/in-turn.ts
             ../../languages/libraries.ts
             (root + "/adapter.ts")
             (root + "/build.ts")

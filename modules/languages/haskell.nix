@@ -221,7 +221,6 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/haskell)
-            ../../languages/in-turn.ts
           ];
           script = ''
             node languages/haskell/build.ts ${upstream} ${config.packages.haskell-shim}/src $TMPDIR/workers

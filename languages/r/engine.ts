@@ -378,9 +378,8 @@ export function instances(
 }
 
 /**
- * Runs programs one after another, all in one R. Where a program broke it, the next one gets a new R.
- * Two playgrounds share a worker, and a run waits for stacks of its own (`deeper`): another one that comes
- * meanwhile has to wait. Resolves once R has started, and fails if it cannot.
+ * Runs programs in one R. Where a program broke it, the next one gets a new R. The caller begins a run
+ * when the one before has ended. Resolves once R has started, and fails if it cannot.
  */
 export async function runner(make: () => Promise<Pick<R, "run" | "hasEnded">>): Promise<R["run"]> {
   const start = () => {
@@ -391,21 +390,16 @@ export async function runner(make: () => Promise<Pick<R, "run" | "hasEnded">>): 
   };
   let r = start();
   await r;
-  let turn: Promise<unknown> = Promise.resolve();
-  return (code, options) => {
-    const mine = turn.then(async () => {
-      const own = await r.catch(() => {
-        r = start();
-        return r;
-      });
-      try {
-        return await own.run(code, options);
-      } finally {
-        if (own.hasEnded) r = start();
-      }
+  return async (code, options) => {
+    const own = await r.catch(() => {
+      r = start();
+      return r;
     });
-    turn = mine.catch(() => {});
-    return mine;
+    try {
+      return await own.run(code, options);
+    } finally {
+      if (own.hasEnded) r = start();
+    }
   };
 }
 

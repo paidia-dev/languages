@@ -4470,8 +4470,9 @@ ended with `schedule: re-entered unsafely`, and Run after Stop waited for ever.
 - **Threads take turns** at every heap block (`+RTS -C0`). One of them is the runtime's own, which
   goes back to JavaScript after 15 ms. Without the flag a program that computes lets no message in.
   Four programs took no longer with it than without.
-- **Runs go one after the other** (`languages/in-turn.ts`): one GHC session is not reentrant, and
-  all programs have the same `stdin`, `stdout` and `stderr`. A run that is stopped before its turn
+- **Runs go one after the other** (`serve({ inTurn })`; the worker has a queue for what the editor asks
+  beside them): one GHC session is not reentrant, and all programs have the same `stdin`, `stdout` and
+  `stderr`. A run that is stopped before its turn
   does not begin. A library that was being loaded is waited for before the next call, as the linker
   counts it as loaded from the start.
 - **A run is over when nothing of its program is left,** stopped or not. The threads of a native

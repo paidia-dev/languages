@@ -14,7 +14,7 @@
  * `/tmp/Main.hs`, load it with GHC's arguments, and run `Main.main` or
  * answer from the typechecked module. GHC's messages come out of its stderr,
  * one JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
- * every request, one at a time (`turn` below): the compiler is not reentrant,
+ * every request, one at a time (`alone` below): the compiler is not reentrant,
  * and all programs share one `stdin`, `stdout` and `stderr`.
  *
  * Stop (docs/plan.md L63) raises `UserInterrupt` in the run, as Ctrl-C does in
@@ -38,7 +38,6 @@
  */
 import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
-import { inTurn } from "../in-turn.ts";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
@@ -280,8 +279,13 @@ const driver = start();
   globalThis as unknown as { playground: { starting(p: PromiseLike<unknown>): void } }
 ).playground.starting(driver);
 
-/** One GHC call at a time. */
-const turn = inTurn();
+let last: Promise<unknown> = Promise.resolve();
+/** Calls GHC once the calls before are over. The outputs wait for each other in `serve` already. */
+function alone<T>(call: () => Promise<T>): Promise<T> {
+  const mine = last.then(call);
+  last = mine.catch(() => {});
+  return mine;
+}
 /** For a call that nobody stops. */
 const never = new AbortController().signal;
 
@@ -317,7 +321,7 @@ function ghc(
   call: (api: Driver, flags: string, text: string) => Promise<unknown>,
   signal: AbortSignal = never,
 ): Promise<Outcome> {
-  return turn(signal, async () => {
+  return alone(async () => {
     const api = await driver;
     await tidy(api);
     signal.throwIfAborted();
@@ -390,6 +394,7 @@ function withMain(text: string): string {
 serve({
   name: "ghc",
   outputs: OUTPUTS,
+  inTurn: ["run", "compile"],
   diagnose: async (document) => {
     latest.set(document.uri, document.version);
     const outcome = await ghc(
@@ -471,7 +476,7 @@ serve({
         },
         signal,
       );
-      void turn(never, async () => tidy(await driver));
+      void alone(async () => tidy(await driver));
       // The host takes nothing more from a run it stopped.
       if (signal.aborted) return "error";
       const items: Item[] = [];

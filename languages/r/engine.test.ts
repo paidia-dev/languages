@@ -23,9 +23,7 @@ it("runs one program after another in one R, and in a new one where that broke o
     const r = {
       hasEnded: false,
       async run(code: string): Promise<Outcome> {
-        log.push(`${number} begins ${code}`);
-        await new Promise((resolve) => setTimeout(resolve));
-        log.push(`${number} ends ${code}`);
+        log.push(`${number} runs ${code}`);
         r.hasEnded = code === "breaks";
         if (code !== "a") throw new Error(code);
         return { status: 0, reports: [], saved: [] };
@@ -34,18 +32,9 @@ it("runs one program after another in one R, and in a new one where that broke o
     return r;
   });
   const options = {} as RunOptions;
-  const settled = await Promise.allSettled(
-    ["a", "fails", "breaks", "a"].map((code) => run(code, options)),
-  );
-  expect(settled.map((s) => s.status)).toEqual(["fulfilled", "rejected", "rejected", "fulfilled"]);
-  expect(log).toEqual([
-    "1 begins a",
-    "1 ends a",
-    "1 begins fails",
-    "1 ends fails",
-    "1 begins breaks",
-    "1 ends breaks",
-    "3 begins a",
-    "3 ends a",
-  ]);
+  await run("a", options);
+  await expect(run("fails", options)).rejects.toThrow("fails");
+  await expect(run("breaks", options)).rejects.toThrow("breaks");
+  await run("a", options);
+  expect(log).toEqual(["1 runs a", "1 runs fails", "1 runs breaks", "3 runs a"]);
 });

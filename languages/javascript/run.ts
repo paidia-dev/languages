@@ -7,7 +7,6 @@
 import type * as TS from "typescript";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { inTurn } from "../in-turn.ts";
 import { execute, streamer } from "./execute.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
@@ -19,9 +18,6 @@ const ts = (globalThis as unknown as { ts: typeof TS }).ts;
 interface Config {
   outputs: OutputDecl[];
 }
-
-/** One program at a time: they print through the worker's one `console` (./execute.ts). */
-const turn = inTurn();
 
 function transpile(code: string) {
   const out = ts.transpileModule(code, {
@@ -65,6 +61,8 @@ async function start(config: Config, prelude: string, site: SiteModules) {
     name: "javascript",
     version: ts.version,
     outputs: config.outputs,
+    // They print through the worker's one `console` (./execute.ts).
+    inTurn: ["run"],
     produce: {
       run: async ({ document, context, emit, signal }) => {
         // Hidden and visible context files come first, as one source: the
@@ -85,7 +83,7 @@ async function start(config: Config, prelude: string, site: SiteModules) {
           };
         const out = streamer(emit);
         const program = { js, imports: importsOf(js) };
-        const ok = await turn(signal, () => execute(program, out.print, signal, prelude, site));
+        const ok = await execute(program, out.print, signal, prelude, site);
         out.flush();
         return ok ? "ok" : "error";
       },

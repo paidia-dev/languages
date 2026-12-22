@@ -31,26 +31,11 @@ const decode = (chunks: Uint8Array[]) => {
 export class Commands {
   protected readonly files = new Files();
   readonly #module: WebAssembly.Module;
-  /** The task that has the files. */
-  #last: Promise<unknown> = Promise.resolve();
 
   constructor(module: WebAssembly.Module) {
     this.#module = module;
     // clang's driver wants a directory for temporary files, though it writes none here.
     this.files.root.entries.set("tmp", this.files.directory());
-  }
-
-  /**
-   * Runs `task` once the ones before it are done: all of them use the same files. Not if the host
-   * has cancelled it by then: two playgrounds of a page share the worker, and the other one waits.
-   */
-  exclusive<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const done = this.#last.then(() => {
-      signal?.throwIfAborted();
-      return task();
-    });
-    this.#last = done.catch(() => {});
-    return done;
   }
 
   /** A file that a command wrote. */

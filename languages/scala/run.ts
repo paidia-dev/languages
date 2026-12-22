@@ -34,6 +34,8 @@ function start(scala: Scala, { libraries, own }: Site) {
         timeoutMs: 180_000,
       },
     ],
+    // They share the compiler, which takes one program at a time.
+    inTurn: ["run"],
     produce: {
       run: async ({ document, context, emit }) => {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");

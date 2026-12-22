@@ -8,7 +8,6 @@
 import { isStringLiteralLikeNode } from "typescript-7/ast/is";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
-import { inTurn } from "../in-turn.ts";
 import { execute, streamer } from "../javascript/execute.ts";
 import { type Import, type SiteModules, siteModules } from "../javascript/library.ts";
 import { warmUp } from "../javascript/module.ts";
@@ -18,9 +17,6 @@ import { COMPILER_OPTIONS, type Compiler, startCompiler, toDiagnostic, version }
 interface Config {
   outputs: OutputDecl[];
 }
-
-/** One program at a time: they print through the worker's one `console` (../javascript/execute.ts). */
-const turn = inTurn();
 
 /** The document as JavaScript, and its syntax errors. */
 function transpile({ api }: Compiler, code: string) {
@@ -71,6 +67,8 @@ async function start(config: Config, prelude: string, compiler: Compiler, site: 
     name: "typescript",
     version,
     outputs: config.outputs,
+    // They print through the worker's one `console` (../javascript/execute.ts).
+    inTurn: ["run"],
     produce: {
       run: async ({ document, context, emit, signal }) => {
         // Hidden and visible context files come first, as one source: the
@@ -82,7 +80,7 @@ async function start(config: Config, prelude: string, compiler: Compiler, site: 
         if (diagnostics.some((d) => d.severity === 1)) return failed(shifted(diagnostics, skip));
         const out = streamer(emit);
         const program = { js, imports: importsOf(compiler, js) };
-        const ok = await turn(signal, () => execute(program, out.print, signal, prelude, site));
+        const ok = await execute(program, out.print, signal, prelude, site);
         out.flush();
         return ok ? "ok" : "error";
       },
