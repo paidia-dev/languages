@@ -1,0 +1,1 @@
+(let double = (x: (__mul 2 x)); greet = ({ greeting ? "Hello", name }: (greeting + ", " + name + "!")); numbers = [ (1) (2) (3) (4) ]; in { doubled = (map double numbers); first = ((builtins).head [ ("one") ((throw "never evaluated")) ]); message = (greet { name = "Ada"; }); sum = ((builtins).foldl' (builtins).add 0 numbers); })

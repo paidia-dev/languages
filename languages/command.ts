@@ -11,8 +11,12 @@
 export interface Job {
   module: WebAssembly.Module;
   argv: string[];
-  /** The program's files, by their whole path. It runs in `/`. */
+  /** The program's files, by their whole path. */
   files: Record<string, string | Uint8Array>;
+  /** Where it runs: `/` without it. */
+  cwd?: string;
+  /** Its environment: Emscripten's own without it. Its module must export `ENV`. */
+  env?: Record<string, string>;
   stdin: string;
 }
 

@@ -1,0 +1,106 @@
+The functions that recurse with the depth of a value go on upon a new stack when the engine's grows
+short (deeper.hh). Nix's own limit, max-call-depth, then holds as it does natively.
+
+--- a/src/libexpr/include/nix/expr/eval-inline.hh
++++ b/src/libexpr/include/nix/expr/eval-inline.hh
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "nix/expr/deeper.hh"
+ ///@file
+ 
+ #include "nix/expr/print.hh"
+@@ -147,8 +148,12 @@
+         Expr * expr = v.thunk().expr;
+         try {
+             v.mkBlackhole();
+-            if (env) [[likely]]
+-                expr->eval(*this, *env, v);
++            if (env) [[likely]] {
++                if (stackIsShort()) [[unlikely]]
++                    deeper([&]() { expr->eval(*this, *env, v); });
++                else
++                    expr->eval(*this, *env, v);
++            }
+             else
+                 ExprBlackHole::throwInfiniteRecursionError(*this, v);
+         } catch (...) {
+--- a/src/libexpr/eval.cc
++++ b/src/libexpr/eval.cc
+@@ -1579,6 +1579,7 @@
+ 
+ void EvalState::callFunction(Value & fun, std::span<Value * const> args, Value & vRes, const PosIdx pos)
+ {
++    GO_DEEPER(callFunction(fun, args, vRes, pos))
+     auto _level = addCallDepth(pos);
+ 
+     auto neededHooks = profiler.getNeededHooks();
+@@ -2334,7 +2335,8 @@
+ {
+     std::set<const Value *> seen;
+ 
+-    [&, &state(*this)](this const auto & recurse, Value & v) {
++    [&, &state(*this)](this const auto & recurse, Value & v) -> void {
++        GO_DEEPER(recurse(v))
+         auto _level = state.addCallDepth(v.determinePos(noPos));
+ 
+         if (!seen.insert(&v).second)
+@@ -2531,6 +2533,7 @@
+     bool copyToStore,
+     bool canonicalizePath)
+ {
++    GO_DEEPER(coerceToString(pos, v, context, errorCtx, coerceMore, copyToStore, canonicalizePath))
+     auto _level = addCallDepth(pos);
+ 
+     forceValue(v, pos);
+@@ -2747,6 +2750,7 @@
+ // `assert a == b; x` are critical for our users' testing UX.
+ void EvalState::assertEqValues(Value & v1, Value & v2, const PosIdx pos, std::string_view errorCtx)
+ {
++    GO_DEEPER(assertEqValues(v1, v2, pos, errorCtx))
+     auto _level = addCallDepth(pos);
+ 
+     // This implementation must match eqValues.
+@@ -2958,6 +2962,7 @@
+ // This implementation must match assertEqValues
+ bool EvalState::eqValues(Value & v1, Value & v2, const PosIdx pos, std::string_view errorCtx)
+ {
++    GO_DEEPER(eqValues(v1, v2, pos, errorCtx))
+     auto _level = addCallDepth(pos);
+ 
+     forceValue(v1, pos);
+--- a/src/libexpr/print.cc
++++ b/src/libexpr/print.cc
+@@ -1,4 +1,5 @@
+ #include "nix/expr/print.hh"
++#include "nix/expr/deeper.hh"
+ #include "nix/util/ansicolor.hh"
+ #include "nix/util/signals.hh"
+ #include "nix/store/store-api.hh"
+@@ -551,6 +552,7 @@
+ 
+     void print(Value & v, size_t depth)
+     {
++        GO_DEEPER(print(v, depth))
+         output.flush();
+         checkInterrupt();
+ 
+--- a/src/libexpr/value-to-json.cc
++++ b/src/libexpr/value-to-json.cc
+@@ -13,6 +13,7 @@
+ json printValueAsJSON(
+     EvalState & state, bool strict, Value & v, const PosIdx pos, NixStringContext & context, bool copyToStore)
+ {
++    GO_DEEPER(printValueAsJSON(state, strict, v, pos, context, copyToStore))
+     checkInterrupt();
+ 
+     auto _level = state.addCallDepth(pos);
+--- a/src/libexpr/value-to-xml.cc
++++ b/src/libexpr/value-to-xml.cc
+@@ -64,6 +64,7 @@
+     StringSet & drvsSeen,
+     const PosIdx pos)
+ {
++    GO_DEEPER(printValueAsXML(state, strict, location, v, doc, context, drvsSeen, pos))
+     checkInterrupt();
+ 
+     auto _level = state.addCallDepth(pos);

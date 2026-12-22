@@ -134,6 +134,7 @@ in
         "wat"
         "riscv"
         "mips"
+        "nix"
         "jq"
         "forth"
         "x86-64"

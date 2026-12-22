@@ -1,0 +1,72 @@
+{
+  greeting = [32;1m«derivation /nix/store/fnrz8hx4hcr1w6l28wsnzgk4681v2l3x-greeting.drv»[0m;
+  hello = [32;1m«derivation /nix/store/8lld15ax2209ippr8cqs15jv510cviyk-hello.drv»[0m;
+  output = [35;1m"/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello"[0m;
+}
+{
+  "greeting": "/nix/store/i832nbn9bqwwf605l20wihxssa233spg-greeting",
+  "hello": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello",
+  "output": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello"
+}
+{
+  "derivations": {
+    "8lld15ax2209ippr8cqs15jv510cviyk-hello.drv": {
+      "args": [
+        "-c",
+        "echo Hello > $out"
+      ],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "name": "hello",
+        "out": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {},
+        "srcs": []
+      },
+      "name": "hello",
+      "outputs": {
+        "out": {
+          "path": "cyncl06qv79g3j7bifp7vfaympacdgcz-hello"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "fnrz8hx4hcr1w6l28wsnzgk4681v2l3x-greeting.drv": {
+      "args": [
+        "-c",
+        "read line < /nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello; echo $line, world > $out"
+      ],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "name": "greeting",
+        "out": "/nix/store/i832nbn9bqwwf605l20wihxssa233spg-greeting",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {
+          "8lld15ax2209ippr8cqs15jv510cviyk-hello.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          }
+        },
+        "srcs": []
+      },
+      "name": "greeting",
+      "outputs": {
+        "out": {
+          "path": "i832nbn9bqwwf605l20wihxssa233spg-greeting"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    }
+  },
+  "version": 4
+}

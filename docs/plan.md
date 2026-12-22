@@ -57,6 +57,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | x86-64 assembly (after the split) | L50 |
 | Idris 2 | L58 |
 | Common Lisp | L59 |
+| Nix (after the split) | L44 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -2693,6 +2694,75 @@ CRAN's where a site names them. GPL-3.0 of the two versions R offers.
   fonts. The editor's R and the run's start in 2.4 s in Chromium, 1.8 s in Firefox and 1.1 s in WebKit, on
   a machine with other work. The first run, a regression with a plot, takes 0.1 to 0.2 s. After 200 runs
   in one page memory is level in Chromium and Firefox; WebKit gains some 1 MB a run.
+
+### L44. Nix, by its own evaluator (2026-12-22)
+
+The Nix package evaluates an expression with Nix's own evaluator, `libnixexpr` of Nix 2.36.1,
+compiled from its release source by Emscripten. nil is its language server and nixfmt its formatter.
+
+- **Why Nix's own.** Nobody publishes a maintained WebAssembly build of Nix's or Lix's evaluator, but
+  Nix is C++ that Emscripten compiles. So the build is Nix's own code through a compiler that others
+  maintain (L47). It gives Nix's values, traces and messages, and the store paths of derivations.
+  Turned down: snix (its `snixbolt` runs in a browser), which aims at Nix 2.3; iets, most of the
+  language, whose memory grows from run to run; Brix, a few weeks old; the evaluators in
+  JavaScript (nix-eval-js, nix2js, onyx), which their authors left years ago.
+- **What is compiled.** The files that evaluation needs, listed by name in `_nix/library.nix`, with
+  OpenSSL's hashes, BLAKE3 and Boost's parser of URLs. Nix's own Meson build is not used: it asks for
+  SQLite, curl, libgit2 and others that a page cannot use. What stands in for them, `standins.cc`,
+  says in plain words what a page does not have.
+- **Patches of Nix,** 100 changed lines in three files. `libcxx.patch`, 8 lines, is for LLVM's C++
+  library. `no-coroutines.patch`, 72 lines, takes out two streams between coroutines, which Boost does
+  not have for WebAssembly; evaluation never uses them. `deeper.patch`, 20 lines, calls `deeper.hh`
+  where evaluation recurses.
+- **C++ of our own beside it,** 890 lines, none of it evaluation: the command, which reads the arguments and
+  prints (`main.cc`, 388 lines), the stand-ins (320), and what gives the evaluator new stacks (36) and
+  GNU's regular expressions (146), both below.
+- **Recursion.** Nix ends 10,000 nested calls with an error of its own. The stack that an engine gives a
+  worker holds some hundred to a thousand of them. JavaScript Promise Integration (JSPI: Chrome 137,
+  Firefox 153, Safari 27) starts a function on a new stack. Each time 32 kB of the module's stack are
+  used, evaluation goes on upon a new one, started from the event loop, so that Chromium, Firefox and
+  WebKit reach Nix's limit. An engine without JSPI ends such a run with "Nix broke down: something in
+  it is nested too deeply."
+- **Regular expressions** come from the C++ library, and LLVM's differs from GNU's, which Nix has on
+  Linux: on 15 of 112 expressions it refused what GNU's takes, such as `(a|)b`, took what GNU's
+  refuses, or gave other groups. So GNU's `<regex>` is compiled in, from the compiler's package,
+  unchanged (`regex.hh`); all 112 now agree.
+- **Outputs.** `run` is the value in full, on one line, or laid out as `nix repl` does when it is
+  longer than 80 characters; `nix eval` prints one line however long. A derivation is shown by its
+  path, as there. With `--eval`, `--json`, `--xml` or `--raw` among the arguments the text is exactly
+  `nix-instantiate`'s. `json` is what `nix eval --json` prints, `derivations` what `nix derivation
+  show` prints, `parsed` what `nix-instantiate --parse` prints. The first three share one evaluation;
+  the fourth evaluates nothing and follows the text.
+- **A derivation is evaluated, not built.** Its paths are right: they are hashes that Nix computes. The
+  store is in memory and lasts for the run. Reading what a build would make is refused in Nix's
+  words, with import from derivation switched off.
+- **nixpkgs.** `<nixpkgs>` holds nixpkgs' `lib` at this flake's nixpkgs, 1.0 MB of text (0.2 MB to
+  download) that loads with the engine. `import <nixpkgs> { }` says that the packages are not there:
+  they are 47,000 files. The list of maintainers is left out, as it is people's data.
+- **Libraries of a site.** `libraries` and `sources` are each found by name, `<name>`, in the run. Nix
+  parses every file of them and imports each when the package is built.
+- **The editor.** nil's analysis and its handlers of requests, called one message at a time from a
+  small crate (`languages/nix/server`), as its own loop needs threads and processes. `nil.patch`, 13
+  lines, lets it build without them. nil sees one file: it does not know the names in `lib`, in a file
+  beside the code or in a library. nixd was turned down, as it needs threads and processes. The
+  formatter is nixfmt's library in a small command of ours, at 100 columns as `nixfmt` has it.
+- **Stop, and several playgrounds.** Each evaluation has a worker of its own, which ends with it (L55).
+  This build of Nix has no garbage collector, so its memory goes only then: at most 2 GB, after which
+  the run ends with "out of memory". It has 60 seconds.
+- **Compared with the native Nix 2.36.1,** letter by letter, at each build (`nix-native`): Nix's own 493
+  tests of the language, nixpkgs' tests of `lib` on the library as it ships (`misc`, `systems`, `fetchers`,
+  `path`), 192 expressions, the 112 regular expressions on 64 strings each, the store paths of
+  nixpkgs' hello, Firefox and NumPy, and the examples in each output. Nothing differs but what
+  follows. By hand, nixpkgs' `lib/tests/modules.sh` passed all its 415 cases.
+- **Not as native.** A page has no network, Git, builds, other programs or settings of the machine, and
+  the words that say so are ours. After a mistake in the arguments, the line that points to `--help` is
+  left out. Values nested several thousand deep do not become JSON: "nested too deeply".
+  `builtins.currentSystem` is `x86_64-linux`. Where the site hides lines, a position that is printed
+  inside a value counts them too, as `builtins.unsafeGetAttrPos` does.
+- **Sizes and times.** 2.2 MB to download, 9.4 MB on disk: `nix.wasm` 0.9 MB, nil 0.5, nixfmt 0.6, `lib` 0.2.
+  Measured in Chromium, Firefox and WebKit at a load of 10: the start 0.15, 0.19 and 0.28 s, a first run
+  0.07, 0.04 and 0.04 s, a module of `lib.evalModules` 0.05 s. Held to half a core: 0.7, 1.3 and 1.9 s,
+  then 0.4, 0.2 and 0.3 s. The memory of 1,000 runs in a row in Chromium is level.
 
 ### L45. Erlang on the BEAM and on AtomVM; Elixir on the BEAM (2026-12-22)
 

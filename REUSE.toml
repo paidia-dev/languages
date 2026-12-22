@@ -53,6 +53,19 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Rocq development team"
 SPDX-License-Identifier = "LGPL-2.1-only"
 
+# Patches of Nix's source (LGPL-2.1-or-later), and one of nil's, its language server.
+[[annotations]]
+path = "modules/languages/_nix/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Nix contributors"
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+[[annotations]]
+path = "modules/languages/_nix/nil.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The nil contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
 # A patch of ASim's source (MIT), and one of LLVM's.
 [[annotations]]
 path = "modules/languages/_arm64/asim.patch"

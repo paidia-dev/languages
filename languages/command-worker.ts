@@ -16,6 +16,7 @@ export interface Program {
     ): void;
     writeFile(path: string, text: string | Uint8Array): void;
     mkdirTree(path: string): void;
+    chdir(path: string): void;
     makedev(major: number, minor: number): number;
     registerDevice(
       device: number,
@@ -27,6 +28,7 @@ export interface Program {
     ): void;
     mkdev(path: string, device: number): void;
   };
+  ENV?: Record<string, string | undefined>;
 }
 
 /** The options an Emscripten module's factory takes, of those used here. */
@@ -57,7 +59,7 @@ export interface Setup<P extends Program> {
   /** The module's factory. */
   create(options: Options & Record<string, unknown>): Promise<P>;
   /** Runs the program; its exit status. `report` says something beside its text. */
-  run(program: P, job: Job, report: (event: unknown) => void): number;
+  run(program: P, job: Job, report: (event: unknown) => void): number | Promise<number>;
   /** What is sent for a report of the program, written as `json`: nothing, it, or something else. */
   event?(event: unknown, json: string): unknown[];
   /** Printed text longer than this many characters is `full`. */
@@ -65,6 +67,9 @@ export interface Setup<P extends Program> {
   /** What else the factory gets. */
   options?(job: Job): Record<string, unknown>;
 }
+
+/** What Emscripten's glue puts into a program's environment, unless each is said to be absent. */
+const GLUE_ENV = ["USER", "LOGNAME", "PATH", "PWD", "HOME", "LANG", "_"];
 
 /** Gives Emscripten's glue the worker's address, which the conformance kit's world does not have. */
 export function giveAddress(): void {
@@ -171,12 +176,16 @@ export function serveCommand<P extends Program>(setup: Setup<P>): void {
         },
         noInitialRun: true,
         preRun: [
-          ({ FS }) =>
+          ({ FS, ENV }) => {
             FS.init(
               () => (read < input.length ? (input[read++] ?? null) : null),
               stdout.byte,
               stderr.byte,
-            ),
+            );
+            if (!job.env || !ENV) return;
+            for (const name of GLUE_ENV) ENV[name] = undefined;
+            Object.assign(ENV, job.env);
+          },
         ],
         onAbort: () => {},
         event: (json) => {
@@ -192,12 +201,13 @@ export function serveCommand<P extends Program>(setup: Setup<P>): void {
         full: () => printed > setup.enough,
         tick,
       })
-      .then((program) => {
+      .then(async (program) => {
         for (const [path, text] of Object.entries(job.files)) {
           program.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")) || "/");
           program.FS.writeFile(path, text);
         }
-        const status = setup.run(program, job, report);
+        if (job.cwd) program.FS.chdir(job.cwd);
+        const status = await setup.run(program, job, report);
         settle();
         scope.postMessage({ status });
       })

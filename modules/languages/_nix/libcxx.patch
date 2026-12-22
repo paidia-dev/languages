@@ -1,0 +1,44 @@
+What libstdc++ takes and libc++ does not: an iterator of a string for a pointer to its characters.
+
+--- a/src/libexpr/primops.cc
++++ b/src/libexpr/primops.cc
+@@ -4925,7 +4925,7 @@
+             *args[1], context, noPos, "while evaluating the second argument passed to builtins.match");
+ 
+         std::cmatch match;
+-        if (!std::regex_match(str.begin(), str.end(), match, *regex)) {
++        if (!std::regex_match(str.data(), str.data() + str.size(), match, *regex)) {
+             v.mkNull();
+             return;
+         }
+@@ -4998,7 +4998,7 @@
+         const auto str = state.forceString(
+             *args[1], context, noPos, "while evaluating the second argument passed to builtins.split");
+ 
+-        auto begin = std::cregex_iterator(str.begin(), str.end(), *regex);
++        auto begin = std::cregex_iterator(str.data(), str.data() + str.size(), *regex);
+         auto end = std::cregex_iterator();
+ 
+         // Any matches results are surrounded by non-matching results.
+--- a/src/libstore/names.cc
++++ b/src/libstore/names.cc
+@@ -71,7 +71,7 @@
+         while (p != end && (!isdigit(*p) && *p != '.' && *p != '-'))
+             p++;
+ 
+-    return {s, size_t(p - s)};
++    return {std::to_address(s), size_t(p - s)};
+ }
+ 
+ static bool componentsLT(const std::string_view c1, const std::string_view c2)
+--- a/src/libutil/args.cc
++++ b/src/libutil/args.cc
+@@ -80,7 +80,7 @@
+         return {};
+     auto i = s.find(completionMarker);
+     if (i != std::string::npos)
+-        return std::string(s.begin(), i);
++        return std::string(s.data(), i);
+     return {};
+ }
+ 

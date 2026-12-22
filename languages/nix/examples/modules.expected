@@ -1,0 +1,12 @@
+{ server = { enable = [36;1mtrue[0m; port = [36;1m3000[0m; url = [35;1m"http://localhost:3000"[0m; }; }
+{
+  "server": {
+    "enable": true,
+    "port": 3000,
+    "url": "http://localhost:3000"
+  }
+}
+{
+  "derivations": {},
+  "version": 4
+}

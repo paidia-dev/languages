@@ -1,0 +1,17 @@
+cabal-version:      3.8
+name:               nixfmt-playground
+version:            0.1.0
+synopsis:           nixfmt as a WebAssembly reactor
+license:            MIT OR Apache-2.0
+build-type:         Simple
+
+executable nixfmt-playground
+  main-is:          Main.hs
+  default-language: GHC2024
+  ghc-options:
+    -Wall -no-hs-main -optl-mexec-model=reactor
+    "-optl-Wl,--export=hs_init,--export=reserve,--export=format,--export=release"
+  build-depends:
+      base
+    , nixfmt
+    , text

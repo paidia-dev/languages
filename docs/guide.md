@@ -25,6 +25,8 @@ A server in TypeScript on a C program built by Emscripten:
 - `smtlib`: Z3's own CMake build, a C++ library, with a small C++ file for the calls
 - `clingo`, `minizinc`: each project's own CMake build, the command itself, with a worker for each
   run (`languages/command.ts`)
+- `nix`'s runner: Nix's own evaluator, whose sources are compiled without its build, with a small command in
+  C++ and stand-ins for what a page lacks; a worker for each run (`languages/command.ts`)
 - `python`'s runner: Pyodide
 - `idris2`: Chez Scheme's kernel, which runs the compiler and its language server, idris2-lsp, as Idris
   compiles them by default
@@ -38,6 +40,7 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
   differ by `config.json`
 - `gleam`: the compiler and its language server
 - `rust`: rust-analyzer
+- `nix`'s editor: nil, its analysis and handlers behind a small crate, for WASI
 - `python`'s editor: ty
 - `shell`'s runner: Bashkit
 - `uiua`: the interpreter, compiler and formatter
@@ -48,6 +51,7 @@ A server in TypeScript on GHC's WebAssembly backend:
 - `haskell`, `agda`, `koka`
 - `rzk`: the checker and the language server of Rzk's library, one reactor
 - `shell`'s checks: ShellCheck
+- `nix`'s formatter: nixfmt's library
 
 A server in TypeScript on a Java program, compiled to JavaScript by TeaVM:
 
@@ -273,6 +277,7 @@ paidia.languages = {
 | C#, F# | NuGet packages, `.nupkg` files by hash | `{ mine = ./mine; }`: a directory, or a list of files, becomes the assembly `mine.dll`. F# compiles the files in that order, a directory's by name (`1-Line.fs`, `2-Basket.fs`) | what .NET lacks in a browser |
 | Dart | packages, unpacked archives of pub.dev, with all they depend on (below) | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` | |
 | Common Lisp | | `{ mine = ./mine.lisp; }`: a file, compiled to ECL's bytecode, for `(require "mine")`; it can ask for another in the same way | |
+| Nix | sources, `fetchFromGitHub { repo = "flake-utils"; … }`, found as `<flake-utils>` | `{ mine = ./mine; }`: a file or a directory, found as `<mine>` | a file that does not parse; packages of nixpkgs |
 | Python | `packages` (below) | | |
 
 What holds for the first six rows:
@@ -309,6 +314,11 @@ it; `"skip"` leaves the module out, names it in the build log, and compiles the 
 from a native one: it targets JavaScript only, so a module that needs a C or JVM library
 (`std/os/*`) fails, and a run refuses a program whose generated JavaScript has the compiler's
 known self tail call bug (the framework's D59).
+
+Nix's `libraries` lists published libraries as sources: `fetchFromGitHub { repo = "flake-utils"; … }` is
+found as `<flake-utils>`, or by its `pname`. Every `.nix` file must parse and the library itself must
+import; otherwise the build stops with Nix's words. `<nixpkgs>` is always nixpkgs' `lib` alone. The editor
+does not look into libraries.
 
 Dart's `libraries` lists published packages, each a directory of the same form: the archive that
 `https://pub.dev/api/archives/<name>-<version>.tar.gz` gives, unpacked. Nothing resolves versions, so

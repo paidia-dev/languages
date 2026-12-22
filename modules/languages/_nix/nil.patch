@@ -1,0 +1,72 @@
+nil's analysis without what it asks a `nix` for: the functions that run one, and the runtime they
+need, are for other targets than WebAssembly. A path is one of WASI's.
+
+--- a/crates/ide/src/base.rs
++++ b/crates/ide/src/base.rs
+@@ -14,7 +14,7 @@
+ pub struct SourceRootId(pub u32);
+ 
+ /// An path in the virtual filesystem.
+-#[cfg(unix)]
++#[cfg(any(unix, target_os = "wasi"))]
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+ pub enum VfsPath {
+     Path(PathBuf),
+--- a/crates/nix-interop/Cargo.toml
++++ b/crates/nix-interop/Cargo.toml
+@@ -12,6 +12,8 @@
+ serde_repr = "0.1.10"
+ syntax = { path = "../syntax" }
+ thiserror = "2"
++
++[target.'cfg(not(target_family = "wasm"))'.dependencies]
+ tokio = { version = "1.27.0", features = ["io-util", "macros", "process", "sync"] }
+ 
+ [target.'cfg(target_os = "linux")'.dependencies]
+--- a/crates/nix-interop/src/flake_output.rs
++++ b/crates/nix-interop/src/flake_output.rs
+@@ -4,12 +4,16 @@
+ 
+ use anyhow::{ensure, Context, Result};
+ use serde::Deserialize;
++#[cfg(not(target_family = "wasm"))]
+ use tokio::io::{AsyncBufReadExt, BufReader};
++#[cfg(not(target_family = "wasm"))]
+ use tokio::process::Command;
++#[cfg(not(target_family = "wasm"))]
+ use tokio::sync::watch;
+ 
+ use crate::{FlakeUrl, NixOutOfMemory};
+ 
++#[cfg(not(target_family = "wasm"))]
+ pub async fn eval_flake_output(
+     nix_command: &Path,
+     flake_url: &FlakeUrl,
+--- a/crates/nix-interop/src/lib.rs
++++ b/crates/nix-interop/src/lib.rs
+@@ -3,9 +3,12 @@
+ use std::fmt;
+ use std::path::{Path, PathBuf};
+ 
++#[cfg(not(target_family = "wasm"))]
+ pub mod eval;
++#[cfg(not(target_family = "wasm"))]
+ pub mod flake_lock;
+ pub mod flake_output;
++#[cfg(not(target_family = "wasm"))]
+ pub mod info;
+ pub mod nixos_options;
+ 
+--- a/crates/nix-interop/src/nixos_options.rs
++++ b/crates/nix-interop/src/nixos_options.rs
+@@ -5,8 +5,10 @@
+ use anyhow::{ensure, Context, Result};
+ use serde::{de, Deserialize};
+ use syntax::semantic::escape_string;
++#[cfg(not(target_family = "wasm"))]
+ use tokio::process::Command;
+ 
++#[cfg(not(target_family = "wasm"))]
+ pub async fn eval_all_options(nix_command: &Path, nixpkgs_path: &Path) -> Result<NixosOptions> {
+     let nixpkgs_path = nixpkgs_path
+         .to_str()

@@ -1,5 +1,5 @@
 /**
- * What the checks of clingo's and MiniZinc's runs share: a built package whose run worker is
+ * What the checks of clingo's, MiniZinc's and Nix's runs share: a built package whose run worker is
  * started, documents of any text, and a line for each case.
  */
 import { type RunOptions, startPackage } from "@paidia/core/conformance";
@@ -19,6 +19,8 @@ export interface Given {
   stdin?: string;
   argv?: string[];
   firstLine?: number;
+  /** The files beside the code. */
+  context?: { role: "file"; name: string; text: string }[];
 }
 
 function show(status: string, all: Item[]): Shown {
