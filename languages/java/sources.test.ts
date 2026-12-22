@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   documentDiagnostics,
+  explained,
   type JavacDiagnostic,
   positions,
   renamed,
+  shown,
   sources,
   stackLine,
 } from "./sources.ts";
@@ -61,7 +63,14 @@ describe("positions", () => {
 
 describe("documentDiagnostics", () => {
   const files = sources("int x = 1\nint y;\n", [{ text: "int z" }]);
-  it("widens an empty place to the character before it", () => {
+  it("widens an empty place to the character that stands there", () => {
+    const [d] = documentDiagnostics([diagnostic({ startPosition: 8, endPosition: 8 })], files);
+    expect(d?.range).toEqual({
+      start: { line: 0, character: 8 },
+      end: { line: 0, character: 9 },
+    });
+  });
+  it("widens an empty place at the end of a text to the character before it", () => {
     const [d] = documentDiagnostics([diagnostic({ startPosition: 9, endPosition: 9 })], files);
     expect(d).toEqual({
       range: { start: { line: 0, character: 8 }, end: { line: 0, character: 9 } },
@@ -82,6 +91,9 @@ describe("documentDiagnostics", () => {
     );
     expect(said("package java.net.http does not exist")).toBe(
       "This playground does not have java.net.http: its class library is a part of Java's.",
+    );
+    expect(explained("Method java.io.Reader.transferTo(Ljava/io/Writer;)J was not found")).toBe(
+      "This playground does not have java.io.Reader.transferTo: its class library is a part of Java's.",
     );
     const own = "cannot find symbol\n  symbol:   class Shape\n  location: class Main";
     expect(said(own)).toBe(own);
@@ -108,7 +120,19 @@ describe("stackLine", () => {
     "",
   ].join("\n");
   it("is the first frame in the document", () => {
-    expect(stackLine(stack, "Main.java")).toBe(2);
-    expect(stackLine(stack, "Other.java")).toBeUndefined();
+    expect(stackLine(stack, "Main.java", 0)).toBe(2);
+    expect(stackLine(stack, "Other.java", 0)).toBeUndefined();
+  });
+  it("counts from the reader's first line, after the page's own", () => {
+    expect(stackLine(stack, "Main.java", 2)).toBe(4);
+  });
+});
+
+describe("shown", () => {
+  it("counts from the reader's first line, and marks the lines before it", () => {
+    const at = (file: string, line: number) => shown({ file, line }, "Main.java", 2);
+    expect(at("Main.java", 3)).toEqual({ file: "Main.java", line: 1 });
+    expect(at("Main.java", 2)).toEqual({ file: "Hidden.java", line: 2 });
+    expect(at("ArrayList.java", 2)).toEqual({ file: "ArrayList.java", line: 2 });
   });
 });

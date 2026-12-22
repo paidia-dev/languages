@@ -1,38 +1,52 @@
 /**
- * The class a program is started by. TeaVM hands an uncaught exception to JavaScript; `java`
- * prints it with its stack and its causes. This class does as `java` does, in Java, without the
- * frames of the exception's constructors and its own.
+ * The class a program is started by. It calls the program's `main` and does as `java` does with
+ * an exception that nobody catches, in any thread: it prints it with its causes and what they
+ * suppressed. (TeaVM's own `printStackTrace` prints less.)
  *
- * It calls the program's `main`, whose class a compact source file leaves without a name that
- * other source could use. So it is compiled beside a stub of that class, and only its own class
- * file joins the program's.
+ * The program's class is one that a compact source file leaves without a name that other source
+ * could use. So the launcher is compiled beside a stub of that class, and only its own class
+ * files join the program's.
  */
-import type { ClassMethod } from "./bytecode.ts";
+import type { ClassMethod, Listing } from "./bytecode.ts";
 import type { SourceFile } from "./sources.ts";
 
-const NAME = "Launcher$";
-const PUBLIC = 1;
-const STATIC = 8;
+export const LAUNCHER = "Launcher$";
+const PUBLIC = 0x1;
+const PRIVATE = 0x2;
+const STATIC = 0x8;
+const ABSTRACT = 0x400;
 
-/** The `main` Java starts of a class's methods: the one with arguments first (JEP 512). */
-export function mainOf(methods: ClassMethod[]): ClassMethod | undefined {
-  const mains = methods.filter((m) => m.name === "main");
-  return (
-    mains.find((m) => m.descriptor === "([Ljava/lang/String;)V") ??
-    mains.find((m) => m.descriptor === "()V")
-  );
+/**
+ * The `main` that Java starts of a class that has one (JEP 512: the one with arguments first), or
+ * a sentence when Java starts none.
+ */
+export function mainOf({ methods, flags }: Pick<Listing, "methods" | "flags">) {
+  const main = methods
+    .filter((m) => m.name === "main" && (m.flags & PRIVATE) === 0)
+    .filter((m) => /^\((?:\[Ljava\/lang\/String;)?\)V$/.test(m.descriptor))
+    .sort((a, b) => b.descriptor.length - a.descriptor.length)[0];
+  if (main === undefined) return "Java does not start a private `main`: leave out `private`.";
+  if ((main.flags & STATIC) !== 0) return main;
+  if ((flags & ABSTRACT) !== 0)
+    return "Java does not start a `main` that is not static in an abstract class.";
+  return methods.some(
+    (m) => m.name === "<init>" && m.descriptor === "()V" && (m.flags & PRIVATE) === 0,
+  )
+    ? main
+    : "Java starts a `main` that is not static only in a class with a constructor that takes nothing and is not private.";
 }
 
 export interface Launcher {
   /** What to compile. */
   files: SourceFile[];
-  /** The class file it is, and the class to start, `pkg.Launcher$`. */
+  /** Its class file, and the class to start, `pkg.Launcher$`. */
   path: string;
   main: string;
 }
 
-/** The launcher of `main` in the class `name` (`pkg.Name`). */
+/** The launcher of `main` in the class `name` (`pkg.Name`), in the reader's time zone. */
 export function launcher(name: string, main: ClassMethod): Launcher {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   const dot = name.lastIndexOf(".");
   const [pkg, simple] = [name.slice(0, Math.max(0, dot)), name.slice(dot + 1)];
   const header = pkg === "" ? "" : `package ${pkg};\n`;
@@ -40,38 +54,51 @@ export function launcher(name: string, main: ClassMethod): Launcher {
   const takes = main.descriptor !== "()V";
   const call = `${isStatic ? simple : `new ${simple}()`}.main(${takes ? "args" : ""})`;
   return {
-    main: pkg === "" ? NAME : `${pkg}.${NAME}`,
-    path: `${pkg === "" ? "" : `${pkg.replaceAll(".", "/")}/`}${NAME}.class`,
+    main: pkg === "" ? LAUNCHER : `${pkg}.${LAUNCHER}`,
+    path: `${pkg === "" ? "" : `${pkg.replaceAll(".", "/")}/`}${LAUNCHER}.class`,
     files: [
       {
         path: `${simple}.java`,
         text: `${header}class ${simple} { ${main.flags & PUBLIC ? "public " : ""}${isStatic ? "static " : ""}void main(${takes ? "String[] args" : ""}) throws Throwable {} }\n`,
       },
       {
-        path: `${NAME}.java`,
-        text: `${header}class ${NAME} {
+        path: `${LAUNCHER}.java`,
+        text: `${header}class ${LAUNCHER} {
   public static void main(String[] args) throws Throwable {
+    System.setProperty("user.timezone", ${JSON.stringify(timeZone)});
+    Thread.setDefaultUncaughtExceptionHandler(${LAUNCHER}::uncaught);
     try {
       ${call};
     } catch (Throwable thrown) {
-      for (Throwable t = thrown; t != null; t = t.getCause()) t.setStackTrace(own(t));
-      System.err.print("Exception in thread \\"main\\" ");
-      thrown.printStackTrace();
+      Thread thread = Thread.currentThread();
+      thread.getUncaughtExceptionHandler().uncaughtException(thread, thrown);
       throw thrown;
     }
   }
 
-  static StackTraceElement[] own(Throwable t) {
-    StackTraceElement[] trace = t.getStackTrace();
-    int from = 0;
-    for (Class<?> c = t.getClass(); c != null; c = c.getSuperclass()) {
-      for (int i = from; i < trace.length && trace[i].getMethodName().equals("<init>"); i++) {
-        if (trace[i].getClassName().equals(c.getName())) from = i + 1;
+  static void uncaught(Thread thread, Throwable thrown) {
+    System.err.print("Exception in thread \\"" + thread.getName() + "\\" ");
+    print(thrown, "", "", new StackTraceElement[0], new java.util.ArrayList<>());
+  }
+
+  static void print(Throwable t, String indent, String head, StackTraceElement[] outer,
+      java.util.List<Throwable> printed) {
+    for (Throwable other : printed) {
+      if (other == t) {
+        System.err.println(indent + head + "[CIRCULAR REFERENCE: " + t + "]");
+        return;
       }
     }
-    int to = from;
-    while (to < trace.length && !trace[to].getClassName().endsWith("${NAME}")) to++;
-    return java.util.Arrays.copyOfRange(trace, from, to);
+    printed.add(t);
+    System.err.println(indent + head + t);
+    StackTraceElement[] trace = t.getStackTrace();
+    int common = 0;
+    while (common < Math.min(trace.length, outer.length)
+        && trace[trace.length - 1 - common].equals(outer[outer.length - 1 - common])) common++;
+    for (int i = 0; i < trace.length - common; i++) System.err.println(indent + "\\tat " + trace[i]);
+    if (common > 0) System.err.println(indent + "\\t... " + common + " more");
+    for (Throwable s : t.getSuppressed()) print(s, indent + "\\t", "Suppressed: ", trace, printed);
+    if (t.getCause() != null) print(t.getCause(), indent, "Caused by: ", trace, printed);
   }
 }
 `,

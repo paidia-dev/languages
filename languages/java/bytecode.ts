@@ -17,6 +17,8 @@ export interface Listing {
   text: string;
   /** `SourceFile` of the class, `Main.java`. */
   file: string | undefined;
+  /** The class's access flags. */
+  flags: number;
   methods: ClassMethod[];
   lines: { line: number; source: number }[];
 }
@@ -133,20 +135,21 @@ function floating(value: number, single: boolean): string {
   if (Number.isNaN(value)) return "NaN";
   if (!Number.isFinite(value)) return value > 0 ? "Infinity" : "-Infinity";
   if (Object.is(value, -0)) return "-0.0";
-  // The shortest digits that read back as the same value.
-  let text = String(value);
-  if (single)
-    for (let digits = 1; digits <= 9; digits++) {
-      const short = value.toPrecision(digits);
-      if (Math.fround(Number(short)) === value) {
-        text = String(Number(short));
-        break;
-      }
+  // The shortest digits that read back as the same value, two at least.
+  let text = value.toExponential();
+  if (single || !text.includes("."))
+    for (let digits = 1; digits <= 8; digits++) {
+      text = value.toExponential(digits);
+      const same = Number(text);
+      if ((single ? Math.fround(same) : same) === value) break;
     }
   const size = Math.abs(value);
-  if (size === 0 || (size >= 1e-3 && size < 1e7)) return /[.]/.test(text) ? text : `${text}.0`;
-  const [mantissa = "", exponent = ""] = Number(text).toExponential().split("e");
-  return `${mantissa.includes(".") ? mantissa : `${mantissa}.0`}E${Number(exponent)}`;
+  if (size === 0 || (size >= 1e-3 && size < 1e7)) {
+    const plain = String(Number(text));
+    return plain.includes(".") ? plain : `${plain}.0`;
+  }
+  const [mantissa, exponent] = text.split("e");
+  return `${mantissa}E${Number(exponent)}`;
 }
 
 function constants(read: Reader): (Constant | undefined)[] {
@@ -178,9 +181,12 @@ function constants(read: Reader): (Constant | undefined)[] {
 }
 
 const escaped = (text: string) =>
-  text.replace(/[\\"'\n\r\t\b\f]/g, (c) => {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a string may hold them.
+  text.replace(/[\\"'\u0000-\u001f\u007f-\u009f]/g, (c) => {
     const short: Record<string, string> = { "\n": "n", "\r": "r", "\t": "t", "\b": "b", "\f": "f" };
-    return `\\${short[c] ?? c}`;
+    return /[\\"']/.test(c)
+      ? `\\${c}`
+      : `\\${short[c] ?? `u${c.charCodeAt(0).toString(16).padStart(4, "0")}`}`;
   });
 
 const PRIMITIVES: Record<string, string> = {
@@ -515,12 +521,15 @@ export function listClass(bytes: Uint8Array): Listing {
 
   let file: string | undefined;
   let parameters = "";
+  // As javap has them: without a space where the class has no generic form.
+  let comma = ",";
   attributes((name) => {
     if (name === "SourceFile") file = utf8(read.u2());
     else if (name === "Signature") {
       const said = readSignature(utf8(read.u2()));
       parameters = said.parameters;
       supers = said.types;
+      comma = ", ";
     }
   });
   const [superclass = "", ...interfaces] = supers;
@@ -528,9 +537,9 @@ export function listClass(bytes: Uint8Array): Listing {
     `${modifiers(CLASS_FLAGS, isInterface ? access & ~CLASS_FLAGS.abstract : access)}${isInterface ? "interface" : "class"} ${dotted(own)}${parameters}`,
     ...(isInterface || superclass === "java.lang.Object" ? [] : [`extends ${superclass}`]),
     ...(interfaces.length > 0
-      ? [`${isInterface ? "extends" : "implements"} ${interfaces.join(", ")}`]
+      ? [`${isInterface ? "extends" : "implements"} ${interfaces.join(comma)}`]
       : []),
     "{",
   ].join(" ");
-  return { text: `${lines.join("\n")}\n`, file, methods, lines: mapped };
+  return { text: `${lines.join("\n")}\n`, file, flags: access, methods, lines: mapped };
 }

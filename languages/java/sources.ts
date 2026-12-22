@@ -5,8 +5,10 @@
  * The document is one source file, `Main.java`, so that a compact source file (JEP 512: a `main`
  * without a class around it) is the class `Main`. Java names a file after its public class: a
  * document that declares `public class Primes` is the file `Primes.java` instead, which javac
- * asks for itself (`renamed`). Hidden and setup code are files of their own beside it: Java's
- * imports open a file, so they cannot be put before the document's text.
+ * asks for itself (`renamed`). The document may begin with the page's own lines, hidden from the
+ * reader (`firstLine`, the framework's docs/protocol.md §5.2): a line that a text names counts
+ * from the reader's first, and is `Hidden.java`'s when it is one of the page's. Code that a host
+ * gives beside the document (`context`) is a file of its own.
  */
 import type { Diagnostic } from "@paidia/worker";
 
@@ -83,23 +85,27 @@ function rangeOf(text: string, start: number, end: number): Diagnostic["range"] 
   const from = at(start);
   const to = at(Math.max(start, end));
   if (from.line !== to.line || from.character !== to.character) return { start: from, end: to };
-  // An empty place (javac's "';' expected" is where the line's text ends): the character before.
-  const wide = from.character > 0 ? at(start - 1) : from;
-  return wide.line === from.line && wide.character < from.character
-    ? { start: wide, end: from }
-    : { start: from, end: at(start + 1).line === from.line ? at(start + 1) : from };
+  // An empty place where a text ends (javac's "';' expected"): the character before. Else the one
+  // that stands there, as where a literal begins that is not one.
+  const back = from.character > 0 && !/\S/.test(text.charAt(start));
+  if (back) return { start: { ...from, character: from.character - 1 }, end: from };
+  const next = at(start + 1);
+  return { start: from, end: next.line === from.line ? next : from };
 }
 
-/** What javac says of a class or a package of Java's own library that is not in TeaVM's. */
+/**
+ * What javac and TeaVM say of a class or a package of Java's own library that is not in TeaVM's,
+ * and of a method that TeaVM's library calls and does not have.
+ */
 const ABSENT =
-  /^cannot find symbol\n\s*symbol:\s*class (\S+)\n\s*location: package (javax?\.\S+)$|^package (javax?\.\S+) does not exist$/;
+  /^cannot find symbol\n\s*symbol:\s*class (\S+)\n\s*location: package (javax?\.\S+)$|^package (javax?\.\S+) does not exist$|^(?:Class|Method|Field) (javax?\.[^\s(]+)\S* was not found$/;
 
-/** javac's message; for a class that Java has and this playground may not, a sentence that says so. */
-function explained(message: string): string {
+/** Such a message as a sentence that says what this playground lacks; any other as it is. */
+export function explained(message: string): string {
   const found = ABSENT.exec(message);
   if (!found) return message;
-  const [, name, inside, pkg] = found;
-  const missing = pkg ?? `${inside}.${name}`;
+  const [, name, inside, pkg, linked] = found;
+  const missing = linked ?? pkg ?? `${inside}.${name}`;
   return `This playground does not have ${missing}: its class library is a part of Java's.`;
 }
 
@@ -123,9 +129,23 @@ export function documentDiagnostics(
   });
 }
 
+/** A line of a file, from 1, as a text shows it. */
+export interface Place {
+  file: string;
+  line: number;
+}
+
+/** A line of the compiled files as a text shows it: `document` begins with `firstLine` lines. */
+export function shown(place: Place, document: string, firstLine: number): Place {
+  if (place.file !== document) return place;
+  return place.line > firstLine
+    ? { file: document, line: place.line - firstLine }
+    : { file: "Hidden.java", line: place.line };
+}
+
 /** The document's line (from 0) that a printed stack names first, `at Main.main(Main.java:3)`. */
-export function stackLine(stack: string, path: string): number | undefined {
+export function stackLine(stack: string, document: string, firstLine: number): number | undefined {
   for (const [, file, line] of stack.matchAll(/^\s+at .*\(([^():]+):(\d+)\)$/gm))
-    if (file === path) return Number(line) - 1;
+    if (file === document) return Number(line) - 1 + firstLine;
   return undefined;
 }

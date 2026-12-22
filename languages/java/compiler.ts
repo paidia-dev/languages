@@ -28,7 +28,11 @@ interface Library {
     onDiagnostic(listener: (diagnostic: LibraryDiagnostic) => void): { destroy(): void };
     compile(): boolean;
     detectMainClasses(): string[];
-    generateWebAssembly(options: { outputName: string; mainClass: string }): Promise<boolean>;
+    generateWebAssembly(options: {
+      outputName: string;
+      mainClass: string;
+      assertionsRemoved: boolean;
+    }): Promise<boolean>;
     getWebAssemblyOutputFile(name: string): Int8Array | null;
   };
 }
@@ -55,6 +59,8 @@ export interface TeaVMProblem {
 export interface Linked {
   module?: Uint8Array<ArrayBuffer>;
   problems: TeaVMProblem[];
+  /** Why Java does not start this `main` (./launcher.ts). */
+  refused?: string;
 }
 
 /**
@@ -90,7 +96,7 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
   let compiler = create();
 
   // V8 13.6 and 14.6 (Node.js 24 and 26) miscompile the module once they optimize it, and from
-  // then on every link traps, with a new compiler too: V8 keeps its code for the same bytes. So
+  // then on every link fails, with a new compiler too: V8 keeps its code for the same bytes. So
   // the module is loaded again with a custom section of its own, which makes them other bytes.
   let reloads = 0;
   const reload = async () => {
@@ -103,36 +109,39 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
     compiler = create();
   };
 
+  /** What each compiler last said on a new module when it failed, until it does its work again. */
+  const known = new Map<string, string>();
+
   /**
-   * Does `work`, again on a new module if it trapped. Either compiler can also fail on a program
-   * rather than refuse it: javac throws where it needs a class of the JDK that TeaVM's library
-   * lacks, for one. Its state is lost then, so the next program gets a new compiler, and `failed`
-   * says so to the reader.
+   * Does `work`, again on a new module if it failed: V8's error arrives as an exception of Java's,
+   * like one of the compiler's own. Either compiler can also fail on a program rather than refuse
+   * it: javac throws where it needs a class of the JDK that TeaVM's library lacks, for one. Then
+   * the new module says the same, and `failed` says so to the reader; the compiler's state is
+   * lost, so the next program gets a new one.
    */
   const attempt = async <T>(
     who: string,
     work: () => T | Promise<T>,
     failed: (message: string) => T,
   ): Promise<T> => {
-    let thrown: unknown;
-    try {
-      return await work();
-    } catch (error) {
-      thrown = error;
-    }
-    if (thrown instanceof WebAssembly.RuntimeError) {
-      await reload();
+    for (let fresh = false; ; fresh = true) {
       try {
-        return await work();
-      } catch (error) {
-        thrown = error;
+        const done = await work();
+        known.delete(who);
+        return done;
+      } catch (thrown) {
+        // TeaVM's rejection is Java's object, which says nothing here.
+        const said = thrown instanceof Error ? thrown.message : "";
+        if (fresh) known.set(who, said);
+        if (known.get(who) === said) {
+          compiler = create();
+          return failed(
+            `${who} failed on this program${said === "" ? "" : `: ${said}`}. It may need a part of Java that is missing here.`,
+          );
+        }
+        await reload();
       }
     }
-    compiler = create();
-    const said = thrown instanceof Error ? thrown.message : String(thrown);
-    return failed(
-      `${who} failed on this program: ${said}. It may need a part of Java that is missing here.`,
-    );
   };
 
   const javac = (files: SourceFile[]): Compiled => {
@@ -164,25 +173,30 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
     return { ok, files, diagnostics, classes, mains };
   };
 
-  /** The class that starts `main` (./launcher.ts), its file and its name, if Java would start it. */
+  /** The class that starts `main` (./launcher.ts), its file and its name, or why there is none. */
   const launchers = new Map<string, Int8Array>();
   const launch = (classes: Compiled["classes"], main: string) => {
-    const own = classes.get(`${main.replaceAll(".", "/")}.class`);
-    const method = own && mainOf(listClass(new Uint8Array(own)).methods);
-    if (method === undefined) return undefined;
+    const own = classes.get(`${main.replaceAll(".", "/")}.class`) as Int8Array;
+    const method = mainOf(listClass(new Uint8Array(own)));
+    if (typeof method === "string") return method;
     const { files, path, main: start } = launcher(main, method);
     const key = files.map((f) => f.text).join("");
-    const content = launchers.get(key) ?? javac(files).classes.get(path);
-    if (content === undefined) return undefined;
-    launchers.set(key, content);
+    let content = launchers.get(key);
+    if (content === undefined) {
+      const made = javac(files);
+      content = made.classes.get(path);
+      if (content === undefined) throw new Error(made.diagnostics[0]?.message);
+      launchers.set(key, content);
+    }
     return { path, content, start };
   };
 
   const teavm = async (classes: Compiled["classes"], main: string): Promise<Linked> => {
     const starting = launch(classes, main);
+    if (typeof starting === "string") return { problems: [], refused: starting };
     compiler.clearOutputFiles();
     for (const [path, content] of classes) compiler.addOutputClassFile(path, content);
-    if (starting) compiler.addOutputClassFile(starting.path, starting.content);
+    compiler.addOutputClassFile(starting.path, starting.content);
     const problems: TeaVMProblem[] = [];
     const listener = compiler.onDiagnostic((d) =>
       problems.push({
@@ -193,8 +207,12 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
       }),
     );
     try {
-      const mainClass = starting?.start ?? main;
-      const ok = await compiler.generateWebAssembly({ outputName: "app", mainClass });
+      const ok = await compiler.generateWebAssembly({
+        outputName: "app",
+        mainClass: starting.start,
+        // `assert` does nothing unless Java is told to check it.
+        assertionsRemoved: true,
+      });
       const output = ok ? compiler.getWebAssemblyOutputFile("app.wasm") : null;
       return output === null ? { problems } : { module: new Uint8Array(output), problems };
     } finally {

@@ -4,6 +4,8 @@
  * from `main`'s argument; without `stdin` it asks for each line as it needs it. What `Scanner`
  * gives is what OpenJDK 25's does for the same text. Two programs that run at once, as those of
  * two playgrounds of a page do in one worker, each keep their own, and a stopped one ends alone.
+ * Then what a run shows: the lines of an exception's stack count from the reader's first, a `main`
+ * that Java does not start is refused, and a program that never ends has shown what it printed.
  * Run by the `java-input` check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/java/input.check.ts <package-dir>
@@ -151,7 +153,86 @@ await expect(
   },
   "AbortError, ok: B 4\nB 5\nB 6\n",
 );
+/** What the program ends with: its stderr, and its diagnostics with their lines. */
+async function ends(text: string, params: { firstLine?: number } = {}) {
+  const uri = pkg.open(text, { uri: "playground:///check/Main.java" });
+  const { status, items } = await pkg.produce(
+    { output: "run", textDocument: { uri }, trigger: "run", stdin: "", ...params },
+    { timeoutMs: 120_000 },
+  );
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  const said = items.map(({ data }) =>
+    Array.isArray(data)
+      ? data.map((d) => `[${d.range.start.line}: ${d.message}]`).join("")
+      : (data as { text: string }).text,
+  );
+  return `${status}: ${said.join("")}`;
+}
+await expect(
+  "a stack counts from the reader's first line, and marks the page's own",
+  () =>
+    ends(
+      [
+        'int half(int n) { if (n % 2 == 1) throw new IllegalArgumentException(n + " is odd");',
+        "    return n / 2; }",
+        "void main() {",
+        "    IO.println(half(3));",
+        "}",
+        "",
+      ].join("\n"),
+      { firstLine: 2 },
+    ),
+  [
+    'error: Exception in thread "main" java.lang.IllegalArgumentException: 3 is odd',
+    "\tat Main.half(Hidden.java:1)",
+    "\tat Main.main(Main.java:2)",
+    "[3: java.lang.IllegalArgumentException: 3 is odd]",
+  ].join("\n"),
+);
+await expect(
+  "a private main is refused",
+  () => ends("class Main {\n    private static void main(String[] args) {}\n}\n"),
+  "error: [0: Java does not start a private `main`: leave out `private`.]",
+);
+await expect(
+  "a main that needs an object nobody can make is refused",
+  () => ends("class Main {\n    Main(int size) {}\n    void main() {}\n}\n"),
+  "error: [0: Java starts a `main` that is not static only in a class with a constructor that takes nothing and is not private.]",
+);
 await pkg.close();
+
+const endless = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+await expect(
+  "a program that never ends has shown what it printed",
+  () =>
+    new Promise((resolve) => {
+      let shown = "";
+      const uri = endless.open(
+        [
+          "void main() {",
+          '    for (var word : List.of("a", "b", "c")) IO.println(word);',
+          "    while (true) IO.print('.');",
+          "}",
+          "",
+        ].join("\n"),
+        { uri: "playground:///check/Main.java" },
+      );
+      endless
+        .produce(
+          { output: "run", textDocument: { uri }, trigger: "run", stdin: "" },
+          {
+            timeoutMs: 120_000,
+            onItems: (items) => {
+              shown += items.map((i) => (i.data as { text: string }).text).join("");
+              if (/\.{100}/.test(shown)) resolve(shown.slice(0, 7));
+            },
+          },
+        )
+        .catch(() => resolve(shown.slice(0, 7)));
+    }),
+  "a\nb\nc\n.",
+);
+await endless.close();
 
 // A page that can ask: the program waits for each line, and sees nothing of the next one.
 const typed = await startPackage(dir, {

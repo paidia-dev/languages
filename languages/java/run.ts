@@ -17,7 +17,7 @@ import { serve } from "@paidia/worker";
 import { listClass } from "./bytecode.ts";
 import { type Compiled, type Java, loadCompiler } from "./compiler.ts";
 import { type Outcome, runProgram } from "./program.ts";
-import { documentDiagnostics, positions, sources, stackLine } from "./sources.ts";
+import { documentDiagnostics, explained, positions, shown, sources, stackLine } from "./sources.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const ORIGIN = { line: 0, character: 0 };
@@ -50,7 +50,12 @@ function lineRange(text: string, line: number) {
 }
 
 /** What the end of a run adds to its output. */
-function ending(outcome: Outcome, stderr: string, text: string, path: string) {
+function ending(
+  outcome: Outcome,
+  stderr: string,
+  text: string,
+  at: (stack: string) => number | undefined,
+) {
   if (outcome.ended === "returned" || (outcome.ended === "exit" && outcome.code === 0))
     return { status: "ok" as const, items: [] };
   const printed = (text: string): Item => ({
@@ -62,19 +67,16 @@ function ending(outcome: Outcome, stderr: string, text: string, path: string) {
       status: "error" as const,
       items: [printed(`The program ended with exit code ${outcome.code}.`)],
     };
-  // What the launcher printed (./launcher.ts), or what stopped the program without passing
-  // through Java: the browser's own limit of the stack, or of memory.
-  const uncaught = stderr.slice(stderr.lastIndexOf(UNCAUGHT));
-  if (!uncaught.startsWith(UNCAUGHT)) {
+  if (outcome.ended === "stopped") {
     const said = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
     return {
       status: "error" as const,
       items: [printed(`The browser stopped the program: ${said}`)],
     };
   }
-  const line = stackLine(uncaught, path);
+  const line = stderr.startsWith(UNCAUGHT) ? at(stderr) : undefined;
   if (line === undefined) return { status: "error" as const, items: [] };
-  const [message = ""] = uncaught.slice(UNCAUGHT.length).split("\n");
+  const [message = ""] = stderr.slice(UNCAUGHT.length).split("\n");
   const diagnostic = { range: lineRange(text, line), severity: 1, source: "java", message };
   return { status: "error" as const, items: [{ kind: DIAGNOSTICS, data: [diagnostic] }] };
 }
@@ -84,7 +86,7 @@ function start(java: Java, outputs: OutputDecl[]) {
     name: "java",
     outputs,
     produce: {
-      run: async ({ document, context, emit, stdin, argv, host, input, signal }) => {
+      run: async ({ document, context, firstLine, emit, stdin, argv, host, input, signal }) => {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
         const compiled = await java.compile(sources(document.text, hidden), signal);
         const items = report(compiled);
@@ -109,7 +111,8 @@ function start(java: Java, outputs: OutputDecl[]) {
             ],
           };
 
-        const { module, problems } = await java.link(compiled, main, signal);
+        const { module, problems, refused } = await java.link(compiled, main, signal);
+        if (refused !== undefined) return { status: "error", items: [...items, failure(refused)] };
         if (module === undefined) {
           const at = positions(document.text);
           items.push({
@@ -124,8 +127,8 @@ function start(java: Java, outputs: OutputDecl[]) {
               // Most often a method that TeaVM's library calls and does not have.
               message:
                 file === path || file === null
-                  ? message
-                  : `${message} (${file.slice(file.lastIndexOf("/") + 1)}:${line})`,
+                  ? explained(message)
+                  : `${explained(message)} (${file.slice(file.lastIndexOf("/") + 1)}:${line})`,
             })),
           });
           return { status: "error", items };
@@ -139,19 +142,26 @@ function start(java: Java, outputs: OutputDecl[]) {
             argv: argv ?? [],
             // Input given before the run is all of it, as with `java Main.java < file`.
             ask: stdin === undefined && host.features.includes("input") ? input : undefined,
+            place: (file, line) => shown({ file, line }, path, firstLine),
             signal,
           },
           (stream, text) => {
-            // The stack an uncaught exception prints is the last thing on it.
-            if (stream === "stderr") stderr = (stderr + text).slice(-65536);
+            if (stream === "stderr") {
+              // From the exception that left `main` on; before it, enough to see where it begins.
+              stderr += text;
+              const at = stderr.lastIndexOf(UNCAUGHT);
+              stderr = at < 0 ? stderr.slice(-UNCAUGHT.length) : stderr.slice(at, at + 65536);
+            }
             emit([{ kind: "text/x-ansi", data: { stream, text } }]);
           },
         );
-        const end = ending(outcome, stderr, document.text, path);
+        const end = ending(outcome, stderr, document.text, (stack) =>
+          stackLine(stack, path, firstLine),
+        );
         return { status: end.status, items: [...items, ...end.items] };
       },
 
-      bytecode: async ({ document, context, signal }) => {
+      bytecode: async ({ document, context, firstLine, signal }) => {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
         const compiled = await java.compile(sources(document.text, hidden), signal);
         if (!compiled.ok) return { status: "error", items: report(compiled) };
@@ -162,10 +172,11 @@ function start(java: Java, outputs: OutputDecl[]) {
         let line = 0;
         for (const content of compiled.classes.values()) {
           const listing = listClass(new Uint8Array(content));
-          // The document's classes, not the hidden code's.
-          if (listing.file !== path) continue;
+          // The reader's classes, not the page's own.
+          const own = listing.lines.filter((l) => l.source >= firstLine);
+          if (listing.file !== path || (own.length === 0 && listing.lines.length > 0)) continue;
           const lines = listing.text.split("\n");
-          for (const mapping of listing.lines)
+          for (const mapping of own)
             mappings.push({
               from: {
                 start: { line: line + mapping.line, character: 0 },
