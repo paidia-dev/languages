@@ -2650,16 +2650,15 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
   return `div`'s result in one number, as Linux does. No other file operation is there: a program that asks for one is not linked,
   and the message names it.
 - **Browsers.** 64-bit memories are in Chrome and Edge since 133, Firefox since 134 and Safari since
-  27.3: 75.9 % of readers (caniuse.com, "Memory64", 2026-12-22). The three browsers
-  of the tests have them too (Chromium 159, Firefox 159, WebKit 27.2).
-  The worker asks when such a text runs, and says in a sentence that this browser cannot run it yet;
-  the editor, the interpreter, the passes and texts of 32 bits work without. No fallback: it would be a
-  lowering of pointers of our own (L47).
+  27.3: 75.9 % of readers (caniuse.com, "Memory64", 2026-12-22). The three browsers of the tests have
+  them (Chromium 159, Firefox 159, WebKit 27.2). The worker asks when such a text runs, and says in a
+  sentence that this browser cannot run it yet; the editor, the interpreter, the passes and texts of
+  32 bits work without. No fallback: it would be a lowering of pointers of our own (L47).
 - **A text without a target** is taken for x86-64 Linux. A text written by hand has no `target`
-  line as a rule, and its `declare ptr @malloc(i64)` is for a machine whose `size_t` has 64 bits:
-  LLVM's language reference and its tutorial write it so, and `lli` and clang take such a text for
-  the reader's own machine. A text copied from the C package's "LLVM IR" output is for wasm32, so that
-  output begins with its `target triple`.
+  line as a rule, and is for a machine whose `size_t` has 64 bits: LLVM's language reference calls
+  `@malloc(i64 64)`, and `lli` and clang take such a text for the reader's own machine. A text copied
+  from the C package's "LLVM IR" output is for wasm32, so that output begins with its
+  `target triple`.
 - **`printf` is told the types of its values,** and stops at one that its format does not fit
   (`runtime/format.h`), in the interpreter too.
 - **Undefined behaviour ends the compiled program** where LLVM leaves it to chance and a check is
@@ -2668,18 +2667,18 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
 - **The interpreter** (`interpreter`) is where the rest is seen: `llubi` knows poison and `undef`,
   and stops where a program does something undefined, with the reason: a branch on poison, an address
   out of bounds, memory used after it was freed. Not everything: a value that was never written, or
-  `undef`, it takes for some value and does not report. It lists the steps, each with its
-  line and result, the first 150 and the last 50 of at most a million. Of the C library it has
-  what `llubi` brings, with `printf`'s flags and widths added by a patch (`llubi.patch`), and ten
-  functions written in LLVM IR (`runtime/interpreter.def`). It stops a
-  program without an end too, so the reader sees where it goes round.
+  `undef`, it takes for some value and does not report. It lists the steps, each with its line and
+  result, the first 150 and the last 50 of at most a million. Of the C library it has what `llubi`
+  brings, with `printf`'s flags and widths added by a patch (`llubi.patch`), and ten functions written
+  in LLVM IR (`runtime/interpreter.def`). It stops a program without an end too, so the reader sees
+  where it goes round.
 - **Passes** (`passes`): up to three of fifteen passes, one after the other, or the pipeline the
   text names in a `RUN:` line as LLVM's own tests do, which may be any that `opt` takes, analyses
-  such as `print<domtree>` too. The first lines of the result name the options of that line that are left
-  out, or say that it has no pipeline. `optimized` is a whole optimization, O0 to O3 or for size, which
-  since LLVM 23 is O2 with the attribute `optsize`. The result begins with the command that makes
-  it, and each line is linked to the reader's line it comes from. A function with `optnone`, which
-  clang writes at O0, is left alone by every pass: a sentence says so.
+  such as `print<domtree>` too. The first lines of the result name the options of that line that are
+  left out, or say that it has no pipeline. `optimized` is a whole optimization, O0 to O3 or for
+  size, which since LLVM 23 is O2 with the attribute `optsize`. The result begins with the command
+  that makes it, and each line is linked to the reader's line it comes from. A function with
+  `optnone`, which clang writes at O0, is left alone by every pass: a sentence says so.
 - **Control flow** (`graph`): a graph for each function, its edges with LLVM's words (T, F, a
   switch's values), its blocks linked to the text. The framework's labels are one line, so a block
   shows its name and not its instructions. Not LLVM's `dot-cfg`: that is a file for another
@@ -2696,34 +2695,38 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
 - **The grammar** is written here from the words of LLVM's lexer: LLVM's own for editors, and
   Shiki's, do not know `ptr`.
 - **What does not run says why:** another processor's intrinsics, types (`x86_fp80`) and assembly,
-  a pointer of another width than 32 or 64 bits, a function that nothing defines, C++'s library.
+  a pointer of another width than 32 or 64 bits, a function that nothing defines, C++'s library, a
+  function that shares a structure with the program that Linux has in another form (on 32 bits most
+  that do, on 64 `regexec`), rounding modes.
   C's `va_list` is refused for every machine but WebAssembly: clang writes into the text how that
   machine keeps the values of `...`, and a program made of it would read others. `va_arg`, LLVM's
   own instruction, works; clang writes it for Apple's ARM.
 - **Compared with LLVM on Linux** (`llvm-ir-native`; nixpkgs' LLVM is 23.1.6). Seven C programs,
-  compiled by clang for x86-64 at O0 and O2, and six texts print the same here at O0 and O2, and
+  compiled by clang for x86-64 at O0 and O2, and seven texts print the same here at O0 and O2, and
   end with the same status; so do four of them in the interpreter. One of the texts has every
-  operation and intrinsic that LLVM makes a call of for WebAssembly (`native/calls.ts`). Four texts are the same after
-  each of the fifteen passes and after O0 to O3. What differs:
+  operation and intrinsic that LLVM makes a call of for WebAssembly (`native/calls.ts`), but for
+  three that no library here has: `roundeven` of an `fp128`, and a `half` from one or back. Four
+  texts are the same after each of the fifteen passes and after O0 to O3. What differs:
   - an address printed by `%p` is another, and a null one is `0`, not `(nil)`; `rand` and some of
-    `strerror`'s texts are musl's;
+    `strerror`'s texts are musl's, whose mathematics leaves `errno` alone;
   - LLVM knows no costs of another processor here, so the vectorizer and the unroller may choose
     otherwise: a loop that x86-64 gets in vectors at O2 stays as it is. The result says so in its
     first lines;
   - memory ends at 512 MB, calls nest as deep as the browser allows (L34).
-- **Sizes,** compressed: 14.8 MB, 13.4 MB of it the C package's compiler and 0.5 MB its library.
-  The editor needs 0.9 MB: `ir.wasm` (0.8 MB) and the language reference. On disk 65 MB, 61 of
-  them in a site's directory already if it has C.
-- **Times** in seconds, in Chromium, Firefox and WebKit; the load was 50 on 16 cores. The text is
-  the example "Variables, for the passes".
+- **Sizes,** compressed: 15.3 MB, 13.4 MB of it the C package's compiler and 0.5 MB its library. The
+  library for 64 bits is another 0.5 MB, marked `lazy`; no host fetches a file later than the rest yet
+  (L60). The editor needs 0.9 MB: `ir.wasm` (0.8 MB) and the language reference. On disk 68.3 MB,
+  63.6 of them in a site's directory already if it has C.
+- **Times** in seconds, in Chromium, Firefox and WebKit; the load was 60 on 16 cores. The text is
+  the example "Variables, for the passes", which has no target and so runs with 64-bit pointers.
 
   | | No limit | Half a core (the first two) |
   |---|---|---|
-  | start of both workers | 1.2, 2.3, 3.7 | 2.3, 5.9 |
-  | first error shown, after the start | 0.4, 0.6, 0.7 | 0.9, 0.9 |
-  | first run | 0.3, 0.2, 0.5 | 0.6, 0.3 |
+  | start of both workers | 1.0, 1.7, 3.0 | 2.1, 5.4 |
+  | first error shown, after the start | 0.3, 0.4, 0.4 | 0.6, 0.9 |
+  | first run | 0.3, 0.1, 0.3 | 0.7, 0.4 |
   | run after that | 0.1, 0.1, 0.2 | 0.2, 0.2 |
-  | first result of passes | 0.1, 0.1, 0.2 | 0.1, 0.1 |
+  | first result of passes | 0.1, 0.1, 0.1 | 0.2, 0.0 |
 
   A run may take 60 s, as in C. After 200 runs in one page, all outputs in turn, each browser has
   as much memory as after the first ones.

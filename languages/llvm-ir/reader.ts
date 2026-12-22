@@ -14,7 +14,8 @@ export interface Problem {
    * `asm`, `module asm`, `intrinsic`, `type`: another processor's, its name or text the message.
    * `pointers`: of a width no program has here, the message. `bytes`: the highest byte first.
    * `layout`: a structure, the message, that lies otherwise in the machine's memory than in
-   * WebAssembly's. `other`: a function that is not a 32-bit Linux's here, its name the message.
+   * WebAssembly's. `other`: a function that is not Linux's here, its name the message; `rounding`:
+   * one that sets or reads what WebAssembly has not.
    * `varargs`: reads what `va_start` left as the text's machine keeps it. `more`: the reader found
    * this many errors and looked no further.
    */
@@ -30,6 +31,7 @@ export interface Problem {
     | "bytes"
     | "layout"
     | "other"
+    | "rounding"
     | "varargs"
     | "more"
     | "stopped";

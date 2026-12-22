@@ -206,7 +206,15 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
       return {
         ...found(
           2,
-          `\`@${first}\` shares structures or numbers with the program that a 32-bit Linux has in another form than the C library here: a program that calls it does not run here.`,
+          `\`@${first}\` shares structures or numbers with the program that Linux has in another form than the C library here: a program that calls it does not run here.`,
+        ),
+        noProgram: true,
+      };
+    case "rounding":
+      return {
+        ...found(
+          2,
+          `\`@${first}\` is for rounding modes or for the flags of floating-point exceptions, and WebAssembly has neither: a program that calls it does not run here.`,
         ),
         noProgram: true,
       };

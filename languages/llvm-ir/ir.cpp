@@ -293,14 +293,20 @@ static json::Object namesOf(const Reading &R, const Function &F, ModuleSlotTrack
 }
 
 /**
- * Functions of C's library that fill or read a structure, or a number, which a 32-bit Linux has in
- * another form than the library here. That of a 64-bit text has them as Linux.
+ * Functions of C's library that fill or read a structure, or a number, which Linux has in another
+ * form than the library here: that of a 64-bit text has all but one as Linux.
  */
+static constexpr StringLiteral OfLinux64[] = {"regexec"};
 static constexpr StringLiteral OfLinux32[] = {
     "__errno_location", "clock", "clock_gettime", "ctime", "difftime", "fcntl", "fstat", "fstatat",
     "getrusage", "gettimeofday", "gmtime", "gmtime_r", "localeconv", "localtime", "localtime_r",
     "lstat", "mktime", "nanosleep", "open", "openat", "readdir", "scandir", "select", "sigaction",
     "stat", "strerror", "strftime", "time", "times"};
+
+/** What WebAssembly has nothing of, and the library answers as if it did. */
+static constexpr StringLiteral OfRounding[] = {
+    "feholdexcept", "feraiseexcept", "fesetenv", "fesetexceptflag", "fesetround", "fetestexcept",
+    "feupdateenv", "llvm.set.rounding"};
 
 /**
  * Where a function that is no WebAssembly reads or passes on what `va_start' left for it, by other
@@ -375,10 +381,13 @@ static void system(const Reading &R, json::Array &Problems) {
       Refuse("layout", nullptr, S->hasName() ? ("%" + S->getName()).str() : printed(*S));
       break;
     }
-  if (!is64Bit(M))
-    for (StringRef Name : OfLinux32)
+  auto RefuseUses = [&](StringRef Kind, ArrayRef<StringLiteral> Names) {
+    for (StringRef Name : Names)
       if (const Function *F = M.getFunction(Name); F && F->isDeclaration() && !F->use_empty())
-        Refuse("other", *F->user_begin(), Name);
+        Refuse(Kind, *F->user_begin(), Name);
+  };
+  RefuseUses("other", is64Bit(M) ? ArrayRef(OfLinux64) : ArrayRef(OfLinux32));
+  RefuseUses("rounding", OfRounding);
   for (const Function &F : M)
     if (const Instruction *I = readsArguments(F))
       return Refuse("varargs", I, "");

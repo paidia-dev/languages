@@ -53,6 +53,9 @@ const ansi = (stream: Stream, text: string): Item => ({
   data: { stream, text },
 });
 
+/** How the program ended. The `id` keeps it apart from what the program wrote. */
+const ending = (item: Item): Item => ({ ...item, id: "end" });
+
 /** As clang writes and colours what it says. */
 function message(
   place: string,
@@ -163,9 +166,8 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
         flush();
         const at = line > 0 ? source.at(line - 1, column - 1) : undefined;
         const range = at && source.word(at);
-        emit([
-          message(line > 0 ? source.place(line - 1, range) : "", "runtime error", text, range),
-        ]);
+        const place = line > 0 ? source.place(line - 1, range) : "";
+        emit([ending(message(place, "runtime error", text, range))]);
       },
     });
     flush();
@@ -173,7 +175,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
     // The error says why already.
     if (explained) return "error";
     const why = ended.reason ?? `The program ended with status ${ended.status}`;
-    return { status: "error", items: [ansi("stderr", `${why}\n`)] };
+    return { status: "error", items: [ending(ansi("stderr", `${why}\n`))] };
   };
 
   const interpreter = async (context: ProduceContext): Promise<Produced> => {
@@ -192,14 +194,14 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
     const range = at && source.whole(at.line);
     const place = line >= 0 ? source.place(line, range) : "";
     const say = (kind: "error" | "undefined behaviour", text: string) =>
-      items.push(message(place, kind, text, range));
+      items.push(ending(message(place, kind, text, range)));
     switch (ran.kind) {
       case "ended":
         if (ran.status !== 0)
-          items.push(ansi("stderr", `The program ended with status ${ran.status}\n`));
+          items.push(ending(ansi("stderr", `The program ended with status ${ran.status}\n`)));
         break;
       case "aborted":
-        items.push(ansi("stderr", "Aborted\n"));
+        items.push(ending(ansi("stderr", "Aborted\n")));
         break;
       case "undefined":
         say("undefined behaviour", `${ran.message}`.trim());

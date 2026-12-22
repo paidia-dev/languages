@@ -178,11 +178,19 @@ const cases: Produces[] = [
     text: `target triple = "i386-unknown-linux-gnu"\n%pair = type { i32, i64 }\n@p = global %pair zeroinitializer\n${main("ret i32 0")}`,
     want: ["error", "1:1", "`%pair` at other places in memory"],
   },
-  {
-    name: "a function of the C library that is another one on a 32-bit Linux",
-    text: `target triple = "i386-unknown-linux-gnu"\ndeclare ptr @localtime(ptr)\n${main("%t = call ptr @localtime(ptr null)", "ret i32 0")}`,
-    want: ["error", "4:3", "`@localtime` shares structures or numbers"],
-  },
+  ...(
+    [
+      ["i386", "localtime", "shares structures or numbers"],
+      ["x86_64", "regexec", "shares structures or numbers"],
+      ["x86_64", "fesetround", "WebAssembly has neither"],
+    ] as const
+  ).map(
+    ([machine, name, why]): Produces => ({
+      name: `\`${name}\` of a Linux for ${machine}`,
+      text: `target triple = "${machine}-unknown-linux-gnu"\ndeclare i32 @${name}(i32)\n${main(`%t = call i32 @${name}(i32 0)`, "ret i32 0")}`,
+      want: ["error", "4:3", `\`@${name}\` `, why],
+    }),
+  ),
   ...(["run", "interpreter"] as const).flatMap((output) =>
     (
       [

@@ -319,7 +319,12 @@ let
             "ir.wasm"
             "c.tar"
             "program.a"
-            "wide.tar"
+            # Read when the first text for a 64-bit machine runs; no host fetches it later than the
+            # rest yet.
+            {
+              path = "wide.tar";
+              lazy = true;
+            }
             "config.json"
           ] { probes = [ "exnref" ]; })
         ];
@@ -364,20 +369,10 @@ let
         cp ${root}/examples/* $out/examples/
       '';
     in
-    # Only a text for a 64-bit machine needs its library, so it is marked `lazy' as cc.nix marks the
-    # standard modules, and for the same reasons by hand.
-    (cp.mkLanguage pkgs {
+    cp.mkLanguage pkgs {
       id = "llvm-ir";
       inherit src source;
-    }).overrideAttrs
-      (package: {
-        buildCommand = package.buildCommand + ''
-          ${lib.getExe pkgs.jq} '
-            .workers[].variants[].files[] |= if .path == "wide.tar" then .lazy = true else . end
-          ' $out/manifest.json > manifest.json
-          cp manifest.json $out/manifest.json
-        '';
-      });
+    };
 in
 {
   flake.engines.llvm-ir = cp.mkEngine "llvm-ir" (pkgs: { }: mkPackage pkgs);

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -39,7 +40,7 @@ test("LLVM IR runs, shows its steps and what LLVM makes of it, and an error as i
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("llvm-ir"));
   await page.evaluate(({ uri, text }) => window.harness.editor("llvm-ir", uri, text), {
@@ -56,6 +57,17 @@ test("LLVM IR runs, shows its steps and what LLVM makes of it, and an error as i
   await expect(editor).toHaveAttribute("data-ran", /12 squared: 144/, { timeout: 120_000 });
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
+
+  // A text for a 32-bit machine, whose program has the C package's library.
+  const narrow = await page.evaluate(async () => {
+    const uri = "playground:///llvm-ir/narrow.ll";
+    const text =
+      'target triple = "wasm32-unknown-wasip1"\n@word = constant [6 x i8] c"hello\\00"\ndeclare i32 @puts(ptr)\ndefine i32 @main() {\n  call i32 @puts(ptr @word)\n  ret i32 0\n}\n';
+    window.harness.open("llvm-ir", uri, text);
+    const { streamed, result } = await window.harness.run("llvm-ir", uri, "run");
+    return JSON.stringify([...streamed, ...(result.items ?? [])]);
+  });
+  expect(narrow).toContain("hello");
 
   // Undefined behaviour, which the interpreter finds and links to its line.
   const poison = await page.evaluate(async () => {

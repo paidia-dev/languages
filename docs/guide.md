@@ -74,7 +74,8 @@ Routes of one language or two:
   once per command over files in memory by a server in TypeScript; the editor has clangd, as its own
   language server like `typescript`'s
 - `llvm-ir`: the same module, which has LLVM's `opt` too; the editor and an interpreter are LLVM's own
-  libraries behind a small C++ file, built for WASI
+  libraries behind a small C++ file, built for WASI; a program with 64-bit pointers is linked with
+  Emscripten's C library, which has a build for them
 - `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
   port, each run in the worker as a process with files in memory
 - `csharp`, `fsharp`: a compiler written in .NET (Roslyn, F#'s) and the reader's program, on .NET's
