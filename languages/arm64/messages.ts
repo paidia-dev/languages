@@ -52,10 +52,11 @@ const SIZE_OF: Record<string, number> = {
   ".xword": 8,
 };
 
-/** Warnings for what assembles and does not run, by LLVM's name of the form. */
-export const WARNINGS: Record<string, string> = {
-  SVC: "There is no operating system here, so this stops the program: print with `msr console, x0`, end with `hlt`",
-};
+/** The number of macOS's `svc`, which Linux does not look at. */
+export const MACOS_SVC = 0x80;
+/** What to say of it. */
+export const MACOS =
+  "`svc #0x80` with a number in `x16` calls macOS, which is not here. Linux's `read` (63), `write` (64) and `exit` (93) are: `svc #0` with that number in `x8`";
 
 /** The instruction or directive a statement starts with, in small letters. */
 const nameOf = (statement: string) => /^[.\w]+/.exec(statement)?.[0].toLowerCase() ?? "";

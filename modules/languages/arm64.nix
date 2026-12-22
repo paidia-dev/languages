@@ -20,8 +20,9 @@
 #   checks.arm64-examples
 #       The examples again, as the kit does not count them separately.
 #   checks.arm64-behaviour
-#       What the kit does not ask (languages/arm64/check.ts): the four outputs, input, each
-#       way a program stops, runs at the same time, the messages, the help and the colours.
+#       What the kit does not ask (languages/arm64/check.ts): the four outputs, input, the
+#       calls of Linux, each way a program stops, runs at the same time, the messages, the
+#       help and the colours.
 #   checks.arm64-reference
 #       Programs, refused statements and two words of every kind of instruction that runs,
 #       against what LLVM's tools and the emulator Unicorn gave (languages/arm64/reference.ts).
@@ -104,7 +105,7 @@ let
   sourceFor = pkgs: {
     name = "ARM assembly (A64)";
     version = "LLVM ${(toolchainFor pkgs).version}, ASim 2026-06-10";
-    description = "Assembly for 64-bit ARM processors, in the GNU syntax: assembled by LLVM, run by ASim, a simulator made for teaching. It has the integer instructions, loads, stores and branches of A64, without floating point, vectors and atomics, and it runs no Linux programs: a program prints with `msr console, x0`, reads keys with `mrs x0, console` and ends with `hlt #0`.";
+    description = "Assembly for 64-bit ARM processors, in the GNU syntax: assembled by LLVM, run by ASim, a simulator made for teaching. It has the integer instructions, loads, stores and branches of A64, without floating point, vectors and atomics. Of Linux there are the calls `read`, `write` and `exit` (`svc #0`, the number in `x8`); ASim's own console prints with `msr console, x0` and reads a key with `mrs x0, console`, and `hlt #0` ends a program too.";
     aliases = [
       "aarch64"
       "a64"
@@ -169,7 +170,7 @@ let
               "config.json"
             ];
             policy = "wasm";
-            # `mrs x0, console' asks the reader for a line.
+            # `mrs x0, console' and Linux's `read' ask the reader for a line.
             features = [ "input" ];
           }
         ];
@@ -193,6 +194,10 @@ let
             file = "hello";
           }
           {
+            name = "Hello, world, by Linux's calls";
+            file = "linux-hello";
+          }
+          {
             name = "Recursion and a stack";
             file = "factorial";
           }
@@ -204,6 +209,10 @@ let
             name = "Input";
             # The site shows the input field on `input.*' (docs/plan.md L15).
             file = "input";
+          }
+          {
+            name = "Lines of input, by Linux's calls";
+            file = "linux-read";
           }
           {
             name = "A load outside the memory";

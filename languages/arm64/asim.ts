@@ -9,7 +9,7 @@ import type { CacheShape } from "./assembler.ts";
 /** An instruction as ASim decoded it. */
 export interface Decoded {
   opcode: string;
-  /** The immediate of `hlt` and `brk`. */
+  /** The immediate of `hlt`, `brk` and `svc`. */
   j: number | bigint;
   /** The register `br`, `blr` and `ret` read, or a load's or store's address comes from. */
   n: number;

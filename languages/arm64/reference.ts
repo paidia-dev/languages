@@ -178,7 +178,7 @@ for (const line of readFileSync(join(import.meta.dirname, "reference.jsonl"), "u
     word(entry, states);
   }
 }
-// `hlt` and `brk` end a program, `svc` stops it; the system registers are the programs'.
+// `hlt` and `brk` end a program, `svc` calls Linux; the system registers are the programs'.
 const untested = [...FORMS].filter(
   (f) => !forms.has(f) && !/^(HLT|BRK|SVC|MRS .*|MSR .*)$/.test(f),
 );

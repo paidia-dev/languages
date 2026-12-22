@@ -6,8 +6,8 @@
  *   node languages/arm64/check.ts <package-dir>
  *
  * The kit proves the workers answer; this proves what they answer: the four
- * outputs of one run, the reader's input, each way a program stops, runs at the
- * same time, what is said of a text that does not assemble, and that the help and
+ * outputs of one run, the reader's input, the calls of Linux, each way a program
+ * stops, runs at the same time, what is said of a text that does not assemble, and that the help and
  * the grammar cover every instruction that runs here. Whether the instructions do
  * what they should is reference.ts's.
  */
@@ -197,23 +197,161 @@ there:  .space 16
     p.status === "ok" && p.stdout === "né\n\u{1F600}x\n",
     () => p,
   );
-  // The field's text is the whole input, also where the page could ask; an empty field asks.
+  // The field's text is the whole input, also where the page could ask.
   const field = await program(echo, "field", asking)("run");
   expect(
     "text in the input field is read, and no more asked",
     field.stdout === "field\n",
     () => field,
   );
-  const asked = await program(echo, "", asking)("run");
-  expect("an empty input field asks the reader", asked.stdout === "typed\nlater\n", () => asked);
   const none = await program(echo)("run");
   expect("no input is an end", none.status === "ok" && none.stdout === "", () => none);
   const polls = await program("loop: mrs x0, console\nb loop\n", "a")("run");
   expect(
     "one that waits for a key after the end stops there",
     polls.status === "ok" &&
-      /^Stopped on line [12]: it waits for a key, and the input has ended\.\n$/.test(polls.stderr),
+      /^Stopped on line [12]: it reads on, and the input has ended\.\n$/.test(polls.stderr),
     () => polls,
+  );
+}
+
+// The calls of Linux. What they answer and leave was compared once with Linux itself (L51).
+{
+  // `call 64, 1, buffer, 3`: a call with its number and arguments.
+  const CALL =
+    ".macro call number, file, buffer, size\nmov x0, \\file\nadr x1, \\buffer\nldr x2, =\\size\nmov x8, \\number\nsvc #0\n.endm\n";
+  const EXIT = "\nmov x0, #0\nmov x8, #93\nsvc #0\n";
+  // Each call's result is kept from x20 on.
+  const of = program(
+    `${CALL}cmp x0, #1
+call 64, 1, text, 2             // cuts é
+mov x20, x0
+call 64, 2, text, 3
+call 64, 1, text+2, 5
+mrs x21, nzcv
+call 64, 1, text, 9000          // more than there is
+mov x22, x0
+call 64, 3, text, 1
+mov x23, x0
+call 63, 1, text, 1
+mov x24, x0
+mov x0, #1
+mov x1, #0x800
+svc #0                          // read, of a wrong descriptor and address
+mov x25, x0
+mov x0, #2
+mov x8, #64
+svc #0
+mov x26, x0
+mov x0, #2
+mov x2, #0
+svc #0
+mov x27, x0${EXIT}
+.data
+text: .ascii "né€\\n"
+`,
+  );
+  const wrote = await of("run");
+  expect(
+    "write: both streams, a character cut between two calls whole",
+    wrote.status === "ok" && wrote.stdout === "né€\nné€\n" && wrote.stderr === "né",
+    () => wrote,
+  );
+  const x = new Map(
+    ((await of("registers")).tables[0] ?? []).map((row) => {
+      const [name, , value] = row.split(" ");
+      return [name, value] as const;
+    }),
+  );
+  const results = ["x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27"].map((r) => x.get(r));
+  expect(
+    "the counts, -EBADF and -EFAULT in x0; the flags and x8 as they were",
+    results.join() === "2,2147483648,7,-9,-9,-9,-14,0" && x.get("x8") === "93",
+    () => ({ results, x: [...x] }),
+  );
+
+  const read = program(
+    `${CALL}call 63, 0, buffer, 4
+mov x20, x0
+mrs x21, console
+call 63, 0, buffer+4, 100       // the rest of the line
+mov x22, x0
+call 63, 0, fixed, 100
+mov x23, x0
+call 63, 0, last-3, 100         // up to the end of the memory
+mov x24, x0
+call 63, 0, buffer+8, 100
+mov x25, x0
+call 63, 0, buffer, 100
+mov x26, x0
+call 64, 1, buffer, 10${EXIT}
+.section .rodata
+fixed: .byte 0
+.bss
+buffer: .space 20
+last:
+`,
+    "né!€und\nzwei",
+  );
+  const got = await read("run");
+  const memory = await read("memory");
+  const registers = await read("registers");
+  expect(
+    "read: a line at a time, what the buffer holds of it, shared with the console; 0 at the end",
+    got.stdout === "né!und\ni\n" &&
+      registers.tables[0]?.filter((row) => /^x2\d/.test(row)).join() ===
+        "x20 0x4 4,x21 0x20ac 8364,x22 0x4 4,x23 0xfffffffffffffff2 -14,x24 0x3 3,x25 0x2 2,x26 0x0 0",
+    () => ({ got, registers }),
+  );
+  expect(
+    "the memory shows what was read",
+    memory.tables[0]?.some((row) => row.includes('buffer+3 21 75 6e 64 0a 69 0a "!und\\ni\\n"')) ===
+      true,
+    () => memory,
+  );
+  const both = `${CALL}first: mrs x0, console
+cbz x0, end
+msr console, x0
+cmp x0, #'\\n'
+b.ne first
+again: call 63, 0, line, 256
+cbz x0, end
+mov x2, x0
+mov x0, #1
+mov x8, #64
+svc #0
+b again
+end:${EXIT}.bss
+line: .space 256
+`;
+  const asked = await program(both, "", asking)("run");
+  expect(
+    "an empty input field asks the reader, for the console and for `read`",
+    asked.stdout === "typed\nlater\n",
+    () => asked,
+  );
+  const reads = await program(
+    "mov x8, #63\nadr x1, a\nmov x2, #1\nloop: mov x0, #0\nsvc #0\nb loop\n.bss\na: .byte 0",
+    "a",
+  )("run");
+  expect(
+    "one that reads on after the end stops there",
+    reads.status === "ok" &&
+      reads.stderr === "Stopped on line 5: it reads on, and the input has ended.\n",
+    () => reads,
+  );
+  const flood = assembler.assemble(
+    "adr x1, much\nldr x2, =1500000\nmov x8, #64\nloop: mov x0, #1\nsvc #0\nb loop\n.bss\nmuch: .space 1500000\n",
+  );
+  const machine = flood.program && new Machine(flood.program);
+  const slices = [1, 2].map(() => [
+    machine?.run(Number.POSITIVE_INFINITY),
+    machine?.printed().map((p) => p.text.length),
+  ]);
+  expect(
+    "a slice ends once it has printed much",
+    JSON.stringify(slices) === "[[null,[1500000]],[null,[1500000]]]",
+    () => slices,
   );
 }
 
@@ -275,7 +413,35 @@ for (const [name, text, status, said, line] of [
     "no multiple of 16",
     1,
   ],
-  ["a system call", "svc #0", "error", "there is none here", 0],
+  ["exit", "mov x0, #0\nmov x8, #93\nsvc #0", "ok", "", undefined],
+  [
+    "exit with a status, of which Linux keeps the low byte",
+    "nop\nmov x0, #259\nmov w8, #94\nsvc #0",
+    "error",
+    "The program exited with code 3.\n",
+    undefined,
+  ],
+  [
+    "another call of Linux",
+    "mov x8, #56\nsvc #0",
+    "error",
+    "line 2: this calls Linux with the number 56 in `x8`, and that call is not here; there are `read` (63)",
+    1,
+  ],
+  [
+    "a call of macOS",
+    "mov x16, #4\nsvc #0x80",
+    "error",
+    "line 2: `svc #0x80` with a number in `x16` calls macOS, which is not here.",
+    1,
+  ],
+  [
+    "a wrong check, after exit",
+    "mov x8, #93\nsvc #0\n.data\na: .word 1\n.mverify a, 2",
+    "error",
+    "",
+    undefined,
+  ],
   ["a wrong check", "hlt #0\n.data\na: .word 1\n.mverify a, 2", "error", "", undefined],
   ["an error of the text", "nop\nfmov d0, #1.0", "error", "line 2: `fmov` does not run", 1],
 ] as [string, string, string, string, number | undefined][]) {
@@ -509,12 +675,12 @@ console: .ascii "msr console, x0"
       Buffer.from(padded.image).toString("hex", 4, 16) === "1f2003d5".repeat(3),
     () => padded,
   );
-  const lost = assembler.assemble("mov w0, #0x10000ffff\nsvc #0\n").problems;
+  const lost = assembler.assemble("mov w0, #0x10000ffff\nsvc #0\nsvc #0x80\n").problems;
   expect(
-    "warnings of a constant that loses its high bits, and of a system call",
-    lost.map((p) => p.severity).join() === "2,2" &&
+    "warnings of a constant that loses its high bits, and of a call of macOS",
+    lost.map((p) => `${p.severity} ${p.range.start.line}`).join() === "2 0,2 2" &&
       /^`w0` holds 32 bits/.test(lost[0]?.message ?? "") &&
-      /^There is no operating system/.test(lost[1]?.message ?? ""),
+      /calls macOS, which is not here/.test(lost[1]?.message ?? ""),
     () => lost,
   );
 }

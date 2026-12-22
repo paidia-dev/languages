@@ -2421,13 +2421,23 @@ teaching (MIT licence), runs it.
   others as a wrong instruction, so what runs is a list of what was found right, 239 of LLVM's
   names for the forms of instructions, not a list of what was found wrong. Any other is an error at
   its line that names what is missing: floating point and vectors, atomics, barriers, pointer
-  authentication. `svc` stops the program, with a warning as it is typed.
-- **Outputs.** `run` is the console: `msr console, x0` prints a character. A fault is a diagnostic
-  at its instruction, and `.mverify`, ASim's check of the memory after `hlt`, gives verdicts.
-  `registers` (with the flags, `pc` and the count of instructions) and `memory` (each place the
-  program wrote, by label, and what a `.cache` would have held) show the machine that run left;
-  asked alone, they run the program themselves. `listing` is the machine code beside its
-  statements, and the data as bytes, made as the text changes.
+  authentication.
+- **Linux's calls.** Tutorials print with `svc #0`, so the machine answers four calls as Linux on
+  arm64 numbers and answers them: `read` (63) of descriptor 0, `write` (64) to 1 and 2, `exit` (93)
+  and `exit_group` (94), the number in `x8`. `x0` gets the count, `-EBADF` for any other descriptor
+  or `-EFAULT` for an address outside the memory; the flags and the other registers stay. `read`
+  gives a line at a time, as a terminal does. A status other than 0 is an error, in the words
+  Scheme's run has for it. Any other call is a fault at its line that names the number and the calls
+  there are. So is macOS's `svc #0x80` with the number in `x16`, which has a warning as it is typed.
+  A buffer that reaches past the memory is used up to its end; Linux goes by whole pages. ASim
+  decodes `svc` and leaves it to a handler, so its patch did not grow. Nine programs gave the same
+  text, results and status as with QEMU 11.1.2 on Linux.
+- **Outputs.** `run` is the console: `write` prints to its two streams, and `msr console, x0` prints
+  a character. A fault is a diagnostic at its instruction, and `.mverify`, ASim's check of the
+  memory at the end, gives verdicts. `registers` (with the flags, `pc` and the count of
+  instructions) and `memory` (each place the program wrote, by label, and what a `.cache` would have
+  held) show the machine that run left; asked alone, they run the program themselves. `listing` is
+  the machine code beside its statements, and the data as bytes, made as the text changes.
 - **Hover and completion** know the instructions that run, the usual directives, the registers and
   the conditions, in this package's own words (`instructions.ts`; a check assembles each form
   given there), and the names the program defines.
@@ -2438,12 +2448,14 @@ teaching (MIT licence), runs it.
 - **Input.** ASim's console is polled: `mrs x0, console` reads the next key, or 0. Here text in the
   page's input field is the whole input. Without any, a program waits at that instruction for the
   reader's line (`ctx.input()`, the framework's D97). It reads 0 only after the end of the input.
-  One that then still asks is stopped, with a note.
+  Linux's `read` takes from the same input. A program that goes on reading after the end is stopped,
+  with a note.
 - **Runs at the same time.** Each run has a machine of its own, and they take turns of 40 ms. The
   worker keeps the last machine of four documents.
-- **How a program ends.** At `hlt`, `brk` or a branch to itself, as in ASim; also at a `ret` that
-  nothing called, where ASim would start again at address 0. A program that does not end is stopped
-  by the package after 20 s, so its registers and memory are still shown; `timeoutMs` is 45 s.
+- **How a program ends.** At `hlt`, `brk` or a branch to itself, as in ASim; at Linux's `exit`; also
+  at a `ret` that nothing called, where ASim would start again at address 0. A program that does not
+  end is stopped by the package after 20 s, so its registers and memory are still shown; `timeoutMs`
+  is 45 s.
 
 **The memory.** The code starts at address 0. Data that is only read follows, then the other
 sections, at least 4 KiB of nothing, and a stack of 64 KiB, at whose end `sp` starts. The program
@@ -2454,9 +2466,10 @@ have 16 MiB at most.
 
 **Where it differs.**
 
-- *From a processor:* the instructions above, and no others; no operating system; the registers
-  start at 0; `hlt` and `brk` end a program, and so does the outermost `ret`; `console` and `cycles`
-  exist, and `cycles` counts instructions. The code can be read, like any memory.
+- *From a processor:* the instructions above, and no others; of an operating system the four calls;
+  the registers start at 0; `hlt` and `brk` end a program, and so does the outermost `ret`;
+  `console` and `cycles` exist, and `cycles` counts instructions. The code can be read, like any
+  memory.
 - *From the GNU assembler,* as LLVM does: a name that was a constant may become a label; forms whose
   result the processor's manual leaves open are errors, not warnings. `mov w0, #0x10000ffff` loses
   its high bits in LLVM without a word, so this package warns.

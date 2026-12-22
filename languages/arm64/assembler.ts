@@ -7,7 +7,7 @@
  */
 import type { Range } from "@paidia/protocol";
 import { FORMS } from "./forms.ts";
-import { explain, notRun, WARNINGS } from "./messages.ts";
+import { explain, MACOS, MACOS_SVC, notRun } from "./messages.ts";
 import { mask } from "./scan.ts";
 
 /** An error (1) or a warning (2) of the assembler, at its place in the text. */
@@ -409,8 +409,8 @@ export class Assembler {
         add(1, statement(at), notRun(line, form));
         continue;
       }
-      const warning = WARNINGS[form];
-      if (warning) add(2, statement(at), warning);
+      if (form === "SVC" && Number(/^svc\s+#?(\w+)/i.exec(line)?.[1]) === MACOS_SVC)
+        add(2, statement(at), MACOS);
       const wide = form === "MOVZWi" || form === "MOVNWi" ? WIDE_MOVE.exec(line) : null;
       if (wide && BigInt(wide[2] ?? 0) >> 32n)
         add(2, statement(at), `\`${wide[1]}\` holds 32 bits: the rest of this constant is lost`);

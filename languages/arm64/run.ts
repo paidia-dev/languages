@@ -122,10 +122,14 @@ function report(
           ? undefined
           : `Stopped by \`${outcome.by} #${outcome.code}\` on ${line(outcome.at)}.`,
       );
+    case "exit":
+      return outcome.code === 0
+        ? ok()
+        : { status: "error", items: [stderr(`The program exited with code ${outcome.code}.`)] };
     case "itself":
       return ok(`Stopped: the branch on ${line(outcome.at)} goes to itself.`);
-    case "keys":
-      return ok(`Stopped on ${line(outcome.at)}: it waits for a key, and the input has ended.`);
+    case "input":
+      return ok(`Stopped on ${line(outcome.at)}: it reads on, and the input has ended.`);
     default:
       return ok();
   }
@@ -245,8 +249,7 @@ async function start(config: Config) {
       run: (context) =>
         run(context.document, context.firstLine, {
           read: reader(context),
-          write: (text) =>
-            context.emit([{ kind: "text/x-ansi", data: { stream: "stdout", text } }]),
+          write: (printed) => context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
           signal: context.signal,
         }),
       registers: (context) =>

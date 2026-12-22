@@ -3,13 +3,15 @@
  * assembled (assembler.ts), with nothing on a screen. ASim's code stays as it is
  * (asim.ts); this file replaces the methods that touch the page, gives the
  * machine its memory, stops what a processor under an operating system would
- * stop too, and records each address the program wrote.
+ * stop too, answers the calls of Linux it knows, and records each address the
+ * program wrote.
  *
  * The memory is the program (its code from address 0, then its data), a gap,
  * and a stack, at whose end `sp` starts. Every other register starts at 0.
  */
 import type { Decoded, SimTool } from "./asim.ts";
 import type { Program } from "./assembler.ts";
+import { MACOS, MACOS_SVC } from "./messages.ts";
 
 /** Why a program stopped, and at which address. */
 export type End =
@@ -17,11 +19,19 @@ export type End =
   | { by: "hlt" | "brk"; at: number; code: number }
   /** A branch to itself, or `ret` with nothing to return to. */
   | { by: "itself" | "ret"; at: number }
-  /** It asks for a key again and again, and the input has ended. */
-  | { by: "keys"; at: number }
+  /** Linux's `exit`, with the status. */
+  | { by: "exit"; at: number; code: number }
+  /** It reads again and again, and the input has ended. */
+  | { by: "input"; at: number }
   | { by: "fault"; at: number; message: string };
 
-/** A word `.mverify` checks after `hlt`. */
+/** What the program printed, a piece for each change of the stream. */
+export interface Printed {
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+/** A word `.mverify` checks at the end. */
 export interface Verified {
   address: number;
   expected: number;
@@ -33,14 +43,28 @@ const STACK = 64 * 1024;
 const GAP = 4096;
 /** The instructions between two looks at the clock. */
 const BATCH = 20_000;
-/** The reads of the console after the end of input, with nothing printed between, that end a run. */
+/** The reads after the end of input, with nothing printed between, that end a run. */
 const MAX_IDLE_READS = 100_000;
+/** The printed characters that end a slice: calls can print a gigabyte between two looks at the clock. */
+const MAX_PENDING = 1024 * 1024;
 const NOP = 0xd503201f;
 /** The number of `sp` in the register file. */
 const SP = 31;
 
-/** Thrown by `console_input` when the program asks for a key that is not there yet. */
-const WAITING = Symbol("waiting for a key");
+/** The calls of Linux on arm64 that this machine answers, by their numbers there. */
+const CALLS = { read: 63, write: 64, exit: 93, exit_group: 94 };
+/** Its errors, as a call's result. */
+const EBADF = -9;
+const EFAULT = -14;
+/** The end of the addresses a Linux program may name; past it a call looks no further. */
+const USER_SPACE = 2n ** 48n;
+
+/** Thrown when the program reads input that is not there yet. */
+const WAITING = Symbol("waiting for input");
+/** Thrown after a call that printed much, to send it before more. */
+const PAUSE = Symbol("much is printed");
+/** Thrown by Linux's `exit`. */
+const EXIT = Symbol("exit");
 /** Thrown by the `ret` that has nothing to return to. */
 const NOWHERE = Symbol("ret at the top level");
 /** Thrown where the program goes on at an address without an instruction. */
@@ -58,6 +82,13 @@ class Fault {
 
 const hex = (n: number | bigint) => `0x${n.toString(16)}`;
 
+/** Bytes to text, with every mark kept that is in them. */
+const utf8 = () => new TextDecoder("utf-8", { ignoreBOM: true });
+
+/** What to say of a call that is not there. */
+const notThere = (number: number) =>
+  `this calls Linux with the number ${number} in \`x8\`, and that call is not here; there are \`read\` (63), \`write\` (64), \`exit\` (93) and \`exit_group\` (94)`;
+
 /** The machine's class, on ASim's as loaded. */
 export function machineOn(SimTool: SimTool) {
   /** The program's memory, which refuses what may not be written and notes the rest. */
@@ -67,6 +98,12 @@ export function machineOn(SimTool: SimTool) {
     /** The end of the code, and of all that may only be read. */
     code = 0;
     writable = 0;
+
+    /** Stores what a call read; no cache counts it, as no instruction of the program wrote it. */
+    fill(address: number, bytes: Uint8Array) {
+      for (const [i, byte] of bytes.entries()) this.memory?.setUint8(address + i, byte);
+      this.writes.fill(1, address, address + bytes.length);
+    }
 
     #check(address: number) {
       if (address < this.writable)
@@ -100,17 +137,24 @@ export function machineOn(SimTool: SimTool) {
   }
 
   return class Machine extends SimTool.ASim {
-    /** What `hlt` found where `.mverify` looks. */
+    /** What was found at the end where `.mverify` looks. */
     verified: Verified[] = [];
-    /** What the program printed since it was last taken. */
-    printed = "";
 
     #program: Program;
-    #keys: string[] = [];
-    #keysAt = 0;
+    /** The pieces printed, but for the last: `#text`, on `#stream`. */
+    #printed: Printed[] = [];
+    #stream: Printed["stream"] = "stdout";
+    #text = "";
+    /** Of each stream, what ends in a character cut between two calls of `write`. */
+    #decoders = { stdout: utf8(), stderr: utf8() };
+    /** The input not yet read, from `#inputAt` on, for the console and for `read` alike. */
+    #input = new Uint8Array(0);
+    #inputAt = 0;
+    /** The second half of the console's last key, of a character with two units of UTF-16. */
+    #half = "";
     #closed = false;
     #idle = 0;
-    /** The instruction that waits for a key. */
+    /** The instruction that waits for input. */
     #waiting: Decoded | undefined;
     /** The address of the instruction before the one that runs. */
     #before = 0;
@@ -170,6 +214,8 @@ export function machineOn(SimTool: SimTool) {
         // Nothing called this code: ASim would start again at address 0.
         if (info.opcode === "ret" && info.n === 30 && tool.register_file[30] === 0n) throw NOWHERE;
       });
+      // ASim decodes `svc` and does not run it; nothing else of what it does not run gets here.
+      this.handlers["not_implemented"] = (tool, info) => (tool as this).#call(info);
       for (const name of ["ldst", "ldstp"])
         guard(name, (tool, info) => {
           const sp = tool.register_file[SP] ?? 0n;
@@ -218,24 +264,32 @@ export function machineOn(SimTool: SimTool) {
       return at === address ? name : `${name}+${address - at}`;
     }
 
-    /** The reader's text: what the console gives next, a key at a time. */
+    /** The input that `run` waits for, all there was being read. */
     type(text: string) {
-      // One at a time by UTF-16 units, as ASim's console takes and prints them.
-      this.#keys = this.#keys.slice(this.#keysAt).concat(text.split(""));
-      this.#keysAt = 0;
+      this.#input = new TextEncoder().encode(text);
+      this.#inputAt = 0;
+      this.#half = "";
     }
 
-    /** The input has ended: from now on the console reads 0, "no key". */
+    /** The input has ended: from now on the console reads 0, "no key", and `read` 0 bytes. */
     close() {
       this.#closed = true;
     }
 
+    /** What the program printed since this was last asked. */
+    printed(): Printed[] {
+      this.#cut();
+      const printed = this.#printed;
+      this.#printed = [];
+      return printed;
+    }
+
     /**
-     * Runs until `deadline` (of `performance.now()`), and gives why the program
-     * stopped, `"key"` if it waits for a key (`type` or `close`, then run again), or
-     * undefined if it still runs.
+     * Runs until `deadline` (of `performance.now()`) or until much is printed, and gives why
+     * the program stopped, `"input"` if it waits for input (`type` or `close`, then run again),
+     * or undefined if it still runs.
      */
-    run(deadline: number): End | "key" | undefined {
+    run(deadline: number): End | "input" | undefined {
       let at = this.pc;
       let before = BigInt(this.#before);
       try {
@@ -257,18 +311,29 @@ export function machineOn(SimTool: SimTool) {
           }
         }
       } catch (thrown) {
-        return this.#stopped(thrown, Number(at), Number(before));
+        if (thrown === PAUSE) {
+          this.#before = Number(at);
+          return undefined;
+        }
+        const end = this.#stopped(thrown, Number(at), Number(before));
+        // A character begun and never finished.
+        if (end !== "input")
+          for (const stream of ["stdout", "stderr"] as const)
+            this.#print(stream, this.#decoders[stream].decode());
+        return end;
       }
     }
 
-    #stopped(thrown: unknown, at: number, before: number): End | "key" {
+    #stopped(thrown: unknown, at: number, before: number): End | "input" {
       const info = this.inst_decode[at / 4];
       if (thrown === WAITING) {
         this.#waiting = info;
         this.#before = before;
-        return this.#closed ? { by: "keys", at } : "key";
+        return this.#closed ? { by: "input", at } : "input";
       }
       if (thrown === NOWHERE) return { by: "ret", at };
+      if (thrown === EXIT)
+        return { by: "exit", at, code: Number(BigInt.asUintN(8, this.register_file[0] ?? 0n)) };
       if (thrown === "Halt Execution") {
         const by = info?.opcode;
         return by === "hlt" || by === "brk"
@@ -305,24 +370,105 @@ export function machineOn(SimTool: SimTool) {
         const end = this.#program.image.length;
         return `${address} is outside the program's memory${end > 0 ? `, which ends at ${hex(end - 1)}` : ""}`;
       }
-      if (message.startsWith("Unimplemented"))
-        return "this calls an operating system, and there is none here: print with `msr console, x0`, end with `hlt`";
       return message;
     }
 
-    override console_output(char: string) {
-      this.printed += char;
+    // The console, and the calls of Linux.
+
+    #print(stream: Printed["stream"], text: string) {
+      if (stream !== this.#stream) this.#cut();
+      this.#stream = stream;
+      this.#text += text;
       this.#idle = 0;
     }
 
-    override console_input(): string | undefined {
-      const key = this.#keys[this.#keysAt];
-      if (key !== undefined) {
-        this.#keysAt++;
-        return key;
-      }
+    /** Ends a piece. */
+    #cut() {
+      if (this.#text) this.#printed.push({ stream: this.#stream, text: this.#text });
+      this.#text = "";
+    }
+
+    /** Whether there is input to read, false at its end; waits for it if there is none yet. */
+    #ready(): boolean {
+      if (this.#inputAt < this.#input.length) return true;
       if (!this.#closed || ++this.#idle > MAX_IDLE_READS) throw WAITING;
-      return undefined;
+      return false;
+    }
+
+    override console_output(char: string) {
+      this.#print("stdout", char);
+    }
+
+    /** The next key: a unit of UTF-16, as ASim's console takes and prints them. */
+    override console_input(): string | undefined {
+      let key = this.#half;
+      if (!key) {
+        if (!this.#ready()) return undefined;
+        const lead = this.#input[this.#inputAt] ?? 0;
+        const size = lead < 0xc0 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+        key = utf8().decode(this.#input.subarray(this.#inputAt, this.#inputAt + size));
+        this.#inputAt += size;
+      }
+      this.#half = key.slice(1);
+      return key.charAt(0);
+    }
+
+    /**
+     * `svc`: a call of Linux on arm64. Its number is in `w8` and its arguments start at `x0`,
+     * which gets the result; the flags and the other registers stay as they are.
+     */
+    #call(info: Decoded) {
+      const x = this.register_file;
+      const number = Number(BigInt.asUintN(32, x[8] ?? 0n));
+      if (number === CALLS.exit || number === CALLS.exit_group) {
+        this.verify_memory();
+        throw EXIT;
+      }
+      if (number !== CALLS.read && number !== CALLS.write)
+        throw new Fault(Number(info.j) === MACOS_SVC ? MACOS : notThere(number));
+      const [file, start, size] = [BigInt.asUintN(32, x[0] ?? 0n), x[1] ?? 0n, x[2] ?? 0n];
+      let result = EBADF;
+      if (number === CALLS.read && file === 0n) result = this.#read(start, size);
+      if (number === CALLS.write && file === 1n) result = this.#write("stdout", start, size);
+      if (number === CALLS.write && file === 2n) result = this.#write("stderr", start, size);
+      x[0] = BigInt.asUintN(64, BigInt(result));
+      this.pc += 4n;
+      if (this.#text.length > MAX_PENDING) throw PAUSE;
+    }
+
+    /**
+     * The bytes from `start` on that a call may use, `size` at most: up to the end of the
+     * program or of the stack. None if `start` is outside them, or before `from`.
+     */
+    #room(start: bigint, size: bigint, from: number): number {
+      const at = Number(start);
+      const { length } = this.#program.image;
+      const end = at < length ? length : at < this.#stack ? 0 : this.writes.length;
+      return at < from ? 0 : Math.max(0, Math.min(end - at, Number(size)));
+    }
+
+    /** `read` of the input, which gives a line at a time, as a terminal does. */
+    #read(start: bigint, size: bigint): number {
+      if (start + size > USER_SPACE) return EFAULT;
+      if (size === 0n || !this.#ready()) return 0;
+      const memory = this.memory as WatchedMemory;
+      const room = this.#room(start, size, memory.writable);
+      if (room === 0) return EFAULT;
+      const bytes = this.#input.subarray(this.#inputAt, this.#inputAt + room);
+      this.#inputAt += bytes.length;
+      memory.fill(Number(start), bytes);
+      return bytes.length;
+    }
+
+    #write(stream: Printed["stream"], start: bigint, size: bigint): number {
+      if (start + size > USER_SPACE) return EFAULT;
+      if (size === 0n) return 0;
+      const room = this.#room(start, size, 0);
+      const { memory } = this.memory;
+      if (room === 0 || !memory) return EFAULT;
+      const bytes = new Uint8Array(memory.buffer, memory.byteOffset + Number(start), room);
+      this.#print(stream, this.#decoders[stream].decode(bytes, { stream: true }));
+      return room;
     }
 
     override verify_memory() {

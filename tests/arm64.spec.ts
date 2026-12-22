@@ -15,6 +15,19 @@ const PROGRAM = `        mov x1, #6
         .bss
 answer: .space 8
 `;
+const LINUX = `        .global _start
+_start: mov x0, #1
+        adr x1, hi
+        mov x2, #4
+        mov x8, #64
+        svc #0
+        mov x0, #2
+        svc #0
+        mov x0, #3
+        mov x8, #93
+        svc #0
+hi:     .ascii "hi!\\n"
+`;
 const LONG_PROGRAM = `        ldr x1, count
         mov x0, #'x'
 next:
@@ -30,7 +43,7 @@ test.skip(
   "the arm64 package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("ARM assembly runs, shows its registers, stops at a fault and is checked as it is typed", async ({
+test("ARM assembly runs, shows its registers, calls Linux, stops at a fault and is checked as it is typed", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -73,6 +86,11 @@ test("ARM assembly runs, shows its registers, stops at a fault and is checked as
   expect(await items("listing", PROGRAM)).toContain("00000008  9b027c20  mul x0, x1, x2");
   expect(await items("run", "nop\nldur x0, [x0, #-8]\n")).toContain(
     "line 2: a negative address is outside the program's memory",
+  );
+
+  // Linux's `write` to both streams, and `exit`.
+  expect(await items("run", LINUX)).toMatch(
+    /^error .*"stdout","text":"hi!\\n".*"stderr","text":"hi!\\n".*The program exited with code 3\./,
   );
 
   // An endless loop ends by the package's own limit, with its registers.

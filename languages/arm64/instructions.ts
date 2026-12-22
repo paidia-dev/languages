@@ -245,7 +245,10 @@ export const INSTRUCTIONS: Record<string, Entry> = {
   hlt: ["#0..65535", "Ends the program. Then `.mverify` looks at the memory."],
   brk: ["#0..65535", "Stops the program here, to look at its registers."],
   nop: ["", "Does nothing."],
-  svc: ["#0..65535", "Calls an operating system. There is none here, so it stops the program."],
+  svc: [
+    "#0..65535",
+    "Calls Linux: the number of the call in `x8`, its arguments from `x0` on; the result comes back in `x0`, below 0 for an error. Here are `read` (63) with 0, an address and a size; `write` (64) with 1 or 2, an address and a size; `exit` (93) and `exit_group` (94) with a status.",
+  ],
   mrs: [
     "Xt, console | Xt, cycles | Xt, nzcv",
     "Reads what is outside the registers. `console` is the next key, 0 if there is none; `cycles` the instructions run so far; `nzcv` the flags. `console` and `cycles` are ASim's own.",
@@ -345,7 +348,7 @@ export const DIRECTIVES: Record<string, Entry> = {
   // This package's own.
   ".mverify": [
     "address, word, …",
-    "After `hlt`, checks that the memory from the address holds these 32-bit words. ASim's own.",
+    "At the end, by `hlt` or Linux's `exit`, checks that the memory from the address holds these 32-bit words. ASim's own.",
   ],
   ".cache": [
     "words, lines, ways, lru|fifo|random|cycle, writeback|writethrough",

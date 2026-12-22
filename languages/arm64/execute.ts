@@ -4,9 +4,9 @@
  * not end is stopped after `MAX_MS`, before the host's own limit, which would
  * lose the machine and with it the registers.
  */
-import type { End, Machine } from "./machine.ts";
+import type { End, Machine, Printed } from "./machine.ts";
 
-/** How long a program runs, without its waits for a key. */
+/** How long a program runs, without its waits for input. */
 export const MAX_MS = 20_000;
 /** How long it computes between two sends of what it printed. */
 const SLICE_MS = 40;
@@ -17,7 +17,7 @@ export type Outcome = End | { by: "time" } | { by: "stopped" };
 /** Where a program's input comes from and what it prints goes to. */
 export interface Console {
   read(): Promise<string | null>;
-  write(text: string): void;
+  write(printed: Printed[]): void;
   signal: AbortSignal;
 }
 
@@ -42,14 +42,12 @@ export async function execute(machine: Machine, io: Console): Promise<Outcome> {
   for (;;) {
     const start = performance.now();
     const end = machine.run(start + Math.min(SLICE_MS, left));
-    if (machine.printed) {
-      io.write(machine.printed);
-      machine.printed = "";
-    }
-    // The time of a wait for a key is not the program's; that of another's turn is.
+    const printed = machine.printed();
+    if (printed.length > 0) io.write(printed);
+    // The time of a wait for input is not the program's; that of another's turn is.
     if (!end) await turn();
     left -= performance.now() - start;
-    if (end === "key") {
+    if (end === "input") {
       const line = await io.read();
       if (line === null) machine.close();
       else machine.type(`${line}\n`);
