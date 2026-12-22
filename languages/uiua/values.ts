@@ -3,7 +3,7 @@
  * (what the program printed is `text/x-ansi`, so that a page can tell them apart), a picture on
  * its own.
  */
-import type { Diagnostic } from "@paidia/worker";
+import type { Diagnostic, Position } from "@paidia/worker";
 import type { Item } from "@paidia/protocol";
 import type { Outcome } from "./engine.ts";
 
@@ -27,28 +27,15 @@ export function valueItems(values: Outcome["values"]): Item[] {
   return items;
 }
 
-/**
- * The error's text and its places. Hidden lines before the document count in Uiua's places:
- * `hidden` of them are taken off, and a place inside them is left out.
- */
-export function errorItems(outcome: Outcome, hidden: number): Item[] {
-  const report = (outcome.report ?? "").replace(/(?<=\bat )\d+(?=:\d+)|^\d+(?= \|)/gm, (n) =>
-    Number(n) > hidden ? String(Number(n) - hidden) : n,
+/** The error's text, and the diagnostics, `firstLine` lines further down in the document. */
+export function remarkItems({ report, exit, diagnostics }: Outcome, firstLine: number): Item[] {
+  const items: Item[] = [];
+  const text = exit ? `exit status ${exit}` : report?.trimEnd();
+  if (text) items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: `${text}\n` } });
+  const down = (at: Position) => ({ ...at, line: at.line + firstLine });
+  const placed = diagnostics.map(
+    (d): Diagnostic => ({ ...d, range: { start: down(d.range.start), end: down(d.range.end) } }),
   );
-  const items: Item[] = [
-    { kind: "text/x-ansi", data: { stream: "stderr", text: `${report.trimEnd()}\n` } },
-  ];
-  const own = outcome.diagnostics
-    .filter((d) => d.range.start.line >= hidden)
-    .map(
-      (d): Diagnostic => ({
-        ...d,
-        range: {
-          start: { ...d.range.start, line: d.range.start.line - hidden },
-          end: { ...d.range.end, line: d.range.end.line - hidden },
-        },
-      }),
-    );
-  if (own.length > 0) items.push({ kind: DIAGNOSTICS, data: own });
+  if (placed.length > 0) items.push({ kind: DIAGNOSTICS, data: placed });
   return items;
 }

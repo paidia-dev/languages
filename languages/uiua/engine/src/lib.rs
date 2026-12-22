@@ -61,12 +61,19 @@ pub fn format(text: &str) -> Option<String> {
     editor::format(text)
 }
 
-/// Runs a program. `write(stream, text)` gets what it prints as it prints it (1 stdout, 2
-/// stderr); the answer is JSON (`run::run`).
+/// Runs a program, with the page's `hidden` lines before it. `write(stream, text)` gets what it
+/// prints as it prints it (1 stdout, 2 stderr); the answer is JSON (`run::run`). `&exit` throws its
+/// status, a number, and the instance is then spent.
 #[wasm_bindgen]
-pub fn run(text: &str, arguments: Vec<String>, stdin: &str, write: &js_sys::Function) -> String {
+pub fn run(
+    hidden: &str,
+    text: &str,
+    arguments: Vec<String>,
+    stdin: &str,
+    write: &js_sys::Function,
+) -> String {
     let write = write.clone();
-    run::run(text, arguments, stdin, move |stream, text| {
+    run::run(hidden, text, arguments, stdin, move |stream, text| {
         let _ = write.call2(&JsValue::NULL, &JsValue::from(stream), &JsValue::from(text));
     })
     .to_string()

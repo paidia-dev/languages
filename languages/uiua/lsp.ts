@@ -28,9 +28,15 @@ async function start() {
   const texts = new Map<string, string>();
   // The document compiled last: hover and completion ask about the text just checked.
   let current: { text: string; analysis: Analysis } | undefined;
-  const analyse = (text: string): Analysis => {
-    if (current?.text !== text) current = { text, analysis: engine.analyse(text) };
-    return current.analysis;
+  /** Asks about a document. A call that throws has spent the engine that compiled it. */
+  const about = <T>(text: string, ask: (analysis: Analysis) => T): T => {
+    try {
+      if (current?.text !== text) current = { text, analysis: engine.analyse(text) };
+      return ask(current.analysis);
+    } catch (error) {
+      current = undefined;
+      throw error;
+    }
   };
 
   const definition = (params: unknown) => {
@@ -40,7 +46,7 @@ async function start() {
     };
     const text = texts.get(textDocument.uri);
     if (text === undefined) return null;
-    const range = analyse(text).definition(position.line, position.character);
+    const range = about(text, (a) => a.definition(position.line, position.character));
     return range && { uri: textDocument.uri, range };
   };
 
@@ -61,11 +67,12 @@ async function start() {
     },
     diagnose: (document: Document): Diagnostic[] => {
       texts.set(document.uri, document.text);
-      return analyse(document.text).diagnostics();
+      return about(document.text, (a) => a.diagnostics());
     },
-    hover: (document, position) => analyse(document.text).hover(position.line, position.character),
+    hover: (document, position) =>
+      about(document.text, (a) => a.hover(position.line, position.character)),
     completion: (document, position) =>
-      analyse(document.text).completion(position.line, position.character),
+      about(document.text, (a) => a.completion(position.line, position.character)),
     requests: {
       "textDocument/definition": definition,
       "textDocument/formatting": formatting,

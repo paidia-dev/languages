@@ -10,10 +10,13 @@ import type { Range } from "@paidia/protocol";
 /** What a run left (engine/src/run.rs). */
 export interface Outcome {
   ok: boolean;
+  /** The status the program gave to `&exit`, which leaves nothing else. */
+  exit?: number;
   /** The values on the stack, in the order the program's lines left them. */
   values: { text?: string; svg?: string }[];
   /** The error with its place and trace, as Uiua prints it. */
   report: string | null;
+  /** The compiler's remarks and the error, at places of the text the reader sees. */
   diagnostics: Diagnostic[];
 }
 
@@ -31,6 +34,7 @@ interface Bindings {
   Editor: new (text: string) => Editor;
   format(text: string): string | undefined;
   run(
+    hidden: string,
     text: string,
     argv: string[],
     stdin: string,
@@ -40,7 +44,7 @@ interface Bindings {
 
 declare const makeGlue: () => Bindings;
 
-/** A document compiled for the editor; `free` it when its text changes. */
+/** A document compiled for the editor. After a call that throws, it is of no more use. */
 export interface Analysis {
   diagnostics(): Diagnostic[];
   hover(line: number, character: number): string | null;
@@ -53,7 +57,9 @@ export interface Engine {
   analyse(text: string): Analysis;
   /** The text as Uiua's formatter writes it; `null` if it does not parse. */
   format(text: string): string | null;
+  /** Runs `text` after the page's `hidden` lines, of which what is said of a place names them so. */
   run(
+    hidden: string,
     text: string,
     argv: string[],
     stdin: string,
@@ -94,7 +100,13 @@ export async function loadEngine(): Promise<Engine> {
       };
     },
     format: (text) => guarded((b) => b.format(text)) ?? null,
-    run: (text, argv, stdin, write) =>
-      JSON.parse(guarded((b) => b.run(text, argv, stdin, write))) as Outcome,
+    run(hidden, text, argv, stdin, write) {
+      try {
+        return JSON.parse(guarded((b) => b.run(hidden, text, argv, stdin, write))) as Outcome;
+      } catch (error) {
+        if (typeof error !== "number") throw error;
+        return { ok: error === 0, exit: error, values: [], report: null, diagnostics: [] };
+      }
+    },
   };
 }

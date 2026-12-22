@@ -1,12 +1,13 @@
 /**
- * Checks that the reader's input reaches a Uiua program: the `run` output
- * takes `stdin` and `argv`, and the program reads the first with `&sc`, `&rs`
- * and `&ru`, the second from `&args`. Run by the `uiua-input`
- * check, under Node.js in the world the sandbox frame gives a worker:
+ * Checks what a Uiua program gets and gives: the reader's input, by `&sc`, `&rs` and `&ru`, their
+ * arguments, by `&args`; and the errors, the remarks and their places, also after lines that the
+ * reader does not see. Run by the `uiua-input` check, under Node.js in the world the sandbox frame
+ * gives a worker:
  *
  *   node languages/uiua/input.check.ts <package-dir>
  */
 import { startPackage } from "@paidia/core/conformance";
+import type { Diagnostic } from "@paidia/worker";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -14,15 +15,25 @@ if (!dir) throw new Error("usage: input.check.ts <package-dir>");
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
 /** What `text` prints and leaves on the stack, run with the reader's input. */
-async function stdout(text: string, input: { stdin?: string; argv?: string[] }) {
+async function stdout(
+  text: string,
+  input: { stdin?: string; argv?: string[]; firstLine?: number } = {},
+) {
   const uri = pkg.open(text, { uri: "playground:///check/input.ua" });
   const result = await pkg.produce(
     { output: "run", textDocument: { uri }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  // A diagnostic as its line and message, the rest as its text.
   const printed = result.items
-    .map((i) => (typeof i.data === "string" ? i.data : (i.data as { text: string }).text))
+    .map((i) =>
+      Array.isArray(i.data)
+        ? (i.data as Diagnostic[]).map((d) => `${d.range.start.line}: ${d.message}\n`).join("")
+        : typeof i.data === "string"
+          ? i.data
+          : (i.data as { text: string }).text,
+    )
     .join("");
   return { status: result.status, printed };
 }
@@ -32,9 +43,10 @@ async function expect(
   name: string,
   run: () => Promise<{ status: string; printed: string }>,
   want: string,
+  as = "ok",
 ) {
   const { status, printed } = await run();
-  if (status === "ok" && printed === want) console.log(`ok   ${name}`);
+  if (status === as && printed === want) console.log(`ok   ${name}`);
   else {
     failed++;
     console.log(
@@ -66,6 +78,25 @@ await expect(
   },
   "0\n1\n",
 );
+await expect(
+  "an assertion that fails ends the run",
+  () => stdout('&p "before"\n⍤"must be equal" =1 2\n&p "after"\n5\n'),
+  'before\nError: must be equal\n  at 2:1\n2 | ⍤"must be equal" =1 2\n    ─\n1: must be equal\n',
+  "error",
+);
+await expect(
+  "lines count from the reader's first, and an error's place in a hidden one says so",
+  () => stdout('F ← ⍤"no"0\n\n1\nF 5\n', { firstLine: 2 }),
+  '1\n5\nError: no\n  at setup.ua:1:5\n1 | F ← ⍤"no"0\n        ─\n  in F at 2:1\n3: no\n',
+  "error",
+);
+await expect(
+  "&exit ends the run with its status",
+  () => stdout("&p 1\n&exit 3\n&p 2\n"),
+  "1\nexit status 3\n",
+  "error",
+);
+await expect("and the next run works", () => stdout("&p 1\n&exit 0\n&p 2\n"), "1\n");
 
 await pkg.close();
 if (failed > 0) {

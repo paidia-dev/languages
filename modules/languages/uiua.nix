@@ -8,8 +8,8 @@
 #   packages.uiua-workers    lsp.js and run.js, each with wasm-bindgen's glue, and the module
 #   checks.uiua-conformance  the conformance kit: an error, hover, completion of a glyph by its
 #                            name, definition, every example
-#   checks.uiua-input        a stdin line and an argument reach the program
-#                            (languages/uiua/input.check.ts)
+#   checks.uiua-input        the reader's input and arguments, an error's place, also after lines the
+#                            reader does not see, `&exit' (languages/uiua/input.check.ts)
 #   checks.uiua-tests        `cargo test', natively: the editor runs nothing, UTF-16 columns, and
 #                            the checked-in grammar is the one the interpreter's list prints
 #
@@ -26,7 +26,7 @@
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target.
 #
 # Features: `csv', `json5', `compress', `fft' and `ga' (what a program can compute with); not
-# `image', `gif' or `audio' (codecs, and pictures of its site), nor any that need a system.
+# `image', `apng', `gif' or `audio' (codecs: docs/plan.md L41), nor any that need a system.
 #
 # Licences: Uiua is MIT, its crates MIT, Apache-2.0, BSD, Zlib, Unicode-3.0 and alike
 # (uiua.crates.txt names every crate the module links, uiua.THIRD-PARTY-NOTICES.txt carries their
@@ -150,7 +150,7 @@ let
             status = "error";
           }
         ];
-        license = "(MIT OR Apache-2.0) AND MIT";
+        license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND MPL-2.0 AND 0BSD AND Zlib AND Unicode-3.0";
       };
       src = pkgs.runCommand "playground-uiua-files" { } ''
         mkdir -p $out/examples

@@ -11,8 +11,13 @@ use uiua::SysBackend;
 
 type Write = Box<dyn Fn(u32, &str)>;
 
+pub const STDOUT: u32 = 1;
+pub const STDERR: u32 = 2;
+
 pub struct Backend {
     write: Write,
+    /// The bytes of a character that a write to stdout or stderr ended in the middle of.
+    partial: Mutex<[Vec<u8>; 2]>,
     /// The reader's input, and how much of it is read.
     stdin: Mutex<(Vec<u8>, usize)>,
     enabled: AtomicBool,
@@ -26,17 +31,56 @@ impl Backend {
     pub fn new(stdin: &str, write: impl Fn(u32, &str) + 'static) -> Self {
         Self {
             write: Box::new(write),
+            partial: Mutex::default(),
             stdin: Mutex::new((stdin.as_bytes().to_vec(), 0)),
             enabled: AtomicBool::new(true),
         }
     }
 
-    fn print(&self, stream: u32, text: &str) -> Result<(), String> {
+    pub fn print(&self, stream: u32, text: &str) {
         if self.output_enabled() {
+            self.print_partial(stream);
             (self.write)(stream, text);
         }
-        Ok(())
     }
+
+    fn print_bytes(&self, stream: u32, bytes: &[u8]) {
+        if !self.output_enabled() {
+            return;
+        }
+        let mut partial = self.partial.lock().unwrap();
+        let held = &mut partial[stream as usize - 1];
+        held.extend_from_slice(bytes);
+        let begun = held.split_off(held.len() - unfinished(held));
+        let whole = std::mem::replace(held, begun);
+        if !whole.is_empty() {
+            (self.write)(stream, &String::from_utf8_lossy(&whole));
+        }
+    }
+
+    /// Prints the bytes held, which nothing completes any more.
+    fn print_partial(&self, stream: u32) {
+        let held = std::mem::take(&mut self.partial.lock().unwrap()[stream as usize - 1]);
+        if !held.is_empty() {
+            (self.write)(stream, &String::from_utf8_lossy(&held));
+        }
+    }
+
+    /// The program has ended.
+    pub fn end(&self) {
+        self.print_partial(STDOUT);
+        self.print_partial(STDERR);
+    }
+}
+
+/// How many bytes at the end of `bytes` begin a character that is not whole yet.
+fn unfinished(bytes: &[u8]) -> usize {
+    (1..=bytes.len().min(3))
+        .find(|n| {
+            std::str::from_utf8(&bytes[bytes.len() - n..])
+                .is_err_and(|e| e.valid_up_to() == 0 && e.error_len().is_none())
+        })
+        .unwrap_or(0)
 }
 
 impl SysBackend for Backend {
@@ -53,19 +97,28 @@ impl SysBackend for Backend {
         self.enabled.swap(enabled, Ordering::Relaxed)
     }
     fn print_str_stdout(&self, s: &str) -> Result<(), String> {
-        self.print(1, s)
+        self.print(STDOUT, s);
+        Ok(())
     }
     fn print_bytes_stdout(&self, bytes: &[u8]) -> Result<(), String> {
-        self.print(1, &String::from_utf8_lossy(bytes))
+        self.print_bytes(STDOUT, bytes);
+        Ok(())
     }
     fn print_str_stderr(&self, s: &str) -> Result<(), String> {
-        self.print(2, s)
+        self.print(STDERR, s);
+        Ok(())
     }
     fn print_bytes_stderr(&self, bytes: &[u8]) -> Result<(), String> {
-        self.print(2, &String::from_utf8_lossy(bytes))
+        self.print_bytes(STDERR, bytes);
+        Ok(())
     }
     fn print_str_trace(&self, s: &str) {
-        let _ = self.print(2, s);
+        self.print(STDERR, s);
+    }
+    fn exit(&self, status: i32) -> Result<(), String> {
+        // Nothing of the program runs after it, not even a `try`: the exception ends the module.
+        self.end();
+        wasm_bindgen::throw_val(status.into())
     }
     fn scan_line_stdin(&self) -> Result<Option<String>, String> {
         let mut stdin = self.stdin.lock().unwrap();

@@ -9,8 +9,8 @@
 
 use serde_json::{Value as Json, json};
 use uiua::{
-    BindingKind, CONSTANTS, Compiler, DiagnosticKind, InputSrc, Inputs, PreEvalMode, PrimDoc,
-    PrimDocFragment, PrimDocLine, Primitive, SafeSys, Span, SpanKind, Spans, Token,
+    BindingKind, CONSTANTS, CodeSpan, Compiler, InputSrc, Inputs, PreEvalMode, PrimDoc,
+    PrimDocFragment, PrimDocLine, Primitive, SafeSys, SpanKind, Spans, Token,
     format::{FormatConfig, format_str},
     lsp::BindingDocsKind,
 };
@@ -58,16 +58,7 @@ impl Analysis {
             }
             compiler.take_diagnostics().into_iter().collect()
         };
-        diagnostics.extend(remarks.iter().filter_map(|remark| {
-            let Span::Code(span) = &remark.span else {
-                return None;
-            };
-            let severity = match remark.kind {
-                DiagnosticKind::Warning => 2,
-                _ => 3,
-            };
-            place::diagnostic(text, span, severity, &remark.message)
-        }));
+        diagnostics.extend(remarks.iter().filter_map(|remark| place::remark(text, remark)));
         let spans = Spans::with_compiler(text, &compiler);
         Self {
             text: text.to_string(),
@@ -81,10 +72,15 @@ impl Analysis {
         json!(self.diagnostics)
     }
 
+    /// The text at a place in the document. The compiler does not have it of one that is only
+    /// parsed.
+    fn str(&self, span: &CodeSpan) -> &str {
+        self.text.get(span.byte_range()).unwrap_or_default()
+    }
+
     pub fn hover(&self, line: u32, character: u32) -> Option<String> {
         let (line, column) = place::from_lsp(&self.text, line, character);
-        let inputs = &self.compiler.assembly().inputs;
-        let here = |span: &uiua::CodeSpan| {
+        let here = |span: &CodeSpan| {
             place::in_document(span).is_some() && span.contains_line_col(line, column)
         };
         for found in self.spans.spans.iter().filter(|s| here(&s.span)) {
@@ -96,7 +92,7 @@ impl Analysis {
                 SpanKind::Ident {
                     docs: Some(docs), ..
                 } => {
-                    let name = found.span.as_str(inputs, |s| s.to_string());
+                    let name = self.str(&found.span).to_string();
                     let head = match &docs.kind {
                         BindingDocsKind::Function { sig, .. } => format!("{name} {sig}"),
                         BindingDocsKind::Constant(Some(value)) => {
@@ -175,11 +171,11 @@ impl Analysis {
 
         // The names of Uiua's functions: the glyph takes the name's place.
         let range = place::range(&self.text, &found.span);
-        let token = found.span.as_str(&assembly.inputs, |s| s.to_string());
+        let token = self.str(&found.span);
         if !token.starts_with(|c: char| c.is_ascii_alphabetic() || c == '&') {
             return json!(items);
         }
-        for primitive in Primitive::non_deprecated().filter(|p| p.name().starts_with(&token)) {
+        for primitive in Primitive::non_deprecated().filter(|p| p.name().starts_with(token)) {
             let new = primitive
                 .glyph()
                 .map_or_else(|| primitive.name().to_string(), |c| c.to_string());
@@ -196,7 +192,7 @@ impl Analysis {
                 "textEdit": { "range": range, "newText": new },
             }));
         }
-        for constant in CONSTANTS.iter().filter(|c| c.name.starts_with(&token)) {
+        for constant in CONSTANTS.iter().filter(|c| c.name.starts_with(token)) {
             items.push(json!({
                 "label": constant.name,
                 "kind": CONSTANT,
@@ -274,13 +270,30 @@ fn output_comment(line: &str) -> Option<usize> {
     None
 }
 
+/// A link of the documentation, which stands on Uiua's website: `/tutorial/Inverses` a page there,
+/// `#uns` a place on the page of the glyph that it names.
+fn absolute(url: &str) -> String {
+    const SITE: &str = "https://www.uiua.org";
+    let url = url.replace(' ', "%20");
+    if let Some(place) = url.strip_prefix('#') {
+        let page = place.strip_suffix('s').unwrap_or(place);
+        return format!("{SITE}/docs/{page}#{place}");
+    }
+    if url.starts_with('/') {
+        return format!("{SITE}{url}");
+    }
+    url
+}
+
 fn fragment(text: &mut String, fragment: &PrimDocFragment) {
     match fragment {
         PrimDocFragment::Text(s) => text.push_str(s),
         PrimDocFragment::Code(s) => text.push_str(&format!("`{s}`")),
         PrimDocFragment::Emphasis(s) => text.push_str(&format!("*{s}*")),
         PrimDocFragment::Strong(s) => text.push_str(&format!("**{s}**")),
-        PrimDocFragment::Link { text: name, url } => text.push_str(&format!("[{name}]({url})")),
+        PrimDocFragment::Link { text: name, url } => {
+            text.push_str(&format!("[{name}]({})", absolute(url)))
+        }
         PrimDocFragment::Primitive { prim, named } => {
             // Two spans of code side by side would read as one.
             if text.ends_with('`') {
@@ -339,6 +352,29 @@ mod tests {
         assert_eq!(error["range"]["start"]["character"], 5);
         let at = |text: &str, character| Analysis::new(text).hover(0, character);
         assert!(at("\"😀\" ⇌", 5).unwrap().contains("⇌ reverse"));
+    }
+
+    #[test]
+    fn a_document_with_a_code_macro_has_completion_and_hover() {
+        let document = Analysis::new("F‼ ←^ ⍢(+1|1) 0\nBaz ← ⇌1\nre");
+        assert!(document.hover(1, 6).unwrap().contains("⇌ reverse"));
+        let items = document.completion(2, 2);
+        assert!(items.as_array().unwrap().iter().any(|i| i["textEdit"]["newText"] == "⇌"));
+        assert_eq!(document.completion(1, 2), json!([]));
+    }
+
+    #[test]
+    fn links_in_the_documentation_lead_to_uiuas_website() {
+        let mut found = 0;
+        for primitive in Primitive::non_deprecated() {
+            for link in primitive_markdown(primitive).split("](").skip(1) {
+                found += 1;
+                let url = &link[..link.find(')').unwrap()];
+                assert!(url.starts_with("https://") && !url.contains(' '), "{primitive}: {url}");
+            }
+        }
+        assert!(found > 10);
+        assert!(primitive_markdown(Primitive::Un).contains("(https://www.uiua.org/docs/un#uns)"));
     }
 
     #[test]

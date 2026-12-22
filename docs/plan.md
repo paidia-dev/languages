@@ -1940,12 +1940,18 @@ Each package here wires in what the language's own project already runs in the b
   `wasm32-unknown-unknown` target and bound by wasm-bindgen: what Uiua's website runs in its
   editor (`uiua.org/pad`). No patch. `languages/uiua/engine` is a crate on it, since the website's
   own is one with its pages.
-- **Run** evaluates the program and streams what it prints (`text/x-ansi`). Then come the
-  values left on the stack, as `uiua run` prints them: each drawn by Uiua (`text/plain`), or as
-  a picture (`image/svg+xml`) by the website's rule: numbers, 30 by 30 at least, grey or with two
-  to four channels, 0 dark and 1 light. The picture is a PNG inside an SVG, since the protocol's
-  image kind is SVG. One output with three kinds: only the one run gives them. An error is
-  Uiua's own report, and a diagnostic at its place.
+- **Run** evaluates the program as `uiua run` does, without its `test` blocks, and streams what it
+  prints (`text/x-ansi`). Then come the values left on the stack: each drawn by Uiua
+  (`text/plain`), or as a picture (`image/svg+xml`), if it is of numbers, 30 by 30 at least, grey or
+  with two to four channels, 0 dark and 1 light. The picture is a PNG inside an SVG, since the
+  protocol's image kind is SVG. One output with three kinds: only the one run gives them. An error
+  is Uiua's own report, and it and the compiler's remarks each have a diagnostic at their place.
+  `&exit` ends the run with its status.
+- **Pictures the website shows and this does not:** animations, arrays of complex numbers, and what
+  `&ims` and `&gifs` are given, which Uiua refuses in its own words. Leaving an array on the stack
+  is the way to show it. Next, once the protocol has raster images: the crate's features `image` and
+  `apng` give all but `&gifs`, which needs GIF. A report of the `test` blocks could be an output of
+  its own.
 - **What a program reaches:** its output, the reader's input (`&sc`, `&rs`, `&ru`), the arguments
   (`&args`), the clock and random numbers. Files, processes, network and sound are refused in
   Uiua's own words. `&sl` waits by the clock, as a worker cannot block. Calls nest 100 deep as in
@@ -1960,9 +1966,11 @@ Each package here wires in what the language's own project already runs in the b
   every name into its glyph, by Uiua's formatter, as the website does on Run. The page's
   controls have Format; nothing formats as one types, for the framework asks a server for no
   `onTypeFormatting`.
+- **Glyphs are drawn in the reader's fonts,** here and for BQN: a package brings none. One without
+  the glyph shows a box, and columns line up only where it has all of them.
 - **Grammar.** Printed from the interpreter's list of functions (`src/grammar.rs`), so a name's
   short forms are known too; a test holds the checked-in file equal.
-- **Size and time.** 1.6 MB (brotli), 11.5 MB on disk, most of it the module, which both workers
+- **Size and time.** 1.6 MB (brotli), 11.9 MB on disk, most of it the module, which both workers
   load. From nothing to the first result, on 16 threads under a load of 70 to 80: 1.0 s in
   Chromium, 2.0 s in Firefox, 1.6 s in WebKit; at half a core 1.1 s, 1.9 s and 2.4 s. The next
   runs take milliseconds, the picture example up to 0.4 s. A run may take 30 s.

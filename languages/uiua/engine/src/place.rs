@@ -1,7 +1,13 @@
-//! Places: Uiua counts lines and characters from 1, LSP lines from 0 and UTF-16 units.
+//! Places: Uiua counts lines and characters from 1, LSP lines from 0 and UTF-16 units. And lines
+//! of a program that its reader does not see are not counted (`Split`).
+
+use std::path::Path;
 
 use serde_json::{Value as Json, json};
-use uiua::{CodeSpan, InputSrc, Loc, Span, UiuaError};
+use uiua::{
+    CodeSpan, Diagnostic, DiagnosticKind, FunctionId, InputSrc, Inputs, Loc, Span, UiuaError,
+    UiuaErrorKind,
+};
 
 /// Uiua's line and column of an LSP position.
 pub fn from_lsp(text: &str, line: u32, character: u32) -> (usize, usize) {
@@ -48,28 +54,39 @@ pub fn diagnostic(text: &str, span: &CodeSpan, severity: u32, message: &str) -> 
     Some(json!({ "range": range, "severity": severity, "source": "uiua", "message": message }))
 }
 
-/// Where an error is: its own span, or the innermost call that has one.
-pub fn of_error<'a>(error: &'a UiuaError, span: &'a Span) -> Option<&'a CodeSpan> {
-    match span {
-        Span::Code(span) => in_document(span),
-        Span::Builtin => error.meta.trace.iter().find_map(|frame| match &frame.span {
-            Span::Code(span) => in_document(span),
-            Span::Builtin => None,
-        }),
-    }
+/// What the text is called that holds the lines the reader does not see.
+const SETUP: &str = "setup.ua";
+
+/// The LSP diagnostic of a remark of the compiler's.
+pub fn remark(text: &str, remark: &Diagnostic) -> Option<Json> {
+    let Span::Code(span) = &remark.span else {
+        return None;
+    };
+    let severity = match remark.kind {
+        DiagnosticKind::Warning => 2,
+        _ => 3,
+    };
+    diagnostic(text, span, severity, &remark.message)
 }
 
-/// LSP diagnostics of an error and of those that came with it.
+/// Where an error is in the document: its own span, or the innermost call that has one there.
+pub fn of_error<'a>(error: &'a UiuaError, span: &'a Span) -> Option<&'a CodeSpan> {
+    let calls = error.meta.trace.iter().map(|frame| &frame.span);
+    std::iter::once(span).chain(calls).find_map(|span| match span {
+        Span::Code(span) => in_document(span),
+        Span::Builtin => None,
+    })
+}
+
+/// LSP diagnostics of an error and of those that came with it, but for one that is in no line of
+/// the document.
 pub fn error_diagnostics(text: &str, error: &UiuaError) -> Vec<Json> {
-    use uiua::UiuaErrorKind::*;
+    use UiuaErrorKind::*;
     let one = |span: Option<&CodeSpan>, message: String| {
-        let range = span.map_or_else(
-            || json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } }),
-            |s| range(text, s),
-        );
-        json!({ "range": range, "severity": 1, "source": "uiua", "message": message })
+        let range = range(text, span?);
+        Some(json!({ "range": range, "severity": 1, "source": "uiua", "message": message }))
     };
-    let mut found = match &*error.kind {
+    let found = match &*error.kind {
         Parse(errors, _) => errors
             .iter()
             .map(|e| one(in_document(&e.span), e.value.to_string()))
@@ -79,8 +96,110 @@ pub fn error_diagnostics(text: &str, error: &UiuaError) -> Vec<Json> {
         Timeout(span, _) => vec![one(of_error(error, span), error.to_string())],
         _ => vec![one(None, error.to_string())],
     };
-    for other in &error.meta.multi {
-        found.extend(error_diagnostics(text, other));
+    let others = error.meta.multi.iter();
+    (found.into_iter().flatten())
+        .chain(others.flat_map(|other| error_diagnostics(text, other)))
+        .collect()
+}
+
+/// A program of lines its reader does not see and the text they do. Uiua runs both as one text;
+/// this puts what it says of a place there at the line of the reader's text, or, of a hidden line,
+/// at that line of `setup.ua`.
+pub struct Split<'a> {
+    hidden: &'a str,
+    text: &'a str,
+}
+
+impl<'a> Split<'a> {
+    /// `hidden` ends with its last line's end.
+    pub fn new(hidden: &'a str, text: &'a str) -> Self {
+        Self { hidden, text }
     }
-    found
+
+    pub fn remark(&self, mut remark: Diagnostic) -> Diagnostic {
+        remark.span = self.span(remark.span);
+        remark.inputs = self.inputs(&remark.inputs);
+        remark
+    }
+
+    pub fn error(&self, mut error: UiuaError) -> UiuaError {
+        match &mut *error.kind {
+            UiuaErrorKind::Parse(errors, inputs) => {
+                for error in errors {
+                    error.span = self.code(error.span.clone());
+                }
+                **inputs = self.inputs(inputs);
+            }
+            UiuaErrorKind::Run {
+                message,
+                info,
+                inputs,
+            } => {
+                for placed in info.iter_mut().chain([message]) {
+                    placed.span = self.span(placed.span.clone());
+                }
+                **inputs = self.inputs(inputs);
+            }
+            UiuaErrorKind::Throw(_, span, inputs) | UiuaErrorKind::Timeout(span, inputs) => {
+                *span = self.span(span.clone());
+                **inputs = self.inputs(inputs);
+            }
+            _ => {}
+        }
+        for frame in &mut error.meta.trace {
+            frame.span = self.span(frame.span.clone());
+            if let Some(FunctionId::Macro(_, span)) = &mut frame.id {
+                *span = self.code(span.clone());
+            }
+        }
+        for (_, span) in &mut error.meta.infos {
+            *span = span.take().map(|span| self.span(span));
+        }
+        for other in &mut error.meta.multi {
+            *other = self.error(other.clone());
+        }
+        error
+    }
+
+    fn span(&self, span: Span) -> Span {
+        match span {
+            Span::Code(span) => Span::Code(self.code(span)),
+            Span::Builtin => Span::Builtin,
+        }
+    }
+
+    fn code(&self, mut span: CodeSpan) -> CodeSpan {
+        match &span.src {
+            InputSrc::Str(0) if (span.start.byte_pos as usize) < self.hidden.len() => {
+                span.src = InputSrc::File(Path::new(SETUP).into());
+            }
+            InputSrc::Str(0) => {
+                span.start = self.loc(span.start);
+                span.end = self.loc(span.end);
+            }
+            InputSrc::Macro(call) => span.src = InputSrc::Macro(self.code((**call).clone()).into()),
+            _ => {}
+        }
+        span
+    }
+
+    fn loc(&self, loc: Loc) -> Loc {
+        Loc {
+            line: loc.line - self.hidden.matches('\n').count() as u16,
+            col: loc.col,
+            byte_pos: loc.byte_pos - self.hidden.len() as u32,
+            char_pos: loc.char_pos - self.hidden.chars().count() as u32,
+        }
+    }
+
+    /// The texts of the places above.
+    fn inputs(&self, inputs: &Inputs) -> Inputs {
+        let mut split = inputs.clone();
+        split.add_src(InputSrc::Str(0), self.text);
+        split.add_src(InputSrc::File(Path::new(SETUP).into()), self.hidden);
+        split.macros = (inputs.macros.iter())
+            .map(|entry| (self.code(entry.key().clone()), entry.value().clone()))
+            .collect();
+        split
+    }
 }
