@@ -31,11 +31,15 @@ export function diagnostic({ message, at }: Failure, text: string): Diagnostic {
   };
 }
 
-/** The place and the message, then the program's calls that led there, a deep recursion's ends. */
-export function report({ message, at, calls }: Failure, text: string): string {
+/**
+ * The place and the message, then the program's calls that led there, a deep recursion's ends.
+ * Lines count from the first the reader sees: `hidden` come before it.
+ */
+export function report({ message, at, calls }: Failure, text: string, hidden = 0): string {
   const place = (token: Token) => {
     const { line, character } = position(text, token.start);
-    return `${FILE}:${line + 1}:${character + 1}`;
+    const seen = line >= hidden ? `${FILE}:${line - hidden + 1}` : `setup.logo:${line + 1}`;
+    return `${seen}:${character + 1}`;
   };
   const lines = calls.map((c) => `  in ${text.slice(c.start, c.end)}, called at ${place(c)}`);
   if (lines.length > 12) lines.splice(8, lines.length - 11, "  …");

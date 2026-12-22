@@ -44,9 +44,13 @@ let
         "image/svg+xml"
         "application/vnd.playground.diagnostics+json"
       ];
+      # Beyond the worker's own limit, which shows the drawing so far.
       timeoutMs = 30000;
     }
   ];
+
+  # How long a program may run before run.ts stops it.
+  limitMs = 25000;
 
   mkPackage =
     pkgs:
@@ -155,7 +159,7 @@ let
         cp ${logo-workers}/* $out/
         cp ${logo-jslogo}/{jslogo.js,jslogo.LICENSE.md} $out/
         cp ${root}/logo.tmLanguage.json $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs limitMs; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

@@ -24,11 +24,11 @@ type Box = [number, number, number, number];
 const EMPTY: Box = [Infinity, Infinity, -Infinity, -Infinity];
 
 const round = (n: number) => String(Math.round(n * 100) / 100);
+/** Text in the SVG, without the characters that XML has no place for, such as most control ones. */
 const escaped = (text: string) =>
-  text.replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
-  );
+  text
+    .replace(/[^\t\n\r -\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, "")
+    .replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
 const initial = (): State => ({
   matrix: [1, 0, 0, 1, 0, 0],
@@ -288,7 +288,7 @@ export class Drawing {
     const [, size = "10", family = "sans-serif"] = /^([\d.]+)px (.*)$/.exec(this.#state.font) ?? [];
     const matrix = this.#state.matrix.map((n) => Math.round(n * 1e4) / 1e4).join(" ");
     this.#add(
-      `<text transform="matrix(${matrix})" x="${round(x)}" y="${round(y)}" font-size="${size}" font-family="${escaped(family)}" fill="${escaped(this.#color(this.#state.fillStyle))}">${escaped(text)}</text>`,
+      `<text xml:space="preserve" transform="matrix(${matrix})" x="${round(x)}" y="${round(y)}" font-size="${size}" font-family="${escaped(family)}" fill="${escaped(this.#color(this.#state.fillStyle))}">${escaped(text)}</text>`,
     );
   }
 
@@ -353,7 +353,8 @@ export class Drawing {
       let binary = "";
       for (let i = 0; i < bytes.length; i += 0x8000)
         binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      content = `<image width="${width}" height="${height}" href="data:image/png;base64,${btoa(binary)}"/>`;
+      // What was erased is transparent there, and under the canvas it is white.
+      content = `<rect width="${width}" height="${height}" fill="#ffffff"/><image width="${width}" height="${height}" href="data:image/png;base64,${btoa(binary)}"/>`;
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" stroke-linecap="round" stroke-linejoin="round">${content}${over ? over.#elements.join("") : ""}</svg>`;
   }

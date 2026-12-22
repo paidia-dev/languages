@@ -2099,10 +2099,13 @@ unmodified (L20).
   (`image/svg+xml`): two kinds in one output, since only the one run gives them. jslogo's own
   turtle draws on a canvas that keeps its lines as SVG, so the picture is sharp at any size.
   `FILL`, `BITCUT`, `BITPASTE` and `PENREVERSE` need pixels: then, and for a drawing of more than
-  1.5 million characters, the picture is a PNG of 600 by 600 inside the SVG.
+  1.5 million characters, the picture is a PNG of 600 by 600 inside the SVG. `SETTEXTCOLOR` colours
+  what is printed, with the names of the palette that a terminal has too; other colours,
+  `SETTEXTSIZE`, `SETFONT` and `CLEARTEXT` do nothing.
 - **No animation.** The drawing is shown when the program ends, so `WAIT` does not wait. A program
-  without an end is stopped after 15 s with its drawing, and a recursion without an end after
-  20 000 lists inside each other, before the browser's memory ends.
+  without an end is stopped after 25 s with its drawing, a recursion without an end after 20 000
+  lists inside each other, before the browser's memory ends, and a single step is at most ten
+  million long, since jslogo goes round the canvas for each width of it.
 - **What a program reaches:** its output, and the reader's input line by line (`READLIST`,
   `READWORD`). jslogo gives a program no arguments, sound or files; `MOUSEPOS` and the like
   answer as if nothing were touched.
@@ -2114,7 +2117,8 @@ unmodified (L20).
   and missing inputs. Hover and completion come from jslogo's own guide, read at build time.
 - **Size and time.** 0.1 MB (brotli), 0.5 MB on disk. The first result, on 16 threads under a load
   of 60 to 85, comes after 0.2 s in Chromium, 1.2 s in Firefox and 0.6 s in WebKit; at half a
-  core after 0.4 s in all three. The limit is 30 s.
+  core after 0.4 s in all three. A loop is several times slower in Firefox: 20 000 rounds of
+  `MAKE "I :I + 1` take 0.3 s in Chromium and 2 to 3 s there. The host's limit is 30 s.
 
 **miniKanren** is a library of the Scheme package, not a package: `(import (faster-minikanren))`.
 

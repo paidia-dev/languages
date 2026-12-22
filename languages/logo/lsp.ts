@@ -22,7 +22,7 @@ const world = (
 ).playground;
 
 async function start(reference: Reference) {
-  const { LogoInterpreter, CanvasTurtle } = loadLogo(() => {});
+  const { LogoInterpreter, newTurtle } = loadLogo();
   const silent: Stream = {
     read: async () => "",
     write: () => {},
@@ -34,7 +34,7 @@ async function start(reference: Reference) {
   /** A fresh interpreter, whose turtle draws nothing that is kept. */
   const interpreter = () => {
     const canvas = new Drawing(1, 1, false);
-    return new LogoInterpreter(new CanvasTurtle(canvas, canvas, 1, 1), silent);
+    return new LogoInterpreter(newTurtle(canvas, canvas, 1, 1).turtle, silent);
   };
   const names = interpreter().routines.keys();
 

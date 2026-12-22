@@ -91,6 +91,8 @@ export function follow(
   const execute = logo.execute.bind(logo);
   const dispatch = logo.dispatch.bind(logo);
   const places = new WeakMap<Statements, Token[]>();
+  /** The words in each list of the text: a loop's list is read again each time round. */
+  const lists = new WeakMap<Token, Token[]>();
   const running: { size: number; tokens: Token[] | undefined }[] = [];
   /** The inputs of the command that runs: a list among them may be what it executes. */
   let inputs: Token[] = [];
@@ -102,7 +104,8 @@ export function follow(
     }
     for (const list of inputs) {
       if (list.kind !== "list") continue;
-      const tokens = inside(text, list);
+      const tokens = lists.get(list) ?? inside(text, list);
+      lists.set(list, tokens);
       if (sameWords(statements, tokens)) return tokens;
     }
     return undefined;
@@ -173,21 +176,83 @@ export function follow(
   return places;
 }
 
+/** A program ended from outside. */
+class Stopped extends Error {}
+export const isStopped = (error: unknown): boolean => error instanceof Stopped;
+
+/** Gives what ends whatever `logo` runs, now and later. `bye` alone misses a loop round nothing. */
+export function stopper(logo: Logo): () => void {
+  const execute = logo.execute;
+  let stopped = false;
+  logo.execute = (statements, options) =>
+    stopped ? Promise.reject(new Stopped()) : execute(statements, options);
+  return () => {
+    stopped = true;
+    logo.bye();
+  };
+}
+
+/** What of a turtle is used here. */
+export interface Turtle {
+  x: number;
+  y: number;
+  /** Where it looks, in radians. */
+  r: number;
+  move(distance: number): void;
+  position: [number | undefined, number | undefined];
+}
+
+/**
+ * The farthest step, in turtle steps. jslogo goes round the canvas once for each of its widths, and
+ * without end where a number is too large to have that width taken off it.
+ */
+const FARTHEST = 1e7;
+
 interface Scope {
   importScripts(path: string): void;
   LogoInterpreter: new (turtle: object, stream: Stream) => Logo;
-  CanvasTurtle: new (canvas: object, turtle: object, width: number, height: number) => object;
+  CanvasTurtle: new (canvas: object, turtle: object, width: number, height: number) => Turtle;
   requestAnimationFrame: (callback: () => void) => number;
 }
 
 /** jslogo's classes, which its scripts put on the global scope. */
-export function loadLogo(onFrame: (callback: () => void) => void) {
+export function loadLogo() {
   const scope = globalThis as unknown as Scope;
-  // The turtle draws itself again at each frame of the screen: here once, when the run has ended.
+  // A turtle draws itself again at each frame of the screen: here when it is asked to.
+  let frame = () => {};
   scope.requestAnimationFrame = (callback) => {
-    onFrame(callback);
+    frame = callback;
     return 0;
   };
   scope.importScripts("jslogo.js");
-  return { LogoInterpreter: scope.LogoInterpreter, CanvasTurtle: scope.CanvasTurtle };
+  const { LogoInterpreter, CanvasTurtle } = scope;
+
+  return {
+    LogoInterpreter,
+    /** A turtle that draws lines on `canvas`, and by `show` itself on `over`. */
+    newTurtle(canvas: object, over: object, width: number, height: number) {
+      const turtle = new CanvasTurtle(canvas, over, width, height);
+      const show = frame;
+      const near = (step = 0) => {
+        if (Math.abs(step) > FARTHEST) throw new Error(`A turtle cannot go as far as ${step}`);
+      };
+      const move = turtle.move.bind(turtle);
+      turtle.move = (distance) => {
+        near(distance);
+        move(distance);
+      };
+      const { set } = Object.getOwnPropertyDescriptor(
+        CanvasTurtle.prototype,
+        "position",
+      ) as Required<PropertyDescriptor>;
+      Object.defineProperty(turtle, "position", {
+        get: () => [turtle.x, turtle.y],
+        set: (to: Turtle["position"]) => {
+          to.forEach(near);
+          set.call(turtle, to);
+        },
+      });
+      return { turtle, show };
+    },
+  };
 }

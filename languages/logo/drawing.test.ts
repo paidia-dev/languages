@@ -50,13 +50,15 @@ it("writes text where the turtle stands, and erases in white", async () => {
     on.translate(5, 5);
     on.scale(1, -1);
     on.font = '14px "Fira & Co"';
-    on.fillText("a<b", 0, 0);
+    on.fillText("a <\u0007b", 0, 0);
     on.restore();
     on.globalCompositeOperation = "destination-out";
     line(on, [0, 0], [1, 0]);
   });
-  expect(svg).toContain('<text transform="matrix(1 0 0 1 55 45)" x="0" y="0" font-size="14"');
-  expect(svg).toContain('font-family="&quot;Fira &amp; Co&quot;" fill="#000000">a&lt;b</text>');
+  expect(svg).toContain(
+    '<text xml:space="preserve" transform="matrix(1 0 0 1 55 45)" x="0" y="0" font-size="14"',
+  );
+  expect(svg).toContain('font-family="&quot;Fira &amp; Co&quot;" fill="#000000">a &lt;b</text>');
   expect(svg).toContain('stroke="#ffffff"');
 });
 
