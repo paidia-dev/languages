@@ -17,7 +17,7 @@
      bootstrapCompiler libs.teavm.bootstrap.compiler
  
      testImplementation libs.teavm.browser.runner
-@@ -37,9 +36,15 @@
+@@ -37,9 +36,30 @@
  sourceSets {
      classlibEmu {
      }
@@ -25,6 +25,21 @@
 +    library {
 +        compileClasspath = configurations.library
 +    }
++    // Classes of OpenJDK's library that a program gets for TeaVM's, and stubs of what they call.
++    openjdk {
++    }
++    openjdkStubs {
++    }
++}
++
++for (set in [sourceSets.openjdk, sourceSets.openjdkStubs]) {
++    def directory = set.java.srcDirs.first()
++    tasks.named(set.compileJavaTaskName) {
++        options.compilerArgs.addAll("--patch-module", "java.base=$directory")
++    }
++}
++compileLibraryJava {
++    options.compilerArgs.addAll("--add-exports", "java.base/jdk.internal.math=ALL-UNNAMED")
  }
  
  dependencies {
@@ -33,7 +48,7 @@
      classlibEmuCompileOnly "org.teavm:teavm-interop:${libs.versions.teavm.get()}"
  }
  
-@@ -59,6 +64,47 @@
+@@ -58,6 +78,58 @@
      }
  }
  
@@ -46,9 +61,12 @@
 +    into project.layout.buildDirectory.dir("tool-classes")
 +}
 +
-+// This compiler, which is a program that TeaVM compiles too, and the TeaVM that compiles it.
++def openjdkClasses = files(sourceSets.openjdk.output, sourceSets.openjdkStubs.output)
++
++// This compiler, which is a program that TeaVM compiles too, and the TeaVM that compiles it. It
++// keeps the classes of TeaVM's own that OpenJDK's stand in for in a program: they come first.
 +tasks.named("generateWasmGC") {
-+    classpath.setFrom(sourceSets.library.output, classpath.from.toList())
++    classpath.setFrom(sourceSets.library.output, openjdkClasses, classpath.from.toList())
 +    daemonClasspath.setFrom(toolClasses, daemonClasspath.from.toList())
 +}
 +
@@ -71,51 +89,65 @@
 +    archiveBaseName = "library"
 +    from(sourceSets.library.output) {
 +        include "org/teavm/classlib/java/**"
++        // One method, for a `TreeMap` that is read from a file; nothing here can make one.
++        exclude "org/teavm/classlib/java/io/TObjectInputStream.class"
 +    }
 +    // Constructors of `FileInputStream` and `FileOutputStream` name them.
 +    from(coreClasses) {
 +        include "org/teavm/runtime/fs/VirtualFile*.class"
 +    }
 +}
++def openjdkJar = tasks.register("openjdkJar", Jar) {
++    archiveBaseName = "openjdk"
++    from(sourceSets.openjdk.output) {
++        include "java/util/**"
++    }
++}
 +
  def classlibOutDir = project.layout.buildDirectory.dir("classlib")
  
  tasks.register("generateClassLib", JavaExec) {
-@@ -66,6 +112,7 @@
+@@ -65,6 +137,7 @@
      dependsOn configurations.classlibInput
      dependsOn sourceSets.classlibEmu.output
      inputs.files configurations.classlibInput
-+    inputs.files libraryJar
++    inputs.files libraryJar, openjdkJar
      inputs.files {
          sourceSets.classlibEmu.output.classesDirs.collect { fileTree(it) }
      }
-@@ -74,6 +121,7 @@
+@@ -73,6 +146,8 @@
          [
              output.get().asFile.absolutePath,
              *configurations.classlibInput.files.collect { it.absolutePath },
 +            libraryJar.get().archiveFile.get().asFile.absolutePath,
++            openjdkJar.get().archiveFile.get().asFile.absolutePath,
              *sourceSets.classlibEmu.output.classesDirs.files.collect { it.absolutePath }
          ].iterator()
      }
-@@ -87,6 +135,7 @@
+@@ -86,6 +161,7 @@
      def emulated = sourceSets.classlibEmu.output
      inputs.files input
      inputs.files emulated
-+    inputs.files programClasses, queueClasses
++    inputs.files programClasses, queueClasses, openjdkClasses
      outputs.file outputFile
      doLast {
          def jar = input.singleFile
-@@ -98,18 +147,31 @@
+@@ -97,18 +173,36 @@
              if (entry == null) {
                  throw new GradleException("$classlibEntry not found in $jar")
              }
 -            // The library, then the classes changed and added: the last of a name is the one read.
 +            def changed = [:]
-+            (programClasses + queueClasses).visit { if (!it.directory) changed[it.path] = it.file.bytes }
++            (programClasses + queueClasses + openjdkClasses.asFileTree).visit { if (!it.directory) changed[it.path] = it.file.bytes }
 +            for (name in ["lang/TConsoleInputStream", "lang/TIO", "util/TInputMismatchException",
 +                    "util/TScanner", 'util/TScanner$DataType', 'util/TScanner$DecimalFormat']) {
 +                def path = "org/teavm/classlib/java/${name}.class".toString()
 +                changed[path] = emulated.classesDirs.asFileTree.matching { include path }.singleFile.bytes
++            }
++            // TeaVM takes `java.util.X` as it is where the library has no `TX` for it.
++            def replaced = { String path ->
++                def name = path =~ '^org/teavm/classlib/(java/.*/)T([^/$.]+)[^/]*$'
++                name && changed.containsKey("${name[0][1]}${name[0][2]}.class".toString())
 +            }
 +            // The library without the classes changed, then those and the classes added.
              new DataOutputStream(new java.util.zip.GZIPOutputStream(file.newOutputStream())).withCloseable { out ->
@@ -134,7 +166,7 @@
 +                    for (int high = records.read(); high >= 0; high = records.read()) {
 +                        def path = new String(records.readNBytes(high << 8 | records.read()))
 +                        def data = records.readNBytes(records.readInt())
-+                        if (!changed.containsKey(path)) {
++                        if (!changed.containsKey(path) && !replaced(path)) {
 +                            add(path, data)
 +                        }
 +                    }

@@ -1,0 +1,316 @@
+Without it OpenJDK's own TreeMap, HashMap and lists, which a program gets for TeaVM's, are not
+whole: they name Class.getGenericInterfaces and ObjectInputStream. And a ConcurrentHashMap takes null and throws where it changes during a walk.
+--- /dev/null
++++ b/classlib/src/main/java/org/teavm/classlib/java/io/TObjectInputStream.java
+@@ -0,0 +1,21 @@
++/*
++ *  Copyright 2014 Alexey Andreev.
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *       http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++package org.teavm.classlib.java.io;
++
++/** For OpenJDK's `TreeMap`, one method of which reads from it or from an iterator. */
++public abstract class TObjectInputStream extends TInputStream {
++    public abstract Object readObject() throws TIOException, ClassNotFoundException;
++}
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/TClass.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TClass.java
+@@ -376,6 +376,10 @@
+         }
+     }
+ 
++    TType[] getGenericInterfaces() {
++        return null;
++    }
++
+     public TMethod[] getDeclaredMethods() {
+         if (declaredMethods == null) {
+             var reflection = classInfo.reflection();
+--- a/classlib/src/main/java/org/teavm/classlib/java/lang/ref/TReference.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/lang/ref/TReference.java
+@@ -22,6 +22,10 @@
+         return null;
+     }
+ 
++    public final boolean refersTo(T object) {
++        return get() == object;
++    }
++
+     public void clear() {
+     }
+ 
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TArrayBlockingQueue.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TArrayBlockingQueue.java
+@@ -304,21 +304,8 @@
+         }
+         Objects.requireNonNull(c);
+         maxElements = Math.min(maxElements, size());
+-        if (maxElements < tail) {
+-            for (int i = 0; i < maxElements; ++i) {
+-                drainSingleTo(c);
+-            }
+-            notifyChange();
+-        } else {
+-            int remaining = maxElements - (array.length - head);
+-            while (head < array.length) {
+-                drainSingleTo(c);
+-            }
+-            head = 0;
+-            while (remaining-- > 0) {
+-                drainSingleTo(c);
+-            }
+-            notifyChange();
++        for (int i = 0; i < maxElements; ++i) {
++            c.add(removeImpl());
+         }
+         return maxElements;
+     }
+@@ -328,15 +315,17 @@
+         return new TIterator<E>() {
+             int index = head;
+             int removeIndex = -1;
++            int left = size();
+ 
+             @Override
+             public boolean hasNext() {
+-                return array[index] != null;
++                return left > 0 && array[index] != null;
+             }
+ 
+             @Override
+             public E next() {
+                 removeIndex = index;
++                left--;
+                 @SuppressWarnings("unchecked")
+                 E result = (E) array[index++];
+                 if (result == null) {
+@@ -354,6 +343,7 @@
+                     throw new IllegalStateException();
+                 }
+                 removeAt(removeIndex);
++                index = removeIndex;
+                 removeIndex = -1;
+             }
+         };
+@@ -368,19 +358,13 @@
+             array[array.length - 1] = array[0];
+             shiftElements(0, tail);
+             if (--tail < 0) {
+-                tail = array.length;
++                tail = array.length - 1;
+             }
+         }
+         array[tail] = null;
+         notifyChange();
+     }
+ 
+-    private void drainSingleTo(TCollection<? super E> c) {
+-        @SuppressWarnings("unchecked")
+-        E e = (E) array[head];
+-        array[head++] = null;
+-        c.add(e);
+-    }
+ 
+     private void shiftElements(int from, int to) {
+         int remaining = to - from - 1;
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TConcurrentHashMap.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TConcurrentHashMap.java
+@@ -17,7 +17,6 @@
+ package org.teavm.classlib.java.util.concurrent;
+ 
+ import java.util.Arrays;
+-import java.util.ConcurrentModificationException;
+ import java.util.Objects;
+ import java.util.function.BiConsumer;
+ import java.util.function.BiFunction;
+@@ -32,7 +31,6 @@
+ import org.teavm.classlib.java.util.TAbstractMap;
+ import org.teavm.classlib.java.util.TAbstractSet;
+ import org.teavm.classlib.java.util.TCollection;
+-import org.teavm.classlib.java.util.TConcurrentModificationException;
+ import org.teavm.classlib.java.util.TIterator;
+ import org.teavm.classlib.java.util.TMap;
+ import org.teavm.classlib.java.util.TNoSuchElementException;
+@@ -71,77 +69,47 @@
+         }
+     }
+ 
++    /** Goes on with what was there when it came to a place of the table. */
+     private static class AbstractMapIterator<K, V>  {
++        private final HashEntry<K, V>[] table;
+         private int position;
+-        int expectedModCount;
+-        HashEntry<K, V> futureEntry;
++        private HashEntry<K, V> nextEntry;
+         HashEntry<K, V> currentEntry;
+-        HashEntry<K, V> prevEntry;
+-
+         final TConcurrentHashMap<K, V> associatedMap;
+ 
+         AbstractMapIterator(TConcurrentHashMap<K, V> hm) {
+             associatedMap = hm;
+-            expectedModCount = hm.modCount;
+-            futureEntry = null;
++            table = hm.elementData;
++            advance();
++        }
++
++        private void advance() {
++            nextEntry = nextEntry != null ? nextEntry.next : null;
++            while (nextEntry == null && position < table.length) {
++                nextEntry = table[position++];
++            }
+         }
+ 
+         public boolean hasNext() {
+-            if (futureEntry != null) {
+-                return true;
+-            }
+-            while (position < associatedMap.elementData.length) {
+-                if (associatedMap.elementData[position] == null) {
+-                    position++;
+-                } else {
+-                    return true;
+-                }
+-            }
+-            return false;
+-        }
+-
+-        final void checkConcurrentMod() throws ConcurrentModificationException {
+-            if (expectedModCount != associatedMap.modCount) {
+-                throw new TConcurrentModificationException();
+-            }
++            return nextEntry != null;
+         }
+ 
+         final void makeNext() {
+-            checkConcurrentMod();
+-            if (!hasNext()) {
++            if (nextEntry == null) {
+                 throw new TNoSuchElementException();
+             }
+-            if (futureEntry == null) {
+-                currentEntry = associatedMap.elementData[position++];
+-                futureEntry = currentEntry.next;
+-                prevEntry = null;
+-            } else {
+-                if (currentEntry != null) {
+-                    prevEntry = currentEntry;
+-                }
+-                currentEntry = futureEntry;
+-                futureEntry = futureEntry.next;
+-            }
++            currentEntry = nextEntry;
++            advance();
+         }
+ 
+         public final void remove() {
+-            checkConcurrentMod();
+             if (currentEntry == null) {
+                 throw new TIllegalStateException();
+             }
+-            if (prevEntry == null) {
+-                int index = currentEntry.origKeyHash & (associatedMap.elementData.length - 1);
+-                associatedMap.elementData[index] = associatedMap.elementData[index].next;
+-            } else {
+-                prevEntry.next = currentEntry.next;
+-            }
++            associatedMap.remove(currentEntry.getKey());
+             currentEntry = null;
+-            expectedModCount++;
+-            associatedMap.modCount++;
+-            associatedMap.elementCount--;
+-        }
+-    }
+-
++        }
++    }
+ 
+     private static class EntryIterator<K, V> extends AbstractMapIterator<K, V>
+             implements TIterator<Entry<K, V>> {
+@@ -425,7 +393,8 @@
+ 
+     @Override
+     public V putIfAbsent(K key, V value) {
+-        var hash = Objects.hashCode(key);
++        Objects.requireNonNull(value);
++        var hash = key.hashCode();
+         var entry = getEntry(key, hash);
+ 
+         if (entry != null) {
+@@ -457,7 +426,7 @@
+     public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
+         Objects.requireNonNull(mappingFunction);
+ 
+-        var hash = Objects.hashCode(key);
++        var hash = key.hashCode();
+         var entry = getEntry(key, hash);
+         if (entry != null) {
+             return entry.getValue();
+@@ -468,6 +437,9 @@
+         if (entry != null) {
+             return entry.getValue();
+         }
++        if (newValue == null) {
++            return null;
++        }
+         var index = computeIndex(hash);
+         entry = placeHashedEntry(key, index, hash);
+         entry.setValue(newValue);
+@@ -476,7 +448,7 @@
+ 
+     @Override
+     public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+-        int hash = Objects.hashCode(key);
++        int hash = key.hashCode();
+ 
+         V newValue = null;
+         var newValueComputed = false;
+@@ -503,7 +475,7 @@
+ 
+     @Override
+     public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+-        var hash = Objects.hashCode(key);
++        var hash = key.hashCode();
+ 
+         while (true) {
+             var entry = getEntry(key, hash);
+@@ -534,7 +506,7 @@
+     }
+ 
+     private HashEntry<K, V> getEntry(Object key) {
+-        return getEntry(key, Objects.hashCode(key));
++        return getEntry(key, key.hashCode());
+     }
+ 
+     private HashEntry<K, V> getEntry(Object key, int hash) {
+@@ -579,7 +551,7 @@
+     }
+ 
+     private HashEntry<K, V> getEntryByKeyAndValue(Object key, Object value) {
+-        var hash = Objects.hashCode(key);
++        var hash = key.hashCode();
+         repeatTable:
+         do {
+             var table = elementData;
+@@ -671,7 +643,8 @@
+     }
+ 
+     private V putImpl(K key, V value) {
+-        var hash = Objects.hashCode(key);
++        Objects.requireNonNull(value);
++        var hash = key.hashCode();
+         var entry = getEntry(key, hash);
+         var index = computeIndex(hash);
+ 

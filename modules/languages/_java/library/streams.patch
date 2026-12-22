@@ -1,5 +1,25 @@
 Without it the second use of a Stream does nothing and says nothing, where Java throws an
 IllegalStateException. The streams of int, long and double still do.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/doubleimpl/TSimpleDoubleStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/doubleimpl/TSimpleDoubleStreamImpl.java
+@@ -87,7 +87,7 @@
+ 
+     @Override
+     public TDoubleStream limit(long maxSize) {
+-        return new TLimitingDoubleStreamImpl(this, (int) maxSize);
++        return new TLimitingDoubleStreamImpl(this, (int) Math.min(maxSize, Integer.MAX_VALUE));
+     }
+ 
+     @Override
+@@ -102,7 +102,7 @@
+ 
+     @Override
+     public TDoubleStream skip(long n) {
+-        return new TSkippingDoubleStreamImpl(this, (int) n);
++        return new TSkippingDoubleStreamImpl(this, (int) Math.min(n, Integer.MAX_VALUE));
+     }
+ 
+     @Override
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TArrayStreamImpl.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TArrayStreamImpl.java
 @@ -46,7 +46,7 @@
@@ -164,7 +184,7 @@ IllegalStateException. The streams of int, long and double still do.
      @Override
      public TStream<T> limit(long maxSize) {
 -        return new TLimitingStreamImpl<>(this, (int) maxSize);
-+        return new TLimitingStreamImpl<>(use(), (int) maxSize);
++        return new TLimitingStreamImpl<>(use(), (int) Math.min(maxSize, Integer.MAX_VALUE));
      }
  
      @Override
@@ -182,7 +202,7 @@ IllegalStateException. The streams of int, long and double still do.
      @Override
      public TStream<T> skip(long n) {
 -        return new TSkippingStreamImpl<>(this, (int) n);
-+        return new TSkippingStreamImpl<>(use(), (int) n);
++        return new TSkippingStreamImpl<>(use(), (int) Math.min(n, Integer.MAX_VALUE));
      }
  
      @Override
@@ -315,6 +335,17 @@ IllegalStateException. The streams of int, long and double still do.
          return 1;
      }
  }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSortedStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSortedStreamImpl.java
+@@ -43,7 +43,7 @@
+ 
+     @Override
+     protected int estimateSize() {
+-        return sourceStream.estimateSize();
++        return array.length;
+     }
+ 
+     @Override
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSpecializedConcatStream.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TSpecializedConcatStream.java
 @@ -53,7 +53,7 @@
@@ -328,7 +359,12 @@ IllegalStateException. The streams of int, long and double still do.
  
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliterator.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliterator.java
-@@ -58,7 +58,7 @@
+@@ -54,11 +54,11 @@
+ 
+     @Override
+     protected int estimateSize() {
+-        return (int) spliterator.estimateSize();
++        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : -1;
      }
  
      @Override
@@ -340,7 +376,12 @@ IllegalStateException. The streams of int, long and double still do.
  }
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliteratorSupplier.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/impl/TStreamOverSpliteratorSupplier.java
-@@ -70,8 +70,8 @@
+@@ -66,12 +66,12 @@
+     @Override
+     protected int estimateSize() {
+         init();
+-        return (int) spliterator.estimateSize();
++        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : -1;
      }
  
      @Override
@@ -351,3 +392,43 @@ IllegalStateException. The streams of int, long and double still do.
 +        return spliterator.hasCharacteristics(Spliterator.SIZED) ? (int) spliterator.estimateSize() : super.size();
      }
  }
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/intimpl/TSimpleIntStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/intimpl/TSimpleIntStreamImpl.java
+@@ -88,7 +88,7 @@
+ 
+     @Override
+     public TIntStream limit(long maxSize) {
+-        return new TLimitingIntStreamImpl(this, (int) maxSize);
++        return new TLimitingIntStreamImpl(this, (int) Math.min(maxSize, Integer.MAX_VALUE));
+     }
+ 
+     @Override
+@@ -103,7 +103,7 @@
+ 
+     @Override
+     public TIntStream skip(long n) {
+-        return new TSkippingIntStreamImpl(this, (int) n);
++        return new TSkippingIntStreamImpl(this, (int) Math.min(n, Integer.MAX_VALUE));
+     }
+ 
+     @Override
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/stream/longimpl/TSimpleLongStreamImpl.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/stream/longimpl/TSimpleLongStreamImpl.java
+@@ -88,7 +88,7 @@
+ 
+     @Override
+     public TLongStream limit(long maxSize) {
+-        return new TLimitingLongStreamImpl(this, (int) maxSize);
++        return new TLimitingLongStreamImpl(this, (int) Math.min(maxSize, Integer.MAX_VALUE));
+     }
+ 
+     @Override
+@@ -103,7 +103,7 @@
+ 
+     @Override
+     public TLongStream skip(long n) {
+-        return new TSkippingLongStreamImpl(this, (int) n);
++        return new TSkippingLongStreamImpl(this, (int) Math.min(n, Integer.MAX_VALUE));
+     }
+ 
+     @Override

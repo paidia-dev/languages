@@ -34,7 +34,8 @@ let
         (lib.importJSON ./deps.json).${maven}."org/teavm#teavm-${module}/${teavmVersion}/sources".jar;
     };
 
-  # The part of OpenJDK its recipe compiles: javac, the API, and the build's tools.
+  # The part of OpenJDK its recipe compiles (javac, the API, and the build's tools), and the
+  # classes of its library that a program gets in place of TeaVM's: ./openjdk.sha256.
   jdkSource = fetchzip {
     name = "openjdk-javac-source";
     url = "https://github.com/openjdk/jdk25u/archive/${jdkRevision}.tar.gz";
@@ -44,11 +45,12 @@ let
       cp --parents -r LICENSE ADDITIONAL_LICENSE_INFO ASSEMBLY_EXCEPTION make/langtools/tools \
         src/jdk.compiler/share src/java.compiler/share src/jdk.internal.opt/share \
         src/java.base/share/classes/jdk/internal/jmod ../kept/
+      sed 's/^[^ ]*  //' ${./openjdk.sha256} | xargs -d '\n' cp --parents -t ../kept
       cd ..
       rm -r $out
       mv kept $out
     '';
-    hash = "sha256-WMaT9WkfWrNRO6PX/Paqx13TB5HcK8tWrxtKd0WfsUI=";
+    hash = "sha256-Qii3ACvXSHOsFhmp/bJzJiVV6L+dU/553LuYiP50jAw=";
   };
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -96,6 +98,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   # beside its jars, only the changed files are compiled here; the jars have HPPC
   # under a name of their own.
   #
+  # ./openjdk.sha256 lists the classes of OpenJDK that a program gets where TeaVM's
+  # gave other results: compiled as they are, which the hashes hold, and so with the
+  # Classpath exception alone. ./openjdk has stubs, a few lines each, of the JDK's
+  # inner classes that they call.
+  #
   # The module itself is built without Java's checks of null, casts and indices, as
   # its recipe has it: they make it larger and slower, and javac lives off none
   # (docs/plan.md L38). A program is linked with all of them.
@@ -105,7 +112,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   # archive goes beside `build/', which Gradle empties before a first build.
   # Its page (`ui') is not built.
   postPatch = ''
-    mkdir -p teavm/{classlib,core}/src/main/java
+    mkdir -p teavm/{classlib,core}/src/main/java compiler/src/openjdkStubs
     unzip -q ${teavmSource "classlib"} -d teavm/classlib/src/main/java
     unzip -q ${teavmSource "core"} -d teavm/core/src/main/java
     for patch in ${./library}/*.patch; do
@@ -117,6 +124,12 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     rm -r teavm
     find compiler/src/library -name '*.java' \
       -exec sed -i 's/com\.carrotsearch\.hppc/org.teavm.hppc/' {} +
+
+    cp -r --no-preserve=mode ${./openjdk} compiler/src/openjdkStubs/java
+    (cd ${jdkSource} && sha256sum --quiet -c ${./openjdk.sha256})
+    while read -r _ file; do
+      install -Dm644 "${jdkSource}/$file" "compiler/src/openjdk/java/''${file#*/classes/}"
+    done < ${./openjdk.sha256}
 
     cp -r ${./classlib} compiler/src/classlibEmu/java/org/teavm/classlib/java/util
     grep -qx 'jdk.revision=${jdkRevision}' <(sed 's/\r$//; $a\' gradle.properties)

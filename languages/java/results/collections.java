@@ -1,4 +1,4 @@
-// hash-order, hash-codes, to-string, streams, iterator, enum
+// collections, hash-codes, streams, enum; OpenJDK's collections
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.concurrent.ConcurrentHashMap;
@@ -105,6 +105,37 @@ void main() {
             return few;
         });
     }
+    var left = new ArrayDeque<>(List.of(1, 2, 3, 4));
+    left.addFirst(0);
+    attempt("a deque changed", () -> { for (var n : left) if (n == 1) left.remove(n); return left; });
+    attempt("from its end", () -> { for (var it = left.descendingIterator(); it.hasNext();) if (it.next() % 2 == 0) it.remove(); return left; });
+    attempt("null in a deque", () -> left.offer(null));
+    var urgent = new PriorityQueue<>(Comparator.<String>comparingInt(String::length).thenComparing(Comparator.reverseOrder()));
+    urgent.addAll(List.of("pear", "fig", "banana", "kiwi", "date", "apple"));
+    attempt("a priority queue changed", () -> { for (var text : urgent) if (text.equals("kiwi")) urgent.remove(text); return urgent; });
+    attempt("by its iterator", () -> { for (var it = urgent.iterator(); it.hasNext();) if (it.next().length() == 4) it.remove(); return urgent; });
+    while (!urgent.isEmpty()) IO.print(urgent.poll() + " ");
+    IO.println();
+    var tree = new TreeMap<Integer, String>();
+    for (int i = 0; i < 40; i++) tree.put(i * 17 % 41, "v" + i);
+    for (int i = 0; i < 40; i += 3) tree.remove(i);
+    IO.println(tree.floorKey(9) + " " + tree.ceilingEntry(12) + " " + tree.lowerKey(1) + " " + tree.headMap(8, true) + " " + tree.descendingMap().subMap(31, 25) + " " + tree.lastEntry());
+    tree.subMap(10, 20).clear();
+    tree.pollFirstEntry();
+    IO.println(tree + " " + tree.reversed().firstKey() + " " + tree.sequencedKeySet().reversed());
+    attempt("outside a view", () -> tree.headMap(5).put(6, "x"));
+    attempt("an entry of a view", () -> tree.firstEntry().setValue("x"));
+    attempt("a map changed", () -> { for (var key : tree.keySet()) if (key == 4) tree.put(100, "x"); return tree; });
+    attempt("a value replaced", () -> { for (var entry : tree.entrySet()) if (entry.getKey() > 30) entry.setValue("-"); return tree; });
+    attempt("null in a tree", () -> { try { return new TreeSet<Integer>().add(null); } catch (NullPointerException e) { return "refused"; } });
+    attempt("no order", () -> new TreeSet<Object>().add(new Object()));
+    IO.println(new TreeSet<>(tree.keySet()).descendingSet().tailSet(30, false) + " " + new ArrayList<>(List.of(1, 2, 3)).reversed());
+
+    IO.println(List.of(1).equals(Arrays.asList(1)) + " " + Set.of(1, 2).hashCode() + " " + Map.of("a", 1).equals(tree));
+    attempt("null in a list", () -> List.of(1).contains(null));
+    attempt("nothing found", () -> Optional.empty().get());
+    attempt("a key twice", () -> Stream.of("x", "x").collect(Collectors.toMap(x -> x, String::length)));
+    IO.println(new StringJoiner(", ", "{", "}").add("a").add("b") + " " + new StringJoiner("-").setEmptyValue("none"));
     String nothing = null;
     attempt("a list of null", () -> List.of(nothing));
     IO.println(Color.BLUE.compareTo(Color.RED) + " " + Color.valueOf("RED"));

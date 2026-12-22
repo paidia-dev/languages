@@ -35,12 +35,12 @@
 # probes. TeaVM's runtime makes its calls between Java and JavaScript with
 # `new Function', so the policy is `eval'.
 #
-# The class library is TeaVM's, not the JDK's: collections, streams, records,
-# java.time, text, regular expressions and files in the program's memory are there,
-# and Scanner, which is Apache Harmony's (_java/classlib); the executors
-# and the network are not, and an import of one says so. Where its results were
-# not Java's, a patch mends it (_java/library); docs/plan.md L38 lists the patches
-# and what still differs.
+# The class library is TeaVM's, with the collections and the reading and printing of
+# numbers from OpenJDK, unchanged (_java/openjdk.sha256), and Apache Harmony's
+# Scanner (_java/classlib): streams, records, java.time, text, regular expressions
+# and files in the program's memory are there; the executors and the network are
+# not, and an import of one says so. Where a result was not Java's, a patch mends
+# it (_java/library); docs/plan.md L38 says what still differs.
 #
 # A program that reads input it was not given before the run asks the reader for
 # each line (`features = [ "input" ]', the framework's D97): TeaVM suspends the
@@ -49,8 +49,8 @@
 # Licences, each shipped beside the files: javac is OpenJDK's (GPL-2.0-only WITH
 # Classpath-exception-2.0). The exception is what lets it be linked with TeaVM
 # (Apache-2.0), so the build fails on a file of javac whose header does not grant
-# it. The complete source of the module's javac, with the recipe and the patches,
-# is in the package (`javac-source.tar.xz'), never loaded by a page. TeaVM's
+# it. The complete source of what is OpenJDK's, with the recipe and the patches, is
+# in the package (`javac-source.tar.xz'), never loaded by a page. TeaVM's
 # notices name the rest: ASM and jzlib (BSD-3-Clause), HPPC (Apache-2.0), Rhino
 # (MPL-2.0), threeten-bp (BSD-3-Clause), CLDR's data (Unicode-3.0).
 {
@@ -131,7 +131,7 @@ let
       inherit (self.packages.${system}) java-grammar java-workers;
       source = {
         name = "Java";
-        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library: most of java.lang, java.util and java.time, but no thread pools or network. A few results still differ from Java's, such as the order in which classes are initialized.";
+        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools or network. A few results still differ from Java's, such as the order in which classes are initialized.";
         aliases = [ ];
         extensions = [ ".java" ];
         inherit outputs;
@@ -213,8 +213,8 @@ let
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
-        # The package's own code; javac (GPL-2.0 with the Classpath exception, with
-        # JOpt Simple, MIT); TeaVM, HPPC and Joda-Time's data (Apache-2.0); ASM,
+        # The package's own code; javac and OpenJDK's classes (GPL-2.0 with the Classpath
+        # exception; JOpt Simple in it, MIT); TeaVM, HPPC and Joda-Time's data (Apache-2.0); ASM,
         # jzlib and threeten-bp (BSD-3-Clause); Rhino (MPL-2.0); CLDR's data
         # (Unicode-3.0); the grammar (MIT).
         license = "(MIT OR Apache-2.0) AND GPL-2.0-only WITH Classpath-exception-2.0 AND Apache-2.0 AND BSD-3-Clause AND MPL-2.0 AND Unicode-3.0 AND MIT";
@@ -273,6 +273,9 @@ in
             hash = "sha256-KTtq83Hu4osP8W8DNOoZ4go9VSIUP6pLlbNGhVUHh5o=";
           };
         };
+      openjdkClasses = lib.concatMapStringsSep "\n" (
+        line: "    " + lib.last (lib.splitString "share/classes/" line)
+      ) (lib.splitString "\n" (lib.trim (builtins.readFile ./_java/openjdk.sha256)));
       sources = pkgs.writeText "NOTICE" ''
         compiler.wasm links OpenJDK's javac with TeaVM and what TeaVM uses, as
         https://github.com/konsoletyper/teavm-javac builds them. The source, by part:
@@ -286,21 +289,26 @@ in
           javac-source.tar.xz; and with Apache Harmony's Scanner and
           InputMismatchException (Apache-2.0), changed as each file says:
           nix/classlib there.
+        OpenJDK's class library: GPL-2.0-only WITH Classpath-exception-2.0. These files of
+          it, unchanged, are in the library that a program is linked with (classlib.bin,
+          sdk.bin), and what of them it uses in the program; their source is in
+          openjdk/src/java.base/share/classes in javac-source.tar.xz:
+        ${openjdkClasses}
         Rhino 1.9.1: MPL-2.0, https://github.com/mozilla/rhino, tag Rhino1_9_1_Release.
           TeaVM changes only the names of its packages, to org.teavm.rhino.
         ASM: BSD-3-Clause, https://gitlab.ow2.org/asm/asm. HPPC 0.10.0: Apache-2.0.
       '';
 
-      # What the package owes for javac (GPL-2.0, sections 1 to 3): its texts, and
-      # the complete source of what the module holds of it, with the recipe that
-      # builds the module and every patch. Fails on a file javac is compiled from
-      # whose header does not grant the Classpath exception.
+      # What the package owes for javac and the classes of OpenJDK's library
+      # (GPL-2.0, sections 1 to 3): its texts, and the complete source of what the
+      # package holds of it, with the recipe that builds the module and every patch.
+      # Fails on a file whose header does not grant the Classpath exception.
       javacSource = pkgs.runCommand "java-javac-source" { } ''
         cd ${compiler.jdkSource}
         if find src make -type f \( -name '*.java' -o -name '*.properties' -o -name '*.properties-template' \) \
           -exec grep -L '"Classpath" exception' {} + | grep .
         then
-          echo "these files of javac do not grant the Classpath exception" >&2
+          echo "these files of OpenJDK do not grant the Classpath exception" >&2
           exit 1
         fi
         mkdir -p $TMPDIR/javac-source/openjdk $out
@@ -311,8 +319,10 @@ in
         cp -r ${compiler.src} $TMPDIR/javac-source/teavm-javac
         cp -r ${./_java} $TMPDIR/javac-source/nix
         cp ${pkgs.writeText "README" ''
-          The source of the javac in compiler.wasm: openjdk/ (OpenJDK ${compiler.jdkRevision}),
-          compiled by the recipe in teavm-javac/. That project changed javac as it compiles it, the
+          openjdk/ (OpenJDK ${compiler.jdkRevision}) is the source of the javac in
+          compiler.wasm and, in src/java.base/share/classes/{java,jdk/internal/math}, of the
+          classes that nix/openjdk.sha256 lists, which are in classlib.bin and sdk.bin as they are.
+          The recipe in teavm-javac/ compiles both. That project changed javac as it compiles it, the
           last time on 2026-11-08: compiler/src/main/java/org/teavm/javac/Patches.java. The patches
           in nix/ change the recipe and TeaVM, not javac; nix/compiler.nix builds with them.
         ''} $TMPDIR/javac-source/README
@@ -337,7 +347,9 @@ in
         java-workers = config.npmTask {
           name = "java-workers";
           files = [
-            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            (lib.fileset.fileFilter (
+              f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
+            ) root)
           ];
           script = ''
             ${pkgs.unzip}/bin/unzip -q -j ${compiler.deobfuscator} \

@@ -9,7 +9,7 @@
  *   compiler.wasm      javac and TeaVM's compiler
  *   deobfuscator.wasm  TeaVM's reader of a program's debug information: an exception's places
  *   sdk.bin            the class library's signatures, for javac
- *   classlib.bin       TeaVM's class library, which a program is linked with
+ *   classlib.bin       the class library, which a program is linked with
  *   lsp.js, run.js     the workers (./lsp.ts, ./run.ts) with TeaVM's runtime, each one
  *                      classic script
  */

@@ -19,6 +19,11 @@ void main() {
     }
     IO.println();
     IO.println(Double.MIN_NORMAL + " " + Math.IEEEremainder(5, 3) + " " + Math.IEEEremainder(-7.5, 2));
+    IO.println(Double.parseDouble("0x1.8p1") + " " + 0x1p-1074 + " " + Double.toHexString(0.1) + " " + Double.parseDouble("0." + "3".repeat(900)));
+    for (int i = 1; i <= 100; i++) if (Math.cbrt(i * i * i) != i) IO.print("cbrt " + i + " ");
+    for (double x : new double[] {1e-10, -0.001, 1, 25, 800, Double.NEGATIVE_INFINITY})
+        IO.print(Math.tanh(x) + " " + Math.sinh(x) + " " + Math.expm1(x) + " " + Math.log1p(Math.abs(x)) + " ");
+    IO.println(Math.toRadians(30) + " " + Math.toDegrees(0.1) + " " + Math.multiplyHigh(Long.MIN_VALUE, 3) + " " + new BigDecimal("1").toBigInteger().flipBit(70).flipBit(0));
     double[][] divided = {{5.5, 0.1}, {5, 0}, {5.5, Double.POSITIVE_INFINITY}, {-7.5, 2}, {1e300, 7}, {-6, 3}, {4.9e-324, 1.5}};
     for (var pair : divided) IO.print(pair[0] % pair[1] + " " + (float) pair[0] % (float) pair[1] + " ");
     IO.println(5.5 % 0.1 + " " + 1e17f % 2f);

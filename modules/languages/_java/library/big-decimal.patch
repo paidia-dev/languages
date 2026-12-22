@@ -1,5 +1,6 @@
 Without it BigDecimal.round, and add and multiply with a MathContext, leave some numbers as they are:
-1.5 to one digit stays 1.5. The precision of -0.5 is 2 for 1.
+1.5 to one digit stays 1.5. The precision of -0.5 is 2 for 1. And BigInteger.flipBit is wrong for some
+negative numbers, so setBit and clearBit too.
 --- a/classlib/src/main/java/org/teavm/classlib/java/math/TBigDecimal.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/math/TBigDecimal.java
 @@ -318,7 +318,7 @@
@@ -20,3 +21,13 @@ Without it BigDecimal.round, and add and multiply with a MathContext, leave some
              return;
          }
          int discardedPrecision = precision() - mcPrecision;
+--- a/classlib/src/main/java/org/teavm/classlib/java/math/TBitLevel.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/math/TBitLevel.java
+@@ -335,6 +335,7 @@
+                     for (i = intCount + 1; i < firstNonZeroDigit; i++) {
+                         resDigits[i] = -1;
+                     }
++                    resDigits[firstNonZeroDigit]--;
+                 } else {
+                     i = intCount;
+                     resDigits[i] = -((-resDigits[intCount]) ^ bitNumber);

@@ -1,4 +1,4 @@
-// format, decimal-format, split, characters, escapes, locale, time-zone, version
+// format, decimal-format, split, characters, text, escapes, locale, time-zone, version
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.text.DecimalFormat;
@@ -46,6 +46,20 @@ void main() {
         for (var text : List.of("abc", "HelloWorld", ",a,,b,,", " a b", "")) IO.print(Arrays.toString(text.split(pattern)) + " ");
     IO.println();
 
+    var block = """
+          two more
+        a line \
+        goes on,\tthen spaces:   \s
+
+            \"""quotes\"""
+        """;
+    IO.println(block.replace(' ', '.') + """
+        no line at its end""");
+    for (var text : List.of("  a\n    b\n", "\t\ta\r\n\t b  \r c", "a\n  ", "", "   ")) IO.print(text.stripIndent().replace("\n", "/") + "|" + text.lines().toList() + " ");
+    var built = new StringBuilder("one two");
+    built.setLength(3);
+    built.setLength(5);
+    IO.println(built.append('!').insert(0, 2.5).length() + " " + built.indexOf("e", -4) + " " + built.toString().replace('\0', '_'));
     IO.println("\033[1mbold\0end \1011 \4777".length() + " \101\60\7" + "\\1012".translateEscapes());
     IO.println("tab\t|\u0001|\177|\u0085|" + "\0 \\ 'é'".length());
     System.out.println(new char[] {'a', 'b'});
