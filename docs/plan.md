@@ -2625,15 +2625,15 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   and processes. Blink runs as an interpreter: no JIT, no threads, no `SharedArrayBuffer`.
 - **Two assemblers, two packages.** Books, courses and the NASM manual write
   `mov [answer], rbx`; gcc, clang and the kernel write `movq %rbx, answer(%rip)`. Neither assembler
-  reads the other's text. LLVM's costs 0.9 MB more, so only a page in that syntax loads it. It has
+  reads the other's text. LLVM's costs 0.5 MB more, so only a page in that syntax loads it. It has
   the GNU syntax and a permissive licence, so GNU's own assembler (GPL) is not needed. Left out:
   FASM, whose licence is not on rule 7's list; YASM, which reads NASM's syntax and had its last
   release in 2014; MASM, which is not free software. There is no C library: a program calls Linux
   itself.
 - **The linker** is JITLink, LLVM's linking library, in both: it works in memory and takes
   0.15 MB. The sections lie where Linux's linkers put them: `.text` at 0x401000, code and
-  `.rodata` read-only, each on pages of its own. In the GNU package a text with `main` and
-  no `_start` gets a start that calls `main` and exits with its result, as compiled C expects.
+  `.rodata` read-only, each on pages of its own. A text with `main` and no `_start` gets a start
+  that calls `main` and exits with its result, as compiled C expects.
 - **Four outputs, each on its own.** `run`, the console, with input and arguments; `registers`,
   the general registers, flags, and what vector and floating-point registers were used; `memory`,
   what the program wrote, by label; `listing`, the bytes beside the lines, which follows the text
@@ -2642,17 +2642,26 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   address with no memory, a write to `.rodata`, an address that is not aligned, a `ret` that
   nothing called, code that ends without `exit`. A program that does not end is stopped after 20 s
   of its own time, and shows the registers and memory it had. A run gives way every 40 ms, so
-  Stop, input and another playground's run are heard.
+  Stop, input and another playground's run are heard. For that the clock is looked at after each
+  system call too, and a repeated string instruction (`rep stosb`) runs in parts of 4,096; one
+  call that fills many megabytes still holds the worker while it does.
+- **Limits of a run.** Printing 24 Mi characters stops a program with a sentence, and its registers
+  stay: at 32 Mi, or 20,000 pieces, the host would end the worker, and another playground's run
+  with it. The files of a program take 64 MiB together; after that `write` answers that the disk is
+  full.
+- **A page's setup** (`firstLine`) is a part of the program. The listing leaves out what the setup
+  made; the registers and the memory cannot tell it apart, and say that it is included.
 - **One machine for each run.** Blink keeps its state in globals, so each run is a WebAssembly
   instance of its own, with its own memory and files. Two playgrounds on a page share the worker
   and never a machine; one that crashes or is stopped takes nothing with it.
 - **What the machine has.** The instructions up to AVX2, FMA, BMI and x87. What it lacks is an
   error at its line, never another result: MMX, AES, SHA, AVX-512, `fxsave` and `xsave`, and all
-  that only a kernel may run. Blink would have run some of these wrongly. Of Linux it has input,
+  that only a kernel may run. Blink would have run some of these wrongly. `cpuid` names none of
+  them. Of Linux it has input,
   output, files in memory, memory, time, handlers for its own faults, and `getrandom`. Any other
   call (a thread, another process, a socket) is an error with the call's name, not `ENOSYS`, which
   many programs overlook.
-- **Compared with a processor.** `x86-64-reference` runs 7,530 forms of 1,159 instructions, those
+- **Compared with a processor.** `x86-64-reference` runs 7,535 forms of 1,160 instructions, those
   of NASM's own table that the machine has, each from 24 states full of values at the edges, and
   compares registers, defined flags, memory and signals with what an Intel processor gave
   (`reference.txt`). The same forms run on places that are not aligned, that are read-only, and at
@@ -2667,22 +2676,39 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   - vector operands that must be aligned stop the program when they are not;
   - read-only memory: string instructions, pushes, `fstp tword`, masked stores and system calls
     wrote to it in silence;
-  - a fault of a push or of `mov [address], al` says where it wrote.
+  - a fault of a push or of `mov [address], al` says where it wrote;
+  - `pop [rsp+8]` takes the address after `rsp` moved; `enter` copies the frames that its second
+    number asks for;
+  - `cpuid` can leave out `fxsave`.
 - **Patch of NASM** (`nasm.patch`):
-  - repetitions by `times`, and the lines only the preprocessor reads, count against NASM's own
-    limit of lines (here 1,000,000): `times 1000000000 nop` and a `%rep` in a `%rep` in a `%rep`
-    are errors, and do not fill the memory or run for minutes;
+  - repetitions by `times`, each round of a `%rep`, and the lines only the preprocessor reads, count
+    against NASM's own limit of lines (here 1,000,000): `times 1000000000 nop` and a `%rep` in a
+    `%rep` in a `%rep` are errors, and do not fill the memory or run for minutes;
   - `[rax + 0x1ffffffff]` lost its upper bits in silence; it warns now, as smaller ones did;
+  - `resb` of 2 GiB, or of less than 0, `dup` of 64 Mi or more, and `times` of 4 Gi made nothing, or
+    too little, in silence: now errors;
   - `jmp 0x401000` went elsewhere in silence: the ELF writer took the address for a distance.
-- **LLVM's assembler** has no patch of ours. Around it, `assembler.cpp` mends three things. LLVM
-  dropped the rest of a program in silence once a repetition's text did not fit in memory: now an
-  error. It took `movb $300, %al` in silence: now a warning, by the rule of GNU's assembler. A text
-  may use macros and repetitions 20,000 times, as repetitions in repetitions went on without an end.
-- **Known differences.** The last digit of `fsin`, `fcos`, `fptan`, `fpatan`, `f2xm1`, `fyl2x` and
-  `fyl2xp1`; the digits after the twelfth bit of `rcpps` and `rsqrtps`, which differ between
-  processors too; which of two NaNs `dpps` passes on; the addresses in `fnstenv`'s result. A write
-  of a segment register to memory is an error. `rdtsc` reads the browser's clock, which moves in
-  coarse steps.
+- **LLVM's assembler** has no patch of ours. What it reads otherwise than GNU's, `assembler.cpp` and
+  `gnu.ts` mend or say:
+  - `len = . - msg` and then `mov edx, len`, in Intel's order, read the memory at address `len`: it
+    is the number now, as for GNU. Where LLVM does not know the length yet, because a jump in between
+    may become longer, it is an error that names `offset len`;
+  - errors: `shl %ebx, %eax`, which LLVM takes for a shift by 1 of a newer processor; `push` of a
+    number that needs more than 32 bits, which it cut to 16; `.float 1e39`, which became infinity;
+  - warnings: `movb $300, %al`; `1 << 64`, which is 1; a macro's argument with a space beside a `-`
+    or `*`, which GNU's splits in two. A shift by a name's value is not looked at;
+  - `.fill` with more than 4 bytes fills the rest with zeros;
+  - the rest of a program was dropped in silence once a repetition's text did not fit in memory: now
+    an error;
+  - what held the worker for minutes is an error: more than 20,000 uses of macros and repetitions, a
+    name whose value is made of more than 4,096 others, and 1,000 digits in a row.
+- **Known differences.** The last digits of `fsin`, `fcos`, `fptan`, `fpatan`, `f2xm1`, `fyl2x` and
+  `fyl2xp1`, one as a rule and more for large numbers (six hexadecimal ones for `fsin` of 10^10);
+  the digits after the twelfth bit of `rcpps` and `rsqrtps`, which differ between processors too;
+  which of two NaNs `dpps` passes on; the addresses in `fnstenv`'s result. The flags that the manual
+  leaves undefined after an instruction (`mul`, `bsf`, `lzcnt`, `shld`, `andn` and others) are not
+  a processor's. A segment register that is read or written to memory is an error. `rdtsc` reads
+  the browser's clock, which moves in coarse steps.
 - **Editor.** Errors are the assembler's own, at their lines, as the reader types. NASM takes
   `mov [x], 5` as one byte without a word; here that is a warning. Hover and completion know 945
   instructions, the directives, the registers and the text's own names. Their words are this
@@ -2694,7 +2720,7 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   beside the files. Files with other terms are left out, and nothing here needs them: Blink's BIOS,
   `getopt`, `fma` and `realpath`, and LLVM's MD5, which only a `.pseudoprobe` of inlined code asks
   for: that is an error. LLVM's build fails if one of its own such files is linked.
-- **Size.** 0.61 MB to download for `x86-64` (NASM 0.28, the linker 0.15, Blink 0.10, the workers
+- **Size.** 0.62 MB to download for `x86-64` (NASM 0.28, the linker 0.15, Blink 0.11, the workers
   0.08) and 1.1 MB for `x86-64-gas` (the assembler with its linker 0.92).
 - **Times**, on a machine with 16 cores that others used too (load 49 to 53), so upper bounds. Half
   a core is a CPU quota on the browser and the test's driver together:
@@ -2713,8 +2739,8 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   listing's is 10 s.
 
 Checked by `x86-64-conformance`, `x86-64-examples`, the same two of `x86-64-gas`,
-`x86-64-behaviour`, `x86-64-reference`, the unit tests of `scan.ts`, `lines.ts` and `nasm.ts`, and
-the spec in three browsers.
+`x86-64-behaviour`, `x86-64-reference`, the unit tests of `scan.ts`, `lines.ts`, `nasm.ts` and
+`execute.ts`, and the spec in three browsers.
 
 ### L51. ARM assembly: LLVM's assembler, ASim's simulator (2026-12-22)
 
