@@ -2002,9 +2002,13 @@ Each package here wires in what the language's own project already runs in the b
 
 - **Whose build.** The crates `egglog` and `egglog-experimental` through rustc's own
   `wasm32-unknown-unknown` target and wasm-bindgen, as the project's web demo has them
-  (`egraphs-good/egglog-demo`). No patch. `languages/egglog/engine` is a crate on them, since the
-  demo's own is one with its page. The second crate holds the project's own extensions, which the
-  demo's programs use.
+  (`egraphs-good/egglog-demo`). `languages/egglog/engine` is a crate on them, since the demo's own
+  is one with its page. The second crate holds the project's own extensions, which the demo's
+  programs use.
+- **One patch** (`_egglog/until.patch`). The extensions' `run-schedule` never sees that an equality
+  in `:until` holds, so a schedule runs past its goal, in egglog's own `math.egg` for ever. A
+  schedule without a scheduler, `eval` or a command between its steps is also given to egglog's own
+  command, which has no such fault and is type-checked in the editor.
 - **Outputs.** Two, of one run: egglog runs a text once, and both show that run. `run` gives each
   command's answer as egglog prints it (`text/x-ansi`) and a verdict for each `check` and `fail`,
   on which egglog's command line is silent. `graph` draws the e-graph the program left, or had when
@@ -2016,7 +2020,9 @@ Each package here wires in what the language's own project already runs in the b
 - **What a program reaches:** nothing but its answers. It reads no input and no arguments; `input`
   and `output`, which take a file, are egglog's own error.
 - **The editor type-checks and never runs the document,** with egglog's own parser and checker. Its
-  commands' and primitives' documentation is read at build time from the crates' source.
+  commands' and primitives' documentation is read at build time from the crates' source. Two kinds
+  of mistakes show only in a run: a variable that nothing grounds, and those in a schedule that
+  uses the extensions, but for the names of its rulesets.
 - **Size and time.** 0.7 MB (brotli), 3.6 MB on disk. The first result, on 16 threads under a load
   of 60 to 85, comes after 0.5 s in Chromium and 0.4 s in Firefox and WebKit; at half a core after
   0.5 s, 0.9 s and 1.1 s. The limit is 30 s.

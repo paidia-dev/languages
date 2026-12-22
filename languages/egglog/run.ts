@@ -21,31 +21,31 @@ const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
 
-type Answer = Parameters<Parameters<Engine["run"]>[2]>;
+type Answer = Parameters<Parameters<Engine["run"]>[3]>;
 
 async function start(outputs: OutputDecl[]) {
   const engine = await loadEngine();
-  let last: { prelude: string; text: string; answers: Answer[]; outcome: Outcome } | undefined;
+  let last: { program: string; answers: Answer[]; outcome: Outcome } | undefined;
 
   /** The program's run: the last one, if it was this program's. */
-  const execute = (prelude: string, text: string, write: (...answer: Answer) => void): Outcome => {
-    if (last?.prelude === prelude && last.text === text) {
+  const execute = (
+    prelude: string,
+    text: string,
+    firstLine: number,
+    write: (...answer: Answer) => void,
+  ): Outcome => {
+    const program = JSON.stringify([prelude, text, firstLine]);
+    if (last?.program === program) {
       for (const answer of last.answers) write(...answer);
       return last.outcome;
     }
     last = undefined;
     const answers: Answer[] = [];
-    let outcome: Outcome;
-    try {
-      outcome = engine.run(prelude, text, (...answer) => {
-        answers.push(answer);
-        write(...answer);
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      outcome = { report: `egglog stopped: ${message}`, diagnostics: [] };
-    }
-    last = { prelude, text, answers, outcome };
+    const outcome = engine.run(prelude, text, firstLine, (...answer) => {
+      answers.push(answer);
+      write(...answer);
+    });
+    last = { program, answers, outcome };
     return outcome;
   };
 
@@ -60,11 +60,11 @@ async function start(outputs: OutputDecl[]) {
     version: VERSION,
     outputs,
     produce: {
-      run: ({ document, context, emit }) => {
+      run: ({ document, context, firstLine, emit }) => {
         let text = "";
         let checks: Verdict[] = [];
-        // Answers are sent at most every 40 ms, but the first at once: a
-        // program that then never ends (the timeout) still shows it.
+        // Answers are sent at most every 40 ms, but the first at once, and all
+        // before a schedule: one that never ends (the timeout) still shows them.
         let flushed = Number.NEGATIVE_INFINITY;
         const flush = () => {
           const items: Item[] = [];
@@ -77,19 +77,22 @@ async function start(outputs: OutputDecl[]) {
           if (items.length > 0) emit(items);
           flushed = performance.now();
         };
-        const outcome = execute(hidden(context), document.text, (kind, answer) => {
-          if (kind === "check") {
-            checks.push(JSON.parse(answer) as Verdict);
+        const outcome = execute(hidden(context), document.text, firstLine, (kind, answer) => {
+          if (kind === "schedule") {
+            flush();
             return;
           }
-          // The verdicts so far come before what is printed after them.
-          if (checks.length > 0) flush();
-          if (kind === "out") text += answer;
+          if (kind === "check") checks.push(JSON.parse(answer) as Verdict);
           else {
-            flush();
-            emit([
-              { kind: "text/x-ansi", data: { stream: "stderr", text: `warning: ${answer}\n` } },
-            ]);
+            // The verdicts so far come before what is printed after them.
+            if (checks.length > 0) flush();
+            if (kind === "out") text += answer;
+            else {
+              flush();
+              emit([
+                { kind: "text/x-ansi", data: { stream: "stderr", text: `warning: ${answer}\n` } },
+              ]);
+            }
           }
           if (performance.now() - flushed > 40) flush();
         });
@@ -98,9 +101,9 @@ async function start(outputs: OutputDecl[]) {
           ? { status: "ok", items: [] }
           : { status: "error", items: errorItems(outcome) };
       },
-      graph: ({ document, context }) => {
-        const outcome = execute(hidden(context), document.text, () => {});
-        const items = graphItems(engine.graph());
+      graph: ({ document, context, firstLine }) => {
+        const outcome = execute(hidden(context), document.text, firstLine, () => {});
+        const items = graphItems(engine.graph(), outcome);
         return outcome.report === null
           ? { status: "ok", items }
           : { status: "error", items: [...items, ...errorItems(outcome)] };

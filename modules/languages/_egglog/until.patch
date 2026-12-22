@@ -1,0 +1,30 @@
+A patch of egglog-experimental 3.0.0 (modules/languages/egglog.nix), whose `run-schedule` takes the
+condition of `:until` for an expression. `=` is a kind of fact and no function, so
+`(run :until (= a b))` failed to type-check, and every failure counted as "not yet": the schedule
+went on past its goal. An equality is now checked as one, and an error of the condition is an error.
+
+--- a/src/scheduling.rs
++++ b/src/scheduling.rs
+@@ -250,11 +250,17 @@
+ 
+                 if let Some(until) = until {
+                     let span = until.span();
+-                    if egraph
+-                        .run_program(vec![Command::Check(span, vec![Fact::Fact(until)])])
+-                        .is_ok()
+-                    {
+-                        return Ok((vec![], RunReport::default()));
++                    let fact = match until {
++                        Expr::Call(span, head, mut args) if head == "=" && args.len() == 2 => {
++                            let right = args.remove(1);
++                            Fact::Eq(span, args.remove(0), right)
++                        }
++                        other => Fact::Fact(other),
++                    };
++                    match egraph.run_program(vec![Command::Check(span, vec![fact])]) {
++                        Ok(_) => return Ok((vec![], RunReport::default())),
++                        Err(egglog::Error::CheckError(..)) => {}
++                        Err(error) => return Err(error),
+                     }
+                 }
+ 

@@ -157,6 +157,58 @@ pub fn declarations(text: &str, form: &Node, found: &mut Vec<Declaration>) {
     }
 }
 
+/// The rulesets declared so far.
+#[derive(Default)]
+pub struct Rulesets(Vec<String>);
+
+impl Rulesets {
+    pub fn declare(&mut self, text: &str, form: &Node) {
+        if let ("ruleset" | "unstable-combined-ruleset", Some(name)) =
+            (form.head(text), form.list().get(1))
+        {
+            self.0.push(name.text(text).to_string());
+        }
+    }
+
+    /// The first name in `form` that stands for a ruleset and is none.
+    pub fn unknown<'a>(&self, text: &str, form: &'a Node) -> Option<&'a Node> {
+        let items = form.list();
+        let mut used = Vec::new();
+        match form.head(text) {
+            "rule" | "rewrite" | "birewrite" => {
+                let option = items.iter().position(|n| n.text(text) == ":ruleset");
+                used.extend(option.and_then(|i| items.get(i + 1)));
+            }
+            "with-ruleset" => used.extend(items.get(1)),
+            "unstable-combined-ruleset" => used.extend(items.iter().skip(2)),
+            "run" if items.get(2).is_some_and(|n| n.text(text).parse::<u32>().is_ok()) => {
+                used.push(&items[1]);
+            }
+            "run-schedule" => items.iter().skip(1).for_each(|step| scheduled(text, step, &mut used)),
+            _ => {}
+        }
+        used.into_iter().find(|n| n.items.is_none() && !self.0.iter().any(|r| r == n.text(text)))
+    }
+}
+
+/// Adds the names that stand for a ruleset in a step of a schedule.
+fn scheduled<'a>(text: &str, step: &'a Node, used: &mut Vec<&'a Node>) {
+    let items = step.list();
+    let head = step.head(text);
+    match head {
+        _ if step.items.is_none() => used.push(step),
+        "seq" | "saturate" | "repeat" => {
+            let steps = items.iter().skip(if head == "repeat" { 2 } else { 1 });
+            steps.for_each(|step| scheduled(text, step, used));
+        }
+        "run" | "run-with" => {
+            let name = items.get(if head == "run" { 1 } else { 2 });
+            used.extend(name.filter(|n| n.text(text) != ":until"));
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

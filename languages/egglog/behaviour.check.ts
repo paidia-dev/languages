@@ -1,19 +1,20 @@
 /**
  * Checks of the built package that the conformance kit does not make: the answers and verdicts of
- * a run in their order, the hidden setup, the e-graph on its own and of a program that failed, a
- * file refused, a worker that outlives a panic, and a grammar that knows every command the editor
- * offers. Run by the `egglog-behaviour` check, under Node.js in the world the sandbox frame gives
- * a worker:
+ * a run in their order, verdicts before a schedule that never ends, the hidden setup, the e-graph
+ * on its own and of a program that failed, a file refused, a worker that outlives egglog, one of
+ * egglog's own programs whose schedules end by a condition, and a grammar that knows every command
+ * the editor offers. Run by the `egglog-behaviour` check, under Node.js in the world the sandbox
+ * frame gives a worker:
  *
- *   node languages/egglog/behaviour.check.ts <package-dir>
+ *   node languages/egglog/behaviour.check.ts <package-dir> <egglog's tests/web-demo/math.egg>
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import type { Reference } from "./names.ts";
 
-const [dir] = process.argv.slice(2);
-if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
+const [dir, math] = process.argv.slice(2);
+if (!dir || !math) throw new Error("usage: behaviour.check.ts <package-dir> <math.egg>");
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
@@ -22,11 +23,12 @@ async function produce(
   text: string,
   context: { name: string; role: "setup"; text: string }[] = [],
   output = "run",
+  firstLine = 0,
 ) {
   const uri = pkg.open(text, { uri: "playground:///check/main.egg" });
   const result = await pkg.produce(
-    { output, textDocument: { uri }, trigger: "run", context },
-    { timeoutMs: 60_000 },
+    { output, textDocument: { uri }, trigger: "run", context, firstLine },
+    { timeoutMs: 100_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
   const shown = result.items.map((i) => {
@@ -71,6 +73,14 @@ expect(
   hidden,
 );
 
+const lines = await produce("(ruleset a)\n\n(check (= 1 1))\n(run b 1)\n", [], "run", 2);
+expect(
+  "a place counts from the reader's first line",
+  lines.includes("In 2:1-9 of main.egg: (run b 1)") &&
+    lines.includes('"start":{"character":0,"line":3}'),
+  lines,
+);
+
 const graph = await produce("(S $one)\n", setup, "graph");
 expect(
   "the e-graph is an output of its own",
@@ -91,6 +101,36 @@ const panic = await produce('(datatype M (A))\n(A)\n(rule ((A)) ((panic "stop he
 expect("a program's own panic is an error", /^error\n.*stop here/s.test(panic), panic);
 const after = await produce("(print-size)\n(datatype M (A))\n(A)\n(extract (A))\n");
 expect("the next run is not touched by it", /^ok\n.*\(A\)/s.test(after), after);
+
+const endless =
+  "(datatype N (Num i64))\n(rewrite (Num x) (Num (+ x 1)))\n(Num 0)\n(print-size Num)\n(check (Num 0))\n(run-schedule (saturate (run)))\n";
+const uri = pkg.open(endless, { uri: "playground:///check/endless.egg" });
+let shown = "";
+const ended = await pkg
+  .produce(
+    { output: "run", textDocument: { uri }, trigger: "run" },
+    { timeoutMs: 4000, onItems: (items) => (shown += JSON.stringify(items)) },
+  )
+  .then(
+    () => "it ended",
+    (error) => String(error),
+  );
+expect(
+  "a verdict before a schedule that never ends shows",
+  /took longer/.test(ended) && shown.includes("(check (Num 0))"),
+  `${ended} ${shown}`,
+);
+
+const proofs = await produce(await readFile(math, "utf8"));
+expect("a schedule ends at its goal", /^ok\n/.test(proofs), proofs.slice(-600));
+
+const deep = `(datatype N (Z) (S N))\n${"(S ".repeat(200_000)}(Z)${")".repeat(200_000)}\n`;
+const spent = await produce(deep, [], "graph");
+expect(
+  "a program that egglog does not survive says so, and has no e-graph",
+  /^error\nplain "There is no e-graph.*out of memory or stack/s.test(spent),
+  spent.slice(0, 600),
+);
 
 const reference = JSON.parse(await readFile(join(dir, "reference.json"), "utf8")) as Reference;
 const grammar = JSON.parse(await readFile(join(dir, "egglog.tmLanguage.json"), "utf8")) as {

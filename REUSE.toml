@@ -74,6 +74,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "dzaima and the CBQN contributors"
 SPDX-License-Identifier = "LGPL-3.0-only OR GPL-3.0-only OR MPL-2.0"
 
+# A patch of egglog's extensions (MIT).
+[[annotations]]
+path = "modules/languages/_egglog/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "egraphs-good"
+SPDX-License-Identifier = "MIT"
+
 # A patch of jslogo (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_logo/*.patch"

@@ -21,7 +21,7 @@
 # What is pinned and why:
 #   - egglog and egglog-experimental are `=3.0.0' (crates.io, MIT), the newest release; the second
 #     is the project's own extensions, which its demo has too. Cargo.lock holds every crate by
-#     hash.
+#     hash. The second has a patch (_egglog/until.patch).
 #   - The glue is written by the wasm-bindgen of the version in Cargo.lock.
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target.
 #
@@ -188,7 +188,15 @@ in
         root = root + "/engine";
         fileset = root + "/engine";
       };
-      cargoVendorDir = craneLib.vendorCargoDeps { src = crateSource; };
+      cargoVendorDir = craneLib.vendorCargoDeps {
+        src = crateSource;
+        overrideVendorCargoPackage =
+          p: drv:
+          if p.name == "egglog-experimental" then
+            drv.overrideAttrs { patches = [ ./_egglog/until.patch ]; }
+          else
+            drv;
+      };
 
       commonArgs = {
         pname = "egglog-playground";
@@ -298,7 +306,11 @@ in
           name = "egglog-behaviour";
           full = true;
           files = [ (root + "/behaviour.check.ts") ];
-          script = "node languages/egglog/behaviour.check.ts ${egglog}";
+          # egglog's own programs are in its crate's tests.
+          script = ''
+            tests=$(echo ${cargoVendorDir}/*/egglog-${locked "egglog"}/tests)
+            node languages/egglog/behaviour.check.ts ${egglog} $tests/web-demo/math.egg
+          '';
         };
 
         egglog-tests =

@@ -9,6 +9,7 @@ use wasm_bindgen::prelude::*;
 
 pub mod editor;
 pub mod graph;
+pub mod language;
 pub mod place;
 pub mod run;
 pub mod syntax;
@@ -33,12 +34,12 @@ pub fn analyse(text: &str) -> String {
     editor::analyse(text).to_string()
 }
 
-/// Runs a program after `prelude`. `write(kind, text)` gets each answer as its command gives it;
-/// the result is JSON (`run::run`).
+/// Runs a program after `prelude`. The first `first_line` lines are the page's, not the reader's.
+/// `write(kind, text)` gets each answer as its command gives it; the result is JSON (`run::run`).
 #[wasm_bindgen]
-pub fn run(prelude: &str, text: &str, write: &js_sys::Function) -> String {
+pub fn run(prelude: &str, text: &str, first_line: usize, write: &js_sys::Function) -> String {
     let write = write.clone();
-    run::run(prelude, text, move |kind, text| {
+    run::run(prelude, text, first_line, move |kind, text| {
         let _ = write.call2(&JsValue::NULL, &JsValue::from(kind), &JsValue::from(text));
     })
     .to_string()

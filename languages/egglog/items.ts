@@ -25,7 +25,10 @@ export function errorItems(outcome: Outcome): Item[] {
   return items;
 }
 
-export function graphItems(drawn: ReturnType<Engine["graph"]>): Item[] {
+export function graphItems(drawn: ReturnType<Engine["graph"]>, outcome: Outcome): Item[] {
+  if (outcome.stopped) {
+    return [{ kind: "text/plain", data: "There is no e-graph: egglog stopped, and lost it.\n" }];
+  }
   if (!drawn?.graph) {
     return [
       {

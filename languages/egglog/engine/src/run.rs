@@ -2,13 +2,12 @@
 
 use std::cell::RefCell;
 
-use egglog::ast::Command;
+use egglog::ast::{Action, Command, Schedule, Span};
 use egglog::{EGraph, Error};
-use egglog_experimental::new_experimental_egraph;
 use serde_json::{Value as Json, json};
 
-use crate::syntax::{self, Node};
-use crate::{FILE, place, warnings};
+use crate::syntax::{self, Node, Rulesets};
+use crate::{FILE, language, place, warnings};
 
 thread_local! {
     /// The e-graph the last run left, also of one that an error stopped.
@@ -22,29 +21,41 @@ pub fn last(look: impl FnOnce(&mut EGraph) -> Json) -> Json {
 
 /// Runs `text` after `prelude`, whose places are its own. `write` gets `out` with what a command
 /// answers, `warning` with egglog's warnings, and `check` with a verdict for each `check` and
-/// `fail`, on which egglog itself is silent. The result is `{ report, diagnostics }`: the error
-/// that ended the run as egglog words it, and at its place in the document.
-pub fn run(prelude: &str, text: &str, mut write: impl FnMut(&str, &str)) -> Json {
+/// `fail`, on which egglog itself is silent; and `schedule` before each command that runs rules,
+/// which may never end. The result is `{ report, diagnostics }`: the error
+/// that ended the run as egglog words it, and at its place in the document. The lines of a report
+/// or a warning count from the reader's first, `first_line`; the page's before it are
+/// `setup.egg`, and have no diagnostic.
+pub fn run(
+    prelude: &str,
+    text: &str,
+    first_line: usize,
+    mut write: impl FnMut(&str, &str),
+) -> Json {
     warnings::hold();
     LAST.set(None);
     let forms = syntax::read(text);
-    let mut egraph = new_experimental_egraph();
+    let mut write = |kind: &str, text: &str| match kind {
+        "warning" => write(kind, &place::shown(text, first_line)),
+        _ => write(kind, text),
+    };
+    let mut egraph = language::running();
     let ran = program(&mut egraph, prelude, text, &forms, &mut write);
     for warning in warnings::take() {
         write("warning", &warning);
     }
     LAST.set(Some(egraph));
-    match ran {
-        Ok(()) => json!({ "report": null, "diagnostics": [] }),
-        Err(error) => {
-            let report = error.to_string();
-            let (at, message) = place::of_message(&report, text, &forms);
-            json!({
-                "report": report.trim_end(),
-                "diagnostics": [place::diagnostic(text, at, 1, &message)],
-            })
-        }
-    }
+    let Err(report) = ran else {
+        return json!({ "report": null, "diagnostics": [] });
+    };
+    let (at, message) = place::of_message(&report, text, &forms);
+    let diagnostic = place::diagnostic(text, at, 1, &message);
+    let hidden = at.is_some()
+        && diagnostic["range"]["start"]["line"].as_u64() < Some(first_line as u64);
+    json!({
+        "report": place::shown(report.trim_end(), first_line),
+        "diagnostics": if hidden { vec![] } else { vec![diagnostic] },
+    })
 }
 
 fn program(
@@ -53,13 +64,31 @@ fn program(
     text: &str,
     forms: &[Node],
     write: &mut impl FnMut(&str, &str),
-) -> Result<(), Error> {
-    for command in egraph.parse_program(Some("prelude.egg".to_string()), prelude)? {
-        egraph.run_program(vec![command])?;
+) -> Result<(), String> {
+    let mut rulesets = Rulesets::default();
+    for form in syntax::read(prelude) {
+        rulesets.declare(prelude, &form);
+    }
+    let words = |error: Error| error.to_string();
+    for command in egraph.parse_program(Some("prelude.egg".to_string()), prelude).map_err(words)? {
+        egraph.run_program(vec![command]).map_err(words)?;
     }
     // As egglog does: a program that does not parse does not start.
-    for command in egraph.parse_program(Some(FILE.to_string()), text)? {
-        let verdict = verdict(&command, text, forms);
+    for command in egraph.parse_program(Some(FILE.to_string()), text).map_err(words)? {
+        let span = span(&command).cloned();
+        let form = span.as_ref().and_then(|span| form(span, forms));
+        // The extension's schedule panics at one.
+        if let Command::UserDefined(span, ..) = &command
+            && let Some(name) = form.and_then(|form| rulesets.unknown(text, form))
+        {
+            return Err(words(Error::NoSuchRuleset(name.text(text).to_string(), span.clone())));
+        }
+        let verdict = form
+            .filter(|_| matches!(command, Command::Check(..) | Command::Fail(..)))
+            .map(|form| form.text(text).split_whitespace().collect::<Vec<_>>().join(" "));
+        if matches!(command, Command::RunSchedule(_) | Command::UserDefined(..)) {
+            write("schedule", "");
+        }
         let ran = egraph.run_program(vec![command]);
         for warning in warnings::take() {
             write("warning", &warning);
@@ -68,26 +97,52 @@ fn program(
             let ok = ran.is_ok();
             write("check", &json!({ "name": name, "ok": ok }).to_string());
         }
+        let answers = ran.map_err(|error| {
+            let report = words(error);
+            // An error of the rules' own code can come without a place: it is the command's.
+            match span {
+                Some(span) if !place::has(&report) => format!("{span}\n{report}"),
+                _ => report,
+            }
+        })?;
         // A schedule answers with nothing.
-        for output in ran?.iter().map(ToString::to_string).filter(|o| !o.is_empty()) {
+        for output in answers.iter().map(ToString::to_string).filter(|o| !o.is_empty()) {
             write("out", &output);
         }
     }
     Ok(())
 }
 
-/// The name of the verdict of a command that is one: its text on one line.
-fn verdict(command: &Command, text: &str, forms: &[Node]) -> Option<String> {
-    let span = match command {
-        Command::Check(span, _) | Command::Fail(span, _) => span,
-        _ => return None,
-    };
-    let egglog::ast::Span::Egglog(span) = span else {
+/// Where a command stands that evaluates something. A declaration's errors have a place.
+fn span(command: &Command) -> Option<&Span> {
+    match command {
+        Command::Check(span, _)
+        | Command::Fail(span, _)
+        | Command::Extract(span, ..)
+        | Command::UserDefined(span, ..)
+        | Command::RunSchedule(
+            Schedule::Saturate(span, _)
+            | Schedule::Repeat(span, ..)
+            | Schedule::Run(span, _)
+            | Schedule::Sequence(span, _),
+        )
+        | Command::Action(
+            Action::Let(span, ..)
+            | Action::Set(span, ..)
+            | Action::Change(span, ..)
+            | Action::Union(span, ..)
+            | Action::Panic(span, _)
+            | Action::Expr(span, _),
+        ) => Some(span),
+        _ => None,
+    }
+}
+
+fn form<'a>(span: &Span, forms: &'a [Node]) -> Option<&'a Node> {
+    let Span::Egglog(span) = span else {
         return None;
     };
-    let form = forms.iter().find(|f| f.start == span.i)?;
-    let words: Vec<_> = form.text(text).split_whitespace().collect();
-    Some(words.join(" "))
+    forms.iter().find(|f| f.start == span.i)
 }
 
 #[cfg(test)]
@@ -97,9 +152,27 @@ mod tests {
     /// What a program wrote, and its result.
     fn ran(prelude: &str, text: &str) -> (Vec<String>, Json) {
         let mut wrote = Vec::new();
-        let result = run(prelude, text, |kind, text| wrote.push(format!("{kind}: {text}")));
+        let result = run(prelude, text, 0, |kind, text| {
+            if kind != "schedule" {
+                wrote.push(format!("{kind}: {text}"));
+            }
+        });
         (wrote, result)
     }
+
+    /// The place, line and character from 0, and the words of the error of a program.
+    fn error(text: &str) -> String {
+        let (_, result) = ran("", text);
+        let diagnostic = &result["diagnostics"][0];
+        let start = &diagnostic["range"]["start"];
+        let message = diagnostic["message"].as_str().unwrap();
+        format!("{}:{} {message}", start["line"], start["character"])
+    }
+
+    const COUNT: &str = "(datatype N (Num i64))\n\
+                         (rewrite (Num x) (Num (+ x 1)))\n\
+                         (let $a (Num 0))\n\
+                         (let $b (Num 3))\n";
 
     #[test]
     fn keeps_the_answers_before_an_error() {
@@ -116,6 +189,55 @@ mod tests {
             ],
         );
         assert_eq!(result["diagnostics"][0]["range"]["start"], json!({ "line": 3, "character": 0 }));
+    }
+
+    #[test]
+    fn a_schedule_ends_when_its_condition_holds() {
+        for schedule in [
+            "(run 50 :until (= $a $b))",
+            "(run-schedule (repeat 50 (run :until (= $a $b))))",
+            // The extension's.
+            "(run-schedule (repeat 50 (run :until (= $a $b)) (eval 1)))",
+            "(run-schedule (let-scheduler s (back-off)) (repeat 50 (run-with s :until (= $a $b))))",
+        ] {
+            let (wrote, result) = ran("", &format!("{COUNT}{schedule}\n(print-size Num)"));
+            assert_eq!(result["report"], Json::Null, "{schedule}");
+            assert_eq!(wrote, ["out: 7\n"], "{schedule}");
+        }
+        assert_eq!(
+            error(&format!("{COUNT}(run-schedule (repeat 5 (run :until (nope 1)) (eval 1)))")),
+            "4:36 Unbound function nope",
+        );
+    }
+
+    #[test]
+    fn an_unknown_ruleset_is_an_error_of_each_schedule() {
+        for schedule in ["(run nope 5)", "(run-schedule nope)", "(run-schedule (run nope) (eval 1))"] {
+            let error = error(schedule);
+            assert!(error.ends_with(" No such ruleset: nope"), "{schedule}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_error_of_running_code_has_a_place() {
+        let overflow = "(let $x 1)\n(extract (+ 9223372036854775807 $x))";
+        assert!(error(overflow).starts_with("1:9 "), "{}", error(overflow));
+        let merge = "(function f () i64 :no-merge)\n(set (f) 1)\n(set (f) 2)";
+        assert!(error(merge).starts_with("2:0 "), "{}", error(merge));
+    }
+
+    #[test]
+    fn lines_count_from_the_readers_first() {
+        let text = "(relation r (i64))\n(r 1)\n(check (r 1))\n(check (r 2))";
+        let result = run("", text, 2, |_, _| {});
+        let report = result["report"].as_str().unwrap();
+        assert!(report.starts_with("In 2:1-13 of main.egg: (check (r 2))"), "{report}");
+        assert_eq!(result["diagnostics"][0]["range"]["start"]["line"], 3);
+
+        let result = run("", "(check (= 1 2))\n(check (= 1 1))", 1, |_, _| {});
+        let report = result["report"].as_str().unwrap();
+        assert!(report.starts_with("In 1:1-15 of setup.egg: (check (= 1 2))"), "{report}");
+        assert_eq!(result["diagnostics"], json!([]));
     }
 
     #[test]

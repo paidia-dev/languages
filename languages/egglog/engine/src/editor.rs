@@ -4,20 +4,24 @@
 //! The document is type-checked command by command and never run (`resolve_program`), so that a
 //! mistake in a rule leaves the errors of the later ones visible. After a declaration that fails
 //! the check ends: every use of its names would be an error of its own.
+//!
+//! What only a run finds: a variable of a rule that nothing grounds, which egglog looks for when it
+//! adds the rule, and what is wrong in a schedule of the extensions (`language::running`), but for
+//! the names of its rulesets.
 
 use egglog::EGraph;
-use egglog_experimental::new_experimental_egraph;
 use serde_json::{Value as Json, json};
 
-use crate::syntax::{self, Declaration};
-use crate::{FILE, place, warnings};
+use crate::syntax::{self, Declaration, Rulesets};
+use crate::{FILE, language, place, warnings};
 
 pub fn analyse(text: &str) -> Json {
     warnings::hold();
     let forms = syntax::read(text);
-    let mut egraph = new_experimental_egraph();
+    let mut egraph = language::checking();
     let mut diagnostics = Vec::new();
     let mut names = Vec::new();
+    let mut rulesets = Rulesets::default();
 
     let mut checking = true;
     // The text up to the form, blank: each form is checked by itself, at its place.
@@ -41,27 +45,23 @@ pub fn analyse(text: &str) -> Json {
                 let at = at.unwrap_or((form.start, form.end));
                 diagnostics.push(place::diagnostic(text, Some(at), 1, &message));
                 checking = declared.is_empty() && !matches!(form.head(text), "push" | "pop");
+            } else if let Some(name) = rulesets.unknown(text, form) {
+                let message = format!("No such ruleset: {}", name.text(text));
+                diagnostics.push(place::diagnostic(text, Some((name.start, name.end)), 1, &message));
             }
+            rulesets.declare(text, form);
         }
         names.extend(declared.into_iter().map(|d| name(text, &mut egraph, &d)));
     }
     json!({ "diagnostics": diagnostics, "names": names })
 }
 
-/// Type-checks one form. Two commands of the extensions are run-time code to egglog, which would
-/// check nothing of them:
-/// - `primitive` runs, which defines the name and evaluates nothing;
-/// - `extract` is checked as egglog's own command of that name, which takes the same arguments.
+/// Type-checks one form. `primitive`, a command of the extensions, is run-time code to egglog, which
+/// would check nothing of it: it runs, which defines the name and evaluates nothing.
 fn check(egraph: &mut EGraph, head: &str, source: &str) -> Result<(), String> {
     let file = Some(FILE.to_string());
     let checked = match head {
         "primitive" => egraph.parse_and_run_program(file, source).map(|_| ()),
-        "extract" => {
-            let extended = std::mem::take(&mut egraph.parser);
-            let checked = egraph.resolve_program(file, source).map(|_| ());
-            egraph.parser = extended;
-            checked
-        }
         _ => egraph.resolve_program(file, source).map(|_| ()),
     };
     checked.map_err(|error| error.to_string())
@@ -119,6 +119,24 @@ mod tests {
                 "1 2:14 Expect expression \"é\" to have type i64, but get type String",
                 "2 4:0 Global `e` should start with `$`. Enable `--strict-mode` to turn this \
                  warning into an error. Suppressing additional warnings of this type.",
+            ],
+        );
+    }
+
+    #[test]
+    fn checks_schedules_extractions_and_rulesets() {
+        assert_eq!(
+            messages(
+                "(datatype N (Num i64))\n(ruleset r)\n(rule ((Num x)) ((Num 1)) :ruleset q)\n\
+                 (run r 5)\n(run q 5)\n(run-schedule (repeat 3 r q (run :until (= (Num 1) 2))))\n\
+                 (run-schedule (saturate (run-with s q) (print-size)))\n(multi-extract 2 (Num 1) (Nun 2))",
+            ),
+            [
+                "1 2:35 No such ruleset: q",
+                "1 4:5 No such ruleset: q",
+                "1 5:43 Expect expression @Num2 to have type N, but get type i64",
+                "1 6:36 No such ruleset: q",
+                "1 7:25 Unbound function Nun",
             ],
         );
     }

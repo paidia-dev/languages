@@ -144,7 +144,7 @@ mod tests {
     use crate::run::{last, run};
 
     fn drawn(text: &str) -> Json {
-        run("", text, |_, _| {});
+        run("", text, 0, |_, _| {});
         last(graph)
     }
 
