@@ -2569,14 +2569,26 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
   | `statistics` | `--stats` | `statistics` | the compiler's and the solver's |
   | `ground` | the ground program (`--text`), a run of its own | `flatzinc` | the model the solver is given |
 
-  A table has 1,000 rows and says what is left out. Of an optimisation the last row is always the
-  best one.
+  A table has at most 1,000 rows, fewer where they are wide, and says what is left out. Where the
+  last row is the best one, it is always there.
+- **What is said beside the tool's text.** A sentence of this package's says no more than the tool
+  reported (`languages/<id>/found.ts`, whose unit test is a table of reports and sentences). "Optimal"
+  and "all" come from the status that ends a search. After several `solve` calls of a script,
+  clingo's end is only that of the last one, so the calls are counted and no more is said; with
+  `--opt-mode=enum` the last answer set is not called the best. An error in the arguments is a failed
+  run. Gecode's warning that it gave an unbounded variable its largest bounds stands beside each
+  sentence about the result.
+- **After a Stop** the run is kept for one second, for the outputs the host asks for next. No request
+  names the press it belongs to, so nothing but the time tells a new press from these.
 - **Input and arguments.** clingo reads the input as a second file. MiniZinc takes it as the
   model's data, in its own notation or as JSON. The arguments are the command's own.
 - **Limits.** 60 seconds, unless the reader's `--time-limit` says otherwise. The tool then ends its
-  search by itself, with the best it found, and the tables say that it is not proven. Where the
-  tool does not come to look at the clock (clingo while it grounds, MiniZinc while it compiles), the
-  worker is ended 3 and 5 seconds later, and the first output says what was found. A module has at
+  search by itself, with the best it found, and the tables say that it is not proven; with MiniZinc
+  the first output says it too, as the command has no word for it. Cbc reads its limit from the
+  processor's time, which Emscripten always gives as the same: `playground.cpp` defines `getrusage`
+  by the clock. Where the tool does not come to look at the clock (clingo while it grounds, MiniZinc
+  while it compiles), the worker is ended 3 and 5 seconds later, and the first output says what was
+  found. A module has at
   most 1 GB (clingo) or 2 GB (MiniZinc); a full one ends the run with an error, and the next run
   starts afresh, as every run does.
 - **The editor.** The tool reads the document and does not solve: clingo's syntax errors and unsafe
@@ -2595,7 +2607,8 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
   - The Gecode inside MiniZinc has fewer constraints than Gecode's own command, which a native
     install uses: it refuses `pow` with a variable exponent and `<` between sums of floats, and has
     no `--restart`. HiGHS and Cbc take both constraints.
-  - Chuffed takes no floats, and gives up on `pow` with a variable exponent.
+  - Chuffed takes no floats, and gives up on `pow` with a variable exponent where the base may be
+    negative, or the exponent 0 or less.
   - The solvers call such a refusal a bug of theirs, in the words of the native command. The first
     output adds that it is a limit of the solver, and names the others.
   - Gecode optimises over floats by the smallest steps a float has, natively too, so the search
