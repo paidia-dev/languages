@@ -63,6 +63,53 @@ IO.puts("#{%{a: 1}} #{Shape.area([]) + Shape.area(1)} #{7}")
     prints: /map of seven seven seven\n$/,
   },
   next("implementations"),
+  ...["a GenServer that ticks by its name", "the same again, which hears its own ticks alone"].map(
+    (name): Case => ({
+      name,
+      text: `defmodule Ticker do
+  use GenServer
+  def init(_), do: {:ok, tick(0)}
+  def handle_info(:tick, n), do: {:noreply, tick(n + 1)}
+  def handle_call(:count, _, n), do: {:reply, n, n}
+  defp tick(n) do
+    Process.send_after(__MODULE__, :tick, 400)
+    n
+  end
+end
+began = System.monotonic_time(:millisecond)
+{:ok, _} = GenServer.start_link(Ticker, nil, name: Ticker)
+Process.sleep(1000)
+ticks = GenServer.call(Ticker, :count)
+IO.inspect(ticks in 1..div(System.monotonic_time(:millisecond) - began, 400))
+`,
+      prints: "true\n",
+    }),
+  ),
+  {
+    name: "a run leaves a setting of no application here, and a file in the home folder",
+    text: `Application.put_env(:my_app, :greeting, "left")
+File.write!(Path.expand("~/notes.txt"), "left")
+IO.puts(File.read!(Path.expand("~/notes.txt")))
+`,
+    prints: "left\n",
+  },
+  {
+    name: "neither reaches the next run",
+    text: `IO.inspect({Application.get_env(:my_app, :greeting), File.read(Path.expand("~/notes.txt"))})\n`,
+    prints: "{nil, {:error, :enoent}}\n",
+  },
+  {
+    name: "the compiler's message at its place has no colours, which it has for a terminal",
+    text: 'defmodule A do\n  def a, do: Integer.to_string("a")\nend\n',
+    prints: /incompatible types/,
+    says: /^incompatible types [ -~\s]*binary\(\)[ -~\s]*$/,
+  },
+  {
+    name: "a function in an error is named by the program's file",
+    text: "f = fn x -> x end\nf.(1, 2)\n",
+    prints: /BadArityError\) #Function<.* in file:main\.exs> with arity 1/,
+    status: "error",
+  },
   {
     name: "a line of stdin and the arguments reach the program",
     text: 'IO.write(IO.gets(""))\nIO.inspect(System.argv())\n',
@@ -129,5 +176,14 @@ await checkTogether(dir, 1, {
       "",
     ].join("\n"),
   forever: 'Process.register(self(), :same)\nIO.puts("ready")\nProcess.sleep(:infinity)\n',
-  prints: "Stream.iterate(0, &(&1 + 1)) |> Enum.each(&IO.puts/1)\n",
+  busy: {
+    prints: "Stream.iterate(0, &(&1 + 1)) |> Enum.each(&IO.puts/1)\n",
+    computes: 'IO.puts("ready")\nStream.iterate(0, &(&1 + 1)) |> Stream.run()\n',
+    "sorts long lists": `IO.puts("ready")
+Stream.repeatedly(fn -> Enum.sort(Enum.map(1..300_000, &rem(&1 * 7919, 300_007))) end) |> Stream.run()
+`,
+    "starts processes": `IO.puts("ready")
+Stream.repeatedly(fn -> spawn(fn -> Process.sleep(:infinity) end) end) |> Stream.run()
+`,
+  },
 });

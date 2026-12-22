@@ -106,5 +106,17 @@ await checkTogether(dir, 2, {
       "",
     ].join("\n"),
   forever: 'main(_) -> register(same, self()), io:format("ready~n"), receive never -> ok end.\n',
-  prints: 'main(_) -> loop(0).\nloop(N) -> io:format("~p~n", [N]), loop(N + 1).\n',
+  busy: {
+    prints: 'main(_) -> loop(0).\nloop(N) -> io:format("~p~n", [N]), loop(N + 1).\n',
+    computes: 'main(_) -> io:format("ready~n"), loop(0).\nloop(N) -> loop(N + 1).\n',
+    "sorts long lists": `main(_) -> io:format("ready~n"), loop().
+loop() -> lists:sort([N * 7919 rem 300007 || N <- lists:seq(1, 300000)]), loop().
+`,
+    "sends to itself": `main(_) -> io:format("ready~n"), loop(0).
+loop(N) -> self() ! {n, N}, loop(N + 1).
+`,
+    "starts processes": `main(_) -> io:format("ready~n"), loop().
+loop() -> spawn(fun() -> receive never -> ok end end), loop().
+`,
+  },
 });

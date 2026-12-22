@@ -126,6 +126,73 @@ main(_) ->
     status: "error",
   },
   {
+    name: "a process made for a function that is missing fails alone, with a report",
+    text: `-export([ran/0]).
+main(_) ->
+    spawn(?MODULE, hidden, [0]),
+    spawn(nowhere, start, []),
+    {_, R} = spawn_monitor(?MODULE, main, []),
+    receive {'DOWN', R, _, _, Why} -> io:format("~0p~n", [Why]) end,
+    process_flag(trap_exit, true),
+    Linked = spawn_link(?MODULE, ran, [1]),
+    receive {'EXIT', Linked, Reason} -> io:format("~0p~n", [Reason]) end,
+    spawn(fun main:ran/0),
+    timer:sleep(300),
+    io:format("goes on").
+hidden(N) -> N.
+ran() -> io:format("ran ~n").
+`,
+    prints: [
+      "Error in process ",
+      "with exit value:\n{undef,[{main,hidden,[0],[]}]}\n",
+      "with exit value:\n{undef,[{nowhere,start,[],[]}]}\n",
+      "\n{undef,[{main,main,[],[]}]}\n",
+      "\n{undef,[{main,ran,[1],[]}]}\n",
+      "\nran \n",
+      "\ngoes on",
+    ],
+  },
+  {
+    name: "a text of more than 64 KB in the program, which is as long there",
+    text: `main(_) -> io:format("~p", [length("${"0123456789".repeat(7000)}")]).\n`,
+    prints: "70000",
+  },
+  {
+    name: "a wrong call of io_lib:format is a bad argument",
+    text: `main(_) -> try io_lib:format("~p", []) catch C:E -> io:format("~p ~p", [C, E]) end.`,
+    prints: "error badarg",
+  },
+  {
+    name: "a recursion without an end is told of memory",
+    text: `main(_) -> count().
+count() ->
+    case get(stop) of
+        true -> 0;
+        _ -> 1 + count()
+    end.
+`,
+    prints: /: out_of_memory\n$|Cannot allocate \d+ bytes of memory/,
+    status: "error",
+  },
+  {
+    name: "a run leaves a timer that sends to a name, and a setting of no application here",
+    text: `main(_) ->
+    erlang:send_after(1500, left, tick),
+    application:set_env(no_application, left, 1),
+    io:format("left").
+`,
+    prints: "left",
+  },
+  {
+    name: "neither reaches the next run",
+    text: `main(_) ->
+    register(left, self()),
+    Tick = receive Any -> Any after 3000 -> none end,
+    io:format("~p ~p", [Tick, application:get_env(no_application, left)]).
+`,
+    prints: "none undefined",
+  },
+  {
     name: "a run loads a module, keeps a setting, and ends what answers the page",
     text: `main(_) ->
     Function = {function, 1, f, 0, [{clause, 1, [], [], [{atom, 1, extra}]}]},
@@ -166,20 +233,34 @@ adds_test() -> ?assertEqual(3, 1 + 2).
     prints: "[3] {error,nxdomain}   Test passed.\n",
   },
   {
-    name: "a file and a variable of the environment are gone in the next run: they are written",
+    name: "a run leaves two files and a variable of the environment",
     variant: BEAM,
     text: `main(_) ->
-    ok = file:write_file("/tmp/left", "x"),
+    {ok, Home} = init:get_argument(home),
+    [ok = file:write_file(filename:join(D, "left"), "x") || D <- ["/tmp", Home]],
     os:putenv("LEFT", "x"),
     io:format("~p", [filelib:is_file("/tmp/left")]).
 `,
     prints: "true",
   },
   {
-    name: "they are gone",
+    name: "they are gone in the next run",
     variant: BEAM,
-    text: 'main(_) -> io:format("~p ~p", [filelib:is_file("/tmp/left"), os:getenv("LEFT")]).\n',
-    prints: "false false",
+    text: `main(_) ->
+    {ok, Home} = init:get_argument(home),
+    io:format("~p ~p ~p", [filelib:wildcard("left", D) || D <- ["/tmp", Home]] ++ [os:getenv("LEFT")]).
+`,
+    prints: "[] [] false",
+  },
+  {
+    name: "a program that uses dets ends without a report",
+    variant: BEAM,
+    text: `main(_) ->
+    {ok, T} = dets:open_file(table, [{file, "table"}]),
+    ok = dets:insert(T, {a, 1}),
+    io:format("~p", [dets:lookup(T, a)]).
+`,
+    prints: "[{a,1}]",
   },
   {
     name: "what AtomVM does not do is an error that says so",
@@ -198,6 +279,22 @@ priority
 {logger,set_primary_config,filters}
 ** exception error: undefined function re:run/2
 `,
+    status: "error",
+  },
+  {
+    name: "a listing is of the code that runs, without the optimizer, which takes too long there",
+    variant: ATOMVM,
+    output: "beam",
+    text: "main(A) -> known(length(A)).\nknown(N) -> is_integer(N).\n",
+    prints: /\bis_integer\b/,
+  },
+  {
+    name: "AtomVM ends for want of memory, and says no more than that",
+    variant: ATOMVM,
+    text: `main(_) -> io:format("begins~n"), grow([]).
+grow(L) -> grow([binary:copy(<<"x">>, 10_000_000) | L]).
+`,
+    prints: /^begins\nAtomVM stopped: \S+: Unable to allocate \d+ bytes for \S+\n$/,
     status: "error",
   },
   {

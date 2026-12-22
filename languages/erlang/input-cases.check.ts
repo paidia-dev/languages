@@ -11,10 +11,14 @@ export interface Case {
   /** The one virtual machine it is for: its place in the manifest. */
   variant?: number;
   text: string;
+  /** `run` by default; a listing's text counts as printed. */
+  output?: string;
   stdin?: string;
   argv?: string[];
-  /** All it prints, or a part of it. */
-  prints: string | RegExp;
+  /** All it prints, or what that matches, or its parts, in any order. */
+  prints: string | RegExp | string[];
+  /** What the message of its first diagnostic matches. */
+  says?: RegExp;
   /** `ok` by default. */
   status?: Produced["status"];
 }
@@ -24,23 +28,40 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
   let failed = 0;
   for (let variant = 0; variant < variants; variant++) {
     const pkg = await startPackage(dir, { roles: ["outputs"], variant });
-    for (const { name, variant: only, text, prints, status: wanted = "ok", ...input } of cases) {
+    for (const one of cases) {
+      const {
+        name,
+        variant: only,
+        text,
+        output = "run",
+        prints,
+        says,
+        status: wanted = "ok",
+        ...input
+      } = one;
       if (only !== undefined && only !== variant) continue;
       const uri = pkg.open(text, { uri: "playground:///check/input" });
       const { status, items } = await pkg.produce(
-        { output: "run", textDocument: { uri }, trigger: "run", ...input },
+        { output, textDocument: { uri }, trigger: "run", ...input },
         { timeoutMs: 120_000 },
       );
       pkg.notify("textDocument/didClose", { textDocument: { uri } });
       const printed = items
-        .filter((i) => i.kind === "text/x-ansi")
+        .filter((i) => !i.kind.includes("diagnostics"))
         .map((i) => (i.data as { text: string }).text)
         .join("");
-      const right = typeof prints === "string" ? printed === prints : prints.test(printed);
-      const ok = status === wanted && right;
+      const right =
+        typeof prints === "string"
+          ? printed === prints
+          : Array.isArray(prints)
+            ? prints.every((p) => printed.includes(p))
+            : prints.test(printed);
+      const found = items.filter((i) => i.kind.includes("diagnostics")).flatMap((i) => i.data);
+      const message = (found[0] as { message: string } | undefined)?.message ?? "";
+      const ok = status === wanted && right && (says === undefined || says.test(message));
       if (!ok) failed++;
-      const said = typeof prints === "string" ? JSON.stringify(prints) : prints;
-      const difference = `: ${status} ${JSON.stringify(printed)}, wanted ${wanted} ${said}`;
+      const said = prints instanceof RegExp ? prints : JSON.stringify(prints);
+      const difference = `: ${status} ${JSON.stringify(printed)}, wanted ${wanted} ${said}; ${message}`;
       console.log(`${ok ? "ok  " : "FAIL"} ${variant} ${name}${ok ? "" : difference}`);
     }
     await pkg.close();
@@ -96,18 +117,19 @@ export interface Together {
   waits(first: string, ms: number, last: string): string;
   /** Prints `ready` and waits for a message that never comes. */
   forever: string;
-  /** Prints without an end, and never waits. */
-  prints: string;
+  /** By what they do: they print something, and then do it without an end and never wait. */
+  busy: Record<string, string>;
 }
 
 /**
  * Two playgrounds of one page run at once, in the one worker they share: each keeps its own
- * processes, output and end, and a Stop of one leaves the other alone.
+ * processes, output and end, and a Stop of one, whatever it does, leaves the other alone and the
+ * worker free.
  */
 export async function checkTogether(
   dir: string,
   variants: number,
-  { waits, forever, prints }: Together,
+  { waits, forever, busy }: Together,
 ): Promise<void> {
   for (let variant = 0; variant < variants; variant++) {
     const pkg = await startPackage(dir, { roles: ["outputs"], variant });
@@ -179,19 +201,18 @@ export async function checkTogether(
     expect("the one beside", said(await beside.done), ["ok", "beside 1", "beside 2", ""]);
     expect("what the stopped one printed", endless.printed(), "ready\n");
 
-    // More of them than a page's playgrounds have virtual machines: each ends at its Stop.
-    const calm = run("calm", waits("calm 1", 5000, "calm 2"));
-    await calm.ready;
-    for (let i = 0; i < 5; i++) {
-      const busy = run("busy", prints);
-      await busy.ready;
-      await new Promise((resolve) => setTimeout(resolve, 30 * i));
-      busy.stop.abort();
-      await busy.done.catch(() => {});
+    // More of them than a page's playgrounds have virtual machines: each ends at its Stop, also
+    // one that has taken memory for a second, and what is pressed next need not wait for that.
+    for (const [does, text] of Object.entries(busy)) {
+      const calm = run("calm", waits("calm 1", 3000, "calm 2"));
+      const one = run("busy", text);
+      await Promise.all([calm.ready, one.ready]);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      one.stop.abort();
+      const next = await run("busy", waits("next 1", 10, "next 2"), 20_000).done;
+      expect(`a run after a Stop of one that ${does}`, said(next), ["ok", "next 1", "next 2", ""]);
+      expect("the one beside", said(await calm.done), ["ok", "calm 1", "calm 2", ""]);
     }
-    const last = await run("busy", waits("last 1", 10, "last 2")).done;
-    expect("a run after Stops of one that prints", said(last), ["ok", "last 1", "last 2", ""]);
-    expect("the one beside those", said(await calm.done), ["ok", "calm 1", "calm 2", ""]);
     await pkg.close();
   }
 }
