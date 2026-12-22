@@ -17,7 +17,15 @@ import type { Item, OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
 import { addFiles, type Bundle, readFile, runProgram, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
-import { instructionLines, refused, STOPPED, TOO_DEEP, uncaught } from "./messages.ts";
+import {
+  countFrom,
+  instructionLines,
+  refused,
+  STOPPED,
+  signalled,
+  TOO_DEEP,
+  uncaught,
+} from "./messages.ts";
 import RUN from "./run.rb?raw";
 import { type Server, startServer } from "./server.ts";
 
@@ -108,8 +116,10 @@ async function start() {
           flushed = performance.now();
           emit([item]);
         };
-        const write = (stream: Stream, text: string) => {
-          if (text === "") return;
+        const write = (stream: Stream, chunk: string) => {
+          if (chunk === "") return;
+          // Without memory not even the last handler of ./run.rb starts, and Ruby names its line.
+          const text = chunk.replace(/^\/playground\/run\.rb:\d+: /, "main.rb: ");
           if (stream === "stderr") printed = (printed + text).slice(-20_000);
           if (pending !== undefined && pending.stream !== stream) flush();
           pending = { stream, text: (pending?.text ?? "") + text };
@@ -136,7 +146,7 @@ async function start() {
           );
         } catch (error) {
           if (!(error instanceof Trap)) throw error;
-          write("stderr", error.deep ? TOO_DEEP : STOPPED);
+          if (!signalled(printed)) write("stderr", error.deep ? TOO_DEEP : STOPPED);
           code = 1;
         }
         for (const stream of ["stdout", "stderr"] as const)
@@ -168,22 +178,23 @@ async function start() {
 
       types: ({ document, step }) =>
         ask(document.text, async (ruby) => {
-          if (!ruby.loaded()) step("loading the types");
+          if (!ruby.ready()) step("loading the types");
           const text = (await ruby.typed("types", document.text)) as string;
           const data = { language: "ruby", text: text.trim() === "" ? NO_TYPES : text };
           return [{ kind: "application/vnd.playground.code+json", data }];
         }),
 
-      bytecode: ({ document }) =>
+      bytecode: ({ document, firstLine }) =>
         ask(document.text, (ruby) => {
-          const text = ruby.call("bytecode", document.text) as string;
+          const listing = ruby.call("bytecode", document.text) as string;
+          const text = countFrom(listing, firstLine);
           const lines = text.split("\n");
           const source = document.text.split("\n");
           const whole = (all: string[], line: number) => ({
             start: { line, character: 0 },
             end: { line, character: (all[line] ?? "").length },
           });
-          const mappings = instructionLines(text).map((i) => ({
+          const mappings = instructionLines(listing).map((i) => ({
             from: whole(lines, i.line),
             to: whole(source, i.source),
           }));

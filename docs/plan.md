@@ -1285,7 +1285,8 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   | endless recursion of methods | `SystemStackError`, which a program can rescue |
   | endless recursion through blocks | WebAssembly's own stack ends first: the run ends with "stack level too deep", which a program cannot rescue |
 
-  A run that stops for another reason ends with "Ruby stopped: out of memory or stack".
+  A run that stops for another reason ends with "Ruby stopped: it ran out of memory or stack, or
+  has a fault of its own". A program that ends by a signal (`raise Interrupt`) shows Ruby's message.
 - **Files** are in memory and new for each run. `languages/ruby/files.ts` adds to the WASI shim what
   `Tempfile`, `Dir.mktmpdir`, `File.writable?`, `File.mtime`, `FileUtils.touch` and `Dir.mkdir` ask
   for: rights, times and `EEXIST`. `flock` always succeeds. Missing are symbolic links and
@@ -1303,21 +1304,24 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   signatures 0.15 MB, and the signatures with their documentation 0.4 MB. Only the editor's worker
   loads the last. A page that only runs programs still downloads TypeProf for the output `types`:
   the build tools have no way yet to mark a file as loaded on demand.
-- **Times.** Measured in the framework's harness page on 16 cores at a load of 65 to 85, so none is a
+- **Times.** Measured in the framework's harness page on 16 cores at a load of 80 to 100, so none is a
   full-speed figure. The last three columns hold the whole browser to half a core.
 
   | | Chromium | Firefox | WebKit | Chromium, half | Firefox, half | WebKit, half |
   |---|---|---|---|---|---|---|
-  | both workers start (files from the same machine) | 1.7 s | 1.4 s | 1.9 s | 3.6 s | 2.1 s | 5.2 s |
-  | the first run after that | 0.4 s | 0.1 s | 0.4 s | 1.4 s | 0.2 s | 1.8 s |
-  | the next run | 0.3 s | 0.1 s | 0.3 s | 0.6 s | 0.3 s | 1.6 s |
-  | a run that ends in an exception | 0.4 s | 0.3 s | 0.8 s | 1.6 s | 1.7 s | 4.9 s |
-  | the first `types`, which loads TypeProf | 5.9 s | 4.2 s | 7.6 s | 12.9 s | 11.9 s | 55 s |
-  | the first hover, which loads the documentation too | 5.4 s | 7.7 s | 7.9 s | 8.7 s | 6.9 s | 39 s |
+  | both workers start (files from the same machine) | 1.6 s | 1.6 s | 1.8 s | 3.5 s | 2.3 s | 6.2 s |
+  | the first run after that | 0.3 s | 0.2 s | 0.2 s | 1.4 s | 0.2 s | 1.7 s |
+  | the next run | 0.2 s | 0.2 s | 0.1 s | 1.0 s | 0.4 s | 1.6 s |
+  | a run that ends in an exception | 0.4 s | 0.5 s | 0.7 s | 1.7 s | 1.4 s | 4.9 s |
+  | the first `types`, which loads TypeProf | 5.0 s | 6.7 s | 7.2 s | 14 s | 12 s | 55 s |
+  | hover in the editor, which loads the documentation too | 6.2 s | 9.8 s | 13 to 27 s | 11 s | 8.2 s | 42 s |
 
-  Later answers of `types` and hover take under 0.1 s, `types` in WebKit on half a core 0.4 s. The limits are
+  Later answers of `types` and hover take under 0.1 s, in WebKit on half a core under 0.5 s. The limits are
   at least twice the slowest figure: 120 s for `types`, which says that it is loading, and 20 s for the
-  other outputs. The editor gives up a hover after 30 s; the types go on loading and a later hover has them.
+  other outputs. A hover on a name that comes before the types are there says so after 1.5 s.
+- **The types load in pieces** of about 0.2 s, in a fiber of Ruby's that `server.rb` pauses, so that the
+  worker answers a run in between. A run asked for at that moment took 6.3 s at most, in WebKit on half a
+  core, where one alone takes 1.6 s. In one piece the load would hold it beyond its limit of 20 s.
 
 Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (the library, what
 cannot work, deep recursion, fibers, the editor's answers), the unit tests of `messages.ts` and the spec in

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instructionLines, refused, uncaught } from "./messages.ts";
+import { countFrom, instructionLines, refused, signalled, uncaught } from "./messages.ts";
 
 const range = (line: number, start: number, end: number) => ({
   start: { line, character: start },
@@ -30,6 +30,27 @@ it("refused tells a syntax error of the program from other output", () => {
   expect(refused("main.rb:1: syntax error found (SyntaxError)\n")).toBe(true);
   expect(refused("main.rb:1:in '<main>': boom (RuntimeError)\n")).toBe(false);
   expect(refused("hidden.rb: hidden.rb:1: syntax error found (SyntaxError)\n")).toBe(false);
+});
+
+it("signalled finds a signal only where the output ends with it", () => {
+  const said =
+    "main.rb:2:in '<main>': Interrupt (Interrupt)\nProgram received termination signal: Interrupt\n";
+  expect(signalled(said)).toBe(true);
+  expect(signalled(`${said}main.rb:1:in '<main>': boom (RuntimeError)\n`)).toBe(false);
+});
+
+it("countFrom counts a listing's source lines from the reader's first", () => {
+  const listing = (from: number, first: string, second: string) =>
+    [
+      `== disasm: #<ISeq:<compiled>@main.rb:${from} (${from},0)-(${from + 3},6)>`,
+      "== catch table",
+      `| == disasm: #<ISeq:rescue in <compiled>@main.rb:${from + 3} (${from + 3},0)-(${from + 3},5)>`,
+      `| 0000 getlocal_WC_0                          "$!"@0                    (${second})`,
+      `0000 putstring                              "(   3)"                  (${first})[Li]`,
+      "0002 pop",
+    ].join("\n");
+  expect(countFrom(listing(1, "   1", "   4"), 3)).toBe(listing(-2, "  -2", "   1"));
+  expect(countFrom(listing(1, "   1", "   4"), 0)).toBe(listing(1, "   1", "   4"));
 });
 
 it("instructionLines gives each instruction the line Ruby last named", () => {

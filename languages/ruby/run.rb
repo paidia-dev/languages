@@ -23,6 +23,8 @@ at_exit do
     $stderr.write(error.full_message(highlight: false))
     exit!(1)
   end
+rescue NoMemoryError
+  # Ruby still reports the error itself.
 end
 
 require "error_highlight"
@@ -48,14 +50,15 @@ end
 
 # WASI has no time zones.
 ENV.singleton_class.prepend(Module.new do
-  def []=(name, value)
-    if name == "TZ" && !@told && !value.to_s.match?(/\A((UTC|GMT)0?)?\z/)
-      @told = true
-      $stderr.puts "main.rb: TZ has no effect: this playground knows only UTC and fixed offsets, " \
-                   "as in Time.now.localtime(\"+09:00\")"
+  %i[[]= store update merge! replace].each do |name|
+    define_method(name) do |*arguments, &block|
+      changed = super(*arguments, &block)
+      if !@told && !self["TZ"].to_s.match?(/\A((UTC|GMT)0?)?\z/)
+        @told = true
+        $stderr.puts "main.rb: TZ has no effect: this playground knows only UTC and fixed offsets, " \
+                     "as in Time.now.localtime(\"+09:00\")"
+      end
+      changed
     end
-    super
   end
-
-  def store(name, value) = self[name] = value
 end)

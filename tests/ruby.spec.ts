@@ -106,9 +106,11 @@ test("Ruby runs a program, answers hover and completion, and shows a syntax erro
   expect((await run("bytecode", "puts 1\n", "bytecode")).result).toContain("mid:puts");
   expect((await run("tree", "puts 1\n", "tree")).result).toContain("Call puts");
 
-  // Hover: a method's signature and Ruby's documentation.
-  const hover = await page.evaluate((uri) => window.harness.hover("ruby", uri, 1, 13), URI);
-  expect(JSON.stringify(hover)).toContain("With a block given");
+  // Hover: a method's signature and Ruby's documentation, once the types are there.
+  const hover = () => page.evaluate((uri) => window.harness.hover("ruby", uri, 1, 13), URI);
+  await expect
+    .poll(async () => JSON.stringify(await hover()), { timeout: 60_000 })
+    .toContain("With a block given");
 
   // Completion: the methods of a string.
   await page.keyboard.press("ControlOrMeta+End");

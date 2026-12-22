@@ -15,7 +15,7 @@
  *   ruby-docs.json    the signatures again with their comments, Ruby's documentation: only the
  *                     editor needs it
  *
- * The files are Ruby's, unchanged but for those comments.
+ * The files are Ruby's, unchanged but for comments.
  */
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -102,6 +102,10 @@ for (const gem of GEMS) {
 }
 write("ruby-lib.json", library);
 
+/** What RubyGems makes of `require`, which it gives for Ruby's own: RubyGems is not here. */
+const REQUIRE =
+  /^ *# <!--\n *# +rdoc-file=lib\/rubygems\/core_ext\/kernel_require\.rb\n(?: *#.*\n)+/gm;
+
 const types: Record<string, string> = {};
 const docs: Record<string, string> = {};
 const gem = (name: string, directory: string) => join(ruby, "gems", name, directory);
@@ -113,7 +117,7 @@ const signatures = (directory: string, pattern: string, except?: RegExp) => {
   const from = gem("rbs", directory);
   for (const path of files(from, pattern)) {
     if (except?.test(path)) continue;
-    const text = readFileSync(join(from, path), "utf8");
+    const text = readFileSync(join(from, path), "utf8").replace(REQUIRE, "");
     types[`types/${directory}/${path}`] = text.replace(/^[ \t]*#.*\n/gm, "");
     docs[`types/${directory}/${path}`] = text;
   }
@@ -126,7 +130,7 @@ code(
   /^rbs\/(cli\/(?!colored_io)|(cli|test|annotate|sorter|unit_test)\.rb$|(test|annotate|unit_test)\/)/,
 );
 code(standard, "rubygems/{version,deprecate}.rb");
-// Without RubyGems', which are not true here and describe `require` as RubyGems changes it.
+// Without RubyGems', which are not true here.
 signatures("core", "**/*.rbs", /^rubygems\//);
 for (const name of SIGNATURES) signatures("stdlib", `${name}/**/*.{rbs,yaml}`);
 write("ruby-types.json", types);

@@ -272,7 +272,8 @@ in
             text = "[3, 1].sort_by { |n| -n }\n";
             line = 0;
             character = 9;
-            contains = "Array";
+            # All a hover is sure to say while the types load: ruby-behaviour asks for the rest.
+            contains = "sort_by";
           };
           completion = {
             text = "words = %w[a b]\nwords.first.upc\n";

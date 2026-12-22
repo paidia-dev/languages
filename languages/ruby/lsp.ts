@@ -40,8 +40,16 @@ async function start() {
       }
       return ruby.call("diagnose", document.text) as Diagnostic[];
     },
-    hover: async (document, { line, character }) =>
-      (await ruby.typed("hover", document.text, line, character)) as string | null,
+    hover: (document, { line, character }) => {
+      const at = [document.text, line, character];
+      const answer = ruby.typed("hover", ...at) as Promise<string | null>;
+      if (ruby.ready()) return answer;
+      const name = ruby.call("name_at", ...at) as string | null;
+      if (name === null) return null;
+      // The editor waits 30 s at most, and shows nothing of an answer that comes later.
+      const loading = `\`${name}\`: the types are loading, try again in a few seconds.`;
+      return Promise.race([answer, new Promise<string>((done) => setTimeout(done, 1500, loading))]);
+    },
     completion: async (document, { line, character }) => {
       const found = await ruby.typed("complete", document.text, line, character);
       return (found as [string, number, string | null][]).map(

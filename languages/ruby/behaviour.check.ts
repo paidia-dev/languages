@@ -162,6 +162,7 @@ await check("what a page has not raises an exception that names it", async () =>
   assert.equal(zone.out, "0\n");
   assert.match(zone.err, /^main\.rb: TZ has no effect: .* only UTC and fixed offsets.*\n$/);
   assert.equal((await run('ENV["TZ"] = "UTC"\nputs Time.at(0).zone\n')).err, "");
+  assert.match((await run('ENV.update("TZ" => "Asia/Tokyo")\n')).err, /TZ has no effect/);
 });
 
 await check("files have times, rights and locks", async () => {
@@ -223,6 +224,10 @@ await check("exit, abort and at_exit end a program as in a terminal", async () =
   const signal = await run("begin\n  raise Interrupt\nensure\n  puts :last\nend\n");
   assert.deepEqual([signal.status, signal.out], ["error", "last\n"]);
   assert.equal(signal.err, "main.rb:2:in '<main>': Interrupt (Interrupt)\n");
+  // The signal under another error is no fault of the stack or of Ruby.
+  const under = await run('at_exit { [3, 1].sort_by { -_1 }; raise "boom" }\nraise Interrupt\n');
+  assert.equal(under.status, "error");
+  assert.match(under.err, /boom \(RuntimeError\).*termination signal: Interrupt\n$/s);
 });
 
 await check("what a fiber that waits holds stays, whatever its enumerator collects", async () => {
@@ -265,6 +270,19 @@ await check("enumerators that a program drops give their memory back", async () 
     "4000.times { [1, 2].each.next }\ne = [1, 2].each\n4000.times { loop { e.next }; e.rewind }\np :ok\n",
   );
   assert.deepEqual([err, out], ["", ":ok\n"]);
+});
+
+await check("a fault of Ruby itself ends the run and says so", async () => {
+  // Ruby does not check the bytecode it is given.
+  const { status, err } = await run(
+    [
+      'code = RubyVM::InstructionSequence.compile("puts 1").to_binary',
+      'code[40..] = "\\x7f".b * (code.bytesize - 40)',
+      "RubyVM::InstructionSequence.load_from_binary(code).eval",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual([status, err.startsWith("main.rb: Ruby stopped: ")], ["error", true]);
 });
 
 await check("endless recursion is a SystemStackError a program can rescue", async () => {
@@ -350,21 +368,29 @@ const STACK = [
   "",
 ].join("\n");
 
-await check("Types are the signatures TypeProf infers, for two programs at once too", async () => {
-  // The first loads the types; the second and a run are answered meanwhile or after.
-  const steps: string[] = [];
-  const [stack, none, ran] = await Promise.all([
-    produce("types", `${STACK}Stack.new.push(1)\n`, {}, { onStep: (step) => steps.push(step) }),
-    produce("types", "puts 1\n"),
-    run("puts 2\n"),
-  ]);
-  const text = ({ items }: typeof stack) =>
-    (items[0]?.data as { text: string } | undefined)?.text ?? "";
-  assert.deepEqual([stack.status, none.status, ran.out], ["ok", "ok", "2\n"]);
-  assert.match(text(stack), /def push: \(Integer\) -> Stack/);
-  assert.match(text(none), /^# The program defines no class/);
-  assert.deepEqual(steps, ["loading the types"]);
-});
+await check(
+  "Types are the signatures TypeProf infers; runs are answered while they load",
+  async () => {
+    // The first loads the types; the second waits for them too.
+    const steps: string[] = [];
+    let loading = true;
+    const both = Promise.all([
+      produce("types", `${STACK}Stack.new.push(1)\n`, {}, { onStep: (step) => steps.push(step) }),
+      produce("types", "puts 1\n"),
+    ]).finally(() => {
+      loading = false;
+    });
+    for (let runs = 0; runs < 6; runs++) assert.equal((await run("puts 2\n")).out, "2\n");
+    assert.ok(loading, "six runs waited for all the types");
+    const [stack, none] = await both;
+    const text = ({ items }: typeof stack) =>
+      (items[0]?.data as { text: string } | undefined)?.text ?? "";
+    assert.deepEqual([stack.status, none.status], ["ok", "ok"]);
+    assert.match(text(stack), /def push: \(Integer\) -> Stack/);
+    assert.match(text(none), /^# The program defines no class/);
+    assert.deepEqual(steps, ["loading the types"]);
+  },
+);
 
 await check(
   "Bytecode links its instructions to lines; the tree has the program's nodes",
@@ -376,6 +402,11 @@ await check(
     };
     assert.match(data.text, /mid:puts/);
     assert.deepEqual([...new Set(data.mappings.map((m) => m.to.start.line))], [0, 1]);
+    // The reader's lines are counted from the first one shown, as a run counts them.
+    const hidden = await produce("bytecode", "a = 1\nb = 2\nputs b\n", { firstLine: 2 });
+    const shifted = hidden.items[0]?.data as typeof data;
+    assert.match(shifted.text, /^\d{4} putself +\( {3}1\)\[Li\]$/m);
+    assert.equal(shifted.mappings.at(-1)?.to.start.line, 2);
     const tree = await produce("tree", "x = 1\nputs x\n");
     assert.match(JSON.stringify(tree.items[0]?.data), /"LocalVariableWrite x".*"Call puts"/);
     const sum = await produce("tree", `puts ${Array(300).fill("1").join(" + ")}\n`);
@@ -414,6 +445,24 @@ await check("completion knows the program's classes, Ruby's and the names in sco
   assert.ok(members.has("x") && !members.has("y"));
 });
 
+await check("a hover while the types load says so", async () => {
+  const fresh = await startPackage(dir, { variant: 0 });
+  const uri = fresh.open("if 1\n  puts 1\nend\n", { uri: "playground:///behaviour/hover.rb" });
+  const shown = async (line: number, character: number) => {
+    const position = { line, character };
+    const found = await fresh.request("textDocument/hover", { textDocument: { uri }, position });
+    return (found as { contents: { value: string } } | null)?.contents.value;
+  };
+  const first = await shown(1, 3);
+  assert.match(first ?? "", /^`puts`: the types are loading/);
+  // A keyword has no answer to wait for.
+  assert.equal(await shown(0, 1), undefined);
+  let last = first;
+  while (last === first) last = await shown(1, 3);
+  assert.match(last ?? "", /#puts: /);
+  await fresh.close();
+});
+
 await check("hover gives signatures, documentation and types", async () => {
   // A literal's class, an alias under its own name, and each with Ruby's documentation.
   for (const [text, signature, documentation] of [
@@ -437,6 +486,7 @@ await check("hover gives signatures, documentation and types", async () => {
     /Stack#push: \(Integer\) -> Stack/,
   );
   assert.equal(await hover("if tr|ue then 1 end"), undefined);
+  assert.doesNotMatch((await hover('req|uire "json"')) ?? "", /RubyGems/);
   // A definition has its own signature, a block's parameter its value's type.
   assert.match((await hover('def ba|rk = "w"\nbark')) ?? "", /bark: -> String/);
   assert.match((await hover("[1, 2].each do |^i|\n  puts i\nend", "^")) ?? "", /i: Integer/);

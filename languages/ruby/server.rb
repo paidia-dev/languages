@@ -60,30 +60,19 @@ module Playground
       end
     end
 
-    # Loads TypeProf and the signatures, a step at each call; gives how many steps are left.
+    # Loads TypeProf and the signatures, about a fifth of a second of the work at each call; says
+    # whether more is left.
     def load
-      @steps ||= [
-        lambda do
-          stand_in
-          # Without TypeProf's own language server and command line: they need sockets and a terminal.
-          %w[version code_range diagnostic core].each { require "typeprof/#{_1}" }
-          require "repl_type_completor"
-        end,
-        lambda do
-          loader = RBS::EnvironmentLoader.new
-          Dir.children(RBS::Repository::DEFAULT_STDLIB_ROOT).each { loader.add(library: _1, version: nil) }
-          $raw_rbs_env = RBS::Environment.from_loader(loader)
-        end,
-        -> { @service = TypeProf::Core::Service.new({}) },
-        lambda do
-          @builder = RBS::DefinitionBuilder.new(env: $raw_rbs_env.resolve_type_names)
-          ReplTypeCompletor::Types.instance_variable_set(:@rbs_builder, @builder)
-          # What `require` completes is what a program finds.
-          $LOAD_PATH.delete("/types/lib")
-        end,
-      ]
-      @steps.shift&.call
-      @steps.size
+      @pause_at = now + 0.2
+      @loading ||= Fiber.new { load_types }
+      @loading.resume
+      @loading.alive?
+    end
+
+    # The name at the position, if hover may have an answer for it: known without the types.
+    def name_at(text, line, character)
+      word, first = word_at(text, offset_of(text, line, character))
+      word if word && named_at(text, first)
     end
 
     # The signature and the documentation of the name at the position, as Markdown. Nothing where
@@ -173,6 +162,63 @@ module Playground
     end
 
     private
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    # Ends this part of the loading if its time is over.
+    def pause = (Fiber.yield if now > @pause_at)
+
+    def load_types
+      stand_in
+      # Without TypeProf's own language server and command line: they need sockets and a terminal.
+      %w[rbs typeprof/version typeprof/code_range typeprof/diagnostic typeprof/core repl_type_completor].each do
+        require _1
+        pause
+      end
+      loader = RBS::EnvironmentLoader.new
+      Dir.children(RBS::Repository::DEFAULT_STDLIB_ROOT).each { loader.add(library: _1, version: nil) }
+      # What `RBS::Environment.from_loader` does, with a pause after each file.
+      $raw_rbs_env = RBS::Environment.new
+      loader.each_signature do |_, _, buffer, decls, directives|
+        $raw_rbs_env.add_signature(buffer:, directives:, decls:)
+        pause
+      end
+      pausing(
+        [TypeProf::Core::AST.singleton_class, :create_rbs_decl],
+        [TypeProf::Core::AST::Node, :define, :install],
+        [TypeProf::Core::GlobalEnv, :add_static_eval_queue, :add_run],
+        [TypeProf::Core::ModuleEntity, :on_ancestors_updated],
+        [TypeProf::Core::BaseStaticRead, :on_scope_updated],
+        [TypeProf::Core::ScopedStaticRead, :on_cbase_updated],
+        [TypeProf::Core::Box, :run],
+        [RBS::Environment, :resolve_signature],
+      ) do
+        @service = TypeProf::Core::Service.new({})
+        @builder = RBS::DefinitionBuilder.new(env: $raw_rbs_env.resolve_type_names)
+      end
+      ReplTypeCompletor::Types.instance_variable_set(:@rbs_builder, @builder)
+      # What `require` completes is what a program finds.
+      $LOAD_PATH.delete("/types/lib")
+    end
+
+    # Runs the block, which calls into code that has no pauses, with one before each call of the given
+    # methods: `[owner, name, …]`.
+    def pausing(*places)
+      hooks = places.map do |owner, *names|
+        Module.new do
+          names.each do |name|
+            define_method(name) do |*arguments, **options, &block|
+              Playground.send(:pause)
+              super(*arguments, **options, &block)
+            end
+          end
+          owner.prepend(self)
+        end
+      end
+      yield
+    ensure
+      hooks.each { |hook| hook.instance_methods(false).each { hook.remove_method(_1) } }
+    end
 
     # What the libraries name and nothing here uses: RubyGems, which is asked for gems (there
     # are none), Ruby's old parser, RBS's command line, and processes.

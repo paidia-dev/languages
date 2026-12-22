@@ -39,6 +39,29 @@ export function uncaught(report: string, program: string): Located | undefined {
   };
 }
 
+/**
+ * A listing with its source lines counted from the reader's first, which has `before` lines before
+ * it: those count down from 0.
+ */
+export function countFrom(listing: string, before: number): string {
+  const count = (line: string) => String(Number(line) - before);
+  return listing
+    .split("\n")
+    .map((text) =>
+      /^[| ]*== disasm: /.test(text)
+        ? text.replace(
+            /:(\d+) \((\d+),(\d+)\)-\((\d+),(\d+)\)>$/,
+            (_, line, first, from, last, to) =>
+              `:${count(line)} (${count(first)},${from})-(${count(last)},${to})>`,
+          )
+        : text.replace(
+            /^([| ]*\d{4} .*\()([ \d]{4,})(\)(?:\[\w+\])?)$/,
+            (_, start, line, end) => start + count(line).padStart(4) + end,
+          ),
+    )
+    .join("\n");
+}
+
 /** For each instruction of a listing (its line, from 0), the source line it came from (from 0). */
 export function instructionLines(listing: string): { line: number; source: number }[] {
   const found: { line: number; source: number }[] = [];
@@ -59,9 +82,17 @@ export const refused = (printed: string): boolean =>
   /^(?:main\.rb: )?main\.rb:\d+: syntax errors? found \(SyntaxError\)$/m.test(printed);
 
 /**
+ * Whether a signal ended the program, which stops the module: WASI's C library then says so. An
+ * error raised by an `at_exit` handler hides the signal from ./run.rb.
+ */
+export const signalled = (printed: string): boolean =>
+  /(?:^|\n)Program received termination signal: [^\n]+\n$/.test(printed);
+
+/**
  * What to say when the module stops instead of Ruby ending. Ruby's own `SystemStackError` covers
  * calls of methods written in Ruby; it does not see the stack of nested blocks.
  */
 export const TOO_DEEP =
   "main.rb: stack level too deep: calls and blocks are nested deeper than the browser allows\n";
-export const STOPPED = "main.rb: Ruby stopped: out of memory or stack\n";
+export const STOPPED =
+  "main.rb: Ruby stopped: it ran out of memory or stack, or has a fault of its own\n";

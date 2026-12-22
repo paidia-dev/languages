@@ -6,16 +6,16 @@ import SERVER from "./server.rb?raw";
 export interface Server {
   /** Calls a method of ./server.rb that needs only Ruby itself. */
   call(method: string, ...args: unknown[]): unknown;
-  /** Whether the types are there, or on their way. */
-  loaded(): boolean;
+  /** Whether the types are there. */
+  ready(): boolean;
   /** Calls one that needs the types, after loading them if this is the first. */
   typed(method: string, ...args: unknown[]): Promise<unknown>;
 }
 
 /**
  * Starts it on Ruby's `library`. `types` fetches the bundles with TypeProf and the signatures
- * (./library.ts), which take seconds to load: they are loaded at the first `typed` call, in steps, so
- * that `call` is answered in between.
+ * (./library.ts), which take seconds to load: they are loaded at the first `typed` call, in many short
+ * steps, so that `call` is answered in between, and a run in the same worker.
  */
 export function startServer(
   module: WebAssembly.Module,
@@ -33,7 +33,7 @@ export function startServer(
       ["--disable=gems", "-I/types/lib", "/playground/server.rb"],
       { write: (_, chunk) => console.warn(decoder.decode(chunk, { stream: true })) },
     );
-    return { root, ask, loaded: undefined as Promise<void> | undefined };
+    return { root, ask, loaded: undefined as Promise<void> | undefined, ready: false };
   };
   let ruby = boot();
 
@@ -52,12 +52,12 @@ export function startServer(
   };
   const load = async (it: typeof ruby) => {
     for (const bundle of await types()) addFiles(it.root, bundle);
-    while (it === ruby && (call("load") as number) > 0)
-      await new Promise((done) => setTimeout(done));
+    while (it === ruby && call("load")) await new Promise((done) => setTimeout(done));
+    it.ready = true;
   };
   return {
     call,
-    loaded: () => ruby.loaded !== undefined,
+    ready: () => ruby.ready,
     typed: async (method, ...args) => {
       // Calls for other documents are answered meanwhile. If one of them stops this Ruby, the next
       // loads them again.
