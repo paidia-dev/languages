@@ -5,8 +5,17 @@
 # outputs are the generated JavaScript and Erlang, and Run: the program is compiled to
 # JavaScript and imported.
 #
-#   engines.gleam pkgs { id ? ; name ? ; aliases ? }
-#       The package directory built by `lib.mkLanguage'.
+#   engines.gleam pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? }
+#       The package directory built by `lib.mkLanguage'. `libraries = [ ./gleam ]'
+#       adds packages from Hex, `sources = { mine = ./mine; }' modules of the
+#       site's own (docs/plan.md L62):
+#         - a directory with a gleam.toml and the manifest.toml that `gleam deps
+#           download' writes is a list of dependencies, each fetched by the
+#           checksum the manifest has; with a `src' it is a package itself, with
+#           those it needs;
+#         - a source is a file, a directory of modules (`greeting/polite.gleam' is
+#           `greeting/polite'), or a Gleam package, with JavaScript of its own.
+#       languages/gleam/libraries.ts compiles and bundles them.
 #   packages.gleam
 #       That.
 #   packages.gleam-compiler
@@ -36,6 +45,10 @@
 #       and fails, that every library module links, where an error is
 #       underlined, and what the language server answers: hover, completion,
 #       definitions, formatting, code actions, rename, references.
+#   checks.gleam-libraries
+#       gleam_json and a module of the site's own in a run and in the editor; a
+#       package that needs Node.js, and a module with a type error, stop the
+#       build (./_libraries-check.nix).
 #   checks.gleam-wasm-bindgen
 #       wasm-bindgen-cli, which writes the glue, is the version Cargo.lock
 #       records for the library the glue talks to.
@@ -218,8 +231,70 @@ let
     license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND MPL-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND Zlib AND BSL-1.0 AND CC0-1.0";
   };
 
+  # The packages that a directory with a gleam.toml and its manifest.toml names, or is.
+  packagesOf =
+    pkgs: entry:
+    let
+      refuse = reason: throw "paidia: gleam: ${toString entry}: ${reason}";
+      read =
+        file:
+        if
+          builtins.isString entry && !lib.hasPrefix "/" entry || !builtins.pathExists (entry + "/${file}")
+        then
+          refuse "a library is a directory with a gleam.toml and its manifest.toml, which `gleam deps download' writes"
+        else
+          builtins.fromTOML (builtins.readFile (entry + "/${file}"));
+      said = read "gleam.toml";
+      locked = lib.listToAttrs (
+        map (p: lib.nameValuePair p.name p) (read "manifest.toml").packages or [ ]
+      );
+      # The package has the standard library, and one of Erlang's or Elixir's is for them alone.
+      ofGleam = name: name != "gleam_stdlib" && lib.elem "gleam" (package name).build_tools;
+      needs = names: map fetched (lib.filter ofGleam names);
+      package = name: locked.${name} or (refuse "its manifest.toml has no ${name}");
+      fetched =
+        name:
+        let
+          one = package name;
+        in
+        if one.source != "hex" then
+          refuse "${name} comes from no archive on Hex: give the directory of its source as a library"
+        else
+          {
+            inherit name;
+            inherit (one) version;
+            checksum = one.outer_checksum;
+            path = pkgs.runCommand "gleam-${name}-${one.version}" {
+              src = pkgs.fetchurl {
+                url = "https://repo.hex.pm/tarballs/${name}-${one.version}.tar";
+                sha256 = lib.toLower one.outer_checksum;
+              };
+            } "mkdir work $out && tar xf $src -C work && tar xzf work/contents.tar.gz -C $out";
+            needs = needs one.requirements;
+          };
+      named = lib.attrNames (said.dependencies or { });
+      erlang = lib.filter (name: name != "gleam_stdlib" && !ofGleam name) named;
+    in
+    if builtins.pathExists (entry + "/src") then
+      [
+        {
+          inherit (said) name;
+          version = said.version or "1.0.0";
+          path = entry;
+          needs = needs named;
+        }
+      ]
+    else if erlang != [ ] then
+      throw "paidia: gleam: ${lib.head erlang}: it is no Gleam package, and Erlang's have no code for JavaScript"
+    else
+      needs named;
+
   mkGleamEngine =
-    pkgs: _args:
+    pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
@@ -230,7 +305,34 @@ let
         gleam-grammar
         gleam-source
         gleam-stdlib-source
+        node-modules-workers
         ;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "gleam";
+        libraries =
+          if builtins.isList libraries then lib.concatMap (packagesOf pkgs) libraries else libraries;
+        inherit sources;
+        describe =
+          library:
+          {
+            inherit (library) name version;
+            path = "${library.path}";
+          }
+          // lib.optionalAttrs (library ? checksum) { inherit (library) checksum; };
+        needs = library: library.needs;
+        scripts = map (name: root + "/${name}") [
+          "compiler.ts"
+          "libraries.ts"
+          "link.ts"
+          "packages.ts"
+        ];
+        arguments = [
+          "${gleam-glue}/gleam_playground.js"
+          "${gleam-glue}/gleam_playground_bg.wasm"
+          "${gleam-stdlib}"
+        ];
+        nodeModules = node-modules-workers;
+      };
       src = pkgs.runCommand "playground-gleam-files" { } ''
         mkdir -p $out/examples
         cp ${gleam-workers}/{lsp,run}.js $out/
@@ -243,11 +345,30 @@ let
         cp ${gleam-grammar}/gleam.tmLanguage.json $out/
         cp ${gleam-grammar}/gleam.tmLanguage.LICENSE $out/
         cp ${root}/examples/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
       id = "gleam";
-      inherit src source;
+      inherit src;
+      source = source // {
+        workers = map (
+          worker:
+          worker
+          // {
+            variants = map (
+              variant:
+              variant
+              // {
+                files = variant.files ++ added.files ([ ".json" ] ++ lib.optional (worker.id == "run") ".mjs");
+              }
+            ) worker.variants;
+          }
+        ) source.workers;
+      };
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
@@ -375,7 +496,10 @@ in
 
         gleam-stdlib = config.npmTask {
           name = "gleam-stdlib";
-          files = [ (root + "/stdlib.ts") ];
+          files = [
+            (root + "/link.ts")
+            (root + "/stdlib.ts")
+          ];
           script = ''
             mkdir -p $TMPDIR/stdlib
             node languages/gleam/stdlib.ts ${config.packages.gleam-glue}/gleam_playground.js \
@@ -389,10 +513,13 @@ in
           name = "gleam-workers";
           files = [
             ../../languages/in-turn.ts
+            ../../languages/libraries.ts
             (root + "/adapter.ts")
             (root + "/build.ts")
             (root + "/compiler.ts")
+            (root + "/link.ts")
             (root + "/lsp.ts")
+            (root + "/packages.ts")
             (root + "/run.ts")
           ];
           script = ''
@@ -452,6 +579,52 @@ in
           full = true;
           files = [ (root + "/check.ts") ];
           script = "node languages/gleam/check.ts ${gleam}";
+        };
+
+        gleam-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = "gleam";
+          package = self.engines.gleam pkgs {
+            libraries = [ (root + "/fixtures/hex") ];
+            sources.greeting = root + "/fixtures/greeting";
+          };
+          program = ''
+            import gleam/io
+            import gleam/json
+            import greeting/polite
+
+            pub fn main() {
+              json.object([#("said", json.string(polite.hello("Ada")))])
+              |> json.to_string
+              |> io.println
+              polite.count() |> json.int |> json.to_string |> io.println
+            }
+          '';
+          prints = ''
+            {"said":"Good day, Ada!"}
+            1
+          '';
+          hover = {
+            "hello(\"Ada" = "Greets someone by name.";
+            "object([" = "fn(List(#(String, json.Json))) -> json.Json";
+          };
+          completion = {
+            "polite.hel" = "polite.hello";
+            "|> json.to_s" = "json.to_string";
+          };
+          missing = {
+            program = "import nothere\n\npub fn main() {\n  nothere.at_all()\n}\n";
+            message = "This playground has gleam/json, greeting/polite, besides the standard library.";
+          };
+          refused = [
+            {
+              package = self.engines.gleam pkgs { libraries = [ (root + "/fixtures/needs-node") ]; };
+              message = "simplifile: simplifile_js.mjs imports ";
+            }
+            {
+              package = self.engines.gleam pkgs { sources.broken = root + "/fixtures/broken.gleam"; };
+              message = "broken: broken.gleam:5:3: Type mismatch";
+            }
+          ];
         };
 
         gleam-wasm-bindgen =

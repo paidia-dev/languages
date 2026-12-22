@@ -16,16 +16,16 @@
  *   stdlib.mjs   the library as JavaScript, one ES module: Gleam's own compiler
  *                (the WebAssembly module the workers use) compiles each module,
  *                the library's hand-written `.mjs` files join them, and the
- *                bundler resolves them, cycles included. It exports each module's
- *                namespace as `m_<module>` (`m_gleam_list`), and the prelude as
- *                `m_prelude`; the run worker's `import` of a program is pointed at
- *                these (run.ts).
+ *                bundler resolves them, cycles included. It exports a namespace for
+ *                each file, a library's own JavaScript may import any of them, and
+ *                for the prelude; what a program imports is pointed at these (link.ts).
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { build } from "vite";
+import { exportName, PRELUDE } from "./link.ts";
 
 const [gluePath, wasmPath, libraryDir, tarball, out] = process.argv.slice(2);
 if (!gluePath || !wasmPath || !libraryDir || !tarball || !out)
@@ -87,10 +87,10 @@ for (const [path, text] of Object.entries(sources))
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "project.json"), JSON.stringify(project));
 
-const generated = JSON.parse(wasm_bindgen.load_stdlib(JSON.stringify(sources), true)) as Record<
-  string,
-  string
->;
+const generated = JSON.parse(wasm_bindgen.load_stdlib(JSON.stringify(sources), true)) as {
+  name: string;
+  javascript: string;
+}[];
 
 // The layout `gleam build` gives: the library's package directory beside the prelude.
 const scratch = mkdtempSync(join(tmpdir(), "gleam-stdlib-"));
@@ -101,17 +101,15 @@ try {
   };
   write("prelude.mjs", wasm_bindgen.prelude());
   write("gleam_stdlib/gleam.mjs", 'export * from "../prelude.mjs";\n');
-  for (const [path, text] of Object.entries(generated)) write(`gleam_stdlib/${path}`, text);
+  for (const { name, javascript } of generated) write(`gleam_stdlib/${name}.mjs`, javascript);
   // The hand-written files the generated modules call (`@external(javascript, …)`).
-  for (const path of files(src, ".mjs"))
-    write(`gleam_stdlib/${relative(src, path)}`, readFileSync(path, "utf8"));
+  const written = files(src, ".mjs").map((path) => relative(src, path));
+  for (const path of written) write(`gleam_stdlib/${path}`, readFileSync(join(src, path), "utf8"));
 
-  const exportName = (module: string) => `m_${module.replace(/\W/g, "_")}`;
   const entry = [
-    'export * as m_prelude from "./prelude.mjs";',
-    ...Object.keys(generated).map(
-      (path) =>
-        `export * as ${exportName(path.replace(/\.mjs$/, ""))} from "./gleam_stdlib/${path}";`,
+    `export * as ${exportName(PRELUDE)} from "./${PRELUDE}";`,
+    ...[...generated.map(({ name }) => `${name}.mjs`), ...written].map(
+      (path) => `export * as ${exportName(path)} from "./gleam_stdlib/${path}";`,
     ),
     "",
   ].join("\n");
@@ -130,7 +128,7 @@ try {
     },
   });
   writeFileSync(join(out, "stdlib.mjs"), readFileSync(join(scratch, "dist/stdlib.mjs")));
-  console.log(`gleam stdlib: ${Object.keys(generated).length} modules`);
+  console.log(`gleam stdlib: ${generated.length} modules`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

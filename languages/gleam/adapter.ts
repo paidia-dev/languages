@@ -71,12 +71,17 @@ export function toServer(uri: string): string {
 
 /**
  * Connects `host` (the page, through the frame) and `server` until the worker ends. `version` is
- * Gleam's, for `serverInfo`; `close` ends the worker on `exit`.
+ * Gleam's, for `serverInfo`; `explain` may add to a diagnostic's message (./packages.ts); `close`
+ * ends the worker on `exit`.
  */
 export function adapt(
   host: Endpoint,
   server: Server,
-  { version, close }: { version: string; close(): void },
+  {
+    version,
+    explain = (message) => message,
+    close,
+  }: { version: string; explain?: (message: string) => string; close(): void },
 ): void {
   /**
    * The open documents by the server's URI: the host's URI, the version the server has, and
@@ -86,9 +91,10 @@ export function adapt(
   const toHost = (uri: string) =>
     documents.get(uri)?.uri ?? (uri.startsWith(HOST) || uri.startsWith(OUTSIDE) ? uri : OUTSIDE);
   const sendHost = (message: Json) => host.post(JSON.stringify({ jsonrpc: "2.0", ...message }));
-  const publish = (uri: string, diagnostics: unknown) => {
+  const publish = (uri: string, found: { message: string }[]) => {
     const document = documents.get(uri);
     if (document === undefined) return;
+    const diagnostics = found.map((d) => ({ ...d, message: explain(d.message) }));
     sendHost({
       method: "textDocument/publishDiagnostics",
       params: rewriteUris({ uri, version: document.version, diagnostics }, toHost),
@@ -102,7 +108,10 @@ export function adapt(
       const method = message["method"];
       if (method === undefined) sendHost(rewriteUris(message, toHost) as Json);
       else if (method === "textDocument/publishDiagnostics") {
-        const { uri, diagnostics } = message["params"] as { uri: string; diagnostics: unknown };
+        const { uri, diagnostics } = message["params"] as {
+          uri: string;
+          diagnostics: { message: string }[];
+        };
         published.add(uri);
         publish(uri, diagnostics);
       }

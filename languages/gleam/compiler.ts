@@ -5,10 +5,12 @@
  * joins them), one classic script.
  *
  * Starting means loading the module and analysing the standard library's
- * sources once (from `project.json`, stdlib.ts); after that a program is
- * analysed against its interfaces.
+ * sources once (from `project.json`, stdlib.ts), and those of the packages a
+ * site added (packages.ts); after that a program is analysed against their
+ * interfaces.
  */
 import type { Range } from "@paidia/protocol";
+import type { GleamPackage } from "./packages.ts";
 
 export interface Problem {
   range: Range;
@@ -27,6 +29,7 @@ export type Target = "javascript" | "erlang";
 interface Bindings {
   initialise_panic_hook(): void;
   load_stdlib(sources: string, codegen: boolean): string;
+  load_library(gleamToml: string, sources: string, codegen: boolean): string;
   analyse(source: string, target: Target): string;
 }
 
@@ -49,32 +52,36 @@ export function stdlibSources(project: Record<string, string>): Record<string, s
   );
 }
 
-async function load(): Promise<Compiler> {
+async function load(packages: readonly GleamPackage[]): Promise<Compiler> {
   const [, project] = await Promise.all([
     wasm_bindgen({ module_or_path: fetch("gleam_playground_bg.wasm") }),
     fetch("project.json").then((r) => r.json() as Promise<Record<string, string>>),
   ]);
   wasm_bindgen.initialise_panic_hook();
   wasm_bindgen.load_stdlib(JSON.stringify(stdlibSources(project)), false);
+  for (const { toml, sources } of packages)
+    wasm_bindgen.load_library(toml, JSON.stringify(sources), false);
   return {
     analyse: (source, target) => JSON.parse(wasm_bindgen.analyse(source, target)) as Analysis,
   };
 }
 
 /**
- * The compiler. A panic in WebAssembly is a trap that leaves the compiler's state
+ * The compiler, with `packages`, each after those it depends on. A panic in WebAssembly is a trap that leaves the compiler's state
  * half-way: after the call that failed, `use` loads the library again, which
  * resets that state (wasm-bindgen's glue keeps one instance, so this is not a
  * new one), and rethrows.
  */
-export async function createCompiler(): Promise<{ use<T>(f: (c: Compiler) => T): Promise<T> }> {
-  let compiler = await load();
+export async function createCompiler(
+  packages: readonly GleamPackage[],
+): Promise<{ use<T>(f: (c: Compiler) => T): Promise<T> }> {
+  let compiler = await load(packages);
   return {
     use: async (f) => {
       try {
         return f(compiler);
       } catch (error) {
-        compiler = await load();
+        compiler = await load(packages);
         throw error;
       }
     },

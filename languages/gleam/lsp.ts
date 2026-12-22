@@ -8,7 +8,8 @@
  *
  * Each document is a project, made from `project.json` (stdlib.ts): Gleam's
  * `gleam.toml` and `manifest.toml` for it, and the standard library, as
- * `gleam` leaves a project after `gleam add gleam_stdlib`.
+ * `gleam` leaves a project after `gleam add gleam_stdlib`; with the packages a
+ * site added in the same way (packages.ts).
  *
  * The file is wasm-bindgen's glue followed by this code (build.ts), one
  * classic script. Programs run in the other worker (run.ts), so a program that
@@ -18,6 +19,7 @@
  */
 import type { Endpoint } from "@paidia/worker";
 import { adapt } from "./adapter.ts";
+import { loadSite, withPackages } from "./packages.ts";
 
 interface Bindings {
   initialise_panic_hook(): void;
@@ -46,10 +48,12 @@ const host: Endpoint = {
 };
 
 async function start() {
-  const [, skeleton] = await Promise.all([
+  const [, project, site] = await Promise.all([
     wasm_bindgen({ module_or_path: fetch("gleam_playground_bg.wasm") }),
-    fetch("project.json").then((r) => r.text()),
+    fetch("project.json").then((r) => r.json() as Promise<Record<string, string>>),
+    loadSite(),
   ]);
+  const skeleton = JSON.stringify(withPackages(project, site.packages));
   wasm_bindgen.initialise_panic_hook();
   adapt(
     host,
@@ -58,7 +62,7 @@ async function start() {
       handle: (message) => JSON.parse(wasm_bindgen.lsp_handle(JSON.stringify(message))),
       pause: () => JSON.parse(wasm_bindgen.lsp_pause()),
     },
-    { version: wasm_bindgen.version(), close: () => scope.close?.() },
+    { version: wasm_bindgen.version(), explain: site.explain, close: () => scope.close?.() },
   );
 }
 

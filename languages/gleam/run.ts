@@ -5,16 +5,14 @@
  * the worker runs by importing it from a blob: URL, so the package needs policy
  * `wasm`, not `eval`.
  *
- * The program's imports are pointed at the standard library bundled at build
- * time (`stdlib.mjs`, stdlib.ts): a blob: URL has no neighbours, so each import
- * the compiler wrote (`../gleam_stdlib/gleam/io.mjs`, `./gleam.mjs`) becomes a
- * one-line module that re-exports a namespace of that bundle.
+ * The program's imports are pointed at the standard library, bundled at build
+ * time (`stdlib.mjs`, stdlib.ts), and at the libraries a site added (link.ts).
  *
  * Output: `io.print` writes to `process.stdout` where there is one, and `io.println`,
  * `io.print_error` and `echo` to the console; the worker puts a `process` with
  * `stdout` and `stderr` in place for the run, and replaces the console's methods.
  * `stdout` and `stderr` stream as `text/x-ansi`. A run calls `main` of a freshly
- * imported module. A panic, a failed `let assert` or `todo` ends with status
+ * imported module, and waits for the promise that it may give back. A panic, a failed `let assert` or `todo` ends with status
  * `error` and a line naming it; a program with a compile error does not run: the
  * status is `error`, with the diagnostics. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
@@ -23,6 +21,8 @@ import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
 import { inTurn } from "../in-turn.ts";
 import { type Analysis, createCompiler } from "./compiler.ts";
+import { createLinker, type Made, type Namespace } from "./link.ts";
+import { loadSite, type Site } from "./packages.ts";
 
 type Stream = "stdout" | "stderr";
 type Print = (stream: Stream, text: string) => void;
@@ -53,20 +53,18 @@ function findNode() {
   if (!fs || !vm || !os) return null;
   const load = vm.runInThisContext("(url) => import(url)", {
     importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-  }) as (url: string) => Promise<Record<string, unknown>>;
+  }) as (url: string) => Promise<Namespace>;
   return { fs, load, directory: fs.mkdtempSync(`${os.tmpdir()}/playground-gleam-`) };
 }
 const node = findNode();
 
-async function importUrl(url: string): Promise<Record<string, unknown>> {
-  return node
-    ? node.load(url)
-    : ((await import(/* @vite-ignore */ url)) as Record<string, unknown>);
+async function importUrl(url: string): Promise<Namespace> {
+  return node ? node.load(url) : ((await import(/* @vite-ignore */ url)) as Namespace);
 }
 
 let modules = 0;
 /** A module made of `text`: its URL, and what removes it. */
-function makeModule(text: string): { url: string; dispose(): void } {
+function makeModule(text: string): Made {
   if (node) {
     const path = `${node.directory}/m${++modules}.mjs`;
     node.fs.writeFileSync(path, text);
@@ -74,46 +72,6 @@ function makeModule(text: string): { url: string; dispose(): void } {
   }
   const url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
   return { url, dispose: () => URL.revokeObjectURL(url) };
-}
-
-type Namespace = Record<string, unknown>;
-
-/** The bundled library, imported once; and the shims over its namespaces. */
-const library = {
-  url: world.url("stdlib.mjs"),
-  namespaces: undefined as Record<string, Namespace> | undefined,
-  shims: new Map<string, string>(),
-};
-
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-
-/** The module the compiler's import of `specifier` means: a re-export of the bundle's namespace. */
-function shim(specifier: string): string {
-  // `./gleam.mjs` is the prelude; the library's modules are `../gleam_stdlib/<module>.mjs`.
-  const module = /^\.\/gleam\.mjs$/.test(specifier)
-    ? "prelude"
-    : /^\.\.\/gleam_stdlib\/(.+)\.mjs$/.exec(specifier)?.[1];
-  const name = module === undefined ? undefined : `m_${module.replace(/\W/g, "_")}`;
-  const namespace = name === undefined ? undefined : library.namespaces?.[name];
-  if (name === undefined || namespace === undefined)
-    throw new Error(`The program imports ${specifier}, which does not exist.`);
-  let url = library.shims.get(name);
-  if (url === undefined) {
-    const names = Object.keys(namespace).filter((n) => IDENTIFIER.test(n));
-    url = makeModule(
-      `import { ${name} as namespace } from ${JSON.stringify(library.url)};\nexport const { ${names.join(", ")} } = namespace;\n`,
-    ).url;
-    library.shims.set(name, url);
-  }
-  return url;
-}
-
-/** `js` with each import pointed at the library. */
-function link(js: string): string {
-  return js.replace(
-    /^(import\b[^;"]*?\bfrom\s+)"([^"]+)"/gm,
-    (_, head: string, specifier: string) => `${head}${JSON.stringify(shim(specifier))}`,
-  );
 }
 
 /** Replaces `property` of `object`; answers what puts it back. */
@@ -179,20 +137,20 @@ function explain(failure: unknown): string {
 /** One program at a time: they print through the worker's one `console`. */
 const turn = inTurn();
 
+type Link = ReturnType<typeof createLinker>;
+
 /** Runs the compiled program; whether `main` returned. */
-async function execute(js: string, print: Print): Promise<boolean> {
-  // The library is imported once, on the first run (it prints nothing).
-  library.namespaces ??= (await importUrl(library.url)) as Record<string, Namespace>;
-  let program: { url: string; dispose(): void } | undefined;
+async function execute(js: string, link: Link, print: Print): Promise<boolean> {
+  let program: Awaited<ReturnType<Link>> | undefined;
   const restore = capture(print);
   try {
-    program = makeModule(link(js));
-    const module = await importUrl(program.url);
+    program = await link(js);
+    const module = await program.module;
     if (typeof module["main"] !== "function") {
       print("stderr", "error: the program has no `pub fn main()` to run.\n");
       return false;
     }
-    (module["main"] as () => unknown)();
+    await (module["main"] as () => unknown)();
     return true;
   } catch (failure) {
     print("stderr", explain(failure));
@@ -203,9 +161,11 @@ async function execute(js: string, print: Print): Promise<boolean> {
   }
 }
 
-const diagnosticsItem = (analysis: Analysis): Item => ({
+const diagnosticsItem = (analysis: Analysis, { explain }: Site): Item => ({
   kind: DIAGNOSTICS,
-  data: analysis.diagnostics.map((d): Diagnostic => ({ ...d, source: "gleam" })),
+  data: analysis.diagnostics.map(
+    (d): Diagnostic => ({ ...d, message: explain(d.message), source: "gleam" }),
+  ),
 });
 
 const OUTPUTS = [
@@ -231,7 +191,14 @@ const OUTPUTS = [
 ] as const;
 
 world.starting(
-  createCompiler().then(async (compiler) => {
+  loadSite().then(async (site) => {
+    const compiler = await createCompiler(site.packages);
+    const link = createLinker({
+      make: makeModule,
+      load: importUrl,
+      standard: world.url("stdlib.mjs"),
+      bundle: site.javascript,
+    });
     // Node says once that its loader is experimental: before any run.
     await node?.load("data:text/javascript,");
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -242,7 +209,7 @@ world.starting(
         compiler.use((c) => {
           const analysis = c.analyse(document.text, target);
           if (!analysis.ok || analysis.code === undefined)
-            return { status: "error" as const, items: [diagnosticsItem(analysis)] };
+            return { status: "error" as const, items: [diagnosticsItem(analysis, site)] };
           return {
             status: "ok" as const,
             items: [{ kind: CODE, data: { language: target, text: analysis.code } }],
@@ -256,7 +223,7 @@ world.starting(
         run: async ({ document, emit, signal }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
           if (!analysis.ok || analysis.code === undefined)
-            return { status: "error", items: [diagnosticsItem(analysis)] };
+            return { status: "error", items: [diagnosticsItem(analysis, site)] };
 
           let pending: { stream: Stream; text: string } | undefined;
           let flushed = performance.now();
@@ -273,7 +240,7 @@ world.starting(
             if (performance.now() - flushed > 40) flush();
           };
           const { code } = analysis;
-          const ok = await turn(signal, () => execute(code, print));
+          const ok = await turn(signal, () => execute(code, link, print));
           flush();
           return ok ? "ok" : "error";
         },

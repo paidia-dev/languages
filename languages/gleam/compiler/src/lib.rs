@@ -8,8 +8,9 @@
 //!
 //! For a run, the program is one module, `main`, in a package of its own. The
 //! standard library, `gleam_stdlib`, is a package the compiler analyses once
-//! (`load_stdlib`) and keeps the interfaces of: each program is then analysed
-//! against them, as `gleam build` does against a dependency.
+//! (`load_stdlib`) and keeps the interfaces of, as are the libraries a site added
+//! (`load_library`): each program is then analysed against them, as `gleam build`
+//! does against a dependency.
 
 mod filesystem;
 mod position;
@@ -29,7 +30,7 @@ use gleam_core::{
     error::DefinedModuleOrigin,
     io::{FileSystemReader, FileSystemWriter},
     requirement::Requirement,
-    type_::ModuleInterface,
+    type_::{ModuleInterface, ValueConstructorVariant},
     uid::UniqueIdGenerator,
     warning::{VectorWarningEmitterIO, WarningEmitter},
 };
@@ -49,18 +50,21 @@ const STDLIB: &str = "gleam_stdlib";
 const APP: &str = "main";
 const APP_SOURCE: &str = "/app/src/main.gleam";
 
-/// What the analysis of the standard library leaves behind.
-struct Stdlib {
+/// What the analysis of the packages a program can import leaves behind: the
+/// standard library, and those a site added.
+#[derive(Clone, Default)]
+struct Loaded {
+    packages: Vec<EcoString>,
     interfaces: imbl::HashMap<EcoString, ModuleInterface>,
     defined: imbl::HashMap<EcoString, DefinedModuleOrigin>,
 }
 
 // A panic is a WebAssembly trap: destructors do not run, so a `RefCell` borrowed
 // at that moment stays borrowed. Nothing here is held across a call that can
-// panic: the library is a shared `Rc`.
+// panic: what is loaded is a shared `Rc`.
 thread_local! {
     static FILES: WasmFileSystem = WasmFileSystem::default();
-    static STDLIB_STATE: RefCell<Option<Rc<Stdlib>>> = const { RefCell::new(None) };
+    static LOADED: RefCell<Option<Rc<Loaded>>> = const { RefCell::new(None) };
 }
 
 /// Reports a panic in the compiler to the page's console.
@@ -70,28 +74,33 @@ pub fn initialise_panic_hook() {
     console_error_panic_hook::set_once();
 }
 
-fn stdlib() -> Option<Rc<Stdlib>> {
-    STDLIB_STATE.with(|s| s.borrow().clone())
+fn loaded() -> Result<Rc<Loaded>, String> {
+    LOADED
+        .with(|s| s.borrow().clone())
+        .ok_or("the standard library is not loaded".to_string())
 }
 
 fn files() -> WasmFileSystem {
     FILES.with(Clone::clone)
 }
 
-fn config(name: &str, target: Target) -> Result<PackageConfig, String> {
-    let mut config = PackageConfig {
+/// A package that depends on `dependencies`.
+fn config(
+    name: &str,
+    target: Target,
+    dependencies: &[EcoString],
+) -> Result<PackageConfig, String> {
+    let any = Requirement::hex(">= 0.0.0").map_err(|e| e.pretty_string())?;
+    Ok(PackageConfig {
         name: name.into(),
         version: Version::new(1, 0, 0),
         target,
+        dependencies: dependencies
+            .iter()
+            .map(|name| (name.clone(), any.clone()))
+            .collect(),
         ..PackageConfig::default()
-    };
-    if name == APP {
-        config.dependencies.insert(
-            STDLIB.into(),
-            Requirement::hex(">= 1.0.0").map_err(|e| e.pretty_string())?,
-        );
-    }
-    Ok(config)
+    })
 }
 
 type Compiled = Outcome<gleam_core::build::package_compiler::Compiled, Error>;
@@ -104,6 +113,7 @@ fn compile_package(
     out: &str,
     target: Target,
     codegen: bool,
+    target_support: TargetSupport,
     interfaces: &mut imbl::HashMap<EcoString, ModuleInterface>,
     defined: &mut imbl::HashMap<EcoString, DefinedModuleOrigin>,
     warnings: &VectorWarningEmitterIO,
@@ -137,7 +147,7 @@ fn compile_package(
     compiler.perform_codegen = codegen;
     // The files are in memory: there is nothing for the copier to copy.
     compiler.copy_native_files = false;
-    compiler.target_support = TargetSupport::Enforced;
+    compiler.target_support = target_support;
     let emitter = WarningEmitter::new(Rc::new(warnings.clone()));
     compiler.compile(
         &emitter,
@@ -161,50 +171,175 @@ pub fn prelude() -> String {
     gleam_core::javascript::PRELUDE.to_string()
 }
 
-/// Analyses the standard library's sources, a JSON object of path (below
-/// `src/`, as `gleam/list.gleam`) to text, and keeps what programs need to be
-/// checked against it. With `codegen`, answers the JavaScript of each module as
-/// a JSON object of path (`gleam/list.mjs`) to text; otherwise `{}`.
-#[wasm_bindgen]
-pub fn load_stdlib(sources: &str, codegen: bool) -> Result<String, String> {
+/// Analyses a package's sources, a JSON object of path (below `src/`, as
+/// `gleam/list.gleam`) to text, against the packages of `loaded`, and adds what
+/// programs need to be checked against it. With `codegen` its JavaScript is in
+/// the answer.
+fn load(
+    config: &PackageConfig,
+    sources: &str,
+    codegen: bool,
+    target_support: TargetSupport,
+    mut loaded: Loaded,
+) -> Result<Vec<Module>, String> {
     let sources: HashMap<String, String> =
         serde_json::from_str(sources).map_err(|e| e.to_string())?;
     let fs = files();
     fs.reset();
     for (path, text) in &sources {
-        fs.write(&Utf8PathBuf::from(format!("/stdlib/src/{path}")), text)
+        fs.write(&Utf8PathBuf::from(format!("/package/src/{path}")), text)
             .map_err(|e| e.pretty_string())?;
     }
-    let config = config(STDLIB, Target::JavaScript)?;
-    let mut interfaces = imbl::HashMap::new();
-    let mut defined = imbl::HashMap::new();
+    let out = format!("/build/{}", config.name);
     let warnings = VectorWarningEmitterIO::new();
     let compiled = compile_package(
-        &config,
-        "/stdlib",
-        "/build/gleam_stdlib",
+        config,
+        "/package",
+        &out,
         Target::JavaScript,
         codegen,
-        &mut interfaces,
-        &mut defined,
+        target_support,
+        &mut loaded.interfaces,
+        &mut loaded.defined,
         &warnings,
     )
     .into_result()
     .map_err(|e| e.pretty_string())?;
 
-    let mut javascript = HashMap::new();
-    if codegen {
-        for module in &compiled.modules {
-            let path = format!("/build/gleam_stdlib/{}.mjs", module.name);
-            let text = fs
-                .read(Utf8Path::new(&path))
-                .map_err(|e| e.pretty_string())?;
-            javascript.insert(format!("{}.mjs", module.name), text);
-        }
+    let mut modules = vec![];
+    for module in &compiled.modules {
+        let interface = &module.ast.type_info;
+        let functions: Vec<_> = interface
+            .values
+            .iter()
+            .filter(|(_, value)| {
+                value.publicity.is_importable()
+                    && !matches!(value.variant, ValueConstructorVariant::Record { .. })
+            })
+            .collect();
+        let mut erlang_only: Vec<String> = functions
+            .iter()
+            .filter(|(_, value)| {
+                !value
+                    .variant
+                    .implementations()
+                    .supports(Target::JavaScript)
+            })
+            .map(|(name, _)| name.to_string())
+            .collect();
+        erlang_only.sort();
+        modules.push(Module {
+            name: module.name.to_string(),
+            internal: interface.is_internal,
+            functions: functions.len(),
+            erlang_only,
+            javascript: if codegen {
+                let path = format!("{out}/{}.mjs", module.name);
+                Some(
+                    fs.read(Utf8Path::new(&path))
+                        .map_err(|e| e.pretty_string())?,
+                )
+            } else {
+                None
+            },
+        });
     }
     fs.reset();
-    STDLIB_STATE.with(|s| *s.borrow_mut() = Some(Rc::new(Stdlib { interfaces, defined })));
-    serde_json::to_string(&javascript).map_err(|e| e.to_string())
+    loaded.packages.push(config.name.clone());
+    LOADED.with(|s| *s.borrow_mut() = Some(Rc::new(loaded)));
+    Ok(modules)
+}
+
+/// A module of a package that was loaded.
+#[derive(Serialize)]
+struct Module {
+    name: String,
+    /// It is meant for the package alone.
+    internal: bool,
+    /// How many functions and constants others can use,
+    functions: usize,
+    /// and which of them have no code for JavaScript.
+    erlang_only: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    javascript: Option<String>,
+}
+
+fn answer(modules: &[Module]) -> Result<String, String> {
+    serde_json::to_string(modules).map_err(|e| e.to_string())
+}
+
+/// What a library's `gleam.toml` says of it.
+#[derive(Serialize)]
+struct Described {
+    name: String,
+    version: String,
+    licences: Vec<String>,
+    /// The packages it needs, but the standard library,
+    requirements: Vec<String>,
+    /// and which standard library, if it is not `stdlib`, the version there is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    other_stdlib: Option<String>,
+}
+
+/// Reads a library's `gleam.toml`; answers a JSON `Described`.
+#[wasm_bindgen]
+pub fn describe(gleam_toml: &str, stdlib: &str) -> Result<String, String> {
+    let config: PackageConfig = toml::from_str(gleam_toml).map_err(|e| e.to_string())?;
+    let stdlib = Version::parse(stdlib).map_err(|e| e.to_string())?;
+    let mut requirements: Vec<String> = config
+        .dependencies
+        .keys()
+        .filter(|name| *name != STDLIB)
+        .map(|name| name.to_string())
+        .collect();
+    requirements.sort();
+    let described = Described {
+        name: config.name.to_string(),
+        version: config.version.to_string(),
+        licences: config.licences.iter().map(|l| l.licence.clone()).collect(),
+        requirements,
+        other_stdlib: match config.dependencies.get(STDLIB) {
+            Some(Requirement::Hex { version }) if !version.to_pubgrub().contains(&stdlib) => {
+                Some(version.as_str().to_string())
+            }
+            _ => None,
+        },
+    };
+    serde_json::to_string(&described).map_err(|e| e.to_string())
+}
+
+/// Analyses the standard library's `sources`, and forgets every other library.
+/// Answers its modules, a JSON array of `Module`.
+#[wasm_bindgen]
+pub fn load_stdlib(sources: &str, codegen: bool) -> Result<String, String> {
+    let config = config(STDLIB, Target::JavaScript, &[])?;
+    let modules = load(
+        &config,
+        sources,
+        codegen,
+        TargetSupport::Enforced,
+        Loaded::default(),
+    )?;
+    answer(&modules)
+}
+
+/// Analyses a library by its `gleam.toml` and its `sources`, after those it
+/// depends on. A function of it may be Erlang's alone, as for `gleam build`:
+/// the program that uses it is told. Answers as `load_stdlib` does.
+#[wasm_bindgen]
+pub fn load_library(gleam_toml: &str, sources: &str, codegen: bool) -> Result<String, String> {
+    let config: PackageConfig = toml::from_str(gleam_toml).map_err(|e| e.to_string())?;
+    config
+        .check_gleam_compatibility()
+        .map_err(|e| e.pretty_string())?;
+    let modules = load(
+        &config,
+        sources,
+        codegen,
+        TargetSupport::NotEnforced,
+        loaded()?.as_ref().clone(),
+    )?;
+    answer(&modules)
 }
 
 #[derive(Serialize)]
@@ -279,8 +414,8 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
         "erlang" => Target::Erlang,
         other => return Err(format!("unknown target `{other}`")),
     };
-    let stdlib = stdlib().ok_or("the standard library is not loaded")?;
-    let (mut interfaces, mut defined) = (stdlib.interfaces.clone(), stdlib.defined.clone());
+    let loaded = loaded()?;
+    let (mut interfaces, mut defined) = (loaded.interfaces.clone(), loaded.defined.clone());
 
     let fs = files();
     fs.write(&Utf8PathBuf::from(APP_SOURCE), source)
@@ -290,7 +425,7 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
     if fs.is_directory(&build) {
         fs.delete_directory(&build).map_err(|e| e.pretty_string())?;
     }
-    let config = config(APP, target)?;
+    let config = config(APP, target, &loaded.packages)?;
     let warnings = VectorWarningEmitterIO::new();
     let outcome = compile_package(
         &config,
@@ -298,6 +433,7 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
         "/build/main",
         target,
         true,
+        TargetSupport::Enforced,
         &mut interfaces,
         &mut defined,
         &warnings,
