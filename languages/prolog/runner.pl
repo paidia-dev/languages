@@ -8,6 +8,9 @@
       setup/0              user_output and user_error go to devices that the
                            worker reads; user_input reads the file /work/stdin
                            (the reader's input text)
+      site(Dir, Available) the libraries a site added are in Dir; Available is
+                           their names, for the message about one that is not
+                           there
       load(Mode, Files, J) consults the program: Mode `run` executes its
                            directives, `check` only the declarations that
                            change how the rest is read and the bounded
@@ -35,7 +38,7 @@
 :- use_module(library(solution_sequences)).
 
 :- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1,
-           hook/2.
+           hook/2, available/1.
 
 % Where the output goes: files that the worker's JavaScript implements.
 setup :-
@@ -54,6 +57,10 @@ setup :-
     set_stream(In, alias(user_input)),
     set_stream(In, tty(false)),
     set_input(In).
+
+site(Dir, Available) :-
+    assertz(user:file_search_path(library, Dir)),
+    assertz(available(Available)).
 
 flush :-
     flush_output(user_output),
@@ -232,14 +239,22 @@ on_message(_, singletons(Directive, _), _, _) :-
     nonvar(Directive),
     ( Directive = (?- _) ; Directive = (:- _) ),
     !.
-on_message(Mode, Term, Kind, Lines) :-
+on_message(Mode, Term, Kind, Lines0) :-
     ( Kind == error -> count_error ; true ),
+    what_there_is(Term, Lines0, Lines),
     ( location(Term, Loc) -> true ; Loc = none ),
     (   Mode == check
     ->  message_text(Lines, Text),
         note_for(Term, Kind, Loc, Text)
     ;   print_located(Kind, Loc, Lines)
     ).
+
+% A library that is not there: the message also says which the site added.
+what_there_is(error(existence_error(source_sink, library(_)), _), Lines0, Lines) :-
+    available(Names),
+    !,
+    append(Lines0, [nl, 'Beside SWI-Prolog\'s own, this playground has ~w'-[Names]], Lines).
+what_there_is(_, Lines, Lines).
 
 count_error :-
     ( retract(errors(N)) -> true ; N = 0 ),

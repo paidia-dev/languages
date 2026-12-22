@@ -14,6 +14,8 @@
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
+import RUNNER from "./runner.pl?raw";
+import { siteLibraries } from "./site.ts";
 import { boot, fresh, Halted, type Stream } from "./swipl.ts";
 
 const MAX_ANSWERS = 100;
@@ -269,4 +271,4 @@ world.starting(
     .then((r) => r.json() as Promise<Config>)
     .then(start),
 );
-void boot();
+world.starting(boot(RUNNER, siteLibraries()));

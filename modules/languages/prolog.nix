@@ -14,6 +14,14 @@
 #   checks.prolog-examples    the examples alone
 #   checks.prolog-input       a stdin line and an argument reach the program
 #                             (languages/prolog/input.check.ts)
+#   checks.prolog-libraries   a pack and a module of the site's own in a run and in
+#                             the editor; a pack with a C part, and a module
+#                             that does not load, stop the build
+#
+# `engines.prolog pkgs { libraries = [ pack ]; sources = { mine = ./mine.pl; }; }' adds libraries
+# (./_libraries.nix), each as `library(…)': packs, a directory with `pack.pl' and `prolog/' as
+# `pkgs.fetchFromGitHub' gives it, and module files or directories of them. They are compiled to
+# `.qlf' by the package's own SWI-Prolog (languages/prolog/libraries.ts).
 #
 # Two workers (the framework's docs/protocol.md §3), each a fresh SWI-Prolog per request, from
 # the same files:
@@ -74,6 +82,10 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
@@ -83,6 +95,17 @@ let
         prolog-licenses
         ;
       inherit (swipl pkgs) version;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "prolog";
+        inherit libraries sources;
+        modules = "pl";
+        scripts = map (name: root + "/${name}") [
+          "libraries.ts"
+          "swipl.ts"
+          "runner.pl"
+        ];
+        arguments = [ "${prolog-swipl}" ];
+      };
       source = {
         name = "Prolog";
         description = "Prolog, run by SWI-Prolog 11 on WebAssembly in your browser: write queries as ?- Goal. and see every answer. Checked as you type.";
@@ -133,7 +156,8 @@ let
                   "swipl-web.js"
                   "swipl-web.wasm"
                   "swipl-web.data"
-                ];
+                ]
+                ++ added.files [ ".pack" ];
                 policy = "wasm";
               }
             ];
@@ -151,7 +175,8 @@ let
                   "swipl-web.js"
                   "swipl-web.wasm"
                   "swipl-web.data"
-                ];
+                ]
+                ++ added.files [ ".pack" ];
                 policy = "wasm";
               }
             ];
@@ -216,16 +241,20 @@ let
             }
           )
         } $out/config.json
-        cp ${root}/examples/* $out/examples/
+        cp ${root + "/examples"}/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
       id = "prolog";
       inherit src source;
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.prolog = cp.mkEngine "prolog" (pkgs: { }: mkPackage pkgs);
+  flake.engines.prolog = cp.mkEngine "prolog" mkPackage;
 
   perSystem =
     {
@@ -234,7 +263,7 @@ in
       ...
     }:
     let
-      prolog = mkPackage pkgs;
+      prolog = mkPackage pkgs { };
     in
     {
       packages = {
@@ -268,6 +297,8 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "pl") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            ../../languages/libraries.ts
+            ../../languages/pack.ts
           ];
           script = "node languages/prolog/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -299,6 +330,49 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "node languages/prolog/input.check.ts ${prolog}";
+        };
+
+        prolog-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = "prolog";
+          package = self.engines.prolog pkgs {
+            libraries = [
+              (pkgs.fetchFromGitHub {
+                owner = "mndrix";
+                repo = "list_util";
+                rev = "v0.13.0";
+                hash = "sha256-OCEbYFYrIzciFOAvPYewnLeG0QMTvY0o8mAq6pzbp1M=";
+              })
+            ];
+            sources.greeting = root + "/fixtures/greeting";
+          };
+          program = ''
+            :- use_module(library(list_util)).
+            :- use_module(library(greeting/polite)).
+            :- take(2, [ada, bob, eve], Names), greet(Names, Text), writeln(Text).
+          '';
+          prints = "Good day, [ada,bob]!\n";
+          hover = {
+            "take(2" = "library(list_util)";
+            "greet(Names" = "library(polite)";
+          };
+          completion = {
+            ":- tak" = "take_while";
+            "use_module(library(" = "greeting/polite";
+          };
+          missing = {
+            program = ":- use_module(library(nothere)).\n";
+            message = "Beside SWI-Prolog's own, this playground has library(list_util), library(greeting/polite)";
+          };
+          refused = [
+            {
+              package = self.engines.prolog pkgs { libraries = [ (root + "/fixtures/native") ]; };
+              message = "native: it has a C part (twice.c), which the SWI-Prolog of a page cannot load";
+            }
+            {
+              package = self.engines.prolog pkgs { sources.broken = root + "/fixtures/broken.pl"; };
+              message = "broken: library(broken) does not load: source_sink `library(nothere)' does not exist";
+            }
+          ];
         };
       };
     };

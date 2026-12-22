@@ -23,6 +23,8 @@ import {
 } from "@paidia/worker";
 import { fromOffset, type Range, splitLines } from "./positions.ts";
 import { arity, wordAt } from "./lexical.ts";
+import RUNNER from "./runner.pl?raw";
+import { siteLibraries } from "./site.ts";
 import { boot, fresh, type Instance } from "./swipl.ts";
 
 const MAIN = "/work/main.pl";
@@ -197,6 +199,16 @@ serve({
   completion: async (document, at: Position) => {
     const line = splitLines(document.text)[at.line] ?? "";
     const before = line.slice(0, at.character);
+    // The site's own libraries, whose names no predicate gives.
+    const typed = /\blibrary\(([\w/]*)$/.exec(before)?.[1];
+    if (typed !== undefined) {
+      const { files } = await site;
+      const range = { start: { ...at, character: at.character - typed.length }, end: at };
+      return [...files.keys()].map((path) => {
+        const name = path.replace(/\.qlf$/, "");
+        return { label: name, kind: 9, textEdit: { range, newText: name } };
+      });
+    }
     const prefix = /[\p{Ll}][\p{L}\p{N}_]*$/u.exec(before)?.[0];
     if (prefix === undefined) return [];
     const { prolog } = await analyse(document);
@@ -219,4 +231,7 @@ serve({
   },
 });
 
-void boot();
+const site = siteLibraries();
+(
+  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
+).playground.starting(boot(RUNNER, site));

@@ -3,7 +3,8 @@
  * (modules/languages/_prolog/swipl.nix: `swipl-web.js` with SWI-Prolog's
  * JavaScript interface, `.wasm` and `.data`: the system's image and libraries),
  * from the package's own files, and drives it through `runner.pl`. Shared by the
- * two workers (`lsp.ts`, `run.ts`).
+ * two workers (`lsp.ts`, `run.ts`) and by the build of a site's libraries
+ * (`libraries.ts`).
  *
  * Each use starts a fresh instance, as the protocol asks of a run: the
  * WebAssembly module is compiled once per worker, and an instance costs
@@ -13,13 +14,13 @@
  * output and error are two devices of the instance's file system, read by
  * the worker as they are written.
  */
-import RUNNER from "./runner.pl?raw";
-
 /** Emscripten's module, as much of it as is used. */
 interface SwiplModule {
   FS: {
     mkdir(path: string): void;
-    writeFile(path: string, data: string): void;
+    mkdirTree(path: string): void;
+    readFile(path: string): Uint8Array;
+    writeFile(path: string, data: string | Uint8Array): void;
     registerDevice(dev: number, ops: DeviceOps): void;
     makedev(major: number, minor: number): number;
     mkdev(path: string, dev: number): void;
@@ -36,12 +37,6 @@ interface DeviceOps {
 }
 
 type Factory = (options: Record<string, unknown>) => Promise<SwiplModule>;
-
-const world = (
-  globalThis as unknown as {
-    playground: { starting(promise: PromiseLike<unknown>): void };
-  }
-).playground;
 
 export type Stream = "stdout" | "stderr";
 
@@ -64,12 +59,36 @@ export interface Instance {
   call(predicate: string, ...inputs: unknown[]): unknown;
   /** Output that Prolog buffers, written out. */
   flush(): void;
+  /** A file of the instance's. */
+  read(path: string): Uint8Array;
 }
 
-let compiled: Promise<{ factory: Factory; module: WebAssembly.Module; image: ArrayBuffer }>;
+/** The site's libraries (docs/plan.md L61). */
+export interface SiteLibraries {
+  /** Their compiled files by the path under `SITE`: `mine/a.qlf` is `library(mine/a)`. */
+  files: ReadonlyMap<string, Uint8Array>;
+  /** What there is to import, for the message about a library that is not there. */
+  available: string;
+}
+/** Where they are: a directory of `file_search_path/2`'s `library`. */
+export const SITE = "/site";
 
-/** Loads the runtime's files, once. Hold the worker's readiness on it. */
-export function boot(): Promise<void> {
+let compiled: Promise<{
+  factory: Factory;
+  module: WebAssembly.Module;
+  image: ArrayBuffer;
+  runner: string;
+  site: SiteLibraries;
+}>;
+
+/**
+ * Loads the runtime's files, once; `runner` is the text of runner.pl. Hold the worker's readiness
+ * on it.
+ */
+export function boot(
+  runner: string,
+  libraries: Promise<SiteLibraries> = Promise.resolve({ files: new Map(), available: "" }),
+): Promise<void> {
   compiled ??= (async () => {
     // A Node.js world has no WorkerGlobalScope, by which Emscripten knows a
     // worker, and no location, which it reads the worker's directory from.
@@ -77,30 +96,29 @@ export function boot(): Promise<void> {
     scope["WorkerGlobalScope"] ??= function WorkerGlobalScope() {};
     scope["location"] ??= new URL("https://swipl.invalid/");
     (globalThis as unknown as { importScripts(path: string): void }).importScripts("swipl-web.js");
-    const [module, image] = await Promise.all([
+    const [module, image, site] = await Promise.all([
       fetch("swipl-web.wasm")
         .then((r) => r.arrayBuffer())
         .then((bytes) => WebAssembly.compile(bytes)),
       fetch("swipl-web.data").then((r) => r.arrayBuffer()),
+      libraries,
     ]);
-    return { factory: scope["SWIPL"] as Factory, module, image };
+    return { factory: scope["SWIPL"] as Factory, module, image, runner, site };
   })();
-  const ready = compiled.then(() => {});
-  world.starting(ready);
-  return ready;
+  return compiled.then(() => {});
 }
 
 /**
- * A fresh Prolog with `files` (path to text) in its file system. `input` is what the
+ * A fresh Prolog with `files` (path to text, or to bytes) in its file system. `input` is what the
  * reader gave a run: `stdin` is the text `user_input` reads, `argv` the arguments after
  * `swipl` in the flag `argv`.
  */
 export async function fresh(
-  files: Record<string, string>,
+  files: Record<string, string | Uint8Array>,
   sink: Sink,
   input: { stdin?: string | undefined; argv?: string[] | undefined } = {},
 ): Promise<Instance> {
-  const { factory, module, image } = await compiled;
+  const { factory, module, image, runner, site } = await compiled;
   const module_ = await factory({
     instantiateWasm: (imports: WebAssembly.Imports, success: (i: WebAssembly.Instance) => void) => {
       void WebAssembly.instantiate(module, imports).then((instance) => success(instance));
@@ -134,11 +152,16 @@ export async function fresh(
   FS.mkdev("/dev/pgout", FS.makedev(64, 0));
   FS.mkdev("/dev/pgerr", FS.makedev(65, 0));
   FS.mkdir("/work");
-  FS.writeFile("/runner.pl", RUNNER);
+  FS.writeFile("/runner.pl", runner);
+  const place = (path: string, data: string | Uint8Array) => {
+    FS.mkdirTree(path.slice(0, path.lastIndexOf("/")) || "/");
+    FS.writeFile(path, data);
+  };
+  for (const [path, bytes] of site.files) place(`${SITE}/${path}`, bytes);
   FS.writeFile("/work/stdin", input.stdin ?? "");
   // Line ends are `\n`, as `splitLines` and the offsets of `runner.pl` count them.
-  for (const [path, text] of Object.entries(files))
-    FS.writeFile(path, text.replace(/\r\n?/g, "\n"));
+  for (const [path, data] of Object.entries(files))
+    place(path, typeof data === "string" ? data.replace(/\r\n?/g, "\n") : data);
 
   const run = (goal: string, bindings?: Record<string, unknown>): unknown => {
     try {
@@ -152,10 +175,12 @@ export async function fresh(
   };
   run("consult('/runner.pl')");
   run("pg_playground:setup");
+  if (site.available !== "") run(`pg_playground:site('${SITE}', ${atom(site.available)})`);
   run(`set_prolog_flag(argv, [swipl${(input.argv ?? []).map((a) => `, ${atom(a)}`).join("")}])`);
 
   return {
     flush: () => void run("pg_playground:flush"),
+    read: (path) => FS.readFile(path),
     call(predicate, ...inputs) {
       const names = inputs.map((_, i) => `I${i}`);
       const bindings = Object.fromEntries(inputs.map((value, i) => [`I${i}`, value]));
