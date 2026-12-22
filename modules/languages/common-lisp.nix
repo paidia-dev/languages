@@ -41,7 +41,8 @@
 # Licences: ECL is LGPL-2.1-or-later, parts of it LGPL-2.0-or-later; in it GMP (LGPL-2.1-or-later),
 # the Boehm-Demers-Weiser collector (Boehm-GC), `loop' (MIT's and Symbolics' notices), `defpackage'
 # (Boeing's), `format' and the pretty printer (public domain, from CMU Common Lisp), Unicode's data
-# (Unicode-3.0); musl and Emscripten's runtime are MIT, and so is the grammar.
+# (Unicode-3.0); musl and Emscripten's runtime are MIT, and so is the grammar; LLVM's compiler-rt, which
+# computes long doubles, is Apache-2.0 WITH LLVM-exception.
 {
   lib,
   self,
@@ -158,7 +159,7 @@ let
       source = {
         name = "Common Lisp";
         inherit (common-lisp-ecl) version;
-        description = "Embeddable Common Lisp ${common-lisp-ecl.version}, a Lisp of the ANSI standard, built to WebAssembly in your browser. A run evaluates the program form by form and shows the values that say something. Its compiler makes bytecode, as there is no C compiler; threads, sockets and ASDF are not there. Arguments are in ext:*unprocessed-ecl-command-args*, after the program's name.";
+        description = "Embeddable Common Lisp ${common-lisp-ecl.version}, a Lisp of the ANSI standard, as WebAssembly, in your browser. A run evaluates the program form by form and shows the values that say something. Its compiler makes bytecode, as there is no C compiler; threads, sockets and ASDF are not there. Arguments are in ext:*unprocessed-ecl-command-args*, after the program's name.";
         aliases = [
           "lisp"
           "cl"
@@ -266,7 +267,7 @@ let
                 status = "error";
               }
             ];
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.0-or-later AND Boehm-GC AND LicenseRef-MIT-Symbolics-Loop AND LicenseRef-Boeing-Defpackage AND LicenseRef-Public-Domain AND Unicode-3.0 AND MIT";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.0-or-later AND Boehm-GC AND LicenseRef-MIT-Symbolics-Loop AND LicenseRef-Boeing-Defpackage AND LicenseRef-Public-Domain AND Unicode-3.0 AND MIT AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-common-lisp-files" { } ''
         mkdir -p $out/examples
