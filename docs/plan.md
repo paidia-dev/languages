@@ -37,6 +37,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scheme | D48 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
+| clingo, MiniZinc (after the split) | L55 |
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq, Forth | L35 |
@@ -2531,3 +2532,95 @@ and with the browser held to half a core:
 
 The machine's other work moves these more than half a core does. The limit of 20 s is more than
 twice the slowest print, a program of 18 million instructions.
+
+### L55. clingo and MiniZinc, each from its own sources (2026-12-22)
+
+Two languages of constraints whose tools are C++ commands that hold their thread until they end.
+`clingo` is answer set programming with clingo 5.8.3 (gringo, clasp 3.4.2, Lua 5.4). `minizinc` is
+MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.16.1 and Cbc
+2.10.13. Both run on one thread, without a SharedArrayBuffer.
+
+- **Whose build.** Each project has a browser target of its own: clingo in its CMake build
+  (`CLINGO_BUILD_WEB`), MiniZinc in the build of its npm package. The published ones (`clingo-wasm`,
+  by others, with clingo 5.8.1; `minizinc`) were measured first in a worker of the frame, in three
+  browsers: they start and solve there. The packages build the same sources by the same options
+  with Nix, for the newest clingo, for WebAssembly's own exceptions, which both throw in ordinary
+  work, and for the calls below.
+- **No patch.** Two settings are ours: `-DEMSCRIPTEN` for clingo, a macro that it asks for and
+  that Emscripten no longer defines, without which its last error is in a thread-local variable
+  that traps; and a newer `config.sub` for Cbc's build, whose own does not know Emscripten. Cbc and
+  its four libraries are under the EPL-2.0, which rule 7 takes only unmodified: they must stay so.
+- **The calls.** `languages/<id>/playground.cpp` is the command itself, as its own `main` starts it.
+  clingo's also reports each answer set as data (its command line has no such output while it
+  solves; `--outf=2` prints at the end). MiniZinc's reports itself (`--json-stream`), and has one
+  more call, which checks a model without solving it.
+- **A worker for each run.** The run worker starts `solver.js` for each run and ends it with the
+  run (`languages/command.ts`). A search holds its thread, so nothing else can stop it at any point;
+  runs of several playgrounds go on side by side and share nothing. The compiled module is passed
+  along: a whole run of a small program takes about 50 ms with clingo and 0.3 seconds with MiniZinc.
+- **Outputs.** Each alone, all of one run (`languages/shared-run.ts`): an output that asks while the
+  run goes on, or after it, gets what the run has said.
+
+  | clingo | | MiniZinc | |
+  |---|---|---|---|
+  | `run` | the command's text | `run` | the command's text |
+  | `answers` | each answer set, a column for each predicate; the last one a table for each predicate | `solution` | each solution, a column for each variable; the last one's arrays as tables |
+  | `optimisation` | each better cost, with its time and the bound | `optimisation` | each better objective, with its time |
+  | `statistics` | `--stats` | `statistics` | the compiler's and the solver's |
+  | `ground` | the ground program (`--text`), a run of its own | `flatzinc` | the model the solver is given |
+
+  A table has 1,000 rows and says what is left out. Of an optimisation the last row is always the
+  best one.
+- **Input and arguments.** clingo reads the input as a second file. MiniZinc takes it as the
+  model's data, in its own notation or as JSON. The arguments are the command's own.
+- **Limits.** 60 seconds, unless the reader's `--time-limit` says otherwise. The tool then ends its
+  search by itself, with the best it found, and the tables say that it is not proven. Where the
+  tool does not come to look at the clock (clingo while it grounds, MiniZinc while it compiles), the
+  worker is ended 3 and 5 seconds later, and the first output says what was found. A module has at
+  most 1 GB (clingo) or 2 GB (MiniZinc); a full one ends the run with an error, and the next run
+  starts afresh, as every run does.
+- **The editor.** The tool reads the document and does not solve: clingo's syntax errors and unsafe
+  variables, MiniZinc's syntax and type errors, each at its place. Hover, completion and definition
+  know the document's own names, with the comment above each; clingo's directives and theory atoms
+  have a sentence of this package's, and MiniZinc's library what its sources say of each function.
+- **As the native command.** The first output is the command's own text. `clingo-native` compares it
+  with the native clingo of the same version on clingo's own tests and the examples: 67 programs,
+  no difference. `minizinc-upstream` runs MiniZinc's own tests, 1,112 models with their right
+  answers, each with one of the solvers it names. With all of them (2,162 runs) none is answered
+  wrongly and Gecode refuses 12. Two tests are left out for Gecode, and the check says why; tests of
+  other commands than a solve, of a second model or of a file are left out too. The text was also
+  compared once with a native MiniZinc 2.11.0 on Cbc, 326 models: 309 are the same, and the others
+  have another solution as good, another last digit of a float, a change of 2.11.1, or a regular
+  expression, which that native build does not take. Known differences:
+  - The Gecode inside MiniZinc has fewer constraints than Gecode's own command, which a native
+    install uses: it refuses `pow` with a variable exponent and `<` between sums of floats, and has
+    no `--restart`. HiGHS and Cbc take both constraints.
+  - Chuffed takes no floats, and gives up on `pow` with a variable exponent.
+  - The solvers call such a refusal a bug of theirs, in the words of the native command. The first
+    output adds that it is a limit of the solver, and names the others.
+  - Gecode optimises over floats by the smallest steps a float has, natively too, so the search
+    does not end: a model with floats wants `--solver highs` or `--solver cbc`.
+  - Past 1,000 solutions, or better solutions, only one a second and the last are printed; all are
+    counted, and the text says so.
+- **Sizes and times.** clingo is 0.7 MB compressed (2.7 MB unpacked), MiniZinc 4 MB (23 MB). In
+  milliseconds, on a machine with a load of about 55; "half a core" is a limit on the whole
+  browser. The runs are the package's examples.
+
+  | | language server | first run | next runs |
+  |---|---|---|---|
+  | clingo, Chromium | 311 | 156 | 64 |
+  | clingo, Firefox | 456 | 43 | 51 |
+  | clingo, WebKit | 333 | 89 | 35 |
+  | clingo, half a core, Chromium | 407 | 253 | 116 |
+  | clingo, half a core, Firefox | 683 | 84 | 91 |
+  | MiniZinc, Chromium | 916 | 1,227 | 290 to 480 |
+  | MiniZinc, Firefox | 1,684 | 423 | 310 to 670 |
+  | MiniZinc, WebKit | 907 | 720 | 230 to 570 |
+  | MiniZinc, half a core, Chromium | 1,531 | 3,454 | 480 to 1,790 |
+  | MiniZinc, half a core, Firefox | 3,295 | 1,321 | 1,000 to 2,610 |
+- **Not there.** For clingo: Python in `#script` (clingo says so itself; Lua is there), threads
+  (`--parallel-mode`), `#include` of anything but `<incmode>`. For MiniZinc: a second model or a
+  solution checker, files that a run writes, solvers outside the module, and threads (`-p`).
+
+Checked by the unit tests, the conformance kit and the examples of each, `clingo-native`,
+`clingo-limits`, `minizinc-upstream`, `minizinc-limits`, and the spec of each in three browsers.

@@ -108,6 +108,8 @@ in
         "scala"
         "sql"
         "smtlib"
+        "clingo"
+        "minizinc"
         "sml"
         "bqn"
         "uiua"

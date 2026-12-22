@@ -50,6 +50,8 @@ site, and a site of examples.
 | Agda | Agda 2.9.0, built for WebAssembly as Agda's own workflow builds it, one run per request, with part of the standard library 2.4.1 (or none) | a hole's goal and context after a check, each name in them with its type and where it is bound; types and diagnostics from Agda itself; no stepping (Agda checks a module whole) | built (`nix build .#agda`: 22.5 MB; 6.4 MB without the library) |
 | SQL | SQLite 3.55.0, its own WebAssembly build (FTS5, R-tree, exact 64-bit integers), a script run in a fresh in-memory database, each query's result a table | SQLite's own parser, each error at the token SQLite names, with the schema the script builds for hover and completion | built (`nix build .#sql`: 0.44 MB) |
 | SMT-LIB | Z3 5.5.0, its own CMake build for WebAssembly on one thread: each answer at its command; the model as a table, the unsat core with what it asserts and the proof, each an output of its own; a search past its limits answers `unknown` with the reason | Z3 reads the script as you type and solves nothing: its own syntax and sort errors, each declared name with its sort on hover, completion of commands, options and names, go to definition | built (`nix build .#smtlib`: 3.8 MB) |
+| Clingo | clingo 5.8.3 (gringo, clasp and Lua), its own CMake build for WebAssembly on one thread: the command's text; each answer set as a table, the way to an optimum, the statistics and the ground program, each an output of its own; a search that reaches its limit shows the best found | clingo reads the program as you type: its own syntax errors and unsafe variables; hover, completion and definition of the program's predicates and of clingo's directives | built (`nix build .#clingo`: 0.7 MB) |
+| MiniZinc | MiniZinc 2.11.1 with Gecode, Chuffed, HiGHS and Cbc inside, from their sources, on one thread: the command's text; each solution as a table, the way to an optimum, the statistics and the flat model, each an output of its own; a search that reaches its limit shows the best found | MiniZinc reads the model as you type: its own syntax and type errors; hover from the standard library's own documentation, completion and definition | built (`nix build .#minizinc`: 4 MB) |
 | Logic | deduxit's ordinary-logic suite (Rust, WebAssembly): classical, intuitionistic and minimal, propositional and first-order; proofs as trees and step by step, countermodels, truth tables, tableaux | deduxit's parse errors; hover and completion for connectives and fragments | built (`nix build .#logic`: 2.1 MB) |
 | Linear logic | deduxit's linear suite: classical, intuitionistic, affine, Mix, cyclic, Lambek; proofs, proof nets, λ-terms | the same | built (`nix build .#linear-logic`: 2.1 MB) |
 | Modal logic | deduxit's modal suite, K to S5: derivations and Kripke countermodels | the same | built (`nix build .#modal-logic`: 2.1 MB) |
@@ -83,6 +85,8 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | WebAssembly | | a call of an exported function, such as `fib 10` | |
 | jq | the JSON it filters | its options | |
 | Forth | `KEY`, `ACCEPT` | | |
+| Clingo | a second file of facts and rules | its options, such as `0` for all answer sets | |
+| MiniZinc | the model's data | its options, such as `--solver chuffed` or `-a` | |
 | Lean | `IO.getStdin` | the `List String` argument of `main` | |
 | Scheme | `read-line` | `(command-line)` | |
 | ClojureScript | `js/prompt` | `*command-line-args*` | |

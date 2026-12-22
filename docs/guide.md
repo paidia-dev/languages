@@ -22,6 +22,8 @@ A server in TypeScript on a C program built by Emscripten:
 - `jq`: jq-wasm's recipe
 - `forth`: Gforth, with a patch that stands in for guard pages
 - `smtlib`: Z3's own CMake build, a C++ library, with a small C++ file for the calls
+- `clingo`, `minizinc`: each project's own CMake build, the command itself, with a worker for each
+  run (`languages/command.ts`)
 - `python`'s runner: Pyodide
 - `bqn`: CBQN's own Emscripten target
 
