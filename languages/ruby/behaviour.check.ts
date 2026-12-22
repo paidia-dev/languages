@@ -158,6 +158,13 @@ await check("what a page has not raises an exception that names it", async () =>
   );
   const refusal = (line: number) => `main.rb:${line} this playground has no other programs\n`;
   assert.equal(out, refusal(1).repeat(5) + refusal(2).repeat(3));
+  const kill = await run(
+    'trap("USR1") { puts :got }\nProcess.kill(:USR1, $$)\nProcess.kill(:KILL, $$)\nputs 1\n',
+  );
+  assert.deepEqual([kill.status, kill.out], ["error", "got\n"]);
+  const unsent = "this playground cannot send signal KILL to process";
+  assert.match(kill.err, new RegExp(`^main\\.rb:3:in 'Process\\.kill': ${unsent} \\d+ \\(NotImpl`));
+  assert.match((await run("Process.kill(:TERM, 7)\n")).err, /cannot send signal TERM to process 7/);
   const zone = await run('2.times { ENV["TZ"] = "Asia/Tokyo" }\nputs Time.at(0).hour\n');
   assert.equal(zone.out, "0\n");
   assert.match(zone.err, /^main\.rb: TZ has no effect: .* only UTC and fixed offsets.*\n$/);
@@ -196,6 +203,29 @@ await check("an exception is at its place, with the columns Ruby knows", async (
   assert.match(diagnostics[0]?.message ?? "", /upcaze.*Did you mean/s);
   const inside = await run('require "json"\ndef f = JSON.parse("{")\nf\n');
   assert.equal(inside.diagnostics[0]?.range.start.line, 1);
+  // Nor does the reader see frames of this package's own files: only what the program itself prints.
+  const port = await run('ENV["PORT"] = 3000\n');
+  assert.match(port.err, /^main\.rb:1:in .*no implicit conversion of Integer/);
+  const own = "/playground/run.rb:12: mine\n";
+  const full = await run(
+    [
+      `puts "${own.trim()}"; $stderr.puts "${own.trim()}"`,
+      "held = []",
+      "[50_000_000, 1_000_000].each do |size|",
+      "  loop { held << String.new(capacity: size) }",
+      "rescue NoMemoryError",
+      "  next",
+      "end",
+      "loop { held << String.new(capacity: 50_000) }",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(full.out, own);
+  assert.match(
+    full.err.slice(own.length),
+    /^main\.rb: failed to allocate memory \(NoMemoryError\)\n/,
+  );
+  assert.equal(full.err.split("/playground/").length, 2);
   // Frames of an enumerator have no file.
   const next = await run('e = Enumerator.new { |y| y << 1; raise "no" }\ne.next\ne.next\n');
   assert.match(next.err, /^main\.rb:1:in 'block in <main>': no \(RuntimeError\)/);
@@ -224,10 +254,16 @@ await check("exit, abort and at_exit end a program as in a terminal", async () =
   const signal = await run("begin\n  raise Interrupt\nensure\n  puts :last\nend\n");
   assert.deepEqual([signal.status, signal.out], ["error", "last\n"]);
   assert.equal(signal.err, "main.rb:2:in '<main>': Interrupt (Interrupt)\n");
-  // The signal under another error is no fault of the stack or of Ruby.
+  // The module stops for the signal under another error. A program can print the same line.
   const under = await run('at_exit { [3, 1].sort_by { -_1 }; raise "boom" }\nraise Interrupt\n');
   assert.equal(under.status, "error");
-  assert.match(under.err, /boom \(RuntimeError\).*termination signal: Interrupt\n$/s);
+  const reason = /termination signal: \w+\nmain\.rb: Ruby stopped: by this signal, or .*stack/;
+  assert.match(under.err, /boom \(RuntimeError\)/);
+  assert.match(under.err, reason);
+  const copied = await run(
+    '$stderr.puts "Program received termination signal: x"\ndef f(n) = [n].map { |x| f(x + 1) }\nf(0)\n',
+  );
+  assert.match(copied.err, reason);
 });
 
 await check("what a fiber that waits holds stays, whatever its enumerator collects", async () => {

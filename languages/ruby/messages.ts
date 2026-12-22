@@ -82,17 +82,19 @@ export const refused = (printed: string): boolean =>
   /^(?:main\.rb: )?main\.rb:\d+: syntax errors? found \(SyntaxError\)$/m.test(printed);
 
 /**
- * Whether a signal ended the program, which stops the module: WASI's C library then says so. An
- * error raised by an `at_exit` handler hides the signal from ./run.rb.
+ * What to say when the module stops instead of Ruby ending, after what the program `printed` on
+ * stderr; `deep` if the stack is known to be full. Ruby's own `SystemStackError` covers calls of
+ * methods written in Ruby; it does not see the stack of nested blocks.
+ *
+ * A signal that ends the program stops the module too, and WASI's C library then says so. (./run.rb
+ * does not see the signal under an error that an `at_exit` handler raised.) The program can print the
+ * same line, so after it no reason is certain.
  */
-export const signalled = (printed: string): boolean =>
-  /(?:^|\n)Program received termination signal: [^\n]+\n$/.test(printed);
-
-/**
- * What to say when the module stops instead of Ruby ending. Ruby's own `SystemStackError` covers
- * calls of methods written in Ruby; it does not see the stack of nested blocks.
- */
-export const TOO_DEEP =
-  "main.rb: stack level too deep: calls and blocks are nested deeper than the browser allows\n";
-export const STOPPED =
-  "main.rb: Ruby stopped: it ran out of memory or stack, or has a fault of its own\n";
+export function stopped(printed: string, deep: boolean): string {
+  const signal = /(?:^|\n)Program received termination signal: [^\n]+\n$/.test(printed);
+  if (signal)
+    return "main.rb: Ruby stopped: by this signal, or it ran out of memory or stack, or has a fault of its own\n";
+  return deep
+    ? "main.rb: stack level too deep: calls and blocks are nested deeper than the browser allows\n"
+    : "main.rb: Ruby stopped: it ran out of memory or stack, or has a fault of its own\n";
+}

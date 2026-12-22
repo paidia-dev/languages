@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countFrom, instructionLines, refused, signalled, uncaught } from "./messages.ts";
+import { countFrom, instructionLines, refused, stopped, uncaught } from "./messages.ts";
 
 const range = (line: number, start: number, end: number) => ({
   start: { line, character: start },
@@ -32,11 +32,11 @@ it("refused tells a syntax error of the program from other output", () => {
   expect(refused("hidden.rb: hidden.rb:1: syntax error found (SyntaxError)\n")).toBe(false);
 });
 
-it("signalled finds a signal only where the output ends with it", () => {
-  const said =
-    "main.rb:2:in '<main>': Interrupt (Interrupt)\nProgram received termination signal: Interrupt\n";
-  expect(signalled(said)).toBe(true);
-  expect(signalled(`${said}main.rb:1:in '<main>': boom (RuntimeError)\n`)).toBe(false);
+it("stopped gives no certain reason after a line that names a signal", () => {
+  const line = "Program received termination signal: Interrupt\n";
+  expect(stopped(`boom\n${line}`, true)).toMatch(/^main\.rb: Ruby stopped: by this signal, or /);
+  expect(stopped(`${line}boom\n`, true)).toMatch(/^main\.rb: stack level too deep/);
+  expect(stopped("", false)).toMatch(/^main\.rb: Ruby stopped: it ran out of memory/);
 });
 
 it("countFrom counts a listing's source lines from the reader's first", () => {

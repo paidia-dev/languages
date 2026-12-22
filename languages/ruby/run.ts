@@ -17,15 +17,7 @@ import type { Item, OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
 import { addFiles, type Bundle, readFile, runProgram, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
-import {
-  countFrom,
-  instructionLines,
-  refused,
-  STOPPED,
-  signalled,
-  TOO_DEEP,
-  uncaught,
-} from "./messages.ts";
+import { countFrom, instructionLines, refused, stopped, uncaught } from "./messages.ts";
 import RUN from "./run.rb?raw";
 import { type Server, startServer } from "./server.ts";
 
@@ -116,10 +108,8 @@ async function start() {
           flushed = performance.now();
           emit([item]);
         };
-        const write = (stream: Stream, chunk: string) => {
-          if (chunk === "") return;
-          // Without memory not even the last handler of ./run.rb starts, and Ruby names its line.
-          const text = chunk.replace(/^\/playground\/run\.rb:\d+: /, "main.rb: ");
+        const write = (stream: Stream, text: string) => {
+          if (text === "") return;
           if (stream === "stderr") printed = (printed + text).slice(-20_000);
           if (pending !== undefined && pending.stream !== stream) flush();
           pending = { stream, text: (pending?.text ?? "") + text };
@@ -146,7 +136,7 @@ async function start() {
           );
         } catch (error) {
           if (!(error instanceof Trap)) throw error;
-          if (!signalled(printed)) write("stderr", error.deep ? TOO_DEEP : STOPPED);
+          write("stderr", stopped(printed, error.deep));
           code = 1;
         }
         for (const stream of ["stdout", "stderr"] as const)

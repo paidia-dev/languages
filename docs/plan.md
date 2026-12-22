@@ -1278,6 +1278,7 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   |---|---|
   | `Thread`, `Timeout`, `Ractor` | WASI has none: `NotImplementedError` at the call |
   | other programs: `system`, backquotes, `spawn`, `exec`, `fork`, `IO.popen` | `NotImplementedError`: "this playground has no other programs". Not `nil`, from which a program would draw a conclusion |
+  | `Process.kill` to another process, or with a signal WASI cannot deliver | `NotImplementedError` with the signal and the process. For `KILL` to the program itself Ruby would return 1 and go on |
   | sockets, openssl, zlib | `require` raises `LoadError` |
   | gems | no RubyGems: `require` finds the standard library and the bundled gems below |
   | time zones | times are UTC; fixed offsets work. A program that sets `TZ` to another zone is told on stderr |
@@ -1286,7 +1287,8 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   | endless recursion through blocks | WebAssembly's own stack ends first: the run ends with "stack level too deep", which a program cannot rescue |
 
   A run that stops for another reason ends with "Ruby stopped: it ran out of memory or stack, or
-  has a fault of its own". A program that ends by a signal (`raise Interrupt`) shows Ruby's message.
+  has a fault of its own". A program that ends by a signal (`raise Interrupt`) shows Ruby's message;
+  if a handler of `at_exit` raises after it, the module stops too, and the reason names the signal as well.
 - **Files** are in memory and new for each run. `languages/ruby/files.ts` adds to the WASI shim what
   `Tempfile`, `Dir.mktmpdir`, `File.writable?`, `File.mtime`, `FileUtils.touch` and `Dir.mkdir` ask
   for: rights, times and `EEXIST`. `flock` always succeeds. Missing are symbolic links and

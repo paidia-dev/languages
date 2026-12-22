@@ -5,9 +5,7 @@
 # program is left in a file for the editor (./run.ts, ./messages.ts), and what a page has not says so.
 $stdout.sync = true
 
-# The first handler set is the last to run.
-at_exit do
-  error = $!
+finish = lambda do |error|
   next if error.nil? || error.is_a?(SystemExit)
   # Ruby names the file before a syntax error's message by its trace, which is empty here.
   error.set_backtrace(["main.rb"]) if error.is_a?(SyntaxError) && error.backtrace&.empty?
@@ -26,6 +24,9 @@ at_exit do
 rescue NoMemoryError
   # Ruby still reports the error itself.
 end
+# The first handler set is the last to run. Without memory it does not start, and Ruby reports that at
+# the handler's first line: line 0 shows as `main.rb` alone.
+eval("at_exit { finish.($!) }", binding, "main.rb", 0)
 
 require "error_highlight"
 require "did_you_mean"
@@ -48,17 +49,37 @@ class File
   def flock(_operation) = 0
 end
 
-# WASI has no time zones.
-ENV.singleton_class.prepend(Module.new do
-  %i[[]= store update merge! replace].each do |name|
-    define_method(name) do |*arguments, &block|
-      changed = super(*arguments, &block)
-      if !@told && !self["TZ"].to_s.match?(/\A((UTC|GMT)0?)?\z/)
-        @told = true
-        $stderr.puts "main.rb: TZ has no effect: this playground knows only UTC and fixed offsets, " \
-                     "as in Time.now.localtime(\"+09:00\")"
-      end
-      changed
+# Ruby shows no frames of a file with this name: an error in one of these methods is at the program's call.
+eval(<<~'RUBY', binding, "<internal:playground>")
+  # WASI has no other processes and few signals. For the ones in UNSENT Ruby says that all went well.
+  class << Process
+    UNSENT = Signal.list.values_at("ILL", "BUS", "FPE", "KILL", "SEGV", "STOP").freeze
+    private_constant :UNSENT
+    alias_method :__kill, :kill
+    private :__kill
+
+    def kill(signal, pid, *pids)
+      number = signal.is_a?(Integer) ? signal : Signal.list[signal.to_s.delete_prefix("SIG")]
+      raise Errno::ENOTSUP if UNSENT.include?(number)
+      __kill(signal, pid, *pids)
+    rescue Errno::ENOTSUP
+      to = [pid, *pids].join(", ")
+      raise NotImplementedError, "this playground cannot send signal #{signal} to process #{to}", cause: nil
     end
   end
-end)
+
+  # WASI has no time zones.
+  ENV.singleton_class.prepend(Module.new do
+    %i[[]= store update merge! replace].each do |name|
+      define_method(name) do |*arguments, &block|
+        changed = super(*arguments, &block)
+        if !@told && !self["TZ"].to_s.match?(/\A((UTC|GMT)0?)?\z/)
+          @told = true
+          $stderr.puts "main.rb: TZ has no effect: this playground knows only UTC and fixed offsets, " \
+                       "as in Time.now.localtime(\"+09:00\")"
+        end
+        changed
+      end
+    end
+  end)
+RUBY
