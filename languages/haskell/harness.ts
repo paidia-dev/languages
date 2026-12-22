@@ -1,10 +1,10 @@
 /**
  * The Haskell package's compiler worker under Node.js, in the world the
  * sandbox frame gives it (the conformance kit's host), for the package's own
- * checks (`check.ts`, `packages.check.ts`): programs to run, and positions to
- * ask about.
+ * checks (`check.ts`, `packages.check.ts`, `stop.check.ts`): programs to run, and
+ * positions to ask about.
  */
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { printedText, type RunOptions, startPackage } from "@paidia/core/conformance";
 
 export interface Run {
   status: string;
@@ -15,8 +15,11 @@ export interface Run {
 }
 
 export interface Harness {
-  /** Compile and run a program. */
-  run(code: string): Promise<Run>;
+  /**
+   * Compile and run a program; `given` may stop it. A function is asked for them when the run is
+   * sent, once the check that opening the code starts is done.
+   */
+  run(code: string, given?: RunOptions | (() => RunOptions)): Promise<Run>;
   /** The Compile output's text (GHC's rendered messages), and its status. */
   compile(code: string): Promise<{ status: string; text: string }>;
   /** The diagnostics GHC gives while typing, as `line:column severity: first line`. */
@@ -29,6 +32,8 @@ export interface Harness {
     line: number,
     character: number,
   ): Promise<{ label: string; detail?: string }[]>;
+  /** How often the host had to restart the worker. */
+  restarts(): number;
   terminate(): Promise<void>;
 }
 
@@ -48,11 +53,13 @@ export async function openPackage(dir: string): Promise<Harness> {
   const open = (code: string) => pkg.open(code, { uri: `playground:///check/p${++count}.hs` });
 
   return {
-    async run(code) {
+    async run(code, given = {}) {
       const uri = open(code);
+      const later = typeof given === "function";
+      if (later) await pkg.diagnostics(uri, { timeoutMs: 120_000 });
       const { status, items } = await pkg.produce(
         { output: "run", textDocument: { uri }, trigger: "run" },
-        { timeoutMs: 120_000 },
+        { timeoutMs: 120_000, ...(later ? given() : given) },
       );
       const diagnostics = items
         .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
@@ -100,6 +107,7 @@ export async function openPackage(dir: string): Promise<Harness> {
         : ((answer as { items?: unknown[] } | null)?.items ?? []);
       return items as { label: string; detail?: string }[];
     },
+    restarts: () => pkg.restarts,
     terminate: () => pkg.close(),
   };
 }

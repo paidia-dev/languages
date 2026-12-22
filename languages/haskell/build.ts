@@ -44,7 +44,7 @@ writeFileSync(
   join(work, "ghc.mjs"),
   [
     'export { DyLDBrowserHost, main } from "./dyld.mjs";',
-    'export { ConsoleStdout, Directory, File, PreopenDirectory } from "./shim/index.ts";',
+    'export { ConsoleStdout, Directory, File, PreopenDirectory, WASI } from "./shim/index.ts";',
     "",
   ].join("\n"),
 );

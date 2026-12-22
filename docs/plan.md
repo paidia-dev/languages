@@ -16,7 +16,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Koka | D23, fip diagnostics and wrong JavaScript refused D59 |
 | Effekt | D24, 0.89.0 L25 |
 | OxCaml | D25 |
-| Haskell | D26, local packages, a Compile output and the native GHC D58 |
+| Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27 |
 | Python | D28, Pyodide's packages L28 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
@@ -4441,3 +4441,62 @@ server.
 Their licences: MIT (`fansi`, `sourcecode`, `rainbow`, `Cli`), Apache-2.0 (`gleam_json`), ISC
 (`lassik-string-inflection`); of those that must fail, MIT (`redcarpet`) and Apache-2.0
 (`simplifile`).
+
+### L63. Haskell: Stop ends the program, not GHC (2026-12-22)
+
+A page has one GHC for all its Haskell programs. Stopping a run broke it: a run beside the stopped one
+ended with `schedule: re-entered unsafely`, and Run after Stop waited for ever.
+
+- **The cause.** Once the host has cancelled a run, `emit` and `print` of the framework's worker
+  library throw. The worker called `emit` inside the system call that writes the program's text
+  (`fd_write`), so the exception unwound the runtime's scheduler (`rts_schedulerLoop`,
+  `scheduleWaitThread`) from its middle. The runtime still counted as running Haskell, and the
+  promise of the run was never settled. The next call into the runtime ended the instance; with no
+  other run under way, the next one waited in the queue for that promise.
+- **The mend.** Nothing in the worker throws into the runtime: what a stopped run still prints is
+  dropped. The driver has one more entry, `stop`, which raises `UserInterrupt` in the run's thread,
+  as Ctrl-C does in a native program: while GHC compiles, while the program computes, and in
+  `threadDelay` or on an `MVar`. While the program is not over it gets the exception again, first
+  after a tenth of a second. Haskell programs have no input here, so none waits for a line.
+- **Not a new instance for each run:** starting one takes seconds. Not the runtime's own
+  `promise.throwTo` either: it raises a `JSException`, which a program may take for an error of its
+  own.
+- **Threads take turns** at every heap block (`+RTS -C0`). One of them is the runtime's own, which
+  goes back to JavaScript after 15 ms. Without the flag a program that computes lets no message in.
+  Four programs took no longer with it than without.
+- **Runs go one after the other** (`languages/in-turn.ts`): one GHC session is not reentrant, and
+  all programs have the same `stdin`, `stdout` and `stderr`. A run that is stopped before its turn
+  does not begin. A library that was being loaded is waited for before the next call, as the linker
+  counts it as loaded from the start.
+- **A run is over when nothing of its program is left,** stopped or not. The threads of a native
+  program end with its `main`; here they went on into the next run. The driver kills every
+  thread that began in the run and holds the handles meanwhile, so nothing is printed after the
+  end. Then the handles get back their buffering, encoding and buffers, and are open again if the
+  program closed them. Without that, `interact` worked once and failed in every later run.
+- **`bracket`, `finally` and finalizers of a stopped program run,** as after Ctrl-C, but nothing they
+  print is shown. A cleanup that takes longer than a tenth of a second is interrupted as well.
+  Finalizers of what a program left run after its end, unseen, for about a tenth of a second at most.
+- **What still needs the host's restart** (the framework's D180): a loop that allocates nothing
+  (`f x = f x`), a program that computes under `mask` or waits under `uninterruptibleMask`, and a
+  splice of Template Haskell that does not end while the editor checks the code.
+- **Two faults beside it.** Each check while typing ran the last program again, unseen: with
+  `-fno-code` GHC still had its `main`. It only compiles now. And `stdout` was buffered in blocks,
+  so a program that prints and then waits showed nothing until its end; now it is buffered in
+  lines, as on a terminal.
+- **Checked** by `checks.haskell-stop`: programs stopped while their libraries load, while GHC
+  compiles, in `threadDelay`, on an `MVar`, while they compute or print, with a cleanup that waits
+  and with a handler for every exception, alone and with another run beside them; then 200 runs, a
+  third of them stopped, with level memory.
+- **The other packages on GHC's WebAssembly backend,** Agda and Rzk, start a new instance for each
+  request, so none of this concerns them.
+
+Under Node.js, in milliseconds, twice each (Run after Stop: twelve times each):
+
+| | Before | After |
+|---|---|---|
+| The first run, once GHC is up | 249, 236 | 248, 336 |
+| A second run at once | 58, 54 | 68, 71 |
+| Run after Stop | 5193 to 9651, with the host's restart | 69 to 126 |
+
+A call that follows a run at once waits for its finalizers: a garbage collection, about 35 ms. The
+driver grew from 39.7 kB to 57.9 kB (gzip).

@@ -10,18 +10,27 @@
  * (`playground.starting`).
  *
  * The driver (./driver/Playground.hs) is `myMain(libdir)`, which answers an
- * object of async functions, `run`, `hover` and `complete`: each writes
- * `/tmp/Main.hs`, loads it with GHC's arguments, and runs `Main.main` or
- * answers from the typechecked module. GHC's messages come out of its stderr,
+ * object of async functions (`Driver` below). Those that take a program write
+ * `/tmp/Main.hs`, load it with GHC's arguments, and run `Main.main` or
+ * answer from the typechecked module. GHC's messages come out of its stderr,
  * one JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
- * every request, one at a time (the queue below): the compiler is not
- * reentrant. A compile cannot be interrupted; the host's timeout restarts the
- * worker (the framework's docs/protocol.md §4.4).
+ * every request, one at a time (`turn` below): the compiler is not reentrant,
+ * and all programs share one `stdin`, `stdout` and `stderr`.
+ *
+ * Stop (docs/plan.md L63) raises `UserInterrupt` in the run, as Ctrl-C does in
+ * a native program, while GHC compiles, the program computes or it waits; the
+ * request is answered once nothing of the program is left. `-C0` (below) gives
+ * the worker's messages a turn every 15 ms while Haskell computes. A program
+ * that ends for no exception leaves the request unanswered, and the host
+ * restarts the worker. Nothing here may throw into the runtime: a JavaScript
+ * exception in a system call unwinds GHC's scheduler, which cannot be entered
+ * again afterwards.
  *
  * Template Haskell splices run whenever GHC typechecks the module, so also
  * while typing (diagnostics, hover, completion), inside the sandbox's
  * interpreter: no network and an in-memory file system, but a splice that
- * does not end blocks the worker until a `run` times out and restarts it.
+ * does not end blocks the worker until a `run` behind it is stopped or times
+ * out, and the host restarts the worker.
  *
  * File system: `rootfs.json` and `rootfs.pack` give GHC's libraries and
  * interface files (./rootfs.ts); each library's bytes stay in its own file
@@ -29,6 +38,7 @@
  */
 import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
+import { inTurn } from "../in-turn.ts";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
@@ -77,6 +87,8 @@ interface Ghc extends Shim {
     new (write: (bytes: Uint8Array) => void): unknown;
     lineBuffered: (write: (text: string) => void) => unknown;
   };
+  /** The system calls. */
+  WASI: { prototype: Wasi };
   DyLDBrowserHost: new (options: {
     rootfs: unknown;
     stdout: (text: string) => void;
@@ -90,11 +102,20 @@ interface Ghc extends Shim {
     mainSoPath: string;
     args: string[];
     isIserv: boolean;
-  }): Promise<{ exportFuncs: { myMain(libdir: string): Promise<Driver> } }>;
+  }): Promise<Linker>;
+}
+interface Wasi {
+  wasiImport: { fd_close(fd: number): number };
+  initialize(instance: unknown): void;
+}
+interface Linker {
+  exportFuncs: { myMain(libdir: string): Promise<Driver> };
+  /** Loads libraries, for GHC as well. */
+  loadDLLs(paths: string): Promise<void>;
 }
 /**
  * The driver's functions (languages/haskell/driver/Playground.hs), all async
- * and not to be called at once. Lines and columns count from 0.
+ * and, but for `stop`, not to be called at once. Lines and columns count from 0.
  */
 interface Driver {
   run(ghcArgs: string, source: string): Promise<void>;
@@ -104,6 +125,10 @@ interface Driver {
   hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
   /** A JSON array of `{ label, kind, detail? }`. */
   complete(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
+  /** Ends the `run` or `compile` under way. */
+  stop(): Promise<void>;
+  /** Runs the finalizers a program left. */
+  tidy(): Promise<void>;
 }
 
 const scope = globalThis as unknown as {
@@ -139,6 +164,8 @@ interface Sink {
   stderr(text: string): void;
 }
 let sink: Sink | undefined;
+/** The libraries the linker is loading, if any. */
+let loading: Promise<unknown> | undefined;
 
 async function start(): Promise<Driver> {
   // The compiler's files, then the packages' laid over them (rootfs.nix).
@@ -192,10 +219,23 @@ async function start(): Promise<Driver> {
   // The linker gives GHC's stdout and stderr to the shim as `lineBuffered`,
   // which holds back the last line until a newline comes: a program's
   // `putStr "x"` would appear in the next run's output. Pass the text on as
-  // it is written instead.
+  // it is written instead, and half a character no further than its own run.
   ghc.ConsoleStdout.lineBuffered = (write) => {
-    const decoder = new TextDecoder();
-    return new ghc.ConsoleStdout((bytes) => write(decoder.decode(bytes, { stream: true })));
+    let decoder = new TextDecoder();
+    let decoded = sink;
+    return new ghc.ConsoleStdout((bytes) => {
+      if (decoded !== sink) decoder = new TextDecoder();
+      decoded = sink;
+      write(decoder.decode(bytes, { stream: true }));
+    });
+  };
+  // Every program has the same stdin, stdout and stderr: one that closes its handle, as
+  // `getContents` does at the end, leaves the file open for the next (`renewal` in the driver).
+  const { initialize } = ghc.WASI.prototype;
+  ghc.WASI.prototype.initialize = function (instance) {
+    const { fd_close } = this.wasiImport;
+    this.wasiImport.fd_close = (fd) => (fd <= 2 ? 0 : fd_close(fd));
+    initialize.call(this, instance);
   };
   const rpc = new ghc.DyLDBrowserHost({
     rootfs: new ghc.PreopenDirectory("/", root),
@@ -215,9 +255,22 @@ async function start(): Promise<Driver> {
     rpc,
     searchDirs: ["/tmp/clib", ghcLib.slice(0, ghcLib.lastIndexOf("/"))],
     mainSoPath: "/tmp/libplayground.so",
-    args: ["libplayground.so", "+RTS", "-c", "-RTS"],
+    // -C0: threads take turns wherever they can. One of them is the runtime's own, which goes back
+    // to JavaScript after 15 ms, so that a program that computes still hears Stop.
+    args: ["libplayground.so", "+RTS", "-c", "-C0", "-RTS"],
     isIserv: false,
   });
+  // A load goes on when GHC is stopped: `ghc` below waits for it.
+  const load = dyld.loadDLLs.bind(dyld);
+  dyld.loadDLLs = async (paths) => {
+    const mine = load(paths);
+    loading = mine;
+    try {
+      await mine;
+    } finally {
+      if (loading === mine) loading = undefined;
+    }
+  };
   return dyld.exportFuncs.myMain(LIBDIR);
 }
 
@@ -228,11 +281,17 @@ const driver = start();
 ).playground.starting(driver);
 
 /** One GHC call at a time. */
-let queue: Promise<unknown> = Promise.resolve();
-function exclusive<T>(job: () => Promise<T>): Promise<T> {
-  const result = queue.then(job);
-  queue = result.catch(() => {});
-  return result;
+const turn = inTurn();
+/** For a call that nobody stops. */
+const never = new AbortController().signal;
+
+/** Whether a program ran since the last `tidy`. */
+let untidy = false;
+/** Before the next call, or when nothing waits: with no `sink`, nobody sees what finalizers print. */
+async function tidy(api: Driver): Promise<void> {
+  if (!untidy) return;
+  untidy = false;
+  await api.tidy();
 }
 
 interface Outcome {
@@ -246,19 +305,32 @@ interface Outcome {
 }
 
 /**
- * Call the driver (`call`, by default `run`) on `text` with GHC's flags `args`,
- * giving stdout lines to `onOut` and stderr text to `onErr`.
+ * Call the driver (`call`) on `text` with GHC's flags `args`,
+ * giving stdout text to `onOut` and stderr lines to `onErr`, which must not throw.
+ * Once `signal` is aborted they get nothing more, and the outcome is of no use.
  */
 function ghc(
   args: string[],
   text: string,
   onOut: (line: string) => void,
   onErr: (line: string) => void,
-  call: (api: Driver, flags: string, text: string) => Promise<unknown> = (api, flags, source) =>
-    api.run(flags, source),
+  call: (api: Driver, flags: string, text: string) => Promise<unknown>,
+  signal: AbortSignal = never,
 ): Promise<Outcome> {
-  return exclusive(async () => {
+  return turn(signal, async () => {
     const api = await driver;
+    await tidy(api);
+    signal.throwIfAborted();
+    let over = false;
+    const stop = async () => {
+      while (!over) {
+        // It does nothing where the driver has not begun the call, and fails where the call ends first.
+        await api.stop().catch(() => {});
+        // A timer, as the call goes on only when JavaScript is idle.
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+    };
+    signal.addEventListener("abort", stop, { once: true });
     const diagnostics: GhcDiagnostic[] = [];
     // stderr arrives in pieces; GHC's messages are whole lines.
     let partial = "";
@@ -268,12 +340,11 @@ function ghc(
       else diagnostics.push(parsed);
     };
     sink = {
-      // GHC's progress line ("[1 of 2] Compiling Main (…, interpreted)") is not the program's.
       stdout: (chunk) => {
-        const text = chunk.replace(/^\[\d+ of \d+\] Compiling [^\n]*\n/gm, "");
-        if (text !== "") onOut(text);
+        if (!signal.aborted) onOut(chunk);
       },
       stderr: (chunk) => {
+        if (signal.aborted) return;
         const lines = (partial + chunk).split("\n");
         partial = lines.pop() ?? "";
         for (const l of lines) line(l);
@@ -286,6 +357,10 @@ function ghc(
     } catch (error) {
       failure = String(error instanceof Error ? error.message : error);
     } finally {
+      over = true;
+      signal.removeEventListener("abort", stop);
+      // The linker counts a library as loaded from the start: the next call would use half of one.
+      while (loading) await loading.catch(() => {});
       sink = undefined;
       if (partial !== "") line(partial);
     }
@@ -363,13 +438,14 @@ serve({
   },
   produce: {
     // `ghc -c -v0 -Wall`: GHC's own words, unchanged, for texts that quote them.
-    compile: async ({ document }) => {
+    compile: async ({ document, signal }) => {
       const outcome = await ghc(
         ["-v0", "-Wall"],
         document.text,
         () => {},
         () => {},
         (api, flags, text) => api.compile(flags, text),
+        signal,
       );
       // GHC prints a blank line after each message; `rendered` ends at its last line.
       const text = outcome.diagnostics.map((d) => `${d.rendered ?? `${d.message}\n`}\n`).join("");
@@ -381,28 +457,23 @@ serve({
         items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
       return { status: outcome.ok ? "ok" : "error", items };
     },
-    run: async ({ document, emit }) => {
-      let pending = "";
-      let flushed = performance.now();
-      const flush = () => {
-        if (pending === "") return;
-        const item: Item = { kind: "text/x-ansi", data: { stream: "stdout", text: pending } };
-        pending = "";
-        flushed = performance.now();
-        emit([item]);
-      };
+    run: async ({ document, print, signal }) => {
       const stderr: string[] = [];
       const outcome = await ghc(
         // As the editor's -Wall: a run that compiles shows its warnings too.
         ["-Wall"],
         document.text,
-        (text) => {
-          pending += text;
-          if (performance.now() - flushed > 40) flush();
-        },
+        (text) => print("stdout", text),
         (line) => stderr.push(line),
+        (api, flags, text) => {
+          untidy = true;
+          return api.run(flags, text);
+        },
+        signal,
       );
-      flush();
+      void turn(never, async () => tidy(await driver));
+      // The host takes nothing more from a run it stopped.
+      if (signal.aborted) return "error";
       const items: Item[] = [];
       const diagnostics: Diagnostic[] = diagnosticsOf(outcome.diagnostics, document.text);
       let said = programError(stderr.join("\n")).trim();

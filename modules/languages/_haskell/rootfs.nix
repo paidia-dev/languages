@@ -41,10 +41,10 @@ let
       }
       ''
         export HOME=$TMPDIR
-        cp ${driver}/Playground.hs .
+        cp ${driver}/{Playground.hs,bound.c} .
         wasm32-wasi-ghc -v0 -package ghc -shared -dynamic \
           -no-keep-hi-files -no-keep-o-files -O2 \
-          Playground.hs -o libplayground.so
+          Playground.hs bound.c -o libplayground.so
         mkdir $out
         cp libplayground.so $out/
       '';

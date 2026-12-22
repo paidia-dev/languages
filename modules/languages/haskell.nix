@@ -38,6 +38,8 @@
 #                             programs the kit cannot take (languages/haskell/check.ts)
 #   checks.haskell-packages   a program per library in a package with `lens'
 #                             and `optics' (languages/haskell/packages.check.ts)
+#   checks.haskell-stop       what a stopped program, or one that ended, leaves
+#                             to the next (languages/haskell/stop.check.ts; L63)
 #
 # One worker serves `lsp' and `outputs': GHC's session is not reentrant, so
 # requests queue, and a second worker would double the 255 MB of memory. Its
@@ -48,10 +50,10 @@
 # (ghc-wasm-meta, the input of that name; _haskell/toolchain.nix). Its library
 # directory holds the boot libraries' shared objects and interface files and
 # the linker's scripts (dyld.mjs, prelude.mjs, post-link.mjs); the same
-# compiler builds the driver (languages/haskell/driver/Playground.hs, GHC's
-# `playground001' test with more entry points), and the Hackage packages. The
-# rootfs (_haskell/rootfs.nix) is these, trimmed as GHC's own packaging script
-# trims them.
+# compiler builds the driver (languages/haskell/driver: Playground.hs, GHC's
+# `playground001' test with more entry points, and a line of C), and the Hackage
+# packages. The rootfs (_haskell/rootfs.nix) is these, trimmed as GHC's own
+# packaging script trims them.
 #
 # Pinned by hash: ghc-wasm-meta's commit (flake.nix) and the WASI shim that
 # dyld.mjs fetched from a CDN at run time (haskell-wasm/browser_wasi_shim,
@@ -219,6 +221,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/haskell)
+            ../../languages/in-turn.ts
           ];
           script = ''
             node languages/haskell/build.ts ${upstream} ${config.packages.haskell-shim}/src $TMPDIR/workers
@@ -304,6 +307,10 @@ in
 
         haskell-packages = nodeCheck "check-haskell-packages" ''
           node languages/haskell/packages.check.ts ${config.packages.haskell-lens-optics}
+        '';
+
+        haskell-stop = nodeCheck "check-haskell-stop" ''
+          node languages/haskell/stop.check.ts ${config.packages.haskell}
         '';
       };
     };
