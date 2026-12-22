@@ -324,7 +324,10 @@ serve({
       () => {},
       // A newer version that arrived while this one waited its turn makes it pointless.
       (api, flags, text) =>
-        latest.get(document.uri) === document.version ? api.run(flags, text) : Promise.resolve(),
+        latest.get(document.uri) === document.version
+          ? // Not `run`: with -fno-code, `Main.main` is still that of the program that ran last.
+            api.compile(flags, text)
+          : Promise.resolve(),
     );
     if (latest.get(document.uri) !== document.version) return [];
     return diagnosticsOf(outcome.diagnostics, document.text);
