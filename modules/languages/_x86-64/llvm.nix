@@ -24,6 +24,11 @@ let
   src = pkgs.applyPatches {
     name = "llvm-${version}-wasi";
     inherit (host.llvm) src;
+    # No line of a patch may have moved.
+    patchFlags = [
+      "-p1"
+      "-F0"
+    ];
     patches = [
       (pkgs.fetchpatch {
         name = "yowasp-llvm-${major}-support.patch";

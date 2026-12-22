@@ -16,6 +16,11 @@ export interface NasmModule {
   FS: {
     writeFile(path: string, data: string): void;
     readFile(path: string): Uint8Array<ArrayBuffer>;
+    getStream(descriptor: number): {
+      stream_ops: {
+        write(stream: unknown, buffer: Uint8Array, offset: number, length: number): number;
+      };
+    };
   };
   callMain(args: string[]): number;
 }
@@ -36,14 +41,23 @@ interface Answer extends Linked {
   failures: { text: string; at?: number }[];
 }
 
+/** NASM's name of the text, which the text itself shall not find: `%include` would never end. */
+const INPUT = "/input";
+
 /** The lines of a text, those a macro or a repetition makes included, that it reads. */
 const MAX_LINES = 1_000_000;
+
+/** The messages of NASM that are read: `db 1000000 dup (0)` in `.bss` makes one for each. */
+const MAX_MESSAGES = 10_000;
 
 const ARGUMENTS = [
   ...["-f", "elf64", "-g", "-F", "dwarf"],
   ...["--limit-lines", String(MAX_LINES), "--limit-rep", String(MAX_LINES)],
-  ...["-o", "/out.o", "/main.asm"],
+  ...["-o", "/out.o", INPUT],
 ];
+
+/** The directives that give the next lines other numbers, for a text another program made. */
+const NUMBERS = /^([^\S\n]*%line\b|#(?=[^\S\n]*\d))/gim;
 
 /** NASM quotes `so'. */
 const quotes = (said: string) => said.replace(/`([^`']*)'/g, "`$1`");
@@ -88,6 +102,14 @@ export function explain(said: string, line: string): string {
   if (said.startsWith("overall line count"))
     return `The program grows too large here: more than ${MAX_LINES.toLocaleString("en")} lines or repetitions`;
   if (/^out of memory/.test(said)) return "The program grows too large here: NASM's memory is full";
+  if (said.startsWith("reservation of too much"))
+    return "The memory to reserve is 0 bytes to 64 MiB here";
+  const moved = /^label `(.*)' changed during code generation/.exec(said)?.[1];
+  if (moved !== undefined)
+    return `NASM finds another address for \`${moved}\` each time it reads the text: something before it has no fixed size, or one that is too large`;
+  if (said.startsWith("intra-segment"))
+    return "NASM gives up here: `wrt` does not work with a name of the same section";
+  if (said.startsWith("assertion")) return "NASM gives up here, without a reason";
   return quotes(said).replace(/ \[-w\+[\w-]+\]$/, "");
 }
 
@@ -150,16 +172,28 @@ export class Nasm implements Assembler {
         0,
       );
 
-    const said: string[] = [];
     const nasm = await this.#create({
-      print: (line) => said.push(line),
-      printErr: (line) => said.push(line),
+      print: () => {},
+      printErr: () => {},
       instantiateWasm: (imports, done) => {
         void WebAssembly.instantiate(this.#nasm, imports).then(done);
         return {};
       },
     });
-    nasm.FS.writeFile("/main.asm", `${text}\n`);
+    const said: string[] = [];
+    const decoder = new TextDecoder();
+    let rest = "";
+    nasm.FS.getStream(2).stream_ops.write = (_stream, buffer, offset, length) => {
+      const part = decoder.decode(buffer.subarray(offset, offset + length), { stream: true });
+      const lines = `${rest}${part}`.split("\n");
+      rest = lines.pop() ?? "";
+      said.push(...lines);
+      // An error ends NASM here. From `printErr` it would not.
+      if (said.length > MAX_MESSAGES) throw new Error("too many messages");
+      return length;
+    };
+    // As a comment, such a directive changes no place.
+    nasm.FS.writeFile(INPUT, `${text.replace(NUMBERS, (found) => found.replace(/[%#]/, ";"))}\n`);
     let object: Uint8Array | undefined;
     try {
       // It adds its own name to the list.
@@ -170,7 +204,7 @@ export class Nasm implements Assembler {
 
     for (const message of said) {
       const [, before, number, after, words = ""] =
-        /^(?:(\w+): )?\/main\.asm(?::(\d+))?: (?:(\w+): )?(.*)$/.exec(message) ?? [];
+        /^(?:(\w+): )?\/input(?::(\d+))?: (?:(\w+): )?(.*)$/.exec(message) ?? [];
       const kind = before ?? after;
       if (kind === undefined || kind === "info" || kind === "note" || kind === "debug") continue;
       const name = /`(.*?)'?$/.exec(words)?.[1] ?? "";
@@ -193,7 +227,13 @@ export class Nasm implements Assembler {
       });
     if (!object) {
       if (!problems.failed)
-        problems.add(1, place(lineOf(REPEATS)), "NASM gives up on this text, without a reason");
+        problems.add(
+          1,
+          place(lineOf(REPEATS)),
+          said.length > MAX_MESSAGES
+            ? `NASM has more than ${MAX_MESSAGES.toLocaleString("en")} messages about this text`
+            : "NASM gives up on this text, without a reason",
+        );
       return { problems: problems.list };
     }
     if (problems.failed) return { problems: problems.list };
@@ -207,22 +247,29 @@ export class Nasm implements Assembler {
     }
     const linked = answer<Answer>(linker);
     if (!linked) {
-      problems.add(1, place(0), "The program is too large to link");
+      problems.add(1, place(0), "The linker gives up on this program, without a reason");
       return { problems: problems.list };
     }
     const table = rows(bytes(linker, linker.lines(), linker.linesSize()));
     for (const { text: failure, at } of linked.failures) {
-      const name = /^undefined symbol '(.*)'$/.exec(failure)?.[1];
+      const far = /relocation target (0x[\da-f]+) .*is out of range of/i.exec(failure)?.[1];
+      const name =
+        /^undefined symbol '(.*)'$/.exec(failure)?.[1] ??
+        linked.labels?.find(([, address]) => address === Number(far))?.[0];
       const line = at === undefined ? undefined : lineAt(table, linked, at);
       const fallback = name
-        ? new RegExp(`^(?!\\s*extern\\b).*(?<![\\w.$])${escaped(name)}(?![\\w.$])`)
-        : /too large/.test(failure)
-          ? /\b(?:res[bwdqtoyz]|times|align\w*|d[bwdqtoyz])\b/i
-          : /section '(.*)' is/.test(failure)
-            ? new RegExp(`section\\s+${escaped(/'(.*)'/.exec(failure)?.[1] ?? "")}`)
-            : /unsupported|unknown|unhandled/i.test(failure)
-              ? /\bwrt\b/i
-              : /\S/;
+        ? new RegExp(
+            `^(?!\\s*(?:extern|global)\\b)\\s*\\S.*(?<![\\w.$])${escaped(name)}(?![\\w.$])`,
+          )
+        : far
+          ? /\bd[bwd]\b/i
+          : /too large/.test(failure)
+            ? /\b(?:res[bwdqtoyz]|times|align\w*|d[bwdqtoyz])\b/i
+            : /section '(.*)' is/.test(failure)
+              ? new RegExp(`section\\s+${escaped(/'(.*)'/.exec(failure)?.[1] ?? "")}`)
+              : /unsupported|unknown|unhandled/i.test(failure)
+                ? /\bwrt\b/i
+                : /\S/;
       problems.add(1, place(line ?? lineOf(fallback), name), linkFailure(failure, "nasm"));
     }
     if (problems.failed) return { problems: problems.list };

@@ -1,5 +1,6 @@
 // Links one object file to a program (link.cpp).
 #pragma once
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include <map>
 #include <optional>
@@ -30,4 +31,4 @@ struct Linked {
 /// `Text` as a string of JSON. What is not UTF-8 goes through: the caller's decoder replaces it.
 std::string quoted(llvm::StringRef Text);
 
-Linked link(llvm::StringRef Object);
+Linked link(llvm::MutableArrayRef<char> Object);

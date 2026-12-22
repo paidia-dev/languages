@@ -303,7 +303,7 @@ const NASM_ONLY =
       throw new Error("LLVM gives neither a program nor a reason");
     // Some names are NASM's alone, such as `vfmadd123ps`.
     for (const [i, { message }] of wrong)
-      if (!NASM_ONLY.test(cases[i] ?? "") && !/is no instruction/.test(message))
+      if (!NASM_ONLY.test(cases[i] ?? "") && !/has no instruction/.test(message))
         failures.push(`${cases[i]}: LLVM says ${message}`);
     texts = texts.map((text, i) => (wrong.has(i) ? "nop" : text));
   } while (!given.program);

@@ -1,5 +1,5 @@
 // linker.wasm, for the objects that NASM makes: an object file goes in, the program comes out. The
-// caller is linker.ts.
+// caller is nasm.ts.
 #include "link.h"
 
 namespace {
@@ -16,7 +16,7 @@ EXPORT(char *, room, (size_t Size)) {
 }
 EXPORT(void, run, ()) {
   Answer.clear();
-  Result = link(Object);
+  Result = link({Object.data(), Object.size()});
   std::string Whole = "{" + Result.Json + "\"failures\":[";
   for (const Failure &F : Result.Failures) {
     if (Whole.back() == '}') Whole += ',';

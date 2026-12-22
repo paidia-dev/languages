@@ -1,6 +1,20 @@
 --- a/asm/assemble.c
 +++ b/asm/assemble.c
-@@ -3575,7 +3575,7 @@
+@@ -1815,6 +1815,13 @@
+                           nasm_insn_names[ins->opcode]);
+             }
+ 
++            /* 31 bits of it are kept further on */
++            if (opx->offset < 0 || opx->offset > INT32_MAX /
++                ins->times / (int)resb_bytes(ins->opcode)) {
++                nasm_nonfatal("reservation of too much memory");
++                return -1;
++            }
++
+             length += opx->offset * resb_bytes(ins->opcode);
+             break;
+ 
+@@ -3575,7 +3582,7 @@
              /* if either one are a vector register... */
              if ((ix|bx) & (XMMREG|YMMREG|ZMMREG) & ~REG_EA) {
                  opflags_t sok = BITS32 | BITS64;
@@ -9,7 +23,7 @@
                  int mod, scale, index, base;
  
                  /*
-@@ -3658,7 +3658,7 @@
+@@ -3658,7 +3665,7 @@
                   * to check that all registers involved are type E/Rxx.
                   */
                  opflags_t sok = BITS32 | BITS64;
@@ -32,6 +46,32 @@
              forward_refs(&output_ins);
              process_insn(&output_ins);
              cleanup_insn(&output_ins);
+--- a/asm/parser.c
++++ b/asm/parser.c
+@@ -565,6 +565,11 @@
+                 } else if (value->value < 0) {
+                     nasm_nonfatal("negative argument supplied to DUP");
+                     goto fail;
++                } else if (value->value >= 1 << 26 ||
++                           value->value * (int64_t)eop->dup >= 1 << 26) {
++                    /* Times 64 bytes, a size_t of 32 bits is full */
++                    nasm_nonfatal("reservation of too much memory");
++                    goto fail;
+                 }
+                 eop->dup *= (size_t)value->value;
+                 do_subexpr = true;
+@@ -790,7 +795,10 @@
+                 nasm_nonfatal("non-constant argument supplied to TIMES");
+                 result->times = 1;
+             } else {
+-                result->times = value->value;
++                /* It has 32 bits */
++                result->times = value->value > INT32_MAX ? INT32_MAX :
++                                value->value < INT32_MIN ? INT32_MIN :
++                                value->value;
+                 /* negative values handled in assemble.c: process_insn() */
+             }
+         } else {
 --- a/asm/preproc.c
 +++ b/asm/preproc.c
 @@ -8638,6 +8638,9 @@
@@ -63,6 +103,14 @@
          check_mmacro_refcounts();
  
          /*
+@@ -8770,6 +8778,7 @@
+                  * if we did.
+                  */
+                 fm->in_progress--;
++                pp_lines++;     /* a repetition may have none */
+                 list_for_each(l, fm->expansion) {
+                     Line *ll;
+ 
 --- a/output/outelf.c
 +++ b/output/outelf.c
 @@ -1470,7 +1470,9 @@

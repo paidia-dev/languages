@@ -222,8 +222,8 @@ struct Context : JITLinkContext {
   void check(Block &B) {
     std::string Name = B.getSection().getName().str();
     bool First = Out.Base.try_emplace(Name, B.getAddress().getValue()).second;
-    // The places of instructions go by their section's name.
-    if (!First && may(B.getSection().getMemProt(), MemProt::Exec) && Name != Startup)
+    // The places of instructions go by their section's name. JITLink's own begin with `$`.
+    if (!First && may(B.getSection().getMemProt(), MemProt::Exec) && Name != Startup && Name[0] != '$')
       Out.Failures.push_back({"two sections of code are called '" + Name + "'", {}});
   }
 
@@ -292,13 +292,28 @@ template <class T> bool known(const T &Type) {
 }
 } // namespace
 
-Linked link(StringRef Object) {
+Linked link(MutableArrayRef<char> Object) {
   Linked Out;
-  if (auto File = object::ELFFile<object::ELF64LE>::create(Object)) {
+  StringRef Bytes(Object.data(), Object.size());
+  if (auto File = object::ELFFile<object::ELF64LE>::create(Bytes)) {
     auto Sections = File->sections();
     if (!Sections) consumeError(Sections.takeError());
     else
-      for (auto &Section : *Sections)
+      for (uint64_t All = 0; auto &Section : *Sections) {
+        if (Section.sh_flags & ELF::SHF_ALLOC) All += Section.sh_size;
+        if (Section.sh_type == ELF::SHT_SYMTAB) {
+          // The size of a name is a note for tools, but for a `.comm`. NASM gives `e: resb 0` one byte,
+          // and JITLink refuses it at the end of a section.
+          auto *Names = reinterpret_cast<object::ELF64LE::Sym *>(Object.data() + Section.sh_offset);
+          for (size_t K = 0; K < Section.sh_size / sizeof *Names; ++K)
+            if (Names[K].st_shndx == ELF::SHN_COMMON) All += Names[K].st_size;
+            else Names[K].st_size = 0;
+        }
+        // JITLink keeps 32 bits of a size here.
+        if (All > MaxMemory) {
+          Out.Failures.push_back({"the program is too large", {}});
+          return Out;
+        }
         if (Section.sh_type == ELF::SHT_RELA) {
           auto Relocations = File->relas(Section);
           if (!Relocations) {
@@ -312,9 +327,10 @@ Linked link(StringRef Object) {
               return Out;
             }
         }
+      }
   } else consumeError(File.takeError());
 
-  auto Graph = createLinkGraphFromELFObject_x86_64(MemoryBufferRef(Object, "program"),
+  auto Graph = createLinkGraphFromELFObject_x86_64(MemoryBufferRef(Bytes, "program"),
                                                    std::make_shared<orc::SymbolStringPool>());
   if (Graph) link_ELF_x86_64(std::move(*Graph), std::make_unique<Context>(Out));
   else Out.Failures.push_back({toString(Graph.takeError()), {}});
