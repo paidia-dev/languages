@@ -32,6 +32,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Standard ML | D46 |
 | Typst | D47 |
 | Scala (after the split) | L30 |
+| Dart (after the split) | L52 |
 | Ruby (after the split) | L33 |
 | Go (after the split) | L37 |
 | ARM assembly (after the split) | L51 |
@@ -3036,6 +3037,81 @@ and with the browser held to half a core:
 
 The machine's other work moves these more than half a core does. The limit of 20 s is more than
 twice the slowest print, a program of 18 million instructions.
+
+### L52. Dart: its own compiler and language server, compiled by that compiler (2026-12-22)
+
+**Dart (`dart`)**, 3.14.5, its newest release. BSD-3-Clause; of what it is made with, `yaml` is MIT,
+`clock` Apache-2.0, a part of the server MIT (Microsoft's), and `BigInt` holds code under MIT-Wu,
+which the author allowed for this. The UTF-8 decoder follows Björn Höhrmann's (MIT), the dates V8's
+(BSD-3-Clause). `dart.LICENSES.txt` has the texts.
+
+- **Whose build.** dart2wasm, the SDK's compiler to WebAssembly, and the analysis server are Dart
+  programs. nixpkgs' `dart` compiles both from the SDK's sources with dart2wasm itself
+  (`_dart/engine.nix`), so the compiler is its own product. Two entries of ours, 310 lines, start them.
+- **Not DartPad's way.** The SDK's worker for DartPad (`pkg/dartpad_worker`) compiles to JavaScript
+  (DDC), whose integers are JavaScript's numbers: a program of large ones prints other digits, and
+  nothing says so. dart2wasm has Dart's 64-bit integers. DDC is in nothing that is shipped.
+- **The run.** The compiler stays in the `run` worker and makes a WebAssembly module of each program,
+  which runs in a worker of its own. A run ends as `dart` does: when `main` is over and no timer
+  waits, at `exit`, or at an error that nothing caught. Stop ends that worker only; during a compile, a
+  second or two, it drops the result. After 500 writes the output comes every 40 ms, and a loop
+  without end that never waits keeps the last of it.
+- **`dart:io`** is there as far as a page can give it: the standard streams, the exit code, `sleep`,
+  and files in memory by the Dart team's `package:file`, gone after the run. `Platform` has fixed values.
+- **An error's calls** are written as Dart writes them, by the browser's stack and the compiler's
+  source map: names, lines and columns, without the calls inside Dart's libraries and `package:file`.
+  Lines count from the reader's first; a hidden one is `setup.dart`. A long trace is cut in the middle.
+- **The editor** is the analysis server over LSP. Each document is a program of its own.
+- **A site's own packages** (`libraries`, `sources`) go to the compiler and the server as they are.
+  `engine/check.ts` compiles their public libraries when the package is built; an error stops the build.
+- **A text nested too deep** for the browser's stack ends the compiler or the server, which Dart cannot
+  catch (Chromium: a sum of between 500 and 1,000 terms). Both start again within the worker, and the
+  text gets a message (`guard.ts`, `lasting.ts`).
+
+**The patches** (`_dart/*.patch`, 224 lines changed) give the libraries of a program the words of the
+VM's commonest errors, its order of futures and what the page offers of `dart:io`, mend `Expando`, let
+a program import `dart:io`, and keep its functions apart, so that a trace has their names.
+
+**Compared with native Dart.** `checks.dart-native` runs eight programs here and with nixpkgs' `dart`:
+numbers, strings, regular expressions, collections, records, patterns, classes, futures and their
+order, streams, timers, files, an error nothing caught. The output is the same, 257 lines.
+
+**Where it differs:**
+
+- What is missing says so: a second isolate, the network, processes, gzip and zlib, a terminal, at run
+  time, with a sentence of ours; `dart:ffi`, `dart:mirrors`, `dart:html`, `dart:js_interop` and Flutter as
+  an error of the compiler.
+- Recursion ends earlier than on a computer: a small function calls itself some 3,000 times in
+  Chromium, 8,000 in Firefox and in WebKit 170,000 from `main`, 13,000 after an `await`. The error says
+  that a browser gives less stack. A program cannot catch that `StackOverflowError`.
+- A program that fills the memory ends with the browser's words, or in Chromium with the whole page.
+- These have other words: `NoSuchMethodError`, a wrong type given to a parameter,
+  `ConcurrentModificationError`, `JsonUnsupportedObjectError`, some errors of ranges, files and regular
+  expressions, and the text of a function, a file, a `RegExp` or the type of a map, set or future.
+- These differ in silence: `toUpperCase` of `ß` and `ﬁ` and a final sigma in `toLowerCase`, the last
+  digit of `log`, `exp`, `pow` and the trigonometric functions, `int.tryParse` of a hexadecimal number
+  past 64 bits, `createSync(exclusive: true)` on a file that is there, a write after `stdout.close()`,
+  a zero timer beside timers already due, and `timeZoneName`.
+- A trace has no `<asynchronous suspension>` with the callers that wait, and in Safari no lines.
+- A name completed from a library that is not imported yet comes without its import, which the quick
+  fix adds: the framework does not apply a completion's further edits.
+
+4.8 MB to download: 2.0 MB for the editor (the server 1.6 MB, the libraries' sources 0.4 MB), 2.7 MB
+for the run (the compiler 0.9 MB, the compiled libraries 1.8 MB). 14 MB on disk. A browser needs
+WebAssembly's garbage collection, `exnref` and JavaScript string builtins; one without gets a message.
+
+Seconds on a machine of 16 cores with other work on it (load average 50 to 58):
+
+| | Editor and compiler start, first hover | First run | Next run |
+|---|---|---|---|
+| Chromium | 3.5 | 3.0 | 1.1 to 1.6 |
+| Chromium, half a core | 5.1 | 4.8 | 2.1 to 2.7 |
+| Firefox | 3.9 | 2.7 | 2.0 |
+| Firefox, half a core | 7.2 | 3.9 | 3.4 to 4.3 |
+| WebKit | 2.7 | 2.5 | 1.9 to 2.4 |
+| WebKit, half a core | 6.7 | 5.9 | 3.7 to 4.5 |
+
+`timeoutMs` is 60 s. The browser's process takes 0.6 to 1.1 GiB after 16 runs with the editor.
 
 ### L55. clingo and MiniZinc, each from its own sources (2026-12-22)
 

@@ -62,6 +62,9 @@ Routes of one language or two:
 - `scala`: a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), the Scala 3 compiler and
   the Scala.js linker in one module (EPFL's fork), driven through its own worker protocol by a server
   in TypeScript
+- `dart`: a compiler (dart2wasm) and a language server written in Dart, both compiled by that compiler
+  (WasmGC); each program is a WebAssembly module in a worker of its own. Dart takes no `import` after
+  a declaration: hidden lines that declare something import what the reader may need
 - `typescript`: a compiler's official WASI build as its own language server (TypeScript 7's
   `tsc.wasm`, `tsc --lsp`), its input suspended on JSPI; the compiler's API for browsers without
   (`typescript/wasm`)
@@ -229,6 +232,7 @@ set one name, or both set an argument that is not a collection (such as Haskell'
 | OCaml, OxCaml | `{ mine = ./mine; }`: a dune library (a `dune` file with `(library (name mine))`), linked into the toplevel and visible to Merlin |
 | Koka, Effekt | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it |
 | Haskell | `{ mine = ./mine; }`: a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) |
+| Dart | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` |
 
 Koka compiles every module of `sources` with the standard library when the package is built.
 `onReject = "fail"` (the default) stops the build at a module the compiler rejects and names
@@ -237,6 +241,11 @@ it; `"skip"` leaves the module out, names it in the build log, and compiles the 
 from a native one: it targets JavaScript only, so a module that needs a C or JVM library
 (`std/os/*`) fails, and a run refuses a program whose generated JavaScript has the compiler's
 known self tail call bug (the framework's D59).
+
+Dart's `libraries` lists published packages, each a directory of the same form: the archive that
+`https://pub.dev/api/archives/<name>-<version>.tar.gz` gives, unpacked. Nothing resolves versions, so
+list what a package depends on too. Each public library of these packages is compiled when the engine is
+built, and an error stops the build with the compiler's words.
 
 ## Python's packages
 

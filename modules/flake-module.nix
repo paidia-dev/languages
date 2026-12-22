@@ -114,6 +114,7 @@ in
         "scala"
         "erlang"
         "elixir"
+        "dart"
         "sql"
         "smtlib"
         "clingo"

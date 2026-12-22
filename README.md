@@ -41,6 +41,7 @@ site, and a site of examples.
 | MIPS assembly | MARS 4.5, the simulator RARS was made from, built the same way: MIPS32 with its pseudo-instructions and floating point, with delay slots if the program asks for them | MARS's own assembler, and the same as for RISC-V | built (`nix build .#mips`: 0.21 MB) |
 | Gleam | Gleam 1.19.2's own compiler built to WebAssembly, to JavaScript, which runs with `gleam_stdlib` 1.3.2 | Gleam's own language server, in the same build: the compiler's errors and warnings with their hints, hover with types and documentation, completion, signature help, definitions, references, rename, formatting, code actions; the generated JavaScript and Erlang | built (`nix build .#gleam`: 1.4 MB) |
 | Scala | Scala 3.9.0-RC3's own compiler, built to WebAssembly by Scala.js (EPFL's fork), which links the program with Scala.js to JavaScript; needs JSPI, and WebKit runs it too slowly (L30) | the same compiler: errors and warnings with their places; no hover or completion | built (`nix build .#scala`: 41 MB, the compiler's IR and the class path most of it) |
+| Dart | Dart 3.14.5's own compiler to WebAssembly, compiled by itself: Dart's 64-bit integers, futures, streams and timers; input and arguments; files in memory; an error with its calls (Safari names no lines). No packages from pub.dev but those a site adds, no Flutter, isolates or network | Dart's own language server: the analyzer's errors and warnings as you type with their quick fixes, hover with documentation, completion, signature help, inlay hints, definitions, references, rename, formatting | built (`nix build .#dart`: 4.8 MB, the editor 2.0 MB, the run 2.7 MB) |
 | BQN | CBQN 0.12.0, by its own Emscripten target: what a program prints, then the value of its last line; a drawing of how each statement is parsed; no files of the reader's, processes or network. Glyphs are drawn in the reader's fonts | CBQN's own compiler: errors as you type; hover with the help of BQN's project; completion of a glyph by `\` and its key, or by name; formatting that puts the glyph for each `\` and key | built (`nix build .#bqn`: 0.4 MB) |
 | Uiua | Uiua 0.19.1's own interpreter, built to WebAssembly as its website's is: what a program prints, then its stack, arrays drawn, an image array as a picture; its `test` blocks do not run; no animations, files, sound or network. Glyphs are drawn in the reader's fonts | Uiua's own compiler and formatter: errors and advice, hover with its documentation, completion of a glyph by its name, definitions, formatting that turns names into glyphs | built (`nix build .#uiua`: 1.6 MB) |
 | Erlang | Erlang/OTP 29: OTP's own compiler, library and virtual machine, the BEAM, built to WebAssembly by Popcorn, where the frame has threads (Chromium today); elsewhere the same compiler and library on AtomVM, which lacks regular expressions, integers of more than 256 bits and some of `ets`, and compiles more slowly; Core Erlang and BEAM assembly | the same compiler: its errors and warnings with their places; hover and completion from OTP's documentation | built (`nix build .#erlang`: 3.5 MB on the BEAM, 2.6 MB on AtomVM) |
@@ -92,6 +93,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Prolog | `read/1` | the flag `argv` | |
 | Elpi | `std_in` | the list of strings `main` takes | |
 | Go | `os.Stdin` | `os.Args` | yes |
+| Dart | `stdin.readLineSync()` | the `List<String>` argument of `main` | |
 | BQN | `•GetLine`, `•term` | `•args` | |
 | Uiua | `&sc`, `&rs`, `&ru` | `&args` | |
 | WebAssembly | | a call of an exported function, such as `fib 10` | |
@@ -170,6 +172,8 @@ where the language has them, `libraries` and `sources`:
   same version, with the page's flags and file name, is `passthru.native`.
 - `engines.koka pkgs { sources = { my = ./my; }; }` and `engines.effekt` add modules by name, a
   file or a directory each.
+- `engines.dart pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }` adds Dart packages,
+  published ones or the site's own, to the compiler and the language server.
 - The logic packages take a default fragment (`engines.logic pkgs { fragment = "intuitionistic"; }`,
   likewise `linear-logic`, `modal-logic`, `lambda`, `calculus`), which a cell overrides with a
   line `% fragment: minimal`.
