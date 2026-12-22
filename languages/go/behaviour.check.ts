@@ -73,17 +73,20 @@ const checks: [name: string, check: () => Promise<void>][] = [
         await run(text, { stdin: "one\nzwei ü\n", argv: ["a b", "ç"] }),
         ok('"one\\nzwei ü\\n" <nil> ["main" "a b" "ç"]\n'),
       );
-      assert.deepEqual(await run(text, { stdin: "" }), ok('"" <nil> ["main"]\n'));
     },
   ],
   [
-    "without input text the reader is asked for each line",
+    "without input text, or with an empty one, the reader is asked for each line",
     async () => {
-      const text = main(
-        ["bufio", "fmt", "os"],
-        '\tfor lines := bufio.NewScanner(os.Stdin); lines.Scan(); {\n\t\tfmt.Println("hello", lines.Text())\n\t}',
-      );
-      assert.deepEqual(await run(text), ok("hello Ada\nhello Grace\n"));
+      const hello = (loop: string) =>
+        main(
+          ["bufio", "fmt", "os"],
+          `\t${loop} {\n\t\tfmt.Println("hello", lines.Text())\n\t}`,
+        );
+      const lines = "lines := bufio.NewScanner(os.Stdin); lines.Scan()";
+      // The first run takes one of the reader's lines, the second the rest.
+      assert.deepEqual(await run(hello(`if ${lines}`)), ok("hello Ada\n"));
+      assert.deepEqual(await run(hello(`for ${lines};`), { stdin: "" }), ok("hello Grace\n"));
     },
   ],
   [

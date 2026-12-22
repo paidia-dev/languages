@@ -71,8 +71,8 @@ function streams({ emit, stdin, input }: ProduceContext) {
     pending = undefined;
     flushed = performance.now();
     sent++;
-    // The page draws an item as a block of its own, so text in a row is one item, sent again as it
-    // grows. Longer text has no id: the worker library cuts it to fit messages.
+    // Text in a row is one item, sent again as it grows. Longer text has no id: the worker library
+    // cuts it to fit messages.
     if (last?.stream === stream && last.text.length + text.length <= LONGEST) last.text += text;
     else last = { id: `text-${sent}`, stream, text };
     const item = { kind: "text/x-ansi", data: { stream: names[stream], text: last.text } };
@@ -90,7 +90,7 @@ function streams({ emit, stdin, input }: ProduceContext) {
   };
 
   // The input text whole, or the reader line by line.
-  let rest: Uint8Array | undefined = stdin === undefined ? undefined : encoder.encode(stdin);
+  let rest: Uint8Array | undefined = stdin ? encoder.encode(stdin) : undefined;
   const asks = rest === undefined;
   const stdio: Stdio = {
     write: (stream, bytes) => show(stream, decoders[stream].decode(bytes, { stream: true })),

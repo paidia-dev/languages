@@ -6,8 +6,8 @@
  * - `run` streams what the program prints and gives it the reader's input; where
  *   it stopped by a fault is a diagnostic, and what `.mverify` found a verdict.
  * - `registers` and `memory` show the machine the document's last run left. The host asks for
- *   them after `run`; asked again, or alone, they run the program themselves,
- *   with the input of its last run.
+ *   them after `run`, unless the reader stopped that; asked again, or alone, they run the program
+ *   themselves, with the input of its last run.
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -41,25 +41,16 @@ interface Ran {
   outcome: Outcome;
 }
 
+/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
+  id: "end",
   data: { stream: "stderr", text: `${text}\n` },
 });
 
 /** A line of the document by its number in the reader's code, which starts at `firstLine`. */
 const lineName = (line: number, firstLine: number) =>
   line < firstLine ? `line ${line + 1} of the page's setup` : `line ${line - firstLine + 1}`;
-
-/**
- * What reads the program's next line. Text in the page's input field is the whole input; without
- * any, the reader is asked while the program runs (`ctx.input` alone would ask in both cases).
- */
-function reader({ stdin, input }: ProduceContext): () => Promise<string | null> {
-  if (!stdin) return () => input();
-  const lines = stdin.split(/\r?\n/);
-  if (lines.at(-1) === "") lines.pop();
-  return async () => lines.shift() ?? null;
-}
 
 /** The errors of a program that did not assemble, as text. */
 const errors = (problems: Problem[], firstLine: number): Item[] => [
@@ -248,7 +239,7 @@ async function start(config: Config) {
     produce: {
       run: (context) =>
         run(context.document, context.firstLine, {
-          read: reader(context),
+          read: () => context.input(),
           write: (printed) => context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
           signal: context.signal,
         }),
