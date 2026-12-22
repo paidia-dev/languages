@@ -1,6 +1,7 @@
 //! Running a program: each command in turn, its answers as it gives them.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use egglog::ast::{Action, Command, Schedule, Span};
 use egglog::{EGraph, Error};
@@ -69,6 +70,7 @@ fn program(
     for form in syntax::read(prelude) {
         rulesets.declare(prelude, &form);
     }
+    let mut ahead = forms.iter().peekable();
     let words = |error: Error| error.to_string();
     for command in egraph.parse_program(Some("prelude.egg".to_string()), prelude).map_err(words)? {
         egraph.run_program(vec![command]).map_err(words)?;
@@ -77,11 +79,17 @@ fn program(
     for command in egraph.parse_program(Some(FILE.to_string()), text).map_err(words)? {
         let span = span(&command).cloned();
         let form = span.as_ref().and_then(|span| form(span, forms));
-        // The extension's schedule panics at one.
-        if let Command::UserDefined(span, ..) = &command
-            && let Some(name) = form.and_then(|form| rulesets.unknown(text, form))
-        {
-            return Err(words(Error::NoSuchRuleset(name.text(text).to_string(), span.clone())));
+        // The extension's schedule panics at an unknown ruleset.
+        if let (Command::UserDefined(Span::Egglog(span), ..), Some(form)) = (&command, form) {
+            while let Some(before) = ahead.next_if(|before| before.start < form.start) {
+                rulesets.declare(text, before);
+            }
+            if let Some(name) = rulesets.unknown(text, form) {
+                let mut at = span.as_ref().clone();
+                (at.i, at.j) = (name.start, name.end);
+                let name = name.text(text).to_string();
+                return Err(words(Error::NoSuchRuleset(name, Span::Egglog(Arc::new(at)))));
+            }
         }
         let verdict = form
             .filter(|_| matches!(command, Command::Check(..) | Command::Fail(..)))
@@ -215,6 +223,26 @@ mod tests {
         for schedule in ["(run nope 5)", "(run-schedule nope)", "(run-schedule (run nope) (eval 1))"] {
             let error = error(schedule);
             assert!(error.ends_with(" No such ruleset: nope"), "{schedule}: {error}");
+        }
+        // One is known from its declaration on.
+        let early = "(run-schedule (run late) (eval 1))\n(ruleset late)";
+        assert_eq!(error(early), "0:19 No such ruleset: late");
+    }
+
+    #[test]
+    fn a_schedule_of_the_extensions_runs_the_programs_rulesets() {
+        let rules = "(relation n (i64))\n(n 0)\n(ruleset r)\n\
+                     (rule ((n x) (< x 9)) ((n (+ x 1))) :ruleset r)\n\
+                     (unstable-combined-ruleset both r)\n";
+        for schedule in [
+            "(let-scheduler s (back-off)) (repeat 3 (run-with s r))",
+            "(repeat 3 (run r) (eval 1))",
+            "(repeat 3 (run r)) (print-size n)",
+            "(repeat 3 (run both) (eval 1))",
+        ] {
+            let (wrote, result) = ran("", &format!("{rules}(run-schedule {schedule})\n(print-size n)"));
+            assert_eq!(result["report"], Json::Null, "{schedule}");
+            assert_eq!(wrote.last().unwrap(), "out: 4\n", "{schedule}");
         }
     }
 

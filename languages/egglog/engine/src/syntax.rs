@@ -30,6 +30,14 @@ impl Node {
         self.list().iter().find_map(|n| n.starting_at(start))
     }
 
+    /// Whether one of `names` is this node or inside it.
+    pub fn mentions(&self, text: &str, names: &[&str]) -> bool {
+        match &self.items {
+            Some(items) => items.iter().any(|n| n.mentions(text, names)),
+            None => names.contains(&self.text(text)),
+        }
+    }
+
     /// The name a list starts with.
     pub fn head<'a>(&self, text: &'a str) -> &'a str {
         match self.list().first() {

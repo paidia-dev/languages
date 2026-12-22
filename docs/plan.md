@@ -2027,10 +2027,12 @@ Each package here wires in what the language's own project already runs in the b
   a node.
 - **What a program reaches:** nothing but its answers. It reads no input and no arguments; `input`
   and `output`, which take a file, are egglog's own error.
-- **The editor type-checks and never runs the document,** with egglog's own parser and checker. Its
-  commands' and primitives' documentation is read at build time from the crates' source. Two kinds
-  of mistakes show only in a run: a variable that nothing grounds, and those in a schedule that
-  uses the extensions, but for the names of its rulesets.
+- **The editor type-checks and never runs the document,** with egglog's own parser and checker; only
+  its declarations run, which evaluate nothing. Its commands' and primitives' documentation is read
+  at build time from the crates' source. Two kinds of mistakes show only in a run: a variable that
+  nothing grounds, and those in a schedule that uses the extensions, but for the names of its
+  rulesets. One shows only in the editor: a `primitive` that names a function whose `:merge` uses a
+  global.
 - **Size and time.** 0.7 MB (brotli), 3.6 MB on disk. The first result, on 16 threads under a load
   of 60 to 85, comes after 0.5 s in Chromium and 0.4 s in Firefox and WebKit; at half a core after
   0.5 s, 0.9 s and 1.1 s. The limit is 30 s.

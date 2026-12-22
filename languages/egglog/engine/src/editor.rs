@@ -1,9 +1,10 @@
 //! What the editor shows of a document: egglog's own errors and warnings, and the names it
 //! declares.
 //!
-//! The document is type-checked command by command and never run (`resolve_program`), so that a
-//! mistake in a rule leaves the errors of the later ones visible. After a declaration that fails
-//! the check ends: every use of its names would be an error of its own.
+//! The document is checked form by form, so that a mistake in a rule leaves the errors of the later
+//! ones visible: a declaration runs, which evaluates nothing, and the rest is type-checked and
+//! never run (`resolve_program`). After a declaration that fails the check ends: every use of its
+//! names would be an error of its own.
 //!
 //! What only a run finds: a variable of a rule that nothing grounds, which egglog looks for when it
 //! adds the rule, and what is wrong in a schedule of the extensions (`language::running`), but for
@@ -22,6 +23,8 @@ pub fn analyse(text: &str) -> Json {
     let mut diagnostics = Vec::new();
     let mut names = Vec::new();
     let mut rulesets = Rulesets::default();
+    // The names that are known by their type only.
+    let mut typed: Vec<&str> = Vec::new();
 
     let mut checking = true;
     // The text up to the form, blank: each form is checked by itself, at its place.
@@ -35,7 +38,15 @@ pub fn analyse(text: &str) -> Json {
         }));
         if checking {
             let source = format!("{blank}{}", form.text(text));
-            let checked = check(&mut egraph, form.head(text), &source);
+            let runs = match form.head(text) {
+                "sort" | "datatype" | "datatype*" | "constructor" | "relation" | "primitive" => true,
+                "function" => !form.mentions(text, &typed),
+                _ => false,
+            };
+            if !runs {
+                typed.extend(declared.iter().map(|d| d.name.text(text)));
+            }
+            let checked = check(&mut egraph, runs, &source);
             for warning in warnings::take() {
                 let (at, message) = place::of_message(&warning, text, &forms);
                 diagnostics.push(place::diagnostic(text, at, 2, &message));
@@ -56,13 +67,16 @@ pub fn analyse(text: &str) -> Json {
     json!({ "diagnostics": diagnostics, "names": names })
 }
 
-/// Type-checks one form. `primitive`, a command of the extensions, is run-time code to egglog, which
-/// would check nothing of it: it runs, which defines the name and evaluates nothing.
-fn check(egraph: &mut EGraph, head: &str, source: &str) -> Result<(), String> {
+/// Checks one form. A declaration `runs`: `primitive`, a command of the extensions, is run-time code
+/// to egglog, which would check nothing of it otherwise, and its `unstable-fn` looks for a function
+/// that is there. A function whose `:merge` uses a name that is only typed, a global above all,
+/// would panic: it is typed too, and a primitive that names it is an error only here.
+fn check(egraph: &mut EGraph, runs: bool, source: &str) -> Result<(), String> {
     let file = Some(FILE.to_string());
-    let checked = match head {
-        "primitive" => egraph.parse_and_run_program(file, source).map(|_| ()),
-        _ => egraph.resolve_program(file, source).map(|_| ()),
+    let checked = if runs {
+        egraph.parse_and_run_program(file, source).map(|_| ())
+    } else {
+        egraph.resolve_program(file, source).map(|_| ())
     };
     checked.map_err(|error| error.to_string())
 }
@@ -156,6 +170,17 @@ mod tests {
         assert_eq!(analysis["names"][0]["name"], "edge");
         assert_eq!(analysis["names"][1]["kind"], "primitive");
         assert_eq!(analyse("(datatype M (Add M M))")["names"][1]["signature"], "(Add M M) -> M");
+    }
+
+    #[test]
+    fn a_primitive_can_take_a_function_by_name() {
+        let text = "(sort IntToInt (UnstableFn (i64) i64))\n\
+                    (function f (i64) i64 :merge (max old new))\n\
+                    (primitive apply-f (i64) i64 (unstable-app (unstable-fn \"f\") _0))\n\
+                    (let $x 1)\n(function g () i64 :merge (max old $x))\n\
+                    (function h () i64 :merge (min old (g)))\n\
+                    (check (= (apply-f 1) (h)))\n(check (g 1))";
+        assert_eq!(messages(text), ["1 7:7 Arity mismatch, expected 0 args: (g 1)"]);
     }
 
     #[test]
