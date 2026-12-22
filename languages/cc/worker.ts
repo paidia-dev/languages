@@ -17,10 +17,18 @@ const { playground } = globalThis as unknown as {
   playground: { starting(promise: PromiseLike<unknown>): void };
 };
 
+/** Starts a worker that knows which language it is for. */
+export function configured(serving: (config: Config) => Promise<void>): void {
+  playground.starting(
+    fetch("config.json")
+      .then((response) => response.json())
+      .then((config) => serving(config as Config)),
+  );
+}
+
+/** Starts a worker on the toolchain. */
 export function start(serving: (toolchain: Toolchain, config: Config) => unknown): void {
-  const load = async () => {
-    const config = (await (await fetch("config.json")).json()) as Config;
+  configured(async (config) => {
     serving(await loadToolchain(config.id), config);
-  };
-  playground.starting(load());
+  });
 }

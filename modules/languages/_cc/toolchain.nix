@@ -1,11 +1,13 @@
-# The toolchain of the C and C++ packages (modules/languages/cc.nix, docs/plan.md L34): clang and
-# lld, which run in the browser, and the libraries a program is compiled against. Neither is a port
-# of ours:
+# The toolchain of the C and C++ packages (modules/languages/cc.nix, docs/plan.md L34): clang, lld
+# and clangd, which run in the browser, and the libraries a program is compiled against. None is a
+# port of ours:
 #
 #   llvm     bin/llvm.wasm: clang and lld in one program (LLVM's own multicall `llvm-driver') for
 #            wasm32-wasip1, built from LLVM's newest release the way YoWASP builds it for its npm
 #            package `@yowasp/clang': its one patch, fetched by commit, and its options
 #            (codeberg.org/YoWASP/clang, build.sh)
+#   clangd   bin/clangd.wasm: LLVM's language server, from the same source with the same options
+#            and a patch of some twenty lines (clangd.patch), since LLVM builds it only with threads
 #   sysroot  share/sysroot, share/resource: wasi-libc, libc++ (with C++ exceptions and without)
 #            and compiler-rt's builtins, as the WASI SDK releases them
 #            (github.com/WebAssembly/wasi-sdk), and clang's own headers
@@ -125,7 +127,8 @@ let
   compile = "--sysroot=${sysroot}/share/sysroot -resource-dir ${sysroot}/share/resource -mcpu=lime1 -D_WASI_EMULATED_MMAN -flto";
   link = "-lwasi-emulated-mman -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608 -Wl,--stack-first -Wl,--strip-all";
 
-  llvm = pkgs.runCommand "llvm-wasm-${version}" { nativeBuildInputs = tools; } ''
+  # Configures a build of LLVM for WebAssembly in `build'.
+  configure = src: options: ''
     cmake -S ${src}/llvm -B build ${lib.escapeShellArgs options} \
       -DCMAKE_SYSTEM_NAME=WASI -DCMAKE_SYSTEM_VERSION=1 -DCMAKE_SYSTEM_PROCESSOR=wasm32 \
       -DCMAKE_{C,CXX,ASM}_COMPILER_TARGET=${target} \
@@ -136,10 +139,42 @@ let
       -DLLVM_NATIVE_TOOL_DIR=${tablegen}/bin \
       -DLLVM_ENABLE_PIC=OFF \
       -DLLVM_ENABLE_THREADS=OFF
-    cmake --build build -j$NIX_BUILD_CORES --target llvm-driver clang-resource-headers
+  '';
+
+  llvm = pkgs.runCommand "llvm-wasm-${version}" { nativeBuildInputs = tools; } ''
+    ${configure src options}cmake --build build -j$NIX_BUILD_CORES --target llvm-driver clang-resource-headers
     mkdir -p $out/bin $out/share
     cp build/bin/llvm $out/bin/llvm.wasm
     cp -r $(dirname "$(find build -name stdarg.h)") $out/share/headers
+  '';
+
+  # clangd as a program of its own, without the parts nothing here uses: clang-tidy's checks, its
+  # model for ranking completions, the tool for indexes.
+  clangd = pkgs.runCommand "clangd-wasm-${version}" { nativeBuildInputs = tools; } ''
+    ${
+      configure
+        (pkgs.applyPatches {
+          name = "llvm-project-${version}-clangd";
+          inherit src;
+          patches = [ ./clangd.patch ];
+        })
+        (
+          options
+          # A later option wins.
+          ++ [
+            "-DLLVM_ENABLE_PROJECTS=clang;clang-tools-extra"
+            "-DLLVM_DISTRIBUTION_COMPONENTS="
+            "-DLLVM_TOOL_LLVM_DRIVER_BUILD=OFF"
+            "-DCLANGD_BUILD_DEXP=OFF"
+            "-DCLANGD_DECISION_FOREST=OFF"
+            "-DCLANGD_TIDY_CHECKS=OFF"
+            "-DCLANG_TIDY_ENABLE_QUERY_BASED_CUSTOM_CHECKS=OFF"
+            "-DCLANG_TIDY_ENABLE_STATIC_ANALYZER=OFF"
+          ]
+        )
+    }cmake --build build -j$NIX_BUILD_CORES --target clangd
+    mkdir -p $out/bin
+    cp build/bin/clangd $out/bin/clangd.wasm
   '';
 
   # As the workers compile C++ (languages/cc/toolchain.ts).
@@ -240,6 +275,7 @@ let
 in
 {
   inherit
+    clangd
     files
     licenses
     llvm

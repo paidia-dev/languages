@@ -91,6 +91,19 @@ test("C runs a program, shows what clang makes of it, and an error as it is type
   const hover = await page.evaluate((uri) => window.harness.hover("c", uri, 5, 6), URI);
   expect(JSON.stringify(hover)).toContain("int printf(const char *restrict, ...)");
 
+  // Formatting, as clang-format writes it, by its key: the first variant's, clangd.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("int twice(int n){return n*2;}\n");
+  await expect(async () => {
+    await page.keyboard.press("Shift+Alt+f");
+    await expect(editor.locator(".cm-content")).toContainText(
+      "int twice(int n) { return n * 2; }",
+      {
+        timeout: 2000,
+      },
+    );
+  }).toPass({ timeout: 60_000 });
+
   // Completion, then an error under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("int second(void) { return put");

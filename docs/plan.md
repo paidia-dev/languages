@@ -1354,14 +1354,19 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   tarball with Nix, by YoWASP's recipe (`codeberg.org/YoWASP/clang`): one multicall program,
   link-time optimization, no threads. Not the npm module: it is LLVM 22 with assertions on. LLVM is
   23.1.8, the newest release.
-- **One patch, YoWASP's own,** fetched by commit from its LLVM repository: it makes the use of
+- **YoWASP's patch,** its one commit on LLVM, fetched from its repository: it makes the use of
   what WASI does not have (processes, signals, sockets, `mmap`) conditional in LLVM's support
-  library. Nothing of LLVM is patched here.
+  library. clang and lld have no other.
+- **A small patch for clangd** (`_cc/clangd.patch`, some twenty lines). LLVM leaves clangd out of a
+  build without threads, though its own option `-sync` does all work in the calling thread. The
+  patch lets the build have it, makes the one query that starts a thread even then wait until its
+  answer is asked for, and adds two functions that LLVM's support library lacks without threads
+  and signals.
 - **Sysroot.** wasi-libc, libc++ and compiler-rt from the WASI SDK 34, as released, without
   `crypt` and `fmtmsg`: each has a licence of its own and hardly a use. Not 35: its C++ exceptions
   need the compiler the SDK patches.
-- **Two workers,** `lsp` and `run`, with the same module, which a browser fetches once.
-  WebAssembly has no processes, so clang's driver prints its commands (`-###`) and the worker runs
+- **Two workers.** `run` has clang and lld. `lsp` has clangd, a module of its own, so a page whose
+  reader never presses Run never loads the compiler. WebAssembly has no processes, so clang's driver prints its commands (`-###`) and the worker runs
   each as an instance of its own over a file system in memory (`toolchain.ts`, `wasi.ts`).
 - **Speed.** libc++'s headers take seconds to read. The `#include`s at the top of a text are
   precompiled when they change and read back after that: a later check takes about a fifteenth of
@@ -1376,9 +1381,14 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 - **Exceptions** and `longjmp` are WebAssembly's own, in their final form (`exnref`, a probe). An
   exception nobody catches ends the program with libc++abi's words (`runtime/start.cpp`): the
   SDK's libc++abi says nothing.
-- **Editor.** clang's diagnostics with their notes, its fix-its as quick fixes; hover, completion and
-  signature help from its code completion (`-code-completion-at`), so a hover knows a name's
-  declaration but not every expression's type.
+- **Editor: clangd,** LLVM's language server (`clangd.ts`, `adapter.ts`): clang's diagnostics with
+  their notes and fixes, hover, completion, signature help, inlay hints, definitions, references,
+  rename, formatting, folding, semantic colours. It waits for its next message by JSPI, a probe. Off
+  are clang-tidy, and its index of the whole standard library, which takes it 20 s even as a native
+  program: it completes the names of what a text includes.
+- **Without JSPI, clang.** The second variant is the compiler itself: diagnostics and quick fixes;
+  hover, completion and signature help from its code completion (`-code-completion-at`). It
+  `lacks` the rest, and is no faster.
 - **Outputs,** each on its own: the run (clang's messages, then the program's text and why it
   ended), clang's messages alone, the WebAssembly and LLVM's IR of the reader's functions (each
   line linked to its source, the library's functions counted, not shown, the optimization a
@@ -1387,19 +1397,24 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   text of an output counts the reader's lines. The editor's messages have no line numbers, since a
   language server is not told of hidden lines: a note quotes the line it is about.
 - **Input.** `stdin` and `argv`, as any program reads them (L15).
-- **Sizes,** compressed: 14 MB for C and 38.2 MB for C++. clang and lld are 13.3 MB of it (63 MB as
-  they are), and in C++ the modules `std` and `std.compat` 22.6 MB. The modules are marked `lazy`, for
-  the few texts that import them, but the framework loads every file of a worker at its start: once
-  it does not, C++ starts with 15.6 MB. `wasm-opt -Os` would take 7 % off clang, and makes the first
-  check slower: not used.
-- **Times** in seconds: the start of both workers, the first run of the example "Squares" and the
-  run after a change. Chromium and Firefox had half a core (load 50 to 70 on 16 cores), WebKit no
-  limit (load 115).
+- **Sizes,** compressed: 20.2 MB for C and 44.4 MB for C++. clang and lld are 13.3 MB of it (63 MB
+  as they are), clangd 6.3 MB (32 MB), and in C++ the modules `std` and `std.compat` 22.6 MB. The
+  modules are marked `lazy`, for the few texts that import them, but the framework loads every file of a
+  worker at its start: once it does not, C++ starts with 21.9 MB. clang's reduced form of the modules
+  is only 2 % smaller, and compiling them in the browser takes 10 s of a desktop processor.
+  `wasm-opt -Os` would take 7 % off clang, and makes the first check slower: not used.
+- **Times** in seconds, in Chromium, Firefox and WebKit. The first two had half a core, WebKit no
+  limit; the load was 80 to 115 on 16 cores. The run is of the example "Squares", which in C++ includes
+  `<print>` and `<ranges>`; the editor holds another example.
 
-  | | Chromium | Firefox | WebKit |
-  |---|---|---|---|
-  | C | 2.2, 0.9, 0.5 | 8.7, 0.5, 0.3 | 8.1, 0.9, 0.5 |
-  | C++ (`<print>`, `<ranges>`) | 3.9, 23, 5.0 | 9.7, 19, 5.5 | 11, 26, 7.6 |
+  | | C | C++ |
+  |---|---|---|
+  | start of both workers | 3.6, 8.6, 9.0 | 4.4, 8.9, 16 |
+  | first run | 1.2, 0.3, 0.9 | 28, 18, 34 |
+  | run after a change | 0.3, 0.2, 0.3 | 4.3, 4.9, 10 |
+  | first error shown, start included | 5.2, 8.6, 16 | 16, 18, 37 |
+  | error shown after a change | 1.4, 1.1, 2.9 | 1.4, 1.6, 2.9 |
+  | completion | 0.5, 0.6, 1.8 | 0.7, 0.8, 1.4 |
 
   So a run may take 60 s in C and 90 s in C++.
 
@@ -1409,7 +1424,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   framework's names take no `+`, so it is `cpp`, `cxx` or `cplusplus`.
 
 Checked by `<id>-conformance`, `<id>-examples`, `<id>-input` and `<id>-behaviour` (how a failing
-program says why, each output, `import std`, quick fixes, signatures), the unit tests beside the
+program says why, each output, `import std`, and the editor with each variant), the unit tests beside the
 code, and a spec for each language in three browsers.
 
 ### L35. Small languages: WebAssembly's text format, jq, Forth (2026-12-21)

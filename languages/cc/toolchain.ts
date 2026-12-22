@@ -17,7 +17,7 @@ import { untar } from "./tar.ts";
 import { Files, Wasi } from "./wasi.ts";
 
 /** The newest standard clang knows of each language, and the warnings a teacher would turn on. */
-const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> = {
+export const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> = {
   c: { driver: "clang", flags: ["-std=c23"] },
   // libc++'s own checks: an index out of a vector's bounds, an empty optional's value.
   cpp: {
@@ -29,7 +29,7 @@ const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> = {
     ],
   },
 };
-const FLAGS = [
+export const FLAGS = [
   "--sysroot=/sysroot",
   "-resource-dir",
   "/resource",
@@ -113,6 +113,21 @@ const inPlace = (text: string, main: string) =>
     )
     .replace(new RegExp(`(^|from )/(?=${main.replace(".", "\\.")}:)`, "gm"), "$1");
 
+/** The options that name the standard library's modules a text imports; `load` gives them. */
+export async function modulesOf(
+  language: LanguageId,
+  text: string,
+  files: Files,
+  load: (path: string) => Promise<Uint8Array>,
+): Promise<string[]> {
+  const imported = /^[ \t]*(?:export[ \t]+)?import[ \t]+std(\.compat)?[ \t]*;/m.exec(text);
+  if (language === "c" || !imported) return [];
+  const names = imported[1] ? ["std", "std.compat"] : ["std"];
+  for (const name of names)
+    if (!files.find(`${name}.pcm`)) files.write(`${name}.pcm`, await load(`${name}.pcm`));
+  return names.map((name) => `-fmodule-file=${name}=/${name}.pcm`);
+}
+
 export class Toolchain {
   readonly language: LanguageId;
   readonly #module: WebAssembly.Module;
@@ -166,7 +181,7 @@ export class Toolchain {
    */
   async compile(source: Source, options: string[], frontend: string[] = []): Promise<Ran> {
     const main = MAIN[this.language];
-    const modules = await this.#modulesOf(source.text);
+    const modules = await modulesOf(this.language, source.text, this.#files, this.#load);
     let { text } = source;
     let precompiled = modules.length > 0 ? UNCHECKED : [];
     // C's headers are read in milliseconds; a preprocessed text names every file it was made of.
@@ -211,16 +226,6 @@ export class Toolchain {
       this.#head = { text: head, usable: ok && stderr === "" };
     }
     return this.#head.usable;
-  }
-
-  /** The options that name the standard library's modules the text imports. */
-  async #modulesOf(text: string): Promise<string[]> {
-    const imported = /^[ \t]*(?:export[ \t]+)?import[ \t]+std(\.compat)?[ \t]*;/m.exec(text);
-    if (this.language === "c" || !imported) return [];
-    const files = (imported[1] ? ["std", "std.compat"] : ["std"]).map((name) => `${name}.pcm`);
-    for (const file of files)
-      if (!this.#files.find(file)) this.#files.write(file, await this.#load(file));
-    return files.map((file) => `-fmodule-file=${file.replace(/\.pcm$/, "")}=${file}`);
   }
 
   /** Runs the commands clang's driver gives for `options`, until one fails. */
@@ -269,13 +274,21 @@ export class Toolchain {
   }
 }
 
-/** Loads the toolchain from the package's files. */
-export async function loadToolchain(language: LanguageId): Promise<Toolchain> {
-  const load = async (path: string) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+/** A file of the package. */
+export const load = async (path: string) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+
+/** A program of the package, and the file system it is to have. */
+export async function loadProgram(path: string, language: LanguageId) {
   const [module, ...archives] = await Promise.all([
-    WebAssembly.compileStreaming(fetch("llvm.wasm")),
+    WebAssembly.compileStreaming(fetch(path)),
     load("c.tar"),
     ...(language === "cpp" ? [load("cpp.tar")] : []),
   ]);
+  return { module, archives };
+}
+
+/** Loads the toolchain from the package's files. */
+export async function loadToolchain(language: LanguageId): Promise<Toolchain> {
+  const { module, archives } = await loadProgram("llvm.wasm", language);
   return new Toolchain(language, module, archives, load);
 }

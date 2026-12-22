@@ -54,7 +54,7 @@ export async function runProgram(
       options.write(stream, bytes);
     },
     files: new Files(ROOM),
-    stdin: new TextEncoder().encode(options.stdin),
+    stdin: { rest: new TextEncoder().encode(options.stdin) },
   });
   const { instance } = await WebAssembly.instantiate(program as BufferSource, {
     wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,

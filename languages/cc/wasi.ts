@@ -3,8 +3,8 @@
  * program, each a module that imports `wasi_snapshot_preview1`.
  *
  * The file system is a tree in memory, `Files`; a module sees it whole, at `/`, its working
- * directory. There is no other: nothing reaches a disk or a network. Standard input is a text
- * given whole; what the module writes to standard output and error goes to a function.
+ * directory. There is no other: nothing reaches a disk or a network. Standard input is the bytes
+ * the host has given and the module has not read; what the module writes to standard output and error goes to a function.
  *
  * `proc_exit` records the status and returns. The C library's call of it is followed by an
  * `unreachable`, so the module traps there and the host reads `exitCode`. An exception of the
@@ -26,7 +26,7 @@ const E = {
   spipe: 70,
 } as const;
 
-const TYPE = { device: 2, directory: 3, file: 4 } as const;
+const TYPE = { device: 2, directory: 3, file: 4, stream: 6 } as const;
 const ALL_RIGHTS = (1n << 30n) - 1n;
 const SEEK_AND_TELL = (1n << 2n) | (1n << 5n);
 
@@ -135,10 +135,16 @@ export interface Options {
   files: Files;
   /** The program's name, then its arguments. */
   args: string[];
-  /** The standard input, whole. */
-  stdin?: Uint8Array;
+  /** The standard input: what is not read of it. */
+  stdin?: { rest: Uint8Array };
   /** What the module writes to its standard output (1) and error (2); valid during the call. */
   write: (stream: 1 | 2, bytes: Uint8Array) => void;
+  /**
+   * The standard streams are pipes. Else they are a terminal to the C library, a device that
+   * cannot seek: what a program prints is written line by line, so that no whole line is lost to
+   * a trap.
+   */
+  piped?: boolean;
   /** Called before the module sleeps (`sleep(1)`): the time to show what it wrote. */
   beforeSleep?: () => void;
 }
@@ -160,7 +166,6 @@ export class Wasi {
   readonly #options: Options;
   readonly #descriptors = new Map<number, Descriptor>();
   #memory!: WebAssembly.Memory;
-  #consumed = 0;
 
   constructor(options: Options) {
     this.#options = options;
@@ -174,13 +179,18 @@ export class Wasi {
    * exit status, or the trap or exception that ended the module.
    */
   run(instance: WebAssembly.Instance, entry = "_start"): { status: number } | { error: unknown } {
-    this.#memory = instance.exports["memory"] as WebAssembly.Memory;
+    this.attach(instance);
     try {
       (instance.exports[entry] as () => void)();
     } catch (error) {
       if (this.exitCode === undefined) return { error };
     }
     return { status: this.exitCode ?? 0 };
+  }
+
+  /** Gives the imports the instance's memory: `run` does, for whoever else calls an entry. */
+  attach(instance: WebAssembly.Instance): void {
+    this.#memory = instance.exports["memory"] as WebAssembly.Memory;
   }
 
   #view() {
@@ -226,9 +236,10 @@ export class Wasi {
     const descriptor = this.#descriptors.get(fd);
     let source: Uint8Array;
     let position: number;
+    const { stdin } = this.#options;
     if (descriptor?.target === 0) {
-      source = this.#options.stdin ?? new Uint8Array();
-      position = this.#consumed;
+      source = stdin?.rest ?? new Uint8Array();
+      position = 0;
     } else {
       const file = this.#file(fd);
       if (!descriptor || !file) return this.#node(fd) ? E.isdir : E.badf;
@@ -241,8 +252,9 @@ export class Wasi {
       buffer.set(piece);
       read += piece.length;
     }
-    if (descriptor.target === 0) this.#consumed += read;
-    else if (from === undefined) descriptor.position += read;
+    if (descriptor.target === 0) {
+      if (stdin) stdin.rest = source.subarray(read);
+    } else if (from === undefined) descriptor.position += read;
     this.#view().setUint32(out, read, true);
     return E.ok;
   }
@@ -272,11 +284,16 @@ export class Wasi {
     return E.ok;
   }
 
+  #type(target: Descriptor["target"]): number {
+    if (typeof target === "object") return TYPE[target.type];
+    return this.#options.piped ? TYPE.stream : TYPE.device;
+  }
+
   #stat(target: Descriptor["target"], out: number): number {
     const view = this.#view();
     this.#bytes(out, 64).fill(0);
     view.setBigUint64(out + 8, BigInt(typeof target === "object" ? target.id : 0), true);
-    view.setUint8(out + 16, typeof target === "object" ? TYPE[target.type] : TYPE.device);
+    view.setUint8(out + 16, this.#type(target));
     view.setBigUint64(out + 24, 1n, true);
     const size = typeof target === "object" && target.type === "file" ? target.size : 0;
     view.setBigUint64(out + 32, BigInt(size), true);
@@ -390,12 +407,10 @@ export class Wasi {
         const { target, append } = descriptor;
         const view = this.#view();
         this.#bytes(out, 24).fill(0);
-        // A standard stream is a terminal to the C library, a device that cannot seek: what a
-        // program prints is written line by line, so that no whole line is lost to a trap.
-        const device = typeof target !== "object";
-        view.setUint8(out, device ? TYPE.device : TYPE[target.type]);
+        const seeks = typeof target === "object";
+        view.setUint8(out, this.#type(target));
         view.setUint16(out + 2, append ? 1 : 0, true);
-        view.setBigUint64(out + 8, device ? ALL_RIGHTS & ~SEEK_AND_TELL : ALL_RIGHTS, true);
+        view.setBigUint64(out + 8, seeks ? ALL_RIGHTS : ALL_RIGHTS & ~SEEK_AND_TELL, true);
         view.setBigUint64(out + 16, ALL_RIGHTS, true);
         return E.ok;
       },

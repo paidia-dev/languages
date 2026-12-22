@@ -1,5 +1,6 @@
 /**
- * The language worker of the C and C++ packages: clang itself on the document (./toolchain.ts).
+ * The language worker of the C and C++ packages where the browser cannot run clangd (./clangd.ts):
+ * clang itself on the document (./toolchain.ts).
  * Its errors and warnings with their notes, and the edits it proposes as code actions; and from
  * its code completion (./completion.ts) the completions, the signatures of a call and, for a
  * hover, how a name is declared.

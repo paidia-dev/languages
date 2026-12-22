@@ -1,0 +1,172 @@
+import { describe, expect, it, vi } from "vitest";
+import { adapt, PAUSE_MS } from "./adapter.ts";
+
+type Json = Record<string, unknown>;
+
+function connected() {
+  let deliver: (message: string) => void = () => {};
+  const received: Json[] = [];
+  const close = vi.fn();
+  const server = adapt(
+    {
+      post: (message) => received.push(JSON.parse(message) as Json),
+      listen: (handler) => {
+        deliver = handler;
+      },
+    },
+    {
+      serverInfo: { name: "cpp", version: "23.1.8" },
+      main: "main.cpp",
+      modules: async (text) => {
+        if (text.startsWith("import offline;")) throw new Error("not loaded");
+        return text.startsWith("import std;") ? ["-fmodule-file=std=/std.pcm"] : [];
+      },
+      command: (file, modules) => ["clang++", ...modules, file],
+      opened: () => {},
+      close,
+    },
+  );
+  return {
+    received,
+    close,
+    say: (message: Json) => deliver(JSON.stringify({ jsonrpc: "2.0", ...message })),
+    next: async () =>
+      JSON.parse(await server.next()) as { method: string; params: Json; id?: unknown },
+    answer: (message: Json) => server.answer(JSON.stringify(message)),
+  };
+}
+
+const uri = "playground:///a/main.cpp";
+const file = "file:///a/main/main.cpp";
+const open = (text: string) => ({
+  method: "textDocument/didOpen",
+  params: { textDocument: { uri, languageId: "cpp", version: 1, text } },
+});
+const change = (version: number, text: string) => ({
+  method: "textDocument/didChange",
+  params: { textDocument: { uri, version }, contentChanges: [{ text }] },
+});
+
+describe("adapt", () => {
+  it("gives a document its compile command, again when it imports the standard library", async () => {
+    const { say, next } = connected();
+    say(open("int x;"));
+    const command = (args: string[]) => ({
+      settings: {
+        compilationDatabaseChanges: {
+          "/a/main/main.cpp": { workingDirectory: "/", compilationCommand: args },
+        },
+      },
+    });
+    expect((await next()).params).toEqual(command(["clang++", "/a/main/main.cpp"]));
+    expect(await next()).toMatchObject({ params: { textDocument: { uri: file } } });
+    say(change(2, "import std;"));
+    expect((await next()).params).toEqual(
+      command(["clang++", "-fmodule-file=std=/std.pcm", "/a/main/main.cpp"]),
+    );
+  });
+
+  it("serves a document without a module that does not load", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { say, next } = connected();
+    say(open("import offline;"));
+    expect(JSON.stringify(await next())).toContain('["clang++","/a/main/main.cpp"]');
+    expect(await next()).toMatchObject({ method: "textDocument/didOpen" });
+  });
+
+  it("sends the last of several changes, and asks for diagnostics after a pause", async () => {
+    const { say, next } = connected();
+    say(open("a"));
+    await next();
+    await next();
+    say(change(2, "b"));
+    say(change(3, "c"));
+    say({ id: 1, method: "textDocument/hover", params: { textDocument: { uri } } });
+    expect((await next()).params).toEqual({
+      textDocument: { uri: file, version: 3 },
+      contentChanges: [{ text: "c" }],
+      wantDiagnostics: false,
+    });
+    expect(await next()).toMatchObject({ id: 1, params: { textDocument: { uri: file } } });
+    const before = performance.now();
+    expect((await next()).params).toEqual({
+      textDocument: { uri: file, version: 3 },
+      contentChanges: [],
+      wantDiagnostics: true,
+    });
+    expect(performance.now() - before).toBeGreaterThan(PAUSE_MS - 50);
+  });
+
+  it("spares clangd a request the host cancelled", async () => {
+    const { say, next, received } = connected();
+    say({ id: 1, method: "textDocument/hover", params: { textDocument: { uri } } });
+    say({ id: 2, method: "textDocument/hover", params: { textDocument: { uri } } });
+    say({ method: "$/cancelRequest", params: { id: 1 } });
+    expect((await next()).id).toBe(2);
+    expect(received).toMatchObject([{ id: 1, error: { code: -32800 } }]);
+  });
+
+  it("offers a name with its declaration beside it", () => {
+    const { received, answer } = connected();
+    const labelDetails = { detail: "(const char *s)" };
+    answer({ id: 1, result: { items: [{ label: "puts", detail: "int", labelDetails }] } });
+    answer({ id: 2, result: { items: [{ label: "return", labelDetails: { detail: "" } }] } });
+    expect(received.map((m) => (m["result"] as { items: unknown }).items)).toEqual([
+      [{ label: "puts", detail: "int puts(const char *s)" }],
+      [{ label: "return" }],
+    ]);
+  });
+
+  it("puts a diagnostic's notes into its message, without line numbers", async () => {
+    const { say, next, received, answer } = connected();
+    say(open("int x;\nint x();\n"));
+    await next();
+    const line = (n: number) => ({
+      start: { line: n, character: 4 },
+      end: { line: n, character: 5 },
+    });
+    const note = (uri: string, n: number, message: string) => ({
+      location: { uri, range: line(n) },
+      message,
+    });
+    const relatedInformation = [
+      note(file, 0, "Previous definition is here"),
+      note(file, 1, "Here"),
+      note("file:///sysroot/include/stdio.h", 9, "Declared here"),
+    ];
+    const diagnostics = [{ range: line(1), message: "Redefinition of 'x'", relatedInformation }];
+    answer({ method: "textDocument/publishDiagnostics", params: { uri: file, diagnostics } });
+    expect(received.map((m) => (m["params"] as { diagnostics: unknown }).diagnostics)).toEqual([
+      [
+        {
+          range: line(1),
+          message: "Redefinition of 'x'\nPrevious definition is here: int x;\nHere\nDeclared here",
+        },
+      ],
+    ]);
+  });
+
+  it("answers under the package's name, as the worker without clangd does", () => {
+    const { received, answer } = connected();
+    answer({ id: 1, result: { capabilities: {}, serverInfo: { name: "clangd", version: "23" } } });
+    expect(received).toMatchObject([
+      { result: { serverInfo: { name: "cpp", version: "23.1.8" } } },
+    ]);
+  });
+
+  it("names the host's documents to the host, and no header", async () => {
+    const { say, next, received, answer } = connected();
+    say(open("int x;"));
+    await next();
+    await next();
+    answer({ id: 1, result: [{ uri: file }, { uri: "file:///sysroot/include/stdio.h" }] });
+    answer({ method: "textDocument/publishDiagnostics", params: { uri: "file:///b/main.cpp" } });
+    expect(received).toEqual([{ id: 1, result: [{ uri }, { uri: "playground://outside/" }] }]);
+  });
+
+  it("closes the worker on exit", () => {
+    const { say, close } = connected();
+    say({ method: "exit" });
+    expect(close).toHaveBeenCalledOnce();
+  });
+});

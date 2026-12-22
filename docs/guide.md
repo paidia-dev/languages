@@ -61,7 +61,8 @@ Routes of one language or two:
   `tsc.wasm`, `tsc --lsp`), its input suspended on JSPI; the compiler's API for browsers without
   (`typescript/wasm`)
 - `c`, `cpp`: a command-line compiler built for WASI (clang and lld in one module, YoWASP's build), run
-  once per command over files in memory by a server in TypeScript
+  once per command over files in memory by a server in TypeScript; the editor has clangd, as its own
+  language server like `typescript`'s
 - `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
   port, each run in the worker as a process with files in memory
 - `ruby`: an interpreter's own WASI build (CRuby, on wasi-sdk and Asyncify) under a server in TypeScript;

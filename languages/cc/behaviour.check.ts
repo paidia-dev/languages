@@ -135,31 +135,165 @@ for (const { name, output = "run", options, text, want } of [...both, ...own[id]
   run.notify("textDocument/didClose", { textDocument: { uri } });
   expect(name, [status, ...items.map((i) => JSON.stringify(i.data))].join("\n"), want);
 }
+
+/** An output's texts of a document, after `hidden` lines that the reader does not see. */
+const texts = async (output: string, uri: string, code: string, hidden: number, more = {}) => {
+  const opened = run.open(`${"// the page's own\n".repeat(hidden)}${code}`, { uri });
+  const { items } = await run.produce(
+    { output, textDocument: { uri: opened }, trigger: "run", firstLine: hidden, ...more },
+    TIMEOUT,
+  );
+  run.notify("textDocument/didClose", { textDocument: { uri: opened } });
+  return items.map((i) => (i.data as { text: string }).text).join("");
+};
+
+const WRONG = `#include <stdio.h>
+int main() {
+  int n = 2147483647, unused;
+  printf("%d\\n", __LINE__);
+  return n + 1;
+}
+`;
+/** An error in the library, of which clang tells how it came there. */
+const DEEP = `#include <algorithm>
+#include <list>
+int main() {
+  std::list<int> l;
+  std::sort(l.begin(), l.end());
+}
+`;
+for (const [output, text] of [
+  ...["run", "compile", "wasm", "llvm-ir", "preprocessed"].map((o) => [o, WRONG] as const),
+  ...(id === "cpp" ? [["compile", DEEP] as const] : []),
+])
+  expect(
+    `${output}: the texts count the reader's lines, not the hidden ones`,
+    await texts(output, "playground:///check/hidden", text, 3),
+    [await texts(output, "playground:///check/shown", text, 0)],
+  );
+
+// Two playgrounds of a page have one worker.
+const ECHO = (name: string) => `#include <stdio.h>
+int main(int argc, char **argv) {
+  char line[80];
+  for (int n = 0; n < 200; n++) printf("${name}");
+  while (fgets(line, sizeof line, stdin)) printf("%s%s", line, argv[argc - 1]);
+}
+`;
+const together = await Promise.all(
+  ["a", "b"].map((name) =>
+    texts("run", `playground:///${name}/main`, ECHO(name), 0, {
+      stdin: `in ${name}\n`,
+      argv: [`arg ${name}`],
+    }),
+  ),
+);
+expect(
+  "two playgrounds run at once, each with its own input and output",
+  JSON.stringify(together),
+  [JSON.stringify(["a", "b"].map((name) => `${name.repeat(200)}in ${name}\narg ${name}`))],
+);
 await run.close();
 
-const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
-const uri = lsp.open("int add(int a, int b) { return a + b }\nint main() { return add(1, 2); }\n", {
-  uri: "playground:///check/editor",
-});
-await lsp.diagnostics(uri, TIMEOUT);
 const at = (line: number, character: number) => ({ line, character });
-const range = { start: at(0, 36), end: at(0, 36) };
-const actions = await lsp.request(
-  "textDocument/codeAction",
-  { textDocument: { uri }, range, context: { diagnostics: [] } },
-  TIMEOUT,
-);
-expect("a fix of clang's is a quick fix", JSON.stringify(actions), ["insert ';'", '"newText":";"']);
-const help = await lsp.request(
-  "textDocument/signatureHelp",
-  { textDocument: { uri }, position: at(1, 28) },
-  TIMEOUT,
-);
-expect("the signature of a call, at its second argument", JSON.stringify(help), [
-  "int add(int a, int b)",
-  '"activeParameter":1',
-]);
-await lsp.close();
+const spot = (line: number, character: number) => ({
+  start: at(line, character),
+  end: at(line, character),
+});
+
+// The editor's two workers: clangd, and clang where the browser cannot run that.
+for (const [variant, worker] of ["clangd", "clang"].entries()) {
+  const lsp = await startPackage(dir, { roles: ["lsp"], variant });
+  const uri = lsp.open(
+    "int add(int a, int b) { return a + b }\nint main() { return add(1, 2);  }\n",
+    {
+      uri: "playground:///check/editor",
+    },
+  );
+  const diagnostics = await lsp.diagnostics(uri, TIMEOUT);
+  const ask = async (method: string, params: object) =>
+    JSON.stringify(
+      await lsp.request(`textDocument/${method}`, { textDocument: { uri }, ...params }, TIMEOUT),
+    );
+  expect(
+    `${worker}: a fix of clang's is a quick fix`,
+    await ask("codeAction", { range: spot(0, 36), context: { diagnostics } }),
+    ["insert ';'", '"newText":";"'],
+  );
+  expect(
+    `${worker}: the signature of a call, at its second argument`,
+    await ask("signatureHelp", { position: at(1, 28) }),
+    ["add(int a, int b)", '"activeParameter":1'],
+  );
+  const twice = lsp.open("int x;\nint main() { return x; }\nfloat x;\n", {
+    uri: "playground:///check/twice",
+  });
+  expect(
+    `${worker}: a note shows the code it is about, and no line number`,
+    JSON.stringify((await lsp.diagnostics(twice, TIMEOUT)).map((d) => d.message)),
+    ['revious definition is here: int x;"]'],
+  );
+  if (worker === "clangd") {
+    expect(
+      "clangd: a function is renamed where it is defined and called",
+      await ask("rename", { position: at(1, 22), newName: "sum" }),
+      ['"start":{"character":4,"line":0}', '"start":{"character":20,"line":1}'],
+    );
+    expect(
+      "clangd: a call leads to the definition",
+      await ask("definition", { position: at(1, 22) }),
+      [uri, '"start":{"character":4,"line":0}'],
+    );
+    expect(
+      "clangd: an argument is shown with its parameter's name",
+      await ask("inlayHint", { range: { start: at(0, 0), end: at(2, 0) } }),
+      ["a:", "b:"],
+    );
+    expect(
+      "clangd: the document is formatted",
+      await ask("formatting", { options: { tabSize: 2, insertSpaces: true } }),
+      ['"newText"'],
+    );
+    const print = lsp.open(`${SQUARE}int more() { return printf(`, {
+      uri: "playground:///check/library",
+    });
+    await lsp.diagnostics(print, TIMEOUT);
+    const help = await ask("signatureHelp", {
+      textDocument: { uri: print },
+      position: at(4, 27),
+    });
+    expect("clangd: a function of the C library is shown as its header has it", help, ["printf("]);
+    expect(
+      "clangd: a completion is the name, which the editor filters by, and its declaration",
+      await ask("completion", {
+        textDocument: { uri: print },
+        position: at(4, 26),
+        context: { triggerKind: 1 },
+      }),
+      ['"label":"printf"', '"detail":"int printf('],
+    );
+    if (help.includes("_Nonnull")) {
+      failed++;
+      console.log(`FAIL clangd: clang's _Nonnull is shown in\n${help}`);
+    }
+  }
+  if (id === "cpp") {
+    const module = lsp.open(
+      'import std;\nint main() { std::println("{}", std::vector{1, 2}); }\n',
+      {
+        uri: "playground:///check/module",
+      },
+    );
+    const errors = await lsp.diagnostics(module, TIMEOUT);
+    expect(`${worker}: the standard library as a module`, `${errors.length} errors`, ["0 errors"]);
+    expect(
+      `${worker}: a name of the module`,
+      await ask("hover", { textDocument: { uri: module }, position: at(1, 20) }),
+      ["println"],
+    );
+  }
+  await lsp.close();
+}
 
 if (failed > 0) {
   console.log(`${failed} failed`);

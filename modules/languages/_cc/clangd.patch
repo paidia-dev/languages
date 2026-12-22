@@ -1,0 +1,69 @@
+clangd in a build of LLVM without threads, for a program that runs it with `-sync'.
+
+LLVM leaves clangd out of such a build, though `-sync' does all its work in the calling thread.
+What is in the way:
+- the option that asks for threads;
+- the index query of a completion, which starts a thread even then: it is made when its answer is
+  asked for;
+- two functions LLVM's support library lacks without threads and, in YoWASP's patch, without
+  signals, since clang and lld call neither.
+
+--- a/clang-tools-extra/clangd/support/Threading.h
++++ b/clang-tools-extra/clangd/support/Threading.h
+@@ -12,6 +12,7 @@
+ #include "support/Context.h"
+ #include "llvm/ADT/FunctionExtras.h"
+ #include "llvm/ADT/Twine.h"
++#include "llvm/Config/llvm-config.h"
+ #include <atomic>
+ #include <cassert>
+ #include <condition_variable>
+@@ -126,7 +127,11 @@
+ template <typename T>
+ std::future<T> runAsync(llvm::unique_function<T()> Action) {
+   return std::async(
++#if LLVM_ENABLE_THREADS
+       std::launch::async,
++#else
++      std::launch::deferred,
++#endif
+       [](llvm::unique_function<T()> &&Action, Context Ctx) {
+         WithContext WithCtx(std::move(Ctx));
+         return Action();
+--- a/clang-tools-extra/CMakeLists.txt
++++ b/clang-tools-extra/CMakeLists.txt
+@@ -37,9 +37,8 @@
+   add_subdirectory(docs)
+ endif()
+ 
+-# clangd has its own CMake tree. It requires threads.
+-CMAKE_DEPENDENT_OPTION(CLANG_ENABLE_CLANGD "Build clangd language server" ON
+-                       "LLVM_ENABLE_THREADS" OFF)
++# clangd has its own CMake tree. Without threads it runs with -sync only.
++option(CLANG_ENABLE_CLANGD "Build clangd language server" ON)
+ if (CLANG_ENABLE_CLANGD)
+   add_subdirectory(clangd)
+ endif()
+--- a/llvm/lib/Support/Signals.cpp
++++ b/llvm/lib/Support/Signals.cpp
+@@ -362,6 +362,7 @@
+ void llvm::sys::AddSignalHandler(sys::SignalHandlerCallback FnPtr, void *Cookie,
+                                  bool NeedsPOSIXUtilitySignalHandling) {}
+ void llvm::sys::RunInterruptHandlers() {}
++void llvm::sys::SetInterruptFunction(void (*IF)()) {}
+ void sys::CleanupOnSignal(uintptr_t Context) {}
+ bool llvm::sys::RemoveFileOnSignal(StringRef Filename, std::string *ErrMsg) {
+   return false;
+--- a/llvm/lib/Support/Threading.cpp
++++ b/llvm/lib/Support/Threading.cpp
+@@ -40,6 +40,10 @@
+ 
+ llvm::BitVector llvm::get_thread_affinity_mask() { return {}; }
+ 
++SetThreadPriorityResult llvm::set_thread_priority(ThreadPriority Priority) {
++  return SetThreadPriorityResult::FAILURE;
++}
++
+ unsigned llvm::ThreadPoolStrategy::compute_thread_count() const {
+   // When threads are disabled, ensure clients will loop at least once.
+   return 1;

@@ -6,10 +6,10 @@
 #   engines.c, engines.cpp    pkgs { }: a package directory built by
 #                             `lib.mkLanguage'
 #   packages.c, packages.cpp  those
-#   packages.cc-llvm, cc-files, cc-modules, cc-src, cc-sysroot, cc-tablegen
+#   packages.cc-clangd, cc-llvm, cc-files, cc-modules, cc-src, cc-sysroot, cc-tablegen
 #                             the toolchain and the parts it is made of
 #                             (_cc/toolchain.nix)
-#   packages.cc-workers       lsp.js and run.js, the two workers bundled
+#   packages.cc-workers       the workers bundled: clangd.js and lsp.js for the editor, run.js
 #   packages.cc-grammars      Shiki's C and C++ grammars with their licence
 #   checks.<id>-conformance   the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
@@ -18,12 +18,14 @@
 #   checks.<id>-input         a stdin line and an argument reach the program
 #                             (languages/cc/input.check.ts)
 #   checks.<id>-behaviour     how a failing program says why, every output,
-#                             `import std;', signatures and quick fixes
-#                             (languages/cc/behaviour.check.ts)
+#                             `import std;', and the editor with clangd and with
+#                             clang (languages/cc/behaviour.check.ts)
 #
-# Two workers (the framework's docs/protocol.md §3), each with clang of its own:
-#   lsp   clang's errors and warnings with its fix-its, and hover, completion
-#         and signatures from its code completion.
+# Two workers (the framework's docs/protocol.md §3):
+#   lsp   clangd, LLVM's language server, which waits for its input by JSPI (the
+#         probe `jspi'). In a browser without it, clang: its errors and warnings
+#         with its fix-its, and hover, completion and signatures from its code
+#         completion.
 #   run   `run' (compile, link, run), and what clang says and makes on the way:
 #         its messages, the WebAssembly, LLVM's IR and the preprocessed source,
 #         each an output.
@@ -219,24 +221,17 @@ let
       language = languages.${id};
       toolchain = toolchainFor pkgs;
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) cc-grammars cc-workers;
-      worker = name: serves: {
-        id = name;
-        serves = [ serves ];
-        variants = [
-          {
-            runtime = "wasm";
-            entry = "${name}.js";
-            files = [
-              "${name}.js"
-              "llvm.wasm"
-              "config.json"
-            ]
-            ++ language.archives
-            ++ language.modules;
-            probes = [ "exnref" ];
-            policy = "wasm";
-          }
-        ];
+      variant = name: program: {
+        runtime = "wasm";
+        entry = "${name}.js";
+        files = [
+          "${name}.js"
+          program
+          "config.json"
+        ]
+        ++ language.archives
+        ++ language.modules;
+        policy = "wasm";
       };
       source = {
         inherit (language)
@@ -276,8 +271,29 @@ let
           indentUnit = "  ";
         };
         workers = [
-          (worker "lsp" "lsp")
-          (worker "run" "outputs")
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [
+              (variant "clangd" "clangd.wasm" // { probes = [ "jspi" ]; })
+              (
+                variant "lsp" "llvm.wasm"
+                // {
+                  probes = [ "exnref" ];
+                  lacks = [
+                    "definitions and references"
+                    "rename and formatting"
+                    "inlay hints"
+                  ];
+                }
+              )
+            ];
+          }
+          {
+            id = "run";
+            serves = [ "outputs" ];
+            variants = [ (variant "run" "llvm.wasm" // { probes = [ "exnref" ]; }) ];
+          }
         ];
         examples = map (
           e:
@@ -300,8 +316,8 @@ let
       );
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
-        cp ${cc-workers}/{lsp,run}.js $out/
-        cp ${toolchain.llvm}/bin/llvm.wasm $out/
+        cp ${cc-workers}/{clangd,lsp,run}.js $out/
+        cp ${toolchain.llvm}/bin/llvm.wasm ${toolchain.clangd}/bin/clangd.wasm $out/
         cp ${lib.concatMapStringsSep " " (a: "${toolchain.files}/${a}") language.archives} $out/
         ${lib.concatMapStrings (m: "cp ${toolchain.modules}/${m} $out/\n") language.modules}
         cp ${config} $out/config.json
@@ -368,6 +384,7 @@ in
     in
     {
       packages = packages // {
+        cc-clangd = toolchain.clangd;
         cc-files = toolchain.files;
         cc-llvm = toolchain.llvm;
         cc-modules = toolchain.modules;
@@ -385,6 +402,7 @@ in
           name = "cc-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/typescript/adapter.ts
           ];
           script = "node languages/cc/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
