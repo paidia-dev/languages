@@ -1,9 +1,10 @@
 /**
  * What the input checks of the Erlang and Elixir packages share (input.check.ts here, and
- * ../elixir/input.check.ts): programs run with the reader's input, after hidden lines and two at
- * once, on each virtual machine of a package, under Node.js in the world the sandbox frame gives a
- * worker.
+ * ../elixir/input.check.ts): programs run with the reader's input, after hidden lines, two at once,
+ * and many times in a row, on each virtual machine of a package, under Node.js in the world the
+ * sandbox frame gives a worker.
  */
+import { readFileSync } from "node:fs";
 import { type Produced, startPackage } from "@paidia/core/conformance";
 
 export interface Case {
@@ -215,4 +216,38 @@ export async function checkTogether(
     }
     await pkg.close();
   }
+}
+
+/** The address space this process holds, in GB. Only Linux says it: elsewhere the check passes. */
+function addressSpace(): number {
+  if (process.platform !== "linux") return 0;
+  const [, kB] = /VmSize:\s*(\d+)/.exec(readFileSync("/proc/self/status", "utf8")) ?? [];
+  return Math.round(Number(kB) / 1e6);
+}
+
+/**
+ * Runs a program `runs` times in one worker: none of their virtual machines may stay. One that does
+ * holds at least 8 GB of the address space, whatever it uses: Chromium has room for 125.
+ */
+export async function checkMemory(
+  dir: string,
+  variant: number,
+  runs: number,
+  text: string,
+): Promise<void> {
+  const pkg = await startPackage(dir, { roles: ["outputs"], variant });
+  const uri = pkg.open(text, { uri: "playground:///check/memory" });
+  let first = 0;
+  let most = 0;
+  for (let i = 0; i < runs; i++) {
+    const { status } = await pkg.produce({ output: "run", textDocument: { uri }, trigger: "run" });
+    if (status !== "ok") throw new Error(`run ${i} of ${runs} ended with ${status}`);
+    if (i === 5) first = addressSpace();
+    if (i >= 5) most = Math.max(most, addressSpace());
+  }
+  await pkg.close();
+  const ok = most - first < 100;
+  const said = `${runs} runs in a row: ${first} GB of addresses after 5, ${most} GB at most`;
+  console.log(`${ok ? "ok  " : "FAIL"} ${variant} ${said}`);
+  if (!ok) process.exit(1);
 }

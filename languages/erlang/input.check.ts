@@ -3,12 +3,13 @@
  * machines: the `run` output takes `stdin` and `argv`, and the program reads the first with
  * `io:get_line`, `io:fread` and `io:read`, the second as the argument of `main/1`; that a run
  * leaves nothing to the next; what each virtual machine does where it is not the ordinary one
- * (behaviours.check.ts); and that two at once do not mix. Run by the `erlang-input` check:
+ * (behaviours.check.ts); that two at once do not mix; and that many in a row leave no memory taken.
+ * Run by the `erlang-input` check:
  *
  *   node languages/erlang/input.check.ts <package-dir>
  */
 import { behaviours } from "./behaviours.check.ts";
-import { checkHidden, checkInput, checkTogether } from "./input-cases.check.ts";
+import { checkHidden, checkInput, checkMemory, checkTogether } from "./input-cases.check.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -120,3 +121,9 @@ loop() -> spawn(fun() -> receive never -> ok end end), loop().
 `,
   },
 });
+
+const plain = 'main(_) -> io:format("done").\n';
+const timed = 'main(_) -> erlang:send_after(3_600_000, self(), late), io:format("done").\n';
+await checkMemory(dir, 0, 30, timed);
+await checkMemory(dir, 1, 200, plain);
+await checkMemory(dir, 1, 100, timed);

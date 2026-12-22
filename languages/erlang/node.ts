@@ -17,6 +17,16 @@ export async function importModule(path: string): Promise<unknown> {
   return load(world.url(path));
 }
 
+/**
+ * Node.js 24 may crash as a whole when a worker ends while it compiles a WebAssembly module as a
+ * stream, which a virtual machine started ahead makes likely. From the module's bytes it does not.
+ */
+export function provideCompiler(): void {
+  if (world.node === undefined) return;
+  WebAssembly.instantiateStreaming = async (response, imports) =>
+    WebAssembly.instantiate(await (await response).arrayBuffer(), imports);
+}
+
 /** A location, which Emscripten's loader reads the script's directory from. */
 export function provideLocation(): void {
   const scope = globalThis as unknown as { location?: unknown };

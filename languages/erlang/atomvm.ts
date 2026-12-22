@@ -7,7 +7,7 @@
 import type { Stream } from "../print.ts";
 import { reports } from "./crash.ts";
 import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
-import { provideLocation } from "./node.ts";
+import { provideCompiler, provideLocation } from "./node.ts";
 
 /** What is used of Emscripten's module and AtomVM's additions to it. */
 interface AtomVM {
@@ -60,6 +60,7 @@ let files: Promise<{ create: (module: object) => Promise<unknown>; library: Uint
 async function load() {
   const library = new Uint8Array(await (await fetch("erlang.avm")).arrayBuffer());
   provideLocation();
+  provideCompiler();
   importScripts("AtomVM.js");
   const { Module } = globalThis as unknown as {
     Module: (module: object) => Promise<unknown>;

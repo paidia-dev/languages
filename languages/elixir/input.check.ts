@@ -105,6 +105,12 @@ IO.puts(File.read!(Path.expand("~/notes.txt")))
     says: /^incompatible types [ -~\s]*binary\(\)[ -~\s]*$/,
   },
   {
+    name: "System.stop ends the program with its status",
+    text: 'IO.puts("last")\nSystem.stop(3)\n',
+    prints: "last\nThe program ended with status 3.\n",
+    status: "error",
+  },
+  {
     name: "a function in an error is named by the program's file",
     text: "f = fn x -> x end\nf.(1, 2)\n",
     prints: /BadArityError\) #Function<.* in file:main\.exs> with arity 1/,

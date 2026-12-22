@@ -6,7 +6,7 @@
  */
 import type { Stream } from "../print.ts";
 import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
-import { importModule, provideWorkers } from "./node.ts";
+import { importModule, provideCompiler, provideWorkers } from "./node.ts";
 import { entries } from "./tar.ts";
 
 /** What is used of Emscripten's module and Popcorn's additions to it. */
@@ -65,6 +65,7 @@ export async function startBeam(applications: string[], module: string): Promise
   if (typeof SharedArrayBuffer === "undefined")
     throw new Error("The BEAM's threads need shared memory, which this frame does not have.");
   provideWorkers();
+  provideCompiler();
   files ??= Promise.all([
     fetch("otp.tar").then((r) => r.arrayBuffer()),
     importModule("beam.emu.mjs") as Promise<{ default: (options: object) => Promise<Beam> }>,

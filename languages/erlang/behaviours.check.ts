@@ -153,6 +153,50 @@ ran() -> io:format("ran ~n").
     ],
   },
   {
+    name: "a process runs a function built in",
+    text: `main(_) ->
+    Self = self(),
+    spawn(erlang, send, [Self, sent]),
+    receive sent -> io:format("sent ") end,
+    {_, R} = spawn_monitor(erlang, exit, [bye]),
+    receive {'DOWN', R, _, _, Why} -> io:format("~p", [Why]) end.
+`,
+    prints: "sent bye",
+  },
+  {
+    name: "a fun that takes an argument is badarity for a process, and does not run",
+    variant: 1,
+    text: `main(_) ->
+    try spawn(fun(X) -> io:format("ran with ~p", [X]) end), timer:sleep(300)
+    catch error:E -> io:format("~p", [E]) end.
+`,
+    prints: /^(?![^\0]*ran with)[^\0]*badarity/,
+  },
+  {
+    // OTP 29's compiler takes the call for one that never returns: the program crashes its
+    // virtual machine, the ordinary one too.
+    name: "a virtual machine that crashes ends its run with an answer",
+    variant: 0,
+    text: `main(_) ->
+    io:format("first~n"),
+    try spawn(fun(X) -> X end), timer:sleep(300)
+    catch error:E -> io:format("~p", [E]) end.
+`,
+    prints: /^first\n[^\0]*The BEAM stopped: /,
+    status: "error",
+  },
+  {
+    name: "init:stop ends the program with its status",
+    text: 'main(_) -> io:format("last"), init:stop(3).\n',
+    prints: "lastThe program ended with status 3.\n",
+    status: "error",
+  },
+  {
+    name: "a program that goes on after init:stop ends with it",
+    text: 'main(_) -> init:stop(), timer:sleep(30_000), io:format("never").\n',
+    prints: "",
+  },
+  {
     name: "a text of more than 64 KB in the program, which is as long there",
     text: `main(_) -> io:format("~p", [length("${"0123456789".repeat(7000)}")]).\n`,
     prints: "70000",
