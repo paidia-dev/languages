@@ -14,6 +14,8 @@
 #                              x86_64-linux only
 #   packages.lean-remote       remote.js, the worker for the remote, bundled, with the licences of
 #                              what the jail holds
+#   checks.lean-libraries      a package of nixpkgs and a module of the site's own, in a run and
+#                              the editor (./_libraries-check.nix, through a loopback remote)
 #   checks.lean-conformance    the conformance kit through a loopback remote (unsafe-process):
 #                              a diagnostic, hover, completion, every example, cancellation
 #   checks.lean-examples       what the kit does not ask: every example twice, the goals with
@@ -31,8 +33,13 @@
 # browser build of Lean (the framework's threaded variants) will serve it unchanged; only
 # remote.ts, the transport, is Node's.
 #
-# The libraries are Lean's own: Init, Std and Lean. Batteries and Mathlib are an engine option
-# for later (docs/plan.md L23 measures them).
+# The libraries are Lean's own: Init, Std and Lean. `engines.lean pkgs { libraries = [ "Cli" ];
+# sources = { Mine = ./Mine; }; }' adds others (./_libraries.nix, docs/plan.md L62): names in
+# nixpkgs' `leanPackages', each built by this Lean. nixpkgs has them for its own, older Lean, and
+# some, such as Batteries, need the revision for this one: `libraries' may be a function of the set,
+# `lean: [ (lean.batteries.overrideAttrs { version = …; src = …; }) ]'. And files and directories of
+# Lean by the name `import' takes, which the build compiles (languages/lean/libraries.ts).
+# `LEAN_PATH' has all of them, and the jail holds them.
 #
 # Why on a remote: every browser build of Lean needs threads (SharedArrayBuffer), and Lean's
 # server spawns a process per document (the framework's D21). The jail's limits: 2 GiB of
@@ -54,11 +61,45 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) lean-remote;
       remote = import ./_remote.nix { inherit pkgs; };
       toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
+      # nixpkgs' packages, built by the Lean that runs here: a compiled module is for one version.
+      set = pkgs.leanPackages.overrideScope (_: _: { lean4 = toolchain; });
+      needs = library: library.allLeanDeps or [ ];
+      listed = lib.toList (if lib.isFunction libraries then libraries set else libraries);
+      # What cannot be found stops the build with its name, in `added'.
+      published = lib.unique (
+        lib.concatMap (
+          l:
+          let
+            library = if builtins.isString l then set.${l} or null else l;
+          in
+          lib.optionals (lib.isDerivation library) ([ library ] ++ needs library)
+        ) listed
+      );
+      LEAN_PATH = lib.concatMapStringsSep ":" (l: "${l}/.lake/build/lib/lean") published;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "lean";
+        libraries = listed;
+        inherit sources set needs;
+        setName = "pkgs.leanPackages";
+        describe = library: {
+          name = library.lakePackageName or (lib.getName library);
+          version = lib.getVersion library;
+          path = "${library}";
+        };
+        modules = "lean";
+        scripts = [ (root + "/libraries.ts") ];
+        arguments = [ "${toolchain}/bin/lean" ];
+        setup = "export LEAN_PATH=${LEAN_PATH}";
+      };
       workspace = import ./_lean/workspace.nix { inherit pkgs toolchain; };
       src = pkgs.runCommand "playground-lean-files" { } ''
         mkdir -p $out/examples
@@ -83,8 +124,12 @@ let
           toolchain
           workspace
           pkgs.tzdata
-        ];
+          added.built
+        ]
+        ++ published;
         env = {
+          inherit LEAN_PATH;
+          PAIDIA_LIBRARIES = "${added.built}/libraries.json";
           LEAN_NUM_THREADS = "2";
           # The server's log stamps local time; a jail has no /etc/localtime.
           TZ = ":${pkgs.tzdata}/share/zoneinfo/UTC";
@@ -96,10 +141,13 @@ let
         # Lean's server and Init's import: about a second here; a cold page cache takes longer.
         startMs = 10000;
       };
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.lean = cp.mkEngine "lean" (pkgs: { }: mkPackage pkgs);
+  flake.engines.lean = cp.mkEngine "lean" mkPackage;
 
   perSystem =
     {
@@ -108,7 +156,7 @@ in
       ...
     }:
     let
-      lean = mkPackage pkgs;
+      lean = mkPackage pkgs { };
       toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
       wasm = import ./_lean/wasm.nix { inherit pkgs; };
       remote = import ./_remote.nix { inherit pkgs; };
@@ -166,6 +214,7 @@ in
             ../../languages/_remote/child.ts
             ../../languages/_remote/messages.ts
             ../../languages/_remote/build.ts
+            ../../languages/libraries.ts
             (root + "/outputs.json")
           ];
           script = "node languages/_remote/build.ts languages/lean/remote.ts $TMPDIR/worker";
@@ -197,6 +246,47 @@ in
             label = "xyzzy";
           };
           patienceMs = 120000;
+        };
+
+        lean-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = "lean";
+          remote = true;
+          package = self.engines.lean pkgs {
+            libraries = [ "Cli" ];
+            sources.Greeting = root + "/fixtures/Greeting";
+          };
+          program = ''
+            import Cli
+            import Greeting.Polite
+
+            open Cli
+
+            def said (_ : Parsed) : IO UInt32 := pure 0
+
+            def cmd : Cmd := `[Cli|
+              greet VIA said; ["1.0"]
+              "Greets."
+            ]
+
+            #eval cmd.meta.name
+            #eval Greeting.greet "Ada"
+          '';
+          prints = "\"greet\"\n\"Good day, Ada.\"\n";
+          hover = {
+            "greet \"Ada\"" = "Greets politely";
+            "Parsed) :" = "Cli.Parsed";
+          };
+          completion."Greeting.gr" = "greet";
+          missing = {
+            program = "import Clo\n\n#eval 1\n";
+            message = "unknown module Clo. This playground has Cli, Greeting.Polite, besides Lean's own";
+          };
+          refused = [
+            {
+              package = self.engines.lean pkgs { sources.Broken = root + "/fixtures/Broken.lean"; };
+              message = "Broken: Broken.lean:2:20: ";
+            }
+          ];
         };
 
         lean-examples = config.remoteTask {

@@ -1,6 +1,7 @@
 import { ErrorCodes } from "@paidia/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { adapt, type Endpoint, moduleName } from "./adapter.ts";
+import type { Library } from "../libraries.ts";
+import { adapt, type Endpoint, explain, moduleName } from "./adapter.ts";
 
 type Json = Record<string, unknown>;
 
@@ -436,5 +437,24 @@ describe("the adapter", () => {
     await settle();
     expect(sent("$/lean/rpc/connect")).toHaveLength(2);
     expect(t.toHost.find((m) => m["id"] === 5)?.["result"]).toMatchObject({ status: "ok" });
+  });
+});
+
+describe("explain", () => {
+  const libraries = [{ name: "Cli", modules: ["Cli"] }] as Library[];
+
+  it("says what there is where a module is not there", () => {
+    const lean = "unknown module prefix 'Clo'\n\nNo directory 'Clo' or file 'Clo.olean' in …";
+    expect(explain(lean, libraries)).toBe(
+      "unknown module Clo. This playground has Cli, besides Lean's own Init, Std and Lean.",
+    );
+    expect(
+      explain("object file '/nix/a/Cli/B.olean' of module Cli.B does not exist", libraries),
+    ).toBe("unknown module Cli.B. This playground has Cli, besides Lean's own Init, Std and Lean.");
+  });
+
+  it("leaves every other message, and all where the site added nothing", () => {
+    expect(explain("type mismatch", libraries)).toBe("type mismatch");
+    expect(explain("unknown module prefix 'Clo'", [])).toBe("unknown module prefix 'Clo'");
   });
 });

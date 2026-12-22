@@ -35,6 +35,7 @@
  * - Lean's own requests to its client (watching files) are answered here, with nothing.
  */
 import { ErrorCodes, METHOD, METHODS, PROTOCOL_VERSION } from "@paidia/protocol";
+import { available, type Library } from "../libraries.ts";
 import {
   detail,
   GOALS_KIND,
@@ -77,6 +78,8 @@ export interface AdapterOptions {
   server: Endpoint;
   /** The directory Lean's documents are named in, as a `file:` URI ending in `/`. */
   root: string;
+  /** What the site added (docs/plan.md L62). */
+  libraries?: readonly Library[];
 }
 
 type Json = Record<string, unknown>;
@@ -141,8 +144,22 @@ export function moduleName(uri: string): string {
   return /^[A-Za-z_]/.test(word) ? word : `M${word}`;
 }
 
+/** What Lean says of a module that is not there, with the places it looked in. */
+const MISSING =
+  /unknown module prefix '(.*?)'[\s\S]*|object file '.*?' of module (\S+) does not exist[\s\S]*/;
+
+/** Lean's message; for a module that is not there, with what there is, if the site added any. */
+export function explain(message: string, libraries: readonly Library[]): string {
+  if (libraries.length === 0) return message;
+  return message.replace(
+    MISSING,
+    (_, prefix?: string, module?: string) =>
+      `unknown module ${module ?? prefix}. This playground has ${available(libraries)}, besides Lean's own Init, Std and Lean.`,
+  );
+}
+
 /** Starts the adapter between the host and Lean's server; it runs until either side ends. */
-export function adapt({ host, server, root }: AdapterOptions): void {
+export function adapt({ host, server, root, libraries = [] }: AdapterOptions): void {
   const documents = new Map<string, Open>();
   const toServer = new Map<string, string>();
   const toHost = new Map<string, string>();
@@ -267,7 +284,8 @@ export function adapt({ host, server, root }: AdapterOptions): void {
     const params = (message["params"] ?? {}) as Json;
     if (method === "textDocument/publishDiagnostics") {
       const uri = String(params["uri"]);
-      const list = (params["diagnostics"] as Diagnostic[] | undefined) ?? [];
+      const given = (params["diagnostics"] as Diagnostic[] | undefined) ?? [];
+      const list = given.map((d) => ({ ...d, message: explain(d.message, libraries) }));
       const version = (params["version"] as number | undefined) ?? 0;
       diagnostics.set(uri, { version, list });
       notify();
