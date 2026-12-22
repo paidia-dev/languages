@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Files, Wasi } from "./wasi.ts";
 
 /** A module's memory, and the calls it makes of `wasi`. */
@@ -19,10 +19,26 @@ function connected(files: Files) {
     expect(call("path_filestat_get", 3, 0, ...path(name), 256)).toBe(0);
     return [view.getBigUint64(256 + 40, true), view.getBigUint64(256 + 48, true)];
   };
-  return { call, path, times };
+  /** What a clock shows. */
+  const clock = (id: number) => {
+    expect(call("clock_time_get", id, 0n, 256)).toBe(0);
+    return view.getBigUint64(256, true);
+  };
+  return { call, path, times, clock };
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("Wasi", () => {
+  it("has a time of day that goes on between two milliseconds of `Date.now`", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    const now = vi.spyOn(performance, "now").mockReturnValue(5.25);
+    const { clock } = connected(new Files());
+    expect([clock(0), clock(1)]).toEqual([1_000_000_000n, 5_250_000n]);
+    now.mockReturnValue(5.75);
+    expect([clock(0), clock(1)]).toEqual([1_000_500_000n, 5_750_000n]);
+  });
+
   it("gives a file the time it was made at, and keeps the times a program sets", () => {
     let now = 5n;
     const files = new Files(1 << 20, () => now);

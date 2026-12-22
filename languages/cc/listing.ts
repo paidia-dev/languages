@@ -4,7 +4,7 @@
  * library left out. Line tables (`-gline-tables-only`) say which line a part comes from.
  */
 import type { Item, Range } from "@paidia/protocol";
-import type { Source } from "./source.ts";
+import { CONTEXT, type Source } from "./source.ts";
 
 interface Mapping {
   from: Range;
@@ -96,8 +96,8 @@ function write(listing: Listing, parts: Part[]) {
   }
 }
 
-/** Which place in the reader's code a line of LLVM's IR comes from, of the text `lines`. */
-function placesOfIr(lines: string[], source: Source) {
+/** Which place in the files that `holds` names a line of LLVM's IR comes from, of the text `lines`. */
+function placesOfIr(lines: string[], holds: (name: string) => boolean) {
   // The debug information: a location is a line and a scope, a scope leads to a file.
   const nodes = new Map<string, string>();
   for (const line of lines) {
@@ -119,7 +119,7 @@ function placesOfIr(lines: string[], source: Source) {
       const node: string = nodes.get(id) ?? "";
       const [line, column] = ["line", "column"].map((name) => Number(field(node, name) ?? 0));
       const place = { name: fileOf(id), line: line as number, column: column as number };
-      if (source.holds(place.name)) return place;
+      if (holds(place.name)) return place;
       id = field(node, "inlinedAt");
     }
     return undefined;
@@ -131,10 +131,13 @@ function placesOfIr(lines: string[], source: Source) {
   };
 }
 
-/** Where the reader's code first uses the function or variable `symbol`, in clang's IR of it. */
+/**
+ * Where the reader's code, or what comes before it, first uses the function or variable `symbol`, in
+ * clang's IR of both.
+ */
 export function useInIr(output: string, source: Source, symbol: string): Place | undefined {
   const lines = output.split("\n");
-  const placeOf = placesOfIr(lines, source);
+  const placeOf = placesOfIr(lines, (name) => source.holds(name) || name === CONTEXT);
   for (const [i, line] of lines.entries())
     if (/^ /.test(line) && [...line.matchAll(IR_NAMES)].some(([, a, b]) => (a ?? b) === symbol)) {
       const place = placeOf(i);
@@ -147,7 +150,7 @@ const IR_NAMES = /@(?:"([^"]*)"|([\w.$-]+))/g;
 /** `-S -emit-llvm -gline-tables-only`. */
 export function llvmIr(output: string, source: Source): Item {
   const lines = output.split("\n");
-  const placeOf = placesOfIr(lines, source);
+  const placeOf = placesOfIr(lines, (name) => source.holds(name));
   const parts: Part[] = [];
   let library = 0;
   for (let i = 0; i < lines.length; i++) {

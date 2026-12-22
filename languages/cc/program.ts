@@ -14,7 +14,7 @@ export interface Ended {
 }
 
 const FULL =
-  "Segmentation fault: the stack is full: a recursion that never ends, or one too deep for this browser";
+  "Segmentation fault: the stack is full: a recursion that never ends or is too deep for this browser, or local variables too large for it";
 /** What a trap means, by the browsers' words for it. */
 const TRAPS: [RegExp, status: number, reason: string][] = [
   [/unreachable/i, 134, "Aborted"],
@@ -48,13 +48,15 @@ export async function runProgram(
   // The C library keeps a line without its end: shown before what the program writes to stderr or
   // ends with, the order is the program's own (runtime/ubsan.c has `flush`).
   const flush = () => wasi.run(instance, "flush");
+  const clock = timeOfDay();
   const wasi = new Wasi({
     ...options,
     write: (stream, bytes) => {
       if (stream === 2) flush();
       options.write(stream, bytes);
     },
-    files: new Files(ROOM, timeOfDay),
+    files: new Files(ROOM, clock),
+    timeOfDay: clock,
     stdin: { rest: new TextEncoder().encode(options.stdin) },
   });
   const { instance } = await WebAssembly.instantiate(program as BufferSource, {

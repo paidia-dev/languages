@@ -53,6 +53,11 @@ int main() { printf("before"); return deep(0); }
     want: ["error", "before", "the stack is full"],
   },
   {
+    name: "local variables that the stack has no room for",
+    text: "int main() {\n  int a[3000000];\n  a[0] = 1;\n  return a[0];\n}\n",
+    want: ["error", "the stack is full", "local variables too large for it"],
+  },
+  {
     name: "a null pointer is undefined behaviour, with its place",
     text: "int main(int argc, char **argv) {\n  int *p = argc > 5 ? &argc : 0;\n  return *p;\n}\n",
     want: ["error", "3:10", "null pointer"],
@@ -78,6 +83,11 @@ int main() { printf("before"); return deep(0); }
     want: ["error", "there is no function main, where a program starts"],
   },
   {
+    name: "a main with one parameter",
+    text: "int main(int argc) { return argc; }\n",
+    want: ["error", "only one parameter on 'main'", "it takes none, or both"],
+  },
+  {
     name: "a main that takes the environment",
     text: `#include <stdio.h>
 int main(int argc, char **argv, char **env) { printf("%d %s %d", argc, argv[0], env[0] != 0); }
@@ -86,14 +96,21 @@ int main(int argc, char **argv, char **env) { printf("%d %s %d", argc, argv[0], 
   },
   {
     name: "C23's binary numbers, printed and read",
-    text: `#include <stdio.h>
+    text: `#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <wchar.h>
 int main() {
   int n = 0;
-  sscanf("0b101", "%i", &n);
-  printf("%b %#b %08b %d", 10, 10, 5, n);
+  uint64_t m = 0;
+  wchar_t wide[9];
+  sscanf("0b101 0b110", "%i %" SCNb64, &n, &m);
+  printf("%b %#b %08b %" PRIb8 " %#" PRIB64 "\\n", 10, 10, 5, 7, m);
+  swprintf(wide, 9, L"%b", 9);
+  printf("%d %ld %ls\\n", n, strtol("0b11", nullptr, 0), wide);
 }
 `,
-    want: ["ok", "1010 0b1010 00000101 5"],
+    want: ["ok", "1010 0b1010 00000101 111 0B110", "5 3 1001"],
   },
   {
     name: "a file has the time it was written at, and the one a program gives it",
@@ -167,6 +184,41 @@ int main(int argc, char **) {
 const own: Record<typeof id, Produces[]> = {
   c: [
     {
+      name: "a main that returns nothing",
+      text: "void main() {}\n",
+      want: ["error", "error: ", "return type of 'main' is not 'int'", "change return type"],
+    },
+    {
+      name: "a function of the program's own named as one of the C library",
+      text: `#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+void signal(const char *what) {
+  char copy[16];
+  strcpy(copy, what);
+  puts(copy);
+}
+int main(void) {
+  signal("own signal");
+  assert(false);
+}
+`,
+      want: ["error", "own signal", "Assertion failed: false", "Aborted"],
+    },
+    {
+      name: "a handler of SIGABRT",
+      text: `#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+void handle(int) { puts("handled"); }
+int main(void) {
+  signal(SIGABRT, handle);
+  abort();
+}
+`,
+      want: ["error", "handled", "Aborted"],
+    },
+    {
       name: "longjmp",
       text: `#include <setjmp.h>
 #include <stdio.h>
@@ -204,20 +256,58 @@ int main() { throw std::runtime_error("no luck"); }
     {
       name: "a template without its base case",
       text: TOO_DEEP.cpp,
-      want: ["error", "ecursive template instantiation exceeded maximum depth", "1:6"],
+      want: ["error", "ecursive template instantiation exceeded maximum depth of 256", "1:6"],
     },
     {
-      name: "a wait for a thread, of which there are none",
-      text: `#include <cstdio>
+      name: "a constexpr function without its base case",
+      text: "constexpr int f(int n) { return f(n - 1); }\nconstexpr int a = f(1);\nint main() {}\n",
+      want: ["error", "constexpr evaluation exceeded maximum depth of 256 calls", "2:1"],
+    },
+    ...Object.entries({
+      mutex: "std::mutex m; m.lock(); m.lock();",
+      atomic: "std::atomic<int> a{1}; a.wait(2); a.wait(1);",
+      "64-bit atomic": "std::atomic<long long> a{1}; a.wait(1);",
+      semaphore: "std::counting_semaphore<2> s{1}; s.acquire(); s.acquire();",
+      latch: "std::latch l{2}; l.count_down(); l.wait();",
+      barrier: "std::barrier b{2}; b.arrive_and_wait();",
+    }).map(([what, waits]) => ({
+      name: `a wait for a thread, of which there are none: ${what}`,
+      text: `#include <atomic>
+#include <barrier>
+#include <cstdio>
+#include <latch>
 #include <mutex>
+#include <semaphore>
 int main() {
-  std::mutex m;
   std::printf("before");
-  m.lock();
-  m.lock();
+  ${waits}
 }
 `,
       want: ["error", "before", "this waits for another thread, and there are none here"],
+    })),
+    {
+      name: "a wait with a time ends",
+      text: `#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <print>
+#include <semaphore>
+int main() {
+  using namespace std::chrono_literals;
+  const auto start = std::chrono::steady_clock::now();
+  std::binary_semaphore semaphore{0};
+  std::timed_mutex mutex;
+  mutex.lock();
+  std::mutex other;
+  std::unique_lock lock{other};
+  std::condition_variable condition;
+  int early = semaphore.try_acquire_for(30ms) + mutex.try_lock_for(30ms);
+  for (int i = 0; i < 100; i++)
+    early += condition.wait_for(lock, 3ms) == std::cv_status::no_timeout;
+  std::println("{} {}", early, std::chrono::steady_clock::now() - start >= 360ms);
+}
+`,
+      want: ["ok", "0 true"],
     },
     {
       name: "the standard library as a module",
@@ -247,6 +337,25 @@ for (const { name, output = "run", options, text, want } of [...both, ...own[id]
   );
   run.notify("textDocument/didClose", { textDocument: { uri } });
   expect(name, [status, ...items.map((i) => JSON.stringify(i.data))].join("\n"), want);
+}
+
+if (id === "cpp") {
+  // One head more than are kept precompiled, each used again.
+  const heads = ["array", "bit", "limits", "numbers", "utility"];
+  const all: string[] = [];
+  for (const name of [...heads, ...heads]) {
+    const uri = run.open(
+      `#include <cstdio>\n#include <${name}>\nint main() { std::puts("${name}"); }\n`,
+      { uri: "playground:///check/heads" },
+    );
+    const { items } = await run.produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      TIMEOUT,
+    );
+    run.notify("textDocument/didClose", { textDocument: { uri } });
+    all.push(items.map((i) => (i.data as { text: string }).text.trim()).join());
+  }
+  expect("texts with more heads than are kept", all.join(), [[...heads, ...heads].join()]);
 }
 
 /** An output's texts of a document, after `hidden` lines that the reader does not see. */
@@ -395,7 +504,7 @@ for (const [variant, worker] of ["clangd", "clang"].entries()) {
     const template = lsp.open(TOO_DEEP.cpp, { uri: "playground:///check/template" });
     expect(`${worker}: a template without its base case`, await messages(template), [
       "0:59",
-      "ecursive template instantiation exceeded maximum depth",
+      "ecursive template instantiation exceeded maximum depth of 256",
     ]);
   }
   if (worker === "clangd") {

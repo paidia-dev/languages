@@ -41,9 +41,10 @@
 # Licences: LLVM (clang, lld, libc++, compiler-rt) is Apache-2.0 with LLVM's
 # exception, but for a few sources: its regular expressions are Spencer-94, its
 # Unicode tables and conversions Unicode-DFS-2015 and -2016, libc++'s printing of
-# numbers BSL-1.0, MD5 and SHA-1 in the public domain, others BSD, ISC and CC0. The C library is MIT, BSD, ISC
-# and CC0 in parts, its mathematics SunPro. The grammars are MIT. Each is
-# shipped beside the files, with the notices that only a source has.
+# numbers BSL-1.0, MD5 and SHA-1 in the public domain, others BSD, ISC and CC0.
+# The C library is MIT, BSD, ISC and CC0 in parts, its mathematics SunPro. The
+# grammars are MIT. Each is shipped beside the files, with the notices that only
+# a source has.
 {
   lib,
   self,
@@ -120,7 +121,7 @@ let
   languages = {
     c = {
       name = "C";
-      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one: a long has 4 bytes. An overflow, an index outside a declared array, a null pointer, a division by zero or memory freed twice ends it with a message. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
+      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one: a long has 4 bytes. An overflow, an index outside a declared array, a null pointer, a division by zero or memory freed twice ends it with a message; a use after free, an index past what malloc gave or an uninitialised variable goes unnoticed. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
       aliases = [ "c23" ];
       extensions = [
         ".c"
@@ -159,7 +160,7 @@ let
     };
     cpp = {
       name = "C++";
-      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one (a long has 4 bytes), with exceptions. An overflow, an index outside an array or a vector, a null pointer, a division by zero or memory freed twice ends it with a message. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
+      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one (a long has 4 bytes), with exceptions. An overflow, an index outside an array or a vector, a null pointer, a division by zero or memory freed twice ends it with a message; a use after delete, an iterator that is no longer valid or an uninitialised variable goes unnoticed. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
       aliases = [
         "cxx"
         "cplusplus"

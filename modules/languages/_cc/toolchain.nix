@@ -223,7 +223,7 @@ let
         chmod u+w $out/lib/*
         llvm-ar r $out/lib/libc.a long/{floatscan,strtod,wcstod}.c.obj new/*
         llvm-ar r $out/lib/libwasi-emulated-signal.a signal.c.obj
-        cp $musl/include/inttypes.h $out/include/
+        cp $src/libc-bottom-half/headers/public/__header_inttypes.h $out/include/
       '';
 
   # As the workers compile C++ (languages/cc/toolchain.ts).
@@ -239,12 +239,12 @@ let
         mkdir $out
         flags=(${forPrograms} -Wall -Wextra -Werror)
         cpp=(-std=c++26 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false)
-        for name in ubsan main library; do
+        for name in ubsan main library abort; do
           ${clang}/bin/clang "''${flags[@]}" -std=gnu23 -D_WASI_EMULATED_SIGNAL \
             -c ${../../../languages/cc/runtime}/$name.c -o $name.o
         done
         cp ubsan.o $out/
-        llvm-ar rc $out/library.a main.o library.o
+        llvm-ar rc $out/library.a main.o library.o abort.o
         ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" -c ${../../../languages/cc/runtime}/start.cpp -o $out/start.o
         # The standard library's modules hold no code but their initializers, which `import' calls.
         module=(-w -Wno-reserved-module-identifier -fmodule-file=std=std.pcm

@@ -11,7 +11,8 @@ export type LanguageId = "c" | "cpp";
 /** What the compiler calls the reader's code. */
 export const MAIN: Record<LanguageId, string> = { c: "main.c", cpp: "main.cpp" };
 const HIDDEN = "prelude.h";
-const CONTEXT = "context.h";
+/** The text a host puts before the document. */
+export const CONTEXT = "context.h";
 
 const LINE_BREAK = /\r\n|\r|\n/;
 

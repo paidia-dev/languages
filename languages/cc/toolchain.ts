@@ -17,11 +17,28 @@ import { untar } from "./tar.ts";
 import { Files, STACK_FULL, Wasi } from "./wasi.ts";
 
 /**
+ * How deep a C++ template may use itself, and a `constexpr` function call itself. clang allows 1024
+ * and 512, more than a browser's stack holds: with these, a template without its base case is an
+ * error at its place, the same one in the editor and in a run.
+ */
+const DEPTH = ["-ftemplate-depth=256", "-fconstexpr-depth=256"];
+/**
+ * The same for a second look at what ended clang: one that has just started has slower code, whose
+ * frames are larger, and may not reach 256.
+ */
+const SAFE_DEPTH = ["-ftemplate-depth=100", "-fconstexpr-depth=100"];
+/** What clang then says; the number is not the reader's. */
+const TOO_DEEP = /exceeded maximum depth of 100(?: calls)?/g;
+/** Where a full stack has ended clang. */
+const NESTED = "nested too deeply for clang in this browser";
+
+/**
  * The newest standard clang knows of each language. C in clang's own mode, `gnu`: in the strict one
  * the C library hides what POSIX adds to C's headers, `M_PI`, `getline` and `nanosleep` too.
  */
 export const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> = {
-  c: { driver: "clang", flags: ["-std=gnu23"] },
+  // A `main` of another type than `int` does not start, so clang's warning of it is an error.
+  c: { driver: "clang", flags: ["-std=gnu23", "-Werror=main-return-type"] },
   // libc++'s own checks: an index out of a vector's bounds, an empty optional's value.
   cpp: {
     driver: "clang++",
@@ -29,17 +46,10 @@ export const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> =
       "-std=c++26",
       "-fwasm-exceptions",
       "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG",
+      ...DEPTH,
     ],
   },
 };
-/**
- * How deep a C++ template may use itself in the editor. clang allows 1024, a browser's stack far
- * less: a template without its base case would end clangd, where with this it says so at its
- * place.
- */
-export const EDITOR_DEPTH = "-ftemplate-depth=256";
-/** The same for a second look at what ended clang: a fresh clang has slower code and larger frames. */
-const SAFE_DEPTH = "-ftemplate-depth=100";
 export const FLAGS = [
   "--sysroot=/sysroot",
   "-resource-dir",
@@ -88,7 +98,15 @@ const LINK = [
 /** Our own objects (./runtime): what every program is linked with, and what it may need. */
 const RUNTIME = "/sysroot/lib/playground";
 const LINK_ALL = [`${RUNTIME}/ubsan.o`, `${RUNTIME}/library.a`];
-const LINK_CPP = [`${RUNTIME}/start.o`, `${RUNTIME}/std.o`, `${RUNTIME}/std.compat.o`, "-lunwind"];
+const LINK_CPP = [
+  `${RUNTIME}/start.o`,
+  `${RUNTIME}/std.o`,
+  `${RUNTIME}/std.compat.o`,
+  "-lunwind",
+  // libc++'s waits for another thread (./runtime/library.c).
+  "-Wl,--wrap=_ZNSt3__220__atomic_wait_nativeILm8EEEvPKvS2_",
+  "-Wl,--wrap=_ZNSt3__226__atomic_wait_global_tableEPKvx",
+];
 /** The names for precompiled heads: one more than are kept, those of a page's playgrounds. */
 const HEADS = [1, 2, 3, 4, 5].map((n) => `head-${n}`);
 /**
@@ -96,6 +114,9 @@ const HEADS = [1, 2, 3, 4, 5].map((n) => `head-${n}`);
  * changes nothing in a header but `__OPTIMIZE__`. The other options are always the same.
  */
 const UNCHECKED = ["-fno-validate-pch"];
+
+/** lld's warning of a `main` with one parameter: nothing can call it, and the program would trap. */
+export const MISMATCH = /^wasm-ld: warning: function signature mismatch: main$/m;
 
 /** What a run of clang or lld came to. */
 export interface Ran {
@@ -110,9 +131,7 @@ export interface Ran {
 export function whyStopped(error: unknown): string {
   // Its own stack lies below everything else: one that is full leaves the memory.
   const deep = STACK_FULL.test(String(error)) || /out of bounds/i.test(String(error));
-  return deep
-    ? "the code is nested too deeply for clang in this browser"
-    : `clang stopped: ${error}`;
+  return deep ? `the code is ${NESTED}` : `clang stopped: ${error}`;
 }
 
 const decode = (chunks: Uint8Array[]) => {
@@ -228,8 +247,9 @@ export class Toolchain {
       this.drive([...modules, ...options, main], [...precompiled, ...frontend]);
     let ran = await drive(options);
     if (ran.stopped && this.language === "cpp") {
-      const again = await drive(["-fsyntax-only", SAFE_DEPTH]);
-      if (!again.ok && !again.stopped) ran = again;
+      const again = await drive(["-fsyntax-only", ...SAFE_DEPTH]);
+      if (!again.ok && !again.stopped)
+        ran = { ...again, stderr: again.stderr.replace(TOO_DEEP, `is ${NESTED}`) };
     }
     return { ...ran, stderr: inPlace(ran.stderr, main) };
   }
@@ -245,7 +265,7 @@ export class Toolchain {
       "-o",
       "main.wasm",
     ]);
-    const program = ran.ok ? this.output("main.wasm") : undefined;
+    const program = ran.ok && !MISMATCH.test(ran.stderr) ? this.output("main.wasm") : undefined;
     return program ? { ...ran, program } : ran;
   }
 

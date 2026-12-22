@@ -15,15 +15,7 @@ import type { Endpoint } from "@paidia/worker";
 import { adapt } from "./adapter.ts";
 import { MAIN } from "./source.ts";
 import { untar } from "./tar.ts";
-import {
-  FLAGS,
-  LANGUAGE,
-  load,
-  loadProgram,
-  modulesOf,
-  EDITOR_DEPTH,
-  whyStopped,
-} from "./toolchain.ts";
+import { FLAGS, LANGUAGE, load, loadProgram, modulesOf, whyStopped } from "./toolchain.ts";
 import { Files, Wasi } from "./wasi.ts";
 import { configured } from "./worker.ts";
 
@@ -88,14 +80,7 @@ configured(async ({ id, version }) => {
     serverInfo: { name: id, version },
     main: MAIN[id],
     modules: (text) => modulesOf(id, text, files, load),
-    command: (file, modules) => [
-      driver,
-      ...FLAGS,
-      ...flags,
-      ...(id === "cpp" ? [EDITOR_DEPTH] : []),
-      ...modules,
-      file,
-    ],
+    command: (file, modules) => [driver, ...FLAGS, ...flags, ...modules, file],
     opened: (path) => files.write(path, ""),
     close: () => scope.close(),
   });

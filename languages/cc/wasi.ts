@@ -151,13 +151,21 @@ export class Files {
 }
 
 const nanoseconds = (milliseconds: number) => BigInt(Math.round(milliseconds * 1000)) * 1000n;
-/** The time of day, in nanoseconds since 1970. */
-export const timeOfDay = () => nanoseconds(Date.now());
+/**
+ * A clock that gives the time of day, in nanoseconds since 1970. It goes on with the clock that
+ * measures: `Date.now` counts whole milliseconds, and what waits until a time would wake too early.
+ */
+export function timeOfDay(): () => bigint {
+  const start = nanoseconds(Date.now()) - nanoseconds(performance.now());
+  return () => start + nanoseconds(performance.now());
+}
 
 export interface Options {
   files: Files;
   /** The program's name, then its arguments. */
   args: string[];
+  /** The time of day, if the files have the same clock. */
+  timeOfDay?: () => bigint;
   /** The standard input: what is not read of it. */
   stdin?: { rest: Uint8Array };
   /** What the module writes to its standard output (1) and error (2); valid during the call. */
@@ -187,11 +195,13 @@ export class Wasi {
   /** The import module `wasi_snapshot_preview1`. */
   readonly imports: Functions;
   readonly #options: Options;
+  readonly #timeOfDay: () => bigint;
   readonly #descriptors = new Map<number, Descriptor>();
   #memory!: WebAssembly.Memory;
 
   constructor(options: Options) {
     this.#options = options;
+    this.#timeOfDay = options.timeOfDay ?? timeOfDay();
     for (const target of [0, 1, 2, options.files.root] as const)
       this.#descriptors.set(this.#descriptors.size, { target, position: 0, append: false });
     this.imports = this.#functions();
@@ -344,7 +354,7 @@ export class Wasi {
 
   #now(clock: number): bigint {
     // 0 is the time of day; 1 a clock that never goes back, 2 and 3 the processor's time.
-    return clock === 0 ? timeOfDay() : nanoseconds(performance.now());
+    return clock === 0 ? this.#timeOfDay() : nanoseconds(performance.now());
   }
 
   /** Waits for the soonest of the subscribed clocks. Nothing can block here, so it computes. */

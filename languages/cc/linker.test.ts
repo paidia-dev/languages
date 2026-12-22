@@ -32,11 +32,31 @@ describe("linkerErrors", () => {
     ]);
   });
 
-  it("says that a program has no main, and shows any other error as lld says it", () => {
-    const said = `${undefinedSymbol("main")}wasm-ld: error: unknown file type: main.o\n`;
+  it("gives the place in what comes before the document, which has no range there", () => {
+    const said = undefinedSymbol("_ZN6Animal5speakEv");
+    const before = IR.replace('filename: "main.cpp"', 'filename: "context.h"');
+    expect(linkerErrors(said, said, before, SOURCE)).toEqual([
+      expect.objectContaining({ place: "context.h:4:5" }),
+    ]);
+  });
+
+  it("says what is wrong with main, and shows any other error as lld says it", () => {
+    const mismatch = `wasm-ld: warning: function signature mismatch: main
+>>> defined as (i32, i32, i32) -> i32 in /sysroot/lib/playground/library.a(main.o)
+>>> defined as (i32) -> i32 in main.o
+`;
+    const twice = `wasm-ld: error: duplicate symbol: raise
+>>> defined in main.o
+>>> defined in /sysroot/lib/wasm32-wasip1/libwasi-emulated-signal.a(signal.c.obj)
+`;
+    const said = undefinedSymbol("main") + mismatch + twice;
     expect(linkerErrors(said, said, "", SOURCE)).toEqual([
       { message: "there is no function main, where a program starts" },
-      { message: "unknown file type: main.o" },
+      { message: "main has one parameter: it takes none, or both `int argc, char *argv[]`" },
+      {
+        message:
+          "duplicate symbol: raise\n>>> defined in main.o\n>>> defined in libwasi-emulated-signal.a(signal.c.obj)",
+      },
     ]);
   });
 });
