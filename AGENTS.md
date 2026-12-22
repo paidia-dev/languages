@@ -69,7 +69,8 @@ fix-ups as consuming sites report them.
    for data also the W3C Document licence (the author, 2026-12-02). For a bundled toolchain
    shipped unmodified, also PHP-3.01, GPL-2.0-only WITH Classpath-exception-2.0, EPL-1.0 and
    EPL-2.0 (L20); OpenJDK's `java.base` classes under the second also as Scala's class path
-   (L30). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
+   (L30), and OpenJDK's javac, translated to WebAssembly by TeaVM with small published patches (the
+   author, 2026-12-21; L38). For Pyodide's wheels of a Python package's `packages`, also MIT-CMU (Pillow)
    and PSF-2.0 (matplotlib); for libraries and fonts bundled unmodified inside an approved
    package, also FTL, IJG, Qhull, Bitstream-Vera, LicenseRef-BaKoMa, Knuth-CTAN and APAFML
    (L28). For MathComp in the Rocq packages, also CECILL-B (the author, 2026-12-18).
@@ -90,8 +91,9 @@ fix-ups as consuming sites report them.
    Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
-   where it would otherwise not work. The author allowed one larger one: the waits and locks of .NET
-   on one thread, about 450 lines (L53, 2026-12-22).
+   where it would otherwise not work. The author allowed two larger ones: the waits and locks of .NET
+   on one thread, about 450 lines (L53, 2026-12-22), and mends to TeaVM's class library for Java,
+   about 480 lines (L38, 2026-12-22).
 
 ## Writing
 
