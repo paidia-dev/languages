@@ -200,6 +200,9 @@
               inherit (overrides) packageSourceOverrides;
             };
             inherit (overrides) env;
+            # npm's note of what it installed names the store path of each archive: with
+            # it, who downloads node_modules downloads the archives as well.
+            postInstall = "rm $out/node_modules/.package-lock.json";
           };
         };
 
@@ -247,7 +250,7 @@
           type = lib.types.functionTo lib.types.package;
           readOnly = true;
           description = ''
-            `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { }, full ? false }`
+            `{ name, script, sources ? fileSets.sources, files ? [ ], installPhase ? "touch $out", nativeBuildInputs ? [ ], env ? { }, passthru ? { }, full ? false }`
             to a derivation that runs `script` in a copy of `sources` plus `files` (paths or
             filesets), with node_modules linked from `packages.node-modules-workers`
             (`@paidia/protocol`, `/worker` and Shiki's `core', `engine-javascript` and
@@ -273,11 +276,13 @@
             installPhase ? "touch $out",
             nativeBuildInputs ? [ ],
             env ? { },
+            passthru ? { },
             full ? false,
           }:
           pkgs.stdenvNoCC.mkDerivation {
             pname = "${package.name}-${name}";
             inherit (package) version;
+            inherit passthru;
             src = lib.fileset.toSource {
               root = ../.;
               fileset = lib.fileset.unions ([ sources ] ++ files);
