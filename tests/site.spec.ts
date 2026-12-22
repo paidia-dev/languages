@@ -9,6 +9,7 @@
  * check and command set.
  */
 import { expect, type Page, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { DOCS } from "./sites.ts";
 
 test.skip(!process.env["E2E_DOCS"], "no site (E2E_DOCS)");
@@ -37,7 +38,7 @@ const violations = (page: Page) => {
 
 test("the home page's JavaScript playground runs", async ({ page }) => {
   const found = violations(page);
-  await page.goto(`${DOCS}/`);
+  await openPage(page, `${DOCS}/`);
   const js = page.locator('paidia-playground[language="javascript"]');
   await expect(js.locator(".pg-run")).toHaveText(/^Run \([\d.]+ (kB|MB)\)$/);
   await js.locator(".pg-run").click();
@@ -49,7 +50,7 @@ test("every language has a page of examples, and no page reports a policy violat
   page,
 }) => {
   const found = violations(page);
-  await page.goto(`${DOCS}/languages/`);
+  await openPage(page, `${DOCS}/languages/`);
   const links = page.locator(".languages a");
   // Every package of the repository's list (E2E_LANGUAGES), and no template or test package.
   const pages = LANGUAGES.map((id) => `/languages/${id}/`);
@@ -57,7 +58,7 @@ test("every language has a page of examples, and no page reports a policy violat
   const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
   expect(hrefs.sort()).toEqual(pages.sort());
   for (const href of hrefs) {
-    await page.goto(`${DOCS}${href}`);
+    await openPage(page, `${DOCS}${href}`);
     await expect(page.locator("paidia-playground .pg-run").first()).toBeVisible();
   }
   expect(found, found.join("\n")).toEqual([]);
@@ -78,7 +79,7 @@ test("the input example of each language that reads input has fields, and the ot
 }, async ({ page }) => {
   test.setTimeout(180_000);
   const violations_ = violations(page);
-  await page.goto(`${DOCS}/languages/python/`);
+  await openPage(page, `${DOCS}/languages/python/`);
   const input = page.locator('paidia-playground[label="Input and arguments"]');
   await input.scrollIntoViewIfNeeded();
   const fields = input.locator(".pg-input");
@@ -93,12 +94,12 @@ test("the input example of each language that reads input has fields, and the ot
 });
 
 test("a language page names the requests its server answers, and no other", async ({ page }) => {
-  await page.goto(`${DOCS}/languages/koka/`);
+  await openPage(page, `${DOCS}/languages/koka/`);
   const toolbar = page.locator("paidia-playground").first().locator(".pg-toolbar");
   await expect(toolbar).toBeVisible();
   await expect(toolbar.getByRole("button", { name: "Format" })).toHaveCount(0);
   await expect(toolbar.getByRole("button", { name: "Rename" })).toHaveCount(0);
-  await page.goto(`${DOCS}/languages/python/`);
+  await openPage(page, `${DOCS}/languages/python/`);
   const python = page.locator("paidia-playground").first().locator(".pg-toolbar");
   await expect(python).toBeVisible();
   await expect(python.getByRole("button", { name: "Code actions" })).toHaveCount(0);
@@ -108,7 +109,7 @@ test("Run fills every output Run produces: a logic's verdict, proof and counterm
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto(`${DOCS}/languages/logic/`);
+  await openPage(page, `${DOCS}/languages/logic/`);
   const playground = page.locator("paidia-playground").first();
   await playground.locator(".pg-run").click();
   await expect(playground.locator(".pg-output")).toContainText("valid in classical logic");
@@ -123,7 +124,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test("nothing pushes the page sideways", async ({ page }) => {
     for (const path of ["/", "/languages/", "/languages/koka/"]) {
-      await page.goto(`${DOCS}${path}`);
+      await openPage(page, `${DOCS}${path}`);
       await expect(page.locator("main")).toBeVisible();
       const { overflow, wide } = await page.evaluate(() => {
         const width = document.documentElement.clientWidth;

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 const have = (id: string) => hasPackage(id);
@@ -15,7 +16,7 @@ const KIND = "application/vnd.playground.";
 
 /** Opens a package in the harness page and gives a way to run its outputs. */
 async function open(page: Page, id: string) {
-  await page.goto(`${FULL}/`);
+  await openPage(page, `${FULL}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate((id) => window.harness.load(id), id);
   await page.evaluate((id) => window.harness.activate(id), id);
@@ -184,7 +185,7 @@ test.describe("logic", () => {
 
   test("underlines a syntax error in the editor, and answers hover", async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto(`${FULL}/`);
+    await openPage(page, `${FULL}/`);
     await expect(page.locator("html[data-ready=true]")).toBeAttached();
     await page.evaluate(() => window.harness.load("logic"));
     const uri = "playground:///logic/editor.logic";

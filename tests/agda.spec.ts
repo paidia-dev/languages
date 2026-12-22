@@ -1,5 +1,6 @@
 import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 
 const SITE = FULL;
 const URI = "playground:///agda/Main.agda";
@@ -24,7 +25,7 @@ test("Agda checks a module, shows a hole's goal with tags, answers hover, and sh
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   const download = await page.evaluate(() => window.harness.load("agda"));
   expect(download).toMatchObject({ runtime: "wasm+wasm" });

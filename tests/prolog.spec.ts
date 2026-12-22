@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -41,7 +42,7 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("prolog"));
 
@@ -163,7 +164,7 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
 
 test("Prolog does not run the program while it is only being checked", async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("prolog"));
   // Each hook and condition would raise an error if it ran; the singleton

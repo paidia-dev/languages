@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -37,7 +38,7 @@ test("Rust shows a type error, answers hover, and expands a macro", async ({ pag
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("rust"));
 

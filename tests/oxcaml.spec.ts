@@ -6,6 +6,7 @@
  * compile, the JavaScript toplevel does the same. Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
 import { expect, type Page, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, NONE } from "./sites.ts";
 
@@ -39,7 +40,7 @@ const printed = (items: { kind: string; data: unknown }[]) =>
 async function open(page: Page, site: string) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(`${site}/`);
+  await openPage(page, `${site}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   return errors;
 }

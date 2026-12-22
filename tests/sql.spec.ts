@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -26,7 +27,7 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("sql"));
 

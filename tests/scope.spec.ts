@@ -4,6 +4,7 @@
  * another scope have an engine of their own.
  */
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 test.skip(!hasPackage("javascript"), "the javascript package is not in the e2e directory");
@@ -12,7 +13,7 @@ test("a scope's engine is its own: what one block leaves is seen in its scope on
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto(`${FULL}/scope.html`);
+  await openPage(page, `${FULL}/scope.html`);
   const run = async (id: string) => {
     const element = page.locator(`#${id}`);
     await element.locator(".pg-run").click();

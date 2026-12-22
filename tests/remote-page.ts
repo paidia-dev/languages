@@ -5,7 +5,7 @@
  * skipped without the package or a remote.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { startTestServer } from "@paidia/core/testing";
+import { openPage, startTestServer } from "@paidia/core/testing";
 import { hasRemote, type LoopbackRemote, startRemote } from "./remote.ts";
 import { hasPackage, PORTS } from "./sites.ts";
 
@@ -36,7 +36,7 @@ export function onRemote(id: string): (page: Page, code: string) => Promise<Loca
   return async (page, code) => {
     const sockets: string[] = [];
     page.on("websocket", (socket) => sockets.push(socket.url()));
-    await page.goto(`${server.url}/`);
+    await openPage(page, `${server.url}/`);
     await expect(page.locator("html[data-ready=true]")).toBeAttached();
     await page.evaluate(
       ({ id, code }) => window.harness.playground(id, "remote", { code, remote: true }),

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage, NONE } from "./sites.ts";
 
@@ -29,7 +30,7 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("javascript"));
 
@@ -81,7 +82,7 @@ test("JavaScript programs start workers: their console is the run's, the run wai
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(async () => {
     await window.harness.load("javascript");
@@ -178,7 +179,7 @@ for (const [headers, site] of [
 ] as const) {
   test(`A program's workers reach no network (${headers})`, async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto(`${site}/`);
+    await openPage(page, `${site}/`);
     await expect(page.locator("html[data-ready=true]")).toBeAttached();
     const text = [
       `const source = ${JSON.stringify(PROBE.replace("SITE", JSON.stringify(site)))};`,

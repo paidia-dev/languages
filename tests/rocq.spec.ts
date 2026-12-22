@@ -1,5 +1,6 @@
 import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 
 const SITE = FULL;
 const URI = "playground:///rocq/main.v";
@@ -22,7 +23,7 @@ test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ p
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   // The sandbox cannot give a worker SharedArrayBuffer (D7), and Rocq needs none.
   expect(await page.evaluate(() => typeof SharedArrayBuffer)).toBe("undefined");
@@ -89,7 +90,7 @@ test("Rocq steps through a proof: the checked code, what is still checked, goals
     };
     requestAnimationFrame(tick);
   });
-  await page.goto(`${SITE}/rocq.html`);
+  await openPage(page, `${SITE}/rocq.html`);
   const proof = page.locator("#proof");
   await expect(proof.locator(".cm-content")).toBeVisible();
   const stepButton = proof.getByRole("button", { name: "Step", exact: true });

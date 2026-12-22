@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -33,7 +34,7 @@ test("Scala runs a program, and shows a type error", async ({ page, browserName 
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   const download = await page.evaluate(() => window.harness.load("scala"));
   expect(download).toMatchObject({ runtime: "wasm+wasm" });

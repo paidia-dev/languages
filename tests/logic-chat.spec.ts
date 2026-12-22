@@ -5,6 +5,7 @@
  * the echo fixture alone.
  */
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 test.skip(
@@ -13,7 +14,7 @@ test.skip(
 );
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(`${FULL}/chat.html`);
+  await openPage(page, `${FULL}/chat.html`);
 });
 
 test("items drawn outside the element, with buttons that act through its playground", async ({

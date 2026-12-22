@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -33,7 +34,7 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("python"));
 
@@ -99,7 +100,7 @@ test("Python with packages imports numpy, shows a figure, and ty knows them", as
 
   // The page's playground: a run installs numpy and matplotlib from the package, and the
   // figure is an image in the output.
-  await page.goto(`${SITE}/python-packages.html`);
+  await openPage(page, `${SITE}/python-packages.html`);
   const plot = page.locator("#plot");
   // Before the first download the button also names its size ("Run: downloads …").
   await plot.getByRole("button", { name: /^Run(:|$)/ }).click();
@@ -111,7 +112,7 @@ test("Python with packages imports numpy, shows a figure, and ty knows them", as
     .toBeGreaterThan(0);
 
   // ty resolves numpy: the import is no error, and an array is not an int.
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("python-packages"));
   await page.evaluate(({ uri, text }) => window.harness.editor("python-packages", uri, text), {

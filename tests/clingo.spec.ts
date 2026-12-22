@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -49,7 +50,7 @@ test("clingo optimises, shows its answer sets and an unsafe variable, stops an e
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("clingo"));
 

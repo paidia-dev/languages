@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -33,7 +34,7 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("gleam"));
 
@@ -112,7 +113,7 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
 
 test("Gleam's own language server: signature help and formatting", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("gleam"));
   await page.evaluate(({ uri, text }) => window.harness.editor("gleam", uri, text), {

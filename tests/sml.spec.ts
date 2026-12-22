@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -30,7 +31,7 @@ test("Standard ML runs a program, answers hover and completion, and shows a type
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("sml"));
 
