@@ -12,7 +12,8 @@
  * failed. `(exit)` ends it, and its
  * code decides the status. The reader's input text is what `(read-line)` and
  * the like read from the current input port, and their arguments follow
- * `main.scm` in `(command-line)`. Nothing can interrupt a program that never ends
+ * `main.scm` in `(command-line)`. An `import` finds the libraries a site added
+ * (`library.ts`) beside Chibi's own. Nothing can interrupt a program that never ends
  * (no SharedArrayBuffer, no threads): that is the host's timeout, which
  * restarts the worker (the framework's docs/protocol.md §4.4).
  *
@@ -23,10 +24,13 @@
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
+import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
+import DRIVER from "./driver.scm?raw";
+import type { SchemeLibrary } from "./library.ts";
 import { definitions, isDeclaration } from "./program.ts";
 import { atoms, type Datum, Lines, read } from "./reader.ts";
-import { importHint } from "./standard.ts";
+import { importHint, learn } from "./standard.ts";
 
 interface Config {
   outputs: OutputDecl[];
@@ -88,16 +92,22 @@ function schemeList(strings: string[]): string {
 }
 
 async function start(config: Config): Promise<void> {
+  const libraries = await listLibraries();
+  const held = await readLibraries<SchemeLibrary>(libraries);
+  for (const { names } of held) learn(names);
+  const files = Object.assign({}, ...held.map((l) => l.files));
+  const begin = () => startChibi(DRIVER, files, available(libraries));
+
   // A run uses the interpreter and replaces it with a new one (started while
   // the reader looks at the output): a program that redefines `car` with
   // `set!` changes the library's own binding, which no environment of its own
   // contains, and the next run starts clean whatever this one did.
-  let next = startChibi();
+  let next = begin();
   await next;
   const take = (): Promise<Chibi> => {
     // Replaced before anything waits: a second run in the meantime gets its own.
     const mine = next;
-    next = startChibi();
+    next = begin();
     return mine;
   };
 

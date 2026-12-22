@@ -17,7 +17,8 @@
  * does not hang the worker.
  *
  * Hover and completion know the names the program defines, those of R7RS and,
- * where the program imports it, those of miniKanren (`standard.ts`).
+ * where the program imports them, those of miniKanren (`standard.ts`) and of
+ * the libraries a site added (`library.ts`).
  */
 import {
   type CompletionItem,
@@ -26,10 +27,13 @@ import {
   type Position,
   serve,
 } from "@paidia/worker";
+import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
+import DRIVER from "./driver.scm?raw";
+import type { SchemeLibrary } from "./library.ts";
 import { definitions, prepare } from "./program.ts";
 import { type Atom, atomAt, atoms, type Datum, Lines, read } from "./reader.ts";
-import { available, importHint, STANDARD, standard } from "./standard.ts";
+import { importHint, learn, type Standard, STANDARD, standard } from "./standard.ts";
 
 const world = (
   globalThis as unknown as {
@@ -38,11 +42,22 @@ const world = (
 ).playground;
 
 let chibi: Chibi | undefined;
-world.starting(
-  startChibi().then((started) => {
-    chibi = started;
-  }),
-);
+/** What a site's libraries define, by the name a program imports: `(greeting polite)`. */
+const modules = new Map<string, Standard[]>();
+
+async function start() {
+  const libraries = await listLibraries();
+  const held = await readLibraries<SchemeLibrary>(libraries);
+  for (const { names } of held) learn(names);
+  for (const name of libraries.flatMap((l) => l.modules))
+    modules.set(
+      name,
+      held.flatMap((l) => l.names).filter((entry) => entry.library === name),
+    );
+  const files = Object.assign({}, ...held.map((l) => l.files));
+  chibi = await startChibi(DRIVER, files, available(libraries));
+}
+world.starting(start());
 
 const SOURCE = "scheme";
 const ERROR = 1;
@@ -147,8 +162,12 @@ function hover(document: Document, position: Position): string | null {
             : "A variable";
     return `\`\`\`scheme\n${own.signature}\n\`\`\`\n\n${what}.`;
   }
-  const entry = standard(atom.text);
-  if (!entry || !available(entry, text)) return null;
+  for (const [name, entries] of modules)
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1))
+      if (at <= offset && offset <= at + name.length)
+        return `\`\`\`scheme\n(import ${name})\n\`\`\`\n\n${entries.map((e) => `\`${e.name}\``).join(", ")}`;
+  const entry = standard(atom.text, text);
+  if (!entry) return null;
   return `\`\`\`scheme\n${entry.signature}\n\`\`\`\n\n${entry.description}\n\n*${entry.library}*`;
 }
 
@@ -171,12 +190,14 @@ function completion(document: Document): CompletionItem[] {
               : KIND.variable,
       detail: d.signature === d.name ? "defined here" : `${d.signature}, defined here`,
     })),
-    ...STANDARD.filter((s) => !names.has(s.name) && available(s, document.text)).map((s) => ({
-      label: s.name,
-      kind: s.kind === "syntax" ? KIND.keyword : KIND.function,
-      detail: `${s.signature}  ${s.library}`,
-      documentation: s.description,
-    })),
+    ...STANDARD.filter((s) => !names.has(s.name) && standard(s.name, document.text) === s).map(
+      (s) => ({
+        label: s.name,
+        kind: s.kind === "syntax" ? KIND.keyword : KIND.function,
+        detail: `${s.signature}  ${s.library}`,
+        documentation: s.description,
+      }),
+    ),
   ];
 }
 

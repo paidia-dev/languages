@@ -70,11 +70,11 @@ let
     if describe != null then describe else library: named library // { path = "${library}"; };
 
   # What nixpkgs says of its licence, and its source for the text, which a built package mostly lacks.
-  # A source that cannot be unpacked here has none.
+  # A source that cannot be unpacked here has none. `free' names no licence.
   licensed =
     library:
     let
-      licenses = lib.toList (library.meta.license or [ ]);
+      licenses = lib.remove lib.licenses.free (lib.toList (library.meta.license or [ ]));
       name = l: if builtins.isString l then l else lib.licenses.toSPDX l;
     in
     lib.optionalAttrs (licenses != [ ]) {

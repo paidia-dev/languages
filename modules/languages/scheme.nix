@@ -16,6 +16,15 @@
 #                                (languages/scheme/input.check.ts)
 #   checks.scheme-minikanren     faster-miniKanren's own tests on the library
 #                                (languages/scheme/minikanren.check.ts)
+#   checks.scheme-libraries      a library of nixpkgs' and one of the site's own in a run and in the
+#                                editor; one with a C part, and one with an error, stop the build
+#                                (./_libraries-check.nix)
+#
+# `engines.scheme pkgs { libraries = [ "lassik-string-inflection" ]; sources = { mine = ./mine; }; }'
+# adds R7RS libraries (./_libraries.nix, docs/plan.md L61, L62), which `import' finds: names in
+# nixpkgs' `akkuPackages' (the packages of Akku and Snow), packages like them, or sources; and files or
+# directories of `.sld' files. Each is a file of the package's, `libraries/<name>.json', with its text
+# and what the editor tells of its names (languages/scheme/library.ts).
 #
 # Two workers (the framework's docs/protocol.md §3), the same interpreter in both:
 #   lsp   diagnostics, hover and completion: the reader for syntax errors,
@@ -74,9 +83,42 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) scheme-workers scheme-chibi-wasm scheme-library;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "scheme";
+        inherit libraries sources;
+        set = pkgs.akkuPackages;
+        setName = "pkgs.akkuPackages";
+        # Not what gives R7RS and the SRFIs to an R6RS Scheme: Chibi has them.
+        needs =
+          library:
+          lib.filter (
+            needed:
+            !(lib.elem (needed.pname or "") [
+              "akku-akku-r7rs"
+              "akku-chez-srfi"
+            ])
+          ) (library.propagatedBuildInputs or [ ]);
+        scripts = map (name: root + "/${name}") [
+          "libraries.ts"
+          "library.ts"
+          "chibi.ts"
+          "driver.scm"
+          "program.ts"
+          "reader.ts"
+          "standard.ts"
+        ];
+        arguments = [
+          "${scheme-chibi-wasm}"
+          "${scheme-library}/lib.json"
+        ];
+      };
       source = {
         name = "Scheme";
         description = "Scheme (R7RS-small), run by Chibi-Scheme built to WebAssembly in your browser, with its standard libraries and miniKanren. Macro expansion, and syntax errors and unbound names as you type.";
@@ -119,7 +161,7 @@ let
               {
                 runtime = "wasm";
                 entry = "lsp.js";
-                files = [ "lsp.js" ] ++ chibiFiles;
+                files = [ "lsp.js" ] ++ chibiFiles ++ added.files [ ".json" ];
                 policy = "wasm";
               }
             ];
@@ -135,7 +177,8 @@ let
                   "run.js"
                   "config.json"
                 ]
-                ++ chibiFiles;
+                ++ chibiFiles
+                ++ added.files [ ".json" ];
                 policy = "wasm";
               }
             ];
@@ -210,15 +253,19 @@ let
           )
         } $out/config.json
         cp ${root}/examples/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
       id = "scheme";
       inherit src source;
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.scheme = cp.mkEngine "scheme" (pkgs: { }: mkPackage pkgs);
+  flake.engines.scheme = cp.mkEngine "scheme" mkPackage;
 
   perSystem =
     {
@@ -238,7 +285,7 @@ in
           ];
         };
       };
-      scheme = mkPackage pkgs;
+      scheme = mkPackage pkgs { };
     in
     {
       packages = {
@@ -251,6 +298,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "scm") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            ../../languages/libraries.ts
           ];
           script = "node languages/scheme/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -282,6 +330,52 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "node languages/scheme/input.check.ts ${scheme}";
+        };
+
+        scheme-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = "scheme";
+          package = self.engines.scheme pkgs {
+            libraries = [ "lassik-string-inflection" ];
+            sources.greeting = root + "/fixtures/greeting";
+          };
+          program = ''
+            (import (scheme base) (scheme write) (lassik string-inflection) (greeting polite))
+            (display (string-inflection-underscore "goodDayAda"))
+            (newline)
+            (display (hello "Ada"))
+            (newline)
+            (display (twice "ho"))
+            (newline)
+          '';
+          prints = ''
+            good_day_ada
+            Good day, Ada!
+            hoho
+          '';
+          hover = {
+            "hello \"" = "Greets someone by name.";
+            "string-inflection-underscore \"" = "(lassik string-inflection)";
+            "polite))" = "`twice`";
+            "twice \"ho" = "(twice text)\n\nThe text, two times.";
+          };
+          completion = {
+            "(display (hel" = "hello";
+            "(string-inflection-und" = "string-inflection-underscore";
+          };
+          missing = {
+            program = "(import (scheme base) (nothere now))\n";
+            message = "couldn't find import: (nothere now). This playground has (lassik string-inflection), (greeting polite), besides Chibi's own";
+          };
+          refused = [
+            {
+              package = self.engines.scheme pkgs { sources.native = root + "/fixtures/native.sld"; };
+              message = "native: it has a C part (native), which the Chibi of a page cannot load";
+            }
+            {
+              package = self.engines.scheme pkgs { sources.broken = root + "/fixtures/broken.sld"; };
+              message = "broken: its (broken) does not load: ";
+            }
+          ];
         };
 
         scheme-minikanren = config.npmTask {

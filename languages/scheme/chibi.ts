@@ -7,11 +7,11 @@
  *   lib.json    the Scheme libraries, path to text
  *
  * The libraries are written into the module's in-memory file system, where
- * the interpreter looks for them; so are the files a program writes, which
- * live and die with the module. The driver (`driver.scm`) is part of this
- * bundle, as text. It answers one JSON string to each request string.
+ * the interpreter looks for them, with those a site added (`library.ts`); so
+ * are the files a program writes, which live and die with the module. The
+ * driver (`driver.scm`) is part of each worker's bundle, as text. It answers
+ * one JSON string to each request string.
  */
-import DRIVER from "./driver.scm?raw";
 
 interface Emscripten {
   FS: {
@@ -74,7 +74,15 @@ function writeFiles(fs: Emscripten["FS"], root: string, files: Record<string, st
   }
 }
 
-export async function startChibi(): Promise<Chibi> {
+/**
+ * Starts an interpreter with the files `added` beside its own libraries. `there` is what a site
+ * added, for the error of an `import` that finds nothing.
+ */
+export async function startChibi(
+  driver: string,
+  added: Record<string, string>,
+  there = "",
+): Promise<Chibi> {
   // The loader asks for the worker's location; a worker made from a blob: URL
   // has one, the kit's Node world does not.
   const scope = globalThis as unknown as { location?: unknown };
@@ -96,8 +104,8 @@ export async function startChibi(): Promise<Chibi> {
     print() {},
     printErr() {},
   });
-  writeFiles(module.FS, LIBRARY_ROOT, library);
-  module.FS.writeFile("/driver.scm", DRIVER);
+  writeFiles(module.FS, LIBRARY_ROOT, { ...library, ...added });
+  module.FS.writeFile("/driver.scm", driver);
 
   const started = module.ccall("pg_init", "string", [], []);
   if (started !== "") throw new Error(`Chibi did not start: ${started}`);
@@ -108,6 +116,8 @@ export async function startChibi(): Promise<Chibi> {
         module.ccall("pg_call", "string", ["string"], [operation + text]),
       ) as Answer;
       if (answer.fatal) throw new Error(`Chibi failed: ${answer.error ?? "no reason"}`);
+      if (there !== "" && answer.error?.startsWith("couldn't find import"))
+        answer.error += `. This playground has ${there}, besides Chibi's own`;
       return answer;
     },
   };

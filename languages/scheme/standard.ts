@@ -490,15 +490,26 @@ const SYNTAX = new Set([
   "delay-force",
 ]);
 
-export const STANDARD: readonly Standard[] = parse();
+/** Every name, with those of the libraries a site added (`learn`). */
+export const STANDARD: Standard[] = [];
 
-const byName = new Map<string, Standard>();
-for (const entry of STANDARD) if (!byName.has(entry.name)) byName.set(entry.name, entry);
+const byName = new Map<string, Standard[]>();
 
-/** The standard entry for a name, if it is one. */
-export function standard(name: string): Standard | undefined {
-  return byName.get(name);
+/** Adds the names of a site's libraries (`library.ts`) to those known here. */
+export function learn(entries: readonly Standard[]): void {
+  for (const entry of entries) {
+    STANDARD.push(entry);
+    byName.set(entry.name, [...(byName.get(entry.name) ?? []), entry]);
+  }
 }
+learn(parse());
+
+/**
+ * What `name` is in `text`: of the libraries that have it there, the one added last, as a program
+ * that imports one means its names.
+ */
+export const standard = (name: string, text: string): Standard | undefined =>
+  byName.get(name)?.findLast((entry) => available(entry, text));
 
 /** R7RS is always there; a name of another library is where the text names the library. */
 export const available = (entry: Standard, text: string): boolean =>
@@ -506,7 +517,7 @@ export const available = (entry: Standard, text: string): boolean =>
 
 /** What to say of a name that nothing defines and that a library has which the text does not import. */
 export function importHint(name: string, text: string): string | undefined {
-  const entry = standard(name);
-  if (!entry || available(entry, text)) return undefined;
+  const [entry] = byName.get(name) ?? [];
+  if (!entry || standard(name, text)) return undefined;
   return `(import ${entry.library}) defines ${name}`;
 }
