@@ -1,0 +1,128 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Clingo",
+  "scopeName": "source.clingo",
+  "patterns": [
+    { "include": "#script" },
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#theory" },
+    { "include": "#directives" },
+    { "include": "#atoms" }
+  ],
+  "repository": {
+    "script": {
+      "name": "meta.embedded.block.clingo",
+      "begin": "(#script)\\s*(\\()\\s*(\\w+)\\s*(\\))",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.directive.clingo" },
+        "2": { "name": "punctuation.section.parens.begin.clingo" },
+        "3": { "name": "entity.name.type.clingo" },
+        "4": { "name": "punctuation.section.parens.end.clingo" }
+      },
+      "end": "#end\\b",
+      "endCaptures": { "0": { "name": "keyword.control.directive.clingo" } },
+      "patterns": [
+        { "name": "comment.line.double-dash.lua", "match": "--.*$" },
+        { "name": "string.quoted.double.lua", "match": "\"(?:[^\"\\\\]|\\\\.)*\"" },
+        { "name": "string.quoted.single.lua", "match": "'(?:[^'\\\\]|\\\\.)*'" },
+        {
+          "name": "keyword.control.lua",
+          "match": "\\b(?:and|break|do|else|elseif|end|for|function|goto|if|in|local|not|or|repeat|return|then|until|while)\\b"
+        },
+        { "name": "constant.language.lua", "match": "\\b(?:nil|true|false)\\b" },
+        { "name": "constant.numeric.lua", "match": "\\b\\d+(?:\\.\\d+)?\\b" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "include": "#block-comment" },
+        { "name": "comment.line.percentage.clingo", "match": "%.*$" },
+        { "name": "comment.line.number-sign.clingo", "match": "#!.*$" }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.clingo",
+      "begin": "%\\*",
+      "end": "\\*%",
+      "patterns": [{ "include": "#block-comment" }]
+    },
+    "strings": {
+      "name": "string.quoted.double.clingo",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.clingo", "match": "\\\\[\\\\n\"]" }]
+    },
+    "theory": {
+      "name": "entity.name.function.clingo",
+      "match": "&\\s*[_']*[a-z][\\w']*"
+    },
+    "directives": {
+      "patterns": [
+        {
+          "match": "(#program)\\s+([_']*[a-z][\\w']*)",
+          "captures": {
+            "1": { "name": "keyword.control.directive.clingo" },
+            "2": { "name": "entity.name.section.clingo" }
+          }
+        },
+        {
+          "match": "(#const)\\s+([_']*[a-z][\\w']*)",
+          "captures": {
+            "1": { "name": "keyword.control.directive.clingo" },
+            "2": { "name": "variable.other.constant.clingo" }
+          }
+        },
+        {
+          "match": "(#include)\\s*(<\\w+>)?",
+          "captures": {
+            "1": { "name": "keyword.control.directive.clingo" },
+            "2": { "name": "string.other.include.clingo" }
+          }
+        },
+        {
+          "name": "keyword.control.directive.clingo",
+          "match": "#(?:minimi[sz]e|maximi[sz]e|show|external|defined|project|heuristic|edge|theory|script|end)\\b"
+        },
+        {
+          "name": "support.function.aggregate.clingo",
+          "match": "#(?:sum\\+|(?:sum|count|min|max)\\b)"
+        },
+        {
+          "name": "constant.language.clingo",
+          "match": "#(?:true|false|inf(?:imum)?|sup(?:remum)?)\\b"
+        }
+      ]
+    },
+    "atoms": {
+      "patterns": [
+        { "name": "keyword.operator.logical.clingo", "match": "\\bnot\\b" },
+        { "name": "keyword.operator.rule.clingo", "match": ":-|:~" },
+        {
+          "name": "support.function.external.clingo",
+          "match": "@[_']*[a-z][\\w']*"
+        },
+        {
+          "name": "constant.numeric.clingo",
+          "match": "(?<![\\w'])(?:0x[0-9A-Fa-f]+|0o[0-7]+|0b[01]+|\\d+)"
+        },
+        { "name": "keyword.operator.range.clingo", "match": "\\.\\." },
+        {
+          "name": "entity.name.function.clingo",
+          "match": "(?<![\\w'])[_']*[a-z][\\w']*(?=\\()"
+        },
+        {
+          "name": "variable.other.clingo",
+          "match": "(?<![\\w'])(?:[_']*[A-Z][\\w']*|_(?![\\w']))"
+        },
+        { "name": "constant.other.symbol.clingo", "match": "(?<![\\w'])[_']*[a-z][\\w']*" },
+        {
+          "name": "keyword.operator.clingo",
+          "match": "!=|<=|>=|==|\\*\\*|[=<>+\\-*/\\\\^&?~|@]"
+        },
+        { "name": "punctuation.separator.clingo", "match": "[,;:]" },
+        { "name": "punctuation.terminator.clingo", "match": "\\." }
+      ]
+    }
+  }
+}

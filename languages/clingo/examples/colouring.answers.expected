@@ -1,0 +1,11 @@
+Answer	paint/2
+1	paint(1,red) paint(2,green) paint(3,green) paint(4,blue) paint(5,red) paint(6,blue)
+1 answer set. There may be more: the argument 0 asks for all.
+Answer 1
+paint 1	paint 2
+1	red
+2	green
+3	green
+4	blue
+5	red
+6	blue
