@@ -115,17 +115,8 @@ in
         ++ [ ../../languages/rocq/outputs.json ]
       );
 
-      # What the jail holds beside Node: Rocq with its libraries, ncurses, which Elpi links, and
-      # bash, which comes with npm in the framework's own Node.
-      notices = {
-        parts = server.parts ++ [ pkgs.ncurses ];
-        named = [
-          {
-            part = pkgs.bashNonInteractive;
-            ids = [ "GPL-3.0-or-later" ];
-          }
-        ];
-      };
+      # What the jail holds beside Node: Rocq with its libraries, and ncurses, which Elpi links.
+      notices.parts = server.parts ++ [ pkgs.ncurses ];
     in
     {
       # No page of a site here (its host runs no server); a browser spec, through a remote.

@@ -1,7 +1,7 @@
 /**
- * What a script writes, as items. The page shows each item in a block of its own, so what a
- * script writes to one stream in a row is one item, sent again (`op: "replace"`) as it grows:
- * `printf a; printf b` reads `ab`, and a colour set by one write holds for the next.
+ * What a script writes, as items. What it writes to one stream in a row is one item, sent again
+ * (`op: "replace"`) as it grows: `printf a; printf b` reads `ab`, and a colour set by one write
+ * holds for the next.
  *
  * Text longer than `LONGEST` is not sent again: its whole lines go as an item without an id,
  * which the worker library cuts to fit messages, and the line after them starts the next item.

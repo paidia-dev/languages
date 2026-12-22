@@ -1415,8 +1415,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   semaphore, a latch and a barrier.
 - **Output comes at once,** line by line; only a program that prints more than 200 lines at a time
   has them collected, every 40 ms (`languages/print.ts`). So what it printed before an endless loop
-  is shown, but for a line without its end, also after `fflush`: the page draws each piece as a
-  block, so a piece is whole lines.
+  is shown, but for a line without its end, also after `fflush`: only whole lines are sent.
 - **Templates and `constexpr` functions** nest 256 deep, in the editor and in a run. clang allows
   1024 and 512, and fills the browser's stack before that: by the form of the code, clangd from 400
   on, and a clang that has just started, whose code is still the slow kind, from 200 on in Chromium
@@ -1486,11 +1485,10 @@ beside the code, and a spec for each language in three browsers.
 
 ### L35. Small languages: WebAssembly's text format, jq, Forth (2026-12-21)
 
-Each run sends what it prints in whole lines (`languages/print.ts`), since the page draws each
-piece as a block of its own: a line in two pieces would break. The first 200 lines go out at once,
-and one more for each 40 ms after that; the others wait for the next one that may go, or for the
-program's end. So a program that prints and then never ends has shown its lines, but for the last
-ones of a longer burst and a line it did not finish.
+Each run sends what it prints in whole lines (`languages/print.ts`). The first 200 lines go out at
+once, and one more for each 40 ms after that; the others wait for the next one that may go, or for
+the program's end. So a program that prints and then never ends has shown its lines, but for the
+last ones of a longer burst and a line it did not finish.
 
 **WebAssembly (`wat`).** The text format, WebAssembly 3.0, checked by wasm-tools and run by the
 browser's own engine.
@@ -1827,11 +1825,11 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
   the worker's event loop, so nothing needs JSPI or `SharedArrayBuffer`. Several may wait at
   once, so each gets its own `fs` and `process` back before it goes on.
 - **A run** compiles `main.go`, links it with the packages it imports, directly or not, and runs
-  it: goroutines take turns on one thread. Given standard input is the whole input; without it
-  the reader is asked for each line. The run ends with `exit status N` as `go run` does. A panic
-  or a deadlock prints Go's trace and is marked at the reader's line. The first 50 writes show at
-  once, later ones every 40 ms, so of a program that then computes without end the lines of its
-  last 40 ms are missing: nothing can send them while it computes.
+  it: goroutines take turns on one thread. Text in the page's input field is the whole input;
+  without any the reader is asked for each line. The run ends with `exit status N` as `go run` does.
+  A panic or a deadlock prints Go's trace and is marked at the reader's line. The first 50 writes
+  show at once, later ones every 40 ms, so of a program that then computes without end the lines of
+  its last 40 ms are missing: nothing can send them while it computes.
 - **A program that waits for ever.** The port waits for JavaScript's events where another system
   reports a deadlock, so the worker tells the runtime once nothing is left to wait for. The runtime
   hears it through `syscall/js`, which every program is therefore linked with. If a goroutine in the
@@ -1987,11 +1985,10 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   the builtins and keywords, and from a scan of the script.
 - **Two outputs.** `run` prints what the script writes, both streams in the order written, takes
   `stdin` and `argv`, and says a status other than 0. What goes to one stream in a row is one
-  item that grows (`writer.ts`), since the page gives each item a block of its own: `printf a;
-  printf b` is one line. The first 50 writes go out at once, so that what a script prints before an
-  endless loop is seen; more are gathered. The places of the shell's errors (warnings if the script
-  ends with status 0) and the files the script leaves in its directory are items of other kinds
-  (diagnostics, a tree) of the same run. `check` is ShellCheck's findings as an output of its own,
+  item that grows (`writer.ts`): `printf a; printf b` is one line. The first 50 writes go out at
+  once, so that what a script prints before an endless loop is seen; more are gathered. The places
+  of the shell's errors (warnings if the script ends with status 0) and the files the script leaves
+  in its directory are items of other kinds (diagnostics, a tree) of the same run. `check` is ShellCheck's findings as an output of its own,
   for a page that wants only them.
 - **Runs that overlap.** Playgrounds on one page share the worker, and while one script sleeps
   another may run. Each run has an instance of the module of its own, so they share nothing, and a
@@ -2504,7 +2501,7 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   (`LicenseRef-HOL-Light`; the browser's Rocq has it too, with its text). Node holds minimatch
   (BlueOak-1.0.0) and uses SQLite, which is in the public domain. CSDP is under CPL-1.0, the numeric
   libraries under it BSD-3-Clause. The author allowed those of `sos`, minimatch, SQLite and CSDP on
-  2026-12-22. Bash (GPL-3.0-or-later) comes with the framework's own Node.
+  2026-12-22. The jail holds no shell: the framework's Node comes without npm.
 - **The texts,** of this jail and of Lean's, lie in `licenses/` beside each worker (`nix build
   .#rocq-server-remote`, `.#lean-remote`; `_remote.nix`), a directory for each package, with where
   its source is. They come out of the sources, and for the C library and a few more, whose sources
@@ -2784,3 +2781,26 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
 
 Checked by the unit tests, the conformance kit and the examples of each, `clingo-native`,
 `clingo-limits`, `minizinc-upstream`, `minizinc-limits`, and the spec of each in three browsers.
+
+### L60. The lock moves to framework 1c0452c: one text of what a program prints (2026-12-22)
+
+- **Lock.** `paidia` moves to the framework's `1c0452c`: what a program prints is one text, and
+  `print()` sends it (D177); an output's parts, and groups of outputs (D174); a site's choice of
+  variants; an interrupt word (D165); images of pixels (D168); a diagnostic's code as a link (D169).
+  `@paidia/core` no longer depends on `@codemirror/lint`, so both npm locks were written again, and
+  only its entries went.
+- **Streaming on `change`.** The items of an answer now follow those that were streamed, so an
+  answer must not repeat them. No output here streams on `change`, so nothing changed.
+- **One text.** A worker's own line would now join a line the program left open. What a worker says of
+  how a program ended has an `id`, which keeps it apart (ARM, BQN, ClojureScript, Lua, PHP, Scheme,
+  Uiua), and Scheme starts a form's value on a new line.
+- **Input.** `ctx.input()` now reads the page's text first and asks the reader only where there is
+  none. ARM's own code for that is gone. Go took an empty text for the whole input, and now asks.
+- **Stop** ends the whole run: the outputs still to come are not asked for, and keep the run before.
+  ARM's `registers` is thus not asked to run a stopped program again.
+- **On a remote** the framework's Node comes without npm, and so without Bash. Rocq's jail holds no
+  shell now. Lean's has the one that its C compiler's wrapper names.
+- **The browser tests** open each page with the framework's `openPage`: `page.goto` can wait for ever
+  in WebKit on a loaded machine.
+- **Left as they are:** each package's own gathering of prints, which `print()` could replace, and
+  outputs that could declare `parts`.

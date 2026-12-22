@@ -96,7 +96,7 @@ A language touches these files, besides its own:
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
 | `modules/dev/site.nix`, `site/` | the site's languages, the page's examples, and the list `checks.site` looks for |
-| `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`); `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
+| `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`), each page opened with `openPage` of `@paidia/core/testing`, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
 | `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |
 | `docs/guide.md` | a line in the list of routes above |
@@ -115,15 +115,16 @@ list of routes above.
 **Input.** A run that reads input declares `takes: ["stdin", "argv"]` on its output in the
 module's `runOutput` (the worker then gets `stdin` and `argv` in `produce`), as `python` and `go`
 do. An interpreter or a toplevel takes both; a compiled language
-takes both on its run step; a checker or a proof assistant takes neither. The kit only proves the
-worker accepts them, so the language adds `languages/<id>/input.check.ts` (copy `python`'s), a
-`checks.<id>-input` that runs a program reading both (`go` does it in `go-behaviour`), and an
+takes both on its run step; a checker or a proof assistant takes neither. The kit proves that the
+worker accepts them, and runs an example with the input it names (`stdin`, a file, and `argv`). The
+language adds `languages/<id>/input.check.ts` (copy `python`'s), a `checks.<id>-input` that runs a
+program reading both (`go` does it in `go-behaviour`), and an
 example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
 Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
 takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
 prove.) A program that reads while it runs gets each line from `ctx.input()`, on a variant with the
-feature `input`. On a page that can ask, `ctx.input()` leaves `ctx.stdin` unread, so read that
-first: `arm64` does (`run.ts`), and its `check.ts` proves both.
+feature `input`: the lines of the page's input field, or, where that is empty, the reader's, asked
+for as the program needs them. `arm64`'s `check.ts` proves both.
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant

@@ -1,10 +1,9 @@
 /**
- * Sends what a program prints while it runs, for run workers. The page draws
- * each piece as a block of its own, so a piece ends with a line. The first 200
- * lines go out at once, and one more for each 40 ms after that; the others wait
- * for the next one that may go, or for `flush`. So a program that then prints
- * nothing more and does not end has shown all but the last lines of a longer
- * burst, and a line it did not finish.
+ * Sends what a program prints while it runs, for run workers, in whole lines.
+ * The first 200 go out at once, and one more for each 40 ms after that; the
+ * others wait for the next one that may go, or for `flush`. So a program that
+ * then prints nothing more and does not end has shown all but the last lines of
+ * a longer burst, and a line it did not finish.
  */
 import type { Item } from "@paidia/protocol";
 
