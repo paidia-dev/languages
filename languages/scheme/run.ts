@@ -7,8 +7,9 @@
  * the output. Otherwise each top-level form is evaluated in order in a fresh
  * environment, as a read-eval-print loop does: what the form writes is
  * printed, then its value as `=> value` unless it has none (a `define`, a
- * `display`). An error ends the run with its message on stderr, status
- * `error` and a diagnostic at the form that failed. `(exit)` ends it, and its
+ * `display`) or the form is in the page's hidden lines. An error ends the run
+ * with its message on stderr, status `error` and a diagnostic at the form that
+ * failed. `(exit)` ends it, and its
  * code decides the status. The reader's input text is what `(read-line)` and
  * the like read from the current input port, and their arguments follow
  * `main.scm` in `(command-line)`. Nothing can interrupt a program that never ends
@@ -156,8 +157,9 @@ async function start(config: Config): Promise<void> {
           for (const form of forms) {
             if (signal.aborted) return "error";
             const answer = scheme.call("e", part.text.slice(form.start, form.end));
+            const { line } = lines.position(form.start);
             let printed = answer.out ?? "";
-            if (answer.value !== undefined) {
+            if (answer.value !== undefined && part.editable && line >= firstLine) {
               if (printed !== "" && !printed.endsWith("\n")) printed += "\n";
               printed += `=> ${answer.value}\n`;
             }
@@ -166,7 +168,7 @@ async function start(config: Config): Promise<void> {
               if (answer.err) emit([stderr(answer.err)]);
             }
             if (answer.error !== undefined) {
-              const where = place(part, lines.position(form.start).line);
+              const where = place(part, line);
               const hint = answer.error.startsWith("undefined variable")
                 ? missingImport(form, forms, part.text)
                 : undefined;

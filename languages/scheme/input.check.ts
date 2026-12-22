@@ -107,6 +107,11 @@ await expect(
   "error",
 );
 await expect(
+  "a value of the hidden lines is not shown, what they print is",
+  () => stdout("(* 2 21)\n(display 1)\n(newline)\n(* 2 4)\n", { firstLine: 3 }),
+  "1\n=> 8\n",
+);
+await expect(
   "a name of a library that is not imported says which",
   () => stdout("(run 1 (q) (== q 1))\n"),
   "Error (line 1): undefined variable: q. (import (faster-minikanren)) defines run\n",
