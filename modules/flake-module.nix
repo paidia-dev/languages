@@ -96,6 +96,7 @@ in
         "prolog"
         "egglog"
         "scheme"
+        "common-lisp"
         "clojurescript"
         "logo"
         "shell"

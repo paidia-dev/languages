@@ -1,0 +1,5 @@
+"two" is no number: skipped
+=> 4
+=> 104
+=> "given up: \"two\" is no number"
+=> 1267650600228229401496703205376/3

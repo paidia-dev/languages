@@ -28,6 +28,7 @@ A server in TypeScript on a C program built by Emscripten:
 - `idris2`: Chez Scheme's kernel, which runs the compiler and its language server, idris2-lsp, as Idris
   compiles them by default
 - `bqn`: CBQN's own Emscripten target
+- `common-lisp`: ECL's own Emscripten target, with a patch for the float errors WebAssembly has not
 
 A server in TypeScript on a Rust crate built by wasm-bindgen:
 
@@ -239,6 +240,7 @@ set one name, or both set an argument that is not a collection (such as Haskell'
 | OCaml, OxCaml | `{ mine = ./mine; }`: a dune library (a `dune` file with `(library (name mine))`), linked into the toplevel and visible to Merlin |
 | Koka, Effekt | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it |
 | Idris 2 | a file is the module of that name; a directory's modules are named by their paths below it (`{ My = ./My; }` gives `My.A` from `./My/A.idr`) |
+| Common Lisp | `{ mine = ./mine.lisp; }`: a file, compiled to ECL's bytecode, for `(require "mine")`; it can ask for another in the same way |
 | Haskell | `{ mine = ./mine; }`: a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) |
 | Dart | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` |
 | C#, F# | `{ mine = ./mine; }`: a directory, or a list of files, becomes the assembly `mine.dll`. F# compiles the files in that order, a directory's by name (`1-Line.fs`, `2-Basket.fs`) |
