@@ -5,7 +5,8 @@
  *
  * The program's class is one that a compact source file leaves without a name that other source
  * could use. So the launcher is compiled beside a stub of that class, and only its own class
- * files join the program's.
+ * files join the program's. It names Java's classes in full: the program may have a `Math` or a
+ * `String` of its own.
  */
 import type { ClassMethod, Listing } from "./bytecode.ts";
 import type { SourceFile } from "./sources.ts";
@@ -59,45 +60,47 @@ export function launcher(name: string, main: ClassMethod): Launcher {
     files: [
       {
         path: `${simple}.java`,
-        text: `${header}class ${simple} { ${main.flags & PUBLIC ? "public " : ""}${isStatic ? "static " : ""}void main(${takes ? "String[] args" : ""}) throws Throwable {} }\n`,
+        text: `${header}class ${simple} { ${main.flags & PUBLIC ? "public " : ""}${isStatic ? "static " : ""}void main(${takes ? "java.lang.String[] args" : ""}) throws java.lang.Throwable {} }\n`,
       },
       {
         path: `${LAUNCHER}.java`,
         text: `${header}class ${LAUNCHER} {
-  public static void main(String[] args) throws Throwable {
-    System.setProperty("user.timezone", ${JSON.stringify(timeZone)});
-    Thread.setDefaultUncaughtExceptionHandler(${LAUNCHER}::uncaught);
+  public static void main(java.lang.String[] args) throws java.lang.Throwable {
+    java.lang.System.setProperty("user.timezone", ${JSON.stringify(timeZone)});
+    java.lang.Thread.setDefaultUncaughtExceptionHandler(${LAUNCHER}::uncaught);
     try {
       ${call};
-    } catch (Throwable thrown) {
-      Thread thread = Thread.currentThread();
+    } catch (java.lang.Throwable thrown) {
+      var thread = java.lang.Thread.currentThread();
       thread.getUncaughtExceptionHandler().uncaughtException(thread, thrown);
       throw thrown;
     }
   }
 
-  static void uncaught(Thread thread, Throwable thrown) {
-    System.err.print("Exception in thread \\"" + thread.getName() + "\\" ");
-    print(thrown, "", "", new StackTraceElement[0], new java.util.ArrayList<>());
+  static void uncaught(java.lang.Thread thread, java.lang.Throwable thrown) {
+    java.lang.System.err.print("Exception in thread \\"" + thread.getName() + "\\" ");
+    print(thrown, "", "", new java.lang.StackTraceElement[0], new java.util.ArrayList<>());
   }
 
-  static void print(Throwable t, String indent, String head, StackTraceElement[] outer,
-      java.util.List<Throwable> printed) {
-    for (Throwable other : printed) {
+  static void print(java.lang.Throwable t, java.lang.String indent, java.lang.String head,
+      java.lang.StackTraceElement[] outer, java.util.List<java.lang.Throwable> printed) {
+    for (var other : printed) {
       if (other == t) {
-        System.err.println(indent + head + "[CIRCULAR REFERENCE: " + t + "]");
+        java.lang.System.err.println(indent + head + "[CIRCULAR REFERENCE: " + t + "]");
         return;
       }
     }
     printed.add(t);
-    System.err.println(indent + head + t);
-    StackTraceElement[] trace = t.getStackTrace();
+    java.lang.System.err.println(indent + head + t);
+    var trace = t.getStackTrace();
     int common = 0;
-    while (common < Math.min(trace.length, outer.length)
+    while (common < java.lang.Math.min(trace.length, outer.length)
         && trace[trace.length - 1 - common].equals(outer[outer.length - 1 - common])) common++;
-    for (int i = 0; i < trace.length - common; i++) System.err.println(indent + "\\tat " + trace[i]);
-    if (common > 0) System.err.println(indent + "\\t... " + common + " more");
-    for (Throwable s : t.getSuppressed()) print(s, indent + "\\t", "Suppressed: ", trace, printed);
+    for (int i = 0; i < trace.length - common; i++)
+      java.lang.System.err.println(indent + "\\tat " + trace[i]);
+    if (common > 0) java.lang.System.err.println(indent + "\\t... " + common + " more");
+    for (var s : t.getSuppressed())
+      print(s, indent + "\\t", "Suppressed: ", trace, printed);
     if (t.getCause() != null) print(t.getCause(), indent, "Caused by: ", trace, printed);
   }
 }

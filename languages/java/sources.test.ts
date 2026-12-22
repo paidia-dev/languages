@@ -99,6 +99,21 @@ describe("documentDiagnostics", () => {
     expect(said(own)).toBe(own);
     expect(said("package shapes does not exist")).toBe("package shapes does not exist");
   });
+  it("adds to a missing method of Java's that it may be missing here only", () => {
+    const missing = (location: string) =>
+      `cannot find symbol\n  symbol:   method foo(Map<String,Integer>)\n  location: ${location}`;
+    const said = (location: string, text: string) =>
+      explained(missing(location), sources(text)).slice(missing(location).length);
+    expect(said("class Long", "class Main {}")).toBe(
+      "\nOr this playground lacks it: its Long is a part of Java's.",
+    );
+    expect(said("variable q of type Map<String,List<Integer>>", "")).toContain("its Map is");
+    expect(said("interface List", "")).toContain("its List is");
+    expect(said("class Long", "record  Long(int x) {}")).toBe("");
+    expect(said("class Main", "void main() {}")).toBe("");
+    expect(said("variable z of type int[]", "")).toBe("");
+    expect(said("variable t of type T\n  where T is a type-variable:", "")).toBe("");
+  });
   it("names the file of an error in hidden code, at the document's start", () => {
     const [d] = documentDiagnostics(
       [diagnostic({ fileName: "Setup1.java", severity: "warning", startPosition: 5 })],

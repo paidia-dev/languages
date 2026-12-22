@@ -5,7 +5,8 @@
  * gives is what OpenJDK 25's does for the same text. Two programs that run at once, as those of
  * two playgrounds of a page do in one worker, each keep their own, and a stopped one ends alone.
  * Then what a run shows: the lines of an exception's stack count from the reader's first, a `main`
- * that Java does not start is refused, and a program that never ends has shown what it printed.
+ * that Java does not start is refused, so is a program that TeaVM fails on, and a program that never
+ * ends has shown what it printed.
  * Run by the `java-input` check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/java/input.check.ts <package-dir>
@@ -198,6 +199,45 @@ await expect(
   "a main that needs an object nobody can make is refused",
   () => ends("class Main {\n    Main(int size) {}\n    void main() {}\n}\n"),
   "error: [0: Java starts a `main` that is not static only in a class with a constructor that takes nothing and is not private.]",
+);
+await expect(
+  "a main class may have the name of one of Java's",
+  () =>
+    ends(
+      [
+        "public class Math {",
+        '    static String text = "mine";',
+        "    public static void main(String[] args) {",
+        "        System.out.println(Math.text);",
+        '        throw new IllegalStateException("end");',
+        "    }",
+        "}",
+        "",
+      ].join("\n"),
+    ),
+  [
+    "error: mine",
+    'Exception in thread "main" java.lang.IllegalStateException: end',
+    "\tat Math.main(Math.java:5)",
+    "[4: java.lang.IllegalStateException: end]",
+  ].join("\n"),
+);
+// `text` never holds anything but null, which TeaVM gets wrong (docs/plan.md L38).
+await expect(
+  "a program for which TeaVM makes an invalid module is refused in words, and the next one runs",
+  async () =>
+    (await ends(
+      [
+        "int length(String s) { return s == null ? -1 : s.length(); }",
+        "void main(String[] args) {",
+        "    String text = null;",
+        "    for (int i = 0; i < 3; i++) if (i == 7 && args.length > 3) text = null;",
+        '    IO.println(length(text) + " " + text);',
+        "}",
+        "",
+      ].join("\n"),
+    )) + (await ends('void main() { IO.print(" next"); }\n')),
+  "error: [0: TeaVM failed on this program: the browser refuses the WebAssembly that it made. The program may be right: the fault is this playground's, or it lacks a part of Java.]ok:  next",
 );
 await pkg.close();
 

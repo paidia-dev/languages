@@ -69,9 +69,13 @@ function ending(
     };
   if (outcome.ended === "stopped") {
     const said = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+    // The end of code that TeaVM took for one that no program reaches.
+    const why = /unreachable/i.test(said)
+      ? "TeaVM made wrong WebAssembly of it. That is this playground's fault, not the program's."
+      : said;
     return {
       status: "error" as const,
-      items: [printed(`The browser stopped the program: ${said}`)],
+      items: [printed(`The browser stopped the program: ${why}`)],
     };
   }
   const line = stderr.startsWith(UNCAUGHT) ? at(stderr) : undefined;

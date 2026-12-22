@@ -100,9 +100,21 @@ function rangeOf(text: string, start: number, end: number): Diagnostic["range"] 
 const ABSENT =
   /^cannot find symbol\n\s*symbol:\s*class (\S+)\n\s*location: package (javax?\.\S+)$|^package (javax?\.\S+) does not exist$|^(?:Class|Method|Field) (javax?\.[^\s(]+)\S* was not found$/;
 
-/** Such a message as a sentence that says what this playground lacks; any other as it is. */
-export function explained(message: string): string {
+/** What javac says of a method or a field that a class does not have; the last is the class. */
+const UNKNOWN =
+  /^cannot find symbol\n\s*symbol:\s*(?:method|variable) .+\n\s*location: (?:(?:class|interface|enum) |variable \S+ of type )(\w+)(?:<.*>)?$/;
+
+/**
+ * Such a message as a sentence that says what this playground lacks, and any other as it is. A
+ * method or a field that a class of Java's library lacks here looks like a misspelt one, so what
+ * javac says is kept and the sentence follows it; a class of the program's own, in `files`, has all.
+ */
+export function explained(message: string, files: SourceFile[] = []): string {
   const found = ABSENT.exec(message);
+  const type = UNKNOWN.exec(message)?.[1];
+  const own = new RegExp(`\\b(?:class|interface|enum|record)\\s+${type}\\b`);
+  if (type && !files.some(({ path, text }) => path === `${type}.java` || own.test(text)))
+    return `${message}\nOr this playground lacks it: its ${type} is a part of Java's.`;
   if (!found) return message;
   const [, name, inside, pkg, linked] = found;
   const missing = linked ?? pkg ?? `${inside}.${name}`;
@@ -117,7 +129,7 @@ export function documentDiagnostics(
   const document = files[0] as SourceFile;
   return diagnostics.map((d) => {
     const inDocument = d.fileName === document.path;
-    const message = explained(d.message);
+    const message = explained(d.message, files);
     return {
       range: inDocument
         ? rangeOf(document.text, d.startPosition, d.endPosition)
