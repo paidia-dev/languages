@@ -48,6 +48,8 @@ interface Given {
   stdin?: string;
   argv?: string[];
   firstLine?: number;
+  /** The document, if it is one that is there already. */
+  uri?: string;
   host?: Awaited<ReturnType<typeof start>>;
 }
 
@@ -55,7 +57,7 @@ let count = 0;
 /** Opens a text and gives what produces its outputs, in the order of a run. */
 function program(syntax: Syntax, text: string, given: Given = {}) {
   const { stdin, argv, firstLine, host = workers[syntax] } = given;
-  const uri = host.open(text, { uri: `playground:///check/p${++count}` });
+  const uri = host.open(text, { uri: given.uri ?? `playground:///check/p${++count}` });
   return async (output: string): Promise<Produced> => {
     const { status, items } = await host.produce(
       {
@@ -161,6 +163,47 @@ cmp rbx, 1`,
   );
 }
 {
+  const p = await program(
+    "nasm",
+    nasm("push rax\nfldz\nfchs\nfld1\nfldz\nfdivp\nfldz\nfldz\nfdivp"),
+  )("registers");
+  expect(
+    "the stack pointer where it moved, and numbers that JSON has not",
+    p.tables[0]?.some((row) => /^rsp 0x[\da-f]{12} /.test(row)) === true &&
+      p.tables[2]?.join() === "st0 NaN,st1 Infinity,st2 -0",
+    () => p,
+  );
+  // The page has no value of an older text or of an older run.
+  const uri = "playground:///check/changed";
+  const ARGC = nasm(
+    "mov rbx, [rsp]\nmov ecx, 1\ncmp ebx, 2\njb quick\nmov ecx, 60000000\nquick: dec ecx\njnz quick",
+  );
+  await program("nasm", nasm("mov ebx, 7"), { uri })("run");
+  const changed = await program("nasm", ARGC, { uri })("registers");
+  const older = program("nasm", ARGC, { uri, argv: ["slow"] })("run");
+  const newer = program("nasm", ARGC, { uri })("run").then(() => "newer");
+  const first = await Promise.race([older.then(() => "older"), newer]);
+  await older;
+  const after = await program("nasm", ARGC, { uri })("registers");
+  expect(
+    "the registers are those of the text as it is, and of the run that began last",
+    first === "newer" && [changed, after].every((r) => r.tables[0]?.includes("rbx 0x1 1")),
+    () => ({ first, changed, after }),
+  );
+  const large = await program(
+    "nasm",
+    nasm(
+      "mov edi, much\nmov ecx, 5000000\nrep stosb\nmov qword [last], 42",
+      "section .bss\nmuch: resb 5000000\nlast: resq 1\n",
+    ),
+  )("memory");
+  expect(
+    "the memory says which places it leaves out",
+    /and \d+ more places/.test(large.text) && large.text.includes("more than 1,024 pages"),
+    () => ({ ...large, tables: large.tables[0]?.length }),
+  );
+}
+{
   const listing = await program(
     "nasm",
     'global _start\nsection .text\n_start: mov eax, 1\n.l: jmp .l\ndb "in code"\nsection .data\nd: dd 1, 2\ndb "ab", 0\nsection .bss\ne: resb 20\n',
@@ -206,6 +249,21 @@ cmp rbx, 1`,
         "00401020 29 bytes calls main, and exits with what it returns",
       ].join("\n"),
     () => gnu.text,
+  );
+  const local = await program("gnu", "1: nop\njmp 1b\n")("listing");
+  expect(
+    "a label that is a number keeps LLVM's name for it to itself",
+    local.text.startsWith(".text\n00401000  90"),
+    () => local.text,
+  );
+  const common = await tools.gnu.assembler.assemble(
+    ".comm a, 8\n.comm b, 8\nmov $a, %eax\nmov $b, %ebx\n",
+  );
+  const places = common.program?.labels.map(([, at]) => at).sort((a, b) => a - b) ?? [];
+  expect(
+    "two places of `.comm` lie apart",
+    places.length === 2 && Number(places[1]) - Number(places[0]) >= 8,
+    () => common.program,
   );
   const wrong = await program("nasm", "mov eax, 1\nadd eax\n")("listing");
   expect(
@@ -336,6 +394,75 @@ mov dword [rax-4], "brk"`,
     results.join() === "5,-9,-14,5,-2",
     () => results,
   );
+  const errors = program(
+    "nasm",
+    CALL +
+      nasm(
+        `pushfq
+pop rbx                       ; no flag of a result is set
+mov r12, [rsp]                ; how many arguments
+call 9, 0, 4096, 3, 2, -1     ; a file that is none: -EBADF
+mov r13, rax
+call 9, 0, 4096, 3, 0x22, -1, 5
+mov r14, rax                  ; a place in a page: -EINVAL
+call 1, 1, room, -1
+mov r15, rax                  ; -EFAULT
+call 228, 1, 8, 0
+mov rbp, rax                  ; -EFAULT
+call 318, room, 16, 0
+mov [kept], rax               ; 16 bytes
+mov rax, [room]
+mov [kept+8], rax
+call 2, name, 0x42, 0x1b6
+mov [kept+16], rax
+more: inc qword [kept+24]
+call 1, [kept+16], room, 1 << 20
+test rax, rax
+jns more
+mov [kept+32], rax            ; -ENOSPC`,
+        'section .data\nname: db "/large", 0\nsection .bss\nkept: resq 5\nroom: resb 1 << 20\n',
+      ),
+    { argv: Array.from({ length: 64 }, () => "x") },
+  );
+  await errors("run");
+  const said = await errors("registers");
+  const wrote = await errors("memory");
+  // A name, its bytes and its value; a place in the memory has its address first.
+  const values = (rows: string[] | undefined) =>
+    new Map(
+      rows?.map((row) => {
+        const [name, , value] = row.replace(/^0x\S+ /, "").split(" ");
+        return [name, value];
+      }),
+    );
+  const [register, place] = [values(said.tables[0]), values(wrote.tables[0])];
+  expect(
+    "the flags and the arguments at the start, more of Linux's errors",
+    ["rbx", "r12", "r13", "r14", "r15", "rbp"].map((r) => register.get(r)).join() ===
+      "514,65,-9,-22,-14,-14",
+    () => said,
+  );
+  expect(
+    "numbers by chance, and 64 MiB of files at most",
+    place.get("kept") === "16" &&
+      place.get("kept+8") !== "0" &&
+      /^6[45]$/.test(place.get("kept+24") ?? "") &&
+      place.get("kept+32") === "-28",
+    () => wrote,
+  );
+  const shared = await program(
+    "nasm",
+    CALL +
+      nasm(
+        "call 2, name, 0x42, 0x1b6\nmov ebx, eax\ncall 9, 0, 4096, 3, 1, rbx",
+        'section .data\nname: db "/shared", 0\n',
+      ),
+  )("run");
+  expect(
+    "memory shared with a file is not here",
+    shared.status === "error" && shared.stderr.includes("MAP_PRIVATE"),
+    () => shared,
+  );
   // The files of one run are not there in the next.
   const file = nasm(
     "mov eax, 2\nmov edi, name\nmov esi, 0xc2\nmov edx, 0x1b6\nsyscall\nmov rbx, rax",
@@ -363,7 +490,8 @@ for (const [name, body, status, said, line] of [
     undefined,
   ],
   ["int3", "nop\nint3", "ok", "Stopped at the breakpoint on line 4.\n", undefined],
-  ["ret at the top", "ret", "error", "Nothing called this code", 0],
+  ["ret at the top", "ret", "error", "`ret` has no way back", 0],
+  ["ret without its address", "call f\nf: pop rax\nret", "error", "the stack holds no call", 2],
   ["a division by 0", "xor ecx, ecx\ndiv ecx", "error", "line 4: This division has no result", 1],
   [
     "a read of nothing",
@@ -380,6 +508,13 @@ for (const [name, body, status, said, line] of [
     0,
   ],
   [
+    "a write to memory asked for to read",
+    "mov eax, 9\nxor edi, edi\nmov esi, 4096\nmov edx, 1\nmov r10d, 0x22\nmov r8, -1\nsyscall\nmov [rax+1], al",
+    "error",
+    "This writes to 0x80000001, memory that can only be read",
+    7,
+  ],
+  [
     "a jump to nothing",
     "xor eax, eax\njmp rax",
     "error",
@@ -391,22 +526,22 @@ for (const [name, body, status, said, line] of [
     "a jump into data",
     "mov eax, rw\njmp rax",
     "error",
-    "This goes to address 0x402000, in `.data`, where no code is",
+    "This goes to address 0x402000, in `.data`, which is not for code",
     1,
   ],
   [
     "a function without an end",
     "nop\nf: push rax\ncall f",
     "error",
-    "The stack is full: its 8 MiB are used up",
+    "below the 8 MiB of the stack. Is the stack full",
     undefined,
   ],
   [
     "an address that is not aligned",
-    "movaps xmm0, [rw+1]",
+    "mov [rw], eax\nmovaps xmm0, [rw+1]",
     "error",
-    "wants an address that is a multiple of 16",
-    0,
+    "This wants an address that is a multiple of 16, and gets 0x402001",
+    1,
   ],
   ["ud2", "ud2", "error", "`ud2` stops a program", 0],
   [
@@ -444,6 +579,13 @@ for (const [name, body, status, said, line] of [
   [
     "a call past the end",
     "jmp last",
+    "error",
+    "The program runs on after its last instruction",
+    undefined,
+  ],
+  [
+    "past the end of another section of code",
+    "jmp other\nsection .other exec align=64\nother: nop\nsection .text",
     "error",
     "The program runs on after its last instruction",
     undefined,
@@ -509,36 +651,46 @@ for (const [name, body, status, said, line] of [
     hidden.stderr.startsWith("line 3 of the page's setup: This division"),
     () => hidden,
   );
-}
-
-// A loop without an end stops by the package's own limit, and the registers stay.
-{
-  const of = program("nasm", nasm("inc rbx\njmp _start"));
-  const p = await of("run");
-  const registers = await of("registers");
-  expect(
-    "an endless loop ends after 20 seconds",
-    p.status === "error" &&
-      /^The program did not end: stopped after 20 seconds and [\d,]+ instructions, at line [34]\.\n$/.test(
-        p.stderr,
-      ) &&
-      registers.tables[0]?.some((row) => /^rbx 0x[0-9a-f]{5,} \d{6,}$/.test(row)) === true,
-    () => ({ p, registers }),
+  const of = program(
+    "nasm",
+    `global _start\nsection .bss\nr: resq 1\nsection .text\n_start: mov ebx, 5\nmov [r], rbx\nown: ${EXIT}`,
+    { firstLine: 6 },
   );
-  console.log(`     ${/[\d,]+ instructions/.exec(p.stderr)?.[0]}`);
+  const outputs = [await of("registers"), await of("memory")];
+  const listing = await of("listing");
+  expect(
+    "the outputs say that the setup is a part of them, and the listing leaves it out",
+    outputs.every((o) => o.text.includes("The page's setup is a part of this program")) &&
+      listing.text.includes("\n.text\nown:\n") &&
+      !listing.text.includes("ebx") &&
+      listing.text.includes("What the page's setup made is not listed."),
+    () => ({ outputs, listing }),
+  );
 }
 
-// Two documents run at once, each on its own machine, and the worker hears the host meanwhile.
+/** Instructions and system calls that are the work of many: each fills 16 MiB, or takes 1. */
+const MUCH = {
+  "`rep stosb`": "mov edi, much\nmov ecx, 16 << 20\nrep stosb",
+  "`mmap`":
+    "mov eax, 9\nxor edi, edi\nmov esi, 1 << 20\nmov edx, 3\nmov r10d, 0x22\nmov r8, -1\nxor r9d, r9d\nsyscall",
+  "`getrandom`": "mov eax, 318\nmov edi, much\nmov esi, 16 << 20\nxor edx, edx\nsyscall",
+  "`pwrite`":
+    "mov eax, 2\nmov edi, name\nmov esi, 0x42\nmov edx, 0x1b6\nsyscall\nmov edi, eax\nmov eax, 18\nmov esi, much\nmov edx, 16 << 20\nxor r10d, r10d\nsyscall\nmov eax, 3\nsyscall",
+};
+const MUCH_DATA = 'section .data\nname: db "/much", 0\nsection .bss\nmuch: resb 16 << 20\n';
+
+// Two documents run at once, each on its own machine, and the worker hears the host meanwhile. A
+// third has no end: it stops by the package's own limit, and the registers stay.
 {
   let ended = false;
   const endless = program(
     "nasm",
-    nasm("inc rbx\njmp _start"),
-  )("run").then((p) => {
+    nasm(`nop\nagain: inc rbx\n${Object.values(MUCH).join("\n")}\njmp again`, MUCH_DATA),
+  );
+  const limited = endless("run").finally(() => {
     ended = true;
-    return p;
   });
-  // One that waits for the reader, for ever, and one that crashes.
+  // One that crashes.
   const crash = await program("nasm", nasm("xor eax, eax\nmov [rax], eax"))("run");
   const loop = (letter: string) =>
     program(
@@ -561,39 +713,104 @@ for (const [name, body, status, said, line] of [
       /b 0x62 98$/.test(y.tables[0]?.[0] ?? ""),
     () => ({ ended, first, second, x, y }),
   );
-  const third = await endless;
-  expect("which ends by the limit", third.stderr.includes("after 20 seconds"), () => third);
+  const third = await limited;
+  const registers = await endless("registers");
+  expect(
+    "which ends after 20 seconds",
+    third.status === "error" &&
+      /^The program did not end: stopped after 20 seconds and [\d,]+ instructions, at line \d+\.\n$/.test(
+        third.stderr,
+      ) &&
+      registers.tables[0]?.some((row) => /^rbx 0x[1-9a-f]/.test(row)) === true,
+    () => ({ third, registers }),
+  );
 }
 
-// Stop: a program that computes, one that sleeps and one that prints end soon; the next runs.
+// One that prints without an end stops before the host's own limit, which would end the worker.
+{
+  const of = program(
+    "nasm",
+    nasm(
+      "mov eax, 1\nmov edi, 1\nmov esi, line\nmov edx, 14\nsyscall\ninc rbx\njmp _start",
+      'section .data\nline: db "fourteen of it", 10\n',
+    ),
+  );
+  const p = await of("run");
+  const registers = await of("registers");
+  const ran = /stopped after ([\d,]+) instructions/.exec(p.stderr)?.[1]?.replaceAll(",", "");
+  expect(
+    "a program that prints without an end is stopped, and its registers stay",
+    p.status === "error" &&
+      p.stderr.includes("The program printed more than the page takes") &&
+      p.stdout.length > 16 << 20 &&
+      registers.tables[1]?.[0]?.endsWith(` ${ran}`) === true,
+    () => ({ stderr: p.stderr, stdout: p.stdout.length, registers }),
+  );
+  const { program: made } = await tools.nasm.assembler.assemble(
+    nasm(
+      "mov eax, 1\nmov edi, 1\nmov esi, page\nmov edx, 1 << 20\nsyscall\njmp _start",
+      "section .bss\npage: resb 1 << 20\n",
+    ),
+  );
+  const machine = made && (await tools.nasm.machine(made));
+  machine?.run(performance.now() + 10_000);
+  const size = machine?.printed().reduce((all, { bytes }) => all + bytes.length, 0) ?? 0;
+  expect("and never holds much of it at once", size > 0 && size < 4 << 20, () => size);
+}
+
+/**
+ * Does `act`, and says how many ms of the processor it took. The clock would count what else the
+ * machine does.
+ */
+async function work<T>(act: () => T | Promise<T>): Promise<{ result: T; ms: number }> {
+  const before = process.threadCpuUsage();
+  const result = await act();
+  const { user, system } = process.threadCpuUsage(before);
+  return { result, ms: (user + system) / 1000 };
+}
+
+// The machine looks up often, also from work that is much for one instruction or one call.
+for (const [name, body] of Object.entries(MUCH)) {
+  const { program: made } = await tools.nasm.assembler.assemble(
+    nasm(`${body}\njmp _start`, MUCH_DATA),
+  );
+  if (!made) throw new Error(`${name} does not assemble`);
+  const machine = await tools.nasm.machine(made);
+  let most = 0;
+  for (let i = 0; i < 20; i++) most = Math.max(most, (await work(() => machine.run(0))).ms);
+  expect(`${name} in a loop leaves turns to others`, most < 500, () => most);
+}
+
+// Stop ends a program, whatever it does, and another one runs beside it.
+const quick = await tools.nasm.assembler.assemble(nasm("mov ecx, 1000000\nl: dec ecx\njnz l"));
 for (const [name, body] of [
-  ["computes", "jmp _start"],
+  ["computes", ""],
   ["sleeps", "mov eax, 35\nmov edi, nap\nxor esi, esi\nsyscall"],
-  ["prints", "mov eax, 1\nmov edi, 1\nmov esi, nap\nmov edx, 16\nsyscall\njmp _start"],
+  ["prints", "mov eax, 1\nmov edi, 1\nmov esi, nap\nmov edx, 16\nsyscall"],
+  ...Object.entries(MUCH),
 ] as const) {
   const { program: made } = await tools.nasm.assembler.assemble(
-    nasm(body, "section .data\nnap: dq 1000, 0\n"),
+    nasm(`${body}\njmp _start`, `section .data\nnap: dq 1000, 0\n${MUCH_DATA}`),
   );
+  if (!made || !quick.program) throw new Error(`${name} does not assemble`);
   const stop = new AbortController();
-  let stopped = 0;
-  setTimeout(() => {
-    stop.abort();
-    stopped = performance.now();
-  }, 200);
-  const end = made
-    ? await execute(await tools.nasm.machine(made), {
-        read: async () => null,
-        print: () => {},
-        flush: () => {},
-        signal: stop.signal,
-      })
-    : undefined;
-  const took = performance.now() - stopped;
-  expect(`Stop ends a program that ${name}`, end?.by === "stopped" && took < 2000, () => ({
-    end,
-    took,
-  }));
+  const io = { read: async () => null, print: () => {}, flush: () => {} };
+  const end = execute(await tools.nasm.machine(made), { ...io, signal: stop.signal });
+  const beside = await execute(await tools.nasm.machine(quick.program), {
+    ...io,
+    signal: new AbortController().signal,
+  });
+  stop.abort();
+  const { by } = await end;
+  expect(
+    `a program runs beside one of ${name}, which Stop ends`,
+    beside.by === "exit" && by === "stopped",
+    () => ({ beside, by }),
+  );
 }
+
+/** Begins a text of the GNU syntax with its operands in Intel's order. */
+const INTEL = ".intel_syntax noprefix\n";
 
 // What does not assemble: what is said, at which text.
 for (const [syntax, name, text, at, said] of [
@@ -609,11 +826,73 @@ for (const [syntax, name, text, at, said] of [
   ["nasm", "two places in memory", "mov [rax], [rbx]", "mov [rax], [rbx]", /operands/],
   ["nasm", "a label twice", "a: nop\na: nop", "a", /`a`/],
   ["nasm", "too many repetitions", "times 1000000000 nop", undefined, /./],
-  ["gnu", "a name that is none", "movx $1, %eax", "movx", /^`movx` is no instruction/],
+  ["gnu", "a name that is none", "movx $1, %eax", "movx", /has no instruction `movx`/],
   ["gnu", "Intel's operands in AT&T's syntax", "mov eax, 1", undefined, /\.intel_syntax noprefix/],
   ["gnu", "a missing label", "nop\njmp nowhere", undefined, /`nowhere`/],
   ["gnu", "in a macro", ".macro m x\nmovl \\x, %rax\n.endm\nm $1", "m $1", /./],
   ["gnu", "a repetition without an end", ".rept 1000000000\nnop\n.endr", undefined, /./],
+  ["gnu", "in a repetition", ".rept 2\nnop\nbad\n.endr", "bad", /has no instruction `bad`/],
+  ["gnu", "after an é", '.ascii "é"; bad', "bad", /has no instruction `bad`/],
+  ["gnu", "a register as a count", "shl %ebx, %eax", "shl %ebx, %eax", /number or `%cl`/],
+  ["gnu", "one in Intel's order", `${INTEL}ror rax, rbx`, "ror rax, rbx", /number or `cl`/],
+  ["gnu", "a push of too much", "push $0x1ffffffff", undefined, /32 bits with its sign/],
+  ["gnu", "another push of too much", "push $0x80000000", undefined, /32 bits with its sign/],
+  [
+    "gnu",
+    "a length that is not known yet",
+    `${INTEL}a: jne b\nnop\nb:\nsize = . - a\nmov edx, size`,
+    undefined,
+    /write `offset size`/,
+  ],
+  [
+    "gnu",
+    "two names in an address",
+    `${INTEL}a:\nb: mov eax, [b-a]`,
+    undefined,
+    /at most one name/,
+  ],
+  ["gnu", "two calls of the C library", "call puts@PLT\ncall exit@PLT", undefined, /`puts`/],
+  ["gnu", "a number that is too large", ".float 1, 1e39", "1e39", /too large for `\.float`/],
+  ["gnu", "an instruction of older modes", "push %eax", undefined, /of the older modes/],
+  ["gnu", "a character of many", ".byte 'ab'", undefined, /hold one character/],
+  ["gnu", "a condition without an end", "nop\n.if 1\nnop", ".if 1", /no `\.endif`/],
+  ["gnu", "an end without a condition", ".endif", ".endif", /no `\.if`/],
+  ["gnu", "a macro that uses itself", ".macro m\nm\n.endm\nm", "m", /levels deep/],
+  ["gnu", "a push of 16 bits", "pushw $70000", undefined, /`0x11170` does not fit in 16 bits/],
+  ["nasm", "data too small for an address", "nop\na: dw a", "a", /does not fit/],
+  ["nasm", "other line numbers", "%line 70 other.asm\nbad 1", "bad", /`bad`/],
+  ["nasm", "a text that would hold itself", '%include "main.asm"', undefined, /no file/],
+  [
+    "nasm",
+    "a place that is too large",
+    "section .bss\na: resb 1 << 40",
+    undefined,
+    /0 bytes to 64/,
+  ],
+  ["nasm", "a place below nothing", "section .bss\na: resb -1", undefined, /0 bytes to 64/],
+  [
+    "nasm",
+    "a repetition that is too large",
+    "section .data\ndb 1 << 32 dup (0)",
+    undefined,
+    /0 bytes to 64/,
+  ],
+  ["nasm", "a repetition past 32 bits", "times 1 << 32 nop", undefined, /more than 1,000,000/],
+  [
+    "nasm",
+    "a warning a million times",
+    "section .bss\ndb 1000000 dup (0)",
+    undefined,
+    /10,000 messages/,
+  ],
+  [
+    "nasm",
+    "places of 4 GiB",
+    "section .bss\n%rep 4\nresb 1 << 30\n%endrep",
+    undefined,
+    /too large/,
+  ],
+  ["nasm", "a table for a near name", "a: call a wrt ..plt", undefined, /of the same section/],
 ] as [Syntax, string, string, string | undefined, RegExp][]) {
   const { problems, program: made } = await tools[syntax].assembler.assemble(text);
   const problem = problems.find((p) => p.severity === 1);
@@ -652,21 +931,87 @@ for (const [syntax, line, said] of [
   ["gnu", "movb $~5, %al", undefined],
   ["gnu", "movw $0xffff, %ax", undefined],
   ["gnu", "movq $0x100000005, %rax", undefined],
+  ["gnu", "andl $0xfffffff0, %esp", undefined],
+  ["gnu", "orw $0xffff, %ax", undefined],
+  ["gnu", ".quad 1 << 64", /0 to 63 bits/],
+  ["gnu", ".fill 2, 8, -1", /4 bytes/],
+  // GNU's assembler makes two arguments of each, and LLVM's one.
+  ["gnu", ".irp x, 1 -2\n.byte \\x\n.endr", /not for GNU's/],
+  ["gnu", ".macro m a, b=0\n.byte \\a, \\b\n.endm\nm 5 -1", /not for GNU's/],
+  ["gnu", ".macro m a, b=0\n.byte \\a, \\b\n.endm\nm (5 - 1), -1", undefined],
 ] as [Syntax, string, RegExp | undefined][]) {
   const text = syntax === "nasm" ? nasm(line) : `.globl main\nmain:\n${line}\n`;
   const { problems, program: made } = await tools[syntax].assembler.assemble(text);
   expect(
-    `${line} ${said ? "warns" : "says nothing"}`,
+    `${line.replaceAll("\n", "; ")} ${said ? "warns" : "says nothing"}`,
     !!made &&
       (said ? problems.length === 1 && said.test(problems[0]?.message ?? "") : !problems.length),
     () => problems,
   );
 }
 
+// The usual first program with its data first: the length is a number, and no address.
+{
+  const bytes = async (text: string) => {
+    const { program: made } = await tools.gnu.assembler.assemble(text);
+    const { at = 0, size = 0 } = made?.sections.find((s) => s.name === ".text") ?? {};
+    return String(made?.file.subarray(at, at + size));
+  };
+  const DATA = `.globl _start\n.data\nmsg: .ascii "Hello\\n"\nlen = . - msg\n.text\n_start:\n`;
+  const seen = new Set<string>();
+  for (const [name, text] of [
+    [
+      "AT&T's",
+      `${DATA}mov $1, %eax\nmov $1, %edi\nmov $msg, %rsi\nmov $len, %edx\nsyscall\nmov $60, %eax\nxor %edi, %edi\nsyscall\n`,
+    ],
+    [
+      "Intel's",
+      `${INTEL}${DATA}mov eax, 1\nmov edi, 1\nmov rsi, offset msg\nmov edx, len\nsyscall${EXIT}`,
+    ],
+  ] as const) {
+    const p = await program("gnu", text)("run");
+    seen.add(await bytes(text));
+    expect(
+      `the first program, its data first, in ${name} order`,
+      p.stdout === "Hello\n" && p.stderr === "",
+      () => p,
+    );
+  }
+  const n = await program(
+    "nasm",
+    `global _start\nsection .data\nmsg: db "Hello", 10\nlen: equ $ - msg\nsection .text\n_start: mov eax, 1\nmov edi, 1\nmov rsi, msg\nmov edx, len\nsyscall${EXIT}section .bss\nlast: resb 0\n`,
+  )("run");
+  expect("and in NASM's syntax", n.stdout === "Hello\n" && n.stderr === "", () => n);
+  expect("with the same bytes in both orders", seen.size === 1, () => [...seen]);
+  const forms = await program(
+    "gnu",
+    `${INTEL}${DATA}mov r12, len*2\nmov ebx, len+1\nmov r13, -len\nlea rsi, msg\ncmp byte ptr [rsi+len-1], 10\nsete r14b\n${EXIT}`,
+  )("registers");
+  expect(
+    "a length in a sum",
+    ["rbx 0x7 7", "r12 0xc 12", "r14 0x1 1"].every((row) => forms.tables[0]?.includes(row)) &&
+      forms.tables[0]?.some((row) => /^r13 .* -6$/.test(row)) === true,
+    () => forms,
+  );
+  for (const [syntax, text] of [
+    ["nasm", "section .text\n_start: nop\n"],
+    ["gnu", "_start: nop\n"],
+  ] as [Syntax, string][]) {
+    const { problems } = await tools[syntax].assembler.assemble(text);
+    expect(
+      `a start that the linker does not find elsewhere (${syntax})`,
+      problems.length === 1 &&
+        problems[0]?.severity === 2 &&
+        /does not find `_start`/.test(problems[0].message),
+      () => problems,
+    );
+  }
+}
+
 // Text that grows without an end is an error soon, and never a program without its last part.
 const nested = (first: string, last: string, body: string) =>
   `${`${first}\n`.repeat(30)}${body}\n${`${last}\n`.repeat(30)}`;
-for (const [syntax, name, text] of [
+for (const [syntax, name, text, large = /grows too large/] of [
   ["gnu", "repetitions in repetitions", nested(".rept 2", ".endr", "")],
   [
     "nasm",
@@ -679,24 +1024,31 @@ for (const [syntax, name, text] of [
     ".macro m n\n.if \\n\nm \\n-1\nm \\n-1\n.endif\n.endm\nm 18",
   ],
   ["gnu", "a text of 200 MB", `.rept 2000000\n#${"x".repeat(100)}\n.endr`],
-] as [Syntax, string, string][]) {
-  const from = performance.now();
-  const { problems, program: made } = await tools[syntax].assembler.assemble(`${text}\nnop\n`);
-  const took = performance.now() - from;
+  ["nasm", "empty repetitions", `%rep 100000\n%rep 100000\n%endrep\n%endrep`],
+  [
+    "gnu",
+    "names of names",
+    `.set x0, y\n${Array.from({ length: 40 }, (_, i) => `.set x${i + 1}, x${i}+x${i}\n`).join("")}.set y, 1`,
+    /too many names/,
+  ],
+  ["gnu", "digits", `.irpc x,${"1".repeat(50_000)}\n.byte \\x\n.endr`, /1000 digits/],
+] as [Syntax, string, string, RegExp?][]) {
+  const {
+    result: { problems, program: made },
+    ms,
+  } = await work(() => tools[syntax].assembler.assemble(`${text}\nnop\n`));
   expect(
     `${name} grow too large (${syntax})`,
-    !made && /grows too large/.test(problems.at(-1)?.message ?? "") && took < 8000,
-    () => ({ took, problems }),
+    !made && large.test(problems.at(-1)?.message ?? "") && ms < 8000,
+    () => ({ ms, problems }),
   );
 }
 
 {
-  const from = performance.now();
-  const { program: made } = await tools.gnu.assembler.assemble(
-    ".globl main\nmain: ret\n.rept 2000000000 # nothing\n.endr\n",
+  const { result, ms } = await work(() =>
+    tools.gnu.assembler.assemble(".globl main\nmain: ret\n.rept 2000000000 # nothing\n.endr\n"),
   );
-  const took = performance.now() - from;
-  expect("a repetition of nothing is nothing", !!made && took < 2000, () => took);
+  expect("a repetition of nothing is nothing", !!result.program && ms < 2000, () => ms);
 }
 
 // Every instruction with a help is known to its assembler, and coloured as one.
