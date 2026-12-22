@@ -28,7 +28,8 @@
 # release on GitHub is source only. LGPL-2.1-or-later (GPL-3.0-or-later too, per file),
 # which covers the worker, ocamlrun and the library; the grammar is vscoq's (MIT). The
 # bundled worker also holds fflate and wasi-kernel (MIT), whose notices its bundler
-# dropped.
+# dropped. Rocq's micromega plugin holds `sos' from HOL Light, under a licence of its own
+# that the .vsix leaves out: it comes from the source of Rocq 9.1.
 #
 # core-fs.zip is repacked (languages/rocq/repack.py): without the library's sources and
 # cross-reference tables, which checking never reads, and stored, so that the host's
@@ -104,14 +105,15 @@ let
             ];
           }
         ];
-        # The package's own code, coq-lsp, and the grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND MIT";
+        # The package's own code, coq-lsp, HOL Light's code in Rocq's micromega plugin, and the
+        # grammar (MIT).
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LicenseRef-HOL-Light AND MIT";
       };
       src = pkgs.runCommand "playground-rocq-files" { } ''
         mkdir -p $out/examples
         cp ${rocq-worker}/worker.js $out/
         cp -r ${rocq-coq-lsp}/wasm-bin $out/
-        cp ${rocq-coq-lsp}/coq-lsp.LICENSE.txt ${rocq-coq-lsp}/rocq.tmLanguage.json \
+        cp ${rocq-coq-lsp}/{coq-lsp,sos}.LICENSE.txt ${rocq-coq-lsp}/rocq.tmLanguage.json \
           ${rocq-coq-lsp}/rocq.tmLanguage.LICENSE.txt $out/
         cp ${root}/examples/* $out/examples/
       '';
@@ -160,6 +162,7 @@ in
               chmod -R u+w $out
               python3 -I ${root}/repack.py $ext/wasm-bin/core-fs.zip $out/wasm-bin/core-fs.zip
               cp $ext/LICENSE.txt $out/coq-lsp.LICENSE.txt
+              cp ${pkgs.rocqPackages_9_1.rocq-core.src}/plugins/micromega/LICENSE.sos $out/sos.LICENSE.txt
               cp $ext/syntaxes/coq.json $out/rocq.tmLanguage.json
               cp $ext/License-vscoq.text $out/rocq.tmLanguage.LICENSE.txt
             '';

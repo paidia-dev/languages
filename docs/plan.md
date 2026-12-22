@@ -2344,9 +2344,9 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 - **Licences.** Rocq and rocq-lsp are LGPL-2.1; the libraries under them, Elpi and Hierarchy
   Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed for it
   on 2026-12-18. `sos`, in Rocq's micromega plugin, is HOL Light's, under its old licence
-  (`LicenseRef-HOL-Light`). Node holds minimatch (BlueOak-1.0.0) and uses SQLite, which is in the
-  public domain. The author allowed these three on 2026-12-22. Bash (GPL-3.0-or-later) comes with
-  the framework's own Node.
+  (`LicenseRef-HOL-Light`; the browser's Rocq has it too, with its text). Node holds minimatch
+  (BlueOak-1.0.0) and uses SQLite, which is in the public domain. The author allowed these three on
+  2026-12-22. Bash (GPL-3.0-or-later) comes with the framework's own Node.
 - **The texts,** of this jail and of Lean's, lie in `licenses/` beside each worker (`nix build
   .#rocq-server-remote`, `.#lean-remote`; `_remote.nix`), a directory for each package, with where
   its source is. They come out of the sources, and for the C library and a few more, whose sources
