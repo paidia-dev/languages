@@ -171,6 +171,25 @@
 +    }
      if let Some(ref fmt) = opts.format {
          // Basic printf-style: support %f, %g, %e with optional width/precision
+--- a/src/builtins/pipeline.rs
++++ b/src/builtins/pipeline.rs
+@@ -608,5 +608,9 @@
+                     self.status = 124;
+                 }
+-                126 | 127 => self.status = r.exit_code,
++                // Not started, says the shell: no more are tried.
++                126 | 127 if r.stderr.contains(&format!(": {}: ", self.commands[0].name)) => {
++                    self.commands.clear();
++                    self.status = r.exit_code;
++                }
+                 _ => {
+                     if self.status == 0 {
+@@ -719,5 +723,4 @@
+                 return Ok(None);
+             }
+-            return Ok(Some(ExecutionPlan::Batch { commands }));
+         }
+         Ok(Some(ExecutionPlan::Driver(Box::new(XargsRun {
 --- a/src/builtins/seq.rs
 +++ b/src/builtins/seq.rs
 @@ -48,5 +48,6 @@
@@ -181,6 +200,14 @@
 +    if value.is_nan() || (value.is_finite() && value.abs() >= 9007199254740992.0) {
          return None;
      }
+@@ -288,4 +289,7 @@
+         loop {
+             let x = first.value + (i as f64) * step.value;
++            // As the decimal it stands for: 3 * 0.1 is not past 0.3 (and 0.3 - 3 * 0.1 is not -0).
++            let decimal = fixed.filter(|f| (1..64).contains(&f.1)).map(|(_, p)| format!("{x:.p$}"));
++            let x = decimal.and_then(|d| d.parse::<f64>().ok()).map_or(x, |d| d + 0.0);
+             if (step.value > 0.0 && x > last.value) || (step.value < 0.0 && x < last.value) {
+                 break;
 --- a/src/builtins/sysextra.rs
 +++ b/src/builtins/sysextra.rs
 @@ -579,5 +579,5 @@

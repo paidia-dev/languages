@@ -1446,18 +1446,19 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   lists the files left. The JavaScript wasm-bindgen writes is not changed but wrapped, so that a
   stack overflow inside a microtask ends the run with a message instead of being lost.
   `bzip2`'s codec, a Rust translation of the original, is under `bzip2-1.0.6` (rule 7).
-- **Two patches**, about 130 lines added. Their rule: a script gives Bash's result or says that it
+- **Two patches**, about 145 lines added. Their rule: a script gives Bash's result or says that it
   cannot, never a wrong result in silence.
   - `_shell/bashkit.patch`. Limits meant for a server of many tenants are raised, since the host
     ends a long run (`seq` stopped with an error at 100,000 lines), and a brace expansion over a
     million words is an error (`{1..20000}` stayed as written). `read` in a function, `eval` or a
     child shell uses up the caller's input; `BASH_SOURCE` is set in the script itself; an unclosed
-    `a=(` or `${x` is a syntax error; a quoted `{x}` before `>` is a word. Refused, where they gave
-    a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the checksum tools that were
-    taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and years in `date -d`,
-    integers from 2^53 in `seq`, `numfmt --format` with `--to`. `command not found` no longer
-    advises on features of the crate, and the help of `busybox`, a command left out, is emptied
-    (next point).
+    `a=(` or `${x` is a syntax error; a quoted `{x}` before `>` is a word. `seq 0 0.1 0.3` reaches
+    0.3, and `xargs` ends with GNU's status (123 if a command failed) and stops where GNU's does.
+    Refused, where they gave a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the
+    checksum tools that were taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and
+    years in `date -d`, integers from 2^53 in `seq`, `numfmt --format` with `--to`.
+    `command not found` no longer advises on features of the crate, and the help of `busybox`, a
+    command left out, is emptied (next point).
   - `_shell/bashkit-input.patch`. A command that reads the shell's input uses it up, and one that
     does not leaves it: `{ head -n 1; sort; } < f`, `sort` in a `while read` loop, `cat; cat`. It
     stands alone so that an update of Bashkit it does not fit can go without it. Then `read` alone
@@ -1514,17 +1515,18 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   - Order: `set -x` writes a command's trace after its output, `cat a missing b` its error after
     the text of `b`, and background output comes at `wait`. No notice when a job ends. An error in
     a pipeline over several lines names the first.
-  - Numbers: `seq 0 0.1 0.3` stops at 0.2, as the last sum is just over 0.3. `printf '%.2f'` rounds
-    the number as written (2.675 to 2.68, Bash 2.67). `numfmt` rounds integers from 2^53. `jq`
-    prints 1.10 as 1.1 and 1e2 as 100.0.
-  - Status: `xargs` ends with the last command's status, not 123, and `timeout -s KILL` with 124,
-    not 137.
+  - Numbers: `printf '%.2f'` rounds the number as written (2.675 to 2.68, Bash 2.67). `seq -f` with
+    fewer digits than its numbers have can round otherwise too, or end a number earlier or later
+    (`seq -f '%.0f' 1 0.7 3`). `numfmt` rounds integers from 2^53. `jq` prints 1.10 as 1.1 and 1e2
+    as 100.0.
+  - Status: `timeout -s KILL` ends with 124, not 137.
   - Files: `ls -l` shows no link count, owner or group, so the size is its second column, not the
     fifth. `umask` does not change a new file's mode. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB,
     except for `dd`.
-  - The rest: `echo {x} > f` takes `{x}` for a file descriptor's name. `$EPOCHSECONDS` and
-    `$EPOCHREALTIME` are unset. `$BASH_VERSION` is 5.2.15. `grep --color=always` colours nothing.
-    `time` gives the real time only, and `sleep` ends after a minute.
+  - The rest: `echo {x} > f` takes `{x}` for a file descriptor's name. `xargs -I {}` replaces `{}`
+    in the command's name too. `$EPOCHSECONDS` and `$EPOCHREALTIME` are unset. `$BASH_VERSION` is
+    5.2.15. `grep --color=always` colours nothing. `time` gives the real time only, and `sleep` ends
+    after a minute.
 - **Size and time.** Bashkit is 8.1 MB of WebAssembly, 2.1 MB as downloaded, ShellCheck 5.8 MB
   and 1.2 MB; 3.4 MB in all. The run's worker lists ShellCheck too, for `check`, so a page with no
   editor downloads it with the first run: the manifest can mark a file `lazy`, but the framework's
