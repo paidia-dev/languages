@@ -1,5 +1,16 @@
 --- a/src/builtins/archive.rs
 +++ b/src/builtins/archive.rs
+@@ -23,8 +23,8 @@
+ use async_trait::async_trait;
+ use bzip2::Compression as BzCompression;
+-use bzip2::read::BzDecoder;
++use bzip2::read::MultiBzDecoder as BzDecoder;
+ use bzip2::write::BzEncoder;
+ use flate2::Compression;
+-use flate2::read::GzDecoder;
++use flate2::read::MultiGzDecoder as GzDecoder;
+ use flate2::write::GzEncoder;
+ use std::collections::HashSet;
 @@ -345,7 +345,5 @@
                      | "preserve-permissions"
                      | "numeric-owner"
@@ -410,14 +421,43 @@
  mod tests {
 --- a/src/interpreter/expansion.rs
 +++ b/src/interpreter/expansion.rs
-@@ -3272,5 +3272,5 @@
+@@ -27,4 +27,6 @@
+ use super::*;
+ 
++const MATCHED: &str = "\u{fdef}"; // an unquoted `&` of a replacement: the text matched
++
+ /// Case change for `${v^}`, `${v,}` and `${v~}`.
+ #[derive(Clone, Copy)]
+@@ -2342,5 +2344,6 @@
+                 }
+                 WordPart::Variable(name) => {
+-                    let expanded = self.expand_variable(name);
++                    let from = if repl && !in_marked && !force_quoted { "&" } else { MATCHED };
++                    let expanded = self.expand_variable(name).replace(from, MATCHED);
+                     Self::push_operand_expansion(
+                         &mut result,
+@@ -2405,4 +2408,6 @@
+                             !repl && (in_marked || force_quoted),
+                         );
++                    } else {
++                        self.record_arith_error("$(...) is not supported in this ${...}".to_string());
+                     }
+                 }
+@@ -2561,5 +2566,5 @@
+                 continue;
+             }
+-            out.push(ch);
++            if ch == '&' && !*in_marked && !force_quoted { out.push_str(MATCHED) } else { out.push(ch) }
+         }
+     }
+@@ -3272,5 +3277,5 @@
      /// THREAT[TM-DOS]: Maximum expansion result size (10MB) to prevent memory
      /// amplification in global pattern replacement.
 -    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 10 * 1024 * 1024;
 +    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 512 * 1024 * 1024;
  
      /// Expand a `#`/`%` pattern operand. Bash removes quotes there even in a
-@@ -3314,6 +3314,8 @@
+@@ -3314,6 +3319,8 @@
      /// NUL-escaped, so operand expansion treats them as quoted literals.
      pub(super) fn single_quotes_as_quoted(operand: &str) -> std::borrow::Cow<'_, str> {
 +        // The lexer marks the backslash that `\\` is in a double-quoted word: escaped, in a pattern.
@@ -427,6 +467,29 @@
 +            return std::borrow::Cow::Owned(operand.clone());
          }
          let mut out = String::with_capacity(operand.len() + 8);
+@@ -3384,4 +3391,6 @@
+             return value.to_string();
+         }
++        let off = self.scoped.variables.get("SHOPT_patsub_replacement").is_some_and(|v| v == "0");
++        let filled = |matched: &str| replacement.replace(MATCHED, if off { "&" } else { matched });
+         let (anchor, pat) = if let Some(rest) = pattern.strip_prefix('#') {
+             (PatternAnchor::Start, rest)
+@@ -3410,6 +3419,6 @@
+             // ${var/#/rep} prepends, ${var/%/rep} appends.
+             let joined = match anchor {
+-                PatternAnchor::Start => concat_or_original(&[replacement, value]),
+-                PatternAnchor::End => concat_or_original(&[value, replacement]),
++                PatternAnchor::Start => concat_or_original(&[&filled(""), value]),
++                PatternAnchor::End => concat_or_original(&[value, &filled("")]),
+                 PatternAnchor::None => None,
+             };
+@@ -3424,5 +3433,5 @@
+         for (start, end) in ranges {
+             out.push_str(&value[last..start]);
+-            out.push_str(replacement);
++            out.push_str(&filled(&value[start..end]));
+             last = end;
+             if out.len() > Self::MAX_EXPANSION_RESULT_BYTES {
 --- a/src/interpreter/mod.rs
 +++ b/src/interpreter/mod.rs
 @@ -901,52 +901,4 @@

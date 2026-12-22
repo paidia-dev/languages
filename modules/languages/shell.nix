@@ -51,15 +51,16 @@
 #     follows `command not found', which names features of the crate; and no text of BusyBox's
 #     (GPL-2.0-only) is left, the help of `busybox', a command the engine leaves out.
 #   - _shell/bashkit-input.patch, on top: a command that reads the shell's input uses it up, so that
-#     `{ head -n 1; sort; } < f' and `sort' in a `while read' loop work. It stands alone so that a
-#     Bashkit it does not fit can go without it: docs/plan.md L39 says what is lost.
+#     `{ head -n 1; sort; } < f' and `sort' in a `while read' loop work, and `source lib < f' reads
+#     `f'. It stands alone so that a Bashkit it does not fit can go without it: docs/plan.md L39
+#     says what is lost.
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target, as the other Rust
 #     packages.
 #   - Cargo.lock starts from Bashkit's own, and records wasm-bindgen 0.2.130, the version
 #     nixpkgs' wasm-bindgen-cli has; shell-glue fails if they ever differ. To move to a newer
 #     Bashkit: change the version in engine/Cargo.toml, copy the release's Cargo.lock beside it,
 #     run `cargo metadata' (which drops what the crate does not need), and `cargo update
-#     --precise' wasm-bindgen with js-sys and wasm-bindgen-futures; then rebase the patch.
+#     --precise' wasm-bindgen with js-sys and wasm-bindgen-futures; then rebase the two patches.
 #
 # Licences: Bashkit is MIT, but the help of many of its commands repeats the GNU tools' own, so
 # the module and help.json count as GPL-3.0-or-later (_shell/texts.NOTICE, shipped as
@@ -67,8 +68,8 @@
 # bzip2-1.0.6. ShellCheck is GPL-3.0-or-later (a bundled toolchain;
 # shellcheck.SOURCE.txt says where its source and this build are), its Hackage packages and GHC's
 # runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later, wasi-libc with musl MIT
-# and Apache-2.0 WITH LLVM-exception, libffi-wasm MIT. The grammar is Shiki's
-# (MIT). The WASI implementation is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
+# (one of the licences it offers), libffi-wasm MIT. The grammar is Shiki's (MIT). The WASI
+# implementation is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
 # modules/languages/koka.nix.
 {
   inputs,
@@ -220,7 +221,7 @@ let
           })
           (example "Input and arguments" "input" { })
         ];
-        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND bzip2-1.0.6 AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND bzip2-1.0.6 AND Apache-2.0";
       };
       src = pkgs.runCommand "playground-shell-files" { } ''
         mkdir -p $out/examples
@@ -280,6 +281,11 @@ in
               patches = (old.patches or [ ]) ++ [
                 ./_shell/bashkit.patch
                 ./_shell/bashkit-input.patch
+              ];
+              # No fuzz: a hunk whose context has changed fails instead of landing elsewhere.
+              patchFlags = [
+                "-p1"
+                "-F0"
               ];
             })
           else

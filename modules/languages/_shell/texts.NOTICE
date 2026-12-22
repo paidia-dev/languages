@@ -38,8 +38,8 @@ So shell_engine_bg.wasm and help.json, each as a whole, are under GPL-3.0-or-lat
 module keeps the permissive licences of its own files (shell.crates.txt,
 shell.THIRD-PARTY-NOTICES.txt).
 
-Their source: Bashkit @version@, https://crates.io/crates/bashkit/@version@, with the patch and the
-build in https://github.com/paidia-dev/languages (languages/shell, modules/languages/_shell).
+Their source: Bashkit @version@, https://crates.io/crates/bashkit/@version@, with the patches and
+the build in https://github.com/paidia-dev/languages (languages/shell, modules/languages/_shell).
 
 MIT
 ---

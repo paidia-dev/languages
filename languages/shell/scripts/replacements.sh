@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backslashes, quotes and `${b}` in `${v//a/b}`, quoted and not.
+# Backslashes, quotes, `${b}` and `&` in `${v//a/b}`, quoted and not.
 p=a/b/c q=a.b.c s='say "hi"' w='a\b' it="it's"
 echo "${p//\//\\}" ${p//\//\\}
 echo "${q//./\\.}" ${q//./\\.}
@@ -15,3 +15,9 @@ echo "$(echo "${q//./\\.}")" "${none:-a\\b}" "a\\b"
 cat <<END
 ${q//./\\.}
 END
+# An unquoted `&` is the text matched.
+t=cat mark='<&>'
+echo "${t/a/<&>}" "${t/a/<\&>}" "${t/a/"<&>"}" "${t/a/$mark}" "${t/a/"$mark"}" "${t//[act]/&&}"
+echo "${t/#c/[&]}" "${t/%t/[&]}" "${t/#/&-}" "${t/a/\\&}"
+shopt -u patsub_replacement
+echo "${t/a/<&>}" "${t/a/$mark}"

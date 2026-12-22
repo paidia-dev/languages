@@ -28,7 +28,11 @@ async function produce(
   text: string,
   output = "run",
   stdin?: string,
-  { name = "main", signal }: { name?: string; signal?: AbortSignal } = {},
+  {
+    name = "main",
+    signal,
+    beside = {},
+  }: { name?: string; signal?: AbortSignal; beside?: Record<string, string> } = {},
 ) {
   const uri = pkg.open(text, { uri: `playground:///check/${name}.sh` });
   const result = await pkg.produce(
@@ -37,6 +41,7 @@ async function produce(
       textDocument: { uri },
       trigger: output === "run" ? "run" : "change",
       ...(stdin && { stdin }),
+      context: Object.entries(beside).map(([name, text]) => ({ name, text, role: "file" })),
     },
     { timeoutMs: 120_000, ...(signal && { signal }) },
   );
@@ -126,6 +131,24 @@ const CASES: [stdin: string, text: string, want: string][] = [
     "seq 0 0.1 0.3; seq 0.3 -0.1 0; seq -w 9.9 0.1 10.1; seq -f 'a%gb' 0.1 0.1 0.3",
     "0.0\n0.1\n0.2\n0.3\n0.3\n0.2\n0.1\n0.0\n09.9\n10.0\n10.1\na0.1b\na0.2b\na0.3b\n",
   ],
+  // `source` with an input of its own leaves the script's to the rest.
+  [
+    "a\nb\n",
+    `echo 'read -r x; echo "$x"' > lib; . ./lib < lib; source lib <<< here; . ./lib; cat`,
+    `read -r x; echo "$x"\nhere\na\nb\n`,
+  ],
+  // `mapfile` takes the lines it is asked for, however its options are written.
+  [
+    "a\nb\nc\nd\ne\nf\n",
+    `mapfile -tn 2 x; mapfile -s 1 -n1 -t y; echo "\${x[*]}, \${y[*]}"; cat`,
+    "a b, d\ne\nf\n",
+  ],
+  // Every file in a compressed stream.
+  [
+    "",
+    "echo a > a; echo b > b; gzip -k a b; bzip2 -k a b; cat a.gz b.gz | gunzip; cat *.bz2 | bunzip2",
+    "a\nb\na\nb\n",
+  ],
   // The status of `xargs`: a command that fails, asks to stop, is not found, or finds nothing itself.
   ["1\n2\n3\n", `xargs -n 1 sh -c 'echo $1; test $1 != 2' _; echo $?`, "1\n2\n3\n123\n"],
   ["1\n255\n3\n", `xargs -n 1 sh -c 'echo $1; exit $1' _; echo $?`, "1\n255\n124\n"],
@@ -143,6 +166,7 @@ const REFUSED: [text: string, message: string, status: number][] = [
   ["echo {1..1000}{1..1001}", "main.sh: line 1: brace expansion: too many words", 1],
   ["a=(1 2", "main.sh: line 1: unexpected EOF while looking for matching `)'", 2],
   ["echo ${x", "main.sh: line 1: unexpected EOF while looking for matching `}'", 2],
+  [`t=cat; echo \${t/a/$(pwd)}`, `main.sh: line 1: $(...) is not supported in this \${...}`, 1],
   ["bc <<< 1/3", "main.sh: line 1: bc: command not found", 127],
   [
     "seq 9007199254740993 9007199254740995",
@@ -151,6 +175,12 @@ const REFUSED: [text: string, message: string, status: number][] = [
   ],
   ["date -d '2026-01-31 + 1 month'", "date out of range: '2026-01-31 + 1 month'", 1],
   ["echo a > a; mv -n a b", "mv: invalid option -- 'n'", 1],
+  ["echo a > a; cp -v a b", "cp: invalid option -- 'v'", 1],
+  ["echo a > a; rm -i a", "rm: invalid option -- 'i'", 1],
+  ["mkdir -v d", "mkdir: invalid option -- 'v'", 1],
+  ["tar --skip-old-files -xf a.tar", "tar: unrecognized option '--skip-old-files'", 2],
+  ["md5sum --strict -c a.md5", "md5sum: unrecognized option '--strict'", 1],
+  ["numfmt --to=si --format=%.2f 1500", "numfmt: --format with --to is not supported", 2],
   ["echo a > a; ln a b", "ln: only symbolic links are supported: ln -s", 1],
 ];
 for (const [text, message, status] of REFUSED) {
@@ -170,6 +200,23 @@ expect(
     "error",
     "a\nb\nc\nmain.sh: line 1: nope: command not found\nd\nThe script exited with status 3.\n",
   ],
+);
+
+// What the shell said of a line is a mark there, only a warning when the script ended well.
+const marks = async (text: string) =>
+  (await produce(text)).items
+    .filter((i) => i.kind.includes("diagnostics"))
+    .flatMap((i) => i.data as { severity: number; range: { start: object } }[])
+    .map((d) => [d.severity, d.range.start]);
+expect(
+  "the shell's errors have their places, whatever the status",
+  [await marks("echo a\nnope; echo on\n"), await marks("echo a\nnope\n")],
+  [[[2, { line: 1, character: 0 }]], [[1, { line: 1, character: 0 }]]],
+);
+expect(
+  "a character that the end cuts short is shown as one",
+  (await produce("printf é | head -c 1\n")).all,
+  "\ufffd",
 );
 
 const absent = await produce(
@@ -268,6 +315,35 @@ expect("the files a script leaves are a tree", left.items.at(-1)?.data, {
     },
   ],
 });
+
+const besides = await produce("echo hi > new/b.txt\n", "run", "", {
+  beside: { "data/a.csv": "1\n", "new/a.csv": "2\n" },
+});
+expect(
+  "of the page's own files and directories, only what is new in them is shown",
+  besides.items.at(-1)?.data,
+  {
+    label: "Files",
+    kind: "directory",
+    children: [
+      {
+        label: "new/",
+        kind: "directory",
+        children: [
+          { label: "b.txt (3 bytes)", kind: "file", children: [{ label: "hi", kind: "line" }] },
+        ],
+      },
+    ],
+  },
+);
+const crowd = (await produce("touch {1000..1200}\n")).items.at(-1)?.data as {
+  children: { label: string }[];
+};
+expect(
+  "of more than 200 files, the first 200 are shown, and that there are more",
+  [crowd.children.length, ...crowd.children.slice(-2).map((c) => c.label)],
+  [201, "1199 (0 bytes)", "…"],
+);
 
 const checked = await produce('x=$1\necho "🐚" $x\n', "check");
 expect(

@@ -1446,7 +1446,7 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   lists the files left. The JavaScript wasm-bindgen writes is not changed but wrapped, so that a
   stack overflow inside a microtask ends the run with a message instead of being lost.
   `bzip2`'s codec, a Rust translation of the original, is under `bzip2-1.0.6` (rule 7).
-- **Two patches**, about 170 lines added. Their rule: a script gives Bash's result or says that it
+- **Two patches**, about 200 lines added. Their rule: a script gives Bash's result or says that it
   cannot, never a wrong result in silence.
   - `_shell/bashkit.patch`. Limits meant for a server of many tenants are raised, since the host
     ends a long run (`seq` stopped with an error at 100,000 lines), and a brace expansion over a
@@ -1455,18 +1455,20 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     `a=(` or `${x` is a syntax error; a quoted `{x}` before `>` is a word. `seq 0 0.1 0.3` reaches
     0.3, and `xargs` ends with GNU's status (123 if a command failed) and stops where GNU's does.
     An array made from another has its elements (`b=("${a[@]%.txt}")` made one of them all,
-    `b=(${a[@]:0:2})` did not split), a backslash in the replacement of `"${v//a/b}"` stays one, and
-    `${b}` is whole in the pattern and the replacement (`${v/a/${b}}` left a `}`).
+    `b=(${a[@]:0:2})` did not split), a backslash in the replacement of `"${v//a/b}"` stays one,
+    `${b}` is whole in the pattern and the replacement (`${v/a/${b}}` left a `}`), and an unquoted
+    `&` is the text matched, as since Bash 5.2. `gunzip` and `bunzip2` read every file in a stream
+    of several.
     Refused, where they gave a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the
     checksum tools that were taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and
     years in `date -d`, integers from 2^53 in `seq`, `numfmt --format` with `--to`.
     `command not found` no longer advises on features of the crate, and the help of `busybox`, a
     command left out, is emptied (next point).
   - `_shell/bashkit-input.patch`. A command that reads the shell's input uses it up, and one that
-    does not leaves it: `{ head -n 1; sort; } < f`, `sort` in a `while read` loop, `cat; cat`. It
-    stands alone so that an update of Bashkit it does not fit can go without it. Then `read` alone
-    uses up the input, and every other command sees all of what is left again: `cat; cat` prints it
-    twice.
+    does not leaves it: `{ head -n 1; sort; } < f`, `sort` in a `while read` loop, `cat; cat`,
+    `mapfile -tn 2`. `source lib < f` reads `f`. It stands alone so that an update of Bashkit it
+    does not fit can go without it. Then `read` alone uses up the input, and every other command
+    sees all of what is left again: `cat; cat` prints it twice.
 - **The help texts count as GPL-3.0-or-later** (2026-12-22). Bashkit is under MIT and calls itself
   an independent implementation, but compared with the real tools' `--help`, about half the 9,500
   words of its commands' help stand in shared runs of seven words or more: nearly all of `grep`'s,
@@ -1500,36 +1502,44 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   floating point, which is wrong in silence where `bc` is exact. `$((…))` and awk remain. The
   module's memory is 1 GiB at most; a script that needs more ends with "out of memory".
 - **What differs from GNU Bash**, refused aloud:
-  - Tools: no `diff -r` or `diff --label`, no `ls -S` or `ls --color`, no `split -b`; an offset from
-    a date only as `date -d '2026-12-24 + 1 week'`. `gunzip` refuses more than 100 bytes for each
-    compressed one, and `yes` stops at 8 MB. awk functions call themselves 64 deep. `printf` pads to
-    10,000 at most.
+  - `$(…)` in the pattern or the replacement of `${v/a/$(date)}` and `${v#$(pwd)}`, or in a `${…}`
+    inside another: put it in a variable first. `${v:-$(date)}` works.
+  - `read x <&3` in a loop that ends in `done 3< f` ("3: Bad file descriptor"); after `exec 3< f` it
+    works.
+  - Tools: no `diff -r` or `diff --label`, no `ls -S` or `ls --color`, no `split -b`, no `zcat`; an
+    offset from a date only as `date -d '2026-12-24 + 1 week'`. `gunzip` and `bunzip2` refuse more
+    than 100 bytes for each compressed one, and `yes` stops at 8 MB. awk functions call themselves
+    64 deep. `printf` pads to 10,000 at most.
+  - A script ends when its background jobs have: `sleep 100 & echo now` runs into the time limit.
   - The script is not a file: `grep '^#' "$0"` finds none. `. /dev/stdin` does not work.
-  - An unclosed `a=(` or `"${x"` stops the whole script, where Bash runs the lines before it.
+  - An unclosed `a=(` or `"${x"` stops the whole script, where Bash runs the lines before it. An
+    escaped `\${` inside a quoted `${…}` counts as unclosed.
   - A function calls itself about 150 deep in Chromium (100 through `$(…)`), over 400 in Firefox
     and WebKit: the browser's stack holds the calls. Past that the run ends with "calls nested too
     deep". `eval` and `bash -c` nest eight deep.
-- **What differs in silence**, left as it is to keep the patches small:
-  - Input: `command read` and `builtin read` use up all of it. `read` reads the text given before
-    the run, not the reader's keys while it runs.
+- **What differs in silence**, left as it is to keep the patches small, the most frequent first:
+  - Input: the loop `while read -r -u 3 x; do …; done 3< f` has one input, so a `read` in it takes
+    its line from `f` too. `read` reads the text given before the run, not the reader's keys while
+    it runs. `command read`, `builtin read` and `dd count=3` use up all of it. `exec 3<&0; exec < f`
+    loses the input that 3 should keep, and after `(exec < f)` the script itself reads `f`.
   - Expansions: backquotes inside `${…}` stay text (``${x:-`date`}``; `${x:-$(date)}` works). A
     backslash that an unquoted `$r` brings into `${v//a/$r}` quotes nothing, where Bash makes `\\`
     and `\&` from there `\` and `&`. `"${m[a\\b]}"` does not find the key `a\b`, and `${x:-a\\b}`
     in a here-document keeps both.
-  - Traps: `$BASH_COMMAND` is empty at `ERR` and `DEBUG`; at `ERR` a subshell's line is wrong. With
-    `set -e` a command that fails in a function runs the `ERR` trap, as if `set -E` were on.
-    `caller` names the wrong line.
-  - Order: `set -x` writes a command's trace after its output, `cat a missing b` its error after
-    the text of `b`, and background output comes at `wait`. No notice when a job ends. An error in
-    a pipeline over several lines names the first.
+  - Files: `tar -xv` writes the names to standard error. `ls -l` shows no link count, owner or
+    group, so the size is its second column, not the fifth. `umask` does not change a new file's
+    mode. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB, except for `dd`.
+  - Order: `set -x` writes a command's trace after its output, `cat a missing b` its error after the
+    text of `b`, and background output comes at `wait`. No notice when a job ends. An error in a
+    pipeline over several lines names the first.
   - Numbers: `printf '%.2f'` rounds the number as written (2.675 to 2.68, Bash 2.67). `seq -f` with
     fewer digits than its numbers have can round otherwise too, or end a number earlier or later
     (`seq -f '%.0f' 1 0.7 3`). `numfmt` rounds integers from 2^53. `jq` prints 1.10 as 1.1 and 1e2
     as 100.0.
+  - Traps: `$BASH_COMMAND` is empty at `ERR` and `DEBUG`; at `ERR` a subshell's line is wrong. With
+    `set -e` a command that fails in a function runs the `ERR` trap, as if `set -E` were on.
+    `caller` names the wrong line.
   - Status: `timeout -s KILL` ends with 124, not 137.
-  - Files: `ls -l` shows no link count, owner or group, so the size is its second column, not the
-    fifth. `umask` does not change a new file's mode. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB,
-    except for `dd`.
   - The rest: `echo {x} > f` takes `{x}` for a file descriptor's name. `xargs -I {}` replaces `{}`
     in the command's name too. `$EPOCHSECONDS` and `$EPOCHREALTIME` are unset. `$BASH_VERSION` is
     5.2.15. `grep --color=always` colours nothing. `time` gives the real time only, and `sleep` ends
