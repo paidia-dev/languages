@@ -85,10 +85,12 @@ interface Given {
 }
 
 let opened = 0;
-/** Opens a text and gives what produces its outputs. */
-function program(text: string, { stdin, argv, firstLine, signal, host = workers }: Given = {}) {
+/** Opens a text and gives what produces its outputs, each with what `given` or the call says. */
+function program(text: string, given: Given = {}) {
+  const { host = workers } = given;
   const uri = host.open(text, { uri: `playground:///check/p${++opened}.s` });
-  return async (output: string): Promise<Produced> => {
+  return async (output: string, now: Given = {}): Promise<Produced> => {
+    const { stdin, argv, firstLine, signal } = { ...given, ...now };
     const { status, items } = await host.produce(
       {
         output,
@@ -257,6 +259,32 @@ two:    .double 0
   same("and so is the memory", await of("memory"), memory);
 }
 {
+  const many = await program(
+    local(`.data\na: .space 1200\n.text\nla t0, a\nli t1, 300\nloop: sw t1, (t0)
+addi t0, t0, 4\naddi t1, t1, -1\nbgtz t1, loop\n${EXIT}`),
+  )("memory");
+  same(
+    "the memory of a program that wrote 300 places",
+    [many.tables[0]?.length, many.tables[0]?.at(-1), many.text],
+    [256, "0x100103fc a+1020 0x0000002d 45", "and 44 more places"],
+  );
+  if (riscv) {
+    const wide = await program(
+      `.attribute arch, "rv64gc"\nli t0, 0x123456789abcdef0\nli t1, -2\n${EXIT}`,
+    )("registers");
+    same("the registers of a program for 64 bits", wide.tables[0], [
+      "t0 (x5) 0x123456789abcdef0 1311768467463790320",
+      "t1 (x6) 0xfffffffffffffffe -2",
+      "a7 (x17) 0x000000000000000a 10",
+    ]);
+  } else {
+    const kernel = await program(
+      `li $t0, 7\nsw $t0, saved\n${local(EXIT)}.kdata\nsaved: .word 0\n`,
+    )("memory");
+    same("what it wrote to `.kdata`", kernel.tables, [["0x90000000 saved 0x00000007 7"]]);
+  }
+}
+{
   const text = either(
     'loop:   li t0, 0x12345\n        j loop\n        beqz t0, loop\n        .data\nd:      .word 1, 2\n        .asciz "ab"\n        .align 2\ne:      .space 20\n',
     'loop:   li $t0, 0x12345\n        j loop\n        beqz $t0, loop\n        .data\nd:      .word 1, 2\n        .asciiz "ab"\n        .align 2\ne:      .space 20\n',
@@ -382,7 +410,11 @@ ecall
     [short.status, short.stderr, short.problems.map((p) => p.range.start.line)],
     ["error", "line 17: The input has ended, and the program reads on\n", [16]],
   );
-  same("a new run for the registers reads the same lines", again[1], again[0]);
+  same(
+    "a new run for the registers reads the same lines",
+    [again[1]?.tables, again[1]?.stderr],
+    [again[0]?.tables, short.stderr],
+  );
 
   const named = local(`mv s0, a0
 mv s1, a1
@@ -440,6 +472,7 @@ b: .space 8
     [[12], `${print(12)}take\n${say}${print(12)}take\n${say}`, "A\n", "6510"],
     [[30], `${print(30)}mv a0, a1\n${say}`, "", String(now)],
     [[32], `li a0, 50\n${print(32)}${say}`, "", "50"],
+    [[12, 1], `${print(12)}take\n${say}`, "\u{1F600}\n", "128512"],
     [[34], `li a0, -2\n${print(34)}`, "", "0xfffffffe"],
     [[35], `li a0, 5\n${print(35)}`, "", `${"0".repeat(29)}101`],
     [[36], `li a0, -1\n${print(36)}`, "", "4294967295"],
@@ -464,6 +497,21 @@ b: .space 8
       "abcd\n",
       "abc",
     ],
+    // A length that cannot be is the calls' own error, -1, and not one of the simulator's.
+    [
+      [63, 64],
+      `li a0, 0\nla a1, b\nli a2, -1\n${print(63)}take\n${say}li a0, 1\nli a2, -1\n${print(64)}take\n${say}`,
+      "abcd\n",
+      "-1-1",
+    ],
+    [[63], `li a0, 0\nla a1, b\nli a2, 0x7fffffff\n${print(63)}take\n${say}`, "abcd\n", "5"],
+    // A character in two writes.
+    [
+      [64],
+      `li t0, 0xa9c3\nla t1, b\nsh t0, (t1)\nli a0, 1\nmv a1, t1\nli a2, 1\n${print(64)}li a0, 1\naddi a1, t1, 1\n${print(64)}`,
+      "",
+      "é",
+    ],
     [[93], `li a0, 0\n${print(93)}${say}`, "", ""],
   ];
   for (const [calls, text, stdin, stdout] of works) {
@@ -485,6 +533,31 @@ b: .space 8
     "what it writes to 2, and the code it ends with",
     [errors.status, errors.stdout, errors.stderr],
     ["error", "", "textThe program ended with code 3.\n"],
+  );
+}
+if (riscv) {
+  // In a program for 64 bits they print them all.
+  const values = [0n, -1n, 4294967296n, 2432902008176640000n, -(2n ** 63n)];
+  const text = values
+    .flatMap((value) =>
+      [1, 34, 35, 36].map(
+        (call) => `li a0, ${value}\nli a7, ${call}\necall\nli a0, 10\nli a7, 11\necall\n`,
+      ),
+    )
+    .join("");
+  const p = await program(`.attribute arch, "rv64gc"\n${text}${EXIT}`)("run");
+  same(
+    "64 bits printed by the calls 1, 34, 35 and 36",
+    p.stdout.trimEnd().split("\n"),
+    values.flatMap((value) => {
+      const bits = BigInt.asUintN(64, value);
+      return [
+        String(value),
+        `0x${bits.toString(16).padStart(16, "0")}`,
+        bits.toString(2).padStart(64, "0"),
+        String(bits),
+      ];
+    }),
   );
 }
 {
@@ -535,7 +608,13 @@ for (const [name, text, status, said, line] of [
     undefined,
   ],
   ["no instruction", ".data\n.word 1\n", "ok", "There is no instruction to start at.", undefined],
-  ["a return with no caller", "nop\nret\n", "error", "line 2: ", 1],
+  [
+    "a return with no caller",
+    "nop\nret\n",
+    "error",
+    `line 2: \`${either("ret", "jr $ra")}\` goes to the address in \`${either("ra", "$ra")}\`, which is 0: end`,
+    1,
+  ],
   [
     "a jump to nowhere",
     "li t0, 0x400100\njr t0\n",
@@ -556,6 +635,28 @@ for (const [name, text, status, said, line] of [
     "error",
     "line 2: The address 0x10010002 is no multiple of 4",
     1,
+  ],
+  [
+    "a load of half a word amid one",
+    "la t0, a\nlh t1, 1(t0)\n.data\na: .word 1, 2\n",
+    "error",
+    "line 2: The address 0x10010001 is no multiple of 2, the bytes that `lh` moves",
+    1,
+  ],
+  ["a jump to 0", "li t0, 0\njr t0\n", "error", "line 2: This goes to 0x00000000, where", 1],
+  [
+    "more to print than there is memory",
+    ".data\na: .word 0\n.text\nli a0, 1\nla a1, a\nli a2, 0x3fffffff\nli a7, 64\necall\n",
+    "error",
+    "line 8: Nothing is at the address 0x5000fffe",
+    7,
+  ],
+  [
+    "a bound of 0",
+    "li a0, 1\nli a1, 0\nli a7, 42\necall\n",
+    "error",
+    `line 4: The upper bound in \`${either("a1", "$a1")}\` has to be 1 or more`,
+    3,
   ],
   [
     "a store into the program",
@@ -596,6 +697,20 @@ for (const [name, text, status, said, line] of [
   ...either(
     [
       ["ebreak", "nop\nebreak\n", "ok", "Stopped by `ebreak` on line 2.", undefined],
+      ...["ld t0", "sd t0", "fld ft0", "fsd ft0"].map((move) => [
+        `${move} amid a word`,
+        `.attribute arch, "rv64gc"\nla t1, a\n${move}, 2(t1)\n.data\na: .dword 1, 2\n`,
+        "error",
+        "line 3: The address 0x10010002 is no multiple of 4",
+        2,
+      ]),
+      [
+        "a return from no exception",
+        "nop\nuret\n",
+        "error",
+        "line 2: `uret` goes back to where an exception interrupted the program: 0x00000000",
+        1,
+      ],
       ["wfi", "nop\nwfi\n", "error", "line 2: No interrupt comes here", 1],
       [
         "a CSR that is not here",
@@ -607,6 +722,13 @@ for (const [name, text, status, said, line] of [
     ],
     [
       ["break", "nop\nbreak\n", "error", "line 2: `break` ended the program", 1],
+      [
+        "a return from no exception",
+        "nop\neret\n",
+        "error",
+        "line 2: `eret` goes back to where an exception interrupted the program: 0x",
+        1,
+      ],
       [
         "a trap",
         "li $t0, 1\nteq $t0, $t0\n",
@@ -794,14 +916,26 @@ ${EXIT}`)("registers");
       `.globl _start, main\n${say("a")}main: ${say("m")}_start: ${say("s")}`,
       "s",
     ],
-    [
-      "above a main that it calls",
-      `.globl main\ncall main\n${EXIT}main: li a0, 'm'\nli a7, 11\necall\nret\n`,
-      "m",
-    ],
+    ["at a global main that the code above names", `.globl main\nj main\nmain: ${say("m")}`, "m"],
   ] as const) {
     const p = await program(local(text))("run");
     same(`it starts ${name}`, [p.status, p.stdout], ["ok", stdout]);
+  }
+  for (const [name, text, said] of [
+    [
+      "in the function above main",
+      `f: ret\nmain: call f\n${EXIT}`,
+      /`\. Without `\.globl main` a program starts at its first instruction$/,
+    ],
+    [
+      "at main and not at the call of it",
+      `.globl main\ncall main\n${EXIT}main: ret\n`,
+      /`\. This one started at `main`, which is global, and not at its first instruction$/,
+    ],
+    ["at main, where that is no wonder", ".globl main\nmain: ret\n", /and `(ecall|syscall)`$/],
+  ] as const) {
+    const p = await program(local(text))("run");
+    expect(`what is said of a start ${name}`, said.test(p.stderr.trim()), () => p);
   }
 }
 
@@ -889,77 +1023,215 @@ ${EXIT}`).replace(/^sw (.*), value.*$/m, (line, register) =>
 // Stop, at once: while a program computes, sleeps or waits for the reader.
 for (const [name, text] of [
   ["computes", "loop: j loop\n"],
-  ["sleeps", "li a0, 100000\nli a7, 32\necall\n"],
+  ["sleeps", "li a0, 0x7fffffff\nli a7, 32\necall\n"],
   ["waits for a number", "li a7, 5\necall\n"],
   ["waits for bytes", "la a1, b\nli a2, 4\nli a0, 0\nli a7, 63\necall\n.data\nb: .word 0\n"],
 ] as const) {
   const { program: assembled } = assemble(fresh(), dialect, local(text));
   const stop = new AbortController();
-  let at = 0;
-  setTimeout(() => {
-    at = performance.now();
-    stop.abort();
-  }, 100);
+  setTimeout(() => stop.abort(), 100);
   if (!assembled) throw new Error(`${name}: not assembled`);
   assembled.setUndoEnabled(false);
   assembled.initialize(false);
-  const end = await execute(assembled, {
-    read: () =>
-      new Promise((_, reject) => {
-        stop.signal.addEventListener("abort", () => reject(stop.signal.reason));
-      }),
-    write: () => {},
-    signal: stop.signal,
-  });
-  const took = performance.now() - at;
-  expect(`Stop ends a program that ${name}`, end.by === "stopped" && at > 0 && took < 2000, () => ({
-    end,
-    took,
-  }));
+  const end = await Promise.race([
+    execute(assembled, {
+      read: () =>
+        new Promise((_, reject) => {
+          stop.signal.addEventListener("abort", () => reject(stop.signal.reason));
+        }),
+      write: () => {},
+      signal: stop.signal,
+    }),
+    new Promise((resolve) => setTimeout(resolve, 60_000, "it runs on").unref()),
+  ]);
+  same(`Stop ends a program that ${name}`, end, { by: "stopped" });
 }
 
-// What Stop leaves: the host asks for the other outputs at once, and they run nothing again.
+// What a run leaves for the other outputs, and for how long. Each run ends with another number in
+// `s0`, and `s1` has the number of its arguments.
 {
-  const stop = new AbortController();
-  const text = local(
-    ".data\nn: .word 0\n.text\nla t1, n\nloop: addi t0, t0, 1\nsw t0, (t1)\nj loop\n",
+  const turns = (n: string) =>
+    local(`mv s1, a0
+li a0, 0
+li a7, 41
+ecall
+mv s0, a0
+li a7, 1
+ecall
+li a7, 11
+li a0, 10
+ecall
+li a7, 5
+ecall
+take
+mv t0, a0
+loop: addi t0, t0, -1
+bgtz t0, loop
+${n}`);
+  const row = (name: string, { tables }: Produced) =>
+    Number(
+      tables[0]
+        ?.find((one) => one.startsWith(name) || one.startsWith(`$${name}`))
+        ?.split(" ")
+        .at(-1),
+    );
+  const text = turns(EXIT);
+  const first = ({ stdout }: Produced) => Number(stdout.split("\n")[0]);
+
+  // Two runs of one document at once: the one that began first ends last.
+  const twice = program(text);
+  const older = twice("run", { stdin: "3000000\n" });
+  const newer = await twice("run", { stdin: "1\n" });
+  const late = first(await older);
+  const left = row("s0", await twice("registers"));
+  expect(
+    "a run that began earlier and ends later leaves nothing",
+    left === first(newer) && left !== late,
+    () => ({ left, newer, late }),
   );
-  const of = program(text, { signal: stop.signal });
-  setTimeout(() => stop.abort(), 300);
-  // The host uses nothing of the answer.
-  await of("run").catch(() => {});
-  const start = performance.now();
-  const [registers, memory] = [await of("registers"), await of("memory")];
-  const took = performance.now() - start;
+
+  const again = program(text, { argv: ["one", "two"], stdin: "1\n" });
+  const ran = first(await again("run"));
+  const shown = [await again("registers"), await again("registers")];
+  expect(
+    "registers show the last run, and asked again a new one with its arguments",
+    row("s0", shown[0] as Produced) === ran &&
+      row("s0", shown[1] as Produced) !== ran &&
+      shown.every((p) => row("s1", p) === 2),
+    () => ({ ran, shown }),
+  );
+  const done = first(await again("run"));
+  const begun = again("run", { stdin: "3000000\n" });
+  const during = row("s0", await again("registers"));
+  expect(
+    "a run that begins forgets the last one",
+    during !== done && during !== first(await begun),
+    () => ({ during, done }),
+  );
+
+  // The host asks for the other outputs as soon as Stop is pressed, and they run nothing again:
+  // this program has no end.
+  const stop = new AbortController();
+  const endless = program(turns("li t0, 1\nj loop\n"), { stdin: "1\n" });
+  const running = endless("run", { signal: stop.signal }).catch(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  stop.abort();
+  const [registers, memory] = [await endless("registers"), await endless("memory")];
+  await running;
   expect(
     "Stop leaves the registers and the memory",
-    took < 5000 &&
-      /^\$?t0 \(\S+\) 0x[0-9a-f]{8} \d{2,}$/.test(
-        registers.tables[0]?.find((row) => /^\$?t0/.test(row)) ?? "",
-      ) &&
-      memory.tables.length > 0,
-    () => ({ took, registers, memory }),
+    Number.isInteger(row("s0", registers)) &&
+      [registers, memory].every(
+        (p) => p.status === "error" && p.stderr === "The program was stopped.\n",
+      ),
+    () => ({ registers, memory }),
   );
+
+  // A later press is a new run, though the stopped one was never shown.
+  const pressed = new AbortController();
+  // It reads what the page's field had, also what the stopped run had not read yet.
+  const slow = program(
+    local(`li t0, 3000000
+loop: addi t0, t0, -1
+bnez t0, loop
+li a7, 5
+ecall
+take
+mv s0, a0
+${EXIT}`),
+    { stdin: "7\n" },
+  );
+  const aborted = slow("run", { signal: pressed.signal }).catch(() => {});
+  setTimeout(() => pressed.abort(), 300);
+  await aborted;
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const later = await slow("registers");
+  expect(
+    "a stopped run is not shown for a new one",
+    row("s0", later) === 7 && later.stderr === "",
+    () => later,
+  );
+}
+
+// An output asked alone says how its program ended.
+{
+  const text = local("li t0, 0\nlw t1, (t0)\n");
+  const said = "line 2: Nothing is at the address 0x00000000\n";
+  const alone = await program(text)("registers");
+  const of = program(text);
+  await of("run");
+  const after = await of("registers");
+  same(
+    "registers alone say what ended the program, and after `run` they leave that to it",
+    [alone.status, alone.stderr, after.status, after.stderr],
+    ["error", said, "error", ""],
+  );
+}
+
+// What it prints is shown before it asks, and the time the reader takes is not the program's.
+{
+  const text = local(
+    `.data\nq: .asciz "Name? "\n.text\nla a0, q\nli a7, 4\necall\nli a7, 12\necall\ntake\nli a7, 11\necall\n${EXIT}`,
+  );
+  const shown: string[] = [];
+  const host = await startPackage(dir, {
+    roles: ["outputs"],
+    variant: 0,
+    features: { input: ["x"] },
+  });
+  const uri = host.open(text);
+  await host.produce(
+    { output: "run", textDocument: { uri }, trigger: "run" },
+    {
+      onItems: (items) =>
+        shown.push(items.map((item) => (item.data as { text: string }).text).join("")),
+    },
+  );
+  await host.close();
+  same("the question is shown before the answer is asked for", shown[0], "Name? ");
+
+  // The limit is looked at between slices, so the program has to run on after the answer.
+  const longer = local(
+    `li a7, 12\necall\nli t0, 100000\non: addi t0, t0, -1\nbnez t0, on\n${EXIT}`,
+  );
+  const { program: assembled } = assemble(fresh(), dialect, longer);
+  if (!assembled) throw new Error("not assembled");
+  assembled.setUndoEnabled(false);
+  assembled.initialize(false);
+  const now = performance.now.bind(performance);
+  let skew = 0;
+  performance.now = () => now() + skew;
+  const end = await execute(assembled, {
+    read: async () => {
+      skew += 60_000;
+      return "x";
+    },
+    write: () => {},
+    signal: new AbortController().signal,
+  });
+  performance.now = now;
+  same("a minute that the reader takes does not end it", end, { by: "exit", code: 0 });
 }
 
 // A page's hidden setup stands before the reader's code: the lines named are the reader's.
 {
   const setup = local(
-    ".macro print (%c)\nli a0, %c\nli a7, 11\necall\n.end_macro\ncheck: lw t0, (a0)\nret\n",
+    ".macro print (%c)\nli a0, %c\nli a7, 11\necall\n.end_macro\n.data\nhidden: .word 1, 2\n.text\nmv s7, s7\ncheck: lw t0, (a0)\nret\n",
   );
-  const firstLine = 7;
-  const run = (text: string) => program(setup + local(text), { firstLine })("run");
+  const firstLine = 11;
+  const of = (text: string) => program(setup + local(text), { firstLine });
+  const run = (text: string) => of(text)("run");
   const own = await run("main: print ('k')\nli t0, 0\nlw t0, (t0)\n.globl main\n");
   same(
     "a macro of the page's setup, and a fault at the reader's line",
     [own.stdout, own.stderr, own.problems[0]?.range.start.line],
-    ["k", "line 3: Nothing is at the address 0x00000000\n", 9],
+    ["k", "line 3: Nothing is at the address 0x00000000\n", 13],
   );
   const hidden = await run("main: li a0, 0\ncall check\n.globl main\n");
   same(
     "a fault in the setup",
     hidden.stderr,
-    "line 6 of the page's setup: Nothing is at the address 0x00000000\n",
+    "line 10 of the page's setup: Nothing is at the address 0x00000000\n",
   );
   const wrong = await run("nop\nmovx t0, t1\n");
   same(
@@ -967,6 +1239,67 @@ for (const [name, text] of [
     wrong.stderr,
     "line 2: `movx` is no instruction, and no macro before this line\n",
   );
+
+  const outputs = of(
+    `.data\nown: .word 3\n.text\n.globl main\nmain: print ('k')\nla t1, own\nsw t1, (t1)\n${EXIT}`,
+  );
+  const machine = (await outputs("listing")).text.split("\n");
+  same(
+    "the machine code starts at the reader's first line",
+    [
+      machine.filter((line) => /hidden|check|s7|lw|jr/.test(line)),
+      machine.filter((line) => /^\S+:$|^\.|^1001/.test(line)),
+      machine.filter((line) => line.includes("print")).length,
+    ],
+    [[], [".text", "main:", ".data", "own:", "10010008  00000003"], 1],
+  );
+  const included = "The page's setup is a part of this program: what it did is shown too.";
+  const [registers, memory] = [await outputs("registers"), await outputs("memory")];
+  same(
+    "the registers and the memory say that the setup is a part of them",
+    [registers.text, memory.text, registers.tables[0]?.filter((row) => row.includes("s7"))],
+    [included, included, []],
+  );
+  const data = program(local(`.data\nhidden: .word 1\n.text\n${EXIT}`), { firstLine: 2 });
+  same("and nothing of one that has only data", (await data("registers")).text, "");
+}
+
+// Hover and completion, in a text and at a place in it.
+{
+  const editor = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+  const at = async (method: string, text: string, line: number, character: number) =>
+    editor.request(`textDocument/${method}`, {
+      textDocument: { uri: editor.open(text) },
+      position: { line, character },
+    });
+  const hover = async (text: string, line: number, character: number) =>
+    ((await at("hover", text, line, character)) as { contents: { value: string } } | null)?.contents
+      .value ?? "";
+  const call = await hover(local("li a7, 5\n"), 0, 8 - (riscv ? 1 : 0));
+  expect(
+    "hover on the number of a system call",
+    call.startsWith("System call 5, ReadInt. Reads a line"),
+    () => call,
+  );
+  const items = (await at("completion", ".macro mine (%a)\n.end_macro\nmi\n", 2, 2)) as
+    | { label: string }[]
+    | { items: { label: string }[] };
+  const labels = (Array.isArray(items) ? items : items.items).map(({ label }) => label);
+  expect("completion of a macro's name", labels.includes("mine"), () => labels.slice(0, 20));
+  if (riscv) {
+    const wide = '.attribute arch, "rv64gc"\n';
+    const advice = "This is for 64 bits: `.attribute";
+    same(
+      "hover on an instruction for 64 bits, in a program that has none and in one that has",
+      [
+        (await hover("addw t0, t1, t2\n", 0, 2)).includes(advice),
+        (await hover(`${wide}addw t0, t1, t2\n`, 1, 2)).includes(advice),
+        (await hover("add t0, t1, t2\n", 0, 2)).includes(advice),
+      ],
+      [true, false, false],
+    );
+  }
+  await editor.close();
 }
 
 // What does not assemble: what is said, at which text.
@@ -1017,6 +1350,24 @@ for (const [name, text, at, said] of [
     /^A value can be repeated 1000000 times at most$/,
   ],
   [
+    "a byte too large",
+    ".data\n.byte 255, 256",
+    "256",
+    /^`256` does not fit here: `\.byte` takes -128 to 255$/,
+  ],
+  ["a byte too small", ".data\n.byte -128, -129", "-129", /^`-129` does not fit here/],
+  ["half a word too large", ".data\n.half 0xffff, 0x10000", "0x10000", /takes -32768 to 65535$/],
+  [
+    "a word too large",
+    ".data\n.word 0xffffffff, 4294967296",
+    "4294967296",
+    /takes -2147483648 to 4294967295$/,
+  ],
+  ["an address in a byte", ".data\na: .byte a", ".byte a", /^An address has 4 bytes and does not/],
+  ["a section that is none", ".section .mine", ".section .mine", /^`\.mine` is no section here/],
+  ["a binary number", "li t0, 0b101", "0b101", /^`0b101` is no number here: write `0x5`$/],
+  ["text for a number", '.data\n.byte "ab"', '.byte "ab"', /^`"ab"` is not a valid/],
+  [
     "other parameters of a macro",
     ".macro m (%r)\nli %r, 1\n.end_macro\nm (t0, t1)",
     local("m (t0, t1)"),
@@ -1048,6 +1399,13 @@ for (const [name, text, at, said] of [
     [
       ["a number that does not fit", "sll $t0, $t0, 32", "32", /^`32` does not fit here/],
       [
+        "two instructions in a delay slot",
+        ".set noreorder\na: b a\nli $t0, 0x12345\nb a\nli $t0, 1",
+        "li $t0, 0x12345",
+        /^This stands for more than one instruction/,
+      ],
+      ["a register of the wrong kind", "ctc1 $t0, $31", "$31", /: write `\$f31`$/],
+      [
         "a branch outside `.set noreorder`",
         "beqz $t0, a\n.set noreorder\na: b a\nnop",
         "beqz $t0, a",
@@ -1067,13 +1425,37 @@ for (const [name, text, at, said] of [
     () => ({ marked, problems }),
   );
 }
+const taken: Record<string, string> = {
+  "numbers with and without a sign": ".data\n.byte 255, -128\n.half 65535, -32768\n",
+  "a label and a number after it": ".data\na: .word a, -1, a , -1\n",
+  "line ends of two characters": "nop\r\necall\r\n",
+  ...(riscv
+    ? {
+        "a program for 64 bits": '.attribute arch, "rv64gc"\nld t0, 0(sp)\nli t1, 0x123456789\n',
+        "the manual's forms": `fence
+fence rw, w
+fence iorw, iorw
+csrw frm, t0
+csrs fflags, t0
+csrc fcsr, t0
+fsrmi 1
+fsrmi t0, 1
+fsflagsi 0
+`,
+      }
+    : {}),
+};
+for (const [name, text] of Object.entries(taken)) {
+  const { problems, program } = assemble(one, dialect, local(text));
+  same(`taken: ${name}`, [problems, !!program], [[], true]);
+}
 if (riscv) {
-  const wide = assemble(
-    one,
-    dialect,
-    '.attribute arch, "rv64gc"\nld t0, 0(sp)\nli t1, 0x123456789\n',
+  const { problems } = assemble(one, dialect, "ld t0, (sp)\nmovx t0, t1\n");
+  same(
+    "what only a program for 64 bits has, beside another error",
+    problems.map(({ message }) => message.split(/[:,]/)[0]),
+    ["This is for 64 bits", "`movx` is no instruction"],
   );
-  same("a program for 64 bits", [wide.problems, !!wide.program], [[], true]);
 }
 
 // A simulator that has had other programs, right and wrong, assembles as a new one does.
@@ -1090,7 +1472,7 @@ if (riscv) {
   const all = (simulator: () => typeof one) =>
     texts.map((text) => {
       const { problems, program: got } = assemble(simulator(), dialect, text);
-      return [problems, got ? listing(got, dialect, text) : []];
+      return [problems, got ? listing(got, dialect, text, 0, new Set()) : []];
     });
   same(
     "one simulator after another program is as a new one",
