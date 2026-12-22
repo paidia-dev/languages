@@ -1,0 +1,6 @@
+Package: broken
+Title: A Package That a Page Cannot Have
+Version: 1.0.0
+Description: Its C function calls one of Linux's that a browser has nothing like.
+License: MIT OR Apache-2.0
+Encoding: UTF-8

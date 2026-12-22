@@ -1,0 +1,2 @@
+useDynLib(broken, C_wait)
+export(wait)

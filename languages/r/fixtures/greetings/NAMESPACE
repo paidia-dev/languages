@@ -1,0 +1,3 @@
+useDynLib(greetings, C_vowels, C_answer)
+importFrom(glue, glue)
+export(answer, greet, vowels)

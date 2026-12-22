@@ -94,6 +94,7 @@ in
         "lua"
         "ruby"
         "php"
+        "r"
         "prolog"
         "egglog"
         "scheme"

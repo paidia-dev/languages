@@ -29,6 +29,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Gleam | D44, its own language server L29 |
 | Lua | D45 |
 | PHP | L36 |
+| R (after the split) | L42 |
 | Standard ML | D46 |
 | Typst | D47 |
 | Scala (after the split) | L30 |
@@ -2393,6 +2394,81 @@ unmodified (L20).
 - Most published miniKanren is written with `[ ]`. The reader's code needs `( )`, and an error at
   the first bracket says so.
 - It adds 11 KB (brotli) to the package's download.
+
+### L42. R 4.6 from its source, with webR's patches and Flang (2026-12-22)
+
+The R package (`r`) runs R 4.6.2, the newest release: R's own program with its own packages, and packages of
+CRAN's where a site names them. GPL-3.0 of the two versions R offers.
+
+- **Whose build.** webR's (`r-wasm/webr`, MIT), which Quarto's documents run in the browser. R comes from its
+  release, its C compiled by Emscripten and its Fortran by LLVM's own Flang 23 with webR's changes for
+  `wasm32` (`_r/flang-wasm32.patch`, 95 lines), which are on their way into LLVM. Its BLAS and LAPACK are
+  those in R's sources.
+- **Built from source, not webR's files.** webR's last release (0.6.1) holds R 4.6.0. Its program waits for
+  its input on a channel from the page, which needs cross-origin isolation or a service worker, and calls
+  JavaScript with `eval`, which a page's policy forbids. Here a C file beside R's
+  (`languages/r/playground.c`) starts R and gives it the program, through the functions that R has for a
+  front end. The cost is a build of Flang, an hour and a quarter on 4 cores for each version of LLVM, and
+  then a quarter of an hour for R and the packages below.
+- **Patches to R.** `r-configure.patch` (webR's): R's configure script knows Emscripten. `r-page.patch`:
+  what a page has not is said in plain words, `readline()` takes a line of the page's input, and an error's
+  or a warning's place is told. `r-wasm.patch`, in the page's build only: calls that nest deep go on in
+  another of the browser's stacks, one buffer leaves the stack, and a connection to a URL says that there is
+  no network.
+- **Every run finds R as it was after its start,** so that variables, options, loaded packages, devices,
+  the random seed and files never pass from one run to another, also after an error or a `quit()`
+  (`languages/r/state.ts`). R's memory is copied once it has started and put back before the next run,
+  with the file system and the list of loaded libraries that Emscripten's loader keeps in JavaScript. That
+  takes some 10 ms, a new R half a second, and browsers do not give an old one back in time: each left 5
+  to 25 MB, and Firefox had no room for the 146th. A shared library that a program loaded stays, as it was
+  before anything called it. An R that a program broke (the browser's stack or R's memory was full) is
+  replaced. An R that says anything while it starts is not used: one that lacked memory had gone on
+  without its `stats` package. Checked by a program that removes and changes all it can reach, and by R's
+  1212 programs, run one after another in four Rs.
+- **Run** is `Rscript main.R`: what R prints streams (`text/x-ansi`), warnings and errors in R's own words,
+  each with a diagnostic at its line, also inside a function: R keeps the place of each call. A statement
+  that has a syntax error runs nothing, those before it do. Each plot is an item of its own
+  (`image/svg+xml`), drawn by R's own `svg()` device on cairo with Liberation's fonts, 7 by 7 inches as
+  everywhere in R; `dev.new(width = 9, height = 4)` makes one of another size. Pictures that a program saves
+  with `png()` or `svg()` are shown at the end. One output with three kinds, since only the one run gives
+  them. `tree` is an output of its own: R's syntax tree of the text, which runs nothing.
+- **What a program reaches:** its output, the reader's input (`readline()`, `file("stdin")`,
+  `scan("stdin")`), the arguments (`commandArgs(TRUE)`), the clock, and an empty file system that lasts one
+  run. Sockets, downloads, `system()` and forks are errors that say so. Chinese, Japanese and Korean letters
+  in a plot are boxes: the fonts hold none.
+- **Compared with native R of the same build and options** (`checks.r-native`): 1212 programs, every example
+  in the help of R's own packages and R's own tests. All but some 140 print the same text. `native.known`
+  names those by cause, among them: a `long double` has 128 bits here and 80 on x86, so the last digit of a
+  long sum can differ; an address has 32 bits; dates come from R's own time zone code, as on macOS and
+  Windows, not from glibc's.
+- **Recursion.** R calls itself through C for most of what nests (`sapply`, `do.call`, a method, a
+  promise), and Chromium gives a worker 500 kB of stack: enough for 50 to 80 such calls, where native R
+  makes 550 to 1700. So calls go on in further stacks, by WebAssembly's stack switching, which the three
+  browsers have: R then nests as deep as natively: 555 calls through `tryCatch()`, 1247 through
+  `sapply()`. A recursion without end is R's own error, the same in every browser, and a program can catch
+  it. Only `deparse()` and `unlist()` of something nested 20,000 deep pass by R's check, and end the run
+  with a sentence.
+- **Packages** (`libraries`, `sources`, L61) are compiled as R's own: their R code is prepared by the native R,
+  their C, C++ and Fortran by the page's compilers. The build reads what each compiled part calls, and
+  stops at a C function that Emscripten does not have. Each library's names are bound within it
+  (`-Bsymbolic`): the loader finds functions by name alone, and two packages with a C function of one name
+  would share it. A package's bundle is unpacked when a program names it, with those that the native R
+  loads for it. `.#r-packages` holds ggplot2 4.0.3 and dplyr 1.2.1 (9.8 MB with the packages they need)
+  and R's 15 recommended packages (13.1 MB, survival and Matrix half of it). They are no part of `r`: the
+  framework downloads every file of a worker at its start.
+- **The editor runs nothing of the document.** R's own `parse()` gives the syntax errors with their places, in
+  an R of the editor's own. Hover and completion come from R's environment, from the pages of its help,
+  read at build time, and from a scan of the text.
+- **Left out:** the help pages (`help()`, `example()`), 7.6 MB, nearly as large as R's own code; the framework
+  downloads every file of a worker at its start. `languageserver` needs 43 packages and processes; `lintr`
+  needs 15 packages.
+- **Licences.** R is GPL-3.0; `licenses/` in the package holds the notice of everything linked or copied in.
+  New to this repository: `Xfig` (`xspline()`), `libpng-2.0`, `HPND-sell-variant` (Fontconfig),
+  `LicenseRef-ATT-Loess` (`loess()`), and `LicenseRef-Unlimited` (KernSmooth and boot).
+- **Size and time.** 19.0 MB as served: 12.8 MB of R's files, 2.6 MB of program, 3.3 MB for cairo and the
+  fonts. The editor's R and the run's start in 2.4 s in Chromium, 1.8 s in Firefox and 1.1 s in WebKit, on
+  a machine with other work. The first run, a regression with a plot, takes 0.1 to 0.2 s. After 200 runs
+  in one page memory is level in Chromium and Firefox; WebKit gains some 1 MB a run.
 
 ### L45. Erlang on the BEAM and on AtomVM; Elixir on the BEAM (2026-12-22)
 

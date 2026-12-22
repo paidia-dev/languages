@@ -19,6 +19,7 @@ A server in TypeScript on a C program built by Emscripten:
 - `sql`: SQLite's own `ext/wasm`
 - `prolog`: SWI-Prolog's own Emscripten build
 - `php`: with php.net's own options
+- `r`: R's own build with webR's patches, its Fortran by LLVM's Flang
 - `jq`: jq-wasm's recipe
 - `forth`: Gforth, with a patch that stands in for guard pages
 - `smtlib`: Z3's own CMake build, a C++ library, with a small C++ file for the calls
@@ -263,6 +264,7 @@ paidia.languages = {
 | Rocq | names in `pkgs.rocqPackages_9_1`; packages with a `src`; sources with a `_CoqProject` or a `dune` theory | a directory, `From Mine Require Import Greeting.`, or a `.v` file | a library with an OCaml plugin, so MathComp 2 |
 | Rocq on a remote | names in `pkgs.rocqPackages_9_3`; packages made with that set, OCaml plugins included; sources as in Rocq | as in Rocq | a plugin in a source: it takes a package |
 | OCaml, OxCaml | findlib libraries, `[ pkgs.ocamlPackages.angstrom ]` | a dune library (a `dune` file with `(library (name mine))`) | |
+| R | names in `pkgs.rPackages` (below) | an R package, a directory with a `DESCRIPTION` file: `library(mine)` takes it. A name that is not the one in `DESCRIPTION` stops the build | a package that calls a C function which Emscripten does not have |
 | Haskell | `hs: [ hs.lens ]` | a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) | |
 | Koka, Effekt | | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it | a module that needs a C or JVM library |
 | Idris 2 | names of Idris's own packages (`contrib`, `linear`); others as nixpkgs' `buildIdris` makes them | a file is the module of that name; a directory's modules are named by their paths below it (`{ My = ./My; }` gives `My.A` from `./My/A.idr`) | a package with a C part |
@@ -330,6 +332,27 @@ editor's. The licence texts the wheels do not carry (FreeType's, Qhull's, Agg's 
 ship in `licenses/`, with `licenses/index.json` naming the text of each licence. A name whose
 licence `modules/languages/python.nix` has not checked (`licences`) is an evaluation error; the table holds numpy, Pillow, matplotlib and their dependencies, sympy
 and mpmath.
+
+## R's packages
+
+`libraries` names R packages by their names in nixpkgs' `rPackages`, which are CRAN's with `.` as `_`
+(L42):
+
+```nix
+paidia.languages.r.libraries = [ "ggplot2" "dplyr" "MASS" ];
+```
+
+The build installs each with what it needs, and with the site's own of `sources`, in a native R of the
+same version. It then compiles their C, C++ and Fortran for the browser. A package that does not compile
+there, or that calls a C function which Emscripten does not have, stops the build with its name and the
+reason. One that opens a connection or starts a process builds, and gives R's error when a program uses that.
+
+A program takes a package with `library()`; the editor completes and explains its functions, from its help
+pages. A package loads when a program names it, but its files are downloaded with the engine: the framework
+does not fetch a file on demand yet.
+
+R's recommended packages (`MASS`, `Matrix`, `lattice`, `nlme`, `survival` and the others) are named the
+same way: without them `library(MASS)` is R's own error.
 
 ## Native checks of a Haskell package
 

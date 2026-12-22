@@ -1,0 +1,7 @@
+Package: greetings
+Title: Greetings for Packages' Checks
+Version: 1.0.0
+Description: A package of a site's own, with R code, a help page and a function in C.
+License: MIT OR Apache-2.0
+Imports: glue
+Encoding: UTF-8
