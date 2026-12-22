@@ -4508,6 +4508,42 @@ Under Node.js, in milliseconds, twice each (Run after Stop: twelve times each):
 A call that follows a run at once waits for its finalizers: a garbage collection, about 35 ms. The
 driver grew from 39.7 kB to 57.9 kB (gzip).
 
+### L64. The lock moves to framework 6f18ba4: runs beside each other, and programs that wait (2026-12-22)
+
+- **Lock.** `paidia` moves to the framework's `6f18ba4`. The dependencies of its npm packages are the
+  same, so the npm locks stay.
+- **One queue, the framework's** (D184). `serve({ inTurn: ["run"] })` replaces `languages/in-turn.ts`
+  in JavaScript, TypeScript, Gleam, Koka, Python and Haskell, and the queues of their own that R,
+  Scala, C, C++ and LLVM IR had. A run that waits for another does not spend its own time on that, and
+  one that is stopped meanwhile never begins. The compilers of Scala, C and Haskell keep a queue for
+  what the editor asks, which is no output. The other queues stay (.NET, Dart, ClojureScript, Java):
+  they are for the compiler alone, and each program runs in a worker or an instance of its own.
+- **Programs at the same time.** The kit now runs some and asks for everything else meanwhile (D183).
+  That proves something only with a program that waits. An example with a line of input is one. Where
+  there is none, the check names a program (`waits.text`): JavaScript, TypeScript, Python, Shell,
+  Erlang, Elixir, Koka, Effekt, Haskell, SMT-LIB, Rzk and Lean. In the others not proved, a program
+  cannot wait without holding the worker. No package mixed two runs up.
+- **A program that waits, in Koka and Effekt,** ended at its first wait (`wait` of `std/async`,
+  `sleep` of `io/time`), with status `ok`: `main` returns while a timer is set. The rest was lost, or
+  printed into the next run of Koka. A run now lasts until the program's timers are over
+  (`languages/timers.ts`), and an error after a wait fails it.
+- **What is printed before a wait** came only after it in JavaScript, TypeScript and Python, which
+  gathered prints on their own (left so in L60). They, Gleam, Koka, Effekt and Prolog now print
+  through the framework's `print`.
+- **A stopped program that prints again.** `print` throws once a run is stopped, which broke GHC
+  (L63). A program that prints, waits or computes, and prints again was stopped in between, alone and
+  beside another, in Go, Java, Dart, C#, Shell, Python, JavaScript, TypeScript, Koka, Effekt, Erlang,
+  Elixir, Common Lisp, Idris 2 and the four assembly languages. The run beside it and the next one
+  were right in all, with no restart.
+- **Known faults of Scala's runner,** which is the compiler's own: what a `Future` or a timer prints
+  after `main` has returned is lost, and a program whose `@main` method is called `run` does not
+  compile.
+- **Run starts no language server** (D178), and a stopped worker has a second to answer, else the host
+  restarts it (D180). No worker or spec here relied on the old ways, and one check did: SMT-LIB's
+  stopped searches of a second. A program that prints without end may now end at the host's bound on
+  lines, which the checks of ClojureScript and Common Lisp know. The host then restarts the worker, so
+  a run beside such a program ends too. README and the site say when the server is downloaded.
+
 ### L65. The binary cache also holds what a package with libraries is built from (2026-12-22)
 
 A site that gives a language `libraries`, `sources` or `packages` builds that package itself (L61). It
@@ -4550,4 +4586,3 @@ these too (the author's choice of 2026-12-22, for 15 languages and what is small
 - **`cache-push --list`** prints each path with its size and who takes it, and uploads nothing. A push
   first says how many paths it uploads and how large they are. Its check afterwards covers
   everything that a pushed path refers to.
-

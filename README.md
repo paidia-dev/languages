@@ -82,8 +82,9 @@ site, and a site of examples.
 | Logo | jslogo, Joshua Bell's Logo in JavaScript, which follows UCBLogo: what a program prints, then the turtle's drawing as SVG; no sound, files, mouse or animation | jslogo's own reading of each instruction: unknown names, missing inputs and brackets as you type, without running the program; hover and completion from its guide, definitions | built (`nix build .#logo`: 0.1 MB) |
 | Shell | Bashkit 0.24.0, a reimplementation of Bash and the usual text tools (`grep`, `sed`, `awk`, `sort`, `find`, `xargs`, `jq` and more) in Rust, not GNU Bash itself; files in memory, no network; the files a script leaves are shown (L39) | ShellCheck 0.12.0: its findings and its fixes; hover from each command's own help, completion of commands and of the script's functions and variables | built (`nix build .#shell`: 3.4 MB) |
 
-Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
-(brotli); data files are gzip, stored that way.
+Sizes are what a reader downloads of a whole package, from a host that compresses scripts, WebAssembly
+and JSON (brotli); data files are gzip, stored that way. One who only runs programs downloads less: a
+language server in a worker of its own comes once they turn to the editor (the framework's D178).
 
 ### Input
 
