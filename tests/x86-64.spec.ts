@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -55,7 +56,7 @@ async function start(page: Page, id: string, uri: string, text: string) {
     )
       violations.push(said);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate((id) => window.harness.load(id), id);
   await page.evaluate(({ id, uri, text }) => window.harness.editor(id, uri, text), {

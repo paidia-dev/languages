@@ -39,6 +39,8 @@ interface Produced {
   status: string;
   stdout: string;
   stderr: string;
+  /** What was printed and what the worker said, piece by piece. */
+  pieces: string[];
   problems: { range: Range; severity: number; message: string }[];
   /** Each table's rows, joined by spaces. */
   tables: string[][];
@@ -81,6 +83,7 @@ function program(syntax: Syntax, text: string, given: Given = {}) {
       status,
       stdout: stream("stdout"),
       stderr: stream("stderr"),
+      pieces: of<{ text: string }>("text/x-ansi").map((d) => d.text),
       problems: of<Produced["problems"]>("application/vnd.playground.diagnostics+json").flat(),
       tables: of<{ rows: unknown[][] }>("application/vnd.playground.table+json").map((t) =>
         t.rows.map((row) => row.join(" ")),
@@ -310,6 +313,13 @@ const ECHO = nasm(
   );
   const asked = await program("nasm", ECHO, { stdin: "", host: asking })("run");
   expect("an empty field asks the reader", asked.stdout === "typed\nlater\n", () => asked);
+  const many = "a line\n".repeat(30_000);
+  const whole = await program("nasm", ECHO, { stdin: many })("run");
+  expect(
+    "30,000 lines of input, each printed at once, are fewer pieces than the 20,000 a host takes",
+    whole.status === "ok" && whole.pieces.length < 5000 && whole.stdout === many,
+    () => [whole.status, whole.pieces.length, whole.stderr],
+  );
   const none = await program("nasm", ECHO)("run");
   expect("no input is an end", none.status === "ok" && none.stdout === "", () => none);
   // One byte at a time: what a read leaves of a line comes with the next.
@@ -898,6 +908,25 @@ const MUCH_DATA = 'section .data\nname: db "/much", 0\nsection .bss\nmuch: resb 
   );
 }
 
+// What the worker says of a run does not join a line that the program left open.
+{
+  const p = await program(
+    "nasm",
+    nasm(
+      "mov eax, 1\nmov edi, 2\nmov esi, open\nmov edx, 4\nsyscall\nstmxcsr [open]\nxor ebx, ebx\ndiv ebx",
+      'section .data\nopen: db "open"\n',
+    ),
+  )("run");
+  expect(
+    "what is said of a run stands apart from the program's text",
+    p.pieces.length === 3 &&
+      p.pieces[0] === "open" &&
+      p.pieces[1]?.startsWith("line 8: The flags for") === true &&
+      p.pieces[2]?.startsWith("line 10: This division") === true,
+    () => p,
+  );
+}
+
 // One that prints without an end stops before the host's own limit, which would end the worker.
 {
   const of = program(
@@ -966,7 +995,7 @@ for (const [name, body] of [
   );
   if (!made || !quick.program) throw new Error(`${name} does not assemble`);
   const stop = new AbortController();
-  const io = { read: async () => null, print: () => {}, flush: () => {} };
+  const io = { read: async () => null, print: () => {} };
   const end = execute(await tools.nasm.machine(made), { ...io, signal: stop.signal });
   const beside = await execute(await tools.nasm.machine(quick.program), {
     ...io,

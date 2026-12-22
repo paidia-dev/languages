@@ -5,7 +5,6 @@
  * `MAX_OUTPUT`, before the host's own limits: those would end the worker, and with
  * it the registers and the other documents' runs.
  */
-import type { Stream } from "../print.ts";
 import type { End, Machine } from "./machine.ts";
 
 /** How long a program runs, without its waits for input. */
@@ -15,7 +14,7 @@ const SLICE_MS = 40;
 
 /**
  * How much a program prints, in characters as JSON has them. The host takes 32 Mi of a run, and
- * 20,000 items: each new one counts as `PIECE` characters.
+ * 20,000 items: a change of the stream begins a new one, which counts as `PIECE` characters.
  */
 export const MAX_OUTPUT = 24 << 20;
 const PIECE = 1500;
@@ -35,12 +34,12 @@ function fitting(text: string, room: number): { shown: string; size: number } {
   return { shown: text, size };
 }
 
+export type Stream = "stdout" | "stderr";
+
 /** Where a program's input comes from and what it prints goes to. */
 export interface Console {
   read(): Promise<string | null>;
   print(stream: Stream, text: string): void;
-  /** Shows what was printed, also a line that has no end yet. */
-  flush(): void;
   signal: AbortSignal;
 }
 
@@ -81,8 +80,7 @@ export async function execute(machine: Machine, io: Console): Promise<Outcome> {
   for (;;) {
     const start = performance.now();
     const pause = machine.run(start + Math.min(SLICE_MS, left));
-    const printed = machine.printed();
-    for (const { stream, bytes } of printed) {
+    for (const { stream, bytes } of machine.printed()) {
       if (stream !== last) room -= PIECE;
       last = stream;
       const { shown, size } = fitting(decoders[stream].decode(bytes, { stream: true }), room);
@@ -90,14 +88,7 @@ export async function execute(machine: Machine, io: Console): Promise<Outcome> {
       room -= size;
       if (room < 0) break;
     }
-    if (printed.length === 0 || pause) {
-      io.flush();
-      last = undefined;
-    }
-    if (room < 0) {
-      io.flush();
-      return { by: "output" };
-    }
+    if (room < 0) return { by: "output" };
     if (pause === undefined) await turn();
     else if (pause !== "input" && "sleep" in pause) {
       await sleep(Math.min(pause.sleep, left), io.signal);
@@ -115,7 +106,6 @@ export async function execute(machine: Machine, io: Console): Promise<Outcome> {
         const rest = decoders[stream].decode();
         if (rest) io.print(stream, rest);
       }
-      io.flush();
       return pause;
     }
     if (io.signal.aborted) return { by: "stopped" };

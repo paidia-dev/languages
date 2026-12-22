@@ -400,7 +400,6 @@ in
                 ]
               )
             ))
-            ../../languages/print.ts
           ];
           script = "node languages/x86-64/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -416,10 +415,7 @@ in
           x86-64-behaviour = config.npmTask {
             name = "x86-64-behaviour";
             full = true;
-            files = [
-              code
-              ../../languages/print.ts
-            ];
+            files = [ code ];
             script = "node languages/x86-64/check.ts ${packages.x86-64} ${packages.x86-64-gas}";
           };
           x86-64-reference = config.npmTask {

@@ -17,7 +17,6 @@ test("a program's sleeps count for its limit, and its waits for input do not", a
     const end = execute(machine, {
       read: () => new Promise((resolve) => setTimeout(resolve, 3 * MAX_MS, "a line")),
       print: () => {},
-      flush: () => {},
       signal: new AbortController().signal,
     });
     await vi.advanceTimersByTimeAsync(10 * MAX_MS);

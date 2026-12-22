@@ -2644,7 +2644,10 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   of its own time, and shows the registers and memory it had. A run gives way every 40 ms, so
   Stop, input and another playground's run are heard. For that the clock is looked at after each
   system call too, and a repeated string instruction (`rep stosb`) runs in parts of 4,096; one
-  call that fills many megabytes still holds the worker while it does.
+  call that fills many megabytes still holds the worker while it does. Nothing is kept of a run
+  that the reader stopped.
+- **What a program prints** goes out through the framework's `print()` as one text; the reason why a
+  run stopped has an `id`, which keeps it apart (L60).
 - **Limits of a run.** Printing 24 Mi characters stops a program with a sentence, and its registers
   stay: at 32 Mi, or 20,000 pieces, the host would end the worker, and another playground's run
   with it. The files of a program take 64 MiB together; after that `write` answers that the disk is
@@ -2671,7 +2674,9 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   another encoding of the same instruction. Compared once, without a check that repeats it: each
   form with memory where the pages are closed and a handler opens them, the instructions of the
   stack the same way, and 50,000 random ones, most of them long string instructions.
-- **Patches of Blink** (`blink.patch`), each a fault that comparison found:
+- **Patches of Blink** (`blink.patch`): 169 lines added and 69 removed in 20 of its files. They mend
+  results and flags, alignment, writes to read-only memory, the end of a page, and what a program's
+  handler gets of a fault. Each is a fault that comparison found:
   - flags: `inc` and `neg` set AF; `popcnt` and `comiss` clear it; bits 1 and 3 have their fixed
     values; `popf` leaves IF, and a program starts with IF set;
   - 32-bit results clear the upper half: `imul`, `lodsd`, `cmpxchg8b`; a failed `cmpxchg` keeps it;

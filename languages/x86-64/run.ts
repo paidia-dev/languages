@@ -6,15 +6,14 @@
  * - `run` streams what the program prints and gives it the reader's input; where
  *   it stopped by a fault is a diagnostic.
  * - `registers` and `memory` show the machine as the document's last run left it. The host asks
- *   for them after `run`; asked again, or alone, they run the program themselves, with the
- *   input and the arguments of its last run.
+ *   for them after `run`, unless the reader stopped that, of which nothing is kept; asked again, or
+ *   alone, they run the program themselves, with the input and the arguments of its last run.
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve } from "@paidia/worker";
-import { printer } from "../print.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
 import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
@@ -35,8 +34,10 @@ interface Result {
 /** The documents whose last run is kept. */
 const MAX_KEPT = 8;
 
-const stderr = (text: string): Item => ({
+/** What this worker says of a run. The `id` keeps it apart from what the program wrote to stderr. */
+const stderr = (text: string, id: "end" | "warning" = "end"): Item => ({
   kind: "text/x-ansi",
+  id,
   data: { stream: "stderr", text: `${text}\n` },
 });
 const diagnostics = (data: (Problem & { source: string })[]): Item => ({
@@ -47,17 +48,6 @@ const diagnostics = (data: (Problem & { source: string })[]): Item => ({
 /** A line of the document by its number in the reader's code, which starts at `firstLine`. */
 const lineName = (line: number, firstLine: number) =>
   line < firstLine ? `line ${line + 1} of the page's setup` : `line ${line - firstLine + 1}`;
-
-/**
- * What reads the program's next line. Text in the page's input field is the whole input; without
- * any, the reader is asked while the program runs (`ctx.input` alone would ask in both cases).
- */
-function reader({ stdin, input }: ProduceContext): () => Promise<string | null> {
-  if (!stdin) return () => input();
-  const lines = stdin.split(/\r?\n/);
-  if (lines.at(-1) === "") lines.pop();
-  return async () => lines.shift() ?? null;
-}
 
 /** The errors of a program that did not assemble, as text. */
 const errors = (problems: Problem[], firstLine: number): Item[] => [
@@ -90,7 +80,10 @@ function report(
   };
   const warned =
     machine.flagless > 0
-      ? [stderr(`${line(machine.flagless)}: ${FLAGLESS}`), ...mark(machine.flagless, 2, FLAGLESS)]
+      ? [
+          stderr(`${line(machine.flagless)}: ${FLAGLESS}`, "warning"),
+          ...mark(machine.flagless, 2, FLAGLESS),
+        ]
       : [];
   const count = `${machine.count.toLocaleString("en")} instructions`;
   if (outcome.by === "stopped") return { status: "ok", items: [] };
@@ -110,7 +103,7 @@ function report(
       items: [
         ...warned,
         stderr(
-          `\nThe program printed more than the page takes: stopped after ${count}, at ${line(machine.ip)}. The last it printed is not shown.`,
+          `The program printed more than the page takes: stopped after ${count}, at ${line(machine.ip)}. The last it printed is not shown.`,
         ),
       ],
     };
@@ -217,7 +210,6 @@ async function start({ syntax, outputs }: Config) {
       await run(document, firstLine, same?.args ?? [], {
         read: async () => again.shift() ?? null,
         print: () => {},
-        flush: () => {},
         signal,
       });
       kept = last.get(document.uri);
@@ -233,8 +225,8 @@ async function start({ syntax, outputs }: Config) {
     produce: {
       run: (context) =>
         run(context.document, context.firstLine, context.argv ?? [], {
-          read: reader(context),
-          ...printer(context.emit),
+          read: () => context.input(),
+          print: context.print,
           signal: context.signal,
         }),
       registers: (context) => after("registers", context),
