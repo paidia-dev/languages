@@ -17,7 +17,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ListedPackage } from "./go-command.ts";
-import { closure, isPublic, type LibraryIndex, PACKS, pack, ZONES } from "./library.ts";
+import { pack } from "../pack.ts";
+import { closure, isPublic, type LibraryIndex, LISTED, PACKS, packFile, ZONES } from "./library.ts";
 
 const [out, listFile, archives, sources, version] = process.argv.slice(2);
 if (!out || !listFile || !archives || !sources || !version)
@@ -50,13 +51,13 @@ for (const { name, packages } of PACKS) {
     .filter((path) => index.packages[path] === undefined)
     .sort();
   for (const path of members)
-    index.packages[path] = { pack: name, imports: listed.get(path)?.Imports ?? [] };
+    index.packages[path] = { pack: packFile(name), imports: listed.get(path)?.Imports ?? [] };
   const files = members
     .filter((path) => !DOCUMENTATION.has(path))
     .map((path) => [path, readFileSync(join(archives, `${path}.a`))] as const);
   if (name === PACKS[0]?.name)
     files.push([ZONES, readFileSync(join(sources, "../lib/time/zoneinfo.zip"))]);
-  writeFileSync(join(out, "library", `${name}.pack`), pack(files));
+  writeFileSync(join(out, packFile(name)), pack(files));
   console.log(`${name}: ${files.length} files`);
 }
 // They hold no code, and nothing to load.
@@ -69,7 +70,7 @@ const packages = [...kept].sort().flatMap((path) => listed.get(path) ?? []);
 writeFileSync(
   join(out, "sources.pack"),
   pack([
-    ["packages.json", new TextEncoder().encode(JSON.stringify(packages))],
+    [LISTED, new TextEncoder().encode(JSON.stringify(packages))],
     ...packages.flatMap((p) =>
       (p.GoFiles ?? []).map((file) => {
         const path = `${p.ImportPath}/${file}`;

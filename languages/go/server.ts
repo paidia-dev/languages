@@ -1,14 +1,16 @@
 /**
  * gopls, Go's own language server, built for Go's js port (modules/languages/go.nix) and run as
  * `gopls serve` in this thread (./process.ts), as an endpoint of whole LSP messages. Its files are
- * the standard library's sources and one empty module, `/play`; the documents it has from its
- * client. Where it runs the `go` command it calls `goCommand` on the global scope instead
- * (./go-command.ts; the patch modules/languages/_go/gopls.patch).
+ * the standard library's sources, those of the modules a site added, and one empty module,
+ * `/play`; the documents it has from its client. Where it runs the `go` command it calls
+ * `goCommand` on the global scope instead (./go-command.ts; the patch
+ * modules/languages/_go/gopls.patch).
  */
 import { encodeFrame, FrameDecoder } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
 import type { Files } from "./files.ts";
 import { GOROOT, goCommand, LIBRARY, type ListedPackage, WORKSPACE } from "./go-command.ts";
+import { CACHED, LISTED } from "./library.ts";
 import { run } from "./process.ts";
 
 /** The largest message the server may send: the host's own cap. */
@@ -24,16 +26,39 @@ export function install(files: Files, sources: Iterable<[path: string, bytes: Ui
   for (const [path, bytes] of sources) files.write(LIBRARY + path, bytes);
 }
 
-/** Starts the server on `files`; `ended` says why it stopped, which it does not do by itself. */
+/** What the server computed of them, or of a site's module, as files of its cache. */
+export function installCache(files: Files, cache: Iterable<[path: string, bytes: Uint8Array]>) {
+  for (const [path, bytes] of cache) files.write(`${CACHE}/${path}`, bytes);
+}
+
+/** A site's module, packed by ./libraries.ts: its packages, for `startServer`. */
+export function installModule(files: Files, packed: Map<string, Uint8Array>): ListedPackage[] {
+  const entries = [...packed].filter(([path]) => path !== LISTED);
+  for (const [path, bytes] of entries) if (path.startsWith("/")) files.write(path, bytes);
+  installCache(
+    files,
+    entries.flatMap(([path, bytes]) =>
+      path.startsWith(CACHED) ? [[path.slice(CACHED.length), bytes]] : [],
+    ),
+  );
+  return JSON.parse(new TextDecoder().decode(packed.get(LISTED))) as ListedPackage[];
+}
+
+/**
+ * Starts the server on `files`; `ended` says why it stopped, which it does not do by itself.
+ * `added` are the packages of the site's modules, and `there` names them for the reader.
+ */
 export function startServer(
   module: WebAssembly.Module,
   files: Files,
   version: string,
+  added: readonly ListedPackage[] = [],
+  there = "",
 ): Endpoint & { ended: Promise<string> } {
   files.write(`${WORKSPACE}/go.mod`, `module play\n\ngo ${version}\n`);
   files.makeDirectory("/tmp");
-  const packages = JSON.parse(files.readText(`${LIBRARY}packages.json`) ?? "[]") as ListedPackage[];
-  const answer = goCommand(files, packages, version);
+  const own = JSON.parse(files.readText(LIBRARY + LISTED) ?? "[]") as ListedPackage[];
+  const answer = goCommand(files, [...own, ...added], version, there);
   Object.assign(globalThis, { goCommand: (argv: string) => answer(JSON.parse(argv) as string[]) });
 
   let deliver: (message: string) => void = () => {};

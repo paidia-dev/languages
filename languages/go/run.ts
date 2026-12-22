@@ -116,7 +116,7 @@ function streams({ emit, stdin, input }: ProduceContext) {
 
 function start(toolchain: Toolchain, outputs: OutputDecl[]) {
   const compile = async ({ document, firstLine, signal }: ProduceContext, flags: string[]) => {
-    const source = { text: document.text, firstLine };
+    const source = { text: document.text, firstLine, there: toolchain.there };
     return { source, result: await toolchain.compile(compiled(source), flags, signal) };
   };
   const failed = (output: string, source: Source) => ({

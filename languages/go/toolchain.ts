@@ -1,17 +1,22 @@
 /**
  * Go's own compiler and linker, `cmd/compile` and `cmd/link` of the release built for its js port
  * (modules/languages/go.nix), run in this worker as `go build` runs them: a program's files and
- * the library's archives in memory, a WebAssembly module out.
+ * the archives of the library, and of the modules a site added, in memory, a WebAssembly module
+ * out.
  */
 import { Files, type Stdio } from "./files.ts";
 import { fileHead } from "./imports.ts";
+import { available, listLibraries } from "../libraries.ts";
+import { unpack } from "../pack.ts";
 import {
+  ADDED,
+  type AddedImports,
   closure,
   importsOf,
   isPublic,
   type LibraryIndex,
   PACKS,
-  unpack,
+  packFile,
   ZONES,
 } from "./library.ts";
 import { MAIN } from "./messages.ts";
@@ -27,6 +32,8 @@ export interface Toolchain {
   version: string;
   /** Go's table of time zones, `lib/time/zoneinfo.zip`. */
   zones: Uint8Array;
+  /** The packages of the site's own libraries, for a message; empty without one. */
+  there: string;
   /** Compiles a program of one file, with further flags of the compiler. */
   compile(text: string, flags: string[], signal: AbortSignal): Promise<Compiled>;
   /** Links a compiled program: the program, or what the linker wrote. */
@@ -46,24 +53,33 @@ async function wasm(path: string): Promise<WebAssembly.Module> {
 }
 
 export async function loadToolchain(): Promise<Toolchain> {
-  const [compiler, linker, index] = await Promise.all([
+  const [compiler, linker, index, libraries] = await Promise.all([
     wasm("compile.wasm"),
     wasm("link.wasm"),
     fetch("library.json").then((r) => r.json() as Promise<LibraryIndex>),
+    listLibraries(),
   ]);
+  await Promise.all(
+    libraries.map(async ({ files }) => {
+      const file = (end: string) => files.find((path) => path.endsWith(end)) ?? "";
+      const imported = (await (await fetch(file(ADDED.imports))).json()) as AddedImports;
+      for (const [path, imports] of Object.entries(imported))
+        index.packages[path] = { pack: file(ADDED.run), imports };
+    }),
+  );
 
   const packs = new Map<string, Promise<Map<string, Uint8Array>>>();
   const load = (name: string) => {
     let pack = packs.get(name);
     if (pack === undefined) {
-      pack = fetch(`library/${name}.pack`)
+      pack = fetch(name)
         .then((r) => r.arrayBuffer())
         .then((bytes) => unpack(new Uint8Array(bytes)));
       packs.set(name, pack);
     }
     return pack;
   };
-  const zones = (await load(PACKS[0]?.name ?? "")).get(ZONES);
+  const zones = (await load(packFile(PACKS[0]?.name ?? ""))).get(ZONES);
   if (zones === undefined) throw new Error(`library: no ${ZONES}`);
 
   /** Runs a tool; its exit code and what it wrote. */
@@ -94,6 +110,7 @@ export async function loadToolchain(): Promise<Toolchain> {
   return {
     version: index.version,
     zones,
+    there: available(libraries),
 
     async compile(text, flags, signal) {
       const imports = importsOf(index, [text]);

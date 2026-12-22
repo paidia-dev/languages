@@ -1,11 +1,13 @@
 /**
  * What the language server asks the `go` command, answered without one: gopls learns the packages
  * from `go list` and the environment from `go env`, and a worker starts no process. The library's
- * packages are listed when the package is built (./pack.ts); the documents' are read here from
+ * packages are listed when the package is built (./pack.ts), as are those of the modules a site
+ * adds (./libraries.ts); the documents' are read here from
  * their text, which gopls writes beside the question (`-overlay`).
  */
 import type { Files } from "./files.ts";
 import { fileHead, isInternal, lineOf } from "./imports.ts";
+import { notThere } from "./library.ts";
 
 /** What `go list -json` says of a package, as much as gopls reads. */
 export interface ListedPackage {
@@ -14,6 +16,9 @@ export interface ListedPackage {
   GoFiles?: string[];
   /** Vendored ones by their full path, `vendor/…`. */
   Imports?: string[];
+  /** Of a package of a site's module: where its files are, and the module. */
+  Dir?: string;
+  Module?: { Path: string; Version?: string; Dir: string; GoMod: string; GoVersion?: string };
 }
 
 export interface Answer {
@@ -42,9 +47,20 @@ function importMap(imports: readonly string[]): Record<string, string> | undefin
     : undefined;
 }
 
-/** Answers the `go` command for the library `packages` of release `version`. */
-export function goCommand(files: Files, packages: readonly ListedPackage[], version: string) {
+/**
+ * Answers the `go` command for the library `packages` of release `version`, and those of the
+ * site's own modules, which `there` lists for the reader.
+ */
+export function goCommand(
+  files: Files,
+  packages: readonly ListedPackage[],
+  version: string,
+  there = "",
+) {
   const library = new Map(packages.map((p) => [p.ImportPath, p]));
+  const directories = new Map(packages.map((p) => [p.Dir ?? LIBRARY + p.ImportPath, p.ImportPath]));
+  // The site's own code, unlike a published module, has no version.
+  const unpublished = packages.flatMap(({ Module: m }) => (m && !m.Version ? [m.Path] : []));
   const language = version.split(".").slice(0, 2).join(".");
   const minor = Number(language.split(".")[1]);
 
@@ -57,8 +73,8 @@ export function goCommand(files: Files, packages: readonly ListedPackage[], vers
     GOMODCACHE: "/go/pkg/mod",
     GOOS: "js",
     GOPATH: "/go",
-    // The documents are not on pkg.go.dev, where a hover would link to their functions.
-    GOPRIVATE: MODULE,
+    // These are not on pkg.go.dev, where a hover would link to their functions.
+    GOPRIVATE: [...new Set([MODULE, ...unpublished])].join(","),
     GOPROXY: "off",
     GOROOT,
     GOTOOLCHAIN: "local",
@@ -89,7 +105,7 @@ export function goCommand(files: Files, packages: readonly ListedPackage[], vers
         found.set(path, {
           ImportPath: path,
           ...kept,
-          Error: { Err: `package ${path} is not in std` },
+          Error: { Err: notThere(path, there) },
         });
         return;
       }
@@ -97,16 +113,16 @@ export function goCommand(files: Files, packages: readonly ListedPackage[], vers
       for (const needed of imports) add(needed, true);
       const map = importMap(imports);
       found.set(path, {
+        Dir: LIBRARY + path,
         ...p,
         ...kept,
-        Dir: LIBRARY + path,
         ...(path === "unsafe" ? {} : { CompiledGoFiles: p.GoFiles }),
         ...(map ? { ImportMap: map } : {}),
       });
     };
     for (const pattern of patterns) {
       // By its path, or by its directory.
-      const path = pattern.startsWith(LIBRARY) ? pattern.slice(LIBRARY.length) : pattern;
+      const path = directories.get(pattern) ?? pattern;
       if (library.has(path)) add(path, false);
     }
     for (const [path, text] of documents(overlay)) {

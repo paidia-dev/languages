@@ -21,49 +21,36 @@ export const PACKS: { name: string; packages: RegExp }[] = [
   { name: "rest", packages: /^/ },
 ];
 
+/** A pack's file in the package. */
+export const packFile = (name: string): string => `library/${name}.pack`;
+
 /** The time zones, `lib/time/zoneinfo.zip` of the release, in the first pack beside the archives. */
 export const ZONES = "zoneinfo.zip";
 
-/** `library.json`: the release, and each package by its path. */
+/** `library.json`: the release, and each package by its path, with the file of its pack. */
 export interface LibraryIndex {
   /** Go's version, as `1.27.5`. */
   version: string;
   packages: Record<string, { pack: string; imports: string[] }>;
 }
 
+/**
+ * The files of a site's module (docs/plan.md L61, ./libraries.ts), by their ends: what each of its
+ * packages imports, for the run to know which packs it needs; the archives; and for the language
+ * server the sources by their absolute paths, what `go list` says of them (`LISTED`), and what the
+ * server computed of them, under `CACHED`.
+ */
+export const ADDED = { imports: ".json", run: ".run.pack", editor: ".editor.pack" } as const;
+export type AddedImports = Record<string, string[]>;
+export const LISTED = "packages.json";
+export const CACHED = "cache/";
+
+/** What is said of an import that is not there; `there` lists the site's own libraries, if any. */
+export const notThere = (path: string, there: string): string =>
+  `package ${path} is not in std, and this playground has ${there === "" ? "the standard library only" : `beside it only ${there}`}`;
+
 /** A package of the library that programs may import. */
 export const isPublic = (path: string): boolean => !isInternal(path);
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-/** Files in one: the length of the header (4 bytes, big-endian), `[[path, size], …]`, the bytes. */
-export function pack(files: readonly (readonly [path: string, data: Uint8Array])[]): Uint8Array {
-  const header = encoder.encode(JSON.stringify(files.map(([path, data]) => [path, data.length])));
-  const start = 4 + header.length;
-  const whole = new Uint8Array(files.reduce((size, [, data]) => size + data.length, start));
-  new DataView(whole.buffer).setUint32(0, header.length);
-  whole.set(header, 4);
-  let at = start;
-  for (const [, data] of files) {
-    whole.set(data, at);
-    at += data.length;
-  }
-  return whole;
-}
-
-/** The files of a pack, as views of it. */
-export function unpack(whole: Uint8Array): Map<string, Uint8Array> {
-  const length = new DataView(whole.buffer, whole.byteOffset).getUint32(0);
-  const header = JSON.parse(decoder.decode(whole.subarray(4, 4 + length))) as [string, number][];
-  let at = 4 + length;
-  return new Map(
-    header.map(([path, size]) => {
-      at += size;
-      return [path, whole.subarray(at - size, at)];
-    }),
-  );
-}
 
 /** The packages `paths` need, themselves included, by their paths in `index`; unknown ones left out. */
 export function closure(index: LibraryIndex, paths: Iterable<string>): Set<string> {

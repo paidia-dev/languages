@@ -1,8 +1,11 @@
 # The Go language package (languages/go; docs/plan.md L37): Go's own compiler, linker and language
 # server in the browser, each built for a port Go itself supports, `GOOS=js GOARCH=wasm`.
 #
-#   engines.go pkgs { id ? ; name ? ; aliases ? }
-#                         the package directory built by `lib.mkLanguage'
+#   engines.go pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? }
+#                         the package directory built by `lib.mkLanguage'. `libraries' are published
+#                         modules, `{ module = "rsc.io/quote"; version = "v1.5.2"; hash = "…"; }', and
+#                         `sources' the site's own by import path (./_libraries.nix); each is
+#                         compiled here by the same `go' (languages/go/libraries.ts)
 #   packages.go           that
 #   packages.go-toolchain the release built from its source for this machine, as its own
 #                         `make.bash' does: a GOROOT
@@ -19,6 +22,8 @@
 #   checks.go-behaviour   input and arguments, a panic, a deadlock, exit codes, files, time zones,
 #                         each pack of the library, programs that run at once
 #                         (languages/go/behaviour.check.ts)
+#   checks.go-libraries   a published module with those it needs and one of the site's own, in a
+#                         run and in the editor; cgo, and a module that is not there, stop the build
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   run   the compiler, the linker and then the program, one after the other, each a process of
@@ -130,10 +135,91 @@ let
     }
   ];
 
+  # What every use of the `go' command here needs: no network, nothing kept.
+  environment = ''
+    export HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache GOPATH=$TMPDIR/go-path
+    export GOENV=off GOPROXY=off GOTOOLCHAIN=local GOTELEMETRY=off CGO_ENABLED=0
+    export GOFLAGS="-p=$NIX_BUILD_CORES"
+  '';
+
+  # A published module with those it needs, as the module proxy gives them: `{ module; version;
+  # hash; packages ? ; }'. `packages' names those of its packages that a site wants, by their paths
+  # in it (`"."' is the module's own); without it, all.
+  fetchModule =
+    pkgs:
+    {
+      module,
+      version,
+      hash,
+      packages ? [ "..." ],
+    }:
+    pkgs.runCommand "go-module-${lib.replaceStrings [ "/" ] [ "-" ] module}-${version}"
+      {
+        nativeBuildInputs = [
+          self.packages.${pkgs.stdenv.hostPlatform.system}.go-toolchain
+          pkgs.cacert
+        ];
+        outputHashMode = "recursive";
+        outputHashAlgo = "sha256";
+        outputHash = hash;
+        impureEnvVars = lib.fetchers.proxyImpureEnvVars;
+      }
+      ''
+        ${environment}
+        export GOPROXY=https://proxy.golang.org GOOS=js GOARCH=wasm
+        mkdir work
+        cd work
+        go mod init play
+        go get ${lib.escapeShellArg "${module}@${version}"}
+        go list -mod=mod -e -deps ${
+          lib.escapeShellArgs (map (p: if p == "." then module else "${module}/${p}") packages)
+        } > /dev/null
+        cp -r $GOPATH/pkg/mod/cache/download $out
+        # What is of the day, not of the modules.
+        rm -rf $out/sumdb
+        find $out \( -name '*.lock' -o -name list \) -delete
+      '';
+
+  # `libraries': published modules, each `{ module; version; hash; packages ? ; }' (`fetchModule');
+  # `sources': directories or files of Go by their import path (./_libraries.nix).
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = id;
+        inherit libraries sources;
+        describe =
+          library:
+          {
+            name = library.module;
+            inherit (library) version;
+            path = "${fetchModule pkgs library}";
+          }
+          // lib.optionalAttrs (library ? packages) { inherit (library) packages; };
+        scripts = map (name: root + "/${name}.ts") [
+          "libraries"
+          "library"
+          "cache"
+          "files"
+          "go-command"
+          "imports"
+          "process"
+          "server"
+        ];
+        nativeBuildInputs = [ self.packages.${system}.go-toolchain ];
+        arguments = [
+          "${go-wasm}"
+          "${go-library}"
+          "${go-gopls}/gopls.wasm"
+        ];
+        setup = environment;
+        nodeModules = self.packages.${system}.node-modules-workers;
+      };
       inherit (self.packages.${system})
         go-gopls
         go-grammar
@@ -190,7 +276,8 @@ let
                   "sources.pack"
                   "cache.pack"
                   "library.json"
-                ];
+                ]
+                ++ added.files [ ".editor.pack" ];
                 policy = "wasm";
               }
             ];
@@ -212,6 +299,10 @@ let
                   "library/text.pack"
                   "library/net.pack"
                   "library/rest.pack"
+                ]
+                ++ added.files [
+                  ".json"
+                  ".run.pack"
                 ];
                 features = [ "input" ];
                 policy = "wasm";
@@ -240,26 +331,38 @@ let
         cp ${go-grammar}/go.tmLanguage.json $out/
         cp ${go-grammar}/LICENSE.grammar $out/go.tmLanguage.LICENSE
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
-        cp ${root}/examples/* $out/examples/
+        cp ${root + "/examples"}/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
-    cp.mkLanguage pkgs { inherit id src source; };
+    cp.mkLanguage pkgs { inherit id src source; }
+    // {
+      libraries = added.built;
+    };
 in
 {
-  flake.engines.${id} = cp.mkEngine id (pkgs: { }: mkPackage pkgs);
+  flake.engines.${id} = cp.mkEngine id mkPackage;
 
   perSystem =
     { config, pkgs, ... }:
     let
-      package = mkPackage pkgs;
+      package = mkPackage pkgs { };
       inherit (config.packages) go-gopls go-toolchain go-wasm;
 
-      # What every use of the `go' command here needs: no network, nothing kept.
-      environment = ''
-        export HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache GOPATH=$TMPDIR/go-path
-        export GOENV=off GOPROXY=off GOTOOLCHAIN=local GOTELEMETRY=off CGO_ENABLED=0
-        export GOFLAGS="-p=$NIX_BUILD_CORES"
-      '';
+      # The browser tests' package with libraries (`e2ePackages'), and go-libraries' subject.
+      go-libraries = self.engines.go pkgs {
+        id = "go-libraries";
+        name = "Go with rsc.io/quote";
+        aliases = [ ];
+        libraries = [
+          {
+            module = "rsc.io/quote";
+            version = "v1.5.2";
+            hash = "sha256-srM+AoyVe6IsJhD54EyApCWkpu1tf+zUNtPW5MMk2SU=";
+          }
+        ];
+        sources."example.com/greeting" = root + "/fixtures/greeting";
+      };
 
       goplsSource = pkgs.fetchFromGitHub {
         owner = "golang";
@@ -277,6 +380,8 @@ in
         }).goModules;
     in
     {
+      e2ePackages = [ go-libraries ];
+
       packages = {
         ${id} = package;
 
@@ -371,6 +476,7 @@ in
             (root + "/go-command.ts")
             (root + "/imports.ts")
             (root + "/library.ts")
+            ../../languages/pack.ts
           ];
           script = ''
             mkdir $TMPDIR/library
@@ -386,6 +492,8 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             ../../languages/typescript/adapter.ts
+            ../../languages/libraries.ts
+            ../../languages/pack.ts
           ];
           script = ''
             mkdir $TMPDIR/workers
@@ -423,6 +531,52 @@ in
           full = true;
           files = [ (root + "/behaviour.check.ts") ];
           script = "node languages/go/behaviour.check.ts ${package}";
+        };
+        "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = id;
+          package = go-libraries;
+          program = ''
+            package main
+
+            import (
+            	"fmt"
+
+            	"example.com/greeting/polite"
+            	"rsc.io/quote"
+            )
+
+            func main() {
+            	fmt.Println(quote.Hello())
+            	fmt.Println(polite.Hello("Ada"))
+            }
+          '';
+          prints = "Hello, world.\nGood day, Ada!\n";
+          hover = {
+            "Hello())" = "Hello returns a greeting.";
+            "Hello(\"" = "Hello greets someone by name.";
+          };
+          completion = {
+            "quote." = "Glass";
+            "polite." = "Hello";
+          };
+          missing = {
+            program = "package main\n\nimport \"example.com/nothere\"\n\nfunc main() { nothere.Do() }\n";
+            message = "package example.com/nothere is not in std, and this playground has beside it only ";
+          };
+          refused = [
+            {
+              package = self.engines.go pkgs {
+                sources."example.com/native" = root + "/fixtures/native.go";
+              };
+              message = "example.com/native: its package example.com/native needs cgo, and a page has no C code";
+            }
+            {
+              package = self.engines.go pkgs {
+                sources."example.com/lost" = root + "/fixtures/lost.go";
+              };
+              message = "example.com/lost: its package example.com/lost imports rsc.io/quote, which is not among the libraries";
+            }
+          ];
         };
       };
     };

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Files } from "./files.ts";
 import { goCommand, WORKSPACE } from "./go-command.ts";
 import { fileHead } from "./imports.ts";
-import { closure, importsOf, pack, unpack } from "./library.ts";
+import { pack, unpack } from "../pack.ts";
+import { closure, importsOf } from "./library.ts";
 
 describe("fileHead", () => {
   it("reads the package and its imports, in every form", () => {
@@ -101,7 +102,9 @@ describe("goCommand", () => {
       ["play/p1", false],
     ]);
     expect(found[1]?.["ImportMap"]).toEqual({ "x/dns": "vendor/x/dns" });
-    expect(found[2]?.["Error"]).toEqual({ Err: "package nope is not in std" });
+    expect(found[2]?.["Error"]).toEqual({
+      Err: "package nope is not in std, and this playground has the standard library only",
+    });
     expect(found[3]).toMatchObject({
       Name: "main",
       GoFiles: ["main.go"],
@@ -126,6 +129,20 @@ describe("goCommand", () => {
       Dir: "/usr/local/go/src/vendor/x/dns",
     });
     expect(none(`${WORKSPACE}/...`)).toBe("");
+  });
+
+  it("finds a package of a site's module where its files are, and says which there are", () => {
+    const Module = { Path: "x.org/m", Dir: "/site/x.org/m", GoMod: "/site/x.org/m/go.mod" };
+    const added = { ImportPath: "x.org/m/a", Name: "a", Dir: "/site/x.org/m/a", Module };
+    const answer = goCommand(files, [added], "1.27.5", "x.org/m/a");
+    const [byPath, byDirectory] = ["x.org/m/a", "/site/x.org/m/a"].map(
+      (pattern) => answer(["go", "list", "-e", "-json=Name", "--", pattern]).stdout,
+    );
+    expect(byPath).toBe(byDirectory);
+    expect(JSON.parse(byPath ?? "")).toMatchObject({ Dir: "/site/x.org/m/a", Module });
+    expect(answer(["go", "env", "-json", "GOPRIVATE"]).stdout).toBe('{"GOPRIVATE":"play,x.org/m"}');
+    const missing = answer(["go", "list", "-e", "-overlay=/tmp/overlay.json", "--", "play/p1"]);
+    expect(missing.stdout).toContain("this playground has beside it only x.org/m/a");
   });
 
   it("answers what gopls asks of the environment, and refuses the rest", () => {

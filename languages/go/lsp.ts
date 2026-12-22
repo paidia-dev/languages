@@ -4,10 +4,12 @@
  * needs, signature help, definitions, references, rename, formatting, code actions, folding.
  */
 import type { Endpoint } from "@paidia/worker";
+import { available, listLibraries } from "../libraries.ts";
 import { adapt } from "./adapter.ts";
 import { Files } from "./files.ts";
-import { type LibraryIndex, unpack } from "./library.ts";
-import { CACHE, install, startServer } from "./server.ts";
+import { unpack } from "../pack.ts";
+import { ADDED, type LibraryIndex } from "./library.ts";
+import { install, installCache, installModule, startServer } from "./server.ts";
 
 const scope = globalThis as unknown as {
   postMessage(message: string): void;
@@ -28,17 +30,23 @@ const packed = async (path: string) =>
   unpack(new Uint8Array(await (await fetch(path)).arrayBuffer()));
 
 async function start() {
-  const [module, { version }, sources, cache] = await Promise.all([
+  const [module, { version }, sources, cache, libraries] = await Promise.all([
     fetch("gopls.wasm").then((r) => WebAssembly.compileStreaming(r)),
     fetch("library.json").then((r) => r.json() as Promise<LibraryIndex>),
     packed("sources.pack"),
     packed("cache.pack"),
+    listLibraries(),
   ]);
+  const modules = await Promise.all(
+    libraries.flatMap((l) => l.files.filter((path) => path.endsWith(ADDED.editor))).map(packed),
+  );
   const files = new Files();
   install(files, sources);
-  for (const [path, bytes] of cache) files.write(`${CACHE}/${path}`, bytes);
-  const server = startServer(module, files, version);
-  adapt(host, server);
+  installCache(files, cache);
+  const added = modules.flatMap((one) => installModule(files, one));
+  const there = available(libraries);
+  const server = startServer(module, files, version, added, there);
+  adapt(host, server, there);
   // The error is thrown from a task of its own, since the frame reports a worker's uncaught
   // exception as its failure and not a rejection.
   server.ended.then((why) => {

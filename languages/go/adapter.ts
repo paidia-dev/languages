@@ -7,15 +7,18 @@
  *   `/play` for the server. LSP's URI fields are rewritten both ways; a place outside the documents
  *   (the library's sources) reaches the host as `playground://outside/`, as the framework's bridges
  *   do (its D99).
+ * - **An import that is not there** has the run's message (./library.ts, `notThere`).
  * - **Settings** go at `initialize` and answer `workspace/configuration`.
  * - **The server's own requests** (registrations, progress) are answered here, with nothing; its
  *   notifications (logs, progress) stay here, but for the documents' diagnostics. Only
  *   `workspace/applyEdit` goes to the host, which applies an edit of the reader's document only
  *   (the framework's docs/protocol.md §4.1.1).
  */
-import type { Endpoint } from "@paidia/worker";
+import type { Diagnostic, Endpoint } from "@paidia/worker";
 import { rewriteUris } from "../typescript/adapter.ts";
 import { WORKSPACE } from "./go-command.ts";
+import { isInternal } from "./imports.ts";
+import { notThere } from "./library.ts";
 
 const ROOT = `file://${WORKSPACE}`;
 const OUTSIDE = "playground://outside/";
@@ -37,8 +40,13 @@ const SETTINGS = {
 
 type Json = Record<string, unknown>;
 
-/** Connects `host` (the page, through the frame) and `server` until the worker ends. */
-export function adapt(host: Endpoint, server: Endpoint): void {
+const MISSING = /^could not import (\S+) \(no required module provides package /;
+
+/**
+ * Connects `host` (the page, through the frame) and `server` until the worker ends. `there` names the
+ * site's own libraries for the message about an import that is not there.
+ */
+export function adapt(host: Endpoint, server: Endpoint, there: string): void {
   /** The documents' URIs, each way. A closed one keeps its directory for when it opens again. */
   const toServer = new Map<string, string>();
   const toHost = new Map<string, string>();
@@ -86,9 +94,15 @@ export function adapt(host: Endpoint, server: Endpoint): void {
       return;
     }
     if (id === undefined) {
-      const uri = (message["params"] as { uri?: string } | undefined)?.uri ?? "";
-      if (method === "textDocument/publishDiagnostics" && toHost.has(uri))
+      const params = message["params"] as { uri?: string; diagnostics?: Diagnostic[] } | undefined;
+      if (method === "textDocument/publishDiagnostics" && toHost.has(params?.uri ?? "")) {
+        for (const found of params?.diagnostics ?? []) {
+          const missing = MISSING.exec(found.message)?.[1];
+          if (missing !== undefined && !isInternal(missing))
+            found.message = notThere(missing, there);
+        }
         sendHost(rewriteUris(message, hostUri));
+      }
       return;
     }
     if (method === "workspace/applyEdit") {

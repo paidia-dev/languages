@@ -6,6 +6,7 @@
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import { fileHead, isInternal, lineOf } from "./imports.ts";
+import { notThere } from "./library.ts";
 
 export type { Diagnostic };
 
@@ -24,6 +25,8 @@ export interface Source {
   text: string;
   /** The line, from 0, where the reader's code starts. */
   firstLine: number;
+  /** The site's own libraries, for the message about an import that is not there. */
+  there?: string;
 }
 
 /**
@@ -67,14 +70,14 @@ function end(line: string, at: number): number {
  * What a message of the compiler means here: for an import the library does not have, the `go`
  * command's words (the compiler's name a file); for an embedded file, that there is none.
  */
-function reworded(message: string): string {
+function reworded(message: string, there: string): string {
   if (message.endsWith("build system did not supply embed configuration"))
     return "go:embed: there are no files to embed here";
   const missing = /^could not import (\S+) \(/.exec(message)?.[1];
   if (missing === undefined) return message;
   if (isInternal(missing)) return `use of internal package ${missing} not allowed`;
   if (missing === "C") return "cgo is not available here";
-  return `package ${missing} is not in std, and this playground has the standard library only`;
+  return notThere(missing, there);
 }
 
 /**
@@ -90,7 +93,7 @@ const continued = (line: string): string =>
     );
 
 /** The places of the document a tool's output names, with their messages. */
-export function diagnostics(output: string, { text, firstLine }: Source): Diagnostic[] {
+export function diagnostics(output: string, { text, firstLine, there = "" }: Source): Diagnostic[] {
   const lines = text.split("\n");
   const found: Diagnostic[] = [];
   for (const line of output.split("\n")) {
@@ -115,7 +118,7 @@ export function diagnostics(output: string, { text, firstLine }: Source): Diagno
       },
       severity: 1,
       source: "go",
-      message: reworded(message),
+      message: reworded(message, there),
     });
   }
   return found;
