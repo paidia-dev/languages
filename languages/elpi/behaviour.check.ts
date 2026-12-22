@@ -330,12 +330,21 @@ main :- twice 3 X, std.map [X] twice Z, print Z.
     unread,
   );
   const nested = `kind t type.\ntype z t.\ntype s t -> t.\nmain :- X = ${"s (".repeat(50_000)}z${")".repeat(50_000)}.\n`;
-  const stopped = await pkg.diagnostics(pkg.open(nested));
-  expect(
-    of("a text deeper than the stack"),
-    stopped.length === 1 && stopped[0]?.severity === 3,
-    stopped,
-  );
+  const long = `main :- X = [${"1, ".repeat(50_000)}1].\n`;
+  for (const [name, text] of [
+    ["a text deeper than the stack", nested],
+    ["a list longer than the stack", long],
+  ] as const) {
+    const said = await pkg.diagnostics(pkg.open(text));
+    const [stopped] = said;
+    expect(
+      of(name),
+      said.length === 1 &&
+        stopped?.severity === 3 &&
+        stopped.message.startsWith("Elpi's language server stopped at this program"),
+      said,
+    );
+  }
   const typed = await pkg.diagnostics(pkg.open('pred p o:int.\n\np "a".\n'));
   expect(
     of("a document after it"),

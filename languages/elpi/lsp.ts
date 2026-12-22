@@ -118,12 +118,14 @@ const STOPPED: Diagnostic = {
   message: "Elpi's language server stopped at this program: it is not checked as you type.",
 };
 
+/** What it says when a check broke off: in the JavaScript variant a text that fills the stack. */
+const BROKEN = /^internal error: /;
 /** A file it does not find; the host gives this worker none. */
 const MISSING = /^Parser: File (\S+) not found in:/;
 
 async function diagnose(document: Document): Promise<Diagnostic[]> {
   const file = await about(document, (f) => f);
-  if (!file) return [STOPPED];
+  if (!file || file.diagnostics.some((d) => BROKEN.test(d.message))) return [STOPPED];
   const incomplete = file.diagnostics.some((d) => MISSING.test(d.message));
   return file.diagnostics.flatMap((d) => {
     const missing = MISSING.exec(d.message)?.[1];

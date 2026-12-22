@@ -146,6 +146,14 @@ const MORE: Record<string, string> = {
   std.findall (std.mem L _) S, std.length S T, print T, term_to_string A X, Y is size X, print Y,
   std.fold L {std.int.set.empty} std.int.set.add I, std.int.set.elements I J, J = L, print "set".
 `,
+  "rules.elpi": `func keep list int, int.
+keep L X :- var X, !, declare_constraint (keep L X) [X].
+keep [Y|_] X :- print Y X.
+constraint keep {
+  rule (keep L X) \\ (keep M X) | (L = M) <=> (std.length M N, print N).
+}
+main :- std.iota ${N} L, keep L X, keep L X, X = 1.
+`,
   "closed-in.elpi": `main :- open_string "a" S, close_in S, input_line S L, print L.\n`,
   "closed-stdin.elpi": `main :- close_in std_in, eof std_in, print "end".\n`,
   "closed-out.elpi": `main :- print "a", close_out std_out, print "b".\n`,

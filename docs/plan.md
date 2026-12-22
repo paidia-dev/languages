@@ -3054,7 +3054,7 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
   specifications of Abella's own examples by name; pointing at the name shows the text. The editor
   knows the page's files only once an output was asked for: the host sends them with that. Until
   then a name it does not find is an information. A fault in a file is an error at the command
-  that reads it: in a `.mod` with the file's name and line, in a `.sig` without, as Abella says it.
+  that reads it, in Abella's words: only a typing error in a `.mod` names the file and the line.
 - **Left out.** The notes `Reading specification` and `Importing`, and writing a compiled file.
 
 **Elpi (`elpi`).** Elpi 4.1.3, a λProlog with constraints.
@@ -3070,27 +3070,30 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
   program's integers in 64-bit ones, cut to 63 bits, so each result is the native one. `truncate`,
   `floor` and `ceil` of a float that is not a number, or that 64 bits do not hold, give 0, as the
   command does on x86-64: OCaml leaves that result open. The keys of `std.int.set` and
-  `std.int.map` stay OCaml's own: one of 2^30 or more is an error that says so.
-- **`stack.patch`.** Elpi goes through a list with a call for each element where it copies a term,
-  substitutes in it, or passes it to a builtin: `std.rev` filled Chromium's stack at some
-  2000 elements. The patch does these in a loop along the list. It also lets a full stack end the
-  printing of a term: Elpi's printer catches every exception, and in JavaScript, where a full stack
-  is one, the program went on with a text that was cut.
+  `std.int.map` stay OCaml's own: one of 2^30 or more (2^31 in the JavaScript variant) is an error
+  that says so.
+- **`stack.patch`.** Elpi goes through a list with a call for each element where it copies a term
+  (also for the rules of a constraint), substitutes in it, or passes it to a builtin: `std.rev`
+  filled Chromium's stack at some 2000 elements. The patch does these in a loop along the list. It
+  also lets a full stack end the printing of a term: Elpi's printer catches every exception, and in
+  JavaScript, where a full stack is one, the program went on with a text that was cut.
 - **A run** has an instance of its own, so nothing of a run is left for the next. It runs `main`,
   if the text or a file of the page has one, as `elpi -test` does (or `elpi -exec main -- ARGS`, if
   `main` takes a list), then answers every query, a comment `% ?- goal.`, as the REPL does: a table
   with a column for each variable and one for the constraints left, or `true.` and `false.`; the
   first 100 answers, and a note if there may be more. The two are parts of one output: what `main`
   prints, and the answers. Elpi's warnings are shown with them, as the command prints them.
-- **What a program cannot do here** ends in a message that says so: write a file, run a command.
-  It reads the page's files.
-- **Depth.** `std.rev`, `std.append`, `std.map` and printing work on a list of 100 000 elements
-  in the three browsers and both variants. A term nested deeply (`s (s (s …))`, or a list type of
-  the program's own) still takes a call for each level, as does a list written out in the text; when
-  the stack is full, a message says so. The lowest numbers that worked, all in Chromium: printing
-  400 levels, comparing 1500, a written list of 500 elements; in the JavaScript variant 100, 1000
-  and 250. The command goes past 200 000. More would take a printer, a unifier and a type checker
-  that do without calls.
+- **What a program cannot do here:** write a file or run a command, and a message says so. It reads
+  the page's files. The builtins that make, rename or remove a file or a directory are as the
+  backends have them: they work on files in memory in the JavaScript variant, and in WebAssembly the
+  program gets an error in JavaScript's words.
+- **Depth.** `std.rev`, `std.append`, `std.map`, printing and the rules of a constraint work on a
+  list of 100 000 elements in the three browsers and both variants. A term nested deeply (`s (s …)`,
+  or a list type of the program's own) still takes a call for each level, as does a list
+  written out in the text; when the stack is full, a message says so. The lowest numbers that
+  worked, all in Chromium: printing 400 levels, comparing 1500, a written list of 500 elements; in
+  the JavaScript variant 100, 1000 and 250. The command goes past 200 000. More would take a
+  printer, a unifier and a type checker that do without calls.
 - **The editor** has elpi-lsp's syntax, type and determinacy errors, types on hover, definitions,
   other uses and colours. elpi-lsp has no completion: that is this package's, from the
   documentation of Elpi's builtins and the names of the text. A program that accumulates a file of
@@ -3135,5 +3138,5 @@ Checked by `<id>-conformance`, `<id>-examples` and the specs in three browsers; 
 makes up, against the command); `elpi-native` (the programs of Elpi's test suite, lists of 100 000
 elements, queries, warnings and inputs, against the command and its REPL); `abella-steps` and
 `elpi-behaviour` (documents at the same time, a stopped run, one without end, a full stack, files,
-hidden lines, and for each sentence a run can end with a program that makes it say so), each in both
-variants.
+hidden lines, and for most sentences a run can end with, a program that makes it say so), each in
+both variants.
