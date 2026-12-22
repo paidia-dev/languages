@@ -2250,7 +2250,7 @@ unmodified (L20).
 
 **Long output is bounded**, Lean's and Rocq's (`languages/_remote/messages.ts`). A remote ends a
 session whose worker sends a message over 4 MiB, and one `#eval` or `Search` can print more. A
-document's diagnostics are at most 128 Ki characters and a run's messages 512 Ki, shared among the
+document's diagnostics are at most 128 KiB of JSON and a run's messages 512 KiB, shared among the
 commands. A command that is cut says how much is left out; its errors come first. A message of
 the server's own over 64 MiB becomes an error (`languages/_remote/child.ts`).
 

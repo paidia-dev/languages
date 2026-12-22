@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { frames } from "./child.ts";
+import { TOO_LONG } from "./messages.ts";
 
 const frame = (body: string) => `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`;
 
@@ -37,7 +38,11 @@ describe("frames", () => {
     const [message] = read(frame(long), 10_000, 5000);
     expect(JSON.parse(message ?? "")).toMatchObject({
       method: "textDocument/publishDiagnostics",
-      params: { uri: "file:///work/a.v", version: 3, diagnostics: [{ severity: 1 }] },
+      params: {
+        uri: "file:///work/a.v",
+        version: 3,
+        diagnostics: [{ severity: 1, code: TOO_LONG }],
+      },
     });
   });
 

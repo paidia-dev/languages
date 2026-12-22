@@ -18,7 +18,7 @@ import {
 } from "@paidia/protocol";
 import { clip, MOST_RUN, within } from "../_remote/messages.ts";
 
-/** The most characters of the messages below a proof's goals. */
+/** The most of the messages below a proof's goals, in bytes of JSON. */
 const MOST_NOTES = 64 * 1024;
 
 export interface Range {

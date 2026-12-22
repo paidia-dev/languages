@@ -6,6 +6,7 @@
  */
 import { spawn } from "node:child_process";
 import { encodeFrame, ErrorCodes } from "@paidia/protocol";
+import { TOO_LONG } from "./messages.ts";
 
 const MIB = 1024 * 1024;
 
@@ -94,7 +95,7 @@ function standIn(ends: string, size: number, most: number): string | undefined {
     params: {
       uri,
       ...(version === undefined ? {} : { version: Number(version) }),
-      diagnostics: [{ range: { start, end: start }, severity: 1, message }],
+      diagnostics: [{ range: { start, end: start }, severity: 1, code: TOO_LONG, message }],
     },
   });
 }

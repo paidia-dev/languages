@@ -238,7 +238,7 @@ try {
   ].join("\n");
   let sent = 0;
   const stop = pkg.onNotification("textDocument/publishDiagnostics", (params) => {
-    sent += JSON.stringify(params).length;
+    sent += Buffer.byteLength(JSON.stringify(params));
   });
   const started = performance.now();
   const longUri = pkg.open(long);
@@ -258,15 +258,15 @@ try {
   const list = (await pkg.diagnostics(longUri, PATIENCE)) as Diagnostic[];
   expect(
     "a long Search: the diagnostics are a part too, with the error",
-    list.some((d) => d.severity === 1) && JSON.stringify(list).length < 500_000,
-    () => `${JSON.stringify(list).length} characters`,
+    list.some((d) => d.severity === 1) && Buffer.byteLength(JSON.stringify(list)) < 150_000,
+    () => `${Buffer.byteLength(JSON.stringify(list))} bytes`,
   );
   expect(
     "a long Search: a page is sent less than 512 KiB a second",
     sent < 512 * 1024 * seconds,
-    () => `${sent} characters in ${seconds} s`,
+    () => `${sent} bytes in ${seconds} s`,
   );
-  console.log(`     ${sent} characters of diagnostics in ${seconds} s`);
+  console.log(`     ${sent} bytes of diagnostics in ${seconds} s`);
 } finally {
   await pkg.close();
   await loopback?.close();

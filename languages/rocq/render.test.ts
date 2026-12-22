@@ -97,6 +97,13 @@ describe("goals", () => {
     );
   });
 
+  test("a long message below the goals is cut", () => {
+    const reply = { result: { goals: { goals: [] }, messages: ["nat : Set\n".repeat(50_000)] } };
+    const text = (renderGoals(reply).items[0] as { data: string }).data;
+    expect(text).toMatch(/nat : Set\n\[\d+ more characters not shown\]\n$/);
+    expect(text.length).toBeLessThan(70_000);
+  });
+
   test("no proof, and no goals", () => {
     expect(renderGoals({ result: {} }).items[0]?.data).toContain("No proof is open");
     expect(renderGoals({ result: { goals: { goals: [] } } }).items[0]?.data).toContain("No goals.");

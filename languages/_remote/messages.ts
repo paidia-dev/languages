@@ -1,15 +1,21 @@
 /**
  * How much of a document's messages an adapter sends the host, and how often. A language server
  * gives the output of each command as diagnostics, without a limit, and a page may be on the other
- * side of a remote, which ends a session at a message over 4 MiB. coq-lsp also gives the whole
- * document's list again after each sentence: `Search nat.` with MathComp loaded and sixty
- * sentences after it are 260 MB.
+ * side of a remote, which ends a session at a message over 4 MiB, or after five seconds of more
+ * than 1 MiB each. Lean and coq-lsp also give the whole document's list again after each command:
+ * `Search nat.` with MathComp loaded and sixty sentences after it are 260 MB.
  */
 import type { Range } from "@paidia/protocol";
 
-/** The most characters of a document's diagnostics, and of what a run of it printed. */
+/** The most of a document's diagnostics, and of what a run of it printed, in bytes of JSON. */
 export const MOST_DIAGNOSTICS = 128 * 1024;
 export const MOST_RUN = 512 * 1024;
+
+/** How often the host hears a document's diagnostics while it is checked (ms). */
+export const DIAGNOSTICS_EVERY = 400;
+
+/** The `code` of the diagnostic in place of a list that was too long to read (child.ts). */
+export const TOO_LONG = "too-long";
 
 /** What of a language server's diagnostic counts here. */
 export interface Message {
@@ -19,14 +25,28 @@ export interface Message {
   message: string;
 }
 
-/** What a message counts for besides its text: its place, as JSON. */
-const PLACE = 150;
-
-/** The least a command is given; past `most / LEAST` commands, the last ones are left out. */
+/** What a command is given at the least, if it has as much, in bytes. */
 const LEAST = 500;
 
-const size = (d: Message) => d.message.length + PLACE;
+const encoder = new TextEncoder();
+/**
+ * What `value` takes as JSON, in bytes, as a remote counts it: a box-drawing character is 3 of
+ * them, a control character 6.
+ */
+const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
+/** The same of a text within a message: without its quotes. */
+const textBytes = (text: string) => bytes(text) - 2;
+
+const sizes = new WeakMap<Message, number>();
+/** What `d` takes in a list, counted once. */
+function size(d: Message): number {
+  const known = sizes.get(d) ?? bytes(d) + 1;
+  sizes.set(d, known);
+  return known;
+}
 const sum = (sizes: readonly number[]) => sizes.reduce((a, b) => a + b, 0);
+/** What `list` counts for against a limit. */
+export const sizeOf = (list: readonly Message[]) => sum(list.map(size));
 const isError = (d: Message) => (d.severity ?? 1) === 1;
 
 const place = (a: Range, b: Range) =>
@@ -38,12 +58,13 @@ const note = <D extends Message>(d: D, message: string): D => ({ ...d, severity:
 const count = (n: number, one: string, many: string) => `${n} more ${n === 1 ? one : many}`;
 
 /**
- * A document's messages in about `most` characters. If they are longer, the commands that print
+ * A document's messages in about `most` bytes. If they are longer, the commands that print
  * most are cut, all to one length, and each says how much of it is left out; a command that
- * prints little keeps it all. Errors come before the rest of what is kept.
+ * prints little keeps it all. Of more commands than fit, those with an error are kept, then the
+ * first ones. Errors come before the rest of what is kept.
  */
 export function within<D extends Message>(list: readonly D[], most: number): D[] {
-  if (sum(list.map(size)) <= most) return [...list];
+  if (sizeOf(list) <= most) return [...list];
   // The messages of one sentence have one range; an error has its own.
   const commands = new Map<string, D[]>();
   for (const d of [...list].sort((a, b) => place(a.range, b.range))) {
@@ -52,20 +73,21 @@ export function within<D extends Message>(list: readonly D[], most: number): D[]
     if (command) command.push(d);
     else commands.set(key, [d]);
   }
-  let kept = [...commands.values()];
-  const room = Math.max(1, Math.floor(most / LEAST));
-  const end: D[] = [];
-  if (kept.length > room) {
-    const last = kept.at(-1)?.[0] as D;
-    const left = kept.length - room;
-    kept.sort((a, b) => Number(b.some(isError)) - Number(a.some(isError)));
-    kept = kept.slice(0, room);
-    end.push(note(last, `[${count(left, "command's", "commands'")} messages are not shown]`));
+  const all = [...commands.values()];
+  const last = all.at(-1)?.[0] as D;
+  const kept: D[][] = [];
+  let left = most;
+  for (const command of all.sort((a, b) => Number(b.some(isError)) - Number(a.some(isError)))) {
+    left -= Math.min(sizeOf(command), LEAST);
+    if (left < 0) break;
+    kept.push(command);
   }
-  const share = fairShare(
-    kept.map((command) => sum(command.map(size))),
-    most,
-  );
+  const more = all.length - kept.length;
+  const end =
+    more === 0
+      ? []
+      : [note(last, `[${count(more, "command's", "commands'")} messages are not shown]`)];
+  const share = fairShare(kept.map(sizeOf), most);
   return [...kept.flatMap((command) => cut(command, share)), ...end];
 }
 
@@ -81,32 +103,46 @@ function fairShare(sizes: readonly number[], most: number): number {
   return Number.POSITIVE_INFINITY;
 }
 
-/** The first messages of a command within `most` characters, its errors before all others. */
+/**
+ * The first messages of a command within `most` bytes, its errors before all others. The one
+ * that does not fit is cut, if there is room for some of it.
+ */
 function cut<D extends Message>(command: readonly D[], most: number): D[] {
-  if (sum(command.map(size)) <= most) return [...command];
+  if (sizeOf(command) <= most) return [...command];
   const ordered = [...command].sort((a, b) => Number(isError(b)) - Number(isError(a)));
   const kept: D[] = [];
   let left = most;
   for (const d of ordered) {
-    if (size(d) > left) break;
+    if (size(d) > left) {
+      if (kept.length === 0 || left >= LEAST)
+        kept.push({ ...d, message: clip(d.message, left - (size(d) - textBytes(d.message))) });
+      break;
+    }
     kept.push(d);
     left -= size(d);
   }
-  const first = ordered[0] as D;
-  // One message that is too long by itself.
-  if (kept.length === 0) kept.push({ ...first, message: clip(first.message, most - PLACE) });
   const more = ordered.length - kept.length;
   if (more === 0) return kept;
+  const first = ordered[0] as D;
   return [
     ...kept,
     note(first, `[${count(more, "message", "messages")} of this command not shown]`),
   ];
 }
 
-/** A text within `most` characters: cut at the end of a line, with how much is left out. */
+/** A text within `most` bytes of JSON: cut at the end of a line, with how much is left out. */
 export function clip(text: string, most: number): string {
-  if (text.length <= most) return text;
-  const start = text.slice(0, Math.max(0, most));
+  if (textBytes(text) <= most) return text;
+  // How many characters fit: each is a byte or more. None is cut in two, since a half of one takes
+  // 6 bytes and the whole 4.
+  let fit = 0;
+  let over = Math.max(0, Math.min(Math.floor(most), text.length)) + 1;
+  while (over - fit > 1) {
+    const middle = (fit + over) >> 1;
+    if (textBytes(text.slice(0, middle)) <= most) fit = middle;
+    else over = middle;
+  }
+  const start = text.slice(0, fit);
   const shown = start.slice(0, start.lastIndexOf("\n") + 1 || undefined);
   return `${shown}[${count(text.length - shown.length, "character", "characters")} not shown]`;
 }
