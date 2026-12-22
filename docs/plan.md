@@ -2274,7 +2274,7 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 
 - **A package of its own,** neither a variant nor a remote of `rocq`. A manifest names its engine
   on a remote by the hash of that engine's build, so every site with Rocq, with a server or
-  without, would have to build this one (its closure is 0.6 GiB). And the versions differ: the
+  without, would have to build this one (its closure is 0.8 GiB). And the versions differ: the
   browser's is Rocq 9.1, the newest that coq-lsp's WebAssembly build has. So `rocq` stays the
   default. A site with a server may offer `rocq-server` beside it, or in its place
   (`engines.rocq-server pkgs { id = "rocq"; aliases = [ "coq" "v" ]; }`); the reader's code leaves
@@ -2307,9 +2307,10 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   edits a document. `Search nat.` with MathComp loaded and 60 sentences after it were 260 MB; now
   they are 12 MB from the server and 0.3 MB to the page.
 - **One check for both** (`languages/rocq/verify.ts`): every example twice, goals, names, detail,
-  steps, diagnostics, a document with 200 errors, `psatz` without its solver, a `Search _.` with 60
-  commands after it, and on the remote an edit during a run. Each example's messages are also those
-  of `rocq compile`, on the remote's own Rocq.
+  steps, diagnostics, a document with 200 errors, a `Search _.` with 60 commands after it, `psatz`
+  without its solver, and on the remote an edit during a run and `psatz` with a goal that it proves
+  and one that takes too long. Each example's messages are also those of `rocq compile`, on the
+  remote's own Rocq.
 - **MathComp is a library, required by name** (`From mathcomp Require Import boot algebra.`).
   It overrides notations of the prelude and warns of each. MathComp's own files turn those
   warnings off, and so do the two examples, in their first line.
@@ -2319,11 +2320,17 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 - **The jail holds a copy of what rocq-lsp loads** (`_rocq/server.nix`): its program, the compiled
   libraries, and of OCaml and its libraries only the plugins and `META` files. nixpkgs' own
   packages refer to their `dev` and `doc` outputs and to the OCaml compiler, 2.6 GiB in place of
-  0.6.
-- **`psatz` does not work,** here or in the browser. Rocq's tactic starts a solver, CSDP, through a
-  program of Rocq's own, `csdpcert`; the jail holds neither. The adapter says that the solver is not
-  here, in place of Rocq's words: how to install it, or an anomaly to report. `lia`, `lra`, `nia` and
-  `nra` need no solver.
+  0.8.
+- **`psatz` works.** Rocq's tactic starts a solver, CSDP, through a program of Rocq's own,
+  `csdpcert`. That one starts it through `/bin/sh`, which a jail does not have, so it is built
+  again with a small patch (`_rocq/csdpcert.patch`): it starts CSDP itself. Rocq hears of nothing
+  while it waits for the program, not of an edit either, so the patch also ends the two after 20 s
+  of the processor's time, or 40 s on the clock where the server is busy; `psatz` tries twice at
+  most. In the jail `PATH` names them and nothing else. CSDP works on one thread
+  (`OMP_NUM_THREADS`), as the jail has one processor. CSDP and the numeric libraries under it are
+  0.2 of the 0.8 GiB. The browser's Rocq has no solver. The adapter says each of the two, no solver
+  and too long, in a sentence in place of Rocq's words: how to install CSDP, or an anomaly to
+  report.
 - **Its limits.** 3072 MiB of memory, 1200 CPU seconds, and 130 s of work without a word, since an
   output may take 120 s (60 s in the browser, which has no MathComp to load). Measured 2026-12-22
   under the real jail (bubblewrap, seccomp, Landlock, a cgroup), with a limit of 8192 MiB so that
@@ -2340,12 +2347,13 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   Each row has the documents above it open as well; the last document alone takes 1690 MiB. Under
   the 3072 MiB the last row is the same, 2013 MiB, with nothing reclaimed. A second run takes
   0.1 s. `rocq compile` of the `algebra` example takes 1080 MiB by itself, so the memory is Rocq's
-  own. A session has at most 12 processes and threads.
+  own. A session has at most 12 processes and threads, 14 while `psatz` runs.
 - **Licences.** Rocq and rocq-lsp are LGPL-2.1; the libraries under them, Elpi and Hierarchy
   Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed for it
   on 2026-12-18. `sos`, in Rocq's micromega plugin, is HOL Light's, under its old licence
   (`LicenseRef-HOL-Light`; the browser's Rocq has it too, with its text). Node holds minimatch
-  (BlueOak-1.0.0) and uses SQLite, which is in the public domain. The author allowed these three on
+  (BlueOak-1.0.0) and uses SQLite, which is in the public domain. CSDP is under CPL-1.0, the numeric
+  libraries under it BSD-3-Clause. The author allowed those of `sos`, minimatch, SQLite and CSDP on
   2026-12-22. Bash (GPL-3.0-or-later) comes with the framework's own Node.
 - **The texts,** of this jail and of Lean's, lie in `licenses/` beside each worker (`nix build
   .#rocq-server-remote`, `.#lean-remote`; `_remote.nix`), a directory for each package, with where

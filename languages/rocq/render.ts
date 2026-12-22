@@ -41,13 +41,17 @@ export interface Rendered {
 const INFORMATION = 3;
 
 /**
- * A message of Rocq's in plain words. `psatz` needs a solver that neither package has: the browser's
- * Rocq says how to install it, and the remote's fails with an anomaly to report (docs/plan.md L46).
+ * A message of Rocq's in plain words. `psatz` needs a solver, which the browser's Rocq does not have
+ * and says how to install; on the remote it is ended when it takes too long, which Rocq says as an
+ * anomaly to report (docs/plan.md L46).
  */
-export const plain = (message: string): string =>
-  /external\s+tool\s+called\s+CSDP|"create_process",\s+"csdpcert"/.test(message)
-    ? "psatz needs the solver CSDP, which is not here."
-    : message;
+export function plain(message: string): string {
+  if (/external\s+tool\s+called\s+CSDP/.test(message))
+    return "psatz needs the solver CSDP, which is not here.";
+  if (/csdpcert\W+exited\s+124\b/.test(message))
+    return "psatz found no proof in the time that its solver has.";
+  return message;
+}
 
 /**
  * The commands' output and the problems of a checked document. coq-lsp gives

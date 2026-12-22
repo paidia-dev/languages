@@ -9,9 +9,10 @@
  * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
  * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
  * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
- * errors; `psatz` without its solver; and a `Search` with more output than a page is sent. On the
- * remote also a run and goals whose document changed. With `--native`, each example's messages are
- * also those that `rocq compile` prints.
+ * errors; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
+ * sent. On the remote also a run and goals whose document changed, and `psatz` with a goal that it
+ * proves and one that takes too long. With `--native`, each example's messages are also those that
+ * `rocq compile` prints.
  */
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -241,26 +242,40 @@ try {
     );
   }
 
-  // --- `psatz` needs a solver, which is not here: it says so, and the check goes on. -----------
-  const squares = [
-    "From Stdlib Require Import Reals Psatz.",
-    "Open Scope R_scope.",
-    "Lemma squares (x y : R) : 2 * x * y <= x ^ 2 + y ^ 2.",
-    "Proof. psatz R 2. Abort.",
-    "Check 7.",
-    "",
-  ].join("\n");
-  const unproved = await produce(pkg.open(squares), "run");
-  const why = unproved.items
-    .filter((i) => i.kind === DIAGNOSTICS_KIND)
-    .flatMap((i) => i.data as Diagnostic[])
-    .map((d) => d.message);
+  // --- `psatz` starts a solver, which only the remote's Rocq has; the check goes on without. ---
+  const psatz = async (variables: string, goal: string, degree: number) => {
+    const text = [
+      "From Stdlib Require Import Reals Psatz.",
+      "Open Scope R_scope.",
+      `Goal forall ${variables} : R, ${goal}.`,
+      `Proof. intros. psatz R ${degree}. Abort.`,
+      "Check 7.",
+      "",
+    ].join("\n");
+    const { items } = await produce(pkg.open(text), "run");
+    const said = items
+      .filter((i) => i.kind === DIAGNOSTICS_KIND)
+      .flatMap((i) => i.data as Diagnostic[])
+      .map((d) => d.message);
+    return JSON.stringify([printedText(items), ...said]);
+  };
+  const proved = await psatz("x y", "2 * x * y <= x ^ 2 + y ^ 2", 2);
+  const none = "psatz needs the solver CSDP, which is not here.";
   expect(
-    "psatz: says that its solver is not here",
-    why.join() === "psatz needs the solver CSDP, which is not here." &&
-      printedText(unproved.items).startsWith("7\n"),
-    () => JSON.stringify(unproved.items),
+    loopback ? "psatz: the solver proves a goal" : "psatz: says that its solver is not here",
+    proved === JSON.stringify(["7\n     : R\n", ...(loopback ? [] : [none])]),
+    () => proved,
   );
+  if (loopback) {
+    // A false goal, so that it tries ever larger problems, on a fast machine too.
+    const endless = await psatz("a b c d", "a * b <= c * d", 100);
+    expect(
+      "psatz: says that its solver took too long",
+      endless ===
+        JSON.stringify(["7\n     : R\n", "psatz found no proof in the time that its solver has."]),
+      () => endless,
+    );
+  }
 
   // --- Many messages: a part of them, and every other command's. ------------------------------
   // A run may have more than its diagnostics: what the browser's Rocq loads by itself fits.

@@ -1,0 +1,124 @@
+Rocq's csdpcert starts CSDP through /bin/sh (`Sys.command`), which the jail of an engine on a remote
+does not have (docs/plan.md L46). Here it starts it itself, found on PATH, in the directory of its
+files. And it ends after 20 seconds of work: Rocq cannot be interrupted while it waits for it.
+
+--- a/plugins/micromega/csdpcert.ml
++++ b/plugins/micromega/csdpcert.ml
+@@ -181,6 +181,7 @@
+     exit 1
+ 
+ let main () =
++  Sos.limit_time ();
+   try
+     let (prover, poly) = (input_value stdin : provername * micromega_polys) in
+     let cert = run_prover prover poly in
+--- a/plugins/micromega/sos.ml
++++ b/plugins/micromega/sos.ml
+@@ -443,6 +443,59 @@
+ (* Now call CSDP on a problem and parse back the output.                     *)
+ (* ------------------------------------------------------------------------- *)
+ 
++(* Rocq waits for this program to end, and hears of nothing else meanwhile. So the two may take this
++   many seconds of the processor together, and twice as many on the clock of a busy machine; then
++   they end, with the exit code of timeout(1). *)
++let limit = 20
++
++(* CSDP's process, while it runs, and its files. *)
++let csdp_process = ref None
++let csdp_files = ref []
++
++let too_long _ =
++  Option.iter (fun pid -> Unix.kill pid Sys.sigkill) !csdp_process;
++  List.iter (fun f -> if Sys.file_exists f then Sys.remove f) !csdp_files;
++  Unix._exit 124
++
++let time_left () =
++  let t = Unix.times () in
++  Float.of_int limit
++  -. Unix.(t.tms_utime +. t.tms_stime +. t.tms_cutime +. t.tms_cstime)
++
++(* The signal comes after so many seconds that this process, or what it becomes, works itself. *)
++let stop_after seconds =
++  let it_value = Float.max 0.001 seconds in
++  ignore (Unix.setitimer Unix.ITIMER_PROF { Unix.it_interval = 0.; it_value })
++
++let limit_time () =
++  Sys.set_signal Sys.sigalrm (Sys.Signal_handle too_long);
++  Sys.set_signal Sys.sigprof (Sys.Signal_handle too_long);
++  ignore (Unix.alarm (2 * limit));
++  stop_after (time_left ())
++
++(* In the directory of its files, and without a shell. *)
++let start_csdp dbg input_file output_file =
++  csdp_files := [input_file; output_file];
++  let left = time_left () in
++  match Unix.fork () with
++  | 0 -> (
++    try
++      Sys.chdir temp_path;
++      if not dbg then
++        Unix.dup2 (Unix.openfile "/dev/null" [Unix.O_WRONLY] 0) Unix.stdout;
++      stop_after left;
++      Unix.execvp "csdp" [|"csdp"; input_file; output_file|]
++    with _ -> Unix._exit 127 )
++  | pid -> (
++    csdp_process := Some pid;
++    let _, status = Unix.waitpid [] pid in
++    csdp_process := None;
++    stop_after (time_left ());
++    match status with
++    | Unix.WEXITED code -> code
++    | Unix.WSIGNALED signal when signal = Sys.sigprof -> too_long signal
++    | _ -> 255 )
++
+ let run_csdp dbg obj mats =
+   let input_file = Filename.temp_file "sos" ".dat-s" in
+   let output_file =
+@@ -450,11 +503,7 @@
+   and params_file = Filename.concat temp_path "param.csdp" in
+   file_of_string input_file (sdpa_of_problem "" obj mats);
+   file_of_string params_file csdp_params;
+-  let rv =
+-    Sys.command
+-      ( "cd " ^ temp_path ^ "; csdp " ^ input_file ^ " " ^ output_file
+-      ^ if dbg then "" else "> /dev/null" )
+-  in
++  let rv = start_csdp dbg input_file output_file in
+   let op = string_of_file output_file in
+   let res = parse_csdpoutput op in
+   if dbg then () else (Sys.remove input_file; Sys.remove output_file);
+@@ -785,11 +834,7 @@
+   file_of_string input_file
+     (sdpa_of_blockproblem "" nblocks blocksizes obj mats);
+   file_of_string params_file csdp_params;
+-  let rv =
+-    Sys.command
+-      ( "cd " ^ temp_path ^ "; csdp " ^ input_file ^ " " ^ output_file
+-      ^ if dbg then "" else "> /dev/null" )
+-  in
++  let rv = start_csdp dbg input_file output_file in
+   let op = string_of_file output_file in
+   let res = parse_csdpoutput op in
+   if dbg then () else (Sys.remove input_file; Sys.remove output_file);
+@@ -1104,11 +1149,7 @@
+   and params_file = Filename.concat temp_path "param.csdp" in
+   file_of_string input_file (sdpa_of_problem "" obj mats);
+   file_of_string params_file csdp_params;
+-  let rv =
+-    Sys.command
+-      ( "cd " ^ temp_path ^ "; csdp " ^ input_file ^ " " ^ output_file
+-      ^ if dbg then "" else "> /dev/null" )
+-  in
++  let rv = start_csdp dbg input_file output_file in
+   let op = string_of_file output_file in
+   let res = parse_csdpoutput op in
+   if dbg then () else (Sys.remove input_file; Sys.remove output_file);
+--- a/plugins/micromega/sos.mli
++++ b/plugins/micromega/sos.mli
+@@ -32,3 +32,6 @@
+   -> poly list * (positivstellensatz * (Q.t * poly) list) list
+ 
+ val sumofsquares : poly -> Q.t * (Q.t * poly) list
++
++(** Ends this program, and CSDP with it, when they take too long. *)
++val limit_time : unit -> unit

@@ -32,6 +32,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Koka authors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# A patch of Rocq's `csdpcert` (LGPL-2.1).
+[[annotations]]
+path = "modules/languages/_rocq/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Rocq development team"
+SPDX-License-Identifier = "LGPL-2.1-only"
+
 # A patch of Gleam's language server (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_gleam/*.patch"

@@ -6,8 +6,8 @@
 #     rocq        Rocq itself (`rocq compile'), the checks' oracle
 #     mathcomp    MathComp, for its version
 #     runtime     what the jail holds: rocq-lsp's program (`coq-lsp'), and what it loads, the
-#                 Standard Library, MathComp, and the plugins of Rocq, Elpi (Hierarchy Builder's)
-#                 and rocq-lsp with the OCaml libraries under them
+#                 Standard Library, MathComp, the plugins of Rocq, Elpi (Hierarchy Builder's)
+#                 and rocq-lsp with the OCaml libraries under them, and the solver of `psatz'
 #     parts       the packages it holds files of, for their notices
 #     env         the variables that name what it loads
 #   }
@@ -72,6 +72,24 @@ let
     };
   };
 
+  # The program that Rocq's `psatz' starts, which starts the solver CSDP. Rocq's own does that through
+  # /bin/sh, which a jail does not have, and for as long as it takes (csdpcert.patch). Built alone:
+  # Rocq stays nixpkgs' (cached).
+  csdpcert = rocq.overrideAttrs (old: {
+    pname = "csdpcert";
+    patches = (old.patches or [ ]) ++ [ ./csdpcert.patch ];
+    buildPhase = ''
+      runHook preBuild
+      dune build -p rocq-runtime -j $NIX_BUILD_CORES plugins/micromega/csdpcert.exe
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      install -D _build/default/plugins/micromega/csdpcert.exe $out/bin/csdpcert
+      runHook postInstall
+    '';
+  });
+
   # A package with every one it propagates.
   withPropagated = p: [ p ] ++ lib.concatMap withPropagated (p.propagatedBuildInputs or [ ]);
   rocqTree = "lib/coq/${rocq.rocq-version}/user-contrib";
@@ -99,14 +117,12 @@ let
 
   # Of OCaml and its libraries rocq-lsp needs at run time only the plugins (`.cmxs') and the META
   # files that name them. A copy without the rest, and without the names of the packages it came
-  # from, leaves the compiler and the libraries' `dev' and `doc' outputs out of the jail; and CSDP,
-  # the solver that Rocq's `psatz' needs (docs/plan.md L46).
+  # from, leaves the compiler and the libraries' `dev' and `doc' outputs out of the jail.
   built = [
     rocq
     ocaml
     findlib
     zarith
-    pkgs.csdp
   ];
   runtime =
     pkgs.runCommand "rocq-server-runtime-${rocq.version}"
@@ -115,8 +131,10 @@ let
         disallowedReferences = built;
       }
       ''
-        mkdir -p $out/bin $out/lib/ocaml
+        mkdir -p $out/bin $out/solver $out/lib/ocaml
         cp ${lib.getExe rocq-lsp} $out/bin/
+        cp ${csdpcert}/bin/csdpcert $out/solver/
+        ln -s ${pkgs.csdp}/bin/csdp $out/solver/
         cp -r --no-preserve=mode ${rocq}/lib/coq $out/lib/
         cp -rL --no-preserve=mode ${libraries}/lib/coq/. $out/lib/coq/
         for tree in ${ocaml}/lib/ocaml ${libraries}/lib/ocaml; do
@@ -124,8 +142,8 @@ let
             -exec cp --parents --no-preserve=mode -t $out/lib/ocaml {} +)
         done
         touch $out/lib/findlib.conf
-        chmod u+w $out/bin/*
-        find $out/bin $out/lib/ocaml -type f -exec remove-references-to \
+        chmod u+w $out/bin/* $out/solver/csdpcert
+        find $out/bin $out/solver $out/lib/ocaml -type f -exec remove-references-to \
           ${lib.concatMapStringsSep " " (p: "-t ${p}") built} {} +
       '';
 in
@@ -138,8 +156,13 @@ in
     ;
   inherit (rocq) version;
 
-  # What `runtime' holds files of (`seq' is a name without code).
-  parts = lib.filter (p: p ? src && p != ocamlPackages.seq) parts ++ [ ocaml ];
+  # What `runtime' holds files of (`seq' is a name without code), and the solver with the numeric
+  # libraries under it (OpenBLAS, LAPACK in it).
+  parts = lib.filter (p: p ? src && p != ocamlPackages.seq) parts ++ [
+    ocaml
+    pkgs.csdp
+    pkgs.openblas
+  ];
   env = {
     ROCQPATH = "${runtime}/${rocqTree}";
     OCAMLPATH = "${runtime}/${ocamlTree}:${runtime}/lib/ocaml";
@@ -147,5 +170,9 @@ in
     # own library, and findlib's settings (an empty file: `OCAMLPATH' says it all).
     ROCQLIB = "${runtime}/lib/coq";
     OCAMLFIND_CONF = "${runtime}/lib/findlib.conf";
+    # The programs that Rocq finds: `csdpcert' and `csdp'. CSDP would start a thread for each of the
+    # server's processors, and the jail has one: 400 rows took 2.3 s on one, over 40 s on sixteen.
+    PATH = "${runtime}/solver";
+    OMP_NUM_THREADS = "1";
   };
 }
