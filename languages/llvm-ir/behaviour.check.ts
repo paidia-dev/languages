@@ -1,0 +1,590 @@
+/**
+ * What the LLVM IR package does beside the examples and the conformance kit's cases: how a program
+ * that fails says why, what cannot run here and says so, the outputs that show LLVM's work, and
+ * the editor's answers. Run by the `llvm-ir-behaviour` check, under Node.js in the world the
+ * sandbox frame gives a worker:
+ *
+ *   node languages/llvm-ir/behaviour.check.ts <package-dir>
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startPackage } from "@paidia/core/conformance";
+import type { Item } from "@paidia/protocol";
+
+const [dir] = process.argv.slice(2);
+if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
+
+const TIMEOUT = { timeoutMs: 300_000 };
+let failed = 0;
+function expect(name: string, got: string, want: string[], not: string[] = []) {
+  const missing = want.filter((text) => !got.includes(text));
+  const extra = not.filter((text) => got.includes(text));
+  if (missing.length + extra.length === 0) return console.log(`ok   ${name}`);
+  failed++;
+  console.log(
+    `FAIL ${name}: no ${JSON.stringify(missing)}, or there is ${JSON.stringify(extra)}, in\n${got}`,
+  );
+}
+
+/** A `main` of these lines, whose first is the text's second. */
+const main = (...lines: string[]) => `define i32 @main() {\n  ${lines.join("\n  ")}\n}\n`;
+const PRINT = `@number = constant [4 x i8] c"%d\\0A\\00"\ndeclare i32 @printf(ptr, ...)\n`;
+const DIVIDE = main("%zero = sub i32 1, 1", "%q = sdiv i32 7, %zero", "ret i32 %q");
+const LOOP = "define i32 @main() {\n  br label %on\non:\n  br label %on\n}\n";
+const OLD = main("%p = alloca i32", "%q = bitcast i32* %p to i8*", "ret i32 0");
+
+interface Produces {
+  name: string;
+  output?: string;
+  options?: Record<string, string>;
+  text: string;
+  /** The status, then texts of the items. */
+  want: string[];
+  not?: string[];
+}
+
+const cases: Produces[] = [
+  ...(["run", "interpreter"] as const).flatMap((output): Produces[] => [
+    {
+      name: "a main with one parameter",
+      output,
+      text: "define i32 @main(i32 %count) {\n  %other = sub i32 %count, 1\n  ret i32 %other\n}\n",
+      want: ["ok"],
+    },
+    {
+      name: "a main that takes the environment, which is empty",
+      output,
+      text: "define i64 @main(i64 %count, ptr %arguments, ptr %environment) {\n  %first = load ptr, ptr %environment\n  %none = icmp eq ptr %first, null\n  %status = select i1 %none, i64 0, i64 1\n  ret i64 %status\n}\n",
+      want: ["ok"],
+    },
+    {
+      name: "a main with other parameters",
+      output,
+      text: "@x = global i32 1\ndefine i32 @main(double %x) {\n  ret i32 0\n}\n",
+      want: ["error", "2:12", "with no parameters, or with those that C has for it"],
+    },
+  ]),
+  // A program that fails.
+  {
+    name: "a text without main",
+    text: "@x = global i32 1\n",
+    want: ["error", "no function `@main`"],
+  },
+  {
+    name: "a division by zero, with its place",
+    text: DIVIDE,
+    want: ["error", "3:3", "a division by zero"],
+  },
+  {
+    name: "a division whose result does not fit",
+    text: main("%q = sdiv i32 -2147483648, -1", "ret i32 %q"),
+    want: ["error", "2:3", "does not fit"],
+  },
+  {
+    name: "an instruction that is never to be reached",
+    text: main("unreachable"),
+    want: ["error", "2:3", "`unreachable` was reached"],
+  },
+  {
+    name: "a null pointer",
+    text: main("%p = inttoptr i64 0 to ptr", "%v = load i32, ptr %p", "ret i32 %v"),
+    want: ["error", "3:3", "a load through a null pointer"],
+  },
+  {
+    name: "a call of a null pointer",
+    text: main("%f = inttoptr i64 0 to ptr", "%v = call i32 %f()", "ret i32 %v"),
+    want: ["error", "3:3", "a call of a null pointer"],
+  },
+  {
+    name: "a recursion without end, after what was printed",
+    text: `${PRINT}define i32 @deep(i32 %n) {\n  %m = add i32 %n, 1\n  %r = call i32 @deep(i32 %m)\n  %s = add i32 %r, %n\n  ret i32 %s\n}\n${main("call i32 (ptr, ...) @printf(ptr @number, i32 42)", "%r = call i32 @deep(i32 0)", "ret i32 %r")}`,
+    want: ["error", "42\\n", "the stack is full"],
+  },
+  {
+    name: "a status other than 0",
+    text: main("ret i32 3"),
+    want: ["error", "The program ended with status 3"],
+  },
+  {
+    name: "a function that nothing defines, where it is declared",
+    text: `declare i32 @lost(i32)\n${main("%v = call i32 @lost(i32 1)", "ret i32 %v")}`,
+    want: ["error", "1:13", "nothing defines `@lost`"],
+  },
+  {
+    name: "a function of C++'s library",
+    text: `declare ptr @_Znwm(i64)\n${main("%v = call ptr @_Znwm(i64 1)", "ret i32 0")}`,
+    want: ["error", "nothing defines `@_Znwm`", "It is of C++'s library."],
+  },
+  {
+    name: "a function of the C library with another type",
+    text: `declare i32 @toupper(i64)\n${main("%v = call i32 @toupper(i64 97)", "ret i32 0")}`,
+    want: [
+      "error",
+      "the C library has `@toupper` with other types",
+      "(i32) -\\u003e i32",
+      "an i32 here",
+    ].map((w) => w.replace("\\u003e", ">")),
+  },
+  // What cannot run here.
+  {
+    name: "a text with an error of the verifier",
+    text: main("%x = add i32 %y, 1", "%y = add i32 1, 1", "ret i32 %x"),
+    want: ["error", "2:", "Instruction does not dominate all uses", "its definition has run"],
+  },
+  {
+    name: "another processor's intrinsic",
+    text: `declare i64 @llvm.x86.rdtsc()\n${main("%v = call i64 @llvm.x86.rdtsc()", "ret i32 0")}`,
+    want: ["error", "3:", "instruction of another processor"],
+    not: ["fatal error"],
+  },
+  {
+    name: "another processor's type",
+    text: main("%v = fpext double 1.0 to x86_fp80", "ret i32 0"),
+    want: ["error", "2:3", "`x86_fp80`", "WebAssembly is none of them"],
+    not: ["fatal error"],
+  },
+  {
+    name: "another processor's assembly",
+    text: main('%v = call i32 asm "mov $$5, $0", "=r"()', "ret i32 %v"),
+    want: ["error", "Assembly is for the processor of the module's target"],
+  },
+  {
+    name: "a pointer of 16 bits",
+    text: `target datalayout = "e-p:16:8"\n${main("ret i32 0")}`,
+    want: ["error", "1:1", "A pointer has 16 bits"],
+  },
+  {
+    name: "the highest byte first",
+    text: `target datalayout = "E-m:e-i64:64-n32:64"\n${main("ret i32 0")}`,
+    want: ["ok", "highest byte of a number first"],
+  },
+  {
+    name: "variable arguments as x86-64 takes them",
+    text: `%struct.__va_list_tag = type { i32, i32, ptr, ptr }\n${main("%l = alloca %struct.__va_list_tag", "%o = getelementptr %struct.__va_list_tag, ptr %l, i32 0, i32 0", "ret i32 0")}`,
+    want: ["ok", "not WebAssembly's"],
+  },
+  // What does run.
+  {
+    name: "a jump out of a call",
+    text: `${PRINT}@buffer = global [200 x i8] zeroinitializer, align 16
+declare i32 @_setjmp(ptr) returns_twice
+declare void @longjmp(ptr, i32)
+define void @leave() {
+  call void @longjmp(ptr @buffer, i32 5)
+  unreachable
+}
+define i32 @main() {
+  %code = call i32 @_setjmp(ptr @buffer)
+  call i32 (ptr, ...) @printf(ptr @number, i32 %code)
+  %first = icmp eq i32 %code, 0
+  br i1 %first, label %go, label %done
+go:
+  call void @leave()
+  br label %done
+done:
+  ret i32 0
+}
+`,
+    want: ["ok", "0\\n", "5\\n"],
+  },
+  {
+    name: "a million tail calls",
+    text: `${PRINT}define i32 @count(i32 %n, i32 %sum) {
+  %end = icmp eq i32 %n, 0
+  br i1 %end, label %done, label %more
+done:
+  ret i32 %sum
+more:
+  %m = sub i32 %n, 1
+  %s = add i32 %sum, 1
+  %r = musttail call i32 @count(i32 %m, i32 %s)
+  ret i32 %r
+}
+${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(ptr @number, i32 %r)", "ret i32 0")}`,
+    want: ["ok", "1000000\\n"],
+  },
+  // The interpreter.
+  {
+    name: "a branch on poison",
+    output: "interpreter",
+    text: main(
+      "%v = add nsw i32 2147483647, 1",
+      "%c = icmp eq i32 %v, 0",
+      "br i1 %c, label %a, label %b",
+    ).replace(/\}\n$/, "a:\n  ret i32 0\nb:\n  ret i32 1\n}\n"),
+    want: ["error", "4:", "undefined behaviour", "poison"],
+  },
+  {
+    name: "a null pointer in a function of the library",
+    output: "interpreter",
+    text: `declare i64 @strlen(ptr)\n${main("%v = call i64 @strlen(ptr null)", "ret i32 0")}`,
+    want: ["error", "3:", "undefined behaviour"],
+  },
+  {
+    name: "a function it does not have",
+    output: "interpreter",
+    text: `declare double @sin(double)\n${main("%v = call double @sin(double 1.0)", "ret i32 0")}`,
+    want: ["error", "3:", "does not know `@sin`", "strlen"],
+  },
+  {
+    name: "a loop without end",
+    output: "interpreter",
+    text: LOOP,
+    want: ["error", "4:3", "stopped after 1,000,000 steps"],
+  },
+  {
+    name: "a text without main",
+    output: "interpreter",
+    text: "@x = global i32 1\n",
+    want: ["error", "no function `@main`"],
+  },
+  {
+    name: "more output than it keeps",
+    output: "interpreter",
+    text: `@many = constant [60001 x i8] c"${"x".repeat(60_000)}\\00"\ndeclare i32 @puts(ptr)\n${LOOP.replace("on:\n", "on:\n  call i32 @puts(ptr @many)\n")}`,
+    want: ["error", "stopped after a megabyte of output"],
+  },
+  {
+    name: "each step, its line and its result",
+    output: "interpreter",
+    text: main("%a = add i32 40, 2", "%b = mul i32 %a, 2", "ret i32 0"),
+    want: [
+      "ok",
+      '"Step","Line","Function","Instruction","Result"',
+      '[1,2,"@main","%a = add i32 40, 2","i32 42"]',
+      "i32 84",
+    ],
+  },
+  // LLVM's passes.
+  {
+    name: "a pass by its name",
+    output: "passes",
+    options: { pass: "mem2reg" },
+    text: main("%p = alloca i32", "store i32 5, ptr %p", "%v = load i32, ptr %p", "ret i32 %v"),
+    want: ["ok", "; opt -S -passes='mem2reg'", "ret i32 5", '"mappings":[{'],
+    not: ["alloca", "!dbg"],
+  },
+  {
+    name: "passes one after the other",
+    output: "passes",
+    options: { pass: "mem2reg", second: "licm", third: "simplifycfg" },
+    text: main("ret i32 5"),
+    want: ["ok", "-passes='mem2reg,", "simplifycfg'"],
+  },
+  {
+    name: "the text's own RUN line, and what an analysis prints",
+    output: "passes",
+    text: `; RUN: opt -passes='print<domtree>' -S %s\n${main("ret i32 5")}`,
+    want: [
+      "ok",
+      "print\\u003cdomtree\\u003e".replaceAll("\\u003c", "<").replaceAll("\\u003e", ">"),
+      "Dominator Tree",
+    ],
+  },
+  {
+    name: "a RUN line with a pass that does not exist",
+    output: "passes",
+    text: `; RUN: opt -passes=mem2rge -S %s\n${main("ret i32 5")}`,
+    want: ["error", "unknown pass name 'mem2rge'"],
+  },
+  {
+    name: "a function the passes leave alone",
+    output: "passes",
+    options: { pass: "mem2reg" },
+    text: "define void @f() noinline optnone {\n  %p = alloca i32\n  ret void\n}\n",
+    want: ["ok", "@f has the attribute `optnone`", "alloca"],
+  },
+  {
+    name: "LLVM's own choice of passes, without what it knows of the target",
+    output: "optimized",
+    options: { optimize: "o2" },
+    text: `target triple = "x86_64-unknown-linux-gnu"\n${main("%a = add i32 1, 2", "ret i32 %a")}`,
+    want: ["ok", "; opt -S -O2", "; without what LLVM knows of x86_64", "ret i32 3"],
+    not: ["unable to", "failed to infer"],
+  },
+  {
+    name: "for size: LLVM's attribute, which has no level for it",
+    output: "optimized",
+    options: { optimize: "os" },
+    text: main("%a = add i32 1, 2", "ret i32 %a"),
+    want: [
+      "ok",
+      "; opt -S -O2",
+      "; each function with the attribute `optsize`",
+      "optsize",
+      "ret i32 3",
+    ],
+  },
+  {
+    name: "a text with debug information of its own, which stays, and gives no lines of the text",
+    output: "passes",
+    text: `define i32 @main() !dbg !3 {
+  %a = add i32 1, 2, !dbg !6
+  ret i32 %a, !dbg !6
+}
+!llvm.dbg.cu = !{!0}
+!llvm.module.flags = !{!2}
+!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, emissionKind: FullDebug)
+!1 = !DIFile(filename: "a.c", directory: "/")
+!2 = !{i32 2, !"Debug Info Version", i32 3}
+!3 = distinct !DISubprogram(name: "main", file: !1, line: 1, type: !4, unit: !0, spFlags: DISPFlagDefinition)
+!4 = !DISubroutineType(types: !5)
+!5 = !{null}
+!6 = !DILocation(line: 1, scope: !3)
+`,
+    want: ["ok", "!dbg !", "DILocation(line: 1", '"mappings":[]'],
+  },
+  // The other outputs.
+  {
+    name: "the control flow, with the values of a switch",
+    output: "graph",
+    text: "define i32 @f(i32 %n) {\nstart:\n  switch i32 %n, label %other [ i32 7, label %seven ]\nseven:\n  ret i32 1\nother:\n  ret i32 0\n}\n",
+    want: ["ok", '"from":"%start","to":"%seven","label":"7"', '"label":"default"'],
+  },
+  {
+    name: "the WebAssembly, with the lines it is from",
+    output: "wasm",
+    options: { optimize: "o1" },
+    text: "define i32 @add(i32 %a, i32 %b) {\n  %s = add i32 %a, %b\n  ret i32 %s\n}\n",
+    want: ["ok", "i32.add", '"mappings":[{'],
+  },
+];
+
+const run = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+for (const { name, output = "run", options, text, want, not } of cases) {
+  const uri = run.open(text, { uri: "playground:///check/behaviour" });
+  const trigger = output === "run" || output === "interpreter" ? "run" : "demand";
+  const { status, items } = await run.produce(
+    { output, textDocument: { uri }, trigger, ...(options ? { options } : {}) },
+    TIMEOUT,
+  );
+  run.notify("textDocument/didClose", { textDocument: { uri } });
+  const got = [status, ...items.map((i) => JSON.stringify(i.data))].join("\n");
+  // Colours, and the code's own quotes.
+  expect(`${output}: ${name}`, got.replaceAll(/\\u001b\[\d*m/g, ""), want, not);
+}
+
+// Every pass the reader can choose, on a function with a loop and on its own result.
+const { outputs } = JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as {
+  outputs: { id: string; options?: { id: string; values: { id: string }[] }[] }[];
+};
+const [first] = outputs.find(({ id }) => id === "passes")?.options ?? [];
+const sum = readFileSync(join(dir, "examples/variables.ll"), "utf8").replace(/^; RUN.*\n/, "");
+for (const { id } of (first?.values ?? []).filter(({ id }) => id !== "run-line")) {
+  const uri = run.open(sum, { uri: "playground:///check/pass" });
+  const { status, items } = await run.produce(
+    {
+      output: "passes",
+      textDocument: { uri },
+      trigger: "demand",
+      options: { pass: "mem2reg", second: id, third: id },
+    },
+    TIMEOUT,
+  );
+  const kinds = items.map(({ kind }) => kind).join();
+  expect(`passes: ${id} twice after mem2reg`, `${status} ${kinds} ${JSON.stringify(items)}`, [
+    "ok application/vnd.playground.code+json ",
+    "define i32 @sum",
+  ]);
+}
+
+/** An output's texts of a document, after `hidden` lines that the reader does not see. */
+const texts = async (output: string, uri: string, code: string, hidden: number, more = {}) => {
+  const opened = run.open(`${"; the page's own\n".repeat(hidden)}${code}`, { uri });
+  const { items } = await run.produce(
+    { output, textDocument: { uri: opened }, trigger: "run", firstLine: hidden, ...more },
+    TIMEOUT,
+  );
+  run.notify("textDocument/didClose", { textDocument: { uri: opened } });
+  return items.map((i) => JSON.stringify(i.data)).join("");
+};
+const WRONG = `${PRINT}${DIVIDE.replace("%q\n", "%q ; the end\n")}`;
+for (const output of ["run", "interpreter", "wasm", "optimized", "passes"]) {
+  const [without, after] = [
+    await texts(output, "playground:///check/shown", WRONG, 0),
+    await texts(output, "playground:///check/hidden", WRONG, 3),
+  ];
+  // Ranges are the document's; the numbers in the texts are the reader's.
+  const ranges = /"mappings":.*$/;
+  expect(
+    `${output}: the texts count the reader's lines, not the hidden ones`,
+    after.replace(ranges, ""),
+    [without.replace(ranges, "")],
+  );
+}
+
+// Two playgrounds of a page have one worker.
+const ECHO = (name: string) => `@name = constant [2 x i8] c"${name}\\00"
+declare i32 @puts(ptr)
+declare i32 @putchar(i32)
+declare i32 @getchar()
+define i32 @main(i32 %count, ptr %all) {
+  br label %again
+again:
+  %i = phi i32 [ 0, %0 ], [ %j, %again ]
+  call i32 @puts(ptr @name)
+  %c = call i32 @getchar()
+  call i32 @putchar(i32 %c)
+  %j = add i32 %i, 1
+  %more = icmp slt i32 %j, 300
+  br i1 %more, label %again, label %end
+end:
+  %at = getelementptr ptr, ptr %all, i32 1
+  %one = load ptr, ptr %at
+  call i32 @puts(ptr %one)
+  ret i32 0
+}
+`;
+const together = await Promise.all(
+  ["a", "b"].flatMap((name) =>
+    ["run", "interpreter"].map((output) =>
+      texts(output, `playground:///${name}-${output}/main`, ECHO(name), 0, {
+        stdin: name.toUpperCase().repeat(300),
+        argv: [`for ${name}`],
+      }),
+    ),
+  ),
+);
+expect(
+  "two playgrounds run at once, each with its own input and output",
+  together
+    .map((said) => [...new Set(said.match(/for [ab]|\b[ab](?=\\n)|[AB](?=[ab]\b)/g))].sort().join())
+    .join(" "),
+  ["A,a,for a A,a,for a B,b,for b B,b,for b"],
+);
+
+// A program that computes for ever: the host's time limit ends it.
+const shown: Item[] = [];
+const endless = run.open(
+  `${PRINT}define i32 @main() {
+  call i32 (ptr, ...) @printf(ptr @number, i32 1)
+  call i32 (ptr, ...) @printf(ptr @number, i32 2)
+  br label %on
+on:
+  br label %on
+}
+`,
+  { uri: "playground:///check/endless" },
+);
+const ended = await run
+  .produce(
+    { output: "run", textDocument: { uri: endless }, trigger: "run" },
+    { timeoutMs: 20_000, onItems: (items) => shown.push(...items) },
+  )
+  .then(
+    ({ status }) => status,
+    (error: { code?: string }) => error.code ?? String(error),
+  );
+expect(
+  "what a program printed before it computed for ever is shown",
+  [ended, ...shown.map((i) => (i.data as { text: string }).text)].join("|"),
+  ["timeout|1\n|2\n"],
+);
+await run.close();
+
+// The editor.
+const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+const at = (line: number, character: number) => ({ line, character });
+let uri = "";
+const open = async (text: string) => {
+  uri = lsp.open(text, { uri: "playground:///check/editor" });
+  const found = await lsp.diagnostics(uri, TIMEOUT);
+  return found
+    .map(({ range: { start, end }, severity, message }) => {
+      const [first, ...more] = [`${start.line}:${start.character}`, `${end.line}:${end.character}`];
+      return `${first}-${more} ${severity} ${message}`;
+    })
+    .join("\n");
+};
+const ask = async (method: string, params: object) =>
+  JSON.stringify(
+    await lsp.request(`textDocument/${method}`, { textDocument: { uri }, ...params }, TIMEOUT),
+  );
+
+expect("editor: a text without a fault", await open(main("ret i32 0")), [""], ["1"]);
+expect(
+  "editor: two functions with an error each",
+  await open(
+    "define i32 @f() {\n  ret i64 0\n}\ndefine void @g() {\n  %x = add i32 1\n  ret void\n}\n",
+  ),
+  ["1:6-1:9 1", "5:2-5:5 1"],
+);
+expect("editor: LLVM's lint", await open(DIVIDE.replace("%zero\n", "0\n")), [
+  "2:2",
+  "Division by zero",
+]);
+expect(
+  "editor: the length of a string, with its fix",
+  `${await open('@s = constant [3 x i8] c"hello\\00"\n')}${await ask("codeAction", { range: { start: at(0, 16), end: at(0, 16) }, context: { diagnostics: [] } })}`,
+  ["The text has 6 bytes", '"newText":"[6 x i8]"'],
+);
+expect("editor: the old way to write a pointer type", await open(OLD), [
+  "`i32*` is the old way to write a pointer type. Write `ptr`.",
+  "`i8*` is the old way",
+]);
+expect(
+  "editor: every old pointer type at once",
+  await ask("codeAction", {
+    range: { start: at(2, 16), end: at(2, 16) },
+    context: { diagnostics: [] },
+  }),
+  ["Write `ptr`", "Write every pointer type as `ptr`"],
+);
+const PLACE = { range: { start: at(0, 16), end: at(0, 16) }, context: { diagnostics: [] } };
+await open('@s = constant [3 x i8] c"hello\\00"\n@p = global i8* null\n@q = global i8* null\n');
+const own = await ask("codeAction", PLACE);
+expect(
+  "editor: a string's length is not a pointer type",
+  own.includes("every pointer type") ? own : "its own fix alone",
+  ["its own fix alone"],
+);
+await open(
+  "define i32 @twice(i32 %n) {\nstart:\n  %sum = add nsw i32 %n, %n\n  br label %end\nend:\n  ret i32 %sum\n}\n",
+);
+const hovers: [string, number, number, string[]][] = [
+  ["an instruction", 2, 10, ["```llvm-ir", "add nuw nsw", "sum of its two operands"]],
+  ["a flag of one", 2, 14, ["poison"]],
+  ["a type", 2, 18, ["32 bits"]],
+  ["a value, with its type", 5, 12, ["%sum = add nsw i32 %n, %n", "Of type `i32`"]],
+  ["a parameter", 2, 22, ["i32 %n", "A parameter."]],
+  ["a block", 3, 13, ["A basic block."]],
+];
+for (const [name, line, character, want] of hovers)
+  expect(`editor: hover on ${name}`, await ask("hover", { position: at(line, character) }), want);
+expect("editor: from a value to its definition", await ask("definition", { position: at(5, 12) }), [
+  '"start":{"line":2,"character":2}',
+]);
+expect("editor: the uses of a parameter", await ask("references", { position: at(0, 23) }), [
+  '"start":{"line":0,"character":22}',
+  '"start":{"line":2,"character":21}',
+  '"start":{"line":2,"character":25}',
+]);
+const completed: [string, string, string[], string[]][] = [
+  ["instructions", "  ", ['"label":"getelementptr"', '"label":"phi"'], []],
+  [
+    "the values and parameters so far",
+    "  %y = add i32 %",
+    ['"label":"%n"', '"label":"%x"'],
+    ['"label":"%next"'],
+  ],
+  ["blocks after label", "  br label %", ['"label":"%next"'], ['"label":"%x"']],
+  ["what icmp compares by", "  %y = icmp ", ['"label":"slt"'], ['"label":"phi"']],
+  ["functions and globals", "  call i32 @", ['"label":"@f"', '"label":"@g"'], ['"label":"%n"']],
+];
+for (const [name, line, want, not] of completed) {
+  await open(
+    `@g = global i32 1\ndefine i32 @f(i32 %n) {\n  %x = add i32 %n, 1\n${line}\nnext:\n  ret i32 %x\n}\n`,
+  );
+  expect(
+    `editor: completion of ${name}`,
+    await ask("completion", { position: at(3, line.length) }),
+    want,
+    not,
+  );
+}
+await lsp.close();
+
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}

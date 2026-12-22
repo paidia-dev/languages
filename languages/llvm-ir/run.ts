@@ -1,0 +1,388 @@
+/**
+ * The run worker of the LLVM IR package. `run` compiles the text for WebAssembly with clang, links
+ * it with lld (./toolchain.ts) and runs the program with the reader's standard input and
+ * arguments. `interpreter` has LLVM's own interpreter take the program's steps one by one: it
+ * knows poison and undefined behaviour, which a compiled program shows only by chance. The other
+ * outputs show what LLVM makes of the text: the IR after passes, the control flow, the WebAssembly.
+ *
+ * Every text goes through LLVM's reader and verifier first (./reader.ts): a tool never gets one
+ * they refuse. Nothing can interrupt a program from outside, so one that never ends is the host's
+ * timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
+ */
+import type { Item, OutputDecl, Range } from "@paidia/protocol";
+import { type Produced, type ProduceContext, serve } from "@paidia/worker";
+import { wasmText } from "../cc/listing.ts";
+import { runProgram } from "../cc/program.ts";
+import { printer, type Stream } from "../print.ts";
+import { linkerErrors } from "./linker.ts";
+import { type Finding, findings, untouched } from "./messages.ts";
+import { type Pass, pipelines } from "./passes.ts";
+import { type Interpreted, loadReader, type NoStart, type Reader, type Step } from "./reader.ts";
+import { definitions, mask, Source } from "./text.ts";
+import { loadToolchain, type Toolchain } from "./toolchain.ts";
+
+/** `config.json`, written by modules/languages/llvm-ir.nix. */
+interface Config {
+  version: string;
+  outputs: OutputDecl[];
+  passes: Record<string, Pass>;
+}
+
+/** What the interpreter may take: a million steps are half a second. */
+const LIMITS = { steps: 1_000_000, memory: 64 * 1024 * 1024, depth: 1000 };
+/** What the interpreter has of the C library (./runtime/interpreter.def). */
+const LIBRARY =
+  "printf, puts, putchar, getchar, malloc, calloc, free, exit, abort, memcpy, memmove, memset, strlen, strcmp, strcpy, atoi and abs";
+/** The most warnings a run shows. */
+const WARNINGS = 20;
+
+const { playground } = globalThis as unknown as {
+  playground: { starting(promise: PromiseLike<unknown>): void };
+};
+
+const BOLD = "\x1b[1m";
+const RED = "\x1b[31m";
+const MAGENTA = "\x1b[35m";
+const PLAIN = "\x1b[0m";
+
+const ansi = (stream: Stream, text: string): Item => ({
+  kind: "text/x-ansi",
+  data: { stream, text },
+});
+
+/** As clang writes and colours what it says. */
+function message(
+  place: string,
+  kind: "error" | "warning" | "runtime error" | "undefined behaviour",
+  text: string,
+  range?: Range,
+): Item {
+  const [first = "", ...more] = text.split("\n");
+  const head = `${BOLD}${place && `${place}: `}${kind === "warning" ? MAGENTA : RED}${kind}: ${PLAIN}${BOLD}${first}${PLAIN}`;
+  return {
+    ...ansi("stderr", `${[head, ...more].join("\n")}\n`),
+    ...(range ? { source: range } : {}),
+  };
+}
+
+const shown = (source: Source, { severity, message: text, line, range }: Finding): Item =>
+  message(source.place(line, range), severity === 1 ? "error" : "warning", text, range);
+
+/** Why there is no program to run. */
+function unstarted(source: Source, why: NoStart): Item {
+  if (why === "main")
+    return message("", "error", "there is no function `@main`, where a program starts");
+  const main = definitions(source.lines.join("\n")).find(({ name }) => name === "@main");
+  const line = (main?.range.start.line ?? 0) + source.before;
+  return message(
+    main ? source.place(line, main.range) : "",
+    "error",
+    "a program starts at `@main` with no parameters, or with those that C has for it: `i32`, `i32, ptr` or `i32, ptr, ptr`",
+    main?.range,
+  );
+}
+
+/** The rows of a table that lists steps, with a gap where some are left out. */
+function table(
+  source: Source,
+  { first = [], last = [], steps = 0, hidden = 0 }: Interpreted,
+): Item {
+  const row = ([number, line, of, value]: Step) => [
+    number,
+    source.hidden(line) ? "hidden" : source.number(line),
+    `@${of}`,
+    source.hidden(line) ? "" : source.code(line),
+    value,
+  ];
+  const gap = steps - hidden > first.length + last.length ? [["…", "", "", "", ""]] : [];
+  return {
+    kind: "application/vnd.playground.table+json",
+    data: {
+      columns: ["Step", "Line", "Function", "Instruction", "Result"],
+      rows: [...first.map(row), ...gap, ...last.map(row)],
+    },
+  };
+}
+
+function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passes }: Config) {
+  /** The text, and the reasons it goes no further. */
+  const read = ({ document, context, firstLine }: ProduceContext) => {
+    const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
+    const source = new Source(document.text, firstLine, before.map((c) => c.text).join("\n"));
+    const checked = reader.check(source.text);
+    const found = findings(source, checked);
+    const errors = found.filter(({ severity }) => severity === 1).map((f) => shown(source, f));
+    /** The reasons no program is made of it. */
+    const refused = found
+      .filter(({ severity, noProgram }) => severity === 1 || noProgram)
+      .map((f) => shown(source, { ...f, severity: 1 }));
+    return { source, checked, found, errors, refused };
+  };
+
+  const run = async (context: ProduceContext): Promise<Produced> => {
+    const { emit, step, stdin = "", argv = [], signal, options } = context;
+    const { source, found, refused } = read(context);
+    if (refused.length > 0) return { status: "error", items: refused };
+    const { text, wide, noStart } = reader.prepare("run", source.text, small(options["optimize"]));
+    if (noStart) return { status: "error", items: [unstarted(source, noStart)] };
+    // What the editor says of the old way to write a type does not matter to the program.
+    const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
+    emit(warnings.slice(0, WARNINGS).map((f) => shown(source, f)));
+    step("compiling");
+    const program = await toolchain.exclusive(async () => {
+      const compiled = await toolchain.compile(text, level(options["optimize"], "-O0"));
+      if (compiled.stderr !== "") emit([ansi("stderr", compiled.stderr)]);
+      if (!compiled.ok) return undefined;
+      const { program, stderr } = await toolchain.link();
+      const errors = linkerErrors(stderr, source, wide);
+      emit(errors.map(({ message: text, place, range }) => message(place, "error", text, range)));
+      return errors.length === 0 ? program : undefined;
+    }, signal);
+    if (!program) return "error";
+    signal.throwIfAborted();
+    step("the program");
+    const { print, flush } = printer(emit);
+    const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+    let explained = false;
+    const ended = await runProgram(program, {
+      args: ["main", ...argv],
+      stdin,
+      write: (fd, bytes) => {
+        const stream = fd === 1 ? "stdout" : "stderr";
+        print(stream, decoders[stream].decode(bytes, { stream: true }));
+      },
+      beforeSleep: flush,
+      onUndefined: (text, _file, line, column) => {
+        explained = true;
+        flush();
+        const at = line > 0 ? source.at(line - 1, column - 1) : undefined;
+        const range = at && source.word(at);
+        emit([
+          message(line > 0 ? source.place(line - 1, range) : "", "runtime error", text, range),
+        ]);
+      },
+    });
+    flush();
+    if (ended.status === 0) return "ok";
+    // The error says why already.
+    if (explained) return "error";
+    const why = ended.reason ?? `The program ended with status ${ended.status}`;
+    return { status: "error", items: [ansi("stderr", `${why}\n`)] };
+  };
+
+  const interpreter = async (context: ProduceContext): Promise<Produced> => {
+    const { source, errors } = read(context);
+    if (errors.length > 0) return { status: "error", items: errors };
+    const ran = reader.interpret(source.text, {
+      ...LIMITS,
+      argv: ["main", ...(context.argv ?? [])],
+      stdin: context.stdin ?? "",
+    });
+    const items: Item[] = ran.printed ? [ansi("stdout", ran.printed)] : [];
+    const failed = /\bmain\.ll:(\d+)/.exec(ran.stack ?? "")?.[1];
+    const stopped = ["steps", "printed", "unknown"].includes(ran.kind) ? ran.line : undefined;
+    const line = failed ? Number(failed) - 1 : (stopped ?? -1);
+    const at = line >= 0 ? source.at(line, 0) : undefined;
+    const range = at && source.whole(at.line);
+    const place = line >= 0 ? source.place(line, range) : "";
+    const say = (kind: "error" | "undefined behaviour", text: string) =>
+      items.push(message(place, kind, text, range));
+    switch (ran.kind) {
+      case "ended":
+        if (ran.status !== 0)
+          items.push(ansi("stderr", `The program ended with status ${ran.status}\n`));
+        break;
+      case "aborted":
+        items.push(ansi("stderr", "Aborted\n"));
+        break;
+      case "undefined":
+        say("undefined behaviour", `${ran.message}`.trim());
+        break;
+      case "poison":
+        say("undefined behaviour", "`@main` returned poison: the program's status means nothing");
+        break;
+      case "unknown":
+        say(
+          "error",
+          ran.message?.startsWith("@")
+            ? `the interpreter does not know \`${ran.message}\`. Of the C library it has ${LIBRARY}.`
+            : `the interpreter does not know the instruction \`${ran.message}\``,
+        );
+        break;
+      case "steps":
+        say("error", `stopped after ${LIMITS.steps.toLocaleString("en")} steps, the most it takes`);
+        break;
+      case "printed":
+        say("error", "stopped after a megabyte of output, the most it keeps");
+        break;
+      case "memory":
+        say("error", "the program's variables need more memory than the interpreter has");
+        break;
+      case "main":
+      case "form":
+        items.push(unstarted(source, ran.kind));
+        break;
+      case "error":
+        say("error", `the interpreter stopped: ${ran.message}`.trim());
+    }
+    if ((ran.first ?? []).length > 0) items.push(table(source, ran));
+    return { status: ran.kind === "ended" && ran.status === 0 ? "ok" : "error", items };
+  };
+
+  /** The text after LLVM's passes, each line with the reader's line it comes from. */
+  const optimized =
+    (pipelinesOf: (context: ProduceContext) => string[], named: (pipeline: string) => string) =>
+    async (context: ProduceContext): Promise<Produced> => {
+      const { source, checked, errors } = read(context);
+      if (errors.length > 0) return { status: "error", items: errors };
+      const all = pipelinesOf(context);
+      const forSize = small(context.options["optimize"]);
+      const said: string[] = [];
+      const listing = await toolchain.exclusive(async () => {
+        let { text } = reader.prepare("opt", source.text, forSize);
+        for (const pipeline of all) {
+          const ran = await toolchain.opt(text, pipeline);
+          said.push(tidy(ran.stderr));
+          if (!ran.ok) return undefined;
+          text = toolchain.listing;
+        }
+        return reader.finish(text);
+      }, context.signal);
+      const words = said.join("");
+      if (!listing)
+        return { status: "error", items: [message("", "error", words.trim() || "`opt` failed")] };
+      const alone = untouched(source);
+      const [processor = ""] = (checked.triple ?? "").split("-");
+      const head = [
+        ...all.map((pipeline) => `; opt -S ${named(pipeline)}`),
+        ...(forSize ? ["; each function with the attribute `optsize`"] : []),
+        // LLVM has no costs of a processor that is not in this build.
+        ...(processor && !/^wasm/.test(processor)
+          ? [`; without what LLVM knows of ${processor}`]
+          : []),
+      ];
+      const { lines, dropped } = withoutNames(listing.text, source);
+      const mappings = listing.mappings.flatMap(([from, to, line]) => {
+        const start = source.at(line, 0);
+        if (!start) return [];
+        const shift = head.length + 1 - dropped;
+        const end = { line: to + shift, character: (lines[to - dropped] ?? "").length };
+        return [
+          {
+            from: { start: { line: from + shift, character: 0 }, end },
+            to: source.whole(start.line),
+          },
+        ];
+      });
+      const text = [...head, "", ...lines].join("\n");
+      return {
+        status: "ok",
+        items: [
+          ...(alone ? [ansi("stderr", `${alone}\n`)] : []),
+          // What a pass prints: an analysis (`print<domtree>`).
+          ...(words ? [ansi("stdout", words)] : []),
+          {
+            kind: "application/vnd.playground.code+json",
+            data: { language: "llvm-ir", text, mappings },
+          },
+        ],
+      };
+    };
+
+  const graph = async (context: ProduceContext): Promise<Produced> => {
+    const { source, errors } = read(context);
+    if (errors.length > 0) return { status: "error", items: errors };
+    const items = reader
+      .graph(source.text)
+      .filter(({ nodes }) => !source.hidden(nodes[0]?.range[0] ?? 0))
+      .flatMap(({ name, nodes, edges }, _, { length }): Item[] => [
+        ...(length > 1 ? [ansi("stdout", `${BOLD}${name}${PLAIN}\n`)] : []),
+        {
+          kind: "application/vnd.playground.graph+json",
+          data: {
+            layout: "layered",
+            nodes: nodes.map(({ id, range: place }) => {
+              const range = source.range(place);
+              return { id, label: id, ...(range ? { range } : {}) };
+            }),
+            edges: edges.map(({ from, to, label }) => ({ from, to, ...(label ? { label } : {}) })),
+          },
+        },
+      ]);
+    return items.length > 0
+      ? { status: "ok", items }
+      : { status: "error", items: [message("", "error", "the text defines no function")] };
+  };
+
+  const wasm = async (context: ProduceContext): Promise<Produced> => {
+    const { source, refused } = read(context);
+    if (refused.length > 0) return { status: "error", items: refused };
+    const { ran, listing } = await toolchain.exclusive(async () => {
+      const { optimize } = context.options;
+      const { text } = reader.prepare("listing", source.text, small(optimize));
+      const ran = await toolchain.compile(text, level(optimize, "-O1"), true);
+      return { ran, listing: ran.ok ? toolchain.listing : "" };
+    }, context.signal);
+    return ran.ok
+      ? { status: "ok", items: [wasmText(listing, source)] }
+      : { status: "error", items: [ansi("stderr", ran.stderr)] };
+  };
+
+  serve({
+    name: "llvm-ir",
+    version,
+    outputs,
+    produce: {
+      run,
+      interpreter,
+      passes: optimized(
+        ({ document, options }) =>
+          pipelines(document.text, [options["pass"], options["second"], options["third"]], passes),
+        (pipeline) => `-passes='${pipeline}'`,
+      ),
+      optimized: optimized(
+        ({ options }) => [`default<${level(options["optimize"], "-O2").slice(1)}>`],
+        (pipeline) => `-${pipeline.slice("default<".length, -1)}`,
+      ),
+      graph,
+      wasm,
+    },
+  });
+}
+
+/** The choice "os": LLVM's level 2 on functions that ask for little code. */
+const small = (choice: string | undefined) => choice === "os";
+/** The choice "o2" is -O2. */
+const level = (choice: string | undefined, usual: string) =>
+  small(choice) ? "-O2" : (choice?.replace(/^o/, "-O") ?? usual);
+
+/** What `opt` says, without what this package says better: its LLVM knows WebAssembly alone. */
+const tidy = (said: string) =>
+  said.replace(
+    /^.*(?:warning: failed to infer data layout|unable to (?:create|get) target).*\n/gm,
+    "",
+  );
+
+/** The lines LLVM puts before a module, but for those the reader has too. */
+function withoutNames(text: string, source: Source): { lines: string[]; dropped: number } {
+  const lines = text.trimEnd().split("\n");
+  const own = /^\s*source_filename\b/m.test(mask(source.text));
+  let dropped = 0;
+  while (
+    /^; ModuleID\b/.test(lines[0] ?? "") ||
+    lines[0] === "" ||
+    (!own && /^source_filename\b/.test(lines[0] ?? ""))
+  ) {
+    lines.shift();
+    dropped++;
+  }
+  return { lines: lines.map((line) => line.trimEnd()), dropped };
+}
+
+playground.starting(
+  Promise.all([
+    loadToolchain(),
+    loadReader(),
+    fetch("config.json").then((response) => response.json() as Promise<Config>),
+  ]).then(([toolchain, reader, config]) => outputs(toolchain, reader, config)),
+);

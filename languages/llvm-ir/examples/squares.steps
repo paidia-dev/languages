@@ -1,0 +1,58 @@
+1 squared: 1
+2 squared: 4
+3 squared: 9
+4 squared: 16
+5 squared: 25
+Step	Line	Function	Instruction	Result
+1	18	@main	br label %loop	to %loop
+2	21	@main	%n = phi i32 [ 1, %entry ], [ %next, %loop ]	i32 1
+3	22	@main	%s = call i32 @square(i32 %n)	calls @square(i32 1)
+4	12	@square	%result = mul nsw i32 %n, %n	i32 1
+5	13	@square	ret i32 %result	
+6	22	@main	%s = call i32 @square(i32 %n)	i32 1
+7	23	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %n, i32 %s)	i32 12
+8	24	@main	call i32 @puts(ptr @empty)	i32 1
+9	25	@main	%next = add nsw i32 %n, 1	i32 2
+10	26	@main	%more = icmp sle i32 %next, 5	T
+11	27	@main	br i1 %more, label %loop, label %done	to %loop
+12	21	@main	%n = phi i32 [ 1, %entry ], [ %next, %loop ]	i32 2
+13	22	@main	%s = call i32 @square(i32 %n)	calls @square(i32 2)
+14	12	@square	%result = mul nsw i32 %n, %n	i32 4
+15	13	@square	ret i32 %result	
+16	22	@main	%s = call i32 @square(i32 %n)	i32 4
+17	23	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %n, i32 %s)	i32 12
+18	24	@main	call i32 @puts(ptr @empty)	i32 1
+19	25	@main	%next = add nsw i32 %n, 1	i32 3
+20	26	@main	%more = icmp sle i32 %next, 5	T
+21	27	@main	br i1 %more, label %loop, label %done	to %loop
+22	21	@main	%n = phi i32 [ 1, %entry ], [ %next, %loop ]	i32 3
+23	22	@main	%s = call i32 @square(i32 %n)	calls @square(i32 3)
+24	12	@square	%result = mul nsw i32 %n, %n	i32 9
+25	13	@square	ret i32 %result	
+26	22	@main	%s = call i32 @square(i32 %n)	i32 9
+27	23	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %n, i32 %s)	i32 12
+28	24	@main	call i32 @puts(ptr @empty)	i32 1
+29	25	@main	%next = add nsw i32 %n, 1	i32 4
+30	26	@main	%more = icmp sle i32 %next, 5	T
+31	27	@main	br i1 %more, label %loop, label %done	to %loop
+32	21	@main	%n = phi i32 [ 1, %entry ], [ %next, %loop ]	i32 4
+33	22	@main	%s = call i32 @square(i32 %n)	calls @square(i32 4)
+34	12	@square	%result = mul nsw i32 %n, %n	i32 16
+35	13	@square	ret i32 %result	
+36	22	@main	%s = call i32 @square(i32 %n)	i32 16
+37	23	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %n, i32 %s)	i32 13
+38	24	@main	call i32 @puts(ptr @empty)	i32 1
+39	25	@main	%next = add nsw i32 %n, 1	i32 5
+40	26	@main	%more = icmp sle i32 %next, 5	T
+41	27	@main	br i1 %more, label %loop, label %done	to %loop
+42	21	@main	%n = phi i32 [ 1, %entry ], [ %next, %loop ]	i32 5
+43	22	@main	%s = call i32 @square(i32 %n)	calls @square(i32 5)
+44	12	@square	%result = mul nsw i32 %n, %n	i32 25
+45	13	@square	ret i32 %result	
+46	22	@main	%s = call i32 @square(i32 %n)	i32 25
+47	23	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %n, i32 %s)	i32 13
+48	24	@main	call i32 @puts(ptr @empty)	i32 1
+49	25	@main	%next = add nsw i32 %n, 1	i32 6
+50	26	@main	%more = icmp sle i32 %next, 5	F
+51	27	@main	br i1 %more, label %loop, label %done	to %done
+52	30	@main	ret i32 0	

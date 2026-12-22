@@ -61,6 +61,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   dart: "format rename code-actions",
   idris2: "code-actions",
   koka: "code-actions",
+  "llvm-ir": "code-actions",
   rocq: "code-actions",
   rzk: "format",
   shell: "code-actions",

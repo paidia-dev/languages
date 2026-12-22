@@ -1,0 +1,4 @@
+main.ll:19:11: error: Instruction does not dominate all uses!
+  %half = sdiv exact i32 %n, 2
+  ret i32 %half
+A value can be used only where its definition has run on every way there. A `phi` brings values from different ways together.

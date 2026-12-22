@@ -42,6 +42,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | C#, F# (after the split) | L53 |
 | Scheme | D48 |
 | C, C++ (after the split) | L34 |
+| LLVM IR (after the split) | L48 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
 | clingo, MiniZinc (after the split) | L55 |
@@ -2617,6 +2618,102 @@ target or backend that others maintain (Emscripten, wasi-sdk, js_of_ocaml, GHC's
   backend exists. Each new package's decision names whose it takes.
 
 Decided by the author, 2026-12-21.
+
+### L48. LLVM IR on LLVM's own tools (2026-12-22)
+
+One package, `llvm-ir`: a text in LLVM's intermediate language, checked as it is typed, run,
+interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names it `llvm-ir` or
+`llvm`; `ll` is linear logic's.
+
+- **Whose build (L47).** The compiler is the C package's (L34), the same file by content, so a
+  page with both fetches it once. LLVM's reader, verifier, lint and its interpreter `llubi` are
+  LLVM's own libraries, built the same way into a second, small module (`ir.wasm`) behind one C++
+  file (`ir.cpp`), so that an editor waits for no compiler.
+- **`opt`, LLVM's program for its passes,** joins clang and lld in `llvm.wasm` by a patch
+  (`_cc/opt.patch`): the passes are in clang already, so it adds 0.16 MB to 63, 35 kB compressed.
+  LLVM can build its tools into one program; the patch asks for that, takes out an option for
+  plugins that lld has too, and gives a hidden one that clang has too another name. The C and C++
+  packages grow by as much.
+- **The compiled run** (`run`). The program becomes WebAssembly by clang, at a level the reader
+  picks, is linked with the C package's library and runs with input and arguments.
+- **The text's own memory layout.** Most texts are for a 64-bit Linux, and say so in numbers: a
+  structure has 24 bytes, a member is 16 bytes from its start. WebAssembly's pointers have 4
+  bytes, so such a program would read wrong places in silence. Before it is compiled, all that
+  depends on the layout is written out with the text's own (`layout.h`): addresses in bytes,
+  variables as so many bytes, a pointer in the 8 bytes it has there. A text without a target is
+  taken for x86-64 Linux, as LLVM's `lli` would there. This is code of this package, some 230
+  lines on LLVM's own classes: no backend, but more than a patch. The functions of the C library
+  with a `size_t` or a `long`, and `errno`'s numbers, get Linux's types by small functions around
+  the library's (`runtime/lp64.def`, `lp64.c`). `printf` is told the types of its values, and
+  stops at one that its format does not fit.
+- **Undefined behaviour ends the compiled program** where LLVM leaves it to chance and a check is
+  cheap: a load, a store or a call through a null pointer, a division by zero or one that does not
+  fit, and `unreachable`, each with its line. The compiled run says nothing of the rest.
+- **The interpreter** (`interpreter`) is where the rest is seen: `llubi` knows poison and `undef`,
+  and stops at the first undefined behaviour with its reason. It lists the steps, each with its
+  line and result, the first 150 and the last 50 of at most a million. Of the C library it has
+  what `llubi` brings and ten functions written in LLVM IR (`runtime/interpreter.def`). It stops a
+  program without an end too, so the reader sees where it goes round.
+- **Passes** (`passes`): up to three of fifteen passes, one after the other, or the pipeline the
+  text names in a `RUN:` line as LLVM's own tests do, which may be any that `opt` takes, analyses
+  such as `print<domtree>` too. `optimized` is a whole optimization, O0 to O3 or for size, which
+  since LLVM 23 is O2 with the attribute `optsize`. The result begins with the command that makes
+  it, and each line is linked to the reader's line it comes from. A function with `optnone`, which
+  clang writes at O0, is left alone by every pass: a sentence says so.
+- **Control flow** (`graph`): a graph for each function, its edges with LLVM's words (T, F, a
+  switch's values), its blocks linked to the text. The framework's labels are one line, so a block
+  shows its name and not its instructions. Not LLVM's `dot-cfg`: that is a file for another
+  program to draw.
+- **WebAssembly** (`wasm`): the text of what `run` compiles, without the checks, linked to the
+  lines.
+- **The editor:** LLVM's reader goes on after an error, one for each function; then its verifier
+  and its lint. Hover and completion have LLVM's language reference, taken from its source when
+  the package is built (`reference.ts`; Apache-2.0 with LLVM's exceptions), and the types LLVM
+  finds for the names. Definitions, uses, and quick fixes for the length of a string and for a
+  pointer type of old: LLVM 23 still reads `i32*` and takes it for `ptr`, and the editor says what
+  to write now. The language server for LLVM IR proposed upstream (llvm-project pull request
+  161969) is not in a release and gives neither errors nor hover nor completion.
+- **The grammar** is written here from the words of LLVM's lexer: LLVM's own for editors, and
+  Shiki's, do not know `ptr`.
+- **What does not run says why:** another processor's intrinsics, types (`x86_fp80`) and assembly,
+  a pointer of another width than 32 or 64 bits, a function that shares a structure of Linux's
+  with the program (`stat`, `localeconv`), a function that nothing defines, C++'s library.
+  `va_list` as x86-64 keeps it gets a warning: `va_arg`, the instruction, works.
+- **Compared with LLVM on Linux** (`llvm-ir-native`; nixpkgs' LLVM is 23.1.6). Six C programs,
+  compiled by clang for x86-64 at O0 and O2, and five texts print the same here at O0 and O2, and
+  end with the same status; so do four of them in the interpreter. Four texts are the same after
+  each of the fifteen passes and after O0 to O3. What differs:
+  - an address printed by `%p` is another, and a null one is `0`, not `(nil)`; `rand` and some of
+    `strerror`'s texts are musl's;
+  - LLVM knows no costs of another processor here, so the vectorizer and the unroller may choose
+    otherwise: a loop that x86-64 gets in vectors at O2 stays as it is. The result says so in its
+    first lines;
+  - memory ends at 512 MB, calls nest as deep as the browser allows (L34).
+- **Sizes,** compressed: 14.8 MB, 13.4 MB of it the C package's compiler and 0.5 MB its library.
+  The editor needs 0.9 MB: `ir.wasm` (0.8 MB) and the language reference. On disk 65 MB, 61 of
+  them in a site's directory already if it has C.
+- **Times** in seconds, in Chromium, Firefox and WebKit; the load was 50 on 16 cores. The text is
+  the example "Variables, for the passes".
+
+  | | No limit | Half a core (the first two) |
+  |---|---|---|
+  | start of both workers | 1.2, 2.3, 3.7 | 2.3, 5.9 |
+  | first error shown, after the start | 0.4, 0.6, 0.7 | 0.9, 0.9 |
+  | first run | 0.3, 0.2, 0.5 | 0.6, 0.3 |
+  | run after that | 0.1, 0.1, 0.2 | 0.2, 0.2 |
+  | first result of passes | 0.1, 0.1, 0.2 | 0.1, 0.1 |
+
+  A run may take 60 s, as in C. After 200 runs in one page, all outputs in turn, each browser has
+  as much memory as after the first ones.
+
+- **A site's own libraries** would be archives or bitcode made by the same clang for
+  `wasm32-wasip1`, linked after the C library; not built.
+- **Missing.** Exceptions (`invoke` with `landingpad` compiles, C++'s library to throw them is not
+  there), threads, a debugger, the control flow after passes.
+
+Checked by `llvm-ir-conformance`, `-examples`, `-input`, `-behaviour` (how a failing program says
+why, each output, every pass, the editor) and `-native`, the unit tests beside the code, and a
+spec in three browsers.
 
 ### L49. RISC-V and MIPS assembly on RARS and MARS (2026-12-22)
 

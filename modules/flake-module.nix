@@ -108,6 +108,7 @@ in
         "abella"
         "elpi"
         "idris2"
+        "llvm-ir"
         "rust"
         "go"
         "arm64"

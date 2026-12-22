@@ -73,6 +73,8 @@ Routes of one language or two:
 - `c`, `cpp`: a command-line compiler built for WASI (clang and lld in one module, YoWASP's build), run
   once per command over files in memory by a server in TypeScript; the editor has clangd, as its own
   language server like `typescript`'s
+- `llvm-ir`: the same module, which has LLVM's `opt` too; the editor and an interpreter are LLVM's own
+  libraries behind a small C++ file, built for WASI
 - `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
   port, each run in the worker as a process with files in memory
 - `csharp`, `fsharp`: a compiler written in .NET (Roslyn, F#'s) and the reader's program, on .NET's

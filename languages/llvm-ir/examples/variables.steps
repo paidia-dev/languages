@@ -1,0 +1,161 @@
+sum(10): 37
+Step	Line	Function	Instruction	Result
+1	54	@main	%s = call i32 @sum(i32 10)	calls @sum(i32 10)
+2	15	@sum	%total = alloca i32	ptr 0x18 [total]
+3	16	@sum	%i = alloca i32	ptr 0x20 [i]
+4	17	@sum	store i32 0, ptr %total	
+5	18	@sum	store i32 1, ptr %i	
+6	19	@sum	br label %condition	to %condition
+7	22	@sum	%i.1 = load i32, ptr %i	i32 1
+8	23	@sum	%go = icmp sle i32 %i.1, %n	T
+9	24	@sum	br i1 %go, label %body, label %end	to %body
+10	27	@sum	%i.2 = load i32, ptr %i	i32 1
+11	28	@sum	%rest = srem i32 %i.2, 3	i32 1
+12	29	@sum	%other = icmp ne i32 %rest, 0	T
+13	30	@sum	br i1 %other, label %then, label %next	to %then
+14	33	@sum	%i.3 = load i32, ptr %i	i32 1
+15	34	@sum	%total.1 = load i32, ptr %total	i32 0
+16	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 1
+17	36	@sum	store i32 %total.2, ptr %total	
+18	37	@sum	br label %next	to %next
+19	40	@sum	%i.4 = load i32, ptr %i	i32 1
+20	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 2
+21	42	@sum	store i32 %i.5, ptr %i	
+22	43	@sum	br label %condition	to %condition
+23	22	@sum	%i.1 = load i32, ptr %i	i32 2
+24	23	@sum	%go = icmp sle i32 %i.1, %n	T
+25	24	@sum	br i1 %go, label %body, label %end	to %body
+26	27	@sum	%i.2 = load i32, ptr %i	i32 2
+27	28	@sum	%rest = srem i32 %i.2, 3	i32 2
+28	29	@sum	%other = icmp ne i32 %rest, 0	T
+29	30	@sum	br i1 %other, label %then, label %next	to %then
+30	33	@sum	%i.3 = load i32, ptr %i	i32 2
+31	34	@sum	%total.1 = load i32, ptr %total	i32 1
+32	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 3
+33	36	@sum	store i32 %total.2, ptr %total	
+34	37	@sum	br label %next	to %next
+35	40	@sum	%i.4 = load i32, ptr %i	i32 2
+36	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 3
+37	42	@sum	store i32 %i.5, ptr %i	
+38	43	@sum	br label %condition	to %condition
+39	22	@sum	%i.1 = load i32, ptr %i	i32 3
+40	23	@sum	%go = icmp sle i32 %i.1, %n	T
+41	24	@sum	br i1 %go, label %body, label %end	to %body
+42	27	@sum	%i.2 = load i32, ptr %i	i32 3
+43	28	@sum	%rest = srem i32 %i.2, 3	i32 0
+44	29	@sum	%other = icmp ne i32 %rest, 0	F
+45	30	@sum	br i1 %other, label %then, label %next	to %next
+46	40	@sum	%i.4 = load i32, ptr %i	i32 3
+47	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 4
+48	42	@sum	store i32 %i.5, ptr %i	
+49	43	@sum	br label %condition	to %condition
+50	22	@sum	%i.1 = load i32, ptr %i	i32 4
+51	23	@sum	%go = icmp sle i32 %i.1, %n	T
+52	24	@sum	br i1 %go, label %body, label %end	to %body
+53	27	@sum	%i.2 = load i32, ptr %i	i32 4
+54	28	@sum	%rest = srem i32 %i.2, 3	i32 1
+55	29	@sum	%other = icmp ne i32 %rest, 0	T
+56	30	@sum	br i1 %other, label %then, label %next	to %then
+57	33	@sum	%i.3 = load i32, ptr %i	i32 4
+58	34	@sum	%total.1 = load i32, ptr %total	i32 3
+59	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 7
+60	36	@sum	store i32 %total.2, ptr %total	
+61	37	@sum	br label %next	to %next
+62	40	@sum	%i.4 = load i32, ptr %i	i32 4
+63	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 5
+64	42	@sum	store i32 %i.5, ptr %i	
+65	43	@sum	br label %condition	to %condition
+66	22	@sum	%i.1 = load i32, ptr %i	i32 5
+67	23	@sum	%go = icmp sle i32 %i.1, %n	T
+68	24	@sum	br i1 %go, label %body, label %end	to %body
+69	27	@sum	%i.2 = load i32, ptr %i	i32 5
+70	28	@sum	%rest = srem i32 %i.2, 3	i32 2
+71	29	@sum	%other = icmp ne i32 %rest, 0	T
+72	30	@sum	br i1 %other, label %then, label %next	to %then
+73	33	@sum	%i.3 = load i32, ptr %i	i32 5
+74	34	@sum	%total.1 = load i32, ptr %total	i32 7
+75	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 12
+76	36	@sum	store i32 %total.2, ptr %total	
+77	37	@sum	br label %next	to %next
+78	40	@sum	%i.4 = load i32, ptr %i	i32 5
+79	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 6
+80	42	@sum	store i32 %i.5, ptr %i	
+81	43	@sum	br label %condition	to %condition
+82	22	@sum	%i.1 = load i32, ptr %i	i32 6
+83	23	@sum	%go = icmp sle i32 %i.1, %n	T
+84	24	@sum	br i1 %go, label %body, label %end	to %body
+85	27	@sum	%i.2 = load i32, ptr %i	i32 6
+86	28	@sum	%rest = srem i32 %i.2, 3	i32 0
+87	29	@sum	%other = icmp ne i32 %rest, 0	F
+88	30	@sum	br i1 %other, label %then, label %next	to %next
+89	40	@sum	%i.4 = load i32, ptr %i	i32 6
+90	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 7
+91	42	@sum	store i32 %i.5, ptr %i	
+92	43	@sum	br label %condition	to %condition
+93	22	@sum	%i.1 = load i32, ptr %i	i32 7
+94	23	@sum	%go = icmp sle i32 %i.1, %n	T
+95	24	@sum	br i1 %go, label %body, label %end	to %body
+96	27	@sum	%i.2 = load i32, ptr %i	i32 7
+97	28	@sum	%rest = srem i32 %i.2, 3	i32 1
+98	29	@sum	%other = icmp ne i32 %rest, 0	T
+99	30	@sum	br i1 %other, label %then, label %next	to %then
+100	33	@sum	%i.3 = load i32, ptr %i	i32 7
+101	34	@sum	%total.1 = load i32, ptr %total	i32 12
+102	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 19
+103	36	@sum	store i32 %total.2, ptr %total	
+104	37	@sum	br label %next	to %next
+105	40	@sum	%i.4 = load i32, ptr %i	i32 7
+106	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 8
+107	42	@sum	store i32 %i.5, ptr %i	
+108	43	@sum	br label %condition	to %condition
+109	22	@sum	%i.1 = load i32, ptr %i	i32 8
+110	23	@sum	%go = icmp sle i32 %i.1, %n	T
+111	24	@sum	br i1 %go, label %body, label %end	to %body
+112	27	@sum	%i.2 = load i32, ptr %i	i32 8
+113	28	@sum	%rest = srem i32 %i.2, 3	i32 2
+114	29	@sum	%other = icmp ne i32 %rest, 0	T
+115	30	@sum	br i1 %other, label %then, label %next	to %then
+116	33	@sum	%i.3 = load i32, ptr %i	i32 8
+117	34	@sum	%total.1 = load i32, ptr %total	i32 19
+118	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 27
+119	36	@sum	store i32 %total.2, ptr %total	
+120	37	@sum	br label %next	to %next
+121	40	@sum	%i.4 = load i32, ptr %i	i32 8
+122	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 9
+123	42	@sum	store i32 %i.5, ptr %i	
+124	43	@sum	br label %condition	to %condition
+125	22	@sum	%i.1 = load i32, ptr %i	i32 9
+126	23	@sum	%go = icmp sle i32 %i.1, %n	T
+127	24	@sum	br i1 %go, label %body, label %end	to %body
+128	27	@sum	%i.2 = load i32, ptr %i	i32 9
+129	28	@sum	%rest = srem i32 %i.2, 3	i32 0
+130	29	@sum	%other = icmp ne i32 %rest, 0	F
+131	30	@sum	br i1 %other, label %then, label %next	to %next
+132	40	@sum	%i.4 = load i32, ptr %i	i32 9
+133	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 10
+134	42	@sum	store i32 %i.5, ptr %i	
+135	43	@sum	br label %condition	to %condition
+136	22	@sum	%i.1 = load i32, ptr %i	i32 10
+137	23	@sum	%go = icmp sle i32 %i.1, %n	T
+138	24	@sum	br i1 %go, label %body, label %end	to %body
+139	27	@sum	%i.2 = load i32, ptr %i	i32 10
+140	28	@sum	%rest = srem i32 %i.2, 3	i32 1
+141	29	@sum	%other = icmp ne i32 %rest, 0	T
+142	30	@sum	br i1 %other, label %then, label %next	to %then
+143	33	@sum	%i.3 = load i32, ptr %i	i32 10
+144	34	@sum	%total.1 = load i32, ptr %total	i32 27
+145	35	@sum	%total.2 = add nsw i32 %total.1, %i.3	i32 37
+146	36	@sum	store i32 %total.2, ptr %total	
+147	37	@sum	br label %next	to %next
+148	40	@sum	%i.4 = load i32, ptr %i	i32 10
+149	41	@sum	%i.5 = add nsw i32 %i.4, 1	i32 11
+150	42	@sum	store i32 %i.5, ptr %i	
+151	43	@sum	br label %condition	to %condition
+152	22	@sum	%i.1 = load i32, ptr %i	i32 11
+153	23	@sum	%go = icmp sle i32 %i.1, %n	F
+154	24	@sum	br i1 %go, label %body, label %end	to %end
+155	46	@sum	%result = load i32, ptr %total	i32 37
+156	47	@sum	ret i32 %result	
+157	54	@main	%s = call i32 @sum(i32 10)	i32 37
+158	55	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %s)	i32 12
+159	56	@main	ret i32 0	

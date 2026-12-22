@@ -1,0 +1,7 @@
+main.ll:22:3: undefined behaviour: Branch on poison condition.
+Step	Line	Function	Instruction	Result
+1	21	@main	%answer = call i1 @less(i32 2147483647)	calls @less(i32 2147483647)
+2	15	@less	%sum = add nsw i32 %n, 1	poison
+3	16	@less	%result = icmp slt i32 %n, %sum	poison
+4	17	@less	ret i1 %result	
+5	21	@main	%answer = call i1 @less(i32 2147483647)	poison

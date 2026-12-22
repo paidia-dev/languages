@@ -1,0 +1,125 @@
+/*
+ * Functions of the C library for LLVM's interpreter (../ir.cpp), which itself knows only printf,
+ * puts, malloc, calloc, free, exit and abort: each with its type in LLVM IR's words, and its body.
+ * `size_t' stands for i64 or i32, as wide as a pointer of the text. What `putchar' prints and
+ * `getchar' reads is the interpreter's part: `.input' holds the standard input.
+ */
+IR(putchar, "i32 (i32)", R"(i32 @putchar(i32 %c) {
+  %byte = and i32 %c, 255
+  ret i32 %byte
+})")
+IR(getchar, "i32 ()", R"(i32 @getchar() {
+  %at = load i64, ptr @.input.at
+  %end = load i64, ptr @.input.size
+  %none = icmp eq i64 %at, %end
+  br i1 %none, label %nothing, label %some
+some:
+  %next = add i64 %at, 1
+  store i64 %next, ptr @.input.at
+  %from = getelementptr i8, ptr @.input, i64 %at
+  %byte = load i8, ptr %from
+  %char = zext i8 %byte to i32
+  ret i32 %char
+nothing:
+  ret i32 -1
+})")
+IR(abs, "i32 (i32)", R"(i32 @abs(i32 %n) {
+  %m = call i32 @llvm.abs.i32(i32 %n, i1 true)
+  ret i32 %m
+})")
+IR(memcpy, "ptr (ptr, ptr, size_t)", R"(ptr @memcpy(ptr %to, ptr %from, size_t %n) {
+  call void @llvm.memcpy.p0.p0.size_t(ptr %to, ptr %from, size_t %n, i1 false)
+  ret ptr %to
+})")
+IR(memmove, "ptr (ptr, ptr, size_t)", R"(ptr @memmove(ptr %to, ptr %from, size_t %n) {
+  call void @llvm.memmove.p0.p0.size_t(ptr %to, ptr %from, size_t %n, i1 false)
+  ret ptr %to
+})")
+IR(memset, "ptr (ptr, i32, size_t)", R"(ptr @memset(ptr %to, i32 %byte, size_t %n) {
+  %b = trunc i32 %byte to i8
+  call void @llvm.memset.p0.size_t(ptr %to, i8 %b, size_t %n, i1 false)
+  ret ptr %to
+})")
+IR(strlen, "size_t (ptr)", R"(size_t @strlen(ptr %s) {
+start:
+  br label %loop
+loop:
+  %n = phi size_t [ 0, %start ], [ %m, %loop ]
+  %at = getelementptr i8, ptr %s, size_t %n
+  %c = load i8, ptr %at
+  %m = add size_t %n, 1
+  %end = icmp eq i8 %c, 0
+  br i1 %end, label %done, label %loop
+done:
+  ret size_t %n
+})")
+IR(strcmp, "i32 (ptr, ptr)", R"(i32 @strcmp(ptr %a, ptr %b) {
+start:
+  br label %loop
+loop:
+  %n = phi size_t [ 0, %start ], [ %m, %more ]
+  %p = getelementptr i8, ptr %a, size_t %n
+  %q = getelementptr i8, ptr %b, size_t %n
+  %x = load i8, ptr %p
+  %y = load i8, ptr %q
+  %same = icmp eq i8 %x, %y
+  br i1 %same, label %more, label %done
+more:
+  %m = add size_t %n, 1
+  %end = icmp eq i8 %x, 0
+  br i1 %end, label %done, label %loop
+done:
+  %u = zext i8 %x to i32
+  %v = zext i8 %y to i32
+  %d = sub i32 %u, %v
+  ret i32 %d
+})")
+IR(strcpy, "ptr (ptr, ptr)", R"(ptr @strcpy(ptr %to, ptr %from) {
+start:
+  br label %loop
+loop:
+  %n = phi size_t [ 0, %start ], [ %m, %loop ]
+  %p = getelementptr i8, ptr %from, size_t %n
+  %q = getelementptr i8, ptr %to, size_t %n
+  %c = load i8, ptr %p
+  store i8 %c, ptr %q
+  %m = add size_t %n, 1
+  %end = icmp eq i8 %c, 0
+  br i1 %end, label %done, label %loop
+done:
+  ret ptr %to
+})")
+IR(atoi, "i32 (ptr)", R"(i32 @atoi(ptr %s) {
+start:
+  br label %space
+space:
+  %p = phi ptr [ %s, %start ], [ %after, %space ]
+  %c = load i8, ptr %p
+  %after = getelementptr i8, ptr %p, size_t 1
+  %blank = icmp eq i8 %c, 32
+  br i1 %blank, label %space, label %sign
+sign:
+  %minus = icmp eq i8 %c, 45
+  %plus = icmp eq i8 %c, 43
+  %signed = or i1 %minus, %plus
+  %first = select i1 %signed, ptr %after, ptr %p
+  br label %loop
+loop:
+  %q = phi ptr [ %first, %sign ], [ %next, %digit ]
+  %n = phi i32 [ 0, %sign ], [ %m, %digit ]
+  %d = load i8, ptr %q
+  %value = sub i8 %d, 48
+  %is = icmp ult i8 %value, 10
+  br i1 %is, label %digit, label %done
+digit:
+  %wide = zext i8 %value to i32
+  %ten = mul i32 %n, 10
+  %m = add i32 %ten, %wide
+  %next = getelementptr i8, ptr %q, size_t 1
+  br label %loop
+done:
+  %negative = sub i32 0, %n
+  %result = select i1 %minus, i32 %negative, i32 %n
+  ret i32 %result
+})")
+#undef IR

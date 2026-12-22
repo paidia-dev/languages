@@ -1,0 +1,12 @@
+Nobody, that is 0 lines.
+Step	Line	Function	Instruction	Result
+1	12	@main	%named = icmp sgt i32 %argc, 1	F
+2	13	@main	br i1 %named, label %name, label %read	to %read
+3	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+4	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+5	23	@main	%c = call i32 @getchar()	calls @getchar()
+11	23	@main	%c = call i32 @getchar()	i32 -1
+12	24	@main	%end = icmp eq i32 %c, -1	T
+13	25	@main	br i1 %end, label %done, label %count	to %done
+14	34	@main	call i32 (ptr, ...) @printf(ptr @format, ptr %who, i32 %lines)	i32 25
+15	35	@main	ret i32 0	
