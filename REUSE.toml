@@ -189,6 +189,13 @@ precedence = "override"
 SPDX-FileCopyrightText = ["The TeaVM authors", "The Paidia contributors"]
 SPDX-License-Identifier = "Apache-2.0"
 
+# Apache Harmony's Scanner and its exception, changed for TeaVM's class library as each file says.
+[[annotations]]
+path = "modules/languages/_java/classlib/*.java"
+precedence = "override"
+SPDX-FileCopyrightText = ["The Apache Software Foundation", "The Paidia contributors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # Two patches of Bashkit, and its licence and notice, which its crate leaves out (MIT).
 [[annotations]]
 path = "modules/languages/_shell/bashkit*"

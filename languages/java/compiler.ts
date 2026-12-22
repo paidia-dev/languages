@@ -57,10 +57,14 @@ export interface Linked {
   problems: TeaVMProblem[];
 }
 
+/**
+ * The compilers, one program at a time: each call waits for those before it. A call whose signal
+ * aborts rejects at once, so that a stopped run has its answer while another's program compiles.
+ */
 export interface Java {
-  compile(files: SourceFile[]): Promise<Compiled>;
+  compile(files: SourceFile[], signal?: AbortSignal): Promise<Compiled>;
   /** Compiles the class files to one WebAssembly module, which starts at `main`. */
-  link(compiled: Compiled, main: string): Promise<Linked>;
+  link(compiled: Compiled, main: string, signal?: AbortSignal): Promise<Linked>;
 }
 
 async function bytes(path: string): Promise<Int8Array<ArrayBuffer>> {
@@ -200,14 +204,20 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
 
   // One job at a time: a link waits in the middle, and the compiler holds one program's files.
   let queue: Promise<unknown> = Promise.resolve();
-  const next = <T>(job: () => Promise<T>): Promise<T> => {
-    const result = queue.then(job);
+  const next = <T>(signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> => {
+    const result = queue.then(() => {
+      signal?.throwIfAborted();
+      return job();
+    });
     queue = result.catch(() => {});
-    return result;
+    return new Promise((resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      result.then(resolve, reject);
+    });
   };
 
   return {
-    compile(files) {
+    compile(files, signal) {
       const once = (files: SourceFile[]) =>
         attempt(
           "javac",
@@ -222,14 +232,14 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
             mains: [],
           }),
         );
-      return next(async () => {
+      return next(signal, async () => {
         const first = await once(files);
         const names = first.ok ? undefined : renamed(files, first.diagnostics);
         return names === undefined ? first : once(names);
       });
     },
-    link: ({ classes }, main) =>
-      next(() =>
+    link: ({ classes }, main, signal) =>
+      next(signal, () =>
         attempt(
           "TeaVM",
           () => teavm(classes, main),

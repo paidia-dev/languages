@@ -341,7 +341,7 @@ none of the old ones is kept. What changed here:
   | Common Lisp (L59) | `stdin`, `argv` | the standard input (`read-line`, `read`), which asks while the program runs; `ext:*unprocessed-ecl-command-args*` after `main.lisp` |
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
   | Elpi | `stdin`, `argv` | `std_in`; `main` with the arguments as a list of strings (L56) |
-  | Java | `stdin`, `argv` | `IO.readln`, `System.in`; `main`'s `String[]` (L38) |
+  | Java | `stdin`, `argv` | `Scanner`, `IO.readln`, `System.in`, which also ask during the run; `main`'s `String[]` (L38) |
   | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
   | JavaScript, TypeScript | none | a browser worker has no input stream: the packages need a convention first (a global the program reads), which the protocol does not name |
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
@@ -422,7 +422,7 @@ none of the old ones is kept. What changed here:
   the framework's D91, filled before Run. Input while a program runs (its D97, `ctx.input()`)
   needs a runtime that pauses the program while it waits for a line; in a worker without
   `SharedArrayBuffer` (D7) that is JSPI, or a runtime that can return to the event loop by itself.
-  Each language takes it up on its own when its runtime can; Go's does (L37), and ARM
+  Each language takes it up on its own when its runtime can; Go's does (L37), Java's (L38), and ARM
   assembly's (L51), whose simulator is JavaScript and stops at the read.
 - **Flake inputs** (2026-12-17), each in its own commit, each kept after the full check passed
   with it against the framework's line:
@@ -1948,13 +1948,29 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   tried. The package moves when teavm-javac does.
 - **Three patches,** each for something a program needs and does not get:
   - `stdin.patch`: TeaVM's `System.in` always fails and its `IO` has no `readln`. One class reads
-    `System.in` through an import beside the console's two, and `IO` gets its two `readln`.
+    `System.in` through two imports beside the console's own, and `IO` gets its two `readln`.
   - `patterns.patch`: javac fails on a switch with two patterns of one record that has a primitive
     component, and on an enum constant among patterns. TeaVM links both; three classes that javac
     names for them were not in the library it reads, and are now, as stubs.
   - `messages.patch`: one line. TeaVM's errors came with their places unfilled (`Method {{m0}} was
     not found`).
   None is sent upstream yet: they are the author's to send.
+- **`Scanner`** (2026-12-22), which nearly every first program that reads input uses, is not in
+  TeaVM's library. Apache Harmony's (Apache-2.0, as is TeaVM's regular expression engine, which
+  comes from it) is added to it, with `InputMismatchException`: two files in `_java/classlib`,
+  each saying what was changed. Measured against OpenJDK 25's on 1600 sequences of calls: the
+  tokens, lines and kinds of exception are the same, except that `nextInt` refuses digits other
+  than 0 to 9, as TeaVM's `Integer.parseInt` does. An exception's text differs where a number is
+  out of range. Harmony's gave other results after a wrong token, at the end of the input, and
+  for a number that `hasNextInt` had seen before a `nextLine`: those are changed to Java's. Not
+  there: the constructors from a channel or a `Path`, `reset`, `tokens` and `findAll`. It reads
+  numbers as English writes them, the one locale of TeaVM's library here; that library's
+  `DecimalFormat`, which Harmony's asks, made a program half as large again. A program with a
+  `Scanner` is about 230 KB larger, made in the page, and the download 15 KB.
+- **Input during a run** (the framework's D97). Without input given before Run, a read of
+  `System.in` asks the reader for a line and waits for it. The read sleeps as any of TeaVM's
+  threads does, so no JSPI is needed and every browser can. The typed line is printed where the
+  program asked, as a terminal shows it. Input given before Run is all of it, as from a file.
 - **Licences.** javac is GPL-2.0-only WITH Classpath-exception-2.0. The module links it with TeaVM
   (Apache-2.0), which GPL-2.0 alone does not allow and the exception does. So the build fails on a
   source file of javac whose header does not grant it, and the package carries the complete source
@@ -1969,6 +1985,9 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
 - **A run** is javac, TeaVM and the program's own WebAssembly module, a new instance each time. It
   ends when `main` has returned and no thread waits. Threads are TeaVM's: they take turns on the
   worker's event loop. The policy is `eval`: TeaVM's runtime makes its calls with `new Function`.
+  Two playgrounds of a page share the worker, so their runs can overlap: each has its own instance,
+  input, output and answer, the compilers take one program at a time, and Stop ends one run alone
+  (`java-input` checks both).
 - **An uncaught exception** reaches JavaScript without its class or its stack. A small class,
   compiled by the same javac beside the program (`launcher.ts`), calls `main` and prints the
   exception as `java` does, with its causes; the line in the document gets a diagnostic. The places
@@ -1979,7 +1998,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   `javap` is in the module), and `java-bytecode` compares it with the JDK's.
 - **The class library** is TeaVM's: collections, streams, records, `java.time`, text, regular
   expressions, `BigDecimal`, threads; `java.nio.file` on a file system in memory, with part of its
-  methods. Not there: `Scanner`, virtual threads, the executors and `CompletableFuture`,
+  methods. Not there: virtual threads, the executors and `CompletableFuture`,
   `java.util.concurrent.locks`, `Gatherers`, `java.io`'s file streams, `HttpClient`. An import of
   one, or its full name, gets a sentence that this playground does not have it, in place of
   javac's `cannot find symbol`; its short name alone keeps javac's words, which are also those for

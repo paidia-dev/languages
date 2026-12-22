@@ -104,9 +104,9 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Dart | `stdin.readLineSync()` | the `List<String>` argument of `main` | |
 | C# | `Console.ReadLine` | `args` | |
 | F# | `stdin.ReadLine`, `Console.ReadLine` | the argument of the `[<EntryPoint>]` function | |
+| Java | `Scanner`, `IO.readln`, `System.in` | `main`'s `String[]` | yes |
 | BQN | `•GetLine`, `•term` | `•args` | |
 | Uiua | `&sc`, `&rs`, `&ru` | `&args` | |
-| Java | `IO.readln`, `System.in` | `main`'s `String[]` | |
 | WebAssembly | | a call of an exported function, such as `fib 10` | |
 | jq | the JSON it filters | its options | |
 | Forth | `KEY`, `ACCEPT` | | |

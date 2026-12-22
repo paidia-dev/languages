@@ -3,8 +3,8 @@
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
- * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages and of the
- * BEAM's threads load.
+ * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages, of the
+ * BEAM's threads and of Java's input load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
@@ -173,4 +173,26 @@ await beam("elixir", [
   'IO.puts("area #{Shape.area({:square, 3})}")',
   "Task.await(Task.async(fn -&gt; Enum.sum(1..10) end)) |&gt; IO.inspect()",
 ]);
+// Java asks for each line its program reads (docs/plan.md L38, the framework's D97).
+await writeFile(
+  join(out, "java.html"),
+  page(
+    "Java input test",
+    [
+      '<paidia-playground id="ask" language="java" base="/">',
+      "<pre><code>void main() {",
+      "    var in = new Scanner(System.in);",
+      '    IO.print("How many? ");',
+      "    var count = in.nextInt();",
+      "    in.nextLine();",
+      '    IO.print("Name? ");',
+      "    var name = in.nextLine();",
+      '    IO.println((name + " ").repeat(count) + in.hasNext());',
+      "}",
+      "</code></pre>",
+      "</paidia-playground>",
+    ],
+    ['<link rel="stylesheet" href="/element/static.css">'],
+  ),
+);
 console.log(`prepared ${out}`);

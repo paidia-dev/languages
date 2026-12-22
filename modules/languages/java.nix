@@ -17,7 +17,7 @@
 #                            cancellation
 #   checks.java-examples     the examples again, as the kit does not count them
 #                            separately
-#   checks.java-input        stdin and arguments reach the program
+#   checks.java-input        stdin, typed lines and arguments reach the program
 #                            (languages/java/input.check.ts)
 #   checks.java-bytecode     the bytecode listing against the JDK's own javap
 #                            (languages/java/bytecode.check.ts)
@@ -34,8 +34,12 @@
 #
 # The class library is TeaVM's, not the JDK's: collections, streams, records,
 # java.time, text, regular expressions and files in memory (java.nio.file) are
-# there; Scanner, the executors and the network are not, and an import of one
-# says so.
+# there, and Scanner, which is Apache Harmony's (_java/classlib); the executors
+# and the network are not, and an import of one says so.
+#
+# A program that reads input it was not given before the run asks the reader for
+# each line (`features = [ "input" ]', the framework's D97): TeaVM suspends the
+# thread, so no JSPI is needed.
 #
 # Licences, each shipped beside the files: javac is OpenJDK's (GPL-2.0-only WITH
 # Classpath-exception-2.0). The exception is what lets it be linked with TeaVM
@@ -122,7 +126,7 @@ let
       inherit (self.packages.${system}) java-grammar java-workers;
       source = {
         name = "Java";
-        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library: most of java.lang, java.util and java.time, but no Scanner, thread pools or network.";
+        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library: most of java.lang, java.util and java.time, but no thread pools or network.";
         aliases = [ ];
         extensions = [ ".java" ];
         inherit outputs;
@@ -188,6 +192,7 @@ let
                   "sdk.bin"
                   "classlib.bin"
                 ];
+                features = [ "input" ];
                 inherit probes;
                 policy = "eval";
               }
@@ -244,6 +249,8 @@ in
             raw "konsoletyper/teavm/0.17.0/LICENSE" "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=";
           "teavm.NOTICE" =
             raw "konsoletyper/teavm/0.17.0/NOTICE" "sha256-bCszcqa+7n+6rUgiSKwPWtKwmdkv8qUowEJhzJwGNvQ=";
+          "harmony.NOTICE" =
+            raw "apache/harmony/02970cb7227a335edd2c8457ebdde0195a735733/classlib/NOTICE" "sha256-UZbIeydgvihZR4H13d4IFMoYj23rV6N+l7TVlQo3uy0=";
           "hppc.NOTICE" =
             raw "carrotsearch/hppc/0.10.0/NOTICE.txt" "sha256-sMVnXYsqzdOwYmdPOHGRiYm0+sbYAWvNhg8mQJ2E44g=";
           "rhino.LICENSE" =
@@ -269,7 +276,9 @@ in
           javac-source.tar.xz here, with every change; JOpt Simple in it: MIT.
         TeaVM 0.17.0: Apache-2.0, https://github.com/konsoletyper/teavm; in its class
           library threeten-bp (BSD-3-Clause), Joda-Time's time zones (Apache-2.0),
-          CLDR's data (Unicode-3.0), jzlib 1.1.3 (BSD-3-Clause).
+          CLDR's data (Unicode-3.0), jzlib 1.1.3 (BSD-3-Clause), and here also Apache
+          Harmony's Scanner and InputMismatchException (Apache-2.0), changed as each file
+          says: nix/classlib in javac-source.tar.xz.
         Rhino 1.9.1, unmodified: MPL-2.0, https://github.com/mozilla/rhino, tag
           Rhino1_9_1_Release.
         ASM: BSD-3-Clause, https://gitlab.ow2.org/asm/asm. HPPC 0.10.0: Apache-2.0.

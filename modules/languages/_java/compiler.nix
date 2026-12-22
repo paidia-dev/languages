@@ -51,9 +51,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   # What a program needs and does not get:
   #   stdin     the class library's `System.in' always fails and its `IO' has no
-  #             `readln'. Two classes, `System.in' reading through one import and
+  #             `readln'. Two classes, `System.in' reading through two imports and
   #             `IO' with its two `readln', join the library that javac types
-  #             against and the one a program is linked with.
+  #             against and the one a program is linked with. So does the library's
+  #             missing `Scanner', with its exception: ./classlib, Apache Harmony's.
   #   patterns  javac fails on two patterns of a record with a primitive component,
   #             and on an enum constant among patterns: TeaVM links both, but three
   #             classes javac names for them are not in the library it reads.
@@ -76,6 +77,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   # archive goes beside `build/', which Gradle empties before a first build.
   # Its page (`ui') is not built.
   postPatch = ''
+    cp -r ${./classlib} compiler/src/classlibEmu/java/org/teavm/classlib/java/util
     grep -qx 'jdk.revision=${jdkRevision}' <(sed 's/\r$//; $a\' gradle.properties)
     sed -i '/^include "ui"$/d' settings.gradle
     substituteInPlace javac/build.gradle --replace-fail \

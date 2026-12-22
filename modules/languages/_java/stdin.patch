@@ -21,16 +21,17 @@
      outputs.file outputFile
      doLast {
          def jar = input.singleFile
-@@ -91,7 +97,18 @@
+@@ -91,7 +97,19 @@
              if (entry == null) {
                  throw new GradleException("$classlibEntry not found in $jar")
              }
 -            zip.getInputStream(entry).withCloseable { file.bytes = it.bytes }
-+            // The library, then the two console classes: the last of a name is the one read.
++            // The library, then the classes changed and added: the last of a name is the one read.
 +            new DataOutputStream(new java.util.zip.GZIPOutputStream(file.newOutputStream())).withCloseable { out ->
 +                new java.util.zip.GZIPInputStream(zip.getInputStream(entry)).withCloseable { out << it }
-+                for (name in ["TConsoleInputStream", "TIO"]) {
-+                    def path = "org/teavm/classlib/java/lang/${name}.class".toString()
++                for (name in ["lang/TConsoleInputStream", "lang/TIO", "util/TInputMismatchException",
++                        "util/TScanner", 'util/TScanner$DataType', 'util/TScanner$DecimalFormat']) {
++                    def path = "org/teavm/classlib/java/${name}.class".toString()
 +                    def data = emulated.classesDirs.asFileTree.matching { include path }.singleFile.bytes
 +                    out.writeShort(path.bytes.length)
 +                    out.write(path.bytes)
@@ -43,39 +44,64 @@
  }
 --- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TConsoleInputStream.java
 +++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TConsoleInputStream.java
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,58 @@
 +/*
 + * SPDX-FileCopyrightText: 2026 The Paidia contributors
 + * SPDX-License-Identifier: Apache-2.0
 + */
 +package org.teavm.classlib.java.lang;
 +
++import java.io.IOException;
 +import java.io.InputStream;
++import java.io.InterruptedIOException;
 +import org.teavm.interop.Import;
 +
-+/** {@code System.in}: the bytes the page gives, through one import beside the console's two. */
++/**
++ * {@code System.in}: the bytes the page gives, through two imports beside the console's own. A
++ * read that finds none yet puts its thread to sleep until the reader's next line is there.
++ */
 +class TConsoleInputStream extends InputStream {
-+    @Override
-+    public int read() {
-+        return getByteStdin();
-+    }
++    private static final int NOT_YET = -2;
 +
 +    @Override
-+    public int read(byte[] b, int off, int len) {
-+        int count = 0;
-+        while (count < len) {
-+            int next = getByteStdin();
-+            if (next < 0) {
-+                return count == 0 ? -1 : count;
++    public int read() throws IOException {
++        int next = getByteStdin();
++        while (next == NOT_YET) {
++            awaitStdin();
++            try {
++                // The page ends this sleep when it has the line, or the end of the input.
++                Thread.sleep(Integer.MAX_VALUE);
++            } catch (InterruptedException e) {
++                throw new InterruptedIOException();
 +            }
-+            b[off + count++] = (byte) next;
++            next = getByteStdin();
 +        }
-+        return count;
++        return next;
 +    }
 +
-+    /** The next byte, from 0 to 255, or -1 at the end. */
++    /** Waits for the first byte only, as a terminal's line is all there is to read. */
++    @Override
++    public int read(byte[] b, int off, int len) throws IOException {
++        if (len == 0) {
++            return 0;
++        }
++        int count = 0;
++        for (int next = read(); next >= 0; next = getByteStdin()) {
++            b[off + count++] = (byte) next;
++            if (count == len) {
++                break;
++            }
++        }
++        return count == 0 ? -1 : count;
++    }
++
++    /** The next byte, from 0 to 255; -1 at the end, {@code NOT_YET} before the reader's line. */
 +    @Import(name = "getbyteStdin", module = "teavmConsole")
 +    private static native int getByteStdin();
++
++    /** Says that the sleep which follows ends with the reader's next line. */
++    @Import(name = "awaitStdin", module = "teavmConsole")
++    private static native void awaitStdin();
 +}
 --- a/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TIO.java
 +++ b/compiler/src/classlibEmu/java/org/teavm/classlib/java/lang/TIO.java

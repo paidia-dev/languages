@@ -7,8 +7,9 @@
  * document's own class first, else the only class that has one. What the program prints streams
  * as `text/x-ansi`. A compile error ends with status `error` and javac's diagnostics; an
  * uncaught exception with its stack on stderr and a diagnostic at the document's line, where the
- * browser gives WebAssembly's places (WebKit does not). `System.in` and `IO.readln` read the
- * reader's input text, and the arguments are `main`'s. A program that never ends is the host's
+ * browser gives WebAssembly's places (WebKit does not). `System.in`, `Scanner` and
+ * `IO.readln` read the reader's input text, or without one ask for each line as they need it (the
+ * framework's D97); the arguments are `main`'s. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
@@ -83,9 +84,9 @@ function start(java: Java, outputs: OutputDecl[]) {
     name: "java",
     outputs,
     produce: {
-      run: async ({ document, context, emit, stdin, argv }) => {
+      run: async ({ document, context, emit, stdin, argv, host, input, signal }) => {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const compiled = await java.compile(sources(document.text, hidden));
+        const compiled = await java.compile(sources(document.text, hidden), signal);
         const items = report(compiled);
         if (!compiled.ok) return { status: "error", items };
 
@@ -108,7 +109,7 @@ function start(java: Java, outputs: OutputDecl[]) {
             ],
           };
 
-        const { module, problems } = await java.link(compiled, main);
+        const { module, problems } = await java.link(compiled, main, signal);
         if (module === undefined) {
           const at = positions(document.text);
           items.push({
@@ -133,7 +134,13 @@ function start(java: Java, outputs: OutputDecl[]) {
         let stderr = "";
         const outcome = await runProgram(
           module,
-          { stdin: stdin ?? "", argv: argv ?? [] },
+          {
+            stdin: stdin ?? "",
+            argv: argv ?? [],
+            // Input given before the run is all of it, as with `java Main.java < file`.
+            ask: stdin === undefined && host.features.includes("input") ? input : undefined,
+            signal,
+          },
           (stream, text) => {
             // The stack an uncaught exception prints is the last thing on it.
             if (stream === "stderr") stderr = (stderr + text).slice(-65536);
@@ -144,9 +151,9 @@ function start(java: Java, outputs: OutputDecl[]) {
         return { status: end.status, items: [...items, ...end.items] };
       },
 
-      bytecode: async ({ document, context }) => {
+      bytecode: async ({ document, context, signal }) => {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const compiled = await java.compile(sources(document.text, hidden));
+        const compiled = await java.compile(sources(document.text, hidden), signal);
         if (!compiled.ok) return { status: "error", items: report(compiled) };
         const path = compiled.files[0]?.path;
         const source = document.text.split(/\r\n|\n|\r/);

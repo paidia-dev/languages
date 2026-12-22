@@ -158,8 +158,8 @@ example named `input.<ext>` that defaults to an empty input: the site shows `inp
 Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
 takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
 prove.) A program that reads while it runs gets each line from `ctx.input()`, on a variant with the
-feature `input`: the lines of the page's input field, or, where that is empty, the reader's, asked
-for as the program needs them. `arm64`'s `check.ts` proves both.
+feature `input`, as in `go` and `java`: the lines of the page's input field, or, where that is
+empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` proves both.
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant

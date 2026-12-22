@@ -106,3 +106,22 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("a Java program that reads its input asks for each line while it runs", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto(`${SITE}/java.html`);
+  const playground = page.locator("#ask");
+  await playground.getByRole("button", { name: /^Run(:|$)/ }).click();
+  const line = playground.locator(".pg-ask input");
+  await expect(line).toBeVisible({ timeout: 180_000 });
+  await expect(playground.locator(".pg-ask-prompt")).toHaveText("How many? ");
+  await line.fill("2");
+  await line.press("Enter");
+  await expect(playground.locator(".pg-ask-prompt")).toHaveText("Name? ");
+  await line.fill("Ada Lovelace");
+  await line.press("Enter");
+  await playground.getByRole("button", { name: "End of input" }).click();
+  await expect(playground.locator(".pg-output")).toContainText(
+    "How many? 2\nName? Ada Lovelace\nAda Lovelace Ada Lovelace false",
+  );
+});
