@@ -680,9 +680,8 @@ through a remote (L46).
   `pids`, and its default of 128 processes and threads caps a session at about ten documents.
   `TZ` names a zone file, because the server's log stamps local time and a jail has no
   `/etc/localtime`.
-- **Libraries.** Init, Std and Lean are the toolchain's. Batteries and Mathlib come later, as
-  an option of the engine (`engines.lean pkgs { libraries = [ … ]; }`) with Lake requiring
-  them in the workspace. They are remote-only. Batteries is 94 MB plus most of `Lean`. The
+- **Libraries.** Init, Std and Lean are the toolchain's. A site adds others with `libraries` (L62).
+  They are remote-only. Batteries is 94 MB plus most of `Lean`. The
   closure of `Mathlib.Data.Real.Basic` is 352 MB. All of Mathlib is 5.4 GB plus the core, and a
   full Mathlib build takes hours, so it is a site's own build, never the cache's (L7).
 - **Licences.** Lean, its libraries and the grammar (vscode-lean4's `lean4.json`, by way of
@@ -4382,3 +4381,63 @@ Sizes of the examples the checks build, on disk and to download (brotli):
 
 Their licences: MIT (`inspect`, `preact`, `coq-record-update`), Unlicense (`list_util`),
 BSD-3-Clause (`rsc.io/quote`, `golang.org/x/text`, `ieee754`), ISC (`graceful-fs`, which must fail).
+
+### L62. A site's own libraries: Scala, Gleam, Ruby, Scheme, SQL and Lean (2026-12-22)
+
+Six more languages take `libraries` and `sources` in L61's shape; `docs/guide.md` has the table.
+
+- **Scala** takes a library in the words of its build tools, `{ dep = "com.lihaoyi::fansi::0.5.1";
+  hash; }`. Coursier fetches it from Maven Central with what it needs, in one derivation with a hash,
+  as nixpkgs has no Scala libraries. Each jar becomes two files: its types (TASTy), which both
+  workers' compilers read, and its Scala.js code, which only a run links. The site's own code goes in
+  as text and is compiled with each program, because the page's compiler cannot write TASTy; the
+  build compiles it once, to find its mistakes.
+- **A Scala library's macros do not run,** so `derives` of circe or upickle, and sourcecode, do not
+  work; cats, fansi and the parser combinators do. The compiler would first link itself anew with the
+  macros (30 to 60 s). It then lacks parts of Java's reflection and of
+  `java.nio.file`, and it cannot wait for a file of the class path inside a macro. A program that uses
+  one gets an error that names it, and the build's log says which libraries define some.
+- **Gleam** has its own lock file: a directory with a `gleam.toml` and a `manifest.toml`, as for npm.
+  Each Hex package is fetched by the manifest's checksum, and compiled at build time by the package's
+  own compiler. Each run gets fresh copies of the modules, so a counter in one starts anew; the
+  standard library is loaded once. Of 20 packages tried, 16 build, lustre among them.
+- **Ruby** takes the names of nixpkgs' `rubyPackages_4_0`, gems made as those are, and sources with a
+  gemspec. The build writes signatures of a library from its source, from which TypeProf answers hover
+  and completion. A gem with a C part is refused, as Ruby in a page loads no C.
+- **Scheme** takes the names of nixpkgs' `akkuPackages`, the packages of Akku and Snow, where they
+  have R7RS libraries. The build loads each library in the page's own Chibi, so one that needs a
+  library Chibi lacks stops the build. Of 33 tried, about 20 build.
+- **SQL has databases, no libraries.** SQLite has no packages, and an extension is C in its build. A
+  source is a script, which the build runs with the package's own SQLite, or a database file.
+  `ATTACH 'shop' AS shop` opens a copy of it in memory, as `ATTACH` opens a file elsewhere; the run may
+  change it, and the next run has the first state again. The editor completes its tables, and the
+  schema output has a tree for it. Attached by name rather than opened for every program, a site can
+  have several, and a program says which one it reads.
+- **Lean,** on a remote, takes the names of nixpkgs' `leanPackages`. A compiled module is read only by
+  the version of Lean that wrote it, so the set is built with this package's Lean. nixpkgs has the
+  revisions for its own Lean, 4.35: Cli, Qq and plausible compile with 4.37.1 too, Batteries does not. So
+  `libraries` may also be a function of the set, which can change a revision. The packages stay in the
+  store and in the jail's closure, and `LEAN_PATH` names them, so Lake's workspace stays empty (L23
+  meant Lake to require them there). Mathlib was not tried: it is hours of building, which a site does
+  itself.
+- **Without the arguments** these six packages moved once, as their workers now read
+  `libraries.json`.
+
+Sizes of the examples the checks build, on disk and to download (brotli):
+
+| Library | On disk | To download |
+|---|---|---|
+| Scala: `fansi` 0.5.1 with the one library it needs | 389.2 kB | 105.3 kB |
+| Gleam: `gleam_json` 3.1.0 | 21.6 kB | 5.0 kB |
+| Ruby: `rainbow` 3.1.1 | 27.2 kB | 5.7 kB |
+| Scheme: `lassik-string-inflection` 0.2.0 | 4.1 kB | 0.8 kB |
+| SQL: a script with one table | 24.6 kB | 0.2 kB |
+| Lean: `Cli` 4.35.0 | 5.3 MB on the server | none |
+
+For scale, not in a check: Scala's `cats-core` 2.13.0 with `cats-kernel` is 23 MB, 3.9 MB to
+download; Gleam's lustre 5.8.0 is 979.9 kB, 162.6 kB to download; Lean's Batteries 4.37.0 is 126 MB on the
+server.
+
+Their licences: MIT (`fansi`, `sourcecode`, `rainbow`, `Cli`), Apache-2.0 (`gleam_json`), ISC
+(`lassik-string-inflection`); of those that must fail, MIT (`redcarpet`) and Apache-2.0
+(`simplifile`).

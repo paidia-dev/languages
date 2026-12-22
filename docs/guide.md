@@ -258,6 +258,14 @@ paidia.languages = {
   };
   javascript = { libraries = [ ./npm ]; sources.greeting = ./greeting.ts; };
   rocq = { libraries = [ "coq-record-update" ]; sources.Mine = ./Mine; };
+  scala = {
+    libraries = [ { dep = "com.lihaoyi::fansi::0.5.1"; hash = "sha256-…"; } ];
+    sources.greeting = ./greeting;
+  };
+  gleam = { libraries = [ ./gleam ]; sources.greeting = ./greeting; };
+  ruby = { libraries = [ "rainbow" ]; sources.greeting = ./greeting.rb; };
+  scheme = { libraries = [ "lassik-string-inflection" ]; sources.greeting = ./greeting; };
+  sql.sources.shop = ./shop.sql;
 };
 ```
 
@@ -269,6 +277,12 @@ paidia.languages = {
 | JavaScript, TypeScript | directories with a `package.json` and its `package-lock.json`: every entry of `dependencies`; `{ src = ./npm; imports = [ "preact" "preact/hooks" ]; }` names modules | a TypeScript or JavaScript file, or a directory of them, checked strictly | a package that needs Node.js's modules; in TypeScript also one without types |
 | Rocq | names in `pkgs.rocqPackages_9_1`; packages with a `src`; sources with a `_CoqProject` or a `dune` theory | a directory, `From Mine Require Import Greeting.`, or a `.v` file | a library with an OCaml plugin, so MathComp 2 |
 | Rocq on a remote | names in `pkgs.rocqPackages_9_3`; packages made with that set, OCaml plugins included; sources as in Rocq | as in Rocq | a plugin in a source: it takes a package |
+| Scala | `{ dep; hash; }`: `dep` in the words of Scala's build tools, for Scala 3 and Scala.js 1, and the hash of it with all it needs from Maven Central (`lib.fakeHash` first, then the one Nix names); a jar, or a directory of jars | a `.scala` file or a directory of them, each with a `package` and none with a main method; compiled with each program | a library for the JVM alone, or one that needs npm; a library's macros do not run, so neither does `derives` where it is one |
+| Gleam | directories with a `gleam.toml` and the `manifest.toml` that `gleam deps download` writes: every entry of `dependencies`; with a `src`, the package itself | a module, a directory of modules (`greeting/polite.gleam` is `greeting/polite`), or a Gleam package; with JavaScript of their own (`.mjs`) | a package that needs Node.js's modules, or Erlang |
+| Ruby | names in `pkgs.rubyPackages_4_0`; gems as `pkgs.buildRubyGem` makes them; sources with a gemspec | a `.rb` file, `require "greeting"`, or a directory, `require "greeting/polite"` | a gem with a C part |
+| Scheme | names in `pkgs.akkuPackages`; packages like them, or sources, with R7RS libraries (`.sld`) | a `.sld` file or a directory of them: `greeting/polite.sld` is `(greeting polite)` | a library with a C part, or for R6RS alone |
+| SQL | | databases: a script of SQL, which the build runs, or an SQLite file; `ATTACH 'shop' AS shop` opens a copy of `shop`, which ends with the run | extensions of SQLite, which are C |
+| Lean, on a remote | names in `pkgs.leanPackages`, built by the package's Lean; or a function of that set, for a package at another revision (below) | a `.lean` file, `import Greeting`, or a directory of modules: `Greeting/Polite.lean` is `Greeting.Polite` | a revision that this Lean does not compile |
 | OCaml, OxCaml | findlib libraries, `[ pkgs.ocamlPackages.angstrom ]` | a dune library (a `dune` file with `(library (name mine))`) | |
 | R | names in `pkgs.rPackages` (below) | an R package, a directory with a `DESCRIPTION` file: `library(mine)` takes it. A name that is not the one in `DESCRIPTION` stops the build | a package that calls a C function which Emscripten does not have |
 | Haskell | `hs: [ hs.lens ]` | a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) | |
@@ -280,13 +294,14 @@ paidia.languages = {
 | Nix | sources, `fetchFromGitHub { repo = "flake-utils"; … }`, found as `<flake-utils>` | `{ mine = ./mine; }`: a file or a directory, found as `<mine>` | a file that does not parse; packages of nixpkgs |
 | Python | `packages` (below) | | |
 
-What holds for the first six rows:
+What holds for the rows down to Lean's:
 
 - **The build stops** at a library that does not compile or needs what a browser lacks. The message
   has the library's name and the reason:
   `paidia: prolog: native: it has a C part (twice.c), which the SWI-Prolog of a page cannot load`.
-- **The editor knows them** as the run does: errors, hover and completion. A definition in a library
-  does not open, as the framework's editor goes only to places in the page's own code.
+- **The editor knows them** as the run does: errors, hover and completion, where the language has
+  them (Scala has errors alone). A definition in a library does not open, as the framework's editor
+  goes only to places in the page's own code.
 - **A library that is not there** is the tool's own error, followed by the list of what is:
   `This playground has inspect, greeting.polite.`
 - **Contributions of several modules merge**, as below. A library named twice in two versions, or
@@ -300,6 +315,23 @@ What holds for the first six rows:
   (`licenseText`) where its source has one. An npm library's names every package bundled into it.
   "Not found" means that neither the package nor a known text at the root of its source says it.
 - **Without either argument** a language's package is the one the binary cache has.
+
+nixpkgs has Lean's packages for the version of its own Lean, which may be older than this
+repository's. Where one does not compile, take the revision for this one:
+
+```nix
+paidia.languages.lean.libraries = lean: [
+  (lean.batteries.overrideAttrs {
+    version = "4.37.0";
+    src = pkgs.fetchFromGitHub {
+      owner = "leanprover-community";
+      repo = "batteries";
+      tag = "v4.37.0";
+      hash = "sha256-…";
+    };
+  })
+];
+```
 
 `checks.<id>-libraries` runs a program with one library and one source, asks the editor about both,
 and builds one that must fail. For another language: `modules/languages/_libraries.nix` (its header
