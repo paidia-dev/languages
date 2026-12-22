@@ -151,6 +151,20 @@ expect(
   /^ok\nvalue \(1 2 3 .* 100 \.\.\.\)\n$/,
 );
 expect(
+  "an error whose data, stack or message cannot be read is told without it",
+  [
+    await run('(println 1)\n(throw (ex-info "x" {:a (map #(throw (js/Error. "inner")) [1])}))'),
+    ...(await Promise.all(
+      ["stack", "message"].map((key) =>
+        run(
+          `(throw (js/Object.defineProperty (js/Error. "y") "${key}" #js {:get #(throw (js/Error. "no"))}))`,
+        ),
+      ),
+    )),
+  ].join("; "),
+  /^error\nstdout 1\n\nstderr main\.cljs:2:9: x\nThe error's data cannot be printed\.\n[^;]*; error\nstderr main\.cljs:1:1: y\n[^;]*; error\nstderr main\.cljs:1:1: An error that cannot be printed\n/,
+);
+expect(
   "the run waits for the last form's promise and for timers, and drops what comes later",
   await run(
     [

@@ -82,6 +82,11 @@ test("ClojureScript runs a program with input, completes and shows an error", as
   expect(deep.status).toBe("error");
   expect(deep.text).toMatch(/call stack|recursion/i);
 
+  // One whose data cannot be printed is told at once too.
+  const mute = await run("mute", '(throw (ex-info "x" {:a (map #(throw (js/Error. "y")) [1])}))\n');
+  expect(mute.status).toBe("error");
+  expect(mute.text).toMatch(/^main\.cljs:1:\d+: x\nThe error's data cannot be printed\./);
+
   // An error in a promise that a form gives and nothing waits for ends the run, at its place;
   // `await` waits for what the last form gives.
   const lost = await run(

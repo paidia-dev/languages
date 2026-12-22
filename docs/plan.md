@@ -2162,9 +2162,11 @@ unmodified (L20).
 - **Each program runs in a worker of its own** (`program.ts`), which the run worker starts from a
   `blob:` URL, as the JavaScript package does, and ends with the run. ClojureScript writes on
   JavaScript's own types (`extend-type js/Date`), so runs in one worker would see each other's. An
-  endless program is stopped with its worker, on Stop or at the limit, and the compiler stays. The
-  next run's worker is started once a run has ended, with the libraries loaded: a run costs what it
-  did in one worker, and 0.1 to 0.3 s more only right after another, under a load of 60 to 80.
+  endless program is stopped with its worker, on Stop or at the limit, and the compiler stays. What
+  it printed is shown, but after 10,000 writes output is gathered for 40 ms, so the last lines
+  before an endless loop can be lost. The next run's worker is started once a run has ended, with
+  the libraries loaded: a run costs what it did in one worker, and 0.1 to 0.3 s more only right
+  after another, under a load of 60 to 80.
 - **Promises.** `^:async` and `await` work. A run ends when the last form's promise has settled and
   its timeouts have fired, 15 s after the program at the latest; then what still waits is dropped,
   and a line says so, of an interval too. An error in a timer, or in a promise that nothing handles,
@@ -2175,7 +2177,8 @@ unmodified (L20).
 - **Macros of the program** are defined in its own text, though ClojureScript wants them in a file
   of their own. One runs as the program is compiled, in the run worker, so it cannot call the
   program's functions: an error says so. What it prints goes to stderr. The next program gets a new
-  compiler, and JavaScript's types as they were.
+  compiler, and JavaScript's types as they were. A promise that a macro leaves rejected restarts
+  the run worker, for the framework takes it for a fault of the worker's.
 - **The editor compiles and runs nothing of the document,** its macros neither: a macro's use counts
   as nothing. Where one may define a name, a hint says once that no unknown name is marked from
   there on. A name counts as local where it stands in the first vector of a form around it, so a

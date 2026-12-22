@@ -1,7 +1,7 @@
 (ns page.runtime
   "What a program runs on: `cljs.core` and the libraries it can require, compiled ahead. Each run
   loads this file afresh, so nothing of one run is in another. The functions here are the run
-  worker's hold on it (../../../execute.ts)."
+  worker's hold on it (../../../program.ts)."
   (:require [cljs.math]
             [cljs.pprint]
             [cljs.reader]
@@ -50,4 +50,7 @@
                     ;; Anything can be thrown.
                     (str "Thrown: " (show error)))
          :data (when data
-                 (binding [*print-length* 20] (show data)))}))
+                 (try
+                   (binding [*print-length* 20] (show data))
+                   ;; A lazy sequence in it may fail in turn.
+                   (catch :default _ "The error's data cannot be printed.")))}))

@@ -74,6 +74,14 @@ scope.addEventListener("unhandledrejection", (event) => {
   failed((event as PromiseRejectionEvent).reason);
 });
 
+function tried<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
 async function run({ units, argv, input }: Job): Promise<Said> {
   if (input !== "") lines.push(...input.replace(/\r?\n$/, "").split(/\r?\n/));
   runtime.prepare(
@@ -85,10 +93,14 @@ async function run({ units, argv, input }: Job): Promise<Said> {
 
   let loaded: Loaded | undefined;
   let current: Unit | undefined;
+  // The error is the program's own value, so reading its message or its stack can fail in turn.
   const stopped = (error: unknown): Said => ({
     stop: {
-      ...runtime.describe(error),
-      calls: (loaded?.trace(error) ?? []).map((c) => ({ ...c, unit: units.indexOf(c.unit) })),
+      ...(tried(() => runtime.describe(error)) ?? { message: "An error that cannot be printed" }),
+      calls: (tried(() => loaded?.trace(error)) ?? []).map((c) => ({
+        ...c,
+        unit: units.indexOf(c.unit),
+      })),
       ...(current ? { last: units.indexOf(current) } : {}),
     },
   });

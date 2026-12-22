@@ -52,10 +52,21 @@ export async function loadExecute(): Promise<Execute> {
         const stop = () => reject(new Error("The run was stopped"));
         if (signal.aborted) stop();
         signal.addEventListener("abort", stop, { once: true });
-        worker.listen((said: Said) => {
-          if ("stream" in said) print(said.stream, said.text);
-          else resolve(said);
-        }, reject);
+        worker.listen(
+          (said: Said) => {
+            if ("stream" in said) print(said.stream, said.text);
+            else resolve(said);
+          },
+          (message) =>
+            resolve({
+              stop: {
+                message: message
+                  ? `The program's worker failed: ${message}`
+                  : "The browser started no worker for the program",
+                calls: [],
+              },
+            }),
+        );
         worker.send({ units, argv, input } satisfies Job);
       });
       return "stop" in said ? { error: failure(program, said.stop) } : said;
