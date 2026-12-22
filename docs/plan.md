@@ -2085,7 +2085,10 @@ Each package here wires in what the language's own project already runs in the b
   lines here gives it the few names of R6RS that it needs.
 - `(faster-minikanren numbers)` has the relational arithmetic. The project's own tests, 361, run
   as `checks.scheme-minikanren`.
-- The editor knows both libraries' names, and offers them once the text names the library.
+- The editor knows both libraries' names, and offers them once the text names the library. Without
+  the import, an error at one of them names it.
+- Most published miniKanren is written with `[ ]`. The reader's code needs `( )`, and an error at
+  the first bracket says so.
 - It adds 11 KB (brotli) to the package's download.
 
 ### L47. No backend or port of our own (2026-12-21)

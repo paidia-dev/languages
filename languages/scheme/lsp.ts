@@ -29,7 +29,7 @@ import {
 import { type Chibi, startChibi } from "./chibi.ts";
 import { definitions, prepare } from "./program.ts";
 import { type Atom, atomAt, atoms, type Datum, Lines, read } from "./reader.ts";
-import { STANDARD, type Standard, standard } from "./standard.ts";
+import { available, importHint, STANDARD, standard } from "./standard.ts";
 
 const world = (
   globalThis as unknown as {
@@ -67,10 +67,11 @@ function diagnose(document: Document): Diagnostic[] {
     const unbound = new Set(names);
     for (const { atom, quoted } of atoms(form)) {
       if (quoted || !unbound.has(atom.text)) continue;
+      const hint = importHint(atom.text, text);
       found.push({
         range: lines.range(atom),
         severity: WARNING,
-        message: `${atom.text} is used but defined nowhere`,
+        message: `${atom.text} is used but defined nowhere${hint ? `. ${hint}` : ""}`,
         source: SOURCE,
       });
     }
@@ -125,10 +126,6 @@ function defined(text: string, forms: readonly Datum[]): Defined[] {
   }
   return found;
 }
-
-/** R7RS is always there; a name of another library is where the text names the library. */
-const available = (entry: Standard, text: string) =>
-  entry.library.startsWith("(scheme ") || text.includes(entry.library);
 
 function hover(document: Document, position: Position): string | null {
   const { text } = document;

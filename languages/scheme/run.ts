@@ -24,7 +24,8 @@ import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import { type Chibi, startChibi } from "./chibi.ts";
 import { definitions, isDeclaration } from "./program.ts";
-import { type Datum, Lines, read } from "./reader.ts";
+import { atoms, type Datum, Lines, read } from "./reader.ts";
+import { importHint } from "./standard.ts";
 
 interface Config {
   outputs: OutputDecl[];
@@ -57,6 +58,16 @@ const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
   data: { stream: "stderr", text },
 });
+
+/** The import that a form with an undefined variable lacks, if a library here has a name it uses. */
+function missingImport(form: Datum, program: readonly Datum[], text: string): string | undefined {
+  const own = new Set(program.flatMap((f) => definitions(f).map(({ atom }) => atom.text)));
+  for (const { atom, quoted } of atoms(form)) {
+    const hint = quoted || own.has(atom.text) ? undefined : importHint(atom.text, text);
+    if (hint) return hint;
+  }
+  return undefined;
+}
 
 /** `strings` as the list Scheme's reader takes: a string literal for each. */
 function schemeList(strings: string[]): string {
@@ -92,7 +103,14 @@ async function start(config: Config): Promise<void> {
     outputs: config.outputs,
     reset() {},
     produce: {
-      async run({ document, context, emit, signal, stdin, argv }) {
+      async run({ document, context, emit, signal, stdin, argv, firstLine }) {
+        // The document may start with the page's hidden lines: the reader's are counted from 1.
+        const place = (part: Part, line: number) => {
+          if (!part.editable) return `line ${line + 1} in ${part.name}`;
+          return line < firstLine
+            ? `line ${line + 1} of the setup`
+            : `line ${line - firstLine + 1}`;
+        };
         const parts: Part[] = [
           ...context
             .filter((c) => c.role === "prelude" || c.role === "setup")
@@ -114,10 +132,8 @@ async function start(config: Config): Promise<void> {
           const lines = new Lines(part.text);
           programs.push({ part, forms: result.forms, lines });
           for (const e of result.errors) {
-            const where = part.editable ? "" : ` in ${part.name}`;
-            failures.push(
-              stderr(`Error (line ${lines.position(e.start).line + 1}${where}): ${e.message}\n`),
-            );
+            const where = place(part, lines.position(e.start).line);
+            failures.push(stderr(`Error (${where}): ${e.message}\n`));
             if (part.editable)
               diagnostics.push({
                 range: lines.range(e),
@@ -140,7 +156,6 @@ async function start(config: Config): Promise<void> {
           for (const form of forms) {
             if (signal.aborted) return "error";
             const answer = scheme.call("e", part.text.slice(form.start, form.end));
-            const line = lines.position(form.start).line + 1;
             let printed = answer.out ?? "";
             if (answer.value !== undefined) {
               if (printed !== "" && !printed.endsWith("\n")) printed += "\n";
@@ -151,8 +166,12 @@ async function start(config: Config): Promise<void> {
               if (answer.err) emit([stderr(answer.err)]);
             }
             if (answer.error !== undefined) {
-              const where = part.editable ? "" : ` in ${part.name}`;
-              const items: Item[] = [stderr(`Error (line ${line}${where}): ${answer.error}\n`)];
+              const where = place(part, lines.position(form.start).line);
+              const hint = answer.error.startsWith("undefined variable")
+                ? missingImport(form, forms, part.text)
+                : undefined;
+              const message = hint ? `${answer.error}. ${hint}` : answer.error;
+              const items: Item[] = [stderr(`Error (${where}): ${message}\n`)];
               if (part.editable)
                 items.push({
                   kind: DIAGNOSTICS,
@@ -160,7 +179,7 @@ async function start(config: Config): Promise<void> {
                     {
                       range: lines.range(form),
                       severity: 1,
-                      message: answer.error,
+                      message,
                       source: "scheme",
                     },
                   ],

@@ -499,3 +499,14 @@ for (const entry of STANDARD) if (!byName.has(entry.name)) byName.set(entry.name
 export function standard(name: string): Standard | undefined {
   return byName.get(name);
 }
+
+/** R7RS is always there; a name of another library is where the text names the library. */
+export const available = (entry: Standard, text: string): boolean =>
+  entry.library.startsWith("(scheme ") || text.includes(entry.library);
+
+/** What to say of a name that nothing defines and that a library has which the text does not import. */
+export function importHint(name: string, text: string): string | undefined {
+  const entry = standard(name);
+  if (!entry || available(entry, text)) return undefined;
+  return `(import ${entry.library}) defines ${name}`;
+}

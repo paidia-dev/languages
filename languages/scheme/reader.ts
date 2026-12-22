@@ -94,6 +94,7 @@ export function read(text: string): Read {
   const errors: ReadError[] = [];
   const n = text.length;
   let i = 0;
+  let bracket = false;
 
   const error = (start: number, end: number, message: string) =>
     errors.push({ start, end: Math.max(end, start + 1), message });
@@ -250,7 +251,12 @@ export function read(text: string): Read {
   }
 
   function atom(start: number): Atom {
-    if (text[i] === "[" || text[i] === "]") i++; // a symbol's first character, even a separator
+    if (text[i] === "[" || text[i] === "]") {
+      i++; // a symbol's first character, even a separator
+      // One error for the text: other Schemes read them as parentheses, so there will be many.
+      if (!bracket) error(start, i, "Chibi-Scheme does not read [ ] as parentheses: write ( )");
+      bracket = true;
+    }
     while (i < n && !isDelimiter(text[i] as string)) {
       if (text[i] === "|") {
         // |...| inside a symbol

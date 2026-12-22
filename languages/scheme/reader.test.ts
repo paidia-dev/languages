@@ -26,10 +26,13 @@ describe("read", () => {
     expect(spans(text)).toEqual([text]);
   });
 
-  it("reads square brackets as Chibi does: symbols, not parentheses", () => {
-    const text = "(let ([a 1]) a)";
+  it("names square brackets, which Chibi reads as symbols, once", () => {
+    const text = "(let ([a 1] [b 2]) a)";
     const { errors, forms } = read(text);
-    expect(errors).toEqual([]);
+    expect(errors).toEqual([
+      { start: 6, end: 7, message: "Chibi-Scheme does not read [ ] as parentheses: write ( )" },
+    ]);
+    expect(read('(display "[" #\\[)').errors).toEqual([]);
     expect(forms).toHaveLength(1);
     const [form] = forms;
     expect(form).toMatchObject({ type: "list", closed: true });

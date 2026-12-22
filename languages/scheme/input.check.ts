@@ -1,9 +1,9 @@
 /**
  * Checks what a run gets and what it leaves: the reader's input (the `run`
  * output takes `stdin` and `argv`, and the program reads the first with
- * `read-line`, the second from `(command-line)`), and an interpreter that no
- * other run has. Run by the `scheme-input` check, under Node.js in the world
- * the sandbox frame gives a worker:
+ * `read-line`, the second from `(command-line)`), an interpreter that no other
+ * run has, and lines counted from the reader's first. Run by the `scheme-input`
+ * check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/scheme/input.check.ts <package-dir>
  */
@@ -16,8 +16,11 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
 let opened = 0;
 
-/** What `text` prints on stdout, run with the reader's input. */
-async function stdout(text: string, input: { stdin?: string; argv?: string[] } = {}) {
+/** What `text` prints, run with the reader's input. */
+async function stdout(
+  text: string,
+  input: { stdin?: string; argv?: string[]; firstLine?: number } = {},
+) {
   const uri = pkg.open(text, { uri: `playground:///check/input-${++opened}.scm` });
   const result = await pkg.produce(
     { output: "run", textDocument: { uri }, trigger: "run", ...input },
@@ -36,9 +39,10 @@ async function expect(
   name: string,
   run: () => Promise<{ status: string; printed: string }>,
   want: string,
+  wantStatus = "ok",
 ) {
   const { status, printed } = await run();
-  if (status === "ok" && printed === want) console.log(`ok   ${name}`);
+  if (status === wantStatus && printed === want) console.log(`ok   ${name}`);
   else {
     failed++;
     console.log(
@@ -89,6 +93,24 @@ await expect(
     return { status: "ok", printed: others.map((o) => o.printed).join(" ") };
   },
   "1 1",
+);
+await expect(
+  "a place counts from the reader's first line",
+  () => stdout("(define a 1)\n(define b 2)\na\n(car b)\n", { firstLine: 2 }),
+  "=> 1\nError (line 2): car: not a pair: 2\n",
+  "error",
+);
+await expect(
+  "a place in the hidden lines says so",
+  () => stdout("(define a 1)\n(car a)\na\n", { firstLine: 2 }),
+  "Error (line 2 of the setup): car: not a pair: 1\n",
+  "error",
+);
+await expect(
+  "a name of a library that is not imported says which",
+  () => stdout("(run 1 (q) (== q 1))\n"),
+  "Error (line 1): undefined variable: q. (import (faster-minikanren)) defines run\n",
+  "error",
 );
 
 await pkg.close();

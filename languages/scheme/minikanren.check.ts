@@ -2,7 +2,7 @@
  * Runs faster-miniKanren's own tests on the built package's library `(faster-minikanren)`: that
  * project supports other Schemes, so its tests show that the names given to it here
  * (libraries/faster-minikanren/r6rs.scm) mean the same. Its slowest file, of quines, is left out,
- * as an example has one. Run by the `scheme-minikanren` check, under Node.js in the world the
+ * as an example has one; the others have 361. Run by the `scheme-minikanren` check, under Node.js in the world the
  * sandbox frame gives a worker:
  *
  *   node languages/scheme/minikanren.check.ts <package-dir> <faster-minikanren's source>
@@ -61,4 +61,4 @@ const result = await pkg.produce(
 await pkg.close();
 const printed = result.items.map((i) => (i.data as { text?: string }).text ?? "").join("");
 console.log(printed.slice(-4000));
-if (result.status !== "ok" || !/\(failed 0 passed [1-9]\d*\)\n?$/.test(printed)) process.exit(1);
+if (result.status !== "ok" || !/\(failed 0 passed 361\)\n?$/.test(printed)) process.exit(1);
