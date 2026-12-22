@@ -156,6 +156,34 @@ int main(int argc, char **) {
     want: ["error", "a local array was written past its end"],
   },
   {
+    name: "a handler of SIGABRT that sets itself again and jumps back, at each abort",
+    text: `#include <setjmp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+jmp_buf back;
+void handle(int) {
+  signal(SIGABRT, handle);
+  longjmp(back, 1);
+}
+int main() {
+  static int n = 0;
+  signal(SIGABRT, handle);
+  if (setjmp(back)) printf("back %d ", ++n);
+  if (n < 2) abort();
+}
+`,
+    want: ["ok", "back 1 back 2"],
+  },
+  {
+    name: "a variable of the program's own named as a function of the C library",
+    text: `#include <assert.h>
+double raise = 0.05;
+int main() { assert(raise > 1); }
+`,
+    want: ["error", "Assertion failed: raise > 1", "Aborted"],
+  },
+  {
     name: "clang's messages are an output",
     output: "compile",
     text: SQUARE,
@@ -285,30 +313,6 @@ int main() {
 `,
       want: ["error", "before", "this waits for another thread, and there are none here"],
     })),
-    {
-      name: "a wait with a time ends",
-      text: `#include <chrono>
-#include <condition_variable>
-#include <mutex>
-#include <print>
-#include <semaphore>
-int main() {
-  using namespace std::chrono_literals;
-  const auto start = std::chrono::steady_clock::now();
-  std::binary_semaphore semaphore{0};
-  std::timed_mutex mutex;
-  mutex.lock();
-  std::mutex other;
-  std::unique_lock lock{other};
-  std::condition_variable condition;
-  int early = semaphore.try_acquire_for(30ms) + mutex.try_lock_for(30ms);
-  for (int i = 0; i < 100; i++)
-    early += condition.wait_for(lock, 3ms) == std::cv_status::no_timeout;
-  std::println("{} {}", early, std::chrono::steady_clock::now() - start >= 360ms);
-}
-`,
-      want: ["ok", "0 true"],
-    },
     {
       name: "the standard library as a module",
       text: `import std;

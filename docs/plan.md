@@ -1368,7 +1368,8 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 - **A small patch for the C library** (`_cc/libc.patch`, compiled into the SDK's archive). C23's
   `%b` of `printf` and `scanf` and the prefix `0b`, which musl's newest release lacks (it printed
   nothing from there on, without an error); `malloc`'s own checks report a damaged heap; a signal
-  ends a program with its status.
+  ends a program with its status; `signal` gets a second name, by which `runtime/abort.c` finds the
+  program's handler. A program that sets none may have a `signal` or `raise` of its own.
 - **Two workers.** `run` has clang and lld. `lsp` has clangd, a module of its own, so a page whose
   reader never presses Run never loads the compiler. WebAssembly has no processes, so clang's driver
   prints its commands (`-###`) and the worker runs each as an instance of its own over a file system
@@ -1422,8 +1423,8 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   and from 400 in Firefox. So a template without its base case is an error of clang's at its place,
   with a limit that is true everywhere. A run that clang does not survive even so is looked at again
   with 100, for the place; its message then says "nested too deeply for clang in this browser",
-  without a number. A valid template deeper than 256 is an error too, though a warm browser would
-  compile some.
+  without a number. Valid code is an error too where a template is deeper than 256 or a constant
+  needs `constexpr` calls 257 to 512 deep, though a warm browser would compile some.
 - **Exceptions** and `longjmp` are WebAssembly's own, in their final form (`exnref`, a probe). An
   exception nobody catches ends the program with libc++abi's words (`runtime/start.cpp`): the
   SDK's libc++abi says nothing.
@@ -1473,6 +1474,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   - A file system that outlives the run, file permissions, the network, assembly and debugging.
   - `<stdbit.h>`, which neither clang nor musl has. `expl` and `powl` have a `double`'s digits.
   - Locales and time zones: a program may set any locale, and nothing changes; the time is UTC.
+  - In C++ templates deeper than 256, and constants from `constexpr` calls 257 to 512 deep.
   - In C++ `__COUNTER__` starts again after the `#include`s, which are precompiled. In the editor a
     hover on `__LINE__` counts a page's hidden lines, of which clangd is not told; the run does not.
   - A Markdown fence cannot say `c++`: the framework's names take no `+`, so it is `cpp`, `cxx` or

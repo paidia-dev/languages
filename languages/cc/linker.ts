@@ -41,7 +41,9 @@ export function linkerErrors(
       });
     else if (name === undefined)
       all.set(error, {
-        message: error.replace(/^wasm-ld: (?:error: )?/, "").replace(/\/sysroot\/\S*\//g, ""),
+        message: error
+          .replace(/^wasm-ld: (?:error: |warning: )?/, "")
+          .replace(/\/sysroot\/\S*\//g, ""),
       });
     else if (name === "main")
       all.set(name, { message: "there is no function main, where a program starts" });

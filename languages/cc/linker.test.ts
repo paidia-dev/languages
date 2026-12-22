@@ -49,10 +49,12 @@ describe("linkerErrors", () => {
 >>> defined in main.o
 >>> defined in /sysroot/lib/wasm32-wasip1/libwasi-emulated-signal.a(signal.c.obj)
 `;
-    const said = undefinedSymbol("main") + mismatch + twice;
+    const other = "wasm-ld: warning: function signature mismatch: area\n";
+    const said = undefinedSymbol("main") + mismatch + other + twice;
     expect(linkerErrors(said, said, "", SOURCE)).toEqual([
       { message: "there is no function main, where a program starts" },
       { message: "main has one parameter: it takes none, or both `int argc, char *argv[]`" },
+      { message: "function signature mismatch: area" },
       {
         message:
           "duplicate symbol: raise\n>>> defined in main.o\n>>> defined in libwasi-emulated-signal.a(signal.c.obj)",

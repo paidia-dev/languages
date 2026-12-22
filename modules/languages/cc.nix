@@ -121,7 +121,7 @@ let
   languages = {
     c = {
       name = "C";
-      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one: a long has 4 bytes. An overflow, an index outside a declared array, a null pointer, a division by zero or memory freed twice ends it with a message; a use after free, an index past what malloc gave or an uninitialised variable goes unnoticed. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
+      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one: a long has 4 bytes. An overflow, an index outside a declared array, a null pointer, a division by zero or memory freed twice ends it with a message; a use after free, an index past what malloc gave or an uninitialised variable is not found when the program runs. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
       aliases = [ "c23" ];
       extensions = [
         ".c"
@@ -160,7 +160,7 @@ let
     };
     cpp = {
       name = "C++";
-      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one (a long has 4 bytes), with exceptions. An overflow, an index outside an array or a vector, a null pointer, a division by zero or memory freed twice ends it with a message; a use after delete, an iterator that is no longer valid or an uninitialised variable goes unnoticed. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
+      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type. The program runs there too, as a 32-bit one (a long has 4 bytes), with exceptions. An overflow, an index outside an array or a vector, a null pointer, a division by zero or memory freed twice ends it with a message; a use after delete, an invalid iterator or an uninitialised variable is not found when the program runs. See the WebAssembly, LLVM's intermediate code and the preprocessed source.";
       aliases = [
         "cxx"
         "cplusplus"

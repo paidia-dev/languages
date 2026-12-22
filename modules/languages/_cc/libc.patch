@@ -6,6 +6,7 @@ Changes to wasi-libc for the programs of the C and C++ packages.
   library compiles them out.
 - A signal that ends the program ends it with the status 128 and its number, as a shell shows it,
   and not by a trap of `abort`.
+- `signal` has a second name, by which `abort` finds it (languages/cc/runtime/abort.c).
 
 --- a/dlmalloc/src/dlmalloc.c
 +++ b/dlmalloc/src/dlmalloc.c
@@ -44,6 +45,13 @@ Changes to wasi-libc for the programs of the C and C++ packages.
  }
  
  static void continue_handler(int sig) {
+@@ -139,3 +139,6 @@
+ 
+ extern __typeof(signal) bsd_signal __attribute__((weak, alias("signal")));
+ extern __typeof(signal) __sysv_signal __attribute__((weak, alias("signal")));
++
++// For `abort`: a name that no program gives to something of its own.
++extern __typeof(signal) __playground_signal __attribute__((alias("signal")));
 --- a/libc-bottom-half/headers/public/__header_inttypes.h
 +++ b/libc-bottom-half/headers/public/__header_inttypes.h
 @@ -177,6 +177,50 @@
