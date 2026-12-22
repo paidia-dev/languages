@@ -1,0 +1,33 @@
+The Dart team's `package:file' is older than two of `dart:io's exceptions: with them, a program
+catches here what it catches on a computer.
+
+--- a/lib/src/common.dart
++++ b/lib/src/common.dart
+@@ -6,7 +6,8 @@
+ 
+ /// Returns a 'No such file or directory' [FileSystemException].
+ FileSystemException noSuchFileOrDirectory(String path) {
+-  return _fsException(path, 'No such file or directory', ErrorCodes.ENOENT);
++  const message = 'No such file or directory';
++  return PathNotFoundException(path, OSError(message, ErrorCodes.ENOENT));
+ }
+ 
+ /// Returns a 'Not a directory' [FileSystemException].
+@@ -26,7 +27,7 @@
+ 
+ /// Returns a 'File exists' [FileSystemException].
+ FileSystemException fileExists(String path) {
+-  return _fsException(path, 'File exists', ErrorCodes.EEXIST);
++  return PathExistsException(path, OSError('File exists', ErrorCodes.EEXIST));
+ }
+ 
+ /// Returns a 'Invalid argument' [FileSystemException].
+--- a/lib/src/io.dart
++++ b/lib/src/io.dart
+@@ -25,4 +25,6 @@
+         IOSink,
+         Link,
+         OSError,
++        PathExistsException,
++        PathNotFoundException,
+         RandomAccessFile;

@@ -1,0 +1,53 @@
+The compiler, dart2wasm, for a command-line program in a page.
+
+- target.dart: a program may import `dart:io', and not `dart:js_interop': the page is not its to use.
+- translator.dart: a function of the program is not copied into its callers, so a stack trace names
+  it. functions.dart: a constructor's name begins with `new', as a factory's does already, and
+  a setter's ends with `='.
+
+--- a/pkg/dart2wasm/lib/functions.dart
++++ b/pkg/dart2wasm/lib/functions.dart
+@@ -373,8 +373,11 @@
+       return 'new $memberName (initializer)';
+     } else if (target.isConstructorBodyReference) {
+       return 'new $memberName (constructor body)';
+-    } else if (member is Procedure && member.isFactory) {
++    } else if (member is Constructor ||
++        member is Procedure && member.isFactory) {
+       return 'new $memberName';
++    } else if (member is Procedure && member.isSetter) {
++      return '$memberName=';
+     } else {
+       return memberName;
+     }
+--- a/pkg/dart2wasm/lib/target.dart
++++ b/pkg/dart2wasm/lib/target.dart
+@@ -667,7 +667,12 @@
+ 
+   @override
+   DartLibrarySupport get dartLibrarySupport => CustomizedDartLibrarySupport(
+-    unsupported: {if (!enableExperimentalFfi) 'ffi'},
++    supported: const {'io'},
++    unsupported: {
++      if (!enableExperimentalFfi) 'ffi',
++      'js_interop',
++      'js_interop_unsafe',
++    },
+   );
+ }
+ 
+--- a/pkg/dart2wasm/lib/translator.dart
++++ b/pkg/dart2wasm/lib/translator.dart
+@@ -2403,6 +2403,12 @@
+       }
+     }
+ 
++    // A program's own functions keep their names in a stack trace. By the file:
++    // a mixin's are copied into a library of Dart's.
++    if (!member.fileUri.isScheme('org-dartlang-sdk')) {
++      return InliningDecision(false, 'The program\'s own');
++    }
++
+     // If we think the overhead of pushing arguments is around the same as the
+     // body itself, we always inline.
+     if (nodeCount <= callOverhead) {

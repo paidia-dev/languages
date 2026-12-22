@@ -108,6 +108,20 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Scala 3 authors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# Patches of the Dart SDK and of the Dart team's `package:file` (BSD-3-Clause).
+[[annotations]]
+path = "modules/languages/_dart/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Dart project authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+# The notice of a UTF-8 decoder in Dart's libraries, for languages/dart/engine/licences.ts.
+[[annotations]]
+path = "languages/dart/engine/utf8-decoder.LICENSE"
+precedence = "override"
+SPDX-FileCopyrightText = "Björn Höhrmann"
+SPDX-License-Identifier = "MIT"
+
 # A patch of CBQN's source (the three licences it offers).
 [[annotations]]
 path = "modules/languages/_bqn/*.patch"
