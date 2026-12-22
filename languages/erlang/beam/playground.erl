@@ -51,7 +51,7 @@ answer(#{<<"do">> := <<"check">>} = R) ->
 answer(#{<<"do">> := <<"core">>} = R) ->
     listing(R, [to_core], fun(Core) -> core_pp:format(cerl_trees:map(fun located/1, Core)) end);
 answer(#{<<"do">> := <<"asm">>} = R) ->
-    listing(R, [to_asm], fun(Code) ->
+    listing(R, [to_asm | playground_host:options(asm)], fun(Code) ->
         playground_io:capture(fun(Io) -> beam_listing:module(Io, Code) end)
     end);
 answer(#{<<"do">> := <<"run">>, <<"stdin">> := Stdin, <<"argv">> := Argv, <<"setup">> := Setup} = R) ->
@@ -85,37 +85,37 @@ located(Node) ->
 forms(#{<<"text">> := Text, <<"hidden">> := Hidden, <<"file">> := Name} = R) ->
     Parts = [<<"-file(\"">>, ?HIDDEN, <<"\", 0).\n">>, Hidden, <<"\n-file(\"">>, Name, <<"\", 0).\n">>, Text],
     forms(maps:remove(<<"hidden">>, R#{<<"text">> := unicode:characters_to_binary(Parts)}));
-forms(#{<<"text">> := Text, <<"file">> := Name}) ->
-    File = unicode:characters_to_list(Name),
+forms(#{<<"text">> := Text, <<"file">> := Path}) ->
+    File = unicode:characters_to_list(Path),
     Io = playground_io:open(unicode:characters_to_list(Text)),
-    {ok, Epp} = epp:open([{name, File}, {fd, Io}, {location, {1, 1}}]),
+    Name = filename:basename(File, ".erl"),
+    Macros = [{'MODULE', list_to_atom(Name), redefine}, {'MODULE_STRING', Name, redefine}],
+    {ok, Epp} = epp:open([{name, File}, {fd, Io}, {location, {1, 1}}, {macros, Macros}]),
     Forms = epp:parse_file(Epp),
     epp:close(Epp),
     playground_io:close(Io),
-    {module(Forms, File), File}.
+    {module(Forms, list_to_atom(Name)), File}.
 
 %% A module's name and exports for a program that has none.
-module([{attribute, L, file, _} = First | Rest] = Forms, File) ->
+module([{attribute, L, file, _} = First | Rest] = Forms, Name) ->
     case [x || {attribute, _, module, _} <- Forms] of
         [] ->
-            Mains = [{main, A} || {function, _, main, A, _} <- Rest, A < 2],
-            Name = list_to_atom(filename:basename(File, ".erl")),
-            case [x || {function, _, _, _, _} <- Forms] of
-                [] -> Forms;
-                _ -> [First, {attribute, L, module, Name}, {attribute, L, export, Mains} | Rest]
-            end;
+            Exports = lists:append([E || {attribute, _, export, E} <- Rest]),
+            Mains = [{main, A} || {function, _, main, A, _} <- Rest, A < 2] -- Exports,
+            [First, {attribute, L, module, Name}, {attribute, L, export, Mains} | Rest];
         _ -> Forms
     end;
 module(Forms, _) -> Forms.
 
 compile(Forms, File, Options) ->
-    compile:noenv_forms(Forms, [binary, return, no_spawn_compiler_process, {source, File}, {error_location, column} | Options]).
+    playground_host:compiled(
+        compile:noenv_forms(Forms, [binary, return, no_spawn_compiler_process, {source, File}, {error_location, column} | Options])).
 
 %% Compiles and loads each text, the page's other modules before the program, and starts the
 %% last. Answers with the modules that are loaded, too.
 load_all([R | Rest], Loaded, Start) ->
     {Forms, File} = forms(R),
-    case compile(Forms, File, playground_host:run_options()) of
+    case compile(Forms, File, playground_host:options(run)) of
         {error, Es, Ws} ->
             {#{status => compile, diagnostics => diagnostics(File, 1, Es) ++ diagnostics(File, 2, Ws), text => messages(Es)}, Loaded};
         {ok, Module, Beam, _} ->
@@ -196,7 +196,8 @@ run(Fun, Stdin) ->
     end,
     erlang:demonitor(Ref, [flush]),
     playground_host:end_run(Io),
-    lists:foreach(fun(P) -> exit(P, kill) end, (processes() -- Before) -- [Io]),
+    Left = [{monitor(process, P), exit(P, kill)} || P <- (processes() -- Before) -- [Io]],
+    [receive {'DOWN', R, _, _, _} -> ok end || {R, true} <- Left],
     playground_io:close(Io),
     Outcome.
 
@@ -214,8 +215,6 @@ outcome({returned, _}, _) -> #{status => ok};
 outcome({halt, 0}, _) -> #{status => ok};
 outcome({halt, S}, _) -> #{status => error, text => text(io_lib:format("The program ended with status ~w.\n", [S]))};
 outcome({killed, _, Reason}, _) -> #{status => error, text => text(["** ", format(exit, Reason, []), "\n"])};
-%% The first call is the missing function's, which has no place in a text; AtomVM leaves it out.
-outcome({error, undef, [{_, _, _, [_ | _]} | _] = Stack}, File) -> outcome({error, undefined_function, Stack}, File);
 outcome({Class, Reason, Stack}, File) ->
     Text = text(format(Class, Reason, Stack)),
     Lines = [L || {_, _, _, I} <- Stack, proplists:get_value(file, I) =:= File, L <- [proplists:get_value(line, I)], is_integer(L), L > 0],

@@ -4,7 +4,10 @@
 -module(avm_file).
 -export([open/2, path_open/3, read_file/1, read_file/2, write_file/2, write_file/3, consult/1, path_consult/2, list_dir/1, delete/1,
     rename/2, copy/2, make_dir/1, del_dir/1, get_cwd/0, set_cwd/1, read_file_info/1, read_file_info/2, read_link_info/1]).
-open(_, Modes) -> case is_list(Modes) andalso lists:member(write, Modes) of true -> {error, eacces}; false -> {error, enoent} end.
+open(_, M) ->
+    Modes = case is_list(M) of true -> M; false -> [M] end,
+    lists:member(ram, Modes) andalso erlang:error({not_supported_by_atomvm, {file, open, ram}}),
+    case lists:member(write, Modes) of true -> {error, eacces}; false -> {error, enoent} end.
 path_open(_, _, _) -> {error, enoent}.
 read_file(_) -> {error, enoent}.
 read_file(_, _) -> {error, enoent}.

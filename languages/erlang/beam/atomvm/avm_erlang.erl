@@ -5,16 +5,30 @@
 -export([adler32/1, append/2, apply/3, binary_part/2, binary_to_list/3, bump_reductions/1, check_old_code/1, date/0, is_record/1, is_record/3, link/2, make_tuple/3, md5_final/1, md5_init/0, md5_update/2, now/0, ports/0, posixtime_to_universaltime/1, subtract/2, time/0, universaltime_to_posixtime/1, append_element/2, cancel_timer/2, external_size/1, fun_info_mfa/1, get_keys/0, get_keys/1,
     halt/0, halt/1, halt/2, hibernate/0, hibernate/3, iolist_to_iovec/1, list_to_pid/1, localtime_to_universaltime/1, localtime_to_universaltime/2, md5/1, nodes/0, nodes/1,
     phash/2, phash2/1, phash2/2, registered/0, send/3, send_after/4, spawn/2, spawn/4, spawn_link/2,
-    spawn_link/4, spawn_opt/3, spawn_opt/5, time_offset/0, time_offset/1, universaltime_to_localtime/1, yield/0]).
+    spawn_link/4, spawn_opt/3, spawn_opt/5, start_timer/4, time_offset/0, time_offset/1, universaltime_to_localtime/1, yield/0]).
 -compile({no_auto_import, [binary_part/2, binary_to_list/3, bump_reductions/1, check_old_code/1, date/0, is_record/3, link/2, make_tuple/3, now/0, ports/0, time/0, apply/3, halt/0, halt/1, halt/2, list_to_pid/1, nodes/0, nodes/1,
     registered/0, spawn/2, spawn/4, spawn_link/2, spawn_link/4, spawn_opt/3, spawn_opt/5, get_keys/0, get_keys/1, cancel_timer/2]}).
 
 append_element(T, E) -> erlang:list_to_tuple(erlang:tuple_to_list(T) ++ [E]).
-cancel_timer(Ref, _) -> erlang:cancel_timer(Ref).
-send_after(T, D, M, _) -> erlang:send_after(T, D, M).
-send(To, M, _) -> erlang:send(To, M), ok.
+%% The value of the option K. One that is not of those is an error, as is one that cannot be honoured, below.
+option(K, Default, O, Ks) ->
+    [erlang:error({not_supported_by_atomvm, X}) || X <- O, not lists:member(case X of {N, _} -> N; _ -> X end, Ks)],
+    proplists:get_value(K, O, Default).
+cancel_timer(Ref, O) ->
+    Left = erlang:cancel_timer(Ref),
+    case {option(info, true, O, [info, async]), option(async, false, O, [info, async])} of
+        {true, false} -> Left;
+        {true, true} -> erlang:self() ! {cancel_timer, Ref, Left}, ok;
+        {false, _} -> ok
+    end.
+send_after(T, D, M, O) -> erlang:send_after(from_now(T, O), D, M).
+start_timer(T, D, M, O) -> timer_manager:start_timer(from_now(T, O), D, M).
+from_now(T, O) -> case option(abs, false, O, [abs]) of true -> erlang:max(0, T - erlang:monotonic_time(millisecond)); false -> T end.
+%% Nothing here suspends the sender or connects to a node.
+send(To, M, O) -> option(none, none, O, [nosuspend, noconnect]), erlang:send(To, M), ok.
 nodes() -> [].
-nodes(_) -> [].
+nodes(T) when T =:= this; T =:= known -> [erlang:node()];
+nodes(T) when T =:= visible; T =:= hidden; T =:= connected -> [].
 external_size(T) -> erlang:byte_size(erlang:term_to_binary(T)).
 fun_info_mfa(F) ->
     {module, M} = erlang:fun_info(F, module), {name, N} = erlang:fun_info(F, name), {arity, A} = erlang:fun_info(F, arity), {M, N, A}.
@@ -22,7 +36,8 @@ get_keys() -> [K || {K, _} <- erlang:get()].
 get_keys(V) -> [K || {K, W} <- erlang:get(), W =:= V].
 halt() -> playground_host:halt(0).
 halt(S) -> playground_host:halt(S).
-halt(S, _) -> playground_host:halt(S).
+%% What was written is always sent.
+halt(S, O) -> option(flush, true, O, [flush]), playground_host:halt(S).
 %% No smaller heap, but the wait for a message; and nothing after hibernate/3 is reached.
 hibernate() ->
     case erlang:process_info(erlang:self(), message_queue_len) of
@@ -35,7 +50,7 @@ list_to_pid(L) -> find(L, erlang:processes(), fun erlang:pid_to_list/1).
 find(L, [P | Ps], F) -> case F(P) of L -> P; _ -> find(L, Ps, F) end;
 find(_, [], _) -> erlang:error(badarg).
 localtime_to_universaltime(T) -> shift(T, -1).
-localtime_to_universaltime(T, _) -> shift(T, -1).
+localtime_to_universaltime(T, undefined) -> shift(T, -1).
 universaltime_to_localtime(T) -> shift(T, 1).
 %% By the zone's present offset, so only for a time near to now.
 shift(T, Sign) ->
@@ -82,7 +97,7 @@ time() -> {_, T} = erlang:localtime(), T.
 now() -> erlang:timestamp().
 is_record(_) -> false.
 is_record(T, N, S) -> erlang:is_tuple(T) andalso erlang:tuple_size(T) =:= S andalso erlang:element(1, T) =:= N.
-link(P, _) -> erlang:link(P).
+link(P, []) -> erlang:link(P).
 make_tuple(N, D, L) -> lists:foldl(fun({I, V}, T) -> erlang:setelement(I, T, V) end, erlang:make_tuple(N, D), L).
 md5_init() -> <<>>.
 md5_update(C, D) -> erlang:iolist_to_binary([C, D]).

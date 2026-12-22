@@ -1,6 +1,6 @@
 %% SPDX-License-Identifier: MIT OR Apache-2.0
 %% Fills a gap of AtomVM 0.7.0: OTP's persistent terms, in a table that
-%% `playground_host:prepare' makes.
+%% `playground_host' makes.
 -module(persistent_term).
 -export([get/0, get/1, get/2, put/2, put_new/2, erase/1, info/0]).
 -compile({no_auto_import, [get/0, get/1, put/2, erase/1]}).
