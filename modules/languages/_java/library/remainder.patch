@@ -1,0 +1,33 @@
+Without it % of two doubles or floats is wrong where the quotient is no exact long: 5.5 % 0.1 is 0.0,
+5 % 0.0 is 5.0 and 5.5 % Double.POSITIVE_INFINITY is NaN. The exact remainder, by doubling.
+--- a/core/src/main/java/org/teavm/backend/wasm/WasmRuntime.java
++++ b/core/src/main/java/org/teavm/backend/wasm/WasmRuntime.java
+@@ -75,12 +75,26 @@
+ 
+     @Intrinsified
+     public static float remainder(float a, float b) {
+-        return a - (float) (int) (a / b) * b;
++        return (float) remainder((double) a, (double) b);
+     }
+ 
+     @Intrinsified
+     public static double remainder(double a, double b) {
+-        return a - (double) (long) (a / b) * b;
++        double rest = Math.abs(a);
++        double divisor = Math.abs(b);
++        if (!(rest < Double.POSITIVE_INFINITY) || !(divisor > 0)) {
++            return Double.NaN;
++        }
++        double part = divisor;
++        while (part <= rest / 2) {
++            part *= 2;
++        }
++        for (; rest >= divisor; part /= 2) {
++            if (rest >= part) {
++                rest -= part;
++            }
++        }
++        return Math.copySign(rest, a);
+     }
+ 
+     @Intrinsified

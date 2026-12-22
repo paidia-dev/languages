@@ -1,6 +1,7 @@
 Without it DecimalFormat and NumberFormat round a double from its shortest digits and not from its
 value (0.125 is right, 1.005 is not), and CEILING, FLOOR and UP add one to a number that needs no
-rounding.
+rounding. "#.##" prints 0.5 as .5 and nothing for 0.001, "#.00" prints 0 as 0.00, and ".00" is
+refused.
 --- a/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormat.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormat.java
 @@ -17,11 +17,10 @@
@@ -16,7 +17,7 @@ rounding.
  import org.teavm.classlib.impl.unicode.CLDRHelper;
  import org.teavm.classlib.java.lang.TArithmeticException;
  import org.teavm.classlib.java.util.TLocale;
-@@ -527,12 +526,18 @@
+@@ -527,42 +526,36 @@
          return format(new BigDecimal(value), buffer, field);
      }
  
@@ -39,7 +40,25 @@ rounding.
          }
          return buffer;
      }
-@@ -556,13 +561,7 @@
+ 
+     @Override
+     public StringBuffer format(long value, StringBuffer buffer, TFieldPosition field) {
+-        if (exponentDigits > 0) {
+-            formatExponent(value, buffer);
+-        } else {
+-            formatRegular(value, buffer);
+-        }
+-        return buffer;
++        return format(new BigDecimal(value), buffer, field);
+     }
+ 
+     @Override
+     public StringBuffer format(double value, StringBuffer buffer, TFieldPosition field) {
+         if (Double.isNaN(value)) {
+-            fieldsToText(positivePrefix, buffer).append(symbols.getNaN());
+-            appendSuffix(true, buffer);
++            buffer.append(symbols.getNaN());
+         } else if (Double.isInfinite(value)) {
              fieldsToText(value > 0 ? positivePrefix : negativePrefix, buffer).append(symbols.getInfinity());
              appendSuffix(value > 0, buffer);
          } else {
@@ -54,7 +73,7 @@ rounding.
          }
          return buffer;
      }
-@@ -589,7 +588,7 @@
+@@ -589,7 +582,7 @@
              if (tenMultiplier == multiplier) {
                  exponent += multiplierDigits;
              } else if (mantissa >= Long.MAX_VALUE / multiplier)  {
@@ -63,7 +82,7 @@ rounding.
                  return;
              } else {
                  mantissa *= multiplier;
-@@ -681,7 +680,7 @@
+@@ -681,7 +674,7 @@
              if (tenMultiplier == multiplier) {
                  exponent += multiplierDigits;
              } else if (mantissa >= Long.MAX_VALUE / multiplier)  {
@@ -72,7 +91,7 @@ rounding.
                  return;
              } else {
                  mantissa *= multiplier;
-@@ -785,11 +784,7 @@
+@@ -785,11 +778,7 @@
          appendSuffix(sign, buffer);
      }
  
@@ -85,7 +104,7 @@ rounding.
          int mantissaLength = value.precision();
          int visibleExponent = mantissaLength - 1;
          int exponent = visibleExponent - value.scale();
-@@ -808,8 +803,6 @@
+@@ -808,8 +797,6 @@
  
          if (significantSize < 0) {
              mantissa = BigInteger.ZERO;
@@ -94,7 +113,7 @@ rounding.
          }
  
          // Append pattern prefix
-@@ -876,22 +869,10 @@
+@@ -876,30 +863,20 @@
          }
      }
  
@@ -106,7 +125,7 @@ rounding.
          BigInteger mantissa = value.unscaledValue();
 -        boolean positive = mantissa.compareTo(BigInteger.ZERO) >= 0;
          int mantissaLength = value.precision();
-         int exponent = value.precision() - value.scale();
+-        int exponent = value.precision() - value.scale();
 -
 -        // Apply rounding if necessary
 -        int roundingPos = exponent + getMaximumFractionDigits();
@@ -115,10 +134,23 @@ rounding.
 -        } else if (roundingPos < mantissaLength) {
 -            mantissa = applyRounding(mantissa, mantissaLength, roundingPos);
 -        }
++        int exponent = value.signum() == 0 ? 0 : value.precision() - value.scale();
++        int minimumIntegerDigits = Math.max(getMinimumIntegerDigits(),
++                value.signum() == 0 && getMinimumFractionDigits() == 0 ? 1 : 0);
  
          // Append pattern prefix
          fieldsToText(positive ? positivePrefix : negativePrefix, buffer);
-@@ -1034,65 +1015,6 @@
+ 
+         // Add insignificant integer zeros
+         int intLength = Math.max(0, exponent);
+-        int digitPos = Math.max(intLength, getMinimumIntegerDigits()) - 1;
+-        for (int i = getMinimumIntegerDigits() - 1; i >= intLength; --i) {
++        int digitPos = Math.max(intLength, minimumIntegerDigits) - 1;
++        for (int i = minimumIntegerDigits - 1; i >= intLength; --i) {
+             buffer.append('0');
+             if (isGroupingUsed() && groupingSize > 0 && digitPos % groupingSize == 0 && digitPos > 0) {
+                 buffer.append(symbols.getGroupingSeparator());
+@@ -1034,65 +1011,6 @@
          return mantissa;
      }
  
@@ -184,7 +216,7 @@ rounding.
      private int fastLn10(long value) {
          if (value == Long.MIN_VALUE) {
              return 18;
-@@ -1273,9 +1195,4 @@
+@@ -1273,9 +1191,4 @@
              return 3;
          }
      }
@@ -194,3 +226,60 @@ rounding.
 -        static final FloatAnalyzer.Result floatAnalysisResult = new FloatAnalyzer.Result();
 -    }
  }
+--- a/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormatParser.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormatParser.java
+@@ -77,8 +77,7 @@
+         format.negativeSuffix = negativeSuffix != null ? negativeSuffix : positiveSuffix;
+         format.setGroupingSize(groupSize);
+         format.setGroupingUsed(groupSize > 0);
+-        format.setMinimumIntegerDigits(!decimalSeparatorRequired ? minimumIntLength
+-                : Math.max(1, minimumIntLength));
++        format.setMinimumIntegerDigits(minimumIntLength);
+         format.setMaximumIntegerDigits(intLength);
+         format.setMinimumFractionDigits(minimumFracLength);
+         format.setMaximumFractionDigits(fracLength);
+@@ -95,6 +94,7 @@
+             switch (c) {
+                 case '#':
+                 case '0':
++                case '.':
+                     if (suffix) {
+                         throw new IllegalArgumentException("Prefix contains special character at " + index + " in "
+                                 + string);
+@@ -106,7 +106,6 @@
+                                 + string);
+                     }
+                     break loop;
+-                case '.':
+                 case 'E':
+                     throw new IllegalArgumentException("Prefix contains special character at " + index + " in "
+                             + string);
+@@ -178,6 +177,14 @@
+         if (index < string.length() && string.charAt(index) == '.') {
+             ++index;
+             parseFractionalPart(apply);
++            if (apply && intLength == 0) {
++                // ".##" reads as ".0#"
++                minimumFracLength = Math.max(1, minimumFracLength);
++                decimalSeparatorRequired = true;
++            } else if (apply && minimumFracLength == 0) {
++                // "#.##" reads as "0.##"
++                minimumIntLength = Math.max(1, minimumIntLength);
++            }
+         }
+         if (index < string.length() && string.charAt(index) == 'E') {
+             ++index;
+@@ -219,11 +226,11 @@
+             }
+             ++index;
+         }
+-        if (length == 0) {
++        if (length == 0 && (index == string.length() || string.charAt(index) != '.')) {
+             throw new IllegalArgumentException("Pattern does not specify integer digits at " + index
+                     + " in " + string);
+         }
+-        if (lastGroup == index) {
++        if (lastGroup == index && length > 0) {
+             throw new IllegalArgumentException("Group separator at the end of number at " + index + " in " + string);
+         }
+         if (apply && lastGroup > start) {

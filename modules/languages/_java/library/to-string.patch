@@ -9,7 +9,7 @@ other names, another order and other digits.
 -        return "DoubleSummaryStatistics{" + "count=" + count + ", sum=" + sum + ", min=" + min
 -                + ", max=" + max + ", avg=" + getAverage() + "}";
 +        return String.format("DoubleSummaryStatistics{count=%d, sum=%f, min=%f, average=%f, max=%f}",
-+                count, sum, min, getAverage(), max);
++                count, getSum(), min, getAverage(), max);
      }
  }
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/TIntSummaryStatistics.java
@@ -21,7 +21,7 @@ other names, another order and other digits.
 -        return "IntSummaryStatistics{" + "count=" + count + ", sum=" + sum + ", min=" + min
 -                + ", max=" + max + ", avg=" + getAverage() + "}";
 +        return String.format("IntSummaryStatistics{count=%d, sum=%d, min=%d, average=%f, max=%d}",
-+                count, sum, min, getAverage(), max);
++                count, getSum(), min, getAverage(), max);
      }
  }
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/TLongSummaryStatistics.java
@@ -33,7 +33,7 @@ other names, another order and other digits.
 -        return "LongSummaryStatistics{" + "count=" + count + ", sum=" + sum + ", min=" + min
 -                + ", max=" + max + ", avg=" + getAverage() + "}";
 +        return String.format("LongSummaryStatistics{count=%d, sum=%d, min=%d, average=%f, max=%d}",
-+                count, sum, min, getAverage(), max);
++                count, getSum(), min, getAverage(), max);
      }
  }
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/TOptional.java

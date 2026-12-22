@@ -1,0 +1,70 @@
+Without it a variable has, after a caught exception, the value the exception should have prevented:
+try { check(balance - cost); balance -= cost; } takes the cost although check threw. Two optimizations
+move the new value to before the call that throws, where the handler already sees it. One now leaves
+such a variable alone. The other, moving code out of loops, is off: the browser's compiler does it too.
+--- a/core/src/main/java/org/teavm/model/optimization/GlobalValueNumbering.java
++++ b/core/src/main/java/org/teavm/model/optimization/GlobalValueNumbering.java
+@@ -72,6 +72,7 @@
+     private boolean eliminate;
+     private int[] map;
+     private int[] replaceMap;
++    private boolean[] seenByHandler;
+     private boolean[] deletedVars;
+     private ObjectIntMap<Number> constantIndexes = new ObjectIntHashMap<>();
+     private Number[] numericConstants;
+@@ -113,6 +114,16 @@
+         deletedVars = new boolean[program.variableCount()];
+         preprocessConstants();
+         List<List<Incoming>> outgoings = ProgramUtils.getPhiOutputs(program);
++        seenByHandler = new boolean[program.variableCount()];
++        for (var block : program.getBasicBlocks()) {
++            for (var tryCatch : block.getTryCatchBlocks()) {
++                for (var incoming : outgoings.get(block.getIndex())) {
++                    if (incoming.getPhi().getBasicBlock() == tryCatch.getHandler()) {
++                        seenByHandler[incoming.getValue().getIndex()] = true;
++                    }
++                }
++            }
++        }
+ 
+         int[] stack = new int[cfg.size() * 2];
+         int top = 0;
+@@ -219,7 +230,8 @@
+             }
+             namesCompatible = knownName.isEmpty() || name.isEmpty() || knownName.equals(name);
+         }
+-        if (known != null && dominates(known.location, currentBlockIndex) && known.value != var && namesCompatible) {
++        if (known != null && !seenByHandler[var] && dominates(known.location, currentBlockIndex)
++                && known.value != var && namesCompatible) {
+             map[var] = known.value;
+             if (!noReplace) {
+                 replaceMap[var] = known.value;
+@@ -573,6 +585,10 @@
+ 
+         @Override
+         public void visit(AssignInstruction insn) {
++            if (seenByHandler[insn.getReceiver().getIndex()]) {
++                insn.setAssignee(program.variableAt(replaceMap[insn.getAssignee().getIndex()]));
++                return;
++            }
+             if (namesPreserved) {
+                 if (insn.getReceiver().getDebugName() != null && insn.getAssignee().getDebugName() != null) {
+                     if (!insn.getAssignee().getDebugName().equals(insn.getReceiver().getDebugName())) {
+--- a/core/src/main/java/org/teavm/vm/TeaVM.java
++++ b/core/src/main/java/org/teavm/vm/TeaVM.java
+@@ -88,7 +88,6 @@
+ import org.teavm.model.optimization.GlobalValueNumbering;
+ import org.teavm.model.optimization.Inlining;
+ import org.teavm.model.optimization.InliningStrategy;
+-import org.teavm.model.optimization.LoopInvariantMotion;
+ import org.teavm.model.optimization.MethodOptimization;
+ import org.teavm.model.optimization.MethodOptimizationContext;
+ import org.teavm.model.optimization.NullnessAwareOptimization;
+@@ -936,7 +935,6 @@
+         if (optimizationLevel.ordinal() >= TeaVMOptimizationLevel.ADVANCED.ordinal()) {
+             optimizations.add(new ScalarReplacement());
+             //optimizations.add(new LoopInversion());
+-            nullnessAwareOptimizations.add(new LoopInvariantMotion());
+         }
+         if (optimizationLevel.ordinal() >= TeaVMOptimizationLevel.ADVANCED.ordinal()) {
+             optimizations.add(new RepeatedFieldReadElimination());

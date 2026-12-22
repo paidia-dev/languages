@@ -33,19 +33,29 @@
      classlibEmuCompileOnly "org.teavm:teavm-interop:${libs.versions.teavm.get()}"
  }
  
-@@ -59,6 +64,37 @@
+@@ -59,6 +64,47 @@
      }
  }
  
++// The changed classes of the TeaVM that compiles this compiler, but for the class library's: its
++// plugins read those beside the rest of the library, with the program's classes.
++def toolClasses = tasks.register("toolClasses", Sync) {
++    from(sourceSets.library.output) {
++        exclude "org/teavm/classlib/**"
++    }
++    into project.layout.buildDirectory.dir("tool-classes")
++}
++
 +// This compiler, which is a program that TeaVM compiles too, and the TeaVM that compiles it.
 +tasks.named("generateWasmGC") {
 +    classpath.setFrom(sourceSets.library.output, classpath.from.toList())
-+    daemonClasspath.setFrom(sourceSets.library.output, daemonClasspath.from.toList())
++    daemonClasspath.setFrom(toolClasses, daemonClasspath.from.toList())
 +}
 +
 +// What of them a program is linked with.
 +def programClasses = sourceSets.library.output.asFileTree.matching {
-+    include "org/teavm/classlib/**", "org/teavm/runtime/**", "org/teavm/backend/wasm/runtime/**"
++    include "org/teavm/classlib/**", "org/teavm/runtime/**", "org/teavm/backend/wasm/runtime/**",
++        "org/teavm/backend/wasm/WasmRuntime.class"
 +}
 +def coreClasses = zipTree(providers.provider {
 +    configurations.library.files.find { it.name.startsWith("teavm-core-") }
@@ -71,7 +81,7 @@
  def classlibOutDir = project.layout.buildDirectory.dir("classlib")
  
  tasks.register("generateClassLib", JavaExec) {
-@@ -66,6 +102,7 @@
+@@ -66,6 +112,7 @@
      dependsOn configurations.classlibInput
      dependsOn sourceSets.classlibEmu.output
      inputs.files configurations.classlibInput
@@ -79,7 +89,7 @@
      inputs.files {
          sourceSets.classlibEmu.output.classesDirs.collect { fileTree(it) }
      }
-@@ -74,6 +111,7 @@
+@@ -74,6 +121,7 @@
          [
              output.get().asFile.absolutePath,
              *configurations.classlibInput.files.collect { it.absolutePath },
@@ -87,7 +97,7 @@
              *sourceSets.classlibEmu.output.classesDirs.files.collect { it.absolutePath }
          ].iterator()
      }
-@@ -87,6 +125,7 @@
+@@ -87,6 +135,7 @@
      def emulated = sourceSets.classlibEmu.output
      inputs.files input
      inputs.files emulated
@@ -95,7 +105,7 @@
      outputs.file outputFile
      doLast {
          def jar = input.singleFile
-@@ -98,18 +137,31 @@
+@@ -98,18 +147,31 @@
              if (entry == null) {
                  throw new GradleException("$classlibEntry not found in $jar")
              }

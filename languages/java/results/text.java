@@ -1,4 +1,4 @@
-// format, decimal-format, characters, escapes, time-zone, version
+// format, decimal-format, split, characters, escapes, locale, time-zone, version
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.text.DecimalFormat;
@@ -23,9 +23,14 @@ void main() {
     f("%d", "a");
     f("%f", 1);
     f("%q", 1);
-    for (var pattern : List.of("0.00", "#,##0.0", "0.###", "0", "00.0%", "0.00E0"))
-        for (double value : new double[] {0.125, 1.005, 2.5, 0.35, 1234567.895, -0.001})
+    for (var pattern : List.of("0.00", "#,##0.0", "0.###", "0", "00.0%", "0.00E0", "#.##", "#", "#,###.##", ".00", "$#,##0.00;($#,##0.00)"))
+        for (double value : new double[] {0.125, 1.005, 2.5, 0.35, 1234567.895, -0.001, 0})
             IO.print(new DecimalFormat(pattern).format(value) + " ");
+    IO.println();
+
+    IO.println(java.text.NumberFormat.getCurrencyInstance().format(1234.5) + " " + Locale.getDefault());
+    for (var pattern : List.of("", "(?=[A-Z])", "b*", ",", "\\s+"))
+        for (var text : List.of("abc", "HelloWorld", ",a,,b,,", " a b", "")) IO.print(Arrays.toString(text.split(pattern)) + " ");
     IO.println();
 
     IO.println("\033[1mbold\0end \1011 \4777".length() + " \101\60\7" + "\\1012".translateEscapes());

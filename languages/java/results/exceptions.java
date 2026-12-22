@@ -53,6 +53,8 @@ void main() {
     });
     attempt("cast", () -> { Object text = "a"; return (Integer) text; });
     attempt("cast of an array", () -> { Object text = "a"; return ((int[]) text).length; });
+    attempt("cast between arrays", () -> { Object numbers = new int[1]; return ((long[]) numbers).length; });
+    attempt("cast of a row", () -> { Object row = new String[] {"a"}; return ((Integer[]) row).length; });
     attempt("words", () -> words(List.of("a", "b!", "word", "a", "x").iterator()));
 
     attempt("charAt", () -> "abc".charAt(5));

@@ -1,0 +1,12 @@
+Without it the locale is en_GB: NumberFormat.getCurrencyInstance() writes pounds.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TLocale.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TLocale.java
+@@ -68,7 +68,7 @@
+     private static TLocale[] availableLocales;
+ 
+     static {
+-        String localeName = CLDRHelper.getDefaultLocale().getValue();
++        String localeName = "en_US";
+         int countryIndex = localeName.indexOf('_');
+         defaultLocale = new TLocale(localeName.substring(0, countryIndex), localeName.substring(countryIndex + 1), "");
+     }

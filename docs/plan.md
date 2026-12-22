@@ -1974,32 +1974,47 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   written from Java's documentation and from what the JDK's `java` was seen to do, never from
   OpenJDK's source: TeaVM's library is Apache-2.0 and stays so. The lines are those of code added.
 
+  In the order in which someone who learns Java meets them:
+
   | Patch | Lines | Without it |
   |---|---|---|
-  | `numbers` | 181 | Literals and `parseDouble` off by one in the last digit, `4.9e-324` and hexadecimal ones refused; some numbers printed with a wrong last digit |
+  | `catch-values` | 12 | After an exception that was caught, a variable has the value it should have prevented: a failed payment is taken from the balance |
+  | `try-blocks` | 13 | An endless loop that comes first in a `try` is not inside it, so neither `catch` nor `finally` runs; some programs with one `try` in another give an invalid module, or stop |
   | `hash-order` | 86 | Every printed `HashMap`, `HashSet` and `ConcurrentHashMap` in another order; `ConcurrentHashMap` takes `null` |
-  | `streams` | 52 | A `Stream` used twice gives nothing, for an exception |
-  | `format` | 37 | `%.2f` rounded from other digits; `%d` fails on `BigInteger`, `null`, and prints `Long.MIN_VALUE` with two signs |
-  | `exceptions` | 34 | No words in the errors of an array's index, a cast and a division by zero |
-  | `random` | 34 | Other numbers from a seeded `Random`, and another `shuffle` |
   | `messages` | 32 | No words, or others, in the errors of `charAt`, `substring`, `get` and `parseInt` |
-  | `daemons` | 15 | A daemon thread keeps the program running after the others have ended |
-  | `characters` | 13 | `println(char[])` prints an address; `reverse()` splits an emoji |
-  | `decimal-format` | 13 | `DecimalFormat` rounds from other digits, and up where nothing is to round |
+  | `exceptions` | 38 | No words in the errors of an array's index, a cast and a division by zero; another exception for a wrong cast between arrays |
   | `unused` | 11 | `int x = a[5];`, `int n = s.length;` of a null or `Dog d = (Dog) animal;` throws nothing where the result is not used |
+  | `iterator` | 17 | A list changed while it is walked throws where Java does not, and the reverse; `ListIterator.add` puts the next element in the wrong place; an `Iterator` without `remove` does not compile |
+  | `split` | 2 | `"abc".split("")` begins with an empty piece |
+  | `remainder` | 12 | `5.5 % 0.1` is 0.0, and `5 % 0.0` is 5.0 |
+  | `decimal-format` | 29 | `new DecimalFormat("#.##")` writes 0.5 as `.5` and 0 as nothing; others round from other digits, and up where nothing is to round |
+  | `format` | 37 | `%.2f` rounded from other digits; `%d` fails on `BigInteger`, `null`, and prints `Long.MIN_VALUE` with two signs |
+  | `sums` | 20 | `DoubleStream.of(0.1, 0.2, 0.3).sum()` is 0.6000000000000001, for 0.6 |
+  | `random` | 34 | Other numbers from a seeded `Random`, and another `shuffle` |
+  | `streams` | 52 | A `Stream` used twice gives nothing, for an exception |
+  | `numbers` | 181 | Literals and `parseDouble` off by one in the last digit, `4.9e-324` and hexadecimal ones refused; some numbers printed with a wrong last digit |
+  | `null-values` | 11 | TeaVM fails on a program that uses a variable which is null wherever it is set |
+  | `characters` | 13 | `println(char[])` prints an address; `reverse()` splits an emoji |
   | `to-string` | 10 | `Optional.of(1)` for `Optional[1]`; the statistics' text |
   | `long-cache` | 8 | Two boxed `Long` of 1 are not `==` |
-  | `threads` | 8 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever |
-  | `hash-codes` | 4 | Other hash codes of records, `BigInteger` and `BigDecimal` |
-  | `iterator` | 4 | An `Iterator` without `remove` does not compile |
-  | `timer` | 3 | A `Timer`'s task never runs; now its constructor says so |
-  | `version` | 3 | A program that asks is told that this is Java 21 |
   | `enum` | 2 | `compareTo` of two constants gives a sign for a distance |
+  | `hash-codes` | 4 | Other hash codes of records, `BigInteger` and `BigDecimal` |
+  | `threads` | 8 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever |
+  | `daemons` | 15 | A daemon thread keeps the program running after the others have ended |
   | `escapes` | 2 | The character after an octal escape is lost, in a literal too: `"\033[1m"` has no bracket |
   | `files` | 2 | `FileReader`, `FileWriter` and `Files.readString` do not compile |
-  | `phis` | 2 | TeaVM refuses some programs with a `try` in a loop, and the module's own strict build |
   | `time-zone` | 1 | The time zone is GMT, not the reader's: `LocalTime.now()` is hours off |
+  | `locale` | 1 | The locale is `en_GB`: an amount of money is in pounds. Now `en_US` |
+  | `timer` | 3 | A `Timer`'s task never runs; now its constructor says so |
+  | `version` | 3 | A program that asks is told that this is Java 21 |
+  | `phis` | 2 | TeaVM refuses some programs with a `try` in a loop, and the module's own strict build |
+  | `locals` | 6 | TeaVM refuses some programs with one `try` in another |
 
+- **An optimization is off** (`catch-values`). TeaVM's value numbering and its moving of code out of
+  loops both put a variable's new value before the call that throws. Value numbering now leaves alone
+  a variable that a handler sees: without it at all, the module of a loop-heavy program was 33%
+  larger, and slower to link. Moving code out of loops is off, since the browsers' compilers do it
+  too: the module had the same size, and six programs of loops ran as fast in three browsers.
 - **What still differs from Java.** `java-results` runs one set of programs here and with the JDK's
   `java`; its `known.java` has a line for each difference that a program can print, and fails when
   one is gone.
@@ -2010,27 +2025,42 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   - *Ends the program and cannot be caught:* a stack that runs over, an array of negative length
     (one that is not used does nothing), `System.arraycopy` between arrays of different types,
     `Integer.divideUnsigned` by zero.
+  - *Refused, though right:* a program for which TeaVM makes an invalid module, or fails itself. It
+    gets one sentence that says so. One is left that is known: a variable that is null wherever it is
+    set, set again in a loop and given to a method.
   - *Refused with a message:* `Timer`, and `%e`, `%g`, `%a` and `%t` in a format.
   - *Order:* nine or more keys in one place of a hash table, a `ConcurrentHashMap` once it has
     grown past 12 entries, and now and then a map whose computing function returned null just as
     the table was full.
-  - *Silent:* a stream of `int`, `long` or `double` used twice, and `limit(-1)`; `HashMap` changed
-    inside its own `merge` or `compute`; `Math`'s last digit (`log`, `exp`, `sin`, `tan`, `sinh`),
-    and `expm1` and `log1p` of small numbers after the eleventh; numbers and names of any locale
-    but English, and the short names of time zones; `ß` in upper case; `Date.toString()`;
-    `getDeclaredMethods` and `getDeclaredFields`, which are empty; `UUID.fromString` of a wrong
-    text; a program whose threads all wait for each other, which ends. The locale is `en_GB`.
+  - *Collections changed while they are walked:* lists do as Java's. `HashMap.forEach` throws at the
+    first change, not at the end; `ArrayDeque` does not throw, and `PriorityQueue` does.
+  - *Silent, in streams:* `count()` runs `peek` where Java need not, and skips a `map` after a
+    `filter`; `sorted()` runs what stands before it at once, not at the end; `groupingBy` takes a
+    null key.
+  - *Silent:* `List.of(1).contains(null)` is false, for an exception;
+    `StringBuilder.setLength(-1)` is accepted; `split("")` keeps an emoji whole, where Java splits
+    it in two; `DecimalFormat` with a pattern such as `##0.##E0` or `#E0`; a stream of `int`,
+    `long` or `double` used twice, and `limit(-1)` and `skip(-1)`; a `reduce` whose function
+    returns null, which is empty; a thread started twice, and `Thread.sleep(-1)`; `HashMap`
+    changed inside its own `merge` or `compute`; `Math`'s last digit (`log`, `exp`, `sin`, `tan`,
+    `sinh`, `cosh`), and `expm1` and `log1p` of small numbers after the eleventh; numbers and
+    names of any locale but English, and the short names of time zones; `ß` in upper case;
+    `Date.toString()`; `getDeclaredMethods` and `getDeclaredFields`, which are empty;
+    `UUID.fromString` of a wrong text; the class names of the library's own objects; a program
+    whose threads all wait for each other, which ends.
   - *In words only:* a null has no explanation, `addExact` no "integer overflow", an interrupted
-    `sleep` no "sleep interrupted", a missing file no name in `java.io`'s exceptions. A wrong
-    regular expression, a wrong place in `StringBuilder`'s `insert` and `delete` and in
-    `LinkedList`, a key or an element twice in `Map.of` and `Set.of`, a negative capacity and a
-    wrong radix have other words, as have `Long.parseLong`, a key that comes twice in
-    `Collectors.toMap`, and rarer ones. `os.name` is TeaVM. A format with an argument too few is an
-    index error, and the program's own `printStackTrace` shows no suppressed exception and does not
-    end on causes that go in a circle.
+    `sleep` no "sleep interrupted", an empty `Optional`'s `get` no "No value present", a missing
+    file no name in `java.io`'s exceptions. A wrong regular expression, a wrong place in
+    `StringBuilder`'s `insert` and `delete` and in `LinkedList`, a key or an element twice in
+    `Map.of` and `Set.of`, a negative capacity and a wrong radix have other words, as have
+    `Long.parseLong`, a key that comes twice in `Collectors.toMap`, and rarer ones. `os.name` is
+    TeaVM. A format with an argument too few is an index error, and the program's own
+    `printStackTrace` shows no suppressed exception and does not end on causes that go in a circle.
   - *Missing, beside the list of the class library below:* `Thread.getState`,
     `UUID.nameUUIDFromBytes`, `HexFormat`, `SplittableRandom`, `StringJoiner`, `String.indent`,
-    `Class.isRecord`, a `PrintWriter` made from a file's name.
+    `Class.isRecord`, a `PrintWriter` made from a file's name; `Long.hashCode(long)`,
+    `Arrays.compare`, `Matcher.results`, `Matcher.replaceAll` with a function, `Character.getName`,
+    `BigDecimal.sqrt`.
 - **`Scanner`** (2026-12-22), which nearly every first program that reads input uses, is not in
   TeaVM's library. Apache Harmony's (Apache-2.0, as is TeaVM's regular expression engine, which
   comes from it) is added to it, with `InputMismatchException`: two files in `_java/classlib`,
@@ -2086,7 +2116,8 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   or its full name, gets a sentence that this playground does not have it, in place of javac's
   `cannot find symbol`; its short name alone keeps javac's words, which are also those for a
   misspelt name. A method that TeaVM's library calls and does not have gets the same sentence, with
-  the place that calls it.
+  the place that calls it. For a method that a class of Java's lacks here, javac's words are kept,
+  since a misspelt one looks the same, and a second sentence says that it may be missing here only.
 - **No hover and no completion:** teavm-javac gives javac's diagnostics and class files, and no
   access to its trees and types (on its roadmap).
 - **V8 13.6 and 14.6 miscompile the module** (Node.js 24 and 26): once V8 has optimized it, a
@@ -2094,19 +2125,20 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   together, and is gone without either (`--no-turboshaft-wasm-load-elimination`,
   `--no-wasm-loop-peeling`). The worker loads the module again with a custom section of four
   bytes added, since V8 keeps its code for equal bytes, and does the step once more; so the reader
-  is told of a failure only when a new module fails with the same words. Chromium 156 and 159 and
+  is told of a failure only when the module is new. An exception inside TeaVM, which it reports as
+  an error of the program, and an invalid module count as failures. Chromium 156 and 159 and
   Firefox need none of this: there and on the JVM TeaVM makes the same bytes of the same program.
   Chromium 137 to 155 were not tried. A program made by TeaVM could meet the same error; none of
   the 100 run in Node.js 24 did.
-- **Size and speed.** 4.1 MB to download (`compiler.wasm` 1.5 MB, the class library a program is
-  linked with 2.4 MB), 10.3 MB on disk. Seconds in the tests' browsers at a load of 36 on 16 cores,
-  each the mean of two pages; in each cell the browser as it is, then held to half a core:
+- **Size and speed.** 4.2 MB to download (`compiler.wasm` 1.5 MB, the class library a program is
+  linked with 2.5 MB), 10.3 MB on disk. Seconds in the tests' browsers at a load of 34 to 48 on 16
+  cores, each the mean of two pages; in each cell the browser as it is, then held to half a core:
 
   | | Editor ready | First run | Next run | A larger program | With a `Scanner` |
   |---|---|---|---|---|---|
-  | Chromium | 0.8, 1.6 | 2.4, 6.5 | 0.5, 1.3 | 1.8, 3.4 | 1.9, 3.1 |
-  | Firefox | 1.7, 5.6 | 2.6, 7.0 | 0.6, 1.4 | 2.6, 5.4 | 3.1, 7.7 |
-  | WebKit | 0.9, 2.8 | 2.0, 6.5 | 0.5, 1.9 | 1.5, 4.2 | 1.8, 4.6 |
+  | Chromium | 0.9, 1.8 | 3.1, 7.4 | 0.6, 1.6 | 2.1, 4.1 | 1.6, 3.5 |
+  | Firefox | 1.6, 6.3 | 2.9, 9.0 | 1.0, 2.0 | 3.8, 7.4 | 4.8, 7.6 |
+  | WebKit | 1.4, 3.4 | 3.8, 7.4 | 0.7, 2.1 | 1.8, 5.7 | 2.9, 6.1 |
 
   The slowest run seen was 30 s, in Firefox at a load of 130, so a run may take one minute
   (`timeoutMs`).
@@ -2115,7 +2147,9 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
 
 Checked by `java-conformance` (a type error at its place, every example with its output, a
 cancelled run), `java-examples`, `java-input`, `java-bytecode`, `java-results`, the unit tests of
-`sources.ts` and the spec in three browsers.
+`sources.ts` and the spec in three browsers. One of the programs of `java-results`, `generated.java`,
+is a generator's: forty methods of nested `try`, loops, `switch` and labels. 91 such files of forty
+were compared with the JDK's `java`, and none differed.
 
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 

@@ -1,0 +1,49 @@
+Without it an endless loop that comes first in a try is not inside it, so catch and finally do not run,
+and some programs with one try in another give an invalid module, or stop with "unreachable".
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
+@@ -271,6 +271,15 @@
+         var outerBuilder = builder;
+ 
+         var tryCatchNodes = extractTryCatches(node);
++        var after = node.blockAfter;
++        if (after != null && exceptionHandlers[after.getIndex()] && labels[after.getIndex()] == null
++                && tryCatchNodes.stream().noneMatch(n -> n.catchBlock == after)) {
++            // The handler of a try/catch inside this one: it takes the exception from a block of its own
++            var block = new FlowTreeNode.Block(after);
++            block.body.add(node);
++            visit(block);
++            return;
++        }
+         var body = tryCatchNodes.get(0).tryBody;
+ 
+         // When handler has no label, it immediately follows try/catch, so it receives exception
+--- a/core/src/main/java/org/teavm/flow/FlowReconstruction.java
++++ b/core/src/main/java/org/teavm/flow/FlowReconstruction.java
+@@ -163,11 +163,12 @@
+         private void reconstructLoop() {
+             var node = nodeOrder[currentIndex];
+             var loop = new FlowTreeNode.Loop(program.basicBlockAt(node));
++            var initialTryCatch = currentTryCatch;
+             reconstructRange(loop.body, loopEnds[node]);
+-            var commonTryCatch = commonTryCatch(localTryCatch, currentTryCatch);
+-            closeTryCatches(commonTryCatch, loop.head);
++            currentTryCatch = commonTryCatch(initialTryCatch, currentTryCatch);
++            closeTryCatches(commonTryCatch(localTryCatch, currentTryCatch), loop.head);
++            openTryCatches();
+             target.add(loop);
+-            currentTryCatch = commonTryCatch;
+         }
+ 
+         private void reconstructBlocks(int index) {
+@@ -350,7 +351,9 @@
+         if (handlers[successor]) {
+             return -1;
+         }
+-        if (insideExits[successor]) {
++        // Only an exit that is entered through the node's own loop can be inside its range
++        var loop = loopGraph.loopAt(node);
++        if (insideExits[successor] && (loop == null || domTree.dominates(loop.getHead(), successor))) {
+             return 2;
+         }
+         var loopDepth = loopDepth(node);

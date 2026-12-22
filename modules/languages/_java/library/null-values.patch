@@ -1,0 +1,33 @@
+Without it TeaVM fails on a program that reads from an array or calls a method of an object which is
+null wherever it is set ("Failed generating method body due to internal exception").
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
+@@ -435,6 +435,10 @@
+         }
+         for (var insn : block) {
+             builder.setCurrentLocation(insn.getLocation());
++            if (failsForNull(insn)) {
++                generateThrowNpe(builder);
++                break;
++            }
+             insn.acceptVisitor(this);
+             if (builder.isTerminating()) {
+                 break;
+@@ -443,6 +447,17 @@
+                 updateHandlerPhis(insn);
+             }
+         }
++    }
++
++    // A variable that only ever holds null has no type
++    private boolean failsForNull(Instruction insn) {
++        var value = insn instanceof UnwrapArrayInstruction unwrap ? unwrap.getArray()
++                : insn instanceof ArrayLengthInstruction length ? length.getArray()
++                : insn instanceof GetElementInstruction get ? get.getArray()
++                : insn instanceof PutElementInstruction put ? put.getArray()
++                : insn instanceof BoundCheckInstruction check ? check.getArray()
++                : insn instanceof NullCheckInstruction check ? check.getValue() : null;
++        return value != null && typeInference.typeOf(value) == null;
+     }
+ 
+     private boolean collectHandlerPhis(BasicBlock block) {

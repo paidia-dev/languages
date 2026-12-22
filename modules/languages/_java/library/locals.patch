@@ -1,0 +1,39 @@
+Without it TeaVM refuses some programs with one try in another with an AssertionError: two variables
+that are both in use got one place. Now each keeps its own in that method.
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCMethodGenerator.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCMethodGenerator.java
+@@ -345,7 +345,11 @@
+         new WasmDeadStoreOptimizer().optimize(function);
+         var localsOptimizer = new WasmLocalsOptimizer();
+         localsOptimizer.setFriendlyToDebugger(friendlyToDebugger);
+-        localsOptimizer.optimize(function);
++        try {
++            localsOptimizer.optimize(function);
++        } catch (IllegalStateException e) {
++            // It has changed nothing yet
++        }
+         new WasmIdentityCopyOptimizer().visitMany(function.getBody());
+         new WasmInstructionsOptimizer().optimize(function);
+         if (isSuspend) {
+--- a/core/src/main/java/org/teavm/backend/wasm/optimization/WasmLocalsOptimizer.java
++++ b/core/src/main/java/org/teavm/backend/wasm/optimization/WasmLocalsOptimizer.java
+@@ -215,7 +215,9 @@
+                 colorInfos.get(color).name = local.getName();
+             }
+         } else {
+-            assert owners.get(color) == index || owners.get(color) < 0;
++            if (owners.get(color) != index && owners.get(color) >= 0) {
++                throw new IllegalStateException("Two variables in one place");
++            }
+         }
+         owners.set(color, index);
+     }
+@@ -415,7 +417,7 @@
+                 }
+                 for (var local : cursor.getLiveIn()) {
+                     var color = colors[local.getIndex()];
+-                    if (color <= 0 || owners.get(color) < 0) {
++                    if (color < 0 || owners.get(color) != local.getIndex()) {
+                         gen(local);
+                     }
+                 }

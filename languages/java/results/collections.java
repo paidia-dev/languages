@@ -70,6 +70,20 @@ void main() {
     IO.println();
     attempt("remove", () -> { new Countdown().remove(); return ""; });
     attempt("past the end", () -> new ArrayList<>().iterator().next());
+    for (var list : List.of(new ArrayList<>(List.of(1, 2, 3, 4)), new LinkedList<>(List.of(1, 2, 3, 4)))) {
+        attempt("the last but one removed", () -> { for (var n : list) if (n == 3) list.remove(n); return list; });
+        attempt("the second removed", () -> { for (var n : list) if (n == 2) list.remove(n); return list; });
+        attempt("one added", () -> { for (var n : list) list.add(n); return list; });
+        attempt("removed in forEach", () -> { list.forEach(n -> { if (n == 1) list.remove(n); }); return list; });
+        attempt("by its iterator", () -> {
+            for (var it = list.listIterator(); it.hasNext();) {
+                int n = it.next();
+                if (n % 2 == 0) it.remove(); else { it.set(n * 10); it.add(n); }
+            }
+            return list;
+        });
+        attempt("removeIf", () -> { list.removeIf(n -> n > 5); return list; });
+    }
     IO.println(Color.BLUE.compareTo(Color.RED) + " " + Color.valueOf("RED"));
     attempt("no constant", () -> Color.valueOf("PINK"));
 }

@@ -1,0 +1,14 @@
+Without it "abc".split("") begins with an empty piece, as every split at a match of no width at the
+start does.
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/regex/TPattern.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/regex/TPattern.java
+@@ -197,6 +197,9 @@
+             return new String[] { "" }; //$NON-NLS-1$
+         } else {
+             while (mat.find() && (index + 1 < limit || limit <= 0)) {
++                if (mat.end() == 0) {
++                    continue;
++                }
+                 res.add(inputSeq.subSequence(curPos, mat.start()).toString());
+                 curPos = mat.end();
+                 index++;

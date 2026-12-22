@@ -2,7 +2,7 @@ Without it an ArrayIndexOutOfBoundsException, a ClassCastException and the Arith
 division by zero have no message.
 --- a/core/src/main/java/org/teavm/backend/wasm/dependencies/WasmGCDependencies.java
 +++ b/core/src/main/java/org/teavm/backend/wasm/dependencies/WasmGCDependencies.java
-@@ -120,6 +120,11 @@
+@@ -120,6 +120,16 @@
          analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "aiiobe", ArrayIndexOutOfBoundsException.class))
                  .use();
          analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "cce", ClassCastException.class)).use();
@@ -10,11 +10,16 @@ division by zero have no message.
 +                ArrayIndexOutOfBoundsException.class)).use();
 +        var cce = new MethodReference(WasmGCSupport.class, "cce", Object.class, String.class,
 +                ClassCastException.class);
-+        analyzer.linkMethod(cce).propagate(2, String.class).use();
++        var cceMethod = analyzer.linkMethod(cce).propagate(2, String.class);
++        for (var type : new ValueType[] { ValueType.BOOLEAN, ValueType.BYTE, ValueType.SHORT, ValueType.CHARACTER,
++                ValueType.INTEGER, ValueType.LONG, ValueType.FLOAT, ValueType.DOUBLE }) {
++            cceMethod.propagate(1, analyzer.getType(ValueType.arrayOf(type)));
++        }
++        cceMethod.use();
          analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "throwCloneNotSupportedException",
                  void.class)).use();
          analyzer.linkMethod(new MethodReference(WasmGCSupport.class, "defaultClone", Object.class, Object.class)).use();
-@@ -130,6 +135,7 @@
+@@ -130,6 +140,7 @@
          analyzer.addDependencyListener(new AbstractDependencyListener() {
              @Override
              public void classReached(DependencyAgent agent, String className) {

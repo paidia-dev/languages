@@ -1,4 +1,4 @@
-// numbers, long-cache, random
+// numbers, remainder, sums, long-cache, random
 record P(int x) {}
 
 void main() {
@@ -11,6 +11,12 @@ void main() {
             IO.println(e.getMessage());
         }
     IO.println(Double.MIN_NORMAL + " " + Math.IEEEremainder(5, 3) + " " + Math.IEEEremainder(-7.5, 2));
+    double[][] divided = {{5.5, 0.1}, {5, 0}, {5.5, Double.POSITIVE_INFINITY}, {-7.5, 2}, {1e300, 7}, {-6, 3}, {4.9e-324, 1.5}};
+    for (var pair : divided) IO.print(pair[0] % pair[1] + " " + (float) pair[0] % (float) pair[1] + " ");
+    IO.println(5.5 % 0.1 + " " + 1e17f % 2f);
+    IO.println(DoubleStream.of(0.1, 0.2, 0.3).sum() + " " + DoubleStream.of(0.1, 0.2, 0.3).average() + " "
+        + Stream.of(1.1, 2.2, 3.3).collect(Collectors.averagingDouble(x -> x)) + " "
+        + Stream.of(0.7, 0.1, 0.3).mapToDouble(x -> x).summaryStatistics() + " " + DoubleStream.of(1e308, 1e308).sum());
     Long a = 127L, b = 127L, c = 128L, d = 128L;
     IO.println((a == b) + " " + (c == d) + " " + c.equals(d));
 

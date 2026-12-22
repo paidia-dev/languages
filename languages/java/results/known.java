@@ -18,6 +18,25 @@ void known(String what, java.util.concurrent.Callable<Object> code) {
 }
 
 void main() {
+    known("a map changed while forEach walks it", () -> {
+        var map = new HashMap<>(Map.of(1, 1, 2, 2, 3, 3));
+        var seen = new ArrayList<Integer>();
+        try { map.forEach((k, v) -> { seen.add(k); map.remove(3); map.put(4, 4); }); } catch (ConcurrentModificationException e) {}
+        return seen;
+    });
+    known("a queue changed while it is walked", () -> {
+        var queue = new ArrayDeque<>(List.of(1, 2, 3, 4));
+        for (var n : queue) if (n == 3) queue.remove(n);
+        return queue;
+    });
+    known("an emoji in split(\"\")", () -> "a😀b".split("").length);
+    known("count() runs what it need not", () -> { var seen = new ArrayList<Integer>(); Stream.of(1, 2).peek(seen::add).count(); return seen; });
+    known("sorted() runs what is before it at once", () -> { var seen = new ArrayList<Integer>(); Stream.of(2, 1).peek(seen::add).sorted(); return seen; });
+    known("a group whose key is null", () -> Stream.of(1).collect(Collectors.groupingBy(x -> (String) null)));
+    known("null looked for in List.of", () -> List.of(1).contains(null));
+    known("a negative length", () -> { var text = new StringBuilder("ab"); text.setLength(-1); return "set"; });
+    known("the words of an empty Optional", () -> Optional.empty().get());
+    known("a pattern that groups its exponent", () -> new java.text.DecimalFormat("##0.##E0").format(12345));
     known("a superclass is initialized after its subclass", () -> { new Derived(); return order; });
     known("a failed initializer has no error of its own", () -> Broken.value);
     known("an array takes what is not of its type", () -> { Object[] a = new String[1]; a[0] = 1; return "stored"; });
@@ -25,6 +44,11 @@ void main() {
     known("an overflow has no message", () -> Math.addExact(Integer.MAX_VALUE, 1));
     known("parseLong's words", () -> Long.parseLong("1L"));
     known("a stream of int can be used twice", () -> { var s = IntStream.of(1, 2); s.sum(); return s.sum(); });
+    known("a stream that skips a negative number", () -> Stream.of(1).skip(-1).count());
+    known("a reduction to null", () -> Stream.of(1, 2).reduce((a, b) -> null));
+    known("a thread started twice", () -> { var thread = new Thread(() -> {}); thread.start(); thread.start(); return "started"; });
+    known("a sleep of negative length", () -> { Thread.sleep(-1); return "slept"; });
+    known("the name of a class of the library", () -> Arrays.asList(1, 2).getClass().getSimpleName());
     known("nine keys in one place of a table", () -> {
         var set = new HashSet<Integer>();
         for (int i = 12; i > 0; i--) set.add(i * 1024);
