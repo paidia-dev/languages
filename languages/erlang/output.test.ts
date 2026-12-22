@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
-import { machines, printing } from "./output.ts";
+import { machines, written } from "./output.ts";
 
 const request = (text: string): Request => ({
   do: "run",
@@ -145,14 +145,16 @@ test("one that did not start is tried again by the request that needs it, which 
   expect(tries).toBe(2);
 });
 
-test("the last lines of a burst go out while the program runs, and an unfinished one at its end", async () => {
-  const sent: unknown[] = [];
-  const { write, end } = printing((items) => sent.push(...items.map((i) => i.data)));
-  const [a, b] = [new TextEncoder().encode("one\n"), new TextEncoder().encode("two\nfür")];
-  write("stdout", a);
-  write("stdout", b.subarray(0, 6));
-  write("stdout", b.subarray(6));
-  await vi.waitFor(() => expect(sent).toHaveLength(2));
-  end();
-  expect(sent).toEqual(["one\n", "two\n", "für"].map((text) => ({ stream: "stdout", text })));
+test("a character cut between two writes comes whole", () => {
+  const print = vi.fn();
+  const write = written(print);
+  const bytes = new TextEncoder().encode("für");
+  write("stdout", bytes.subarray(0, 2));
+  write("stderr", bytes);
+  write("stdout", bytes.subarray(2));
+  expect(print.mock.calls).toEqual([
+    ["stdout", "f"],
+    ["stderr", "für"],
+    ["stdout", "ür"],
+  ]);
 });

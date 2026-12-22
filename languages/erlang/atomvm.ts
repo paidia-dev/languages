@@ -4,9 +4,8 @@
  * in one archive (erlang.avm). A request is a call of AtomVM's own interface for JavaScript,
  * a message to a registered process that answers with a promise.
  */
-import type { Stream } from "../print.ts";
 import { reports } from "./crash.ts";
-import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
+import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
 import { provideCompiler, provideLocation } from "./node.ts";
 
 /** What is used of Emscripten's module and AtomVM's additions to it. */
@@ -78,6 +77,9 @@ export async function startAtomVM(): Promise<Machine> {
   let write: (stream: Stream, bytes: Uint8Array) => void = () => {};
   const decoder = new TextDecoder();
 
+  const flushOut = () => {
+    if (out.length > 0) write("stdout", out.take());
+  };
   const flushErr = () => {
     if (err.length === 0) return;
     if (inProgram) {
@@ -96,7 +98,7 @@ export async function startAtomVM(): Promise<Machine> {
     if (ended !== undefined) return;
     ended = reason;
     // Its own last words, "Return value: ok", are not the program's.
-    if (out.length > 0) write("stdout", out.take());
+    flushOut();
     write = () => {};
     lose(reason);
   };
@@ -119,15 +121,17 @@ export async function startAtomVM(): Promise<Machine> {
       preRun: [() => (given as unknown as AtomVM).FS.writeFile("/erlang.avm", library)],
       stdout: (byte: number | null) => {
         if (byte === null) return;
+        // It comes byte by byte. What is there goes on when the virtual machine next suspends.
+        if (out.length === 0) queueMicrotask(flushOut);
         out.push(byte & 255);
-        // A program's line is passed on whole; run.ts says how often it goes to the page.
-        if (byte === 10 || out.length >= 8192) write("stdout", out.take());
+        if (out.length >= 8192) flushOut();
       },
       stderr: (byte: number | null) => {
         if (byte === null) return;
         if (byte === READY && !inProgram) resolve(given as unknown as AtomVM);
         else if (byte === GONE && !inProgram) end(new Halted(1));
         else if (byte === BEGIN || byte === END) {
+          flushOut();
           flushErr();
           inProgram = byte === BEGIN;
         } else {
@@ -156,7 +160,7 @@ export async function startAtomVM(): Promise<Machine> {
         throw new Halted(1);
       });
       const answer = await Promise.race([lost, asked]);
-      if (out.length > 0) write("stdout", out.take());
+      flushOut();
       flushErr();
       write = () => {};
       return JSON.parse(answer) as Answer;

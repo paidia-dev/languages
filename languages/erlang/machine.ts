@@ -2,7 +2,7 @@
  * What a package asks of a virtual machine of Erlang's: one request at a time to
  * `playground.erl`, in JSON, on either of the two (atomvm.ts, popcorn.ts).
  */
-import type { Stream } from "../print.ts";
+export type Stream = "stdout" | "stderr";
 
 export type Request =
   // `core` and `asm` are Erlang's, `quoted` and `format` Elixir's.

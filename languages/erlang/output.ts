@@ -5,17 +5,22 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext, Produced } from "@paidia/worker";
-import { printer, type Stream } from "../print.ts";
-import { type Answer, type Finding, Halted, type Machine, type Request } from "./machine.ts";
+import {
+  type Answer,
+  type Finding,
+  Halted,
+  type Machine,
+  type Request,
+  type Stream,
+} from "./machine.ts";
 import { program, range, setupFiles } from "./places.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-/** A pause in the output after which the lines that wait go out (milliseconds; more than the printer's). */
-const LATER = 50;
-
+/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const failure = (text: string): Item => ({
   kind: "text/x-ansi",
+  id: "end",
   data: { stream: "stderr", text: text.replace(/\n?$/, "\n") },
 });
 
@@ -41,27 +46,11 @@ export function placed(
   }));
 }
 
-/**
- * Text as it comes, as whole lines. While a program runs, other work goes on here too, so the last
- * lines of a burst need not wait for the next one or for the program's end.
- */
-export function printing(emit: (items: Item[]) => void) {
-  const { print, flush } = printer(emit);
-  let timer: ReturnType<typeof setTimeout> | undefined;
+/** Passes on what a program writes as text: a character cut between two writes comes whole. */
+export function written(print: (stream: Stream, text: string) => void) {
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
-  const write = (stream: Stream, bytes: Uint8Array) => {
-    const text = decoders[stream].decode(bytes, { stream: true });
-    if (text === "") return;
-    print(stream, text);
-    clearTimeout(timer);
-    // Nothing more to print, but by now the lines that wait may go.
-    timer = setTimeout(() => print(stream, ""), LATER);
-  };
-  const end = () => {
-    clearTimeout(timer);
-    flush();
-  };
-  return { write, end };
+  return (stream: Stream, bytes: Uint8Array) =>
+    print(stream, decoders[stream].decode(bytes, { stream: true }));
 }
 
 /** What failed, for the output's pane, and what was found at its places in the text. */
@@ -199,10 +188,10 @@ export async function runner(
   };
 
   const run = async (asked: ProduceContext) => {
-    const { document, firstLine, context, stdin, argv, emit, signal } = asked;
-    // Between a Stop and the program's end there is more to print, and `emit` throws.
-    const print = printing((items) => {
-      if (!signal.aborted) emit(items);
+    const { document, firstLine, context, stdin, argv, print, signal } = asked;
+    // Between a Stop and the program's end there is more to print, and `print` throws.
+    const write = written((stream, text) => {
+      if (!signal.aborted) print(stream, text);
     });
     let answer: Answer;
     try {
@@ -216,13 +205,11 @@ export async function runner(
           setup: setupFiles(context),
         },
         signal,
-        print.write,
+        write,
       );
     } catch (error) {
       if (!(error instanceof Halted)) throw error;
       answer = error.normal ? { status: "ok" } : { status: "error", text: error.message };
-    } finally {
-      print.end();
     }
     return ended(answer, document.text, source, firstLine);
   };
