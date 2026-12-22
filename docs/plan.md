@@ -1458,17 +1458,20 @@ reader's browser.
   and iconv; compressed 2.85 against 2.75) and no speed that can be measured (a loop of strings,
   calls and objects under Node: the fastest of 32 runs took 0.20 s against 0.25 s, the median 0.61
   s against 0.51 s, on a busy machine).
-- **PHP's own tests.** 14,578 of them (the language, the standard library, json, spl, date,
-  mbstring, DOM and the rest of what is built) ran under one runner on this build, on the 32-bit
-  one and on a native 64-bit PHP 8.6.1 of the same options: 13,643, 13,525 and 13,910 pass. No test
-  of integers, of numbers in strings, of serialization or of JSON differs from the native ones.
-  184 pass natively and fail here: 134 need a fiber, 33 a process, 1 a mail program, 8 opcache's
-  shared memory, 5 a timer (`set_time_limit()` does nothing here; the page's own limit ends a run),
-  and three stand alone: `Zend/tests/gh18572` (a recursion in C that ends the browser's stack before
-  PHP's memory), `ext/standard/tests/strings/007` (another message for a file name too long) and
-  `ext/spl/tests/SplFileObject/fileobject_004` (the runner's). 88 are skipped only here: 40
-  ask for PHP's own allocator, 17 for its check of the C stack, 14 for locales musl has not, the
-  rest for processes and the like. 66 fail in both, which is the runner's doing.
+- **PHP's own tests** are the check `php-tests`: 14,949 of them, from the release's source (the
+  language, the standard library but for files, streams and the network, and every extension built),
+  under Node.js with a stack as small as Chromium's. 14,049 pass, 670 are skipped, and 230 fail,
+  each listed by cause in `languages/php/phpt.known`; one that fails and is not listed fails the
+  check, and so does one that is listed and passes. It takes about 290 s of processor time on four
+  threads. A native 64-bit PHP 8.6.1 of the same options passes 14,304 under the same rules. No test
+  of integers, of numbers in strings, of serialization or of JSON is among those that pass there and
+  fail here, which are 186: 138 need a fiber, 31 a process, 8 opcache's shared memory, 1 a mail
+  program, 3 PHP's own allocator, 2 a deeper stack in C, and 3 meet Emscripten's own error numbers
+  and file names. 41 fail in both and 3 are skipped natively. Five tests of PHP's time limit would
+  never end here and are not run (the page's own limit ends a run), nor is one that takes too long.
+  71 are skipped only here: 23 want a locale musl has not, 17 PHP's check of the C stack, 14 a web
+  server's request, the rest processes and the like. On 14,578 of these tests, before session and
+  iconv were added, the 32-bit build passed 13,525 where this one passed 13,643.
 - **Allocation** is PHP's own tracked mode (`USE_ZEND_ALLOC=0` with `USE_TRACKED_ALLOC=1`), since
   Emscripten's `munmap` cannot give back a part of a mapping, which PHP's allocator asks for.
   `memory_limit` holds as elsewhere, at PHP's 128 MB: an endless recursion of PHP functions ends

@@ -20,6 +20,9 @@
 #   checks.php-input        a stdin line and an argument reach the program, and
 #                           what PHP itself says of messages and exits
 #                           (languages/php/input.check.ts)
+#   checks.php-tests        PHP's own tests of what is built, from the release's
+#                           source, against the list of those known to fail here
+#                           and why (languages/php/phpt.check.ts, phpt.known)
 #
 # Two workers (the framework's docs/protocol.md §3), on the same module:
 #   lsp   compiles the text as `php -l` does, for diagnostics; hover and
@@ -286,6 +289,20 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "TZ=America/New_York node languages/php/input.check.ts ${package}";
+        };
+
+        php-tests = config.npmTask {
+          name = "php-tests";
+          files = [
+            sources
+            (root + "/phpt.check.ts")
+            (root + "/phpt.known")
+          ];
+          script = ''
+            mkdir $TMPDIR/php
+            tar xJf ${built.src} -C $TMPDIR/php --strip-components=1
+            node languages/php/phpt.check.ts ${built.wasm} $TMPDIR/php
+          '';
         };
       };
     };
