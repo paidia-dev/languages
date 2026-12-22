@@ -1,0 +1,23 @@
+{
+  "classlib": "sha256-haV+puUWCu1ro6Qyq34CiPhZ+iFtMvp+8H7BvmouPy8=",
+  "core": "sha256-Vg41/9cFNfTrwSCRbpfXNrlCIbeQlvbLtpcnCnpXjxk=",
+  "extension-apis": "sha256-noZ/N2CxyNhs2xjscOQpwj/ZMwIcjDuwzAtyfqwyAsA=",
+  "extension-bridge": "sha256-jWniNW17bqT3Xgx5lrqRQgW34RfMBhNQQPqfvXtIkoo=",
+  "extension-spi": "sha256-JXyP00H565MFK57sF8C7kTa7PSsacPPE9gBhuyA+UmA=",
+  "extension-spi-util": "sha256-2U6NRHjEGG0YtlfLZ2VIUdOLn1HTctx+flTg86JDR8k=",
+  "interop": "sha256-XIUR1xrm9tLKkTEwOTtkqVkwPlIXJ7LZwamx4UUZIW8=",
+  "jso": "sha256-WLM3uTkkEGv4GcRYkMfCMaDHQBRa/nd5Xx4PCZ9iHXE=",
+  "jso-apis": "sha256-MtKOOZV6QUBPU6FMJEfZgMe1B0qSQU0JcgFPRIpG/LI=",
+  "jso-impl": "sha256-rCcmOECr7Qgopt5ISfMOWoeCMbmrTpVu5iG1YTPkH3c=",
+  "metaprogramming-api": "sha256-APBTrTX/eDEuSO679OHGz196HnWbJDK6C2DW8RG7O90=",
+  "metaprogramming-impl": "sha256-bSRn+ShI+3eJGkmQ6Qvas+ghoIy1OEBl60py+crSLsk=",
+  "platform": "sha256-ikz48QubvbCHTYCnFE5DkTopk4hHLC/5pBFgKsybXR8=",
+  "relocated-libs-asm": "sha256-Wd66cTgFA4+5zrdvAC464OlmDsmBWHWRfwjgojW3saI=",
+  "relocated-libs-asm-analysis": "sha256-jOCS8m3ETP+/1qIwZ7CuQ+Mvndsp79bk7tkwlaRUsEo=",
+  "relocated-libs-asm-commons": "sha256-uHer069PmuJlCqDLNXf8vdZqmhoRgdVF1fHyAHDqWSQ=",
+  "relocated-libs-asm-tree": "sha256-4L0h5nNLHwYMBVPGb+ICkvSdFGhYrsHx7P4h9kF4hfY=",
+  "relocated-libs-asm-util": "sha256-xpzhgT6qZmQzYbcLPwfBPKkkGFKAwjfIMndKL4Xq9DE=",
+  "relocated-libs-hppc": "sha256-e4L+33R+C/XXpQrOzoaopoSQHkaRZaPFYhxlMSjfTNY=",
+  "relocated-libs-rhino": "sha256-6ndqEfAjO6nj/RL6+BzKIQG0JEPQ0iCE4mJ4mP1+524=",
+  "tooling": "sha256-+7zQyyGCZ//PSsvXwfLJVgEAPpqBA2/v3fmrmXcqL5Y="
+}

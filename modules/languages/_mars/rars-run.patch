@@ -1,0 +1,120 @@
+The run.
+- A jump to where no instruction is ended the program as if it had run past its last one, or was an
+  error without a place: it is the error of the jump.
+- 0xffff0000 and up is for a keyboard, a display and a timer, and none is here: a load there gave 0.
+- A load tells no observer: here only stores have one, and the notice took longer than the load.
+
+--- a/rars/src/main/java/app/specy/rars/riscv/hardware/Memory.java
++++ b/rars/src/main/java/app/specy/rars/riscv/hardware/Memory.java
+@@ -228,8 +228,7 @@
+             TEXT_BLOCK_LENGTH_WORDS * TEXT_BLOCK_TABLE_LENGTH * WORD_LENGTH_BYTES;
+     public static int stackLimitAddress = stackBaseAddress -
+             BLOCK_LENGTH_WORDS * BLOCK_TABLE_LENGTH * WORD_LENGTH_BYTES;
+-    public static int memoryMapLimitAddress = memoryMapBaseAddress +
+-            BLOCK_LENGTH_WORDS * MMIO_TABLE_LENGTH * WORD_LENGTH_BYTES;
++    public static int memoryMapLimitAddress = memoryMapBaseAddress; // no device is behind them
+     // This will be a Singleton class, only one instance is ever created.  Since I know the 
+     // Memory object is always needed, I'll go ahead and create it at the time of class loading.
+     // (greedy rather than lazy instantiation).  The constructor is private and getInstance()
+@@ -339,9 +338,8 @@
+         stackLimitAddress = Math.max(MemoryConfigurations.getCurrentConfiguration().getStackLimitAddress(),
+                 stackBaseAddress -
+                         BLOCK_LENGTH_WORDS * BLOCK_TABLE_LENGTH * WORD_LENGTH_BYTES);
+-        memoryMapLimitAddress = Math.min(MemoryConfigurations.getCurrentConfiguration().getMemoryMapLimitAddress(),
+-                memoryMapBaseAddress +
+-                        BLOCK_LENGTH_WORDS * MMIO_TABLE_LENGTH * WORD_LENGTH_BYTES);
++        // no device is behind these addresses: reading one gave 0 in silence
++        memoryMapLimitAddress = memoryMapBaseAddress;
+     }
+ 
+     private void initialize() {
+@@ -1480,7 +1478,8 @@
+     // The "|| Globals.getGui()==null" is a hack added 19 July 2012 DPS.  IF simulation
+     // is from command mode, Globals.program is null but still want ability to observe.
+     private void notifyAnyObservers(int type, int address, int length, int value) {
+-        if (address < observedLow || address > observedHigh) {
++        // A notice costs more than the load, and only stores have an observer here.
++        if (type == AccessNotice.READ || address < observedLow || address > observedHigh) {
+             return;
+         }
+         MemoryObservable[] snapshot = this.observablesSnapshot;
+--- a/rars/src/main/java/app/specy/rars/simulator/Simulator.java
++++ b/rars/src/main/java/app/specy/rars/simulator/Simulator.java
+@@ -55,6 +55,8 @@
+  **/
+ 
+ public class Simulator extends Observable {
++    /** The statement that ran last: a jump to where there is none is its error. */
++    private static ProgramStatement previous;
+     private SimThread simulatorThread;
+     private static Simulator simulator = null;  // Singleton object
+ 
+@@ -323,6 +325,16 @@
+             if (done) SystemIO.resetFiles(); // close any files opened in the process of simulating
+         }
+ 
++        /** There is no statement at {@code pc}: the program's end, or a jump to nowhere. */
++        private void dropOffBottom(int pc) {
++            boolean end = previous == null || !noStatementAt(pc - Instruction.INSTRUCTION_LENGTH);
++            if (!end) {
++                this.pe = new SimulationException(previous, "jump to " + Binary.intToHexString(pc),
++                        SimulationException.INSTRUCTION_ACCESS_FAULT);
++            }
++            stopExecution(true, end ? Reason.CLIFF_TERMINATION : Reason.EXCEPTION);
++        }
++
+         private synchronized void interrupt() {
+             notify();
+         }
+@@ -333,7 +345,7 @@
+          */
+         private void stopAtCallDepth() {
+             if (noStatementAt(RegisterFile.getProgramCounter())) {
+-                stopExecution(true, Reason.CLIFF_TERMINATION);
++                dropOffBottom(RegisterFile.getProgramCounter());
+             } else {
+                 stopExecution(false, Reason.CALL_DEPTH);
+             }
+@@ -539,7 +551,7 @@
+                         // ran it is the one that ran off the end, rather than the next one, so
+                         // the reason agrees with the program counter, which has nothing left.
+                         if (noStatementAt(pc)) {
+-                            stopExecution(true, Reason.CLIFF_TERMINATION);
++                            dropOffBottom(RegisterFile.getProgramCounter());
+                             return;
+                         }
+                         stopExecution(false, Reason.MAX_STEPS);
+@@ -579,9 +591,9 @@
+                 } catch (AddressErrorException e) {
+                     SimulationException fault;
+                     if (e.getType() == SimulationException.LOAD_ACCESS_FAULT) {
+-                        fault = new SimulationException("Instruction load access error", SimulationException.INSTRUCTION_ACCESS_FAULT);
++                        fault = new SimulationException(previous, "jump to " + Binary.intToHexString(pc), SimulationException.INSTRUCTION_ACCESS_FAULT);
+                     } else {
+-                        fault = new SimulationException("Instruction load alignment error", SimulationException.INSTRUCTION_ADDR_MISALIGNED);
++                        fault = new SimulationException(previous, "jump to " + Binary.intToHexString(pc), SimulationException.INSTRUCTION_ADDR_MISALIGNED);
+                     }
+                     // The fault is the step of the instruction that could not be fetched, so its
+                     // trap entry is undone at that address, as every other trap's is.
+@@ -596,10 +608,11 @@
+                     continue;
+                 }
+                 if (statement == null) {
+-                    stopExecution(true, Reason.CLIFF_TERMINATION);
++                    dropOffBottom(pc);
+                     return;
+                 }
+ 
++                previous = statement;
+                 backStepper.beginInstruction(pc, backStepping);
+                 try {
+                     try {
+@@ -696,7 +709,7 @@
+             // As for the instruction limit above: a pause after the program's last instruction is
+             // the end of the program, which the call that ran it reports.
+             if (constructReturnReason == Reason.PAUSE && noStatementAt(RegisterFile.getProgramCounter())) {
+-                stopExecution(true, Reason.CLIFF_TERMINATION);
++                dropOffBottom(RegisterFile.getProgramCounter());
+                 return;
+             }
+             stopExecution(false, constructReturnReason);

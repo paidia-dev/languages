@@ -1,0 +1,122 @@
+{
+  "name": "mips",
+  "displayName": "MIPS assembly",
+  "scopeName": "source.mips",
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#label"
+    },
+    {
+      "include": "#macro"
+    },
+    {
+      "include": "#directive"
+    },
+    {
+      "include": "#branch"
+    },
+    {
+      "include": "#instruction"
+    },
+    {
+      "include": "#call"
+    },
+    {
+      "include": "#operands"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.mips",
+      "match": "#.*$"
+    },
+    "label": {
+      "match": "^\\s*([._$A-Za-z][\\w.$]*)\\s*(:)",
+      "captures": {
+        "1": {
+          "name": "entity.name.label.mips"
+        },
+        "2": {
+          "name": "punctuation.separator.label.mips"
+        }
+      }
+    },
+    "macro": {
+      "match": "(?:^|(?<=:))\\s*(\\.(?:macro|eqv))\\s+([._$A-Za-z][\\w.$]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.directive.mips"
+        },
+        "2": {
+          "name": "entity.name.function.macro.mips"
+        }
+      }
+    },
+    "directive": {
+      "name": "storage.type.directive.mips",
+      "match": "(?<![\\w.$%])\\.(?:2byte|4byte|align|ascii|asciiz|asciz|balign|bss|byte|comm|data|double|end_macro|eqv|extern|float|globa?l|half|include|kdata|ktext|lcomm|macro|p2align|rdata|sbss|sdata|section|set|space|string|text|word|zero)(?![\\w.$])"
+    },
+    "branch": {
+      "name": "keyword.control.mips",
+      "match": "(?i)(?:^|(?<=:))\\s*(?:b|bal|bc1f|bc1t|beq|beqz|bge|bgeu|bgez|bgezal|bgt|bgtu|bgtz|ble|bleu|blez|blt|bltu|bltz|bltzal|bne|bnez|break|eret|j|jal|jalr|jr|syscall|teq|teqi|tge|tgei|tgeiu|tgeu|tlt|tlti|tltiu|tltu|tne|tnei|wait)(?![\\w.$])"
+    },
+    "instruction": {
+      "name": "keyword.other.instruction.mips",
+      "match": "(?i)(?:^|(?<=:))\\s*(?:abs|abs\\.d|abs\\.s|add|add\\.d|add\\.s|addi|addiu|addu|and|andi|c\\.eq\\.d|c\\.eq\\.s|c\\.f\\.d|c\\.f\\.s|c\\.le\\.d|c\\.le\\.s|c\\.lt\\.d|c\\.lt\\.s|c\\.nge\\.d|c\\.nge\\.s|c\\.ngl\\.d|c\\.ngl\\.s|c\\.ngle\\.d|c\\.ngle\\.s|c\\.ngt\\.d|c\\.ngt\\.s|c\\.ole\\.d|c\\.ole\\.s|c\\.olt\\.d|c\\.olt\\.s|c\\.seq\\.d|c\\.seq\\.s|c\\.sf\\.d|c\\.sf\\.s|c\\.ueq\\.d|c\\.ueq\\.s|c\\.ule\\.d|c\\.ule\\.s|c\\.ult\\.d|c\\.ult\\.s|c\\.un\\.d|c\\.un\\.s|ceil\\.w\\.d|ceil\\.w\\.s|cfc1|clo|clz|ctc1|cvt\\.d\\.s|cvt\\.d\\.w|cvt\\.s\\.d|cvt\\.s\\.w|cvt\\.w\\.d|cvt\\.w\\.s|div|div\\.d|div\\.s|divu|floor\\.w\\.d|floor\\.w\\.s|l\\.d|l\\.s|la|lb|lbu|ld|ldc1|lh|lhu|li|ll|lui|lw|lwc1|lwl|lwr|madd|maddu|mfc0|mfc1|mfc1\\.d|mfhi|mflo|mov\\.d|mov\\.s|move|movf|movf\\.d|movf\\.s|movn|movn\\.d|movn\\.s|movt|movt\\.d|movt\\.s|movz|movz\\.d|movz\\.s|msub|msubu|mtc0|mtc1|mtc1\\.d|mthi|mtlo|mul|mul\\.d|mul\\.s|mulo|mulou|mult|multu|mulu|neg|neg\\.d|neg\\.s|negu|nop|nor|not|or|ori|pref|rem|remu|rol|ror|rotr|rotrv|round\\.w\\.d|round\\.w\\.s|s\\.d|s\\.s|sb|sc|sd|sdc1|seb|seh|seq|sge|sgeu|sgt|sgtu|sh|sle|sleu|sll|sllv|slt|slti|sltiu|sltu|sne|sqrt\\.d|sqrt\\.s|sra|srav|srl|srlv|sub|sub\\.d|sub\\.s|subi|subiu|subu|sw|swc1|swl|swr|sync|trunc\\.w\\.d|trunc\\.w\\.s|ulh|ulhu|ulw|ush|usw|wsbh|xor|xori)(?![\\w.$])"
+    },
+    "call": {
+      "comment": "Any other name where a statement starts: a macro.",
+      "match": "(?:^|(?<=:))\\s*([_$A-Za-z][\\w.$]*)(?!\\s*:)",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.macro.mips"
+        }
+      }
+    },
+    "operands": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.mips",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "include": "#escape"
+            }
+          ]
+        },
+        {
+          "name": "constant.character.mips",
+          "match": "'(?:\\\\(?:u[0-9A-Fa-f]{4}|.)|[^\\\\'])'"
+        },
+        {
+          "name": "variable.parameter.mips",
+          "match": "%(?!(?:hi|lo|pcrel_hi|pcrel_lo)\\()[A-Za-z_$][\\w$]*"
+        },
+        {
+          "name": "keyword.other.modifier.mips",
+          "match": "%(?:hi|lo|pcrel_hi|pcrel_lo)(?=\\()"
+        },
+        {
+          "name": "variable.language.register.mips",
+          "match": "\\$(?:[12]?\\d|3[01]|zero|at|v[01]|a[0-3]|t\\d|s[0-7]|k[01]|gp|sp|fp|ra|f(?:[12]?\\d|3[01]))(?![\\w.$])"
+        },
+        {
+          "name": "constant.numeric.mips",
+          "match": "(?i)[-+]?(?<![\\w.$])(?:0x[0-9a-f]+|(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?)(?![\\w.$])"
+        },
+        {
+          "name": "keyword.operator.mips",
+          "match": "[-+*/&|^~]"
+        }
+      ]
+    },
+    "escape": {
+      "name": "constant.character.escape.mips",
+      "match": "\\\\(?:u[0-9A-Fa-f]{4}|.)"
+    }
+  }
+}

@@ -170,6 +170,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The NASM Authors"
 SPDX-License-Identifier = "BSD-2-Clause"
 
+# Patches of RARS and MARS, in their maintained form, and of RARS's JSoftFloat (MIT).
+[[annotations]]
+path = "modules/languages/_mars/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "Pete Sanderson, Kenneth Vollmar, Benjamin Landers and Dario Speciale"
+SPDX-License-Identifier = "MIT"
+
 # A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
 [[annotations]]
 path = "languages/rust/ra_ap_paths.patch"

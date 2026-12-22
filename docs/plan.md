@@ -35,6 +35,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Ruby (after the split) | L33 |
 | Go (after the split) | L37 |
 | ARM assembly (after the split) | L51 |
+| RISC-V and MIPS assembly (after the split) | L49 |
 | Erlang (after the split) | L45 |
 | Elixir (after the split) | L45 |
 | Scheme | D48 |
@@ -322,6 +323,7 @@ none of the old ones is kept. What changed here:
   | Language | `takes` | How the program reads them, or what is missing |
   |---|---|---|
   | ARM assembly | `stdin` | Linux's `read`, a line, and `mrs x0, console`, a key; the program asks while it runs (L51) |
+  | RISC-V assembly, MIPS assembly | `stdin`, `argv` | system calls that read a line, a number, a character or bytes, which ask while the program runs; the number of arguments in `a0` (`$a0`) and the address of the list of them in `a1` (`$a1`) (L49) |
   | Python | `stdin`, `argv` | `sys.stdin` (`input()`), `sys.argv` after `main.py` |
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
   | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
@@ -2611,6 +2613,119 @@ target or backend that others maintain (Emscripten, wasi-sdk, js_of_ocaml, GHC's
   backend exists. Each new package's decision names whose it takes.
 
 Decided by the author, 2026-12-21.
+
+### L49. RISC-V and MIPS assembly on RARS and MARS (2026-12-22)
+
+**RISC-V assembly (`riscv`), MIPS assembly (`mips`).** The assemblers and simulators that courses
+use: MARS for MIPS (Pete Sanderson and Kenneth Vollmar) and RARS for RISC-V (Benjamin Landers),
+which was made from MARS. Both are Java with a window of their own; here they are JavaScript,
+without the window.
+
+**Which part is whose.**
+
+| Part | Whose |
+|---|---|
+| Text to machine code, what is wrong with a text, what each instruction and system call does, the texts on instructions | RARS 1.6 and MARS 4.5, in their maintained form without a window, `Specy/rars` and `Specy/mars` (MIT), of 2026-11-10, with the patches below |
+| Java to JavaScript | TeaVM 0.17.0 (Apache-2.0), with the class library it brings |
+| The workers, the messages in other words, the outputs, the texts on directives, registers and system calls, the grammars | this package (`languages/mars/`), shared by both but for a dialect each (`riscv.ts`, `mips.ts`) |
+
+- **Why the maintained form.** It has what a page needs: a class that JavaScript calls, input that
+  is waited for, a run in slices, observers of the memory. The original sources would need the same
+  changes again. It is built from its source, not taken from npm: the built files there leave out
+  Java's own checks (below).
+- **Whose build.** TeaVM's, as the projects' own recipe has it, called without Maven
+  (`_mars/simulators.nix`, `Link.java`). `strict` is on, which the recipe leaves off: without it an
+  index past the end of an array goes on in silence.
+- **JavaScript, no WebAssembly.** TeaVM makes both. Its WebAssembly runs RARS 1.5 times as fast, but
+  Chromium and Firefox refuse the module it makes of MARS. One kind for both is simpler, and the
+  speed is enough.
+- **Two builds, one source.** A module with both simulators would make each playground load both;
+  they share no class, as each has its own copy of what MARS had.
+- **Two workers.** The editor's assembles and never runs. In the run worker each run has a simulator
+  of its own, a new instance of the module, since both keep their state in static fields. Runs take
+  turns of 40 ms, by a timer: in WebKit a message to itself would hold up the timers of the other
+  runs, which the simulator waits for.
+
+**The outputs.** `run` is the console: what the program prints, and where a fault stopped it, as
+text and as a diagnostic. `registers` and `memory` show what that run left, also one that Stop
+ended: the registers that the program names or changed, and each place it wrote, by its label. Asked
+alone, they run the program themselves. `listing` is the machine code beside its lines, with the
+instructions that stand for a pseudo-instruction, made as the text changes.
+
+**The dialect** is RARS's and MARS's own.
+
+- *A directive they do not have* is an error that says what to write instead. They pass over it with
+  a warning, and the program is then another one.
+- *A number that does not fit* its `.word` is an error in MARS. RARS stores its low bits, as GNU's
+  assembler does, with a warning.
+- *64 bits.* A RISC-V program is one for 32 bits, or for 64 if it says `.attribute arch, "rv64gc"`,
+  as for GNU's assembler. An instruction for 64 bits in another program is an error that says so.
+- *Delay slots.* A MIPS branch takes effect at once, unless `.set noreorder` stands above. MARS then
+  has delay slots for the whole program, so a branch outside is an error.
+- *Where a program starts:* at a global `_start`, else at a global `main`, else at the first
+  instruction. A `main` that the code above it calls does not count: there the program starts at the
+  top.
+- *System calls* have the numbers of RARS and MARS (`ecall` with `a7`, `syscall` with `$v0`):
+  printing, reading, memory, time, random numbers and the end. Hover on the number says what it
+  does. Files, dialogs, sound, the keyboard and display at `0xffff0000`, and waiting for an
+  interrupt are not here: each is an error at its line.
+- *Input.* Text in the page's field is the whole input; without any, the program waits for the
+  reader's line. Reading a number or a line after the end is an error; the call `Read` of descriptor
+  0 gives 0 there.
+- *The end* is a system call. A code other than 0 is an error. Running past the last instruction and
+  `ebreak` end a program too, with a note. A program that does not end is stopped after 20 s by the
+  package, so its registers and memory are still shown; `timeoutMs` is 45 s.
+
+**Hover** on an instruction shows the simulators' own descriptions, with their slips mended
+(`riscv.ts`); nothing is from a processor's manual.
+
+**The patches** mend what gave a wrong result, or another program than the text says, without a word
+(`_mars/*.patch`, each with its list at the top).
+
+| Patch | What was wrong |
+|---|---|
+| `rars-numbers` | floating point: results that are not a number, conversions to whole numbers (2.5 gave 3), the flags for overflow and underflow, the sign of zero in `fnmadd` and `fnmsub` |
+| `rars-assembler`, `mars-assembler` | numbers that do not fit wrapped (`.word 4294967296` stored 0), `1+2` was two numbers, `.float` rounded twice; RV64's `li 0x80000000` was negative; a branch to a label named like an instruction went astray; unknown directives and escapes, and instructions among the data, were left out; macros or names that double each other, and a value repeated 100,000,000 times, held up the worker; `.space` made room where no memory is |
+| `mars-instructions` | `cvt.w.s` and `cvt.w.d` did not round to the nearest; `bgt` and `ble` with 2147483647; `la` with a register checked for overflow |
+| `rars-run`, `mars-run` | a jump to where no instruction is ended the program as if it were done; a load from the keyboard's or display's address gave 0. MARS's setting for delay slots gets its place in the JavaScript class. A load tells no observer, which took longer than the load |
+
+**How it was compared.** `reference.ts` writes programs that run every form of nearly every
+instruction on edge values. It leaves out those that end or trap a program, wait, order memory, or
+read a counter or a register of the system. It assembles the programs here and with LLVM's assembler
+21.1.8, and runs both here and in QEMU 11.1.2: 1,203 forms with 481,200 cases for RV32 and RV64,
+1,580 forms with 632,000 cases for MIPS. Every result, flag and stored byte is equal. For 2 forms of
+RISC-V and 141 of MIPS LLVM has none like them, and QEMU ran the words made here. 219 lines of data
+gave the bytes that LLVM gives, or are refused. `reference-<id>.jsonl` keeps the results, and
+`checks.<id>-reference` compares with them, for MIPS with and without delay slots.
+`checks.<id>-behaviour` has the rest: when MIPS's traps, checked sums, products and divisions end a
+program (3,024 cases, by their definition), RISC-V's counters, every system call, each way to end,
+runs at the same time, the messages, the help and the colours.
+
+**Where they differ from a processor.** The registers start at 0 but for `sp` and `gp`. A program
+can neither read nor change its own instructions. RISC-V: a load or store at an address that is no
+multiple of its size is an error, though for 8 bytes a multiple of 4 is enough; there are no
+compressed instructions and no vectors; `fence` does nothing, and `cycle` counts instructions. MIPS:
+`ctc1` that asks for another rounding is an error.
+
+**Licences.** RARS, MARS, their maintained form and RARS's JSoftFloat are MIT; TeaVM's class library
+is Apache-2.0, with parts of Apache Harmony; its tables of characters are Unicode's (Unicode-3.0).
+The texts are beside the module.
+
+RISC-V is 0.25 MB to download and 1.1 MB on disk, MIPS 0.21 MB and 1.0 MB. Times on a machine of 16
+cores with other work on it (the load average beside each), at full speed and with the browser and
+the test held to half a core; the first number is RISC-V's (32 bits), the second MIPS's:
+
+| | Load average | Load, start and first run | Next run | Instructions a second, computing | The same, with a load and a store in five | Printing 17.8 million characters |
+|---|---|---|---|---|---|---|
+| Chromium | 16 | 0.31, 0.27 s | 56, 99 ms | 7.1, 4.7 million | 4.0, 2.4 million | 0.7, 0.9 s |
+| Chromium, half a core | 21 | 1.7, 1.3 s | 0.4, 0.6 s | 3.2, 2.0 million | 1.9, 1.2 million | 2.2, 2.9 s |
+| Firefox | 15 | 0.45, 0.43 s | 0.1, 0.2 s | 3.5, 2.6 million | 2.4, 1.8 million | 1.4, 1.7 s |
+| Firefox, half a core | 16 | 1.7, 1.3 s | 0.2, 0.5 s | 2.1, 1.6 million | 1.4, 1.2 million | 3.4, 3.5 s |
+| WebKit | 18 | 0.44, 0.34 s | 94, 139 ms | 3.2, 3.9 million | 2.7, 2.6 million | 0.8, 1.1 s |
+| WebKit, half a core | 17 | 2.4, 2.3 s | 0.5, 0.6 s | 2.6, 2.0 million | 1.6, 1.4 million | 2.9, 3.0 s |
+
+RV64 runs at about three quarters of RV32's speed. The limit of 20 s is five times the slowest
+print.
 
 ### L50. x86-64 assembly on Blink, by NASM or by LLVM (2026-12-22)
 

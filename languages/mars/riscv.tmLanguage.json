@@ -1,0 +1,126 @@
+{
+  "name": "riscv",
+  "displayName": "RISC-V assembly",
+  "scopeName": "source.riscv",
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#label"
+    },
+    {
+      "include": "#macro"
+    },
+    {
+      "include": "#directive"
+    },
+    {
+      "include": "#branch"
+    },
+    {
+      "include": "#instruction"
+    },
+    {
+      "include": "#call"
+    },
+    {
+      "include": "#operands"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.riscv",
+      "match": "#.*$"
+    },
+    "label": {
+      "match": "^\\s*([._$A-Za-z][\\w.$]*)\\s*(:)",
+      "captures": {
+        "1": {
+          "name": "entity.name.label.riscv"
+        },
+        "2": {
+          "name": "punctuation.separator.label.riscv"
+        }
+      }
+    },
+    "macro": {
+      "match": "(?:^|(?<=:))\\s*(\\.(?:macro|eqv))\\s+([._$A-Za-z][\\w.$]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.directive.riscv"
+        },
+        "2": {
+          "name": "entity.name.function.macro.riscv"
+        }
+      }
+    },
+    "directive": {
+      "name": "storage.type.directive.riscv",
+      "match": "(?<![\\w.$%])\\.(?:2byte|4byte|8byte|align|ascii|asciz|attribute|balign|bss|byte|comm|data|double|dword|end_macro|eqv|extern|float|globa?l|half|include|lcomm|macro|p2align|sbss|section|space|string|text|word|zero)(?![\\w.$])"
+    },
+    "branch": {
+      "name": "keyword.control.riscv",
+      "match": "(?i)(?:^|(?<=:))\\s*(?:b|beq|beqz|bge|bgeu|bgez|bgt|bgtu|bgtz|ble|bleu|blez|blt|bltu|bltz|bne|bnez|call|ebreak|ecall|j|jal|jalr|jr|ret|tail|uret|wfi)(?![\\w.$])"
+    },
+    "instruction": {
+      "name": "keyword.other.instruction.riscv",
+      "match": "(?i)(?:^|(?<=:))\\s*(?:add|add\\.uw|addi|addiw|addw|amoadd\\.d|amoadd\\.w|amoand\\.d|amoand\\.w|amomax\\.d|amomax\\.w|amomaxu\\.d|amomaxu\\.w|amomin\\.d|amomin\\.w|amominu\\.d|amominu\\.w|amoor\\.d|amoor\\.w|amoswap\\.d|amoswap\\.w|amoxor\\.d|amoxor\\.w|and|andi|andn|auipc|bclr|bclri|bext|bexti|binv|binvi|bset|bseti|clz|clzw|cpop|cpopw|csrc|csrci|csrr|csrrc|csrrci|csrrs|csrrsi|csrrw|csrrwi|csrs|csrsi|csrw|csrwi|ctz|ctzw|div|divu|divuw|divw|fabs\\.d|fabs\\.s|fadd\\.d|fadd\\.s|fclass\\.d|fclass\\.s|fcvt\\.d\\.l|fcvt\\.d\\.lu|fcvt\\.d\\.s|fcvt\\.d\\.w|fcvt\\.d\\.wu|fcvt\\.l\\.d|fcvt\\.l\\.s|fcvt\\.lu\\.d|fcvt\\.lu\\.s|fcvt\\.s\\.d|fcvt\\.s\\.l|fcvt\\.s\\.lu|fcvt\\.s\\.w|fcvt\\.s\\.wu|fcvt\\.w\\.d|fcvt\\.w\\.s|fcvt\\.wu\\.d|fcvt\\.wu\\.s|fdiv\\.d|fdiv\\.s|fence|fence\\.i|feq\\.d|feq\\.s|fge\\.d|fge\\.s|fgt\\.d|fgt\\.s|fld|fle\\.d|fle\\.s|flt\\.d|flt\\.s|flw|fmadd\\.d|fmadd\\.s|fmax\\.d|fmax\\.s|fmin\\.d|fmin\\.s|fmsub\\.d|fmsub\\.s|fmul\\.d|fmul\\.s|fmv\\.d|fmv\\.d\\.x|fmv\\.s|fmv\\.s\\.x|fmv\\.w\\.x|fmv\\.x\\.d|fmv\\.x\\.s|fmv\\.x\\.w|fneg\\.d|fneg\\.s|fnmadd\\.d|fnmadd\\.s|fnmsub\\.d|fnmsub\\.s|frcsr|frflags|frrm|frsr|fscsr|fsd|fsflags|fsgnj\\.d|fsgnj\\.s|fsgnjn\\.d|fsgnjn\\.s|fsgnjx\\.d|fsgnjx\\.s|fsqrt\\.d|fsqrt\\.s|fsrm|fssr|fsub\\.d|fsub\\.s|fsw|la|lb|lbu|ld|lh|lhu|li|lr\\.d|lr\\.w|lui|lw|lwu|max|maxu|min|minu|mul|mulh|mulhsu|mulhu|mulw|mv|neg|negw|nop|not|or|orc\\.b|ori|orn|rdcycle|rdcycleh|rdinstret|rdinstreth|rdtime|rdtimeh|rem|remu|remuw|remw|rev8|rol|rolw|ror|rori|roriw|rorw|sb|sc\\.d|sc\\.w|sd|seqz|sext\\.b|sext\\.h|sext\\.w|sgt|sgtu|sgtz|sh|sh1add|sh1add\\.uw|sh2add|sh2add\\.uw|sh3add|sh3add\\.uw|sll|slli|slli\\.uw|slliw|sllw|slt|slti|sltiu|sltu|sltz|snez|sra|srai|sraiw|sraw|srl|srli|srliw|srlw|sub|subw|sw|xnor|xor|xori|zext\\.b|zext\\.h|zext\\.w)(?![\\w.$])"
+    },
+    "call": {
+      "comment": "Any other name where a statement starts: a macro.",
+      "match": "(?:^|(?<=:))\\s*([_$A-Za-z][\\w.$]*)(?!\\s*:)",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.macro.riscv"
+        }
+      }
+    },
+    "operands": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.riscv",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "include": "#escape"
+            }
+          ]
+        },
+        {
+          "name": "constant.character.riscv",
+          "match": "'(?:\\\\(?:u[0-9A-Fa-f]{4}|.)|[^\\\\'])'"
+        },
+        {
+          "name": "variable.parameter.riscv",
+          "match": "%(?!(?:hi|lo|pcrel_hi|pcrel_lo)\\()[A-Za-z_$][\\w$]*"
+        },
+        {
+          "name": "keyword.other.modifier.riscv",
+          "match": "%(?:hi|lo|pcrel_hi|pcrel_lo)(?=\\()"
+        },
+        {
+          "name": "variable.language.register.riscv",
+          "match": "(?<![\\w.$%])(?:x(?:[12]?\\d|3[01])|zero|ra|sp|gp|tp|fp|t[0-6]|s(?:\\d|1[01])|a[0-7]|f(?:[12]?\\d|3[01])|ft(?:\\d|1[01])|fs(?:\\d|1[01])|fa[0-7])(?![\\w.$])"
+        },
+        {
+          "name": "support.constant.system-register.riscv",
+          "match": "(?<![\\w.$%])(?:fcsr|frm|fflags|(?:cycle|time|instret)h?|ustatus|uie|utvec|uscratch|uepc|ucause|utval|uip|rne|rtz|rdn|rup|rmm|dyn)(?![\\w.$])"
+        },
+        {
+          "name": "constant.numeric.riscv",
+          "match": "(?i)[-+]?(?<![\\w.$])(?:0x[0-9a-f]+|(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?)(?![\\w.$])"
+        },
+        {
+          "name": "keyword.operator.riscv",
+          "match": "[-+*/&|^~]"
+        }
+      ]
+    },
+    "escape": {
+      "name": "constant.character.escape.riscv",
+      "match": "\\\\(?:u[0-9A-Fa-f]{4}|.)"
+    }
+  }
+}

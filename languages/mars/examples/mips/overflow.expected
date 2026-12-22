@@ -1,0 +1,2 @@
+line 6: The result does not fit in 32 bits, and this instruction checks that; the one with `u` does not
+The program wrote nothing to the memory.

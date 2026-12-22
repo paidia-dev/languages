@@ -1,0 +1,122 @@
+/** A program that ran: what its outputs show, and what to say of how it ended. */
+import type { Item } from "@paidia/protocol";
+import { assemble, type Problem } from "./assemble.ts";
+import type { Dialect } from "./dialect.ts";
+import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
+import { Written } from "./memory.ts";
+import { explainFault } from "./messages.ts";
+import { definitionOf, entry, statementOn } from "./scan.ts";
+import type { Program, Simulator } from "./simulator.ts";
+
+export type Status = "ok" | "error";
+
+export interface Ran {
+  program: Program;
+  outcome: Outcome;
+  written: Written;
+  /** The registers as the program started. */
+  before: bigint[];
+}
+
+const stderr = (text: string): Item => ({
+  kind: "text/x-ansi",
+  data: { stream: "stderr", text: `${text}\n` },
+});
+
+/** A line of the document by its number in the reader's code, which starts at `firstLine`. */
+export const lineName = (line: number, firstLine: number) =>
+  line < firstLine ? `line ${line + 1} of the page's setup` : `line ${line - firstLine + 1}`;
+
+/** The errors of a program that did not assemble, as text. */
+export const errors = (problems: Problem[], firstLine: number): Item[] => [
+  stderr(
+    problems
+      .filter((p) => p.severity === 1)
+      .map((p) => `${lineName(p.range.start.line, firstLine)}: ${p.message}`)
+      .join("\n"),
+  ),
+];
+
+/** Assembles a text and runs it, in a simulator of its own. */
+export async function run(
+  simulator: Simulator,
+  dialect: Dialect,
+  text: string,
+  argv: string[],
+  io: Console,
+): Promise<Problem[] | Ran> {
+  const { problems, program } = assemble(simulator, dialect, text);
+  if (!program) return problems;
+  program.setUndoEnabled(false);
+  program.setProgramArguments(argv);
+  program.initialize(false);
+  const written = new Written(program);
+  const before = dialect.bits(program);
+  const start = program.programCounter;
+  const outcome: Outcome = Array.from(program.getCompiledStatements()).some(
+    ({ address }) => address === start,
+  )
+    ? await execute(program, io)
+    : { by: "nothing" };
+  return { program, outcome, written, before };
+}
+
+/** What to say of how a program ended, and whether that is an error. */
+export function report(
+  { program, outcome }: Ran,
+  dialect: Dialect,
+  text: string,
+  firstLine: number,
+): { status: Status; items: Item[] } {
+  /** The line of the instruction at an address. */
+  const lineAt = (address: number) => {
+    const found = Array.from(program.getCompiledStatements()).find((s) => s.address === address);
+    return found
+      ? lineName(found.sourceLine - 1, firstLine)
+      : `address 0x${(address >>> 0).toString(16).padStart(8, "0")}`;
+  };
+  const note = (said: string) => ({ status: "ok" as const, items: [stderr(said)] });
+  switch (outcome.by) {
+    case "fault": {
+      const { line } = outcome;
+      const statement = line === null ? "" : statementOn(text, line - 1).text;
+      let message = explainFault(outcome, statement, dialect);
+      // It may have started in a function that stands above.
+      if (/jump to 0x0+$/.test(outcome.message) && definitionOf(text, "main") && !entry(text))
+        message += ". Without `.globl main` a program starts at its first instruction";
+      if (line === null) return { status: "error", items: [stderr(message)] };
+      const { range } = statementOn(text, line - 1);
+      return {
+        status: "error",
+        items: [
+          stderr(`${lineName(line - 1, firstLine)}: ${message}`),
+          {
+            kind: "application/vnd.playground.diagnostics+json",
+            data: [{ range, severity: 1, source: dialect.tool, message }],
+          },
+        ],
+      };
+    }
+    case "time":
+      return {
+        status: "error",
+        items: [
+          stderr(
+            `The program did not end: stopped after ${MAX_MS / 1000} seconds and ${program.getInstructionsExecuted().toLocaleString("en")} instructions, at ${lineAt(program.programCounter)}.`,
+          ),
+        ],
+      };
+    case "exit":
+      return outcome.code === 0
+        ? { status: "ok", items: [] }
+        : { status: "error", items: [stderr(`The program ended with code ${outcome.code}.`)] };
+    case "breakpoint":
+      return note(`Stopped by \`ebreak\` on ${lineAt(program.programCounter - 4)}.`);
+    case "end":
+      return note(`The program ran past its last instruction: ${dialect.exit} end one.`);
+    case "nothing":
+      return note("There is no instruction to start at.");
+    case "stopped":
+      return { status: "ok", items: [] };
+  }
+}

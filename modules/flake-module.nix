@@ -123,6 +123,8 @@ in
         "uiua"
         "typst"
         "wat"
+        "riscv"
+        "mips"
         "jq"
         "forth"
         "x86-64"

@@ -1,0 +1,244 @@
+The assembler, where it took a text and made another program than the text says, or refused a right one.
+- Numbers of more than 32 bits wrapped: .word 4294967296 stored 0.
+- `09`, which is no octal number, was taken.
+- `1+2` was the two numbers 1 and 2.
+- `table+4` was refused: a label that ends in `e` was read as a number like 1e+4.
+- A label named like an instruction was not found in an instruction that has one form.
+- An unknown directive, .previous and an instruction in the data segment were left out; a string without
+  its end was taken; escapes other than C's simple ones lost their backslash; .align took any number.
+- .float rounded twice.
+- Macros or .eqv that double each other had no end. .space and .extern made room where no memory is or
+  other data is, and a value repeated 100000000 times took minutes.
+
+--- a/mars/src/main/java/app/specy/mars/assembler/Assembler.java
++++ b/mars/src/main/java/app/specy/mars/assembler/Assembler.java
+@@ -674,10 +674,11 @@
+          if (isMetadataDirective(token.getValue())) {
+             return null;
+          }
+-         errors.add(new ErrorMessage(ErrorMessage.WARNING, token.getSourceMIPSprogram(), token
++         // Ignored, it would change the program in silence: .short 5 would store nothing.
++         errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token
+                .getSourceLine(), token.getStartPos(),
+                "MARS does not recognize the "
+-                     + token.getValue() + " directive.  Ignored."));
++                     + token.getValue() + " directive."));
+          return null;
+       }
+ 
+@@ -737,6 +738,11 @@
+             return ret;
+          }
+       }
++      if (this.inDataSegment) {
++         // it was dropped in silence
++         errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(), token.getStartPos(), "\""
++               + token.getValue() + "\" cannot appear in the data segment. Is a .text directive missing?"));
++      }
+       return null;
+    } // parseLine()
+ 
+@@ -822,7 +828,7 @@
+          return;
+       }
+       Token section = tokens.get(1);
+-      if (section.getType() != TokenTypes.QUOTED_STRING && section.getType() != TokenTypes.IDENTIFIER) {
++      if (section.getType() != TokenTypes.QUOTED_STRING && section.getType() != TokenTypes.IDENTIFIER && section.getType() != TokenTypes.DIRECTIVE) {
+          errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(),
+                token.getStartPos(), ".section must be followed by a section name"));
+          return;
+@@ -855,7 +861,7 @@
+          ".file", ".ident", ".version", ".option", ".attribute", ".size", ".type",
+          ".local", ".weak", ".hidden", ".protected", ".internal", ".addrsig", ".addrsig_sym",
+          ".ent", ".end", ".aent", ".frame", ".mask", ".fmask", ".abicalls", ".nan",
+-         ".module", ".previous", ".insn",
++         ".module", ".insn",
+    };
+ 
+    private static boolean isMetadataDirective(String name) {
+@@ -1074,10 +1080,11 @@
+                return;
+             }
+             if (!TokenTypes.isIntegerTokenType(tokens.get(1).getType())
+-                  || Binary.stringToInt(tokens.get(1).getValue()) < 0) {
++                  || Binary.stringToInt(tokens.get(1).getValue()) < 0
++               || Binary.stringToInt(tokens.get(1).getValue()) > 28) {
+                errors.add(new ErrorMessage(token.getSourceMIPSprogram(),
+                      token.getSourceLine(), token.getStartPos(), "\"" + token.getValue()
+-                           + "\" requires a non-negative integer"));
++                           + "\" requires an integer from 0 to 28"));
+                return;
+             }
+             int value = Binary.stringToInt(tokens.get(1).getValue()); // KENV 1/6/05
+@@ -1104,6 +1111,12 @@
+                return;
+             }
+             int value = Binary.stringToInt(tokens.get(1).getValue()); // KENV 1/6/05
++            if (Integer.toUnsignedLong(this.dataAddress.get()) + value
++                  > (Memory.inDataSegment(this.dataAddress.get()) ? Memory.dataSegmentLimitAddress : 0x100000000L)) {
++               errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(),
++                     token.getStartPos(), "The memory has no room for so many bytes"));
++               return;
++            }
+             MemoryLayoutFacts.item(this.dataAddress.get(), value, 2, dataSection, 1);
+       this.dataAddress.increment(value);
+          }
+@@ -1122,6 +1135,11 @@
+             return;
+          }
+          int size = Binary.stringToInt(tokens.get(2).getValue());
++         if (size > Memory.dataBaseAddress - this.externAddress) {
++            errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(),
++                  token.getStartPos(), "The memory has no room for so many bytes"));
++            return;
++         }
+          // If label already in global symtab, do nothing. If not, add it right now.
+          if (Globals.symbolTable.getAddress(tokens.get(1).getValue()) == SymbolTable.NOT_FOUND) {
+             Globals.symbolTable.addSymbol(tokens.get(1), this.externAddress,
+@@ -1288,6 +1306,12 @@
+                   "repetition factor must be positive"));
+             return;
+          }
++         if (repetitions > 1000000) {
++            errors.add(new ErrorMessage(fileCurrentlyBeingAssembled, repetitionsToken
++                  .getSourceLine(), repetitionsToken.getStartPos(),
++                  "A value can be repeated 1000000 times at most"));
++            return;
++         }
+          if (this.inDataSegment) {
+             if (this.autoAlign) {
+                this.dataAddress
+@@ -1435,7 +1459,9 @@
+                         + "\" is not a valid floating point constant"));
+             return;
+          }
+-         if (DataTypes.outOfRange(directive, value)) {
++         // Rounded once: through a double, .float could be one bit off and refuse the largest float.
++         if (directive == Directives.FLOAT) value = JavaNumberText.parseFloat(token.getValue());
++         if (directive == Directives.FLOAT && Float.isInfinite((float) value)) {
+             errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(),
+                   token.getStartPos(), "\"" + token.getValue()
+                         + "\" is an out-of-range value"));
+@@ -1532,6 +1558,10 @@
+                   break;
+                case '0':
+                   theChar = '\0';
++                  if (j + 1 < contentEnd && Character.isDigit(quote.charAt(j + 1))) {
++                     errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(), token.getStartPos(),
++                           "octal escapes are not supported in a string: write \\u and 4 hexadecimal digits"));
++                  }
+                   break;
+                case 'u':
+                   if (j + 5 > contentEnd) {
+@@ -1556,6 +1586,11 @@
+                   }
+                   j += 4;
+                   break;
++               default:
++                  // its letter alone was stored in silence
++                  errors.add(new ErrorMessage(token.getSourceMIPSprogram(), token.getSourceLine(), token.getStartPos(),
++                        "unknown escape \"\\" + theChar + "\" in a string: write \\u and 4 hexadecimal digits"));
++                  break;
+                // Not implemented: \ n = octal character (n is number)
+                // \ x n = hex character (n is number)
+                // There are of course no spaces in these escape
+--- a/mars/src/main/java/app/specy/mars/assembler/OperandFormat.java
++++ b/mars/src/main/java/app/specy/mars/assembler/OperandFormat.java
+@@ -78,8 +78,7 @@
+    static Instruction bestOperandMatch(TokenList tokenList, ArrayList instrMatches) {
+       if (instrMatches == null)
+          return null;
+-      if (instrMatches.size() == 1)
+-         return (Instruction) instrMatches.get(0);
++      // one form is checked too: that is what makes a label of an operand named like an instruction
+       for (int i = 0; i < instrMatches.size(); i++) {
+          Instruction potentialMatch = (Instruction) instrMatches.get(i);
+          if (tokenOperandMatch(tokenList, potentialMatch, new ErrorList()))
+--- a/mars/src/main/java/app/specy/mars/assembler/Tokenizer.java
++++ b/mars/src/main/java/app/specy/mars/assembler/Tokenizer.java
+@@ -278,7 +278,7 @@
+    public TokenList tokenizeLine(int lineNum, String theLine, ErrorList callerErrorList) {
+       ErrorList saveList = this.errors;
+       this.errors = callerErrorList;
+-      TokenList tokens = this.tokenizeLine(lineNum, theLine);
++      TokenList tokens = tooMuch(lineNum, theLine) ? new TokenList() : this.tokenizeLine(lineNum, theLine);
+       this.errors = saveList;
+       return tokens;
+    }
+@@ -378,7 +378,8 @@
+                   // point!
+                   // (e.g. 1.2e-5) Add the + or - to the token and keep going. DPS 17 Aug 2005
+                   if (tokenPos > 0 && line.length >= linePos + 2 && Character.isDigit(line[linePos + 1]) &&
+-                        (line[linePos - 1] == 'e' || line[linePos - 1] == 'E')) {
++                        (line[linePos - 1] == 'e' || line[linePos - 1] == 'E')
++                        && "+-.0123456789".indexOf(token[0]) >= 0) { // a number, not a label: table+4
+                      token[tokenPos++] = c;
+                      break;
+                   }
+@@ -389,7 +390,9 @@
+                   }
+                   tokenStartPos = linePos + 1;
+                   token[tokenPos++] = c;
+-                  if (!((result.isEmpty() || ((Token) result.get(result.size() - 1)).getType() != TokenTypes.IDENTIFIER)
++                  // a sign right after a token is arithmetic (1+2), which is refused, not two numbers
++                  boolean adjacent = linePos > 0 && " \t,:(".indexOf(line[linePos - 1]) < 0;
++                  if (adjacent || !((result.isEmpty() || ((Token) result.get(result.size() - 1)).getType() != TokenTypes.IDENTIFIER)
+                         &&
+                         (line.length >= linePos + 2 && Character.isDigit(line[linePos + 1])))) {
+                      // treat it as binary.....
+@@ -483,6 +486,9 @@
+          linePos++;
+       } // while
+       if (tokenPos > 0) {
++         if (insideQuotedString) {
++            errors.add(new ErrorMessage(program, lineNum, tokenStartPos, "String is not terminated."));
++         }
+          this.processCandidateToken(token, program, lineNum, theLine, tokenPos, tokenStartPos, result);
+          tokenPos = 0;
+       }
+@@ -570,14 +576,28 @@
+             int startPos = token.getStartPos();
+             theLine = theLine.substring(0, startPos - 1) + sub
+                   + theLine.substring(startPos + token.getValue().length() - 1);
+-            substitutionMade = true; // one substitution per call. If there are multiple, will catch next one on the
+-                                     // recursion
+-            break;
++            substitutionMade = true;
++            // The next one by a loop: a line can have too many for a recursion.
++            if (tooMuch(lineNum, theLine)) return tokens;
++            tokens = tokenizeLine(program, lineNum, theLine, false);
++            i = -1;
+          }
+       }
+       tokens.setProcessedLine(theLine); // DPS 03-Jan-2013. Related to changes of 11-July-2012.
+ 
+-      return (substitutionMade) ? tokenizeLine(lineNum, theLine) : tokens;
++      return (substitutionMade) ? processEqv(program, lineNum, theLine, tokens) : tokens;
++   }
++
++   /** What macros and .eqv have made of this program: the length of the lines, and 50 for each. */
++   private int made = 0;
++
++   /** Whether that is too much. A few lines can double each other for ever. */
++   private boolean tooMuch(int lineNum, String theLine) {
++      if (made > 5000000) return true;
++      made += theLine.length() + 50;
++      if (made <= 5000000) return false;
++      errors.add(new ErrorMessage(sourceMIPSprogram, lineNum, 1, "Macros and .eqv make too much of this program"));
++      return true;
+    }
+ 
+    /**
+--- a/mars/src/main/java/app/specy/mars/util/Binary.java
++++ b/mars/src/main/java/app/specy/mars/util/Binary.java
+@@ -437,6 +437,10 @@
+           * under certain conditions.
+           */
+          else if (!work.startsWith("0x")) {
++            // a number that needs more than 32 bits is refused; it wrapped in silence
++            if (work.length() > 1 && work.charAt(0) == '0' || work.length() > 10 || work.length() == 10 && work.compareTo("4294967295") > 0) {
++               throw new NumberFormatException();
++            }
+             result = 0;
+             for (int i = 0; i < work.length(); i++) {
+                char c = work.charAt(i);

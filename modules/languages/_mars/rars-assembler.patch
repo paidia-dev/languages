@@ -1,0 +1,362 @@
+The assembler, where it took a text and made another program than the text says.
+- RV64: li of 2147483647 and of 0x80000000 gave negative numbers; .dword 0xffffffff was -1.
+- Numbers of 10 decimal or 12 octal digits wrapped: .word 4294967296 stored 0.
+- slli.uw refused 32 to 63.
+- A branch to a label named like an instruction (`b:`, `add:`) went to a wrong address.
+- `1+2` was the two numbers 1 and 2.
+- An unknown directive, .insn and an instruction in the data segment were left out; escapes other than
+  C's simple ones lost their backslash; .align took any number.
+- .float rounded twice.
+- Macros or .eqv that double each other had no end. .space and .extern made room where no memory is or
+  other data is, and a value repeated 100000000 times took minutes.
+
+--- a/rars/src/main/java/app/specy/rars/assembler/Assembler.java
++++ b/rars/src/main/java/app/specy/rars/assembler/Assembler.java
+@@ -505,9 +505,10 @@
+         // a nice thing to do).
+         if (tokenType == TokenTypes.IDENTIFIER && token.getValue().charAt(0) == '.') {
+             if (!isMetadataDirective(token.getValue())) {
+-                errors.add(new ErrorMessage(ErrorMessage.WARNING, token.getSourceProgram(), token
++                // Ignored, it would change the program in silence: .short 5 would store nothing.
++                errors.add(new ErrorMessage(token.getSourceProgram(), token
+                         .getSourceLine(), token.getStartPos(), "RARS does not recognize the "
+-                        + token.getValue() + " directive.  Ignored."));
++                        + token.getValue() + " directive."));
+             }
+             return null;
+         }
+@@ -561,6 +562,11 @@
+                 return ret;
+             }
+         }
++        if (this.inDataSegment) {
++            // it was dropped in silence
++            errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(), token.getStartPos(), "\""
++                    + token.getValue() + "\" cannot appear in the data segment. Is a .text directive missing?"));
++        }
+         return null;
+     } // parseLine()
+ 
+@@ -709,7 +715,7 @@
+         } else if (direct == Directives.SECTION){
+             if(tokens.size() >= 2){
+                 Token section = tokens.get(1);
+-                if(section.getType() == TokenTypes.QUOTED_STRING || section.getType() == TokenTypes.IDENTIFIER){
++                if(section.getType() == TokenTypes.QUOTED_STRING || section.getType() == TokenTypes.IDENTIFIER || section.getType() == TokenTypes.DIRECTIVE){
+                     String str = section.getValue();
+                     if(str.startsWith(".data") || str.startsWith(".rodata") || str.startsWith(".sdata")
+                             || str.startsWith(".bss") || str.startsWith(".sbss")){
+@@ -752,10 +758,11 @@
+                 return;
+             }
+             if (!TokenTypes.isIntegerTokenType(tokens.get(1).getType())
+-                    || Binary.stringToInt(tokens.get(1).getValue()) < 0) {
++                    || Binary.stringToInt(tokens.get(1).getValue()) < 0
++                    || Binary.stringToInt(tokens.get(1).getValue()) > 28) {
+                 errors.add(new ErrorMessage(token.getSourceProgram(),
+                         token.getSourceLine(), token.getStartPos(), "\"" + token.getValue()
+-                        + "\" requires a non-negative integer"));
++                        + "\" requires an integer from 0 to 28"));
+                 return;
+             }
+             int value = Binary.stringToInt(tokens.get(1).getValue()); // KENV 1/6/05
+@@ -839,6 +846,12 @@
+                     return;
+                 }
+                 int value = Binary.stringToInt(tokens.get(1).getValue()); // KENV 1/6/05
++                if (Integer.toUnsignedLong(this.dataAddress.get()) + value
++                        > (Memory.inDataSegment(this.dataAddress.get()) ? Memory.dataSegmentLimitAddress : 0x100000000L)) {
++                    errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(),
++                            token.getStartPos(), "The memory has no room for so many bytes"));
++                    return;
++                }
+                 MemoryLayoutFacts.item(this.dataAddress.get(), value, 2, dataSection, 1);
+       this.dataAddress.increment(value);
+             }
+@@ -857,6 +870,11 @@
+                 return;
+             }
+             int size = Binary.stringToInt(tokens.get(2).getValue());
++            if (size > Memory.dataBaseAddress - this.externAddress) {
++                errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(),
++                        token.getStartPos(), "The memory has no room for so many bytes"));
++                return;
++            }
+             // If label already in global symtab, do nothing. If not, add it right now.
+             if (Globals.symbolTable.getAddress(tokens.get(1).getValue()) == SymbolTable.NOT_FOUND) {
+                 Globals.symbolTable.addSymbol(tokens.get(1), this.externAddress,
+@@ -1011,6 +1029,12 @@
+                         "repetition factor must be positive"));
+                 return;
+             }
++            if (repetitions > 1000000) {
++                errors.add(new ErrorMessage(fileCurrentlyBeingAssembled, repetitionsToken
++                        .getSourceLine(), repetitionsToken.getStartPos(),
++                        "A value can be repeated 1000000 times at most"));
++                return;
++            }
+             if (this.inDataSegment) {
+                 if (this.autoAlign) {
+                     this.dataAddress
+@@ -1052,7 +1076,9 @@
+             if (TokenTypes.INTEGER_64 == token.getType()) {
+                 longvalue = Binary.stringToLong(token.getValue());
+                 value = (int)longvalue;
+-                if (directive != Directives.DWORD){
++                // 32 bits hold -2147483648 to 4294967295
++                if (directive != Directives.DWORD
++                        && (directive != Directives.WORD || longvalue < Integer.MIN_VALUE || longvalue > 0xFFFFFFFFL)){
+                     errors.add(new ErrorMessage(ErrorMessage.WARNING, token.getSourceProgram(), token.getSourceLine(),
+                             token.getStartPos(), "value " + Binary.longToHexString(longvalue)
+                             + " is out-of-range and truncated to " + Binary.intToHexString(value)));
+@@ -1063,6 +1089,7 @@
+             }
+ 
+             if (directive == Directives.DWORD){
++                longvalue = Binary.stringToLong(token.getValue()); // 0xffffffff is positive in 64 bits
+                 writeToDataSegment((int)longvalue, 4, token, errors);
+                 writeToDataSegment((int)(longvalue>>32), 4, token, errors);
+                 return;
+@@ -1161,7 +1188,9 @@
+                         + "\" is not a valid floating point constant"));
+                 return;
+             }
+-            if (DataTypes.outOfRange(directive, value)) {
++            // Rounded once: through a double, .float could be one bit off and refuse the largest float.
++            if (directive == Directives.FLOAT) value = JavaNumberText.parseFloat(token.getValue());
++            if (directive == Directives.FLOAT && Float.isInfinite((float) value)) {
+                 errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(),
+                         token.getStartPos(), "\"" + token.getValue()
+                         + "\" is an out-of-range value"));
+@@ -1257,6 +1286,10 @@
+                         break;
+                     case '0':
+                         theChar = '\0';
++                        if (j + 1 < contentEnd && Character.isDigit(quote.charAt(j + 1))) {
++                            errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(), token.getStartPos(),
++                                    "octal escapes are not supported in a string: write \\u and 4 hexadecimal digits"));
++                        }
+                         break;
+                     case 'u':
+                         if (j + 5 > contentEnd) {
+@@ -1283,6 +1316,11 @@
+                         j = j + 4; //skip past the codepoint for next iteration
+                         break;
+ 
++                    default:
++                        // its letter alone was stored in silence
++                        errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(), token.getStartPos(),
++                                "unknown escape \"\\" + theChar + "\" in a string: write \\u and 4 hexadecimal digits"));
++                        break;
+                     // Not implemented: \ n = octal character (n is number)
+                     // \ x n = hex character (n is number)
+                     // There are of course no spaces in these escape
+--- a/rars/src/main/java/app/specy/rars/assembler/OperandFormat.java
++++ b/rars/src/main/java/app/specy/rars/assembler/OperandFormat.java
+@@ -66,8 +66,7 @@
+     static Instruction bestOperandMatch(TokenList tokenList, ArrayList<Instruction> instrMatches) {
+         if (instrMatches == null)
+             return null;
+-        if (instrMatches.size() == 1)
+-            return instrMatches.get(0);
++        // one form is checked too: that is what makes a label of an operand named like an instruction
+         for (Instruction potentialMatch : instrMatches) {
+             if (tokenOperandMatch(tokenList, potentialMatch, new ErrorList()))
+                 return potentialMatch;
+--- a/rars/src/main/java/app/specy/rars/assembler/Tokenizer.java
++++ b/rars/src/main/java/app/specy/rars/assembler/Tokenizer.java
+@@ -251,7 +251,7 @@
+     public TokenList tokenizeLine(int lineNum, String theLine, ErrorList callerErrorList) {
+         ErrorList saveList = this.errors;
+         this.errors = callerErrorList;
+-        TokenList tokens = this.tokenizeLine(lineNum, theLine);
++        TokenList tokens = tooMuch(lineNum, theLine) ? new TokenList() : this.tokenizeLine(lineNum, theLine);
+         this.errors = saveList;
+         return tokens;
+     }
+@@ -360,7 +360,9 @@
+                             tokenPos = 0;
+                             break;
+                         }
+-                        if (!((result.isEmpty() || result.get(result.size() - 1).getType() != TokenTypes.IDENTIFIER) &&
++                        // a sign right after a token is arithmetic (1+2), which is refused, not two numbers
++                        boolean adjacent = linePos > 0 && " \t,:(".indexOf(line[linePos - 1]) < 0;
++                        if (adjacent || !((result.isEmpty() || result.get(result.size() - 1).getType() != TokenTypes.IDENTIFIER) &&
+                                 (line.length >= linePos + 2 && Character.isDigit(line[linePos + 1])))) {
+                             // treat it as binary.....
+                             this.processCandidateToken(token, program, lineNum, theLine, tokenPos, tokenStartPos, result);
+@@ -528,13 +530,28 @@
+                 String sub = equivalents.get(token.getValue());
+                 int startPos = token.getStartPos();
+                 theLine = theLine.substring(0, startPos - 1) + sub + theLine.substring(startPos + token.getValue().length() - 1);
+-                substitutionMade = true;                // one substitution per call.  If there are multiple, will catch next one on the recursion
+-                break;
++                substitutionMade = true;
++                // The next one by a loop: a line can have too many for a recursion.
++                if (tooMuch(lineNum, theLine)) return tokens;
++                tokens = tokenizeLine(program, lineNum, theLine, false);
++                i = -1;
+             }
+         }
+         tokens.setProcessedLine(theLine); // DPS 03-Jan-2013. Related to changes of 11-July-2012.
+ 
+-        return (substitutionMade) ? tokenizeLine(lineNum, theLine) : tokens;
++        return (substitutionMade) ? processEqv(program, lineNum, theLine, tokens) : tokens;
++    }
++
++    /** What macros and .eqv have made of this program: the length of the lines, and 50 for each. */
++    private int made = 0;
++
++    /** Whether that is too much. A few lines can double each other for ever. */
++    private boolean tooMuch(int lineNum, String theLine) {
++        if (made > 5000000) return true;
++        made += theLine.length() + 50;
++        if (made <= 5000000) return false;
++        errors.add(new ErrorMessage(sourceRISCVprogram, lineNum, 1, "Macros and .eqv make too much of this program"));
++        return true;
+     }
+ 
+ 
+--- a/rars/src/main/java/app/specy/rars/assembler/TokenTypes.java
++++ b/rars/src/main/java/app/specy/rars/assembler/TokenTypes.java
+@@ -1,6 +1,7 @@
+ package app.specy.rars.assembler;
+ 
+ import app.specy.rars.Globals;
++import app.specy.rars.riscv.InstructionSet;
+ import app.specy.rars.riscv.hardware.ControlAndStatusRegisterFile;
+ import app.specy.rars.riscv.hardware.FloatingPointRegisterFile;
+ import app.specy.rars.riscv.hardware.Register;
+@@ -154,13 +155,18 @@
+ 
+             int i = Binary.stringToInt(value);   // KENV 1/6/05
+ 
++            // On RV64 a register holds 0x80000000 to 0xffffffff as positive numbers
++            if (i < 0 && InstructionSet.rv64 && Binary.stringToLong(value) > 0) {
++                return TokenTypes.INTEGER_64;
++            }
++
+             // Comments from 2008 and 2005 were removed - Benjamin Landers 2019
+ 
+             // shift operands must be in range 0-31
+             if (i >= 0 && i <= 31) {
+                 return TokenTypes.INTEGER_5;
+             }
+-            if (i >= 0 && i <= 64) {
++            if (i >= 0 && i <= 63) {
+                 return TokenTypes.INTEGER_6;
+             }
+             if (i >= DataTypes.MIN_IMMEDIATE_VALUE && i <= DataTypes.MAX_IMMEDIATE_VALUE) {
+--- a/rars/src/main/java/app/specy/rars/riscv/ExtendedInstruction.java
++++ b/rars/src/main/java/app/specy/rars/riscv/ExtendedInstruction.java
+@@ -128,6 +128,8 @@
+             if (!Binary.startsLikeInteger(strValue)) continue;
+             int val;
+             try {
++                // RV64's 64-bit li takes its number in 64 bits also when it would fit in 32
++                if (template.contains("LI")) throw new NumberFormatException();
+                 val = Binary.stringToInt(strValue);    // KENV   1/6/05
+             } catch (NumberFormatException e) {
+                 long lval;
+--- a/rars/src/main/java/app/specy/rars/riscv/InstructionSet.java
++++ b/rars/src/main/java/app/specy/rars/riscv/InstructionSet.java
+@@ -131,6 +131,35 @@
+         String description;
+         StringTokenizer tokenizer;
+ 
++        // The RV64 table goes first: the first form that fits is taken, and RV32's li for 32 bits
++        // ends in addi, which does not wrap to 32 bits on RV64 (li t0,2147483647 gave a negative number)
++        if (rv64) {
++            for (String line : PseudoOps.PSEUDO_OPS_64) {
++                // skip over: comment lines, empty lines, lines starting with blank.
++                if (!line.startsWith("#") && !line.startsWith(" ")
++                        && line.length() > 0) {
++                    description = "";
++                    tokenizer = new StringTokenizer(line, ";");
++                    pseudoOp = tokenizer.nextToken();
++                    template = "";
++                    while (tokenizer.hasMoreTokens()) {
++                        token = tokenizer.nextToken();
++                        if (token.startsWith("#")) {
++                            // Optional description must be last token in the line.
++                            description = token.substring(1);
++                            break;
++                        }
++                        template = template + token;
++                        if (tokenizer.hasMoreTokens()) {
++                            template = template + "\n";
++                        }
++                    }
++                    instructionList.add(new ExtendedInstruction(pseudoOp, template, description, true));
++                    //if (firstTemplate != null) System.out.println("\npseudoOp: "+pseudoOp+"\ndefault template:\n"+firstTemplate+"\ncompact template:\n"+template);
++                }
++            }
++        }
++
+         List<String> pseudoOps = new ArrayList<>(List.of(PseudoOps.PSEUDO_OPS));
+ 
+ 
+@@ -158,32 +187,6 @@
+                 //if (firstTemplate != null) System.out.println("\npseudoOp: "+pseudoOp+"\ndefault template:\n"+firstTemplate+"\ncompact template:\n"+template);
+             }
+         }
+-        if (rv64) {
+-            for (String line : PseudoOps.PSEUDO_OPS_64) {
+-                // skip over: comment lines, empty lines, lines starting with blank.
+-                if (!line.startsWith("#") && !line.startsWith(" ")
+-                        && line.length() > 0) {
+-                    description = "";
+-                    tokenizer = new StringTokenizer(line, ";");
+-                    pseudoOp = tokenizer.nextToken();
+-                    template = "";
+-                    while (tokenizer.hasMoreTokens()) {
+-                        token = tokenizer.nextToken();
+-                        if (token.startsWith("#")) {
+-                            // Optional description must be last token in the line.
+-                            description = token.substring(1);
+-                            break;
+-                        }
+-                        template = template + token;
+-                        if (tokenizer.hasMoreTokens()) {
+-                            template = template + "\n";
+-                        }
+-                    }
+-                    instructionList.add(new ExtendedInstruction(pseudoOp, template, description, true));
+-                    //if (firstTemplate != null) System.out.println("\npseudoOp: "+pseudoOp+"\ndefault template:\n"+firstTemplate+"\ncompact template:\n"+template);
+-                }
+-            }
+-        }
+ 
+     }
+ 
+--- a/rars/src/main/java/app/specy/rars/riscv/instructions/SLLIUW.java
++++ b/rars/src/main/java/app/specy/rars/riscv/instructions/SLLIUW.java
+@@ -7,7 +7,7 @@
+ 
+ public class SLLIUW extends BasicInstruction {
+     public SLLIUW() {
+-        super("slli.uw t1,t2,10",
++        super("slli.uw t1,t2,33",
+                 "Shift unsigned word left by immediate : Set t1 to the low 32 bits of t2, zero extended, shifted left by the immediate. Scales an unsigned 32 bit index without a separate zero extension",
+                 BasicInstructionFormat.R_FORMAT, "000010 tttttt sssss 001 fffff 0011011", true);
+     }
+--- a/rars/src/main/java/app/specy/rars/util/Binary.java
++++ b/rars/src/main/java/app/specy/rars/util/Binary.java
+@@ -431,7 +431,7 @@
+                 }
+             }
+         }else if (first == '0'){ // Octal case
+-            if(s.length() > 12+i) return null; // This must overflow or contain invalid characters
++            if(s.length() > 11+i) return null; // This must overflow or contain invalid characters
+             for(; i < s.length(); i++){
+                 char c = s.charAt(i);
+                 if ('0' <= c && c <= '7') {
+@@ -443,7 +443,7 @@
+             }
+             if(result < 0)return null;
+         } else {
+-            if(s.length() > 10+i) return null; // This must overflow or contain invalid characters
++            if(s.length() > 9+i) return null; // This may overflow, which stringToLong sees
+             for(; i < s.length(); i++){
+                 char c = s.charAt(i);
+                 if ('0' <= c && c <= '9') {

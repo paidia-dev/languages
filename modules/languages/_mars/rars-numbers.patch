@@ -1,0 +1,277 @@
+Floating point, where RARS gave another result than a processor (QEMU, languages/mars/reference.ts).
+- A result that is not a number is the one RISC-V has (0x7fc00000), not an operand's; a signalling
+  one sets the invalid flag, as infinity times zero does.
+- fcvt to a whole number: 2.5 gave 3, not the even neighbour, and an invalid conversion was inexact too.
+- The overflow flag where rounding reaches infinity; underflow is looked for after rounding.
+- fnmadd and fnmsub negated the rounded sum, which gives an exact zero the wrong sign.
+
+--- a/rars/src/main/java/app/specy/rars/jsoftfloat/internal/ExactFloat.java
++++ b/rars/src/main/java/app/specy/rars/jsoftfloat/internal/ExactFloat.java
+@@ -211,7 +211,8 @@
+ 
+         if (roundedBits.equals(BigInteger.ONE.shiftLeft(bitsToRound - 1))) {
+             // If there is a tie round according to the rounding mode
+-            if (env.mode == RoundingMode.away || zeroRounded.significand.testBit(0)) {
++            // (zeroRounded is normalized: its significand is odd unless it is 0, so ask the bit of f)
++            if (env.mode == RoundingMode.away || f.significand.testBit(bitsToRound)) {
+                 return oneRounded;
+             } else {
+                 return zeroRounded;
+--- a/rars/src/main/java/app/specy/rars/jsoftfloat/operations/Arithmetic.java
++++ b/rars/src/main/java/app/specy/rars/jsoftfloat/operations/Arithmetic.java
+@@ -14,8 +14,11 @@
+         // TODO: handle signalling correctly
+ 
+         // Section 6.2
+-        if (a.isNaN()) return a;
+-        if (b.isNaN()) return b;
++        if (a.isNaN() || b.isNaN()) {
++            // RISC-V: the result is the canonical NaN, and a signalling operand is invalid
++            if (a.isSignalling() || b.isSignalling()) env.flags.add(Flags.invalid);
++            return a.NaN();
++        }
+ 
+         // Section 6.1 and 7.2
+         if (a.isInfinite()) {
+@@ -57,8 +60,11 @@
+         // TODO: handle signalling correctly
+ 
+         // Section 6.2
+-        if (a.isNaN()) return a;
+-        if (b.isNaN()) return b;
++        if (a.isNaN() || b.isNaN()) {
++            // RISC-V: the result is the canonical NaN, and a signalling operand is invalid
++            if (a.isSignalling() || b.isSignalling()) env.flags.add(Flags.invalid);
++            return a.NaN();
++        }
+ 
+         // After this it is equivalent to adding a negative
+         return add(a, b.negate(), env);
+@@ -68,8 +74,11 @@
+         // TODO: handle signalling correctly
+ 
+         // Section 6.2
+-        if (a.isNaN()) return a;
+-        if (b.isNaN()) return b;
++        if (a.isNaN() || b.isNaN()) {
++            // RISC-V: the result is the canonical NaN, and a signalling operand is invalid
++            if (a.isSignalling() || b.isSignalling()) env.flags.add(Flags.invalid);
++            return a.NaN();
++        }
+ 
+         // Section 7.2
+         if ((a.isZero() && b.isInfinite()) || (b.isZero() && a.isInfinite())) {
+@@ -93,7 +102,10 @@
+         // TODO: handle signalling correctly
+ 
+         // Section 6.2
+-        if (a.isNaN()) return a;
++        if (a.isNaN()) {
++            if (a.isSignalling()) env.flags.add(Flags.invalid);
++            return a.NaN();
++        }
+ 
+         // Section 6.3 or Section 5.4.1
+         if (a.isZero()) {
+@@ -118,10 +130,12 @@
+         // TODO: handle signalling correctly
+ 
+         // Section 6.2
+-        if (a.isNaN()) return a;
+-        if (b.isNaN()) return b;
+-        // This behaviour is implementation defined - Section 7.2
+-        if (c.isNaN()) return c;
++        if (a.isNaN() || b.isNaN() || c.isNaN()) {
++            // RISC-V raises invalid for inf * 0 also when c is a quiet NaN
++            boolean undefined = (a.isZero() && b.isInfinite()) || (b.isZero() && a.isInfinite());
++            if (undefined || a.isSignalling() || b.isSignalling() || c.isSignalling()) env.flags.add(Flags.invalid);
++            return a.NaN();
++        }
+ 
+         // Section 7.2
+         if ((a.isZero() && b.isInfinite()) || (b.isZero() && a.isInfinite())) {
+@@ -153,8 +167,11 @@
+         // TODO: handle signalling correctly
+ 
+         // Section 6.2
+-        if (a.isNaN()) return a;
+-        if (b.isNaN()) return b;
++        if (a.isNaN() || b.isNaN()) {
++            // RISC-V: the result is the canonical NaN, and a signalling operand is invalid
++            if (a.isSignalling() || b.isSignalling()) env.flags.add(Flags.invalid);
++            return a.NaN();
++        }
+ 
+         // Section 7.2
+         if ((a.isZero() && b.isZero()) || (a.isInfinite() && b.isInfinite())) {
+--- a/rars/src/main/java/app/specy/rars/jsoftfloat/operations/Conversions.java
++++ b/rars/src/main/java/app/specy/rars/jsoftfloat/operations/Conversions.java
+@@ -45,7 +45,7 @@
+         if(f.isZero()){
+             rounded = BigInteger.ZERO;
+         } else {
+-            rounded = f.toExactFloat().toIntegral(env);
++            rounded = f.toExactFloat().toIntegral(copy);
+         }
+ 
+         // Section 5.8
+--- a/rars/src/main/java/app/specy/rars/jsoftfloat/types/Float32.java
++++ b/rars/src/main/java/app/specy/rars/jsoftfloat/types/Float32.java
+@@ -152,7 +152,11 @@
+             }
+ 
+             env.flags.add(Flags.inexact);
+-            env.flags.add(Flags.underflow); // Section 7.5
++            // Section 7.5; RISC-V detects tininess after rounding, as if the exponent had no bound
++            Environment unbounded = new Environment();
++            unbounded.mode = env.mode;
++            Float32 scaled = fromExactFloat(new ExactFloat(ef.sign, ef.exponent + 64, ef.significand), unbounded);
++            if (scaled.exponent() <= minexp + 64) env.flags.add(Flags.underflow);
+             bitsToRound = (minexp - sigbits + 1) - ef.exponent;
+             BigInteger mainBits = ef.significand.shiftRight(bitsToRound).shiftLeft(bitsToRound);
+             roundedBits = ef.significand.subtract(mainBits);
+@@ -216,7 +220,7 @@
+             case max:
+             case min:
+                 if (ef.sign != (env.mode == RoundingMode.max)) {
+-                    return awayZero;
++                    return overflowed(awayZero, env);
+                 } else {
+                     return towardsZero;
+                 }
+@@ -225,17 +229,23 @@
+         // See which result is closer to the non-rounded version
+         if (roundedBits.equals(BigInteger.ONE.shiftLeft(bitsToRound - 1))) {
+             if (env.mode == RoundingMode.away || (awayZero.bits & 1) == 0) {
+-                return awayZero;
++                return overflowed(awayZero, env);
+             } else {
+                 return towardsZero;
+             }
+         } else if (roundedBits.compareTo(BigInteger.ONE.shiftLeft(bitsToRound - 1)) > 0) {
+-            return awayZero;
++            return overflowed(awayZero, env);
+         } else {
+             return towardsZero;
+         }
+     }
+ 
++    /** Section 7.4: a finite number whose rounding carries into infinity overflows too. */
++    private static Float32 overflowed(Float32 result, Environment env) {
++        if (result.isInfinite()) env.flags.add(Flags.overflow);
++        return result;
++    }
++
+     public static Float32 fromExact(ExactFloat ef, Environment e) {
+         return Zero.fromExactFloat(ef, e);
+     }
+--- a/rars/src/main/java/app/specy/rars/jsoftfloat/types/Float64.java
++++ b/rars/src/main/java/app/specy/rars/jsoftfloat/types/Float64.java
+@@ -154,7 +154,11 @@
+             }
+ 
+             env.flags.add(Flags.inexact);
+-            env.flags.add(Flags.underflow); // Section 7.5
++            // Section 7.5; RISC-V detects tininess after rounding, as if the exponent had no bound
++            Environment unbounded = new Environment();
++            unbounded.mode = env.mode;
++            Float64 scaled = fromExactFloat(new ExactFloat(ef.sign, ef.exponent + 64, ef.significand), unbounded);
++            if (scaled.exponent() <= minexp + 64) env.flags.add(Flags.underflow);
+             bitsToRound = (minexp - sigbits + 1) - ef.exponent;
+             BigInteger mainBits = ef.significand.shiftRight(bitsToRound).shiftLeft(bitsToRound);
+             roundedBits = ef.significand.subtract(mainBits);
+@@ -218,7 +222,7 @@
+             case max:
+             case min:
+                 if (ef.sign != (env.mode == RoundingMode.max)) {
+-                    return awayZero;
++                    return overflowed(awayZero, env);
+                 } else {
+                     return towardsZero;
+                 }
+@@ -227,17 +231,23 @@
+         // See which result is closer to the non-rounded version
+         if (roundedBits.equals(BigInteger.ONE.shiftLeft(bitsToRound - 1))) {
+             if (env.mode == RoundingMode.away || (awayZero.bits & 1) == 0) {
+-                return awayZero;
++                return overflowed(awayZero, env);
+             } else {
+                 return towardsZero;
+             }
+         } else if (roundedBits.compareTo(BigInteger.ONE.shiftLeft(bitsToRound - 1)) > 0) {
+-            return awayZero;
++            return overflowed(awayZero, env);
+         } else {
+             return towardsZero;
+         }
+     }
+ 
++    /** Section 7.4: a finite number whose rounding carries into infinity overflows too. */
++    private static Float64 overflowed(Float64 result, Environment env) {
++        if (result.isInfinite()) env.flags.add(Flags.overflow);
++        return result;
++    }
++
+     public static Float64 fromExact(ExactFloat ef, Environment e) {
+         return Zero.fromExactFloat(ef, e);
+     }
+--- a/rars/src/main/java/app/specy/rars/riscv/instructions/FCVTSD.java
++++ b/rars/src/main/java/app/specy/rars/riscv/instructions/FCVTSD.java
+@@ -35,6 +35,7 @@
+             return toconvert.isSignMinus() ? constructor.NegativeZero() : constructor.Zero();
+         }
+         if(toconvert.isNaN()){
++            if(toconvert.isSignalling()) e.flags.add(app.specy.rars.jsoftfloat.Flags.invalid);
+             return constructor.NaN();
+         }
+         return constructor.fromExactFloat(toconvert.toExactFloat(),e);
+--- a/rars/src/main/java/app/specy/rars/riscv/instructions/FNMADDD.java
++++ b/rars/src/main/java/app/specy/rars/riscv/instructions/FNMADDD.java
+@@ -9,8 +9,7 @@
+     }
+ 
+     public Float64 compute(Float64 f1, Float64 f2, Float64 f3, Environment e){
+-        // TODO: test if this is the right behaviour
+-        FusedFloat.flipRounding(e);
+-        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1,f2,f3,e).negate();
++        // -(f2*f3)-f4 is rounded once; negating a rounded sum gives the wrong sign to an exact zero
++        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1.negate(),f2,f3.negate(),e);
+     }
+ }
+--- a/rars/src/main/java/app/specy/rars/riscv/instructions/FNMADDS.java
++++ b/rars/src/main/java/app/specy/rars/riscv/instructions/FNMADDS.java
+@@ -36,8 +36,7 @@
+     }
+ 
+     public Float32 compute(Float32 f1, Float32 f2, Float32 f3, Environment e){
+-        // TODO: test if this is the right behaviour
+-        flipRounding(e);
+-        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1,f2,f3,e).negate();
++        // -(f2*f3)-f4 is rounded once; negating a rounded sum gives the wrong sign to an exact zero
++        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1.negate(),f2,f3.negate(),e);
+     }
+ }
+--- a/rars/src/main/java/app/specy/rars/riscv/instructions/FNMSUBD.java
++++ b/rars/src/main/java/app/specy/rars/riscv/instructions/FNMSUBD.java
+@@ -9,7 +9,7 @@
+     }
+ 
+     public Float64 compute(Float64 f1, Float64 f2, Float64 f3, Environment e){
+-        FusedFloat.flipRounding(e);
+-        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1,f2,f3.negate(),e).negate();
++        // -(f2*f3)+f4 is rounded once; negating a rounded sum gives the wrong sign to an exact zero
++        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1.negate(),f2,f3,e);
+     }
+ }
+--- a/rars/src/main/java/app/specy/rars/riscv/instructions/FNMSUBS.java
++++ b/rars/src/main/java/app/specy/rars/riscv/instructions/FNMSUBS.java
+@@ -36,7 +36,7 @@
+     }
+ 
+     public Float32 compute(Float32 f1, Float32 f2, Float32 f3, Environment e){
+-        flipRounding(e);
+-        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1,f2,f3.negate(),e).negate();
++        // -(f2*f3)+f4 is rounded once; negating a rounded sum gives the wrong sign to an exact zero
++        return app.specy.rars.jsoftfloat.operations.Arithmetic.fusedMultiplyAdd(f1.negate(),f2,f3,e);
+     }
+ }

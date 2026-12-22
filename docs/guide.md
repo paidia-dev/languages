@@ -45,6 +45,10 @@ A server in TypeScript on GHC's WebAssembly backend:
 - `rzk`: the checker and the language server of Rzk's library, one reactor
 - `shell`'s checks: ShellCheck
 
+A server in TypeScript on a Java program, compiled to JavaScript by TeaVM:
+
+- `riscv`, `mips`: RARS and MARS, two packages of one source, `languages/mars/`
+
 A server in TypeScript on a compiler or interpreter in JavaScript:
 
 - `javascript`: TypeScript 6

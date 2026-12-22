@@ -1,0 +1,112 @@
+The run.
+- A jump to where no instruction is ended the program as if it had run past its last one, or was an
+  error without a place: it is the error of the jump.
+- 0xffff0000 and up is for a keyboard and a display, and none is here: a load there gave 0.
+- `setDelayedBranching` is MARS's own setting, which the JavaScript interface had left out.
+- A load tells no observer: here only stores have one, and the notice took longer than the load.
+
+--- a/marsjs/src/main/java/app/specy/marsjs/JsMips.java
++++ b/marsjs/src/main/java/app/specy/marsjs/JsMips.java
+@@ -56,6 +56,13 @@
+         return ioHandler;
+     }
+ 
++    /** MARS's own setting "Delayed branching": the instruction after a branch or a jump runs first. */
++    @JSExport
++    public static void setDelayedBranching(boolean enabled) {
++        app.specy.mars.Globals.getSettingsProperties().put(app.specy.mars.config.SettingsProperties.DelayedBranching,
++                String.valueOf(enabled));
++    }
++
+     @JSExport
+     public static void initializeMIPS() {
+         MIPS.initializeMIPS();
+--- a/mars/src/main/java/app/specy/mars/mips/hardware/Memory.java
++++ b/mars/src/main/java/app/specy/mars/mips/hardware/Memory.java
+@@ -256,8 +256,7 @@
+          TEXT_BLOCK_LENGTH_WORDS * TEXT_BLOCK_TABLE_LENGTH * WORD_LENGTH_BYTES;
+    public static int stackLimitAddress = stackBaseAddress -
+          BLOCK_LENGTH_WORDS * BLOCK_TABLE_LENGTH * WORD_LENGTH_BYTES;
+-   public static int memoryMapLimitAddress = memoryMapBaseAddress +
+-         BLOCK_LENGTH_WORDS * MMIO_TABLE_LENGTH * WORD_LENGTH_BYTES;
++   public static int memoryMapLimitAddress = memoryMapBaseAddress; // no device is behind them
+    // This will be a Singleton class, only one instance is ever created. Since I
+    // know the
+    // Memory object is always needed, I'll go ahead and create it at the time of
+@@ -335,9 +334,8 @@
+       stackLimitAddress = Math.max(MemoryConfigurations.getCurrentConfiguration().getStackLimitAddress(),
+             stackBaseAddress -
+                   BLOCK_LENGTH_WORDS * BLOCK_TABLE_LENGTH * WORD_LENGTH_BYTES);
+-      memoryMapLimitAddress = Math.min(MemoryConfigurations.getCurrentConfiguration().getMemoryMapLimitAddress(),
+-            memoryMapBaseAddress +
+-                  BLOCK_LENGTH_WORDS * MMIO_TABLE_LENGTH * WORD_LENGTH_BYTES);
++      // no device is behind these addresses: reading one gave 0 in silence
++      memoryMapLimitAddress = memoryMapBaseAddress;
+       /*
+        * System.out.println("dataSegmentLimitAddress "+Binary.intToHexString(
+        * dataSegmentLimitAddress));
+@@ -1622,7 +1620,8 @@
+    // is from command mode, Globals.program is null but still want ability to
+    //////////////////////////////////////////////////////////////////////////////// observe.
+    private void notifyAnyObservers(int type, int address, int length, int value) {
+-      if (address < observedLow || address > observedHigh) {
++      // A notice costs more than the load, and only stores have an observer here.
++      if (type == AccessNotice.READ || address < observedLow || address > observedHigh) {
+          return;
+       }
+       MemoryObservable[] snapshot = this.observablesSnapshot;
+--- a/mars/src/main/java/app/specy/mars/simulator/Simulator.java
++++ b/mars/src/main/java/app/specy/mars/simulator/Simulator.java
+@@ -47,6 +47,8 @@
+  **/
+ 
+ public class Simulator extends Observable {
++   /** The statement that ran last: a jump to where there is none is its error. */
++   private static ProgramStatement previous;
+     private SimThread simulatorThread;
+     private static Simulator simulator = null; // Singleton object
+     public int RUN_SPEED = 1000000; // TODO find correct value
+@@ -342,8 +344,8 @@
+                 statement = Globals.memory.getStatement(RegisterFile.getProgramCounter());
+             } catch (AddressErrorException e) {
+                 ErrorList el = new ErrorList();
+-                el.add(new ErrorMessage((MIPSprogram) null, 0, 0,
+-                        "invalid program counter value: " + Binary.intToHexString(RegisterFile.getProgramCounter())));
++                el.add(new ErrorMessage(previous,
++                        "jump to " + Binary.intToHexString(RegisterFile.getProgramCounter())));
+                 this.pe = new ProcessingException(el, e);
+                 // Next statement is a hack. Previous statement sets EPC register to
+                 // ProgramCounter-4
+@@ -423,6 +425,7 @@
+ 
+             while (statement != null) {
+                 pc = RegisterFile.getProgramCounter(); // added: 7/26/06 (explanation above)
++                previous = statement;
+                 backStepper.beginInstruction(pc, backSteppingEnabled);
+                 RegisterFile.incrementPC();
+                 // Upstream performed the MIPS instruction in a synchronized block, so that external
+@@ -582,8 +585,8 @@
+                     statement = Globals.memory.getStatement(RegisterFile.getProgramCounter());
+                 } catch (AddressErrorException e) {
+                     ErrorList el = new ErrorList();
+-                    el.add(new ErrorMessage((MIPSprogram) null, 0, 0,
+-                            "invalid program counter value: " + Binary.intToHexString(RegisterFile.getProgramCounter())));
++                    el.add(new ErrorMessage(previous,
++                            "jump to " + Binary.intToHexString(RegisterFile.getProgramCounter())));
+                     this.pe = new ProcessingException(el, e);
+                     // Next statement is a hack. Previous statement sets EPC register to
+                     // ProgramCounter-4
+@@ -663,6 +666,13 @@
+             if (DelayedBranch.isTriggered() || DelayedBranch.isRegistered()) {
+                 DelayedBranch.clear();
+             }
++            int target = RegisterFile.getProgramCounter();
++            if (previous != null && noStatementAt(target - Instruction.INSTRUCTION_LENGTH)) {
++                // not the program's end but a jump to nowhere
++                ErrorList el = new ErrorList();
++                el.add(new ErrorMessage(previous, "jump to " + Binary.intToHexString(target)));
++                return fail(new ProcessingException(el), maxSteps, pc);
++            }
+             this.constructReturnReason = Reason.CLIFF_TERMINATION;
+             this.done = true;
+             SystemIO.resetFiles(); // close any files opened in MIPS program

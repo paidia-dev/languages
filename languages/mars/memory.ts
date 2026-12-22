@@ -1,0 +1,165 @@
+/** What a program wrote to its memory: noted while it runs, a table afterwards. */
+import type { Item } from "@paidia/protocol";
+import { type Cell, double, hex, single } from "./dialect.ts";
+import type { Program } from "./simulator.ts";
+
+/** The data, the heap and the stack. */
+const FROM = 0x10000000;
+const TO = 0x7ffffffc;
+const HEAP = 0x10040000;
+const STACK = 0x70000000;
+
+const PAGE = 1024;
+const MAX_ROWS = 256;
+/** The most characters of a text in one row. */
+const MAX_TEXT = 16;
+
+/** Set in a mark of `Written` if the store was one of a floating-point number. */
+const FLOAT = 16;
+const SIZE = 15;
+
+/** The instructions whose stores need a look at the instruction: the observer says only 4 bytes. */
+function mark(statement: string): number {
+  const name = /^\S+/.exec(statement)?.[0] ?? "";
+  if (/^(fsw|swc1)$/.test(name)) return 4 | FLOAT;
+  if (/^(fsd|sdc1)$/.test(name)) return 8 | FLOAT;
+  return /^(sd|sc\.d|amo\w+\.d)$/.test(name) ? 8 : 0;
+}
+
+/** The places a program writes, each with the size of its last store. */
+export class Written {
+  private readonly pages = new Map<number, Uint8Array>();
+
+  /** Call it once `program` is assembled. */
+  constructor(program: Program) {
+    const marks = new Map<number, number>();
+    for (const { address, assemblyStatement } of Array.from(program.getCompiledStatements())) {
+      const found = mark(assemblyStatement);
+      if (found) marks.set(address, found);
+    }
+    let last = -1;
+    let page: Uint8Array = new Uint8Array();
+    const note = (address: number, size: number) => {
+      const number = Math.floor(address / PAGE);
+      if (number !== last) {
+        last = number;
+        page = this.pages.get(number) ?? new Uint8Array(PAGE);
+        this.pages.set(number, page);
+      }
+      const at = address % PAGE;
+      page[at] = size;
+      // What was written there in smaller pieces is gone.
+      for (let i = at + (size & SIZE) - 1; i > at; i--) page[i] = 0;
+    };
+    // Of an instruction that stores 8 bytes, the half that came first.
+    let half = -1;
+    program.addMemoryWriteObserver(
+      FROM,
+      TO,
+      marks.size === 0
+        ? note
+        : (address, size) => {
+            // It has gone on by one.
+            const found = marks.get(program.programCounter - 4);
+            if (found === undefined) return note(address, size);
+            if ((found & SIZE) === 4) return note(address, found);
+            if (half < 0) half = address;
+            else {
+              note(Math.min(half, address), found);
+              half = -1;
+            }
+          },
+    );
+  }
+
+  /** By address. */
+  *places(): Generator<[address: number, mark: number]> {
+    for (const [number, page] of [...this.pages].sort(([a], [b]) => a - b))
+      for (let at = 0; at < PAGE; at++) {
+        const mark = page[at];
+        if (mark) yield [number * PAGE + at, mark];
+      }
+  }
+}
+
+/** Names an address by the label at or before it. */
+function names(program: Program): (address: number) => string {
+  const values = program.getSymbolValues();
+  const labels = Array.from(program.getSymbolNames(), (name, i) => ({
+    name,
+    address: values[4 * i] ?? 0,
+  }))
+    .filter(({ address }) => address >= FROM)
+    .sort((a, b) => b.address - a.address);
+  return (address) => {
+    if (address >= STACK) return "stack";
+    if (address >= HEAP) return "heap";
+    const label = labels.find((one) => one.address <= address);
+    if (!label) return "";
+    return label.address === address ? label.name : `${label.name}+${address - label.address}`;
+  };
+}
+
+/** What the program wrote, by address, as it is now. */
+export function memory(program: Program, written: Written): Item[] {
+  const name = names(program);
+  const rows: Cell[][] = [];
+  let more = 0;
+  /** Neighbouring bytes, which may be text. */
+  let bytes: { address: number; values: number[] } | undefined;
+  const add = (address: number, digits: string, value: Cell) => {
+    if (rows.length < MAX_ROWS) rows.push([hex(address), name(address), digits, value]);
+    else more++;
+  };
+  const flush = () => {
+    if (!bytes) return;
+    const { address, values } = bytes;
+    bytes = undefined;
+    if (values.length > 1)
+      add(
+        address,
+        values.map((byte) => byte.toString(16).padStart(2, "0")).join(" "),
+        JSON.stringify(String.fromCharCode(...values)).replaceAll("\\u0000", "\\0"),
+      );
+    else for (const byte of values) add(address, hex(byte, 2), (byte << 24) >> 24);
+  };
+  for (const [address, mark] of written.places()) {
+    const size = mark & SIZE;
+    const now = Uint8Array.from(program.readMemoryBytes(address, size));
+    const view = new DataView(now.buffer);
+    const [byte = 0] = now;
+    if (size === 1 && ((byte >= 32 && byte < 127) || byte === 10 || byte === 0)) {
+      if (!bytes || bytes.address + bytes.values.length !== address) flush();
+      bytes ??= { address, values: [] };
+      bytes.values.push(byte);
+      if (bytes.values.length === MAX_TEXT) flush();
+      continue;
+    }
+    flush();
+    const low = size >= 4 ? view.getInt32(0, true) : 0;
+    const high = size === 8 ? view.getInt32(4, true) : 0;
+    const value =
+      size === 8
+        ? view.getBigInt64(0, true)
+        : BigInt(size === 4 ? low : size === 2 ? view.getInt16(0, true) : view.getInt8(0));
+    add(
+      address,
+      hex(BigInt.asUintN(8 * size, value), 2 * size),
+      mark & FLOAT ? (size === 8 ? double(high, low) : single(low)) : whole(value),
+    );
+  }
+  flush();
+  if (rows.length === 0)
+    return [{ kind: "text/plain", data: "The program wrote nothing to the memory." }];
+  return [
+    {
+      kind: "application/vnd.playground.table+json",
+      data: { columns: ["Address", "Place", "Hexadecimal", "Value"], rows },
+    },
+    ...(more > 0 ? [{ kind: "text/plain", data: `and ${more} more places` }] : []),
+  ];
+}
+
+/** A number if JSON carries it whole, else its digits. */
+export const whole = (value: bigint): Cell =>
+  Number.isSafeInteger(Number(value)) ? Number(value) : String(value);

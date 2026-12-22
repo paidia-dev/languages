@@ -1,0 +1,136 @@
+Instructions, where MARS gave another result than a processor (QEMU, languages/mars/reference.ts).
+- cvt.w.s and cvt.w.d rounded towards zero. They round to the nearest, unless ctc1 says otherwise.
+- ctc1 that asks for another rounding, or for traps, did nothing: it is an error.
+- trunc.w.d, ceil.w.d and round.w.d of a number just below -2147483648 gave 2147483647.
+- bgt and ble with a number of 32 bits compared with the number + 1, for 2147483647 the lowest
+  one; ble with one of 16 bits failed for -2147483648. Both compare as bgtu and bleu do.
+- la with a register checked the sum as if it were a signed number: an address is none.
+
+--- a/mars/src/main/java/app/specy/mars/mips/constants/PseudoOps.java
++++ b/mars/src/main/java/app/specy/mars/mips/constants/PseudoOps.java
+@@ -186,15 +186,15 @@
+             "",
+             "bgt $t1,$t2,label	slt $1, RG2, RG1	bne $1, $0, LAB	#Branch if Greater Than : Branch to statement at label if $t1 is greater than $t2",
+             "bgt $t1,-100,label	addi $1, $0, VL2	slt $1, $1, RG1	bne $1, $0, LAB	#Branch if Greater Than : Branch to statement at label if $t1 is greater than 16-bit immediate	",
+-            "bgt $t1,100000,label	lui $1, VHL2P1	ori $1, $1, VL2P1U	slt $1, RG1, $1	beq $1, $0, LAB	#Branch if Greater Than : Branch to statement at label if $t1 is greater than 32-bit immediate",
++            "bgt $t1,100000,label	lui $1, VHL2	ori $1, $1, VL2U	slt $1, $1, RG1	bne $1, $0, LAB	#Branch if Greater Than : Branch to statement at label if $t1 is greater than 32-bit immediate",
+             "",
+             "bgtu $t1,$t2,label	sltu $1, RG2, RG1	bne $1, $0, LAB	#Branch if Greater Than Unsigned: Branch to statement at label if $t1 is greater than $t2 (unsigned compare)",
+             "bgtu $t1,-100,label	addi $1, $0, VL2	sltu $1, $1, RG1	bne $1, $0, LAB	#Branch if Greater Than Unsigned: Branch to statement at label if $t1 is greater than 16-bit immediate (unsigned compare)",
+             "bgtu $t1,100000,label	lui $1, VHL2	ori $1, $1, VL2U	sltu $1, $1, RG1	bne $1, $0, LAB	#Branch if Greater Than Unsigned: Branch to statement at label if $t1 is greater than 16-bit immediate (unsigned compare)",
+             "",
+             "ble $t1,$t2,label	slt $1, RG2, RG1	beq $1, $0, LAB	#Branch if Less or Equal : Branch to statement at label if $t1 is less than or equal to $t2",
+-            "ble $t1,-100,label	addi $1, RG1, -1	slti $1, $1, VL2	bne $1, $0, LAB	#Branch if Less or Equal : Branch to statement at label if $t1 is less than or equal to 16-bit immediate",
+-            "ble $t1,100000,label	lui $1, VHL2P1	ori $1, $1, VL2P1U	slt $1, RG1, $1	bne $1, $0, LAB	#Branch if Less or Equal : Branch to statement at label if $t1 is less than or equal to 32-bit immediate	",
++            "ble $t1,-100,label	addi $1, $0, VL2	slt $1, $1, RG1	beq $1, $0, LAB	#Branch if Less or Equal : Branch to statement at label if $t1 is less than or equal to 16-bit immediate",
++            "ble $t1,100000,label	lui $1, VHL2	ori $1, $1, VL2U	slt $1, $1, RG1	beq $1, $0, LAB	#Branch if Less or Equal : Branch to statement at label if $t1 is less than or equal to 32-bit immediate	",
+             "",
+             "bleu $t1,$t2,label	sltu $1, RG2, RG1	beq $1, $0, LAB	#Branch if Less or Equal Unsigned : Branch to statement at label if $t1 is less than or equal to $t2 (unsigned compare)",
+             "bleu $t1,-100,label	addi $1, $0, VL2	sltu $1, $1, RG1	beq $1, $0, LAB	#Branch if Less or Equal Unsigned : Branch to statement at label if $t1 is less than or equal to 16-bit immediate (unsigned compare)",
+@@ -255,12 +255,12 @@
+             "la $t1,-100	addiu RG1, $0, VL2	#Load Address : Set $t1 to 16-bit immediate (sign-extended) ",
+             "la $t1,100	ori RG1, $0, VL2U	#Load Address : Set $t1 to 16-bit immediate (zero-extended) ",
+             "la $t1,100000	lui $1, VHL2	ori RG1, $1, VL2U	#Load Address : Set $t1 to 32-bit immediate",
+-            "la $t1,100($t2)	ori $1, $0, VL2U	add RG1, RG4, $1	#Load Address : Set $t1 to sum (of $t2 and 16-bit immediate)",
+-            "la $t1,100000($t2)	lui $1, VHL2	ori $1, $1, VL2U	add RG1, RG4, $1	#Load Address : Set $t1 to sum (of $t2 and 32-bit immediate)",
++            "la $t1,100($t2)	ori $1, $0, VL2U	addu RG1, RG4, $1	#Load Address : Set $t1 to sum (of $t2 and 16-bit immediate)",
++            "la $t1,100000($t2)	lui $1, VHL2	ori $1, $1, VL2U	addu RG1, RG4, $1	#Load Address : Set $t1 to sum (of $t2 and 32-bit immediate)",
+             "la $t1,label	lui $1, LHL	ori RG1, $1, LL2U	COMPACT	addi RG1, $0, LL2	#Load Address : Set $t1 to label's address",
+-            "la $t1,label($t2)	lui $1, LHL	ori $1, $1, LL2U	add RG1, RG4, $1	COMPACT	addi RG1, RG4, LL2	#Load Address : Set $t1 to sum (of $t2 and label's address)",
++            "la $t1,label($t2)	lui $1, LHL	ori $1, $1, LL2U	addu RG1, RG4, $1	COMPACT	addiu RG1, RG4, LL2	#Load Address : Set $t1 to sum (of $t2 and label's address)",
+             "la $t1,label+100000	lui $1, LHPN	ori RG1, $1, LLPU	#Load Address : Set $t1 to sum (of label's address and 32-bit immediate)",
+-            "la $t1,label+100000($t2)	lui $1, LHPN	ori $1, $1, LLPU	add RG1, RG6, $1	#Load Address : Set $t1 to sum (of label's address, 32-bit immediate, and $t2)",
++            "la $t1,label+100000($t2)	lui $1, LHPN	ori $1, $1, LLPU	addu RG1, RG6, $1	#Load Address : Set $t1 to sum (of label's address, 32-bit immediate, and $t2)",
+             "",
+             "lw $t1,($t2)	lw RG1,0(RG3)	#Load Word : Set $t1 to contents of effective memory word address",
+             "lw $t1,-100	lw RG1, VL2($0)	#Load Word : Set $t1 to contents of effective memory word address",
+--- a/mars/src/main/java/app/specy/mars/mips/instructions/InstructionSet.java
++++ b/mars/src/main/java/app/specy/mars/mips/instructions/InstructionSet.java
+@@ -48,6 +48,15 @@
+  */
+ 
+ public class InstructionSet {
++    /**
++     * What cvt.w makes of a number: the nearest whole one, the even one of two as near, as FCSR
++     * says at its start, and 2^31-1 where that does not fit. A cast rounds towards zero.
++     */
++    private static int toWord(double number) {
++        double rounded = Math.rint(number);
++        return rounded >= Integer.MIN_VALUE && rounded <= Integer.MAX_VALUE ? (int) rounded : Integer.MAX_VALUE;
++    }
++
+     private List<Instruction> instructionList;
+     private List<MatchMap> opcodeMatchMaps;
+     private SyscallLoader syscallLoader;
+@@ -1801,7 +1810,7 @@
+                                 int ceiling = (int) Math.ceil(doubleValue);
+                                 if (Double.isNaN(doubleValue)
+                                         || Double.isInfinite(doubleValue)
+-                                        || doubleValue < (double) Integer.MIN_VALUE
++                                        || doubleValue <= Integer.MIN_VALUE - 1.0
+                                         || doubleValue > (double) Integer.MAX_VALUE) {
+                                     ceiling = Integer.MAX_VALUE;
+                                 }
+@@ -1844,7 +1853,7 @@
+                                 // See comments in round.w.s above concerning FSCR...
+                                 if (Double.isNaN(doubleValue)
+                                         || Double.isInfinite(doubleValue)
+-                                        || doubleValue < (double) Integer.MIN_VALUE
++                                        || doubleValue < Integer.MIN_VALUE - 0.5
+                                         || doubleValue > (double) Integer.MAX_VALUE) {
+                                     round = Integer.MAX_VALUE;
+                                 } else {
+@@ -1886,7 +1895,7 @@
+                                 int truncate = (int) doubleValue; // Typecasting will round toward zero, the correct action.
+                                 if (Double.isNaN(doubleValue)
+                                         || Double.isInfinite(doubleValue)
+-                                        || doubleValue < (double) Integer.MIN_VALUE
++                                        || doubleValue <= Integer.MIN_VALUE - 1.0
+                                         || doubleValue > (double) Integer.MAX_VALUE) {
+                                     truncate = Integer.MAX_VALUE;
+                                 }
+@@ -2047,7 +2056,7 @@
+                         }));
+         instructionList.add(
+                 new BasicInstruction("cvt.w.d $f1,$f2",
+-                        "Convert double-precision to integer word : Converts the double-precision float in $f2 to a signed 32-bit integer by truncation and stores the result in $f1. $f2 must be even-numbered. Use 'mfc1' to move the integer result to a general-purpose register.",
++                        "Convert double-precision to integer word : Converts the double-precision float in $f2 to the nearest signed 32-bit integer, the even one of two as near, and stores the result in $f1. $f2 must be even-numbered. Use 'mfc1' to move the integer result to a general-purpose register.",
+                         BasicInstructionFormat.R_FORMAT,
+                         "010001 10001 00000 sssss fffff 100100",
+                         new SimulationCode() {
+@@ -2059,12 +2068,12 @@
+                                 }
+                                 double val = Double.longBitsToDouble(Binary.twoIntsToLong(
+                                         Coprocessor1.getValue(operands[1] + 1), Coprocessor1.getValue(operands[1])));
+-                                Coprocessor1.updateRegister(operands[0], (int) val);
++                                Coprocessor1.updateRegister(operands[0], toWord(val));
+                             }
+                         }));
+         instructionList.add(
+                 new BasicInstruction("cvt.w.s $f0,$f1",
+-                        "Convert single-precision to integer word : Converts the single-precision float in $f1 to a signed 32-bit integer by truncation and stores the result in $f0. Use 'mfc1' to move the integer result to a general-purpose register.",
++                        "Convert single-precision to integer word : Converts the single-precision float in $f1 to the nearest signed 32-bit integer, the even one of two as near, and stores the result in $f0. Use 'mfc1' to move the integer result to a general-purpose register.",
+                         BasicInstructionFormat.R_FORMAT,
+                         "010001 10000 00000 sssss fffff 100100",
+                         new SimulationCode() {
+@@ -2072,7 +2081,7 @@
+                                 int[] operands = statement.getOperands();
+                                 // convert single precision in $f1 to integer stored in $f0
+                                 Coprocessor1.updateRegister(operands[0],
+-                                        (int) Float.intBitsToFloat(Coprocessor1.getValue(operands[1])));
++                                        toWord(Float.intBitsToFloat(Coprocessor1.getValue(operands[1]))));
+                             }
+                         }));
+         instructionList.add(
+@@ -2316,6 +2325,11 @@
+                         new SimulationCode() {
+                             public void simulate(ProgramStatement statement) throws ProcessingException {
+                                 int[] operands = statement.getOperands();
++                                // the rounding mode and the traps, which were ignored in silence
++                                if (operands[1] != 25 && (RegisterFile.getValue(operands[0]) & 0xF83) != 0) {
++                                    throw new ProcessingException(statement,
++                                            "MARS always rounds to nearest and has no floating-point traps: ctc1 can set only the condition flags");
++                                }
+                                 Coprocessor1.setControlValue(operands[1], RegisterFile.getValue(operands[0]));
+                             }
+                         }));
