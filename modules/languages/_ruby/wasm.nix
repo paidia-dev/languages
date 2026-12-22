@@ -10,7 +10,8 @@
 # and the garbage collector's stack scan through Binaryen's Asyncify), and the configuration is
 # that of ruby.wasm (github.com/ruby/ruby.wasm), the Ruby project's own distribution of it:
 # static extensions, wasi-sdk, the same answers for the functions wasi-libc has not. Ruby's C
-# source is unchanged but for main.c, which CRuby keeps apart for embedding.
+# source is unchanged but for two things: main.c, which CRuby keeps apart for embedding, and
+# fibers.patch, without which the garbage collector frees what a waiting fiber still uses.
 #
 # What differs here from that recipe:
 #
@@ -89,6 +90,13 @@ pkgs.stdenvNoCC.mkDerivation {
     pkgs.gnumake
     # Ruby builds a few tools for the build machine.
     pkgs.stdenv.cc
+  ];
+
+  patches = [ ./fibers.patch ];
+  # No fuzz: a new Ruby that moves these lines is to be read again.
+  patchFlags = [
+    "-p1"
+    "-F0"
   ];
 
   dontPatchShebangs = true;

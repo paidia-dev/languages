@@ -12,7 +12,7 @@
 #   checks.ruby-examples     the examples again, as the kit does not count them separately
 #   checks.ruby-input        `gets`, ARGF and ARGV (languages/ruby/input.check.ts)
 #   checks.ruby-behaviour    the standard library, what cannot work and how it says so, hidden
-#                            code, deep recursion, the editor's answers
+#                            code, deep recursion, fibers, the editor's answers
 #                            (languages/ruby/behaviour.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same ruby.wasm:
@@ -109,7 +109,7 @@ let
       };
       source = {
         name = "Ruby";
-        description = "Ruby ${lib.versions.majorMinor version} in your browser: CRuby itself, compiled to WebAssembly, with most of its standard library. Threads, Timeout, processes, the network and time zones do not exist there, and only some 500 fibers, or enumerators read with next, can be open at once.";
+        description = "Ruby ${lib.versions.majorMinor version} in your browser: CRuby itself, compiled to WebAssembly, with most of its standard library. Threads, Timeout, processes, the network and time zones do not exist there, and only some 450 fibers, or enumerators read with next, can be open at once.";
         aliases = [ "rb" ];
         extensions = [ ".rb" ];
         inherit version;

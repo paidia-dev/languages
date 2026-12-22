@@ -1237,7 +1237,14 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   follows its recipe on nixpkgs' `ruby_4_0` source, so a move of the lock moves Ruby. The
   prebuilt files of ruby.wasm are not taken: Nix builds from source, and the playground needs its
   own `main`.
-- **What differs from that recipe.** No patch of Ruby's C code:
+- **What differs from that recipe:**
+  - `_ruby/fibers.patch`, the one patch of Ruby's C code. While a fiber waits, the local variables
+    of its C functions are in a buffer of Asyncify's, which Ruby's garbage collector does not look
+    at. It freed objects in use, so that `["a", "b"].map { |s| s + gen.next.to_s }` could print
+    wrong text and still end well. The patch marks that buffer. It also frees the setjmp buffers of a
+    fiber that never ends, as that of an enumerator read with `next` does not: without it a program
+    could read some 1,200 enumerators in all. Neither Ruby's newer source nor ruby.wasm has either
+    part (2026-12-22).
   - `languages/ruby/playground.c` takes the place of `main.c`, the file CRuby keeps apart for
     embedding: it runs a script as `ruby` does, or keeps Ruby alive and calls it.
   - The buffers in which Asyncify saves the stack are larger, by Ruby's own switches (setjmp's is
@@ -1274,7 +1281,7 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   | sockets, openssl, zlib | `require` raises `LoadError` |
   | gems | no RubyGems: `require` finds the standard library and the bundled gems below |
   | time zones | times are UTC; fixed offsets work. A program that sets `TZ` to another zone is told on stderr |
-  | many fibers | each takes about 2 MB and 6 ms, and so does each `Enumerator` on which `next` or `peek` is called: 500 can be open at once, and as Ruby frees finished ones late, a merge sort of 2,000 numbers with `next` ends in `NoMemoryError` |
+  | many fibers | each takes about 2 MB and 2 ms, and so does each `Enumerator` on which `next` or `peek` is called: some 450 can be open at once, then comes `NoMemoryError`, or the run stops. A program can open any number one after another: a merge sort of 8,000 numbers with `next` works |
   | endless recursion of methods | `SystemStackError`, which a program can rescue |
   | endless recursion through blocks | WebAssembly's own stack ends first: the run ends with "stack level too deep", which a program cannot rescue |
 
@@ -1313,7 +1320,7 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   other outputs. The editor gives up a hover after 30 s; the types go on loading and a later hover has them.
 
 Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (the library, what
-cannot work, deep recursion, the editor's answers), the unit tests of `messages.ts` and the spec in
+cannot work, deep recursion, fibers, the editor's answers), the unit tests of `messages.ts` and the spec in
 three browsers.
 
 ### L35. Small languages: WebAssembly's text format, jq (2026-12-21)

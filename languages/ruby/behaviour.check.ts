@@ -1,8 +1,8 @@
 /**
  * Checks what the Ruby package promises beyond its examples: the library that is there, what
- * cannot work in a page and how it says so, deep recursion, the place of an error, hidden code,
- * and the editor's answers. Run by the `ruby-behaviour` check, under Node.js in the world the
- * sandbox frame gives a worker:
+ * cannot work in a page and how it says so, deep recursion, fibers, the place of an error, hidden
+ * code, and the editor's answers. Run by the `ruby-behaviour` check, under Node.js in the world
+ * the sandbox frame gives a worker:
  *
  *   node languages/ruby/behaviour.check.ts <package-dir>
  */
@@ -223,6 +223,48 @@ await check("exit, abort and at_exit end a program as in a terminal", async () =
   const signal = await run("begin\n  raise Interrupt\nensure\n  puts :last\nend\n");
   assert.deepEqual([signal.status, signal.out], ["error", "last\n"]);
   assert.equal(signal.err, "main.rb:2:in '<main>': Interrupt (Interrupt)\n");
+});
+
+await check("what a fiber that waits holds stays, whatever its enumerator collects", async () => {
+  const { err, out } = await run(
+    [
+      'def gen = Enumerator.new { |y| 1.step { |n| y << n; GC.start; Array.new(1000) { "junk" * 3 } } }',
+      "g = gen; p %w[a b].map { |s| s + g.next.to_s }",
+      "g = gen; p [1, 2, 3, 4].select { g.next.even? }",
+      'g = gen; p ["a", "b"].sum("") { |s| s + g.next.to_s }',
+      'g = gen; p [:a, :b].to_h { |k| [k, "v#{g.next}"] }',
+      'g = gen; p({ a: "x", b: "y" }.transform_values { |v| v + g.next.to_s })',
+      'g = gen; p "a b".gsub(/\\w/) { |s| s + g.next.to_s }',
+      "p [:a, :b].zip(gen)",
+      "p [:a, :b].lazy.zip(gen).to_a",
+      '300.times { (1..50).zip("a".."zz").last == [50, "ax"] or raise "zip" }',
+      "primes = Enumerator.new do |y|",
+      "  2.step { |n| y << n if (2..Integer.sqrt(n)).none? { n % _1 == 0 } }",
+      "end",
+      "p (1..300).to_a.map { primes.next }.sum",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(err, "");
+  assert.deepEqual(out.split("\n"), [
+    '["a1", "b2"]',
+    "[2, 4]",
+    '"a1b2"',
+    '{a: "v1", b: "v2"}',
+    '{a: "x1", b: "y2"}',
+    '"a1 b2"',
+    "[[:a, 1], [:b, 2]]",
+    "[[:a, 1], [:b, 2]]",
+    "271061",
+    "",
+  ]);
+});
+
+await check("enumerators that a program drops give their memory back", async () => {
+  const { err, out } = await run(
+    "4000.times { [1, 2].each.next }\ne = [1, 2].each\n4000.times { loop { e.next }; e.rewind }\np :ok\n",
+  );
+  assert.deepEqual([err, out], ["", ":ok\n"]);
 });
 
 await check("endless recursion is a SystemStackError a program can rescue", async () => {
