@@ -181,12 +181,11 @@ precedence = "override"
 SPDX-FileCopyrightText = "The LLVM authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
-# Patches of LLVM, MLIR and Flang (Apache-2.0 with LLVM's exceptions), two of them commits of webR's
-# fork of LLVM.
+# A patch of LLVM, MLIR and Flang (Apache-2.0 with LLVM's exceptions).
 [[annotations]]
 path = "modules/languages/_fortran/*.patch"
 precedence = "override"
-SPDX-FileCopyrightText = "The LLVM and webR authors"
+SPDX-FileCopyrightText = "The LLVM authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
 # A patch of wasi-libc and of musl in it (MIT).

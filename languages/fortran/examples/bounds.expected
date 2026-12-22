@@ -1,0 +1,6 @@
+ 1
+ 4
+ 9
+ 16
+ 25
+fatal Fortran runtime error(main.f90:7): index 6 is outside dimension 1 of `squares`, 1:5

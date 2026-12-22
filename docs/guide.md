@@ -81,7 +81,9 @@ Routes of one language or two:
 - `c`, `cpp`: a command-line compiler built for WASI (clang and lld in one module, YoWASP's build), run
   once per command over files in memory by a server in TypeScript; the editor has clangd, as its own
   language server like `typescript`'s
-- `llvm-ir`: the same module, which has LLVM's `opt` too; the editor and an interpreter are LLVM's own
+- `fortran`: a command-line compiler built for WASI in the same way (Flang and lld), under the same
+  server; the checks Flang has not are a pass over its intermediate code, in C++
+- `llvm-ir`: the same module as `c`, which has LLVM's `opt` too; the editor and an interpreter are LLVM's own
   libraries behind a small C++ file, built for WASI; a program with 64-bit pointers is linked with
   Emscripten's C library, which has a build for them
 - `go`: a toolchain (`cmd/compile`, `cmd/link`) and a language server (gopls) built for Go's own js
@@ -283,6 +285,7 @@ paidia.languages = {
 | JavaScript, TypeScript | directories with a `package.json` and its `package-lock.json`: every entry of `dependencies`; `{ src = ./npm; imports = [ "preact" "preact/hooks" ]; }` names modules | a TypeScript or JavaScript file, or a directory of them, checked strictly | a package that needs Node.js's modules; in TypeScript also one without types |
 | Rocq | names in `pkgs.rocqPackages_9_1`; packages with a `src`; sources with a `_CoqProject` or a `dune` theory | a directory, `From Mine Require Import Greeting.`, or a `.v` file | a library with an OCaml plugin, so MathComp 2 |
 | Rocq on a remote | names in `pkgs.rocqPackages_9_3`; packages made with that set, OCaml plugins included; sources as in Rocq | as in Rocq | a plugin in a source: it takes a package |
+| Fortran | sources of modules: a file, or a directory, of which `src` is taken where there is one | the same (`{ mine = ./mine; }`); a program uses the modules by their own names | a main program, which is left out |
 | Scala | `{ dep; hash; }`: `dep` in the words of Scala's build tools, for Scala 3 and Scala.js 1, and the hash of it with all it needs from Maven Central (`lib.fakeHash` first, then the one Nix names); a jar, or a directory of jars | a `.scala` file or a directory of them, each with a `package` and none with a main method; compiled with each program | a library for the JVM alone, or one that needs npm; a library's macros do not run, so neither does `derives` where it is one |
 | Gleam | directories with a `gleam.toml` and the `manifest.toml` that `gleam deps download` writes: every entry of `dependencies`; with a `src`, the package itself | a module, a directory of modules (`greeting/polite.gleam` is `greeting/polite`), or a Gleam package; with JavaScript of their own (`.mjs`) | a package that needs Node.js's modules, or Erlang |
 | Ruby | names in `pkgs.rubyPackages_4_0`; gems as `pkgs.buildRubyGem` makes them; sources with a gemspec | a `.rb` file, `require "greeting"`, or a directory, `require "greeting/polite"` | a gem with a C part |

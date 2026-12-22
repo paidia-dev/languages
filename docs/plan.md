@@ -44,6 +44,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Scheme | D48 |
 | C, C++ (after the split) | L34 |
 | LLVM IR (after the split) | L48 |
+| Fortran (after the split) | L54 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
 | clingo, MiniZinc (after the split) | L55 |
@@ -3744,6 +3745,110 @@ the F# package (`fsharp`, aliases `fs` and `f-sharp`) runs F# 11 with F#'s. Both
 Checked by conformance, the examples, `<id>-input` (also that one run leaves nothing for the next),
 `<id>-behaviour`, `<id>-results`, `<id>-libraries`, unit tests, and the specs in three browsers.
 
+### L54. Fortran on LLVM's Flang (2026-12-22)
+
+The Fortran package (`fortran`, aliases `f90` and `flang`) compiles the reader's program to
+WebAssembly in the browser, with LLVM's own Fortran compiler, Flang 23.1.8, and runs it there.
+
+- **Flang, not LFortran.** LFortran has a build for the browser of its own, and a package on it was
+  finished first. Then both ran two sets of programs, against what gfortran prints:
+
+  | | gfortran 16.2 | Flang | LFortran 0.71 |
+  |---|---|---|---|
+  | 437 programs: the same result | 437 | 387 | 381 |
+  | 290 of a second author that run: the same result | 290 | 270 | 237 |
+  | 95 of the second author that gfortran's checks end: not ended | 0 | 4 | 50 |
+
+  "The same" leaves out blanks and last digits. LFortran printed wrong results without a word in
+  correct programs, and took patches of ours for many more; of Flang no such result was found. What is
+  not the same is the clock, random numbers, a compiler's name, `Inf` for `Infinity`, values never set,
+  three faults of gfortran's own and the refusals below. Of the 4 that are not ended, two are correct
+  programs, which gfortran ends by a fault of its own.
+- **Whose build (L47).** LLVM's release, for WASI, with patches others maintain: YoWASP's, as in C
+  (L34), and webR's (`github.com/r-wasm/llvm-project`, the branch `wasm`), which teach Flang to compile
+  for a machine of 32 bits. Nobody publishes Flang itself as WebAssembly. Our patch (`flang.patch`,
+  76 lines) builds it as one program with lld and without its driver, which starts processes, and mends
+  what goes wrong on 32 bits: `c_size_t` and the kinds beside it, `nint` to 64 bits, the texts a
+  `bind(c)` procedure gets, arrays of more than 4 GB, which got a part of their size without a word. One
+  fault is Flang's everywhere: a power of 128-bit integers was computed with 8 bits.
+- **What is shared with C:** the release's archive, YoWASP's patch, the options, the WASI SDK's clang
+  and library, and the worker's WASI host, commands and listings (`languages/cc`). LLVM's own
+  libraries are compiled again: Flang needs MLIR in the same build, and C's package would wait for it.
+- **Our own code** beside it, 384 lines with their comments (`compiler/checks.cpp`, `driver.cpp`,
+  `runtime/support.c`), which the author allowed on 2026-12-22, adds to a program in Flang's own form
+  (HLFIR), before Flang compiles it. It generates no code: it puts calls and comparisons in, with
+  Flang's own builder.
+  - *The checks.* Flang has none in a program, only in its library. Here a program ends, with the
+    line, the name and the numbers, at an index, section or substring outside its variable;
+    at arrays of different shapes in an assignment, an expression or `where`; at a pointer or
+    allocatable without a target, also as an argument; at a pointer to more elements than its target
+    has; at a division of integers by zero; and where a local array finds no memory.
+  - *Internal procedures as arguments.* Flang writes a small function for each at run time, which
+    WebAssembly cannot. Here each such procedure has 16 ready, so 16 calls of its host can have passed
+    it on at a time; a program that needs more ends with a message.
+- **What stays silent**, as far as it was found:
+  - a variable or an allocatable's elements without a value yet (gfortran is silent too), a pointer
+    never set, which may point anywhere, `select type` of a polymorphic pointer never set;
+  - an `optional` argument that is absent and used: `present(x) .and. x > 0` is common, asks for both
+    sides, and works with other compilers;
+  - an overflow of an integer, and `ishft` by more bits than there are;
+  - an argument with fewer elements than the procedure declares for it (gfortran is silent too);
+  - a pointer to what was deallocated through another.
+- **What Flang has not got** is an error at its place, in the editor too: "Flang cannot compile this
+  yet: parameterized derived types" (those with length parameters), and the same for coarrays,
+  `ieee_get_status` and the Bessel functions of `real(16)`. `real(10)` is an error of its own.
+  `execute_command_line` is refused: there are no commands. WebAssembly rounds in one way and keeps no
+  record of exceptions: `ieee_support_flag` is false, and a program that asks for a flag or sets a
+  rounding is refused. Directives of OpenMP are comments, and there are no threads.
+- **`real(16)`** works, with the digits gfortran's has. The C library has `exp`, `log`, `pow` and 19
+  others for it, real and complex, with the digits of 64-bit numbers only; they come from openlibm
+  (OpenBSD's), for the program and for the constants Flang computes. `erfc_scaled` alone is right to 16
+  digits. The arc functions of complex numbers, the C library's, have 4 digits right in 32 bits and 13
+  in 64.
+- **Not optimized** (`-O0`), as in C: with `-O1` a recursion without end became a loop without end, and
+  LLVM removed a division by zero before anything could find it. A page spends its time in the compiler,
+  and the difference is small: a product of 300 × 300 matrices and a sieve of 20 million numbers take
+  1.3 s together, 0.8 s with `-O1`. A site's libraries are compiled with `-O2`.
+- **A program** has 1 GB of memory, a stack of 8 MB, files in memory (64 MB) that go with it, a clock in
+  UTC. Its nested calls end where the browser's do: 5,000 deep and not 10,000 in Chromium, 10,000 and
+  not 20,000 in Firefox, 20,000 and not 40,000 in WebKit. `STOP` with a number, `ERROR STOP` and a check
+  end it as `error`.
+- **Input.** `stdin` and `argv`. Without an input text the program asks the reader for each line, where
+  the browser can suspend it (JSPI); elsewhere it is at the end of its input.
+- **Four listings** besides the run, each on its own: `tree`, Flang's syntax tree; `hlfir`, the program
+  in Flang's form; `llvm-ir`; `wasm`. They show the program without our checks.
+- **The editor** is the same compiler in a worker of its own: every error and warning with its place;
+  hover with the declaration, and for Fortran's own procedures the names of their arguments, read
+  from Flang's source (`names.ts`); definitions, highlights, and completion, also of components after
+  `%`. A syntax error hides the errors after it: Flang stops at parsing, and the names are then those of
+  the last text it could parse. There is no rename and no Format: Flang has neither.
+- **Hidden lines** of a page are named `hidden lines` in messages, and the reader's count from 1.
+- **A site's own libraries** (L61). `libraries` takes sources in the layout of Fortran's package manager,
+  `sources` a file or directory of the site's own. The build compiles them with this Flang, in
+  the order of their `use`, to module files and objects; lld takes those a program needs.
+  `functional-fortran` 0.6.1 is 68 kB to download.
+- **Size.** 12.8 MB as served: `flang.wasm`, Flang with lld, 11.2 MB of it (72 MB as it is), Fortran's
+  modules with Flang's and the C library 1.5 MB. Both workers use the same files.
+- **Times** in seconds from the loopback, on a desktop (load 4), and in brackets on half a core:
+
+  | | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | start | 0.8 (2.9) | 0.8 (11) | 2.7 (19) |
+  | first run | 0.3 (1.4) | 0.1 (1.3) | 0.1 (2.2) |
+  | next runs | 0.1 (0.4 to 0.7) | 0.1 (0.8) | 0.1 (0.5 to 0.9) |
+  | hover | 0.0 (0.2) | 0.0 (0.1) | 0.1 (0.1) |
+
+  The browser's processes together take 0.7 GB in Chromium, 1.6 in Firefox, 1.5 in WebKit. 200 runs in
+  a row in one worker, every tenth with an array of 200 MB, take 90 to 110 ms each, and Node.js stays
+  at 830 to 855 MB. Two at once take 180 ms.
+- **Licences.** Flang, its runtime, MLIR and webR's patches are Apache-2.0 with LLVM's exception, as LLVM
+  is. openlibm's functions are ISC, SunPro and BSD-2-Clause. The rest is as in C.
+- **To watch.** Flang does not support machines of 32 bits and tests none: a new release may bring new
+  faults there, so the version moves with both sets of programs run again.
+
+Checked by `fortran-conformance`, `fortran-examples`, `fortran-behaviour`, `fortran-libraries`, the
+unit tests of `languages/fortran` and the spec in three browsers.
+
 ### L55. clingo and MiniZinc, each from its own sources (2026-12-22)
 
 Two languages of constraints whose tools are C++ commands that hold their thread until they end.
@@ -4328,7 +4433,7 @@ Checked by the unit tests (the reader with places, definitions), `common-lisp-co
 ### L61. A site's own libraries, one shape (2026-12-22)
 
 A site can add published libraries and code of its own to a language. Lua, Prolog, Go, JavaScript,
-TypeScript, Rocq and Rocq on a remote take them so; `docs/guide.md` has the table.
+TypeScript, Rocq and Rocq on a remote take them so, and Fortran (L54); `docs/guide.md` has the table.
 
 - **Two words.** `libraries` is a list of published packages, `sources` the site's own code by the
   name a program imports. OCaml, Haskell, Koka and Effekt had them. Python keeps `packages`:
@@ -4516,8 +4621,9 @@ driver grew from 39.7 kB to 57.9 kB (gzip).
   in JavaScript, TypeScript, Gleam, Koka, Python and Haskell, and the queues of their own that R,
   Scala, C, C++ and LLVM IR had. A run that waits for another does not spend its own time on that, and
   one that is stopped meanwhile never begins. The compilers of Scala, C and Haskell keep a queue for
-  what the editor asks, which is no output. The other queues stay (.NET, Dart, ClojureScript, Java):
-  they are for the compiler alone, and each program runs in a worker or an instance of its own.
+  what the editor asks, which is no output. The other queues stay (.NET, Dart, ClojureScript, Java,
+  Fortran): they are for the compiler alone, and each program runs in a worker or an instance of its
+  own.
 - **Programs at the same time.** The kit now runs some and asks for everything else meanwhile (D183).
   That proves something only with a program that waits. An example with a line of input is one. Where
   there is none, the check names a program (`waits.text`): JavaScript, TypeScript, Python, Shell,

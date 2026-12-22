@@ -137,6 +137,7 @@ in
         "nix"
         "jq"
         "forth"
+        "fortran"
         "x86-64"
         "x86-64-gas"
         "logic"
