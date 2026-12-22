@@ -18,7 +18,14 @@ defmodule :playground_elixir do
   # As Elixir's command starts, with Logger in the place of the handler that `playground_host' has.
   def start do
     :logger.remove_handler(:playground)
-    {:ok, _} = Application.ensure_all_started([:elixir, :logger])
+    {:ok, _} = Application.ensure_all_started([:elixir, :logger, :ex_unit])
+    # Elixir's modules too are read at their first use (popcorn/playground_host.erl).
+    for {module, _} <- Code.compile_string("defmodule First do\n  def first(x), do: inspect(x)\nend\nFirst.first(1)") do
+      :code.purge(module)
+      :code.delete(module)
+      :code.purge(module)
+    end
+
     :ok
   end
 
@@ -50,23 +57,30 @@ defmodule :playground_elixir do
     File.write!(file, request["text"])
     File.write!(@hidden, request["hidden"] || "")
     System.argv(request["argv"])
-    # Started outside the run, whose processes end with it; without the tests of the last one.
-    {:ok, _} = Application.ensure_all_started(:ex_unit)
-    :ok = Supervisor.terminate_child(ExUnit.Supervisor, ExUnit.Server)
-    {:ok, _} = Supervisor.restart_child(ExUnit.Supervisor, ExUnit.Server)
-    settings = Application.get_all_env(:ex_unit)
+    ended = :playground.run(fn -> script(request) end, String.to_charlist(stdin))
+    library()
 
-    answer =
-      case :playground.run(fn -> script(request) end, String.to_charlist(stdin)) do
-        {:returned, {result, found}} -> result(result, diagnostics(found, file), file)
-        {:killed, pid, reason} -> failed({:EXIT, pid}, reason, [], [], file)
-        {kind, reason, stack} -> failed(kind, reason, stack, [], file)
-      end
+    case ended do
+      {:returned, {result, found}} -> result(result, diagnostics(found, file), file)
+      {:killed, pid, reason} -> failed({:EXIT, pid}, reason, [], [], file)
+      {kind, reason, stack} -> failed(kind, reason, stack, [], file)
+    end
+  end
 
-    # `ExUnit.start' changes its settings: the next run may call it again.
-    for {key, _} <- Application.get_all_env(:ex_unit), do: Application.delete_env(:ex_unit, key)
-    Application.put_all_env(ex_unit: settings)
-    answer
+  # The program may have an `Enum' or a `List' of its own, where the answer needs Elixir's:
+  # so not even a `for' is used here, which calls `Enum'.
+  defp library do
+    :lists.foreach(
+      fn {module, path} ->
+        with true <- is_list(path) and not :lists.prefix(~c"/lib/", path),
+             file when is_list(file) <-
+               :code.where_is_file(:erlang.atom_to_list(module) ++ ~c".beam") do
+          :code.purge(module)
+          :code.load_file(module)
+        end
+      end,
+      :code.all_loaded()
+    )
   end
 
   ## Reading

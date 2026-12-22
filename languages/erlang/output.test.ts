@@ -12,7 +12,7 @@ const request = (text: string): Request => ({
 });
 
 /** Virtual machines that answer when the test says so. */
-function fakes() {
+function fakes(light = false) {
   const made: { asked: string[]; answer(a: Answer): void; fail(e: Error): void; ended: boolean }[] =
     [];
   const start = async (): Promise<Machine> => {
@@ -31,113 +31,118 @@ function fakes() {
           one.fail = reject;
         });
       },
-      stop: () => one.answer({ status: "error" }),
       end: () => {
         one.ended = true;
       },
+      light,
     };
   };
-  return { made, start };
+  const seen = () => made.map((m) => `${m.asked.join(" ")}${m.ended ? " ended" : ""}`);
+  return { made, start, seen };
 }
 
 const never = new AbortController().signal;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test("a request beside one that waits has a virtual machine of its own, and one is kept", async () => {
-  const { made, start } = fakes();
+test("a virtual machine ends with its run, and the next one starts then", async () => {
+  const { made, start, seen } = fakes();
   const ask = machines(start, await start());
   const a = ask(request("a"), never);
-  const b = ask(request("b"), never);
   await settled();
-  expect(made.map((m) => m.asked)).toEqual([["a"], ["b"]]);
-  made[1]?.answer({ text: "b" });
-  expect(await b).toEqual({ text: "b" });
-  made[0]?.answer({ text: "a" });
-  expect(await a).toEqual({ text: "a" });
+  expect(seen()).toEqual(["a"]);
+  made[0]?.answer({ status: "ok", text: "a" });
+  expect(await a).toEqual({ status: "ok", text: "a" });
+  expect(seen()).toEqual(["a ended", ""]);
+  void ask(request("b"), never);
   await settled();
-  expect(made.filter((m) => m.ended)).toHaveLength(1);
+  expect(seen()).toEqual(["a ended", "b"]);
 });
 
-test("a newer request waits for the virtual machine of a stopped one", async () => {
-  const { made, start } = fakes();
+test("a listing leaves its virtual machine for the next request, which waits for it", async () => {
+  const { made, start, seen } = fakes();
   const ask = machines(start, await start());
-  const stop = new AbortController();
-  const a = ask(request("a"), stop.signal);
-  await settled();
-  stop.abort();
-  const b = ask(request("b"), never);
-  await a;
-  await settled();
-  made[0]?.answer({ text: "b" });
-  expect(await b).toEqual({ text: "b" });
-  expect(made.map((m) => m.asked)).toEqual([["a", "b"]]);
-});
-
-test("a run waits for a listing, which ends soon", async () => {
-  const { made, start } = fakes();
-  const ask = machines(start, await start());
-  const a = ask({ do: "core", text: "a", file: "main.erl" }, never);
+  const a = ask({ ...request("a"), do: "core" }, never);
   await settled();
   const b = ask(request("b"), never);
   await settled();
+  expect(seen()).toEqual(["a"]);
   made[0]?.answer({});
   await a;
   await settled();
-  made[0]?.answer({ text: "b" });
-  expect(await b).toEqual({ text: "b" });
-  expect(made).toHaveLength(1);
+  expect(seen()).toEqual(["a b"]);
+  made[0]?.answer({});
+  await b;
 });
 
-test("at most four at once; the fifth waits its turn, and may give up", async () => {
-  const { made, start } = fakes();
+test("a listing nobody waits for is ended where another virtual machine starts sooner", async () => {
+  const { start, seen } = fakes(true);
   const ask = machines(start, await start());
-  const four = ["a", "b", "c", "d"].map((t) => ask(request(t), never));
   const stop = new AbortController();
-  const gone = ask(request("gone"), stop.signal);
+  const a = ask({ ...request("a"), do: "core" }, stop.signal);
+  await settled();
+  stop.abort();
+  await expect(a).rejects.toThrow("aborted");
+  expect(seen()).toEqual(["a ended", ""]);
+});
+
+test("a Stop ends a run that never answers, and no other", async () => {
+  const { made, start, seen } = fakes();
+  const ask = machines(start, await start());
+  const stop = new AbortController();
+  const a = ask(request("a"), stop.signal);
+  const b = ask(request("b"), never);
+  await settled();
+  expect(seen()).toEqual(["a", "b"]);
+  stop.abort();
+  await expect(a).rejects.toThrow("aborted");
+  expect(seen()).toEqual(["a ended", "b", ""]);
+  made[1]?.answer({ text: "b" });
+  expect(await b).toEqual({ text: "b" });
+  // One waits already for the next request.
+  expect(seen()).toEqual(["a ended", "b ended", ""]);
+});
+
+test("a fifth request at once waits for the first that ends", async () => {
+  const { made, start, seen } = fakes();
+  const ask = machines(start, await start());
+  const four = ["a", "b", "c", "d"].map((text) => ask(request(text), never));
+  await settled();
   const fifth = ask(request("e"), never);
   await settled();
-  expect(made).toHaveLength(4);
-  stop.abort();
-  await expect(gone).rejects.toThrow();
-  made[2]?.answer({ text: "c" });
+  expect(seen()).toEqual(["a", "b", "c", "d"]);
+  made[2]?.answer({});
   await settled();
-  expect(made[2]?.asked).toEqual(["c", "e"]);
+  expect(seen()).toEqual(["a", "b", "c ended", "d", "e"]);
   for (const m of made) m.answer({});
   await Promise.all([...four, fifth]);
 });
 
-test.each([
-  ["left something behind", { status: "ok", spent: true }],
-  ["broke what answers", { error: "badmatch" }],
-] as const)("a run that %s has the next one on a new virtual machine", async (_, answer) => {
-  const { made, start } = fakes();
-  const ask = machines(start, await start());
-  const a = ask(request("a"), never);
-  await settled();
-  made[0]?.answer(answer);
-  expect(await a).toEqual(answer);
-  const b = ask(request("b"), never);
-  await settled();
-  made[1]?.answer({});
-  await b;
-  expect(made.map((m) => [m.asked, m.ended])).toEqual([
-    [["a"], true],
-    [["b"], false],
-  ]);
-});
-
-test("a program that ends its virtual machine ends no other, and another is made", async () => {
-  const { made, start } = fakes();
+test("a virtual machine that ends by itself fails its run, and another is made", async () => {
+  const { made, start, seen } = fakes();
   const ask = machines(start, await start());
   const a = ask(request("a"), never);
   await settled();
   made[0]?.fail(new Halted(3));
-  await expect(a).rejects.toThrow(Halted);
-  const b = ask(request("b"), never);
+  await expect(a).rejects.toThrow("ended with status 3");
+  expect(seen()).toEqual(["a ended", ""]);
+});
+
+test("one that did not start is tried again by the request that needs it, which hears why", async () => {
+  const { made, start } = fakes();
+  const first = await start();
+  let tries = 0;
+  const ask = machines(async () => {
+    tries++;
+    throw new Error("no memory");
+  }, first);
+  const a = ask(request("a"), never);
   await settled();
-  expect(made.map((m) => m.asked)).toEqual([["a"], ["b"]]);
-  made[1]?.answer({});
-  await b;
+  made[0]?.answer({});
+  await a;
+  await settled();
+  expect(tries).toBe(1);
+  await expect(ask(request("b"), never)).rejects.toThrow("no memory");
+  expect(tries).toBe(2);
 });
 
 test("the last lines of a burst go out while the program runs, and an unfinished one at its end", async () => {

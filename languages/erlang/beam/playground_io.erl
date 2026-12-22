@@ -3,7 +3,7 @@
 %% A device on a text, in Erlang's I/O protocol: the program's group leader, with the
 %% reader's input; the file the preprocessor reads; and a place to print to.
 -module(playground_io).
--export([open/1, open/2, close/1, capture/1]).
+-export([open/1, open/2, close/1, mute/1, capture/1]).
 
 %% The text, the characters read, those left, and whether a read answers a binary.
 -record(device, {text, position = 0, left, binary = false, write}).
@@ -14,10 +14,16 @@ open(Text, Write) ->
     spawn_opt(fun() -> loop(#device{text = Text, left = Text, write = Write}) end, playground_host:spawn_options()).
 
 %% Everything asked for before has been done.
-close(Io) ->
-    Ref = make_ref(),
-    Io ! {self(), Ref, stop},
-    receive {Ref, stopped} -> ok end.
+close(Io) -> tell(Io, close).
+%% The same, and who asks for more waits for good: a process that outlives its program.
+mute(Io) -> tell(Io, mute).
+tell(Io, What) ->
+    Ref = monitor(process, Io),
+    Io ! {self(), Ref, What},
+    receive
+        {Ref, done} -> demonitor(Ref, [flush]), ok;
+        {'DOWN', Ref, process, Io, _} -> ok
+    end.
 
 %% What `Print(Device)' prints.
 capture(Print) ->
@@ -39,7 +45,8 @@ loop(D) ->
             {Reply, Next} = file(Request, D),
             From ! {file_reply, As, Reply},
             loop(Next);
-        {From, Ref, stop} -> From ! {Ref, stopped};
+        {From, Ref, close} -> From ! {Ref, done};
+        {From, Ref, mute} -> From ! {Ref, done}, receive after infinity -> ok end;
         _ -> loop(D)
     end.
 

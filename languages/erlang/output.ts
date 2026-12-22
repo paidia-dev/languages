@@ -76,28 +76,30 @@ export function ended(answer: Answer, document: string, source: string, first: n
 /** So many at once: each takes memory of its own. */
 const MOST = 4;
 
+/** Rejects once the signal aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+
 /**
- * The virtual machines of a worker, which every playground on a page shares. Each request has
- * one to itself until its answer, so that a program that waits keeps its processes, its output
- * and its end, whatever runs beside it. One is kept for the next request, unless its program left
- * something behind.
+ * The virtual machines of a worker, which every playground on a page shares. Each request has one
+ * to itself until its answer. A run's ends with the run or at its Stop, whatever the program does,
+ * so no program finds what another left. The next one starts then, while the reader looks at the
+ * output: only a Run pressed at once waits for it.
  */
 export function machines(start: () => Promise<Machine>, first: Machine) {
+  /** Those no request has. They may still be starting. */
   const idle: Promise<Machine>[] = [Promise.resolve(first)];
   const waiting: ((machine: Promise<Machine>) => void)[] = [];
   let all = 1;
-  /**
-   * Those free soon, whose request is no run or whose program was stopped: the next request
-   * waits for one of them.
-   */
+  /** Those that answer soon: the next request waits for one of them. */
   let soon = 0;
 
   const begin = () => {
     all++;
-    const machine = start();
-    // Who takes it hears of a failure.
-    machine.catch(() => {});
-    return machine;
+    return start();
   };
   const serve = () => {
     while (waiting.length > 0) {
@@ -113,32 +115,40 @@ export function machines(start: () => Promise<Machine>, first: Machine) {
       );
     }
   };
-  /** One is gone. The next request need not wait for another to start. */
-  const gone = () => {
-    all--;
-    if (idle.length === 0) idle.push(begin());
+  /** One for the next request, which need not wait for it to start. */
+  const spare = () => {
+    if (idle.length > 0 || soon > 0 || all === MOST) return;
+    const next = begin();
+    idle.push(next);
+    // The request that would have had it tries again, and hears why.
+    next.catch(() => {
+      const at = idle.indexOf(next);
+      if (at < 0) return;
+      idle.splice(at, 1);
+      all--;
+    });
   };
   /** A machine, or the signal's reason if it aborts first. */
   const take = (signal: AbortSignal) =>
     new Promise<Machine>((resolve, reject) => {
       const given = (machine: Promise<Machine>) => {
-        signal.removeEventListener("abort", aborted);
+        signal.removeEventListener("abort", left);
         machine.then(resolve, (error: unknown) => {
           all--;
           reject(error);
           serve();
         });
       };
-      const aborted = () => {
+      const left = () => {
         waiting.splice(waiting.indexOf(given), 1);
         reject(signal.reason);
       };
-      signal.addEventListener("abort", aborted, { once: true });
+      signal.addEventListener("abort", left, { once: true });
       waiting.push(given);
       serve();
     });
 
-  /** One request, on a machine of its own. A signal that aborts ends its program. */
+  /** One request, on a machine of its own. A signal that aborts ends it. */
   return async (
     request: Request,
     signal: AbortSignal,
@@ -146,34 +156,23 @@ export function machines(start: () => Promise<Machine>, first: Machine) {
   ): Promise<Answer> => {
     signal.throwIfAborted();
     const machine = await take(signal);
-    let asked = false;
-    let short = request.do !== "run";
-    if (short) soon++;
-    const stop = () => {
-      if (short) return;
-      short = true;
-      soon++;
-      machine.stop();
-    };
-    signal.addEventListener("abort", stop, { once: true });
+    const brief = request.do !== "run" && !machine.light;
+    if (brief) soon++;
+    let keep = false;
     try {
-      signal.throwIfAborted();
-      asked = true;
-      const answer = await machine.ask(request, write);
-      if (answer.spent || answer.error !== undefined) {
-        machine.end();
-        gone();
-      } else idle.push(Promise.resolve(machine));
+      const asked = machine.ask(request, write);
+      const answer = await (brief ? asked : Promise.race([asked, aborted(signal)]));
+      keep = request.do !== "run" && answer.error === undefined;
       return answer;
-    } catch (error) {
-      if (!asked) idle.push(Promise.resolve(machine));
-      else if (error instanceof Halted) gone();
-      else all--;
-      throw error;
     } finally {
-      signal.removeEventListener("abort", stop);
-      if (short) soon--;
+      if (brief) soon--;
+      if (keep) idle.push(Promise.resolve(machine));
+      else {
+        machine.end();
+        all--;
+      }
       serve();
+      if (!keep) spare();
     }
   };
 }
@@ -221,11 +220,7 @@ export async function runner(
       );
     } catch (error) {
       if (!(error instanceof Halted)) throw error;
-      // The program ended the virtual machine itself.
-      answer =
-        error.code === 0
-          ? { status: "ok" }
-          : { status: "error", text: `The program ended with status ${error.code}.` };
+      answer = error.normal ? { status: "ok" } : { status: "error", text: error.message };
     } finally {
       print.end();
     }

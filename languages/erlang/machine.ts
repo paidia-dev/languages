@@ -41,8 +41,6 @@ export interface Answer {
   diagnostics?: Finding[];
   /** `playground.erl` itself failed. */
   error?: string;
-  /** The program changed what the next one would find, so that one needs a new virtual machine. */
-  spent?: boolean;
 }
 
 export interface Machine {
@@ -51,19 +49,22 @@ export interface Machine {
    * next waits for this one's answer.
    */
   ask(request: Request, write?: (stream: Stream, bytes: Uint8Array) => void): Promise<Answer>;
-  /** Ends the program that runs, whose `ask` then answers or fails. Never throws. */
-  stop(): void;
-  /** Ends the virtual machine, which is of no more use. Never throws. */
+  /** Ends the virtual machine at once, whatever it does; an open `ask` may get no answer. Never throws. */
   end(): void;
+  /** Another one starts sooner than this one answers a request nobody waits for any more. */
+  readonly light: boolean;
 }
 
-/** The program ended the virtual machine (by `halt`, say), so another must start. */
+/**
+ * The virtual machine ended by itself: with a status, as `halt` leaves it, or because it could not
+ * go on, for want of memory most often. The message is for the reader.
+ */
 export class Halted extends Error {
-  readonly code: number;
-  constructor(code: number) {
-    super(`Erlang ended with exit code ${code}`);
-    this.code = code;
+  constructor(how: number | string) {
+    super(typeof how === "number" ? `The program ended with status ${how}.` : how);
+    this.normal = how === 0;
   }
+  readonly normal: boolean;
 }
 
 /** What the sandbox frame gives a worker (the framework's docs/protocol.md §3.1). */

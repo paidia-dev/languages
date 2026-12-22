@@ -4,8 +4,8 @@
  * in one archive (erlang.avm). A request is a call of AtomVM's own interface for JavaScript,
  * a message to a registered process that answers with a promise.
  */
-import { reports } from "./crash.ts";
 import type { Stream } from "../print.ts";
+import { reports } from "./crash.ts";
 import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
 import { provideLocation } from "./node.ts";
 
@@ -14,6 +14,8 @@ interface AtomVM {
   FS: { writeFile(path: string, bytes: Uint8Array): void };
   cast(process: string, message: string): void;
   call(process: string, message: string): Promise<string>;
+  /** From then on it never goes on (atomvm.patch). */
+  ended?: boolean;
 }
 
 /**
@@ -98,9 +100,16 @@ export async function startAtomVM(): Promise<Machine> {
 
   const module = await new Promise<AtomVM>((resolve, reject) => {
     lose = reject;
-    // What it said last is the reason, such as "Cannot handle out of memory.".
-    const failed = (reason: unknown) =>
-      end(new Error(`AtomVM stopped: ${`${String(reason)}\n${own}`.trim()}`));
+    const failed = (reason: unknown) => {
+      // Its last line is why, such as "Cannot handle out of memory.", without the place in its
+      // source. It always says that the program's module is in no file.
+      const said = own
+        .replace(/^Failed load module.*\n/gm, "")
+        .trim()
+        .split("\n")
+        .at(-1);
+      end(new Halted(`AtomVM stopped: ${said?.replace(/: \/.*/, ".") || String(reason)}`));
+    };
     const given = {
       arguments: ["/erlang.avm"],
       locateFile: (path: string) => path,
@@ -131,6 +140,8 @@ export async function startAtomVM(): Promise<Machine> {
   return {
     async ask(request: Request, to = () => {}): Promise<Answer> {
       write = to;
+      // What it said as it started is no reason for what comes.
+      own = "";
       const lost = new Promise<never>((_, reject) => {
         lose = reject;
       });
@@ -141,14 +152,13 @@ export async function startAtomVM(): Promise<Machine> {
       if (out.length > 0) write("stdout", out.take());
       flushErr();
       write = () => {};
-      // It unloads no module, and another starts in some 20 ms, so each run has a new one.
-      return { ...(JSON.parse(answer) as Answer), spent: request.do === "run" };
+      return JSON.parse(answer) as Answer;
     },
-    stop() {
-      if (ended === undefined) module.cast("playground", "stop");
-    },
+    // JavaScript runs only while it is suspended, on this one thread.
     end() {
-      if (ended === undefined) module.cast("playground", "halt");
+      module.ended = true;
+      write = () => {};
     },
+    light: true,
   };
 }

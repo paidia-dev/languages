@@ -21,17 +21,16 @@ interface Beam {
     write: boolean,
     own: boolean,
   ): void;
+  /** The memory, as long as it was when a function of the loader's last used it: threads grow it. */
   HEAPU8: Uint8Array;
+  stringToNewUTF8(text: string): number;
   _malloc(size: number): number;
   _free(at: number): void;
   ccall(name: string, returns: "number", takes: string[], values: unknown[]): number;
 }
 
 /** From `playground_host.erl`: it is ready, an answer, or what the program writes. */
-type Message =
-  | { ready: true }
-  | { answer: string; spent: boolean }
-  | { stream: Stream; bytes: string };
+type Message = { ready: true } | { answer: string } | { stream: Stream; bytes: string };
 
 const HOME = "/home/web_user";
 const PROCESS = "playground";
@@ -55,6 +54,9 @@ function bytesOf(base64: string): Uint8Array {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
+/** The archive, and the loader, which makes a virtual machine each time. */
+let files: Promise<[ArrayBuffer, { default: (options: object) => Promise<Beam> }]> | undefined;
+
 /**
  * Starts it with the applications of the archive that the compiler and the programs use.
  * `module` answers the requests (`playground.erl`, or another language's).
@@ -63,18 +65,19 @@ export async function startBeam(applications: string[], module: string): Promise
   if (typeof SharedArrayBuffer === "undefined")
     throw new Error("The BEAM's threads need shared memory, which this frame does not have.");
   provideWorkers();
-  const [archive, { default: create }] = await Promise.all([
+  files ??= Promise.all([
     fetch("otp.tar").then((r) => r.arrayBuffer()),
-    importModule("beam.emu.mjs") as Promise<{
-      default: (options: object) => Promise<Beam>;
-    }>,
+    importModule("beam.emu.mjs") as Promise<{ default: (options: object) => Promise<Beam> }>,
   ]);
+  const [archive, { default: create }] = await files;
+  const threads: Worker[] = [];
   let write: (stream: Stream, bytes: Uint8Array) => void = () => {};
   /** Who waits: for the start, then for each answer. */
   let pending: { resolve?(answer: Answer): void; reject(reason: Error): void } | undefined;
   let ended: Error | undefined;
   const end = (reason: Error) => {
     ended ??= reason;
+    for (const thread of threads) thread.terminate();
     pending?.reject(ended);
     pending = undefined;
   };
@@ -82,7 +85,7 @@ export async function startBeam(applications: string[], module: string): Promise
   const beam = await new Promise<Beam>((resolve, reject) => {
     pending = { reject };
     let made: Beam;
-    create({
+    const options = {
       arguments: [
         ...EMULATOR,
         "--",
@@ -104,7 +107,8 @@ export async function startBeam(applications: string[], module: string): Promise
             LINES: "25",
           });
           for (const path of ["/bin", "/lib", "/etc", "/tmp", HOME]) m.FS_mkdirTree(path);
-          for (const { path, bytes } of entries(new Uint8Array(archive))) {
+          // The files keep the bytes they are given, and a program may write to them.
+          for (const { path, bytes } of entries(new Uint8Array(archive.slice(0)))) {
             m.FS_mkdirTree(`/${path.slice(0, path.lastIndexOf("/"))}`);
             m.FS_createDataFile(`/${path}`, null, bytes, true, true, true);
           }
@@ -123,20 +127,33 @@ export async function startBeam(applications: string[], module: string): Promise
         else if ("ready" in data) resolve(made);
         else if ("answer" in data) {
           write = () => {};
-          pending?.resolve?.({ ...(JSON.parse(data.answer) as Answer), spent: data.spent });
+          pending?.resolve?.(JSON.parse(data.answer) as Answer);
           pending = undefined;
         }
       },
       onExit: (code: number) => end(new Halted(code)),
-      onAbort: (reason: unknown) => end(new Error(`The BEAM stopped: ${String(reason)}`)),
-      onError: (reason: string) => end(new Error(`The BEAM stopped: ${reason}`)),
-    }).catch(end);
+      onAbort: (reason: unknown) => end(new Halted(`The BEAM stopped: ${String(reason)}`)),
+      onError: (reason: string) => end(new Halted(`The BEAM stopped: ${reason}`)),
+    };
+    // It makes all its threads before it first waits for anything.
+    const scope = globalThis as { Worker: typeof Worker };
+    const { Worker: Thread } = scope;
+    scope.Worker = class extends Thread {
+      constructor(...given: ConstructorParameters<typeof Worker>) {
+        super(...given);
+        threads.push(this);
+      }
+    };
+    create(options).catch(end);
+    scope.Worker = Thread;
   });
 
   const send = (message: string) => {
     if (ended !== undefined) return;
     const term = external(new TextEncoder().encode(message));
     const at = beam._malloc(term.length);
+    // This renews `HEAPU8`. As an array for `ccall` the text would have to fit the stack.
+    beam._free(beam.stringToNewUTF8(""));
     beam.HEAPU8.set(term, at);
     const byName = 0;
     const status = beam.ccall(
@@ -146,7 +163,7 @@ export async function startBeam(applications: string[], module: string): Promise
       [byName, PROCESS, PROCESS.length, at, term.length],
     );
     beam._free(at);
-    if (status !== 0) end(new Error(`The BEAM took no message (${status}).`));
+    if (status !== 0) end(new Halted(`The BEAM took no message (${status}).`));
   };
 
   return {
@@ -158,8 +175,10 @@ export async function startBeam(applications: string[], module: string): Promise
         send(JSON.stringify(request));
       });
     },
-    stop: () => send("stop"),
-    // Its threads end with it.
-    end: () => send("halt"),
+    end() {
+      write = () => {};
+      end(new Error("The BEAM was ended."));
+    },
+    light: false,
   };
 }

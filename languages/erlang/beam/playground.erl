@@ -56,11 +56,9 @@ answer(#{<<"do">> := <<"asm">>} = R) ->
     end);
 answer(#{<<"do">> := <<"run">>, <<"stdin">> := Stdin, <<"argv">> := Argv, <<"setup">> := Setup} = R) ->
     Arguments = [unicode:characters_to_list(A) || A <- Argv],
-    {Answer, Loaded} = load_all(Setup ++ [R], [], fun(Module, File) ->
+    load_all(Setup ++ [R], fun(Module, File) ->
         start(Module, File, unicode:characters_to_list(Stdin), Arguments)
-    end),
-    lists:foreach(fun playground_host:unload/1, Loaded),
-    Answer.
+    end).
 
 listing(R, Options, Print) ->
     {Forms, File} = forms(R),
@@ -112,16 +110,16 @@ compile(Forms, File, Options) ->
         compile:noenv_forms(Forms, [binary, return, no_spawn_compiler_process, {source, File}, {error_location, column} | Options])).
 
 %% Compiles and loads each text, the page's other modules before the program, and starts the
-%% last. Answers with the modules that are loaded, too.
-load_all([R | Rest], Loaded, Start) ->
+%% last.
+load_all([R | Rest], Start) ->
     {Forms, File} = forms(R),
     case compile(Forms, File, playground_host:options(run)) of
         {error, Es, Ws} ->
-            {#{status => compile, diagnostics => diagnostics(File, 1, Es) ++ diagnostics(File, 2, Ws), text => messages(Es)}, Loaded};
+            #{status => compile, diagnostics => diagnostics(File, 1, Es) ++ diagnostics(File, 2, Ws), text => messages(Es)};
         {ok, Module, Beam, _} ->
             case playground_host:load(Module, File, Beam) of
-                ok when Rest =:= [] -> {Start(Module, File), [Module | Loaded]};
-                ok -> load_all(Rest, [Module | Loaded], Start);
+                ok when Rest =:= [] -> Start(Module, File);
+                ok -> load_all(Rest, Start);
                 Refused ->
                     Lines = [line(L) || {attribute, L, module, _} <- Forms],
                     Said = case Refused of
@@ -129,8 +127,8 @@ load_all([R | Rest], Loaded, Start) ->
                         %% In the library's place, it would break what uses that one, the compiler too.
                         reserved -> text(io_lib:format("the module ~ts is one of Erlang's own: name yours otherwise", [Module]))
                     end,
-                    {#{status => error, text => text([File, ": ", Said, "\n"]),
-                        diagnostics => [#{line => L, column => 0, severity => 1, message => Said} || L <- Lines]}, Loaded}
+                    #{status => error, text => text([File, ": ", Said, "\n"]),
+                        diagnostics => [#{line => L, column => 0, severity => 1, message => Said} || L <- Lines]}
             end
     end.
 
@@ -174,31 +172,24 @@ start(Module, File, Stdin, Argv) ->
     end.
 
 %% A program's run: `Fun' in a process of its own, whose input and output are the page's.
-%% What it left running ends with it.
+%% The virtual machine ends with it (output.ts), so nothing is put right here.
 run(Fun, Stdin) ->
-    Before = processes(),
     Io = playground_io:open(Stdin, fun(Bytes) -> playground_host:write(stdout, Bytes) end),
     playground_host:begin_run(Io),
     Self = self(),
-    Stop = make_ref(),
+    Run = make_ref(),
     {Pid, Ref} = spawn_opt(fun() ->
         group_leader(Io, self()),
-        Self ! {Stop, call(Fun)}
+        Self ! {Run, call(Fun)}
     end, [monitor | playground_host:spawn_options()]),
     Outcome = receive
-        {Stop, O} -> O;
+        {Run, O} -> O;
         {halt, Status} -> {halt, Status};
-        %% The reader's Stop, as each host gets it.
-        {wasm, <<"stop">>} -> {killed, Self, stopped};
-        {emscripten, {cast, <<"stop">>}} -> {killed, Self, stopped};
         %% Killed by another process, or by a signal it does not trap.
         {'DOWN', Ref, process, Pid, Reason} -> {killed, Pid, Reason}
     end,
-    erlang:demonitor(Ref, [flush]),
-    playground_host:end_run(Io),
-    Left = [{monitor(process, P), exit(P, kill)} || P <- (processes() -- Before) -- [Io]],
-    [receive {'DOWN', R, _, _, _} -> ok end || {R, true} <- Left],
-    playground_io:close(Io),
+    playground_io:mute(Io),
+    playground_host:end_run(),
     Outcome.
 
 call(Fun) ->
@@ -209,6 +200,8 @@ call(Fun) ->
     end.
 
 %% The calls of the program: without this module's own at the bottom, and the host's.
+%% AtomVM has the atom `out_of_memory' for a stack it had no room for.
+program(Stack) when not is_list(Stack) -> [];
 program(Stack) -> [F || F <- lists:takewhile(fun(F) -> element(1, F) =/= ?MODULE end, Stack), element(1, F) =/= playground_host].
 
 outcome({returned, _}, _) -> #{status => ok};

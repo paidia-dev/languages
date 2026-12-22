@@ -6,7 +6,7 @@
 %% that the process is ready and 4 that it is gone, and 14 and 15 are around what the
 %% program writes, as the virtual machine writes its own messages there (atomvm.ts).
 -module(playground_host).
--export([start/0, next/0, reply/2, write/2, spawn_options/0, options/1, compiled/1, format_error/1, load/3, unload/1, begin_run/1, end_run/1, halt/1]).
+-export([start/0, next/0, reply/2, write/2, spawn_options/0, options/1, compiled/1, format_error/1, load/3, begin_run/1, end_run/0, halt/1]).
 -export([parse_transform/2, new/2, load_binary/3]).
 
 start() ->
@@ -23,9 +23,6 @@ next() -> next([]).
 next(Parts) ->
     receive
         ready -> console:print_err(<<6>>), next(Parts);
-        %% A Stop that comes after its run's end is for nothing.
-        {emscripten, {cast, <<"stop">>}} -> next(Parts);
-        {emscripten, {cast, <<"halt">>}} -> exit(normal);
         {emscripten, {cast, Part}} -> next([Part | Parts]);
         {emscripten, {call, Promise, Last}} -> {Promise, iolist_to_binary(lists:reverse(Parts, [Last]))}
     end.
@@ -67,8 +64,7 @@ load_binary(Module, File, Beam) ->
     code:is_loaded(Module) =:= false orelse error({not_supported_by_atomvm, "new code for a loaded module"}),
     code:load_binary(Module, File, Beam).
 
-%% The program's module may not take the place of the library's. What is loaded stays: the
-%% next run has a virtual machine of its own (atomvm.ts).
+%% The program's module may not take the place of the library's.
 %% An instruction AtomVM does not know ends the virtual machine: those after its last one
 %% (186, atomvm.patch) are of OTP 29's native records.
 load(Module, File, Beam) ->
@@ -81,18 +77,14 @@ load(Module, File, Beam) ->
             put({program, Module}, true),
             ok
     end.
-unload(_) -> ok.
 
 begin_run(Io) ->
     register(user, Io),
-    register(standard_error, playground_io:open("", fun(Bytes) -> write(stderr, Bytes) end)),
-    ok.
+    Errors = playground_io:open("", fun(Bytes) -> write(stderr, Bytes) end),
+    register(standard_error, Errors),
+    put(errors, Errors).
 
-end_run(_) ->
-    Errors = whereis(standard_error),
-    unregister(user),
-    unregister(standard_error),
-    playground_io:close(Errors).
+end_run() -> playground_io:mute(get(errors)).
 
 %% `erlang:halt', which AtomVM does not have: the run ends.
 halt(Status) ->
