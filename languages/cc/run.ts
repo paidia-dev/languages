@@ -26,8 +26,6 @@ import { type Config, start } from "./worker.ts";
 const OPTIMIZE = "-O0";
 /** clang's option for the lines that a listing's parts come from. */
 const LINES_ONLY = "-gline-tables-only";
-/** How many lines of a program go to the page at once, before they are collected. */
-const BURST = 200;
 
 const ansi = (stream: Stream, text: string): Item => ({
   kind: "text/x-ansi",
@@ -92,7 +90,7 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
     if (!program) return "error";
     signal.throwIfAborted();
     step("the program");
-    const { print, flush } = printer(emit, BURST);
+    const { print, flush } = printer(emit);
     const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
     let undefinedBehaviour = false;
     const ended = await runProgram(program, {

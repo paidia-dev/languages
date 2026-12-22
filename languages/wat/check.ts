@@ -419,6 +419,32 @@ for (const [name, source, message, at] of [
   );
 }
 
+// The host's time limit ends the module, and the kit's copy of the worker with it.
+{
+  const shown: Item[] = [];
+  const text = `(module
+  (import "console" "log" (func $log (param i32)))
+  (func (export "_start")
+    (call $log (i32.const 1))
+    (call $log (i32.const 2))
+    (loop $forever (br $forever))))`;
+  const ended = await run
+    .produce(
+      { output: "run", textDocument: { uri: open(run, text) }, trigger: "run" },
+      { timeoutMs: 5_000, onItems: (items) => shown.push(...items) },
+    )
+    .then(
+      ({ status }) => status,
+      (error: { code?: string }) => error.code ?? String(error),
+    );
+  const printed = shown.map((i) => (i.data as { text: string }).text).join("");
+  expect(
+    "what a module printed before it computes for ever is shown",
+    ended === "timeout" && printed === "1\n2\n",
+    () => `${ended} ${JSON.stringify(printed)}`,
+  );
+}
+
 lsp.close();
 run.close();
 if (failed > 0) {

@@ -19,7 +19,7 @@ function start(burst?: number) {
 }
 
 test("the first line goes out at once, and the next ones together", () => {
-  const { print, flush, taken, wait } = start();
+  const { print, flush, taken, wait } = start(1);
   print("stdout", "one\n");
   expect(taken()).toEqual(["stdout: one\n"]);
   print("stdout", "two\n");
@@ -32,7 +32,13 @@ test("the first line goes out at once, and the next ones together", () => {
   expect(taken()).toEqual(["stdout: fi"]);
 });
 
-test("with a burst, as many lines go out at once, and one more for each 40 ms", () => {
+test("200 lines go out at once", () => {
+  const { print, taken } = start();
+  for (let n = 0; n < 201; n++) print("stdout", `${n}\n`);
+  expect(taken()).toHaveLength(200);
+});
+
+test("as many lines as the burst go out at once, and one more for each 40 ms", () => {
   const { print, taken, wait } = start(2);
   for (const line of ["one\n", "two\n", "three\n"]) print("stdout", line);
   expect(taken()).toEqual(["stdout: one\n", "stdout: two\n"]);
@@ -43,7 +49,7 @@ test("with a burst, as many lines go out at once, and one more for each 40 ms", 
 });
 
 test("a line printed after a pause does not wait", () => {
-  const { print, taken, wait } = start();
+  const { print, taken, wait } = start(1);
   print("stdout", "one\n");
   wait(1000);
   print("stdout", "two\n");

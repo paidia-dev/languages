@@ -1,21 +1,21 @@
 /**
  * Sends what a program prints while it runs, for run workers. The page draws
- * each piece as a block of its own, so a piece ends with a line. A line goes
- * out at once if nothing did in the last 40 ms; the lines after it wait for the
- * next one that is printed later than that, or for `flush`. So a program that
- * then prints nothing more and does not end has shown all but the last lines of
- * a burst, and a line it did not finish. With a `burst`, that many lines go out
- * at once before any has to wait, and one more for each 40 ms after that.
+ * each piece as a block of its own, so a piece ends with a line. The first 200
+ * lines go out at once, and one more for each 40 ms after that; the others wait
+ * for the next one that may go, or for `flush`. So a program that then prints
+ * nothing more and does not end has shown all but the last lines of a longer
+ * burst, and a line it did not finish.
  */
 import type { Item } from "@paidia/protocol";
 
 export type Stream = "stdout" | "stderr";
 
+const BURST = 200;
 const WAIT_MS = 40;
 /** Text longer than this goes out before its line ends. */
 const LONG_LINE = 1 << 16;
 
-export function printer(emit: (items: Item[]) => void, burst = 1) {
+export function printer(emit: (items: Item[]) => void, burst = BURST) {
   let pending = "";
   let of: Stream = "stdout";
   /** Where the last whole line ends in `pending`. */

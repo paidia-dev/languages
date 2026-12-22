@@ -1469,10 +1469,10 @@ code, and a spec for each language in three browsers.
 ### L35. Small languages: WebAssembly's text format, jq, Forth (2026-12-21)
 
 Each run sends what it prints in whole lines (`languages/print.ts`), since the page draws each
-piece as a block of its own: a line in two pieces would break. A line goes out at once if nothing
-did in the last 40 ms; the lines after it wait for the next one printed later than that, or for
-the program's end. So a program that prints and then never ends has shown its lines, but for the
-last ones of a burst and a line it did not finish.
+piece as a block of its own: a line in two pieces would break. The first 200 lines go out at once,
+and one more for each 40 ms after that; the others wait for the next one that may go, or for the
+program's end. So a program that prints and then never ends has shown its lines, but for the last
+ones of a longer burst and a line it did not finish.
 
 **WebAssembly (`wat`).** The text format, WebAssembly 3.0, checked by wasm-tools and run by the
 browser's own engine.

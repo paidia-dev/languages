@@ -311,6 +311,33 @@ for (const [name, filter, message, at] of [
   expect("no completion in a string", !nothing.includes("label"), () => nothing);
 }
 
+// The host's time limit ends the filter, and the kit's copy of the worker with it.
+{
+  const shown: Item[] = [];
+  const ended = await run
+    .produce(
+      {
+        output: "run",
+        textDocument: { uri: open(run, "1, 2, last(repeat(3))") },
+        trigger: "run",
+      },
+      { timeoutMs: 5_000, onItems: (items) => shown.push(...items) },
+    )
+    .then(
+      ({ status }) => status,
+      (error: { code?: string }) => error.code ?? String(error),
+    );
+  const text = shown.map((i) => (i.data as { text: string }).text).join("");
+  const plain = parseAnsi(text)
+    .map((part) => part.text)
+    .join("");
+  expect(
+    "what a filter printed before it computes for ever is shown",
+    ended === "timeout" && plain === "1\n2\n",
+    () => `${ended} ${JSON.stringify(plain)}`,
+  );
+}
+
 if (!existsSync(join(dir, "jq.LICENSE.txt"))) throw new Error("the package has no jq.LICENSE.txt");
 
 lsp.close();
