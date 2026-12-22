@@ -231,19 +231,72 @@ join by name (attribute sets); `packages` and `extensions` concatenate. Two modu
 set one name, or both set an argument that is not a collection (such as Haskell's
 `language`), are an error.
 
-## The site's own code
+## A site's own libraries
 
-`sources` names code of the site's own, by name, for the languages that import it:
+A site adds libraries to a language when it builds the package (L61). Two arguments of the engine
+name them:
 
-| Engine | `sources` |
-|---|---|
-| OCaml, OxCaml | `{ mine = ./mine; }`: a dune library (a `dune` file with `(library (name mine))`), linked into the toplevel and visible to Merlin |
-| Koka, Effekt | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it |
-| Idris 2 | a file is the module of that name; a directory's modules are named by their paths below it (`{ My = ./My; }` gives `My.A` from `./My/A.idr`) |
-| Common Lisp | `{ mine = ./mine.lisp; }`: a file, compiled to ECL's bytecode, for `(require "mine")`; it can ask for another in the same way |
-| Haskell | `{ mine = ./mine; }`: a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) |
-| Dart | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` |
-| C#, F# | `{ mine = ./mine; }`: a directory, or a list of files, becomes the assembly `mine.dll`. F# compiles the files in that order, a directory's by name (`1-Line.fs`, `2-Basket.fs`) |
+- `libraries`: published packages, a list. An entry is a package or a path; where nixpkgs has a set
+  for the language, also a name in it.
+- `sources`: the site's own code, by the name a program imports. A path, or a flake input
+  (`inputs.mine`, `inputs.mine + "/src"`).
+
+```nix
+paidia.languages = {
+  lua = { libraries = [ "inspect" ]; sources.greeting = ./greeting; };
+  prolog = { libraries = [ (pkgs.fetchFromGitHub { … }) ]; sources.greeting = ./greeting; };
+  go = {
+    libraries = [ { module = "rsc.io/quote"; version = "v1.5.2"; hash = "sha256-…"; } ];
+    sources."example.com/greeting" = ./greeting;
+  };
+  javascript = { libraries = [ ./npm ]; sources.greeting = ./greeting.ts; };
+  rocq = { libraries = [ "coq-record-update" ]; sources.Mine = ./Mine; };
+};
+```
+
+| Engine | `libraries` | `sources` | What cannot be there |
+|---|---|---|---|
+| Lua | names in `pkgs.lua55Packages`; packages with their modules under `share/lua/5.5`; sources with a rockspec | a file, or a directory of modules: `greeting/polite.lua` is `greeting.polite` | a library with a C part |
+| Prolog | packs: directories with `pack.pl` and `prolog/` | a file, `library(greeting)`, or a directory, `library(greeting/polite)` | a pack with a C part |
+| Go | modules, `{ module; version; hash; }`: the hash is of the module proxy's files, for the module and all it needs (`lib.fakeHash` first, then the one Nix names); `packages = [ "." "sub/dir" ]` takes a part | a directory of packages, by import path | cgo |
+| JavaScript, TypeScript | directories with a `package.json` and its `package-lock.json`: every entry of `dependencies`; `{ src = ./npm; imports = [ "preact" "preact/hooks" ]; }` names modules | a TypeScript or JavaScript file, or a directory of them, checked strictly | a package that needs Node.js's modules; in TypeScript also one without types |
+| Rocq | names in `pkgs.rocqPackages_9_1`; packages with a `src`; sources with a `_CoqProject` or a `dune` theory | a directory, `From Mine Require Import Greeting.`, or a `.v` file | a library with an OCaml plugin, so MathComp 2 |
+| Rocq on a remote | names in `pkgs.rocqPackages_9_3`; packages made with that set, OCaml plugins included; sources as in Rocq | as in Rocq | a plugin in a source: it takes a package |
+| OCaml, OxCaml | findlib libraries, `[ pkgs.ocamlPackages.angstrom ]` | a dune library (a `dune` file with `(library (name mine))`) | |
+| Haskell | `hs: [ hs.lens ]` | a cabal package, `mine.cabal` at the directory's root (or `{ src = ./mine; dependencies = [ … ]; }`) | |
+| Koka, Effekt | | a file is the module of that name (`{ "my/lib" = ./lib.kk; }`); a directory's modules are named by their paths below it (`{ my = ./my; }` gives `my/a` from `./my/a.kk`), the root module being `./my.kk` beside it | a module that needs a C or JVM library |
+| Idris 2 | names of Idris's own packages (`contrib`, `linear`); others as nixpkgs' `buildIdris` makes them | a file is the module of that name; a directory's modules are named by their paths below it (`{ My = ./My; }` gives `My.A` from `./My/A.idr`) | a package with a C part |
+| C#, F# | NuGet packages, `.nupkg` files by hash | `{ mine = ./mine; }`: a directory, or a list of files, becomes the assembly `mine.dll`. F# compiles the files in that order, a directory's by name (`1-Line.fs`, `2-Basket.fs`) | what .NET lacks in a browser |
+| Dart | packages, unpacked archives of pub.dev, with all they depend on (below) | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` | |
+| Common Lisp | | `{ mine = ./mine.lisp; }`: a file, compiled to ECL's bytecode, for `(require "mine")`; it can ask for another in the same way | |
+| Python | `packages` (below) | | |
+
+What holds for the first six rows:
+
+- **The build stops** at a library that does not compile or needs what a browser lacks. The message
+  has the library's name and the reason:
+  `paidia: prolog: native: it has a C part (twice.c), which the SWI-Prolog of a page cannot load`.
+- **The editor knows them** as the run does: errors, hover and completion. A definition in a library
+  does not open, as the framework's editor goes only to places in the page's own code.
+- **A library that is not there** is the tool's own error, followed by the list of what is:
+  `This playground has inspect, greeting.polite.`
+- **Contributions of several modules merge**, as below. A library named twice in two versions, or
+  with the name of a source, is an evaluation error.
+- **Nothing is fetched** when a page runs. A package that asks a server for data builds, as the
+  build cannot see that; its request fails in the page.
+- **Every file loads with the engine**, whether the program imports the library or not.
+- **The licences are the site's to decide on.** The build refuses none. Its log names each library's
+  licence and size: `lua: inspect 3.1.3-0: licence MIT: 9.3 kB, 2.7 kB to download, 1 module`. The
+  package's `libraries.json` lists the same (`license`), and the text lies beside the library's files
+  (`licenseText`) where its source has one. An npm library's names every package bundled into it.
+  "Not found" means that neither the package nor a known text at the root of its source says it.
+- **Without either argument** a language's package is the one the binary cache has.
+
+`checks.<id>-libraries` runs a program with one library and one source, asks the editor about both,
+and builds one that must fail. For another language: `modules/languages/_libraries.nix` (its header
+lists the arguments) with a `languages/<id>/libraries.ts`, which says what a library must be and
+makes its files; `languages/libraries.ts`, with which a worker reads them; and
+`modules/languages/_libraries-check.nix`.
 
 Koka compiles every module of `sources` with the standard library when the package is built.
 `onReject = "fail"` (the default) stops the build at a module the compiler rejects and names

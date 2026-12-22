@@ -166,10 +166,18 @@ nixConfig = {
 };
 ```
 
-A language with arguments of the site's own (`libraries`, `sources`) is built by the site,
-compilers included. The
-module only fills the framework's engine registry (`paidia.engines`) with the engines of
-this repository, so every option of `paidia.languages.<name>` is the framework's.
+A site's own libraries, published ones and its own code, are built into the package by the site,
+with two arguments, `libraries` and `sources`
+([the guide](docs/guide.md#a-sites-own-libraries) has them for each language):
+
+```nix
+paidia.languages.lua = { libraries = [ "inspect" ]; sources.greeting = ./greeting; };
+```
+
+The site builds such a package, and what of its parts the cache lacks.
+
+The module only fills the framework's engine registry (`paidia.engines`) with the engines of this
+repository, so every option of `paidia.languages.<name>` is the framework's.
 
 Every language has an engine, `engines.<id> pkgs { … }`, that takes `id`, `name` and `aliases`
 (the package under another name, which gives a site several engines of one language) and,
@@ -198,7 +206,7 @@ where the language has them, `libraries` and `sources`:
 - `engines.lean pkgs { }` is native only: a site lists it in its remote's engines
   (`paidia.lib.mkRemoteEngines pkgs [ … ]`, the framework's `docs/remote.md`) and gives its
   playgrounds that remote. It takes no libraries yet (L23).
-- `engines.rocq-server pkgs { }` is native only too: the newest Rocq with MathComp, beside the
+- `engines.rocq-server pkgs { … }` is native only too: the newest Rocq with MathComp, beside the
   browser's `rocq` or, as `engines.rocq-server pkgs { id = "rocq"; aliases = [ "coq" "v" ]; }`, in
   its place (L46).
 

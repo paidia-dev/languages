@@ -3949,3 +3949,66 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
 Checked by the unit tests (the reader with places, definitions), `common-lisp-conformance`,
 `-behaviour`, `-input`, `-libraries`, `-native` and `-ansi` (about 80 s for the module's part), and
 `tests/common-lisp.spec.ts` in three browsers, with an endless program beside another.
+
+### L61. A site's own libraries, one shape (2026-12-22)
+
+A site can add published libraries and code of its own to a language. Lua, Prolog, Go, JavaScript,
+TypeScript, Rocq and Rocq on a remote take them so; `docs/guide.md` has the table.
+
+- **Two words.** `libraries` is a list of published packages, `sources` the site's own code by the
+  name a program imports. OCaml, Haskell, Koka and Effekt had them. Python keeps `packages`:
+  Pyodide's own wheels, which it calls so, by the names in its lock file. Agda's `libraries` stays the
+  choice of what comes of its standard library.
+- **An entry of `libraries`** is what is most usual with Nix for the language: a name where nixpkgs
+  has a set at the package's version (Lua, Rocq), else a package, or a source by its hash (Prolog's
+  packs, Go's modules), else the language's own lock file (npm, by nixpkgs' `importNpmLock`).
+  Nothing downloads outside a fixed hash.
+- **One place for the rest.** `modules/languages/_libraries.nix` joins the entries with what they
+  need, and refuses a name that is there twice; `languages/libraries-build.ts` stops the build with
+  the library's name and the reason, prints each size, and writes `libraries.json`, the list of what
+  is there; `languages/libraries.ts` reads it in a worker and has the sentence for a library that is not
+  there; `modules/languages/_libraries-check.nix` is the check. A language adds one script, which
+  says what a library must be and makes its files.
+- **Made at build time by the package's own tool:** Lua's and SWI-Prolog's modules by the build the page
+  runs, `.qlf` for the second; Go's archives and gopls's cache by the package's `go` and gopls;
+  Rocq's `.vo` files by coq-lsp's own WebAssembly worker, as `.vo` files are read only by the build
+  that wrote them; npm packages by Vite into ES modules, one copy of what two share, with the
+  declarations TypeScript reads.
+- **A library that nixpkgs does not have** can be given in every language: a package made as those
+  of the set are, or its author's source. Of a source, what says which modules there are is what the
+  language has for it: a rockspec, `pack.pl`, `_CoqProject` or a `dune` theory.
+- **Licences are the site's to decide on.** The build refuses none. It prints each library's licence
+  and size, lists the licence in `libraries.json`, and puts its text beside the files.
+  `languages/licences.ts` takes the package's own word (nixpkgs' `meta.license`, `package.json`, a
+  rockspec), else it knows the usual short texts; of a GPL's text it says none, as the text leaves
+  open whether a later version may be taken. An npm library has the licences of every package that is
+  bundled into it.
+- **Everything loads with the engine.** Each library has files of its own, `libraries/<name>…`, and
+  `_libraries.nix` alone says which files a worker takes. When the framework loads a file marked
+  `lazy` on first use (its D69), the marks go there; the workers already read the list first. An npm
+  package's file may hold a chunk another one needs, so its needs must then be in the list too.
+- **Variants.** Each variant of a worker gets the same files (TypeScript's two, checked in both).
+- **On a remote** the libraries are in the runtime and so in the jail's closure, and the page
+  downloads none. The remote's Rocq is native, so a library may have an OCaml plugin.
+- **MathComp stays on the remote.** MathComp 2 needs Hierarchy Builder, which needs Elpi's OCaml
+  plugin, and the browser's Rocq loads only the plugins it was built with. The size does not decide.
+- **Without the arguments** a package is one store path, the cached one, whoever builds it. Those of
+  the seven languages moved once with this change, as their workers now read `libraries.json`, and
+  ClojureScript's, as it runs programs with JavaScript's `module.ts`.
+- **Not here.** Go to definition into a library: the framework's editor ignores a place outside the
+  page's own code. npm packages from a CDN: the policy forbids it.
+- **Left as they were:** OCaml, OxCaml, Haskell, Koka and Effekt, which have the two words already and
+  their own ways to build. Their errors do not list what is there yet.
+
+Sizes of the examples the checks build, on disk and to download (brotli):
+
+| Library | On disk | To download |
+|---|---|---|
+| Lua: `inspect` 3.1.3 | 9.3 kB | 2.7 kB |
+| Prolog: `list_util` 0.13.0 | 7.6 kB | 3.7 kB |
+| Go: `rsc.io/quote` 1.5.2 with the two modules it needs | 1.5 MB | 288.1 kB |
+| JavaScript, TypeScript: `preact` 10.29.8 with its hooks | 255.9 kB, most of it declarations | 26.2 kB |
+| Rocq: `coq-record-update` 0.3.6 | 25.6 kB | 11.1 kB |
+
+Their licences: MIT (`inspect`, `preact`, `coq-record-update`), Unlicense (`list_util`),
+BSD-3-Clause (`rsc.io/quote`, `golang.org/x/text`, `ieee754`), ISC (`graceful-fs`, which must fail).

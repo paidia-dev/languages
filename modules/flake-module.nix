@@ -8,6 +8,7 @@
 #       `paidia.engines', so that
 #         paidia.languages.ocaml = { };
 #         paidia.languages.ocaml-optics = { engine = "ocaml"; libraries = [ … ]; };
+#         paidia.languages.lua = { libraries = [ "inspect" ]; sources.mine = ./mine; };
 #       build the languages in this repository. A site that took its engines
 #       from the framework's own flake module imports this one instead.
 #   engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }
