@@ -10,6 +10,8 @@
 #                             `scala3-compiler-sjs-browser' as staged), built
 #                             from its source the way the fork builds it:
 #                             `sbt scala3-compiler-sjs/packageBrowserBundle'
+#   packages.scala-memory-fs  its file system alone, which the build of libraries reads:
+#                             a site with libraries downloads this, not the bundle
 #   packages.scala-workers    lsp.js, run.js, the compiler's module and its
 #                             files with their licences (languages/scala/build.ts),
 #                             the class path repacked and trimmed
@@ -153,7 +155,7 @@ let
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) scala-compiler scala-grammar scala-workers;
+      inherit (self.packages.${system}) scala-grammar scala-memory-fs scala-workers;
       added = import ./_libraries.nix { inherit lib pkgs; } {
         language = id;
         inherit libraries sources;
@@ -169,7 +171,7 @@ let
         # The compiler's file system, by the name that compiler.ts imports it.
         setup = ''
           mkdir -p node_modules/scala3-compiler-sjs-browser
-          cp ${scala-compiler}/memory-fs.js node_modules/scala3-compiler-sjs-browser/
+          cp ${scala-memory-fs}/memory-fs.js node_modules/scala3-compiler-sjs-browser/
         '';
       };
       # A published library's files, and the text of a source.
@@ -420,6 +422,9 @@ in
       packages = {
         ${id} = package;
         scala-compiler = compiler;
+        scala-memory-fs = pkgs.runCommand "scala-memory-fs" { } ''
+          install -Dm644 ${compiler}/memory-fs.js $out/memory-fs.js
+        '';
         scala-grammar = config.npmTask {
           name = "scala-grammar";
           files = [ (root + "/grammar.ts") ];
