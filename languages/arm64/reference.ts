@@ -5,12 +5,15 @@
  *   node languages/arm64/reference.ts <package-dir>
  *
  * reference.jsonl holds what LLVM's own `llvm-mc` and `ld.lld` and the emulator
- * Unicorn gave, made once; its first line says of which versions. It has three
- * parts:
+ * Unicorn gave, made once by reference.py; its first line says by which versions.
+ * It has three parts:
  *
  * - programs: their bytes, and the registers, the flags and the memory at `hlt`;
  * - statements that must be refused, each at its line;
  * - two words of every form of forms.ts, each run once from one of eight states.
+ *
+ * With another file of reference.py's after the directory, it prints the forms
+ * in it that differ nowhere: the list that forms.ts holds.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,8 +52,8 @@ interface Word {
 }
 type Entry = { source: string } | Run | { text: string; refused: 1 } | States | Word;
 
-const [dir] = process.argv.slice(2);
-if (!dir) throw new Error("usage: reference.ts <package-dir>");
+const [dir, all] = process.argv.slice(2);
+if (!dir) throw new Error("usage: reference.ts <package-dir> [<all.jsonl>]");
 const assembler = new Assembler(new WebAssembly.Module(readFileSync(join(dir, "assembler.wasm"))));
 const asim = readFileSync(join(dir, "asim.js"), "utf8");
 const Machine = machineOn(runInThisContext(`${asim}\nSimTool`) as SimTool);
@@ -110,7 +113,7 @@ function refused(text: string) {
 function word(entry: Word, { memory, pc, states }: States) {
   counts.words++;
   const state = states[entry.state];
-  if (!state || !FORMS.has(entry.form)) return failed.push({ what: entry });
+  if (!state || !(all || FORMS.has(entry.form))) return failed.push({ what: entry });
   const image = new Uint8Array(Buffer.from(memory, "hex"));
   new DataView(image.buffer).setUint32(pc, entry.word, true);
   const machine = new Machine({
@@ -132,6 +135,8 @@ function word(entry: Word, { memory, pc, states }: States) {
   try {
     machine.emulation_step(false);
   } catch (error) {
+    // A branch to itself ends a program here.
+    if (error === "Halt Execution" && Number(entry.pc) === pc) return;
     return failed.push({ what: entry, error: String((error as Error).message ?? error) });
   }
   const changed: Record<string, string> = {};
@@ -165,7 +170,8 @@ function word(entry: Word, { memory, pc, states }: States) {
 
 let states: States | undefined;
 const forms = new Set<string>();
-for (const line of readFileSync(join(import.meta.dirname, "reference.jsonl"), "utf8")
+const differ = new Set<string>();
+for (const line of readFileSync(all ?? join(import.meta.dirname, "reference.jsonl"), "utf8")
   .trim()
   .split("\n")) {
   const entry = JSON.parse(line) as Entry;
@@ -175,18 +181,26 @@ for (const line of readFileSync(join(import.meta.dirname, "reference.jsonl"), "u
   else if ("states" in entry) states = entry;
   else if (states) {
     forms.add(entry.form);
+    const before = failed.length;
     word(entry, states);
+    if (failed.length > before) differ.add(entry.form);
   }
 }
+console.log(
+  `${counts.programs} programs, ${counts.refused} refused statements, ${counts.words} words of ${forms.size} forms`,
+);
+if (all) {
+  // Loads and stores as another user are not for a program; MSR has a name for each register.
+  const same = [...forms].filter((form) => !differ.has(form) && !/^(LDTR|STTR|MSR)/.test(form));
+  console.log(same.join(" "));
+  process.exit();
+}
+
 // `hlt` and `brk` end a program, `svc` calls Linux; the system registers are the programs'.
 const untested = [...FORMS].filter(
   (f) => !forms.has(f) && !/^(HLT|BRK|SVC|MRS .*|MSR .*)$/.test(f),
 );
 if (untested.length > 0) failed.push({ what: "forms without a word", untested });
-
-console.log(
-  `${counts.programs} programs, ${counts.refused} refused statements, ${counts.words} words of ${forms.size} forms`,
-);
 for (const failure of failed.slice(0, 20)) console.log(`FAIL ${JSON.stringify(failure)}`);
 if (failed.length > 0 || counts.programs < 30 || counts.refused < 20 || counts.words < 400) {
   console.log(`${failed.length} failed`);

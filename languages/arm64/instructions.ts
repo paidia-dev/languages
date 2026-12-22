@@ -322,7 +322,7 @@ export const DIRECTIVES: Record<string, Entry> = {
   ".set": ["name, value", "Gives a value a name, as `name = value` does."],
   ".global": [
     "name, …",
-    "Shows a name to other files. There are none here; a program starts at `_start`, or else at the first instruction.",
+    "Shows a name to other files. There are none here; a program starts at `_start`, else at `main`, else at its first instruction.",
   ],
   ".globl": ["name, …", "The same as `.global`."],
   ".type": ["name, %function", "Says what a name is. It changes nothing here."],
@@ -365,7 +365,8 @@ const SPECIAL: Record<string, string> = {
   lr: "The link register, `x30`: `bl` puts the address to return to here.",
   x29: "By custom the frame pointer, also written `fp`.",
   fp: "By custom the frame pointer: `x29`.",
-  console: "`msr console, x0` prints a character, `mrs x0, console` reads a key. ASim's own.",
+  console:
+    "`msr console, x0` prints the character with that number, `mrs x0, console` reads a key. A character past 127 is several bytes in the memory: Linux's `write` prints those. ASim's own.",
   cycles: "`mrs x0, cycles` reads how many instructions have run. ASim's own.",
   nzcv: "The flags N, Z, C and V, in the bits 31 to 28.",
 };

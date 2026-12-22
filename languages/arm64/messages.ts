@@ -4,7 +4,6 @@
  * that is no instruction.
  */
 import { help } from "./instructions.ts";
-import { definitions } from "./scan.ts";
 
 /** What to write in place of a directive ASim's own assembler has and this one does not. */
 const DIRECTIVES: Record<string, string> = {
@@ -51,6 +50,13 @@ const SIZE_OF: Record<string, number> = {
   ".quad": 8,
   ".xword": 8,
 };
+
+/** What to say of a number where a label is usual: here and in GNU's assembler, that is what it is. */
+export const DISTANCE =
+  "A plain number here is a distance from this instruction, not an address: write a label, or `. + 8` for a distance";
+
+/** The last line where there are too many. */
+export const MORE = "There are more problems than these, and only the first are shown";
 
 /** The number of macOS's `svc`, which Linux does not look at. */
 export const MACOS_SVC = 0x80;
@@ -113,7 +119,6 @@ export function explain(
   said: string,
   marked: string,
   statement: string,
-  text: string,
 ): { message: string; whole?: boolean } {
   const name = nameOf(statement);
   const forms = help(name)?.forms.map((form) => `\`${form}\``) ?? [];
@@ -141,12 +146,14 @@ export function explain(
   if (missing) return { message: `Nothing here is called \`${missing}\`` };
   const twice = /^(?:symbol '(.*)' is already defined|redefinition of '(.*)')/.exec(said);
   if (twice) {
-    const label = twice[1] ?? twice[2] ?? "";
-    const first = definitions(text).find((d) => d.name === label);
-    return {
-      message: `\`${label}\` is already defined${first ? ` on line ${first.line + 1}` : ""}`,
-    };
+    // Its line has another number for the reader where the page has a setup.
+    return { message: `\`${twice[1] ?? twice[2]}\` is already defined` };
   }
+  const apart = /^section '(.*)' is not in the memory: (a[wx])$/.exec(said);
+  if (apart)
+    return {
+      message: `This section has no ${/,\s*"[^"]/.test(statement) ? "flag `a`" : "flags"}, so it is not in the memory: write \`.section ${/\s/.test(apart[1] ?? "") ? `"${apart[1]}"` : apart[1]}, "${apart[2]}"\``,
+    };
   if (/^expected (readable|writable) system register/.test(said))
     return { message: notRun(statement, "MRS ") };
   if (/target is not (32-bit )?aligned|not sufficiently aligned|improper alignment/.test(said))
@@ -155,6 +162,10 @@ export function explain(
       message: /^(b|bl|b\..*|[ct]bn?z)$/.test(name)
         ? `\`${name}\` goes only to addresses that are a multiple of 4: put \`.align 2\` before the label`
         : `\`${name}\` reaches only addresses that are a multiple of the size it loads: put \`.balign 8\` before the label`,
+    };
+  if (name === "mov" && said.startsWith("fixup value out of range"))
+    return {
+      message: `\`mov\` takes a constant that is defined after it only from -65535 to 65535: define \`${marked}\` before`,
     };
   if (said === "fixup value out of range" || / is out of range of /.test(said))
     return {
@@ -216,17 +227,28 @@ export function explain(
   if (said.startsWith("Could not find"))
     return { message: "There are no other files to read here" };
   if (said.startsWith("macros cannot be nested"))
-    return { whole: true, message: "This macro uses itself without an end" };
+    return {
+      whole: true,
+      message: "Macros use each other 20 deep here, and that is the limit: is there no end to it?",
+    };
   if (said === "invalid condition code")
     return {
       message: `\`${marked}\` is no condition: \`eq\`, \`ne\`, \`lt\`, \`ge\` and others are`,
     };
 
+  if (/,\s*$/.test(statement) && /unexpected token|unknown token|invalid operand/.test(said))
+    return { whole: true, message: "An operand is missing after the last comma" };
   if (
     /^(too few operands|invalid operand|expected compatible register|expected '|index must|immediate must)/.test(
       said,
     )
   ) {
+    const zero = /\b([wx]zr)\b.*,\s*[wx]\w+\s*,\s*([su]xt[bhwx])/i.exec(statement);
+    if (zero)
+      return {
+        whole: true,
+        message: `\`${zero[1]}\` cannot stand here: with \`${zero[2]}\`, its place is for \`sp\``,
+      };
     // The sizes are the likelier mistake than what LLVM's nearest form lacks.
     if (
       /^(add|sub|cm[pn]|and|orr|orn|eor|eon|bic|tst|mul|madd|msub|[su]div|cs|cc|ls|as|ro|mov$|neg)/.test(
@@ -239,13 +261,14 @@ export function explain(
       return {
         message: `\`${marked}\` is a register for floating point and vectors, which do not run here`,
       };
-    if (said.startsWith("too few operands"))
+    if (said.startsWith("too few") || (marked === statement && said.startsWith("invalid operand")))
       return { whole: true, message: `An operand is missing or has another form${shape}` };
-    if (/logical immediate$/.test(said) && /^#?[-\d]/.test(marked))
+    const narrow = /^mov\s+(w\d+)/i.exec(statement)?.[1];
+    if (/logical immediate$/.test(said) && (/^#?[-\d]/.test(marked) || name === "mov"))
       return {
         message:
           name === "mov"
-            ? "`mov` cannot make this constant in one instruction: write `ldr x0, =value`, or build it with `movz` and `movk`"
+            ? `\`mov\` cannot make this constant in one instruction${narrow ? `, or it does not fit in the 32 bits of \`${narrow}\`` : ""}: write \`ldr ${narrow ?? "x0"}, =value\`, or build it with \`movz\` and \`movk\``
             : `\`${name}\` holds only constants whose ones are one run, repeated at equal steps: put this one in a register first`,
       };
     if (/^index must/.test(said) && /^(ld|st)/.test(name) && NUMBER.test(marked)) {
@@ -267,8 +290,6 @@ export function explain(
     if (said.startsWith("invalid operand"))
       return { message: `\`${marked}\` cannot stand here${shape}` };
   }
-  if (/,\s*$/.test(statement) && /unexpected token|unknown token|invalid operand/.test(said))
-    return { whole: true, message: "An operand is missing after the last comma" };
   if (said === "unknown token in expression" || said.startsWith("unexpected token"))
     return { message: `\`${marked}\` cannot stand here. A comment starts with \`//\`` };
   const plain = ranges(said);

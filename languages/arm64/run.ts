@@ -31,7 +31,7 @@ const world = (
 type Status = "ok" | "error";
 
 const MAX_VERDICTS = 256;
-/** The documents whose last run is kept, with the machine it left. */
+/** The documents whose machine is kept after their last run. */
 const MAX_KEPT = 4;
 
 /** A program that ran, and how. */
@@ -168,8 +168,8 @@ async function start(config: Config) {
     text: string;
     input: string[];
     status: Status;
-    /** The errors of a program that did not assemble, or what ran. */
-    result: Problem[] | Ran;
+    /** The errors of a program that did not assemble, or what ran; absent once others took its place. */
+    result?: Problem[] | Ran;
     shown: Set<string>;
   }
   /** By the document's URI, the newest last. */
@@ -184,7 +184,7 @@ async function start(config: Config) {
     const keep = (one: Omit<Last, "shown">) => {
       if (newest.get(uri) !== me) return;
       last.set(uri, { ...one, shown: new Set() });
-      for (const old of [...last.keys()].slice(0, -MAX_KEPT)) last.delete(old);
+      for (const old of [...last.values()].slice(0, -MAX_KEPT)) delete old.result;
     };
 
     const { problems, program } = assembler.assemble(text);
@@ -227,7 +227,7 @@ async function start(config: Config) {
     show: (ran: Ran) => Item[],
   ): Promise<{ status: Status; items: Item[] }> {
     let kept = last.get(document.uri);
-    if (kept?.text !== document.text || kept.shown.has(output)) {
+    if (kept?.text !== document.text || !kept.result || kept.shown.has(output)) {
       const again = kept?.text === document.text ? [...kept.input] : [];
       await run(document, firstLine, {
         read: async () => again.shift() ?? null,
@@ -236,7 +236,7 @@ async function start(config: Config) {
       });
       kept = last.get(document.uri);
     }
-    if (!kept) return { status: "error", items: [] };
+    if (!kept?.result) return { status: "error", items: [] };
     kept.shown.add(output);
     const { status, result } = kept;
     return { status, items: Array.isArray(result) ? errors(result, firstLine) : show(result) };

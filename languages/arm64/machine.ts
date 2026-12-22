@@ -72,6 +72,13 @@ const NO_INSTRUCTION = Symbol("no instruction");
 /** What an address in the gap becomes: ASim refuses it as outside the memory. */
 const OUTSIDE = 2 ** 52;
 
+/** The bytes a load or store moves in one piece, by the name ASim has for its class. */
+const SIZES: Record<string, (info: Decoded) => number> = {
+  ldst: ({ z }) => 2 ** z,
+  ldstp: ({ x }) => (x === 2 ? 8 : 4),
+  ldr_literal: ({ x, z }) => (x === 1 || z === 0 ? 4 : 8),
+};
+
 /** What this machine stops and ASim does not, in words. */
 class Fault {
   readonly message: string;
@@ -98,39 +105,46 @@ export function machineOn(SimTool: SimTool) {
     /** The end of the code, and of all that may only be read. */
     code = 0;
     writable = 0;
+    /** The addresses of the instructions, if some are where the program may write. */
+    instructions: ReadonlyMap<number, unknown> | undefined;
 
     /** Stores what a call read; no cache counts it, as no instruction of the program wrote it. */
     fill(address: number, bytes: Uint8Array) {
+      this.#check(address, bytes.length);
       for (const [i, byte] of bytes.entries()) this.memory?.setUint8(address + i, byte);
       this.writes.fill(1, address, address + bytes.length);
     }
 
-    #check(address: number) {
+    #check(address: number, size: number) {
+      const refuse = (at: number, what: string) => {
+        throw new Fault(`address ${hex(at)} is in ${what}`);
+      };
+      const code = "the program's code, which nothing may write";
       if (address < this.writable)
-        throw new Fault(
-          address < this.code
-            ? `address ${hex(address)} is in the program's code, which nothing may write`
-            : `address ${hex(address)} is in a section that is only read`,
-        );
+        refuse(address, address < this.code ? code : "a section that is only read");
+      // ASim would run on what it decoded there before.
+      if (this.instructions)
+        for (let at = address - (address % 4); at < address + size; at += 4)
+          if (this.instructions.has(at)) refuse(at, code);
     }
 
     override write_bigint8(address: number, value: bigint) {
-      this.#check(address);
+      this.#check(address, 1);
       super.write_bigint8(address, value);
       this.writes[address] = 1;
     }
     override write_bigint16(address: number, value: bigint) {
-      this.#check(address);
+      this.#check(address, 2);
       super.write_bigint16(address, value);
       this.writes[address] = 2;
     }
     override write_bigint32(address: number, value: bigint) {
-      this.#check(address);
+      this.#check(address, 4);
       super.write_bigint32(address, value);
       this.writes[address] = 4;
     }
     override write_bigint64(address: number, value: bigint) {
-      this.#check(address);
+      this.#check(address, 8);
       super.write_bigint64(address, value);
       this.writes[address] = 8;
     }
@@ -160,16 +174,19 @@ export function machineOn(SimTool: SimTool) {
     #before = 0;
     /** Where the stack starts; the gap before it starts at the program's end. */
     #stack: number;
-    /** The last address in the gap. */
+    /** The last address outside the program and the stack. */
     #inGap = 0;
+    /** The bytes the running load or store moves in one piece; 0 while an instruction is fetched. */
+    #size = 0;
 
     constructor(program: Program) {
       super({ innerHTML: "" }, false);
       this.#program = program;
-      const { image, sections, writable } = program;
+      const { code, image, sections, writable } = program;
       const memory = this.memory as WatchedMemory;
       memory.code = Math.max(0, ...sections.filter((s) => s.code).map((s) => s.end));
       memory.writable = writable;
+      if ([...code.keys()].some((at) => at >= writable)) memory.instructions = code;
       this.#stack = Math.ceil((image.length + GAP) / 16) * 16;
       const all = new Uint8Array(this.#stack + STACK);
       all.set(image);
@@ -224,12 +241,20 @@ export function machineOn(SimTool: SimTool) {
               `\`sp\` is ${hex(sp)}, no multiple of 16, and a processor loads and stores through no other`,
             );
         });
+      for (const [name, sizeOf] of Object.entries(SIZES)) {
+        const run = this.handlers[name];
+        this.handlers[name] = (tool, info, display) => {
+          (tool as this).#size = sizeOf(info);
+          run?.(tool, info, display);
+          (tool as this).#size = 0;
+        };
+      }
     }
 
-    /** The place of an address in the memory. */
+    /** The place of an address in the memory, if what is loaded or stored there is all inside. */
     override va_to_phys(address: bigint): number {
       const at = Number(address);
-      if (at < this.#program.image.length || at >= this.#stack) return at;
+      if (at + this.#size <= this.#program.image.length || at >= this.#stack) return at;
       this.#inGap = at;
       return OUTSIDE;
     }
@@ -368,6 +393,8 @@ export function machineOn(SimTool: SimTool) {
             : "nothing is on the stack here: this is past its start";
         const address = at >= 2 ** 63 ? "a negative address" : `address ${hex(at)}`;
         const end = this.#program.image.length;
+        if (at < end)
+          return `the ${this.#size} bytes from ${address} on pass the end of the program's memory, ${hex(end - 1)}`;
         return `${address} is outside the program's memory${end > 0 ? `, which ends at ${hex(end - 1)}` : ""}`;
       }
       return message;

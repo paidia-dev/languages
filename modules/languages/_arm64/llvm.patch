@@ -1,0 +1,24 @@
+`mov w0, #0x100000005` put 5 into w0 and dropped the rest without a word: the aliases of `movz` and
+`movn` looked at the low 32 bits only. From here on it is an error, as for GNU's assembler, which
+takes for 32 bits a constant whose upper 32 are all 0 or all 1 (`~5`).
+
+--- a/llvm/lib/Target/AArch64/AsmParser/AArch64AsmParser.cpp
++++ b/llvm/lib/Target/AArch64/AsmParser/AArch64AsmParser.cpp
+@@ -1137,6 +1137,8 @@
+     const MCExpr *E = getImm();
+     if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(E)) {
+       uint64_t Value = CE->getValue();
++      if (RegWidth == 32 && !isUInt<32>(Value) && !isUInt<32>(~Value))
++        return false;
+ 
+       return AArch64_AM::isMOVZMovAlias(Value, Shift, RegWidth);
+     }
+@@ -1152,6 +1154,8 @@
+     const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(getImm());
+     if (!CE) return false;
+     uint64_t Value = CE->getValue();
++    if (RegWidth == 32 && !isUInt<32>(Value) && !isUInt<32>(~Value))
++      return false;
+ 
+     return AArch64_AM::isMOVNMovAlias(Value, Shift, RegWidth);
+   }

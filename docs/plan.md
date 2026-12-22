@@ -313,7 +313,7 @@ none of the old ones is kept. What changed here:
 
   | Language | `takes` | How the program reads them, or what is missing |
   |---|---|---|
-  | ARM assembly | `stdin` | `mrs x0, console`, a key at a time; the program asks while it runs (L51) |
+  | ARM assembly | `stdin` | Linux's `read`, a line, and `mrs x0, console`, a key; the program asks while it runs (L51) |
   | Python | `stdin`, `argv` | `sys.stdin` (`input()`), `sys.argv` after `main.py` |
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
   | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
@@ -2406,7 +2406,9 @@ teaching (MIT licence), runs it.
   was wrong in `.data`.
 - **Whose builds.** LLVM's libraries are compiled for WebAssembly with the WASI SDK, with the part
   for LLVM of YoWASP's patch, which others maintain; it touches nothing of the assembler
-  (`_arm64/assembler.nix`). ASim is its own source
+  (`_arm64/assembler.nix`). A patch of two conditions does (`_arm64/llvm.patch`): `mov w0,
+  #0x100000005` put 5 into `w0` without a word, and is now an error, as for GNU's assembler; the two
+  gave the same answer for 6,000 constants. ASim is its own source
   (`github.com/computation-structures/asim`) at its newest commit, of 2026-06-10; it has no
   releases. `join.ts` puts its three files into one script, without the 5-stage pipeline (it draws
   a diagram) and CodeMirror; `machine.ts` extends the simulator's class and replaces the methods
@@ -2433,7 +2435,8 @@ teaching (MIT licence), runs it.
   decodes `svc` and leaves it to a handler, so its patch did not grow. Nine programs gave the same
   text, results and status as with QEMU 11.1.2 on Linux.
 - **Outputs.** `run` is the console: `write` prints to its two streams, and `msr console, x0` prints
-  a character. A fault is a diagnostic at its instruction, and `.mverify`, ASim's check of the
+  the character with that number, so a character past 127, which is several bytes in the memory,
+  needs `write`. A fault is a diagnostic at its instruction, and `.mverify`, ASim's check of the
   memory at the end, gives verdicts. `registers` (with the flags, `pc` and the count of
   instructions) and `memory` (each place the program wrote, by label, and what a `.cache` would have
   held) show the machine that run left; asked alone, they run the program themselves. `listing` is
@@ -2451,7 +2454,10 @@ teaching (MIT licence), runs it.
   Linux's `read` takes from the same input. A program that goes on reading after the end is stopped,
   with a note.
 - **Runs at the same time.** Each run has a machine of its own, and they take turns of 40 ms. The
-  worker keeps the last machine of four documents.
+  worker keeps the last machine of four documents, and the last input of each.
+- **What stops the assembler.** 300 errors, 20,000 uses of macros and repetitions, or no room left
+  in its memory (512 MiB): each is said at its place. LLVM alone would read on for minutes, or drop
+  the rest of the text without a word.
 - **How a program ends.** At `hlt`, `brk` or a branch to itself, as in ASim; at Linux's `exit`; also
   at a `ret` that nothing called, where ASim would start again at address 0. A program that does not
   end is stopped by the package after 20 s, so its registers and memory are still shown; `timeoutMs`
@@ -2459,10 +2465,11 @@ teaching (MIT licence), runs it.
 
 **The memory.** The code starts at address 0. Data that is only read follows, then the other
 sections, at least 4 KiB of nothing, and a stack of 64 KiB, at whose end `sp` starts. The program
-starts at `_start`, or else at its first instruction. These are faults with a message: a store into
-the code or into `.rodata`, any address outside the program and its stack, a full stack, a load or
-store through a `sp` that is no multiple of 16, and going on where no instruction is. Code and data
-have 16 MiB at most.
+starts at `_start`, else at `main`, else at its first instruction. These are faults with a message: a
+store into the code, into an instruction that stands among the data, or into `.rodata`; any address
+outside the program and its stack, also of a load or store that only ends there; a full stack; a load
+or store through a `sp` that is no multiple of 16; and going on where no instruction is. Code and
+data have 16 MiB at most.
 
 **Where it differs.**
 
@@ -2471,11 +2478,13 @@ have 16 MiB at most.
   `console` and `cycles` exist, and `cycles` counts instructions. The code can be read, like any
   memory.
 - *From the GNU assembler,* as LLVM does: a name that was a constant may become a label; forms whose
-  result the processor's manual leaves open are errors, not warnings. `mov w0, #0x10000ffff` loses
-  its high bits in LLVM without a word, so this package warns.
+  result the processor's manual leaves open are errors, not warnings; `x31` is another name of `xzr`,
+  with a warning here; a shift by 64 or more goes by its remainder (`1<<64` is 1, not 0). In `b 8` the
+  number is a distance for both, and a warning says so.
 - *From the GNU assembler and linker,* here: one text is the whole program, so `.include` and
   `.incbin` find no file and a `.weak` name must be defined; two different sections of code cannot
-  share a name; `:got:`, `:abs_g1:` and the like do not link. `.inst` is refused, as what it makes
+  share a name; what stands in a section without flags would not be in the memory, and is an error;
+  `:got:`, `:abs_g1:` and the like do not link. `.inst` is refused, as what it makes
   was not compared.
 
 **The patch** (`_arm64/asim.patch`) mends faults of the simulator, and nothing else:
@@ -2494,12 +2503,13 @@ have 16 MiB at most.
 | `cbz`, `cbnz` | a W register was compared with its upper half |
 | `.cache` | `fifo` crashed; `random` could pick a way the cache does not have |
 
-**How it was compared.** LLVM named 990,000 random words, which came to 804 forms. ASim, as patched, and
-the emulator Unicorn 2.1.4 (QEMU's processor) ran 98,000 of them, from two random states each, and
-the registers, the flags, `pc` and the memory were compared. 252 forms differed nowhere; the list
-leaves out 13 of them, the loads and stores for an operating system (`ldtr`, `sttr`). 203 differed:
-atomics, prefetches, pointer authentication and the like, which ASim reads as other instructions.
-349 it does not read.
+**How it was compared.** `reference.py` makes the comparison, and repeats it for a new LLVM or ASim.
+LLVM names a million random words, and the emulator Unicorn 2.1.4 (QEMU's processor) runs up to 300
+of each form that LLVM knows for a plain processor: 72,489 words of 313 forms. `reference.ts` runs
+them in ASim, as patched, and compares the registers, the flags, `pc` and the memory. 250 forms
+differed nowhere; the list leaves out 14 of them, the loads and stores for an operating system
+(`ldtr`, `sttr`) and `msr`, which it has by register. The others are atomics, prefetches, pointer authentication and the like, which
+ASim reads as other instructions or not at all.
 `checks.arm64-reference` keeps a part: two words of each form, 39 programs with their bytes and what they leave,
 and 30 statements that must be refused, against what `llvm-mc`, `ld.lld` and Unicorn gave
 (`reference.jsonl`). `checks.arm64-asim-tests` runs 21 of ASim's own test programs.

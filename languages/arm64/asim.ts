@@ -13,6 +13,9 @@ export interface Decoded {
   j: number | bigint;
   /** The register `br`, `blr` and `ret` read, or a load's or store's address comes from. */
   n: number;
+  /** The size of what a load or store moves, by codes of the instruction. */
+  x: number;
+  z: number;
   handler(tool: AsimMachine, info: Decoded, display: boolean): void;
 }
 

@@ -25,7 +25,8 @@
 #       help and the colours.
 #   checks.arm64-reference
 #       Programs, refused statements and two words of every kind of instruction that runs,
-#       against what LLVM's tools and the emulator Unicorn gave (languages/arm64/reference.ts).
+#       against what LLVM's tools and the emulator Unicorn gave (languages/arm64/reference.ts;
+#       reference.py made it, and says how to for another LLVM or ASim).
 #   checks.arm64-asim-tests
 #       ASim's own test programs (languages/arm64/asim-tests.ts).
 #

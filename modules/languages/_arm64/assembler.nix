@@ -4,7 +4,8 @@
 #   libraries  LLVM's libraries for wasm32-wasip1, of AArch64's assembler and of JITLink: from the
 #              source nixpkgs builds its LLVM of, with the part for LLVM of YoWASP's patch, which
 #              gives LLVM's support library a system without signals and processes
-#              (codeberg.org/YoWASP/llvm-project). It touches nothing of the assembler.
+#              (codeberg.org/YoWASP/llvm-project). It touches nothing of the assembler. llvm.patch
+#              does, in two places: it makes `mov' refuse a constant too large for 32 bits.
 #   assembler  assembler.wasm: those with languages/arm64/assembler.cpp, which calls them
 #   licenses   the licences of all that is in it
 #
@@ -30,6 +31,8 @@ let
         hash = "sha256-MD5UJe9bsXc2MssFZD9apnq4djNBS4VQNNc+IYqvpoI=";
       })
     ];
+    # With no fuzz: another version of LLVM shall not take it at another place.
+    postPatch = "patch -p1 -F0 < ${./llvm.patch}";
   };
 
   release =
@@ -151,7 +154,7 @@ let
       -isystem ${src}/llvm/include -isystem ${libraries}/include ${../../../languages/arm64/assembler.cpp} \
       -mexec-model=reactor -fuse-ld=${host.lld}/bin/wasm-ld -L${libraries}/lib \
       ${toString (map (p: "-lLLVM${p}") parts)} -lwasi-emulated-mman -lwasi-emulated-signal \
-      -Wl,--strip-all,--stack-first,-z,stack-size=1048576,--max-memory=536870912 \
+      -Wl,--strip-all,--stack-first,-z,stack-size=1048576,--max-memory=536870912,--wrap=malloc \
       -o $out/assembler.wasm
   '';
 

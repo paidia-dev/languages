@@ -61,8 +61,27 @@ bool Regex::match(StringRef Text, SmallVectorImpl<StringRef> *Matches, std::stri
 }
 
 namespace {
-constexpr uint64_t MaxMemory = 16 << 20;
+/// The texts, one for each use of a macro or a repetition, after which it stops: the time for one
+/// grows with their number, and repetitions in repetitions make them without an end.
+constexpr unsigned MaxTexts = 20'000;
+const SourceMgr *Texts = nullptr;
+} // namespace
 
+/// Every `malloc` of the module (the linker's `--wrap`). LLVM does not look whether it got the room
+/// for such a text: with none left it would read on in an empty one and drop the rest of the program.
+extern "C" void *__real_malloc(size_t Size);
+extern "C" void *__wrap_malloc(size_t Size) {
+  void *Room = Texts && Texts->getNumBuffers() > MaxTexts ? nullptr : __real_malloc(Size);
+  if (!Room) __builtin_trap();
+  return Room;
+}
+
+namespace {
+constexpr uint64_t MaxMemory = 16 << 20;
+/// The errors after which it stops: a text with thousands holds the caller for long.
+constexpr unsigned MaxErrors = 300;
+
+/// The answer is empty unless it is whole.
 std::string Input, Answer;
 /// The program's memory.
 std::vector<char> Image;
@@ -97,6 +116,7 @@ struct Source {
   unsigned Main;
   MCAsmParser *Parser = nullptr;
   std::vector<Problem> Problems;
+  unsigned Errors = 0;
   /// While `outer` asks the parser where it is, the last place it names.
   SMLoc *Asked = nullptr;
   /// The statement of the text behind a buffer that a macro or `.rept` filled.
@@ -107,11 +127,18 @@ struct Source {
     Buffers.setDiagHandler([](const SMDiagnostic &D, void *S) { static_cast<Source *>(S)->add(D); }, this);
   }
   void add(const SMDiagnostic &D) {
-    if (Asked) *Asked = D.getLoc();
-    else
-      Problems.push_back({D.getLoc(), D.getKind() == SourceMgr::DK_Warning,
-                          D.getKind() == SourceMgr::DK_Note, D.getMessage().str(),
-                          D.getLineContents().str(), D.getColumnNo()});
+    if (Asked) {
+      *Asked = D.getLoc();
+      return;
+    }
+    // The parser has no other end than that of the text.
+    if (D.getKind() == SourceMgr::DK_Error && ++Errors > MaxErrors) {
+      Answer = "{\"more\":true,\"forms\":[],\"instructions\":0," + problems() + "}";
+      __builtin_trap();
+    }
+    Problems.push_back({D.getLoc(), D.getKind() == SourceMgr::DK_Warning,
+                        D.getKind() == SourceMgr::DK_Note, D.getMessage().str(),
+                        D.getLineContents().str(), D.getColumnNo()});
   }
   bool holds(unsigned Buffer, SMLoc At) const {
     const MemoryBuffer *B = Buffers.getMemoryBuffer(Buffer);
@@ -133,6 +160,23 @@ struct Source {
   /// How many bytes of the text stand before `At`, a place in it; -1 for none.
   int offset(SMLoc At) const {
     return At.isValid() ? int(At.getPointer() - Buffers.getMemoryBuffer(Main)->getBufferStart()) : -1;
+  }
+  /// The problems as JSON.
+  std::string problems() const {
+    std::string Out = "\"problems\":[";
+    ListSeparator Next(",");
+    for (const Problem &P : Problems) {
+      (Out += StringRef(Next)) += "{\"kind\":\"";
+      ((Out += P.Note ? "note" : P.Warning ? "warning" : "error") += "\",\"text\":") += quoted(P.Text);
+      if (P.At.isValid() && holds(Main, P.At)) Out += ",\"at\":" + std::to_string(offset(P.At));
+      else if (P.At.isValid()) {
+        for (auto &[Buffer, At] : Outer)
+          if (At.isValid() && holds(Buffer, P.At)) Out += ",\"use\":" + std::to_string(offset(At));
+        Out += ",\"line\":" + quoted(StringRef(P.Line).take_front(200)) + ",\"column\":" + std::to_string(P.Column);
+      }
+      Out += '}';
+    }
+    return Out += ']';
   }
 };
 
@@ -163,6 +207,10 @@ struct Encoder : MCCodeEmitter {
     if (Form == "HINT" || Form == "MRS" || Form == "MSR")
       for (const MCOperand &Operand : I)
         if (Operand.isImm()) Form += " " + std::to_string(Operand.getImm());
+    // A number where a label is usual.
+    for (unsigned K = 0; K < I.getNumOperands(); ++K)
+      if (Names.get(I.getOpcode()).operands()[K].OperandType == MCOI::OPERAND_PCREL && I.getOperand(K).isImm())
+        Form += " #";
     int At = Text.offset(Text.outer(I.getLoc()));
     Instructions.push_back({At, Forms.try_emplace(Form, Forms.size()).first->second,
                             Streamer->getCurrentFragment(), Streamer->getCurFragSize()});
@@ -270,14 +318,25 @@ struct Link : JITLinkContext {
   }
 };
 
-/// Reports the names that nothing defines, each where it is used, and a program that is too large.
+/// Whether `Section` is one that no program reads: notes for tools, and what the caller asked for.
+bool isApart(StringRef Section) {
+  return any_of(ArrayRef<StringRef>{".asim.", ".comment", ".debug", ".note", ".stab"},
+                [&](StringRef Start) { return Section.starts_with(Start); });
+}
+
+/// Reports the names that nothing defines, each where it is used, the sections that would not be in
+/// the memory, and a program that is too large.
 /// Gives the places where an address is filled in.
 std::vector<Placed> checkLayout(MCAssembler &Asm, MCContext &Context, Source &Text) {
   std::vector<Placed> Places;
   uint64_t Total = 0;
   Asm.layout();
   for (MCSection &Section : Asm) {
-    Total += Asm.getSectionAddressSize(Section);
+    uint64_t Size = Asm.getSectionAddressSize(Section);
+    Total += Size;
+    StringRef Name = Section.getName();
+    if (Size > 0 && !(static_cast<const MCSectionELF &>(Section).getFlags() & ELF::SHF_ALLOC) && !isApart(Name))
+      Context.reportError(SMLoc(), "section '" + Name + "' is not in the memory: " + (Section.hasInstructions() ? "ax" : "aw"));
     for (const MCFragment &Fragment : Section)
       for (ArrayRef<MCFixup> Fixups : {Fragment.getFixups(), Fragment.getVarFixups()})
         for (const MCFixup &Fixup : Fixups) {
@@ -286,9 +345,9 @@ std::vector<Placed> checkLayout(MCAssembler &Asm, MCContext &Context, Source &Te
           if (!Fixup.getValue()->evaluateAsRelocatable(Value, &Asm)) continue;
           if (!Value.isAbsolute() && Fixup.getKind() == FK_Data_2) // JITLink has no such relocation.
             Context.reportError(Fixup.getValue()->getLoc(), "too few bytes for an address");
-          for (const MCSymbol *Name : {Value.getAddSym(), Value.getSubSym()})
-            if (Name && Name->isUndefined() && !Name->isCommon())
-              Context.reportError(Fixup.getValue()->getLoc(), "undefined symbol '" + Name->getName() + "'");
+          for (const MCSymbol *Symbol : {Value.getAddSym(), Value.getSubSym()})
+            if (Symbol && Symbol->isUndefined() && !Symbol->isCommon())
+              Context.reportError(Fixup.getValue()->getLoc(), "undefined symbol '" + Symbol->getName() + "'");
         }
   }
   if (Total > MaxMemory) Context.reportError(SMLoc(), "the program is too large");
@@ -306,11 +365,13 @@ void run() {
     std::string Unused;
     return TargetRegistry::lookupTarget(TT, Unused);
   }();
+  Answer.clear();
   Image.clear();
   Code.clear();
   TooLarge = -1;
 
   Source Text(Input);
+  Texts = &Text.Buffers;
   MCTargetOptions Options;
   std::unique_ptr<MCRegisterInfo> Registers(T->createMCRegInfo(TT));
   std::unique_ptr<MCAsmInfo> Info(T->createMCAsmInfo(*Registers, TT, Options));
@@ -343,8 +404,8 @@ void run() {
   if (!Failed()) Places = checkLayout(Asm, Context, Text);
   if (!Failed()) Streamer->finish();
 
-  raw_string_ostream Out(Answer);
-  Answer.clear();
+  std::string Whole;
+  raw_string_ostream Out(Whole);
   Out << '{';
   Linked Result;
   auto Address = [&](const Placed &P) {
@@ -388,28 +449,18 @@ void run() {
     }
     Out << "\"size\":" << Image.size() << ",\"writable\":" << Mem.Writable << ',';
   }
-  bool Whole = !Failed();
+  bool Linkable = !Failed();
   for (const Placed &P : Emitter->Instructions) {
-    Code.insert(Code.end(), {Whole ? uint32_t(Address(P)) : 0, uint32_t(P.At), P.Form});
+    Code.insert(Code.end(), {Linkable ? uint32_t(Address(P)) : 0, uint32_t(P.At), P.Form});
   }
   std::vector<StringRef> Forms(Emitter->Forms.size());
   for (auto &[Name, Index] : Emitter->Forms) Forms[Index] = Name;
-  ListSeparator NextForm(","), NextProblem(",");
+  ListSeparator NextForm(",");
   Out << "\"forms\":[";
   for (StringRef Name : Forms) Out << NextForm << quoted(Name);
-  Out << "],\"instructions\":" << Emitter->Instructions.size() << ",\"problems\":[";
-  for (const Problem &P : Text.Problems) {
-    Out << NextProblem << "{\"kind\":\"" << (P.Note ? "note" : P.Warning ? "warning" : "error")
-        << "\",\"text\":" << quoted(P.Text);
-    if (P.At.isValid() && Text.holds(Text.Main, P.At)) Out << ",\"at\":" << Text.offset(P.At);
-    else if (P.At.isValid()) {
-      for (auto &[Buffer, At] : Text.Outer)
-        if (Text.holds(Buffer, P.At)) Out << ",\"use\":" << Text.offset(At);
-      Out << ",\"line\":" << quoted(StringRef(P.Line).take_front(200)) << ",\"column\":" << P.Column;
-    }
-    Out << '}';
-  }
-  Out << "]}";
+  Out << "],\"instructions\":" << Emitter->Instructions.size() << ',' << Text.problems() << '}';
+  Answer = std::move(Whole);
+  Texts = nullptr;
 }
 } // namespace
 

@@ -204,6 +204,12 @@ there:  .space 16
     field.stdout === "field\n",
     () => field,
   );
+  // Its registers are of a run with the same input, however many other programs ran since.
+  const one = program("mrs x0, console\nhlt #0\n", "k");
+  await one("run");
+  for (const n of [1, 2, 3, 4]) await program(`hlt #${n}`)("run");
+  const late = await one("registers");
+  expect("the input of a program is kept", late.tables[0]?.join() === "x0 0x6b 107", () => late);
   const none = await program(echo)("run");
   expect("no input is an end", none.status === "ok" && none.stdout === "", () => none);
   const polls = await program("loop: mrs x0, console\nb loop\n", "a")("run");
@@ -392,6 +398,20 @@ for (const [name, text, status, said, line] of [
     1,
   ],
   [
+    "a store into an instruction among the data",
+    "adr x1, c\nldr w2, [x1]\nstrb w2, [x1, #3]\nhlt #0\n.data\nc: add x5, x5, #1",
+    "error",
+    "line 3: address 0x10 is in the program's code, which nothing may write",
+    2,
+  ],
+  [
+    "a load that begins in the data and passes its end",
+    "adr x1, v\nldr x0, [x1, #4]\nhlt #0\n.data\nv: .quad 1",
+    "error",
+    "line 2: the 8 bytes from address 0x10 on pass the end of the program's memory, 0x13",
+    1,
+  ],
+  [
     "a store into what is only read",
     "adr x0, a\nstr x0, [x0]\nhlt #0\n.section .rodata\na: .quad 1",
     "error",
@@ -554,6 +574,7 @@ for (const [name, text, at, said] of [
   ["no vectors in a known one", "ldr q0, [x1]", "ldr q0, [x1]", /^`q0` is a register for/],
   ["an unknown system register", "mrs x0, midr_el1", "mrs x0, midr_el1", /^The system registers/],
   ["a constant for `mov`", "mov x0, #0x12345", "#0x12345", /write `ldr x0, =value`/],
+  ["a constant for `w0`", "K = 0x100000005\nmov w0, #K", "#K", /not fit in the 32 bits of `w0`/],
   ["a constant for `add`", "add x0, x0, #5000", "#5000", /from 0 to 4095: put this one/],
   ["a constant for `and`", "and x0, x0, #5", "#5", /ones are one run/],
   ["an offset", "ldrb w0, [x1, #-300]", "#-300", /^The offset must be from -256 to 255, or/],
@@ -567,7 +588,43 @@ for (const [name, text, at, said] of [
   ],
   ["an address in 2 bytes", ".data\na: .hword a", "a", /^An address does not fit here/],
   ["a missing label", "b nowhere", "nowhere", /^Nothing here is called `nowhere`$/],
-  ["a label twice", "a: nop\na: nop", "a", /^`a` is already defined on line 1$/],
+  [
+    "a missing label in a macro's data",
+    "nop\n.macro d n\n.quad \\n\n.endm\nd 5\nd no",
+    "d no",
+    /^This makes `.quad no`: Nothing here is called `no`$/,
+  ],
+  [
+    "a missing label in a repetition",
+    "nop\n.rept 2\n.word no\n.endr",
+    ".word no",
+    /Nothing here is called `no`$/,
+  ],
+  [
+    "a part of an address that does not link, after one that does",
+    "adrp x0, a\nadd x0, x0, :lo12:a\nmovz x1, #:abs_g0:a\na: nop",
+    "movz x1, #:abs_g0:a",
+    /^This part of an address does not link here/,
+  ],
+  [
+    "data in a section without flags",
+    "nop\n.section .mine\n.word 1",
+    ".section .mine",
+    /not in the memory: write `.section .mine, "aw"`$/,
+  ],
+  [
+    "code in a section without flags",
+    'nop\n.section .mine, "", @progbits\nret',
+    '.section .mine, "", @progbits',
+    /not in the memory: write `.section .mine, "ax"`$/,
+  ],
+  [
+    "a check of more than a word",
+    "hlt #0\na: .word 12\n.mverify a, 12\n.mverify a, 0x10000000c",
+    ".mverify a, 0x10000000c",
+    /^`.mverify` compares words of 32 bits/,
+  ],
+  ["a label twice", "a: nop\na: nop", "a", /^`a` is already defined$/],
   [
     "a label too far",
     "nop\nadr x0, a\n.data\n.space 2000000\na: .byte 1",
@@ -600,7 +657,7 @@ for (const [name, text, at, said] of [
     "a macro without an end",
     ".macro m\nnop\nm\n.endm\nm",
     "m",
-    /This macro uses itself without an end$/,
+    /20 deep here, and that is the limit/,
   ],
   ["too many bytes", "nop\n.data\n.space 4000000000", ".space 4000000000", /16 MiB at most$/],
   [
@@ -631,6 +688,12 @@ for (const [name, text, at, said] of [
     "a repetition without an end",
     ".rept 1000000000\nnop\n.endr",
     ".rept 1000000000",
+    /grows too large/,
+  ],
+  [
+    "repetitions that fill the assembler's memory",
+    `nop\n.rept 5000\n.rept 200\nnop // ${"-".repeat(600)}\n.endr\n.endr\nmovx wrong`,
+    ".rept 5000",
     /grows too large/,
   ],
 ] as [string, string, string, RegExp][]) {
@@ -675,14 +738,31 @@ console: .ascii "msr console, x0"
       Buffer.from(padded.image).toString("hex", 4, 16) === "1f2003d5".repeat(3),
     () => padded,
   );
-  const lost = assembler.assemble("mov w0, #0x10000ffff\nsvc #0\nsvc #0x80\n").problems;
   expect(
-    "warnings of a constant that loses its high bits, and of a call of macOS",
-    lost.map((p) => `${p.severity} ${p.range.start.line}`).join() === "2 0,2 2" &&
-      /^`w0` holds 32 bits/.test(lost[0]?.message ?? "") &&
-      /calls macOS, which is not here/.test(lost[1]?.message ?? ""),
-    () => lost,
+    "and at `main` if there is no `_start`",
+    assembler.assemble("nop\nmain: hlt #0\n").program?.entry === 4,
+    () => {},
   );
+  const warned = assembler.assemble("mov w0, #~5\nb 4\nb . + 4\nsvc #0\nsvc #0x80\n").problems;
+  expect(
+    "warnings of a number for a label, and of a call of macOS",
+    warned.map((p) => `${p.severity} ${p.range.start.line}`).join() === "2 1,2 4" &&
+      /^A plain number here is a distance/.test(warned[0]?.message ?? "") &&
+      /calls macOS, which is not here/.test(warned[1]?.message ?? ""),
+    () => warned,
+  );
+  for (const [name, text] of [
+    ["wrong lines", "movx x0\n".repeat(20_000)],
+    ["lines that do not run", "fmov d0, #1.0\n".repeat(20_000)],
+    ["uses of two macros by each other", ".macro a\nc\nc\n.endm\n.macro c\na\na\n.endm\na\n"],
+  ] as const) {
+    const { problems } = assembler.assemble(text);
+    expect(
+      `of too many ${name}, the first, and that there are more`,
+      problems.length <= 301 && /^There are more problems/.test(problems.at(-1)?.message ?? ""),
+      () => [problems.length, problems.at(-1)],
+    );
+  }
 }
 
 // Every form the help gives runs here, with and without its optional part; every instruction that

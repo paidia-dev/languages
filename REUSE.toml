@@ -39,12 +39,18 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Rocq development team"
 SPDX-License-Identifier = "LGPL-2.1-only"
 
-# A patch of ASim's source (MIT).
+# A patch of ASim's source (MIT), and one of LLVM's.
 [[annotations]]
-path = "modules/languages/_arm64/*.patch"
+path = "modules/languages/_arm64/asim.patch"
 precedence = "override"
 SPDX-FileCopyrightText = "2022 Chris Terman"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "modules/languages/_arm64/llvm.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The LLVM contributors"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
 # A patch of Gleam's language server (Apache-2.0).
 [[annotations]]
