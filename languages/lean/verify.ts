@@ -8,7 +8,8 @@
  * The first form runs every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's), the goals of a proof with
  * a tag in each and a tag's detail, the diagnostics of a document Lean checks in parts, an output
- * longer than a remote's largest message, and a program that reads its input and arguments. The
+ * longer than a remote's largest message, many outputs, and a program that reads its input and
+ * arguments. The
  * second is the oracle every build of Lean the package runs must match: each example's messages from
  * `lean --json`, and `main`'s output from `lean --run`, equal the package's.
  */
@@ -179,6 +180,53 @@ async function checkBehaviour(): Promise<void> {
     long.status === "ok" && /^a+\[\d+ more characters not shown\]\n42\n$/.test(printed),
     () => `status ${long.status}, ${printed.length} characters: ${printed.slice(-200)}`,
   );
+
+  // --- Many outputs, of which Lean says all again after each: a page hears a few of the lists. ---
+  const numbers = Array.from({ length: 400 }, (_, i) => i * 2);
+  const many = numbers.map((_, i) => `#eval ${i} * 2`).join("\n");
+  const answers = numbers.map((n) => `${n}\n`).join("");
+  // A long one first, of characters that take one, three and six bytes in JSON.
+  for (const [name, character] of [
+    ["many outputs", ""],
+    ["a long output and many more", "a"],
+    ["a long output of lines drawn, and many more", "\u2500"],
+    ["a long output of control characters, and many more", "\\x1b"],
+  ] as const) {
+    const head =
+      character === ""
+        ? ""
+        : `#eval IO.println (String.ofList (List.replicate 150000 '${character}'))\n`;
+    let sent = 0;
+    const stop = pkg.onNotification("textDocument/publishDiagnostics", (params) => {
+      sent += Buffer.byteLength(JSON.stringify(params));
+    });
+    const started = performance.now();
+    const manyUri = pkg.open(`${head}${many}\n`);
+    const result = await produceRun(manyUri);
+    const said = printedText(result.items);
+    expect(
+      `${name}: every one is printed`,
+      result.status === "ok" &&
+        said.endsWith(answers) &&
+        (head === "" ? /^$/ : /^(.)\1+(\[\d+ more characters not shown\])?\n?$/).test(
+          said.slice(0, said.length - answers.length),
+        ),
+      () => `status ${result.status}, ${said.length} characters: ${said.slice(-200)}`,
+    );
+    const list = await pkg.diagnostics(manyUri, PATIENCE);
+    expect(
+      `${name}: the last diagnostics are of the whole document`,
+      list.some((d) => d.range.start.line === numbers.length - (head === "" ? 1 : 0)),
+      () => JSON.stringify(list.slice(-3)),
+    );
+    stop();
+    const seconds = Math.ceil((performance.now() - started) / 1000);
+    expect(
+      `${name}: a page is sent less than 512 KiB a second`,
+      sent < 512 * 1024 * seconds,
+      () => `${sent} bytes in ${seconds} s`,
+    );
+  }
 
   // --- Input and arguments; the next run sees neither. ----------------------
   const input = examples.find((e) => e.path.endsWith("input.lean"));

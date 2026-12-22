@@ -2251,8 +2251,10 @@ unmodified (L20).
 **Long output is bounded**, Lean's and Rocq's (`languages/_remote/messages.ts`). A remote ends a
 session whose worker sends a message over 4 MiB, and one `#eval` or `Search` can print more. A
 document's diagnostics are at most 128 KiB of JSON and a run's messages 512 KiB, shared among the
-commands. A command that is cut says how much is left out; its errors come first. A message of
-the server's own over 64 MiB becomes an error (`languages/_remote/child.ts`).
+commands. A command that is cut says how much is left out; its errors come first. Both servers say
+all of a document's diagnostics again after each command, so a page hears the newest at most every
+400 ms, and the last at once when nothing is left to check. A message of the server's own over
+64 MiB becomes an error (`languages/_remote/child.ts`).
 
 **Goals carry their names** (the goals kind's `name`), each as its language prints it: Lean's
 `case succ`, Rocq's `?base`. Rocq names a goal only when asked: by `?[base]`, or for every case

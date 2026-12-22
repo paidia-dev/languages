@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adapt, type Endpoint, moduleName } from "./adapter.ts";
 
 type Json = Record<string, unknown>;
@@ -187,6 +187,86 @@ describe("the adapter", () => {
         params: { uri, version: 1, diagnostics: [] },
       },
     ]);
+  });
+
+  it("sends a few of many lists, and the last before nothing is left to check", () => {
+    vi.useFakeTimers();
+    const t = harness();
+    t.host({
+      id: 1,
+      method: "initialize",
+      params: { capabilities: { experimental: { playground: { features: ["checking"] } } } },
+    });
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    const lean = "file:///work/main.lean";
+    const progress = (processing: unknown[]) =>
+      t.server({
+        method: "$/lean/fileProgress",
+        params: { textDocument: { uri: lean, version: 1 }, processing },
+      });
+    const said = (line: number) => {
+      const range = { start: { line, character: 0 }, end: { line, character: 5 } };
+      return { range, severity: 3, message: "x".repeat(1000) };
+    };
+    progress([{ range: said(0).range, kind: 1 }]);
+    for (let i = 1; i <= 400; i++) {
+      t.server({
+        method: "textDocument/publishDiagnostics",
+        params: {
+          uri: lean,
+          version: 1,
+          diagnostics: Array.from({ length: i }, (_, n) => said(n)),
+        },
+      });
+      vi.advanceTimersByTime(5);
+    }
+    progress([]);
+    const lists = t.toHost
+      .filter((m) => m["method"] === "textDocument/publishDiagnostics")
+      .map((m) => (m["params"] as { diagnostics: Json[] }).diagnostics);
+    expect(lists.length).toBeLessThan(8);
+    expect(JSON.stringify(lists.at(-1)).length).toBeLessThan(300_000);
+    // The last one is of the whole document: what of it is left out is counted at its end.
+    expect(lists.at(-1)?.at(-1)?.["range"]).toEqual(said(399).range);
+    expect(t.toHost.at(-1)?.["params"]).toMatchObject({ ranges: [] });
+    vi.advanceTimersByTime(1000);
+    expect(t.toHost.at(-1)?.["method"]).toBe("playground/checking");
+    vi.useRealTimers();
+  });
+
+  it("sends a list that comes after the end of the check at once", () => {
+    vi.useFakeTimers();
+    const t = harness();
+    t.host({
+      id: 1,
+      method: "initialize",
+      params: { capabilities: { experimental: { playground: { features: ["checking"] } } } },
+    });
+    t.host({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "lean", version: 1, text: "" } },
+    });
+    const lean = "file:///work/main.lean";
+    const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } };
+    const publish = (diagnostics: unknown[]) =>
+      t.server({
+        method: "textDocument/publishDiagnostics",
+        params: { uri: lean, version: 1, diagnostics },
+      });
+    publish([]);
+    t.server({
+      method: "$/lean/fileProgress",
+      params: { textDocument: { uri: lean, version: 1 }, processing: [] },
+    });
+    publish([{ range, message: "bad" }]);
+    const lists = t.toHost
+      .filter((m) => m["method"] === "textDocument/publishDiagnostics")
+      .map((m) => (m["params"] as { diagnostics: Json[] }).diagnostics.length);
+    expect(lists).toEqual([0, 1]);
+    vi.useRealTimers();
   });
 
   it("gives a host without the goals kind Lean's plain goals", async () => {

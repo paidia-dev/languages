@@ -46,7 +46,13 @@ import {
   plainGoals,
   rpcRefs,
 } from "./goals.ts";
-import { MOST_DIAGNOSTICS, within } from "../_remote/messages.ts";
+import {
+  DIAGNOSTICS_EVERY,
+  MOST_DIAGNOSTICS,
+  type Newest,
+  newest,
+  within,
+} from "../_remote/messages.ts";
 import { OUTPUTS } from "./outputs.ts";
 import { joinRanges, type Processing, type Range, sameRanges, stillChecking } from "./progress.ts";
 import { compose, type Diagnostic, definesMain, renderRun, runner } from "./run.ts";
@@ -138,6 +144,11 @@ export function adapt({ host, server, root }: AdapterOptions): void {
   const hidden = new Set<string>();
   /** The latest diagnostics Lean published for each of its documents, with their version. */
   const diagnostics = new Map<string, { version: number; list: Diagnostic[] }>();
+  /**
+   * What the host is told of them. Lean says all of a document's again after each command; the
+   * host hears the newest a few times a second, and the last once nothing is left to check.
+   */
+  const news = new Map<string, Newest<Json>>();
   /** What Lean still checks in each of its documents, and what the host was last told. */
   const progress = new Map<string, Range[]>();
   const told = new Map<string, Range[]>();
@@ -190,6 +201,21 @@ export function adapt({ host, server, root }: AdapterOptions): void {
     for (const wake of waiting.splice(0)) wake();
   };
 
+  function newsOf(uri: string): Newest<Json> {
+    let known = news.get(uri);
+    if (!known) {
+      known = newest(DIAGNOSTICS_EVERY, (params) => {
+        const list = within(params["diagnostics"] as Diagnostic[], MOST_DIAGNOSTICS);
+        sendHost({
+          method: "textDocument/publishDiagnostics",
+          params: rewriteUris({ ...params, diagnostics: list }, toHostUri),
+        });
+      });
+      news.set(uri, known);
+    }
+    return known;
+  }
+
   // --- Lean's messages -----------------------------------------------------
 
   server.listen((raw) => {
@@ -239,13 +265,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
       diagnostics.set(uri, { version, list });
       notify();
       if (!toHost.has(uri)) return;
-      const shown = {
-        ...params,
-        diagnostics: within(
-          list.filter((d) => !d.isSilent),
-          MOST_DIAGNOSTICS,
-        ),
-      };
+      const shown = { ...params, diagnostics: list.filter((d) => !d.isSilent) };
       // Lean reports as it goes, and first reports nothing. A host that named `checking` (the
       // manifest's `remote.features`) hears what Lean still checks, so it gets the list at once;
       // for any other, an empty list waits for the end of that version's check, so that it sees
@@ -258,13 +278,16 @@ export function adapt({ host, server, root }: AdapterOptions): void {
         held.set(uri, { version, params: shown });
       else {
         held.delete(uri);
-        sendHost({ method, params: rewriteUris(shown, toHostUri) });
+        newsOf(uri).push(shown);
+        // Of a short document Lean says its only list after "nothing is left to check".
+        if (done.get(uri) === version) newsOf(uri).flush();
       }
     } else if (method === "$/lean/fileProgress") {
       const document = params["textDocument"] as { uri: string; version?: number };
       const ranges = stillChecking((params["processing"] as Processing[] | undefined) ?? []);
       progress.set(document.uri, ranges);
       notify();
+      if (ranges.length === 0) news.get(document.uri)?.flush();
       checking(document.uri, document.version, ranges);
       if (ranges.length === 0 && document.version !== undefined) {
         done.set(document.uri, document.version);
@@ -364,6 +387,8 @@ export function adapt({ host, server, root }: AdapterOptions): void {
         told.delete(uri);
         if (doc) {
           diagnostics.delete(doc.server);
+          news.get(doc.server)?.stop();
+          news.delete(doc.server);
           progress.delete(doc.server);
           held.delete(doc.server);
           done.delete(doc.server);
