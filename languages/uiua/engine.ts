@@ -10,7 +10,7 @@ import type { Range } from "@paidia/protocol";
 /** What a run left (engine/src/run.rs). */
 export interface Outcome {
   ok: boolean;
-  /** The status the program gave to `&exit`, which leaves nothing else. */
+  /** The status the program gave to `&exit`, which leaves nothing else, the remarks neither. */
   exit?: number;
   /** The values on the stack, in the order the program's lines left them. */
   values: { text?: string; svg?: string }[];

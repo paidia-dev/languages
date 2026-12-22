@@ -68,7 +68,7 @@ let
       inherit (self.packages.${system}) uiua-wasm uiua-workers;
       source = {
         name = "Uiua";
-        description = "Uiua ${locked "uiua"} in your browser: array programs in glyphs you type by name, run by Uiua's own interpreter on WebAssembly, with arrays drawn and pictures shown.";
+        description = "Uiua ${locked "uiua"} in your browser: array programs in glyphs you type by name, run by Uiua's own interpreter on WebAssembly, with arrays drawn and pictures shown. Its test blocks do not run.";
         aliases = [ "ua" ];
         extensions = [ ".ua" ];
         version = locked "uiua";

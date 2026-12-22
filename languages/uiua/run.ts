@@ -42,8 +42,8 @@ async function start(outputs: OutputDecl[]) {
             .join("");
 
         let pending = { stream: 1, text: "" };
-        // A program that never ends (the timeout) shows what it printed before: the first writes
-        // go at once, and only one that prints much has the rest sent every 40 ms.
+        // A program that never ends (the timeout) shows what it printed before, but for the end of
+        // a burst: the first writes go at once, a later one only 40 ms after the last that went.
         let writes = 0;
         let flushed = 0;
         const flush = () => {
