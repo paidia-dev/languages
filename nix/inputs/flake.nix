@@ -111,6 +111,28 @@
       flake = false;
     };
 
+    # MiniZinc, for its package (modules/languages/minizinc.nix, L55), built
+    # from its source for WebAssembly, with the two libraries its own build
+    # fetches (cmake/targets/libminizinc_parser.cmake: the versions there), and
+    # the one of its solvers that nixpkgs has an older release of. Moving
+    # MiniZinc is a decision: its `vendor.lock' says which solvers it takes.
+    minizinc = {
+      url = "https://github.com/MiniZinc/libminizinc/archive/refs/tags/2.11.1.tar.gz";
+      flake = false;
+    };
+    minizinc-tree-sitter = {
+      url = "https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v0.26.12.tar.gz";
+      flake = false;
+    };
+    minizinc-tree-feller = {
+      url = "https://github.com/Dekker1/tree-feller/archive/refs/tags/v0.1.1.tar.gz";
+      flake = false;
+    };
+    cbc = {
+      url = "https://github.com/coin-or/Cbc/archive/refs/tags/releases/2.10.13.tar.gz";
+      flake = false;
+    };
+
     # deduxit's logic suites, built for WebAssembly (`packages.deduxit-web'),
     # behind the logic packages (modules/languages/logic.nix, D37), at a
     # release tag: the packages move with deduxit's releases. It follows

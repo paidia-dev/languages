@@ -1,5 +1,18 @@
 {
   "nodes": {
+    "cbc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1773273522,
+        "narHash": "sha256-/tGKB4axpnnG7MTYfYinUTtIzaEc2G7TNFuSfx6M9t0=",
+        "type": "tarball",
+        "url": "https://github.com/coin-or/Cbc/archive/refs/tags/releases/2.10.13.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/coin-or/Cbc/archive/refs/tags/releases/2.10.13.tar.gz"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1797383977,
@@ -199,6 +212,45 @@
         "type": "github"
       }
     },
+    "minizinc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797292561,
+        "narHash": "sha256-tjHEuIjVKzmuaESdT1C6ie28lykRyRL+aR7CYDwqPRc=",
+        "type": "tarball",
+        "url": "https://github.com/MiniZinc/libminizinc/archive/refs/tags/2.11.1.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/MiniZinc/libminizinc/archive/refs/tags/2.11.1.tar.gz"
+      }
+    },
+    "minizinc-tree-feller": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789347815,
+        "narHash": "sha256-+hiYLnJI6H+xtBcUAG+7LgHeSYupx+7yRXWWhwYfjto=",
+        "type": "tarball",
+        "url": "https://github.com/Dekker1/tree-feller/archive/refs/tags/v0.1.1.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/Dekker1/tree-feller/archive/refs/tags/v0.1.1.tar.gz"
+      }
+    },
+    "minizinc-tree-sitter": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1786194288,
+        "narHash": "sha256-Fyp3eyvvP8NFVgGt+RxBA1Q2ujNVXgGr6SvDCMDas0Q=",
+        "type": "tarball",
+        "url": "https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v0.26.12.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v0.26.12.tar.gz"
+      }
+    },
     "mirage-opam-overlays": {
       "flake": false,
       "locked": {
@@ -395,6 +447,7 @@
     },
     "root": {
       "inputs": {
+        "cbc": "cbc",
         "crane": "crane",
         "deduxit": "deduxit",
         "devshell": "devshell",
@@ -402,6 +455,9 @@
         "ghc-wasm-meta": "ghc-wasm-meta",
         "import-tree": "import-tree",
         "koka-dev": "koka-dev",
+        "minizinc": "minizinc",
+        "minizinc-tree-feller": "minizinc-tree-feller",
+        "minizinc-tree-sitter": "minizinc-tree-sitter",
         "nixpkgs": "nixpkgs",
         "opam-nix": "opam-nix",
         "opam-repository": "opam-repository",
