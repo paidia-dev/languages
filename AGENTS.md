@@ -81,8 +81,11 @@ fix-ups as consuming sites report them.
    headers), HOL Light's old licence, `LicenseRef-HOL-Light`, `BlueOak-1.0.0`, `HPND`, `SMLNJ`,
    `Boehm-GC`, `PSF-2.0`, MIT's and Symbolics' notices on `loop`, `LicenseRef-MIT-Symbolics-Loop`,
    Boeing's on `defpackage`, `LicenseRef-Boeing-Defpackage`, the Internet Society's on RFC 3492's
-   sample code, `LicenseRef-RFC-3492`, `MIT-Wu` (Dart's `BigInt`), and code its author put in the
-   public domain, `LicenseRef-Public-Domain` (the author, 2026-12-22). Any other: ask first.
+   sample code, `LicenseRef-RFC-3492`, `MIT-Wu` (Dart's `BigInt`), `Xfig` (R's X-splines),
+   `libpng-2.0`, `HPND-sell-variant` (Fontconfig), AT&T's notice on R's `loess`,
+   `LicenseRef-ATT-Loess`, the word "Unlimited" on R's packages KernSmooth and boot,
+   `LicenseRef-Unlimited`, and code its author put in the public domain,
+   `LicenseRef-Public-Domain` (the author, 2026-12-22). Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
    where it would otherwise not work.
