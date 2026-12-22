@@ -11,8 +11,10 @@
 #   sysroot  share/sysroot, share/resource: wasi-libc, libc++ (with C++ exceptions and without)
 #            and compiler-rt's builtins, as the WASI SDK releases them
 #            (github.com/WebAssembly/wasi-sdk), and clang's own headers
-#   runtime  ubsan.o, start.o, std.o, std.compat.o: what every program is linked with besides
-#            (languages/cc/runtime)
+#   libc     the C library's functions that a small patch changes (libc.patch), compiled anew into
+#            the SDK's archives
+#   runtime  ubsan.o, library.a, start.o, std.o, std.compat.o: what every program is linked with
+#            besides (languages/cc/runtime)
 #   files    c.tar, cpp.tar: the headers and libraries the workers put into their file system, for
 #            both languages and for C++ besides, without what no program here can use; and
 #            modules.tar, the sources of libc++'s modules
@@ -20,6 +22,7 @@
 #            (languages/cc/modules.ts)
 #   licenses the licences of all that is in them
 #
+# `libc' and `runtime' are no port either: they say in words what would else end a program silently.
 # Each is a derivation of its own, so that an edit to the workers never rebuilds LLVM. The compiler
 # that builds it is nixpkgs' clang of the same major version.
 { pkgs, lib }:
@@ -39,6 +42,11 @@ let
   host = pkgs.${"llvmPackages_${major}"};
   clang = host.clang-unwrapped;
   target = "wasm32-wasip1";
+  # Only where a patch was made for: no fuzz.
+  patchFlags = [
+    "-p1"
+    "-F0"
+  ];
 
   src = pkgs.applyPatches {
     name = "llvm-project-${version}-wasi";
@@ -54,9 +62,10 @@ let
         --exclude='*/*/'{test,unittests}
     '';
     patches = [ yowasp ];
+    inherit patchFlags;
   };
 
-  # The C library's source at the commit the SDK is built from (the sysroot's VERSION): its licences.
+  # The C library's source at the commit the SDK is built from (the sysroot's VERSION).
   wasi-libc = pkgs.fetchFromGitHub {
     owner = "WebAssembly";
     repo = "wasi-libc";
@@ -157,6 +166,7 @@ let
           name = "llvm-project-${version}-clangd";
           inherit src;
           patches = [ ./clangd.patch ];
+          inherit patchFlags;
         })
         (
           options
@@ -177,23 +187,74 @@ let
     cp build/bin/clangd $out/bin/clangd.wasm
   '';
 
+  # What compiles for the programs: their processor, the SDK's headers.
+  forPrograms = "--target=${target} --sysroot=${sysroot}/share/sysroot -resource-dir ${sysroot}/share/resource -mcpu=lime1 -O2";
+
+  # The SDK prints and reads `long double' by an archive of its own; here every program can.
+  libc =
+    pkgs.runCommand "cc-libc"
+      {
+        nativeBuildInputs = [ host.llvm ];
+        src = pkgs.applyPatches {
+          name = "wasi-libc-playground";
+          src = wasi-libc;
+          patches = [ ./libc.patch ];
+          inherit patchFlags;
+        };
+      }
+      ''
+        lib=${sysroot}/share/sysroot/lib/${target}
+        musl=$src/libc-top-half/musl
+        # As the C library's own CMakeLists.txt compiles them.
+        flags=(${forPrograms} -std=gnu17 -w -DNDEBUG -fno-trapping-math -mthread-model single)
+        top=(-I$musl/src/{include,internal} -I$musl/arch/{wasm32,generic}
+          -I$src/libc-top-half/headers/private)
+        mkdir long new
+        ( cd long && llvm-ar x $lib/libc-printscan-long-double.a )
+        for file in stdio/{vfprintf,vfscanf,vfwprintf,vfwscanf} internal/intscan; do
+          ${clang}/bin/clang "''${flags[@]}" "''${top[@]}" -c $musl/src/$file.c \
+            -o new/''${file#*/}.c.obj
+        done
+        ${clang}/bin/clang "''${flags[@]}" -I$src/dlmalloc/include -c $src/dlmalloc/src/dlmalloc.c \
+          -o new/dlmalloc.c.obj
+        ${clang}/bin/clang "''${flags[@]}" -c $src/libc-bottom-half/signal/signal.c -o signal.c.obj
+        mkdir -p $out/{include,lib}
+        cp $lib/lib{c,wasi-emulated-signal}.a $out/lib/
+        chmod u+w $out/lib/*
+        llvm-ar r $out/lib/libc.a long/{floatscan,strtod,wcstod}.c.obj new/*
+        llvm-ar r $out/lib/libwasi-emulated-signal.a signal.c.obj
+        cp $musl/include/inttypes.h $out/include/
+      '';
+
   # As the workers compile C++ (languages/cc/toolchain.ts).
-  runtime = pkgs.runCommand "cc-runtime" { nativeBuildInputs = [ host.lld ]; } ''
-    mkdir $out
-    flags=(--target=${target} --sysroot=${sysroot}/share/sysroot
-      -resource-dir ${sysroot}/share/resource -mcpu=lime1 -O2 -Wall -Wextra -Werror)
-    cpp=(-std=c++26 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false)
-    ${clang}/bin/clang "''${flags[@]}" -std=c23 -c ${../../../languages/cc/runtime/ubsan.c} -o $out/ubsan.o
-    ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" -c ${../../../languages/cc/runtime/start.cpp} -o $out/start.o
-    # The standard library's modules hold no code but their initializers, which `import' calls.
-    module=(-w -Wno-reserved-module-identifier -fmodule-file=std=std.pcm
-      -D_WASI_EMULATED_{GETPID,MMAN,PROCESS_CLOCKS,SIGNAL})
-    for name in std std.compat; do
-      ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" "''${module[@]}" \
-        --precompile ${sysroot}/share/sysroot/share/libc++/v1/$name.cppm -o $name.pcm
-      ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" "''${module[@]}" -c $name.pcm -o $out/$name.o
-    done
-  '';
+  runtime =
+    pkgs.runCommand "cc-runtime"
+      {
+        nativeBuildInputs = [
+          host.lld
+          host.llvm
+        ];
+      }
+      ''
+        mkdir $out
+        flags=(${forPrograms} -Wall -Wextra -Werror)
+        cpp=(-std=c++26 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false)
+        for name in ubsan main library; do
+          ${clang}/bin/clang "''${flags[@]}" -std=gnu23 -D_WASI_EMULATED_SIGNAL \
+            -c ${../../../languages/cc/runtime}/$name.c -o $name.o
+        done
+        cp ubsan.o $out/
+        llvm-ar rc $out/library.a main.o library.o
+        ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" -c ${../../../languages/cc/runtime}/start.cpp -o $out/start.o
+        # The standard library's modules hold no code but their initializers, which `import' calls.
+        module=(-w -Wno-reserved-module-identifier -fmodule-file=std=std.pcm
+          -D_WASI_EMULATED_{GETPID,MMAN,PROCESS_CLOCKS,SIGNAL})
+        for name in std std.compat; do
+          ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" "''${module[@]}" \
+            --precompile ${sysroot}/share/sysroot/share/libc++/v1/$name.cppm -o $name.pcm
+          ${clang}/bin/clang++ "''${flags[@]}" "''${cpp[@]}" "''${module[@]}" -c $name.pcm -o $out/$name.o
+        done
+      '';
 
   files = pkgs.runCommand "cc-files" { nativeBuildInputs = [ host.llvm ]; } ''
     mkdir -p $out c/{sysroot/lib/${target},sysroot/lib/playground,resource/include} \
@@ -202,13 +263,15 @@ let
     cp -r ${sysroot}/share/sysroot/include c/sysroot/
     chmod -R u+w c
     rm -r c/sysroot/include/{c++,${target}/{eh,noeh}}
-    cp $lib/{crt1-command.o,lib{c,m,c-printscan-long-double,setjmp,wasi-emulated-{getpid,mman,process-clocks,signal}}.a} \
-      c/sysroot/lib/${target}/
+    cp $lib/{crt1-command.o,lib{m,setjmp,wasi-emulated-{getpid,mman,process-clocks}}.a} \
+      ${libc}/lib/*.a c/sysroot/lib/${target}/
+    cp ${libc}/include/* c/sysroot/include/${target}/
+    chmod -R u+w c
     # Two functions with licences of their own that a program of today has no use for.
     llvm-ar d c/sysroot/lib/${target}/libc.a {crypt{,_r,_blowfish,_des,_md5,_sha256,_sha512},encrypt,fmtmsg}.c.obj
     rm c/sysroot/include/${target}/{crypt,fmtmsg}.h
     cp -r ${sysroot}/share/resource/lib c/resource/
-    cp ${runtime}/ubsan.o c/sysroot/lib/playground/
+    cp ${runtime}/{ubsan.o,library.a} c/sysroot/lib/playground/
     # clang's own headers that name no other processor.
     ( cd ${sysroot}/share/resource/include
       cp __std* __float* float.h inttypes.h iso646.h limits.h std*.h tgmath.h unwind.h varargs.h \

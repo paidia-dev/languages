@@ -6,7 +6,8 @@
  * meaning. The host shows it (../program.ts). The data structures are the sanitizer's interface
  * (ubsan_handlers.h, ubsan_value.h).
  *
- * `flush` is for the host too, which wants what was printed before anything else it shows.
+ * library.c ends a program the same way, by `__playground_stop`. `flush` is for the host, which
+ * wants what was printed before anything else it shows.
  */
 #include <stdarg.h>
 #include <stdint.h>
@@ -45,7 +46,10 @@ static _Noreturn void report(const struct place *at, const char *format, ...) {
   _exit(1);
 }
 
-__attribute__((export_name("flush"))) void flush_output(void) { fflush(stdout); }
+_Noreturn void __playground_stop(const char *message);
+_Noreturn void __playground_stop(const char *message) { report(0, "%s", message); }
+
+__attribute__((export_name("flush"))) void __playground_flush(void) { fflush(stdout); }
 
 struct text {
   char is[64];

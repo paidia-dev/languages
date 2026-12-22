@@ -26,18 +26,26 @@ const E = {
   spipe: 70,
 } as const;
 
+/** What Chromium, Firefox and WebKit say when a module's calls nest too deeply for them. */
+export const STACK_FULL = /call stack|recursion|stack overflow/i;
+
 const TYPE = { device: 2, directory: 3, file: 4, stream: 6 } as const;
 const ALL_RIGHTS = (1n << 30n) - 1n;
 const SEEK_AND_TELL = (1n << 2n) | (1n << 5n);
 
-export interface File {
+/** When a file or directory was read and changed, in nanoseconds since 1970. */
+interface Times {
+  read: bigint;
+  changed: bigint;
+}
+export interface File extends Times {
   type: "file";
   id: number;
   /** The content is the first `size` bytes; the rest is room to grow. */
   data: Uint8Array;
   size: number;
 }
-export interface Directory {
+export interface Directory extends Times {
   type: "directory";
   id: number;
   entries: Map<string, Node>;
@@ -46,22 +54,32 @@ export type Node = File | Directory;
 
 const segments = (path: string) => path.split("/").filter((s) => s !== "" && s !== ".");
 
-/** A file tree in memory. `room` bounds what a module may add to it, in bytes. */
+/**
+ * A file tree in memory. `room` bounds what a module may add to it, in bytes. `now` is the time a
+ * file is changed at, in nanoseconds since 1970: one and the same unless it is given, since clang
+ * compares the times of what it compiled before.
+ */
 export class Files {
   readonly root: Directory;
   room: number;
+  readonly now: () => bigint;
   #ids = 0;
 
-  constructor(room = Number.POSITIVE_INFINITY) {
+  constructor(room = Number.POSITIVE_INFINITY, now = () => 0n) {
     this.room = room;
+    this.now = now;
     this.root = this.directory();
   }
 
+  #times(): Times {
+    const now = this.now();
+    return { read: now, changed: now };
+  }
   directory(): Directory {
-    return { type: "directory", id: ++this.#ids, entries: new Map() };
+    return { type: "directory", id: ++this.#ids, entries: new Map(), ...this.#times() };
   }
   file(data: Uint8Array): File {
-    return { type: "file", id: ++this.#ids, data, size: data.length };
+    return { type: "file", id: ++this.#ids, data, size: data.length, ...this.#times() };
   }
 
   /**
@@ -127,9 +145,14 @@ export class Files {
     }
     this.room -= size - file.size;
     file.size = size;
+    file.changed = this.now();
     return true;
   }
 }
+
+const nanoseconds = (milliseconds: number) => BigInt(Math.round(milliseconds * 1000)) * 1000n;
+/** The time of day, in nanoseconds since 1970. */
+export const timeOfDay = () => nanoseconds(Date.now());
 
 export interface Options {
   files: Files;
@@ -245,6 +268,7 @@ export class Wasi {
       if (!descriptor || !file) return this.#node(fd) ? E.isdir : E.badf;
       source = file.data.subarray(0, file.size);
       position = from ?? descriptor.position;
+      file.read = this.#options.files.now();
     }
     let read = 0;
     for (const buffer of this.#buffers(list, count)) {
@@ -275,6 +299,7 @@ export class Wasi {
         const end = position + buffer.length;
         if (end > file.size && !this.#options.files.resize(file, end)) return E.nospc;
         file.data.set(buffer, position);
+        file.changed = this.#options.files.now();
         position = end;
         written += buffer.length;
       }
@@ -297,12 +322,29 @@ export class Wasi {
     view.setBigUint64(out + 24, 1n, true);
     const size = typeof target === "object" && target.type === "file" ? target.size : 0;
     view.setBigUint64(out + 32, BigInt(size), true);
+    if (typeof target === "object") {
+      view.setBigUint64(out + 40, target.read, true);
+      // The last is the time of a change to what is said of the file, which has none of its own.
+      view.setBigUint64(out + 48, target.changed, true);
+      view.setBigUint64(out + 56, target.changed, true);
+    }
+    return E.ok;
+  }
+
+  /** Sets a file's times: `flags` say which, and whether to the given time or to now. */
+  #setTimes(node: Node | undefined, read: bigint, changed: bigint, flags: number): number {
+    if (!node) return E.badf;
+    const now = this.#options.files.now();
+    if (flags & 1) node.read = read;
+    if (flags & 2) node.read = now;
+    if (flags & 4) node.changed = changed;
+    if (flags & 8) node.changed = now;
     return E.ok;
   }
 
   #now(clock: number): bigint {
     // 0 is the time of day; 1 a clock that never goes back, 2 and 3 the processor's time.
-    return BigInt(Math.round((clock === 0 ? Date.now() : performance.now()) * 1000)) * 1000n;
+    return clock === 0 ? timeOfDay() : nanoseconds(performance.now());
   }
 
   /** Waits for the soonest of the subscribed clocks. Nothing can block here, so it computes. */
@@ -360,6 +402,12 @@ export class Wasi {
     const environment = this.#strings([]);
     const known = (fd: number) => (this.#descriptors.has(fd) ? E.ok : E.badf);
     const unsupported = () => E.notsup;
+    /** Gives a name in a directory to a file or directory, or to none. */
+    const link = (parent: Directory, name: string, node?: Node) => {
+      if (node) parent.entries.set(name, node);
+      else parent.entries.delete(name);
+      parent.changed = files.now();
+    };
     return {
       args_sizes_get: args.sizes,
       args_get: args.get,
@@ -392,7 +440,8 @@ export class Wasi {
       fd_allocate: unsupported,
       fd_datasync: known,
       fd_sync: known,
-      fd_filestat_set_times: known,
+      fd_filestat_set_times: (fd: number, read: bigint, changed: bigint, flags: number) =>
+        this.#setTimes(this.#node(fd), read, changed, flags),
       fd_fdstat_set_rights: known,
       fd_renumber: (from: number, to: number) => {
         const descriptor = this.#descriptors.get(from);
@@ -513,7 +562,7 @@ export class Wasi {
         if (!node) {
           if (!has(1)) return E.noent;
           node = files.file(new Uint8Array());
-          path.parent.entries.set(path.name, node);
+          link(path.parent, path.name, node);
         } else if (has(1) && has(4)) return E.exist;
         if (has(2) && node.type !== "directory") return E.notdir;
         if (has(8) && node.type === "file") files.resize(node, 0);
@@ -527,13 +576,23 @@ export class Wasi {
         const node = this.#path(fd, at, length)?.node;
         return node ? this.#stat(node, out) : E.noent;
       },
-      path_filestat_set_times: (fd: number, _lookup: number, at: number, length: number) =>
-        this.#path(fd, at, length)?.node ? E.ok : E.noent,
+      path_filestat_set_times: (
+        fd: number,
+        _lookup: number,
+        at: number,
+        length: number,
+        read: bigint,
+        changed: bigint,
+        flags: number,
+      ) => {
+        const node = this.#path(fd, at, length)?.node;
+        return node ? this.#setTimes(node, read, changed, flags) : E.noent;
+      },
       path_create_directory: (fd: number, at: number, length: number) => {
         const path = this.#path(fd, at, length);
         if (!path) return E.noent;
         if (path.node) return E.exist;
-        path.parent.entries.set(path.name, files.directory());
+        link(path.parent, path.name, files.directory());
         return E.ok;
       },
       path_remove_directory: (fd: number, at: number, length: number) => {
@@ -542,7 +601,7 @@ export class Wasi {
         if (path.node.type !== "directory") return E.notdir;
         if (path.name === "") return E.inval;
         if (path.node.entries.size > 0) return E.notempty;
-        path.parent.entries.delete(path.name);
+        link(path.parent, path.name);
         return E.ok;
       },
       path_unlink_file: (fd: number, at: number, length: number) => {
@@ -550,7 +609,7 @@ export class Wasi {
         if (!path?.node) return E.noent;
         if (path.node.type === "directory") return E.isdir;
         files.room += path.node.size;
-        path.parent.entries.delete(path.name);
+        link(path.parent, path.name);
         return E.ok;
       },
       path_rename: (
@@ -573,8 +632,8 @@ export class Wasi {
           if (from.node.type === "directory") return E.notdir;
           files.room += to.node.size;
         }
-        from.parent.entries.delete(from.name);
-        to.parent.entries.set(to.name, from.node);
+        link(from.parent, from.name);
+        link(to.parent, to.name, from.node);
         return E.ok;
       },
       // There are no links: none can be made, and nothing is one.

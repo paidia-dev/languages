@@ -1365,19 +1365,49 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 - **Sysroot.** wasi-libc, libc++ and compiler-rt from the WASI SDK 34, as released, without
   `crypt` and `fmtmsg`: each has a licence of its own and hardly a use. Not 35: its C++ exceptions
   need the compiler the SDK patches.
+- **A small patch for the C library** (`_cc/libc.patch`, compiled into the SDK's archive). C23's `%b`
+  of `printf` and `scanf` and the prefix `0b`, which musl's newest release lacks (it printed nothing from there
+  on, without an error); `malloc`'s own checks report a damaged heap; a signal ends a program with its status.
 - **Two workers.** `run` has clang and lld. `lsp` has clangd, a module of its own, so a page whose
   reader never presses Run never loads the compiler. WebAssembly has no processes, so clang's driver prints its commands (`-###`) and the worker runs
   each as an instance of its own over a file system in memory (`toolchain.ts`, `wasi.ts`).
 - **Speed.** libc++'s headers take seconds to read. The `#include`s at the top of a text are
-  precompiled when they change and read back after that: a later check takes about a fifteenth of
-  the first. `import std;` reads a module compiled with the package (`modules.ts`): the first run
+  precompiled the first time and read back after that: a later check takes about a fifteenth of
+  the first. The last four such heads are kept (some 14 MB of memory each), for a page of several playgrounds. `import std;` reads a module compiled with the package (`modules.ts`): the first run
   takes a third of the time that `<print>` and `<ranges>` do. A run compiles with `-O0`: twice as fast as `-O1`, and no
   undefined behaviour is optimized away before it is found.
-- **Undefined behaviour** ends the program with a message at its place: `-fsanitize=undefined` with
-  a runtime of ours (`runtime/ubsan.c`), since compiler-rt's has no WASI port and its minimal one says
-  neither the values nor the place. libc++'s hardening is on in debug
-  mode, so an index out of a vector's bounds says so. A trap says what it means: a full stack,
-  an address outside the memory.
+- **Undefined behaviour** that is found ends the program with a message, and its place where clang's
+  check has one:
+  - by `-fsanitize=undefined`, with a runtime of ours (`runtime/ubsan.c`), since compiler-rt's has no WASI
+    port and its minimal one says neither the values nor the place: a signed overflow, a division by
+    zero, a shift too far, an index outside an array of a declared size, a null or misaligned pointer, a
+    missing `return`. A tight loop takes twice as long with it;
+  - by libc++'s hardening in debug mode: an index out of a vector's bounds, an empty optional's value;
+  - by `-fstack-protector-strong`, when the function returns: a local array written past its end by a
+    pointer or by `strcpy`. No cost could be measured;
+  - by `malloc`'s checks: memory freed twice, or freed without `malloc`;
+  - by WebAssembly: an address outside the memory, a call through a wrong function pointer, a full stack.
+
+  **Not found:** a write to a string literal (WebAssembly has no read-only memory), an address that nothing
+  gave out but that lies in the memory, such as 16, a use after `free`, an index past the end of what
+  `malloc` gave. AddressSanitizer finds most of them, but has no runtime for WASI; clang's `local-bounds`
+  does nothing without optimization.
+- **A 32-bit program:** `long`, `size_t` and pointers have 4 bytes, `long long` 8. The WASI SDK has no
+  64-bit library.
+- **How deep calls may nest** is the browser's to say. A function of one `int` reaches 5,000 calls and not
+  10,000 in Chromium, 10,000 and not 20,000 in Firefox, 20,000 to 40,000 in WebKit; a native program 100,000.
+  The message names both causes, a recursion without an end and one too deep for the browser.
+- **What would end a program without a word** has a message. The linker's errors stand where the code first uses what is
+  missing (`linker.ts`: lld knows the name, LLVM's IR the line). A text without `main` says so, and `main`
+  may take the environment (`runtime/main.c`). A wait for another thread that would never end says that there are
+  none (`runtime/library.c`).
+- **Output comes at once,** line by line; only a program that prints more than 200 lines at a time has them
+  collected, every 40 ms (`languages/print.ts`). So what it printed before an endless loop is shown.
+- **Templates.** clang allows one to use itself 1024 deep, and fills the browser's stack before that.
+  Measured in Chromium, Firefox and WebKit, by the form of the template: clangd at 400 to 1,500, and a
+  clang that has just started, whose code is still the slow kind, in Chromium at 200. The editor allows 256,
+  so a template without its base case is an error of clang's at its place; a run that clang does not
+  survive is looked at again with 100.
 - **Exceptions** and `longjmp` are WebAssembly's own, in their final form (`exnref`, a probe). An
   exception nobody catches ends the program with libc++abi's words (`runtime/start.cpp`): the
   SDK's libc++abi says nothing.
@@ -1418,10 +1448,17 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 
   So a run may take 60 s in C and 90 s in C++.
 
-- **Missing.** Threads; AddressSanitizer and the sanitizer's `vptr` and `function` checks (no
-  runtime for WASI; a call through a pointer of another type traps by itself); a file system that
-  outlives the run; the network; assembly and debugging. A Markdown fence cannot say `c++`: the
-  framework's names take no `+`, so it is `cpp`, `cxx` or `cplusplus`.
+- **Missing.**
+  - Threads: `std::thread` fails with "Not supported".
+  - AddressSanitizer and the sanitizer's `vptr` and `function` checks (no runtime for WASI; a call
+    through a pointer of another type traps by itself).
+  - A file system that outlives the run, file permissions, the network, assembly and debugging.
+  - `<stdbit.h>`, which neither clang nor musl has. `expl` and `powl` have a `double`'s digits.
+  - Locales and time zones: a program may set any locale, and nothing changes; the time is UTC.
+  - In C++ `__COUNTER__` starts again after the `#include`s, which are precompiled. In the editor a hover on
+    `__LINE__` counts a page's hidden lines, of which clangd is not told; the run does not.
+  - A Markdown fence cannot say `c++`: the framework's names take no `+`, so it is `cpp`, `cxx` or
+    `cplusplus`.
 
 Checked by `<id>-conformance`, `<id>-examples`, `<id>-input` and `<id>-behaviour` (how a failing
 program says why, each output, `import std`, and the editor with each variant), the unit tests beside the

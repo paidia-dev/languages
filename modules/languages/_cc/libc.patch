@@ -1,0 +1,335 @@
+Changes to wasi-libc for the programs of the C and C++ packages.
+
+- `printf` and `scanf` know C23's `%b` and `%B`, `scanf` and `strtol` the prefix `0b`, and
+  `<inttypes.h>` their macros. musl's newest release has none of this.
+- The checks of `malloc` and `free` report a damaged heap (languages/cc/runtime/library.c); the C
+  library compiles them out.
+- A signal that ends the program ends it with the status 128 and its number, as a shell shows it,
+  and not by a trap of `abort`.
+
+--- a/dlmalloc/src/dlmalloc.c
++++ b/dlmalloc/src/dlmalloc.c
+@@ -12,8 +12,9 @@
+ // WebAssembly doesn't support shrinking linear memory.
+ #define MORECORE_CANNOT_TRIM 1
+ 
+-// Disable sanity checks to reduce code size.
+-#define ABORT __builtin_unreachable()
++// What the sanity checks found ends the program with a message.
++_Noreturn void __playground_heap(void);
++#define ABORT __playground_heap()
+ 
+ // If threads are enabled, enable support for threads.
+ #ifdef _REENTRANT
+--- a/libc-bottom-half/signal/signal.c
++++ b/libc-bottom-half/signal/signal.c
+@@ -25,17 +25,17 @@
+ 
+ _Noreturn static void core_handler(int sig) {
+   fprintf(stderr, "Program received fatal signal: %s\n", strsignal(sig));
+-  abort();
++  _Exit(128 + sig);
+ }
+ 
+ _Noreturn static void terminate_handler(int sig) {
+   fprintf(stderr, "Program received termination signal: %s\n", strsignal(sig));
+-  abort();
++  _Exit(128 + sig);
+ }
+ 
+ _Noreturn static void stop_handler(int sig) {
+   fprintf(stderr, "Program received stop signal: %s\n", strsignal(sig));
+-  abort();
++  _Exit(128 + sig);
+ }
+ 
+ static void continue_handler(int sig) {
+--- a/libc-top-half/musl/include/inttypes.h
++++ b/libc-top-half/musl/include/inttypes.h
+@@ -222,6 +222,49 @@
+ #define SCNuPTR __PRIPTR "u"
+ #define SCNxPTR __PRIPTR "x"
+ 
++#define PRIb8  "b"
++#define PRIb16 "b"
++#define PRIb32 "b"
++#define PRIb64 __PRI64 "b"
++#define PRIbLEAST8  "b"
++#define PRIbLEAST16 "b"
++#define PRIbLEAST32 "b"
++#define PRIbLEAST64 __PRI64 "b"
++#define PRIbFAST8  "b"
++#define PRIbFAST16 "b"
++#define PRIbFAST32 "b"
++#define PRIbFAST64 __PRI64 "b"
++#define PRIbMAX __PRI64 "b"
++#define PRIbPTR __PRIPTR "b"
++#define PRIB8  "B"
++#define PRIB16 "B"
++#define PRIB32 "B"
++#define PRIB64 __PRI64 "B"
++#define PRIBLEAST8  "B"
++#define PRIBLEAST16 "B"
++#define PRIBLEAST32 "B"
++#define PRIBLEAST64 __PRI64 "B"
++#define PRIBFAST8  "B"
++#define PRIBFAST16 "B"
++#define PRIBFAST32 "B"
++#define PRIBFAST64 __PRI64 "B"
++#define PRIBMAX __PRI64 "B"
++#define PRIBPTR __PRIPTR "B"
++#define SCNb8   "hhb"
++#define SCNb16  "hb"
++#define SCNb32  "b"
++#define SCNb64  __PRI64 "b"
++#define SCNbLEAST8  "hhb"
++#define SCNbLEAST16 "hb"
++#define SCNbLEAST32 "b"
++#define SCNbLEAST64 __PRI64 "b"
++#define SCNbFAST8  "hhb"
++#define SCNbFAST16 "b"
++#define SCNbFAST32 "b"
++#define SCNbFAST64 __PRI64 "b"
++#define SCNbMAX __PRI64 "b"
++#define SCNbPTR __PRIPTR "b"
++
+ #ifdef __cplusplus
+ }
+ #endif
+--- a/libc-top-half/musl/src/internal/intscan.c
++++ b/libc-top-half/musl/src/internal/intscan.c
+@@ -38,9 +38,9 @@
+ 		neg = -(c=='-');
+ 		c = shgetc(f);
+ 	}
+-	if ((base == 0 || base == 16) && c=='0') {
++	if ((base == 0 || base == 16 || base == 2) && c=='0') {
+ 		c = shgetc(f);
+-		if ((c|32)=='x') {
++		if (base != 2 && (c|32)=='x') {
+ 			c = shgetc(f);
+ 			if (val[c]>=16) {
+ 				shunget(f);
+@@ -49,6 +49,15 @@
+ 				return 0;
+ 			}
+ 			base = 16;
++		} else if (base != 16 && (c|32)=='b') {
++			c = shgetc(f);
++			if (val[c]>=2) {
++				shunget(f);
++				if (pok) shunget(f);
++				else shlim(f, 0);
++				return 0;
++			}
++			base = 2;
+ 		} else if (base == 0) {
+ 			base = 8;
+ 		}
+--- a/libc-top-half/musl/src/stdio/vfprintf.c
++++ b/libc-top-half/musl/src/stdio/vfprintf.c
+@@ -54,6 +54,7 @@
+ 	{ /* 0: bare types */
+ 		S('d') = INT, S('i') = INT,
+ 		S('o') = UINT, S('u') = UINT, S('x') = UINT, S('X') = UINT,
++		S('b') = UINT, S('B') = UINT,
+ 		S('e') = DBL, S('f') = DBL, S('g') = DBL, S('a') = DBL,
+ 		S('E') = DBL, S('F') = DBL, S('G') = DBL, S('A') = DBL,
+ 		S('c') = INT, S('C') = UINT,
+@@ -64,6 +65,7 @@
+ 	}, { /* 1: l-prefixed */
+ 		S('d') = LONG, S('i') = LONG,
+ 		S('o') = ULONG, S('u') = ULONG, S('x') = ULONG, S('X') = ULONG,
++		S('b') = ULONG, S('B') = ULONG,
+ 		S('e') = DBL, S('f') = DBL, S('g') = DBL, S('a') = DBL,
+ 		S('E') = DBL, S('F') = DBL, S('G') = DBL, S('A') = DBL,
+ 		S('c') = UINT, S('s') = PTR, S('n') = PTR,
+@@ -72,17 +74,20 @@
+ 		S('d') = LLONG, S('i') = LLONG,
+ 		S('o') = ULLONG, S('u') = ULLONG,
+ 		S('x') = ULLONG, S('X') = ULLONG,
++		S('b') = ULLONG, S('B') = ULLONG,
+ 		S('n') = PTR,
+ 	}, { /* 3: h-prefixed */
+ 		S('d') = SHORT, S('i') = SHORT,
+ 		S('o') = USHORT, S('u') = USHORT,
+ 		S('x') = USHORT, S('X') = USHORT,
++		S('b') = USHORT, S('B') = USHORT,
+ 		S('n') = PTR,
+ 		S('h') = HHPRE,
+ 	}, { /* 4: hh-prefixed */
+ 		S('d') = CHAR, S('i') = CHAR,
+ 		S('o') = UCHAR, S('u') = UCHAR,
+ 		S('x') = UCHAR, S('X') = UCHAR,
++		S('b') = UCHAR, S('B') = UCHAR,
+ 		S('n') = PTR,
+ 	}, { /* 5: L-prefixed */
+ 		S('e') = LDBL, S('f') = LDBL, S('g') = LDBL, S('a') = LDBL,
+@@ -92,11 +97,13 @@
+ 		S('d') = PDIFF, S('i') = PDIFF,
+ 		S('o') = SIZET, S('u') = SIZET,
+ 		S('x') = SIZET, S('X') = SIZET,
++		S('b') = SIZET, S('B') = SIZET,
+ 		S('n') = PTR,
+ 	}, { /* 7: j-prefixed */
+ 		S('d') = IMAX, S('i') = IMAX,
+ 		S('o') = UMAX, S('u') = UMAX,
+ 		S('x') = UMAX, S('X') = UMAX,
++		S('b') = UMAX, S('B') = UMAX,
+ 		S('n') = PTR,
+ 	}
+ };
+@@ -182,6 +189,12 @@
+ 	return s;
+ }
+ 
++static char *fmt_b(uintmax_t x, char *s)
++{
++	for (; x; x>>=1) *--s = '0' + (x&1);
++	return s;
++}
++
+ static char *fmt_u(uintmax_t x, char *s)
+ {
+ 	unsigned long y;
+@@ -472,7 +485,7 @@
+ 	unsigned st, ps;
+ 	int cnt=0, l=0;
+ 	size_t i;
+-	char buf[sizeof(uintmax_t)*3];
++	char buf[sizeof(uintmax_t)*CHAR_BIT];
+ 	const char *prefix;
+ 	int t, pl;
+ 	wchar_t wc[2], *ws;
+@@ -599,6 +612,10 @@
+ 			a = fmt_x(arg.i, z, t&32);
+ 			if (arg.i && (fl & ALT_FORM)) prefix+=(t>>4), pl=2;
+ 			goto ifmt_tail;
++		case 'b': case 'B':
++			a = fmt_b(arg.i, z);
++			if (arg.i && (fl & ALT_FORM)) prefix = t=='b' ? "0b" : "0B", pl=2;
++			goto ifmt_tail;
+ 		case 'o':
+ 			a = fmt_o(arg.i, z);
+ 			if ((fl&ALT_FORM) && p<z-a+1) p=z-a+1;
+--- a/libc-top-half/musl/src/stdio/vfscanf.c
++++ b/libc-top-half/musl/src/stdio/vfscanf.c
+@@ -158,7 +158,7 @@
+ 		case 'L':
+ 			size = SIZE_L;
+ 			break;
+-		case 'd': case 'i': case 'o': case 'u': case 'x':
++		case 'd': case 'i': case 'o': case 'u': case 'x': case 'b':
+ 		case 'a': case 'e': case 'f': case 'g':
+ 		case 'A': case 'E': case 'F': case 'G': case 'X':
+ 		case 's': case 'c': case '[':
+@@ -291,6 +291,9 @@
+ 		case 'x':
+ 			base = 16;
+ 			goto int_common;
++		case 'b':
++			base = 2;
++			goto int_common;
+ 		case 'o':
+ 			base = 8;
+ 			goto int_common;
+--- a/libc-top-half/musl/src/stdio/vfwprintf.c
++++ b/libc-top-half/musl/src/stdio/vfwprintf.c
+@@ -47,6 +47,7 @@
+ 	{ /* 0: bare types */
+ 		S('d') = INT, S('i') = INT,
+ 		S('o') = UINT, S('u') = UINT, S('x') = UINT, S('X') = UINT,
++		S('b') = UINT, S('B') = UINT,
+ 		S('e') = DBL, S('f') = DBL, S('g') = DBL, S('a') = DBL,
+ 		S('E') = DBL, S('F') = DBL, S('G') = DBL, S('A') = DBL,
+ 		S('c') = INT, S('C') = UINT,
+@@ -57,6 +58,7 @@
+ 	}, { /* 1: l-prefixed */
+ 		S('d') = LONG, S('i') = LONG,
+ 		S('o') = ULONG, S('u') = ULONG, S('x') = ULONG, S('X') = ULONG,
++		S('b') = ULONG, S('B') = ULONG,
+ 		S('e') = DBL, S('f') = DBL, S('g') = DBL, S('a') = DBL,
+ 		S('E') = DBL, S('F') = DBL, S('G') = DBL, S('A') = DBL,
+ 		S('c') = UINT, S('s') = PTR, S('n') = PTR,
+@@ -65,17 +67,20 @@
+ 		S('d') = LLONG, S('i') = LLONG,
+ 		S('o') = ULLONG, S('u') = ULLONG,
+ 		S('x') = ULLONG, S('X') = ULLONG,
++		S('b') = ULLONG, S('B') = ULLONG,
+ 		S('n') = PTR,
+ 	}, { /* 3: h-prefixed */
+ 		S('d') = SHORT, S('i') = SHORT,
+ 		S('o') = USHORT, S('u') = USHORT,
+ 		S('x') = USHORT, S('X') = USHORT,
++		S('b') = USHORT, S('B') = USHORT,
+ 		S('n') = PTR,
+ 		S('h') = HHPRE,
+ 	}, { /* 4: hh-prefixed */
+ 		S('d') = CHAR, S('i') = CHAR,
+ 		S('o') = UCHAR, S('u') = UCHAR,
+ 		S('x') = UCHAR, S('X') = UCHAR,
++		S('b') = UCHAR, S('B') = UCHAR,
+ 		S('n') = PTR,
+ 	}, { /* 5: L-prefixed */
+ 		S('e') = LDBL, S('f') = LDBL, S('g') = LDBL, S('a') = LDBL,
+@@ -85,11 +90,13 @@
+ 		S('d') = PDIFF, S('i') = PDIFF,
+ 		S('o') = SIZET, S('u') = SIZET,
+ 		S('x') = SIZET, S('X') = SIZET,
++		S('b') = SIZET, S('B') = SIZET,
+ 		S('n') = PTR,
+ 	}, { /* 7: j-prefixed */
+ 		S('d') = IMAX, S('i') = IMAX,
+ 		S('o') = UMAX, S('u') = UMAX,
+ 		S('x') = UMAX, S('X') = UMAX,
++		S('b') = UMAX, S('B') = UMAX,
+ 		S('n') = PTR,
+ 	}
+ };
+@@ -165,7 +172,7 @@
+ static const char sizeprefix['y'-'a'] = {
+ ['a'-'a']='L', ['e'-'a']='L', ['f'-'a']='L', ['g'-'a']='L',
+ ['d'-'a']='j', ['i'-'a']='j', ['o'-'a']='j', ['u'-'a']='j', ['x'-'a']='j',
+-['p'-'a']='j'
++['p'-'a']='j', ['b'-'a']='j'
+ };
+ 
+ static int wprintf_core(FILE *f, const wchar_t *fmt, va_list *ap, union arg *nl_arg, int *nl_type)
+@@ -342,7 +349,7 @@
+ 
+ 			l = fprintf(f, charfmt, w, p, arg.f);
+ 			break;
+-		case 'd': case 'i': case 'o': case 'u': case 'x': case 'p':
++		case 'd': case 'i': case 'o': case 'u': case 'x': case 'p': case 'b':
+ 			snprintf(charfmt, sizeof charfmt, "%%%s%s%s%s%s*.*%c%c",
+ 				"#"+!(fl & ALT_FORM),
+ 				"+"+!(fl & MARK_POS),
+@@ -369,7 +376,7 @@
+ 			l = fprintf(f, charfmt, w, p, arg.f);
+ 			break;
+ #endif
+-		case 'd': case 'i': case 'o': case 'u': case 'x': case 'p':
++		case 'd': case 'i': case 'o': case 'u': case 'x': case 'p': case 'b':
+ 			l = fprintf(f, charfmt, w, p, arg.i);
+ 			break;
+ 		}
+--- a/libc-top-half/musl/src/stdio/vfwscanf.c
++++ b/libc-top-half/musl/src/stdio/vfwscanf.c
+@@ -173,7 +173,7 @@
+ 		case 'L':
+ 			size = SIZE_L;
+ 			break;
+-		case 'd': case 'i': case 'o': case 'u': case 'x':
++		case 'd': case 'i': case 'o': case 'u': case 'x': case 'b':
+ 		case 'a': case 'e': case 'f': case 'g':
+ 		case 'A': case 'E': case 'F': case 'G': case 'X':
+ 		case 's': case 'c': case '[':
+@@ -294,7 +294,7 @@
+ 			}
+ 			break;
+ 
+-		case 'd': case 'i': case 'o': case 'u': case 'x':
++		case 'd': case 'i': case 'o': case 'u': case 'x': case 'b':
+ 		case 'a': case 'e': case 'f': case 'g':
+ 		case 'A': case 'E': case 'F': case 'G': case 'X':
+ 		case 'p':

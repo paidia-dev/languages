@@ -7,18 +7,21 @@
  * driver only says what it would run (`-###`), and each command runs here, one instance each.
  *
  * C++'s headers take seconds to read. The text's head of `#include`s is precompiled the first
- * time (`-emit-pch`), and read back while it stays the same: a check, a completion or a run then
- * reads the reader's own lines only. The standard library's modules (`import std;`) take several
+ * time (`-emit-pch`), and read back while it is one of the last few: a check, a completion or a run
+ * then reads the reader's own lines only. The standard library's modules (`import std;`) take several
  * times as long: they are compiled when the package is built (./modules.ts), and loaded when a
  * text first imports them.
  */
 import { type LanguageId, MAIN, type Source, splitHead } from "./source.ts";
 import { untar } from "./tar.ts";
-import { Files, Wasi } from "./wasi.ts";
+import { Files, STACK_FULL, Wasi } from "./wasi.ts";
 
-/** The newest standard clang knows of each language, and the warnings a teacher would turn on. */
+/**
+ * The newest standard clang knows of each language. C in clang's own mode, `gnu`: in the strict one
+ * the C library hides what POSIX adds to C's headers, `M_PI`, `getline` and `nanosleep` too.
+ */
 export const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> = {
-  c: { driver: "clang", flags: ["-std=c23"] },
+  c: { driver: "clang", flags: ["-std=gnu23"] },
   // libc++'s own checks: an index out of a vector's bounds, an empty optional's value.
   cpp: {
     driver: "clang++",
@@ -29,6 +32,14 @@ export const LANGUAGE: Record<LanguageId, { driver: string; flags: string[] }> =
     ],
   },
 };
+/**
+ * How deep a C++ template may use itself in the editor. clang allows 1024, a browser's stack far
+ * less: a template without its base case would end clangd, where with this it says so at its
+ * place.
+ */
+export const EDITOR_DEPTH = "-ftemplate-depth=256";
+/** The same for a second look at what ended clang: a fresh clang has slower code and larger frames. */
+const SAFE_DEPTH = "-ftemplate-depth=100";
 export const FLAGS = [
   "--sysroot=/sysroot",
   "-resource-dir",
@@ -50,30 +61,36 @@ export const FLAGS = [
 /**
  * What the standard leaves undefined ends the program with a message (runtime/ubsan.c). Two
  * checks are out: a call through a function pointer of another type traps by itself in
- * WebAssembly, and `vptr` needs a runtime in C++.
+ * WebAssembly, and `vptr` needs a runtime in C++. The last option finds what a function writes past
+ * the end of a local array, by a pointer or a function of the library. `local-bounds` would find an
+ * index through a pointer, but does nothing without optimization.
  */
 export const CHECKED = [
   "-fsanitize=undefined",
   "-fno-sanitize-recover=undefined",
   "-fno-sanitize=function,vptr",
+  "-fstack-protector-strong",
 ];
 const LINK = [
-  // The stack is as large as on Linux, below the data: an overflow leaves the memory, and traps.
+  // The stack of the program's data is as large as on Linux, and below everything else: an overflow
+  // leaves the memory, and traps. How deep calls may nest is the browser's to say, and far less.
   "-Wl,-z,stack-size=8388608",
   "-Wl,--stack-first",
   "-Wl,--export=__stack_pointer",
   "-Wl,--max-memory=536870912",
   "-Wl,--strip-debug",
   "-lsetjmp",
-  "-lc-printscan-long-double",
   "-lwasi-emulated-getpid",
   "-lwasi-emulated-mman",
   "-lwasi-emulated-process-clocks",
   "-lwasi-emulated-signal",
 ];
+/** Our own objects (./runtime): what every program is linked with, and what it may need. */
 const RUNTIME = "/sysroot/lib/playground";
+const LINK_ALL = [`${RUNTIME}/ubsan.o`, `${RUNTIME}/library.a`];
 const LINK_CPP = [`${RUNTIME}/start.o`, `${RUNTIME}/std.o`, `${RUNTIME}/std.compat.o`, "-lunwind"];
-const HEAD = "head.pch";
+/** The names for precompiled heads: one more than are kept, those of a page's playgrounds. */
+const HEADS = [1, 2, 3, 4, 5].map((n) => `head-${n}`);
 /**
  * What is precompiled is read whatever the optimization: clang asks for the same one, though it
  * changes nothing in a header but `__OPTIMIZE__`. The other options are always the same.
@@ -85,6 +102,17 @@ export interface Ran {
   ok: boolean;
   stdout: string;
   stderr: string;
+  /** What ended it if it did not end by itself. */
+  stopped?: string;
+}
+
+/** Why clang or clangd ended in a trap, or by an error of the browser's. */
+export function whyStopped(error: unknown): string {
+  // Its own stack lies below everything else: one that is full leaves the memory.
+  const deep = STACK_FULL.test(String(error)) || /out of bounds/i.test(String(error));
+  return deep
+    ? "the code is nested too deeply for clang in this browser"
+    : `clang stopped: ${error}`;
 }
 
 const decode = (chunks: Uint8Array[]) => {
@@ -135,8 +163,10 @@ export class Toolchain {
   readonly #files = new Files();
   /** The driver's answers, by its command line. */
   readonly #commands = new Map<string, string[][]>();
-  /** The head that is precompiled in `HEAD`; not `usable`: clang says something about it. */
-  #head = { text: "", usable: false };
+  /** The heads that are precompiled, by their text, the last used last: each the name of its files. */
+  readonly #heads = new Map<string, string>();
+  /** The last head that cannot be used: clang says something about it. */
+  #refused = "";
   /** The task that has the files. */
   #last: Promise<unknown> = Promise.resolve();
 
@@ -187,23 +217,31 @@ export class Toolchain {
     // C's headers are read in milliseconds; a preprocessed text names every file it was made of.
     if (this.language === "cpp" && modules.length === 0 && !options.includes("-E")) {
       const { head, rest } = splitHead(text);
-      if (await this.#precompile(head)) {
+      const name = await this.#precompiled(head);
+      if (name) {
         text = rest;
-        precompiled = ["-include-pch", HEAD, ...UNCHECKED];
+        precompiled = ["-include-pch", `${name}.pch`, ...UNCHECKED];
       }
     }
     this.#files.write(main, text);
-    const ran = await this.drive([...modules, ...options, main], [...precompiled, ...frontend]);
+    const drive = (options: string[]) =>
+      this.drive([...modules, ...options, main], [...precompiled, ...frontend]);
+    let ran = await drive(options);
+    if (ran.stopped && this.language === "cpp") {
+      const again = await drive(["-fsyntax-only", SAFE_DEPTH]);
+      if (!again.ok && !again.stopped) ran = again;
+    }
     return { ...ran, stderr: inPlace(ran.stderr, main) };
   }
 
-  /** Links an object file `compile` wrote: the program, or what lld said. */
-  async link(object: string): Promise<Ran & { program?: Uint8Array }> {
+  /** Links an object file `compile` wrote: the program, if lld finds no error. */
+  async link(object: string, options: string[] = []): Promise<Ran & { program?: Uint8Array }> {
     const ran = await this.drive([
       object,
-      `${RUNTIME}/ubsan.o`,
+      ...LINK_ALL,
       ...(this.language === "cpp" ? LINK_CPP : []),
       ...LINK,
+      ...options,
       "-o",
       "main.wasm",
     ]);
@@ -216,16 +254,28 @@ export class Toolchain {
     return this.#files.read(path);
   }
 
-  /** Precompiles the head unless it is the last one; false if it cannot be used. */
-  async #precompile(head: string): Promise<boolean> {
-    if (head === "") return false;
-    if (this.#head.text !== head) {
-      this.#files.write("head.hpp", `#line 1 "${MAIN[this.language]}"\n${head}`);
-      const { ok, stderr } = await this.drive(["-x", "c++-header", "head.hpp", "-o", HEAD]);
+  /** The name of the head's files, precompiled if it is not one of the last; undefined: not used. */
+  async #precompiled(head: string): Promise<string | undefined> {
+    if (head === "" || head === this.#refused) return undefined;
+    let name = this.#heads.get(head);
+    if (!name) {
+      const used = [...this.#heads.values()];
+      name = HEADS.find((n) => !used.includes(n)) as string;
+      // clang shows lines of this file as long as the precompiled one is in use.
+      this.#files.write(`${name}.hpp`, `#line 1 "${MAIN[this.language]}"\n${head}`);
+      const compile = ["-x", "c++-header", `${name}.hpp`, "-o", `${name}.pch`];
+      const { ok, stderr } = await this.drive(compile);
       // With a warning or an error it is not used: the compiler then says it again, in its place.
-      this.#head = { text: head, usable: ok && stderr === "" };
+      if (!ok || stderr !== "") {
+        this.#refused = head;
+        return undefined;
+      }
     }
-    return this.#head.usable;
+    this.#heads.delete(head);
+    this.#heads.set(head, name);
+    const [oldest] = this.#heads.keys();
+    if (this.#heads.size === HEADS.length) this.#heads.delete(oldest as string);
+    return name;
   }
 
   /** Runs the commands clang's driver gives for `options`, until one fails. */
@@ -248,6 +298,7 @@ export class Toolchain {
       all.stdout += ran.stdout;
       all.stderr += ran.stderr;
       all.ok = ran.ok;
+      if (ran.stopped) all.stopped = ran.stopped;
       if (!ran.ok) break;
     }
     return all;
@@ -265,12 +316,10 @@ export class Toolchain {
       wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
     });
     const ended = wasi.run(instance);
-    const stderr = decode(written[2]);
-    return {
-      ok: "status" in ended && ended.status === 0,
-      stdout: decode(written[1]),
-      stderr: "status" in ended ? stderr : `${stderr}error: ${args[0]} stopped: ${ended.error}\n`,
-    };
+    const [stdout, stderr] = [decode(written[1]), decode(written[2])];
+    if ("status" in ended) return { ok: ended.status === 0, stdout, stderr };
+    const stopped = whyStopped(ended.error);
+    return { ok: false, stdout, stderr: `${stderr}error: ${stopped}\n`, stopped };
   }
 }
 

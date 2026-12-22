@@ -74,6 +74,23 @@ test("C++ runs a program, its exceptions and checks, and shows an error as it is
   expect(bounds.text).toContain("caught vector");
   expect(bounds.text).toContain("vector[] index out of bounds");
 
+  // A template without its base case, which clang follows until the browser's stack is full.
+  const endless = await page.evaluate(async () => {
+    const uri = "playground:///cpp/fact.cpp";
+    const text = [
+      "template <int N> struct Fact {",
+      "  static constexpr int v = N * Fact<N - 1>::v;",
+      "};",
+      "int main() { return Fact<5>::v; }",
+      "",
+    ].join("\n");
+    window.harness.open("cpp", uri, text);
+    const { streamed, result } = await window.harness.run("cpp", uri);
+    return { status: result.status, text: JSON.stringify([streamed, result.items]) };
+  });
+  expect(endless.status).toBe("error");
+  expect(endless.text).toContain("recursive template instantiation exceeded maximum depth");
+
   await expectLongPrint(
     page,
     "cpp",

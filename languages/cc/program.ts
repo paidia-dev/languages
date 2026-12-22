@@ -2,7 +2,7 @@
  * Runs the reader's program, a WebAssembly module that clang and lld made, on the WASI host
  * (./wasi.ts) with files of its own, and puts what ended it into words.
  */
-import { Files, Wasi } from "./wasi.ts";
+import { Files, STACK_FULL, timeOfDay, Wasi } from "./wasi.ts";
 
 /** What a program may keep in files: they are in the worker's memory. */
 const ROOM = 64 * 1024 * 1024;
@@ -13,16 +13,17 @@ export interface Ended {
   reason?: string;
 }
 
-const FULL = "Segmentation fault: the stack is full (does a recursion never end?)";
-/** What a trap means, by the words of Chromium, Firefox and WebKit for it. */
+const FULL =
+  "Segmentation fault: the stack is full: a recursion that never ends, or one too deep for this browser";
+/** What a trap means, by the browsers' words for it. */
 const TRAPS: [RegExp, status: number, reason: string][] = [
   [/unreachable/i, 134, "Aborted"],
-  [/call stack|recursion|stack overflow/i, 139, FULL],
+  [STACK_FULL, 139, FULL],
   // An indirect call: the table's bounds, an empty entry, a function of another type.
   [
     /signature|null function|indirect call|call_indirect|table/i,
     139,
-    "Segmentation fault: a call through a pointer that is no function of its type",
+    "Segmentation fault: a call through a pointer that is no function of its type, or of a pure virtual function",
   ],
   [/out of bounds/i, 139, "Segmentation fault: an address outside the program's memory"],
 ];
@@ -53,7 +54,7 @@ export async function runProgram(
       if (stream === 2) flush();
       options.write(stream, bytes);
     },
-    files: new Files(ROOM),
+    files: new Files(ROOM, timeOfDay),
     stdin: { rest: new TextEncoder().encode(options.stdin) },
   });
   const { instance } = await WebAssembly.instantiate(program as BufferSource, {
@@ -75,7 +76,8 @@ export async function runProgram(
   const top = stack.value;
   // A C++ program starts in runtime/start.cpp.
   const ended = wasi.run(instance, "start" in instance.exports ? "start" : "_start");
-  if ("status" in ended) return ended;
+  // A parent process sees 8 bits of it.
+  if ("status" in ended) return { status: ended.status & 0xff };
   // The stack lies below everything else: one that is full leaves the memory.
   const full = stack.value < 64 * 1024;
   stack.value = top;

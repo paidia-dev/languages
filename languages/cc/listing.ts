@@ -61,6 +61,8 @@ interface Line {
 interface Place {
   name: string;
   line: number;
+  /** In bytes, from 1; only LLVM's IR has it. */
+  column?: number;
 }
 /** A part of a listing with a name: a function, a global, a type, a declaration. */
 interface Part {
@@ -94,9 +96,8 @@ function write(listing: Listing, parts: Part[]) {
   }
 }
 
-/** `-S -emit-llvm -gline-tables-only`. */
-export function llvmIr(output: string, source: Source): Item {
-  const lines = output.split("\n");
+/** Which place in the reader's code a line of LLVM's IR comes from, of the text `lines`. */
+function placesOfIr(lines: string[], source: Source) {
   // The debug information: a location is a line and a scope, a scope leads to a file.
   const nodes = new Map<string, string>();
   for (const line of lines) {
@@ -111,18 +112,42 @@ export function llvmIr(output: string, source: Source): Item {
     if (node.startsWith("!DIFile")) return field(node, "filename")?.slice(1, -1) ?? "";
     return fileOf(field(node, "file") ?? field(node, "scope"));
   };
-  /** The place in the reader's code: for the code of an inlined function, where it was called. */
+  /** For the code of an inlined function, where it was called. */
   const placeOf = (line: string | undefined): Place | undefined => {
     let id = / !dbg (!\d+)/.exec(line ?? "")?.[1];
     while (id !== undefined) {
       const node: string = nodes.get(id) ?? "";
-      const place = { name: fileOf(id), line: Number(field(node, "line") ?? 0) };
+      const [line, column] = ["line", "column"].map((name) => Number(field(node, name) ?? 0));
+      const place = { name: fileOf(id), line: line as number, column: column as number };
       if (source.holds(place.name)) return place;
       id = field(node, "inlinedAt");
     }
     return undefined;
   };
+  // An `invoke` says its place on its second line.
+  return (at: number): Place | undefined => {
+    const line = lines[at] ?? "";
+    return placeOf(line) ?? (/\binvoke /.test(line) ? placeOf(lines[at + 1]) : undefined);
+  };
+}
 
+/** Where the reader's code first uses the function or variable `symbol`, in clang's IR of it. */
+export function useInIr(output: string, source: Source, symbol: string): Place | undefined {
+  const lines = output.split("\n");
+  const placeOf = placesOfIr(lines, source);
+  for (const [i, line] of lines.entries())
+    if (/^ /.test(line) && [...line.matchAll(IR_NAMES)].some(([, a, b]) => (a ?? b) === symbol)) {
+      const place = placeOf(i);
+      if (place && place.line > 0) return place;
+    }
+  return undefined;
+}
+const IR_NAMES = /@(?:"([^"]*)"|([\w.$-]+))/g;
+
+/** `-S -emit-llvm -gline-tables-only`. */
+export function llvmIr(output: string, source: Source): Item {
+  const lines = output.split("\n");
+  const placeOf = placesOfIr(lines, source);
   const parts: Part[] = [];
   let library = 0;
   for (let i = 0; i < lines.length; i++) {
@@ -130,18 +155,16 @@ export function llvmIr(output: string, source: Source): Item {
     const text = tidyIr(line);
     if (line.startsWith("define ")) {
       const end = lines.indexOf("}", i);
-      const body = lines.slice(i, end + 1);
+      const from = i;
       i = end;
-      if (!placeOf(line)) {
+      if (!placeOf(from)) {
         library++;
         continue;
       }
       parts.push({
-        lines: body.map((line, j) => ({
-          text: tidyIr(line),
-          // An `invoke` says its place on its second line.
-          place: placeOf(line) ?? (/\binvoke /.test(line) ? placeOf(body[j + 1]) : undefined),
-        })),
+        lines: lines
+          .slice(from, end + 1)
+          .map((line, j) => ({ text: tidyIr(line), place: placeOf(from + j) })),
         names: IR_NAME.exec(text) ?? [],
         onUse: false,
       });

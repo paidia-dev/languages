@@ -9,18 +9,22 @@
  */
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cxxabi.h>
 #include <exception>
 #include <typeinfo>
-#include <unistd.h>
 
 namespace {
 
 [[noreturn]] void ended() {
   if (const std::type_info *type = abi::__cxa_current_exception_type()) {
     int status = 0;
-    const char *demangled = abi::__cxa_demangle(type->name(), nullptr, nullptr, &status);
+    char *demangled = abi::__cxa_demangle(type->name(), nullptr, nullptr, &status);
     const char *name = status == 0 ? demangled : type->name();
+    // The library's inner namespace, which no program writes: `std::__2::system_error`.
+    if (status == 0)
+      while (char *inner = std::strstr(demangled, "std::__2::"))
+        std::memmove(inner + 5, inner + 10, std::strlen(inner + 10) + 1);
     try {
       throw;
     } catch (const std::exception &error) {
@@ -30,15 +34,16 @@ namespace {
       std::fprintf(stderr, "terminating due to uncaught exception of type %s\n", name);
     }
   } else
-    std::fputs("terminating\n", stderr);
-  _exit(134); // As a shell reports `abort`.
+    std::fputs("terminating: an exception left a `noexcept` function, or `std::terminate` was called\n",
+               stderr);
+  std::abort();
 }
 
 } // namespace
 
 extern "C" void _start();
 
-extern "C" __attribute__((export_name("start"))) void start() {
+extern "C" __attribute__((export_name("start"))) void __playground_start() {
   std::set_terminate(ended);
   try {
     _start();

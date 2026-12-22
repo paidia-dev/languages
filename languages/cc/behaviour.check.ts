@@ -6,6 +6,7 @@
  *
  *   node languages/cc/behaviour.check.ts <c|cpp> <package-dir>
  */
+import type { Item } from "@paidia/protocol";
 import { startPackage } from "@paidia/core/conformance";
 
 const [id, dir] = process.argv.slice(2);
@@ -36,6 +37,12 @@ int area(int side) { return SQUARE(side); }
 int main() { printf("%d", area(3)); int unused; }
 `;
 
+/** Texts that fill the browser's stack: clang ends on them, unless it says something before that. */
+const TOO_DEEP = {
+  cpp: "template<int N> struct Fact { static constexpr int v = N * Fact<N - 1>::v; };\nint main() { return Fact<5>::v; }\n",
+  both: `int main() {\n  return 0${" + 1".repeat(20_000)};\n}\n`,
+};
+
 const both: Produces[] = [
   {
     name: "a stack that overflows ends the program with the reason, after what it printed",
@@ -54,6 +61,82 @@ int main() { printf("before"); return deep(0); }
     name: "an exit status other than 0 is an error",
     text: "int main() { return 3; }\n",
     want: ["error", "The program ended with status 3"],
+  },
+  {
+    name: "an exit status is cut to 8 bits, as a shell does",
+    text: "int main() { return -1; }\n",
+    want: ["error", "The program ended with status 255"],
+  },
+  {
+    name: "a function that nothing defines, where it is called",
+    text: "int lost(int);\nint main() {\n  return lost(1);\n}\n",
+    want: ["error", "undefined symbol: lost", "3:10"],
+  },
+  {
+    name: "a text without main",
+    text: "int x;\n",
+    want: ["error", "there is no function main, where a program starts"],
+  },
+  {
+    name: "a main that takes the environment",
+    text: `#include <stdio.h>
+int main(int argc, char **argv, char **env) { printf("%d %s %d", argc, argv[0], env[0] != 0); }
+`,
+    want: ["ok", "1 main 0"],
+  },
+  {
+    name: "C23's binary numbers, printed and read",
+    text: `#include <stdio.h>
+int main() {
+  int n = 0;
+  sscanf("0b101", "%i", &n);
+  printf("%b %#b %08b %d", 10, 10, 5, n);
+}
+`,
+    want: ["ok", "1010 0b1010 00000101 5"],
+  },
+  {
+    name: "a file has the time it was written at, and the one a program gives it",
+    text: `#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <time.h>
+int main() {
+  struct stat s;
+  fclose(fopen("notes", "w"));
+  stat("notes", &s);
+  long long age = time(0) - s.st_mtime;
+  struct timespec times[2] = {{1, 0}, {1000, 0}};
+  utimensat(AT_FDCWD, "notes", times, 0);
+  stat("notes", &s);
+  printf("%d %lld %lld", age >= 0 && age < 60, (long long)s.st_atime, (long long)s.st_mtime);
+}
+`,
+    want: ["ok", "1 1 1000"],
+  },
+  {
+    name: "memory freed twice",
+    text: `#include <stdio.h>
+#include <stdlib.h>
+int main() {
+  void *volatile p = malloc(8);
+  printf("before\\n");
+  free(p);
+  free(p);
+}
+`,
+    want: ["error", "before", "the heap is damaged"],
+  },
+  {
+    name: "a local array written past its end",
+    text: `#include <string.h>
+int main(int argc, char **) {
+  char name[4];
+  strcpy(name, argc ? "too long for it" : "");
+  return name[0] == 0;
+}
+`,
+    want: ["error", "a local array was written past its end"],
   },
   {
     name: "clang's messages are an output",
@@ -97,6 +180,18 @@ int main(void) {
 `,
       want: ["ok", "back with 7"],
     },
+    {
+      name: "what POSIX adds to the headers of C",
+      text: `#include <math.h>
+#include <stdio.h>
+int main(void) {
+  char *line = nullptr;
+  size_t room = 0;
+  printf("%.3f %zd", M_PI, getline(&line, &room, stdin));
+}
+`,
+      want: ["ok", "3.142 -1"],
+    },
   ],
   cpp: [
     {
@@ -105,6 +200,24 @@ int main(void) {
 int main() { throw std::runtime_error("no luck"); }
 `,
       want: ["error", "terminating due to uncaught exception of type std::runtime_error: no luck"],
+    },
+    {
+      name: "a template without its base case",
+      text: TOO_DEEP.cpp,
+      want: ["error", "ecursive template instantiation exceeded maximum depth", "1:6"],
+    },
+    {
+      name: "a wait for a thread, of which there are none",
+      text: `#include <cstdio>
+#include <mutex>
+int main() {
+  std::mutex m;
+  std::printf("before");
+  m.lock();
+  m.lock();
+}
+`,
+      want: ["error", "before", "this waits for another thread, and there are none here"],
     },
     {
       name: "the standard library as a module",
@@ -192,6 +305,33 @@ expect(
   "two playgrounds run at once, each with its own input and output",
   JSON.stringify(together),
   [JSON.stringify(["a", "b"].map((name) => `${name.repeat(200)}in ${name}\narg ${name}`))],
+);
+
+// A program that computes for ever: the host's time limit ends it.
+const shown: Item[] = [];
+const endless = run.open(
+  `#include <stdio.h>
+int main() {
+  printf("one\\n");
+  printf("two\\n");
+  for (volatile int n = 0;; n = !n);
+}
+`,
+  { uri: "playground:///check/endless" },
+);
+const ended = await run
+  .produce(
+    { output: "run", textDocument: { uri: endless }, trigger: "run" },
+    { timeoutMs: 20_000, onItems: (items) => shown.push(...items) },
+  )
+  .then(
+    ({ status }) => status,
+    (error: { code?: string }) => error.code ?? String(error),
+  );
+expect(
+  "what a program printed before it computed for ever is shown",
+  [ended, ...shown.map((i) => (i.data as { text: string }).text)].join("|"),
+  ["timeout|one\n|two\n"],
 );
 await run.close();
 
