@@ -13,6 +13,9 @@
 #   checks.rocq-examples      what the kit does not ask: every example twice, the goals with
 #                             their names, tags and a name's detail, steps, the diagnostics
 #                             of a whole document (languages/rocq/verify.ts)
+#   checks.rocq-libraries     a published library and a theory of the site's own in a run and
+#                             in the editor; one with an OCaml plugin, and a proof that
+#                             fails, stop the build
 #
 # One worker serves both `lsp` and `outputs`: coq-lsp checks documents in the worker's own
 # memory, and a second worker would load Rocq and its library again. The package's
@@ -30,6 +33,12 @@
 # bundled worker also holds fflate and wasi-kernel (MIT), whose notices its bundler
 # dropped. Rocq's micromega plugin holds `sos' from HOL Light, under a licence of its own
 # that the .vsix leaves out: it comes from the source of Rocq 9.1.
+#
+# `engines.rocq pkgs { libraries = [ "coq-record-update" ]; sources = { Mine = ./Mine; }; }' adds
+# libraries (./_libraries.nix): names in nixpkgs' `rocqPackages_9_1', packages or source trees, and
+# directories of `.v' files. coq-lsp's own Rocq compiles them when the package is built
+# (languages/rocq/libraries.ts), as no other makes `.vo' files that it reads. A library with an
+# OCaml plugin cannot be there, and MathComp 2 needs one (Elpi's): that is `rocq-server''s.
 #
 # core-fs.zip is repacked (languages/rocq/repack.py): without the library's sources and
 # cross-reference tables, which checking never reads, and stored, so that the host's
@@ -69,9 +78,46 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) rocq-worker rocq-coq-lsp;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "rocq";
+        inherit libraries sources;
+        set = pkgs.rocqPackages_9_1;
+        setName = "pkgs.rocqPackages_9_1";
+        needs = import ./_rocq/needs.nix;
+        # What is compiled here is a package's source.
+        describe =
+          library:
+          if library ? src then
+            {
+              name = library.pname or (lib.getName library);
+              inherit (library) version;
+              path = "${pkgs.srcOnly {
+                inherit (library) name src;
+                patches = library.patches or [ ];
+                stdenv = pkgs.stdenvNoCC;
+              }}";
+            }
+          else
+            {
+              name = "${library}";
+              path = "${library}";
+            };
+        modules = "v";
+        scripts = map (name: root + "/${name}") [
+          "compile.ts"
+          "libraries.ts"
+          "site.ts"
+          "theories.ts"
+        ];
+        arguments = [ "${rocq-coq-lsp}/wasm-bin" ];
+      };
       source = shared // {
         name = "Rocq";
         inherit version;
@@ -91,7 +137,7 @@ let
               {
                 runtime = "wasm";
                 entry = "worker.js";
-                files = [ "worker.js" ] ++ map (f: "wasm-bin/${f}") wasmFiles;
+                files = [ "worker.js" ] ++ map (f: "wasm-bin/${f}") wasmFiles ++ added.files [ ".pack" ];
                 policy = "wasm";
                 # Stepping, what is still checked, the lines in view and a name's detail
                 # (the framework's D95).
@@ -115,7 +161,8 @@ let
         cp -r ${rocq-coq-lsp}/wasm-bin $out/
         cp ${rocq-coq-lsp}/{coq-lsp,sos}.LICENSE.txt ${rocq-coq-lsp}/rocq.tmLanguage.json \
           ${rocq-coq-lsp}/rocq.tmLanguage.LICENSE.txt $out/
-        cp ${root}/examples/* $out/examples/
+        cp ${root + "/examples"}/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
@@ -123,10 +170,13 @@ let
       # core-fs.zip (coq-lsp's file system, Stdlib) is 67 MiB: assemble stores it in parts
       # (the framework's packages/build/assemble.ts), which the host joins.
       inherit src source;
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.rocq = cp.mkEngine "rocq" (pkgs: { }: mkPackage pkgs);
+  flake.engines.rocq = cp.mkEngine "rocq" mkPackage;
 
   perSystem =
     {
@@ -135,7 +185,7 @@ in
       ...
     }:
     let
-      rocq = mkPackage pkgs;
+      rocq = mkPackage pkgs { };
 
       vsix = pkgs.fetchurl {
         url = "https://open-vsx.org/api/ejgallego/coq-lsp/${version}/file/ejgallego.coq-lsp-${version}.vsix";
@@ -160,7 +210,7 @@ in
               mkdir -p $out/wasm-bin
               cp -r $ext/wasm-bin/. $out/wasm-bin/
               chmod -R u+w $out
-              python3 -I ${root}/repack.py $ext/wasm-bin/core-fs.zip $out/wasm-bin/core-fs.zip
+              python3 -I ${root + "/repack.py"} $ext/wasm-bin/core-fs.zip $out/wasm-bin/core-fs.zip
               cp $ext/LICENSE.txt $out/coq-lsp.LICENSE.txt
               cp ${pkgs.rocqPackages_9_1.rocq-core.src}/plugins/micromega/LICENSE.sos $out/sos.LICENSE.txt
               cp $ext/syntaxes/coq.json $out/rocq.tmLanguage.json
@@ -172,6 +222,8 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             ../../languages/_remote/messages.ts
+            ../../languages/libraries.ts
+            ../../languages/pack.ts
             (root + "/outputs.json")
           ];
           script = "node languages/rocq/build.ts $TMPDIR/worker";
@@ -206,6 +258,32 @@ in
           ];
           script = "node languages/rocq/verify.ts ${rocq}";
         };
+
+        rocq-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } (
+          import ./_rocq/case.nix { inherit lib; } {
+            language = "rocq";
+            engine = self.engines.rocq pkgs;
+            published = "coq-record-update";
+            roots = [
+              "Stdlib"
+              "RecordUpdate"
+              "Swap"
+              "Mine"
+            ];
+          }
+          // {
+            refused = [
+              {
+                package = self.engines.rocq pkgs { libraries = [ "mathcomp-boot" ]; };
+                message = "elpi (which hierarchy-builder needs): it has an OCaml plugin ";
+              }
+              {
+                package = self.engines.rocq pkgs { sources.Wrong = root + "/fixtures/Wrong.v"; };
+                message = "Wrong: Wrong.v:2:8: ";
+              }
+            ];
+          }
+        );
       };
     };
 }

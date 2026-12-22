@@ -38,6 +38,7 @@ import {
   renderGoals,
   renderRun,
 } from "./render.ts";
+import { requirable, type SiteTheories, thereIs } from "./site.ts";
 import { before, joinRanges, type Position, type Range, stepTarget } from "./steps.ts";
 
 type Json = Record<string, unknown>;
@@ -51,6 +52,8 @@ export interface AdapterOptions {
   root: string;
   /** The outputs the package's manifest declares. */
   outputs: readonly OutputDecl[];
+  /** What a document can require. */
+  theories: SiteTheories;
 }
 
 const HOST = "playground:///";
@@ -59,6 +62,8 @@ const OUTSIDE = "playground://outside/";
 /** What this worker names at `initialize`: the methods of stepping it serves (D95). */
 const FEATURES = ["inspect", "steps", "viewRange"];
 const START: Position = { line: 0, character: 0 };
+/** LSP's completion item kind. */
+const MODULE = 9;
 
 /** How often the host hears what is still being checked (ms). */
 const CHECKING_EVERY = 100;
@@ -125,6 +130,9 @@ class Rpc extends Error {
   }
 }
 
+/** Rocq's message at a `Require` of what is not there. */
+const NOT_FOUND = /^Cannot find a physical path bound to logical path/;
+
 const isStopped = (error: unknown) => error instanceof Rpc && error.message === STOPPED;
 
 /** The fields that name a document in the messages that coq-lsp takes and sends. */
@@ -178,7 +186,9 @@ const aboutDocument = (diagnostic: Json) =>
  * Starts the adapter between the host and coq-lsp; it runs until either side ends. `idle` says
  * whether the server has nothing left to check.
  */
-export function adapt({ host, server, root, outputs }: AdapterOptions): { idle(): boolean } {
+export function adapt({ host, server, root, outputs, theories }: AdapterOptions): {
+  idle(): boolean;
+} {
   // A document is `playground:///<id>/<name>.v` for the host. coq-lsp takes the file's
   // name for the module's, which must be an identifier (a document that is not one
   // never checks): `<root><identifier>.v` for the server, one per host document.
@@ -355,7 +365,10 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       const version = (params["version"] as number | undefined) ?? 0;
       // A closed copy has no name left: nothing waits for its last word.
       const list = ((params["diagnostics"] as Json[]) ?? []).filter(aboutDocument);
-      for (const d of list) d["message"] = plain(String(d["message"]));
+      for (const d of list) {
+        const text = plain(String(d["message"]));
+        d["message"] = NOT_FOUND.test(text) ? `${text.trimEnd()}\n${thereIs(theories)}` : text;
+      }
       if (
         sizeOf(list as unknown as Diagnostic[]) > MOST_DIAGNOSTICS ||
         list.some((d) => d["code"] === TOO_LONG)
@@ -447,6 +460,9 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
           ...message,
           params: {
             ...init,
+            // Its workspace, by whose `_CoqProject` it knows what else can be required.
+            rootUri: root.slice(0, -1),
+            workspaceFolders: [{ uri: root.slice(0, -1), name: "playground" }],
             initializationOptions: options,
           },
         });
@@ -507,8 +523,14 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
         }
         break;
       }
+      case "textDocument/completion": {
+        // coq-lsp completes the names of the document; those to require are given here.
+        const names = required(params as { textDocument: { uri: string }; position: Position });
+        if (names) send({ id: id as number | string, result: names });
+        else void afterChecking(message);
+        return;
+      }
       case "textDocument/hover":
-      case "textDocument/completion":
       case "textDocument/definition":
         void afterChecking(message);
         return;
@@ -525,6 +547,24 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     }
     pass(message);
   });
+
+  /** The completion of what the site added at a place in a `Require`. */
+  function required(params: { textDocument: { uri: string }; position: Position }) {
+    const doc = documents.get(params.textDocument.uri);
+    if (!doc) return undefined;
+    const { line, character } = params.position;
+    const above = doc.text.split("\n", line);
+    const offset = above.reduce((sum, text) => sum + text.length + 1, 0) + character;
+    const found = requirable(doc.text, offset, theories);
+    if (!found || found.names.length === 0) return undefined;
+    const start = { line, character: character - found.typed.length };
+    return found.names.map((name) => ({
+      label: name,
+      kind: MODULE,
+      // The name's dots are part of it.
+      textEdit: { range: { start, end: params.position }, newText: name },
+    }));
+  }
 
   /** Gives the server one of the host's messages as it is. */
   function pass(message: Json): void {

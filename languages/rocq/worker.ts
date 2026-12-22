@@ -16,12 +16,15 @@
  * - Interrupts need SharedArrayBuffer, which the frame lacks (the vendored
  *   worker falls back to ArrayBuffer and never sees one set up). A check cannot
  *   be interrupted: the host's timeout restarts the worker (the framework's docs/protocol.md 4.4).
+ * - Its file system is in memory. What a site added is written there before the first document
+ *   (./site.ts), with a `_CoqProject` that names the place.
  *
  * It serves `lsp` and `outputs` both: Rocq's state is in this one worker, and a
  * second would load the library again.
  */
 import { adapt } from "./adapter.ts";
 import { OUTPUTS } from "./outputs.ts";
+import { PROJECT, SITE, type SiteFs, siteTheories, WORK } from "./site.ts";
 
 type Listener = (event: { data: unknown }) => void;
 
@@ -32,7 +35,7 @@ const scope = globalThis as unknown as {
   addEventListener(type: string, listener: unknown, options?: unknown): void;
   removeEventListener(type: string, listener: unknown, options?: unknown): void;
   playground: { starting(promise: PromiseLike<unknown>): void };
-  icoq?: { idle(): void; core?: { callbacks?: { wacoq_post?: unknown } } };
+  icoq?: { idle(): void; fs: SiteFs; core?: { callbacks?: { wacoq_post?: unknown } } };
 };
 
 const post = scope.postMessage.bind(scope);
@@ -77,34 +80,46 @@ const first = vendored.shift();
 if (!first) throw new Error("the Rocq worker did not listen");
 first({ data: "" });
 
-const adapter = adapt({
-  host: {
-    post,
-    listen: (handler) =>
-      nativeAdd("message", (event: { data: unknown }) => {
-        if (typeof event.data === "string") handler(event.data);
-      }),
-  },
-  server: {
-    post: (message) => {
-      for (const listener of [...vendored]) listener({ data: message });
-      pump();
-    },
-    listen: (handler) => {
-      fromServer = handler;
-    },
-  },
-  root: "file:///",
-  outputs: OUTPUTS,
-});
+let adapter: { idle(): boolean } | undefined;
 
-// The server is ready when it has registered its callbacks.
-scope.playground.starting(
-  new Promise<void>((resolve) => {
-    const poll = () => (scope.icoq?.core?.callbacks?.wacoq_post ? resolve() : setTimeout(poll, 20));
-    poll();
-  }),
-);
+/** Starts the adapter once the server has registered its callbacks and the site's files are in place. */
+async function start(): Promise<void> {
+  const { files, ...theories } = await siteTheories();
+  while (!scope.icoq?.core?.callbacks?.wacoq_post)
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  const { fs } = scope.icoq;
+  fs.mkdirSync(WORK, { recursive: true });
+  if (files.size > 0) {
+    fs.writeFileSync(`${WORK}/_CoqProject`, new TextEncoder().encode(PROJECT));
+    for (const [path, data] of files) {
+      const place = `${SITE}/${path}`;
+      fs.mkdirSync(place.slice(0, place.lastIndexOf("/")), { recursive: true });
+      fs.writeFileSync(place, data);
+    }
+  }
+  adapter = adapt({
+    host: {
+      post,
+      listen: (handler) =>
+        nativeAdd("message", (event: { data: unknown }) => {
+          if (typeof event.data === "string") handler(event.data);
+        }),
+    },
+    server: {
+      post: (message) => {
+        for (const listener of [...vendored]) listener({ data: message });
+        pump();
+      },
+      listen: (handler) => {
+        fromServer = handler;
+      },
+    },
+    root: `file://${WORK}/`,
+    outputs: OUTPUTS,
+    theories,
+  });
+}
+scope.playground.starting(start());
 
 // --- Driving the checker ---------------------------------------------------
 
@@ -113,7 +128,7 @@ let pumping = false;
 const channel = new MessageChannel();
 channel.port1.onmessage = () => {
   pumping = false;
-  if (scope.icoq && (Date.now() < busyUntil || !adapter.idle())) {
+  if (scope.icoq && (Date.now() < busyUntil || !adapter?.idle())) {
     try {
       scope.icoq.idle();
     } catch (error) {

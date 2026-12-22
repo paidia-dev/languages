@@ -31,6 +31,7 @@ function harness() {
     },
     root: "file:///work/",
     outputs: OUTPUTS,
+    theories: { roots: ["Stdlib", "Mine"], modules: ["Mine.Pair"] },
   });
   const host = (m: Json) => fromHost(JSON.stringify({ jsonrpc: "2.0", ...m }));
   const server = (m: Json) => fromServer({ jsonrpc: "2.0", ...m });

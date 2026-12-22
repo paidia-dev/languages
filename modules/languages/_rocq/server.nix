@@ -1,6 +1,7 @@
 # Rocq as the package on a remote runs it (rocq-server.nix), from nixpkgs' `rocqPackages_9_3':
 #
 #   import ./_rocq/server.nix { inherit pkgs; }  ->  {
+#     tree        where a package of `rocqPackages' has its libraries
 #     version     Rocq's
 #     src         rocq-lsp's source, for its grammar
 #     rocq        Rocq itself (`rocq compile'), the checks' oracle
@@ -12,11 +13,16 @@
 #     env         the variables that name what it loads
 #   }
 #
+# `more' adds packages of the same set to the runtime (docs/plan.md L61).
+#
 # rocq-lsp is built from the commit that Rocq 9.3.1's own CI builds and tests with it
 # (dev/ci/ci-basic-overlay.sh, `rocq_lsp'): upstream has released none for a Rocq after 9.1, and
 # nixpkgs none after that. It is built as upstream's opam file says, without a patch: dune, on the
 # installed Rocq in place of the vendored one.
-{ pkgs }:
+{
+  pkgs,
+  more ? [ ],
+}:
 let
   inherit (pkgs) lib;
   rocqPackages = pkgs.rocqPackages_9_3;
@@ -101,6 +107,7 @@ let
       rocqPackages.stdlib
       mathcomp
     ]
+    ++ lib.concatMap withPropagated more
   );
   libraries = pkgs.buildEnv {
     name = "rocq-libraries-${rocq.version}";
@@ -155,6 +162,7 @@ in
     runtime
     ;
   inherit (rocq) version;
+  tree = rocqTree;
 
   # What `runtime' holds files of (`seq' is a name without code), and the solver with the numeric
   # libraries under it (OpenBLAS, LAPACK in it).

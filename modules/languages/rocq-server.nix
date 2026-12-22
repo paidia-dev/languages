@@ -14,6 +14,9 @@
 #   checks.rocq-server-examples     the browser package's own check on this one
 #                                   (languages/rocq/verify.ts), and each example's messages
 #                                   equal those of `rocq compile'
+#   checks.rocq-server-libraries    a published library and a theory of the site's own in a run and
+#                                   in the editor; a library that is not there, and a proof that
+#                                   fails, stop the build
 #
 # The newest Rocq with MathComp, which the browser package (rocq.nix: Rocq 9.1 and the Standard
 # Library, as coq-lsp's WebAssembly build has them) does not have. It is a package of its own, not
@@ -26,6 +29,11 @@
 # (languages/rocq/adapter.ts), started by languages/rocq-server/remote.ts: the same goals with
 # their tags and names, steps, what is still checked, and a name's detail. One worker serves `lsp'
 # and `outputs': the server holds the checked documents.
+#
+# `engines.rocq-server pkgs { libraries = [ "stdpp" ]; sources = { Mine = ./Mine; }; }' adds
+# libraries (./_libraries.nix): names in nixpkgs' `rocqPackages_9_3' or packages of it, with or
+# without OCaml plugins, which go into the runtime; and directories of `.v' files, compiled by the
+# same Rocq (languages/rocq-server/libraries.ts). The jail sees no more than both.
 {
   lib,
   self,
@@ -38,11 +46,42 @@ let
 
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) rocq-server-remote;
       remote = import ./_remote.nix { inherit pkgs; };
-      server = import ./_rocq/server.nix { inherit pkgs; };
+      set = pkgs.rocqPackages_9_3;
+      server = import ./_rocq/server.nix {
+        inherit pkgs;
+        # What cannot be found stops the build with its name, in `added'.
+        more = lib.concatMap (
+          l:
+          if builtins.isString l then
+            lib.optional (set ? ${l}) set.${l}
+          else
+            lib.optional (lib.isDerivation l) l
+        ) libraries;
+      };
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "rocq-server";
+        inherit libraries sources set;
+        setName = "pkgs.rocqPackages_9_3";
+        modules = "v";
+        scripts = [
+          (root + "/libraries.ts")
+          ../../languages/rocq/theories.ts
+        ];
+        arguments = [
+          "${server.rocq}/bin/rocq"
+          server.tree
+        ];
+        nativeBuildInputs = [ server.rocq.ocamlPackages.findlib ];
+        setup = "export OCAMLPATH=${server.env.OCAMLPATH} ROCQPATH=${server.env.ROCQPATH}";
+      };
       own = lib.importJSON (root + "/source.json");
       source =
         lib.throwIfNot
@@ -66,7 +105,7 @@ let
         mkdir -p $out/examples
         cp ${server.src}/editor/code/syntaxes/coq.json $out/rocq.tmLanguage.json
         cp ${server.src}/editor/code/License-vscoq.text $out/rocq.tmLanguage.LICENSE.txt
-        cp ${../../languages/rocq/examples}/* ${root}/examples/* $out/examples/
+        cp ${../../languages/rocq/examples}/* ${root + "/examples"}/* $out/examples/
       '';
     in
     cp.mkLanguage pkgs {
@@ -81,8 +120,11 @@ let
         closure = [
           rocq-server-remote
           server.runtime
+          added.built
         ];
-        inherit (server) env;
+        env = server.env // {
+          PAIDIA_LIBRARIES = "${added.built}/libraries.json";
+        };
         limits = {
           memoryMiB = 3072;
           cpuSeconds = 1200;
@@ -91,10 +133,13 @@ let
         };
         startMs = 10000;
       };
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.rocq-server = cp.mkEngine "rocq-server" (pkgs: { }: mkPackage pkgs);
+  flake.engines.rocq-server = cp.mkEngine "rocq-server" mkPackage;
 
   perSystem =
     {
@@ -103,7 +148,7 @@ in
       ...
     }:
     let
-      rocq-server = mkPackage pkgs;
+      rocq-server = mkPackage pkgs { };
       server = import ./_rocq/server.nix { inherit pkgs; };
       remote = import ./_remote.nix { inherit pkgs; };
       sources = lib.fileset.unions (
@@ -112,7 +157,11 @@ in
           ../../languages/rocq
           ../../languages/_remote
         ]
-        ++ [ ../../languages/rocq/outputs.json ]
+        ++ [
+          ../../languages/rocq/outputs.json
+          ../../languages/libraries.ts
+          ../../languages/pack.ts
+        ]
       );
 
       # What the jail holds beside Node: Rocq with its libraries, and ncurses, which Elpi links.
@@ -154,6 +203,32 @@ in
           };
           patienceMs = 120000;
         };
+
+        rocq-server-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } (
+          import ./_rocq/case.nix { inherit lib; } {
+            language = "rocq-server";
+            engine = self.engines.rocq-server pkgs;
+            published = "coq-record-update";
+            roots = [
+              "Stdlib"
+              "mathcomp"
+              "RecordUpdate"
+              "Swap"
+              "Mine"
+            ];
+          }
+          // {
+            remote = true;
+            refused = [
+              {
+                package = self.engines.rocq-server pkgs {
+                  sources.Wrong = ../../languages/rocq/fixtures/Wrong.v;
+                };
+                message = "Wrong: Wrong.v:2:8: ";
+              }
+            ];
+          }
+        );
 
         rocq-server-examples = config.remoteTask {
           name = "rocq-server-examples";
