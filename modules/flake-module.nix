@@ -96,6 +96,7 @@ in
         "prolog"
         "egglog"
         "scheme"
+        "clojure"
         "shell"
         "rocq"
         "agda"

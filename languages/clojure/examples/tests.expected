@@ -1,0 +1,10 @@
+
+Testing roman-test
+
+FAIL in (large-numbers) (main.clj:22)
+above the table
+expected: (= "L" (roman 50))
+  actual: (not (= "L" "XXXXX"))
+
+Ran 2 tests containing 4 assertions.
+1 failures, 0 errors.

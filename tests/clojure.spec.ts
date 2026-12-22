@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+import { expectLongPrint, LONG } from "./long-print.ts";
+import { FULL, hasPackage } from "./sites.ts";
+
+const SITE = FULL;
+const URI = "playground:///clojure/main.clj";
+const PROGRAM = [
+  ";; Squares.",
+  "(ns main (:require [clojure.string :as str]))",
+  "(defn square",
+  '  "The square of a number."',
+  "  [n]",
+  "  (* n n))",
+  '(println (str/join ", " (map square [1 2 3])))',
+  "{:sum (reduce + (map square (range 10)))}",
+  "",
+].join("\n");
+
+test.skip(
+  !hasPackage("clojure"),
+  "the Clojure package is not in the e2e directory (PLAYGROUND_PACKAGES)",
+);
+
+test("Clojure runs a program with input, completes and shows an error", async ({ page }) => {
+  test.setTimeout(180_000);
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
+    const text = m.text();
+    if (
+      /Content.Security.Policy|Refused to/i.test(text) &&
+      !/Ignoring .x-frame-options./i.test(text)
+    )
+      violations.push(text);
+  });
+  await page.goto(`${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(() => window.harness.load("clojure"));
+
+  await page.evaluate(({ uri, text }) => window.harness.editor("clojure", uri, text), {
+    uri: URI,
+    text: PROGRAM,
+  });
+  const editor = page.locator("#editor-clojure");
+  // The grammar colours the text before and after activation.
+  await expect(editor.locator(".pg-t-comment").first()).toBeAttached();
+
+  const run = (name: string, text: string) =>
+    page.evaluate(
+      async ({ uri, text }) => {
+        window.harness.open("clojure", uri, text);
+        const { streamed, result } = await window.harness.run("clojure", uri);
+        const items = [...streamed, ...(result.items ?? [])];
+        return {
+          status: result.status,
+          text: items
+            .filter((i) => i.kind === "text/x-ansi")
+            .map((i) => (i.data as { text: string }).text)
+            .join(""),
+          values: items.filter((i) => i.kind === "text/plain").map((i) => i.data as string),
+        };
+      },
+      { uri: `playground:///clojure/${name}.clj`, text },
+    );
+
+  // What it prints, then the last form's value.
+  expect(await run("ran", PROGRAM)).toEqual({
+    status: "ok",
+    text: "1, 4, 9\n",
+    values: ["{:sum 285}\n"],
+  });
+
+  // An error with its place; and calls as deep as this browser's stack holds.
+  const boom = await run("boom", '(println "before")\n(throw (ex-info "stop" {:a 1}))\n');
+  expect(boom.status).toBe("error");
+  expect(boom.text).toContain("before\nmain.clj:2:1: stop\n{:a 1}");
+  const deep = await run(
+    "deep",
+    "(defn depth [n] (if (zero? n) 0 (inc (depth (dec n)))))\n(println (depth 300))\n(depth 1000000)\n",
+  );
+  expect(deep.text).toMatch(/^300\n/);
+  expect(deep.status).toBe("error");
+  expect(deep.text).toMatch(/call stack|recursion/i);
+
+  await expectLongPrint(
+    page,
+    "clojure",
+    "playground:///clojure/long.clj",
+    `(print (.repeat "x" ${LONG}))\n`,
+  );
+
+  // Hover: the document's own function, and Clojure's documentation.
+  const hover = (line: number, character: number) =>
+    page
+      .evaluate(
+        ({ uri, line, character }) => window.harness.hover("clojure", uri, line, character),
+        { uri: URI, line, character },
+      )
+      .then((h) => JSON.stringify(h));
+  expect(await hover(6, 31)).toContain("The square of a number.");
+  expect(await hover(7, 8)).toContain("(reduce f val coll)");
+
+  // Completion: a function by its namespace's alias.
+  await editor.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("(str/upp");
+  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
+  // text-only span an empty box.
+  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("str/upper-case", {
+    timeout: 30_000,
+  });
+  // CodeMirror takes no key for a popup younger than 75 ms.
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Enter");
+  await expect(editor.locator(".cm-content")).toContainText("(str/upper-case");
+
+  // An error as you type, from SCI's resolver.
+  await page.keyboard.insertText(' "a")\n(square nn)\n');
+  await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
+
+  expect(violations, violations.join("\n")).toEqual([]);
+});

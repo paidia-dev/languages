@@ -53,6 +53,7 @@ site, and a site of examples.
 | λ-calculus | deduxit's lambda suite: untyped, simply typed and System F terms, reduction, typing derivations, the terms of a type | deduxit's parse and type errors | built (`nix build .#lambda`: 2.1 MB) |
 | Calculi | deduxit's calculi given as rule files: natural deduction as trees and Fitch proofs, LK, LJ, LM, LL | deduxit's parse errors | built (`nix build .#calculus`: 2.1 MB) |
 | Scheme | Chibi-Scheme 0.12 (R7RS-small and its libraries) built to WebAssembly; a macro expanded at the cursor | read errors and unbound names without running the program, hover and completion for R7RS | built (`nix build .#scheme`: 0.6 MB) |
+| Clojure | SCI 0.15.60, Babashka's interpreter, on JavaScript: most of the language, `clojure.string`, `set`, `walk`, `edn`, `data`, `zip`, `math`, `pprint` and `test`; not the JVM's Clojure, so no Java classes and JavaScript's numbers | SCI's own reader and resolver: syntax errors, names that nothing defines and wrong forms as you type, without running the program; hover and completion with Clojure's documentation, definitions | built (`nix build .#clojure`: 0.3 MB) |
 | Shell | Bashkit 0.24.0, a reimplementation of Bash and the usual text tools (`grep`, `sed`, `awk`, `sort`, `find`, `xargs`, `jq` and more) in Rust, not GNU Bash itself; files in memory, no network; the files a script leaves are shown (L39) | ShellCheck 0.12.0: its findings and its fixes; hover from each command's own help, completion of commands and of the script's functions and variables | built (`nix build .#shell`: 3.4 MB) |
 
 Sizes are what a reader downloads from a host that compresses scripts, WebAssembly and JSON
@@ -79,6 +80,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | jq | the JSON it filters | its options | |
 | Lean | `IO.getStdin` | the `List String` argument of `main` | |
 | Scheme | `read-line` | `(command-line)` | |
+| Clojure | `*in*` | `*command-line-args*` | |
 | Shell | `read` | `$1`, `$@` | |
 
 ## Using it on a site

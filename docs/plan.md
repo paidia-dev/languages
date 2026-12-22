@@ -39,7 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
-| Uiua, BQN, egglog | L41 |
+| Uiua, BQN, egglog, Clojure | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1930,7 +1930,7 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
-### L41. Uiua, BQN and egglog (2026-12-21)
+### L41. Uiua, BQN, egglog and Clojure (2026-12-21)
 
 Each package here wires in what the language's own project already runs in the browser (L47).
 
@@ -2020,6 +2020,34 @@ Each package here wires in what the language's own project already runs in the b
 - **Size and time.** 0.7 MB (brotli), 3.6 MB on disk. The first result, on 16 threads under a load
   of 60 to 85, comes after 0.5 s in Chromium and 0.4 s in Firefox and WebKit; at half a core after
   0.5 s, 0.9 s and 1.1 s. The limit is 30 s.
+
+**Clojure** (`clojure`), by SCI 0.15.60, the Small Clojure Interpreter; EPL-1.0, unmodified (L20).
+
+- **Whose build.** SCI is made for ClojureScript too, and is what Babashka and Scittle run on.
+  ClojureScript's own compiler builds it here with one namespace of ours, `page.engine`. The
+  names of Clojure 1.11, `clojure.pprint` and `clojure.test` come from SCI's own collection
+  `sci.configs`, pinned by commit since it has no releases.
+- **Not the JVM's Clojure,** and its description and README say so. There are no Java classes.
+  Numbers are JavaScript's: no ratios, no integers beyond 2^53. A character is a string of length
+  1, so `(int \a)` is 0. An error that JavaScript raises has JavaScript's words. There are no
+  threads: `future`, `agent` and refs' transactions are missing.
+- **Run** evaluates form by form, as Clojure loads a file: printed text streams (`text/x-ansi`),
+  then comes the last form's value (`text/plain`), a definition's left out. An error shows its
+  place, an `ex-info`'s data and the program's calls, and a diagnostic. Calls nest as deep as the
+  browser's stack: about 500 in Chromium, 1000 in Firefox, 3000 in WebKit. `recur` and the
+  sequence functions have no such limit.
+- **What a program reaches:** its output, the reader's input as `*in*`, `*command-line-args*`, and
+  the browser's plain functions through `js/`. No files, and no network, by the frame's policy.
+- **The editor resolves every name and runs nothing of the document.** SCI's own analyzer reads
+  each form. Only a form that loads a built-in namespace or defines a type is evaluated, since
+  SCI knows its names no sooner, and only if nothing in it, metadata too, is an expression. The
+  document's macros are not expanded. Where one may define a name, or `eval` or `intern` may, an
+  unknown name is no error.
+- **No code from strings.** SCI can turn hot code into JavaScript; that is switched off, so the
+  worker's policy allows no `eval`.
+- **Size and time.** 0.3 MB (brotli), 1.6 MB on disk. The first result, on 16 threads under a load
+  of 60 to 85, comes after 0.5 s in Chromium, 0.8 s in Firefox and 0.6 s in WebKit; at half
+  a core after 0.7 s, 0.9 s and 1.1 s. The limit is 20 s.
 
 ### L47. No backend or port of our own (2026-12-21)
 

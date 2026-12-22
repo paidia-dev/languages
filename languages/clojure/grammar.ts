@@ -1,0 +1,22 @@
+/**
+ * Writes the package's grammar: Shiki's Clojure grammar (MIT), which is the one of Visual Studio
+ * Code, with its licence. Run by modules/languages/clojure.nix.
+ *
+ *   node languages/clojure/grammar.ts <out-dir>
+ */
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const out = process.argv[2];
+if (!out) throw new Error("usage: grammar.ts <out-dir>");
+mkdirSync(out, { recursive: true });
+
+const module = (await import("@shikijs/langs/clojure")) as { default: { scopeName: string }[] };
+const [grammar] = module.default;
+if (module.default.length !== 1 || !grammar) throw new Error("clojure: expected one grammar");
+writeFileSync(join(out, "clojure.tmLanguage.json"), `${JSON.stringify(grammar)}\n`);
+console.log(`clojure: ${grammar.scopeName}`);
+copyFileSync(
+  join(import.meta.dirname, "../../node_modules/@shikijs/langs/LICENSE"),
+  join(out, "LICENSE.grammar"),
+);
