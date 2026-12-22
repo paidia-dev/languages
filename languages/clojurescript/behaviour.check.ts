@@ -137,6 +137,15 @@ expect(
   /^error\nstderr main\.cljs:2:2: warning: Use of undeclared Var cljs\.user\/gone\n\nstdout 8\n/,
 );
 expect(
+  "a value of the hidden lines is not shown",
+  [
+    await run("(* 2 21)\n; nothing yet\n", { firstLine: 1 }),
+    await run("; nothing yet\n", { setup: "(* 2 21)\n" }),
+    await run("(* 2 21)\n(* 2 4)\n", { firstLine: 1 }),
+  ].join("; "),
+  "ok; ok; ok\nvalue 8\n",
+);
+expect(
   "an endless result shows its start",
   await run("(iterate inc 1)"),
   /^ok\nvalue \(1 2 3 .* 100 \.\.\.\)\n$/,

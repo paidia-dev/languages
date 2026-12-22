@@ -90,9 +90,13 @@ async function start(outputs: OutputDecl[]) {
             report(error, firstLine),
             error.line === undefined ? [] : [{ severity: "error", ...error }],
           );
+        // The last form is a hidden one if the reader's text has none.
+        const last = program.units.at(-1);
+        const own = last?.file === FILE && (last.line ?? 1) > 0;
         return {
           status: "ok",
-          items: typeof value === "string" ? [{ kind: "text/plain", data: `${value}\n` }] : [],
+          items:
+            own && typeof value === "string" ? [{ kind: "text/plain", data: `${value}\n` }] : [],
         };
       },
     },
