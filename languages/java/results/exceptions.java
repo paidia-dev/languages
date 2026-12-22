@@ -1,4 +1,4 @@
-// exceptions, messages, unused, phis
+// exceptions, messages, unused, division
 class Animal {}
 class Dog extends Animal { Dog friend; }
 class Cat extends Animal implements Runnable, Cloneable { public void run() {} }
@@ -35,6 +35,9 @@ Set<String> words(Iterator<String> left) {
 void main() {
     final int zero = 0;
     attempt("constant", () -> 10 / 0);
+    attempt("constant long", () -> 10L % 0);
+    int least = Integer.MIN_VALUE, minus = -1;
+    IO.println(Integer.MIN_VALUE / -1 + " " + Integer.MIN_VALUE % -1 + " " + Long.MIN_VALUE / -1 + " " + least / minus + " " + least % minus);
     attempt("long", () -> 7 % 0L);
     attempt("final", () -> 5 % zero);
     attempt("variable", () -> 1 / Integer.parseInt("0"));

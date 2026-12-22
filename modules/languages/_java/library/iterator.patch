@@ -1,7 +1,8 @@
 Without it a list changed while it is walked goes on or stops at another place than Java: removing the
 last element is not noticed, removing the one before it throws, ArrayList.forEach never does, and
 after ListIterator.add the last elements are skipped, or a LinkedList loses all. An Iterator without
-remove() does not compile, and next() past the end gives an index error.
+remove() does not compile, and next() past the end gives an index error. A HashMap changed at the last
+step of a walk throws, where Java does not look again; one that Collections.sort changes does not.
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/TAbstractList.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/TAbstractList.java
 @@ -36,13 +36,15 @@
@@ -86,6 +87,57 @@ remove() does not compile, and next() past the end gives an index error.
          }
      }
  
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TCollections.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TCollections.java
+@@ -208,16 +208,7 @@
+     }
+ 
+     public static <T> void sort(TList<T> list, TComparator<? super T> c) {
+-        if (c == null) {
+-            c = TComparator.NaturalOrder.instance();
+-        }
+-        @SuppressWarnings("unchecked")
+-        T[] array = (T[]) new Object[list.size()];
+-        list.toArray(array);
+-        TArrays.sort(array, c);
+-        for (int i = 0; i < array.length; ++i) {
+-            list.set(i, array[i]);
+-        }
++        list.sort(c);
+     }
+ 
+     public static <T extends TComparable<? super T>> void sort(TList<T> list) {
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/THashMap.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/THashMap.java
+@@ -70,14 +70,20 @@
+         HashEntry<K, V> prevEntry;
+ 
+         final THashMap<K, V> associatedMap;
++        private boolean more;
+ 
+         AbstractMapIterator(THashMap<K, V> hm) {
+             associatedMap = hm;
+             expectedModCount = hm.modCount;
+             futureEntry = null;
++            more = findNext();
+         }
+ 
+         public boolean hasNext() {
++            return more;
++        }
++
++        private boolean findNext() {
+             if (futureEntry != null) {
+                 return true;
+             }
+@@ -113,6 +119,7 @@
+                 currentEntry = futureEntry;
+                 futureEntry = futureEntry.next;
+             }
++            more = findNext();
+         }
+ 
+         public final void remove() {
 --- a/classlib/src/main/java/org/teavm/classlib/java/util/TIterator.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/util/TIterator.java
 @@ -22,7 +22,9 @@
@@ -139,3 +191,35 @@ remove() does not compile, and next() past the end gives an index error.
              ++size;
              ++modCount;
              version = modCount;
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TList.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TList.java
+@@ -47,7 +47,13 @@
+     }
+ 
+     default void sort(TComparator<? super E> c) {
+-        TCollections.sort(this, c);
++        @SuppressWarnings("unchecked")
++        E[] array = (E[]) new Object[size()];
++        toArray(array);
++        TArrays.sort(array, c);
++        for (int i = 0; i < array.length; ++i) {
++            set(i, array[i]);
++        }
+     }
+ 
+     @Override
+--- a/classlib/src/main/java/org/teavm/classlib/java/util/TVector.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/util/TVector.java
+@@ -475,6 +475,12 @@
+     }
+ 
+     @Override
++    public synchronized void sort(TComparator<? super E> comparator) {
++        super.sort(comparator);
++        modCount++;
++    }
++
++    @Override
+     public synchronized int size() {
+         return elementCount;
+     }

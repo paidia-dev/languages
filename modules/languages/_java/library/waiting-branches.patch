@@ -1,0 +1,50 @@
+Without it an if with an else runs both its branches, where the second waits (Thread.sleep, input) and
+the first is left early (a try in it, a break): the jump to the end of the first branch went to the
+beginning of the second. And some programs that wait in a loop in a branch give an invalid module.
+--- a/core/src/main/java/org/teavm/backend/wasm/transformation/CoroutineTransformation.java
++++ b/core/src/main/java/org/teavm/backend/wasm/transformation/CoroutineTransformation.java
+@@ -259,7 +259,7 @@
+             var outputTypes = List.copyOf(typeInference.typeStack);
+             moveAllPreviousTo(block, block.getBody());
+             process(start);
+-            if (!outputTypes.isEmpty() || inputTypes.isEmpty()) {
++            if (!outputTypes.isEmpty() || !inputTypes.isEmpty()) {
+                 block.setType(functionTypes.get(new WasmSignature(outputTypes, List.copyOf(inputTypes))).asBlock());
+             }
+             typeInference.typeStack.clear();
+@@ -281,7 +281,7 @@
+                 outputTypes.addAll(conditional.getType().getOutputTypes());
+             }
+             var wrapper = new WasmBlock(false);
+-            if (!outputTypes.isEmpty() || inputTypes.isEmpty()) {
++            if (!outputTypes.isEmpty() || !inputTypes.isEmpty()) {
+                 wrapper.setType(functionTypes.get(new WasmSignature(outputTypes, List.copyOf(inputTypes)))
+                         .asBlock());
+             }
+@@ -328,7 +328,7 @@
+ 
+                 var replacement = new BreakTargetReplacement(target -> {
+                     if (target == conditional.getThenBlock()) {
+-                        return thenWrapper.getBody();
++                        return wrapper.getBody();
+                     } else if (target == conditional.getElseBlock()) {
+                         return wrapper.getBody();
+                     } else {
+@@ -529,7 +529,7 @@
+             var thenWrapper = new WasmBlock(false);
+             thenWrapper.setType(functionTypes.get(new WasmSignature(Collections.emptyList(), inputTypes)).asBlock());
+             thenWrapper.getBody().add(new WasmIntUnary(WasmIntType.INT32, WasmIntUnaryOperation.EQZ));
+-            thenWrapper.getBody().add(new WasmBranch(conditional.getThenBlock()));
++            thenWrapper.getBody().add(new WasmBranch(thenWrapper.getBody()));
+             thenWrapper.getBody().transferFrom(conditional.getThenBlock());
+             var splitter = new ListSplitter(inputTypes, outputTypes, wrapper.getBody());
+             var first = thenWrapper.getBody().getFirst();
+@@ -548,7 +548,7 @@
+ 
+             var replacement = new BreakTargetReplacement(target -> {
+                 if (target == conditional.getThenBlock()) {
+-                    return thenWrapper.getBody();
++                    return wrapper.getBody();
+                 } else if (target == conditional.getElseBlock()) {
+                     return wrapper.getBody();
+                 } else {

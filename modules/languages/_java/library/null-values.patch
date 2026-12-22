@@ -1,8 +1,22 @@
-Without it TeaVM fails on a program that reads from an array or calls a method of an object which is
-null wherever it is set ("Failed generating method body due to internal exception").
+Without it TeaVM fails on a program with a variable that is null wherever it is set ("Failed generating
+method body due to internal exception"), or makes an invalid module of it: name.length() of a String
+name = null, in a try or a loop. It guesses the type of such a variable from one of its uses; now it
+has the type of null, which suits them all. And a == b, where a is null, made TeaVM take b for never
+null, in other branches too: b == null was false there, and b.name ended the program. The same after
+if (b != null) continue; as the last statement of a do loop.
 --- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
 +++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
-@@ -435,6 +435,10 @@
+@@ -191,6 +191,9 @@
+             } else {
+                 wasmType = context.typeMapper().mapType(varType.valueType);
+             }
++            if (typeInference.isAlwaysNull(i) && wasmType instanceof WasmType.Reference ref && !isExtern(ref)) {
++                wasmType = WasmType.SpecialReferenceKind.NONE.asType();
++            }
+             var local = new WasmLocal(wasmType, program.variableAt(i).getDebugName());
+             function.add(local);
+         }
+@@ -435,6 +438,10 @@
          }
          for (var insn : block) {
              builder.setCurrentLocation(insn.getLocation());
@@ -13,13 +27,12 @@ null wherever it is set ("Failed generating method body due to internal exceptio
              insn.acceptVisitor(this);
              if (builder.isTerminating()) {
                  break;
-@@ -443,6 +447,17 @@
+@@ -443,6 +450,16 @@
                  updateHandlerPhis(insn);
              }
          }
 +    }
 +
-+    // A variable that only ever holds null has no type
 +    private boolean failsForNull(Instruction insn) {
 +        var value = insn instanceof UnwrapArrayInstruction unwrap ? unwrap.getArray()
 +                : insn instanceof ArrayLengthInstruction length ? length.getArray()
@@ -27,7 +40,146 @@ null wherever it is set ("Failed generating method body due to internal exceptio
 +                : insn instanceof PutElementInstruction put ? put.getArray()
 +                : insn instanceof BoundCheckInstruction check ? check.getArray()
 +                : insn instanceof NullCheckInstruction check ? check.getValue() : null;
-+        return value != null && typeInference.typeOf(value) == null;
++        return value != null && typeInference.isAlwaysNull(value.getIndex());
      }
  
      private boolean collectHandlerPhis(BasicBlock block) {
+@@ -496,10 +513,7 @@
+ 
+     @Override
+     public void visit(NullConstantInstruction insn) {
+-        var type = typeInference.typeOf(insn.getReceiver());
+-        var wasmType = context.typeMapper().mapType(type != null
+-                ? type.valueType
+-                : ValueType.object("java.lang.Object"));
++        var wasmType = mapToLocal(insn.getReceiver()).getType();
+         emitConstant(insn.getReceiver(), wasmType == WasmType.INT32
+                 ? b -> b.i32Const(0)
+                 : b -> b.nullConst((WasmType.Reference) wasmType));
+--- a/core/src/main/java/org/teavm/backend/wasm/model/WasmType.java
++++ b/core/src/main/java/org/teavm/backend/wasm/model/WasmType.java
+@@ -135,7 +135,8 @@
+         STRUCT,
+         ARRAY,
+         EXN,
+-        I31;
++        I31,
++        NONE;
+ 
+         private SpecialReference type;
+         private SpecialReference nonNullType;
+--- a/core/src/main/java/org/teavm/backend/wasm/render/WasmBinaryWriter.java
++++ b/core/src/main/java/org/teavm/backend/wasm/render/WasmBinaryWriter.java
+@@ -86,6 +86,9 @@
+             case I31:
+                 writeByte(0x6c);
+                 break;
++            case NONE:
++                writeByte(0x71);
++                break;
+         }
+     }
+ 
+--- a/core/src/main/java/org/teavm/model/analysis/BaseTypeInference.java
++++ b/core/src/main/java/org/teavm/model/analysis/BaseTypeInference.java
+@@ -71,6 +71,7 @@
+     private Graph arrayUnwrapGraph;
+     private boolean phisSkipped;
+     private boolean backPropagation;
++    private boolean[] nullTypes;
+ 
+     public BaseTypeInference(Program program, MethodReference reference) {
+         this.program = program;
+@@ -182,7 +183,7 @@
+             return;
+         }
+ 
+-        var nullTypes = new boolean[program.variableCount()];
++        nullTypes = new boolean[program.variableCount()];
+         for (var i = 0; i < types.length; ++i) {
+             nullTypes[i] = types[i] == null;
+         }
+@@ -258,6 +259,11 @@
+                 }
+             }
+         }
++        for (var i = 0; i < types.length; ++i) {
++            if (types[i] == null) {
++                types[i] = mapType(ValueType.object("java.lang.Object"));
++            }
++        }
+     }
+ 
+     public void ensure() {
+@@ -266,6 +272,11 @@
+             propagate();
+             propagateBack();
+         }
++    }
++
++    public boolean isAlwaysNull(int index) {
++        ensure();
++        return nullTypes != null && nullTypes[index];
+     }
+ 
+     public T typeOf(Variable variable) {
+--- a/core/src/main/java/org/teavm/model/analysis/NullnessInformationBuilder.java
++++ b/core/src/main/java/org/teavm/model/analysis/NullnessInformationBuilder.java
+@@ -77,7 +77,6 @@
+ 
+     void build() {
+         extendProgram();
+-        buildVariablePairs();
+         buildAssignmentGraph();
+         propagateNullness();
+     }
+@@ -299,16 +298,6 @@
+             Nullness status = deque.removeFirst() == 1 ? Nullness.NOT_NULL : Nullness.NULL;
+             statuses[node] = status;
+ 
+-            if (status == Nullness.NULL) {
+-                int[] pairs = variablePairs[node];
+-                if (pairs != null) {
+-                    for (int pair : pairs) {
+-                        deque.addLast(pair);
+-                        deque.addLast(1);
+-                    }
+-                }
+-            }
+-
+             successors: for (int successor : assignmentGraph.outgoingEdges(node)) {
+                 if (--notNullPredecessorsLeft[successor] != 0) {
+                     continue;
+--- a/core/src/main/java/org/teavm/model/optimization/NullnessBasedOptimizations.java
++++ b/core/src/main/java/org/teavm/model/optimization/NullnessBasedOptimizations.java
+@@ -44,8 +44,8 @@
+                 anythingChanged |= changed;
+             }
+             if (changed) {
++                nullness.dispose();
+                 new UnreachableBasicBlockEliminator().optimize(program, context.getMethod().parameterCount());
+-                nullness.dispose();
+             } else {
+                 nullness.dispose();
+                 break;
+--- a/core/src/main/java/org/teavm/model/optimization/RedundantNullCheckElimination.java
++++ b/core/src/main/java/org/teavm/model/optimization/RedundantNullCheckElimination.java
+@@ -54,6 +54,7 @@
+                             program, nullCheck.getLocation()));
+                     nullCheck.delete();
+                     hasChanges = true;
++                    break;
+                 }
+             }
+         }
+--- a/core/src/main/java/org/teavm/model/util/PhiUpdater.java
++++ b/core/src/main/java/org/teavm/model/util/PhiUpdater.java
+@@ -220,7 +220,7 @@
+ 
+             instruction.acceptVisitor(transitionExtractor);
+             BasicBlock[] targets = transitionExtractor.getTargets();
+-            if (targets == null || targets.length < 2) {
++            if (targets == null || targets.length < 2 || targets[0] == targets[1]) {
+                 continue;
+             }
+ 

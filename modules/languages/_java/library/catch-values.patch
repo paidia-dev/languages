@@ -2,6 +2,51 @@ Without it a variable has, after a caught exception, the value the exception sho
 try { check(balance - cost); balance -= cost; } takes the cost although check threw. Two optimizations
 move the new value to before the call that throws, where the handler already sees it. One now leaves
 such a variable alone. The other, moving code out of loops, is off: the browser's compiler does it too.
+The null of a variable was also set again at the end of a try, over what came after it.
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCMethodGenerator.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCMethodGenerator.java
+@@ -433,6 +433,16 @@
+             }
+         }
+ 
++        for (var block : program.getBasicBlocks()) {
++            for (var tryCatch : block.getTryCatchBlocks()) {
++                for (var phi : tryCatch.getHandler().getPhis()) {
++                    for (var input : phi.getIncomings()) {
++                        nulls[input.getValue().getIndex()] = false;
++                    }
++                }
++            }
++        }
++
+         for (var i = 0; i < program.variableCount(); ++i) {
+             if (nulls[i]) {
+                 if (usageCount[i] <= 1) {
+--- a/core/src/main/java/org/teavm/model/analysis/EscapeAnalysis.java
++++ b/core/src/main/java/org/teavm/model/analysis/EscapeAnalysis.java
+@@ -121,6 +121,12 @@
+ 
+         GraphBuilder graphBuilder = new GraphBuilder(program.variableCount());
+         IntDeque queue = new IntArrayDeque();
++        var handlers = new LinkedHashSet<BasicBlock>();
++        for (var block : program.getBasicBlocks()) {
++            for (var tryCatch : block.getTryCatchBlocks()) {
++                handlers.add(tryCatch.getHandler());
++            }
++        }
+         for (BasicBlock block : program.getBasicBlocks()) {
+             BitSet usedVars = getUsedVarsInBlock(livenessAnalyzer, block);
+ 
+@@ -158,7 +164,8 @@
+             // If incoming variables of phi functions live after phi, mark them as escaping
+             IntSet sharedIncomingVars = new IntHashSet();
+             for (Phi phi : block.getPhis()) {
+-                if (escapes(phi.getReceiver().getIndex())) {
++                // A handler sees which object a variable held, and what its fields held then
++                if (escapes(phi.getReceiver().getIndex()) || handlers.contains(block)) {
+                     queue.addLast(definitionClasses[phi.getReceiver().getIndex()]);
+                 }
+                 for (Incoming incoming : phi.getIncomings()) {
 --- a/core/src/main/java/org/teavm/model/optimization/GlobalValueNumbering.java
 +++ b/core/src/main/java/org/teavm/model/optimization/GlobalValueNumbering.java
 @@ -72,6 +72,7 @@
@@ -50,6 +95,107 @@ such a variable alone. The other, moving code out of loops, is off: the browser'
              if (namesPreserved) {
                  if (insn.getReceiver().getDebugName() != null && insn.getAssignee().getDebugName() != null) {
                      if (!insn.getAssignee().getDebugName().equals(insn.getReceiver().getDebugName())) {
+--- a/core/src/main/java/org/teavm/model/util/PhiUpdater.java
++++ b/core/src/main/java/org/teavm/model/util/PhiUpdater.java
+@@ -90,6 +90,7 @@
+     private int[] variableDefinitionCount;
+     private List<List<Variable>> definedVersions = new ArrayList<>();
+     private BasicBlock currentBlock;
++    private IntObjectMap<Variable> firstVersions = new IntObjectHashMap<>();
+     private Phi[][] phiMap;
+     private int[][] phiIndexMap;
+     private List<List<Phi>> synthesizedPhisByBlock = new ArrayList<>();
+@@ -332,8 +333,7 @@
+         }
+ 
+         while (!stack.isEmpty()) {
+-            Collections.fill(definedVersions, null);
+-
++            firstVersions.clear();
+             currentBlock = stack.pop();
+             int index = currentBlock.getIndex();
+             variableMap = pendingVariableMap[index];
+@@ -354,6 +354,8 @@
+             for (Phi phi : currentBlock.getPhis()) {
+                 phi.setReceiver(define(phi.getReceiver()));
+             }
++            // What the phis replace is not seen in this block
++            Collections.fill(definedVersions, null);
+ 
+             if (renamingListener != null) {
+                 for (var insn : currentBlock) {
+@@ -480,19 +482,14 @@
+             for (var i = 0; i < incomingCount; ++i) {
+                 var incoming = incomings.get(i);
+                 if (incoming.getSource() == currentBlock) {
+-                    var value = variableMap[incoming.getValue().getIndex()];
++                    var index = incoming.getValue().getIndex();
++                    var value = variableMap[index];
+                     if (value != null) {
+-                        // An exception can leave the block before any later version is assigned,
+-                        // so the handler needs every version
+-                        var versions = allVersions ? definedVersions.get(incoming.getValue().getIndex()) : null;
+-                        if (versions != null) {
+-                            for (var version : versions) {
+-                                var versionIncoming = new Incoming();
+-                                versionIncoming.setSource(currentBlock);
+-                                versionIncoming.setValue(version);
+-                                incomings.add(versionIncoming);
+-                                usedPhis.set(version.getIndex());
+-                            }
++                        // An exception can leave the block before any later version is assigned, and
++                        // the version from before the block is not the one that the block sets. All
++                        // versions of a variable with a phi here hold the same value.
++                        if (allVersions && firstVersions.containsKey(index)) {
++                            value = firstVersions.get(index);
+                         }
+                         incoming.setValue(value);
+                         usedPhis.set(value.getIndex());
+@@ -574,15 +571,6 @@
+             return;
+         }
+ 
+-        int[] frontierIncomingVariables = getIncomingVariablesForFrontier(frontier)[block.getIndex()];
+-        if (frontierIncomingVariables != null) {
+-            for (int incoming : frontierIncomingVariables) {
+-                if (incoming == var.getIndex()) {
+-                    return;
+-                }
+-            }
+-        }
+-
+         Phi phi = phiMap[frontier][var.getIndex()];
+         if (phi == null) {
+             phi = new Phi();
+@@ -606,6 +594,7 @@
+         Variable original = var;
+         var = introduce(var);
+         mapVariable(original.getIndex(), var);
++        setFirstVersion(original, var);
+         return var;
+     }
+ 
+@@ -615,6 +604,12 @@
+             variableToSourceMap.add(-1);
+         }
+         variableToSourceMap.set(var.getIndex(), index);
++    }
++
++    private void setFirstVersion(Variable var, Variable version) {
++        if (!firstVersions.containsKey(var.getIndex())) {
++            firstVersions.put(var.getIndex(), version);
++        }
+     }
+ 
+     private Variable introduce(Variable var) {
+@@ -637,6 +632,7 @@
+                     + " at $" + currentBlock.getIndex());
+         }
+         usedPhis.set(mappedVar.getIndex());
++        setFirstVersion(var, mappedVar);
+         return mappedVar;
+     }
+ 
 --- a/core/src/main/java/org/teavm/vm/TeaVM.java
 +++ b/core/src/main/java/org/teavm/vm/TeaVM.java
 @@ -88,7 +88,6 @@

@@ -222,18 +222,15 @@ await expect(
     "[4: java.lang.IllegalStateException: end]",
   ].join("\n"),
 );
-// `text` never holds anything but null, which TeaVM gets wrong (docs/plan.md L38).
+// WebAssembly allows a type 63 supertypes, Java any number of superclasses (docs/plan.md L38).
 await expect(
   "a program for which TeaVM makes an invalid module is refused in words, and the next one runs",
   async () =>
     (await ends(
       [
-        "int length(String s) { return s == null ? -1 : s.length(); }",
-        "void main(String[] args) {",
-        "    String text = null;",
-        "    for (int i = 0; i < 3; i++) if (i == 7 && args.length > 3) text = null;",
-        '    IO.println(length(text) + " " + text);',
-        "}",
+        "class C0 {}",
+        ...Array.from({ length: 69 }, (_, i) => `class C${i + 1} extends C${i} {}`),
+        "void main() { IO.println(new C69() instanceof C0); }",
         "",
       ].join("\n"),
     )) + (await ends('void main() { IO.print(" next"); }\n')),

@@ -1,4 +1,7 @@
-// numbers, remainder, sums, long-cache, random
+// numbers, big-decimal, remainder, sums, long-cache, random
+import java.math.BigDecimal;
+import java.math.MathContext;
+
 record P(int x) {}
 
 void main() {
@@ -10,6 +13,11 @@ void main() {
         } catch (NumberFormatException e) {
             IO.println(e.getMessage());
         }
+    for (var text : "1.5 12.345 149.95 0.1 -0.5 9.99 -1.25 95 -0.00951 1E+5".split(" ")) {
+        var number = new BigDecimal(text);
+        IO.print(number.precision() + " " + number.round(new MathContext(1)) + " " + number.round(new MathContext(3)) + " " + number.add(BigDecimal.TEN, new MathContext(2)) + " ");
+    }
+    IO.println();
     IO.println(Double.MIN_NORMAL + " " + Math.IEEEremainder(5, 3) + " " + Math.IEEEremainder(-7.5, 2));
     double[][] divided = {{5.5, 0.1}, {5, 0}, {5.5, Double.POSITIVE_INFINITY}, {-7.5, 2}, {1e300, 7}, {-6, 3}, {4.9e-324, 1.5}};
     for (var pair : divided) IO.print(pair[0] % pair[1] + " " + (float) pair[0] % (float) pair[1] + " ");

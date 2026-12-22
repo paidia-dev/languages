@@ -1,5 +1,6 @@
-Without it TeaVM refuses some programs with one try in another with an AssertionError: two variables
-that are both in use got one place. Now each keeps its own in that method.
+Without it two variables that are both in use can get one place, in a method with one try in another:
+synchronized (lock) { ... lock = other; } then gives back the wrong lock. Now each keeps its own in that
+method.
 --- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCMethodGenerator.java
 +++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmGCMethodGenerator.java
 @@ -345,7 +345,11 @@

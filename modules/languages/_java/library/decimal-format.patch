@@ -4,11 +4,12 @@ rounding. "#.##" prints 0.5 as .5 and nothing for 0.001, "#.00" prints 0 as 0.00
 refused.
 --- a/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormat.java
 +++ b/classlib/src/main/java/org/teavm/classlib/java/text/TDecimalFormat.java
-@@ -17,11 +17,10 @@
+@@ -17,11 +17,11 @@
  
  import java.math.BigDecimal;
  import java.math.BigInteger;
 +import java.math.MathContext;
++import java.math.RoundingMode;
  import java.text.DecimalFormatSymbols;
  import java.util.Arrays;
 -import org.teavm.classlib.impl.text.DoubleAnalyzer;
@@ -17,7 +18,7 @@ refused.
  import org.teavm.classlib.impl.unicode.CLDRHelper;
  import org.teavm.classlib.java.lang.TArithmeticException;
  import org.teavm.classlib.java.util.TLocale;
-@@ -527,42 +526,36 @@
+@@ -527,42 +527,44 @@
          return format(new BigDecimal(value), buffer, field);
      }
  
@@ -28,15 +29,20 @@ refused.
 +    }
 +
 +    private StringBuffer format(BigDecimal value, boolean positive, StringBuffer buffer) {
-+        value = value.multiply(BigDecimal.valueOf(multiplier));
++        return formatScaled(value.multiply(BigDecimal.valueOf(multiplier)), positive, buffer);
++    }
++
++    private StringBuffer formatScaled(BigDecimal value, boolean positive, StringBuffer buffer) {
          if (exponentDigits > 0) {
 -            formatExponent(value, buffer);
 +            int digits = getMinimumIntegerDigits() + getMaximumFractionDigits();
 +            formatExponent(value.round(new MathContext(digits, getRoundingMode())), positive, buffer);
          } else {
 -            formatRegular(value, buffer);
-+            formatRegular(value.setScale(Math.min(value.scale(), getMaximumFractionDigits()), getRoundingMode()),
-+                    positive, buffer);
++            // What begins after the digit behind the last one is nothing to Java, in every mode
++            boolean tiny = value.precision() - value.scale() < -getMaximumFractionDigits();
++            formatRegular(value.setScale(Math.min(value.scale(), getMaximumFractionDigits()),
++                    tiny ? RoundingMode.DOWN : getRoundingMode()), positive, buffer);
          }
          return buffer;
      }
@@ -54,6 +60,7 @@ refused.
  
      @Override
      public StringBuffer format(double value, StringBuffer buffer, TFieldPosition field) {
++        value *= multiplier;
          if (Double.isNaN(value)) {
 -            fieldsToText(positivePrefix, buffer).append(symbols.getNaN());
 -            appendSuffix(true, buffer);
@@ -69,11 +76,13 @@ refused.
 -            } else {
 -                formatRegular(analysisResult.mantissa, analysisResult.exponent, !analysisResult.sign, buffer);
 -            }
-+            format(new BigDecimal(value), value > 0 || 1 / value > 0, buffer);
++            // The nearest digit goes by the exact value, the other modes by the digits that are printed
++            formatScaled(getRoundingMode().name().startsWith("HALF") ? new BigDecimal(value)
++                    : BigDecimal.valueOf(value), value > 0 || 1 / value > 0, buffer);
          }
          return buffer;
      }
-@@ -589,7 +582,7 @@
+@@ -589,7 +591,7 @@
              if (tenMultiplier == multiplier) {
                  exponent += multiplierDigits;
              } else if (mantissa >= Long.MAX_VALUE / multiplier)  {
@@ -82,7 +91,7 @@ refused.
                  return;
              } else {
                  mantissa *= multiplier;
-@@ -681,7 +674,7 @@
+@@ -681,7 +683,7 @@
              if (tenMultiplier == multiplier) {
                  exponent += multiplierDigits;
              } else if (mantissa >= Long.MAX_VALUE / multiplier)  {
@@ -91,7 +100,7 @@ refused.
                  return;
              } else {
                  mantissa *= multiplier;
-@@ -785,11 +778,7 @@
+@@ -785,14 +787,10 @@
          appendSuffix(sign, buffer);
      }
  
@@ -103,8 +112,12 @@ refused.
 +    private void formatExponent(BigDecimal value, boolean positive, StringBuffer buffer) {
          int mantissaLength = value.precision();
          int visibleExponent = mantissaLength - 1;
-         int exponent = visibleExponent - value.scale();
-@@ -808,8 +797,6 @@
+-        int exponent = visibleExponent - value.scale();
++        int exponent = value.signum() == 0 ? 0 : visibleExponent - value.scale();
+         BigInteger mantissa = value.unscaledValue();
+ 
+         int significantSize = getMinimumIntegerDigits() + getMaximumFractionDigits();
+@@ -808,8 +806,6 @@
  
          if (significantSize < 0) {
              mantissa = BigInteger.ZERO;
@@ -113,7 +126,7 @@ refused.
          }
  
          // Append pattern prefix
-@@ -876,30 +863,20 @@
+@@ -876,30 +872,20 @@
          }
      }
  
@@ -150,7 +163,7 @@ refused.
              buffer.append('0');
              if (isGroupingUsed() && groupingSize > 0 && digitPos % groupingSize == 0 && digitPos > 0) {
                  buffer.append(symbols.getGroupingSeparator());
-@@ -1034,65 +1011,6 @@
+@@ -1034,65 +1020,6 @@
          return mantissa;
      }
  
@@ -216,7 +229,7 @@ refused.
      private int fastLn10(long value) {
          if (value == Long.MIN_VALUE) {
              return 18;
-@@ -1273,9 +1191,4 @@
+@@ -1273,9 +1200,4 @@
              return 3;
          }
      }

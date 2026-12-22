@@ -34,6 +34,7 @@ void main() {
     known("sorted() runs what is before it at once", () -> { var seen = new ArrayList<Integer>(); Stream.of(2, 1).peek(seen::add).sorted(); return seen; });
     known("a group whose key is null", () -> Stream.of(1).collect(Collectors.groupingBy(x -> (String) null)));
     known("null looked for in List.of", () -> List.of(1).contains(null));
+    known("an unchangeable list, by a call that changes nothing", () -> { List.of(1).sort(null); return "sorted"; });
     known("a negative length", () -> { var text = new StringBuilder("ab"); text.setLength(-1); return "set"; });
     known("the words of an empty Optional", () -> Optional.empty().get());
     known("a pattern that groups its exponent", () -> new java.text.DecimalFormat("##0.##E0").format(12345));
@@ -45,8 +46,9 @@ void main() {
     known("parseLong's words", () -> Long.parseLong("1L"));
     known("a stream of int can be used twice", () -> { var s = IntStream.of(1, 2); s.sum(); return s.sum(); });
     known("a stream that skips a negative number", () -> Stream.of(1).skip(-1).count());
+    known("the first of a stream is null", () -> Stream.of(null, 1).findFirst());
     known("a reduction to null", () -> Stream.of(1, 2).reduce((a, b) -> null));
-    known("a thread started twice", () -> { var thread = new Thread(() -> {}); thread.start(); thread.start(); return "started"; });
+    known("a priority there is not", () -> { new Thread(() -> {}).setPriority(11); return "set"; });
     known("a sleep of negative length", () -> { Thread.sleep(-1); return "slept"; });
     known("the name of a class of the library", () -> Arrays.asList(1, 2).getClass().getSimpleName());
     known("nine keys in one place of a table", () -> {

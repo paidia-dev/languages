@@ -1,4 +1,4 @@
-// catch-values, try-blocks, null-values, locals, phis: what is left after an exception, and where a `try` ends
+// catch-values, try-blocks, null-values: what is left after an exception, and where a `try` ends
 int balance = 100;
 
 void check(int left) {

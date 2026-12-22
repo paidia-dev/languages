@@ -1,4 +1,4 @@
-// catch-values, try-blocks, locals: a generator's nested `try`, loops, `switch` and labels. The first
+// catch-values, try-blocks: a generator's nested `try`, loops, `switch` and labels. The first
 // thirteen are ones that TeaVM got wrong or refused without those patches.
 int fuel;
 int count;

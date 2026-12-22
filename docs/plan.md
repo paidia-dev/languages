@@ -1978,28 +1978,32 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
 
   | Patch | Lines | Without it |
   |---|---|---|
-  | `catch-values` | 12 | After an exception that was caught, a variable has the value it should have prevented: a failed payment is taken from the balance |
-  | `try-blocks` | 13 | An endless loop that comes first in a `try` is not inside it, so neither `catch` nor `finally` runs; some programs with one `try` in another give an invalid module, or stop |
+  | `catch-values` | 34 | After an exception that was caught, a variable has the value it should have prevented: a failed payment is taken from the balance. Or an older one, if the `try` is in a loop and holds another, a `synchronized` or a resource. A variable set in one handler can be null in the next |
+  | `try-blocks` | 14 | An endless loop that comes first in a `try` is not inside it, so neither `catch` nor `finally` runs; a `finally` that throws after a `break` out of its `try` runs twice; some programs with one `try` in another give an invalid module, or stop |
+  | `waiting-branches` | 5 | An `if` with an `else` runs both, where one is left early and the other waits (`Thread.sleep`, input); some programs that wait in a loop in a branch give an invalid module |
   | `hash-order` | 86 | Every printed `HashMap`, `HashSet` and `ConcurrentHashMap` in another order; `ConcurrentHashMap` takes `null` |
   | `messages` | 32 | No words, or others, in the errors of `charAt`, `substring`, `get` and `parseInt` |
   | `exceptions` | 38 | No words in the errors of an array's index, a cast and a division by zero; another exception for a wrong cast between arrays |
   | `unused` | 11 | `int x = a[5];`, `int n = s.length;` of a null or `Dog d = (Dog) animal;` throws nothing where the result is not used |
-  | `iterator` | 17 | A list changed while it is walked throws where Java does not, and the reverse; `ListIterator.add` puts the next element in the wrong place; an `Iterator` without `remove` does not compile |
+  | `iterator` | 32 | A list changed while it is walked throws where Java does not, and the reverse, as does a `HashMap` changed in the last step; `ListIterator.add` puts the next element in the wrong place; an `Iterator` without `remove` does not compile |
+  | `list-of` | 1 | `List.of(null)` is a list, for an exception |
   | `split` | 2 | `"abc".split("")` begins with an empty piece |
   | `remainder` | 12 | `5.5 % 0.1` is 0.0, and `5 % 0.0` is 5.0 |
-  | `decimal-format` | 29 | `new DecimalFormat("#.##")` writes 0.5 as `.5` and 0 as nothing; others round from other digits, and up where nothing is to round |
+  | `decimal-format` | 34 | `new DecimalFormat("#.##")` writes 0.5 as `.5` and 0 as nothing; others round from other digits, and up where nothing is to round |
+  | `big-decimal` | 2 | `BigDecimal.round`, `add` and `multiply` with a `MathContext` leave some numbers unrounded: 1.5 to one digit |
   | `format` | 37 | `%.2f` rounded from other digits; `%d` fails on `BigInteger`, `null`, and prints `Long.MIN_VALUE` with two signs |
   | `sums` | 20 | `DoubleStream.of(0.1, 0.2, 0.3).sum()` is 0.6000000000000001, for 0.6 |
   | `random` | 34 | Other numbers from a seeded `Random`, and another `shuffle` |
   | `streams` | 52 | A `Stream` used twice gives nothing, for an exception |
   | `numbers` | 181 | Literals and `parseDouble` off by one in the last digit, `4.9e-324` and hexadecimal ones refused; some numbers printed with a wrong last digit |
-  | `null-values` | 11 | TeaVM fails on a program that uses a variable which is null wherever it is set |
+  | `null-values` | 30 | TeaVM fails on a program that uses a variable which is null wherever it is set; compared with one, another variable counts as never null: in another branch `text == null` is false, and `text.length()` ends the program. The same after `if (text != null) continue;` at the end of a `do` loop |
+  | `locals` | 6 | In a method with one `try` in another, two variables can share one place: `synchronized (lock) { … lock = other; }` gives back the wrong lock |
   | `characters` | 13 | `println(char[])` prints an address; `reverse()` splits an emoji |
   | `to-string` | 10 | `Optional.of(1)` for `Optional[1]`; the statistics' text |
   | `long-cache` | 8 | Two boxed `Long` of 1 are not `==` |
   | `enum` | 2 | `compareTo` of two constants gives a sign for a distance |
   | `hash-codes` | 4 | Other hash codes of records, `BigInteger` and `BigDecimal` |
-  | `threads` | 8 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever |
+  | `threads` | 15 | A thread is called `null` for `Thread-0`; `join` on one that has not started waits for ever; one that is started twice runs twice |
   | `daemons` | 15 | A daemon thread keeps the program running after the others have ended |
   | `escapes` | 2 | The character after an octal escape is lost, in a literal too: `"\033[1m"` has no bracket |
   | `files` | 2 | `FileReader`, `FileWriter` and `Files.readString` do not compile |
@@ -2007,8 +2011,6 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   | `locale` | 1 | The locale is `en_GB`: an amount of money is in pounds. Now `en_US` |
   | `timer` | 3 | A `Timer`'s task never runs; now its constructor says so |
   | `version` | 3 | A program that asks is told that this is Java 21 |
-  | `phis` | 2 | TeaVM refuses some programs with a `try` in a loop, and the module's own strict build |
-  | `locals` | 6 | TeaVM refuses some programs with one `try` in another |
 
 - **An optimization is off** (`catch-values`). TeaVM's value numbering and its moving of code out of
   loops both put a variable's new value before the call that throws. Value numbering now leaves alone
@@ -2026,8 +2028,8 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     (one that is not used does nothing), `System.arraycopy` between arrays of different types,
     `Integer.divideUnsigned` by zero.
   - *Refused, though right:* a program for which TeaVM makes an invalid module, or fails itself. It
-    gets one sentence that says so. One is left that is known: a variable that is null wherever it is
-    set, set again in a loop and given to a method.
+    gets one sentence that says so. One is known: a class with more than about 60 superclasses,
+    which WebAssembly does not allow.
   - *Refused with a message:* `Timer`, and `%e`, `%g`, `%a` and `%t` in a format.
   - *Order:* nine or more keys in one place of a hash table, a `ConcurrentHashMap` once it has
     grown past 12 entries, and now and then a map whose computing function returned null just as
@@ -2037,11 +2039,13 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   - *Silent, in streams:* `count()` runs `peek` where Java need not, and skips a `map` after a
     `filter`; `sorted()` runs what stands before it at once, not at the end; `groupingBy` takes a
     null key.
-  - *Silent:* `List.of(1).contains(null)` is false, for an exception;
+  - *Silent:* `List.of(1).contains(null)`, and other questions about null to what `List.of`,
+    `Set.of` and `Map.of` make, are answered, for an exception, as is a call that would change
+    nothing in an unchangeable list (`List.of(1).sort(null)`); `findFirst()` passes over a null;
     `StringBuilder.setLength(-1)` is accepted; `split("")` keeps an emoji whole, where Java splits
     it in two; `DecimalFormat` with a pattern such as `##0.##E0` or `#E0`; a stream of `int`,
     `long` or `double` used twice, and `limit(-1)` and `skip(-1)`; a `reduce` whose function
-    returns null, which is empty; a thread started twice, and `Thread.sleep(-1)`; `HashMap`
+    returns null, which is empty; `Thread.sleep(-1)` and `setPriority(11)`; `HashMap`
     changed inside its own `merge` or `compute`; `Math`'s last digit (`log`, `exp`, `sin`, `tan`,
     `sinh`, `cosh`), and `expm1` and `log1p` of small numbers after the eleventh; numbers and
     names of any locale but English, and the short names of time zones; `ß` in upper case;
@@ -2095,7 +2099,9 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   The policy is `eval`: TeaVM's runtime makes its calls with `new Function`. Two playgrounds of a
   page share the worker, so their runs can overlap: each has its own instance, input, output and
   answer, the compilers take one program at a time, and Stop ends one run alone (`java-input`
-  checks both).
+  checks both), if the program sleeps or reads now and then. A loop that does neither keeps the
+  worker busy: Stop then waits for the run's limit of one minute, and a run that another playground
+  starts meanwhile can reach its own limit first.
 - **An uncaught exception** reaches JavaScript without its class or its stack. A small class,
   compiled by the same javac beside the program (`launcher.ts`), calls `main` and prints the
   exception as `java` does, in any thread, with its causes and what they suppressed; the line in
@@ -2147,9 +2153,13 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
 
 Checked by `java-conformance` (a type error at its place, every example with its output, a
 cancelled run), `java-examples`, `java-input`, `java-bytecode`, `java-results`, the unit tests of
-`sources.ts` and the spec in three browsers. One of the programs of `java-results`, `generated.java`,
-is a generator's: forty methods of nested `try`, loops, `switch` and labels. 91 such files of forty
-were compared with the JDK's `java`, and none differed.
+`sources.ts` and the spec in three browsers. Two of the programs of `java-results` are generators'.
+`generated.java` has forty methods of nested `try`, loops, `switch` and labels; 91 such files were
+compared with the JDK's `java`, and none differed. `generated-handlers.java` has 17 methods of two
+more generators, for `try` in `try`, `synchronized` and resources, in loops of every form, left in
+every way: one with values of every type, lambdas, inner classes and waits, one with short programs
+that mostly copy, compare and use a few variables, often null. Some 60,000 of these were compared.
+Each fault they found is mended above, and the last 15,880 did not differ.
 
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 

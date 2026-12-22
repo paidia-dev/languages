@@ -84,6 +84,28 @@ void main() {
         });
         attempt("removeIf", () -> { list.removeIf(n -> n > 5); return list; });
     }
+    for (int size : new int[] {1, 3, 13})
+        for (int at = 0; at < size; at += 2) {
+            int step = at;
+            attempt("a map of " + size + " changed at " + at, () -> {
+                var map = new HashMap<Integer, Integer>();
+                for (int i = 0; i < size; i++) map.put(i * 7, i);
+                int i = 0;
+                for (var key : map.keySet()) if (i++ == step) map.remove(key);
+                return map;
+            });
+        }
+    for (int at = 0; at < 3; at++) {
+        int step = at;
+        attempt("a Vector sorted at " + at, () -> {
+            var few = new Vector<>(List.of(3, 1, 2));
+            int i = 0;
+            for (var n : few) if (i++ == step) few.sort(null);
+            return few;
+        });
+    }
+    String nothing = null;
+    attempt("a list of null", () -> List.of(nothing));
     IO.println(Color.BLUE.compareTo(Color.RED) + " " + Color.valueOf("RED"));
     attempt("no constant", () -> Color.valueOf("PINK"));
 }

@@ -27,6 +27,19 @@ void main() {
         for (double value : new double[] {0.125, 1.005, 2.5, 0.35, 1234567.895, -0.001, 0})
             IO.print(new DecimalFormat(pattern).format(value) + " ");
     IO.println();
+    for (var mode : java.math.RoundingMode.values()) {
+        IO.print(mode);
+        for (var pattern : List.of("0.00", "#.00", "0.0%"))
+            for (double value : new double[] {19.99, 0.29, 0.07, -0.07, 1.005, 0.125, -0.5, 0.0015, 2}) {
+                var format = new DecimalFormat(pattern);
+                format.setRoundingMode(mode);
+                try { IO.print(" " + format.format(value)); } catch (ArithmeticException e) { IO.print(" !"); }
+            }
+        IO.println();
+    }
+    var percent = java.text.NumberFormat.getPercentInstance();
+    for (double value : new double[] {0.995, 0.015, 0.005, 0.285, 0.5}) IO.print(percent.format(value) + " ");
+    IO.println();
 
     IO.println(java.text.NumberFormat.getCurrencyInstance().format(1234.5) + " " + Locale.getDefault());
     for (var pattern : List.of("", "(?=[A-Z])", "b*", ",", "\\s+"))

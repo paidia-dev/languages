@@ -5,11 +5,14 @@ void main() throws InterruptedException {
     named.join();
     named.start();
     named.join();
+    try { named.start(); } catch (IllegalThreadStateException e) { IO.println("twice: " + e.getMessage()); }
     IO.println(named.isAlive() + " " + named.getPriority() + " " + Thread.currentThread());
     var sleeping = new Thread(() -> {
         try { Thread.sleep(1000); } catch (InterruptedException e) { IO.println("interrupted"); }
     });
     sleeping.start();
+    try { sleeping.start(); } catch (IllegalThreadStateException e) { IO.println("started"); }
+    try { sleeping.setDaemon(true); } catch (IllegalThreadStateException e) { IO.println("too late"); }
     sleeping.interrupt();
     sleeping.join();
     var own = ThreadLocal.withInitial(() -> 7);

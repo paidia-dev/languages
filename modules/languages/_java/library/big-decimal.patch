@@ -1,0 +1,22 @@
+Without it BigDecimal.round, and add and multiply with a MathContext, leave some numbers as they are:
+1.5 to one digit stays 1.5. The precision of -0.5 is 2 for 1.
+--- a/classlib/src/main/java/org/teavm/classlib/java/math/TBigDecimal.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/math/TBigDecimal.java
+@@ -318,7 +318,7 @@
+             if (!wasNonZero) {
+                 if (in[offset] == '0') {
+                     counter++;
+-                } else {
++                } else if (in[offset] != '-') {
+                     wasNonZero = true;
+                 }
+             }
+@@ -2744,7 +2744,7 @@
+      */
+     private void inplaceRound(TMathContext mc) {
+         int mcPrecision = mc.getPrecision();
+-        if (aproxPrecision() - mcPrecision <= 0 || mcPrecision == 0) {
++        if (mcPrecision == 0) {
+             return;
+         }
+         int discardedPrecision = precision() - mcPrecision;

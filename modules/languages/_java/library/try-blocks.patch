@@ -1,5 +1,6 @@
-Without it an endless loop that comes first in a try is not inside it, so catch and finally do not run,
-and some programs with one try in another give an invalid module, or stop with "unreachable".
+Without it an endless loop that comes first in a try is not inside it, so catch and finally do not run;
+a finally runs twice, if it throws after a break out of its try; and some programs with one try in
+another give an invalid module, or stop with "unreachable".
 --- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
 +++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
 @@ -271,6 +271,15 @@
@@ -36,7 +37,15 @@ and some programs with one try in another give an invalid module, or stop with "
          }
  
          private void reconstructBlocks(int index) {
-@@ -350,7 +351,9 @@
+@@ -194,6 +195,7 @@
+                 }
+                 initialTryCatch = commonTryCatch(initialTryCatch, currentTryCatch);
+             }
++            currentTryCatch = initialTryCatch;
+             closeTryCatches(commonTryCatch(localTryCatch, currentTryCatch), firstBlock);
+             openTryCatches();
+             target.add(block);
+@@ -350,7 +352,9 @@
          if (handlers[successor]) {
              return -1;
          }
