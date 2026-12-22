@@ -216,6 +216,7 @@ in
             || lib.elem name [
               "e2e"
               "language-inputs"
+              "cache-parts"
               "playgrounds"
               "e2e-playgrounds"
               "flake-module"

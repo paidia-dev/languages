@@ -192,43 +192,50 @@ in
           script = "node languages/idris2/native.check.ts ${idris2} languages/idris2/native";
         };
 
-        idris2-libraries = config.npmTask {
-          name = "idris2-libraries";
-          full = true;
-          files = [
-            (root + "/libraries.check.ts")
-            (root + "/pack.ts")
-          ];
-          script = ''
-            refused() {
-              if node languages/idris2/pack.ts $TMPDIR/out $1 $TMPDIR/c 2> $TMPDIR/log; then exit 1; fi
-              grep -F "$2" $TMPDIR/log
-            }
-            made=$TMPDIR/c/idris2-${source.version}
-            mkdir -p $made/{support,{prelude,base}-0,{one,two}-1/2024,beep-1/lib}
-            touch $made/beep-1/lib/libbeep.so $made/{one,two}-1/2024/Data.ttc
-            printf 'package one\ndepends = base >= 0, nosuch\n' > $made/one-1/one.ipkg
-            refused beep "The library beep has a C part, libbeep.so"
-            refused one "The library one needs nosuch, which is not there"
-            refused two,one "The module Data is in two and in one"
-            refused other "There is no library other"
-            node languages/idris2/libraries.check.ts ${
-              self.engines.idris2 pkgs {
-                # `network' needs `linear', and LSP-lib needs `contrib'.
-                libraries = [
-                  "network"
-                  (lib.findFirst (
-                    p: p.pname == "lsp-lib"
-                  ) null pkgs.idris2Packages.idris2Lsp.propagatedIdrisLibraries)
-                ];
-                sources = {
-                  "Greeting" = root + "/fixtures/Greeting.idr";
-                  Shapes = root + "/fixtures/Shapes";
-                };
+        idris2-libraries =
+          let
+            site = self.engines.idris2 pkgs {
+              # `network' needs `linear', and LSP-lib needs `contrib'.
+              libraries = [
+                "network"
+                (lib.findFirst (
+                  p: p.pname == "lsp-lib"
+                ) null pkgs.idris2Packages.idris2Lsp.propagatedIdrisLibraries)
+              ];
+              sources = {
+                "Greeting" = root + "/fixtures/Greeting.idr";
+                Shapes = root + "/fixtures/Shapes";
+              };
+            };
+          in
+          config.npmTask {
+            name = "idris2-libraries";
+            full = true;
+            files = [
+              (root + "/libraries.check.ts")
+              (root + "/pack.ts")
+            ];
+            script = ''
+              refused() {
+                if node languages/idris2/pack.ts $TMPDIR/out $1 $TMPDIR/c 2> $TMPDIR/log; then exit 1; fi
+                grep -F "$2" $TMPDIR/log
               }
-            }
-          '';
-        };
+              made=$TMPDIR/c/idris2-${source.version}
+              mkdir -p $made/{support,{prelude,base}-0,{one,two}-1/2024,beep-1/lib}
+              touch $made/beep-1/lib/libbeep.so $made/{one,two}-1/2024/Data.ttc
+              printf 'package one\ndepends = base >= 0, nosuch\n' > $made/one-1/one.ipkg
+              refused beep "The library beep has a C part, libbeep.so"
+              refused one "The library one needs nosuch, which is not there"
+              refused two,one "The module Data is in two and in one"
+              refused other "There is no library other"
+              node languages/idris2/libraries.check.ts ${site}
+            '';
+            # For the binary cache (modules/dev/cache.nix), another site beside it.
+            passthru.sites = [
+              site
+              (self.engines.idris2 pkgs { sources.Square = root + "/fixtures/Shapes/Square.idr"; })
+            ];
+          };
       };
     };
 }

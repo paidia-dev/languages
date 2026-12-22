@@ -429,9 +429,8 @@ in
               id = "common-lisp-libraries";
               sources = lib.genAttrs [ "endings" "greetings" ] library;
             };
-            refused = pkgs.testers.testBuildFailure (
-              mkLibraries pkgs { broken = pkgs.writeText "broken.lisp" "(defun f (x) (undefined-macro (x))\n"; }
-            );
+            broken.broken = pkgs.writeText "broken.lisp" "(defun f (x) (undefined-macro (x))\n";
+            refused = pkgs.testers.testBuildFailure (mkLibraries pkgs broken);
           in
           config.npmTask {
             name = "common-lisp-libraries";
@@ -441,6 +440,11 @@ in
               node languages/common-lisp/libraries.check.ts ${withLibraries}
               grep "The library broken does not build: " ${refused}/testBuildFailure.log
             '';
+            # For the binary cache (modules/dev/cache.nix).
+            passthru.sites = [
+              withLibraries
+              (mkPackage pkgs { sources = broken; })
+            ];
           };
 
         common-lisp-native = config.npmTask {

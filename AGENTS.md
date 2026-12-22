@@ -36,9 +36,10 @@ slowly, L30), and its page on the site. Lean (L23) and `rocq-server`, the newest
 MathComp (L46), run native on a remote only: their specs run them through one on loopback, and
 they have no page; Lean's browser build waits for threaded variants. The languages' inputs are
 in `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
-`paidia.cachix.org` holds what a site fetches; the author fills it with `cache-push`
-(L7). README's table of input says which take stdin and argv. There is no CI. Next: nothing planned;
-fix-ups as consuming sites report them.
+`paidia.cachix.org` holds what a site fetches, and for most languages what a package with
+libraries is built from (L65); the author fills it with `cache-push` (L7). README's table of input
+says which take stdin and argv. There is no CI. Next: nothing planned; fix-ups as consuming sites
+report them.
 
 ## Hard rules
 
@@ -113,7 +114,7 @@ a language missing from README or the guide.
 |---|---|
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs, flake-parts and the framework (`flake-module.nix`: `flakeModules.default`, `lib`, the id list; `node-modules.nix`, `ocaml-check.nix`); `modules/languages/` (each language package and its engine) and `modules/dev/` (dev shell, formatter, checks, site, e2e) are the partition `full` |
 | `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs, flake-parts and the framework |
-| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages; `languages/_remote/`, no language, is what the workers on a remote share (L46); the files beside the directories are what every language shares for a site's own libraries (`libraries*.ts`, `licences.ts`, `pack.ts`, L61) |
+| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages; `languages/_remote/`, no language, is what the workers on a remote share (L46); the files beside the directories are what every language shares for a site's own libraries (`libraries*.ts`, `licences.ts`, `pack.ts`, L61), and `cache-parts.ts`, which finds what `cache-push` pushes (L65) |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/`; `_remote.nix`, what the packages on a remote share; `_libraries.nix` and `_libraries-check.nix`, a site's own libraries (L61) |
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `remote.ts` (the framework's engine server on loopback, for the packages that run on a remote, L46; `remote-page.ts` opens a playground of one in a spec), `libraries.spec.ts` (packages with a site's own libraries, L61), `long-print.ts` (a print longer than one message, a step of each runner's spec), `module-sources/` |
@@ -136,7 +137,7 @@ them.
 | `e2e [file]` | Playwright in three browsers on the built playgrounds directory (with the specs' own packages, `.#e2e-playgrounds`) and the framework's harness |
 | `nix build .#<id>` | one built package (checks: `<id>-conformance`, `<id>-examples`, and the language's own) |
 | `nix build .#site` | the demo site |
-| `cache-push` | push `packages.playgrounds` and its parts to the Cachix cache (L7): the author's to run; it asks |
+| `cache-push` | push the packages, and the parts that one with libraries is built from (`checks.cache-parts`, L65), to the Cachix cache (L7): the author's to run; it asks. `--list` prints the paths and sizes, and uploads nothing |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
 
 ## Conventions

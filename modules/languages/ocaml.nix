@@ -451,14 +451,18 @@ in
 
         # A local dune library (`sources'): a program that uses it runs, and
         # Merlin knows it, in both toplevel variants.
-        ocaml-sources = config.npmTask {
-          name = "ocaml-sources";
-          full = true;
-          files = behaviourFiles;
-          script = "node languages/ocaml/sources.check.ts ${
-            mkOcamlEngine pkgs { sources.greeting = root + "/fixtures/greeting"; }
-          }";
-        };
+        ocaml-sources =
+          let
+            site = mkOcamlEngine pkgs { sources.greeting = root + "/fixtures/greeting"; };
+          in
+          config.npmTask {
+            name = "ocaml-sources";
+            full = true;
+            files = behaviourFiles;
+            script = "node languages/ocaml/sources.check.ts ${site}";
+            # For the binary cache (modules/dev/cache.nix), as those of ocaml-engines.
+            passthru.sites = [ site ];
+          };
 
         # Two engines on one site (D62): an id, a name, aliases and libraries each.
         ocaml-engines =
@@ -481,6 +485,10 @@ in
             full = true;
             files = behaviourFiles;
             script = "node languages/ocaml/engines.check.ts ${strings} ${regex}";
+            passthru.sites = [
+              strings
+              regex
+            ];
           };
       };
     };

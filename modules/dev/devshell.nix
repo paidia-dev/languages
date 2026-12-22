@@ -16,7 +16,8 @@
 #
 #   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
 #   up                   update flake.lock and nix/inputs/flake.lock and commit them with jj
-#   cache-push           push what a site fetches to the binary cache (docs/plan.md L7)
+#   cache-push           push what a site fetches to the binary cache (docs/plan.md L7,
+#                        L65); `cache-push --list' prints it with the sizes
 { inputs, ... }:
 {
   imports = [ inputs.devshell.flakeModule ];
@@ -173,40 +174,88 @@
           {
             category = "maintain";
             name = "cache-push";
-            help = "Build what a site fetches (packages.playgrounds and what it is made of: each language's package, the frame, the element) and push it to the Cachix cache paidia";
-            # The direct inputs of `packages.playgrounds' are what a site's own
-            # selection is made of (docs/plan.md L7); none names the store (L6),
-            # so each pushes alone. cachix skips what cache.nixos.org holds.
+            help = "Build what a site fetches, the packages and the parts that one with libraries of its own builds from (checks.cache-parts), and push it to the Cachix cache paidia; --list prints the paths and their sizes, and uploads nothing";
+            # Each path goes with all it refers to. What cache.nixos.org holds is
+            # left out, as a site reads that too (docs/plan.md L7, L65).
             command = ''
               set -euo pipefail
+              case "''${1:-}" in
+                "" | --list) mode=''${1:-} ;;
+                *)
+                  echo "usage: cache-push [--list]" >&2
+                  exit 2
+                  ;;
+              esac
               # cachix takes its token from CACHIX_AUTH_TOKEN or from what `cachix
               # authtoken' stored: fail before the build when there is neither.
-              if [ -z "''${CACHIX_AUTH_TOKEN:-}" ] && [ ! -e "''${XDG_CONFIG_HOME:-$HOME/.config}/cachix/cachix.dhall" ]; then
+              if [ -z "$mode" ] && [ -z "''${CACHIX_AUTH_TOKEN:-}" ] && [ ! -e "''${XDG_CONFIG_HOME:-$HOME/.config}/cachix/cachix.dhall" ]; then
                 echo "cache-push: no Cachix token: set CACHIX_AUTH_TOKEN for this run" >&2
                 exit 1
               fi
               cd "$PRJ_ROOT"
               jj util snapshot >/dev/null 2>&1 || true
-              drv=$(nix eval --raw .#packages.${pkgs.stdenv.hostPlatform.system}.playgrounds.drvPath)
-              parts=$(nix-store --query --references "$drv" | grep '\.drv$' | sed 's/$/^out/')
-              # shellcheck disable=SC2086
-              paths=$(nix build --no-link --print-out-paths --max-jobs auto "$drv^out" $parts)
-              # shellcheck disable=SC2086
-              cachix push paidia $paths
+              work=$(mktemp -d)
+              trap 'rm -rf "$work"' EXIT
+
+              # Those of the paths in the file $2 that the cache $1 holds. The query makes each
+              # question a new one: the servers before a cache remember what was not there.
+              held() {
+                if [ ! -s "$2" ]; then return; fi
+                sed "s|^/nix/store/\([^-]*\)-.*|url = \"$1/\1.narinfo?$RANDOM$RANDOM\"\noutput = \"/dev/null\"|" "$2" > "$work/asked"
+                ${lib.getExe pkgs.curl} --config "$work/asked" --parallel --silent --show-error --retry 3 \
+                  --write-out '%{http_code} %{url}\n' > "$work/answers"
+                if grep -v '^\(200\|404\) ' "$work/answers" >&2; then
+                  echo "cache-push: $1 did not answer" >&2
+                  exit 1
+                fi
+                sed -n 's|^200 .*/\(.*\)\.narinfo?.*$|/nix/store/\1|p' "$work/answers" > "$work/hashes"
+                grep -Ff "$work/hashes" "$2" || true
+              }
+              # The lines of the file $2 whose first word is no line of the file $1.
+              without() { awk 'FILENAME == ARGV[1] { drop[$1]; next } !($1 in drop)' "$1" "$2"; }
+
+              list=$(nix build --no-link --print-out-paths .#checks.${pkgs.stdenv.hostPlatform.system}.cache-parts)
+              cut -d' ' -f1 "$list" > "$work/all"
+              held https://cache.nixos.org "$work/all" > "$work/upstream"
+              without "$work/upstream" "$list" > "$work/ours"
+              if [ -z "$mode" ]; then
+                cut -d' ' -f2 "$work/ours" | xargs nix build --no-link --max-jobs auto
+              fi
+
+              # With --list, what is not built is named as such, and has no size.
+              cut -d' ' -f1 "$work/ours" | xargs -r nix-store --check-validity --print-invalid > "$work/absent"
+              without "$work/absent" "$work/ours" | cut -d' ' -f1 > "$work/built"
+              # What cachix uploads: the closure, but for what is signed by cache.nixos.org or there already.
+              xargs -r nix path-info --recursive --size --sigs < "$work/built" |
+                awk '!/cache\.nixos\.org-1:/ { print $1, $2 }' > "$work/sizes"
+              cut -d' ' -f1 "$work/sizes" > "$work/closure"
+              held https://paidia.cachix.org "$work/closure" > "$work/there"
+              without "$work/there" "$work/sizes" > "$work/new"
+              if [ -n "$mode" ]; then
+                {
+                  awk 'FILENAME == ARGV[1] { new[$1]; next }
+                    FILENAME == ARGV[2] { who[$1] = $3; next }
+                    { printf "%9.1f MB  %-9s  %s  %s\n", $2 / 1e6, $1 in new ? "new" : "in cache", $1, $1 in who ? who[$1] : "(another path refers to it)" }' \
+                    "$work/new" "$work/ours" "$work/sizes" | sort -rn
+                  without "$work/built" "$work/ours" | awk '{ printf "%12s  %-9s  %s  %s\n", "", "not built", $1, $3 }'
+                }
+              fi
+              total() { awk '{ size += $2 } END { printf "%d paths, %.1f MB unpacked", NR, size / 1e6 }' "$1"; }
+              echo "cache-push: $(total "$work/sizes"); to upload: $(total "$work/new")"
+              if [ -s "$work/absent" ]; then
+                echo "cache-push: $(wc -l < "$work/absent") paths are not built here and not counted"
+              fi
+              if [ -n "$mode" ]; then exit; fi
+
+              xargs cachix push paidia < "$work/built"
               # Every path must now be in a cache a site reads: this one, or
               # cache.nixos.org for what cachix skipped. A push that left one out
-              # fails here, naming it. Nix's memory of a missing path is not used.
-              missing=""
-              for p in $paths; do
-                for cache in https://paidia.cachix.org https://cache.nixos.org; do
-                  if nix path-info --option narinfo-cache-negative-ttl 0 --store "$cache" "$p" >/dev/null 2>&1; then
-                    continue 2
-                  fi
-                done
-                missing="$missing $p"
-              done
-              if [ -n "$missing" ]; then
-                echo "cache-push: not in the cache after the push:$missing" >&2
+              # fails here, naming it.
+              held https://paidia.cachix.org "$work/closure" > "$work/there"
+              without "$work/there" "$work/closure" > "$work/missing"
+              held https://cache.nixos.org "$work/missing" > "$work/upstream"
+              if without "$work/upstream" "$work/missing" | grep . >&2; then
+                echo "cache-push: these are not in the cache after the push" >&2
                 exit 1
               fi
               echo "cache-push: every path is in the cache"

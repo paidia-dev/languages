@@ -243,12 +243,21 @@ in
               onReject = "skip";
             };
           in
-          pkgs.runCommand "check-koka-sources" { nativeBuildInputs = [ pkgs.jq ]; } ''
-            files=$(jq -r '.files | keys[]' ${engine}/stdlib.json)
-            echo "$files" | grep -qx 'my/ok.kk'
-            ! echo "$files" | grep -q 'my/bad.kk\|my/user.kk'
-            touch $out
-          '';
+          pkgs.runCommand "check-koka-sources"
+            {
+              nativeBuildInputs = [ pkgs.jq ];
+              # For the binary cache (modules/dev/cache.nix), another site beside it.
+              passthru.sites = [
+                engine
+                (self.engines.koka pkgs { sources.ok = ../../languages/koka/fixtures/my/ok.kk; })
+              ];
+            }
+            ''
+              files=$(jq -r '.files | keys[]' ${engine}/stdlib.json)
+              echo "$files" | grep -qx 'my/ok.kk'
+              ! echo "$files" | grep -q 'my/bad.kk\|my/user.kk'
+              touch $out
+            '';
 
         koka-examples = config.npmTask {
           name = "koka-examples";

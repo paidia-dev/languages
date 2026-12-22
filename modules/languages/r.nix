@@ -371,7 +371,13 @@ in
         r-input = check "input" "${package}";
         r-behaviour = check "behaviour" "${package}";
 
-        r-libraries = check "libraries" "${with-packages}";
+        # `sites': for the binary cache (modules/dev/cache.nix), another one beside it.
+        r-libraries = check "libraries" "${with-packages}" // {
+          sites = [
+            with-packages
+            (self.engines.r pkgs { sources.broken = root + "/fixtures/broken"; })
+          ];
+        };
 
         # A package that calls a function which Emscripten has not stops the build, by name and with the function.
         r-library-refused =

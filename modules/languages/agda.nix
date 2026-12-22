@@ -264,6 +264,11 @@ in
             node languages/agda/verify.ts ${agda} languages/agda/examples
             node languages/agda/verify.ts ${bare} ${bare}/examples --without-library
           '';
+          # For the binary cache (modules/dev/cache.nix), another site beside it.
+          passthru.sites = [
+            bare
+            (self.engines.agda pkgs { libraries = [ "Data.Nat" ]; })
+          ];
         };
       };
     };

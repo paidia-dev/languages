@@ -327,9 +327,8 @@ in
               ];
               sources.shapes = root + "/fixtures/shapes";
             };
-            broken = pkgs.testers.testBuildFailure (
-              (mkEngine pkgs { sources.broken = root + "/fixtures/broken"; }).packages
-            );
+            refused = mkEngine pkgs { sources.broken = root + "/fixtures/broken"; };
+            broken = pkgs.testers.testBuildFailure refused.packages;
           in
           config.npmTask {
             name = "dart-libraries";
@@ -340,6 +339,11 @@ in
               grep -F 'The Dart package broken cannot be used in a playground' ${broken}/testBuildFailure.log
               grep -F "Dart library 'dart:ffi' is not available" ${broken}/testBuildFailure.log
             '';
+            # For the binary cache (modules/dev/cache.nix).
+            passthru.sites = [
+              site
+              refused
+            ];
           };
       };
     };

@@ -541,11 +541,10 @@ in
               ];
               sources.greetings = root + "/libraries/greetings";
             };
-            broken = pkgs.testers.testBuildFailure (
-              (mkPackage pkgs {
-                sources.broken = pkgs.writeTextDir "default.nix" "{ broken = 1 + ; }\n";
-              }).library
-            );
+            refused = mkPackage pkgs {
+              sources.broken = pkgs.writeTextDir "default.nix" "{ broken = 1 + ; }\n";
+            };
+            broken = pkgs.testers.testBuildFailure refused.library;
           in
           config.npmTask {
             name = "nix-libraries";
@@ -556,6 +555,11 @@ in
               grep -F 'The Nix library broken cannot be used in a playground' ${broken}/testBuildFailure.log
               grep -F "error: syntax error, unexpected ';'" ${broken}/testBuildFailure.log
             '';
+            # For the binary cache (modules/dev/cache.nix).
+            passthru.sites = [
+              site
+              refused
+            ];
           };
       };
     };

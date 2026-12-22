@@ -316,6 +316,23 @@ What holds for the rows down to Lean's:
   "Not found" means that neither the package nor a known text at the root of its source says it.
 - **Without either argument** a language's package is the one the binary cache has.
 
+**What the site builds, for every language of the table.** A package with libraries is a new one, so the
+site's machine builds it. The binary cache has the compilers and the other parts for it (L65): what is
+left is to compile the libraries and to check the package. That takes under two minutes, for Agda
+about four, and for R some 15 with `ggplot2` and `dplyr`, as each R package is compiled twice. The parts
+are downloaded once: 55 MB that all languages share, and 174 MB for R, 42 MB for Scala, 15 MB or less
+for any other.
+
+The cache lacks the parts of these, which the site then builds as well:
+
+| Language | To build its parts, once |
+|---|---|
+| OxCaml | 60 minutes |
+| Lean, on a remote | 32 minutes |
+| Go | 7 minutes |
+| Haskell | 5 minutes |
+| Rocq, also on a remote; TypeScript; C#, F# | a minute or less |
+
 nixpkgs has Lean's packages for the version of its own Lean, which may be older than this
 repository's. Where one does not compile, take the revision for this one:
 
@@ -337,7 +354,8 @@ paidia.languages.lean.libraries = lean: [
 and builds one that must fail. For another language: `modules/languages/_libraries.nix` (its header
 lists the arguments) with a `languages/<id>/libraries.ts`, which says what a library must be and
 makes its files; `languages/libraries.ts`, with which a worker reads them; and
-`modules/languages/_libraries-check.nix`.
+`modules/languages/_libraries-check.nix`, which also tells `cache-push` what to push for the language. A
+check of another shape names two packages with libraries in `passthru.sites` for that (L65).
 
 Koka compiles every module of `sources` with the standard library when the package is built.
 `onReject = "fail"` (the default) stops the build at a module the compiler rejects and names

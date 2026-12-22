@@ -210,17 +210,24 @@ in
         };
 
         # `sources': a program imports a module of the site's own.
-        effekt-sources = config.npmTask {
-          name = "effekt-sources";
-          full = true;
-          files = [
-            (../../languages/effekt + "/check.ts")
-            (../../languages/effekt + "/fixtures")
-          ];
-          script = "node languages/effekt/check.ts ${
-            self.engines.effekt pkgs { sources.my = ../../languages/effekt/fixtures/my; }
-          } languages/effekt/fixtures/sources-examples";
-        };
+        effekt-sources =
+          let
+            site = self.engines.effekt pkgs { sources.my = ../../languages/effekt/fixtures/my; };
+          in
+          config.npmTask {
+            name = "effekt-sources";
+            full = true;
+            files = [
+              (../../languages/effekt + "/check.ts")
+              (../../languages/effekt + "/fixtures")
+            ];
+            script = "node languages/effekt/check.ts ${site} languages/effekt/fixtures/sources-examples";
+            # For the binary cache (modules/dev/cache.nix), another site beside it.
+            passthru.sites = [
+              site
+              (self.engines.effekt pkgs { sources.a = ../../languages/effekt/fixtures/my/a.effekt; })
+            ];
+          };
       };
     };
 }

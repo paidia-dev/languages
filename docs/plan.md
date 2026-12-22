@@ -163,6 +163,12 @@ element. The author pushes them from a machine that has built them, with `cache-
 - **Where.** A Cachix organization, `paidia-dev`, with its own storage (5 GiB; Cachix drops
   the least recently used paths beyond it).
 
+**Amended 2026-12-22 (L65).** `cache-push` also pushes what a site with libraries of its own builds
+from, compilers included, but for a few languages. So such a site builds only its libraries and its
+package. `packages.playgrounds` itself is no longer pushed: it is a second copy of every package
+(491 MB compressed), which a machine that has the packages writes in seconds. A push of everything is
+about 0.9 GB compressed.
+
 ### L8. opam sources come from opam's archive cache first (2026-12-04)
 
 The OxCaml toolchain's scope (`modules/languages/_oxcaml/toolchain.nix`) fetches every source,
@@ -4500,3 +4506,47 @@ Under Node.js, in milliseconds, twice each (Run after Stop: twelve times each):
 
 A call that follows a run at once waits for its finalizers: a garbage collection, about 35 ms. The
 driver grew from 39.7 kB to 57.9 kB (gzip).
+
+### L65. The binary cache also holds what a package with libraries is built from (2026-12-22)
+
+A site that gives a language `libraries`, `sources` or `packages` builds that package itself (L61). It
+also built the compilers for it, for up to an hour and three quarters (R). `cache-push` now pushes
+these too (the author's choice of 2026-12-22, for 15 languages and what is small beside them).
+
+- **Pushed:** the parts of Agda, Common Lisp, Dart, Effekt, Gleam, Idris 2, JavaScript, Koka, Lua, Nix,
+  OCaml, Prolog, Python, R, Ruby, Scala, Scheme and SQL, with the workers' `node_modules`. They are
+  103 paths, 345 MB compressed: R's 174 MB, Scala's 42 MB, `node_modules` 55 MB, all others
+  74 MB. They spare some five hours of building.
+- **No list of paths.** `checks.cache-parts` finds them in the derivation files
+  (`modules/dev/cache.nix`, `languages/cache-parts.ts`) and builds nothing. A language's checks name
+  two packages or more, each with other libraries (`passthru.sites`). A derivation that only one of
+  these has is the site's own. What a site's own derivations take, and is not itself the site's own,
+  is a part. What a part was built from is none, as a site that downloads the part does not need it.
+- **The packages of this flake are not enough of a rule:** R's libraries, its Fortran runtime and
+  Emscripten's cache are built inside a module and have no name in the flake.
+- **The check fails** when a language takes libraries and its checks name no such packages, and when a
+  package of this flake is built for one of the sites alone: that is a part the other site should
+  take too.
+- **Not pushed,** as they are large for the time they spare. The list is `left` in
+  `modules/dev/cache.nix`:
+
+  | Language | Compressed | To build |
+  |---|---|---|
+  | OxCaml | 1386 MB | 60 minutes |
+  | Haskell | 1182 MB | 5 minutes |
+  | Lean | 815 MB | 32 minutes |
+  | Go | 165 MB | 7 minutes |
+  | Rocq on a remote | 95 MB | 1 minute |
+  | Rocq | 40 MB | under a minute |
+  | C#, F# | 31 MB each, 10 MB of it shared | under a minute |
+  | TypeScript | 14 MB | under a minute |
+
+- **Three references that cost much are gone.** Scala's packages took the whole compiler (59 MB) for one
+  small file, now `packages.scala-memory-fs`. The licence texts of R's packages took the unpacked
+  sources of R and LLVM (258 MB); R's own texts are now a derivation apart. And npm's note of what it
+  installed, `node_modules/.package-lock.json`, named the archive of each package (55 MB); nothing
+  reads it. All sizes are compressed. No compiler was built again for this.
+- **`cache-push --list`** prints each path with its size and who takes it, and uploads nothing. A push
+  first says how many paths it uploads and how large they are. Its check afterwards covers
+  everything that a pushed path refers to.
+

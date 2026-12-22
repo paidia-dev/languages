@@ -550,6 +550,11 @@ in
           full = true;
           files = [ (root + "/packages.check.ts") ];
           script = "node languages/python/packages.check.ts ${python-packages}";
+          # For the binary cache (modules/dev/cache.nix), another site beside it.
+          passthru.sites = [
+            python-packages
+            (self.engines.python pkgs { packages = [ "sympy" ]; })
+          ];
         };
 
         # Each licence the wheels add has its text in the package (_python/licences.py).

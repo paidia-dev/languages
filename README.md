@@ -160,10 +160,10 @@ choose languages:
 describes; its `docs/hosts.md` says how each host serves it.
 
 **Binary cache.** The public cache <https://paidia.cachix.org> holds every language's
-package, built from `main`, so a site fetches them instead of building compilers for hours. A
-site hits it when its nixpkgs follows this flake's (as above) and it adds the cache to its Nix
-configuration, in its flake or in CI (`cachix/cachix-action` with `name: paidia`, no
-token):
+package and, for most, the compilers that a package with libraries takes. All are built from `main`,
+so a site fetches them instead of building compilers for hours. A site hits it when its nixpkgs
+follows this flake's (as above) and it adds the cache to its Nix configuration, in its flake or in
+CI (`cachix/cachix-action` with `name: paidia`, no token):
 
 ```nix
 nixConfig = {
@@ -180,7 +180,8 @@ with two arguments, `libraries` and `sources`
 paidia.languages.lua = { libraries = [ "inspect" ]; sources.greeting = ./greeting; };
 ```
 
-The site builds such a package, and what of its parts the cache lacks.
+The site builds such a package, in a minute or two for most languages; for a few it also builds the
+compiler ([which, and how long](docs/guide.md#a-sites-own-libraries)).
 
 The module only fills the framework's engine registry (`paidia.engines`) with the engines of this
 repository, so every option of `paidia.languages.<name>` is the framework's.
@@ -211,7 +212,8 @@ where the language has them, `libraries` and `sources`:
   line `% fragment: minimal`.
 - `engines.lean pkgs { }` is native only: a site lists it in its remote's engines
   (`paidia.lib.mkRemoteEngines pkgs [ … ]`, the framework's `docs/remote.md`) and gives its
-  playgrounds that remote. It takes no libraries yet (L23).
+  playgrounds that remote. A site can add libraries to it
+  ([the guide](docs/guide.md#a-sites-own-libraries)).
 - `engines.rocq-server pkgs { … }` is native only too: the newest Rocq with MathComp, beside the
   browser's `rocq` or, as `engines.rocq-server pkgs { id = "rocq"; aliases = [ "coq" "v" ]; }`, in
   its place (L46).
@@ -253,9 +255,10 @@ WebAssembly backend). `nix flake update --flake ./nix/inputs` moves the second; 
 both.
 
 `nix build .#site` builds the site of examples (`site/`). `cache-push` pushes what a site
-fetches to the binary cache, after `main` moves (`docs/plan.md` L7), then checks that each path
-is there and names any that is not. It needs a Cachix token with write access, in
-`CACHIX_AUTH_TOKEN` or stored with `cachix authtoken`.
+fetches to the binary cache, after `main` moves: the packages, and the parts that a package with
+libraries is built from (`docs/plan.md` L7, L65). It then checks that each path is there and names any
+that is not. It needs a Cachix token with write access, in `CACHIX_AUTH_TOKEN` or stored with `cachix
+authtoken`. `cache-push --list` needs none: it prints the paths and their sizes, and uploads nothing.
 
 Version control is Jujutsu. `docs/plan.md` records this repository's decisions; `AGENTS.md` is
 for coding agents.

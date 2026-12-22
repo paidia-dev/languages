@@ -12,7 +12,8 @@
 #   }
 #
 # languages/libraries.check.ts runs the program and asks the editor. A refused package's build of
-# its libraries (`package.libraries') must fail with `paidia: <id>: <message>'.
+# its libraries (`package.libraries') must fail with `paidia: <id>: <message>'. `sites' of the check are
+# all these packages, for the binary cache (modules/dev/cache.nix).
 {
   config,
   lib,
@@ -28,6 +29,7 @@
 (if remote then task: config.remoteTask (task // { inherit package; }) else config.npmTask) {
   name = "${language}-libraries";
   full = true;
+  passthru.sites = [ package ] ++ map (one: one.package) refused;
   files = [
     ../../languages/libraries.check.ts
     ../../tests/remote.ts
