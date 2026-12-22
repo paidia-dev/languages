@@ -2167,7 +2167,9 @@ compared with the JDK's `java`, and none differed. `generated-handlers.java` has
 more generators, for `try` in `try`, `synchronized` and resources, in loops of every form, left in
 every way: one with values of every type, lambdas, inner classes and waits, one with short programs
 that mostly copy, compare and use a few variables, often null. Some 60,000 of these were compared.
-Each fault they found is mended above, and the last 15,880 did not differ.
+Each fault they found is mended above, and the last 15,880 did not differ. For the next version of
+TeaVM, `languages/java/results/generate.py` makes such programs, in the ways of these two, and
+`results.check.ts` compares them; no check runs it.
 
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 

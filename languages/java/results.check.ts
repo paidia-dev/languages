@@ -5,7 +5,9 @@
  * are left: each of its lines must differ, so that the list stays true. Run by the `java-results`
  * check:
  *
- *   node languages/java/results.check.ts <package-dir> <jdk>
+ *   node languages/java/results.check.ts <package-dir> <jdk> [<programs>]
+ *
+ * <programs>: another directory, of programs that ./results/generate.py made.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -13,11 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 
-const [dir, jdk] = process.argv.slice(2);
-if (!dir || !jdk) throw new Error("usage: results.check.ts <package-dir> <jdk>");
+const [dir, jdk, programs] = process.argv.slice(2);
+if (!dir || !jdk) throw new Error("usage: results.check.ts <package-dir> <jdk> [<programs>]");
 // The programs see it as the reader's.
 process.env["TZ"] = "America/New_York";
-const PROGRAMS = join(import.meta.dirname, "results");
+const PROGRAMS = programs ?? join(import.meta.dirname, "results");
 
 interface Result {
   stdout: string;
@@ -65,12 +67,14 @@ async function inThePackage(name: string): Promise<Result> {
   const errors = items.flatMap((i) =>
     Array.isArray(i.data) ? i.data.map((d: { message: string }) => d.message) : [],
   );
-  if (on("stdout") + on("stderr") === "") throw new Error(`${name}: ${errors.join("\n")}`);
-  return { stdout: on("stdout"), stderr: ownFrames(on("stderr")), status };
+  // A program that was refused has printed nothing: the reason.
+  const stdout = on("stdout") + on("stderr") === "" ? `${errors.join("\n")}\n` : on("stdout");
+  return { stdout, stderr: ownFrames(on("stderr")), status };
 }
 
 let failed = 0;
 for (const file of readdirSync(PROGRAMS).sort()) {
+  if (!file.endsWith(".java")) continue;
   const name = file.replace(/\.java$/, "");
   const [want, got] = [underJava(name), await inThePackage(name)];
   const lines = (r: Result) => `${r.stdout}--- stderr\n${r.stderr}--- ${r.status}`.split("\n");
