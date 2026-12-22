@@ -60,8 +60,11 @@ export function provideWorkers(): void {
         workerData: { url: String(url), name },
       });
       this.#thread.on("message", (data) => this.onmessage?.({ data }));
+      // Node.js hands on an error before what the thread sent last, its end after both.
       this.#thread.on("error", (error) =>
-        this.onerror?.({ message: String(error), preventDefault() {} }),
+        this.#thread.on("exit", () =>
+          this.onerror?.({ message: String(error), preventDefault() {} }),
+        ),
       );
     }
     postMessage(message: unknown, transfer?: import("node:worker_threads").Transferable[]) {
