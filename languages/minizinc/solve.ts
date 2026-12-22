@@ -12,7 +12,7 @@ import type { Item } from "@paidia/protocol";
 import { GAVE_UP, launchWithin, type Said } from "../command.ts";
 import { printer } from "../print.ts";
 import type { Start } from "../shared-run.ts";
-import { count, printed, Room } from "../show.ts";
+import { count, ending, Room } from "../show.ts";
 import { Found, stoppedAfter } from "./found.ts";
 import {
   countLines,
@@ -236,7 +236,7 @@ export function solve(engine: Engine, input: Input): Start<Part> {
           const early = status === 0 ? found.early() : undefined;
           if (early) {
             settle();
-            sink.emit("run", [printed(`${early}\n`)]);
+            sink.emit("run", [ending(`${early}\n`)]);
           }
           finish(
             status === 0 ? undefined : "MiniZinc found an error, which the first output shows",
@@ -254,13 +254,13 @@ export function solve(engine: Engine, input: Input): Start<Part> {
           const why = stoppedAfter(ms);
           release();
           settle();
-          sink.emit("run", [printed(`${found.says(why)}\n`)]);
+          sink.emit("run", [ending(`${found.says(why)}\n`)]);
           finish(why);
           sink.end("ok");
         },
       },
     );
-    // The reader's Stop: the outputs that ask next show what there is.
+    // Who still reads a run that another takes the place of is shown what there is.
     return () => {
       run.end();
       finish("the run was stopped");

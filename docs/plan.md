@@ -2718,9 +2718,8 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
   counted and no more is said; with `--opt-mode=enum` the last answer set is not called the best. An
   error in the arguments is a failed run. Gecode warns in the first output of variables without bounds, and Chuffed says nothing of its
   own range, -500,000,000 to 500,000,000: both stand beside each sentence about the result.
-- **After a Stop** the run is kept for one second, for the outputs the host asks for next. No request
-  names the press it belongs to. A press asks for the first output first, so a request for that one
-  always starts a run; for the others nothing but the time tells a new press from the old one.
+- **After a Stop** nothing of the run is kept: the host asks for no other output then (L60). The first
+  output keeps what it printed, and the tables stay those of the run before.
 - **Input and arguments.** clingo reads the input as a second file. MiniZinc takes it as the
   model's data, in its own notation or as JSON. The arguments are the command's own.
 - **Limits.** 60 seconds, unless the reader's `--time-limit` says otherwise. The tool then ends its
@@ -2793,11 +2792,12 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
   answer must not repeat them. No output here streams on `change`, so nothing changed.
 - **One text.** A worker's own line would now join a line the program left open. What a worker says of
   how a program ended has an `id`, which keeps it apart (ARM, BQN, ClojureScript, Lua, PHP, Scheme,
-  Uiua), and Scheme starts a form's value on a new line.
+  Uiua, clingo, MiniZinc), and Scheme starts a form's value on a new line.
 - **Input.** `ctx.input()` now reads the page's text first and asks the reader only where there is
   none. ARM's own code for that is gone. Go took an empty text for the whole input, and now asks.
 - **Stop** ends the whole run: the outputs still to come are not asked for, and keep the run before.
-  ARM's `registers` is thus not asked to run a stopped program again.
+  ARM's `registers` is thus not asked to run a stopped program again, and clingo and MiniZinc no
+  longer keep a stopped run for a second, which a new press for one table alone could be shown.
 - **On a remote** the framework's Node comes without npm, and so without Bash. Rocq's jail holds no
   shell now. Lean's has the one that its C compiler's wrapper names.
 - **The browser tests** open each page with the framework's `openPage`: `page.goto` can wait for ever

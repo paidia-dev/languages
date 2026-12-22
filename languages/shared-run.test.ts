@@ -1,5 +1,5 @@
 import type { Item } from "@paidia/protocol";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { Runs, type Sink, type Start } from "./shared-run.ts";
 
 type Part = "text" | "table";
@@ -41,8 +41,6 @@ function reader() {
 const never = new AbortController().signal;
 const ONE = { text: "one" };
 
-afterEach(() => void vi.useRealTimers());
-
 describe("a run that several outputs show", () => {
   test("starts once; an output that asks later gets what it missed", async () => {
     const { runs, all } = held();
@@ -79,46 +77,18 @@ describe("a run that several outputs show", () => {
     expect(fresh.items).toEqual([]);
   });
 
-  test("Stop ends it with what it found, which the next output shows, but no later press", async () => {
-    vi.useFakeTimers({ toFake: ["performance"] });
+  test("Stop ends it and no other; the next request, for any output, starts another", async () => {
     const { runs, all } = held();
     const stop = new AbortController();
     const first = all.read("a", ONE, "text", reader(), stop.signal);
     const other = all.read("b", ONE, "text", reader(), never);
     stop.abort();
-    expect(await first).toBe("error");
-    expect(runs.map((r) => r.stopped)).toEqual([true, false]);
-    vi.advanceTimersByTime(900);
     const table = reader();
-    expect(await all.read("a", ONE, "table", table, never)).toBe("error");
-    expect(table.items).toEqual([plain("so far")]);
-    runs[1]?.sink.end("ok");
-    expect(await other).toBe("ok");
-    expect(runs).toHaveLength(2);
-
-    const again = new AbortController();
-    const third = all.read("a", ONE, "text", reader(), again.signal);
-    again.abort();
-    await third;
-    vi.advanceTimersByTime(1100);
-    const pressed = reader();
-    const fourth = all.read("a", ONE, "table", pressed, never);
-    expect(runs).toHaveLength(4);
-    runs[3]?.sink.end("ok");
-    expect(await fourth).toBe("ok");
-    expect(pressed.items).toEqual([]);
-  });
-
-  test("the first output is never that of a stopped run", async () => {
-    const { runs, all } = held();
-    const stop = new AbortController();
-    const table = all.read("a", ONE, "table", reader(), stop.signal);
-    stop.abort();
-    expect(await table).toBe("error");
-    const text = reader();
-    const pressed = all.read("a", ONE, "text", text, never);
-    expect(runs).toHaveLength(2);
-    runs[1]?.sink.end("ok");
-    expect(await pressed).toBe("ok");
+    const pressed = all.read("a", ONE, "table", table, never);
+    expect(await first).toBe("error");
+    expect(runs.map((r) => r.stopped)).toEqual([true, false, false]);
+    for (const run of runs) run.sink.end("ok");
+    expect(await Promise.all([other, pressed])).toEqual(["ok", "ok"]);
+    expect(table.items).toEqual([]);
   });
 });

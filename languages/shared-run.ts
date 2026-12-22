@@ -4,17 +4,13 @@
  * an output placed alone has its part without the others. An output that asks a second time, or a
  * document that changed, ends the run and starts another. Runs of several documents share nothing.
  *
- * A Stop ends the output in progress. The run ends with it and says what it found until then, for
- * the outputs that the host asks for next: they do not start it again. Nothing in a request tells
- * these from a later press. But a press asks for the first output first, so a request for it starts
- * a run; and the others are asked for at once, so after `STOPPED_MS` a stopped run is forgotten.
+ * A Stop ends the run, and nothing of it is kept: the host asks for no other output after a Stop,
+ * so whichever is asked for next is of a new press, and starts a run.
  */
 import type { Item } from "@paidia/protocol";
 
 export type Status = "ok" | "error";
 
-/** How long a stopped run is kept, from the Stop or the last part that was read. */
-const STOPPED_MS = 1000;
 /** As many runs are kept; past them, those that ended go, the oldest first. */
 const MAX_KEPT = 16;
 
@@ -35,8 +31,8 @@ export interface Sink<P extends string> {
 }
 
 /**
- * Starts a run. The function it gives back ends the work at once, by the reader's Stop: what it
- * emits before it returns is the last of the run.
+ * Starts a run. The function it gives back ends the work at once, by a Stop or for another run of the
+ * document: what it emits before it returns is the last of the run, for who still reads it.
  */
 export type Start<P extends string> = (sink: Sink<P>) => () => void;
 
@@ -54,8 +50,7 @@ class SharedRun<P extends string> {
   readonly key: string;
   /** The parts read so far. */
   readonly #taken = new Set<P>();
-  /** When it was stopped, or when a part was last read after that. */
-  #stopped: number | undefined;
+  #stopped = false;
   readonly #items = new Map<P, Item[]>();
   readonly #readers = new Map<Reader, P>();
   readonly #status: Promise<Status>;
@@ -100,24 +95,21 @@ class SharedRun<P extends string> {
   }
 
   /** Whether a request for `part` may be of the press that started this run. */
-  has(part: P, first: P | undefined): boolean {
-    if (this.#taken.has(part)) return false;
-    if (this.#stopped === undefined) return true;
-    return part !== first && performance.now() - this.#stopped < STOPPED_MS;
+  has(part: P): boolean {
+    return !this.#stopped && !this.#taken.has(part);
   }
 
   /** Ends the run by the reader's Stop, or because another takes its place. */
   stop(replaced: boolean): void {
     if (this.#ended) return;
     this.#replaced = replaced;
-    this.#stopped = performance.now();
+    this.#stopped = true;
     this.#stop();
     this.#sink.end("error");
   }
 
   async show(part: P, reader: Reader, signal: AbortSignal): Promise<Status> {
     this.#taken.add(part);
-    if (this.#stopped !== undefined) this.#stopped = performance.now();
     if (this.#step !== "" && !this.#ended) reader.step(this.#step);
     const items = this.#items.get(part);
     if (items) reader.emit([...items]);
@@ -147,7 +139,7 @@ export class Runs<P extends string, I> {
   readonly #begin: (input: I) => Start<P>;
   readonly #runs = new Map<string, SharedRun<P>>();
 
-  /** `parts`: the outputs that share a run, in the manifest's order. `begin`: the run of an input. */
+  /** `parts`: the outputs that share a run. `begin`: the run of an input. */
   constructor(parts: readonly P[], begin: (input: I) => Start<P>) {
     this.#parts = parts;
     this.#begin = begin;
@@ -157,7 +149,7 @@ export class Runs<P extends string, I> {
   async read(uri: string, input: I, part: P, reader: Reader, signal: AbortSignal): Promise<Status> {
     const key = JSON.stringify(input);
     let run = this.#runs.get(uri);
-    if (!run || run.key !== key || !run.has(part, this.#parts[0])) {
+    if (!run || run.key !== key || !run.has(part)) {
       run?.stop(true);
       this.#runs.delete(uri);
       run = new SharedRun(key, this.#begin(input));

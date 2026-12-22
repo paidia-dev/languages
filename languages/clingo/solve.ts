@@ -12,7 +12,7 @@ import type { Item } from "@paidia/protocol";
 import { type FollowWithin, type Job, launchWithin, type Said } from "../command.ts";
 import { printer } from "../print.ts";
 import type { Start } from "../shared-run.ts";
-import { code, count, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
+import { code, count, ending, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
 import { Found, type Report } from "./found.ts";
 import { countLines, PROGRAM, readMessages } from "./messages.ts";
 
@@ -162,7 +162,7 @@ export function solve(engine: Engine, input: Input): Start<Part> {
         const failed = failure(status, found.ended);
         sink.emit("run", marks(messages, input.text));
         if (failed && !known(status))
-          sink.emit("run", [printed(`clingo ended with status ${status}.\n`)]);
+          sink.emit("run", [ending(`clingo ended with status ${status}.\n`)]);
         found.finish(
           failed ? "clingo found an error, which the first output shows" : undefined,
           failed,
@@ -171,19 +171,19 @@ export function solve(engine: Engine, input: Input): Start<Part> {
       },
       failed: (why) => {
         settle();
-        sink.emit("run", [printed(`clingo broke down: ${why}.\n`)]);
+        sink.emit("run", [ending(`clingo broke down: ${why}.\n`)]);
         found.finish(`clingo broke down: ${why}`, true);
         sink.end("error");
       },
       late: (limit) => {
         settle();
         const why = `stopped after ${seconds(limit)}`;
-        sink.emit("run", [printed(found.late(why))]);
+        sink.emit("run", [ending(found.late(why))]);
         found.finish(why);
         sink.end("ok");
       },
     });
-    // The reader's Stop: the outputs that ask next show what there is.
+    // Who still reads a run that another takes the place of is shown what there is.
     return () => {
       stop();
       settle();
@@ -237,7 +237,7 @@ export function ground(engine: Engine, input: Input): Start<"ground"> {
       },
       alive: () => sink.step("grounding"),
       ended: (status) => show([], failure(status, false) ? "error" : "ok"),
-      failed: (why) => show([printed(`clingo broke down: ${why}.\n`)], "error"),
+      failed: (why) => show([ending(`clingo broke down: ${why}.\n`)], "error"),
       late: (limit) =>
         show(
           [
