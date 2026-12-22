@@ -79,10 +79,7 @@ const checks: [name: string, check: () => Promise<void>][] = [
     "without input text, or with an empty one, the reader is asked for each line",
     async () => {
       const hello = (loop: string) =>
-        main(
-          ["bufio", "fmt", "os"],
-          `\t${loop} {\n\t\tfmt.Println("hello", lines.Text())\n\t}`,
-        );
+        main(["bufio", "fmt", "os"], `\t${loop} {\n\t\tfmt.Println("hello", lines.Text())\n\t}`);
       const lines = "lines := bufio.NewScanner(os.Stdin); lines.Scan()";
       // The first run takes one of the reader's lines, the second the rest.
       assert.deepEqual(await run(hello(`if ${lines}`)), ok("hello Ada\n"));

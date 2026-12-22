@@ -175,7 +175,7 @@ let
         "c.tar"
         "cpp.tar"
       ];
-      # Loaded when a text first says `import std;'.
+      # Read when a text first says `import std;'; no host fetches them later than the rest yet.
       modules = [
         "std.pcm"
         "std.compat.pcm"
@@ -231,7 +231,10 @@ let
           "config.json"
         ]
         ++ language.archives
-        ++ language.modules;
+        ++ map (path: {
+          inherit path;
+          lazy = true;
+        }) language.modules;
         policy = "wasm";
       };
       source = {
@@ -328,16 +331,7 @@ let
         cp ${root}/examples/${id}/* $out/examples/
       '';
     in
-    # `assemble' has no way to mark a file `lazy' (the framework's docs/protocol.md §3), and no
-    # host fetches one later than the rest yet.
-    (cp.mkLanguage pkgs { inherit id src source; }).overrideAttrs (package: {
-      buildCommand = package.buildCommand + ''
-        ${lib.getExe pkgs.jq} --argjson lazy '${builtins.toJSON language.modules}' '
-          .workers[].variants[].files[] |= if IN(.path; $lazy[]) then .lazy = true else . end
-        ' $out/manifest.json > manifest.json
-        cp manifest.json $out/manifest.json
-      '';
-    });
+    cp.mkLanguage pkgs { inherit id src source; };
 in
 {
   flake.engines = lib.mapAttrs (id: _: cp.mkEngine id (pkgs: { }: mkPackage id pkgs)) languages;

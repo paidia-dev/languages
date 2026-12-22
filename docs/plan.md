@@ -1875,9 +1875,9 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
 - **Size.** 53 MB as served: the editor 16 MB (gopls 9.4, the library's sources 4.5, the cache 1.8),
   the run 37 MB (the compiler 6.9, the linker 2.3, the library's archives 28). A built site holds
   161 MB of it, since WebAssembly is stored uncompressed and compressed by the host. All of it
-  loads at start, as a source manifest cannot name a lazy file. The archives are in four packs
-  (`library.ts`: core 6.4, text 5.9, net 9.7 and the rest 6.4) and the worker asks for one when a
-  program needs it, so declaring them lazy is all that is left: a program that needs core alone
+  loads at start: a file can be marked `lazy`, but no host acts on it yet. The archives are in four
+  packs (`library.ts`: core 6.4, text 5.9, net 9.7 and the rest 6.4) and the worker asks for one when
+  a program needs it, so declaring them lazy is all that is left: a program that needs core alone
   would then take 22 MB less.
 - **Times**, on a machine with 16 cores that others used too (load 78 to 84 at full speed, 64 to 87
   at half a core), so upper bounds. Half a core is a CPU quota on the browser and the test's
@@ -2059,9 +2059,8 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     after a minute.
 - **Size and time.** Bashkit is 8.1 MB of WebAssembly, 2.1 MB as downloaded, ShellCheck 5.8 MB
   and 1.2 MB; 3.4 MB in all. The run's worker lists ShellCheck too, for `check`, so a page with no
-  editor downloads it with the first run: the manifest can mark a file `lazy`, but the framework's
-  `assemble` does not take the mark yet. Measured on a busy machine (a load of 130), so full speed
-  is faster:
+  editor downloads it with the first run: a file can be marked `lazy`, but no host acts on it yet.
+  Measured on a busy machine (a load of 130), so full speed is faster:
 
   | | Both workers start | First run | ShellCheck, a check |
   |---|---|---|---|
@@ -2791,8 +2790,8 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
 - **Streaming on `change`.** The items of an answer now follow those that were streamed, so an
   answer must not repeat them. No output here streams on `change`, so nothing changed.
 - **One text.** A worker's own line would now join a line the program left open. What a worker says of
-  how a program ended has an `id`, which keeps it apart (ARM, BQN, ClojureScript, Lua, PHP, Scheme,
-  Uiua, clingo, MiniZinc), and Scheme starts a form's value on a new line.
+  how a program ended has an `id`, which keeps it apart (ARM, BQN, C, C++, ClojureScript, Lua, PHP,
+  Scheme, Uiua, clingo, MiniZinc), and Scheme starts a form's value on a new line.
 - **Input.** `ctx.input()` now reads the page's text first and asks the reader only where there is
   none. ARM's own code for that is gone. Go took an empty text for the whole input, and now asks.
 - **Stop** ends the whole run: the outputs still to come are not asked for, and keep the run before.
@@ -2802,5 +2801,7 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
   shell now. Lean's has the one that its C compiler's wrapper names.
 - **The browser tests** open each page with the framework's `openPage`: `page.goto` can wait for ever
   in WebKit on a loaded machine.
+- **Files marked `lazy`.** `assemble` takes the mark, so C++'s modules are marked in its source, no
+  longer by an edit of the built manifest. The framework still loads every file at a worker's start.
 - **Left as they are:** each package's own gathering of prints, which `print()` could replace, and
   outputs that could declare `parts`.

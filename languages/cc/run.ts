@@ -32,6 +32,9 @@ const ansi = (stream: Stream, text: string): Item => ({
   data: { stream, text },
 });
 
+/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
+const ending = (item: Item): Item => ({ ...item, id: "end" });
+
 /** As clang colours what it says. */
 const BOLD = "\x1b[1m";
 const RED = "\x1b[31m";
@@ -106,7 +109,7 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
         flush();
         const place = file === "" ? "" : `${file}:${line}:${column}`;
         const at = source.position(file, line, column);
-        emit([error(place, "runtime error", message, at && source.token(at))]);
+        emit([ending(error(place, "runtime error", message, at && source.token(at)))]);
       },
     });
     flush();
@@ -114,7 +117,7 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
     // The error says why already.
     if (undefinedBehaviour) return "error";
     const why = ended.reason ?? `The program ended with status ${ended.status}`;
-    return { status: "error", items: [ansi("stderr", `${why}\n`)] };
+    return { status: "error", items: [ending(ansi("stderr", `${why}\n`))] };
   };
 
   /** clang's own text, with its lines of source: what the editor's diagnostics are made of. */
