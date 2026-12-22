@@ -13,14 +13,15 @@ export interface Ran {
   stopped?: string;
 }
 
+const nested = (compiler: string) => `nested too deeply for ${compiler} in this browser`;
 /** Where a full stack has ended clang. */
-export const NESTED = "nested too deeply for clang in this browser";
+export const NESTED = nested("clang");
 
-/** Why clang or clangd ended in a trap, or by an error of the browser's. */
-export function whyStopped(error: unknown): string {
+/** Why clang, clangd or another compiler ended in a trap, or by an error of the browser's. */
+export function whyStopped(error: unknown, compiler = "clang"): string {
   // Its own stack lies below everything else: one that is full leaves the memory.
   const deep = STACK_FULL.test(String(error)) || /out of bounds/i.test(String(error));
-  return deep ? `the code is ${NESTED}` : `clang stopped: ${error}`;
+  return deep ? `the code is ${nested(compiler)}` : `${compiler} stopped: ${error}`;
 }
 
 const decode = (chunks: Uint8Array[]) => {
@@ -31,11 +32,29 @@ const decode = (chunks: Uint8Array[]) => {
 export class Commands {
   protected readonly files = new Files();
   readonly #module: WebAssembly.Module;
+  readonly #compiler: string;
+  /** The task that has the files. */
+  #last: Promise<unknown> = Promise.resolve();
 
-  constructor(module: WebAssembly.Module) {
+  /** `compiler` is its name in the words about what ended it. */
+  constructor(module: WebAssembly.Module, compiler = "clang") {
     this.#module = module;
+    this.#compiler = compiler;
     // clang's driver wants a directory for temporary files, though it writes none here.
     this.files.root.entries.set("tmp", this.files.directory());
+  }
+
+  /**
+   * Runs `task` once the ones before it are done: all of them use the same files. Not if the host
+   * has cancelled it by then: two playgrounds of a page share the worker, and the other one waits.
+   */
+  exclusive<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const done = this.#last.then(() => {
+      signal?.throwIfAborted();
+      return task();
+    });
+    this.#last = done.catch(() => {});
+    return done;
   }
 
   /** A file that a command wrote. */
@@ -57,7 +76,7 @@ export class Commands {
     const ended = wasi.run(instance);
     const [stdout, stderr] = [decode(written[1]), decode(written[2])];
     if ("status" in ended) return { ok: ended.status === 0, stdout, stderr };
-    const stopped = whyStopped(ended.error);
+    const stopped = whyStopped(ended.error, this.#compiler);
     return { ok: false, stdout, stderr: `${stderr}error: ${stopped}\n`, stopped };
   }
 }

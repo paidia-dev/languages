@@ -49,16 +49,16 @@ let
     "-F0"
   ];
 
+  tarball = pkgs.fetchurl {
+    url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-${version}/llvm-project-${version}.src.tar.xz";
+    hash = "sha256-PCnj4/MbAd+Rb6u781kLsZAeboj5baoYkflyKjORZDM=";
+  };
+
   src = pkgs.applyPatches {
     name = "llvm-project-${version}-wasi";
     src = pkgs.runCommand "llvm-project-${version}" { } ''
       mkdir $out
-      tar xJf ${
-        pkgs.fetchurl {
-          url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-${version}/llvm-project-${version}.src.tar.xz";
-          hash = "sha256-PCnj4/MbAd+Rb6u781kLsZAeboj5baoYkflyKjORZDM=";
-        }
-      } -C $out --strip-components=1 --no-wildcards-match-slash --anchored \
+      tar xJf ${tarball} -C $out --strip-components=1 --no-wildcards-match-slash --anchored \
         --exclude='*/'{bolt,flang,flang-rt,libclc,lldb,mlir,offload,openmp,polly} \
         --exclude='*/*/'{test,unittests}
     '';
@@ -355,6 +355,7 @@ in
     forPrograms
     host
     licenses
+    link
     llvm
     modules
     options
@@ -363,8 +364,10 @@ in
     src
     sysroot
     tablegen
+    tarball
     target
     tools
     version
+    yowasp
     ;
 }

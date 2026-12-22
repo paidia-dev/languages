@@ -1,8 +1,8 @@
 /**
- * The text clang compiles, and the places in it. The document may start with hidden lines (the
- * page's setup and prelude), and a host may send more text to put before it: each piece is a file
- * of its own to clang (`#line`), so that what the compiler and the program say about the reader's
- * code counts its lines as the editor does.
+ * The text a compiler reads, clang or Flang (../fortran), and the places in it. The document may
+ * start with hidden lines (the page's setup and prelude), and a host may send more text to put before
+ * it: each piece is a file of its own to the compiler (`#line`), so that what the compiler and the
+ * program say about the reader's code counts its lines as the editor does.
  */
 import type { Position, Range } from "@paidia/protocol";
 
@@ -10,9 +10,19 @@ export type LanguageId = "c" | "cpp";
 
 /** What the compiler calls the reader's code. */
 export const MAIN: Record<LanguageId, string> = { c: "main.c", cpp: "main.cpp" };
-const HIDDEN = "prelude.h";
 /** The text a host puts before the document. */
 export const CONTEXT = "context.h";
+/** The names of the pieces: the reader's code, the hidden lines before it, what a host puts first. */
+export interface Names {
+  main: string;
+  hidden: string;
+  context: string;
+}
+const namesOf = (language: LanguageId): Names => ({
+  main: MAIN[language],
+  hidden: "prelude.h",
+  context: CONTEXT,
+});
 
 const LINE_BREAK = /\r\n|\r|\n/;
 
@@ -24,8 +34,8 @@ export class Source {
   readonly #pieces: { name: string; document: number; text: number }[] = [];
 
   /** `firstLine` is where the reader's code starts in `document`; `before` comes before it all. */
-  constructor(language: LanguageId, document: string, firstLine = 0, before = "") {
-    const main = MAIN[language];
+  constructor(names: LanguageId | Names, document: string, firstLine = 0, before = "") {
+    const { main, hidden, context } = typeof names === "string" ? namesOf(names) : names;
     this.#lines = document.split(LINE_BREAK);
     if (firstLine === 0 && before === "") {
       this.text = document;
@@ -38,8 +48,8 @@ export class Source {
       if (at !== undefined) this.#pieces.push({ name, document: at, text: all.length });
       all.push(...lines);
     };
-    if (before !== "") add(CONTEXT, before.split(LINE_BREAK));
-    if (firstLine > 0) add(HIDDEN, this.#lines.slice(0, firstLine), 0);
+    if (before !== "") add(context, before.split(LINE_BREAK));
+    if (firstLine > 0) add(hidden, this.#lines.slice(0, firstLine), 0);
     add(main, this.#lines.slice(firstLine), firstLine);
     this.text = all.join("\n");
   }

@@ -182,6 +182,11 @@ export interface Options {
   timeOfDay?: () => bigint;
   /** The standard input: what is not read of it. */
   stdin?: { rest: Uint8Array };
+  /**
+   * Gives the next line, without its end, once `stdin` is read; null if there is none. The module
+   * waits for it (`canWait`): `runWaiting` starts such a one.
+   */
+  ask?: () => Promise<string | null>;
   /** What the module writes to its standard output (1) and error (2); valid during the call. */
   write: (stream: 1 | 2, bytes: Uint8Array) => void;
   /**
@@ -206,6 +211,14 @@ interface Descriptor {
   append: boolean;
 }
 
+/** JSPI: a module that waits for a promise. */
+const { Suspending, promising } = WebAssembly as unknown as {
+  Suspending?: new (call: (...args: never[]) => Promise<number>) => () => number;
+  promising(call: unknown): () => Promise<void>;
+};
+/** Whether a module can wait in this browser. */
+export const canWait = Suspending !== undefined;
+
 type Functions = Record<string, (...args: never[]) => number>;
 
 export class Wasi {
@@ -217,6 +230,7 @@ export class Wasi {
   readonly #timeOfDay: () => bigint;
   readonly #descriptors = new Map<number, Descriptor>();
   #memory!: WebAssembly.Memory;
+  #inputEnded = false;
 
   constructor(options: Options) {
     this.#options = options;
@@ -224,6 +238,13 @@ export class Wasi {
     for (const target of [0, 1, 2, options.files.root] as const)
       this.#descriptors.set(this.#descriptors.size, { target, position: 0, append: false });
     this.imports = this.#functions();
+    if (options.ask && Suspending)
+      this.imports["fd_read"] = new Suspending(
+        async (fd: number, list: number, count: number, out: number) => {
+          if (this.#descriptors.get(fd)?.target === 0) await this.#fill();
+          return this.#read(fd, list, count, undefined, out);
+        },
+      );
     if (!options.wide) return;
     // Pointers and sizes come as `bigint`. No number is larger than a `number` can be but the time
     // of a file, which no function of that library sets.
@@ -246,6 +267,26 @@ export class Wasi {
       if (this.exitCode === undefined) return { error };
     }
     return { status: this.exitCode ?? 0 };
+  }
+
+  /** The same for a module that waits for its input. */
+  async runWaiting(instance: WebAssembly.Instance): Promise<ReturnType<Wasi["run"]>> {
+    this.attach(instance);
+    try {
+      await promising(instance.exports["_start"])();
+    } catch (error) {
+      if (this.exitCode === undefined) return { error };
+    }
+    return { status: this.exitCode ?? 0 };
+  }
+
+  /** Asks for a line of the standard input if all of it is read; not after its end. */
+  async #fill(): Promise<void> {
+    const { stdin, ask } = this.#options;
+    if (!stdin || !ask || stdin.rest.length > 0 || this.#inputEnded) return;
+    const line = await ask();
+    if (line === null) this.#inputEnded = true;
+    else stdin.rest = new TextEncoder().encode(`${line}\n`);
   }
 
   /** Gives the imports the instance's memory: `run` does, for whoever else calls an entry. */
