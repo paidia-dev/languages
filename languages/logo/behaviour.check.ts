@@ -92,8 +92,12 @@ expect(
 );
 expect(
   "the palette's colours in the text",
-  (await run('print 1 settextcolor "red print 2 settextcolor [9 9 9] type 3\n')).text,
-  "1\n\u001b[31m2\n\u001b[39m3",
+  (
+    await run(
+      'print 1 settextcolor "Red print 2 settextcolor [9 9 9] type 3 settextcolor "constructor type 4\n',
+    )
+  ).text,
+  "1\n\u001b[31m2\n\u001b[39m34",
 );
 expect(
   "a step too far to go round the canvas",

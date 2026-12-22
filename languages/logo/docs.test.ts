@@ -23,9 +23,7 @@ describe("hover", () => {
   });
 
   it("shows a procedure of the program by its TO", () => {
-    expect(hover("Square", TEXT, GUIDE)).toBe(
-      "```logo\nto square :side [:pen 1]\n```\n\nDefined on line 1.",
-    );
+    expect(hover("Square", TEXT, GUIDE)).toBe("```logo\nto square :side [:pen 1]\n```");
   });
 
   it("finds the word at a place in nested lists", () => {

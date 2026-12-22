@@ -41,10 +41,7 @@ const fenced = (...lines: string[]) => `\`\`\`logo\n${lines.join("\n")}\n\`\`\``
 export function hover(word: string, text: string, reference: Reference): string | null {
   const name = word.toLowerCase();
   const own = procedures(text).get(name);
-  if (own) {
-    const line = text.slice(0, own.name.start).split("\n").length;
-    return `${fenced(own.signature)}\n\nDefined on line ${line}.`;
-  }
+  if (own) return fenced(own.signature);
   const entry = Object.hasOwn(reference, name) ? reference[name] : undefined;
   if (!entry) return null;
   return [

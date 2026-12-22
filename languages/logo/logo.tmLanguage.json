@@ -30,7 +30,7 @@
         },
         {
           "name": "keyword.control.logo",
-          "match": "(?i)(?<![\\w.?])(?:if|ifelse|test|iftrue|ift|iffalse|iff|repeat|forever|for|dotimes|while|until|do\\.while|do\\.until|case|cond|run|runresult|foreach|map|map\\.se|filter|find|reduce|crossmap|cascade|cascade\\.2|transfer|apply|invoke|stop|output|op|catch|throw|error|wait|bye|ignore|local|localmake|make|name|define|def|copydef)(?![\\w.?])"
+          "match": "(?i)(?<![\\w.?])(?:if|ifelse|test|iftrue|ift|iffalse|iff|repeat|forever|for|dotimes|while|until|do\\.while|do\\.until|case|cond|run|runresult|foreach|map|map\\.se|filter|find|reduce|crossmap|apply|invoke|stop|output|op|catch|throw|error|wait|bye|ignore|local|localmake|make|name|define|def|copydef)(?![\\w.?])"
         },
         {
           "name": "support.function.logo",

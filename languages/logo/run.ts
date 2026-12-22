@@ -34,10 +34,12 @@ const SIZE = 600;
 /** How many writes are sent as they come, before they are gathered. */
 const AT_ONCE = 100;
 /** The names of jslogo's palette that a text can have; the rest leave it as it is. */
-const ANSI: Record<string, number> = {
-  ...{ red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, purple: 35 },
-  ...{ cyan: 36, white: 37, gray: 90, lime: 92 },
-};
+const ANSI = new Map(
+  Object.entries({
+    ...{ red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, purple: 35 },
+    ...{ cyan: 36, white: 37, gray: 90, lime: 92 },
+  }),
+);
 
 /** `config.json`: `limitMs` is how long a program may run. */
 interface Config {
@@ -80,7 +82,7 @@ async function start({ outputs, limitMs }: Config) {
           },
           write: (...texts) => {
             const text = texts.join("");
-            const code = ANSI[stream.color];
+            const code = ANSI.get(stream.color.toLowerCase());
             pending += code ? `\x1b[${code}m${text}\x1b[39m` : text;
             if (writes++ < AT_ONCE || performance.now() - flushed > 40) flush();
           },
