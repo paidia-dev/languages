@@ -74,7 +74,11 @@ fix-ups as consuming sites report them.
    (L28). For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversion) and
    `ICU` (the author, 2026-12-21), `TCL`, `Apache-1.0`, `OLDAP-2.8`, `BSD-4-Clause-UC`,
    `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause`, `bzip2-1.0.6` and Scott E. Lee's terms for
-   his calendar code, `LicenseRef-Scott-E-Lee` (the author, 2026-12-22). Any other: ask first.
+   his calendar code, `LicenseRef-Scott-E-Lee`, `Spencer-94`, `SunPro`, `Unicode-DFS-2015`,
+   `Unicode-DFS-2016`, `CPL-1.0` (CSDP), `GPL-2.0-only WITH Linux-syscall-note` (the kernel's
+   headers), HOL Light's old licence, `LicenseRef-HOL-Light`, `BlueOak-1.0.0`, `HPND`, `SMLNJ`, and
+   code its author put in the public domain, `LicenseRef-Public-Domain` (the author, 2026-12-22).
+   Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
    where it would otherwise not work.
