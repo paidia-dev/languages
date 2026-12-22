@@ -79,6 +79,14 @@ describe("what is said of the solutions claims no more than the solver reported"
       false,
     ],
     [
+      "near enough to an optimum, as the arguments allow",
+      [MAXIMIZE, solution(1), status("OPTIMAL_SOLUTION"), SOON],
+      { argv: ["--solver", "cbc", "--relGap", "0.5"] },
+      "The last solution is optimal within the gap that the arguments allow.",
+      "The last objective is the best within the gap that the arguments allow.",
+      false,
+    ],
+    [
       "the best so far, as the time was over",
       [MAXIMIZE, solution(1), OVER],
       {},
@@ -167,6 +175,14 @@ describe("what is said of the solutions claims no more than the solver reported"
       true,
     ],
     [
+      "none, by a solver that ended just before its time was over",
+      [MAXIMIZE, status("UNKNOWN"), { type: "end", time: LIMIT - 100 }],
+      {},
+      `No solution found: ${STOPPED}.`,
+      `No solution found: ${STOPPED}.`,
+      true,
+    ],
+    [
       "none, for a reason of the solver's",
       [SATISFY, status("UNKNOWN"), SOON],
       {},
@@ -191,6 +207,27 @@ describe("what is said of the solutions claims no more than the solver reported"
       },
       "The last solution is optimal. Gecode warns that this may be incorrect: the model gives no bounds for x.",
       "The last objective is proven to be the best. Gecode warns that this may be incorrect: the model gives no bounds for x.",
+      false,
+    ],
+    [
+      "none, by Chuffed with its own bounds",
+      [
+        SATISFY,
+        ...["x", "X_INTRODUCED_0_"].map((name): Message => ({ type: "unbounded", name })),
+        status("UNSATISFIABLE"),
+        SOON,
+      ],
+      { argv: ["--solver", "chuffed"] },
+      "No solution: the constraints cannot all hold. This may be incorrect: Chuffed looked only from -500,000,000 to 500,000,000 for x and others, as the model gives no bounds.",
+      PLAIN,
+      false,
+    ],
+    [
+      "one, by Chuffed with its own bounds for an array",
+      [SATISFY, { type: "unbounded", name: "X_INTRODUCED_0_" }, solution(1), SOON],
+      { argv: ["--solver", "chuffed"] },
+      "1 solution. There may be more: the argument -a asks for all. This may be incorrect: Chuffed looked only from -500,000,000 to 500,000,000 for some variables, as the model gives no bounds.",
+      PLAIN,
       false,
     ],
   ];
@@ -305,4 +342,7 @@ test("the arguments: the reader's limit, and this package's own options where th
 test("a refusal names the other solvers", () => {
   expect(notTheModel([])).toMatch(/--solver chuffed, highs or cbc\.\n$/);
   expect(notTheModel(["--solver", "org.chuffed.chuffed"])).toMatch(/--solver gecode, highs or cbc/);
+  expect(notTheModel([], "cannot handle constraint: float_lin_lt")).toMatch(
+    /--solver highs or cbc/,
+  );
 });

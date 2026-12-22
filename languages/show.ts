@@ -86,3 +86,29 @@ export const cell = (text: string): string | number =>
 /** `text`, cut to `length` characters. */
 export const shortened = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length)}…` : text;
+
+/** What the first output of a run may take, as the host counts it: in JSON, 32 MB at most. */
+const MAX_PRINTED = 28 << 20;
+
+/** The room for printed text: a flood of it is cut, and the reader told. */
+export class Room {
+  #left = MAX_PRINTED;
+  #printed = 0;
+  #full = false;
+
+  /** What to print of `text`: the last time with a sentence, then nothing. */
+  take(text: string): { text: string; full?: string } {
+    if (this.#full) return { text: "" };
+    // A line end is two characters there.
+    const size = JSON.stringify(text).length - 2;
+    this.#full = size > this.#left;
+    const fits = this.#full ? text.slice(0, this.#left / 2) : text;
+    this.#left -= size;
+    this.#printed += fits.length;
+    if (!this.#full) return { text };
+    return {
+      text: fits,
+      full: `\n${grouped(this.#printed)} characters are printed; the rest is not.\n`,
+    };
+  }
+}

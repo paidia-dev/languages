@@ -27,7 +27,7 @@ async function start(): Promise<void> {
     fetch("solver.js").then((r) => r.text()),
   ]);
   const engine: Engine = { module, script, library };
-  const runs = new Runs<Part, Input>(PARTS.length, (input) => solve(engine, input));
+  const runs = new Runs<Part, Input>(PARTS, (input) => solve(engine, input));
   serve({
     name: "minizinc",
     version: config.version,

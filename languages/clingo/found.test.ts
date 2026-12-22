@@ -61,11 +61,18 @@ const PLAIN = "Nothing was optimised: that needs a #minimize, #maximize or weak 
 describe("what is said of the answer sets claims no more than clingo reported", () => {
   const cases: [name: string, reports: Report[], more: Case, answers: string, best: string][] = [
     [
-      "none, proven",
+      "none in what was searched, which a bound or an assumption may narrow",
       [end({ result: "unsat", complete: true })],
       {},
-      "No answer set: the program is unsatisfiable.",
-      "No answer set: the program is unsatisfiable.",
+      "No answer set: the search is complete.",
+      "No answer set: the search is complete.",
+    ],
+    [
+      "none, as a limit of clingo's own ended the search (--solve-limit)",
+      [end({ result: "unknown", limited: true })],
+      {},
+      "No answer set found: clingo does not say whether there is one.",
+      "No answer set found: clingo does not say whether there is one.",
     ],
     [
       "none, as the search was interrupted",
@@ -124,6 +131,13 @@ describe("what is said of the answer sets claims no more than clingo reported", 
       PLAIN,
     ],
     [
+      "several calls, the last of which did not end",
+      [...costing(1), answer(1, { step: 2, costs: ["3"] })],
+      { why: LATE },
+      `2 answer sets in 2 solve calls: ${LATE}.`,
+      `The costs found in 2 solve calls: ${LATE}.`,
+    ],
+    [
       "several calls without an answer set",
       [end({ calls: 3, result: "unsat", complete: true })],
       {},
@@ -164,6 +178,13 @@ describe("what is said of the answer sets claims no more than clingo reported", 
       {},
       "The last answer set is the best found, not proven optimal.",
       "The last cost is the best found, not proven to be the best.",
+    ],
+    [
+      "without costs (--opt-mode=ignore)",
+      [answer(1), end({ complete: true })],
+      { program: "{ a }. #minimize { 1 : a }." },
+      "1 answer set: the search is complete.",
+      "Nothing was optimised: clingo reported no cost.",
     ],
     [
       "listed with their costs (--opt-mode=enum)",

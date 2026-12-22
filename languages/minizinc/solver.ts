@@ -2,7 +2,7 @@
 import createMiniZinc from "minizinc-glue";
 import { type Program, serveCommand } from "../command-worker.ts";
 import { objectAt } from "./dzn.ts";
-import { FLAT, MAX_FLAT, type Message, WHOLE } from "./stream.ts";
+import { FLAT, MAX_FLAT, MAX_NAMED, type Message, Unbounded, WHOLE } from "./stream.ts";
 
 interface MiniZinc extends Program {
   callMain(argv: string[]): number;
@@ -62,17 +62,20 @@ serveCommand<MiniZinc>({
     const device = FS.makedev(64, 0);
     const decoder = new TextDecoder();
     let left = MAX_FLAT + 1;
+    const unbounded = new Unbounded();
+    let named = 0;
     FS.registerDevice(device, {
       open: (stream) => {
         stream.seekable = false;
       },
       close: () => {},
       write(_, buffer, offset, length) {
-        if (left > 0) {
-          const text = decoder.decode(buffer.subarray(offset, offset + length), { stream: true });
-          report({ type: "flat", text: text.slice(0, left) } satisfies Message);
-          left -= text.length;
-        }
+        if (left <= 0 && named > MAX_NAMED) return length;
+        const text = decoder.decode(buffer.subarray(offset, offset + length), { stream: true });
+        if (left > 0) report({ type: "flat", text: text.slice(0, left) } satisfies Message);
+        left -= text.length;
+        for (const name of unbounded.read(text))
+          if (named++ <= MAX_NAMED) report({ type: "unbounded", name } satisfies Message);
         return length;
       },
     });

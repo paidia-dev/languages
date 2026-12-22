@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { countLines, type Message, rangeOf, Text } from "./stream.ts";
+import { countLines, type Message, rangeOf, Text, Unbounded } from "./stream.ts";
 
 const printed = (argv: string[], messages: Message[], firstLine = 0) => {
   const text = new Text(argv, firstLine);
@@ -9,9 +9,18 @@ const printed = (argv: string[], messages: Message[], firstLine = 0) => {
 const SOLUTION: Message = { type: "solution", output: { dzn: "x = 1;\n" }, time: 120 };
 const STATUS: Message = { type: "status", status: "OPTIMAL_SOLUTION", time: 250 };
 
+test("variables without bounds are found in a flat model that comes in pieces", () => {
+  const flat =
+    "var 1..9: a;\nvar int: x:: output_var;\nvar int: y;\nvar bool: b;\nconstraint int_le(1,x);\n";
+  const unbounded = new Unbounded();
+  expect(flat.split(/(?<=in)/).flatMap((piece) => unbounded.read(piece))).toEqual(["x", "y"]);
+});
+
 describe("the text of the command", () => {
   test("a solution, its separator and the status", () => {
     expect(printed([], [SOLUTION, STATUS])).toBe("x = 1;\n----------\n==========\n");
+    // This package asks for it, after a command that solves nothing (-e).
+    expect(printed([], [{ type: "time", time: 120 }])).toBe("");
   });
 
   test("the separator has a line of its own, whatever the model prints", () => {

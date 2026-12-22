@@ -82,6 +82,8 @@ function cut(atoms: string[]): string {
 export class Found {
   readonly #sink: Sink<"answers" | "optimisation" | "statistics">;
   readonly #maximises: boolean;
+  /** Whether the program has something to optimise. */
+  readonly #optimises: boolean;
   readonly #answers = new Rows<Answer>();
   readonly #way = new Rows<Answer | Bound>();
   #wayTotal = 0;
@@ -100,6 +102,7 @@ export class Found {
   constructor(sink: Sink<"answers" | "optimisation" | "statistics">, program: string) {
     this.#sink = sink;
     this.#maximises = /#maximi[sz]e/.test(program);
+    this.#optimises = /#(min|max)imi[sz]e|:~/.test(program);
   }
 
   /** Whether clingo came to its own end. */
@@ -280,10 +283,13 @@ export class Found {
     const calls = `in ${count(this.#calls, "solve call")}`;
     const last = this.#last;
     if (this.#total === 0) {
-      if (end?.result !== "unsat") return `No answer set found: ${stop ?? "nothing was solved"}.`;
-      return this.#calls === 1
-        ? "No answer set: the program is unsatisfiable."
-        : `No answer set ${calls}.`;
+      // Of what was searched: a bound or an assumption may leave out answer sets of the program.
+      if (end?.result === "unsat")
+        return this.#calls === 1
+          ? "No answer set: the search is complete."
+          : `No answer set ${calls}.`;
+      if (stop || !end) return `No answer set found: ${stop ?? "nothing was solved"}.`;
+      return "No answer set found: clingo does not say whether there is one.";
     }
     const sets = count(this.#total, last?.of ? "step" : "answer set");
     // What clingo reports of its search is about the last call only.
@@ -308,7 +314,9 @@ export class Found {
   #best(why: string | undefined): string {
     if (this.#total === 0) return this.#says(why);
     if (!this.#last?.costs)
-      return "Nothing was optimised: that needs a #minimize, #maximize or weak constraint.";
+      return this.#optimises
+        ? "Nothing was optimised: clingo reported no cost."
+        : "Nothing was optimised: that needs a #minimize, #maximize or weak constraint.";
     const stop = this.#stop(why);
     const reason = stop ? `: ${stop}` : "";
     const left = this.#wayTotal - this.#way.shown(true).length;

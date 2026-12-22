@@ -6,7 +6,8 @@
  *
  * A Stop ends the output in progress. The run ends with it and says what it found until then, for
  * the outputs that the host asks for next: they do not start it again. Nothing in a request tells
- * these from a later press, but the host asks at once: after `STOPPED_MS` the run is forgotten.
+ * these from a later press. But a press asks for the first output first, so a request for it starts
+ * a run; and the others are asked for at once, so after `STOPPED_MS` a stopped run is forgotten.
  */
 import type { Item } from "@paidia/protocol";
 
@@ -93,15 +94,16 @@ class SharedRun<P extends string> {
     return this.#ended;
   }
 
-  /** Whether every one of `parts` parts was read. */
-  read(parts: number): boolean {
-    return this.#taken.size === parts;
+  /** Whether every one of `parts` was read. */
+  read(parts: readonly P[]): boolean {
+    return this.#taken.size === parts.length;
   }
 
   /** Whether a request for `part` may be of the press that started this run. */
-  has(part: P): boolean {
+  has(part: P, first: P | undefined): boolean {
     if (this.#taken.has(part)) return false;
-    return this.#stopped === undefined || performance.now() - this.#stopped < STOPPED_MS;
+    if (this.#stopped === undefined) return true;
+    return part !== first && performance.now() - this.#stopped < STOPPED_MS;
   }
 
   /** Ends the run by the reader's Stop, or because another takes its place. */
@@ -141,12 +143,12 @@ class SharedRun<P extends string> {
 
 /** The last run of each document, until every part of it was read. */
 export class Runs<P extends string, I> {
-  readonly #parts: number;
+  readonly #parts: readonly P[];
   readonly #begin: (input: I) => Start<P>;
   readonly #runs = new Map<string, SharedRun<P>>();
 
-  /** `parts`: how many outputs share a run. `begin`: the run of an input. */
-  constructor(parts: number, begin: (input: I) => Start<P>) {
+  /** `parts`: the outputs that share a run, in the manifest's order. `begin`: the run of an input. */
+  constructor(parts: readonly P[], begin: (input: I) => Start<P>) {
     this.#parts = parts;
     this.#begin = begin;
   }
@@ -155,7 +157,7 @@ export class Runs<P extends string, I> {
   async read(uri: string, input: I, part: P, reader: Reader, signal: AbortSignal): Promise<Status> {
     const key = JSON.stringify(input);
     let run = this.#runs.get(uri);
-    if (!run || run.key !== key || !run.has(part)) {
+    if (!run || run.key !== key || !run.has(part, this.#parts[0])) {
       run?.stop(true);
       this.#runs.delete(uri);
       run = new SharedRun(key, this.#begin(input));

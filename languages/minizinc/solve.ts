@@ -12,9 +12,19 @@ import type { Item } from "@paidia/protocol";
 import { GAVE_UP, launchWithin, type Said } from "../command.ts";
 import { printer } from "../print.ts";
 import type { Start } from "../shared-run.ts";
-import { count, grouped, printed } from "../show.ts";
+import { count, printed, Room } from "../show.ts";
 import { Found, stoppedAfter } from "./found.ts";
-import { countLines, DATA, FLAT, type Message, MODEL, rangeOf, Text, WHOLE } from "./stream.ts";
+import {
+  countLines,
+  DATA,
+  FLAT,
+  type Message,
+  MODEL,
+  rangeOf,
+  solverOf,
+  Text,
+  WHOLE,
+} from "./stream.ts";
 
 export const PARTS = ["run", "solution", "optimisation", "statistics", "flatzinc"] as const;
 export type Part = (typeof PARTS)[number];
@@ -23,18 +33,20 @@ export type Part = (typeof PARTS)[number];
 export const LIMIT_MS = 60_000;
 /** How long MiniZinc has to end by itself after its limit. */
 const GRACE_MS = 5000;
-/** Characters the first output prints. */
-const MAX_PRINTED = 24 << 20;
 /** As many errors and warnings become marks. */
 const MAX_PROBLEMS = 1000;
 
 const SOLVERS = ["gecode", "chuffed", "highs", "cbc"];
 
-/** What this package adds when a solver cannot take a model: the solver calls that a bug. */
-export function notTheModel(argv: string[]): string {
-  const at = argv.lastIndexOf("--solver");
-  const own = at < 0 ? "gecode" : (argv[at + 1] ?? "").toLowerCase();
-  const [first, ...others] = SOLVERS.filter((solver) => !own.includes(solver));
+/**
+ * What this package adds when a solver cannot take a model: the solver calls that a bug. `words`:
+ * what it says. Chuffed takes no floats.
+ */
+export function notTheModel(argv: string[], words = ""): string {
+  const own = solverOf(argv);
+  const [first, ...others] = SOLVERS.filter(
+    (solver) => !own.includes(solver) && !(solver === "chuffed" && /float/i.test(words)),
+  );
   const last = others.pop();
   return `This is a limit of the solver, not an error in the model. Another solver may take it: --solver ${[first, ...others].join(", ")} or ${last}.\n`;
 }
@@ -123,16 +135,17 @@ export function solve(engine: Engine, input: Input): Start<Part> {
     const text = new Text(argv, firstLine);
     const { print, flush } = printer((items) => sink.emit("run", items));
     let pending: ReturnType<typeof setTimeout> | undefined;
-    let room = MAX_PRINTED;
+    const room = new Room();
     /** Whether the last line that was printed has not ended. */
     let open = false;
     const say = (stream: "stdout" | "stderr", words: string) => {
-      if (words === "" || room <= 0) return;
-      open = !words.endsWith("\n");
-      print(stream, words.slice(0, room));
-      room -= words.length;
-      if (room <= 0)
-        print("stderr", `\n${grouped(MAX_PRINTED)} characters are printed; the rest is not.\n`);
+      if (words === "") return;
+      const { text: fits, full } = room.take(words);
+      if (fits !== "") {
+        open = !fits.endsWith("\n");
+        print(stream, fits);
+      }
+      if (full) print("stderr", full);
       // What the printer keeps for the next line goes out if none comes.
       pending ??= setTimeout(() => {
         pending = undefined;
@@ -189,14 +202,11 @@ export function solve(engine: Engine, input: Input): Start<Part> {
       if (!complained)
         for (const problem of problems)
           if (problem.type === "error") say("stderr", `Error: ${problem.message}\n`);
-      if (
-        problems.some(
-          (problem) =>
-            problem.type === "error" &&
-            /cannot handle constraint|not supported by/.test(problem.message),
-        )
-      )
-        say("stderr", notTheModel(argv));
+      const refused = problems.find(
+        ({ type, message }) =>
+          type === "error" && /cannot handle constraint|not supported by/.test(message),
+      );
+      if (refused) say("stderr", notTheModel(argv, refused.message));
       settle();
       sink.emit("run", marks(problems, input.text));
       found.finish(why);

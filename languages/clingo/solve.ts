@@ -12,7 +12,7 @@ import type { Item } from "@paidia/protocol";
 import { type FollowWithin, type Job, launchWithin, type Said } from "../command.ts";
 import { printer } from "../print.ts";
 import type { Start } from "../shared-run.ts";
-import { code, count, grouped, kept, MAX_KEPT, note, printed } from "../show.ts";
+import { code, count, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
 import { Found, type Report } from "./found.ts";
 import { countLines, PROGRAM, readMessages } from "./messages.ts";
 
@@ -23,8 +23,6 @@ export type Part = (typeof PARTS)[number];
 export const LIMIT_SECONDS = 60;
 /** How long clingo has to end by itself after its limit. */
 const GRACE_MS = 3000;
-/** Characters the first output prints. An answer set may be longer than all others together. */
-const MAX_PRINTED = 24 << 20;
 /** A longer ground program is cut. */
 const MAX_GROUND = 1 << 19;
 
@@ -114,13 +112,11 @@ export function solve(engine: Engine, input: Input): Start<Part> {
   return (sink) => {
     const { print, flush } = printer((items) => sink.emit("run", items));
     let pending: ReturnType<typeof setTimeout> | undefined;
-    let room = MAX_PRINTED;
+    const room = new Room();
     const say = (stream: "stdout" | "stderr", text: string) => {
-      if (room <= 0) return;
-      print(stream, text.slice(0, room));
-      room -= text.length;
-      if (room <= 0)
-        print("stderr", `\n${grouped(MAX_PRINTED)} characters are printed; the rest is not.\n`);
+      const { text: fits, full } = room.take(text);
+      if (fits !== "") print(stream, fits);
+      if (full) print("stderr", full);
       // What the printer keeps for the next line goes out if none comes.
       pending ??= setTimeout(() => {
         pending = undefined;

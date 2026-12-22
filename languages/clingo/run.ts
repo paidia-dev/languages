@@ -31,7 +31,7 @@ async function start(): Promise<void> {
     parts: readonly P[],
     begin: (engine: Engine, input: Input) => Start<P>,
   ) => {
-    const runs = new Runs<P, Input>(parts.length, (input) => begin(engine, input));
+    const runs = new Runs<P, Input>(parts, (input) => begin(engine, input));
     return Object.fromEntries(
       parts.map((part) => [
         part,

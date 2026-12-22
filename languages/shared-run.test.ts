@@ -14,7 +14,7 @@ const plain = (data: string): Item => ({ kind: "text/plain", data });
 function held() {
   const runs: { sink: Sink<Part>; stopped: boolean }[] = [];
   const all = new Runs<Part, Input>(
-    2,
+    ["text", "table"],
     (): Start<Part> => (sink) => {
       const run = { sink, stopped: false };
       runs.push(run);
@@ -107,5 +107,18 @@ describe("a run that several outputs show", () => {
     runs[3]?.sink.end("ok");
     expect(await fourth).toBe("ok");
     expect(pressed.items).toEqual([]);
+  });
+
+  test("the first output is never that of a stopped run", async () => {
+    const { runs, all } = held();
+    const stop = new AbortController();
+    const table = all.read("a", ONE, "table", reader(), stop.signal);
+    stop.abort();
+    expect(await table).toBe("error");
+    const text = reader();
+    const pressed = all.read("a", ONE, "text", text, never);
+    expect(runs).toHaveLength(2);
+    runs[1]?.sink.end("ok");
+    expect(await pressed).toBe("ok");
   });
 });

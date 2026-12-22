@@ -12,6 +12,8 @@ export const DATA = "data";
 export const FLAT = "/dev/flat";
 /** Characters of the flat model that are shown; one more is sent, to know that there is more. */
 export const MAX_FLAT = 1 << 19;
+/** As many variables without bounds are named; one more is sent, to know that there are more. */
+export const MAX_NAMED = 5;
 /** As many solutions come whole; then they are counted, and one each second still comes. */
 export const WHOLE = 1000;
 
@@ -54,8 +56,12 @@ export type Message =
   | { type: "core"; core: string[] }
   /** Solutions that are counted only: of this package (solver.ts). */
   | { type: "more"; solutions: number }
+  /** The time since the start, after a command that solves nothing. */
+  | { type: "time"; time: number }
   /** A piece of the flat model: of this package (solver.ts). */
   | { type: "flat"; text: string }
+  /** An integer variable of the flat model that has no bounds: of this package (solver.ts). */
+  | { type: "unbounded"; name: string }
   /** The command ended after so many milliseconds: of this package (solver.ts). */
   | { type: "end"; time: number };
 
@@ -77,6 +83,24 @@ const STATUS_TEXT: Record<Status, string> = {
   UNKNOWN: "=====UNKNOWN=====",
   ERROR: "=====ERROR=====",
 };
+
+/** Finds the integer variables without bounds in a flat model, which comes in pieces. */
+export class Unbounded {
+  #line = "";
+
+  read(text: string): string[] {
+    const lines = (this.#line + text).split("\n");
+    // The name is at the start of the line, which may be long.
+    this.#line = (lines.pop() ?? "").slice(0, 1000);
+    return lines.flatMap((line) => /^var int: ([^\s:;=]+)/.exec(line)?.[1] ?? []);
+  }
+}
+
+/** The solver that the reader's arguments name, in lower case. */
+export function solverOf(argv: string[]): string {
+  const at = argv.lastIndexOf("--solver");
+  return at < 0 ? "gecode" : (argv[at + 1] ?? "").toLowerCase();
+}
 
 /** The options that ask for all solutions. */
 export const ALL_SOLUTIONS = ["-a", "--all", "--all-solns", "--all-solutions"];
@@ -156,8 +180,9 @@ export class Text {
   /** The text of a message; errors go to standard error by themselves (playground.cpp). */
   of(message: Message): { stream: "stdout" | "stderr"; text: string } {
     const out = (text: string) => ({ stream: "stdout" as const, text });
-    if (message.type === "flat" || message.type === "more" || message.type === "end")
-      return out("");
+    if (["flat", "unbounded", "more", "end"].includes(message.type)) return out("");
+    // This package asked for the time, not the reader.
+    if (message.type === "time" && !this.#time) return out("");
     if (message.type === "statistics")
       if (!(isCompiler(message.statistics) ? this.#compiler : this.#solver)) return out("");
     if (this.#json) return out(`${this.#line(message)}\n`);
@@ -202,6 +227,8 @@ export class Text {
             };
       case "comment":
         return out(message.comment);
+      case "time":
+        return out(seconds(message.time));
       case "core":
         return out(`%%%mzn-core: [${message.core.join(", ")}]\n`);
       case "error":

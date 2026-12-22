@@ -22,12 +22,31 @@ import {
   table,
 } from "../show.ts";
 import { jsonEntries, readJson, readValues, type Variable } from "./dzn.ts";
-import { ALL_SOLUTIONS, isCompiler, MAX_FLAT, type Message } from "./stream.ts";
+import {
+  ALL_SOLUTIONS,
+  isCompiler,
+  MAX_FLAT,
+  MAX_NAMED,
+  type Message,
+  solverOf,
+} from "./stream.ts";
 
 /** How often a table that grows is drawn again. */
 const REDRAW_MS = 500;
-/** As many variables without bounds are named. */
-const MAX_NAMED = 5;
+/** A solver that ends by itself so near its limit was ended by it. */
+const NEAR = 0.95;
+
+const WITHIN = " within the gap that the arguments allow";
+/** Whether the arguments let a solver call a solution optimal that is only near enough to it. */
+function allowsGap(argv: string[]): boolean {
+  return argv.some(
+    (arg, i) =>
+      /^--(abs|rel)Gap$/.test(arg) ||
+      // Cbc's own options, handed through.
+      (/^--(cbc|solver|backend)-?(arg|flag)s?$/i.test(argv[i - 1] ?? "") &&
+        /ratio|allow/i.test(arg)),
+  );
+}
 
 type Solution = Extract<Message, { type: "solution" }>;
 
@@ -43,6 +62,8 @@ export class Found {
   readonly #keepObjective: boolean;
   /** Whether the reader asked for all solutions. */
   readonly #all: boolean;
+  readonly #gap: boolean;
+  readonly #chuffed: boolean;
   readonly #limit: number | undefined;
   /** What the model asks for, as the compiler says. */
   #method: string | undefined;
@@ -57,7 +78,7 @@ export class Found {
   #status = "";
   #time = 0;
   #flat = "";
-  /** The variables that Gecode gave bounds, as they have none. */
+  /** The variables that Gecode or Chuffed gave bounds, as they have none. */
   readonly #unbounded = new Set<string>();
   /** By whose they are and their name. A solver counts on with each solution: the last one stays. */
   readonly #statistics = new Map<string, Cell[]>();
@@ -72,6 +93,8 @@ export class Found {
     this.#sink = sink;
     this.#keepObjective = argv.includes("--output-objective");
     this.#all = argv.some((arg) => ALL_SOLUTIONS.includes(arg));
+    this.#gap = allowsGap(argv);
+    this.#chuffed = solverOf(argv).includes("chuffed");
     this.#limit = limit;
   }
 
@@ -94,6 +117,10 @@ export class Found {
         break;
       case "more":
         this.#total += message.solutions;
+        break;
+      case "unbounded":
+        // Gecode names them itself, and HiGHS and Cbc need no bounds.
+        if (this.#chuffed) this.#unbounded.add(message.name);
         break;
       case "status":
         this.#status = message.status;
@@ -189,7 +216,7 @@ export class Found {
 
   /** Why the search ended early, if that is known. */
   #stop(why: string | undefined): string | undefined {
-    if (why || this.#ended || !this.#limit || this.#time < this.#limit) return why;
+    if (why || this.#ended || !this.#limit || this.#time < NEAR * this.#limit) return why;
     return stoppedAfter(this.#limit);
   }
 
@@ -217,7 +244,7 @@ export class Found {
     }
     if (this.optimising)
       return this.#status === "OPTIMAL_SOLUTION"
-        ? "The last solution is optimal."
+        ? `The last solution is optimal${this.#gap ? WITHIN : ""}.`
         : `The last solution is the best found, not proven optimal${reason}.`;
     const solutions = count(this.#total, "solution");
     if (this.#status === "ALL_SOLUTIONS") return `${solutions}: all there are.`;
@@ -225,12 +252,21 @@ export class Found {
     return `${solutions}. There may be more: the argument -a asks for all.`;
   }
 
-  /** Gecode's warning, beside what is said of the result: it is printed in the first output only. */
+  /**
+   * What a solver made of variables without bounds, beside what is said of the result: Gecode says
+   * it in the first output only, and Chuffed not at all.
+   */
   get #warning(): string {
     if (this.#unbounded.size === 0) return "";
-    const names = [...this.#unbounded];
-    const more = names.length > MAX_NAMED ? " and others" : "";
-    return ` Gecode warns that this may be incorrect: the model gives no bounds for ${names.slice(0, MAX_NAMED).join(", ")}${more}.`;
+    if (this.#total === 0 && !(this.#status in NONE)) return "";
+    // The compiler's names, as those of an array's elements, say nothing to the reader.
+    const own = [...this.#unbounded].filter((name) => !name.startsWith("X_INTRODUCED_"));
+    const named = own.slice(0, MAX_NAMED);
+    const more = this.#unbounded.size > named.length ? " and others" : "";
+    const which = named.length > 0 ? `${named.join(", ")}${more}` : "some variables";
+    return this.#chuffed
+      ? ` This may be incorrect: Chuffed looked only from -500,000,000 to 500,000,000 for ${which}, as the model gives no bounds.`
+      : ` Gecode warns that this may be incorrect: the model gives no bounds for ${which}.`;
   }
 
   /** The last tables, and what is known of the whole. `why`: what ended the run early. */
@@ -259,7 +295,7 @@ export class Found {
     const stop = this.#stop(why);
     const text =
       this.#status === "OPTIMAL_SOLUTION"
-        ? "The last objective is proven to be the best."
+        ? `The last objective is ${this.#gap ? `the best${WITHIN}` : "proven to be the best"}.`
         : `The last objective is the best found, not proven to be the best${stop ? `: ${stop}` : ""}.`;
     return `${text}${this.#warning}`;
   }
