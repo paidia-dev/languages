@@ -5,6 +5,7 @@
  * an `#eval` after it that gives `main` the reader's input and arguments, as `lean --run`
  * would. Pure, so that unit tests import it.
  */
+import { MOST_RUN, within } from "../_remote/messages.ts";
 
 export interface Position {
   line: number;
@@ -40,7 +41,8 @@ const INFORMATION = 3;
  * `offset` is the number of lines hidden before the document (a prelude, a setup) and `lines`
  * the document's own: output of the hidden text before it is not shown, output of what follows
  * it (tests, the run of `main`) is, and a problem in either is placed at the document's start
- * or end, since it has no place in the text.
+ * or end, since it has no place in the text. Of messages longer than `MOST_RUN` it shows a part
+ * of each command's (languages/_remote/messages.ts).
  */
 export function renderRun(
   list: readonly Diagnostic[],
@@ -57,25 +59,27 @@ export function renderRun(
     }
     return { start, end: shift(range.end) };
   };
-  const sorted = list
-    .filter((d) => !d.isSilent)
-    .sort(
-      (a, b) =>
-        a.range.start.line - b.range.start.line ||
-        a.range.start.character - b.range.start.character,
-    );
+  const shown = list.filter((d) => {
+    const severity = d.severity ?? 1;
+    if (d.isSilent) return false;
+    if (severity === INFORMATION) return d.range.start.line >= offset && d.message !== "";
+    return severity <= 2;
+  });
+  const sorted = within(shown, MOST_RUN).sort(
+    (a, b) =>
+      a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character,
+  );
   const items: Rendered["items"] = [];
   const problems: { range: Range; severity: number; message: string; source: string }[] = [];
   let failed = false;
   for (const d of sorted) {
     const severity = d.severity ?? 1;
-    if (severity === INFORMATION) {
-      if (d.range.start.line >= offset && d.message !== "")
-        items.push({
-          kind: "text/plain",
-          data: d.message.endsWith("\n") ? d.message : `${d.message}\n`,
-        });
-    } else if (severity <= 2) {
+    if (severity === INFORMATION)
+      items.push({
+        kind: "text/plain",
+        data: d.message.endsWith("\n") ? d.message : `${d.message}\n`,
+      });
+    else {
       if (severity === 1) failed = true;
       problems.push({ range: place(d.range), severity, message: d.message, source: "lean" });
     }

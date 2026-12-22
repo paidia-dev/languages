@@ -168,6 +168,7 @@ in
           name = "rocq-worker";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/_remote/messages.ts
             (root + "/outputs.json")
           ];
           script = "node languages/rocq/build.ts $TMPDIR/worker";
@@ -197,6 +198,7 @@ in
           full = true;
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/_remote/messages.ts
             ../../tests/remote.ts
           ];
           script = "node languages/rocq/verify.ts ${rocq}";

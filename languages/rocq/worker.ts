@@ -21,6 +21,7 @@
  * second would load the library again.
  */
 import { adapt } from "./adapter.ts";
+import { OUTPUTS } from "./outputs.ts";
 
 type Listener = (event: { data: unknown }) => void;
 
@@ -94,6 +95,7 @@ const adapter = adapt({
     },
   },
   root: "file:///",
+  outputs: OUTPUTS,
 });
 
 // The server is ready when it has registered its callbacks.

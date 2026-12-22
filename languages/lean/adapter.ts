@@ -46,6 +46,7 @@ import {
   plainGoals,
   rpcRefs,
 } from "./goals.ts";
+import { MOST_DIAGNOSTICS, within } from "../_remote/messages.ts";
 import { OUTPUTS } from "./outputs.ts";
 import { joinRanges, type Processing, type Range, sameRanges, stillChecking } from "./progress.ts";
 import { compose, type Diagnostic, definesMain, renderRun, runner } from "./run.ts";
@@ -238,7 +239,13 @@ export function adapt({ host, server, root }: AdapterOptions): void {
       diagnostics.set(uri, { version, list });
       notify();
       if (!toHost.has(uri)) return;
-      const shown = { ...params, diagnostics: list.filter((d) => !d.isSilent) };
+      const shown = {
+        ...params,
+        diagnostics: within(
+          list.filter((d) => !d.isSilent),
+          MOST_DIAGNOSTICS,
+        ),
+      };
       // Lean reports as it goes, and first reports nothing. A host that named `checking` (the
       // manifest's `remote.features`) hears what Lean still checks, so it gets the list at once;
       // for any other, an empty list waits for the end of that version's check, so that it sees

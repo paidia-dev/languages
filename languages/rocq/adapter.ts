@@ -15,8 +15,8 @@
  * as the goal holds it, anything else as Rocq's `About` prints it, checked in a hidden
  * copy of the document up to where the goals were asked.
  */
-import { ErrorCodes, METHOD, METHODS, PROTOCOL_VERSION } from "@paidia/protocol";
-import { OUTPUTS } from "./outputs.ts";
+import { ErrorCodes, METHOD, METHODS, type OutputDecl, PROTOCOL_VERSION } from "@paidia/protocol";
+import { MOST_DIAGNOSTICS, type Newest, newest, within } from "../_remote/messages.ts";
 import {
   type Diagnostic,
   definitionIn,
@@ -40,6 +40,8 @@ export interface AdapterOptions {
   server: { post(message: string): void; listen(handler: (message: unknown) => void): void };
   /** The directory coq-lsp takes the documents to be in, as a `file:` URI that ends with `/`. */
   root: string;
+  /** The outputs the package's manifest declares. */
+  outputs: readonly OutputDecl[];
 }
 
 const HOST = "playground:///";
@@ -48,6 +50,29 @@ const OUTSIDE = "playground://outside/";
 /** What this worker names at `initialize`: the methods of stepping it serves (D95). */
 const FEATURES = ["inspect", "steps", "viewRange"];
 const START: Position = { line: 0, character: 0 };
+
+/** How often the host hears a document's diagnostics (ms). */
+const DIAGNOSTICS_EVERY = 400;
+/** How often the host hears what is still being checked (ms). */
+const CHECKING_EVERY = 100;
+
+/**
+ * How long coq-lsp is idle before nothing is left to check (ms): it is for a moment at each message
+ * that comes while it checks.
+ */
+const SETTLED = 100;
+
+/**
+ * The size of a document's diagnostics above which coq-lsp says them only at the end of a check
+ * (characters, with about `EACH` for a diagnostic's other fields), until they are fewer again.
+ * Otherwise it says all of them again after each sentence: 4 MB each time after a `Search nat.`
+ * with MathComp loaded.
+ */
+const MOST_EAGER = 1024 * 1024;
+const EACH = 150;
+
+/** coq-lsp's error for a request whose document changed (LSP's `ServerCancelled`). */
+const GOT_OLD = -32802;
 
 const OPTIONS = {
   eager_diagnostics: true,
@@ -71,7 +96,11 @@ interface Running {
   serverId?: number;
 }
 
-class Cancelled extends Error {}
+class Cancelled extends Error {
+  constructor() {
+    super("cancelled");
+  }
+}
 
 class Rpc extends Error {
   readonly code: number;
@@ -81,12 +110,15 @@ class Rpc extends Error {
   }
 }
 
-/** Rewrite every string of a JSON value with `change`. */
-function rewrite(value: unknown, change: (s: string) => string): unknown {
-  if (typeof value === "string") return change(value);
+/** The fields that name a document in the messages that coq-lsp takes and sends. */
+const URI_KEYS = new Set(["uri", "targetUri", "rootUri"]);
+
+/** Rewrites the URIs of a JSON value with `change`. */
+function rewrite(value: unknown, change: (uri: string) => string, key = ""): unknown {
+  if (typeof value === "string") return URI_KEYS.has(key) ? change(value) : value;
   if (Array.isArray(value)) return value.map((v) => rewrite(v, change));
   if (typeof value === "object" && value !== null)
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v, change)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v, change, k)]));
   return value;
 }
 
@@ -103,15 +135,17 @@ const MOST_CONTENTS = 60_000;
 /**
  * Whether a diagnostic is about the document. At a `Require` coq-lsp also notes each plugin it
  * loads, and warns of one it does not know (MathComp's Elpi) that it caches less of what it checks.
+ * An error always is.
  */
 const aboutDocument = (diagnostic: Json) =>
+  (diagnostic["severity"] ?? 1) === 1 ||
   !/^(Serlib plugin: |\[Loading ML file )/.test(String(diagnostic["message"]));
 
 /**
  * Starts the adapter between the host and coq-lsp; it runs until either side ends. `idle` says
  * whether the server has nothing left to check.
  */
-export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean } {
+export function adapt({ host, server, root, outputs }: AdapterOptions): { idle(): boolean } {
   // A document is `playground:///<id>/<name>.v` for the host. coq-lsp takes the file's
   // name for the module's, which must be an identifier (a document that is not one
   // never checks): `<root><identifier>.v` for the server, one per host document.
@@ -131,18 +165,28 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
     return known;
   }
   const uriToServer = (s: string) => (s.startsWith(HOST) ? serverUri(s) : s);
-  const uriToHost = (s: string) => (/^file:\/\/\S*$/.test(s) ? (toHostUri.get(s) ?? OUTSIDE) : s);
+  const uriToHost = (s: string) => (s.startsWith("file:") ? (toHostUri.get(s) ?? OUTSIDE) : s);
 
   const documents = new Map<string, Open>();
   /** The latest diagnostics coq-lsp published for each document, with their version. */
   const diagnostics = new Map<string, { version: number; list: Json[] }>();
   /** Whether the server has nothing left to check (`$/coq/serverStatus`). */
   let idle = true;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  /** coq-lsp's options, and whether it says diagnostics as it checks (`MOST_EAGER`). */
+  let options: Json = OPTIONS;
+  let eager = true;
   /** What the host named at `initialize`: its features, and the item kinds it shows. */
   let hostFeatures: readonly string[] = [];
   let hostKinds: readonly string[] = [];
   /** The host's documents the last `playground/checking` said are still being checked. */
   const busy = new Set<string>();
+  /**
+   * What the host is told of each of its documents as coq-lsp checks it. coq-lsp says all of it
+   * again after each sentence; the host hears the newest a few times a second, and the last
+   * diagnostics before "nothing is left to check".
+   */
+  const news = new Map<string, { diagnostics: Newest<Json>; checking: Newest<Json> }>();
 
   // Requests we made of the server (negative ids, so the host's never clash), by id; and host requests we are running.
   const mine = new Map<number, (reply: Json) => void>();
@@ -152,6 +196,39 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
 
   const send = (message: Json) => host.post(JSON.stringify({ jsonrpc: "2.0", ...message }));
   const toServer = (message: Json) => server.post(JSON.stringify(rewrite(message, uriToServer)));
+
+  function newsOf(uri: string) {
+    let known = news.get(uri);
+    if (!known) {
+      known = {
+        diagnostics: newest(DIAGNOSTICS_EVERY, (params) =>
+          send({
+            method: "textDocument/publishDiagnostics",
+            params: {
+              ...params,
+              diagnostics: within(params["diagnostics"] as Diagnostic[], MOST_DIAGNOSTICS),
+            },
+          }),
+        ),
+        checking: newest(CHECKING_EVERY, (params) =>
+          send({ method: METHOD.checking.name, params }),
+        ),
+      };
+      news.set(uri, known);
+    }
+    return known;
+  }
+
+  /** Whether coq-lsp says a document's diagnostics after each sentence, or at the end. */
+  function sayEagerly(wanted: boolean): void {
+    if (wanted === eager) return;
+    eager = wanted;
+    toServer({
+      jsonrpc: "2.0",
+      method: "workspace/didChangeConfiguration",
+      params: { settings: { ...options, eager_diagnostics: wanted } },
+    });
+  }
 
   // --- coq-lsp's messages ----------------------------------------------------
 
@@ -187,7 +264,7 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
         result.capabilities = {
           ...result.capabilities,
           experimental: {
-            playground: { version: PROTOCOL_VERSION, outputs: OUTPUTS, features: FEATURES },
+            playground: { version: PROTOCOL_VERSION, outputs, features: FEATURES },
           },
         };
       }
@@ -200,10 +277,12 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
       const version = (params["version"] as number | undefined) ?? 0;
       // A closed copy has no name left: nothing waits for its last word.
       const list = ((params["diagnostics"] as Json[]) ?? []).filter(aboutDocument);
-      params["diagnostics"] = list;
+      const size = list.reduce((sum, d) => sum + String(d["message"]).length + EACH, 0);
+      sayEagerly(size <= MOST_EAGER);
       if (uri !== OUTSIDE) diagnostics.set(uri, { version, list });
       // The host hears of its own documents, never of a hidden copy.
-      if (!documents.has(uri)) return;
+      if (documents.has(uri)) newsOf(uri).diagnostics.push({ ...params, diagnostics: list });
+      return;
     } else if (method === "$/coq/fileProgress" && params) {
       const document = params["textDocument"] as { uri: string; version?: number };
       const processing = (params["processing"] as { range: Range }[] | undefined) ?? [];
@@ -215,7 +294,11 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
       return;
     } else if (method === "$/coq/serverStatus" && params) {
       idle = params["status"] === "Idle";
-      if (idle) for (const uri of [...busy]) checking(uri, documents.get(uri)?.version, []);
+      clearTimeout(settling);
+      if (idle)
+        settling = setTimeout(() => {
+          for (const uri of [...busy]) checking(uri, documents.get(uri)?.version, []);
+        }, SETTLED);
       return;
     }
     // A request from the server (`window/workDoneProgress/create` …): not answered by the host.
@@ -228,19 +311,22 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
 
   /**
    * Tells the host what of one of its documents is still being checked (`playground/checking`),
-   * if it named the feature: never of a hidden copy, and "nothing" only after "something".
+   * if it named the feature: never of a hidden copy, and "nothing" only after "something" and
+   * after its last diagnostics.
    */
   function checking(uri: string, version: number | undefined, ranges: Range[]): void {
     if (!hostFeatures.includes("checking") || !documents.has(uri)) return;
-    if (ranges.length > 0) busy.add(uri);
+    const left = ranges.length > 0;
+    if (left) busy.add(uri);
     else if (!busy.delete(uri)) return;
-    send({
-      method: METHOD.checking.name,
-      params: {
-        textDocument: { uri, ...(version === undefined ? {} : { version }) },
-        ranges: joinRanges(ranges),
-      },
+    const told = newsOf(uri);
+    told.checking.push({
+      textDocument: { uri, ...(version === undefined ? {} : { version }) },
+      ranges: joinRanges(ranges),
     });
+    if (left) return;
+    told.diagnostics.flush();
+    told.checking.flush();
   }
 
   // --- The host's messages ---------------------------------------------------
@@ -263,6 +349,7 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
       case "initialize": {
         initializeId = id;
         const init = (params ?? {}) as Json;
+        options = { ...OPTIONS, ...(init["initializationOptions"] as Json) };
         const page = (
           init["capabilities"] as
             | { experimental?: { playground?: { features?: unknown; kinds?: unknown } } }
@@ -276,7 +363,7 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
           ...message,
           params: {
             ...init,
-            initializationOptions: { ...OPTIONS, ...(init["initializationOptions"] as Json) },
+            initializationOptions: options,
           },
         });
         return;
@@ -308,6 +395,9 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
         documents.delete(uri);
         diagnostics.delete(uri);
         busy.delete(uri);
+        news.get(uri)?.diagnostics.stop();
+        news.get(uri)?.checking.stop();
+        news.delete(uri);
         break;
       }
       case METHOD.viewRange.name: {
@@ -366,7 +456,8 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
    * Forwards a request about a position once the server has checked up to it.
    * coq-lsp answers such a request at once or not at all ("Document is not
    * ready"), since an editor asks after the check; a host may ask at once.
-   * Asking for the goals first makes the server check up to the position.
+   * Asking for the goals first makes the server check up to the position; if it cannot say them,
+   * the request goes to it all the same.
    */
   async function afterChecking(message: Json): Promise<void> {
     const id = message["id"] as number | string;
@@ -388,12 +479,27 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
       });
       entry.serverId = request.id;
       await reply(request, controller.signal);
+    } catch (error) {
+      if (!(error instanceof Rpc) || error.code === ErrorCodes.ContentModified) {
+        failed(id, error);
+        return;
+      }
+    } finally {
       running.delete(id);
-      toServer(message);
-    } catch {
-      running.delete(id);
-      send({ id, error: { code: ErrorCodes.RequestCancelled, message: "cancelled" } });
     }
+    toServer(message);
+  }
+
+  /** Answers the host's request `id` with an error. */
+  function failed(id: number | string, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    const code =
+      error instanceof Cancelled
+        ? ErrorCodes.RequestCancelled
+        : error instanceof Rpc
+          ? error.code
+          : ErrorCodes.InternalError;
+    send({ id, error: { code, message } });
   }
 
   // --- playground/* ----------------------------------------------------------
@@ -409,18 +515,7 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
     try {
       send({ id, result: await answer(method, params, entry, controller.signal) });
     } catch (error) {
-      if (controller.signal.aborted || error instanceof Cancelled)
-        send({ id, error: { code: ErrorCodes.RequestCancelled, message: "cancelled" } });
-      else if (error instanceof Rpc)
-        send({ id, error: { code: error.code, message: error.message } });
-      else
-        send({
-          id,
-          error: {
-            code: ErrorCodes.InternalError,
-            message: error instanceof Error ? error.message : String(error),
-          },
-        });
+      failed(id, controller.signal.aborted ? new Cancelled() : error);
     } finally {
       running.delete(id);
     }
@@ -479,11 +574,23 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
     throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
   }
 
-  /** The answer to a request of ours, unless the host cancels first. */
+  /**
+   * The answer to a request of ours, unless the host cancels first. An error of coq-lsp's rejects;
+   * for a document that changed meanwhile, as the host's own error for that.
+   */
   function reply(request: { reply: Promise<Json> }, signal: AbortSignal): Promise<Json> {
     return new Promise((resolve, reject) => {
       signal.addEventListener("abort", () => reject(new Cancelled()), { once: true });
-      void request.reply.then(resolve);
+      void request.reply.then((answer) => {
+        const failure = answer["error"] as { code?: number; message?: string } | undefined;
+        if (!failure) resolve(answer);
+        else if (failure.code === GOT_OLD)
+          reject(new Rpc(ErrorCodes.ContentModified, "the document changed"));
+        else
+          reject(
+            new Rpc(failure.code ?? ErrorCodes.InternalError, failure.message ?? "coq-lsp failed"),
+          );
+      });
     });
   }
 
@@ -593,7 +700,11 @@ export function adapt({ host, server, root }: AdapterOptions): { idle(): boolean
         { textDocument: { uri: copy.uri }, position: { line, character: "About ".length } },
         entry,
         signal,
-      );
+      ).catch((error: unknown): Json => {
+        // coq-lsp fails for a library's name where its `.glob` files are not (the browser's).
+        if (error instanceof Rpc && error.code !== ErrorCodes.ContentModified) return {};
+        throw error;
+      });
       // The copy's lines before `About` are the document's own.
       const definition = definitionIn(found, copy.uri, line);
       return definition ? { contents, definition } : { contents };

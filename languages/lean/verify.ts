@@ -7,9 +7,9 @@
  *
  * The first form runs every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's), the goals of a proof with
- * a tag in each and a tag's detail, the diagnostics of a
- * document Lean checks in parts, and a program that reads its input and arguments. The second is
- * the oracle every build of Lean the package runs must match: each example's messages from
+ * a tag in each and a tag's detail, the diagnostics of a document Lean checks in parts, an output
+ * longer than a remote's largest message, and a program that reads its input and arguments. The
+ * second is the oracle every build of Lean the package runs must match: each example's messages from
  * `lean --json`, and `main`'s output from `lean --run`, equal the package's.
  */
 import { execFile } from "node:child_process";
@@ -167,6 +167,17 @@ async function checkBehaviour(): Promise<void> {
     "checking: the diagnostics are those of the whole document",
     lines.includes(0) && lines.includes(2) && !pkg.unchecked(partsUri),
     () => JSON.stringify({ lines, unchecked: pkg.unchecked(partsUri) }),
+  );
+
+  // --- An output longer than a remote's largest message: its start, and all of the others'. ---
+  const long = await produceRun(
+    pkg.open("#eval IO.println (String.ofList (List.replicate 5000000 'a'))\n#eval 6 * 7\n"),
+  );
+  const printed = printedText(long.items);
+  expect(
+    "a long output: its start, and the next command's",
+    long.status === "ok" && /^a+\[\d+ more characters not shown\]\n42\n$/.test(printed),
+    () => `status ${long.status}, ${printed.length} characters: ${printed.slice(-200)}`,
   );
 
   // --- Input and arguments; the next run sees neither. ----------------------

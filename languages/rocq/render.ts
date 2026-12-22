@@ -16,6 +16,10 @@ import {
   MAX_TAG_ID_LENGTH,
   MAX_TAGS,
 } from "@paidia/protocol";
+import { clip, MOST_RUN, within } from "../_remote/messages.ts";
+
+/** The most characters of the messages below a proof's goals. */
+const MOST_NOTES = 64 * 1024;
 
 export interface Range {
   start: { line: number; character: number };
@@ -45,6 +49,7 @@ const INFORMATION = 3;
  * a setup), `lines` the document's own: output of the hidden text before it is
  * not shown, output of the tests after it is, and a problem in either is
  * reported at the document's start or end, since it has no place in the text.
+ * Of messages longer than `MOST_RUN` it shows a part of each command's (languages/_remote/messages.ts).
  */
 export function renderRun(
   list: Diagnostic[],
@@ -61,7 +66,11 @@ export function renderRun(
     }
     return { start, end: shift(range.end) };
   };
-  const sorted = [...list].sort(
+  const shown = list.filter((d) => {
+    const severity = d.severity ?? 1;
+    return severity <= 2 || (severity === INFORMATION && d.range.start.line >= offset);
+  });
+  const sorted = within(shown, MOST_RUN).sort(
     (a, b) =>
       a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character,
   );
@@ -70,10 +79,9 @@ export function renderRun(
   let failed = false;
   for (const d of sorted) {
     const severity = d.severity ?? 1;
-    if (severity === INFORMATION) {
-      if (d.range.start.line >= offset)
-        items.push({ kind: "text/plain", data: `${d.message.trimEnd()}\n` });
-    } else if (severity <= 2) {
+    if (severity === INFORMATION)
+      items.push({ kind: "text/plain", data: `${d.message.trimEnd()}\n` });
+    else {
       if (severity === 1) failed = true;
       problems.push({ range: place(d.range), severity, message: d.message, source: "rocq" });
     }
@@ -106,12 +114,8 @@ const RULE = "============================";
 const hypothesis = (h: Hypothesis): string =>
   `${h.names.join(", ")}${h.def ? ` := ${h.def}` : ""} : ${h.ty}`;
 
-/** coq-lsp's answer to `proof/goals`, or the error it gave. */
-function answerOf<P>(reply: Record<string, unknown>): Answer<P> {
-  const failure = reply["error"] as { message?: string } | undefined;
-  if (failure) throw new Error(failure.message ?? "coq-lsp failed");
-  return (reply["result"] ?? {}) as Answer<P>;
-}
+/** coq-lsp's answer to `proof/goals`. */
+const answerOf = <P>(reply: Record<string, unknown>) => (reply["result"] ?? {}) as Answer<P>;
 
 /** What follows the goals: how many are shelved and admitted, the messages, an error. */
 function notes(answer: Answer<unknown>): string[] {
@@ -120,7 +124,8 @@ function notes(answer: Answer<unknown>): string[] {
   if (shelved > 0) parts.push(`${shelved} shelved`);
   const given = answer.goals?.given_up?.length ?? 0;
   if (given > 0) parts.push(`${given} admitted`);
-  for (const m of answer.messages ?? []) parts.push(typeof m === "string" ? m : m.text);
+  const said = (answer.messages ?? []).map((m) => (typeof m === "string" ? m : m.text));
+  if (said.length > 0) parts.push(clip(said.join("\n\n"), MOST_NOTES));
   if (answer.error) parts.push(`Error: ${answer.error}`);
   return parts;
 }

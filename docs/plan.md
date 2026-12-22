@@ -2248,6 +2248,12 @@ unmodified (L20).
 - **A host without the goals kind** is a unit test of the adapter: `startPackage` names every
   kind, as a page does.
 
+**Long output is bounded**, Lean's and Rocq's (`languages/_remote/messages.ts`). A remote ends a
+session whose worker sends a message over 4 MiB, and one `#eval` or `Search` can print more. A
+document's diagnostics are at most 128 Ki characters and a run's messages 512 Ki, shared among the
+commands. A command that is cut says how much is left out; its errors come first. A message of
+the server's own over 64 MiB becomes an error (`languages/_remote/child.ts`).
+
 **Goals carry their names** (the goals kind's `name`), each as its language prints it: Lean's
 `case succ`, Rocq's `?base`. Rocq names a goal only when asked: by `?[base]`, or for every case
 after `Set Generate Goal Names`. From Rocq 9.3 the name may be a path, `?S.O`.
@@ -2258,43 +2264,59 @@ jail, from nixpkgs' `rocqPackages_9_3`.
 - **A package of its own,** neither a variant nor a remote of `rocq`. A manifest names its engine
   on a remote by the hash of that engine's build, so every site with Rocq, with a server or
   without, would have to build this one (its closure is 2.5 GiB). And the versions differ: the
-  browser's is Rocq 9.1, the newest that coq-lsp's WebAssembly build has. So `rocq` stays as
-  it was and stays the default. A site with a server may offer `rocq-server` beside it, or in
-  its place under the id `rocq` (the engine's `id`); the reader's code leaves the page only with
-  their consent.
+  browser's is Rocq 9.1, the newest that coq-lsp's WebAssembly build has. So `rocq` stays the
+  default. A site with a server may offer `rocq-server` beside it, or in its place
+  (`engines.rocq-server pkgs { id = "rocq"; aliases = [ "coq" "v" ]; }`); the reader's code leaves
+  the page only with their consent.
 - **rocq-lsp from the commit that Rocq 9.3.1's own CI builds** (`2635f09`): its last release,
   0.2.5, is for Rocq 9.1 and nixpkgs has none for a later one. Built as upstream's opam file
   says, without a patch (`_rocq/server.nix`).
 - **One adapter for both** (`languages/rocq/adapter.ts`): goals with tags and names, steps, what
   is still checked, a name's detail. The browser's worker is that adapter over the WebAssembly
-  build's channel, the remote's over the server's standard input and output. The adapter
-  leaves out what rocq-lsp says of plugins at a `Require`, a note for each it loads and a
-  warning that it caches less for one it does not know (Elpi's, under MathComp): it says nothing
-  of the reader's document.
+  build's channel, the remote's over the server's standard input and output. For `rocq` this
+  changed what follows; its own Rocq and coq-lsp are the same.
+  - A run waits for coq-lsp's answer about the whole document, and then has its last messages.
+  - Notes on plugins at a `Require` are left out, one for each that is loaded and a warning that
+    less is cached for one coq-lsp does not know (Elpi's, under MathComp): they say nothing of the
+    reader's document. An error never is.
+  - The page is not told of the diagnostics of hidden copies (a run with hidden files, a name's
+    detail).
+  - Only the fields that name a document are renamed, and a place outside the reader's documents
+    is `playground://outside/`. coq-lsp hears the language `rocq` whatever the package's id.
+  - An edit during a run, goals, a step or a name's detail answers `ContentModified`, and any
+    other error of coq-lsp's is the answer's, not an empty result. (The browser's coq-lsp hears of
+    an edit only once it has checked the document.)
+- **Many messages** are bounded as above, and rocq-lsp says all of a document's again after each
+  sentence. So the adapter sends the page the newest at most every 400 ms, and always at the end of
+  a check. Above 1 Mi characters it tells rocq-lsp to say them only at the end, until they are
+  fewer again. `Search nat.` with MathComp loaded and 60 sentences after it were 260 MB; now they
+  are 12 MB from the server and 0.3 MB to the page.
 - **One check for both** (`languages/rocq/verify.ts`): every example twice, goals, names, detail,
-  steps and diagnostics. Each example's messages are also those of `rocq compile`, on the
-  remote's own Rocq.
+  steps, diagnostics, a `Search _.` with 60 commands after it, and on the remote an edit during a
+  run. Each example's messages are also those of `rocq compile`, on the remote's own Rocq.
 - **MathComp is a library, required by name** (`From mathcomp Require Import boot algebra.`).
   It overrides notations of the prelude and warns of each. MathComp's own files turn those
   warnings off, and so do the two examples, in their first line.
 - **The outputs are two results,** each its own: `goals` at a place, and `run`, the messages
   and problems of the whole document. The messages (`text/plain`) and the problems (the
   diagnostics kind) come from one check, so they stay one output.
-- **The jail.** 3072 MiB of memory and 1200 CPU seconds. Measured 2026-12-21 under the real jail
-  (bubblewrap, seccomp, Landlock, a cgroup; its limit then 2048 MiB), on a machine at six times
-  its cores' load:
+- **The jail.** 3072 MiB of memory, 1200 CPU seconds, and 130 s of work without a word, since an
+  output may take 120 s (60 s in the browser, which has no MathComp to load). Measured 2026-12-22
+  under the real jail (bubblewrap, seccomp, Landlock, a cgroup), with a limit of 8192 MiB so that
+  the numbers are the need:
 
   | Document | First run | Memory at its peak | CPU |
   |---|---|---|---|
-  | none, the start alone | 0.8 s | 52 MiB | 0.1 s |
-  | the prelude | 0.8 s | 70 MiB | 0.2 s |
-  | MathComp's `boot` | 2.4 s | 248 MiB | 1.0 s |
-  | `boot` and `algebra` | 17 s | 1263 MiB | 7.0 s |
-  | all of MathComp, with the reals, `lia` and `lra` | 15 to 44 s | 2048 MiB, of them 1929 not the page cache | 11.7 s |
+  | none, the start alone | 0.5 s | 50 MiB | 0.1 s |
+  | the prelude | 0.3 s | 64 MiB | 0.2 s |
+  | MathComp's `boot` | 1.5 s | 230 MiB | 1.0 s |
+  | `boot` and `algebra` | 6.6 s | 1167 MiB | 5.4 s |
+  | all of MathComp, with the reals, `lia` and `lra` | 9.5 s | 2015 MiB, of them 1934 not the page cache | 11.6 s |
 
-  Each row has the documents above it open as well. A second run takes 0.1 s. `rocq compile` of
-  the `algebra` example takes 1080 MiB by itself, so the memory is Rocq's own. A session has at
-  most 12 processes and threads. An output waits 120 s.
+  Each row has the documents above it open as well; the last document alone takes 1690 MiB. Under
+  the 3072 MiB the last row is the same, 2013 MiB, with nothing reclaimed. A second run takes
+  0.1 s. `rocq compile` of the `algebra` example takes 1080 MiB by itself, so the memory is Rocq's
+  own. A session has at most 12 processes and threads.
 - **Licences.** Rocq and rocq-lsp are LGPL-2.1; the libraries under them, Elpi and Hierarchy
   Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed
   for it on 2026-12-18.

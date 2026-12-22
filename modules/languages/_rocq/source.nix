@@ -29,8 +29,6 @@
     indentUnit = "  ";
     wordChars = "'";
   };
-  # Either output's first answer waits for the libraries the document requires, up to 120 s: all of
-  # MathComp took 44 s on a busy machine (rocq-server.nix).
   outputs = lib.importJSON ../../../languages/rocq/outputs.json;
   examples = [
     {

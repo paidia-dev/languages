@@ -1,7 +1,7 @@
 /**
  * Rocq's worker on a remote the site operates (the framework's D71, D99): a program that speaks
  * the package protocol on its standard input and output, and starts rocq-lsp as its child
- * (languages/lean/child.ts). The messages are the browser package's adapter's
+ * (languages/_remote/child.ts). The messages are the browser package's adapter's
  * (languages/rocq/adapter.ts), so both answer alike. The remote starts it in the session's jail
  * as the package's entry says:
  *
@@ -12,8 +12,12 @@
  */
 import { pathToFileURL } from "node:url";
 import { stdioEndpoint } from "@paidia/worker";
-import { startServer } from "../lean/child.ts";
+import { startServer } from "../_remote/child.ts";
 import { adapt } from "../rocq/adapter.ts";
+import { OUTPUTS } from "../rocq/outputs.ts";
+
+/** Longer than in the browser, as MathComp takes to load (rocq-server.nix says the same). */
+const TIMEOUT_MS = 120_000;
 
 const [program, ...args] = process.argv.slice(2);
 if (!program) {
@@ -26,4 +30,5 @@ adapt({
   host: stdioEndpoint(),
   server: startServer(program, args, work),
   root: pathToFileURL(`${work}/`).href,
+  outputs: OUTPUTS.map((output) => ({ ...output, timeoutMs: TIMEOUT_MS })),
 });

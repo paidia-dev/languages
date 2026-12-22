@@ -6,7 +6,7 @@
 #   typecheck   tsc --noEmit: strict TypeScript over the repository
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
-#   docs-languages   every language under languages/ is in README.md's table
+#   docs-languages   every language under languages/ (`_<name>/' is none) is in README.md's table
 #               (`nix build .#<id>`) and in docs/guide.md's list of routes,
 #               the two lists that drift when a language is added
 #   language-inputs   no language package depends on a file of the framework
@@ -38,7 +38,9 @@
       inherit (config) fileSets;
 
       languageIds = lib.attrNames (
-        lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../../languages)
+        lib.filterAttrs (name: type: type == "directory" && !lib.hasPrefix "_" name) (
+          builtins.readDir ../../languages
+        )
       );
 
       nixSources = lib.fileset.toSource {

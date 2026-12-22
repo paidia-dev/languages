@@ -55,6 +55,9 @@ let
             // {
               inherit (server) version;
               examples = own.examples ++ shared.examples;
+              # An answer waits for the libraries its document requires, and all of MathComp takes
+              # long on a busy machine. languages/rocq-server/remote.ts declares the same.
+              outputs = map (output: output // { timeoutMs = 120000; }) shared.outputs;
             }
           );
       src = pkgs.runCommand "playground-rocq-server-files" { } ''
@@ -82,6 +85,8 @@ let
         limits = {
           memoryMiB = 3072;
           cpuSeconds = 1200;
+          # One sentence may compute without a word for as long as its output may take.
+          busyMs = 130000;
         };
         startMs = 10000;
       };
@@ -103,12 +108,9 @@ in
         map (dir: lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) dir) [
           root
           ../../languages/rocq
+          ../../languages/_remote
         ]
-        ++ [
-          ../../languages/rocq/outputs.json
-          ../../languages/lean/child.ts
-          ../../languages/lean/build.ts
-        ]
+        ++ [ ../../languages/rocq/outputs.json ]
       );
     in
     {
@@ -123,7 +125,7 @@ in
         rocq-server-remote = config.npmTask {
           name = "rocq-server-remote";
           files = [ sources ];
-          script = "node languages/lean/build.ts languages/rocq-server/remote.ts $TMPDIR/worker";
+          script = "node languages/_remote/build.ts languages/rocq-server/remote.ts $TMPDIR/worker";
           installPhase = "cp -r $TMPDIR/worker $out";
         };
       };

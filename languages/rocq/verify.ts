@@ -6,17 +6,24 @@
  *   node languages/rocq/verify.ts <package-dir> [--remote] [--native <rocq>]
  *
  * Both answer alike: every example twice (a second run shows that runs do not affect each other:
- * its printed text equals `<name>.expected`, its status the manifest's); a proof's goals with
- * their names, a tag in each and a name's detail; steps by sentences; and the diagnostics of the
- * whole document once Rocq checked it. With `--native`, each example's messages are also those
- * that `rocq compile` prints.
+ * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
+ * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
+ * sentences; the diagnostics of the whole document once Rocq checked it; and a `Search` with more
+ * output than a page is sent. On the remote also a run and goals whose document changed. With
+ * `--native`, each example's messages are also those that `rocq compile` prints.
  */
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { printedText, startPackage } from "@paidia/core/conformance";
-import type { Goals, Item, Position } from "@paidia/protocol";
+import {
+  type Diagnostic,
+  ErrorCodes,
+  type Goals,
+  type Item,
+  type Position,
+} from "@paidia/protocol";
 import { startRemote } from "../../tests/remote.ts";
 import { GOALS_KIND } from "./render.ts";
 
@@ -63,6 +70,7 @@ const produce = (uri: string, output: string, at?: Position) =>
     },
     PATIENCE,
   );
+const DIAGNOSTICS_KIND = "application/vnd.playground.diagnostics+json";
 const goalsOf = (items: readonly Item[]) => items.find((i) => i.kind === GOALS_KIND);
 
 /** What `rocq compile` prints for a file: its messages, without its warnings and errors. */
@@ -83,9 +91,13 @@ try {
     const uri = pkg.open(text);
     for (const round of [1, 2]) {
       const result = await produce(uri, "run");
+      const status = e.status ?? "ok";
+      const problems = result.items.some((i) => i.kind === DIAGNOSTICS_KIND);
       expect(
         `${e.name} (run ${round})`,
-        result.status === (e.status ?? "ok") && printedText(result.items) === expected,
+        result.status === status &&
+          printedText(result.items) === expected &&
+          problems === (status === "error"),
         () => `status ${result.status}: ${JSON.stringify(result.items)}`,
       );
     }
@@ -178,6 +190,83 @@ try {
     lines.join() === "0,41" && !pkg.unchecked(partsUri),
     () => JSON.stringify({ lines, unchecked: pkg.unchecked(partsUri) }),
   );
+
+  // --- A run and goals whose document changed meanwhile say so. ---------------
+  // The browser's coq-lsp hears of an edit only once it has checked the document.
+  const slow = [
+    "Fixpoint fib (n : nat) : nat :=",
+    "  match n with O => 0 | S O => 1 | S (S m as k) => fib k + fib m end.",
+    ...Array.from({ length: 400 }, () => "Eval compute in Nat.eqb (fib 17) 0."),
+    "Lemma last (n : nat) : n = n.",
+    "",
+  ].join("\n");
+  for (const output of loopback ? ["run", "goals"] : []) {
+    const slowUri = pkg.open(slow);
+    const answer = produce(
+      slowUri,
+      output,
+      ...(output === "goals" ? [after(slow, "n = n.")] : []),
+    ).then(
+      (result) => JSON.stringify(result),
+      (error: { code?: unknown }) => error.code,
+    );
+    await new Promise<void>((resolve) => {
+      const stop = pkg.onNotification("textDocument/publishDiagnostics", (params) => {
+        const { uri, diagnostics } = params as { uri: string; diagnostics: unknown[] };
+        if (uri !== slowUri || diagnostics.length === 0) return;
+        stop();
+        resolve();
+      });
+    });
+    pkg.open("Check nat.\n", { uri: slowUri });
+    const said = await answer;
+    expect(
+      `${output}: its document changed meanwhile`,
+      said === ErrorCodes.ContentModified,
+      () => `${said}`,
+    );
+  }
+
+  // --- Many messages: a part of them, and every other command's. ------------------------------
+  // A run may have more than its diagnostics: what the browser's Rocq loads by itself fits.
+  const long = [
+    ...(loopback ? ["From mathcomp Require Import boot algebra."] : []),
+    "Search _.",
+    ...Array.from({ length: 60 }, (_, i) => `Check ${i}.`),
+    "Definition late : nat := missing.",
+    "",
+  ].join("\n");
+  let sent = 0;
+  const stop = pkg.onNotification("textDocument/publishDiagnostics", (params) => {
+    sent += JSON.stringify(params).length;
+  });
+  const started = performance.now();
+  const longUri = pkg.open(long);
+  const run = await produce(longUri, "run");
+  const seconds = Math.ceil((performance.now() - started) / 1000);
+  stop();
+  const text = printedText(run.items);
+  expect(
+    "a long Search: a part of it, and all of the other commands",
+    run.status === "error" &&
+      /^\[\d+ more messages of this command not shown\]$/m.test(text) ===
+        (loopback !== undefined) &&
+      Array.from({ length: 60 }, (_, i) => `${i}\n     : nat\n`).every((t) => text.includes(t)) &&
+      text.length < 1_000_000,
+    () => `status ${run.status}, ${text.length} characters: ${text.slice(-500)}`,
+  );
+  const list = (await pkg.diagnostics(longUri, PATIENCE)) as Diagnostic[];
+  expect(
+    "a long Search: the diagnostics are a part too, with the error",
+    list.some((d) => d.severity === 1) && JSON.stringify(list).length < 500_000,
+    () => `${JSON.stringify(list).length} characters`,
+  );
+  expect(
+    "a long Search: a page is sent less than 512 KiB a second",
+    sent < 512 * 1024 * seconds,
+    () => `${sent} characters in ${seconds} s`,
+  );
+  console.log(`     ${sent} characters of diagnostics in ${seconds} s`);
 } finally {
   await pkg.close();
   await loopback?.close();

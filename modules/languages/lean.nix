@@ -123,9 +123,12 @@ in
           name = "lean-remote";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/_remote/child.ts
+            ../../languages/_remote/messages.ts
+            ../../languages/_remote/build.ts
             (root + "/outputs.json")
           ];
-          script = "node languages/lean/build.ts languages/lean/remote.ts $TMPDIR/worker";
+          script = "node languages/_remote/build.ts languages/lean/remote.ts $TMPDIR/worker";
           installPhase = "cp -r $TMPDIR/worker $out";
         };
       }

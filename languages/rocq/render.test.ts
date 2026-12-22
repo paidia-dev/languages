@@ -97,10 +97,9 @@ describe("goals", () => {
     );
   });
 
-  test("no proof, no goals, and a failure", () => {
+  test("no proof, and no goals", () => {
     expect(renderGoals({ result: {} }).items[0]?.data).toContain("No proof is open");
     expect(renderGoals({ result: { goals: { goals: [] } } }).items[0]?.data).toContain("No goals.");
-    expect(() => renderGoals({ error: { message: "bad" } })).toThrow("bad");
   });
 
   test("as the goals kind, each name of a term a tag that says its goal and name", () => {

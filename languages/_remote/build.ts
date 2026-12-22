@@ -4,7 +4,7 @@
  * jail's closure is this file, Node and the language's server. Run by modules/languages/lean.nix
  * and rocq-server.nix.
  *
- *   node languages/lean/build.ts <remote.ts> <out-dir>
+ *   node languages/_remote/build.ts <remote.ts> <out-dir>
  */
 import { resolve } from "node:path";
 import { build } from "vite";

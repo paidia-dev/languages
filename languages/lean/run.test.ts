@@ -45,6 +45,15 @@ describe("renderRun", () => {
       end: { line: 2, character: 0 },
     });
   });
+
+  it("cuts an output too long for a page, and says so", () => {
+    const { items } = renderRun([
+      { range: at(1), severity: 3, message: "a".repeat(5_000_000) },
+      { range: at(2), severity: 3, message: "42" },
+    ]);
+    expect(items[0]?.data).toMatch(/^a{500000,}\[\d+ more characters not shown\]\n$/);
+    expect(items[1]?.data).toBe("42\n");
+  });
 });
 
 describe("main", () => {
