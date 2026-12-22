@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
-import { machines } from "./output.ts";
+import { machines, printing } from "./output.ts";
 
 const request = (text: string): Request => ({
   do: "run",
@@ -138,4 +138,16 @@ test("a program that ends its virtual machine ends no other, and another is made
   expect(made.map((m) => m.asked)).toEqual([["a"], ["b"]]);
   made[1]?.answer({});
   await b;
+});
+
+test("the last lines of a burst go out while the program runs, and an unfinished one at its end", async () => {
+  const sent: unknown[] = [];
+  const { write, end } = printing((items) => sent.push(...items.map((i) => i.data)));
+  const [a, b] = [new TextEncoder().encode("one\n"), new TextEncoder().encode("two\nfür")];
+  write("stdout", a);
+  write("stdout", b.subarray(0, 6));
+  write("stdout", b.subarray(6));
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  end();
+  expect(sent).toEqual(["one\n", "two\n", "für"].map((text) => ({ stream: "stdout", text })));
 });

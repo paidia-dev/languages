@@ -5,7 +5,8 @@
  * a message to a registered process that answers with a promise.
  */
 import { reports } from "./crash.ts";
-import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
+import type { Stream } from "../print.ts";
+import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
 import { provideLocation } from "./node.ts";
 
 /** What is used of Emscripten's module and AtomVM's additions to it. */

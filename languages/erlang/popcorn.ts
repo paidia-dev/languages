@@ -4,7 +4,8 @@
  * schedulers are worker threads on shared memory, so it needs an isolated frame. A request is a
  * message to a registered process, and what comes back are the messages it sends (`wasm:send`).
  */
-import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
+import type { Stream } from "../print.ts";
+import { type Answer, Halted, type Machine, type Request } from "./machine.ts";
 import { importModule, provideWorkers } from "./node.ts";
 import { entries } from "./tar.ts";
 

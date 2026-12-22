@@ -5,20 +5,14 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext, Produced } from "@paidia/worker";
-import {
-  type Answer,
-  type Finding,
-  Halted,
-  type Machine,
-  type Request,
-  type Stream,
-} from "./machine.ts";
+import { printer, type Stream } from "../print.ts";
+import { type Answer, type Finding, Halted, type Machine, type Request } from "./machine.ts";
 import { program, range, setupFiles } from "./places.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-/** Output goes to the page at most this often (milliseconds), but the first at once. */
-const EVERY = 40;
+/** A pause in the output after which the lines that wait go out (milliseconds; more than the printer's). */
+const LATER = 50;
 
 const failure = (text: string): Item => ({
   kind: "text/x-ansi",
@@ -47,30 +41,27 @@ export function placed(
   }));
 }
 
-/** Text as it comes, in pieces of one stream each, sent on at most every `EVERY` milliseconds. */
-function printer(emit: (items: Item[]) => void) {
-  let pending: { stream: Stream; text: string } | undefined;
-  let sent = Number.NEGATIVE_INFINITY;
+/**
+ * Text as it comes, as whole lines. While a program runs, other work goes on here too, so the last
+ * lines of a burst need not wait for the next one or for the program's end.
+ */
+export function printing(emit: (items: Item[]) => void) {
+  const { print, flush } = printer(emit);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
-  const flush = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    if (pending === undefined) return;
-    const item: Item = { kind: "text/x-ansi", data: pending };
-    pending = undefined;
-    sent = performance.now();
-    emit([item]);
-  };
   const write = (stream: Stream, bytes: Uint8Array) => {
     const text = decoders[stream].decode(bytes, { stream: true });
     if (text === "") return;
-    if (pending !== undefined && pending.stream !== stream) flush();
-    pending = { stream, text: (pending?.text ?? "") + text };
-    if (performance.now() - sent > EVERY) flush();
-    else timer ??= setTimeout(flush, EVERY);
+    print(stream, text);
+    clearTimeout(timer);
+    // Nothing more to print, but by now the lines that wait may go.
+    timer = setTimeout(() => print(stream, ""), LATER);
   };
-  return { write, flush };
+  const end = () => {
+    clearTimeout(timer);
+    flush();
+  };
+  return { write, end };
 }
 
 /** What failed, for the output's pane, and what was found at its places in the text. */
@@ -211,7 +202,7 @@ export async function runner(
   const run = async (asked: ProduceContext) => {
     const { document, firstLine, context, stdin, argv, emit, signal } = asked;
     // Between a Stop and the program's end there is more to print, and `emit` throws.
-    const print = printer((items) => {
+    const print = printing((items) => {
       if (!signal.aborted) emit(items);
     });
     let answer: Answer;
@@ -236,7 +227,7 @@ export async function runner(
           ? { status: "ok" }
           : { status: "error", text: `The program ended with status ${error.code}.` };
     } finally {
-      print.flush();
+      print.end();
     }
     return ended(answer, document.text, source, firstLine);
   };

@@ -2463,7 +2463,8 @@ built a virtual machine for them for the browser, and the package takes both (L4
   gets its errors of syntax as it changes, and the compiler's findings come with a run.
 - **Outputs.** Each stands alone: Erlang's `run`, `core` (Core Erlang) and `beam` (its
   instructions), Elixir's `run` and `quoted` (the syntax tree). `run` holds two kinds, the
-  printed text and the diagnostics. No group: nobody needs two of them side by side.
+  printed text and the diagnostics. No group: nobody needs two of them side by side. Text goes out
+  in whole lines (L35), the last of a burst after 50 ms.
 - **Lines count from the reader's own first.** The text a page puts before the code is a file of its
   own to the compiler (`hidden.erl` by `-file` attributes, `hidden.exs` evaluated first), so
   messages, stack traces and `?LINE` match the editor, and a place in that text names its file.
