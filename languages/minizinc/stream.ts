@@ -3,6 +3,7 @@
  * this package reads the first, for its tables and marks, and shows the second.
  */
 import type { Range } from "@paidia/protocol";
+import { jsonEntries } from "./dzn.ts";
 
 /** The names the reader's document and input have in MiniZinc's messages. */
 export const MODEL = "model.mzn";
@@ -39,7 +40,8 @@ interface Problem {
 export type Message =
   | {
       type: "solution";
-      output: { raw?: string; dzn?: string; json?: unknown; [section: string]: unknown };
+      /** `json` as MiniZinc writes it: a number in it may be longer than JavaScript's (solver.ts). */
+      output: { raw?: string; dzn?: string; json?: string; [section: string]: unknown };
       /** Milliseconds since the start. */
       time?: number;
     }
@@ -53,7 +55,9 @@ export type Message =
   /** Solutions that are counted only: of this package (solver.ts). */
   | { type: "more"; solutions: number }
   /** A piece of the flat model: of this package (solver.ts). */
-  | { type: "flat"; text: string };
+  | { type: "flat"; text: string }
+  /** The command ended after so many milliseconds: of this package (solver.ts). */
+  | { type: "end"; time: number };
 
 export type Status =
   | "ALL_SOLUTIONS"
@@ -74,6 +78,8 @@ const STATUS_TEXT: Record<Status, string> = {
   ERROR: "=====ERROR=====",
 };
 
+/** The options that ask for all solutions. */
+export const ALL_SOLUTIONS = ["-a", "--all", "--all-solns", "--all-solutions"];
 /** The options that only shape the text, with what they stand for. */
 const SEPARATOR = ["--soln-sep", "--soln-separator", "--solution-separator"];
 const COMMA = ["--soln-comma", "--solution-comma"];
@@ -113,6 +119,9 @@ export class Text {
   /** Whether the reader wants the better and better solutions, not only the best. */
   readonly intermediate: boolean;
   readonly #json: boolean;
+  readonly #firstLine: number;
+  /** Whether the text is the values of the variables, whatever the model's output items say. */
+  readonly #values: boolean;
   readonly #time: boolean;
   readonly #compiler: boolean;
   readonly #solver: boolean;
@@ -121,16 +130,18 @@ export class Text {
   readonly #status = { ...STATUS_TEXT };
   #solutions = 0;
 
-  constructor(argv: string[]) {
+  /** `firstLine`: how many lines of the document are hidden from the reader. */
+  constructor(argv: string[], firstLine = 0) {
     const has = (...names: string[]) => argv.some((arg) => names.includes(arg));
     const value = (names: string[]) => {
       const at = argv.findLastIndex((arg) => names.includes(arg));
       return at < 0 ? undefined : argv[at + 1];
     };
     this.intermediate =
-      has("-a", "--all", "--all-solns", "--all-solutions") ||
-      has("-i", "--intermediate", "--intermediate-solutions");
+      has(...ALL_SOLUTIONS) || has("-i", "--intermediate", "--intermediate-solutions");
     this.#json = has("--json-stream");
+    this.#firstLine = firstLine;
+    this.#values = value(["--output-mode"]) === "dzn";
     this.#time = has("--output-time");
     this.#compiler = has("-s", "--statistics", "--compiler-statistics");
     this.#solver = has("-s", "--statistics", "--solver-statistics");
@@ -145,16 +156,17 @@ export class Text {
   /** The text of a message; errors go to standard error by themselves (playground.cpp). */
   of(message: Message): { stream: "stdout" | "stderr"; text: string } {
     const out = (text: string) => ({ stream: "stdout" as const, text });
-    if (message.type === "flat" || message.type === "more") return out("");
+    if (message.type === "flat" || message.type === "more" || message.type === "end")
+      return out("");
     if (message.type === "statistics")
       if (!(isCompiler(message.statistics) ? this.#compiler : this.#solver)) return out("");
-    if (this.#json) return out(`${JSON.stringify(message)}\n`);
+    if (this.#json) return out(`${this.#line(message)}\n`);
     switch (message.type) {
       case "solution": {
         const comma = this.#comma !== "" && this.#solutions++ > 0 ? `${this.#comma}\n` : "";
         const time = this.#time && message.time !== undefined ? seconds(message.time) : "";
         const separator = this.#separator === "" ? "" : `${this.#separator}\n`;
-        return out(`${comma}${solutionText(message.output)}${time}${separator}`);
+        return out(`${comma}${solutionText(message.output, this.#values)}${time}${separator}`);
       }
       case "status": {
         const text = this.#status[message.status];
@@ -199,18 +211,41 @@ export class Text {
         return out(`${JSON.stringify(message)}\n`);
     }
   }
+
+  /** The message as a line of the JSON stream, with its line numbers as the reader counts them. */
+  #line(message: Message): string {
+    const own = (key: string, value: unknown) =>
+      typeof value === "number" && (key === "firstLine" || key === "lastLine")
+        ? value - this.#firstLine
+        : value;
+    if (message.type !== "solution" || message.output.json === undefined)
+      return JSON.stringify(message, own);
+    const { json, ...output } = message.output;
+    const rest = JSON.stringify({ ...message, output });
+    // The section stands in the text as MiniZinc wrote it.
+    return rest.replace(
+      '"output":{',
+      () => `"output":{"json":${json}${Object.keys(output).length > 0 ? "," : ""}`,
+    );
+  }
 }
 
 /** Whether statistics are those of the compiler, not of a solver. */
 export const isCompiler = (statistics: Record<string, unknown>) => "flatTime" in statistics;
 
 /**
- * The text of a solution: of the model's own output items, or else the values of its variables. An
- * `--output-mode' of the reader's gives one section only.
+ * The text of a solution: of the model's own output items, or else the values of its variables.
+ * `values`: these in any case.
  */
-function solutionText({ raw, dzn, json }: { raw?: string; dzn?: string; json?: unknown }): string {
-  if (json !== undefined) return `${JSON.stringify(json, null, 2)}\n`;
-  const text = raw ?? dzn ?? "";
+function solutionText(
+  { raw, dzn, json }: { raw?: string; dzn?: string; json?: string },
+  values: boolean,
+): string {
+  if (json !== undefined)
+    return `{\n${jsonEntries(json)
+      .map((entry) => `  ${entry}`)
+      .join(",\n")}\n}\n`;
+  const text = (values ? dzn : undefined) ?? raw ?? dzn ?? "";
   return text === "" || text.endsWith("\n") ? text : `${text}\n`;
 }
 
@@ -237,17 +272,20 @@ export function rangeOf({ location, stack = [] }: Problem, source: string): Rang
 /**
  * MiniZinc's text with its line numbers as the reader counts them, from the first line of their
  * code: the first `firstLine` lines of the document are hidden from them, and a place there says so.
+ * A place that begins there and ends in the reader's code has the word `line` before its end.
  */
 export function countLines(text: string, firstLine: number): string {
   return text.replace(
     /\/?\bmodel\.mzn:(\d+)(?:\.(\d+)-(?:(\d+)\.)?(\d+))?/g,
     (_, line: string, first?: string, lastLine?: string, last?: string) => {
-      const hidden = Number(line) <= firstLine;
-      const own = (n: string) => (hidden ? n : String(Number(n) - firstLine));
-      const place = `${MODEL}:${hidden ? "hidden line " : ""}${own(line)}`;
-      return first === undefined
-        ? place
-        : `${place}.${first}-${lastLine ? `${own(lastLine)}.` : ""}${last}`;
+      const hidden = (n: string) => Number(n) <= firstLine;
+      const own = (n: string) => (hidden(n) ? n : String(Number(n) - firstLine));
+      const place = `${MODEL}:${hidden(line) ? "hidden line " : ""}${own(line)}`;
+      if (first === undefined) return place;
+      const end = lastLine
+        ? `${hidden(line) && !hidden(lastLine) ? "line " : ""}${own(lastLine)}.`
+        : "";
+      return `${place}.${first}-${end}${last}`;
     },
   );
 }

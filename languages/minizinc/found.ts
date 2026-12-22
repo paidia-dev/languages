@@ -1,0 +1,321 @@
+/**
+ * What a run of MiniZinc found, as the items of four outputs: the solutions, the way of an
+ * optimisation to its best one, the statistics and the flat model. It is told the messages of the
+ * command (stream.ts). A sentence here says no more than the solver reported: that there is nothing
+ * more to find, or nothing better, is known from the status that ends a search, which a search
+ * that was stopped does not give.
+ */
+import type { Item } from "@paidia/protocol";
+import type { Sink } from "../shared-run.ts";
+import {
+  type Cell,
+  cell,
+  code,
+  count,
+  grouped,
+  MAX_CELL,
+  MAX_ROWS,
+  note,
+  Rows,
+  rowsOf,
+  shortened,
+  table,
+} from "../show.ts";
+import { jsonEntries, readJson, readValues, type Variable } from "./dzn.ts";
+import { ALL_SOLUTIONS, isCompiler, MAX_FLAT, type Message } from "./stream.ts";
+
+/** How often a table that grows is drawn again. */
+const REDRAW_MS = 500;
+/** As many variables without bounds are named. */
+const MAX_NAMED = 5;
+
+type Solution = Extract<Message, { type: "solution" }>;
+
+/** The statuses that end a search, for a model without a solution or without a best one. */
+const NONE: Record<string, string> = {
+  UNSATISFIABLE: "No solution: the constraints cannot all hold.",
+  UNBOUNDED: "No solution is the best: the objective has no bound.",
+  UNSAT_OR_UNBOUNDED: "No best solution: there is none at all, or the objective has no bound.",
+};
+
+export class Found {
+  readonly #sink: Sink<"solution" | "optimisation" | "statistics" | "flatzinc">;
+  readonly #keepObjective: boolean;
+  /** Whether the reader asked for all solutions. */
+  readonly #all: boolean;
+  readonly #limit: number | undefined;
+  /** What the model asks for, as the compiler says. */
+  #method: string | undefined;
+  readonly #solutions = new Rows<{
+    number: number;
+    time: number;
+    objective: string | undefined;
+    variables: Variable[];
+  }>();
+  #last: Variable[] = [];
+  #total = 0;
+  #status = "";
+  #time = 0;
+  #flat = "";
+  /** The variables that Gecode gave bounds, as they have none. */
+  readonly #unbounded = new Set<string>();
+  /** By whose they are and their name. A solver counts on with each solution: the last one stays. */
+  readonly #statistics = new Map<string, Cell[]>();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** `argv`: the reader's arguments. `limit`: the milliseconds the whole run may take. */
+  constructor(
+    sink: Sink<"solution" | "optimisation" | "statistics" | "flatzinc">,
+    argv: string[],
+    limit: number | undefined,
+  ) {
+    this.#sink = sink;
+    this.#keepObjective = argv.includes("--output-objective");
+    this.#all = argv.some((arg) => ALL_SOLUTIONS.includes(arg));
+    this.#limit = limit;
+  }
+
+  /** Whether the model has something to optimise: its solutions then get better and better. */
+  get optimising(): boolean {
+    return this.#method !== undefined && this.#method !== "satisfy";
+  }
+
+  /** Takes text of the command in: a warning that only Gecode gives, as text. */
+  hear(text: string): void {
+    for (const [, name = ""] of text.matchAll(/Unbounded variable (\S+) given maximum/g))
+      if (this.#unbounded.size <= MAX_NAMED) this.#unbounded.add(name);
+  }
+
+  /** Takes a message in, and gives it back as the reader asked for it. */
+  add(message: Message): Message {
+    switch (message.type) {
+      case "flat":
+        this.#flat += message.text;
+        break;
+      case "more":
+        this.#total += message.solutions;
+        break;
+      case "status":
+        this.#status = message.status;
+        break;
+      case "end":
+        this.#time = message.time;
+        break;
+      case "statistics": {
+        const { statistics } = message;
+        if (isCompiler(statistics)) this.#method = String(statistics["method"]);
+        const of = isCompiler(statistics) ? "Compiler" : "Solver";
+        for (const [name, value] of Object.entries(statistics))
+          this.#statistics.set(`${of} ${name}`, [
+            of,
+            name,
+            typeof value === "number" ? value : String(value),
+          ]);
+        break;
+      }
+      case "solution":
+        return this.#solution(message);
+    }
+    return message;
+  }
+
+  #solution(message: Solution): Solution {
+    this.#total++;
+    const { dzn, json } = message.output;
+    const variables = dzn === undefined ? readJson(json ?? "{}") : readValues(dzn);
+    const objective = variables.find(({ name }) => name === "_objective")?.text;
+    this.#last = variables.filter(({ name }) => name !== "_objective");
+    this.#solutions.add(
+      { number: this.#total, time: message.time ?? 0, objective, variables: this.#last },
+      (dzn ?? json ?? "").length,
+    );
+    this.#timer ??= setTimeout(() => {
+      this.#timer = undefined;
+      this.#draw();
+    }, REDRAW_MS);
+    if (this.#keepObjective) return message;
+    // This package asked for the objective, not the reader.
+    const own = jsonEntries(json ?? "{}").filter((entry) => !entry.startsWith('"_objective"'));
+    return {
+      ...message,
+      output: {
+        ...message.output,
+        ...(dzn === undefined ? {} : { dzn: dzn.replace(/^_objective = .*;\n/m, "") }),
+        ...(json === undefined ? {} : { json: `{${own.join(",")}}` }),
+      },
+    };
+  }
+
+  #draw(): void {
+    if (this.#total === 0) return;
+    this.#sink.emit("solution", [this.#table()]);
+    if (this.optimising) this.#sink.emit("optimisation", [this.#way()]);
+  }
+
+  /** One row for each solution. */
+  #table(): Item {
+    const rows = this.#solutions.shown(this.optimising);
+    const names = [...new Set(rows.flatMap(({ variables }) => variables.map((v) => v.name)))];
+    return table(
+      ["Solution", ...names],
+      rows.map(({ number, variables }) => [
+        number,
+        ...names.map((name) =>
+          cell(shortened(variables.find((v) => v.name === name)?.text ?? "", MAX_CELL)),
+        ),
+      ]),
+      "solutions",
+    );
+  }
+
+  #way(): Item {
+    return table(
+      ["Seconds", "Solution", "Objective"],
+      this.#solutions
+        .shown(true)
+        .map(({ number, time, objective }) => [time / 1000, number, cell(objective ?? "")]),
+      "way",
+    );
+  }
+
+  /** Whether a status ended the search: nothing more, or nothing better, is left to find. */
+  get #ended(): boolean {
+    return (
+      this.#status === "ALL_SOLUTIONS" ||
+      this.#status === "OPTIMAL_SOLUTION" ||
+      this.#status in NONE
+    );
+  }
+
+  /** Why the search ended early, if that is known. */
+  #stop(why: string | undefined): string | undefined {
+    if (why || this.#ended || !this.#limit || this.#time < this.#limit) return why;
+    return stoppedAfter(this.#limit);
+  }
+
+  /** What the first output says of a search that ended early: the command says nothing, or little. */
+  early(): string | undefined {
+    const more = this.#total > 0 && (this.optimising || this.#all);
+    return !this.#ended && (more || this.#stop(undefined)) ? this.says() : undefined;
+  }
+
+  /** What is known of the solutions. `why`: what ended the run early. */
+  says(why?: string): string {
+    return `${this.#says(why)}${this.#warning}`;
+  }
+
+  #says(why: string | undefined): string {
+    const stop = this.#stop(why);
+    const reason = stop ? `: ${stop}` : "";
+    const none = NONE[this.#status];
+    if (none) return none;
+    if (this.#total === 0) {
+      if (stop) return `No solution found: ${stop}.`;
+      return this.#status === "UNKNOWN"
+        ? "No solution found: the solver does not say whether there is one."
+        : "No solution to show: nothing was solved.";
+    }
+    if (this.optimising)
+      return this.#status === "OPTIMAL_SOLUTION"
+        ? "The last solution is optimal."
+        : `The last solution is the best found, not proven optimal${reason}.`;
+    const solutions = count(this.#total, "solution");
+    if (this.#status === "ALL_SOLUTIONS") return `${solutions}: all there are.`;
+    if (stop || this.#all) return `${solutions} found, and there may be more${reason}.`;
+    return `${solutions}. There may be more: the argument -a asks for all.`;
+  }
+
+  /** Gecode's warning, beside what is said of the result: it is printed in the first output only. */
+  get #warning(): string {
+    if (this.#unbounded.size === 0) return "";
+    const names = [...this.#unbounded];
+    const more = names.length > MAX_NAMED ? " and others" : "";
+    return ` Gecode warns that this may be incorrect: the model gives no bounds for ${names.slice(0, MAX_NAMED).join(", ")}${more}.`;
+  }
+
+  /** The last tables, and what is known of the whole. `why`: what ended the run early. */
+  finish(why?: string): void {
+    clearTimeout(this.#timer);
+    this.#draw();
+    const shown = this.#solutions.shown(this.optimising).length;
+    this.#sink.emit("solution", [
+      note([this.says(why), ...rowsOf(shown, this.#total, this.optimising)].join(" ")),
+      ...(this.optimising || this.#total === 1 ? this.#last.flatMap(arrayOf) : []),
+    ]);
+    this.#sink.emit("optimisation", [note(this.#best(why))]);
+    this.#sink.emit(
+      "statistics",
+      this.#statistics.size > 0
+        ? [table(["Of", "Name", "Value"], [...this.#statistics.values()])]
+        : [note(`No statistics: ${why ?? "nothing was solved"}.`)],
+    );
+    this.#sink.emit("flatzinc", this.#flatModel(why));
+  }
+
+  #best(why: string | undefined): string {
+    if (this.#method === "satisfy")
+      return "Nothing to optimise: the model asks for any solution (solve satisfy).";
+    if (this.#total === 0 || this.#status in NONE) return this.says(why);
+    const stop = this.#stop(why);
+    const text =
+      this.#status === "OPTIMAL_SOLUTION"
+        ? "The last objective is proven to be the best."
+        : `The last objective is the best found, not proven to be the best${stop ? `: ${stop}` : ""}.`;
+    return `${text}${this.#warning}`;
+  }
+
+  #flatModel(why: string | undefined): Item[] {
+    if (this.#flat === "") {
+      const none = this.#method
+        ? "MiniZinc gives none with these arguments"
+        : "nothing was compiled";
+      return [note(`No flat model: ${why ?? none}.`)];
+    }
+    // The command line in it is this package's, not the reader's.
+    const flat = this.#flat.slice(0, MAX_FLAT).replace(/^% Command line invocation:.*\n/m, "");
+    if (this.#flat.length <= MAX_FLAT) return [code("minizinc", flat)];
+    // Cut after a whole line, if there is one.
+    const whole = flat.slice(0, flat.lastIndexOf("\n") + 1 || flat.length);
+    return [
+      code("minizinc", whole),
+      note(`The flat model is longer than ${grouped(MAX_FLAT)} characters: this is its start.`),
+    ];
+  }
+}
+
+export const stoppedAfter = (ms: number) =>
+  `stopped after ${ms / 1000} second${ms === 1000 ? "" : "s"}`;
+
+/** An array of a solution as a table of its own. */
+function arrayOf({ name, list, grid }: Variable): Item[] {
+  const cells = (values: string[]) => values.map((value) => cell(shortened(value, MAX_CELL)));
+  if (grid && grid.rows.length > 0) {
+    const width = Math.max(...grid.rows.map(({ values }) => values.length));
+    const named = grid.rows.some(({ index }) => index !== undefined);
+    const columns = grid.columns ?? Array.from({ length: width }, (_, i) => String(i + 1));
+    return [
+      note(`${name}:`),
+      table(
+        [...(named ? [""] : []), ...columns],
+        grid.rows
+          .slice(0, MAX_ROWS)
+          .map(({ index = "", values }) => [...(named ? [index] : []), ...cells(values)]),
+      ),
+      ...(grid.rows.length > MAX_ROWS
+        ? [note(`${count(grid.rows.length - MAX_ROWS, "more row")} not shown.`)]
+        : []),
+    ];
+  }
+  if (!list || list.values.length === 0) return [];
+  const { values, indices } = list;
+  return [
+    note(`${name}:`),
+    table(
+      ["Index", "Value"],
+      cells(values.slice(0, MAX_ROWS)).map((value, i) => [indices?.[i] ?? i + 1, value]),
+    ),
+    ...(values.length > MAX_ROWS
+      ? [note(`${count(values.length - MAX_ROWS, "more row")} not shown.`)]
+      : []),
+  ];
+}

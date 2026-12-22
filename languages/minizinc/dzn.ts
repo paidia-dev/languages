@@ -106,3 +106,27 @@ export function readValues(text: string): Variable[] {
   }
   return variables;
 }
+
+/** The entries of an object that MiniZinc writes as JSON, each `"name" : value`. */
+export const jsonEntries = (object: string) =>
+  split(object.slice(1, -1), ",").filter((entry) => entry !== "");
+
+/** The object that starts at `from` in a line of JSON, as it is written. */
+export function objectAt(line: string, from: number): string {
+  let depth = 0;
+  for (let i = from; i < line.length; i = next(line, i)) {
+    if (line[i] === "{") depth++;
+    else if (line[i] === "}" && --depth === 0) return line.slice(from, i + 1);
+  }
+  return line.slice(from);
+}
+
+/** Reads the values of a solution that is written as JSON (`--output-mode json`). */
+export function readJson(object: string): Variable[] {
+  return jsonEntries(object).map((entry) => {
+    const [name = "", ...value] = split(entry, ":");
+    const text = value.join(":");
+    const array = text.startsWith("[") ? list(text) : undefined;
+    return { name: name.slice(1, -1), text, ...(array ? { list: array } : {}) };
+  });
+}

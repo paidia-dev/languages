@@ -36,6 +36,15 @@ constraint mark[1] = 0 /\\ forall(i in 1..n - 1)(mark[i] < mark[i + 1]);
 constraint alldifferent([mark[j] - mark[i] | i, j in 1..n where i < j]);
 solve :: int_search(mark, input_order, indomain_min) minimize mark[n];
 `;
+/** Many good ways to fill a bag with ten limits: no proof in the time of this check. */
+const KNAPSACK = `int: n = 100;
+array[1..10, 1..n] of int: size =
+  array2d(1..10, 1..n, [(i * j * 7919 + j * j * 104729 + i * i * 31) mod 997 + 5 | i in 1..10, j in 1..n]);
+array[1..n] of int: worth = [sum(i in 1..10)(size[i, j]) div 10 + (j * 7877) mod 500 | j in 1..n];
+array[1..n] of var 0..1: take;
+constraint forall(i in 1..10)(sum(j in 1..n)(size[i, j] * take[j]) <= sum(j in 1..n)(size[i, j]) div 2);
+solve maximize sum(j in 1..n)(worth[j] * take[j]);
+`;
 /** Computes for minutes before there is anything to solve. */
 const COMPUTE = `function int: count(int: n) = if n = 0 then 0 else 1 + count(n - 1) endif;
 int: all = sum(i in 1..100000000)(count(100));
@@ -71,8 +80,8 @@ await expect(
   { argv: ["--time-limit", "1000"] },
   (run, solution) =>
     run.status === "ok" &&
-    run.printed.includes("=====UNKNOWN=====\n") &&
-    solution.plain === "No solution found in the time given: there may be one, or none.\n",
+    run.printed === "=====UNKNOWN=====\nNo solution found: stopped after 1 second.\n" &&
+    solution.plain === "No solution found: stopped after 1 second.\n",
 );
 for (const solver of ["gecode", "chuffed"])
   await expect(
@@ -83,10 +92,27 @@ for (const solver of ["gecode", "chuffed"])
     (run, way) =>
       run.status === "ok" &&
       run.printed.startsWith("mark = [0, ") &&
-      !run.printed.includes("==========") &&
+      run.printed.endsWith(
+        "\n----------\nThe last solution is the best found, not proven optimal: stopped after 3 seconds.\n",
+      ) &&
       (way.tables[0]?.rows.length ?? 0) > 1 &&
-      way.plain.startsWith("The last objective is the best found, not proven to be the best"),
+      way.plain ===
+        "The last objective is the best found, not proven to be the best: stopped after 3 seconds.\n",
   );
+await expect(
+  "Cbc sees its limit, and ends by itself",
+  KNAPSACK,
+  ["run", "optimisation", "statistics"],
+  { argv: ["--time-limit", "3000", "--solver", "cbc"] },
+  (run, way, statistics) =>
+    run.status === "ok" &&
+    /\n-{10}\nThe last solution is the best found, not proven optimal/.test(run.printed) &&
+    way.plain.startsWith("The last objective is the best found, not proven to be the best") &&
+    // They come at the end, which the worker does not reach when it is ended.
+    statistics.tables[0]?.rows.some(
+      ([of, name, value]) => of === "Solver" && name === "solveTime" && Number(value) > 0,
+    ) === true,
+);
 await expect(
   "a compilation that does not end is stopped, and says so",
   COMPUTE,
@@ -94,9 +120,8 @@ await expect(
   { argv: ["--time-limit", "1000"] },
   (run, solution, flat) =>
     run.status === "ok" &&
-    run.printed ===
-      "Stopped after 1 second, with no solution found: the model may have one, or none.\n" &&
-    solution.plain === "No solution to show: stopped after 1 second.\n" &&
+    run.printed === "No solution found: stopped after 1 second.\n" &&
+    solution.plain === "No solution found: stopped after 1 second.\n" &&
     flat.plain === "No flat model: stopped after 1 second.\n",
 );
 await expect(
@@ -116,19 +141,19 @@ await expect(
   {},
   (run) => run.status === "ok" && run.printed === "x = 3;\n----------\n",
 );
-for (const [solver, reason] of [
-  ["gecode", "cannot handle constraint: int_pow"],
-  ["chuffed", "int_pow is not yet supported"],
-])
+for (const [solver, reason, others] of [
+  ["gecode", "cannot handle constraint: int_pow", "chuffed, highs or cbc.\n"],
+  ["chuffed", "int_pow is not yet supported", "gecode, highs or cbc.\n"],
+] as const)
   await expect(
     `what ${solver} cannot take is said, with the way out`,
     "var 0..5: y;\nvar 1..40: z;\nconstraint z = pow(2, y);\n",
     ["run"],
-    { argv: ["--solver", solver as string] },
+    { argv: ["--solver", solver] },
     (run) =>
       run.status === "error" &&
-      run.printed.includes(reason as string) &&
-      run.printed.endsWith("--solver gecode, chuffed, highs or cbc.\n"),
+      run.printed.includes(reason) &&
+      run.printed.endsWith(`--solver ${others}`),
   );
 await expect(
   "lines count from the reader's first, and a hidden line is named",
@@ -149,9 +174,9 @@ await expect(
     run.printed.includes("The first 1,000 solutions are printed;") &&
     run.printed.endsWith("==========\n") &&
     solution.plain ===
-      "16,384 solutions: all there are. The table has the first 999 and the last.\n" &&
+      "16,384 solutions: all there are. The table has the first 1,000 of 16,384.\n" &&
     solution.tables[0]?.rows.length === 1000 &&
-    solution.tables[0]?.rows.at(-1)?.[0] === 16384,
+    solution.tables[0]?.rows.at(-1)?.[0] === 1000,
 );
 await expect(
   "a best solution that gets better by almost nothing is counted too, and the last one stays",
@@ -160,7 +185,7 @@ await expect(
   { argv: ["--time-limit", "4000"] },
   (run, solution) =>
     run.status === "ok" &&
-    /\nx = \S+;\ny = \S+;\n-{10}\n$/.test(run.printed) &&
+    /\nx = \S+;\ny = \S+;\n-{10}\nThe last solution is the best found/.test(run.printed) &&
     solution.plain.startsWith("The last solution is the best found, not proven optimal") &&
     solution.tables[0]?.rows.length === 1000 &&
     Number(solution.tables[0]?.rows.at(-1)?.[0]) > 1000,

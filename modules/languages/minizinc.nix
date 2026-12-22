@@ -45,9 +45,11 @@
 # exception handling, which Chromium, Firefox and WebKit have.
 #
 # Licences: MiniZinc is MPL-2.0; Gecode, Chuffed, HiGHS, tree-sitter, tree-feller
-# and miniz are MIT; a part of Gecode is BSL-1.0, one of HiGHS Zlib, one of
-# tree-sitter ICU, and a hash function of Chuffed's is in the public domain; Cbc
-# and its libraries are EPL-2.0, unmodified. The module also holds musl's C
+# and miniz are MIT, and so is what Chuffed has of MiniSat; a part of Gecode is
+# BSL-1.0, one of HiGHS Zlib, one of tree-sitter ICU, and a hash function of
+# Chuffed's is in the public domain; Cbc and its libraries are EPL-2.0,
+# unmodified. minizinc.SOURCE.txt says where the sources of MiniZinc and Cbc
+# are, as their licences ask. The module also holds musl's C
 # library (MIT), LLVM's C++ library (Apache-2.0 WITH LLVM-exception) and
 # Emscripten's runtime (MIT). The grammar is the package's own.
 {
@@ -68,11 +70,9 @@ let
     ../../languages/shared-run.ts
     ../../languages/show.ts
   ];
+  urlOf = input: (lib.importJSON ../../nix/inputs/flake.lock).nodes.${input}.locked.url;
   # The version is in the input's address.
-  version = lib.head (
-    builtins.match ".*/tags/([0-9.]+)\\.tar\\.gz" (lib.importJSON ../../nix/inputs/flake.lock)
-    .nodes.minizinc.locked.url
-  );
+  version = lib.head (builtins.match ".*/tags/([0-9.]+)\\.tar\\.gz" (urlOf "minizinc"));
 
   table = "application/vnd.playground.table+json";
 
@@ -264,12 +264,27 @@ let
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
-        license = "(MIT OR Apache-2.0) AND MPL-2.0 AND MIT AND EPL-2.0 AND BSL-1.0 AND Zlib AND ICU AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND MPL-2.0 AND MIT AND EPL-2.0 AND BSL-1.0 AND Zlib AND ICU AND LicenseRef-Public-Domain AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-minizinc-files" { } ''
         mkdir -p $out/examples
         cp ${minizinc-workers}/*.{js,json} $out/
         cp ${minizinc-wasm}/{minizinc.wasm,*.LICENSE} $out/
+        cat > $out/minizinc.SOURCE.txt <<'EOF'
+        minizinc.wasm and library.json hold programs in compiled form. These are unmodified; their
+        source is free to download:
+
+          MiniZinc, under the MPL-2.0 (minizinc.LICENSE)
+            ${urlOf "minizinc"}
+          Cbc and its libraries, under the EPL-2.0 (Cbc.LICENSE and those of the libraries)
+            Cbc        ${urlOf "cbc"}
+            Clp        ${pkgs.clp.src.url}
+            Cgl        ${pkgs.cgl.src.url}
+            Osi        ${pkgs.osi.src.url}
+            CoinUtils  ${pkgs.coin-utils.src.url}
+
+        This build (modules/languages/minizinc.nix): https://github.com/paidia-dev/languages
+        EOF
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs version; })} $out/config.json
         cp ${root}/minizinc.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/

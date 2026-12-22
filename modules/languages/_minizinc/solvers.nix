@@ -83,7 +83,16 @@ in
     postInstall = "cp gecode/third-party/boost/LICENSE_1_0.txt $out/licences/boost.LICENSE";
   };
 
-  chuffed = cmakeSolver { name = "chuffed"; };
+  chuffed = cmakeSolver {
+    name = "chuffed";
+    # Two files are MiniSat's, each with its notice at its start.
+    postInstall = ''
+      for file in heap ParseUtils; do
+        sed '/\*\//q' chuffed/support/$file.h
+      done > $out/licences/minisat.LICENSE
+      test $(grep -c "Permission is hereby granted" $out/licences/minisat.LICENSE) = 2
+    '';
+  };
 
   highs = cmakeSolver {
     name = "highs";

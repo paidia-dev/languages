@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { countLines, type Message, rangeOf, Text } from "./stream.ts";
 
-const printed = (argv: string[], messages: Message[]) => {
-  const text = new Text(argv);
+const printed = (argv: string[], messages: Message[], firstLine = 0) => {
+  const text = new Text(argv, firstLine);
   return messages.map((message) => text.of(message).text).join("");
 };
 
@@ -42,6 +42,28 @@ describe("the text of the command", () => {
         [SOLUTION, SOLUTION, STATUS],
       ),
     ).toBe("x = 1;\n,\nx = 1;\ndone\n");
+  });
+
+  test("--output-mode says which of the sections it is", () => {
+    const output = { raw: "hi", dzn: "x = 1;\n" };
+    expect(printed([], [{ type: "solution", output }])).toBe("hi\n----------\n");
+    expect(printed(["--output-mode", "dzn"], [{ type: "solution", output }])).toBe(
+      "x = 1;\n----------\n",
+    );
+    const json = '{  "x" : 9007199254740993,  "s" : "a, {"}';
+    const solution: Message = { type: "solution", output: { raw: "hi", json } };
+    expect(printed(["--output-mode", "json"], [solution])).toBe(
+      '{\n  "x" : 9007199254740993,\n  "s" : "a, {"\n}\n----------\n',
+    );
+    expect(printed(["--json-stream"], [solution])).toBe(
+      `{"type":"solution","output":{"json":${json},"raw":"hi"}}\n`,
+    );
+  });
+
+  test("the lines of the JSON stream count from the reader's first", () => {
+    const location = { filename: "/model.mzn", firstLine: 5, lastLine: 6 };
+    const warning = { type: "warning", message: "odd", location } as Message;
+    expect(printed(["--json-stream"], [warning], 2)).toContain('"firstLine":3,"lastLine":4');
   });
 
   test("statistics are printed when the reader asks", () => {
@@ -87,6 +109,7 @@ describe("places", () => {
     expect(countLines("/model.mzn:5.3-9\n", 2)).toBe("model.mzn:3.3-9\n");
     expect(countLines("model.mzn:5.3-7.9: x", 2)).toBe("model.mzn:3.3-5.9: x");
     expect(countLines("model.mzn:2.3-9", 2)).toBe("model.mzn:hidden line 2.3-9");
+    expect(countLines("model.mzn:2.3-5.9", 2)).toBe("model.mzn:hidden line 2.3-line 3.9");
     expect(countLines("model.mzn:2.3-9", 0)).toBe("model.mzn:2.3-9");
   });
 });

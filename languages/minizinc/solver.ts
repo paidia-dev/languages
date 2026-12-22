@@ -1,6 +1,7 @@
 /** The worker one run of MiniZinc has to itself: minizinc.wasm's command (playground.cpp). */
 import createMiniZinc from "minizinc-glue";
 import { type Program, serveCommand } from "../command-worker.ts";
+import { objectAt } from "./dzn.ts";
 import { FLAT, MAX_FLAT, type Message, WHOLE } from "./stream.ts";
 
 interface MiniZinc extends Program {
@@ -31,8 +32,11 @@ function rest(): Message[] {
  * Leaves out solutions nobody could read, and counts them. A search for the best one may find
  * thousands too: over floats, each better by almost nothing.
  */
-function thin(event: unknown): unknown[] {
+function thin(event: unknown, line: string): unknown[] {
   const message = event as Message;
+  if (message.type === "solution" && message.output.json !== undefined)
+    // A quote inside a string has a backslash before it.
+    message.output.json = objectAt(line, line.indexOf('"json": {') + '"json": '.length);
   // A solver may tell its statistics after each solution: they count on, so the last ones do.
   if (message.type === "statistics" && last) {
     statistics = message;
@@ -73,8 +77,10 @@ serveCommand<MiniZinc>({
       },
     });
     FS.mkdev(FLAT, device);
+    const began = performance.now();
     const status = program.callMain(argv);
     for (const message of rest()) report(message);
+    report({ type: "end", time: performance.now() - began } satisfies Message);
     return status;
   },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { readValues } from "./dzn.ts";
+import { objectAt, readJson, readValues } from "./dzn.ts";
 
 describe("the values MiniZinc prints", () => {
   test("a single value stays as it is written", () => {
@@ -52,6 +52,21 @@ describe("the values MiniZinc prints", () => {
   test("an array of three dimensions stays text", () => {
     expect(readValues("h = array3d(1..1, 1..2, 1..1, [1, 2]);\n")).toEqual([
       { name: "h", text: "array3d(1..1, 1..2, 1..1, [1, 2])" },
+    ]);
+  });
+
+  test("values as JSON, out of a line of the JSON stream", () => {
+    const object = '{  "x" : 5,  "s" : { "set" : [[1,3]]},  "names" : ["a}, \\"b\\"", "c"]}';
+    const line = `{"type": "solution", "output": {"raw": "{", "json": ${object}}, "sections": ["json"]}`;
+    expect(objectAt(line, line.indexOf('"json": {') + 8)).toBe(object);
+    expect(readJson(object)).toEqual([
+      { name: "x", text: "5" },
+      { name: "s", text: '{ "set" : [[1,3]]}' },
+      {
+        name: "names",
+        text: '["a}, \\"b\\"", "c"]',
+        list: { values: ['"a}, \\"b\\""', '"c"'] },
+      },
     ]);
   });
 });

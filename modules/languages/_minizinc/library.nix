@@ -72,6 +72,9 @@ pkgs.stdenv.mkDerivation {
     cp $TMPDIR/tree-sitter/LICENSE $out/licences/tree-sitter.LICENSE
     cp $TMPDIR/tree-feller/LICENSE $out/licences/tree-feller.LICENSE
     cp $TMPDIR/tree-sitter/lib/src/unicode/LICENSE $out/licences/icu.LICENSE
+    # The comment at its start.
+    sed -n '/^\/\*/,/\*\//p;/\*\//q' lib/thirdparty/miniz.c > $out/licences/miniz.LICENSE
+    grep -q "Permission is hereby granted" $out/licences/miniz.LICENSE
     cp ${solvers.gecode}/licences/* ${solvers.chuffed}/licences/* \
       ${solvers.highs}/licences/* ${solvers.cbc}/licences/* $out/licences/
     runHook postInstall

@@ -4,6 +4,9 @@
 // What MiniZinc writes to standard output goes to `Module.event', if it is a message of the JSON
 // stream, and to standard output otherwise. An error goes both ways: as a message, for the marks in
 // the editor, and to standard error, in the words of the command without --json-stream.
+//
+// `getrusage' of the C library is defined here, as Emscripten's always gives the same time: Cbc
+// reads its limit by it.
 #include <minizinc/solver.hh>
 
 #include <emscripten.h>
@@ -12,6 +15,7 @@
 #include <memory>
 #include <streambuf>
 #include <string>
+#include <sys/resource.h>
 #include <vector>
 
 using namespace MiniZinc;
@@ -101,6 +105,15 @@ int main(int argc, const char** argv) {
   // The worker ends with the command: the model is not taken apart first.
   (void)solver.release();
   return failed ? EXIT_FAILURE : EXIT_SUCCESS;
+}
+
+extern "C" int getrusage(int, struct rusage* usage) {
+  static double const loaded = emscripten_get_now();
+  double const ms = emscripten_get_now() - loaded;
+  *usage = {};
+  usage->ru_utime.tv_sec = static_cast<time_t>(ms / 1000);
+  usage->ru_utime.tv_usec = static_cast<suseconds_t>((ms - 1000.0 * static_cast<double>(usage->ru_utime.tv_sec)) * 1000);
+  return 0;
 }
 
 /// Reads /model.mzn without its data; how much memory the module has then.
