@@ -4543,6 +4543,9 @@ driver grew from 39.7 kB to 57.9 kB (gzip).
   stopped searches of a second. A program that prints without end may now end at the host's bound on
   lines, which the checks of ClojureScript and Common Lisp know. The host then restarts the worker, so
   a run beside such a program ends too. README and the site say when the server is downloaded.
+- **Lean says that a check is over before the last list,** where an import fails. The editor was told
+  that nothing is wrong, and heard the error right after. Where Lean has listed nothing, the adapter
+  now waits for its answer to `textDocument/waitForDiagnostics`, which comes after the last list.
 
 ### L65. The binary cache also holds what a package with libraries is built from (2026-12-22)
 

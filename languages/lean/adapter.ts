@@ -177,10 +177,12 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   const told = new Map<string, Range[]>();
   /**
    * An empty list Lean published while it still checked, for a host that did not name
-   * `checking`, with the version it is for; and the version Lean last finished.
+   * `checking`, with the version it is for; the version Lean last finished; and the one whose
+   * last list is awaited (`ended`).
    */
   const held = new Map<string, { version: number; params: Json }>();
   const done = new Map<string, number>();
+  const ending = new Map<string, number>();
   /** Lean's RPC session of each document, connecting or connected, and the connected ids. */
   const sessions = new Map<string, Promise<string>>();
   const alive = new Map<string, string>();
@@ -312,23 +314,52 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
       const ranges = stillChecking((params["processing"] as Processing[] | undefined) ?? []);
       progress.set(document.uri, ranges);
       notify();
-      if (ranges.length === 0) news.get(document.uri)?.flush();
-      checking(document.uri, document.version, ranges);
-      if (ranges.length === 0 && document.version !== undefined) {
-        done.set(document.uri, document.version);
-        // Only the finished version's list: one held for a later version waits for its check.
-        const waiting = held.get(document.uri);
-        if (waiting?.version === document.version) {
-          held.delete(document.uri);
-          sendHost({
-            method: "textDocument/publishDiagnostics",
-            params: rewriteUris(waiting.params, toHostUri),
-          });
-        }
+      if (ranges.length === 0) ended(document.uri, document.version);
+      else {
+        ending.delete(document.uri);
+        checking(document.uri, document.version, ranges);
       }
     }
     // Lean's other notifications (`$/lean/ileanInfoUpdate`, logs) are its editor's.
   });
+
+  /**
+   * Lean has nothing left to check of a document. Of one whose imports fail it says so just before
+   * its only list, so where it has listed nothing, the end waits for `waitForDiagnostics`, which
+   * Lean answers after the last list.
+   */
+  function ended(server: string, version: number | undefined): void {
+    const published = diagnostics.get(server);
+    const listed = published?.version === version && (published?.list.length ?? 0) > 0;
+    if (version === undefined || listed || done.get(server) === version || !toHost.has(server)) {
+      finish(server, version);
+      return;
+    }
+    if (ending.get(server) === version) return;
+    ending.set(server, version);
+    const id = `${MINE}${++counter}`;
+    mine.set(id, () => {
+      if (ending.get(server) === version) finish(server, version);
+    });
+    sendServer({ id, method: "textDocument/waitForDiagnostics", params: { uri: server, version } });
+  }
+
+  /** Tells the host that a document is checked, after the last list of its diagnostics. */
+  function finish(server: string, version: number | undefined): void {
+    ending.delete(server);
+    news.get(server)?.flush();
+    checking(server, version, []);
+    if (version === undefined) return;
+    done.set(server, version);
+    // Only the finished version's list: one held for a later version waits for its check.
+    const waiting = held.get(server);
+    if (waiting?.version !== version) return;
+    held.delete(server);
+    sendHost({
+      method: "textDocument/publishDiagnostics",
+      params: rewriteUris(waiting.params, toHostUri),
+    });
+  }
 
   /** Tells the host what of one of its documents Lean still checks, if it named the feature. */
   function checking(server: string, version: number | undefined, ranges: Range[]): void {
@@ -419,6 +450,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
           progress.delete(doc.server);
           held.delete(doc.server);
           done.delete(doc.server);
+          ending.delete(doc.server);
           // Lean ends the document's sessions with its file worker.
           forget(doc.server);
         }

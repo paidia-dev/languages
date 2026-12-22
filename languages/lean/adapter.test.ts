@@ -1,12 +1,16 @@
 import { ErrorCodes } from "@paidia/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Library } from "../libraries.ts";
 import { adapt, type Endpoint, explain, moduleName } from "./adapter.ts";
 
 type Json = Record<string, unknown>;
 
+/** Lean's answer once it has listed all of a document's diagnostics; none to anything else. */
+const listed = (message: Json): Json | undefined =>
+  message["method"] === "textDocument/waitForDiagnostics" ? { result: {} } : undefined;
+
 /** The adapter between a fake host and a fake Lean: what each side was sent. */
-function harness(lean?: (message: Json) => Json | undefined) {
+function harness(lean: (message: Json) => Json | undefined = listed) {
   const toHost: Json[] = [];
   const toServer: Json[] = [];
   let fromHost: (m: string) => void = () => {};
@@ -21,7 +25,7 @@ function harness(lean?: (message: Json) => Json | undefined) {
     post: (m) => {
       const message = JSON.parse(m) as Json;
       toServer.push(message);
-      const reply = lean?.(message);
+      const reply = lean(message);
       if (reply)
         queueMicrotask(() =>
           fromServer(JSON.stringify({ jsonrpc: "2.0", id: message["id"], ...reply })),
@@ -43,6 +47,10 @@ function harness(lean?: (message: Json) => Json | undefined) {
 const uri = "playground:///lean/main.lean";
 
 describe("the adapter", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("names a document for Lean in its root, a module name each", () => {
     expect(moduleName(uri)).toBe("main");
     expect(moduleName("playground:///lean/2-a b.lean")).toBe("M2_a_b");
@@ -107,7 +115,7 @@ describe("the adapter", () => {
     expect(t.toHost).toEqual([]);
   });
 
-  it("tells a host that named `checking` what Lean still checks of its documents", () => {
+  it("tells a host that named `checking` what Lean still checks of its documents", async () => {
     const t = harness();
     t.host({
       id: 1,
@@ -127,6 +135,7 @@ describe("the adapter", () => {
     progress([{ range, kind: 1 }]);
     progress([{ range, kind: 1 }]);
     progress([]);
+    await Promise.resolve();
     const sent = t.toHost
       .filter((m) => m["method"] === "playground/checking")
       .map((m) => m["params"]);
@@ -136,7 +145,7 @@ describe("the adapter", () => {
     ]);
   });
 
-  it("holds an empty list until Lean finished checking its version, for a host without checking", () => {
+  it("holds an empty list until Lean finished checking its version, for a host without checking", async () => {
     const t = harness();
     t.host({
       method: "textDocument/didOpen",
@@ -160,8 +169,10 @@ describe("the adapter", () => {
     publish(1);
     publish(2);
     finished(1);
+    await Promise.resolve();
     expect(published()).toEqual([]);
     finished(2);
+    await Promise.resolve();
     expect(published()).toEqual([2]);
     publish(2);
     expect(published()).toEqual([2, 2]);
@@ -236,10 +247,9 @@ describe("the adapter", () => {
     expect(t.toHost.at(-1)?.["params"]).toMatchObject({ ranges: [] });
     vi.advanceTimersByTime(1000);
     expect(t.toHost.at(-1)?.["method"]).toBe("playground/checking");
-    vi.useRealTimers();
   });
 
-  it("sends a list that comes after the end of the check at once", () => {
+  it("sends a list that comes after the end of the check at once", async () => {
     vi.useFakeTimers();
     const t = harness();
     t.host({
@@ -263,12 +273,60 @@ describe("the adapter", () => {
       method: "$/lean/fileProgress",
       params: { textDocument: { uri: lean, version: 1 }, processing: [] },
     });
+    await Promise.resolve();
     publish([{ range, message: "bad" }]);
     const lists = t.toHost
       .filter((m) => m["method"] === "textDocument/publishDiagnostics")
       .map((m) => (m["params"] as { diagnostics: Json[] }).diagnostics.length);
     expect(lists).toEqual([0, 1]);
-    vi.useRealTimers();
+  });
+
+  it("says a check is over once its last list is there: of a failed import Lean says it before", async () => {
+    for (const features of [["checking"], []]) {
+      const t = harness();
+      t.host({
+        id: 1,
+        method: "initialize",
+        params: { capabilities: { experimental: { playground: { features } } } },
+      });
+      t.host({
+        method: "textDocument/didOpen",
+        params: { textDocument: { uri, languageId: "lean", version: 1, text: "import Clo" } },
+      });
+      const lean = "file:///work/main.lean";
+      const range = { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } };
+      const progress = (processing: unknown[]) =>
+        t.server({
+          method: "$/lean/fileProgress",
+          params: { textDocument: { uri: lean, version: 1 }, processing },
+        });
+      const publish = (diagnostics: unknown[]) =>
+        t.server({
+          method: "textDocument/publishDiagnostics",
+          params: { uri: lean, version: 1, diagnostics },
+        });
+      // What Lean 4.37 sends, in its order.
+      progress([{ range, kind: 1 }]);
+      publish([]);
+      progress([]);
+      progress([{ range, kind: 2 }]);
+      publish([{ range, message: "unknown module" }]);
+      await new Promise((resolve) => setTimeout(resolve));
+      const heard = t.toHost
+        .filter((m) => typeof m["method"] === "string")
+        .map((m) => {
+          const said = m["params"] as { diagnostics?: unknown[]; ranges?: unknown[] };
+          return said.diagnostics
+            ? `${said.diagnostics.length} listed`
+            : `${said.ranges?.length} left`;
+        });
+      expect(heard).toEqual(
+        features.length > 0 ? ["1 left", "0 listed", "1 listed", "0 left"] : ["1 listed"],
+      );
+      expect(
+        t.toServer.filter((m) => m["method"] === "textDocument/waitForDiagnostics"),
+      ).toHaveLength(1);
+    }
   });
 
   it("gives a host without the goals kind Lean's plain goals", async () => {
