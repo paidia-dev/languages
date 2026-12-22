@@ -1,9 +1,9 @@
 /**
- * Bundles the two workers of the Clojure package, each into one classic script (`lsp.js`, `run.js`).
- * SCI itself is not bundled: both load `sci.js` from the package's files. Run
- * by modules/languages/clojure.nix.
+ * Bundles the two workers of the ClojureScript package, each into one classic script (`lsp.js`, `run.js`).
+ * The compiler and its libraries are not bundled: both load them from the package's files. Run by
+ * modules/languages/clojurescript.nix.
  *
- *   node languages/clojure/build.ts <SCI's version> <out-dir>
+ *   node languages/clojurescript/build.ts <ClojureScript's version> <out-dir>
  */
 import { join } from "node:path";
 import { build } from "vite";
@@ -16,7 +16,7 @@ for (const name of ["lsp", "run"]) {
     configFile: false,
     resolve: { preserveSymlinks: true },
     logLevel: "warn",
-    define: { __SCI_VERSION__: JSON.stringify(version) },
+    define: { __CLOJURESCRIPT_VERSION__: JSON.stringify(version) },
     build: {
       outDir: out,
       emptyOutDir: false,
@@ -25,7 +25,7 @@ for (const name of ["lsp", "run"]) {
       lib: {
         entry: join(import.meta.dirname, `${name}.ts`),
         formats: ["iife"],
-        name: `clojure_${name}`,
+        name: `clojurescript_${name}`,
         fileName: () => `${name}.js`,
       },
     },

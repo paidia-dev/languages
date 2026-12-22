@@ -1,4 +1,4 @@
-/** Hover and completion from what SCI knows of a name (engine.ts). */
+/** Hover and completion from what the compiler knows of a name (engine.ts). */
 import type { CompletionItem } from "@paidia/worker";
 import type { Described } from "./engine.ts";
 
@@ -29,7 +29,7 @@ export function hover(described: Described): string {
   const shown = calls(described);
   return [
     title,
-    ...(shown.length > 0 ? [`\`\`\`clojure\n${shown.join("\n")}\n\`\`\``] : []),
+    ...(shown.length > 0 ? [`\`\`\`clojurescript\n${shown.join("\n")}\n\`\`\``] : []),
     ...(doc ? [`\`\`\`text\n${prose(doc)}\n\`\`\``] : []),
   ].join("\n\n");
 }

@@ -39,7 +39,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | The site | D36 |
 | Lean | D21, native on a remote first L23 |
 | WebAssembly, jq | L35 |
-| Uiua, BQN, egglog, Clojure, Logo, miniKanren | L41 |
+| Uiua, BQN, egglog, ClojureScript, Logo, miniKanren | L41 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -460,8 +460,8 @@ as its D148 and D72 list them; no old name is kept.
 
 A bundled toolchain shipped unmodified, as its own package, may also be under PHP-3.01 (PHP up
 to 8.5; from 8.6 it is BSD-3-Clause, L36), GPL-2.0-only WITH Classpath-exception-2.0
-(OpenJDK's `javac`) or EPL-1.0/EPL-2.0 (Clojure and its interpreters). The package's `license`
-reads `(MIT OR Apache-2.0) AND <the toolchain's>`, as for any toolchain.
+(OpenJDK's `javac`) or EPL-1.0/EPL-2.0 (Clojure, ClojureScript and their interpreters). The
+package's `license` reads `(MIT OR Apache-2.0) AND <the toolchain's>`, as for any toolchain.
 
 - **Why these are safe here.** Each is the language's own toolchain, never linked with this
   repository's code or another package's: GPL-2.0-only's and EPL's incompatibility with GPL-3.0
@@ -1930,7 +1930,7 @@ Checked by the unit tests (reader, places, models, cores, the shared solve), `sm
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
-### L41. Uiua, BQN, egglog, Clojure, Logo and miniKanren (2026-12-21)
+### L41. Uiua, BQN, egglog, ClojureScript, Logo and miniKanren (2026-12-21)
 
 Each package here wires in what the language's own project already runs in the browser (L47).
 
@@ -2027,33 +2027,58 @@ Each package here wires in what the language's own project already runs in the b
   of 60 to 85, comes after 0.5 s in Chromium and 0.4 s in Firefox and WebKit; at half a core after
   0.5 s, 0.9 s and 1.1 s. The limit is 30 s.
 
-**Clojure** (`clojure`), by SCI 0.15.60, the Small Clojure Interpreter; EPL-1.0, unmodified (L20).
+**ClojureScript** (`clojurescript`, also `cljs`), 1.12.145, its newest release; EPL-1.0,
+unmodified (L20).
 
-- **Whose build.** SCI is made for ClojureScript too, and is what Babashka and Scittle run on.
-  ClojureScript's own compiler builds it here with one namespace of ours, `page.engine`. The
-  names of Clojure 1.11, `clojure.pprint` and `clojure.test` come from SCI's own collection
-  `sci.configs`, pinned by commit since it has no releases.
-- **Not the JVM's Clojure,** and its description and README say so. There are no Java classes.
-  Numbers are JavaScript's: no ratios, no integers beyond 2^53. A character is a string of length
-  1, so `(int \a)` is 0. An error that JavaScript raises has JavaScript's words. There are no
-  threads: `future`, `agent` and refs' transactions are missing.
-- **Run** evaluates form by form, as Clojure loads a file: printed text streams (`text/x-ansi`),
-  then comes the last form's value (`text/plain`), a definition's left out. An error shows its
-  place, an `ex-info`'s data and the program's calls, and a diagnostic. Calls nest as deep as the
-  browser's stack: about 500 in Chromium, 1000 in Firefox, 3000 in WebKit. `recur` and the
-  sequence functions have no such limit.
-- **What a program reaches:** its output, the reader's input as `*in*`, `*command-line-args*`, and
-  the browser's plain functions through `js/`. No files, and no network, by the frame's policy.
-- **The editor resolves every name and runs nothing of the document.** SCI's own analyzer reads
-  each form. Only a form that loads a built-in namespace or defines a type is evaluated, since
-  SCI knows its names no sooner, and only if nothing in it, metadata too, is an expression. The
-  document's macros are not expanded. Where one may define a name, or `eval` or `intern` may, an
-  unknown name is no error.
-- **No code from strings.** SCI can turn hot code into JavaScript; that is switched off, so the
-  worker's policy allows no `eval`.
-- **Size and time.** 0.3 MB (brotli), 1.6 MB on disk. The first result, on 16 threads under a load
-  of 60 to 85, comes after 0.5 s in Chromium, 0.8 s in Firefox and 0.6 s in WebKit; at half
-  a core after 0.7 s, 0.9 s and 1.1 s. The limit is 20 s.
+- **Whose build.** ClojureScript's own compiler, which compiles itself: `cljs.js`, which its project
+  supports and tests. `_clojurescript/engine.nix` builds it from the released jars with the Closure
+  compiler's simple optimizations. No patch: about 500 lines of `languages/clojurescript/engine`
+  take a program form by form, place its errors and answer the editor. SCI, an interpreter written
+  in ClojureScript, was built first and dropped: it differs from both languages (a wrong number of
+  arguments passes in silence, there is no `spec`) and is 20 times slower (`fib` of 27 in 2.8 s, not
+  0.15 s).
+- **Not Clojure on the JVM,** and its description and README say so. Numbers are JavaScript's: no
+  ratios, no integers beyond 2^53. A character is a string. There are no Java classes, threads,
+  agents or refs' transactions. `(+ 1 "a")` is a warning and gives `"1a"`. The alias `clojure` is
+  left out, under which a program could print something else without a word. The project lists the
+  differences at `clojurescript.org/about/differences`, which the description and the guide name.
+- **Compared with ClojureScript compiled on the JVM,** on 413 expressions of every namespace offered:
+  387 give the same text. The rest differ in how a library's function prints (`#object[Function]`,
+  not its name), in JavaScript's words for a call of something that is no function, and in `this`
+  outside a function, `nil` here. `(5)` and `("a" 1)` are errors before the run, and `1/2`, which the
+  JVM's reader refuses, is 0.5. Of ClojureScript's own tests, the 41 files that need no other file
+  run here: 514 tests, all right but for one that is wrong upstream and the few that need `eval`, a
+  file's name or `test.check`.
+- **Left out:** `eval`, `core.async`, the generators of `cljs.spec`, which need `test.check`
+  (`s/exercise`, `st/check`), and the experimental `cljs.proxy`, which does not compile in more than
+  one script. A program is one text and can require only the libraries.
+- **Run** compiles the whole program first. Warnings go to stderr; with an error nothing runs. Then
+  printed text streams (`text/x-ansi`), and the last form's value comes as the REPL prints it
+  (`text/plain`), of an endless sequence its first 100 items; a definition's is left out. What a
+  program prints itself has no such limit: `(prn (range))` shows nothing until the run is stopped,
+  unless `*print-length*` is set. An error shows its place, an `ex-info`'s data and the program's
+  calls, and a diagnostic. Each run has libraries loaded afresh (10 to 40 ms), and its own console,
+  timers and `js/Math`.
+- **Promises.** `^:async` and `await` work. A run ends when the last form's promise has settled and
+  its timers have fired, 15 s after the program at the latest; then what still waits is dropped, and
+  a line says so. An error in a timer or in a promise that a form gives ends the run at its place.
+  One in a promise that a function starts and nothing handles restarts the worker instead, and the
+  reader sees the browser's words: the frame takes every unhandled rejection for a fault of the
+  worker's, in the JavaScript package too.
+- **What a program reaches:** its output, the reader's input by `js/prompt`, a line at a time,
+  `*command-line-args*`, and the browser's plain functions through `js/`. No files, and no network,
+  by the frame's policy. JavaScript's own types are the worker's, as in the JavaScript package: a
+  program that changes `js/Array.prototype` changes it for the next runs too.
+- **Macros of the program** are defined in its own text, though ClojureScript wants them in a file
+  of their own. One runs as the program is compiled, so it cannot call the program's functions: an
+  error says so.
+- **The editor compiles and runs nothing of the document,** its macros neither: a macro's use counts
+  as nothing. Where one may define a name, a hint says once that no unknown name is marked from
+  there on.
+- **Size and time.** 0.5 MB (brotli), 5.3 MB on disk; both workers load the compiler. The first
+  result, on 16 threads under a load of 60 to 95, comes after 0.7 to 1.1 s in Chromium and WebKit and
+  1.1 to 1.4 s in Firefox; at half a core after 1.5 s, and 2.2 s in WebKit. The next runs take 0.04 to
+  0.25 s. Calls nest 2000 deep in all three. The limit is 30 s.
 
 **Logo** (`logo`), by jslogo, pinned by commit since it has no releases; Apache-2.0.
 

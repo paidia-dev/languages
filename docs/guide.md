@@ -46,7 +46,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `javascript`: TypeScript 6
 - `effekt`: Scala.js
 - `sml`: SOSML
-- `clojure`: SCI
+- `clojurescript`: its own compiler, which compiles itself
 - `logo`: jslogo
 
 Routes of one language or two:
@@ -67,6 +67,10 @@ Routes of one language or two:
 - `rocq`: an existing worker (coq-lsp) behind an adapter
 - `lean`: a native server on a remote (`lake serve`) behind an adapter in TypeScript, which would serve
   a browser build unchanged
+
+`clojurescript` is not Clojure on the JVM, and has no alias `clojure`: a program for the JVM may be
+refused or print something else. A page that teaches Clojure should say so, and point to
+[ClojureScript's differences](https://clojurescript.org/about/differences).
 
 Most put the language server and the runner in two workers, so a long run never holds the
 editor. The logic packages are the larger server of the TypeScript kind: proofs built step by

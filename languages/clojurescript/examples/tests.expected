@@ -1,7 +1,7 @@
 
 Testing roman-test
 
-FAIL in (large-numbers) (main.clj:22)
+FAIL in (large-numbers) (main.cljs:22:9)
 above the table
 expected: (= "L" (roman 50))
   actual: (not (= "L" "XXXXX"))

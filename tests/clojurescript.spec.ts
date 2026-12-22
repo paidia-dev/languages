@@ -3,7 +3,7 @@ import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
-const URI = "playground:///clojure/main.clj";
+const URI = "playground:///clojurescript/main.cljs";
 const PROGRAM = [
   ";; Squares.",
   "(ns main (:require [clojure.string :as str]))",
@@ -17,11 +17,11 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(
-  !hasPackage("clojure"),
-  "the Clojure package is not in the e2e directory (PLAYGROUND_PACKAGES)",
+  !hasPackage("clojurescript"),
+  "the ClojureScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Clojure runs a program with input, completes and shows an error", async ({ page }) => {
+test("ClojureScript runs a program with input, completes and shows an error", async ({ page }) => {
   test.setTimeout(180_000);
   const violations: string[] = [];
   page.on("console", (m) => {
@@ -35,21 +35,21 @@ test("Clojure runs a program with input, completes and shows an error", async ({
   });
   await page.goto(`${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
-  await page.evaluate(() => window.harness.load("clojure"));
+  await page.evaluate(() => window.harness.load("clojurescript"));
 
-  await page.evaluate(({ uri, text }) => window.harness.editor("clojure", uri, text), {
+  await page.evaluate(({ uri, text }) => window.harness.editor("clojurescript", uri, text), {
     uri: URI,
     text: PROGRAM,
   });
-  const editor = page.locator("#editor-clojure");
+  const editor = page.locator("#editor-clojurescript");
   // The grammar colours the text before and after activation.
   await expect(editor.locator(".pg-t-comment").first()).toBeAttached();
 
   const run = (name: string, text: string) =>
     page.evaluate(
       async ({ uri, text }) => {
-        window.harness.open("clojure", uri, text);
-        const { streamed, result } = await window.harness.run("clojure", uri);
+        window.harness.open("clojurescript", uri, text);
+        const { streamed, result } = await window.harness.run("clojurescript", uri);
         const items = [...streamed, ...(result.items ?? [])];
         return {
           status: result.status,
@@ -60,7 +60,7 @@ test("Clojure runs a program with input, completes and shows an error", async ({
           values: items.filter((i) => i.kind === "text/plain").map((i) => i.data as string),
         };
       },
-      { uri: `playground:///clojure/${name}.clj`, text },
+      { uri: `playground:///clojurescript/${name}.cljs`, text },
     );
 
   // What it prints, then the last form's value.
@@ -73,32 +73,46 @@ test("Clojure runs a program with input, completes and shows an error", async ({
   // An error with its place; and calls as deep as this browser's stack holds.
   const boom = await run("boom", '(println "before")\n(throw (ex-info "stop" {:a 1}))\n');
   expect(boom.status).toBe("error");
-  expect(boom.text).toContain("before\nmain.clj:2:1: stop\n{:a 1}");
+  expect(boom.text).toMatch(/^before\nmain\.cljs:2:\d+: stop\n\{:a 1\}/);
   const deep = await run(
     "deep",
-    "(defn depth [n] (if (zero? n) 0 (inc (depth (dec n)))))\n(println (depth 300))\n(depth 1000000)\n",
+    "(defn depth [n] (if (zero? n) 0 (inc (depth (dec n)))))\n(println (depth 2000))\n(depth 1000000)\n",
   );
-  expect(deep.text).toMatch(/^300\n/);
+  expect(deep.text).toMatch(/^2000\n/);
   expect(deep.status).toBe("error");
   expect(deep.text).toMatch(/call stack|recursion/i);
 
+  // An error in a promise that a form gives and nothing waits for ends the run, at its place;
+  // `await` waits for what the last form gives.
+  const lost = await run(
+    "lost",
+    '(defn ^:async later []\n  (await (js/Promise.resolve 1))\n  (throw (js/Error. "late")))\n(later)\nnil\n',
+  );
+  expect(lost.status).toBe("error");
+  expect(lost.text).toMatch(/^main\.cljs:3:\d+: late\n/);
+  const waited = await run(
+    "waited",
+    '(defn ^:async greet []\n  (println "a")\n  (await (js/Promise. #(js/setTimeout % 20)))\n  (println "b"))\n(.then (greet) #(println "c"))\n',
+  );
+  expect(waited.text).toBe("a\nb\nc\n");
+
   await expectLongPrint(
     page,
-    "clojure",
-    "playground:///clojure/long.clj",
+    "clojurescript",
+    "playground:///clojurescript/long.cljs",
     `(print (.repeat "x" ${LONG}))\n`,
   );
 
-  // Hover: the document's own function, and Clojure's documentation.
+  // Hover: the document's own function, and ClojureScript's documentation.
   const hover = (line: number, character: number) =>
     page
       .evaluate(
-        ({ uri, line, character }) => window.harness.hover("clojure", uri, line, character),
+        ({ uri, line, character }) => window.harness.hover("clojurescript", uri, line, character),
         { uri: URI, line, character },
       )
       .then((h) => JSON.stringify(h));
   expect(await hover(6, 31)).toContain("The square of a number.");
-  expect(await hover(7, 8)).toContain("(reduce f val coll)");
+  expect(await hover(7, 8)).toContain("f should be a function of 2 arguments");
 
   // Completion: a function by its namespace's alias.
   await editor.locator(".cm-content").click();
@@ -114,9 +128,9 @@ test("Clojure runs a program with input, completes and shows an error", async ({
   await page.keyboard.press("Enter");
   await expect(editor.locator(".cm-content")).toContainText("(str/upper-case");
 
-  // An error as you type, from SCI's resolver.
+  // A name that nothing defines is the compiler's warning.
   await page.keyboard.insertText(' "a")\n(square nn)\n');
-  await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
+  await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 30_000 });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

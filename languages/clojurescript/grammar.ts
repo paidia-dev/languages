@@ -1,8 +1,8 @@
 /**
  * Writes the package's grammar: Shiki's Clojure grammar (MIT), which is the one of Visual Studio
- * Code, with its licence. Run by modules/languages/clojure.nix.
+ * Code and serves ClojureScript too, with its licence. Run by modules/languages/clojurescript.nix.
  *
- *   node languages/clojure/grammar.ts <out-dir>
+ *   node languages/clojurescript/grammar.ts <out-dir>
  */
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

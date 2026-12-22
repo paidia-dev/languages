@@ -10,10 +10,10 @@ test("hover shows the calls and the documentation, without its indentation", () 
       doc: "One.\n  Two.",
     }),
   ).toBe(
-    "`clojure.string/trim`\n\n```clojure\n(trim s)\n(trim s & more)\n```\n\n```text\nOne.\nTwo.\n```",
+    "`clojure.string/trim`\n\n```clojurescript\n(trim s)\n(trim s & more)\n```\n\n```text\nOne.\nTwo.\n```",
   );
   expect(hover({ name: "if", special: true, arglists: ["(if test then else?)"] })).toBe(
-    "`if`, special form\n\n```clojure\n(if test then else?)\n```",
+    "`if`, special form\n\n```clojurescript\n(if test then else?)\n```",
   );
   expect(hover({ name: "now", ns: "user", arglists: ["[]"], macro: true })).toContain("(now)");
 });

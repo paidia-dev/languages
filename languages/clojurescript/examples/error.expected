@@ -1,0 +1,7 @@
+105
+main.cljs:4:15: No price for plum
+{:known (:apple :pear)}
+  at cljs.user/price (main.cljs:4:15)
+  at cljs.user/total (main.cljs:7:34)
+  at cljs.user/total (main.cljs:7:4)
+  at main.cljs:14:11

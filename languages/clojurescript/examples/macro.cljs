@@ -1,4 +1,8 @@
 ;; Code is data too: a macro is a function from forms to a form.
+(ns shapes
+  (:require [goog.string :as gstring]
+            [goog.string.format]))
+
 (defmacro infix
   "Evaluates [a op b op c …] from left to right."
   [[first-operand & more]]
@@ -22,4 +26,4 @@
   (area [_] (* width height)))
 
 (doseq [shape [(->Circle 1) (->Rectangle 2 3)]]
-  (println (type shape) (format "%.2f" (area shape))))
+  (println (pr-str shape) (gstring/format "%.2f" (area shape))))
