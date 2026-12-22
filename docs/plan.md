@@ -1456,12 +1456,17 @@ has `declare-type-var`.
     script cannot redirect Z3's errors: they mark the run as failed.
   - No group of outputs: the script's own `get-model` puts the model among the answers.
 - **Several playgrounds.** All of a page share the run worker. Each script that runs has an instance
-  of the module of its own, 32 MB at the start, and they take turns at commands; the ones that wait
-  say so, which also restarts the host's time limit. A new run of a script ends its old one. An
-  instance is used again if it stayed below 256 MB, since a WebAssembly memory never shrinks.
+  of the module of its own, 32 MB at the start, and they take turns at commands. A new run of a
+  script ends its old one. An instance is used again if it stayed below 256 MB, since a WebAssembly
+  memory never shrinks.
   - Why not one after the other: a hard problem in one playground would hold all others.
-  - Stop takes effect at the script's next command, so up to 20 s later: a worker on one thread
-    hears nothing while Z3 computes.
+  - All turns go through one queue with one timer (`turns.ts`), set when a turn ends, so the worker
+    reads the messages that have arrived before the next turn, however many scripts wait. A script
+    that waits then says so, which restarts the host's time limit for it.
+  - Stop waits until the end of the current command, this script's or another's, up to about 20 s: a
+    worker on one thread hears nothing while Z3 computes. A script that waits ends at once.
+  - Later: once the framework can interrupt a run by its id, Stop can end Z3's command too, since Z3
+    looks at the clock while it solves.
 - **Limits.** Z3 stops a command after about 20 s (some steps, such as turning a large
   multiplication into bits, do not look at the clock), and a search past 512 MB: the check-sat
   answers `unknown`, with the reason on the next line, and the script goes on. Any other command
@@ -1497,8 +1502,8 @@ has `declare-type-var`.
 
 Checked by the unit tests (reader, places, models, cores, the shared solve), `smtlib-conformance`
 (a sort error, hover, completion, a definition), `smtlib-examples` (each example's outputs),
-`smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once) and the
-spec in three browsers.
+`smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
+after a `pop`) and the spec in three browsers.
 
 ### L47. No backend or port of our own (2026-12-21)
 

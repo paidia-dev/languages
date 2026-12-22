@@ -1,17 +1,20 @@
 /**
  * Checks what a run does with Z3 itself. A hard problem does not look like a crash: a search past
  * the time limit or a memory limit answers `unknown` with its reason, the script goes on, and a run
- * that fills Z3's memory leaves the next one a fresh Z3. Two scripts at once do not touch each
- * other. No answer or error is lost to a script's own output channels.
+ * that fills Z3's memory leaves the next one a fresh Z3. Scripts that run at once do not touch each
+ * other, and leave the worker time for its messages. No answer or error is lost to a script's own
+ * output channels, and a core shows what its names mean at its check-sat.
  * Run by the `smtlib-limits` check, under Node.js in the world the sandbox frame gives a worker:
  *
- *   node languages/smtlib/limits.check.ts <package-dir>
+ *   node languages/smtlib/limits.check.ts <package-dir> <z3.wasm>
  */
+import { readFile } from "node:fs/promises";
 import { startPackage } from "@paidia/core/conformance";
+import { loadEngine } from "./engine.ts";
 import { LIMIT_MS } from "./messages.ts";
 
-const [dir] = process.argv.slice(2);
-if (!dir) throw new Error("usage: limits.check.ts <package-dir>");
+const [dir, wasm] = process.argv.slice(2);
+if (!dir || !wasm) throw new Error("usage: limits.check.ts <package-dir> <z3.wasm>");
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
@@ -113,8 +116,47 @@ await expect(
   LIMIT_MS,
 );
 
-/** `searches` hard problems of 200 ms each, then one with the answer `x`. */
-const long = (searches: number, x: number) => `(set-option :timeout 200)
+{
+  // The package's own limit is 20 seconds: this asks Z3 itself, with a shorter one.
+  const began = performance.now();
+  const context = (await loadEngine(await readFile(wasm))).open("run");
+  const doubled = Array.from({ length: 24 }, (_, i) => `(let ((s${i + 1} (str.++ s${i} s${i}))) `);
+  const { text } = context.evaluate(
+    `(simplify (let ((s0 "x")) ${doubled.join("")}s24${")".repeat(26)}`,
+    100,
+  );
+  context.close();
+  report(
+    "the time limit holds for a script's first command",
+    text.length > 0 && text.length < 2 ** 24,
+    began,
+    text.length,
+  );
+}
+{
+  // After the `pop`, `a` is another name: the second core has it as an assumption.
+  const began = performance.now();
+  const uri = pkg.open(
+    `(set-option :produce-unsat-cores true)
+(push) (assert (! (> 1 2) :named a)) (check-sat) (pop)
+(declare-const a Bool) (assert (! (not a) :named b))
+(check-sat-assuming (a))`,
+    { uri: "playground:///check/popped.smt2" },
+  );
+  const { items } = await produce(uri, "core");
+  const cores = items.flatMap((i) =>
+    i.kind === "text/plain" ? [] : [(i.data as { rows: unknown }).rows],
+  );
+  report(
+    "a core shows a name's own assertion, not one that a pop removed",
+    JSON.stringify(cores) === '[[["a","(> 1 2)"]],[["a","assumed"],["b","(not a)"]]]',
+    began,
+    cores,
+  );
+}
+
+/** `searches` hard problems of `ms` each, then one with the answer `x`. */
+const long = (searches: number, ms: number, x: number) => `(set-option :timeout ${ms})
 ${CUBES.replace("(check-sat)", "(check-sat)\n".repeat(searches))}
 (reset)
 (declare-const x Int)
@@ -123,9 +165,9 @@ ${CUBES.replace("(check-sat)", "(check-sat)\n".repeat(searches))}
 (echo "${x}")`;
 {
   const began = performance.now();
-  const [first, second, third] = [10, 5, 60].map((searches, i) =>
-    pkg.open(long(searches, i + 1), { uri: `playground:///check/${i + 1}.smt2` }),
-  ) as [string, string, string];
+  const open = (searches: number, ms: number, x: number) =>
+    pkg.open(long(searches, ms, x), { uri: `playground:///check/${x}.smt2` });
+  const [first, second, third] = [open(10, 200, 1), open(5, 200, 2), open(60, 1000, 3)];
   const stop = new AbortController();
   const [one, two, three] = await Promise.all([
     produce(first, "run"),
@@ -134,6 +176,7 @@ ${CUBES.replace("(check-sat)", "(check-sat)\n".repeat(searches))}
       (error: Error) => error.name,
     ),
   ]);
+  const elapsed = performance.now() - began;
   const models = await Promise.all([first, second].map((uri) => produce(uri, "model")));
   const answers = (searches: number, x: number) =>
     `${"unknown\n; stopped at a limit the script sets\n".repeat(searches)}sat\n${x}\n`;
@@ -141,13 +184,45 @@ ${CUBES.replace("(check-sat)", "(check-sat)\n".repeat(searches))}
     items.flatMap((i) => (i.kind === "text/plain" ? [] : (i.data as { rows: unknown }).rows)),
   );
   report(
-    "three scripts at once, one of them stopped: the others give their own answers and models",
+    "three scripts at once, one of them stopped: it ends, the others give their answers and models",
     printed(one.items) === answers(10, 1) &&
       printed(two.items) === answers(5, 2) &&
       three === "AbortError" &&
+      // Had it gone on, it would have searched for a second in each of the first script's turns.
+      elapsed < 8000 &&
       JSON.stringify(values) === '[[["x","Int","1"]],[["x","Int","2"]]]',
     began,
-    [printed(one.items), printed(two.items), three, values],
+    [elapsed, printed(one.items), printed(two.items), three, values],
+  );
+}
+{
+  // A request reaches the worker between two commands, however many scripts wait for a turn.
+  const SEARCH_MS = 1000;
+  const stop = new AbortController();
+  const begun = [1, 2, 3].map(
+    (x) =>
+      new Promise<void>((resolve) => {
+        const uri = pkg.open(long(20, SEARCH_MS, x), { uri: `playground:///check/${x}.smt2` });
+        produce(uri, "run", { signal: stop.signal, onItems: () => resolve() }).catch(() => {});
+      }),
+  );
+  await Promise.all(begun);
+  const uri = pkg.open("(check-sat)", { uri: "playground:///check/late.smt2" });
+  const began = performance.now();
+  let heard: { step: string; ms: number } | undefined;
+  const late = await produce(uri, "run", {
+    onStep: (step: string) => {
+      heard ??= { step, ms: performance.now() - began };
+      stop.abort();
+    },
+  });
+  report(
+    "a script that starts while three others compute hears of it within one command",
+    heard?.step === "waiting for another script" &&
+      heard.ms < 2 * SEARCH_MS &&
+      printed(late.items) === "sat\n",
+    began,
+    [heard, printed(late.items)],
   );
 }
 

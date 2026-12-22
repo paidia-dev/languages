@@ -16,7 +16,8 @@
 #                             them separately
 #   checks.smtlib-limits      a hard problem ends as `unknown` with its reason,
 #                             at the time limit and at a memory limit; scripts
-#                             that run at once do not touch each other
+#                             that run at once do not touch each other and
+#                             leave the worker time for its messages
 #                             (languages/smtlib/limits.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
@@ -314,7 +315,7 @@ in
           name = "smtlib-limits";
           full = true;
           files = [ sources ];
-          script = "node languages/smtlib/limits.check.ts ${package}";
+          script = "node languages/smtlib/limits.check.ts ${package} ${config.packages.smtlib-wasm}/z3.wasm";
         };
       };
     };

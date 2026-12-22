@@ -12,8 +12,9 @@
  * With several check-sats, each of the last three says which one an item belongs to, and which have
  * none.
  *
- * Solves of several documents run side by side: one thread runs them all, so they take turns at
- * commands (`TURN_MS`), and tell the outputs that wait.
+ * Solves of several documents run side by side: one thread runs them all, so they take turns
+ * (turns.ts) and tell the outputs that wait. A turn ends at the first pause past `TURN_MS`: there
+ * is one after each command, and one before each question for a model, a core or a proof.
  *
  * An error does not end a script, as in Z3; the status is then `error`. A check-sat that takes too
  * long is stopped by Z3 itself (`LIMIT_MS`) and answers `unknown`; the host's limit, which restarts
@@ -26,6 +27,7 @@ import { type Answer, type Context, Ended, type Engine } from "./engine.ts";
 import { LIMIT_MS, placeOf, whyUnknown, wording } from "./messages.ts";
 import { type Cut, coreTable, modelTable, type ScriptName } from "./model.ts";
 import { lineStarts, namedTerms, positionAt, rangeOf, read } from "./reader.ts";
+import { turn } from "./turns.ts";
 
 export const PARTS = ["run", "model", "core", "proof"] as const;
 export type Part = (typeof PARTS)[number];
@@ -54,9 +56,9 @@ const QUICK = /^(assert|declare-.*|define-.*|echo|get-info|get-option|pop|push|s
 /** A longer proof is not shown: the page would draw it for minutes. */
 const MAX_PROOF = 1 << 20;
 
-/** How long a script runs commands before a message to the worker, or another script, gets a turn. */
+/** How long a script runs commands before a message to the worker, or another script, has its turn. */
 const TURN_MS = 50;
-const pause = () => new Promise((resolve) => setTimeout(resolve));
+const WAITING = "waiting for another script";
 
 /** The solves in progress, and when they last heard that they wait. */
 const running = new Set<Solve>();
@@ -83,8 +85,10 @@ export class Solve {
   readonly #items: Record<Part, Item[]> = { run: [], model: [], core: [], proof: [] };
   readonly #readers = new Map<Reader, Part>();
   readonly #status: Promise<Status>;
+  readonly #stop = new AbortController();
+  /** What is printed and not sent yet. */
+  #printed: Item[] = [];
   #step = "";
-  #stopped = false;
 
   constructor(engine: Engine, text: string, firstLine: number) {
     this.text = text;
@@ -93,12 +97,13 @@ export class Solve {
   }
 
   get stopped(): boolean {
-    return this.#stopped;
+    return this.#stop.signal.aborted;
   }
 
-  /** Ends the solve before its next command. */
+  /** Ends the solve: at once if it waits, else before its next command. */
   stop(): void {
-    this.#stopped = true;
+    running.delete(this);
+    this.#stop.abort();
   }
 
   /** Gives `reader` the items of `part`, those there are and those to come; resolves at the end. */
@@ -118,7 +123,7 @@ export class Solve {
     try {
       return await Promise.race([this.#status, aborted]);
     } finally {
-      if (this.#stopped && this.#readers.has(reader))
+      if (this.stopped && this.#readers.has(reader))
         reader.emit([
           part === "run"
             ? printed("stderr", "Stopped: the script runs again.\n")
@@ -134,7 +139,13 @@ export class Solve {
     for (const [reader, own] of this.#readers) if (own === part) reader.emit(items);
   }
 
+  #flush(): void {
+    this.#emit("run", this.#printed);
+    this.#printed = [];
+  }
+
   #tell(step: string): void {
+    this.#step = step;
     for (const reader of this.#readers.keys()) reader.step(step);
   }
 
@@ -143,33 +154,55 @@ export class Solve {
    * scripts that wait for this one hear of it too, at most once a second.
    */
   #begin(step: string): void {
-    this.#step = step;
     this.#tell(step);
     if (performance.now() - told < 1000) return;
     told = performance.now();
-    for (const other of running) if (other !== this) other.#tell("waiting for another script");
+    for (const other of running) if (other !== this) other.#tell(WAITING);
   }
 
   async #solve(engine: Engine): Promise<Status> {
-    // Who asked for the solve starts to read it first.
-    await Promise.resolve();
-    let context: Context | undefined;
+    if (running.size > 0) this.#step = WAITING;
     running.add(this);
+    const work = this.#work(engine);
+    const next = () => {
+      const end = performance.now() + TURN_MS;
+      let step = work.next();
+      while (!step.done && performance.now() < end) step = work.next();
+      this.#flush();
+      return step;
+    };
     try {
-      context = engine.open("run");
-      return await this.#run(context);
-    } catch (error) {
-      if (!(error instanceof Ended)) throw error;
-      this.#emit("run", [printed("stderr", `(error "${error.message}; the script ends here")\n`)]);
-      return "error";
+      for (;;) {
+        const step = await turn(next, this.#stop.signal);
+        if (!step) return "error";
+        if (step.done) return step.value;
+      }
     } finally {
+      work.return("error");
       running.delete(this);
-      context?.close();
       this.#step = "";
     }
   }
 
-  async #run(context: Context): Promise<Status> {
+  /** The solve, which another script or a message may interrupt at each `yield`. */
+  *#work(engine: Engine): Generator<void, Status, void> {
+    let context: Context | undefined;
+    try {
+      context = engine.open("run");
+      return yield* this.#run(context);
+    } catch (error) {
+      if (!(error instanceof Ended)) throw error;
+      // No context: the script did not begin.
+      this.#emit("run", [printed("stderr", `(error "${error.message}; the script ends here")\n`)]);
+      for (const part of LEFTS)
+        this.#emit(part, [note(`No ${LEFT[part].name}: ${error.message}.`)]);
+      return "error";
+    } finally {
+      context?.close();
+    }
+  }
+
+  *#run(context: Context): Generator<void, Status, void> {
     const { text, firstLine } = this;
     const starts = lineStarts(text);
     const pieces = read(text);
@@ -177,14 +210,12 @@ export class Solve {
     const placed = (words: string, line: number, column = "") =>
       line < firstLine ? `${words}${HIDDEN}` : `${words}line ${line - firstLine + 1}${column}`;
 
+    const print = (stream: "stdout" | "stderr", words: string, at: Range) =>
+      this.#printed.push(printed(stream, words, at));
     let failed = false;
-    let waiting: Item[] = [];
-    const flush = () => {
-      this.#emit("run", waiting);
-      waiting = [];
-    };
 
-    // What the script names, from the commands Z3 took: the last one that uses a name.
+    // What the script names, from the commands Z3 took: the last one that uses a name. Z3 takes a
+    // name again only once a `pop` or a `reset` ended the first use.
     const names: ScriptName[] = [];
     const terms = new Map<string, string>();
 
@@ -194,7 +225,7 @@ export class Solve {
     const shown = new Set<Left>();
     const lacking: Record<Left, Item[]> = { model: [], core: [], proof: [] };
     /** Asks Z3 for what the check-sat `named` left, and says where it left nothing. */
-    const show = (named: string, answer: string, source: Range) => {
+    const show = function* (this: Solve, named: string, answer: string, source: Range) {
       const enabled = LEFTS.filter((part) => part === "model" || context.enabled(part));
       let ended: Ended | undefined;
       for (const part of LEFTS) {
@@ -204,6 +235,7 @@ export class Solve {
           continue;
         }
         if (!enabled.includes(part)) continue;
+        yield;
         this.#begin(`the ${name} of ${named}`);
         let items: Item[] = [];
         try {
@@ -218,20 +250,12 @@ export class Solve {
         this.#emit(part, items);
       }
       if (ended) throw ended;
-    };
+    }.bind(this);
 
-    let turn = performance.now();
     for (const piece of pieces) {
-      if (performance.now() - turn > TURN_MS) {
-        flush();
-        await pause();
-        turn = performance.now();
-      }
-      if (this.#stopped) return "error";
-      if (!QUICK.test(piece.name)) flush();
+      yield;
+      if (!QUICK.test(piece.name)) this.#flush();
       const source = rangeOf(starts, piece);
-      const print = (stream: "stdout" | "stderr", words: string, at = source) =>
-        waiting.push(printed(stream, words, at));
       const { line } = source.start;
       const named = placed(`${piece.name || "the text"} ${line < firstLine ? "" : "at "}`, line);
       this.#begin(named);
@@ -243,7 +267,7 @@ export class Solve {
       try {
         answer = context.evaluate(text.slice(piece.start, piece.end), LIMIT_MS);
         elapsed = performance.now() - began;
-        if (answer.text !== "") print("stdout", answer.text);
+        if (answer.text !== "") print("stdout", answer.text, source);
         const result = CHECK.test(piece.name)
           ? /^(sat|unsat|unknown)$/m.exec(answer.text)?.[1]
           : undefined;
@@ -254,17 +278,20 @@ export class Solve {
           answer.messages.push({ severity: 1, text: "timeout" });
         if (!answer.messages.some((message) => message.severity === 1)) {
           const defined = !piece.name.startsWith("declare-");
-          for (const { text: name } of declaredNames(piece)) names.push({ name, defined });
+          for (const { text: name } of declaredNames(piece)) {
+            names.push({ name, defined });
+            terms.delete(name);
+          }
           for (const { name, term } of namedTerms(piece.node))
             terms.set(name.text, text.slice(term.start, term.end).replace(/\s+/g, " "));
         }
         if (result) {
           answers.add(result);
           if (result === "unknown")
-            print("stdout", `; ${whyUnknown(context.reason(), elapsed, LIMIT_MS)}\n`);
+            print("stdout", `; ${whyUnknown(context.reason(), elapsed, LIMIT_MS)}\n`, source);
           // The answer first: a table may take long, or fail.
-          flush();
-          show(named, result, source);
+          this.#flush();
+          yield* show(named, result, source);
         }
       } catch (error) {
         if (!(error instanceof Ended)) throw error;
@@ -291,7 +318,7 @@ export class Solve {
       }
       if (ended || (piece.name === "exit" && answer.messages.length === 0)) break;
     }
-    flush();
+    this.#flush();
     for (const part of LEFTS) {
       if (shown.has(part)) this.#emit(part, lacking[part]);
       else this.#emit(part, [note(whyNone(part, answers, pieces))]);

@@ -1,6 +1,6 @@
 import type { Item } from "@paidia/protocol";
 import { expect, test, vi } from "vitest";
-import type { Answer, Context, Engine } from "./engine.ts";
+import { type Answer, type Context, Ended, type Engine } from "./engine.ts";
 import { LIMIT_MS } from "./messages.ts";
 import { type Part, Solve } from "./solve.ts";
 
@@ -176,21 +176,48 @@ test("an error among the answers and a command stopped at the limit fail the run
   ]);
 });
 
-test("stops when the last output that reads it is cancelled", async () => {
+test("cancelled by the last output that reads it, a solve that waits asks Z3 nothing", async () => {
+  const { engine, asked } = fake({});
   const cancel = new AbortController();
-  const solve = new Solve(fake({}).engine, "(push)", 0);
+  const solve = new Solve(engine, "(push)", 0);
   const status = part(solve, "run", cancel.signal);
   cancel.abort();
   expect(solve.stopped).toBe(true);
   await status;
+  // Its turn would have been before this one's.
+  await part(new Solve(engine, "(pop)", 0), "run");
+  expect(asked).toEqual(["(pop)"]);
 });
 
-test("a solve that a new run replaces tells who still reads it", async () => {
+test("a solve that a new run replaces tells who still reads it, before the next turn", async () => {
+  const { engine, asked } = fake({});
+  const other = part(new Solve(engine, "(push)", 0), "run");
   const solve = new Solve(fake({ "(check-sat)": "sat\n" }).engine, "(check-sat)", 0);
   const reading = [part(solve, "run"), part(solve, "model")];
   solve.stop();
   expect((await Promise.all(reading)).map(({ status, shown }) => [status, shown])).toEqual([
     ["error", [{ stream: "stderr", text: "Stopped: the script runs again.\n" }]],
     ["error", ["Stopped: the script runs again.\n"]],
+  ]);
+  expect(asked).toEqual([]);
+  await other;
+});
+
+test("without memory for another Z3, every output says so", async () => {
+  const engine: Engine = {
+    version: "0",
+    open: () => {
+      throw new Ended("the browser has no memory for another Z3");
+    },
+  };
+  const solve = new Solve(engine, "(check-sat)", 0);
+  expect((await part(solve, "run")).shown).toEqual([
+    {
+      stream: "stderr",
+      text: '(error "the browser has no memory for another Z3; the script ends here")\n',
+    },
+  ]);
+  expect((await part(solve, "core")).shown).toEqual([
+    "No unsat core: the browser has no memory for another Z3.\n",
   ]);
 });
