@@ -45,7 +45,15 @@ export function startServer(
   const ended = run({
     module,
     argv: ["gopls", "serve"],
-    env: { HOME: "/home", TMPDIR: "/tmp", GOPLSCACHE: CACHE, PATH: `${GOROOT}/bin` },
+    env: {
+      HOME: "/home",
+      TMPDIR: "/tmp",
+      GOPLSCACHE: CACHE,
+      PATH: `${GOROOT}/bin`,
+      // It collects once its memory is 30 % more than what it keeps, not 100 %: a WebAssembly memory
+      // never shrinks.
+      GOGC: "30",
+    },
     files,
     cwd: WORKSPACE,
     stdio: {

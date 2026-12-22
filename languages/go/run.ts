@@ -142,6 +142,7 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         files.makeDirectory("/tmp");
         files.makeDirectory("/home");
         files.write(ZONEINFO, toolchain.zones);
+        files.write("/etc/hosts", "127.0.0.1 localhost\n");
         // Through `syscall/js` a program can wait for the browser's own events, and set globals.
         const js = result.imports.has("syscall/js");
         const restore = js ? shareGlobals() : undefined;

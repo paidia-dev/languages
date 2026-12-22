@@ -137,16 +137,35 @@ const checks: [name: string, check: () => Promise<void>][] = [
         goexit.err,
         "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\nexit status 2\n",
       );
-      const waits = (thing: string) => ({
+      const waits = (thing: string, place = "") => ({
         ...ok(""),
-        err: `The program waits for a ${thing}, and none can come from outside: it ends here.\n`,
+        err: `The program waits for a ${thing}, and none can come from outside: it ends here.${place}\n`,
       });
       assert.deepEqual(
         await run(main(["net/http"], '\tprintln(http.ListenAndServe(":8080", nil))')),
         waits("connection"),
       );
       const signal = "\tc := make(chan os.Signal, 1)\n\tsignal.Notify(c, os.Interrupt)\n\t<-c";
-      assert.deepEqual(await run(main(["os", "os/signal"], signal)), waits("signal"));
+      assert.deepEqual(
+        await run(main(["os", "os/signal"], signal)),
+        waits("signal", " `main` waits at line 11."),
+      );
+      // Two ends that both read, and a lock that is never free beside a server.
+      const silent = [
+        '\tlistener, _ := net.Listen("tcp", "localhost:9000")',
+        "\tgo func() {",
+        "\t\tserver, _ := listener.Accept()",
+        "\t\tserver.Read(make([]byte, 1))",
+        "\t}()",
+        '\tclient, _ := net.Dial("tcp", "localhost:9000")',
+        "\tclient.Read(make([]byte, 1))",
+      ].join("\n");
+      assert.deepEqual(await run(main(["net"], silent)), waits("connection"));
+      const locked = "\thttptest.NewServer(nil)\n\tvar mu sync.Mutex\n\tmu.Lock()\n\tmu.Lock()";
+      assert.deepEqual(
+        await run(main(["net/http/httptest", "sync"], locked)),
+        waits("connection", " `main` waits at line 12."),
+      );
     },
   ],
   [
@@ -245,7 +264,8 @@ const checks: [name: string, check: () => Promise<void>][] = [
           "\t})",
           "\tserver := httptest.NewServer(handler)",
           "\tdefer server.Close()",
-          '\tanswer, err := http.Get(server.URL + "/?q=x+y")',
+          "\t_, port, _ := net.SplitHostPort(server.Listener.Addr().String())",
+          '\tanswer, err := http.Get("http://localhost:" + port + "/?q=x+y")',
           "\tif err != nil { panic(err) }",
           "\tbody, _ := io.ReadAll(answer.Body)",
           "\tfmt.Println(answer.StatusCode, string(body))",
@@ -293,6 +313,17 @@ const checks: [name: string, check: () => Promise<void>][] = [
       const firstLine = setup.split("\n").length - 1;
       const failed = await run(`${setup}\nfunc main() { _ = "ü"; show(x) }\n`, { firstLine });
       assert.deepEqual(failed.places, [`${firstLine + 2}:29 undefined: x`]);
+      const twice = await run(`${setup}\nfunc f() {}\nfunc f() {}\nfunc show() {}\n`, {
+        firstLine,
+      });
+      assert.deepEqual(twice.places.sort(), [
+        `${firstLine + 3}:6 f redeclared in this block\nmain.go:2:6: other declaration of f`,
+        `${firstLine + 4}:6 show redeclared in this block\nother declaration of show, in the page's hidden code`,
+      ]);
+      const none = await run(`${setup}\nfunc f() {}\n`, { firstLine });
+      assert.deepEqual(none.places, [
+        `${firstLine + 1}:1 function main is undeclared in the main package`,
+      ]);
       const panics = await run(`${setup}\nfunc main() {\n\tshow(1)\n\tpanic("no")\n}\n`, {
         firstLine,
       });

@@ -77,6 +77,18 @@ function reworded(message: string): string {
   return `package ${missing} is not in std, and this playground has the standard library only`;
 }
 
+/**
+ * A line that goes on from the one before, without its indent. Where it names a second place after
+ * a line directive (`compiled`), the real one follows in brackets, `main.go:1:6[./main.go:8:6]`,
+ * and a place in the hidden code is no line of the reader's.
+ */
+const continued = (line: string): string =>
+  line
+    .trim()
+    .replace(/^(\w+\.go)(:\d+(?::\d+)?)\[[^\]]*\]: (.*)$/, (_, file, place, said) =>
+      file === HIDDEN ? `${said}, in the page's hidden code` : `${file}${place}: ${said}`,
+    );
+
 /** The places of the document a tool's output names, with their messages. */
 export function diagnostics(output: string, { text, firstLine }: Source): Diagnostic[] {
   const lines = text.split("\n");
@@ -84,7 +96,7 @@ export function diagnostics(output: string, { text, firstLine }: Source): Diagno
   for (const line of output.split("\n")) {
     const last = found.at(-1);
     if (line.startsWith("\t")) {
-      if (last) last.message += `\n${line.trim()}`;
+      if (last) last.message += `\n${continued(line)}`;
       continue;
     }
     const place = /^(?:\.\/)?(\w+\.go):(\d+)(?::(\d+))?: (.*)$/.exec(line);
@@ -109,11 +121,9 @@ export function diagnostics(output: string, { text, firstLine }: Source): Diagno
   return found;
 }
 
-const ORIGIN = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-
 /**
- * Why a tool failed: the places it names, or else its words: another package than `main`, no
- * function `main`, or a fault of the tool.
+ * Why a tool failed: the places it names, or else its words, at the reader's first line: another
+ * package than `main`, no function `main`, or a fault of the tool.
  */
 export function failure(output: string, source: Source): Diagnostic[] {
   const found = diagnostics(output, source);
@@ -125,7 +135,8 @@ export function failure(output: string, source: Source): Diagnostic[] {
   }
   const missing = "function main is undeclared in the main package";
   const message = output.includes(missing) ? missing : output.trim();
-  return [{ range: ORIGIN, severity: 1, source: "go", message }];
+  const first = { line: source.firstLine, character: 0 };
+  return [{ range: { start: first, end: first }, severity: 1, source: "go", message }];
 }
 
 /**
@@ -146,9 +157,11 @@ export function decisions(output: string, source: Source): Diagnostic[] {
   );
 }
 
+/** A line of the reader's code in a trace. */
+const READER = /^\t(?:\.\/)?main\.go:(\d+)/m;
 /** A goroutine of a trace that waits for what only the world outside the program can send. */
 const OUTSIDE: [waits: RegExp, thing: string][] = [
-  [/^net\.\(\*fakeNetFD\)\.accept\(/m, "connection"],
+  [/^net\.\(\*(?:fakeNetFD\)\.accept|packetQueue\)\.recvfrom)\(/m, "connection"],
   [/^os\/signal\.signal_recv\(/m, "signal"],
 ];
 /** The port's own goroutine, which takes the browser's events. */
@@ -157,16 +170,23 @@ const EVENTS = /^goroutine \d+ \[.*\]:\nsyscall\/js\.handleEvent\(/;
 /**
  * What to say of a program whose goroutines wait for ever, from the runtime's words and trace
  * (./process.ts). A server, or a program that waits for a signal, has done nothing wrong: elsewhere
- * it would go on. Else it is the deadlock the runtime says, in the words it has on a computer.
+ * it would go on. What `main` waits for may be something else, so then its place is told. Else it
+ * is the deadlock the runtime says, in the words it has on a computer.
  */
 export function asleep(trace: string): { deadlock: boolean; text: string } {
+  const [said = "", ...goroutines] = trace.trimEnd().split("\n\n");
   const thing = OUTSIDE.find(([waits]) => waits.test(trace))?.[1];
-  if (thing !== undefined)
+  if (thing !== undefined) {
+    const first = goroutines.find((goroutine) => goroutine.startsWith("goroutine 1 ["));
+    const line = OUTSIDE.some(([waits]) => waits.test(first ?? ""))
+      ? undefined
+      : READER.exec(first ?? "")?.[1];
+    const place = line === undefined ? "" : ` \`main\` waits at line ${line}.`;
     return {
       deadlock: false,
-      text: `The program waits for a ${thing}, and none can come from outside: it ends here.\n`,
+      text: `The program waits for a ${thing}, and none can come from outside: it ends here.${place}\n`,
     };
-  const [said = "", ...goroutines] = trace.trimEnd().split("\n\n");
+  }
   const own = goroutines.filter((goroutine) => !EVENTS.test(goroutine));
   const words =
     own.length > 0
@@ -186,7 +206,7 @@ export const seeksNetwork = (text: string): boolean => ADDRESS.test(text);
 export function stopped(stderr: string, { text, firstLine }: Source): Diagnostic | undefined {
   const said = /^(?:panic|fatal error): .*$/m.exec(stderr);
   if (!said) return undefined;
-  const row = /^\t(?:\.\/)?main\.go:(\d+)/m.exec(stderr.slice(said.index))?.[1];
+  const row = READER.exec(stderr.slice(said.index))?.[1];
   if (row === undefined) return undefined;
   const line = Number(row) - 1 + firstLine;
   const content = text.split("\n")[line] ?? "";
