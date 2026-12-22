@@ -2656,8 +2656,9 @@ instructions that stand for a pseudo-instruction, made as the text changes.
 
 - *A directive they do not have* is an error that says what to write instead. They pass over it with
   a warning, and the program is then another one.
-- *A number that does not fit* its `.word` is an error in MARS. RARS stores its low bits, as GNU's
-  assembler does, with a warning.
+- *A number that does not fit* its `.byte`, `.half` or `.word` is an error, as in LLVM's assembler.
+  RARS and MARS store its low bits, some with a warning. A number fits if it does with or without a
+  sign: `.byte` takes -128 to 255.
 - *64 bits.* A RISC-V program is one for 32 bits, or for 64 if it says `.attribute arch, "rv64gc"`,
   as for GNU's assembler. An instruction for 64 bits in another program is an error that says so.
 - *Delay slots.* A MIPS branch takes effect at once, unless `.set noreorder` stands above. MARS then
@@ -2667,8 +2668,10 @@ instructions that stand for a pseudo-instruction, made as the text changes.
   top.
 - *System calls* have the numbers of RARS and MARS (`ecall` with `a7`, `syscall` with `$v0`):
   printing, reading, memory, time, random numbers and the end. Hover on the number says what it
-  does. Files, dialogs, sound, the keyboard and display at `0xffff0000`, and waiting for an
-  interrupt are not here: each is an error at its line.
+  does. In a program for 64 bits those that print a whole number (1, 34, 35, 36) print all 64 bits,
+  where RARS prints the low 32; the one that reads a whole number (5) takes 32 bits, as in RARS.
+  Files, dialogs, sound, the keyboard and display at `0xffff0000`, and waiting for an interrupt are
+  not here: each is an error at its line.
 - *Input.* Text in the page's field is the whole input; without any, the program waits for the
   reader's line. Reading a number or a line after the end is an error; the call `Read` of descriptor
   0 gives 0 there.
@@ -2685,16 +2688,16 @@ instructions that stand for a pseudo-instruction, made as the text changes.
 | Patch | What was wrong |
 |---|---|
 | `rars-numbers` | floating point: results that are not a number, conversions to whole numbers (2.5 gave 3), the flags for overflow and underflow, the sign of zero in `fnmadd` and `fnmsub` |
-| `rars-assembler`, `mars-assembler` | numbers that do not fit wrapped (`.word 4294967296` stored 0), `1+2` was two numbers, `.float` rounded twice; RV64's `li 0x80000000` was negative; a branch to a label named like an instruction went astray; unknown directives and escapes, and instructions among the data, were left out; macros or names that double each other, and a value repeated 100,000,000 times, held up the worker; `.space` made room where no memory is |
+| `rars-assembler`, `mars-assembler` | numbers that do not fit wrapped (`.word 4294967296` stored 0), `.word label, -1` was refused, `1+2` was two numbers, `.float` rounded twice; RV64's `li 0x80000000` was negative; a branch to a label named like an instruction went astray; unknown directives and escapes, and instructions among the data, were left out; macros or names that double each other, and a value repeated 100,000,000 times, held up the worker; `.space` made room where no memory is |
 | `mars-instructions` | `cvt.w.s` and `cvt.w.d` did not round to the nearest; `bgt` and `ble` with 2147483647; `la` with a register checked for overflow |
-| `rars-run`, `mars-run` | a jump to where no instruction is ended the program as if it were done; a load from the keyboard's or display's address gave 0. MARS's setting for delay slots gets its place in the JavaScript class. A load tells no observer, which took longer than the load |
+| `rars-run`, `mars-run` | a jump to where no instruction is ended the program as if it were done; a load from the keyboard's or display's address gave 0; for 64 bits a whole number was printed by its low 32, and `sd` stored at any address; a length that is negative, or more than the memory, was a fault of Java's. MARS's setting for delay slots gets its place in the JavaScript class. A load tells no observer, which took longer than the load |
 
 **How it was compared.** `reference.ts` writes programs that run every form of nearly every
 instruction on edge values. It leaves out those that end or trap a program, wait, order memory, or
 read a counter or a register of the system. It assembles the programs here and with LLVM's assembler
-21.1.8, and runs both here and in QEMU 11.1.2: 1,203 forms with 481,200 cases for RV32 and RV64,
+21.1.8, and runs both here and in QEMU 11.1.2: 1,217 forms with 486,800 cases for RV32 and RV64,
 1,580 forms with 632,000 cases for MIPS. Every result, flag and stored byte is equal. For 2 forms of
-RISC-V and 141 of MIPS LLVM has none like them, and QEMU ran the words made here. 219 lines of data
+RISC-V and 141 of MIPS LLVM has none like them, and QEMU ran the words made here. 229 lines of data
 gave the bytes that LLVM gives, or are refused. `reference-<id>.jsonl` keeps the results, and
 `checks.<id>-reference` compares with them, for MIPS with and without delay slots.
 `checks.<id>-behaviour` has the rest: when MIPS's traps, checked sums, products and divisions end a
@@ -2704,8 +2707,9 @@ runs at the same time, the messages, the help and the colours.
 **Where they differ from a processor.** The registers start at 0 but for `sp` and `gp`. A program
 can neither read nor change its own instructions. RISC-V: a load or store at an address that is no
 multiple of its size is an error, though for 8 bytes a multiple of 4 is enough; there are no
-compressed instructions and no vectors; `fence` does nothing, and `cycle` counts instructions. MIPS:
-`ctc1` that asks for another rounding is an error.
+compressed instructions and no vectors; an address is the low 32 bits of a register, also in a
+program for 64; `fence` does nothing, and `cycle` counts instructions. MIPS: `ctc1` that asks for
+another rounding is an error.
 
 **Licences.** RARS, MARS, their maintained form and RARS's JSoftFloat are MIT; TeaVM's class library
 is Apache-2.0, with parts of Apache Harmony; its tables of characters are Unicode's (Unicode-3.0).

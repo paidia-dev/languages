@@ -2,6 +2,11 @@ The run.
 - A jump to where no instruction is ended the program as if it had run past its last one, or was an
   error without a place: it is the error of the jump.
 - 0xffff0000 and up is for a keyboard, a display and a timer, and none is here: a load there gave 0.
+- In a program for 64 bits the calls that print a whole number (1, 34, 35, 36) printed the low 32.
+- sd and fsd took an address that is no multiple of 4, which ld and fld refuse.
+- Read with a negative length was a fault of the simulator, and is an error by its result, -1. Read and
+  Write made room for the length asked for, up to 2 GB, before they looked at the memory.
+- ReadChar gave half of a character beyond 16 bits.
 - A load tells no observer: here only stores have one, and the notice took longer than the load.
 
 --- a/rars/src/main/java/app/specy/rars/riscv/hardware/Memory.java
@@ -28,7 +33,15 @@ The run.
      }
  
      private void initialize() {
-@@ -1480,7 +1478,8 @@
+@@ -607,6 +605,7 @@
+      * @return old value that was replaced by setDouble operation.
+      **/
+     public long setDoubleWord(int address, long value) throws AddressErrorException {
++        checkStoreWordAligned(address);
+         int oldHighOrder, oldLowOrder;
+         oldHighOrder = set(address + 4, (int) (value >> 32), 4);
+         oldLowOrder = set(address, (int) value, 4);
+@@ -1480,7 +1479,8 @@
      // The "|| Globals.getGui()==null" is a hack added 19 July 2012 DPS.  IF simulation
      // is from command mode, Globals.program is null but still want ability to observe.
      private void notifyAnyObservers(int type, int address, int length, int value) {
@@ -38,6 +51,139 @@ The run.
              return;
          }
          MemoryObservable[] snapshot = this.observablesSnapshot;
+--- a/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintIntBinary.java
++++ b/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintIntBinary.java
+@@ -2,6 +2,7 @@
+ 
+ import app.specy.rars.ProgramStatement;
+ import app.specy.rars.riscv.AbstractSyscall;
++import app.specy.rars.riscv.InstructionSet;
+ import app.specy.rars.riscv.hardware.RegisterFile;
+ import app.specy.rars.util.Binary;
+ import app.specy.rars.util.SystemIO;
+@@ -40,6 +41,8 @@
+     }
+ 
+     public void simulate(ProgramStatement statement) {
+-        SystemIO.printString(Binary.intToBinaryString(RegisterFile.getValue("a0")));
++        SystemIO.printString(InstructionSet.rv64
++                ? Binary.longToBinaryString(RegisterFile.getValueLong(10))
++                : Binary.intToBinaryString(RegisterFile.getValue("a0")));
+     }
+ }
+\ No newline at end of file
+--- a/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintIntHex.java
++++ b/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintIntHex.java
+@@ -2,6 +2,7 @@
+ 
+ import app.specy.rars.ProgramStatement;
+ import app.specy.rars.riscv.AbstractSyscall;
++import app.specy.rars.riscv.InstructionSet;
+ import app.specy.rars.riscv.hardware.RegisterFile;
+ import app.specy.rars.util.Binary;
+ import app.specy.rars.util.SystemIO;
+@@ -40,6 +41,8 @@
+     }
+ 
+     public void simulate(ProgramStatement statement) {
+-        SystemIO.printString(Binary.intToHexString(RegisterFile.getValue("a0")));
++        SystemIO.printString(InstructionSet.rv64
++                ? Binary.longToHexString(RegisterFile.getValueLong(10))
++                : Binary.intToHexString(RegisterFile.getValue("a0")));
+     }
+ }
+\ No newline at end of file
+--- a/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintInt.java
++++ b/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintInt.java
+@@ -39,6 +39,6 @@
+     }
+ 
+     public void simulate(ProgramStatement statement) {
+-        SystemIO.printString(Integer.toString(RegisterFile.getValue("a0")));
++        SystemIO.printString(Long.toString(RegisterFile.getValueLong(10)));
+     }
+ }
+\ No newline at end of file
+--- a/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintIntUnsigned.java
++++ b/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallPrintIntUnsigned.java
+@@ -2,6 +2,7 @@
+ 
+ import app.specy.rars.ProgramStatement;
+ import app.specy.rars.riscv.AbstractSyscall;
++import app.specy.rars.riscv.InstructionSet;
+ import app.specy.rars.riscv.hardware.RegisterFile;
+ import app.specy.rars.util.Binary;
+ import app.specy.rars.util.SystemIO;
+@@ -40,7 +41,8 @@
+     }
+ 
+     public void simulate(ProgramStatement statement) {
+-        SystemIO.printString(
+-                Binary.unsignedIntToIntString(RegisterFile.getValue("a0")));
++        SystemIO.printString(InstructionSet.rv64
++                ? Long.toUnsignedString(RegisterFile.getValueLong(10))
++                : Binary.unsignedIntToIntString(RegisterFile.getValue("a0")));
+     }
+ }
+\ No newline at end of file
+--- a/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallRead.java
++++ b/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallRead.java
+@@ -46,8 +46,13 @@
+     public void simulate(ProgramStatement statement) throws ExitingException {
+         int byteAddress = RegisterFile.getValue("a1"); // destination of characters read from file
+         int index = 0;
+-        int length = RegisterFile.getValue("a2");
+-        byte myBuffer[] = new byte[length]; // specified length
++        // one line at most comes at once, so more room than this is of no use
++        int length = Math.min(RegisterFile.getValue("a2"), 1 << 20);
++        if (length < 0) {
++            RegisterFile.updateRegister("a0", -1);
++            return;
++        }
++        byte myBuffer[] = new byte[length];
+         // Call to SystemIO.xxxx.read(xxx,xxx,xxx)  returns actual length
+         int retLength = SystemIO.readFromFile(
+                 RegisterFile.getValue("a0"), // fd
+--- a/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallWrite.java
++++ b/rars/src/main/java/app/specy/rars/riscv/syscalls/SyscallWrite.java
+@@ -8,6 +8,8 @@
+ import app.specy.rars.riscv.hardware.RegisterFile;
+ import app.specy.rars.util.SystemIO;
+ 
++import java.io.ByteArrayOutputStream;
++
+ /*
+ Copyright (c) 2003-2009,  Pete Sanderson and Kenneth Vollmar
+ 
+@@ -56,22 +58,18 @@
+             RegisterFile.updateRegister("a0", -1);
+             return;
+         }
+-        int index = 0;
+-        byte myBuffer[] = new byte[reqLength];
++        // grows, and the last byte comes first: a length can be more than there is memory
++        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+         try {
+-            byte b = (byte) Globals.memory.getByte(byteAddress);
+-            while (index < reqLength) // Stop at requested length. Null bytes are included.
+-            {
+-                myBuffer[index++] = b;
+-                byteAddress++;
+-                b = (byte) Globals.memory.getByte(byteAddress);
+-            }
++            if (reqLength > 0) Globals.memory.getByte(byteAddress + reqLength - 1);
++            for (int index = 0; index < reqLength; index++) // Null bytes are included.
++                bytes.write(Globals.memory.getByte(byteAddress + index));
+         } catch (AddressErrorException e) {
+             throw new ExitingException(statement, e);
+         }
+         int retValue = SystemIO.writeToFile(
+                 RegisterFile.getValue("a0"), // fd
+-                myBuffer, // buffer
++                bytes.toByteArray(), // buffer
+                 RegisterFile.getValue("a2")); // length
+         RegisterFile.updateRegister("a0", retValue); // set returned value in register
+     }
 --- a/rars/src/main/java/app/specy/rars/simulator/Simulator.java
 +++ b/rars/src/main/java/app/specy/rars/simulator/Simulator.java
 @@ -55,6 +55,8 @@
@@ -118,3 +264,14 @@ The run.
                  return;
              }
              stopExecution(false, constructReturnReason);
+--- a/rars/src/main/java/app/specy/rars/util/SystemIO.java
++++ b/rars/src/main/java/app/specy/rars/util/SystemIO.java
+@@ -215,7 +215,7 @@
+         if (input.isEmpty()) {
+             throw new IndexOutOfBoundsException("No character was typed");
+         }
+-        return input.charAt(0);
++        return input.codePointAt(0);
+     }
+ 
+ 

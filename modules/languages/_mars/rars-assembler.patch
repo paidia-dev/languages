@@ -1,6 +1,11 @@
 The assembler, where it took a text and made another program than the text says.
 - RV64: li of 2147483647 and of 0x80000000 gave negative numbers; .dword 0xffffffff was -1.
-- Numbers of 10 decimal or 12 octal digits wrapped: .word 4294967296 stored 0.
+- A number that does not fit its .byte, .half or .word was cut to its low bits with a warning, one of
+  10 decimal or 12 octal digits (.word 4294967296 stored 0) with none; so was a label as .byte or .half.
+- .section took no name that is a directive too (.data), and passed over one it does not know.
+- `.word label, -1` was refused: the sign was a minus after the label.
+- The standard's own forms were missing: fence alone, csrw, csrs and csrc with the register last,
+  fsrmi and fsflagsi.
 - slli.uw refused 32 to 63.
 - A branch to a label named like an instruction (`b:`, `add:`) went to a wrong address.
 - `1+2` was the two numbers 1 and 2.
@@ -46,6 +51,27 @@ The assembler, where it took a text and made another program than the text says.
                      String str = section.getValue();
                      if(str.startsWith(".data") || str.startsWith(".rodata") || str.startsWith(".sdata")
                              || str.startsWith(".bss") || str.startsWith(".sbss")){
+@@ -720,16 +726,16 @@
+                     }else if(str.startsWith(".note")){
+                         // a note section holds no program data, so there is nothing to place
+                     }else{
+-                        errors.add(new ErrorMessage(true,token.getSourceProgram(),token.getSourceLine(),token.getStartPos(),
+-                                "section name \""+str+"\" is ignored"));
++                        errors.add(new ErrorMessage(token.getSourceProgram(),token.getSourceLine(),token.getStartPos(),
++                                "section name \""+str+"\" is unknown"));
+                     }
+                 } else {
+                     errors.add(new ErrorMessage(token.getSourceProgram(),token.getSourceLine(),token.getStartPos(),
+                             ".section must be followed by a section name "));
+                 }
+             }else{
+-                errors.add(new ErrorMessage(true,token.getSourceProgram(),token.getSourceLine(),token.getStartPos(),
+-                        ".section without arguments is ignored"));
++                errors.add(new ErrorMessage(token.getSourceProgram(),token.getSourceLine(),token.getStartPos(),
++                        ".section must be followed by a section name"));
+             }
+         } else if (direct == Directives.WORD || direct == Directives.HALF
+                 || direct == Directives.BYTE || direct == Directives.FLOAT
 @@ -752,10 +758,11 @@
                  return;
              }
@@ -98,17 +124,23 @@ The assembler, where it took a text and made another program than the text says.
              if (this.inDataSegment) {
                  if (this.autoAlign) {
                      this.dataAddress
-@@ -1052,7 +1076,9 @@
+@@ -1052,10 +1076,12 @@
              if (TokenTypes.INTEGER_64 == token.getType()) {
                  longvalue = Binary.stringToLong(token.getValue());
                  value = (int)longvalue;
 -                if (directive != Directives.DWORD){
+-                    errors.add(new ErrorMessage(ErrorMessage.WARNING, token.getSourceProgram(), token.getSourceLine(),
+-                            token.getStartPos(), "value " + Binary.longToHexString(longvalue)
+-                            + " is out-of-range and truncated to " + Binary.intToHexString(value)));
 +                // 32 bits hold -2147483648 to 4294967295
 +                if (directive != Directives.DWORD
 +                        && (directive != Directives.WORD || longvalue < Integer.MIN_VALUE || longvalue > 0xFFFFFFFFL)){
-                     errors.add(new ErrorMessage(ErrorMessage.WARNING, token.getSourceProgram(), token.getSourceLine(),
-                             token.getStartPos(), "value " + Binary.longToHexString(longvalue)
-                             + " is out-of-range and truncated to " + Binary.intToHexString(value)));
++                    errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(),
++                            token.getStartPos(), "\"" + token.getValue() + "\" is an out-of-range value"));
++                    return;
+                 }
+             }else{
+                 value = Binary.stringToInt(token.getValue());
 @@ -1063,6 +1089,7 @@
              }
  
@@ -117,6 +149,41 @@ The assembler, where it took a text and made another program than the text says.
                  writeToDataSegment((int)longvalue, 4, token, errors);
                  writeToDataSegment((int)(longvalue>>32), 4, token, errors);
                  return;
+@@ -1070,10 +1097,6 @@
+ 
+ 
+             int fullvalue = value;
+-            // DPS 4-Jan-2013.  Overriding 6-Jan-2005 KENV changes.
+-            // If value is out of range for the directive, will simply truncate
+-            // the leading bits (includes sign bits). This is what SPIM does.
+-            // But will issue a warning (not error) which SPIM does not do.
+             if (directive == Directives.BYTE) {
+                 value = value & 0x000000FF;
+             } else if (directive == Directives.HALF) {
+@@ -1081,9 +1104,8 @@
+             }
+ 
+             if (DataTypes.outOfRange(directive, fullvalue)) {
+-                errors.add(new ErrorMessage(ErrorMessage.WARNING, token.getSourceProgram(), token.getSourceLine(),
+-                        token.getStartPos(), "value " + Binary.intToHexString(fullvalue)
+-                        + " is out-of-range and truncated to " + Binary.intToHexString(value)));
++                errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(),
++                        token.getStartPos(), "\"" + token.getValue() + "\" is an out-of-range value"));
+             }
+             if (this.inDataSegment) {
+                 writeToDataSegment(value, lengthInBytes, token, errors);
+@@ -1112,6 +1134,11 @@
+             }
+         } // end of "if integer token type"
+         else if (token.getType() == TokenTypes.IDENTIFIER) {
++            if (lengthInBytes < 4) {
++                errors.add(new ErrorMessage(token.getSourceProgram(), token.getSourceLine(),
++                        token.getStartPos(), "An address has 4 bytes and does not fit here"));
++                return;
++            }
+             if (this.inDataSegment) {
+                 int value = fileCurrentlyBeingAssembled.getLocalSymbolTable()
+                         .getAddressLocalOrGlobal(token.getValue());
 @@ -1161,7 +1188,9 @@
                          + "\" is not a valid floating point constant"));
                  return;
@@ -174,18 +241,22 @@ The assembler, where it took a text and made another program than the text says.
          this.errors = saveList;
          return tokens;
      }
-@@ -360,7 +360,9 @@
+@@ -360,7 +360,13 @@
                              tokenPos = 0;
                              break;
                          }
 -                        if (!((result.isEmpty() || result.get(result.size() - 1).getType() != TokenTypes.IDENTIFIER) &&
 +                        // a sign right after a token is arithmetic (1+2), which is refused, not two numbers
 +                        boolean adjacent = linePos > 0 && " \t,:(".indexOf(line[linePos - 1]) < 0;
-+                        if (adjacent || !((result.isEmpty() || result.get(result.size() - 1).getType() != TokenTypes.IDENTIFIER) &&
++                        // and one after a comma belongs to its number (label, -1)
++                        int before = linePos - 1;
++                        while (before >= 0 && (line[before] == ' ' || line[before] == '\t')) before--;
++                        boolean listed = before >= 0 && line[before] == ',';
++                        if (adjacent || !((listed || result.isEmpty() || result.get(result.size() - 1).getType() != TokenTypes.IDENTIFIER) &&
                                  (line.length >= linePos + 2 && Character.isDigit(line[linePos + 1])))) {
                              // treat it as binary.....
                              this.processCandidateToken(token, program, lineNum, theLine, tokenPos, tokenStartPos, result);
-@@ -528,13 +530,28 @@
+@@ -528,13 +534,28 @@
                  String sub = equivalents.get(token.getValue());
                  int startPos = token.getStartPos();
                  theLine = theLine.substring(0, startPos - 1) + sub + theLine.substring(startPos + token.getValue().length() - 1);
@@ -340,6 +411,38 @@ The assembler, where it took a text and made another program than the text says.
                  "Shift unsigned word left by immediate : Set t1 to the low 32 bits of t2, zero extended, shifted left by the immediate. Scales an unsigned 32 bit index without a separate zero extension",
                  BasicInstructionFormat.R_FORMAT, "000010 tttttt sssss 001 fffff 0011011", true);
      }
+--- a/rars/src/main/java/app/specy/rars/riscv/PseudoOps.java
++++ b/rars/src/main/java/app/specy/rars/riscv/PseudoOps.java
+@@ -195,6 +195,10 @@
+             "csrs t1, fcsr ;csrrs x0, RG2, RG1 ;#Set bits in control and status register",
+             "csrc t1, fcsr ;csrrc x0, RG2, RG1 ;#Clear bits in control and status register",
+             "",
++            "csrw fcsr, t1 ;csrrw x0, RG1, RG2 ;#Write control and status register",
++            "csrs fcsr, t1 ;csrrs x0, RG1, RG2 ;#Set bits in control and status register",
++            "csrc fcsr, t1 ;csrrc x0, RG1, RG2 ;#Clear bits in control and status register",
++            "",
+             "csrwi fcsr, 100 ;csrrwi x0, RG1, RG2 ;#Write control and status register",
+             "csrsi fcsr, 100 ;csrrsi x0, RG1, RG2 ;#Set bits in control and status register",
+             "csrci fcsr, 100 ;csrrci x0, RG1, RG2 ;#Clear bits in control and status register",
+@@ -211,10 +215,18 @@
+             "fsrm t1, t2  ; csrrw RG1, 0x002, RG2 ;#Swap FP rounding mode",
+             "fsrm t1      ; csrrw  x0, 0x002, RG1 ;#Write FP rounding mode",
+             "",
++            "fsrmi t1, 1  ; csrrwi RG1, 0x002, RG2 ;#Swap FP rounding mode, from a number",
++            "fsrmi 1      ; csrrwi  x0, 0x002, RG1 ;#Write FP rounding mode, from a number",
++            "",
+             "frflags t1      ; csrrs RG1, 0x001, x0  ;#Read FP exception flags",
+             "fsflags t1, t2  ; csrrw RG1, 0x001, RG2 ;#Swap FP exception flags",
+             "fsflags t1      ; csrrw  x0, 0x001, RG1 ;#Write FP exception flags",
+             "",
++            "fsflagsi t1, 1  ; csrrwi RG1, 0x001, RG2 ;#Swap FP exception flags, from a number",
++            "fsflagsi 1      ; csrrwi  x0, 0x001, RG1 ;#Write FP exception flags, from a number",
++            "",
++            "fence ;fence 15, 15 ;#Ensure that all IO and memory accesses before the fence happen before those after it, as viewed by a different thread",
++            "",
+             "rdcycle t1    ; csrrs RG1, 0xC00, x0 ;# Read from cycle",
+             "rdtime t1     ; csrrs RG1, 0xC01, x0 ;# Read from time",
+             "rdinstret t1  ; csrrs RG1, 0xC02, x0 ;# Read from instret",
 --- a/rars/src/main/java/app/specy/rars/util/Binary.java
 +++ b/rars/src/main/java/app/specy/rars/util/Binary.java
 @@ -431,7 +431,7 @@

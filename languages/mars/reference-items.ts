@@ -342,7 +342,7 @@ function riscvItems(simulator: Simulator, is64: boolean): Item[] {
     // These have items of their own below.
     if (
       NOT_HERE.test(name) ||
-      /^(csr|jal|j$|jr$|call$|tail$|ret$|auipc$|b(eq|ne|lt|ge|gt|le)|b$|lr\.|sc\.|amo|la$|f[rs](csr|sr|rm|flags)$|fssr$)/.test(
+      /^(csr|jal|j$|jr$|call$|tail$|ret$|auipc$|b(eq|ne|lt|ge|gt|le)|b$|lr\.|sc\.|amo|la$|f[rs](csr|sr|rm|flags)i?$|fssr$)/.test(
         name,
       ) ||
       /^f?[ls][bhwd]u?$/.test(name) ||
@@ -487,10 +487,15 @@ function riscvItems(simulator: Simulator, is64: boolean): Item[] {
     "csrwi fcsr, 9",
     "csrsi fcsr, 9",
     "csrci fcsr, 9",
-    // LLVM has the register last.
+    "fsrmi t1, 3",
+    "fsrmi 3",
+    "fsflagsi t1, 9",
+    "fsflagsi 9",
+    ...["csrw frm, t2", "csrs fflags, t2", "csrc fcsr, t2"],
+    // RARS's own way; LLVM has the register last.
     ...["csrw t2, fcsr", "csrs t2, fcsr", "csrc t2, fcsr"],
   ])
-    add(text, /^csr[wsc] /.test(text) ? { own: true } : {});
+    add(text, /^csr[wsc] t2/.test(text) ? { own: true } : {});
   return complete(items, forms);
 }
 
@@ -871,6 +876,8 @@ const VALUES: Line[] = [
   ".byte 1,2,3",
   ".byte 255",
   ".byte -128",
+  ".byte -129",
+  ".byte 256",
   ".byte 0xff",
   ".byte 'a', 'b'",
   // LLVM knows no `'\\0'`.
@@ -884,6 +891,8 @@ const VALUES: Line[] = [
   ".half 65535",
   ".half 0xffff",
   ".half -32768",
+  ".half -32769",
+  ".half 65536",
   // The simulators align a value to its size.
   [".byte 1\n.half 2", ".byte 1\n.balign 2\n.half 2"],
   [".byte 1\n.word 2", ".byte 1\n.balign 4\n.word 2"],
@@ -897,6 +906,10 @@ const VALUES: Line[] = [
   ".word 0xffffffff",
   ".word 0x80000000",
   ".word -0x80000000",
+  ".word 4294967296",
+  ".word -2147483649",
+  ".word -4294967295",
+  ".word 0x123456789",
   ".word 010",
   ".word 0777",
   ".word 0b101",
@@ -909,6 +922,7 @@ const VALUES: Line[] = [
   ".word (1)",
   ".word 1<<4",
   ".word a",
+  "x: .word 7\n.word x, -1, 1",
   "x: .word 7\n.word x+4",
   "x: .word 7\n.word x-4",
   "x: .word x",
@@ -974,11 +988,6 @@ const VALUES: Line[] = [
 export const DATA: Record<Dialect["id"], Line[]> = {
   riscv: [
     ...VALUES,
-    // RARS keeps the low bits, with a warning.
-    [".word 4294967296", ".word 0"],
-    [".word -2147483649", ".word 0x7fffffff"],
-    [".word -4294967295", ".word 1"],
-    [".word 0x123456789", ".word 0x23456789"],
     ".dword 1",
     ".dword -1",
     ".dword 0xffffffff",
@@ -991,15 +1000,7 @@ export const DATA: Record<Dialect["id"], Line[]> = {
     [".byte 1\n.dword 2", ".byte 1\n.balign 4\n.dword 2"],
     ".8byte 1",
   ],
-  mips: [
-    ...VALUES,
-    ".word 4294967296",
-    ".word -2147483649",
-    ".word -4294967295",
-    ".word 0x123456789",
-    '.asciiz "ab"',
-    '.asciiz "ab", "cd"',
-  ].map((entry): Line => {
+  mips: [...VALUES, '.asciiz "ab"', '.asciiz "ab", "cd"'].map((entry): Line => {
     // LLVM has no `.half` for MIPS.
     const [line, llvm] = typeof entry === "string" ? [entry, entry] : (entry as [string, string]);
     return [line, llvm.replaceAll(".half", ".2byte")];

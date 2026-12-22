@@ -3,6 +3,9 @@ The run.
   error without a place: it is the error of the jump.
 - 0xffff0000 and up is for a keyboard and a display, and none is here: a load there gave 0.
 - `setDelayedBranching` is MARS's own setting, which the JavaScript interface had left out.
+- Read and Write with a negative length were a fault of the simulator, and are an error by their result,
+  -1. Both made room for the length asked for, up to 2 GB, before they looked at the memory.
+- ReadChar gave half of a character beyond 16 bits.
 - A load tells no observer: here only stores have one, and the notice took longer than the load.
 
 --- a/marsjs/src/main/java/app/specy/marsjs/JsMips.java
@@ -55,6 +58,83 @@ The run.
           return;
        }
        MemoryObservable[] snapshot = this.observablesSnapshot;
+--- a/mars/src/main/java/app/specy/mars/mips/instructions/syscalls/SyscallRead.java
++++ b/mars/src/main/java/app/specy/mars/mips/instructions/syscalls/SyscallRead.java
+@@ -57,14 +57,19 @@
+     */
+    public void simulate(ProgramStatement statement) throws ProcessingException {
+       int byteAddress = RegisterFile.getValue(5); // destination of characters read from file
+-      byte b = 0;
+       int index = 0;
+-      byte myBuffer[] = new byte[RegisterFile.getValue(6)]; // specified length
++      // one line at most comes at once, so more room than this is of no use
++      int length = Math.min(RegisterFile.getValue(6), 1 << 20);
++      if (length < 0) {
++         RegisterFile.updateRegister(2, -1);
++         return;
++      }
++      byte myBuffer[] = new byte[length];
+       // Call to SystemIO.xxxx.read(xxx,xxx,xxx) returns actual length
+       int retLength = SystemIO.readFromFile(
+             RegisterFile.getValue(4), // fd
+             myBuffer, // buffer
+-            RegisterFile.getValue(6)); // length
++            length);
+       RegisterFile.updateRegister(2, retLength); // set returned value in register
+ 
+       // Getting rid of processing exception. It is the responsibility of the
+--- a/mars/src/main/java/app/specy/mars/mips/instructions/syscalls/SyscallWrite.java
++++ b/mars/src/main/java/app/specy/mars/mips/instructions/syscalls/SyscallWrite.java
+@@ -5,6 +5,8 @@
+ import app.specy.mars.simulator.*;
+ import app.specy.mars.util.*;
+ 
++import java.io.ByteArrayOutputStream;
++
+ /*
+ Copyright (c) 2003-2009,  Pete Sanderson and Kenneth Vollmar
+ 
+@@ -58,29 +60,25 @@
+     */
+    public void simulate(ProgramStatement statement) throws ProcessingException {
+       int byteAddress = RegisterFile.getValue(5); // source of characters to write to file
+-      byte b = 0;
+       int reqLength = RegisterFile.getValue(6); // user-requested length
+-      int index = 0;
+-      byte myBuffer[] = new byte[RegisterFile.getValue(6) + 1]; // specified length plus null termination
++      if (reqLength < 0) {
++         RegisterFile.updateRegister(2, -1);
++         return;
++      }
++      // grows, and the last byte comes first: a length can be more than there is memory
++      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+       try {
+-         b = (byte) Globals.memory.getByte(byteAddress);
+-         while (index < reqLength) // Stop at requested length. Null bytes are included.
+-         // while (index < reqLength && b != 0) // Stop at requested length OR null byte
+-         {
+-            myBuffer[index++] = b;
+-            byteAddress++;
+-            b = (byte) Globals.memory.getByte(byteAddress);
+-         }
+-
+-         myBuffer[index] = 0; // Add string termination
++         if (reqLength > 0) Globals.memory.getByte(byteAddress + reqLength - 1);
++         for (int index = 0; index < reqLength; index++) // Null bytes are included.
++            bytes.write(Globals.memory.getByte(byteAddress + index));
+       } // end try
+       catch (AddressErrorException e) {
+          throw new ProcessingException(statement, e);
+       }
+       int retValue = SystemIO.writeToFile(
+             RegisterFile.getValue(4), // fd
+-            myBuffer, // buffer
+-            RegisterFile.getValue(6)); // length
++            bytes.toByteArray(), // buffer
++            reqLength);
+       RegisterFile.updateRegister(2, retValue); // set returned value in register
+ 
+       // Getting rid of processing exception. It is the responsibility of the
 --- a/mars/src/main/java/app/specy/mars/simulator/Simulator.java
 +++ b/mars/src/main/java/app/specy/mars/simulator/Simulator.java
 @@ -47,6 +47,8 @@
@@ -110,3 +190,14 @@ The run.
              this.constructReturnReason = Reason.CLIFF_TERMINATION;
              this.done = true;
              SystemIO.resetFiles(); // close any files opened in MIPS program
+--- a/mars/src/main/java/app/specy/mars/util/SystemIO.java
++++ b/mars/src/main/java/app/specy/mars/util/SystemIO.java
+@@ -180,7 +180,7 @@
+       if (input.isEmpty()) {
+          throw new IndexOutOfBoundsException("No character was typed");
+       }
+-      return input.charAt(0);
++      return input.codePointAt(0);
+    }
+ 
+    /**
