@@ -7,12 +7,13 @@
 #            have one (languages/erlang/beam/atomvm/merge.erl), and the playground's
 #            own; the archive is AtomVM's format, made by its packbeam
 #
-# The patch (107 lines; AtomVM's build for the web needs threads, so shared memory, which
+# The patch (126 lines; AtomVM's build for the web needs threads, so shared memory, which
 # only an isolated frame has):
 #   - AVM_EMSCRIPTEN_JSPI, a build option: no `-pthread'; where the virtual machine
 #     has nothing to do it suspends (JavaScript Promise Integration) until a message
 #     or a timer, instead of waiting on a condition variable, and while it computes it
-#     does so for a moment every 50 ms, or a Stop would never reach it; what the other
+#     does so for a moment every 50 ms, or JavaScript would never have a turn; one that
+#     the page has done with is never taken up again; what the other
 #     build hands to the browser's main thread is a call; a module that is not there is
 #     not asked of the network; a classic script, which the sandbox's workers load
 #   - OTP 29's instruction `is_any_native_record', whose answer is no: OTP's
@@ -20,6 +21,10 @@
 #   - a native function that waits for another process, called last in a function that
 #     has a stack frame (`process_info/2' of another process), returns to the right place
 #   - `undef' says which function is missing, and `{badkey, Key}' which key
+#   - a process made to run a function that is missing (`spawn/3') fails alone, where it ended
+#     the virtual machine; and `spawn(fun M:F/0)' works
+#   - `term_to_binary', which the compiler uses for a program's literals, keeps a list of more
+#     than 65535 bytes whole
 #
 # Build options: AVM_DISABLE_SMP, one scheduler; AVM_PRINT_PROCESS_CRASH_DUMPS, the
 # error report of a process that ends with an exception; the interpreter alone, as
@@ -114,9 +119,11 @@ rec {
     erlc -I libs/include -o out libs/eavmlib/src/{atomvm,console,port,timer_manager}.erl \
       libs/avm_emscripten/src/emscripten.erl
 
-    # OTP's, whole, and over them the joined ones and the playground's.
+    # OTP's, and over them the joined ones and the playground's. Without `dets', whose tables
+    # are files, a program that uses it is told so.
     cp --no-preserve=mode ${applications}/{stdlib,compiler}/ebin/*.beam \
       ${applications}/kernel/ebin/{error_logger,logger_formatter,erl_erts_errors}.beam out/
+    rm out/dets*.beam
     erl -noshell -pa tools -s merge main -extra out \
       ${applications}/{stdlib,kernel}/ebin ${erlang}/lib/erlang/lib/erts-*/ebin -- atomvm -- own
     rm beam/atomvm/{avm_*,merge}.erl
