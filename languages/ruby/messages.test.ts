@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instructionLines, syntaxError, uncaught } from "./messages.ts";
+import { instructionLines, refused, uncaught } from "./messages.ts";
 
 const range = (line: number, start: number, end: number) => ({
   start: { line, character: start },
@@ -23,33 +23,13 @@ describe("uncaught", () => {
   });
 });
 
-describe("syntaxError", () => {
-  const printed = [
-    "main.rb: main.rb:7: syntax errors found (SyntaxError)",
-    "> 1 | def greet(name)",
-    "    | ^~~ expected an `end` to close the `def` statement",
-    '  2 |   puts "Hello"',
-    "",
-  ].join("\n");
-
-  it("takes the first marked line and its error", () => {
-    expect(syntaxError(printed, 'def greet(name)\n  puts "Hello"\n')).toEqual({
-      range: range(0, 0, 3),
-      message: "expected an `end` to close the `def` statement",
-    });
-  });
-
-  it("takes the whole line's code where a terminal's columns are not the editor's", () => {
-    const wide = 'puts "日本" + \n';
-    const error = `main.rb:1: syntax error found (SyntaxError)\n> 1 | ${wide}    |              ^ unexpected end-of-input\n`;
-    expect(syntaxError(error, wide)?.range).toEqual(range(0, 0, 11));
-  });
-
-  it("leaves other output alone", () => {
-    expect(syntaxError("main.rb:1:in '<main>': boom (RuntimeError)", "raise 'boom'")).toBe(
-      undefined,
-    );
-  });
+it("refused tells a syntax error of the program from other output", () => {
+  expect(refused("main.rb: main.rb:7: syntax errors found (SyntaxError)\n> 7 | x = = 1\n")).toBe(
+    true,
+  );
+  expect(refused("main.rb:1: syntax error found (SyntaxError)\n")).toBe(true);
+  expect(refused("main.rb:1:in '<main>': boom (RuntimeError)\n")).toBe(false);
+  expect(refused("hidden.rb: hidden.rb:1: syntax error found (SyntaxError)\n")).toBe(false);
 });
 
 it("instructionLines gives each instruction the line Ruby last named", () => {

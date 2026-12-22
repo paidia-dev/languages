@@ -96,7 +96,8 @@ for (const path of files(standard, "**/*.rb"))
     library[`${LIBRARY}/${path}`] = readFileSync(join(standard, path), "utf8");
 for (const gem of GEMS) {
   const directory = join(ruby, "gems", gem, "lib");
-  for (const path of files(directory, "**/*.rb"))
+  // `hoe` builds gems: minitest has a file for it.
+  for (const path of files(directory, "**/*.rb").filter((path) => !path.startsWith("hoe/")))
     library[`${LIBRARY}/${path}`] = readFileSync(join(directory, path), "utf8");
 }
 write("ruby-lib.json", library);
@@ -108,9 +109,10 @@ const code = (from: string, pattern: string, except?: RegExp) => {
   for (const path of files(from, pattern))
     if (!except?.test(path)) types[`types/lib/${path}`] = readFileSync(join(from, path), "utf8");
 };
-const signatures = (directory: string, pattern: string) => {
+const signatures = (directory: string, pattern: string, except?: RegExp) => {
   const from = gem("rbs", directory);
   for (const path of files(from, pattern)) {
+    if (except?.test(path)) continue;
     const text = readFileSync(join(from, path), "utf8");
     types[`types/${directory}/${path}`] = text.replace(/^[ \t]*#.*\n/gm, "");
     docs[`types/${directory}/${path}`] = text;
@@ -124,7 +126,8 @@ code(
   /^rbs\/(cli\/(?!colored_io)|(cli|test|annotate|sorter|unit_test)\.rb$|(test|annotate|unit_test)\/)/,
 );
 code(standard, "rubygems/{version,deprecate}.rb");
-signatures("core", "**/*.rbs");
+// Without RubyGems', which are not true here and describe `require` as RubyGems changes it.
+signatures("core", "**/*.rbs", /^rubygems\//);
 for (const name of SIGNATURES) signatures("stdlib", `${name}/**/*.{rbs,yaml}`);
 write("ruby-types.json", types);
 write("ruby-docs.json", docs);

@@ -17,7 +17,7 @@ import type { Item, OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
 import { addFiles, type Bundle, readFile, runProgram, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
-import { instructionLines, syntaxError, TOO_DEEP, uncaught } from "./messages.ts";
+import { instructionLines, refused, STOPPED, TOO_DEEP, uncaught } from "./messages.ts";
 import RUN from "./run.rb?raw";
 import { type Server, startServer } from "./server.ts";
 
@@ -29,6 +29,12 @@ interface Config {
 type Stream = "stdout" | "stderr";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
+
+/** What `types` shows for a program without them. */
+const NO_TYPES = "# The program defines no class, module, method or constant.\n";
+
+/** How many writes of a run are sent one by one; `puts` makes two of a line. */
+const EAGER = 100;
 
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
@@ -44,14 +50,20 @@ async function start() {
   ]);
   const module = await WebAssembly.compile(bytes);
 
-  let server: Server | undefined;
-  /** Asks the Ruby that stays; for a text with a syntax error, answers with its diagnostics. */
+  let stays: Server | undefined;
+  /** The Ruby that stays. */
+  const server = () => {
+    stays ??= startServer(module, bundle, async () => [await json<Bundle>("ruby-types.json")]);
+    return stays;
+  };
+  const syntaxErrors = (text: string) =>
+    (server().call("diagnose", text) as Diagnostic[]).filter((d) => d.severity === 1);
+  /** Asks the server; for a text with a syntax error, answers with its diagnostics. */
   const ask = async (text: string, produce: (server: Server) => Item[] | Promise<Item[]>) => {
-    server ??= startServer(module, bundle, async () => [await json<Bundle>("ruby-types.json")]);
-    const errors = (server.call("diagnose", text) as Diagnostic[]).filter((d) => d.severity === 1);
+    const errors = syntaxErrors(text);
     if (errors.length > 0)
       return { status: "error" as const, items: [{ kind: DIAGNOSTICS, data: errors }] };
-    return { status: "ok" as const, items: await produce(server) };
+    return { status: "ok" as const, items: await produce(server()) };
   };
 
   serve({
@@ -84,8 +96,10 @@ async function start() {
         const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
         let pending: { stream: Stream; text: string } | undefined;
         let printed = "";
-        // Output is sent at most every 40 ms, but the first write and whatever waits when the
-        // program sleeps at once: a program that then never ends still shows it.
+        // The first writes are sent at once, so that a program that then never ends shows them. After
+        // those, output is sent at most every 40 ms and when the program sleeps: what such a program
+        // wrote last, within 40 ms of the write before, is lost.
+        let writes = 0;
         let flushed = Number.NEGATIVE_INFINITY;
         const flush = () => {
           if (pending === undefined) return;
@@ -99,7 +113,7 @@ async function start() {
           if (stream === "stderr") printed = (printed + text).slice(-20_000);
           if (pending !== undefined && pending.stream !== stream) flush();
           pending = { stream, text: (pending?.text ?? "") + text };
-          if (performance.now() - flushed > 40) flush();
+          if (++writes <= EAGER || performance.now() - flushed > 40) flush();
         };
 
         let code: number;
@@ -122,7 +136,7 @@ async function start() {
           );
         } catch (error) {
           if (!(error instanceof Trap)) throw error;
-          write("stderr", TOO_DEEP);
+          write("stderr", error.deep ? TOO_DEEP : STOPPED);
           code = 1;
         }
         for (const stream of ["stdout", "stderr"] as const)
@@ -131,30 +145,33 @@ async function start() {
         if (code === 0) return "ok";
 
         const report = readFile(root, "playground/error");
-        const located =
-          report === undefined ? syntaxError(printed, program) : uncaught(report, program);
-        if (located === undefined) return "error";
-        const { start, end } = located.range;
-        const range = {
-          start: { ...start, line: start.line + firstLine },
-          end: { ...end, line: end.line + firstLine },
-        };
-        const diagnostic: Diagnostic = {
-          range,
-          severity: 1,
-          source: "ruby",
-          message: located.message,
-        };
-        return { status: "error", items: [{ kind: DIAGNOSTICS, data: [diagnostic] }] };
+        const located = report === undefined ? undefined : uncaught(report, program);
+        const found: Diagnostic[] = located ? [{ ...located, severity: 1, source: "ruby" }] : [];
+        // The line in the document of a line of the program; negative for one of the code before.
+        let first = firstLine;
+        if (report === undefined && refused(printed)) {
+          // With the code before it: a name that is a variable there can change how a line reads.
+          first -= before.split("\n").length;
+          found.push(...syntaxErrors(`${before}\n${program}`));
+        }
+        const data = found
+          .map(({ range: { start, end }, ...rest }) => ({
+            range: {
+              start: { ...start, line: start.line + first },
+              end: { ...end, line: end.line + first },
+            },
+            ...rest,
+          }))
+          .filter((d) => d.range.start.line >= firstLine);
+        return { status: "error", items: data.length > 0 ? [{ kind: DIAGNOSTICS, data }] : [] };
       },
 
-      types: ({ document }) =>
+      types: ({ document, step }) =>
         ask(document.text, async (ruby) => {
+          if (!ruby.loaded()) step("loading the types");
           const text = (await ruby.typed("types", document.text)) as string;
-          if (text.trim() === "") return [];
-          return [
-            { kind: "application/vnd.playground.code+json", data: { language: "ruby", text } },
-          ];
+          const data = { language: "ruby", text: text.trim() === "" ? NO_TYPES : text };
+          return [{ kind: "application/vnd.playground.code+json", data }];
         }),
 
       bytecode: ({ document }) =>

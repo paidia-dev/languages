@@ -2,8 +2,8 @@
 
 # What the package asks Ruby about a program it does not run: diagnostics, hover, completion, the
 # inferred types, the bytecode and the syntax tree. Runs in an instance that stays
-# (./playground.c, `--serve`): `$pg_call` answers a request, JSON in and out:
-# `[method, argument, …]`.
+# (./playground.c, `--serve`): `$pg_call` answers a request, JSON in and out: `[method, argument, …]`
+# with `[answer]`, or `[null, message]` if it raised.
 #
 # The sources, all from Ruby's own distribution and unmodified:
 #
@@ -15,8 +15,11 @@
 # TypeProf and the signatures take seconds to load, so `load` does it apart from the start; `hover`,
 # `complete` and `types` come after it.
 module Playground
-  # The constants of a Ruby that has loaded nothing.
-  CONSTANTS = Object.constants.to_h { [_1.to_s, true] }.freeze
+  # The names a program finds before it requires anything: constants, global variables, methods.
+  NAMES = ObjectSpace.each_object(Module).flat_map do
+    _1.constants(false) + _1.instance_methods(false) + _1.private_instance_methods(false) +
+      _1.singleton_methods(false)
+  end.concat(global_variables).to_h { [_1.to_s, true] }.except("Playground").freeze
 end
 
 require "json"
@@ -29,10 +32,20 @@ module Playground
   # LSP's completion item kinds.
   METHOD, VARIABLE, CLASS, KEYWORD = 2, 6, 7, 14
 
+  # A name of the text: `private` for a method no other object may call (a protected one too),
+  # `apart` for one that only its scope or its receiver offers.
+  Known = Struct.new(:kind, :private, :apart)
+
+  # The nodes at whose name TypeProf shows the type of what the name stands for.
+  USE = /::(Call|Constant(Path|Read|Write)|(Local|Instance|Class|Global)Variable(Read|Write))Node\z/
+
   class << self
     def answer(request)
       name, *arguments = JSON.parse(request)
-      JSON.generate(public_send(name, *arguments))
+      # A tree of a long expression is deeper than JSON's limit of 100.
+      JSON.generate([public_send(name, *arguments)], max_nesting: 0)
+    rescue StandardError, SystemStackError => error
+      JSON.generate([nil, error.message])
     end
 
     def version = RUBY_VERSION
@@ -73,19 +86,28 @@ module Playground
       @steps.size
     end
 
-    # The signature and the documentation of the name at the position, as Markdown.
+    # The signature and the documentation of the name at the position, as Markdown. Nothing where
+    # TypeProf's answer is for something else: a text, a key, a parameter that is never read.
     def hover(text, line, character)
       word, first, last = word_at(text, offset_of(text, line, character))
       return if word.nil? || ReplTypeCompletor::Result::RESERVED_WORDS.include?(word)
-      shown = @service.hover(FILE, position(text, first)) if infer(text)
+      node, scope = named_at(text, first)
+      return if node.nil?
+      infer(text)
+      return signature_of(node, word) if node.is_a?(Prism::DefNode)
+      # Where a variable gets its value from a block or an assignment to several, TypeProf shows the
+      # type of the whole: its first use has its own.
+      node = first_read(scope, node.name) or return unless node.class.name.match?(USE)
+      shown = @service.hover(FILE, position(text, name_of(node).start_character_offset)) if @parsed
       shown = nil if shown.nil? || shown.match?(/\A(\?\?\?|untyped\z)/)
       owner, method = shown&.match(/\A(.*?)#(\S+) : /m)&.captures
-      if method.nil?
+      if method.nil? && node.is_a?(Prism::CallNode)
         # What irb would document for the text up to the end of the word.
+        shown = nil
         documented = analyze(text[0...last])&.doc_namespace("")
         owner, method = documented.split(/[#.]/, 2) if documented&.match?(/[#.]#{Regexp.escape(word)}\z/)
         singleton = documented&.include?(".")
-      else
+      elsif method
         owner = owner[/\Asingleton\((.*)\)\z/, 1] || owner
         singleton = shown.start_with?("singleton(")
         owner = class_of(owner)
@@ -107,26 +129,31 @@ module Playground
       code(word) + prose(comments) if comments
     end
 
-    # Completion items at the position: `[label, kind, detail]`.
+    # Completion items at the position: `[label, kind, detail]`. Only names the program has: its own,
+    # Ruby's, and those of the libraries it requires; after a receiver, public ones.
     def complete(text, line, character)
       offset = offset_of(text, line, character)
       before = text[0...offset]
       prefix = before[/[\p{Alnum}_@$]*\z/]
       stem = before[0...before.size - prefix.size]
+      return required(before, prefix) if stem.match?(/\brequire(_relative)?[ (]*["'][^"'\n]*\z/)
       receiver = stem[/(&\.|::|(?<!\.)\.)\z/]
+      own = names_in(text)
+      libraries = libraries_of(text)
+      has = ->(name) { NAMES.key?(name) || own.key?(name) || (library_names[name] & libraries).any? }
       found = receiver ? members(text, stem, receiver, offset) : {}
-      analyze(before)&.then do |result|
-        locals = names_in_scope(before)
-        result.completion_candidates.each do |rest|
-          label = prefix + rest
-          next if found.key?(label) || hidden?(label)
-          found[label] = [kind_of(label, receiver, locals), nil]
-        end
+      # A receiver whose type is not known may be an object of any class of the text.
+      mine = own.select do |name, known|
+        next unless name.start_with?(prefix)
+        receiver ? found.empty? && known.kind == METHOD && !known.private : !known.apart
       end
-      unless receiver
-        methods_of(text).each { found[_1] ||= [METHOD, nil] unless prefix.match?(/\A[@$A-Z]/) }
+      found = found.select { |name, _| has[name] && !own[name]&.private }
+      analyze(before)&.completion_candidates&.each do |rest|
+        label = prefix + rest
+        found[label] ||= [kind_of(label, receiver), nil] if has[label] || !receiver && reserved?(label)
       end
-      found.map { |label, (kind, detail)| [label, kind, detail] }
+      mine.each { |name, known| found[name] ||= [known.kind, nil] }
+      found.map { |label, (kind, detail)| [label, own[label]&.kind || kind, detail] }
     end
 
     # The signatures TypeProf infers for the program, in RBS; nil if the text does not parse.
@@ -204,6 +231,43 @@ module Playground
       @parsed = false
     end
 
+    # Where a node's name is, if it has one.
+    def name_of(node)
+      return unless node.respond_to?(:name)
+      return node.message_loc if node.is_a?(Prism::CallNode)
+      node.respond_to?(:name_loc) ? node.name_loc : node.location
+    end
+
+    # The node whose name starts at an index of `text`, and the innermost scope that has a local
+    # variable of that name.
+    def named_at(text, index)
+      queue = [[Prism.parse(text).value, []]]
+      while (node, scopes = queue.shift)
+        scopes = [node, *scopes] if node.respond_to?(:locals)
+        if name_of(node)&.start_character_offset == index
+          return node, scopes.find { _1.locals.include?(node.name) }
+        end
+        queue.concat(node.compact_child_nodes.map { [_1, scopes] })
+      end
+    end
+
+    # The first place that reads the local variable `name` of `scope`, not one of the same name inside.
+    def first_read(scope, name)
+      queue = scope ? scope.compact_child_nodes : []
+      while (node = queue.shift)
+        return node if node.is_a?(Prism::LocalVariableReadNode) && node.name == name
+        next if node.respond_to?(:locals) && node.locals.include?(name)
+        queue.unshift(*node.compact_child_nodes)
+      end
+    end
+
+    # The signatures TypeProf infers for a method the text defines.
+    def signature_of(node, word)
+      found = []
+      @service.code_lens(FILE) { |range, type| found << type if range.first.lineno == node.location.start_line } if @parsed
+      code("#{word}: #{found.first}") if found.size == 1
+    end
+
     # What TypeProf knows after `receiver`, with the operator and the name being typed blanked.
     def members(text, stem, receiver, offset)
       rest = text[offset..].sub(/\A[\p{Alnum}_]*[?!]?/, "")
@@ -213,6 +277,8 @@ module Playground
       @service.completion(FILE, receiver, at) do |name, signature|
         label = name.to_s
         next if !label.match?(/\A[\p{Alpha}_]/) || label.end_with?("=") || label == "initialize"
+        owner, singleton = signature.match(/\A([\w:]*)([.#])/).captures
+        next if definition(owner.empty? ? "Object" : owner, name, singleton == ".")&.private?
         found[label] ||= [METHOD, signature]
       end
       found
@@ -222,38 +288,81 @@ module Playground
 
     def analyze(code) = ReplTypeCompletor.analyze(code, binding: Object.new.instance_eval { binding })
 
-    # Whether a name is a constant only of the libraries this file loads.
-    def hidden?(label)
-      label.match?(/\A[A-Z]\w*\z/) && Object.const_defined?(label) && !CONSTANTS.key?(label) &&
-        !$raw_rbs_env.class_decls.key?(type_name(label))
+    def reserved?(label) = ReplTypeCompletor::Result::RESERVED_WORDS.include?(label)
+
+    def kind_of(label, receiver)
+      return KEYWORD if !receiver && reserved?(label)
+      return VARIABLE if label.start_with?("@", "$")
+      label.match?(/\A[A-Z]/) ? CLASS : METHOD
     end
 
-    def kind_of(label, receiver, locals)
-      return KEYWORD if !receiver && ReplTypeCompletor::Result::RESERVED_WORDS.include?(label)
-      return VARIABLE if label.start_with?("@", "$") || locals.include?(label)
-      return CLASS if label.match?(/\A[A-Z]/)
-      METHOD
+    # The files a `require` finds.
+    def required(before, prefix)
+      analyze(before)&.completion_candidates.to_a.map { [prefix + _1, METHOD, nil] }
     end
 
-    # The local variables of the scopes open at the end of the text.
-    def names_in_scope(text)
-      found = []
-      queue = [Prism.parse(text).value]
-      while (node = queue.shift)
-        found.concat(node.locals.map(&:to_s)) if node.respond_to?(:locals)
-        queue.concat(node.compact_child_nodes)
+    # The names the text itself defines, each a `Known`.
+    def names_in(text)
+      found = {}
+      method = ->(name, private, apart = false) do
+        found[name.to_s] = Known.new(METHOD, private && found[name.to_s]&.private != false, apart)
       end
+      symbols = ->(call) { call.arguments&.arguments.to_a.grep(Prism::SymbolNode).map(&:unescaped) }
+      visit = lambda do |node, private|
+        node.locals.each { found[_1.to_s] ||= Known.new(VARIABLE, nil, true) } if node.respond_to?(:locals)
+        case node
+        in Prism::DefNode then method[node.name, private, !node.receiver.nil?]
+        in Prism::ClassNode | Prism::ModuleNode | Prism::ConstantWriteNode
+          found[node.name.to_s] = Known.new(CLASS)
+          # The members of `Struct.new(:a)` and `Data.define(:a)`.
+          if node in { value: Prism::CallNode[receiver: { name: :Struct | :Data }, name: :new | :define] => call }
+            symbols[call].each { method[_1, false] }
+          end
+        in Prism::CallNode[name: :private | :attr_reader | :attr_writer | :attr_accessor, receiver: nil]
+          symbols[node].each { method[_1, private] }
+          if node.name == :private
+            private = true
+            symbols[node].each { found[_1] = Known.new(METHOD, true) }
+          end
+        else
+          if node.class.name.match?(/::(Instance|Class|Global)Variable\w*(Write|Target)Node\z/)
+            found[node.name.to_s] = Known.new(VARIABLE)
+          end
+        end
+        node.compact_child_nodes.each do |child|
+          visit[child, private]
+          # `private` alone holds to the end of the class, or to the next `public`.
+          private = child.name != :public if child in Prism::CallNode[
+            name: :private | :protected | :public, arguments: nil
+          ]
+        end
+      end
+      visit[Prism.parse(text).value, false]
       found
     end
 
-    def methods_of(text)
-      found = []
-      queue = [Prism.parse(text).value]
-      while (node = queue.shift)
-        found << node.name.to_s if node.is_a?(Prism::DefNode) && node.receiver.nil?
-        queue.concat(node.compact_child_nodes)
+    # The libraries the text requires, with those they need, by the names of their signatures.
+    def libraries_of(text)
+      loader = RBS::EnvironmentLoader.new(core_root: nil)
+      text.scan(/^\s*require[ (]*["']([\w-]+)/) do |(name)|
+        loader.add(library: name, version: nil) if loader.has_library?(library: name, version: nil)
       end
-      found.uniq
+      loader.libs.map(&:name)
+    end
+
+    # The names that libraries define, as their signatures have them: `{ name => libraries }`.
+    def library_names
+      @library_names ||= Hash.new([]).tap do |found|
+        $raw_rbs_env.declarations.each do |declaration|
+          library = declaration.location.buffer.name.to_s[%r{/stdlib/([^/]+)/}, 1] or next
+          queue = [declaration]
+          while (entry = queue.shift)
+            name = entry.respond_to?(:new_name) ? entry.new_name : entry.respond_to?(:name) && entry.name
+            found[name.to_s.split("::").last] |= [library] if name
+            queue.concat(entry.members) if entry.respond_to?(:members)
+          end
+        end
+      end
     end
 
     # The class of a type as TypeProf shows it: an array literal is `[Integer, String]`, a hash

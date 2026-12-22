@@ -3,6 +3,7 @@
 #   packages.ruby            the package directory: manifest.json, the two workers, ruby.wasm, the
 #                            library bundles, the grammar and the examples, with their licences
 #   packages.ruby-wasm       CRuby 4.0 for WASI with its library (_ruby/wasm.nix)
+#   packages.ruby-licenses   the notices of all that is in the package (_ruby/licenses.nix)
 #   packages.ruby-libraries  the library bundles: ruby-lib.json, ruby-types.json and
 #                            ruby-docs.json (languages/ruby/library.ts)
 #   packages.ruby-workers    lsp.js and run.js, the two workers bundled, and the grammar
@@ -22,10 +23,12 @@
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
 # Licences: Ruby and its gems are Ruby's licence or BSD-2-Clause (taken as the latter); TypeProf,
-# Prism, minitest, libyaml and the grammar MIT; wasi-libc Apache-2.0 WITH LLVM-exception and MIT;
-# browser_wasi_shim MIT OR Apache-2.0. Parts of Ruby's source carry other permissive terms (its
-# LEGAL file, which travels with the package): BSD-3-Clause, BSD-4-Clause-UC, dtoa, Zlib (MD5),
-# BSL-1.0 (JSON's numbers) and Unicode's data.
+# repl_type_completor, Prism, minitest, libyaml and the grammar MIT; wasi-libc Apache-2.0 WITH
+# LLVM-exception and MIT, with musl (MIT), cloudlibc (BSD-2-Clause) and dlmalloc (CC0-1.0) in it;
+# browser_wasi_shim MIT OR Apache-2.0. Parts of Ruby's source carry other terms (its LEGAL file):
+# BSD-3-Clause, BSD-4-Clause-UC, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and Unicode's data, and
+# GPL-3.0-or-later WITH Bison-exception-2.2 for parse.c, Ruby's older parser, which Bison made: the
+# exception lets a program that is no parser generator carry it under its own terms.
 {
   inputs,
   lib,
@@ -62,7 +65,7 @@ let
         code
         diagnostics
       ];
-      timeoutMs = 60000;
+      timeoutMs = 120000;
     }
     {
       id = "bytecode";
@@ -92,8 +95,9 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
         koka-shim
-        ruby-wasm
+        ruby-licenses
         ruby-libraries
+        ruby-wasm
         ruby-workers
         ;
       # nixpkgs' version of Ruby is a set that prints as one.
@@ -105,7 +109,7 @@ let
       };
       source = {
         name = "Ruby";
-        description = "Ruby ${lib.versions.majorMinor version} in your browser: CRuby itself, compiled to WebAssembly, with most of its standard library. Threads, Timeout, processes and the network do not exist there.";
+        description = "Ruby ${lib.versions.majorMinor version} in your browser: CRuby itself, compiled to WebAssembly, with most of its standard library. Threads, Timeout, processes, the network and time zones do not exist there, and only some 500 fibers, or enumerators read with next, can be open at once.";
         aliases = [ "rb" ];
         extensions = [ ".rb" ];
         inherit version;
@@ -188,13 +192,13 @@ let
           (example "A syntax error" "syntax-error" // { status = "error"; })
           (example "Input and arguments" "input")
         ];
-        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND dtoa AND Zlib AND BSL-1.0 AND Unicode-3.0 AND MIT AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND dtoa AND Zlib AND BSL-1.0 AND Unicode-3.0 AND MIT AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later WITH Bison-exception-2.2";
       };
       src = pkgs.runCommand "playground-ruby-files" { } ''
         mkdir -p $out/examples
         cp ${ruby-workers}/* ${ruby-libraries}/* $out/
         cp ${ruby-wasm}/ruby.wasm $out/
-        cp ${ruby-wasm}/licenses/* $out/
+        cp ${ruby-licenses}/* $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${koka-shim}/LICENSE-APACHE $out/browser_wasi_shim.LICENSE-APACHE
         cp ${
@@ -229,6 +233,11 @@ in
             pkgs
             root
             ;
+        };
+
+        ruby-licenses = import ./_ruby/licenses.nix {
+          inherit pkgs;
+          inherit (config.packages) ruby-wasm;
         };
 
         ruby-libraries = pkgs.runCommand "ruby-libraries" { nativeBuildInputs = [ config.nodejs ]; } ''

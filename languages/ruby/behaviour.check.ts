@@ -7,7 +7,7 @@
  *   node languages/ruby/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
-import { startPackage } from "@paidia/core/conformance";
+import { type RunOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);
@@ -20,15 +20,22 @@ interface Range {
   end: { line: number; character: number };
 }
 
+type Tail<T> = T extends [unknown, ...infer Rest] ? Rest : never;
+
 let documents = 0;
 const open = (text: string) =>
   pkg.open(text, { uri: `playground:///behaviour/doc${++documents}.rb` });
 
-async function produce(output: string, text: string, more: Record<string, unknown> = {}) {
+async function produce(
+  output: string,
+  text: string,
+  more: Record<string, unknown> = {},
+  told: RunOptions = {},
+) {
   const uri = open(text);
   const { status, items } = await pkg.produce(
     { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand", ...more },
-    { timeoutMs: 120_000 },
+    { timeoutMs: 120_000, ...told },
   );
   const printed = (stream: string) =>
     items
@@ -42,11 +49,12 @@ async function produce(output: string, text: string, more: Record<string, unknow
     .flatMap((i: Item) => i.data as { range: Range; message: string }[]);
   return { status, items, out: printed("stdout"), err: printed("stderr"), diagnostics };
 }
-const run = (text: string, more?: Record<string, unknown>) => produce("run", text, more);
+const run = (...[text, more, told]: Tail<Parameters<typeof produce>>) =>
+  produce("run", text, more, told);
 
-/** The position of `|` in `text`, and the text without it. */
-function marked(text: string) {
-  const at = text.indexOf("|");
+/** The position of `mark` in `text`, and the text without it. */
+function marked(text: string, mark = "|") {
+  const at = text.indexOf(mark);
   const before = text.slice(0, at).split("\n");
   const position = { line: before.length - 1, character: (before.at(-1) ?? "").length };
   return { uri: open(text.slice(0, at) + text.slice(at + 1)), position };
@@ -59,8 +67,8 @@ async function complete(text: string) {
   })) as { label: string; detail?: string }[];
   return new Map(found.map((i) => [i.label, i.detail]));
 }
-async function hover(text: string) {
-  const { uri, position } = marked(text);
+async function hover(text: string, mark?: string) {
+  const { uri, position } = marked(text, mark);
   const found = (await pkg.request("textDocument/hover", { textDocument: { uri }, position })) as {
     contents: { value: string };
   } | null;
@@ -127,7 +135,7 @@ await check("what a page has not raises an exception that names it", async () =>
     ["Thread.new { 1 }", /NotImplementedError/],
     ['require "timeout"\nTimeout.timeout(1) { 1 }', /NotImplementedError/],
     ["Ractor.new { 1 }", /NotImplementedError|ThreadError/],
-    ["fork { 1 }", /fork\(\) function is unimplemented on this machine \(NotImplementedError\)/],
+    ["Process.fork", /fork\(\) function is unimplemented on this machine \(NotImplementedError\)/],
     ['require "socket"', /cannot load such file -- socket \(LoadError\)/],
     ['"日本".encode("Shift_JIS")', /ConverterNotFoundError/],
   ] as const) {
@@ -135,6 +143,44 @@ await check("what a page has not raises an exception that names it", async () =>
     assert.equal(status, "error", code);
     assert.match(err, message);
   }
+  // For an answer, even `nil`, a program would draw its own conclusion.
+  const { out } = await run(
+    [
+      '[-> { system("false") }, -> { `ls` }, -> { spawn("ls") }, -> { exec("ls") }, -> { fork { 1 } },',
+      ' -> { IO.popen("ls") }, -> { Kernel.system("ls") }, -> { Process.spawn("ls") }].each do |call|',
+      "  call.call",
+      "  puts :answered",
+      "rescue NotImplementedError => e",
+      '  puts "#{e.backtrace.first[/^main.rb:\\d/]} #{e.message}"',
+      "end",
+      "",
+    ].join("\n"),
+  );
+  const refusal = (line: number) => `main.rb:${line} this playground has no other programs\n`;
+  assert.equal(out, refusal(1).repeat(5) + refusal(2).repeat(3));
+  const zone = await run('2.times { ENV["TZ"] = "Asia/Tokyo" }\nputs Time.at(0).hour\n');
+  assert.equal(zone.out, "0\n");
+  assert.match(zone.err, /^main\.rb: TZ has no effect: .* only UTC and fixed offsets.*\n$/);
+  assert.equal((await run('ENV["TZ"] = "UTC"\nputs Time.at(0).zone\n')).err, "");
+});
+
+await check("files have times, rights and locks", async () => {
+  const { out, err } = await run(
+    [
+      'require "tempfile"; require "tmpdir"; require "pstore"; require "fileutils"',
+      'puts Tempfile.create("a") { |f| f.write("hi"); f.flush; File.read(f.path) }',
+      'puts Dir.mktmpdir { |d| File.write("#{d}/b", ""); Dir.children(d) }',
+      'store = PStore.new("s.pstore"); store.transaction { store[:a] = 1 }',
+      "puts store.transaction(true) { store[:a] }",
+      'File.write("w", "1"); puts File.writable?("w"), (Time.now - File.mtime("w")).abs < 60',
+      'FileUtils.touch("w", mtime: Time.at(1000)); puts File.mtime("w").to_i',
+      'File.write("w", "2", mode: "a"); puts File.read("w"), File.mtime("w").to_i > 1000',
+      'Dir.mkdir("d"); puts((Dir.mkdir("d") rescue $!.class))',
+      "",
+    ].join("\n"),
+  );
+  assert.equal(err, "");
+  assert.equal(out, "hi\nb\n1\ntrue\ntrue\n1000\n12\ntrue\nErrno::EEXIST\n");
 });
 
 await check("an exception is at its place, with the columns Ruby knows", async () => {
@@ -149,6 +195,24 @@ await check("an exception is at its place, with the columns Ruby knows", async (
   assert.match(diagnostics[0]?.message ?? "", /upcaze.*Did you mean/s);
   const inside = await run('require "json"\ndef f = JSON.parse("{")\nf\n');
   assert.equal(inside.diagnostics[0]?.range.start.line, 1);
+  // Frames of an enumerator have no file.
+  const next = await run('e = Enumerator.new { |y| y << 1; raise "no" }\ne.next\ne.next\n');
+  assert.match(next.err, /^main\.rb:1:in 'block in <main>': no \(RuntimeError\)/);
+  assert.equal(next.diagnostics[0]?.range.start.line, 0);
+});
+
+await check("a syntax error is at its place, in a long line too", async () => {
+  const long = `${"a = 1; ".repeat(20)}`;
+  const { status, err, diagnostics } = await run(`${long}x = = 1\n`);
+  assert.equal(status, "error");
+  assert.match(err, /^main\.rb: main\.rb:1: syntax errors found \(SyntaxError\)/);
+  assert.deepEqual(diagnostics[0]?.range.start, { line: 0, character: long.length + 2 });
+  // After a setup in which `x` is a variable, `x /2` is a division.
+  const context = [{ role: "setup", name: "setup", text: "x = 4\n" }];
+  const after = await run("puts x /2\ny = = 1\n", { context });
+  assert.match(after.err, /^main\.rb: main\.rb:2: syntax errors found/);
+  assert.doesNotMatch(after.err, /playground/);
+  assert.deepEqual(after.diagnostics[0]?.range.start, { line: 1, character: 2 });
 });
 
 await check("exit, abort and at_exit end a program as in a terminal", async () => {
@@ -156,6 +220,9 @@ await check("exit, abort and at_exit end a program as in a terminal", async () =
   assert.deepEqual([done.status, done.out], ["ok", "hi\nbye\n"]);
   const failed = await run('abort "no"\n');
   assert.deepEqual([failed.status, failed.err, failed.diagnostics], ["error", "no\n", []]);
+  const signal = await run("begin\n  raise Interrupt\nensure\n  puts :last\nend\n");
+  assert.deepEqual([signal.status, signal.out], ["error", "last\n"]);
+  assert.equal(signal.err, "main.rb:2:in '<main>': Interrupt (Interrupt)\n");
 });
 
 await check("endless recursion is a SystemStackError a program can rescue", async () => {
@@ -173,7 +240,7 @@ await check("blocks nest deep; without end, the program ends with the reason", a
   const endless = await run(visit("if false"));
   assert.equal(endless.status, "error");
   assert.equal(endless.out, "start\n");
-  assert.match(endless.err, /stack level too deep/);
+  assert.match(endless.err, /^main\.rb: stack level too deep/);
   assert.equal((await run("puts 1\n")).out, "1\n");
 });
 
@@ -184,13 +251,48 @@ await check("hidden code shares the program's scope and not its line numbers", a
   assert.equal(out, '6\n"rest\\n"\n1\n');
   assert.equal(err, "main.rb:2:in '<main>': no (RuntimeError)\n");
   assert.equal(diagnostics[0]?.range.start.line, 3);
+  const context = [{ role: "setup", name: "setup", text: "def f = raise('no')\n" }];
+  const frames = await run("def g = caller\np g, caller, caller_locations(0).size\nf\n", {
+    context,
+  });
+  assert.equal(frames.out, "[\"main.rb:2:in '<main>'\"]\n[]\n1\n");
+  assert.doesNotMatch(frames.err, /playground/);
 });
 
-await check("output keeps its order and arrives while the program sleeps", async () => {
-  const started = performance.now();
-  const { items } = await run("$stderr.puts 1\nputs 2\n$stderr.puts 3\nsleep 0.3\nputs 4\n");
-  assert.ok(performance.now() - started >= 300);
+await check("output keeps its order and arrives while the program goes on", async () => {
+  let seen = "";
+  const at = new Map<string, number>();
+  const { items } = await run(
+    "$stderr.puts 1\nputs 2\n$stderr.puts 3\nsleep 0.5\nputs 4\n",
+    {},
+    {
+      onItems: (batch) => {
+        for (const item of batch) {
+          seen += (item.data as { text: string }).text;
+          at.set(seen, performance.now());
+        }
+      },
+    },
+  );
   assert.equal(items.map((i: Item) => (i.data as { text: string }).text).join(""), "1\n2\n3\n4\n");
+  assert.equal(seen, "1\n2\n3\n4\n");
+  const waited = (at.get(seen) ?? 0) - (at.get("1\n2\n3\n") ?? Number.POSITIVE_INFINITY);
+  assert.ok(waited > 400, `3 came ${Math.round(waited)} ms before 4`);
+  // No sleep, and no end: what it wrote at first is there.
+  let printed = "";
+  const endless = produce(
+    "run",
+    'puts "a"\nputs "b"\n3.times { puts _1 }\nloop {}\n',
+    {},
+    {
+      timeoutMs: 10_000,
+      onItems: (batch) => {
+        for (const item of batch) printed += (item.data as { text: string }).text;
+      },
+    },
+  );
+  await assert.rejects(endless);
+  assert.equal(printed, "a\nb\n0\n1\n2\n");
 });
 
 const STACK = [
@@ -206,13 +308,20 @@ const STACK = [
   "",
 ].join("\n");
 
-await check("Types are the signatures TypeProf infers", async () => {
-  const { status, items } = await produce("types", `${STACK}Stack.new.push(1)\n`);
-  assert.equal(status, "ok");
-  assert.match(
-    (items[0]?.data as { text: string } | undefined)?.text ?? "",
-    /def push: \(Integer\) -> Stack/,
-  );
+await check("Types are the signatures TypeProf infers, for two programs at once too", async () => {
+  // The first loads the types; the second and a run are answered meanwhile or after.
+  const steps: string[] = [];
+  const [stack, none, ran] = await Promise.all([
+    produce("types", `${STACK}Stack.new.push(1)\n`, {}, { onStep: (step) => steps.push(step) }),
+    produce("types", "puts 1\n"),
+    run("puts 2\n"),
+  ]);
+  const text = ({ items }: typeof stack) =>
+    (items[0]?.data as { text: string } | undefined)?.text ?? "";
+  assert.deepEqual([stack.status, none.status, ran.out], ["ok", "ok", "2\n"]);
+  assert.match(text(stack), /def push: \(Integer\) -> Stack/);
+  assert.match(text(none), /^# The program defines no class/);
+  assert.deepEqual(steps, ["loading the types"]);
 });
 
 await check(
@@ -227,6 +336,8 @@ await check(
     assert.deepEqual([...new Set(data.mappings.map((m) => m.to.start.line))], [0, 1]);
     const tree = await produce("tree", "x = 1\nputs x\n");
     assert.match(JSON.stringify(tree.items[0]?.data), /"LocalVariableWrite x".*"Call puts"/);
+    const sum = await produce("tree", `puts ${Array(300).fill("1").join(" + ")}\n`);
+    assert.equal(sum.status, "ok");
     for (const output of ["types", "bytecode", "tree"]) {
       const broken = await produce(output, "x = = 1\n");
       assert.equal(broken.status, "error");
@@ -246,6 +357,19 @@ await check("completion knows the program's classes, Ruby's and the names in sco
   assert.ok(names.has("prices") && names.has("print") && !names.has("Prism"));
   assert.ok((await complete("St|")).has("Struct"));
   assert.ok((await complete('require "js|')).has("json"));
+  // What a call can reach, and nothing this package loads for itself.
+  const list = await complete("[1, 2].|");
+  assert.ok(list.has("first"));
+  for (const name of ["puts", "system", "to_json"]) assert.ok(!list.has(name), name);
+  assert.ok((await complete('require "json"\n[1, 2].to_|')).has("to_json"));
+  for (const text of ["RB|", "Play|"]) assert.equal((await complete(text)).size, 0, text);
+  const stack = `${STACK}Point = Struct.new(:left, :top)\n`;
+  assert.ok((await complete(`${stack}St|`)).has("Stack"));
+  assert.ok((await complete(STACK.replace("@items << x", "@it|"))).has("@items"));
+  assert.ok((await complete(`${stack}here = Point.new(1, 2)\nhere.|`)).has("left"));
+  const hidden = "class A\n  def x = 1\n  private def y = 2\nend\nA.new.|";
+  const members = await complete(hidden);
+  assert.ok(members.has("x") && !members.has("y"));
 });
 
 await check("hover gives signatures, documentation and types", async () => {
@@ -271,6 +395,9 @@ await check("hover gives signatures, documentation and types", async () => {
     /Stack#push: \(Integer\) -> Stack/,
   );
   assert.equal(await hover("if tr|ue then 1 end"), undefined);
+  // A definition has its own signature, a block's parameter its value's type.
+  assert.match((await hover('def ba|rk = "w"\nbark')) ?? "", /bark: -> String/);
+  assert.match((await hover("[1, 2].each do |^i|\n  puts i\nend", "^")) ?? "", /i: Integer/);
 });
 
 await pkg.close();

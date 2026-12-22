@@ -18,6 +18,7 @@ import {
   PreopenDirectory,
   WASI,
 } from "@bjorn3/browser_wasi_shim";
+import { touch } from "./files.ts";
 
 /** The files of a bundle, as the build writes them (./library.ts): path to text. */
 export type Bundle = Record<string, string>;
@@ -40,7 +41,7 @@ export function addFiles(root: Map<string, Inode>, files: Record<string, string>
       }
       directory = (next as Directory).contents;
     }
-    directory.set(name, new File(encoder.encode(text)));
+    directory.set(name, touch(new File(encoder.encode(text))));
   }
 }
 
@@ -59,27 +60,44 @@ export interface Host {
   idle?(): void;
 }
 
-/** The module stopped: the browser's stack, a buffer of the module's own or its memory is full. */
-export class Trap extends Error {}
+/** The module stopped instead of Ruby ending. */
+export class Trap extends Error {
+  /**
+   * Whether the stack is known to be full: the browser's, or a buffer Asyncify saves the module's in.
+   * Otherwise the memory may be, or Ruby failed: nothing says which.
+   */
+  readonly deep: boolean;
+  constructor(message: string, deep = false, options?: ErrorOptions) {
+    super(message, options);
+    this.deep = deep;
+  }
+}
 
 /** Runs `run`, turning the ways a browser says that a module stopped into `Trap`. */
-function guarded<T>(run: () => T): T {
+function guarded<T>(instance: WebAssembly.Instance, run: () => T): T {
   try {
     return run();
   } catch (error) {
     // Chromium and WebKit throw a RangeError when the stack is full, Firefox an InternalError.
-    if (
-      error instanceof WebAssembly.RuntimeError ||
-      error instanceof RangeError ||
-      (error instanceof Error && error.name === "InternalError")
-    )
-      throw new Trap(error.message, { cause: error });
-    throw error;
+    const stack = error instanceof Error && /call stack|recursion/i.test(error.message);
+    if (!stack && !(error instanceof WebAssembly.RuntimeError)) throw error;
+    throw new Trap(error.message, stack || overfull(instance), { cause: error });
+  }
+}
+
+/** Whether Asyncify saved more of the stack than its buffer holds: its own check then fails again. */
+function overfull(instance: WebAssembly.Instance): boolean {
+  try {
+    (instance.exports as unknown as Exports).asyncify_stop_unwind();
+    return false;
+  } catch {
+    return true;
   }
 }
 
 interface Exports {
   memory: WebAssembly.Memory;
+  asyncify_stop_unwind(): void;
   pg_alloc(size: number): number;
   pg_call(length: number): number;
   pg_answer(): number;
@@ -133,7 +151,7 @@ function start(
       },
     } as WebAssembly.ModuleImports,
   });
-  return { code: guarded(() => wasi.start(instance)), instance };
+  return { code: guarded(instance, () => wasi.start(instance)), instance };
 }
 
 /**
@@ -168,7 +186,7 @@ export function serveScript(
     const at = ruby.pg_alloc(bytes.length);
     if (at === 0) throw new Trap("out of memory");
     new Uint8Array(ruby.memory.buffer).set(bytes, at);
-    const length = guarded(() => ruby.pg_call(bytes.length));
+    const length = guarded(instance, () => ruby.pg_call(bytes.length));
     const size = length < 0 ? -length - 1 : length;
     const start = ruby.pg_answer();
     if (start === 0) throw new Trap("out of memory");

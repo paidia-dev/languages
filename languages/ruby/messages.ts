@@ -1,7 +1,7 @@
 /**
  * What Ruby says about a program, as the editor needs it: the place of the exception that ended a
- * run, the place of a syntax error, and the source line of each instruction in a bytecode listing.
- * The program is the file `main.rb`.
+ * run, and the source line of each instruction in a bytecode listing. The program is the file
+ * `main.rb`.
  */
 import type { Range } from "@paidia/protocol";
 
@@ -39,39 +39,6 @@ export function uncaught(report: string, program: string): Located | undefined {
   };
 }
 
-/**
- * The first syntax error Ruby printed: `main.rb: main.rb:7: syntax errors found (SyntaxError)`, then the
- * code, each line at fault marked `>` with its errors under it:
- *
- *     > 1 | def greet(name)
- *         | ^~~ expected an `end` to close the `def` statement
- */
-export function syntaxError(printed: string, program: string): Located | undefined {
-  const found = /^(?:main\.rb: )?main\.rb:(\d+): (syntax errors? found) \(SyntaxError\)$/m.exec(
-    printed,
-  );
-  if (!found) return undefined;
-  const lines = program.split("\n");
-  let line = Math.min(Number(found[1]), lines.length) - 1;
-  for (const text of printed.slice(found.index).split("\n")) {
-    const numbered = /^> *(\d+) \| /.exec(text)?.[1];
-    if (numbered !== undefined) line = Number(numbered) - 1;
-    const error = /^ *\| ( *)(\^~*) (.*)$/.exec(text);
-    if (!error) continue;
-    const [, before = "", marked = "", message = ""] = error;
-    // Ruby counts columns as a terminal shows them: only for plain ASCII are they the editor's.
-    const plain = /^[ -~]*$/.test(lines[line] ?? "");
-    const at = (character: number) => ({ line, character });
-    return {
-      range: plain
-        ? { start: at(before.length), end: at(before.length + marked.length) }
-        : codeOf(lines, line),
-      message,
-    };
-  }
-  return { range: codeOf(lines, line), message: found[2] ?? "syntax error" };
-}
-
 /** For each instruction of a listing (its line, from 0), the source line it came from (from 0). */
 export function instructionLines(listing: string): { line: number; source: number }[] {
   const found: { line: number; source: number }[] = [];
@@ -87,10 +54,14 @@ export function instructionLines(listing: string): { line: number; source: numbe
   return found;
 }
 
+/** Whether Ruby said that the program has a syntax error, and so did not run it. */
+export const refused = (printed: string): boolean =>
+  /^(?:main\.rb: )?main\.rb:\d+: syntax errors? found \(SyntaxError\)$/m.test(printed);
+
 /**
- * What to say when the module stops instead of Ruby ending: the browser's stack, or a buffer that
- * Ruby's WebAssembly build saves its stack in, is full. Ruby's own `SystemStackError` covers calls
- * of methods written in Ruby; it does not see these.
+ * What to say when the module stops instead of Ruby ending. Ruby's own `SystemStackError` covers
+ * calls of methods written in Ruby; it does not see the stack of nested blocks.
  */
 export const TOO_DEEP =
   "main.rb: stack level too deep: calls and blocks are nested deeper than the browser allows\n";
+export const STOPPED = "main.rb: Ruby stopped: out of memory or stack\n";

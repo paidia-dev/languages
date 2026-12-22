@@ -77,19 +77,21 @@ test("Ruby runs a program, answers hover and completion, and shows a syntax erro
   expect(boom.streamed).toContain("Did you mean?  sum");
   expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
 
-  // The stack each browser gives a worker ends in its own way: always with the reason, and the
-  // next run works.
+  // Endless recursion: of methods, which a program can rescue; through blocks, where the browser's
+  // stack or a buffer of the module's ends first, and the run ends with the reason. The next run works.
   const rescued = await run(
     "deep",
     "def f(n) = f(n + 1)\nbegin\n  f(0)\nrescue SystemStackError\n  puts :rescued\nend\n",
   );
-  expect(rescued.streamed).toMatch(/rescued|stack level too deep/);
-  const nested = await run(
-    "nested",
-    "def f(n) = [n].each { |x| [x].each { |y| f(y + 1) } }\nf(0)\n",
-  );
-  expect(nested.status).toBe("error");
-  expect(nested.streamed).toContain("stack level too deep");
+  expect(rescued.streamed).toContain("rescued");
+  for (const method of ["each", "sort_by"]) {
+    const nested = await run(
+      `nested-${method}`,
+      `def f(n) = [n].${method} { |x| [x].${method} { |y| f(y + 1) } }\nf(0)\n`,
+    );
+    expect(nested.status).toBe("error");
+    expect(nested.streamed).toContain("stack level too deep");
+  }
   const blocks = await run(
     "blocks",
     "def f(n) = n.zero? ? 0 : [n].sum { |x| 1 + f(x - 1) }\nputs f(200)\n",

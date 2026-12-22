@@ -1263,20 +1263,31 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   programs (a `Struct.new` with a block).
 - **Four outputs,** each of its own: `run`; `types`, the program's signatures as TypeProf infers
   them; `bytecode`, the instructions of Ruby's virtual machine, linked to their lines; `tree`,
-  Prism's syntax tree. Only `run` runs the program. The other three follow the text.
-- **What cannot work, and how the reader learns it.**
+  Prism's syntax tree. Only `run` runs the program. The other three follow the text. `types` is an
+  estimate: TypeProf puts the methods defined in a block of `Struct.new` in `Object`, for example.
+- **What cannot work, and how the reader learns it.** The package's description names it too.
 
   | What | What happens |
   |---|---|
-  | `Thread`, `Timeout`, `Ractor`, `fork` | WASI has none: `NotImplementedError` at the call |
-  | other programs | `system` gives `nil`, as for a command that cannot run; backquotes raise |
+  | `Thread`, `Timeout`, `Ractor` | WASI has none: `NotImplementedError` at the call |
+  | other programs: `system`, backquotes, `spawn`, `exec`, `fork`, `IO.popen` | `NotImplementedError`: "this playground has no other programs". Not `nil`, from which a program would draw a conclusion |
   | sockets, openssl, zlib | `require` raises `LoadError` |
   | gems | no RubyGems: `require` finds the standard library and the bundled gems below |
+  | time zones | times are UTC; fixed offsets work. A program that sets `TZ` to another zone is told on stderr |
+  | many fibers | each takes about 2 MB and 6 ms, and so does each `Enumerator` on which `next` or `peek` is called: 500 can be open at once, and as Ruby frees finished ones late, a merge sort of 2,000 numbers with `next` ends in `NoMemoryError` |
   | endless recursion of methods | `SystemStackError`, which a program can rescue |
   | endless recursion through blocks | WebAssembly's own stack ends first: the run ends with "stack level too deep", which a program cannot rescue |
 
-  Fibers, exceptions, `catch`, `Enumerator` and lazy sequences work. The package's description
-  names what is missing.
+  A run that stops for another reason ends with "Ruby stopped: out of memory or stack".
+- **Files** are in memory and new for each run. `languages/ruby/files.ts` adds to the WASI shim what
+  `Tempfile`, `Dir.mktmpdir`, `File.writable?`, `File.mtime`, `FileUtils.touch` and `Dir.mkdir` ask
+  for: rights, times and `EEXIST`. `flock` always succeeds. Missing are symbolic links and
+  `File.chmod`, which raise, and the times of directories, which stay those of their creation (1970
+  for the one a program starts in).
+- **Output** goes out at once for the first 100 writes, then in batches of 40 ms. Of a program that
+  writes more and then never ends, the writes of the last 40 ms are lost.
+- **Differs from a desktop:** integers of the machine have 4 bytes (`1.size`, `[1].pack("l!")`), and
+  `Math.gamma` can differ in the last digit.
 - **The library.** Ruby's standard library without what needs the missing extensions, and the
   bundled gems abbrev, base64, benchmark, bigdecimal, csv, getoptlong, logger, matrix, minitest,
   observer, ostruct, prime and pstore. test-unit is left out: it does in 80 KB what minitest does in
@@ -1285,20 +1296,21 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   signatures 0.15 MB, and the signatures with their documentation 0.4 MB. Only the editor's worker
   loads the last. A page that only runs programs still downloads TypeProf for the output `types`:
   the build tools have no way yet to mark a file as loaded on demand.
-- **Times.** Measured in the framework's harness page on 16 cores at a load of about 80, so none
-  is a full-speed figure. The last two columns hold the whole browser to half a core.
+- **Times.** Measured in the framework's harness page on 16 cores at a load of 65 to 85, so none is a
+  full-speed figure. The last three columns hold the whole browser to half a core.
 
-  | | Chromium | Firefox | WebKit | Chromium, half a core | Firefox, half a core |
-  |---|---|---|---|---|---|
-  | both workers start (files from the same machine) | 1.8 s | 1.4 s | 2.0 s | 4.1 s | 2.2 s |
-  | the first run after that | 0.4 s | 0.2 s | 0.4 s | 1.9 s | 0.2 s |
-  | the next run | 0.2 s | 0.1 s | 0.4 s | 1.2 s | 0.2 s |
-  | a run that ends in an exception | 0.8 s | 0.3 s | 0.9 s | 3.1 s | 1.6 s |
-  | the first `types`, which loads TypeProf | 4.5 s | 5.6 s | 9.4 s | 9.9 s | 10.8 s |
-  | `types` after that | under 0.1 s | under 0.1 s | under 0.1 s | under 0.1 s | under 0.1 s |
+  | | Chromium | Firefox | WebKit | Chromium, half | Firefox, half | WebKit, half |
+  |---|---|---|---|---|---|---|
+  | both workers start (files from the same machine) | 1.7 s | 1.4 s | 1.9 s | 3.6 s | 2.1 s | 5.2 s |
+  | the first run after that | 0.4 s | 0.1 s | 0.4 s | 1.4 s | 0.2 s | 1.8 s |
+  | the next run | 0.3 s | 0.1 s | 0.3 s | 0.6 s | 0.3 s | 1.6 s |
+  | a run that ends in an exception | 0.4 s | 0.3 s | 0.8 s | 1.6 s | 1.7 s | 4.9 s |
+  | the first `types`, which loads TypeProf | 5.9 s | 4.2 s | 7.6 s | 12.9 s | 11.9 s | 55 s |
+  | the first hover, which loads the documentation too | 5.4 s | 7.7 s | 7.9 s | 8.7 s | 6.9 s | 39 s |
 
-  At a load of 100 to 150 the first `types` took up to 20 s (WebKit). The limits are three times
-  that for `types`, 60 s, and 20 s for the other outputs.
+  Later answers of `types` and hover take under 0.1 s, `types` in WebKit on half a core 0.4 s. The limits are
+  at least twice the slowest figure: 120 s for `types`, which says that it is loading, and 20 s for the
+  other outputs. The editor gives up a hover after 30 s; the types go on loading and a later hover has them.
 
 Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (the library, what
 cannot work, deep recursion, the editor's answers), the unit tests of `messages.ts` and the spec in

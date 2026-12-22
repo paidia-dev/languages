@@ -3,7 +3,8 @@
 #   ruby.wasm   CRuby with its extensions linked in and languages/ruby/playground.c as its main
 #   lib/        the standard library as Ruby installs it (`lib/ruby/4.0.0`)
 #   gems/<n>/   gems of Ruby's own distribution, as they are in its source, by name
-#   licenses/   the licences of Ruby, its gems, libyaml and wasi-libc
+#   licenses/   the licences of Ruby, TypeProf, minitest, libyaml and wasi-libc; licenses.nix adds
+#               the other notices
 #
 # Whose build this is: WASI is a platform of CRuby itself (`wasm/` in its source: setjmp, fibers
 # and the garbage collector's stack scan through Binaryen's Asyncify), and the configuration is

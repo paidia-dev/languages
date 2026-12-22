@@ -6,6 +6,8 @@ import SERVER from "./server.rb?raw";
 export interface Server {
   /** Calls a method of ./server.rb that needs only Ruby itself. */
   call(method: string, ...args: unknown[]): unknown;
+  /** Whether the types are there, or on their way. */
+  loaded(): boolean;
   /** Calls one that needs the types, after loading them if this is the first. */
   typed(method: string, ...args: unknown[]): Promise<unknown>;
 }
@@ -36,23 +38,34 @@ export function startServer(
   let ruby = boot();
 
   const call = (method: string, ...args: unknown[]): unknown => {
+    let answer: string;
     try {
-      return JSON.parse(ruby.ask(JSON.stringify([method, ...args])));
+      answer = ruby.ask(JSON.stringify([method, ...args]));
     } catch (error) {
       // An instance that trapped is of no more use.
       if (error instanceof Trap) ruby = boot();
       throw error;
     }
+    const [value, message] = JSON.parse(answer) as [unknown, string?];
+    if (message !== undefined) throw new Error(message);
+    return value;
   };
-  const load = async (root: Map<string, Inode>) => {
-    for (const bundle of await types()) addFiles(root, bundle);
-    while ((call("load") as number) > 0) await new Promise((done) => setTimeout(done));
+  const load = async (it: typeof ruby) => {
+    for (const bundle of await types()) addFiles(it.root, bundle);
+    while (it === ruby && (call("load") as number) > 0)
+      await new Promise((done) => setTimeout(done));
   };
   return {
     call,
+    loaded: () => ruby.loaded !== undefined,
     typed: async (method, ...args) => {
-      ruby.loaded ??= load(ruby.root);
-      await ruby.loaded;
+      // Calls for other documents are answered meanwhile. If one of them stops this Ruby, the next
+      // loads them again.
+      for (let it: typeof ruby | undefined; it !== ruby; ) {
+        it = ruby;
+        it.loaded ??= load(it);
+        await it.loaded;
+      }
       return call(method, ...args);
     },
   };
