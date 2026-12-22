@@ -100,6 +100,7 @@
             PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
             E2E_HARNESS = harness;
             E2E_DOCS = config.packages.site;
+            E2E_LANGUAGES = toString packageIds;
           };
         };
 
@@ -116,6 +117,7 @@
               export E2E_HARNESS
               : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
               export E2E_DOCS
+              export E2E_LANGUAGES=${lib.escapeShellArg (toString packageIds)}
               node tests/prepare.ts .cache/e2e && exec playwright test "$@"
             '';
           }

@@ -4,12 +4,16 @@
  * same): the home page's playgrounds run, every language has a page with its
  * examples, and nothing pushes a phone's screen sideways.
  *
- * Needs E2E_DOCS (the built site), which the `e2e` check and command set.
+ * Needs E2E_DOCS (the built site) and E2E_LANGUAGES (the ids of modules/flake-module.nix's
+ * `packageIds`; a language that runs only on a remote, Lean, is not among them), which the `e2e`
+ * check and command set.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { DOCS } from "./sites.ts";
 
 test.skip(!process.env["E2E_DOCS"], "no site (E2E_DOCS)");
+
+const LANGUAGES = (process.env["E2E_LANGUAGES"] ?? "").split(" ").filter(Boolean);
 
 const violations = (page: Page) => {
   const found: string[] = [];
@@ -47,9 +51,12 @@ test("every language has a page of examples, and no page reports a policy violat
   const found = violations(page);
   await page.goto(`${DOCS}/languages/`);
   const links = page.locator(".languages a");
-  // Nineteen languages and the five logics: no template, no test package.
-  await expect(links).toHaveCount(24);
-  for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+  // Every package of the repository's list (E2E_LANGUAGES), and no template or test package.
+  const pages = LANGUAGES.map((id) => `/languages/${id}/`);
+  await expect(links).toHaveCount(pages.length);
+  const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  expect(hrefs.sort()).toEqual(pages.sort());
+  for (const href of hrefs) {
     await page.goto(`${DOCS}${href}`);
     await expect(page.locator("paidia-playground .pg-run").first()).toBeVisible();
   }
