@@ -12,11 +12,12 @@
  */
 import { serve } from "@paidia/worker";
 import { load, type Scala } from "./compiler.ts";
+import { explain, loadSite, type Site } from "./site.ts";
 import { documentDiagnostics, sources } from "./sources.ts";
 
 const DEBOUNCE_MS = 300;
 
-function start(scala: Scala) {
+function start(scala: Scala, { libraries, own }: Site) {
   const newest = new Map<string, number>();
   serve({
     name: "scala",
@@ -25,8 +26,8 @@ function start(scala: Scala) {
       newest.set(document.uri, document.version);
       await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
       if (newest.get(document.uri) !== document.version) return [];
-      const compiled = await scala.compile(sources(document.text));
-      return documentDiagnostics(compiled.diagnostics);
+      const compiled = await scala.compile(sources(document.text, own));
+      return explain(documentDiagnostics(compiled.diagnostics, own), document.text, libraries);
     },
   });
 }
@@ -35,9 +36,10 @@ const scope = globalThis as unknown as {
   playground: { starting(promise: PromiseLike<unknown>): void };
 };
 scope.playground.starting(
-  load().then(async (scala) => {
+  loadSite().then(async (site) => {
+    const scala = await load(site.types);
     // The first compile reads the class path: before the first document, not after it.
-    await scala.compile(sources("object Warm\n"));
-    start(scala);
+    await scala.compile(sources("object Warm\n", site.own));
+    start(scala, site);
   }),
 );

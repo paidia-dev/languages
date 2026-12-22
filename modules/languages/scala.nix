@@ -3,7 +3,7 @@
 # Scala.js to WebAssembly. Diagnostics as the reader types, and Run: the program
 # is compiled and linked to JavaScript in the browser, then imported.
 #
-#   engines.scala pkgs { id ? ; name ? ; aliases ? }
+#   engines.scala pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? }
 #                             the package directory built by `lib.mkLanguage'
 #   packages.scala            that
 #   packages.scala-compiler   the fork's browser bundle (the npm package
@@ -20,6 +20,21 @@
 #                             cancellation
 #   checks.scala-examples     the examples again, as the kit does not count them
 #                             separately
+#   checks.scala-libraries    `fansi' and a package of the site's own in the run and
+#                             the editor, a missing import's message, and what
+#                             stops the build (./_libraries-check.nix)
+#
+# `engines.scala pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }' adds
+# libraries (./_libraries.nix; docs/plan.md L62). A library is
+# `{ dep = "com.lihaoyi::fansi::0.5.1"; hash = "sha256-…"; }', the words of Scala's
+# build tools: _scala/published.nix has Coursier fetch it from Maven Central, for
+# Scala 3 and Scala.js 1, with what it needs. Or it is a jar, or a directory of
+# jars. languages/scala/libraries.ts makes two files of each jar: the types, which
+# both workers' compilers read, and the Scala.js code, which a run links. A source
+# is a file or a directory of Scala: its text is compiled with each program, as the
+# compiler of a page writes no TASTy; the build compiles it once, to see that it
+# does. A library's macros do not run: the compiler would first link itself anew
+# with them, for most of a minute, and lacks parts of Java that they use.
 #
 # Two workers (the framework's docs/protocol.md §3), each running the fork's own
 # worker (BrowserIDEWorker, inside the compiler's module) behind a small bridge
@@ -128,11 +143,38 @@ let
     "jspi"
   ];
 
+  # `libraries': what Maven Central has for Scala.js, by the words of Scala's
+  # build tools, or jars; `sources': files and directories of Scala.
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) scala-grammar scala-workers;
+      inherit (self.packages.${system}) scala-compiler scala-grammar scala-workers;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = id;
+        inherit libraries sources;
+        kind = "`{ dep = \"org::name::version\"; hash = …; }', or a jar or a directory of jars";
+        describe = import ./_scala/published.nix { inherit lib pkgs; };
+        scripts = map (f: root + "/${f}") [
+          "compiler.ts"
+          "jar.ts"
+          "libraries.ts"
+          "zip.ts"
+        ];
+        arguments = [ "${scala-workers}" ];
+        # The compiler's file system, by the name that compiler.ts imports it.
+        setup = ''
+          mkdir -p node_modules/scala3-compiler-sjs-browser
+          cp ${scala-compiler}/memory-fs.js node_modules/scala3-compiler-sjs-browser/
+        '';
+      };
+      # A published library's files, and the text of a source.
+      libraryFiles =
+        ends: added.files (lib.optionals (libraries != [ ]) ends ++ lib.optional (sources != { }) ".json");
       source = {
         name = "Scala";
         description = "Scala 3, compiled in your browser by the Scala 3 compiler itself (EPFL's WebAssembly build): its errors and warnings as you type. The program is linked by Scala.js and runs there too. Safari cannot run it yet: it is far too slow there.";
@@ -179,7 +221,7 @@ let
               {
                 runtime = "wasm";
                 entry = "lsp.js";
-                files = [ "lsp.js" ] ++ compilerFiles;
+                files = [ "lsp.js" ] ++ compilerFiles ++ libraryFiles [ ".jar" ];
                 inherit probes;
                 policy = "wasm";
               }
@@ -196,7 +238,11 @@ let
                   "run.js"
                   "scala-runtime-ir.zip"
                 ]
-                ++ compilerFiles;
+                ++ compilerFiles
+                ++ libraryFiles [
+                  ".jar"
+                  "-ir.zip"
+                ];
                 inherit probes;
                 policy = "wasm";
               }
@@ -224,17 +270,18 @@ let
         cp ${scala-grammar}/scala.tmLanguage.json $out/
         cp ${scala-grammar}/LICENSE.grammar $out/scala.tmLanguage.LICENSE
         cp ${root}/examples/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
-    cp.mkLanguage pkgs { inherit id src source; };
+    cp.mkLanguage pkgs { inherit id src source; } // { libraries = added.built; };
 in
 {
-  flake.engines.${id} = cp.mkEngine id (pkgs: { }: mkPackage pkgs);
+  flake.engines.${id} = cp.mkEngine id mkPackage;
 
   perSystem =
     { config, pkgs, ... }:
     let
-      package = mkPackage pkgs;
+      package = mkPackage pkgs { };
       jdk = pkgs.jdk21_headless;
       sbt = pkgs.sbt.override { jre = jdk; };
       fetched = pkgs.fetchFromGitHub {
@@ -368,6 +415,7 @@ in
           name = "scala-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/libraries.ts
           ];
           # The class path's jars repacked without compression (the transfer is
           # compressed, a deflated jar is not compressed again), and trimmed to
@@ -426,6 +474,40 @@ in
           diagnostic.text = "@main def main(): Unit =\n  val n: Int = \"one\"\n  println(n)\n";
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = id;
+          package = self.engines.${id} pkgs {
+            libraries = [
+              {
+                dep = "com.lihaoyi::fansi::0.5.1";
+                hash = "sha256-cuxJHCbwYy5LXtUJk5L9Hpb++SooVTe23in70PXglgA=";
+              }
+            ];
+            sources.greeting = root + "/fixtures/greeting";
+          };
+          program = ''
+            import fansi.Color
+            import greeting.polite.{greet, Tone}
+
+            @main def main(): Unit =
+              val shown = Color.Red(greet("Ada", Tone.Warm))
+              println(s"''${shown.length}: ''${shown.plainText}")
+          '';
+          prints = "16: Dear Ada, hello!\n";
+          # The fork offers neither.
+          hover = { };
+          completion = { };
+          missing = {
+            program = "import fansy.Color\n\n@main def main(): Unit = println(Color.Red(\"a\"))\n";
+            message = "This playground has fansi, sourcecode, greeting.polite, besides Scala's own.";
+          };
+          refused = [
+            {
+              package = self.engines.${id} pkgs { sources.broken = root + "/fixtures/Broken.scala"; };
+              message = "broken: broken.scala:4: Found:    (\"three\" : String)";
+            }
+          ];
+        };
       };
     };
 }

@@ -17,7 +17,7 @@ const diagnostic = (d: Partial<ForkDiagnostic>): ForkDiagnostic => ({
 
 describe("sources", () => {
   it("puts the hidden files before the document, each a file of its own", () => {
-    expect(sources("@main def m() = ()", [{ text: "val a = 1" }])).toEqual([
+    expect(sources("@main def m() = ()", [], [{ text: "val a = 1" }])).toEqual([
       { path: "Context1.scala", content: "val a = 1" },
       { path: MAIN, content: "@main def m() = ()" },
     ]);

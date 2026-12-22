@@ -10,9 +10,14 @@ import type { ForkDiagnostic, SourceFile } from "./compiler.ts";
 /** The document's file name, as diagnostics name it. */
 export const MAIN = "Main.scala";
 
-/** The document and the hidden files that go with it, in order, as files. */
-export function sources(text: string, context: readonly { text: string }[] = []): SourceFile[] {
+/** The document, the site's own code and the hidden files that go with it, in order, as files. */
+export function sources(
+  text: string,
+  own: readonly SourceFile[] = [],
+  context: readonly { text: string }[] = [],
+): SourceFile[] {
   return [
+    ...own,
     ...context.map((c, i) => ({ path: `Context${i + 1}.scala`, content: c.text })),
     { path: MAIN, content: text },
   ];
@@ -37,10 +42,17 @@ export function toLsp(d: ForkDiagnostic): Diagnostic {
 
 /**
  * The diagnostics of the document; one in a hidden file, or of none, is placed at the document's
- * start with its file and line named.
+ * start with its file and line named. A warning in the site's own code, by the files in `own`, is
+ * for the site's author, who saw it when the package was built.
  */
-export function documentDiagnostics(diagnostics: readonly ForkDiagnostic[]): Diagnostic[] {
-  return diagnostics.map((d) => {
+export function documentDiagnostics(
+  diagnostics: readonly ForkDiagnostic[],
+  own: readonly SourceFile[] = [],
+): Diagnostic[] {
+  const shown = diagnostics.filter(
+    (d) => d.severity === "error" || !own.some(({ path }) => path === d.file),
+  );
+  return shown.map((d) => {
     if (d.file === MAIN) return toLsp(d);
     const where = d.file === null ? "" : `${d.file}:${(d.line ?? 0) + 1}: `;
     return { ...toLsp(d), range: ORIGIN_RANGE, message: `${where}${d.message}` };

@@ -16,6 +16,7 @@
  *     cannot import from a `blob:` URL: a `data:` URL there.
  */
 import { createMemoryFileSystem } from "scala3-compiler-sjs-browser/memory-fs.js";
+import { joinZips } from "./zip.ts";
 
 /** A diagnostic as the fork gives it: every position from 0, `null` where unknown. */
 export interface ForkDiagnostic {
@@ -115,7 +116,8 @@ function answerOwnBlobs(node: NodeModules | undefined): void {
   };
   const platformFetch = scope.fetch.bind(scope);
   scope.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-    const blob = typeof input === "string" ? made.get(input) : undefined;
+    // The module of a macro gives a URL object.
+    const blob = input instanceof Request ? undefined : made.get(String(input));
     return blob ? Promise.resolve(new Response(blob)) : platformFetch(input, init);
   };
 }
@@ -139,12 +141,28 @@ async function importCompiler(node: NodeModules | undefined): Promise<Record<str
   }
 }
 
-export async function load(): Promise<Scala> {
+/**
+ * Starts the compiler with the site's libraries, two files of each (./libraries.ts): `types` on the
+ * class path, `code` beside the Scala.js code of Scala's own, for a worker that links programs.
+ */
+export async function load(
+  types: readonly string[] = [],
+  code: readonly string[] = [],
+): Promise<Scala> {
   const node = scope.playground.node;
   answerOwnBlobs(node);
   const manifest = (await (await fetch("scala-compiler.json")).json()) as {
     compilerVersion: string;
+    classpath: { path: string; url: string }[];
+    runtimeIR: string;
   };
+  manifest.classpath.push(...types.map((url) => ({ path: `/site/${url}`, url })));
+  if (code.length > 0) {
+    // The fork reads one file, before the first run.
+    const bytes = async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const all = await Promise.all([manifest.runtimeIR, ...code].map(bytes));
+    manifest.runtimeIR = URL.createObjectURL(new Blob(joinZips(all)));
+  }
   // The compiler's file system, which its own I/O finds as a global (the fork's worker.js).
   const fs = createMemoryFileSystem();
   scope.__scala3CompilerSJSHostFS = fs.hostFS;

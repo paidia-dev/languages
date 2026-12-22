@@ -15,12 +15,13 @@
 import type { Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import { load, type Scala } from "./compiler.ts";
+import { explain, loadSite, type Site } from "./site.ts";
 import { documentDiagnostics, MAIN, sources } from "./sources.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const ORIGIN = { line: 0, character: 0 };
 
-function start(scala: Scala) {
+function start(scala: Scala, { libraries, own }: Site) {
   serve({
     name: "scala",
     version: scala.version,
@@ -38,9 +39,13 @@ function start(scala: Scala) {
         const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
         const print = (text: string) =>
           emit([{ kind: "text/x-ansi", data: { stream: "stdout", text } }]);
-        const ran = await scala.run(sources(document.text, hidden), async () => null, print);
+        const ran = await scala.run(sources(document.text, own, hidden), async () => null, print);
         const items: Item[] = [];
-        const diagnostics = documentDiagnostics(ran.diagnostics);
+        const diagnostics = explain(
+          documentDiagnostics(ran.diagnostics, own),
+          document.text,
+          libraries,
+        );
         if (ran.exception !== undefined)
           items.push({
             kind: "text/x-ansi",
@@ -72,4 +77,6 @@ function start(scala: Scala) {
 const scope = globalThis as unknown as {
   playground: { starting(promise: PromiseLike<unknown>): void };
 };
-scope.playground.starting(load().then(start));
+scope.playground.starting(
+  loadSite().then(async (site) => start(await load(site.types, site.code), site)),
+);
