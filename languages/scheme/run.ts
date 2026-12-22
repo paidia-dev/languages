@@ -59,6 +59,8 @@ const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
   data: { stream: "stderr", text },
 });
+/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
+const ending = (text: string): Item => ({ ...stderr(text), id: "end" });
 
 /** The import that a form with an undefined variable lacks, if a library here has a name it uses. */
 function missingImport(form: Datum, program: readonly Datum[], text: string): string | undefined {
@@ -153,6 +155,8 @@ async function start(config: Config): Promise<void> {
         scheme.call("i", stdin ?? "");
         scheme.call("v", schemeList(argv ?? []));
         scheme.call("r");
+        // Whether what is printed so far ends inside a line: a value starts on a new one.
+        let inLine = false;
         for (const { part, forms, lines } of programs) {
           for (const form of forms) {
             if (signal.aborted) return "error";
@@ -160,12 +164,18 @@ async function start(config: Config): Promise<void> {
             const { line } = lines.position(form.start);
             let printed = answer.out ?? "";
             if (answer.value !== undefined && part.editable && line >= firstLine) {
-              if (printed !== "" && !printed.endsWith("\n")) printed += "\n";
+              if (printed === "" ? inLine : !printed.endsWith("\n")) printed += "\n";
               printed += `=> ${answer.value}\n`;
             }
             if (part.shown) {
-              if (printed !== "") emit([stdout(printed)]);
-              if (answer.err) emit([stderr(answer.err)]);
+              if (printed !== "") {
+                emit([stdout(printed)]);
+                inLine = !printed.endsWith("\n");
+              }
+              if (answer.err) {
+                emit([stderr(answer.err)]);
+                inLine = false;
+              }
             }
             if (answer.error !== undefined) {
               const where = place(part, line);
@@ -173,7 +183,7 @@ async function start(config: Config): Promise<void> {
                 ? missingImport(form, forms, part.text)
                 : undefined;
               const message = hint ? `${answer.error}. ${hint}` : answer.error;
-              const items: Item[] = [stderr(`Error (${where}): ${message}\n`)];
+              const items: Item[] = [ending(`Error (${where}): ${message}\n`)];
               if (part.editable)
                 items.push({
                   kind: DIAGNOSTICS,
@@ -193,7 +203,7 @@ async function start(config: Config): Promise<void> {
                 ? "ok"
                 : {
                     status: "error",
-                    items: [stderr(`The program exited with code ${answer.exit}.\n`)],
+                    items: [ending(`The program exited with code ${answer.exit}.\n`)],
                   };
             }
           }

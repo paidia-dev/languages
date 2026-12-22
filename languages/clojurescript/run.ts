@@ -53,7 +53,10 @@ async function start(outputs: OutputDecl[]) {
         };
         const failed = (text: string, problems: Problem[]) => {
           const marks = problems.flatMap((p) => diagnostic(p, document.text, firstLine) ?? []);
-          const items: Item[] = [{ kind: "text/x-ansi", data: { stream: "stderr", text } }];
+          // The `id` keeps it apart from what the program wrote to stderr.
+          const items: Item[] = [
+            { kind: "text/x-ansi", id: "end", data: { stream: "stderr", text } },
+          ];
           if (marks.length > 0)
             items.push({ kind: "application/vnd.playground.diagnostics+json", data: marks });
           return { status: "error" as const, items };

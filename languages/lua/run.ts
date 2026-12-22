@@ -102,6 +102,8 @@ async function start(config: Config) {
         const items: Item[] = [
           {
             kind: "text/x-ansi",
+            // The `id` keeps it apart from what the program wrote to stderr.
+            id: "end",
             data: { stream: "stderr", text: `lua: ${message}\n` },
           },
         ];

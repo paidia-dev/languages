@@ -28,8 +28,10 @@ const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
 
+/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
+  id: "end",
   data: { stream: "stderr", text },
 });
 

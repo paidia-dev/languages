@@ -27,11 +27,19 @@ export function valueItems(values: Outcome["values"]): Item[] {
   return items;
 }
 
-/** The error's text, and the diagnostics, `firstLine` lines further down in the document. */
+/**
+ * The error's text, and the diagnostics, `firstLine` lines further down in the document. The text's
+ * `id` keeps it apart from what the program wrote to stderr.
+ */
 export function remarkItems({ report, exit, diagnostics }: Outcome, firstLine: number): Item[] {
   const items: Item[] = [];
   const text = exit ? `exit status ${exit}` : report?.trimEnd();
-  if (text) items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: `${text}\n` } });
+  if (text)
+    items.push({
+      kind: "text/x-ansi",
+      id: "end",
+      data: { stream: "stderr", text: `${text}\n` },
+    });
   const down = (at: Position) => ({ ...at, line: at.line + firstLine });
   const placed = diagnostics.map(
     (d): Diagnostic => ({ ...d, range: { start: down(d.range.start), end: down(d.range.end) } }),

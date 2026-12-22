@@ -112,6 +112,11 @@ await expect(
   "1\n=> 8\n",
 );
 await expect(
+  "a value starts on a line of its own, after what the program printed",
+  () => stdout('(display "a")\n(display "b")\n(+ 1 2)\n(+ 3 4)\n'),
+  "ab\n=> 3\n=> 7\n",
+);
+await expect(
   "a name of a library that is not imported says which",
   () => stdout("(run 1 (q) (== q 1))\n"),
   "Error (line 1): undefined variable: q. (import (faster-minikanren)) defines run\n",
