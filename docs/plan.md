@@ -658,8 +658,11 @@ through a remote (L46).
   closure of `Mathlib.Data.Real.Basic` is 352 MB. All of Mathlib is 5.4 GB plus the core, and a
   full Mathlib build takes hours, so it is a site's own build, never the cache's (L7).
 - **Licences.** Lean, its libraries and the grammar (vscode-lean4's `lean4.json`, by way of
-  Shiki) are Apache-2.0. CaDiCaL, which Lean links, is MIT. GMP is LGPL-3.0-or-later OR
-  GPL-2.0-or-later.
+  Shiki) are Apache-2.0. CaDiCaL, which Lean links, is MIT; GMP is LGPL-3.0-or-later. The jail also
+  holds the C compiler that `lake` names, with GNU's tools (GPL-3.0-or-later), its libraries (LGPL,
+  MIT, BSD-3-Clause), the kernel's headers (`GPL-2.0-only WITH Linux-syscall-note`, which the author
+  allowed on 2026-12-22), and the time zones, which are in the public domain. L46 says where the
+  texts are.
 
 Facts relied on (2026-12-18, Lean 4.37.1 as built here, run through the package):
 
@@ -2339,10 +2342,15 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   0.1 s. `rocq compile` of the `algebra` example takes 1080 MiB by itself, so the memory is Rocq's
   own. A session has at most 12 processes and threads.
 - **Licences.** Rocq and rocq-lsp are LGPL-2.1; the libraries under them, Elpi and Hierarchy
-  Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed
-  for it on 2026-12-18. The texts of all that the jail's copy was made from, and of Node, lie in
-  `licenses/` beside the worker (`nix build .#rocq-server-remote`; `_remote.nix`), Node's also beside
-  Lean's.
+  Builder are LGPL, MIT, BSD-3-Clause and ISC. MathComp is CeCILL-B, which the author allowed for it
+  on 2026-12-18. `sos`, in Rocq's micromega plugin, is HOL Light's, under its old licence
+  (`LicenseRef-HOL-Light`). Node holds minimatch (BlueOak-1.0.0) and uses SQLite, which is in the
+  public domain. The author allowed these three on 2026-12-22. Bash (GPL-3.0-or-later) comes with
+  the framework's own Node.
+- **The texts,** of this jail and of Lean's, lie in `licenses/` beside each worker (`nix build
+  .#rocq-server-remote`, `.#lean-remote`; `_remote.nix`), a directory for each package, with where
+  its source is. They come out of the sources, and for the C library and a few more, whose sources
+  are large, from SPDX's list.
 
 Checked by `rocq-server-conformance` (the kit through an unsafe-process remote),
 `rocq-server-examples`, and `tests/rocq-server.spec.ts` in three browsers.

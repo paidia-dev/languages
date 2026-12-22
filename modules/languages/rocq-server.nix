@@ -114,6 +114,18 @@ in
         ]
         ++ [ ../../languages/rocq/outputs.json ]
       );
+
+      # What the jail holds beside Node: Rocq with its libraries, ncurses, which Elpi links, and
+      # bash, which comes with npm in the framework's own Node.
+      notices = {
+        parts = server.parts ++ [ pkgs.ncurses ];
+        named = [
+          {
+            part = pkgs.bashNonInteractive;
+            ids = [ "GPL-3.0-or-later" ];
+          }
+        ];
+      };
     in
     {
       # No page of a site here (its host runs no server); a browser spec, through a remote.
@@ -129,7 +141,7 @@ in
           script = "node languages/_remote/build.ts languages/rocq-server/remote.ts $TMPDIR/worker";
           installPhase = ''
             cp -r $TMPDIR/worker $out
-            cp -r ${remote.notices "rocq-server" server.parts} $out/licenses
+            cp -r ${remote.notices "rocq-server" notices} $out/licenses
           '';
         };
       };

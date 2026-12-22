@@ -12,7 +12,8 @@
 #   packages.lean-wasm         Lean's Emscripten build (-pthread) on it: the toolchain of the
 #                              browser variants, not a variant yet (_lean/wasm.nix); on
 #                              x86_64-linux only
-#   packages.lean-remote       remote.js, the worker for the remote, bundled, with Node's licences
+#   packages.lean-remote       remote.js, the worker for the remote, bundled, with the licences of
+#                              what the jail holds
 #   checks.lean-conformance    the conformance kit through a loopback remote (unsafe-process):
 #                              a diagnostic, hover, completion, every example, cancellation
 #   checks.lean-examples       what the kit does not ask: every example twice, the goals with
@@ -111,6 +112,43 @@ in
       toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
       wasm = import ./_lean/wasm.nix { inherit pkgs; };
       remote = import ./_remote.nix { inherit pkgs; };
+
+      # What the jail holds beside Node: Lean, and the C compiler that `lake' names.
+      notices = {
+        parts = [
+          toolchain
+          (import ./_lean/toolchain.nix { inherit pkgs; }).cadical
+          pkgs.gmp
+          pkgs.mpfr
+          pkgs.libmpc
+          pkgs.isl_0_20
+          pkgs.pcre2
+          pkgs.acl
+          pkgs.attr
+          (pkgs.tzdata // { src = lib.head pkgs.tzdata.srcs; })
+        ];
+        named =
+          map
+            (part: {
+              inherit part;
+              ids = [ "GPL-3.0-or-later" ];
+            })
+            [
+              pkgs.bashNonInteractive
+              pkgs.stdenv.cc.bintools.bintools
+              pkgs.coreutils
+              pkgs.gnugrep
+            ]
+          ++ [
+            {
+              part = pkgs.linuxHeaders;
+              ids = [
+                "GPL-2.0-only"
+                "Linux-syscall-note"
+              ];
+            }
+          ];
+      };
     in
     {
       # No page of a site here (its host runs no server); a browser spec, through a remote.
@@ -133,7 +171,7 @@ in
           script = "node languages/_remote/build.ts languages/lean/remote.ts $TMPDIR/worker";
           installPhase = ''
             cp -r $TMPDIR/worker $out
-            cp -r ${remote.notices "lean" [ ]} $out/licenses
+            cp -r ${remote.notices "lean" { inherit (notices) parts named; }} $out/licenses
           '';
         };
       }

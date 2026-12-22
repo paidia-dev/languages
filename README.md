@@ -157,9 +157,7 @@ where the language has them, `libraries` and `sources`:
   its place (L46).
 
 The licence texts of what these two run on the server lie in `licenses/` beside the worker
-(`nix build .#rocq-server-remote`, `nix build .#lean-remote`): Node's, and Rocq's, MathComp's and
-those of the libraries under them. Lean's lie in its own package, and the system libraries (glibc,
-GMP) are nixpkgs' packages, unchanged.
+(`nix build .#rocq-server-remote`, `nix build .#lean-remote`), each with where its source is.
 
 The old names, `lib.mkOcamlEngine` and the like, are `lib` aliases of these engines.
 `lib.ocamlCheck` is OCaml's `Check` and QCheck as a findlib package.
