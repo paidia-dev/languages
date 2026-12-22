@@ -10,12 +10,23 @@ interface Module {
   HEAPU8: Uint8Array;
   _malloc(size: number): number;
   _free(pointer: number): void;
-  _cbqn_runFile(src: number, length: bigint, name: number, args: number, argc: number): number;
+  _cbqn_runFile(
+    src: number,
+    length: bigint,
+    name: number,
+    args: number,
+    argc: number,
+    show: boolean,
+  ): number;
   _cbqn_checkFile(src: number, length: bigint, name: number): number;
   _cbqn_explainText(src: number, length: bigint, names: number, count: number): number;
   /** Prints the places of the calls that are running. */
   _vm_pstLive(): void;
+  FS: { getStream(descriptor: number): { stream_ops: { write: Write } } };
 }
+
+/** What the module's file system calls for each write to a file. */
+type Write = (stream: unknown, buffer: Int8Array, offset: number, length: number) => number;
 
 type Factory = (options: Record<string, unknown>) => Promise<Module>;
 
@@ -30,7 +41,7 @@ export interface Failure {
 }
 
 export interface Outcome {
-  /** The last line's value, formatted; none after an error or `•Exit`. */
+  /** The last line's value, formatted; none after an error or `•Exit`, or if it is not asked for. */
   value?: string;
   failure?: Failure;
   /** The status given to `•Exit`. */
@@ -38,11 +49,13 @@ export interface Outcome {
 }
 
 export interface Engine {
-  /** Runs the text as `bqn main.bqn argv…` does. `write` gets the output as it is written. */
+  /**
+   * Runs the text as `bqn main.bqn argv…` does. `write` gets each write as it is made, but for
+   * CBQN's report of an error, which is the failure's. Only with `show` is the last line's value formatted, which can take long, and which some have no form for.
+   */
   run(
     text: string,
-    argv: string[],
-    stdin: string,
+    given: { argv: string[]; stdin: string; show: boolean },
     write: (stream: "stdout" | "stderr", text: string) => void,
   ): Promise<Outcome>;
   /** Compiles the text and runs nothing of it. */
@@ -52,6 +65,7 @@ export interface Engine {
 }
 
 const encoder = new TextEncoder();
+const ERROR = "Error: ";
 
 export async function loadEngine(): Promise<Engine> {
   const scope = globalThis as unknown as Record<string, unknown> & {
@@ -66,22 +80,38 @@ export async function loadEngine(): Promise<Engine> {
   /** What the instance writes and reads. */
   interface Streams {
     input: Uint8Array;
-    write(stream: 1 | 2, byte: number): void;
+    write(stream: 1 | 2, text: string): void;
   }
-  const start = async (streams: { current: Streams }) => {
+  const start = async (streams: Streams): Promise<Module> => {
     let read = 0;
-    return factory({
-      instantiateWasm: (
-        imports: WebAssembly.Imports,
-        success: (i: WebAssembly.Instance) => void,
-      ) => {
-        void WebAssembly.instantiate(module, imports).then((instance) => success(instance));
-        return {};
-      },
-      stdin: () => streams.current.input[read++] ?? null,
-      stdout: (byte: number) => streams.current.write(1, byte),
-      stderr: (byte: number) => streams.current.write(2, byte),
+    const cbqn = await new Promise<Module>((resolve, reject) => {
+      factory({
+        instantiateWasm: (
+          imports: WebAssembly.Imports,
+          success: (i: WebAssembly.Instance) => void,
+        ) => {
+          // The loader does not hear of a failure, for instance for want of memory.
+          WebAssembly.instantiate(module, imports).then(success).catch(reject);
+          return {};
+        },
+        stdin: () => streams.input[read++] ?? null,
+        // No terminals: these get single bytes, and what a write is does not show in them.
+        stdout: () => {},
+        stderr: () => {},
+      }).then(resolve, reject);
     });
+    for (const descriptor of [1, 2] as const) {
+      const stream = cbqn.FS.getStream(descriptor);
+      const decoder = new TextDecoder();
+      const write: Write = (_, buffer, offset, length) => {
+        const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset + offset, length);
+        const text = decoder.decode(bytes, { stream: true });
+        if (text !== "") streams.write(descriptor, text);
+        return length;
+      };
+      stream.stream_ops = { ...stream.stream_ops, write };
+    }
+    return cbqn;
   };
 
   /** Copies strings into the module, each ended by a 0 byte. */
@@ -100,29 +130,37 @@ export async function loadEngine(): Promise<Engine> {
     return text;
   };
 
-  const NOTHING = new Uint8Array();
   // The editor's instance, which runs nothing: kept while it answers.
-  let errors: number[] = [];
-  const quiet = {
-    current: {
-      input: NOTHING,
-      write: (stream: 1 | 2, byte: number) => {
-        if (stream === 2) errors.push(byte);
-      },
+  let errors = "";
+  const quiet: Streams = {
+    input: new Uint8Array(),
+    write: (stream, text) => {
+      if (stream === 2) errors += text;
     },
   };
   let kept: Promise<Module> | undefined;
+  const living = async (): Promise<Module> => {
+    for (;;) {
+      kept ??= start(quiet);
+      const current = kept;
+      try {
+        const cbqn = await current;
+        // Another request may have ended it in the meantime.
+        if (current === kept) return cbqn;
+      } catch (error) {
+        if (current === kept) kept = undefined;
+        throw error;
+      }
+    }
+  };
   const ask = async <T>(
     call: (cbqn: Module) => T,
   ): Promise<{ answer: T } | { failure: Failure }> => {
-    kept ??= start(quiet);
-    const cbqn = await kept;
-    errors = [];
+    const cbqn = await living();
+    errors = "";
     try {
       const answer = call(cbqn);
-      return errors.length === 0
-        ? { answer }
-        : { failure: failure(new TextDecoder().decode(new Uint8Array(errors))) };
+      return errors === "" ? { answer } : { failure: failure(errors) };
     } catch (error) {
       // The browser's own stack ran out, which leaves the instance in an unknown state.
       kept = undefined;
@@ -131,27 +169,24 @@ export async function loadEngine(): Promise<Engine> {
   };
 
   return {
-    async run(text, argv, stdin, write) {
-      const decoders = { 1: new TextDecoder(), 2: new TextDecoder() };
-      let pending: number[] = [];
-      let of: 1 | 2 = 1;
-      let report = "";
-      const flush = () => {
-        const written = decoders[of].decode(new Uint8Array(pending), { stream: true });
-        pending = [];
-        if (written === "") return;
-        if (of === 2) report += written;
-        write(of === 1 ? "stdout" : "stderr", written);
+    async run(text, { argv, stdin, show }, write) {
+      // CBQN's report of an error is the last that it writes, and starts with `ERROR` as a write of
+      // its own (entries.patch): so may what the program writes.
+      let report: string | undefined;
+      const pass = () => {
+        if (report !== undefined) write("stderr", report);
+        report = undefined;
       };
       const cbqn = await start({
-        current: {
-          input: encoder.encode(stdin),
-          write(stream, byte) {
-            if (stream !== of) flush();
-            of = stream;
-            pending.push(byte);
-            if (byte === 10 || pending.length >= 65536) flush();
-          },
+        input: encoder.encode(stdin),
+        write(stream, written) {
+          const starts = stream === 2 && written === ERROR;
+          if (stream === 2 && report !== undefined && !starts) report += written;
+          else {
+            pass();
+            if (starts) report = written;
+            else write(stream === 1 ? "stdout" : "stderr", written);
+          }
         },
       });
       const source = put(cbqn, text);
@@ -164,22 +199,22 @@ export async function loadEngine(): Promise<Engine> {
           name.pointer,
           args.pointer,
           argv.length,
+          show,
         );
-        flush();
-        return value === 0 ? { failure: failure(report) } : { value: take(cbqn, value) };
+        if (value === 0) return { failure: failure(report ?? "") };
+        pass();
+        return show ? { value: take(cbqn, value) } : {};
       } catch (error) {
-        flush();
+        pass();
         const { name: kind, status } = error as { name?: string; status?: number };
         if (kind === "ExitStatus") return { exit: status ?? 0 };
         // Its places are still in the module's memory.
-        of = 2;
-        pending.push(...encoder.encode(`${crashed(error)}\n`));
+        report = `${crashed(error)}\n`;
         try {
           cbqn._vm_pstLive();
         } catch {
           // Then the message stands alone.
         }
-        flush();
         return { failure: failure(report) };
       }
     },
@@ -218,7 +253,7 @@ export async function loadEngine(): Promise<Engine> {
 function crashed(error: unknown): string {
   // Firefox's own error for it is an InternalError.
   const overflow = error instanceof RangeError || /too much recursion/.test(String(error));
-  return overflow ? "Error: Stack overflow" : `Error: ${String(error)}`;
+  return `${ERROR}${overflow ? "Stack overflow" : String(error)}`;
 }
 
 function failure(report: string): Failure {

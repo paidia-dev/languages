@@ -20,6 +20,10 @@ describe("tokens", () => {
     expect(kinds("𝕨𝔽𝕩")).toEqual(["glyph 𝕨", "glyph 𝔽", "glyph 𝕩"]);
   });
 
+  it("reads a line's end as a character", () => {
+    expect(kinds("a←'\n'")).toEqual(["name a", "glyph ←", "character '\n'"]);
+  });
+
   it("covers the whole text", () => {
     const text = 'a_1←{𝕩+1⋄"x\ny"}\n\\r # e\n"open';
     expect(

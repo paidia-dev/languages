@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
+import type { Diagnostic } from "@paidia/protocol";
 import type { Reference } from "./help.ts";
 
 const [dir] = process.argv.slice(2);
@@ -23,6 +24,7 @@ async function produce(
     stdin?: string;
     argv?: string[];
     context?: { name: string; role: "setup"; text: string }[];
+    firstLine?: number;
   } = {},
   output = "run",
 ) {
@@ -33,7 +35,12 @@ async function produce(
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
   const printed = result.items
-    .map((i) => (typeof i.data === "string" ? i.data : ((i.data as { text?: string }).text ?? "")))
+    .map(({ data }) => {
+      if (typeof data === "string") return data;
+      if (!Array.isArray(data)) return (data as { text: string }).text;
+      const [{ message, range }] = data as [Diagnostic];
+      return `[${range.start.line + 1}:${range.start.character + 1} ${message}]`;
+    })
     .join("");
   return `${result.status}: ${printed}`;
 }
@@ -66,16 +73,52 @@ expect(
   "error: before\nexit status 3\n",
 );
 expect("an assignment shows no value", await produce("a←5\n"), "ok: ");
+expect(
+  "nor does an export, or a value too large to draw",
+  await produce("a←1\nb←2\n⟨a,b⟩⇐"),
+  "ok: ",
+);
+expect("a large value is not drawn in vain", await produce("x←↕1e7"), "ok: ");
 expect("an expression shows its value", await produce("a←5\na+1 # six\n"), "ok: 6\n");
 expect(
   "the lines of a hidden setup are not counted",
   await produce("F 1\nF b\n", { context: [{ name: "setup", role: "setup", text: "F←{𝕩}\nG←F" }] }),
-  "error: Error: Undefined identifier\nmain.bqn:2:\n  F b\n    ^\n",
+  "error: Error: Undefined identifier\nmain.bqn:2:\n  F b\n    ^\n[2:3 Undefined identifier]",
 );
+expect(
+  "nor are the lines at the start of the document that the reader does not see",
+  await produce("F←{𝕩+1‿2}\n\nF 1‿2‿3\n", { firstLine: 2 }),
+  [
+    "error: Error: 𝕨+𝕩: Expected equal shape prefix (⟨3⟩ ≡ ≢𝕨, ⟨2⟩ ≡ ≢𝕩)",
+    "setup.bqn:1:",
+    "  F←{𝕩+1‿2}",
+    "      ^",
+    "main.bqn:1:",
+    "  F 1‿2‿3",
+    "  ^",
+    "[3:1 𝕨+𝕩: Expected equal shape prefix (⟨3⟩ ≡ ≢𝕨, ⟨2⟩ ≡ ≢𝕩)]",
+  ].join("\n"),
+);
+expect(
+  "an error only in those has no mark",
+  await produce("•Nope 1\n\n1", { firstLine: 2 }),
+  "error: Error: Unknown system function •nope\n",
+);
+expect(
+  "the message is the error's, not what the program wrote to stderr",
+  await produce('•term.ErrRaw "Error: mine"\n!"theirs"\n'),
+  'error: Error: mineError: theirs\nmain.bqn:2:\n  !"theirs"\n  ^\n[2:1 theirs]',
+);
+const explained = await readFile(join(import.meta.dirname, "explain.expected"), "utf8");
 expect(
   "explain draws each statement and runs none",
   await produce('F←{𝕩+1}\n•Out "x" ⋄ F_ 2\n', {}, "explain"),
-  `ok: ${await readFile(join(import.meta.dirname, "explain.expected"), "utf8")}`,
+  `ok: ${explained}`,
+);
+expect(
+  "explain leaves out the lines the reader does not see",
+  await produce('F←{𝕩+1}\n•Out "x" ⋄ F_ 2\n', { firstLine: 1 }, "explain"),
+  `ok: ${explained.slice(explained.indexOf(" •Out"))}`,
 );
 
 const { system } = JSON.parse(await readFile(join(dir, "reference.json"), "utf8")) as Reference;

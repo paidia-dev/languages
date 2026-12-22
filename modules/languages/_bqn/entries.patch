@@ -5,7 +5,7 @@ print into the program's output. Calls nest 1024 deep, which a browser's worker 
 
 --- a/src/main.c
 +++ b/src/main.c
-@@ -938,9 +938,68 @@
+@@ -938,9 +938,70 @@
  #endif
  
  #if EMCC
@@ -39,12 +39,14 @@ print into the program's output. Calls nest 1024 deep, which a browser's worker 
 +  return r;
 +}
 +
-+// Runs a file's text as `BQN name args...` runs the file. Returns the last line's value,
-+// formatted, or NULL after an error.
-+char* cbqn_runFile(char* src, i64 len, char* name, char* list, i32 n) {
++// Runs a file's text as `BQN name args...` runs the file. Returns the last line's value if `show`,
++// formatted, else an empty text; NULL after an error.
++char* cbqn_runFile(char* src, i64 len, char* name, char* list, i32 n, bool show) {
 +  ENTRY(NULL);
 +  B args = entry_list(list, n);
-+  char* r = entry_text(bqn_fmt(gsc_exec_inplace(utf8Decode(src, len), name, args)));
++  B v = gsc_exec_inplace(utf8Decode(src, len), name, args);
++  char* r;
++  if (show) r = entry_text(bqn_fmt(v)); else { dec(v); r = strdup(""); }
 +  ENTRY_END;
 +  return r;
 +}

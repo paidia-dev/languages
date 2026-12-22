@@ -27,7 +27,7 @@ const TOKEN = new RegExp(
     /(?<comment>#[^\n]*)/,
     // An unclosed string runs to the end of the text, as the compiler reads it.
     /(?<string>"(?:[^"]|"")*(?:"|$))/,
-    /(?<character>'[^\n]'|@)/,
+    /(?<character>'[\s\S]'|@)/,
     /(?<number>¯?(?:[0-9π∞])[0-9A-Za-z_¯π∞]*(?:\.[0-9][0-9A-Za-z_¯π∞]*)?)/,
     /(?<name>•?[A-Za-z_][A-Za-z0-9_π∞¯]*|•)/,
     /(?<glyph>[\s\S])/,

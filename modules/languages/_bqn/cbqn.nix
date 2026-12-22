@@ -31,7 +31,7 @@ let
     "--no-entry"
     "-sSUPPORT_LONGJMP=wasm"
     "-sEXPORTED_FUNCTIONS=_cbqn_runFile,_cbqn_checkFile,_cbqn_explainText,_vm_pstLive,_malloc,_free"
-    "-sEXPORTED_RUNTIME_METHODS=HEAPU8"
+    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,FS"
     "-sMODULARIZE"
     "-sEXPORT_NAME=createCBQN"
     "-sENVIRONMENT=worker"
@@ -74,6 +74,9 @@ stdenv.mkDerivation {
     sed 's/BQN\.wasm/cbqn.wasm/g' built/BQN.js > $out/cbqn.js
     cp built/BQN.wasm $out/cbqn.wasm
     cp licenses/* $out/licenses/
+    cp ${sources.singeli.src}/LICENSE $out/licenses/LICENSE-Singeli
+    cp ${emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/licenses/LICENSE-musl
+    cp ${emscripten}/share/emscripten/LICENSE $out/licenses/LICENSE-Emscripten
     runHook postInstall
   '';
   dontFixup = true;

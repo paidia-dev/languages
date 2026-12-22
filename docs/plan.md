@@ -1979,13 +1979,13 @@ Each package here wires in what the language's own project already runs in the b
 
 - **Whose build.** CBQN's own target `make emcc-o3`, by Emscripten. BQN's own project recommends
   it for ordinary use; its JavaScript version is slower and reads no input in a browser. One patch
-  (`_bqn/entries.patch`, about 60 lines at the end of `main.c`) adds entry points for a page: run
-  a file with its name and arguments and return its value, compile without running, and `)explain`
-  as text. The two entries CBQN has take neither a name nor arguments, and mix the value with what
+  (`_bqn/entries.patch`, about 70 lines at the end of `main.c`) adds entry points for a page: run
+  a file with its name and arguments and return its value if it is to be shown, compile without
+  running, and `)explain` as text. The two entries CBQN has take neither a name nor arguments, and mix the value with what
   the program prints.
 - **Outputs.** `run` streams what the program prints (`text/x-ansi`), then gives the last line's
-  value as CBQN's REPL draws it (`text/plain`); an assignment has none, nor has `•Show`, which
-  printed it. An error is CBQN's report with every call it passed through, and a diagnostic at the
+  value as CBQN's REPL draws it (`text/plain`); an assignment or an export has none, nor has
+  `•Show`, which printed it. An error is CBQN's report with every call it passed through, and a diagnostic at the
   innermost. `explain` is an output of its own: CBQN's drawing of how each statement is parsed, as
   BQN's website offers it. It follows the text and runs nothing.
 - **What a program reaches:** its output, the reader's input (`•GetLine`, `•term`), the arguments

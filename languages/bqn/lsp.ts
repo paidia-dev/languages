@@ -14,27 +14,15 @@ import {
   type Position,
   serve,
 } from "@paidia/worker";
-import { type Failure, loadEngine } from "./engine.ts";
+import { loadEngine } from "./engine.ts";
 import type { Reference } from "./help.ts";
 import { glyphCompletion, toGlyphs } from "./input.ts";
-import { rangeOf } from "./places.ts";
-import { plain, type Token, tokens } from "./tokens.ts";
+import { diagnostic, rangeAt } from "./places.ts";
+import { plain, statements, type Token, tokens } from "./tokens.ts";
 
 const world = (
   globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
 ).playground;
-
-/** Where the token `at` starts and ends in `text`. */
-function rangeAt(text: string, at: Token) {
-  const position = (offset: number): Position => {
-    const before = text.slice(0, offset);
-    return {
-      line: before.split("\n").length - 1,
-      character: offset - (before.lastIndexOf("\n") + 1),
-    };
-  };
-  return { start: position(at.start), end: position(at.start + at.text.length) };
-}
 
 /** Text as Markdown code, whatever backquotes it holds. */
 const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
@@ -42,21 +30,6 @@ const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${
 function offsetOf(text: string, { line, character }: Position): number {
   const lines = text.split("\n");
   return lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
-}
-
-function diagnostic(failure: Failure, text: string): Diagnostic {
-  // An unknown system value has no place: the message names it.
-  const [named] = /•\S+/u.exec(failure.message) ?? [];
-  const token =
-    named && tokens(text).find((t) => t.type === "name" && plain(t.text) === plain(named));
-  const [place] = failure.places;
-  const range = place ? rangeOf(place, text) : token ? rangeAt(text, token) : undefined;
-  return {
-    range: range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
-    severity: 1,
-    source: "bqn",
-    message: failure.message,
-  };
 }
 
 async function start() {
@@ -119,7 +92,7 @@ async function start() {
     const text = texts.get((params as { textDocument: { uri: string } }).textDocument.uri);
     const formatted = text === undefined ? undefined : toGlyphs(text, keys);
     if (text === undefined || formatted === undefined || formatted === text) return [];
-    const whole = rangeAt(text, { type: "glyph", text, start: 0 });
+    const whole = rangeAt(text, { text, start: 0 });
     return [{ range: whole, newText: formatted }];
   };
 
@@ -135,8 +108,11 @@ async function start() {
     },
     diagnose: async (document: Document): Promise<Diagnostic[]> => {
       texts.set(document.uri, document.text);
+      // CBQN calls a text without a statement an error, which it is only to run.
+      if (statements(document.text).length === 0) return [];
       const failure = await engine.check(document.text);
-      return failure ? [diagnostic(failure, document.text)] : [];
+      const mark = failure && diagnostic(failure, document.text);
+      return mark ? [mark] : [];
     },
     hover,
     completion,

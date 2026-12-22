@@ -174,9 +174,13 @@ let
             modules/languages/_bqn/entries.patch of https://github.com/paidia-dev/languages.
             Parts of it have their own licences: the sort MIT, the number printing (Ryu) the
             Boost Software License 1.0. The compiler and runtime inside it, and the texts of
-            reference.json, are BQN's (https://github.com/mlochbaum/BQN), under the ISC licence.
+            reference.json, are BQN's (https://github.com/mlochbaum/BQN), under the ISC licence, as
+            is Singeli (https://github.com/mlochbaum/Singeli), whose library is in some of the C.
+            Emscripten built it and links in its own runtime and musl, the C library, both MIT.
           ''}
-          for text in ${bqn-wasm}/licenses/LICENSE-{MPL2,MIT-sort,Boost} ${pkgs.mbqn.src}/LICENSE; do
+          for text in \
+            ${bqn-wasm}/licenses/LICENSE-{MPL2,MIT-sort,Boost} ${pkgs.mbqn.src}/LICENSE \
+            ${bqn-wasm}/licenses/LICENSE-{Singeli,Emscripten,musl}; do
             printf '\n%s\n\n' "--------------------------------"
             cat $text
           done

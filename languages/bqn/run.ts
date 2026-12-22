@@ -11,10 +11,10 @@
  * Nothing interrupts CBQN from outside, so a program that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
+import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
-import { FILE, type Failure, loadEngine } from "./engine.ts";
-import { rangeOf } from "./places.ts";
+import { FILE, loadEngine } from "./engine.ts";
+import { diagnostic } from "./places.ts";
 import { plain, statements } from "./tokens.ts";
 
 const world = (
@@ -23,19 +23,8 @@ const world = (
 
 const stderr = (text: string): Item => ({ kind: "text/x-ansi", data: { stream: "stderr", text } });
 
-/** The error at the innermost place in the reader's own text; `hidden` lines come before it. */
-function diagnostics(failure: Failure, text: string, hidden: number): Item[] {
-  const range = failure.places.map((p) => rangeOf(p, text, hidden)).find((r) => r !== undefined);
-  const data: Diagnostic[] = [
-    {
-      range: range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-      severity: 1,
-      source: "bqn",
-      message: failure.message,
-    },
-  ];
-  return [{ kind: "application/vnd.playground.diagnostics+json", data }];
-}
+/** How many writes are sent as they come, before they are gathered. */
+const AT_ONCE = 100;
 
 /** Whether the REPL would show the program's value: not an assignment's, nor what `•Show` printed. */
 function shows(text: string): boolean {
@@ -55,58 +44,65 @@ async function start(outputs: OutputDecl[]) {
     version: __CBQN_VERSION__,
     outputs,
     produce: {
-      run: async ({ document, context, emit, stdin, argv }) => {
+      run: async ({ document, context, firstLine, emit, stdin, argv }) => {
         const before = context
           .filter((c) => c.role === "prelude" || c.role === "setup")
           .map((c) => c.text.replace(/\n?$/, "\n"))
           .join("");
-        const hidden = before.split("\n").length - 1;
-        /** CBQN counts lines from the first hidden one. */
+        const others = before.split("\n").length - 1;
+        const hidden = others + firstLine;
+        /** CBQN counts lines from the first hidden one, the reader from the first they see. */
         const own = (text: string) =>
           text.replace(/^main\.bqn:(\d+):$/gm, (_, n: string) =>
-            Number(n) > hidden ? `${FILE}:${Number(n) - hidden}:` : `setup:${n}:`,
+            Number(n) > hidden ? `${FILE}:${Number(n) - hidden}:` : `setup.bqn:${n}:`,
           );
 
         let pending = { stream: "stdout", text: "" };
-        // Output is sent at most every 40 ms, but the first write at once: a
-        // program that then never ends (the timeout) still shows it.
-        let flushed = Number.NEGATIVE_INFINITY;
+        // A program that never ends (the timeout) shows what it printed before: the first writes
+        // go at once, and only one that prints much has the rest sent every 40 ms.
+        let writes = 0;
+        let flushed = 0;
         const flush = () => {
           if (pending.text === "") return;
           const { stream, text } = pending;
-          emit([
-            stream === "stderr"
-              ? stderr(hidden === 0 ? text : own(text))
-              : { kind: "text/x-ansi", data: { stream: "stdout", text } },
-          ]);
+          emit([{ kind: "text/x-ansi", data: { stream, text } }]);
           pending = { stream, text: "" };
           flushed = performance.now();
         };
         const outcome = await engine.run(
           before + document.text,
-          argv ?? [],
-          stdin ?? "",
+          { argv: argv ?? [], stdin: stdin ?? "", show: shows(document.text) },
           (stream, text) => {
             if (stream !== pending.stream) flush();
             pending = { stream, text: pending.text + text };
-            if (performance.now() - flushed > 40) flush();
+            if (writes++ < AT_ONCE || performance.now() - flushed > 40) flush();
           },
         );
         flush();
-        if (outcome.failure)
-          return { status: "error", items: diagnostics(outcome.failure, document.text, hidden) };
+        if (outcome.failure) {
+          const mark = diagnostic(outcome.failure, document.text, others, firstLine);
+          return {
+            status: "error",
+            items: [
+              stderr(own(outcome.failure.report)),
+              ...(mark
+                ? [{ kind: "application/vnd.playground.diagnostics+json", data: [mark] } as const]
+                : []),
+            ],
+          };
+        }
         if (outcome.exit)
           return { status: "error", items: [stderr(`exit status ${outcome.exit}\n`)] };
         return {
           status: "ok",
           items:
-            outcome.value !== undefined && shows(document.text)
+            outcome.value !== undefined
               ? [{ kind: "text/plain", data: `${tidy(outcome.value)}\n` }]
               : [],
         };
       },
 
-      explain: async ({ document, context }) => {
+      explain: async ({ document, context, firstLine }) => {
         const names = new Set<string>();
         const define = (text: string) => {
           for (const { defines } of statements(text)) for (const n of defines) names.add(plain(n));
@@ -114,7 +110,13 @@ async function start(outputs: OutputDecl[]) {
         for (const c of context) if (c.role === "prelude" || c.role === "setup") define(c.text);
 
         const drawings: string[] = [];
+        const visible = document.text.split("\n").slice(0, firstLine).join("\n").length;
         for (const statement of statements(document.text)) {
+          const first = statement.tokens.find((t) => t.type !== "space" && t.type !== "newline");
+          if ((first?.start ?? 0) < visible) {
+            for (const n of statement.defines) names.add(plain(n));
+            continue;
+          }
           const text = statement.tokens
             .map((t) => t.text)
             .join("")
