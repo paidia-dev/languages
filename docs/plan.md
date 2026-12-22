@@ -1954,11 +1954,6 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     names for them were not in the library it reads, and are now, as stubs.
   - `messages.patch`: one line. TeaVM's errors came with their places unfilled (`Method {{m0}} was
     not found`).
-  - `checks.patch`: one line, `strict = true`. The module was built without Java's checks of
-    division, null, casts and indices, where javac relies on catching the exception: `10 / 0` in a
-    program stopped the compiler. The checks make the module 1.35 MB larger, 0.17 MB of the
-    download. In Node.js 24, at a load of 82 to 91, a first run took 5.3, 6.7 and 8.2 s for 4.4,
-    5.6 and 6.9 without them, and one after it 2.6 s for 1.8 (medians).
   - `library.patch`: the wiring of the patches of TeaVM (below). The changed classes are read
     before TeaVM's own by the build, by the compilers in the module and in both class libraries. Of
     TeaVM's source, as published beside its jars, only the changed files are compiled. It also adds
@@ -2011,7 +2006,18 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   | `locale` | 1 | The locale is `en_GB`: an amount of money is in pounds. Now `en_US` |
   | `timer` | 3 | A `Timer`'s task never runs; now its constructor says so |
   | `version` | 3 | A program that asks is told that this is Java 21 |
+  | `division` | 4 | `10 / 0` between constants stops the compiler (below) |
 
+- **A program has all of Java's checks, the compilers one** (2026-12-22). TeaVM's `strict` puts a check
+  before each use of an array, an object, a cast and a division. A program is linked with it: without
+  it a wrong index or a null ends the program and cannot be caught, and a wrong cast can pass. That
+  makes a program of loops 48 KB for 41, and no slower. The module that holds javac and TeaVM is
+  built without it, as its recipe has it: of the exceptions that the two catch there, only one comes
+  from a check in the page, javac's for `10 / 0` between constants, so the check of divisions is in
+  it (`division`). With all of them the module was 1.1 MB larger, 0.14 MB of the download, and the
+  first run took 2.1 s for 1.5 in Chromium, 2.7 for 2.0 in Firefox and 2.4 for 1.9 in WebKit (medians
+  of three pages, at a load of 29 to 36). A check that is missed after all traps, which the worker
+  meets as it does V8's error (below).
 - **An optimization is off** (`catch-values`). TeaVM's value numbering and its moving of code out of
   loops both put a variable's new value before the call that throws. Value numbering now leaves alone
   a variable that a handler sees: without it at all, the module of a loop-heavy program was 33%
@@ -2136,15 +2142,15 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   Firefox need none of this: there and on the JVM TeaVM makes the same bytes of the same program.
   Chromium 137 to 155 were not tried. A program made by TeaVM could meet the same error; none of
   the 100 run in Node.js 24 did.
-- **Size and speed.** 4.2 MB to download (`compiler.wasm` 1.5 MB, the class library a program is
-  linked with 2.5 MB), 10.3 MB on disk. Seconds in the tests' browsers at a load of 34 to 48 on 16
+- **Size and speed.** 4.0 MB to download (`compiler.wasm` 1.3 MB, the class library a program is
+  linked with 2.5 MB), 9.1 MB on disk. Seconds in the tests' browsers at a load of 21 to 33 on 16
   cores, each the mean of two pages; in each cell the browser as it is, then held to half a core:
 
   | | Editor ready | First run | Next run | A larger program | With a `Scanner` |
   |---|---|---|---|---|---|
-  | Chromium | 0.9, 1.8 | 3.1, 7.4 | 0.6, 1.6 | 2.1, 4.1 | 1.6, 3.5 |
-  | Firefox | 1.6, 6.3 | 2.9, 9.0 | 1.0, 2.0 | 3.8, 7.4 | 4.8, 7.6 |
-  | WebKit | 1.4, 3.4 | 3.8, 7.4 | 0.7, 2.1 | 1.8, 5.7 | 2.9, 6.1 |
+  | Chromium | 0.5, 1.6 | 1.4, 4.9 | 0.3, 1.2 | 1.1, 3.3 | 1.4, 3.6 |
+  | Firefox | 1.0, 4.8 | 1.8, 4.9 | 0.4, 1.3 | 1.9, 4.5 | 1.9, 6.1 |
+  | WebKit | 0.7, 3.1 | 1.4, 6.3 | 0.3, 1.8 | 1.1, 4.3 | 1.4, 4.8 |
 
   The slowest run seen was 30 s, in Firefox at a load of 130, so a run may take one minute
   (`timeoutMs`).

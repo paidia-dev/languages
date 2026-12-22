@@ -73,9 +73,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   #             classes javac names for them are not in the library it reads.
   #   messages  TeaVM's errors come with their places unfilled (`{{m0}}'): the
   #             rendered text is made and not returned.
-  #   checks    the module is built without Java's own checks, so that an exception
-  #             that javac or TeaVM throws and catches traps instead: javac does
-  #             on `10 / 0'.
   #   library   the classes of TeaVM that ./library changes are compiled and read
   #             before its own: by this build, by the module's compilers, in the
   #             two class libraries.
@@ -83,7 +80,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     ./stdin.patch
     ./patterns.patch
     ./messages.patch
-    ./checks.patch
     ./library.patch
   ];
 
@@ -99,6 +95,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   # for), so that one can go when TeaVM has it. Of TeaVM's source, as published
   # beside its jars, only the changed files are compiled here; the jars have HPPC
   # under a name of their own.
+  #
+  # The module itself is built without Java's checks of null, casts and indices, as
+  # its recipe has it: they make it larger and slower, and javac lives off none
+  # (docs/plan.md L38). A program is linked with all of them.
   #
   # The recipe downloads the JDK's archive, and keeps one that is there: it gets
   # `jdkSource', so that what is compiled is what the package checks and ships. The

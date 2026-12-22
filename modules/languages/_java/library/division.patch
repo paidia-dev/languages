@@ -1,0 +1,31 @@
+Without it a program built without Java's checks stops at a division by zero, where javac, built
+so here, catches the exception: it divides to see what a constant is, 10 / 0 too.
+--- a/core/src/main/java/org/teavm/backend/wasm/WasmGCTarget.java
++++ b/core/src/main/java/org/teavm/backend/wasm/WasmGCTarget.java
+@@ -225,11 +225,11 @@
+         deps.contributeStandardExports();
+         if (strict) {
+             BoundCheckInsertion.contributeDependencies(dependencyAnalyzer);
+-            DivisionCheckInsertion.contributeDependencies(dependencyAnalyzer);
+             NullCheckInsertion.contributeDependencies(dependencyAnalyzer);
+-            dependencyAnalyzer.linkMethod(new MethodReference(WasmGCSupport.class, "ae",
+-                    ArithmeticException.class)).use();
+-        }
++        }
++        DivisionCheckInsertion.contributeDependencies(dependencyAnalyzer);
++        dependencyAnalyzer.linkMethod(new MethodReference(WasmGCSupport.class, "ae",
++                ArithmeticException.class)).use();
+ 
+         var reflectionSuppliers = new ArrayList<ReflectionSupplier>();
+         for (var supplier : ServiceLoader.load(ReflectionSupplier.class, dependencyAnalyzer.getClassLoader())) {
+@@ -255,8 +255,8 @@
+     public void beforeOptimizations(Program program, MethodReader method) {
+         if (strict) {
+             boundCheckInsertion.transformProgram(program, method.getReference());
+-            divisionCheckInsertion.transformProgram(program, method.getReference());
+-        }
++        }
++        divisionCheckInsertion.transformProgram(program, method.getReference());
+     }
+ 
+     @Override
