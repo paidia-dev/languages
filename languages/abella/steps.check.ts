@@ -7,6 +7,7 @@
  *
  * - Runs of two documents at the same time each give their own answer; so does a run after one
  *   that was stopped in the middle of a command, and after one that filled the stack.
+ * - What the commands before it printed is shown while a long one runs.
  * - A command without end is named while the reader types, and does not hold the editor.
  * - The files beside the code are found, also by the editor's side once a run brought them; a
  *   fault in one is told with the file's name.
@@ -112,15 +113,25 @@ for (const variant of [0, 1]) {
   );
 
   // Stop, in the middle of a command: the host starts the worker again, once the output's time is
-  // over.
+  // over. The editor's side is done with the text first, or the stop would come before the run.
+  const query = pkg.open(ENDLESS.replace("Theorem", "Query X = z.\nTheorem"));
+  await pkg.diagnostics(query);
   const stop = new AbortController();
-  setTimeout(() => stop.abort(), 1000);
-  const options = { signal: stop.signal, timeoutMs: 4000 };
-  const stopped = await produce(pkg.open(ENDLESS), { output: "run" }, options).then(
+  let shown = "";
+  const options = {
+    signal: stop.signal,
+    timeoutMs: 4000,
+    onItems: (items: Parameters<typeof textOf>[0]) => {
+      shown += textOf(items);
+      setTimeout(() => stop.abort(), 500);
+    },
+  };
+  const stopped = await produce(query, { output: "run" }, options).then(
     () => "ended",
     () => "stopped",
   );
   expect(name("a run is stopped"), stopped === "stopped", stopped);
+  expect(name("what it printed before is there"), shown.includes("X = z"), shown);
   const after = await answers("zero", 30, 20_000);
   expect(name("a run after it"), after.ok, after);
 

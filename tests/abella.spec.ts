@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -33,7 +34,7 @@ test("Abella checks a file, lists its theorems, answers hover, and underlines a 
     )
       violations.push(text);
   });
-  await page.goto(`${SITE}/`);
+  await openPage(page, `${SITE}/`);
   await expect(page.locator("html[data-ready=true]")).toBeAttached();
   await page.evaluate(() => window.harness.load("abella"));
   await page.evaluate(({ uri, text }) => window.harness.editor("abella", uri, text), {
@@ -80,7 +81,7 @@ test("Abella steps through a proof: the checked code, and the goals after each c
   page,
 }) => {
   test.setTimeout(300_000);
-  await page.goto(`${SITE}/abella.html`);
+  await openPage(page, `${SITE}/abella.html`);
   const proof = page.locator("#proof");
   await expect(proof.locator(".cm-content")).toBeVisible();
   const stepButton = proof.getByRole("button", { name: "Step", exact: true });

@@ -236,7 +236,6 @@ in
             sources
             (root + "/outputs.json")
             ../../languages/ocaml-script.ts
-            ../../languages/print.ts
             ../../languages/text.ts
           ];
           script = "node languages/elpi/build.ts $TMPDIR/workers";

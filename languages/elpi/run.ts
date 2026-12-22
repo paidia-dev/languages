@@ -10,7 +10,6 @@
  */
 import type { Item, KnownKind, Range } from "@paidia/protocol";
 import { type ProduceContext, serve } from "@paidia/worker";
-import { printer } from "../print.ts";
 import { Text } from "../text.ts";
 import {
   type Elpi,
@@ -30,7 +29,7 @@ const DIAGNOSTICS_KIND = "application/vnd.playground.diagnostics+json" satisfies
 
 /** The most answers of a query that are looked for. */
 const MAX_ANSWERS = 100;
-/** A value longer than this is cut, and ends with `…`. */
+/** A value or a message longer than this is cut, and ends with `…`. */
 const MAX_CELL = 10_000;
 /** How often the answers found so far are shown, in ms. */
 const SHOW = 200;
@@ -88,6 +87,8 @@ function inQuery(text: Text, query: Query, { loc, message }: Fault, severity: 1 
 
 const text = (data: string): Item => ({ kind: "text/plain", data });
 
+const cut = (value: string) => (value.length > MAX_CELL ? `${value.slice(0, MAX_CELL)}…` : value);
+
 /** The strings of a list, as Elpi reads them. */
 const strings = (values: readonly string[]) =>
   `[${values.map((v) => `"${v.replace(/["\\]/g, "\\$&")}"`).join(", ")}]`;
@@ -106,11 +107,14 @@ async function run(ctx: ProduceContext) {
 
 function running(ctx: ProduceContext, elpi: Elpi) {
   const document = new Text(ctx.document.text);
-  const { print, flush } = printer(ctx.emit);
+  let count = 0;
+  /** How a goal ended, as Elpi's command says it. The `id` keeps it apart from what was printed. */
+  const say = (stream: "stdout" | "stderr", text: string) =>
+    ctx.emit([{ kind: "text/x-ansi", id: `end-${++count}`, data: { stream, text: `${text}\n` } }]);
   elpi.open({
     files: new Map(ctx.files.map(({ name, text }) => [name, text])),
     stdin: ctx.stdin ?? "",
-    print,
+    print: ctx.print,
   });
   const problems = (data: Problem[]) => [{ kind: DIAGNOSTICS_KIND, data }];
   const wrong = (found: Problem[]) => ({ status: "error" as const, items: problems(found) });
@@ -121,17 +125,16 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   if (warned.length > 0) ctx.emit(problems(warned));
 
   let failed = false;
-  /** Runs a query to its end; what stops it goes to stderr, as Elpi's command says it. */
+  /** Runs a query to its end; what stops it goes to stderr. */
   const solve = (query: Parameters<Elpi["solve"]>[0], next: (outcome: Outcome) => boolean) => {
     try {
       elpi.solve(query, next);
     } catch (error) {
       failed = true;
       elpi.flush();
-      print("stderr", `Error: ${reason(error)}\n`);
+      say("stderr", `Error: ${cut(reason(error))}`);
     } finally {
       elpi.flush();
-      flush();
     }
   };
 
@@ -145,9 +148,9 @@ function running(ctx: ProduceContext, elpi: Elpi) {
         elpi.flush();
         if (outcome.outcome === "failure") {
           failed = true;
-          print("stderr", "Failure: main has no solution.\n");
+          say("stderr", "Failure: main has no solution.");
         } else if (outcome.constraints.trim())
-          print("stdout", `Constraints left:\n${outcome.constraints.trim()}\n`);
+          say("stdout", `Constraints left:\n${cut(outcome.constraints.trim())}`);
         return false;
       });
   }
@@ -189,7 +192,6 @@ function running(ctx: ProduceContext, elpi: Elpi) {
       // The first at once: the search for the next one may have no end.
       if (performance.now() - shown > SHOW) {
         elpi.flush();
-        flush();
         show();
       }
       return rows.length < MAX_ANSWERS;
@@ -215,7 +217,7 @@ function answers(rows: Extract<Outcome, { outcome: "success" }>[]): Item {
       rows: rows.map(({ assignments, constraints }) => {
         const cells = names.map((name) => assignments[name] ?? "");
         if (constrained) cells.push(constraints.trim());
-        return cells.map((c) => (c.length > MAX_CELL ? `${c.slice(0, MAX_CELL)}…` : c));
+        return cells.map(cut);
       }),
     },
   };

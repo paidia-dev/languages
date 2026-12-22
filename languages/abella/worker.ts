@@ -53,7 +53,8 @@ const TYPING = 3000;
 const ASKED = 15_000;
 const RUN = 50_000;
 
-/** How often a run sends what it has, in ms. */
+/** How many commands of a run send at once what they print; the others each `FLUSH` ms. */
+const QUICK = 200;
 const FLUSH = 40;
 
 const engine = new Engine();
@@ -405,6 +406,7 @@ async function run(ctx: ProduceContext) {
   const checked = asked(ctx);
   let items: Item[] = [];
   let next = 0;
+  let quick = QUICK;
   let sent = performance.now();
   const flush = () => {
     if (items.length > 0) ctx.emit(items);
@@ -425,7 +427,7 @@ async function run(ctx: ProduceContext) {
         { kind: CODE_KIND, data: { language: "abella", text: command.text }, source },
         { kind: "text/plain", data: printedText(printed), source },
       );
-      if (performance.now() - sent > FLUSH) flush();
+      if (quick-- > 0 || performance.now() - sent > FLUSH) flush();
     },
   });
   if (ctx.signal.aborted) return "error" as const;

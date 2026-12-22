@@ -110,6 +110,12 @@ const ENDS: [name: string, text: string, status: string, said: string[], rows?: 
     "error",
     ["stderr Error: out of memory\n"],
   ],
+  [
+    "an error after a line that is open",
+    '\nmain :- output std_err "open", std.fatal-error "stop".\n',
+    "error",
+    ["stderr open", "stderr Error: stop\n"],
+  ],
   ["a warning", "pred p o:int.\np X :- Y = 1, X = 2.\n% ?- p 2.\n", "ok", ["warning", "true.\n"]],
 ];
 
