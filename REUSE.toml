@@ -136,6 +136,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "2024-2026 Everruns"
 SPDX-License-Identifier = "MIT"
 
+# A patch of AtomVM (Apache-2.0 OR LGPL-2.1-or-later).
+[[annotations]]
+path = "modules/languages/_erlang/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The AtomVM authors"
+SPDX-License-Identifier = "Apache-2.0 OR LGPL-2.1-or-later"
+
 # A patch of rust-analyzer's `paths` crate (MIT OR Apache-2.0, as this repository's own).
 [[annotations]]
 path = "languages/rust/ra_ap_paths.patch"

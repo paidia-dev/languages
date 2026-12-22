@@ -1,0 +1,169 @@
+A build of AtomVM for the web without threads (AVM_EMSCRIPTEN_JSPI), and OTP 29's
+instruction is_any_native_record; modules/languages/_erlang/atomvm.nix says why.
+SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
+
+--- a/src/libAtomVM/opcodes.def
++++ b/src/libAtomVM/opcodes.def
+@@ -261,5 +261,6 @@
+ X_OPCODE(OP_EXECUTABLE_LINE, 183, executable_line, "ct")
+ X_OPCODE(OP_DEBUG_LINE, 184, debug_line, "cttt")
+ X_OPCODE(OP_BIF3, 185, bif3, "jbsssd")
++X_OPCODE(OP_IS_ANY_NATIVE_RECORD, 186, is_any_native_record, "fs")
+ 
+ // Remember to keep this list in sync with libs/jit/src/opcodes.hrl
+--- a/src/libAtomVM/opcodesswitch.h
++++ b/src/libAtomVM/opcodesswitch.h
+@@ -5118,6 +5118,17 @@
+                 break;
+             }
+ 
++            // OTP 29's native records are not supported: no term is one.
++            case OP_IS_ANY_NATIVE_RECORD: {
++                uint32_t label;
++                DECODE_LABEL(label, pc)
++                term arg1;
++                DECODE_COMPACT_TERM(arg1, pc)
++                UNUSED(arg1);
++                pc = mod->labels[label];
++                break;
++            }
++
+             case OP_HAS_MAP_FIELDS: {
+                 uint32_t label;
+                 DECODE_LABEL(label, pc)
+--- a/src/platforms/emscripten/CMakeLists.txt
++++ b/src/platforms/emscripten/CMakeLists.txt
+@@ -32,6 +32,7 @@
+ option(AVM_DISABLE_SMP "Disable SMP." OFF)
+ option(AVM_USE_32BIT_FLOAT "Use 32 bit floats." OFF)
+ option(AVM_VERBOSE_ABORT "Print module and line number on VM abort" OFF)
++option(AVM_EMSCRIPTEN_JSPI "One thread, which waits by suspending (JSPI): no pthreads, no shared memory." OFF)
+ option(AVM_CREATE_STACKTRACES "Create stacktraces" ON)
+ 
+ # WASM JIT backend: JIT-compiled code is emitted as WebAssembly modules
+--- a/src/platforms/emscripten/src/CMakeLists.txt
++++ b/src/platforms/emscripten/src/CMakeLists.txt
+@@ -30,7 +30,12 @@
+ 
+ add_subdirectory(../../../libAtomVM libAtomVM)
+ target_link_libraries(AtomVM PUBLIC libAtomVM)
+-target_compile_options(libAtomVM PUBLIC -O3 -fno-exceptions -fno-rtti -pthread -sINLINING_LIMIT -sUSE_ZLIB=1)
++if (AVM_EMSCRIPTEN_JSPI)
++    target_compile_definitions(libAtomVM PUBLIC AVM_EMSCRIPTEN_JSPI)
++else()
++    set(PTHREAD_FLAG -pthread)
++endif()
++target_compile_options(libAtomVM PUBLIC -O3 -fno-exceptions -fno-rtti ${PTHREAD_FLAG} -sINLINING_LIMIT -sUSE_ZLIB=1)
+ target_compile_definitions(libAtomVM PRIVATE WITH_ZLIB)
+ if (NOT AVM_DISABLE_JIT)
+     # JIT requires addFunction to register dynamically compiled WASM functions
+@@ -41,13 +46,15 @@
+ else()
+     set(JIT_LINK_FLAGS "-sEXPORTED_RUNTIME_METHODS=['ccall','ENV']")
+ endif()
+-target_link_options(AtomVM PRIVATE ${JIT_LINK_FLAGS} -sEXPORTED_FUNCTIONS=_malloc,_free,_cast,_call,_next_tracked_object_key,_main -sEXPORT_ES6 -sUSE_ZLIB=1 -O3 -pthread -sFETCH -lwebsocket.js --pre-js ${CMAKE_CURRENT_SOURCE_DIR}/atomvm.pre.js --extern-post-js ${CMAKE_CURRENT_SOURCE_DIR}/atomvm.extern-post.js -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH)
++target_link_options(AtomVM PRIVATE ${JIT_LINK_FLAGS} -sEXPORTED_FUNCTIONS=_malloc,_free,_cast,_call,_next_tracked_object_key,_main -sEXPORT_ES6 -sUSE_ZLIB=1 -O3 ${PTHREAD_FLAG} -sFETCH -lwebsocket.js --pre-js ${CMAKE_CURRENT_SOURCE_DIR}/atomvm.pre.js -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH)
+ 
+ if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+     target_link_options(AtomVM PRIVATE -sASSERTIONS=2 -sSAFE_HEAP -sSTACK_OVERFLOW_CHECK)
+ endif()
+ 
+-if (AVM_EMSCRIPTEN_ENV STREQUAL "web")
++if (AVM_EMSCRIPTEN_JSPI)
++    target_link_options(AtomVM PRIVATE -sENVIRONMENT=worker -sJSPI -sEXPORT_ES6=0 -sMODULARIZE=1 -sEXPORTED_RUNTIME_METHODS=ccall,FS,ENV)
++elseif (AVM_EMSCRIPTEN_ENV STREQUAL "web")
+     target_link_options(AtomVM PRIVATE -lworkerfs.js -sENVIRONMENT=web,worker -sPROXY_TO_PTHREAD)
+ else()
+     target_link_options(AtomVM PRIVATE -sNODERAWFS -sENVIRONMENT=node)
+--- a/src/platforms/emscripten/src/lib/sys.c
++++ b/src/platforms/emscripten/src/lib/sys.c
+@@ -29,6 +29,7 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <pthread.h>
++#include <stdarg.h>
+ #include <sys/time.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -37,6 +38,7 @@
+ #include <emscripten/fetch.h>
+ #include <emscripten/promise.h>
+ #include <emscripten/threading.h>
++#include <emscripten/threading_legacy.h>
+ 
+ #include <erl_nif.h>
+ #include <erl_nif_priv.h>
+@@ -264,6 +266,9 @@
+     pthread_mutex_lock(&platform->poll_mutex);
+     list_append(&platform->messages, &message->message_head);
+     pthread_cond_signal(&platform->poll_cond);
++#ifdef AVM_EMSCRIPTEN_JSPI
++    EM_ASM({ Module["wake"]?.(); });
++#endif
+     pthread_mutex_unlock(&platform->poll_mutex);
+ }
+ 
+@@ -632,9 +637,52 @@
+     }
+ }
+ 
++#ifdef AVM_EMSCRIPTEN_JSPI
++// Suspends until a message comes from JavaScript or, if ms >= 0, for ms milliseconds.
++EM_ASYNC_JS(void, sys_suspend, (int ms), {
++    await new Promise((resolve) => {
++        Module["wake"] = resolve;
++        if (ms >= 0) {
++            setTimeout(resolve, ms);
++        }
++    });
++});
++
++// What the other build hands to the main thread is called at once.
++int emscripten_dispatch_to_thread_(pthread_t target, EM_FUNC_SIGNATURE sig, void *func, void *satellite, ...)
++{
++    UNUSED(target);
++    int arg[4] = { 0 };
++    int count = EM_FUNC_SIG_NUM_FUNC_ARGUMENTS(sig);
++    va_list args;
++    va_start(args, satellite);
++    for (int i = 0; i < count; i++) {
++        arg[i] = va_arg(args, int);
++    }
++    va_end(args);
++    if (sig == EM_FUNC_SIG_VI) {
++        ((void (*)(int)) func)(arg[0]);
++    } else if (sig == EM_FUNC_SIG_VIII) {
++        ((void (*)(int, int, int)) func)(arg[0], arg[1], arg[2]);
++    } else if (sig == EM_FUNC_SIG_VIIII) {
++        ((void (*)(int, int, int, int)) func)(arg[0], arg[1], arg[2], arg[3]);
++    } else {
++        AVM_ABORT();
++    }
++    free(satellite);
++    return 1;
++}
++#endif
++
+ void sys_poll_events(GlobalContext *glb, int timeout_ms)
+ {
+     struct EmscriptenPlatformData *platform = glb->platform_data;
++#ifdef AVM_EMSCRIPTEN_JSPI
++    if (timeout_ms != 0 && list_is_empty(&platform->messages)) {
++        sys_suspend(timeout_ms);
++    }
++    timeout_ms = 0;
++#endif
+     if (timeout_ms > 0) {
+         struct timespec abstime;
+         sys_monotonic_time(&abstime);
+@@ -772,6 +820,10 @@
+         return NULL;
+     }
+ 
++#ifdef AVM_EMSCRIPTEN_JSPI
++    // A sandboxed worker has no network: every module is in the file system.
++    return NULL;
++#endif
+     *fetch = fetch_file(path);
+     if (IS_NULL_PTR(*fetch)) {
+         return NULL;

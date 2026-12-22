@@ -1,0 +1,165 @@
+/**
+ * Erlang on the BEAM, OTP's own virtual machine, as Popcorn builds it for the web (beam.emu.mjs,
+ * beam.wasm; modules/languages/_erlang/beam.nix), with OTP's library in one archive (otp.tar). Its
+ * schedulers are worker threads on shared memory, so it needs an isolated frame. A request is a
+ * message to a registered process, and what comes back are the messages it sends (`wasm:send`).
+ */
+import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
+import { importModule, provideWorkers } from "./node.ts";
+import { entries } from "./tar.ts";
+
+/** What is used of Emscripten's module and Popcorn's additions to it. */
+interface Beam {
+  ENV: Record<string, string>;
+  FS_mkdirTree(path: string): void;
+  FS_createDataFile(
+    path: string,
+    name: null,
+    bytes: Uint8Array,
+    read: boolean,
+    write: boolean,
+    own: boolean,
+  ): void;
+  HEAPU8: Uint8Array;
+  _malloc(size: number): number;
+  _free(at: number): void;
+  ccall(name: string, returns: "number", takes: string[], values: unknown[]): number;
+}
+
+/** From `playground_host.erl`: it is ready, an answer, or what the program writes. */
+type Message = { ready: true } | { answer: string } | { stream: Stream; bytes: string };
+
+const HOME = "/home/web_user";
+const PROCESS = "playground";
+
+/**
+ * One scheduler of each kind: a program's processes take turns, as on one core. `~p` shows a
+ * list of characters of any script as text.
+ */
+const EMULATOR = ["-S", "1", "-SDcpu", "1", "-SDio", "1", "-pc", "unicode"];
+
+/** A binary in Erlang's external term format. */
+function external(bytes: Uint8Array): Uint8Array {
+  const term = new Uint8Array(6 + bytes.length);
+  term.set([131, 109]);
+  new DataView(term.buffer).setUint32(2, bytes.length);
+  term.set(bytes, 6);
+  return term;
+}
+
+function bytesOf(base64: string): Uint8Array {
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
+
+/**
+ * Starts it with the applications of the archive that the compiler and the programs use.
+ * `module` answers the requests (`playground.erl`, or another language's).
+ */
+export async function startBeam(applications: string[], module: string): Promise<Machine> {
+  if (typeof SharedArrayBuffer === "undefined")
+    throw new Error("The BEAM's threads need shared memory, which this frame does not have.");
+  provideWorkers();
+  const [archive, { default: create }] = await Promise.all([
+    fetch("otp.tar").then((r) => r.arrayBuffer()),
+    importModule("beam.emu.mjs") as Promise<{
+      default: (options: object) => Promise<Beam>;
+    }>,
+  ]);
+  let write: (stream: Stream, bytes: Uint8Array) => void = () => {};
+  let pending: { resolve(answer: Answer): void; reject(reason: Error): void } | undefined;
+  let ended: Error | undefined;
+
+  let beam: Beam | undefined;
+  await new Promise<void>((resolve, reject) => {
+    const end = (reason: Error) => {
+      ended ??= reason;
+      reject(ended);
+      pending?.reject(ended);
+      pending = undefined;
+    };
+    create({
+      arguments: [
+        ...EMULATOR,
+        "--",
+        ...["-root", "/", "-bindir", "/bin", "-progname", "erl", "-home", HOME],
+        ...["-boot", "vm", "-noshell", "-noinput", "-kernel", "standard_io_encoding", "unicode"],
+        ...[...applications, "playground"].flatMap((a) => ["-pa", `/lib/${a}/ebin`]),
+        ...["-run", "playground_host", "start", module],
+      ],
+      preRun: [
+        (m: Beam) => {
+          beam = m;
+          Object.assign(m.ENV, {
+            BINDIR: "/bin",
+            EMU: "beam",
+            HOME,
+            USER: "web_user",
+            LOGNAME: "web_user",
+            COLUMNS: "80",
+            LINES: "25",
+          });
+          for (const path of ["/bin", "/lib", "/etc", "/tmp", HOME]) m.FS_mkdirTree(path);
+          for (const { path, bytes } of entries(new Uint8Array(archive))) {
+            m.FS_mkdirTree(`/${path.slice(0, path.lastIndexOf("/"))}`);
+            m.FS_createDataFile(`/${path}`, null, bytes, true, true, true);
+          }
+        },
+      ],
+      // A path of the package, which its `fetch` answers.
+      locateFile: (name: string) => name,
+      print: () => {},
+      printErr: () => {},
+      // The program's `user` and `standard_error`, which are the virtual machine's own.
+      onTtyChunk: (fd: number, bytes: Uint8Array) => write(fd === 1 ? "stdout" : "stderr", bytes),
+      onBeamMessage: (envelope: string) => {
+        const { type, data } = JSON.parse(envelope) as { type: string; data?: Message };
+        if (type !== "vm_message" || data === undefined) return;
+        if ("bytes" in data) write(data.stream, bytesOf(data.bytes));
+        else if ("ready" in data) resolve();
+        else if ("answer" in data) {
+          pending?.resolve(JSON.parse(data.answer) as Answer);
+          pending = undefined;
+        }
+      },
+      onExit: (code: number) => end(new Halted(code)),
+      onAbort: (reason: unknown) => end(new Error(`The BEAM stopped: ${String(reason)}`)),
+      onError: (reason: string) => end(new Error(`The BEAM stopped: ${reason}`)),
+    }).catch(end);
+  });
+
+  const send = (to: Beam, message: string) => {
+    const term = external(new TextEncoder().encode(message));
+    const at = to._malloc(term.length);
+    to.HEAPU8.set(term, at);
+    const byName = 0;
+    const status = to.ccall(
+      "sendVmMessage",
+      "number",
+      ["number", "string", "number", "number", "number"],
+      [byName, PROCESS, PROCESS.length, at, term.length],
+    );
+    to._free(at);
+    if (status !== 0) throw new Error(`The BEAM took no message (${status}).`);
+  };
+
+  return {
+    ask(request: Request, to = () => {}): Promise<Answer> {
+      return new Promise<Answer>((resolve, reject) => {
+        if (ended !== undefined || beam === undefined) {
+          reject(ended ?? new Error("The BEAM is not there."));
+          return;
+        }
+        write = to;
+        pending = { resolve, reject };
+        send(beam, JSON.stringify(request));
+      });
+    },
+    stop() {
+      if (beam !== undefined && ended === undefined) send(beam, "stop");
+    },
+    // Its threads end with it.
+    end() {
+      if (beam !== undefined && ended === undefined) send(beam, "halt");
+    },
+  };
+}

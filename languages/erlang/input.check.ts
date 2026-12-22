@@ -1,0 +1,100 @@
+/**
+ * Checks that the reader's input reaches an Erlang program, on each of the package's virtual
+ * machines: the `run` output takes `stdin` and `argv`, and the program reads the first with
+ * `io:get_line`, `io:fread` and `io:read`, the second as the argument of `main/1`; that a run
+ * leaves nothing to the next; and that two at once do not mix. Run by the `erlang-input` check:
+ *
+ *   node languages/erlang/input.check.ts <package-dir>
+ */
+import { checkHidden, checkInput, checkTogether } from "./input-cases.check.ts";
+
+const dir = process.argv[2];
+if (!dir) throw new Error("usage: input.check.ts <package-dir>");
+
+await checkInput(dir, 2, [
+  {
+    name: "a line of stdin and the arguments reach the program",
+    text: 'main(Args) -> io:format("~ts~p~n", [io:get_line(""), Args]).\n',
+    stdin: "Zoë\n",
+    argv: ["two words", "x"],
+    prints: 'Zoë\n["two words","x"]\n',
+  },
+  {
+    name: "io:fread and io:read take terms, io:get_line the rest, then eof",
+    text: `main(_) ->
+    {ok, [N, M]} = io:fread("", "~d ~f"),
+    {ok, Term} = io:read(""),
+    io:format("~p ~p ", [N + M, Term]),
+    io:format("~p", [[io:get_line("") || _ <- [1, 2, 3]]]).
+`,
+    stdin: "3 4.5\n{a, [1]}.\nlast\n",
+    prints: '7.5 {a,[1]} ["last\\n",eof,eof]',
+  },
+  {
+    name: "with no input the program sees an empty stdin and no arguments",
+    text: 'main(Args) -> io:format("~p ~p", [io:get_line("> "), Args]).\n',
+    prints: "> eof []",
+  },
+  {
+    name: "a run leaves a process, a persistent term and a level of the logger's",
+    text: `main(_) ->
+    register(left, spawn(fun() -> receive never -> ok end end)),
+    persistent_term:put(left, 1),
+    logger:set_primary_config(level, none),
+    io:format("left").
+`,
+    stdin: "unread\n",
+    prints: "left",
+  },
+  {
+    name: "the next run sees nothing of them, or of the last one's input",
+    text: `main(_) ->
+    Level = maps:get(level, logger:get_primary_config()),
+    io:format("~p ~p ~p ~p", [io:get_line(""), whereis(left), persistent_term:get(left, none), Level]).
+`,
+    stdin: "again\n",
+    prints: '"again\\n" undefined none notice',
+  },
+]);
+
+await checkHidden(dir, 2, [
+  {
+    name: "an exception and a crash report after hidden lines",
+    text: `help(X) ->
+    io:nl(), hd(X).
+main(None) ->
+    {_, R} = spawn_monitor(fun() -> 1 = length(R0 = [1, 2]), R0 end),
+    receive {'DOWN', R, _, _, _} -> io:format("~s:~p~n", [?FILE, ?LINE]) end,
+    help(None),
+    ok.
+`,
+    says: [
+      "main.erl:3\n",
+      '{file,"main.erl"},{line,2}',
+      "exception error: bad argument",
+      "hidden.erl:2",
+      "in call from main:main/1 (main.erl:4)",
+    ],
+    places: [[5, "exception error: bad argument"]],
+  },
+  {
+    name: "errors of the compiler's after hidden lines",
+    text: "help(X) ->\n    Y.\nmain(_) ->\n    Z.\n",
+    says: ["hidden.erl:2:5: variable 'Y' is unbound\n", "main.erl:2:5: variable 'Z' is unbound\n"],
+    places: [
+      [1, "hidden.erl: variable 'Y' is unbound"],
+      [3, "variable 'Z' is unbound"],
+    ],
+  },
+]);
+
+await checkTogether(dir, 2, {
+  waits: (first, ms, last) =>
+    [
+      "main(_) ->",
+      `    register(same, self()), io:format("${first}~n"),`,
+      `    timer:sleep(${ms}), true = whereis(same) =:= self(), io:format("${last}~n").`,
+      "",
+    ].join("\n"),
+  forever: 'main(_) -> register(same, self()), io:format("ready~n"), receive never -> ok end.\n',
+});

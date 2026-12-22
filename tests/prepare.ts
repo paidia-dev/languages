@@ -3,7 +3,8 @@
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
- * the specs of scopes, of chat items, of Rocq's steps and of Python's packages load.
+ * the specs of scopes, of chat items, of Rocq's steps, of Python's packages and of the BEAM's
+ * threads load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
@@ -120,4 +121,32 @@ await writeFile(
     ['<link rel="stylesheet" href="/element/static.css">'],
   ),
 );
+// Erlang and Elixir on the BEAM (docs/plan.md L45), which needs an isolated frame: the harness
+// page opens none, the element does.
+const beam = (language: string, text: string[]) =>
+  writeFile(
+    join(out, `${language}.html`),
+    page(
+      `${language} on the BEAM test`,
+      [
+        `<paidia-playground id="program" language="${language}" base="/" toolbar="run stop format">`,
+        `<pre><code>${text.join("\n")}`,
+        "</code></pre>",
+        "</paidia-playground>",
+      ],
+      ['<link rel="stylesheet" href="/element/static.css">'],
+    ),
+  );
+await beam("erlang", [
+  "main(_) -&gt;",
+  '    io:format("~p ~w~n", [re:run("abc", "b+"), length(integer_to_list(1 bsl 500))]).',
+]);
+await beam("elixir", [
+  "defmodule Shape do",
+  "  def area({:square, side}), do: side*side",
+  "end",
+  "",
+  'IO.puts("area #{Shape.area({:square, 3})}")',
+  "Task.await(Task.async(fn -&gt; Enum.sum(1..10) end)) |&gt; IO.inspect()",
+]);
 console.log(`prepared ${out}`);
