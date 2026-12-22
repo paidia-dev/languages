@@ -18,6 +18,17 @@ describe("error messages", () => {
     expect(locate("not enough memory")).toBeUndefined();
   });
 
+  test("an error in a library is at the program's line, and a missing module's says what there is", () => {
+    const trace =
+      "\nstack traceback:\n\t[C]: in ?\n\tmine.lua:4: in f\n\tmain.lua:3: in main chunk";
+    expect(locate(`mine.lua:4: boom${trace}`)).toEqual({ line: 2, message: "mine.lua:4: boom" });
+    expect(
+      locate(
+        `main.lua:1: module 'x' not found:\n\tno field package.preload['x']\n\tthis playground has mine${trace}`,
+      ),
+    ).toEqual({ line: 0, message: "module 'x' not found: this playground has mine" });
+  });
+
   test("a token that occurs once on its line is the range", () => {
     const text = "local x = 1\nx = = 2\nlocal y = 3";
     expect(syntaxRange(text, { line: 1, message: "unexpected symbol near '='" })).toEqual({

@@ -15,11 +15,20 @@ export interface Located {
   message: string;
 }
 
-/** The line and text of an error message, or `undefined` if it names no line of the program. */
+/**
+ * The line and text of an error message, or `undefined` if it names no line of the program. An
+ * error inside a library is at the line of the program that led there. Of a module that is not
+ * found, the message keeps its last line: what there is.
+ */
 export function locate(message: string): Located | undefined {
-  const found = /^main\.lua:(\d+): (.*)$/.exec(message.split("\n", 1)[0] ?? "");
-  if (!found) return undefined;
-  return { line: Math.max(Number(found[1]) - 1, 0), message: found[2] ?? "" };
+  const [said = "", trace = ""] = message.split("\nstack traceback:\n");
+  const lines = said.split("\n");
+  const [first = ""] = lines;
+  const whole = first.endsWith(" not found:") ? `${first} ${(lines.at(-1) ?? "").trim()}` : first;
+  const found = /^main\.lua:(\d+): (.*)$/.exec(whole);
+  const line = found?.[1] ?? /^\tmain\.lua:(\d+): in /m.exec(trace)?.[1];
+  if (line === undefined) return undefined;
+  return { line: Math.max(Number(line) - 1, 0), message: found?.[2] ?? whole };
 }
 
 /**

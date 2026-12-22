@@ -2,9 +2,11 @@
  * Lua's WebAssembly module (`lua.wasm`, playground.c) behind three calls:
  * parse a chunk, run one, list its bytecode. The module is standalone (no
  * Emscripten glue): its imports are `playground.write`, the program's output,
- * and the few WASI and Emscripten functions Lua's C library reaches, which
- * answer "not supported" except the clocks, an empty environment and an
- * empty stdin. Both workers of the package bundle this file.
+ * `playground.library`, a file of the site's libraries, and the few WASI and
+ * Emscripten functions Lua's C library reaches, which answer "not supported"
+ * except the clocks, an empty environment and an empty stdin. Both workers of
+ * the package bundle this file, and the build of the site's libraries runs it
+ * (./libraries.ts).
  */
 
 /** A Lua status (`LUA_OK` is 0) and the text the operation left. */
@@ -19,8 +21,16 @@ export interface Engine {
   version: string;
   /** Parses `code` as a chunk. */
   check(code: string): Outcome;
-  /** Runs `code` in a fresh state; `write(1 | 2, text)` receives stdout and stderr as they are written. */
-  run(prelude: string, code: string, write: (stream: number, text: string) => void): Outcome;
+  /**
+   * Runs `code` in a fresh state; `write(1 | 2, text)` receives stdout and stderr as they are
+   * written, and `require` finds the files of `library` by their paths.
+   */
+  run(
+    prelude: string,
+    code: string,
+    write: (stream: number, text: string) => void,
+    library?: ReadonlyMap<string, string>,
+  ): Outcome;
   /** The listing `luac -l -l` prints for `code`. */
   list(code: string): Outcome;
 }
@@ -38,6 +48,34 @@ interface Exports {
   pg_version(): number;
 }
 
+/** A Lua string literal for the UTF-8 bytes of `text`. */
+function luaString(text: string): string {
+  let literal = '"';
+  for (const byte of new TextEncoder().encode(text))
+    literal +=
+      byte >= 32 && byte < 127 && byte !== 34 && byte !== 92
+        ? String.fromCharCode(byte)
+        : `\\${String(byte).padStart(3, "0")}`;
+  return `${literal}"`;
+}
+
+/**
+ * The assignments that the prelude reads, before it: what the standard input holds, the arguments,
+ * and the modules of the site's libraries, for the message about one that is not there.
+ */
+export function preamble(given: {
+  stdin?: string | undefined;
+  argv?: string[] | undefined;
+  available?: string;
+}): string {
+  return [
+    `__pg_stdin = ${luaString(given.stdin ?? "")}`,
+    `__pg_argv = { ${(given.argv ?? []).map(luaString).join(", ")} }`,
+    `__pg_available = ${luaString(given.available ?? "")}`,
+    "",
+  ].join("\n");
+}
+
 const ENOSYS = 52;
 
 /** One instance of the module. */
@@ -46,6 +84,7 @@ function instantiate(module: WebAssembly.Module): Engine {
   const decoders = [new TextDecoder(), new TextDecoder()];
   let exports: Exports | undefined;
   let sink: (stream: number, text: string) => void = () => {};
+  let files: ReadonlyMap<string, string> = new Map();
   const memory = () => new Uint8Array((exports as Exports).memory.buffer);
   const view = () => new DataView((exports as Exports).memory.buffer);
 
@@ -89,6 +128,14 @@ function instantiate(module: WebAssembly.Module): Engine {
             stream: true,
           }),
         );
+      },
+      library: (pointer: number, length: number, size: number) => {
+        const path = new TextDecoder().decode(memory().subarray(pointer, pointer + length));
+        const file = files.get(path);
+        if (file === undefined) return 0;
+        const { pointer: copy, length: bytes } = put(file);
+        view().setUint32(size, bytes, true);
+        return copy;
       },
     },
     env: {},
@@ -134,10 +181,11 @@ function instantiate(module: WebAssembly.Module): Engine {
         e.free(c.pointer);
       }
     },
-    run(prelude, code, write) {
+    run(prelude, code, write, library = new Map()) {
       const p = put(prelude);
       const c = put(code);
       sink = write;
+      files = library;
       try {
         const status = e.pg_run(p.pointer, p.length, c.pointer, c.length);
         // What a decoder still holds is an incomplete character at the end.
@@ -183,7 +231,7 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
   return {
     version: current.version,
     check: (code) => guarded((i) => i.check(code)),
-    run: (prelude, code, write) => guarded((i) => i.run(prelude, code, write)),
+    run: (...given) => guarded((i) => i.run(...given)),
     list: (code) => guarded((i) => i.list(code)),
   };
 }

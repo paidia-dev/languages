@@ -114,6 +114,42 @@ export function cursorAt(text: string, offset: number): Cursor | undefined {
   return { prefix, start, method: false };
 }
 
+export interface Required {
+  /** The module's name, and where it is in the text. */
+  module: string;
+  start: number;
+  end: number;
+  /** `inspect` in `local inspect = require "inspect"`. */
+  name?: string;
+}
+
+/** The `require` calls with a name written out, `require("mine.a")`, that the chunk makes. */
+export function required(text: string): Required[] {
+  const clean = blank(text);
+  const call = new RegExp(
+    `(?:\\b(${NAME})(?:\\s*<\\s*\\w+\\s*>)?\\s*=\\s*)?\\b(require)\\s*\\(?\\s*(["'])([^"'\\n]*)\\3`,
+    "dg",
+  );
+  return [...text.matchAll(call)].flatMap((m) => {
+    const [at] = m.indices?.[2] ?? [0];
+    const [start, end] = m.indices?.[4] ?? [0, 0];
+    // In a comment or a string, or a field of another table.
+    if (!clean.startsWith("require", at) || /[.:]\s*$/.test(clean.slice(0, at))) return [];
+    // In `local a, b = require "x"` the name before `=` is not the module's.
+    const alone = !/,\s*$/.test(clean.slice(0, m.index));
+    return [
+      { module: m[4] ?? "", start, end, ...(m[1] === undefined || !alone ? {} : { name: m[1] }) },
+    ];
+  });
+}
+
+/** What is typed of a module's name at `offset`, inside the quotes of a `require`. */
+export function requiredAt(text: string, offset: number): string | undefined {
+  const start = text.lastIndexOf("\n", offset - 1) + 1;
+  const typed = /\brequire\s*\(?\s*["']([^"']*)$/.exec(text.slice(start, offset));
+  return typed && !inside(text, start + typed.index) ? typed[1] : undefined;
+}
+
 /** The word under `offset` and, if a `.` or `:` precedes it, the name before that. */
 export function wordAt(
   text: string,

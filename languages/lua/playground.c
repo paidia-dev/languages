@@ -9,9 +9,10 @@
  *   pg_list(code, len)    the bytecode listing of a chunk, as `luac -l -l`
  *
  * Each returns a Lua status (0 is LUA_OK); `pg_text` and `pg_text_len` give
- * the message or listing it left. The one import, `playground.write`, takes
+ * the message or listing it left. The imports are two. `playground.write` takes
  * what the program writes: the prelude (prelude.lua) routes `print` and
- * `io.write` to it.
+ * `io.write` to it. `playground.library` gives a file of the site's libraries,
+ * which the prelude's `require` asks for.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -26,6 +27,10 @@
 
 __attribute__((import_module("playground"), import_name("write")))
 extern void pg_write(int stream, const char *text, size_t length);
+
+/* The text of the library file `path`, allocated with `malloc`, and its length; NULL without one. */
+__attribute__((import_module("playground"), import_name("library")))
+extern char *pg_library(const char *path, size_t length, size_t *size);
 
 /* The text of the last operation. */
 static char *text = NULL;
@@ -87,6 +92,16 @@ static int run_write(lua_State *L) {
   return 0;
 }
 
+static int run_library(lua_State *L) {
+  size_t n, size = 0;
+  const char *path = luaL_checklstring(L, 1, &n);
+  char *file = pg_library(path, n, &size);
+  if (!file) return 0;
+  lua_pushlstring(L, file, size);
+  free(file);
+  return 1;
+}
+
 /* Like lua.c's: an error message with a traceback. */
 static int message_handler(lua_State *L) {
   const char *msg = lua_tostring(L, 1);
@@ -123,6 +138,8 @@ PG_EXPORT int pg_run(const char *prelude, size_t prelude_len, const char *code, 
   luaL_openlibs(L);
   lua_pushcfunction(L, run_write);
   lua_setglobal(L, "__pg_write");
+  lua_pushcfunction(L, run_library);
+  lua_setglobal(L, "__pg_library");
   int status = luaL_loadbufferx(L, prelude, prelude_len, "=prelude", "t");
   if (status == LUA_OK) status = lua_pcall(L, 0, 0, 0);
   if (status == LUA_OK) {

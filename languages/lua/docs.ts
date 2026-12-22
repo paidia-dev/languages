@@ -2,7 +2,7 @@
  * What the editor knows of Lua's standard library, for hover and completion:
  * each function's signature, as the reference manual (§6) writes it, and a
  * line of what it does. Only what a program in the playground can use: there
- * are no files, no processes and no `require`.
+ * are no files and no processes.
  */
 
 export interface Doc {
@@ -59,6 +59,11 @@ const ENTRIES: [string, string, string][] = [
   ["rawget", "(table, index)", "Gets table[index] without metamethods."],
   ["rawlen", "(v)", "Returns the length of a table or string without metamethods."],
   ["rawset", "(table, index, value)", "Sets table[index] = value without metamethods."],
+  [
+    "require",
+    "(modname)",
+    "Loads the module of that name, once, and returns its value: a library of this playground's.",
+  ],
   [
     "select",
     "(n, ···)",

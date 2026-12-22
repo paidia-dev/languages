@@ -13,6 +13,15 @@
 #                           them separately
 #   checks.lua-input        a stdin line and an argument reach the program
 #                           (languages/lua/input.check.ts)
+#   checks.lua-libraries    `inspect' from nixpkgs and a module of the site's own
+#                           in a run and in the editor; a library with a C part
+#                           stops the build (./_libraries-check.nix)
+#
+# `engines.lua pkgs { libraries = [ "inspect" ]; sources = { mine = ./mine; }; }' adds libraries
+# (./_libraries.nix), which `require' finds: names in nixpkgs' `lua55Packages', packages like them,
+# or sources with a rockspec; and files or directories of Lua. Each is a file of the package's,
+# `libraries/<name>.json', with its text and what the editor tells of its modules
+# (languages/lua/library.ts).
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
 #   lsp   Lua's own parser for diagnostics; hover and completion from a table
@@ -71,11 +80,35 @@ let
     timeoutMs = 10000;
   };
 
+  # `libraries': names in nixpkgs' `lua55Packages', or packages like those; `sources': files and
+  # directories of Lua by the name `require' takes (./_libraries.nix).
   mkPackage =
     pkgs:
+    {
+      libraries ? [ ],
+      sources ? { },
+    }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) lua-wasm lua-workers lua-licenses;
+      added = import ./_libraries.nix { inherit lib pkgs; } {
+        language = "lua";
+        inherit libraries sources;
+        set = pkgs.lua55Packages;
+        setName = "pkgs.lua55Packages";
+        needs = library: lib.filter (needed: needed ? luaModule) (library.propagatedBuildInputs or [ ]);
+        modules = "lua";
+        scripts = map (name: root + "/${name}") [
+          "libraries.ts"
+          "library.ts"
+          "engine.ts"
+          "messages.ts"
+          "prelude.lua"
+          "describe.lua"
+          "rockspec.lua"
+        ];
+        arguments = [ "${lua-wasm}/lua.wasm" ];
+      };
       source = {
         name = "Lua";
         description = "Lua 5.5 in your browser: run by Lua itself on WebAssembly, parsed by it for the editor, with the bytecode listing.";
@@ -121,7 +154,8 @@ let
                 files = [
                   "lsp.js"
                   "lua.wasm"
-                ];
+                ]
+                ++ added.files [ ".json" ];
                 policy = "wasm";
               }
             ];
@@ -137,7 +171,8 @@ let
                   "run.js"
                   "lua.wasm"
                   "config.json"
-                ];
+                ]
+                ++ added.files [ ".json" ];
                 policy = "wasm";
               }
             ];
@@ -187,7 +222,7 @@ let
         mkdir -p $out/examples
         cp ${lua-workers}/{lsp,run}.js $out/
         cp ${lua-wasm}/lua.wasm $out/
-        cp ${root}/lua.tmLanguage.json $out/
+        cp ${root + "/lua.tmLanguage.json"} $out/lua.tmLanguage.json
         cp ${lua-licenses}/* $out/
         cp ${
           pkgs.writeText "config.json" (
@@ -199,23 +234,41 @@ let
             }
           )
         } $out/config.json
-        cp ${root}/examples/* $out/examples/
+        cp ${root + "/examples"}/* $out/examples/
+        cp -r ${added.built}/. $out/
       '';
     in
     cp.mkLanguage pkgs {
       id = "lua";
       inherit src source;
+    }
+    // {
+      libraries = added.built;
     };
 in
 {
-  flake.engines.lua = cp.mkEngine "lua" (pkgs: { }: mkPackage pkgs);
+  flake.engines.lua = cp.mkEngine "lua" mkPackage;
 
   perSystem =
     { config, pkgs, ... }:
     let
-      lua = mkPackage pkgs;
+      lua = mkPackage pkgs { };
+
+      # The browser tests' package with libraries (`e2ePackages'), and lua-libraries' subject.
+      lua-libraries = self.engines.lua pkgs {
+        id = "lua-libraries";
+        name = "Lua with inspect";
+        aliases = [ ];
+        libraries = [
+          "inspect"
+          (root + "/fixtures/counter")
+        ];
+        sources.greeting = root + "/fixtures/greeting";
+      };
     in
     {
+      e2ePackages = [ lua-libraries ];
+
       packages = {
         lua-wasm =
           let
@@ -226,7 +279,7 @@ in
             export HOME=$TMPDIR EM_CACHE=$TMPDIR/em-cache
             mkdir src
             tar xzf ${lua5_5.src} -C src --strip-components=1
-            cp ${root}/playground.c src/src/
+            cp ${root + "/playground.c"} src/src/playground.c
             cd src/src
             mkdir -p $out
             # Every file of liblua (everything but lua.c and luac.c, which
@@ -268,6 +321,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "lua") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            ../../languages/libraries.ts
           ];
           script = "node languages/lua/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -294,6 +348,45 @@ in
           };
         };
         lua-examples = cp.checkLanguage pkgs lua { };
+
+        lua-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
+          language = "lua";
+          package = lua-libraries;
+          program = ''
+            local inspect = require("inspect")
+            local greeting = require("greeting.polite")
+            print(inspect({ greeting.hello("Ada"), n = 1 }))
+            print(#require("counter.up").to(3, 9))
+          '';
+          prints = ''
+            { "Good day, Ada!",
+              n = 1
+            }
+            7
+          '';
+          hover = {
+            "inspect({" = "inspect (root, options)";
+            "hello(" = "Greets someone by name.";
+          };
+          completion = {
+            "inspect({ greeting." = "hello";
+            "inspect = require(\"" = "inspect";
+          };
+          missing = {
+            program = "local x = 1\nrequire('nothere')\n";
+            message = "module 'nothere' not found: this playground has inspect, counter.up, greeting.polite";
+          };
+          refused = [
+            {
+              package = self.engines.lua pkgs { libraries = [ "lpeg" ]; };
+              message = "lpeg: it has a C part (lib/lua/5.5/lpeg.so), which the Lua of a page cannot load";
+            }
+            {
+              package = self.engines.lua pkgs { sources.broken = root + "/fixtures/broken.lua"; };
+              message = "broken: its module broken does not load: broken.lua:2: module 'socket' not found";
+            }
+          ];
+        };
 
         lua-input = config.npmTask {
           name = "lua-input";
