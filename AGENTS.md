@@ -78,9 +78,11 @@ fix-ups as consuming sites report them.
    `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause`, `bzip2-1.0.6` and Scott E. Lee's terms for
    his calendar code, `LicenseRef-Scott-E-Lee`, `Spencer-94`, `SunPro`, `Unicode-DFS-2015`,
    `Unicode-DFS-2016`, `CPL-1.0` (CSDP), `GPL-2.0-only WITH Linux-syscall-note` (the kernel's
-   headers), HOL Light's old licence, `LicenseRef-HOL-Light`, `BlueOak-1.0.0`, `HPND`, `SMLNJ`, and
-   code its author put in the public domain, `LicenseRef-Public-Domain` (the author, 2026-12-22).
-   Any other: ask first.
+   headers), HOL Light's old licence, `LicenseRef-HOL-Light`, `BlueOak-1.0.0`, `HPND`, `SMLNJ`,
+   `Boehm-GC`, `PSF-2.0`, MIT's and Symbolics' notices on `loop`, `LicenseRef-MIT-Symbolics-Loop`,
+   Boeing's on `defpackage`, `LicenseRef-Boeing-Defpackage`, the Internet Society's on RFC 3492's
+   sample code, `LicenseRef-RFC-3492`, and code its author put in the public domain,
+   `LicenseRef-Public-Domain` (the author, 2026-12-22). Any other: ask first.
 8. **No backend or port of our own** (the author, 2026-12-21; L47). A package reaches the browser
    by a build or a compiler backend that exists and that others maintain. A small patch is fine
    where it would otherwise not work.
