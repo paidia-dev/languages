@@ -8,9 +8,10 @@
  * Both answer alike: every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
  * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
- * sentences; the diagnostics of the whole document once Rocq checked it; and a `Search` with more
- * output than a page is sent. On the remote also a run and goals whose document changed. With
- * `--native`, each example's messages are also those that `rocq compile` prints.
+ * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
+ * errors; and a `Search` with more output than a page is sent. On the remote also a run and goals
+ * whose document changed. With `--native`, each example's messages are also those that `rocq
+ * compile` prints.
  */
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -189,6 +190,19 @@ try {
     "checking: an early and a late error, and nothing left to check",
     lines.join() === "0,41" && !pkg.unchecked(partsUri),
     () => JSON.stringify({ lines, unchecked: pkg.unchecked(partsUri) }),
+  );
+
+  // --- Many errors, as in a file without its `Require`: the run is answered all the same. -----
+  const missing = Array.from({ length: 200 }, (_, i) => `Check missing_${i}.`).join("\n");
+  const wrong = await produce(pkg.open(`${missing}\n`), "run");
+  const errors = wrong.items
+    .filter((i) => i.kind === DIAGNOSTICS_KIND)
+    .flatMap((i) => i.data as Diagnostic[])
+    .filter((d) => d.severity === 1);
+  expect(
+    "many errors: a run at once has all of them",
+    wrong.status === "error" && errors.length === 200,
+    () => `status ${wrong.status}, ${errors.length} errors`,
   );
 
   // --- A run and goals whose document changed meanwhile say so. ---------------

@@ -84,12 +84,18 @@ type Id = number | string;
 
 const HOST = "playground:///";
 const OUTSIDE = "playground://outside/";
+/** How the ids of this worker's own requests to Lean start: the host's are numbers. */
+const MINE = "paidia:";
 /** What this worker names at `initialize` (D95): a tag's detail. It does not step. */
 const FEATURES = ["inspect"];
 /** LSP's fields that name a document or a place (the framework's D99 lists them). */
 const URI_KEYS = new Set(["uri", "rootUri", "targetUri", "scopeUri", "oldUri", "newUri"]);
 
-class Cancelled extends Error {}
+class Cancelled extends Error {
+  constructor() {
+    super("cancelled");
+  }
+}
 
 class Rpc extends Error {
   readonly code: number;
@@ -172,7 +178,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
   let hostFeatures: readonly string[] = [];
   let hostKinds: readonly string[] = [];
   let initializeId: Id | undefined;
-  /** Requests this worker made of Lean, by id (strings, so the host's numbers never clash). */
+  /** Requests this worker made of Lean, by id. */
   const mine = new Map<string, (reply: Json) => void>();
   /** The host's `playground/*` requests that run, by id. */
   const running = new Map<Id, Running>();
@@ -230,7 +236,8 @@ export function adapt({ host, server, root }: AdapterOptions): void {
     const id = message["id"] as Id | undefined;
     const method = message["method"];
     if (typeof method !== "string") {
-      if (typeof id === "string" && mine.has(id)) {
+      // One of ours; the host does not hear the answer to one that ended meanwhile.
+      if (typeof id === "string" && id.startsWith(MINE)) {
         mine.get(id)?.(message);
         mine.delete(id);
         return;
@@ -374,6 +381,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
         };
         const doc = documents.get(p.textDocument.uri);
         const change = p.contentChanges.at(-1);
+        outdated(p.textDocument.uri, "the document changed");
         if (doc && change && change.range === undefined) {
           doc.version = p.textDocument.version;
           doc.text = change.text;
@@ -383,6 +391,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
       case "textDocument/didClose": {
         const uri = (params["textDocument"] as { uri: string }).uri;
         const doc = documents.get(uri);
+        outdated(uri, "the document was closed");
         documents.delete(uri);
         told.delete(uri);
         if (doc) {
@@ -400,7 +409,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
       case "$/cancelRequest": {
         const target = running.get((params as { id: Id }).id);
         if (target) {
-          target.abort();
+          target.end(new Cancelled());
           return;
         }
         break;
@@ -419,24 +428,36 @@ export function adapt({ host, server, root }: AdapterOptions): void {
   // --- Asking Lean -----------------------------------------------------------
 
   interface Running {
-    abort(): void;
+    /** The host's document it is about. */
+    uri?: string | undefined;
+    /** Ends it with `reason`, and the requests it made of Lean. */
+    end(reason: Error): void;
     /** Lean's requests made for it, cancelled with it. */
     asked: Set<string>;
     /** Hidden copies opened for it, closed with it. */
     copies: Set<string>;
   }
 
+  /**
+   * Ends every waiting request about `uri`, whose text is not what it was asked about any more. Lean
+   * ends its own; but a run goes on with what Lean says next, which is about the new text.
+   */
+  function outdated(uri: string, message: string): void {
+    const reason = new Rpc(ErrorCodes.ContentModified, message);
+    for (const run of running.values()) if (run.uri === uri) run.end(reason);
+  }
+
   function ask(method: string, params: unknown, run: Running, signal: AbortSignal): Promise<Json> {
-    const id = `paidia:${++counter}`;
+    const id = `${MINE}${++counter}`;
     run.asked.add(id);
     return new Promise<Json>((resolve, reject) => {
       if (signal.aborted) {
-        reject(new Cancelled());
+        reject(signal.reason);
         return;
       }
       const onAbort = () => {
         mine.delete(id);
-        reject(new Cancelled());
+        reject(signal.reason);
       };
       signal.addEventListener("abort", onAbort, { once: true });
       mine.set(id, (reply) => {
@@ -468,7 +489,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
     const known = sessions.get(server);
     if (known) return known;
     // Not the request's own: the session outlives it, so its cancel does not reach this.
-    const own: Running = { abort() {}, asked: new Set(), copies: new Set() };
+    const own: Running = { end() {}, asked: new Set(), copies: new Set() };
     const connecting = result(
       ask("$/lean/rpc/connect", { uri: server }, own, new AbortController().signal),
     ).then((r) => {
@@ -566,7 +587,7 @@ export function adapt({ host, server, root }: AdapterOptions): void {
   function until(ready: () => boolean, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
       const check = () => {
-        if (signal.aborted) reject(new Cancelled());
+        if (signal.aborted) reject(signal.reason);
         else if (ready()) resolve();
         else waiting.push(check);
       };
@@ -609,10 +630,11 @@ export function adapt({ host, server, root }: AdapterOptions): void {
     }
     const controller = new AbortController();
     const run: Running = {
+      uri: (params["textDocument"] as { uri?: string } | undefined)?.uri,
       asked: new Set(),
       copies: new Set(),
-      abort: () => {
-        controller.abort();
+      end: (reason) => {
+        controller.abort(reason);
         for (const asked of run.asked)
           sendServer({ method: "$/cancelRequest", params: { id: asked } });
       },
@@ -620,19 +642,16 @@ export function adapt({ host, server, root }: AdapterOptions): void {
     running.set(id, run);
     try {
       sendHost({ id, result: await answer(method, params, run, controller.signal) });
-    } catch (error) {
-      if (controller.signal.aborted || error instanceof Cancelled)
-        sendHost({ id, error: { code: ErrorCodes.RequestCancelled, message: "cancelled" } });
-      else if (error instanceof Rpc)
-        sendHost({ id, error: { code: error.code, message: error.message } });
-      else
-        sendHost({
-          id,
-          error: {
-            code: ErrorCodes.InternalError,
-            message: error instanceof Error ? error.message : String(error),
-          },
-        });
+    } catch (thrown) {
+      const error = controller.signal.aborted ? controller.signal.reason : thrown;
+      const code =
+        error instanceof Cancelled
+          ? ErrorCodes.RequestCancelled
+          : error instanceof Rpc
+            ? error.code
+            : ErrorCodes.InternalError;
+      const message = error instanceof Error ? error.message : String(error);
+      sendHost({ id, error: { code, message } });
     } finally {
       running.delete(id);
       for (const copy of run.copies) close(copy);

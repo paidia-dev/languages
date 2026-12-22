@@ -1,5 +1,6 @@
 import { ErrorCodes } from "@paidia/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOO_LONG } from "../_remote/messages.ts";
 import { adapt } from "./adapter.ts";
 import { OUTPUTS } from "./outputs.ts";
 
@@ -43,6 +44,12 @@ function harness() {
       method: "textDocument/didOpen",
       params: { textDocument: { uri, languageId: "rocq", version: 1, text } },
     });
+  const edit = (text: string) =>
+    host({
+      method: "textDocument/didChange",
+      params: { textDocument: { uri, version: 2 }, contentChanges: [{ text }] },
+    });
+  const close = () => host({ method: "textDocument/didClose", params: { textDocument: { uri } } });
   const publish = (...diagnostics: Json[]) =>
     server({
       method: "textDocument/publishDiagnostics",
@@ -74,7 +81,20 @@ function harness() {
     await vi.advanceTimersByTimeAsync(0);
     return asked?.["method"];
   };
-  return { toHost, toServer, host, server, open, publish, progress, eager, heard, answer };
+  return {
+    toHost,
+    toServer,
+    host,
+    server,
+    open,
+    edit,
+    close,
+    publish,
+    progress,
+    eager,
+    heard,
+    answer,
+  };
 }
 
 const said = (message: string, severity = 3): Json => ({
@@ -102,6 +122,7 @@ describe("the adapter", () => {
     expect(t.heard("textDocument/publishDiagnostics")).toEqual([
       { uri, version: 1, diagnostics: [said("file:///x")] },
     ]);
+    t.host({ id: 5, method: "textDocument/documentSymbol", params: { textDocument: { uri } } });
     t.server({ id: 5, result: [{ uri: file }, { targetUri: "file:///nix/store/x/Nat.v" }] });
     expect(t.toHost.at(-1)?.["result"]).toEqual([{ uri }, { targetUri: "playground://outside/" }]);
   });
@@ -150,8 +171,23 @@ describe("the adapter", () => {
     expect(run.status).toBe("ok");
     expect(JSON.stringify(run).length).toBeLessThan(1_000_000);
     expect(run.items.at(-1)?.data).toMatch(/^\[\d+ more messages of this command not shown\]\n$/);
-    t.publish(said("shorter"));
+  });
+
+  it("hears long diagnostics at the end of a check, until the text changes", () => {
+    const t = harness();
+    t.open("Search _.");
+    t.publish(said("x".repeat(200_000)));
+    t.publish(said("short"));
+    expect(t.eager()).toEqual([false]);
+    t.edit("Search nat.");
+    expect(t.toServer.slice(-2).map((m) => m["method"])).toEqual([
+      "workspace/didChangeConfiguration",
+      "textDocument/didChange",
+    ]);
     expect(t.eager()).toEqual([false, true]);
+    // What stands for a list that was too long to read is short itself.
+    t.publish({ ...said("The language server answered with 80 MiB", 1), code: TOO_LONG });
+    expect(t.eager()).toEqual([false, true, false]);
   });
 
   it("says that nothing is left to check once coq-lsp stays idle", () => {
@@ -171,33 +207,38 @@ describe("the adapter", () => {
     expect(t.heard("playground/checking").at(-1)?.["ranges"]).toEqual([]);
   });
 
-  it.each([
-    ["a run", "playground/produce", { output: "run" }, "coq/getDocument"],
-    [
-      "goals",
-      "playground/produce",
-      { output: "goals", range: { start: at, end: at } },
-      "proof/goals",
-    ],
-    ["a step", "playground/step", { to: "next" }, "coq/getDocument"],
-    [
-      "a name's detail",
-      "playground/inspect",
-      { output: "goals", item: "goals@0:0", tag: "0.0:x" },
-      "proof/goals",
-    ],
-    ["hover", "textDocument/hover", { position: at }, "proof/goals"],
-  ])("answers %s whose document changed meanwhile as such", async (_, method, params, asked) => {
-    const t = harness();
-    t.open("Check nat.");
-    t.publish(said("nat : Set"));
-    t.host({ id: 2, method, params: { textDocument: { uri }, ...params } });
-    const error = { code: -32802, message: "Request got old in server" };
-    expect(await t.answer({ error })).toBe(asked);
-    expect(t.toHost.at(-1)).toEqual({
-      jsonrpc: "2.0",
-      id: 2,
-      error: { code: ErrorCodes.ContentModified, message: "the document changed" },
+  describe.each([
+    ["changed", "the document changed", (t: ReturnType<typeof harness>) => t.edit("Check 0.")],
+    ["was closed", "the document was closed", (t: ReturnType<typeof harness>) => t.close()],
+  ])("answers a request whose document %s meanwhile:", (_, message, happen) => {
+    const goals = { output: "goals", range: { start: at, end: at } };
+    const files = { output: "run", context: [{ text: "Check 1.", role: "tests" }] };
+    const detail = { output: "goals", item: "goals@0:0", tag: "0.0:x" };
+    it.each([
+      ["a run", "playground/produce", { output: "run" }, "coq/getDocument"],
+      ["a run with hidden files", "playground/produce", files, "coq/getDocument"],
+      ["goals", "playground/produce", goals, "proof/goals"],
+      ["a step", "playground/step", { to: "next" }, "coq/getDocument"],
+      ["a name's detail", "playground/inspect", detail, "proof/goals"],
+      ["hover", "textDocument/hover", { position: at }, "proof/goals"],
+      ["one of coq-lsp's own", "textDocument/documentSymbol", {}, "textDocument/documentSymbol"],
+    ])("%s", async (_, method, params, asked) => {
+      const t = harness();
+      t.open("Check nat.");
+      t.publish(said("nat : Set"));
+      t.host({ id: 2, method, params: { textDocument: { uri }, ...params } });
+      const request = t.toServer.at(-1);
+      expect(request?.["method"]).toBe(asked);
+      happen(t);
+      await vi.advanceTimersByTimeAsync(0);
+      const answers = () => t.toHost.filter((m) => m["method"] === undefined);
+      const error = { code: ErrorCodes.ContentModified, message };
+      expect(answers().at(-1)).toEqual({ jsonrpc: "2.0", id: 2, error });
+      // What coq-lsp says of it afterwards is not another answer.
+      const count = answers().length;
+      t.server({ id: request?.["id"], error: { code: -32802, message: "Request got old" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answers()).toHaveLength(count);
     });
   });
 
@@ -227,6 +268,50 @@ describe("the adapter", () => {
     const error = { code: -32803, message: "Cannot open file: Datatypes.glob" };
     expect(await t.answer({ error })).toBe("textDocument/definition");
     expect(t.toHost.at(-1)?.["result"]).toEqual({ contents: "```\nnat : Set\n```" });
+  });
+
+  it("answers what waits when Rocq's check ends at an anomaly", async () => {
+    const t = harness();
+    t.open("Check 0.\nEval compute in big.\nCheck 1.");
+    const produce = (id: number, output: string) =>
+      t.host({
+        id,
+        method: "playground/produce",
+        params: { output, textDocument: { uri }, range: { start: { line: 2, character: 0 } } },
+      });
+    produce(2, "run");
+    produce(3, "goals");
+    t.host({
+      id: 4,
+      method: "textDocument/completion",
+      params: { textDocument: { uri }, position: { line: 2, character: 0 } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    t.publish(said("0 : nat"), said("Stack overflow.", 1));
+    const idle = async () => {
+      t.server({ method: "$/coq/serverStatus", params: { status: "Idle" } });
+      await vi.advanceTimersByTimeAsync(200);
+    };
+    const answers = () => t.toHost.filter((m) => (m["id"] as number) > 1);
+    // Idle for a moment, while the check goes on: the document asked for is answered at its end.
+    await idle();
+    await t.answer({ result: { spans: [], completed: { status: ["Stopped"] } } });
+    expect(answers()).toEqual([]);
+    await idle();
+    await t.answer({ result: { spans: [], completed: { status: ["Failed"] } } });
+    const code = ErrorCodes.RequestFailed;
+    expect(answers()).toHaveLength(3);
+    expect(answers()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 2, result: expect.objectContaining({ status: "error" }) }),
+        expect.objectContaining({ id: 3, error: expect.objectContaining({ code }) }),
+        expect.objectContaining({ id: 4, error: expect.objectContaining({ code }) }),
+      ]),
+    );
+    // Nothing waits any more, so that nothing is asked.
+    const before = t.toServer.length;
+    await idle();
+    expect(t.toServer).toHaveLength(before);
   });
 
   it("answers with an error of coq-lsp's as it is", async () => {

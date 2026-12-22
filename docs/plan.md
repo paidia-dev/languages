@@ -2256,6 +2256,12 @@ all of a document's diagnostics again after each command, so a page hears the ne
 400 ms, and the last at once when nothing is left to check. A message of the server's own over
 64 MiB becomes an error (`languages/_remote/child.ts`).
 
+**An answer is about the text it was asked of**, Lean's and Rocq's. When a document is edited or
+closed, the adapter ends each request about it that still waits, with `ContentModified`: a run (with
+hidden files too), goals, a step, a name's detail; for Rocq also hover and completion. The servers
+alone do not. Lean goes on with the new text, and a run gave what that one printed as its own;
+coq-lsp forgets the requests about a document that is closed.
+
 **Goals carry their names** (the goals kind's `name`), each as its language prints it: Lean's
 `case succ`, Rocq's `?base`. Rocq names a goal only when asked: by `?[base]`, or for every case
 after `Set Generate Goal Names`. From Rocq 9.3 the name may be a path, `?S.O`.
@@ -2285,17 +2291,22 @@ jail, from nixpkgs' `rocqPackages_9_3`.
     detail).
   - Only the fields that name a document are renamed, and a place outside the reader's documents
     is `playground://outside/`. coq-lsp hears the language `rocq` whatever the package's id.
-  - An edit during a run, goals, a step or a name's detail answers `ContentModified`, and any
-    other error of coq-lsp's is the answer's, not an empty result. (The browser's coq-lsp hears of
-    an edit only once it has checked the document.)
-- **Many messages** are bounded as above, and rocq-lsp says all of a document's again after each
-  sentence. So the adapter sends the page the newest at most every 400 ms, and always at the end of
-  a check. Above 1 Mi characters it tells rocq-lsp to say them only at the end, until they are
-  fewer again. `Search nat.` with MathComp loaded and 60 sentences after it were 260 MB; now they
-  are 12 MB from the server and 0.3 MB to the page.
+  - Any error of coq-lsp's is the answer's, not an empty result. The browser's worker hears of an
+    edit only once it has checked the document.
+  - A document may have any number of errors. At its limit (`max_errors`, 150 by default) coq-lsp
+    stops, and answers no request that waits.
+  - It also stops, and answers none, where Rocq fails with an anomaly, such as a stack overflow.
+    Once it is idle, the adapter asks it for the document again: a run is answered with what was
+    checked, a step goes as far as that, and goals further on are answered with an error that says
+    so.
+- **Many messages** are bounded as above. When a document has more of them than a page is sent, the
+  adapter also tells rocq-lsp to say them only at the end of a check, until the reader opens or
+  edits a document. `Search nat.` with MathComp loaded and 60 sentences after it were 260 MB; now
+  they are 12 MB from the server and 0.3 MB to the page.
 - **One check for both** (`languages/rocq/verify.ts`): every example twice, goals, names, detail,
-  steps, diagnostics, a `Search _.` with 60 commands after it, and on the remote an edit during a
-  run. Each example's messages are also those of `rocq compile`, on the remote's own Rocq.
+  steps, diagnostics, a document with 200 errors, a `Search _.` with 60 commands after it, and on
+  the remote an edit during a run. Each example's messages are also those of `rocq compile`, on the
+  remote's own Rocq.
 - **MathComp is a library, required by name** (`From mathcomp Require Import boot algebra.`).
   It overrides notations of the prelude and warns of each. MathComp's own files turn those
   warnings off, and so do the two examples, in their first line.

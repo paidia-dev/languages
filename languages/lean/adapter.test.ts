@@ -1,3 +1,4 @@
+import { ErrorCodes } from "@paidia/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { adapt, type Endpoint, moduleName } from "./adapter.ts";
 
@@ -292,6 +293,54 @@ describe("the adapter", () => {
       status: "ok",
       items: [{ kind: "text/plain", data: "n : Nat\n⊢ 0 + n = n\n" }],
     });
+  });
+
+  it.each([
+    ["an edit", ErrorCodes.ContentModified],
+    ["closing", ErrorCodes.ContentModified],
+    ["a cancel", ErrorCodes.RequestCancelled],
+  ])("ends a run at %s, never with the new text's output", async (what, code) => {
+    const lean = "file:///work/main.lean";
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    for (const context of [[], [{ name: "tests.lean", text: "#eval 2", role: "tests" }]]) {
+      const hidden = context.length > 0;
+      const about = (m: Json) => ((m["params"] as Json)["uri"] as string) ?? "";
+      // Lean checked the document already if the run goes on to its hidden copy, which waits.
+      const t = harness((m) => {
+        if (m["method"] === "textDocument/waitForDiagnostics" && hidden && about(m) === lean)
+          return { result: {} };
+        return m["method"] === "textDocument/documentSymbol" ? { result: [] } : undefined;
+      });
+      const document = { uri, languageId: "lean", version: 1, text: "#eval 1" };
+      t.host({ method: "textDocument/didOpen", params: { textDocument: document } });
+      const publish = (version: number, message: string) => {
+        const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } };
+        const diagnostics = [{ range, severity: 3, message }];
+        const params = { uri: lean, version, diagnostics };
+        t.server({ method: "textDocument/publishDiagnostics", params });
+      };
+      if (hidden) publish(1, "1");
+      const run = { output: "run", textDocument: { uri }, trigger: "run", context };
+      t.host({ id: 7, method: "playground/produce", params: run });
+      await settle();
+      const asked = t.toServer.findLast((m) => m["method"] === "textDocument/waitForDiagnostics");
+      expect(about(asked as Json) === lean).toBe(!hidden);
+      if (what === "an edit")
+        t.host({
+          method: "textDocument/didChange",
+          params: { textDocument: { uri, version: 2 }, contentChanges: [{ text: "#eval 5" }] },
+        });
+      else if (what === "closing")
+        t.host({ method: "textDocument/didClose", params: { textDocument: { uri } } });
+      else t.host({ method: "$/cancelRequest", params: { id: 7 } });
+      publish(2, "5");
+      t.server({ id: asked?.["id"], result: {} });
+      await settle();
+      const answers = t.toHost.filter((m) => m["id"] !== undefined);
+      expect(answers).toMatchObject([{ id: 7, error: { code } }]);
+      const closed = t.toServer.filter((m) => m["method"] === "textDocument/didClose");
+      expect(closed).toHaveLength(Number(hidden) + Number(what === "closing"));
+    }
   });
 
   it("answers a tag it did not make with nothing", async () => {

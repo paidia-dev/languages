@@ -16,7 +16,15 @@
  * copy of the document up to where the goals were asked.
  */
 import { ErrorCodes, METHOD, METHODS, type OutputDecl, PROTOCOL_VERSION } from "@paidia/protocol";
-import { MOST_DIAGNOSTICS, type Newest, newest, within } from "../_remote/messages.ts";
+import {
+  DIAGNOSTICS_EVERY,
+  MOST_DIAGNOSTICS,
+  type Newest,
+  newest,
+  sizeOf,
+  TOO_LONG,
+  within,
+} from "../_remote/messages.ts";
 import {
   type Diagnostic,
   definitionIn,
@@ -51,8 +59,6 @@ const OUTSIDE = "playground://outside/";
 const FEATURES = ["inspect", "steps", "viewRange"];
 const START: Position = { line: 0, character: 0 };
 
-/** How often the host hears a document's diagnostics (ms). */
-const DIAGNOSTICS_EVERY = 400;
 /** How often the host hears what is still being checked (ms). */
 const CHECKING_EVERY = 100;
 
@@ -61,18 +67,6 @@ const CHECKING_EVERY = 100;
  * that comes while it checks.
  */
 const SETTLED = 100;
-
-/**
- * The size of a document's diagnostics above which coq-lsp says them only at the end of a check
- * (characters, with about `EACH` for a diagnostic's other fields), until they are fewer again.
- * Otherwise it says all of them again after each sentence: 4 MB each time after a `Search nat.`
- * with MathComp loaded.
- */
-const MOST_EAGER = 1024 * 1024;
-const EACH = 150;
-
-/** coq-lsp's error for a request whose document changed (LSP's `ServerCancelled`). */
-const GOT_OLD = -32802;
 
 const OPTIONS = {
   eager_diagnostics: true,
@@ -91,10 +85,26 @@ interface Open {
   text: string;
 }
 
+/** A request of the host's that runs. */
 interface Running {
-  abort(): void;
+  /** The document it is about. */
+  uri: string | undefined;
+  /** Ends it with `reason`, and the request it made of the server. */
+  end(reason: Error): void;
   serverId?: number;
 }
+
+/** A request of ours that the server has not answered. */
+interface Asked {
+  /** The document it is about; none for those of `answerWaiting`. */
+  uri?: string | undefined;
+  /** Whether it asks for the whole document (`coq/getDocument`), not for a place in it. */
+  whole: boolean;
+  answer(reply: Json): void;
+}
+
+/** The answer about a place that Rocq does not come to. */
+const STOPPED = "Rocq stopped before this place, at an error that it cannot go on from.";
 
 class Cancelled extends Error {
   constructor() {
@@ -110,6 +120,8 @@ class Rpc extends Error {
   }
 }
 
+const isStopped = (error: unknown) => error instanceof Rpc && error.message === STOPPED;
+
 /** The fields that name a document in the messages that coq-lsp takes and sends. */
 const URI_KEYS = new Set(["uri", "targetUri", "rootUri"]);
 
@@ -120,6 +132,17 @@ function rewrite(value: unknown, change: (uri: string) => string, key = ""): unk
   if (typeof value === "object" && value !== null)
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v, change, k)]));
   return value;
+}
+
+/** The document that a request's `params` name. */
+const documentOf = (params: unknown) =>
+  (params as { textDocument?: { uri?: string } } | undefined)?.textDocument?.uri;
+
+/** How far coq-lsp's answer to `coq/getDocument` says it checked: "Yes", "Stopped" or "Failed". */
+function completion(answer: Json): unknown {
+  const result = answer["result"] as { completed?: { status?: unknown } } | undefined;
+  const status = result?.completed?.status;
+  return Array.isArray(status) ? status[0] : status;
 }
 
 /** A fenced block of Markdown that holds `text` whatever its backticks. */
@@ -173,7 +196,11 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
   /** Whether the server has nothing left to check (`$/coq/serverStatus`). */
   let idle = true;
   let settling: ReturnType<typeof setTimeout> | undefined;
-  /** coq-lsp's options, and whether it says diagnostics as it checks (`MOST_EAGER`). */
+  /**
+   * coq-lsp's options, and whether it says all of a document's diagnostics again after each
+   * sentence. When there are more than the host is sent, it says them only at the end of the check
+   * (4 MB each time after a `Search nat.` with MathComp loaded), until the host sends a new text.
+   */
   let options: Json = OPTIONS;
   let eager = true;
   /** What the host named at `initialize`: its features, and the item kinds it shows. */
@@ -189,8 +216,10 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
   const news = new Map<string, { diagnostics: Newest<Json>; checking: Newest<Json> }>();
 
   // Requests we made of the server (negative ids, so the host's never clash), by id; and host requests we are running.
-  const mine = new Map<number, (reply: Json) => void>();
+  const mine = new Map<number, Asked>();
   const running = new Map<number | string, Running>();
+  /** The host's requests that the server answers itself, each with the document it is about. */
+  const passed = new Map<number | string, string | undefined>();
   let counter = 0;
   let initializeId: number | string | undefined;
 
@@ -219,7 +248,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     return known;
   }
 
-  /** Whether coq-lsp says a document's diagnostics after each sentence, or at the end. */
+  /** Tells coq-lsp whether to say diagnostics after each sentence, or at the end of the check. */
   function sayEagerly(wanted: boolean): void {
     if (wanted === eager) return;
     eager = wanted;
@@ -234,9 +263,36 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
 
   function ask(method: string, params: unknown): { id: number; reply: Promise<Json> } {
     const id = -++counter;
-    const reply = new Promise<Json>((resolve) => mine.set(id, resolve));
+    const reply = new Promise<Json>((answer) =>
+      mine.set(id, { uri: documentOf(params), whole: method === "coq/getDocument", answer }),
+    );
     toServer({ jsonrpc: "2.0", id, method, params });
     return { id, reply };
+  }
+
+  /**
+   * Answers what waits for a check that ended early. When Rocq fails with an anomaly (a stack
+   * overflow, for one) coq-lsp checks no further, and leaves what waits for more without an answer.
+   * Asked for the document anew, it says how far it came. That is the answer for a run; for a place
+   * further on there is none.
+   */
+  function answerWaiting(): void {
+    for (const uri of new Set([...mine.values()].map((asked) => asked.uri))) {
+      if (uri === undefined) continue;
+      const id = -++counter;
+      const answer = (reply: Json) => {
+        if (completion(reply) !== "Failed") return;
+        const error = { code: ErrorCodes.RequestFailed, message: STOPPED };
+        for (const [waiting, asked] of mine) {
+          if (asked.uri !== uri) continue;
+          mine.delete(waiting);
+          asked.answer(asked.whole ? reply : { error });
+        }
+      };
+      mine.set(id, { whole: true, answer });
+      const params = { textDocument: { uri } };
+      toServer({ jsonrpc: "2.0", id, method: "coq/getDocument", params });
+    }
   }
 
   server.listen((said) => {
@@ -253,12 +309,13 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     const id = message["id"];
     const method = message["method"];
     if (typeof method !== "string") {
-      // A response.
-      if (typeof id === "number" && mine.has(id)) {
-        mine.get(id)?.(message);
+      // A response. That to a request which ended meanwhile is dropped.
+      if (typeof id === "number" && id < 0) {
+        mine.get(id)?.answer(message);
         mine.delete(id);
         return;
       }
+      if (!passed.delete(id as number | string)) return;
       if (id === initializeId && message["result"]) {
         const result = message["result"] as { capabilities?: Json };
         result.capabilities = {
@@ -277,8 +334,11 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       const version = (params["version"] as number | undefined) ?? 0;
       // A closed copy has no name left: nothing waits for its last word.
       const list = ((params["diagnostics"] as Json[]) ?? []).filter(aboutDocument);
-      const size = list.reduce((sum, d) => sum + String(d["message"]).length + EACH, 0);
-      sayEagerly(size <= MOST_EAGER);
+      if (
+        sizeOf(list as unknown as Diagnostic[]) > MOST_DIAGNOSTICS ||
+        list.some((d) => d["code"] === TOO_LONG)
+      )
+        sayEagerly(false);
       if (uri !== OUTSIDE) diagnostics.set(uri, { version, list });
       // The host hears of its own documents, never of a hidden copy.
       if (documents.has(uri)) newsOf(uri).diagnostics.push({ ...params, diagnostics: list });
@@ -298,6 +358,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       if (idle)
         settling = setTimeout(() => {
           for (const uri of [...busy]) checking(uri, documents.get(uri)?.version, []);
+          answerWaiting();
         }, SETTLED);
       return;
     }
@@ -348,6 +409,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     switch (method) {
       case "initialize": {
         initializeId = id;
+        if (id !== undefined) passed.set(id, undefined);
         const init = (params ?? {}) as Json;
         options = { ...OPTIONS, ...(init["initializationOptions"] as Json) };
         const page = (
@@ -371,6 +433,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       case "textDocument/didOpen": {
         const td = (params as { textDocument: Open }).textDocument;
         documents.set(td.uri, { uri: td.uri, version: td.version, text: td.text });
+        sayEagerly(true);
         // The host's language is the package's id, which a site may choose; coq-lsp reads a
         // document's format from it.
         toServer({ ...message, params: { textDocument: { ...td, languageId: "rocq" } } });
@@ -382,6 +445,8 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
           contentChanges: { text: string }[];
         };
         const text = p.contentChanges.at(-1)?.text;
+        outdated(p.textDocument.uri, "the document changed");
+        sayEagerly(true);
         if (text !== undefined)
           documents.set(p.textDocument.uri, {
             uri: p.textDocument.uri,
@@ -392,6 +457,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       }
       case "textDocument/didClose": {
         const uri = (params as { textDocument: { uri: string } }).textDocument.uri;
+        outdated(uri, "the document was closed");
         documents.delete(uri);
         diagnostics.delete(uri);
         busy.delete(uri);
@@ -414,7 +480,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       case "$/cancelRequest": {
         const target = running.get((params as { id: number | string }).id);
         if (target) {
-          target.abort();
+          target.end(new Cancelled());
           return;
         }
         break;
@@ -435,21 +501,47 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       case "exit":
         return;
     }
-    toServer(message);
+    pass(message);
   });
 
-  /** Registers host request `id` as running; cancelling it also cancels the request it made of the server. */
-  function track(id: number | string): { controller: AbortController; entry: Running } {
+  /** Gives the server one of the host's messages as it is. */
+  function pass(message: Json): void {
+    const id = message["id"] as number | string | undefined;
+    if (id !== undefined) passed.set(id, documentOf(message["params"]));
+    toServer(message);
+  }
+
+  /** Registers host request `id`, about the document `uri`, as running. */
+  function track(
+    id: number | string,
+    uri: string | undefined,
+  ): { signal: AbortSignal; entry: Running } {
     const controller = new AbortController();
     const entry: Running = {
-      abort: () => {
-        controller.abort();
+      uri,
+      end: (reason) => {
         if (entry.serverId !== undefined)
           toServer({ jsonrpc: "2.0", method: "$/cancelRequest", params: { id: entry.serverId } });
+        controller.abort(reason);
       },
     };
     running.set(id, entry);
-    return { controller, entry };
+    return { signal: controller.signal, entry };
+  }
+
+  /**
+   * Answers every waiting request about `uri`, whose text is not what it was asked about any more.
+   * coq-lsp does not: it forgets the requests about a document that is closed, and a run's hidden
+   * copy is another document to it.
+   */
+  function outdated(uri: string, message: string): void {
+    const reason = new Rpc(ErrorCodes.ContentModified, message);
+    for (const entry of running.values()) if (entry.uri === uri) entry.end(reason);
+    for (const [id, about] of passed)
+      if (about === uri) {
+        passed.delete(id);
+        failed(id, reason);
+      }
   }
 
   /**
@@ -457,7 +549,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
    * coq-lsp answers such a request at once or not at all ("Document is not
    * ready"), since an editor asks after the check; a host may ask at once.
    * Asking for the goals first makes the server check up to the position; if it cannot say them,
-   * the request goes to it all the same.
+   * the request goes to it all the same, unless it never comes there.
    */
   async function afterChecking(message: Json): Promise<void> {
     const id = message["id"] as number | string;
@@ -467,10 +559,10 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     };
     const doc = documents.get(params.textDocument.uri);
     if (!doc) {
-      toServer(message);
+      pass(message);
       return;
     }
-    const { controller, entry } = track(id);
+    const { signal, entry } = track(id, doc.uri);
     try {
       const request = ask("proof/goals", {
         textDocument: { uri: doc.uri, version: doc.version },
@@ -478,16 +570,16 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
         pp_format: "Str",
       });
       entry.serverId = request.id;
-      await reply(request, controller.signal);
+      await reply(request, signal);
     } catch (error) {
-      if (!(error instanceof Rpc) || error.code === ErrorCodes.ContentModified) {
+      if (signal.aborted || isStopped(error)) {
         failed(id, error);
         return;
       }
     } finally {
       running.delete(id);
     }
-    toServer(message);
+    pass(message);
   }
 
   /** Answers the host's request `id` with an error. */
@@ -511,11 +603,11 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       send({ id, result: null });
       return;
     }
-    const { controller, entry } = track(id);
+    const { signal, entry } = track(id, documentOf(params));
     try {
-      send({ id, result: await answer(method, params, entry, controller.signal) });
+      send({ id, result: await answer(method, params, entry, signal) });
     } catch (error) {
-      failed(id, controller.signal.aborted ? new Cancelled() : error);
+      failed(id, signal.aborted ? signal.reason : error);
     } finally {
       running.delete(id);
     }
@@ -575,17 +667,25 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
   }
 
   /**
-   * The answer to a request of ours, unless the host cancels first. An error of coq-lsp's rejects;
-   * for a document that changed meanwhile, as the host's own error for that.
+   * The answer to a request of ours, unless the host's request ends first (`signal`). An error of
+   * coq-lsp's rejects.
    */
-  function reply(request: { reply: Promise<Json> }, signal: AbortSignal): Promise<Json> {
+  function reply(
+    request: { id: number; reply: Promise<Json> },
+    signal: AbortSignal,
+  ): Promise<Json> {
     return new Promise((resolve, reject) => {
-      signal.addEventListener("abort", () => reject(new Cancelled()), { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          mine.delete(request.id);
+          reject(signal.reason);
+        },
+        { once: true },
+      );
       void request.reply.then((answer) => {
         const failure = answer["error"] as { code?: number; message?: string } | undefined;
         if (!failure) resolve(answer);
-        else if (failure.code === GOT_OLD)
-          reject(new Rpc(ErrorCodes.ContentModified, "the document changed"));
         else
           reject(
             new Rpc(failure.code ?? ErrorCodes.InternalError, failure.message ?? "coq-lsp failed"),
@@ -594,13 +694,14 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     });
   }
 
-  /** Asks the server, as part of the host's request `entry`: cancelling that cancels this. */
+  /** Asks the server, as part of the host's request `entry`: its end is this one's. */
   async function call(
     method: string,
     params: unknown,
     entry: Running,
     signal: AbortSignal,
   ): Promise<Json> {
+    signal.throwIfAborted();
     const request = ask(method, params);
     entry.serverId = request.id;
     try {
@@ -610,7 +711,7 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     }
   }
 
-  /** The sentences coq-lsp has checked in a document, and whether it checked them all. */
+  /** The sentences coq-lsp has checked in a document, and whether these are all it will check. */
   async function sentences(
     doc: Open,
     entry: Running,
@@ -622,14 +723,10 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
       entry,
       signal,
     );
-    const result = (answer["result"] ?? {}) as {
-      spans?: { range: Range }[];
-      completed?: { status?: unknown };
-    };
-    const status = result.completed?.status;
+    const result = (answer["result"] ?? {}) as { spans?: { range: Range }[] };
     return {
       ranges: (result.spans ?? []).map((s) => s.range),
-      complete: (Array.isArray(status) ? status[0] : status) === "Yes",
+      complete: ["Yes", "Failed"].includes(String(completion(answer))),
     };
   }
 
@@ -645,8 +742,13 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
     signal: AbortSignal,
   ): Promise<Position> {
     const textDocument = { uri: doc.uri, version: doc.version };
+    // Where Rocq stopped before the place, the step goes as far as it came.
     const upTo = (position: Position) =>
-      call("proof/goals", { textDocument, position, pp_format: "Str" }, entry, signal);
+      call("proof/goals", { textDocument, position, pp_format: "Str" }, entry, signal).catch(
+        (error: unknown) => {
+          if (!isStopped(error)) throw error;
+        },
+      );
     if (typeof to === "object") await upTo(to);
     let known = await sentences(doc, entry, signal);
     const at = from ?? START;
@@ -701,9 +803,9 @@ export function adapt({ host, server, root, outputs }: AdapterOptions): { idle()
         entry,
         signal,
       ).catch((error: unknown): Json => {
+        if (signal.aborted) throw error;
         // coq-lsp fails for a library's name where its `.glob` files are not (the browser's).
-        if (error instanceof Rpc && error.code !== ErrorCodes.ContentModified) return {};
-        throw error;
+        return {};
       });
       // The copy's lines before `About` are the document's own.
       const definition = definitionIn(found, copy.uri, line);

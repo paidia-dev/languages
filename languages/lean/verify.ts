@@ -8,17 +8,24 @@
  * The first form runs every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's), the goals of a proof with
  * a tag in each and a tag's detail, the diagnostics of a document Lean checks in parts, an output
- * longer than a remote's largest message, many outputs, and a program that reads its input and
- * arguments. The
- * second is the oracle every build of Lean the package runs must match: each example's messages from
- * `lean --json`, and `main`'s output from `lean --run`, equal the package's.
+ * longer than a remote's largest message, many outputs, a run whose document changes, and a program
+ * that reads its input and arguments. The second is the oracle every build of Lean the package runs
+ * must match: each example's messages from `lean --json`, and `main`'s output from `lean --run`,
+ * equal the package's.
  */
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { printedText, startPackage } from "@paidia/core/conformance";
-import type { Diagnostic, Goals, Item, Position } from "@paidia/protocol";
+import {
+  type Diagnostic,
+  ErrorCodes,
+  type Goals,
+  type Item,
+  type Position,
+  type ProduceParams,
+} from "@paidia/protocol";
 import { startRemote } from "../../tests/remote.ts";
 
 const run = promisify(execFile);
@@ -67,7 +74,8 @@ const pkg = await startPackage(dir, {
   ...PATIENCE,
 });
 
-const produceRun = (uri: string, extra: { stdin?: string; argv?: string[] } = {}) =>
+type Extra = Partial<Pick<ProduceParams, "stdin" | "argv" | "context">>;
+const produceRun = (uri: string, extra: Extra = {}) =>
   pkg.produce({ output: "run", textDocument: { uri }, trigger: "run", ...extra }, PATIENCE);
 const produceGoals = (uri: string, position: Position) =>
   pkg.produce(
@@ -226,6 +234,39 @@ async function checkBehaviour(): Promise<void> {
       sent < 512 * 1024 * seconds,
       () => `${sent} bytes in ${seconds} s`,
     );
+  }
+
+  // --- A run whose document changes meanwhile never answers with the new text's output. ---
+  const slow = "#eval show IO Unit from IO.sleep 6000\n";
+  for (const [name, own, context] of [
+    ["a run", `${slow}#eval 1 + 1\n`, []],
+    [
+      "a run with hidden files",
+      "#eval 1 + 1\n",
+      [{ name: "tests.lean", text: slow, role: "tests" as const }],
+    ],
+  ] as const) {
+    // At once, and when Lean is at the slow command (of the hidden copy, if there is one).
+    for (const wait of [0, 3000]) {
+      const changed = pkg.open(own);
+      const answer = produceRun(changed, { context: [...context] }).then(
+        (result) => JSON.stringify(result),
+        (error: { code?: unknown }) => error.code,
+      );
+      await new Promise((r) => setTimeout(r, wait));
+      pkg.open("#eval 5\n", { uri: changed });
+      const said = await answer;
+      expect(
+        `${name}: its document changed after ${wait} ms`,
+        said === ErrorCodes.ContentModified,
+        () => String(said),
+      );
+      expect(
+        `${name}: the next one is of the new text`,
+        printedText((await produceRun(changed)).items) === "5\n",
+        () => "",
+      );
+    }
   }
 
   // --- Input and arguments; the next run sees neither. ----------------------
