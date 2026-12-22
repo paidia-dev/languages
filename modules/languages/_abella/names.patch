@@ -1,0 +1,49 @@
+--- a/src/term.ml
++++ b/src/term.ml
+@@ -460,8 +460,11 @@
+   | Eigen -> "_"
+   | Nominal -> "n"
+ 
++(* How many names were made up, here and for types below: [State] has neither,
++   so a program around Abella keeps them with a state. *)
++let varcount = ref 1
++
+ let fresh =
+-  let varcount = ref 1 in
+     fun () ->
+       let i = !varcount in
+         incr varcount ;
+@@ -857,11 +860,12 @@
+ let tyvar ?(order=Any) ?source str =
+   Ty ([], atyvar ~order ?source ("?"^str))
+ 
++let tyvarcount = ref 0
++
+ let fresh_tyvar =
+-  let count = ref 0 in
+   fun ?(order=Any) ?source () ->
+-    incr count ;
+-    tyvar ~order ?source (string_of_int !count)
++    incr tyvarcount ;
++    tyvar ~order ?source (string_of_int !tyvarcount)
+ 
+ let fresh_first_tyvar ?source () = fresh_tyvar ~order:First ?source ()
+ 
+--- a/src/term.mli
++++ b/src/term.mli
+@@ -143,6 +143,7 @@
+ 
+ (** Abella specific additions and changes *)
+ val const : ?ts:int -> string -> ty -> term
++val varcount : int ref
+ val fresh : ?tag:tag -> int -> ty -> term
+ val fresh_wrt : ts:int -> tag -> id -> ty ->
+                   (id * term) list -> term * (id * term) list
+@@ -201,6 +202,7 @@
+ val atybase : string -> aty
+ val atyapp : aty -> ty -> aty
+ val tyvar : ?order:ty_order -> ?source:id -> string -> ty
++val tyvarcount : int ref
+ val fresh_tyvar : ?order:ty_order -> ?source:id -> unit -> ty
+ val fresh_first_tyvar : ?source:id -> unit -> ty
+ 

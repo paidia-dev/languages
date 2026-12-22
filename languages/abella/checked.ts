@@ -9,6 +9,7 @@
  */
 import { Text } from "../text.ts";
 import { type Engine, Fault, type Mark, type Outcome } from "./engine.ts";
+import { lineName } from "./render.ts";
 
 /** A command of a document. */
 export interface Command {
@@ -121,20 +122,21 @@ export class Checked {
   /**
    * Whether the step of command `i` stands for a try of `ms` milliseconds: one that succeeded in
    * an earlier start of the prover has no state now, and one that ran out of less time may
-   * succeed.
+   * succeed; out of the same time too, when the machine is less busy (`retry`).
    */
-  #stands(i: number, ms: number): boolean {
+  #stands(i: number, ms: number, retry: boolean): boolean {
     const step = this.#steps[i];
     if (!step) return false;
     if (step.outcome.status === "done") return step.generation === this.#engine.generation;
-    return step.outcome.kind !== "time" || step.ms >= ms;
+    return step.outcome.kind !== "time" || (step.ms >= ms && !retry);
   }
 
   /**
    * Runs the commands up to the `n`th, each for at most `ms` milliseconds, and stops at one that
    * fails or at `Quit`, which is then `last`. `running` is told of each command before it runs,
    * `ran` of each that has run, also earlier: from the first one again when the prover started
-   * anew. When `stop` says so, it ends between two commands. `done` is how many succeeded.
+   * anew. When `stop` says so, it ends between two commands. With `retry` a command that ran out
+   * of time before has it again. `done` is how many succeeded.
    */
   async advance(
     n: number,
@@ -143,6 +145,7 @@ export class Checked {
       running?(index: number): void;
       ran?(index: number, outcome: Outcome): void;
       stop?(): boolean;
+      retry?: boolean;
     },
   ): Promise<{ done: number; last?: Outcome }> {
     const engine = this.#engine;
@@ -162,7 +165,7 @@ export class Checked {
         generation = engine.generation;
         i = 0;
       }
-      if (!this.#stands(i, options.ms)) {
+      if (!this.#stands(i, options.ms, options.retry ?? false)) {
         options.running?.(i);
         this.#steps[i] = await this.#run(i, options.ms);
       }
@@ -221,4 +224,28 @@ export class Documents {
     }
     return checked;
   }
+}
+
+/** How often the host hears which command runs, in ms: it takes a hundred messages a second. */
+const TELL = 20;
+
+/** How a request goes through the commands: the time runs for each apart, until it is cancelled. */
+export function stepping(
+  ctx: { firstLine: number; signal: AbortSignal; step(name: string): void },
+  checked: Checked,
+  ms: number,
+) {
+  let told = Number.NEGATIVE_INFINITY;
+  return {
+    ms,
+    stop: () => ctx.signal.aborted,
+    running(index: number) {
+      if (performance.now() - told < TELL) return;
+      told = performance.now();
+      const line = (checked.commands[index] as Checked["commands"][number]).line - 1;
+      ctx.step(
+        `${line < ctx.firstLine ? "a command in" : "the command at"} ${lineName(line, ctx.firstLine)}`,
+      );
+    },
+  };
 }

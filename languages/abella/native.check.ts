@@ -9,6 +9,7 @@
  * - The goals of those examples, after each command of a proof, are those that
  *   `abella --print-interactions` prints: the same hypotheses and the same conclusion.
  * - A file with a fault fails at the same place, with the same message.
+ * - A query's answers name the unknowns the same, each time the file is checked.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -86,11 +87,23 @@ const FAULTS: Record<string, string> = {
   bullet: "Theorem a : true /\\ true.\nsplit.\n- search.\n+ search.\n",
   twice: "Theorem a : true. search.\nTheorem a : true. search.\n",
   quit: "Theorem a : true. search. Quit.\nTheorem b : false. search.\n",
+  left: "Theorem a : true. search.\nTheorem b : false. intros. Quit.\n",
   skip: "Theorem a : false.\nskip.\nAxiom c : false.\nTheorem d : false. apply c. search.\n",
   strat: "Define p : prop by p := p -> false.\n",
   file: 'Specification "nothere".\n',
   settings: "Set foo 3.\n",
 };
+
+/** Answers with unknowns, which Abella numbers as it goes. */
+const UNKNOWNS = `Kind nat type.
+Type z nat.
+Type s nat -> nat.
+Define plus : nat -> nat -> nat -> prop by
+  plus z N N ;
+  plus (s M) N (s K) := plus M N K.
+Query plus M N K.
+Query plus M (s N) K.
+`;
 
 /** What the command says went wrong, without its places; undefined when it says nothing. */
 function complaint(printed: string): string | undefined {
@@ -254,6 +267,14 @@ for (const variant of [0, 1]) {
     if (line && problem) expect(`${name}: its line`, problem.range.start.line + 1, Number(line));
     expect(`${name}: its notes`, notes(textOf(items)), notes(there.printed));
     close(uri);
+  }
+  const file = join(work, "unknowns.thm");
+  writeFileSync(file, UNKNOWNS);
+  const values = (printed: string) => printed.match(/^\w = .*$/gm) ?? [];
+  const wanted = values(command(file).printed);
+  for (const time of ["the first time", "the second time"]) {
+    const { items } = await produce("run", UNKNOWNS);
+    expect(`unknowns: ${time}`, [wanted.length, values(textOf(items))], [30, wanted]);
   }
   await pkg.close();
 }

@@ -8,7 +8,9 @@
  * - Runs of two documents at the same time each give their own answer; so does a run after one
  *   that was stopped in the middle of a command, and after one that filled the stack.
  * - A command without end is named while the reader types, and does not hold the editor.
- * - The files beside the code are found, also by the editor's side once a run brought them.
+ * - The files beside the code are found, also by the editor's side once a run brought them; a
+ *   fault in one is told with the file's name.
+ * - What a run says at its end, of what was proved, skipped or left out.
  * - Hidden lines are not counted, and what they hold is not shown.
  */
 import { startPackage } from "@paidia/core/conformance";
@@ -52,11 +54,20 @@ const ENDLESS = `${PEANO}Define p : nat -> prop by
 Theorem endless : p z.
 search 400.
 `;
-/** One way, deeper than any stack. */
-const DEEP = `${PEANO}Define p : nat -> prop by p N := p (s N).
-Theorem deep : p z.
-search 100000000.
-`;
+/** What a run says last. */
+const ENDS: [text: string, said: string][] = [
+  ["", "Checked.\n"],
+  ["Kind nat type.\n", "Checked.\n"],
+  ["Theorem a : true. search.\nTheorem b : true. search.\n", "Checked. 2 theorems proved.\n"],
+  [
+    "Theorem a : true. search. Quit.\nTheorem b : false. search.\n",
+    "Checked up to Quit. 1 theorem proved.\n",
+  ],
+  ["Theorem a : false. skip.\n", "Checked.\nThere were skips in these theorem(s): a\n"],
+  ["Theorem a : false. abort.\n", "Checked.\n"],
+];
+/** A term deeper than any stack. */
+const DEEP = `${PEANO}Theorem deep : ${"s (".repeat(30_000)}z${")".repeat(30_000)} = z.\n`;
 
 let failed = 0;
 function expect(name: string, ok: boolean, got: unknown) {
@@ -86,8 +97,9 @@ for (const variant of [0, 1]) {
       options,
     );
   /** Whether a run of `sums` shows its own answers and nothing else. */
-  const answers = async (zero: string, n: number) => {
-    const { status, items } = await produce(pkg.open(sums(zero, n)), { output: "run" });
+  const answers = async (zero: string, n: number, timeoutMs = 60_000) => {
+    const uri = pkg.open(sums(zero, n));
+    const { status, items } = await produce(uri, { output: "run" }, { timeoutMs });
     const got = textOf(items);
     return { ok: status === "ok" && got === found(zero, n), got };
   };
@@ -99,16 +111,17 @@ for (const variant of [0, 1]) {
     both,
   );
 
-  // Stop, in the middle of a command. The host starts the worker again if it must.
-  const endless = pkg.open(ENDLESS);
+  // Stop, in the middle of a command: the host starts the worker again, once the output's time is
+  // over.
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 1000);
-  const stopped = await produce(endless, { output: "run" }, { signal: stop.signal }).then(
+  const options = { signal: stop.signal, timeoutMs: 4000 };
+  const stopped = await produce(pkg.open(ENDLESS), { output: "run" }, options).then(
     () => "ended",
     () => "stopped",
   );
   expect(name("a run is stopped"), stopped === "stopped", stopped);
-  const after = await answers("zero", 30);
+  const after = await answers("zero", 30, 20_000);
   expect(name("a run after it"), after.ok, after);
 
   // The editor's side gives up on the command, and says so.
@@ -127,10 +140,9 @@ for (const variant of [0, 1]) {
   expect(
     name("a command that fills the stack"),
     deep.status === "error" &&
-      /deeper than the browser's stack|more memory than|more than 50 seconds/.test(
-        problem?.message ?? "",
-      ),
-    [deep, problem],
+      problem?.message ===
+        "This command goes deeper than the browser's stack: it cannot be checked here.",
+    [deep.status, problem],
   );
   const next = await Promise.all([answers("nought", 20), answers("zero", 25)]);
   expect(
@@ -152,7 +164,7 @@ for (const variant of [0, 1]) {
   const [missing] = await pkg.diagnostics(uri);
   expect(
     name("a file that is not there"),
-    missing?.message === "There is no file own.sig beside the code.",
+    missing?.severity === 3 && missing.message.startsWith("own.sig is read when an output"),
     missing,
   );
   const again = new Promise<unknown[]>((resolve) => {
@@ -171,6 +183,24 @@ for (const variant of [0, 1]) {
   );
   const said = await again;
   expect(name("the editor's side knows it then"), said.length === 0, said);
+  const none = await produce(uri, { output: "run", context: [] } as Params);
+  const [gone] = problemsOf(none.items);
+  expect(
+    name("a page that has no such file"),
+    gone?.severity === 1 && gone.message === "There is no file own.sig beside the code.",
+    gone,
+  );
+  const faulty = context.map((f) =>
+    f.name === "own.mod" ? { ...f, text: "module own.\n\ne a b b.\n" } : f,
+  );
+  const [within] = problemsOf(
+    (await produce(uri, { output: "run", context: faulty } as Params)).items,
+  );
+  expect(
+    name("a fault in a file"),
+    within?.range.start.line === 0 && within.message.startsWith("own.mod, line 3: Typing error"),
+    within,
+  );
 
   // Hidden lines: a theorem and a query in them are not the reader's.
   const hidden = "Theorem hidden : true.\nsearch.\nQuery true.\n";
@@ -194,6 +224,12 @@ for (const variant of [0, 1]) {
     textOf(proved.items) === "Checked. 1 theorem proved.\n" && proved.items.length === 1,
     proved,
   );
+
+  for (const [text, said] of ENDS) {
+    const { status, items } = await produce(pkg.open(text), { output: "run" });
+    const last = textOf(items.slice(-1));
+    expect(name(`how a run ends: ${text}`), status === "ok" && last === said, [status, last]);
+  }
 
   await pkg.close();
 }

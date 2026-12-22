@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Checked, Documents } from "./checked.ts";
+import { type Checked, Documents, stepping } from "./checked.ts";
 import { type Engine, Fault, type Mark, type Outcome } from "./engine.ts";
 
 /**
@@ -46,11 +46,11 @@ describe("Checked", () => {
     const { fake, documents } = start();
     expect(await all(documents.open("a", "one. two. three.", "[]"))).toEqual({ done: 3 });
     fake.ran = [];
-    const changed = documents.open("a", "one. two. 3.", "[]");
+    const changed = documents.open("a", "one. 2. three.", "[]");
     expect(await all(changed)).toEqual({ done: 3 });
-    expect(fake.ran).toEqual(["3."]);
+    expect(fake.ran).toEqual(["2.", "three."]);
     expect(await state(changed, 1)).toBe("one.");
-    expect(await state(changed, 3)).toBe("one. two. 3.");
+    expect(await state(changed, 3)).toBe("one. 2. three.");
   });
 
   it("runs all of it again with other files", async () => {
@@ -69,6 +69,14 @@ describe("Checked", () => {
     expect(fake.ran).toEqual(["one.", "slow."]);
     expect(await all(checked)).toMatchObject({ done: 2, last: { kind: "error" } });
     expect(fake.ran).toEqual(["one.", "slow.", "slow.", "bad."]);
+  });
+
+  it("gives a command the same time again when it is asked to", async () => {
+    const { fake, documents } = start();
+    const checked = documents.open("a", "slow.", "[]");
+    await all(checked, 10);
+    await checked.advance(1, { ms: 10, retry: true });
+    expect(fake.ran).toEqual(["slow.", "slow."]);
   });
 
   it("makes the states again after the prover ended, also those of another document", async () => {
@@ -91,5 +99,15 @@ describe("Checked", () => {
     const checked = documents.open("a", "one. two. three.", "[]");
     let left = 2;
     expect(await checked.advance(3, { ms: 1000, stop: () => left-- === 0 })).toEqual({ done: 2 });
+  });
+
+  it("runs no further command for a request that was cancelled", async () => {
+    const { fake, documents } = start();
+    const checked = documents.open("a", "one. two. three.", "[]");
+    const stop = new AbortController();
+    // The first command tells the host what runs: Stop comes while it does.
+    const ctx = { firstLine: 0, signal: stop.signal, step: () => stop.abort() };
+    expect(await checked.advance(3, stepping(ctx, checked, 1000))).toEqual({ done: 1 });
+    expect(fake.ran).toEqual(["one."]);
   });
 });

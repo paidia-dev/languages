@@ -2,7 +2,8 @@
    global object `playgroundAbella'.
 
    The prover's whole state is a value here, a mark: [State.snapshot], which
-   Abella makes for its own `undo'. Each function takes the mark it starts from
+   Abella makes for its own `undo', and how many names it has made up. Each
+   function takes the mark it starts from
    and gives the mark after it, so that the worker keeps one mark per command
    of each document, steps back at no cost, and never mixes two documents.
 
@@ -21,8 +22,29 @@ open Types
 type any = Js.Unsafe.any
 
 let inject = Js.Unsafe.inject
-let opaque (mark : State.snap) : any = Obj.magic mark
-let of_opaque (mark : any) : State.snap = Obj.magic mark
+
+type mark = { snap : State.snap ; vars : int ; tyvars : int }
+
+(* The state as it is now, and back to it. The names come with it (?4, _2), so
+   that a text prints the same each time it is checked. *)
+let marked () : any =
+  Obj.magic
+    { snap = State.snapshot () ; vars = !Term.varcount ;
+      tyvars = !Term.tyvarcount }
+
+let made vars tyvars =
+  Term.varcount := vars ;
+  Term.tyvarcount := tyvars
+
+let reload (mark : any) =
+  let { snap ; vars ; tyvars } : mark = Obj.magic mark in
+  State.reload snap ;
+  made vars tyvars
+
+(* The names Abella made up before its first command. *)
+let first_vars = !Term.varcount
+let first_tyvars = !Term.tyvarcount
+
 let text (v : any) : string = Js.to_string (Js.Unsafe.coerce v)
 let int (v : any) : int = int_of_float (Js.float_of_number (Js.Unsafe.coerce v))
 let json (v : Json.t) : any = inject (Js.string (Json.to_string v))
@@ -64,9 +86,10 @@ let start files =
     | _ -> failwith "start: files are a list"
   in
   deadline := infinity ;
+  made first_vars first_tyvars ;
   ignore (Session.init ~files ~welcome:false ~root:input ()) ;
   State.Undo.set_enabled false ;
-  opaque (State.snapshot ())
+  marked ()
 
 (* The commands of a text, and what keeps the rest from being one. *)
 let scan content =
@@ -105,13 +128,23 @@ let range_json ((first, last) : pos) : Json.t =
   if first == Lexing.dummy_pos || first.pos_fname <> input then `Null
   else `List [ `Int first.pos_cnum ; `Int last.pos_cnum ]
 
-(* A failure in its own words, without the place, which is apart. *)
+(* What is wrong in a file beside the document, with the place in it. *)
+let within ((first, _) : pos) message =
+  if first == Lexing.dummy_pos || first.pos_fname = input then message
+  else
+    Printf.sprintf "%s, line %d: %s"
+      (Filename.basename first.pos_fname) first.pos_lnum message
+
+(* A failure in its own words, without the place, which is apart. js_of_ocaml
+   makes an exception of a full stack, which Abella tells as an error of its
+   own. *)
 let failure (error : Driver.processing_error) : string * string * Json.t =
   match error with
-  | Parse_error pos -> ("parse", "Syntax error.", range_json pos)
-  | Syntax_error pos -> ("syntax", "Syntax error.", range_json pos)
+  | Parse_error pos -> ("parse", within pos "Syntax error.", range_json pos)
+  | Syntax_error pos -> ("syntax", within pos "Syntax error.", range_json pos)
   | Type_error { pos ; actual ; expected ; kind } ->
       ( "type",
+        within pos
         (match kind with
          | CArg ->
              Printf.sprintf
@@ -120,6 +153,10 @@ let failure (error : Driver.processing_error) : string * string * Json.t =
          | CFun -> "Typing error: expression is applied to too many arguments."),
         range_json pos )
   | User_interrupt -> ("interrupt", "Interrupted.", `Null)
+  | Runtime_error message when String.starts_with ~prefix:"Stack overflow" message ->
+      ("stack", "", `Null)
+  | Runtime_error message when String.starts_with ~prefix:"Out of memory" message ->
+      ("memory", "", `Null)
   | (Module_parameter_error _ | Unification_error _ | Runtime_error _) as e ->
       ("error", Driver.processing_error_to_string e, `Null)
 
@@ -137,7 +174,7 @@ let is_undo command =
 
 (* Runs one command from [mark], for [ms] milliseconds at most. *)
 let run mark command offset line bol ms =
-  State.reload (of_opaque mark) ;
+  reload mark ;
   ignore (Output.drain ()) ;
   Driver.Setup.mode := `interactive ;
   let command = text command in
@@ -160,7 +197,7 @@ let run mark command offset line bol ms =
         match Driver.process1 !Driver.processing_state with
         | Ok _ -> `Done
         | Error e -> `Failed (failure e)
-        | exception Driver.Setup.AbellaExit 0 -> `Quit
+        (* 1 in an open proof: [goals] tells of it *)
         | exception Driver.Setup.AbellaExit _ -> `Quit
         | exception Stack_overflow -> `Failed ("stack", "", `Null)
         | exception Out_of_memory -> `Failed ("memory", "", `Null)
@@ -176,7 +213,7 @@ let run mark command offset line bol ms =
   in
   let result, mark =
     match outcome with
-    | `Done -> (result "done" [], opaque (State.snapshot ()))
+    | `Done -> (result "done" [], marked ())
     | `Quit -> (result "quit" [], mark)
     | `Failed (kind, message, range) ->
         ( result "failed"
@@ -188,7 +225,7 @@ let run mark command offset line bol ms =
 
 (* What `abella FILE.thm' says at the end of the file. *)
 let finish mark =
-  State.reload (of_opaque mark) ;
+  reload mark ;
   ignore (Output.drain ()) ;
   Driver.Setup.mode := `batch ;
   Driver.Setup.lexbuf := Lexing.from_string "" ;
@@ -288,7 +325,7 @@ let within_budget (pending : Prover.sequent list) =
 
 (* The proof at a mark: null at the top level. *)
 let goals mark =
-  State.reload (of_opaque mark) ;
+  reload mark ;
   json
     (match !Driver.processing_state with
      | Process_top _ -> `Null
@@ -346,7 +383,7 @@ let define name (def : def) =
 (* What a name stands for at a mark, as Abella writes it, or null: with [local],
    first in the subgoal the next tactic works on. *)
 let describe mark name local =
-  State.reload (of_opaque mark) ;
+  reload mark ;
   let name = text name in
   let frames = Driver.current_frames () in
   let local =
@@ -396,7 +433,7 @@ let describe mark name local =
 
 (* The names in scope at a mark: [name, kind, detail] each. *)
 let names mark =
-  State.reload (of_opaque mark) ;
+  reload mark ;
   let frames = Driver.current_frames () in
   let entry name kind detail =
     `List [ `String name ; `String kind ; `String detail ]
@@ -456,7 +493,7 @@ let declares command =
 
 (* The theorems and axioms of a list of names: [name, statement, how] each. *)
 let theorems mark names =
-  State.reload (of_opaque mark) ;
+  reload mark ;
   let frames = Driver.current_frames () in
   let names =
     match Json.from_string (text names) with

@@ -1,0 +1,27 @@
+% What Abella takes without a proof, it says: a proof with `skip`, and an axiom.
+% `half_total` has a proof, but one that rests on both.
+
+Kind nat type.
+Type z nat.
+Type s nat -> nat.
+
+Define is_nat : nat -> prop by
+  is_nat z ;
+  is_nat (s N) := is_nat N.
+
+Define half : nat -> nat -> prop by
+  half z z ;
+  half (s z) z ;
+  half (s (s N)) (s M) := half N M.
+
+Axiom two_steps : forall N, is_nat N ->
+  N = z \/ N = s z \/ exists M, N = s (s M) /\ is_nat M.
+
+Theorem half_smaller : forall N, is_nat N -> exists M, half N M.
+intros. skip.
+
+Theorem half_total : forall N, is_nat N -> N = z \/ exists M, half N M.
+intros. apply two_steps to H1. case H2.
+  search.
+  search.
+  apply half_smaller to H1. search.

@@ -1,0 +1,4 @@
+Name	Statement	Proof
+two_steps	forall N, is_nat N -> N = z \/ N = s z \/ (exists M, N = s^2 M /\ is_nat M)	axiom
+half_smaller	forall N, is_nat N -> (exists M, half N M)	skipped
+half_total	forall N, is_nat N -> N = z \/ (exists M, half N M)	proved

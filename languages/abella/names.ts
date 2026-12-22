@@ -24,6 +24,7 @@ export const COMMANDS = [
   "Show",
   "Specification",
   "Split",
+  "Suspend",
   "Theorem",
   "Type",
 ] as const;

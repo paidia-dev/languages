@@ -8,8 +8,13 @@
 #   native   Abella's own command, unpatched, with its examples: what the
 #            checks compare the package with
 #
-# One patch, of `web' alone: poll.patch, so that a command that takes too long
-# ends with a message (a worker has no signals).
+# Two patches, of `web' alone:
+#
+#   poll.patch   a command that takes too long ends with a message: a worker has
+#                no signals.
+#   names.patch  the counters behind the names Abella makes up (?4, _2) can be
+#                read and set: its own snapshots leave them out, and a text
+#                would print other names each time it is checked.
 { pkgs, root }:
 let
   inherit (pkgs) lib ocamlPackages;
@@ -64,7 +69,10 @@ in
         pkgs.removeReferencesTo
       ];
       buildInputs = common.buildInputs ++ [ ocamlPackages.js_of_ocaml ];
-      patches = [ ./poll.patch ];
+      patches = [
+        ./poll.patch
+        ./names.patch
+      ];
       patchFlags = [
         "-p1"
         "-F0"

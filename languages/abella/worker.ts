@@ -21,7 +21,7 @@ import {
   type ProduceContext,
   serve,
 } from "@paidia/worker";
-import { type Checked, Documents, type File } from "./checked.ts";
+import { type Checked, Documents, type File, stepping } from "./checked.ts";
 import { Engine, type Outcome } from "./engine.ts";
 import { boundIn, COMMANDS, illegalAt, nameAt, namesOf, TACTICS, WORDS } from "./names.ts";
 import { OUTPUTS } from "./outputs.ts";
@@ -95,7 +95,7 @@ const checkedOf = ({ uri, text }: { uri: string; text: string }): Checked =>
 function asked(ctx: ProduceContext): Checked {
   const files = ctx.files.map(({ name, text }): File => [name, text]);
   const { uri } = ctx.document;
-  if (JSON.stringify(files) !== JSON.stringify(beside.get(uri) ?? [])) {
+  if (JSON.stringify(files) !== JSON.stringify(beside.get(uri))) {
     beside.set(uri, files);
     // What the editor's side said of the document, it said without these files.
     const shown = latest.get(uri);
@@ -123,6 +123,7 @@ function reason(outcome: Outcome, ms: number): string {
 }
 
 const OPENING = /^Opening: \.\/(.+)$/;
+const MISSING = /^There is no file (.+) beside the code\.$/;
 
 /** The problem of a command that failed. */
 function failure(checked: Checked, index: number, outcome: Outcome, ms: number): Problem {
@@ -192,7 +193,7 @@ function declared(checked: Checked, name: string, end: number) {
   return undefined;
 }
 
-/** The problem of a proof that is open at the end of the text. */
+/** The problem of a proof that is open at the end of the text, or at `Quit`. */
 async function open(checked: Checked, done: number): Promise<Problem | undefined> {
   const proof = await checked.at(done, (mark) => engine.goals(mark));
   if (!proof) return undefined;
@@ -209,7 +210,7 @@ async function open(checked: Checked, done: number): Promise<Problem | undefined
 async function check(
   checked: Checked,
   ms: number,
-  options: { running?(index: number): void; stop?(): boolean; ran?(i: number, o: Outcome): void },
+  options: Omit<Parameters<Checked["advance"]>[1], "ms">,
 ): Promise<{ done: number; problems: Problem[]; quit: boolean }> {
   let warnings: Problem[] = [];
   const { done, last } = await checked.advance(checked.commands.length, {
@@ -221,13 +222,15 @@ async function check(
       options.ran?.(index, outcome);
     },
   });
-  if (last?.status === "quit") return { done, problems: warnings, quit: true };
-  const problem = last
-    ? failure(checked, done, last, ms)
-    : done < checked.commands.length
-      ? undefined
-      : (unread(checked) ?? (await open(checked, done)));
-  return { done, problems: [...warnings, ...(problem ? [problem] : [])], quit: false };
+  const quit = last?.status === "quit";
+  const problem = quit
+    ? await open(checked, done)
+    : last
+      ? failure(checked, done, last, ms)
+      : done < checked.commands.length
+        ? undefined
+        : (unread(checked) ?? (await open(checked, done)));
+  return { done, problems: [...warnings, ...(problem ? [problem] : [])], quit };
 }
 
 // --- The editor --------------------------------------------------------------
@@ -254,7 +257,13 @@ async function diagnose(document: Document): Promise<Diagnostic[]> {
     running: telling(document, checked, checked.commands.at(-1)?.end ?? 0),
   });
   if (!stop()) serving.checking(document, []);
-  return problems;
+  if (beside.has(document.uri)) return problems;
+  return problems.map((problem) => {
+    const file = MISSING.exec(problem.message)?.[1];
+    if (!file) return problem;
+    const message = `${file} is read when an output is asked for: until then the check stops here.`;
+    return { ...problem, severity: 3, message };
+  });
 }
 
 /** Says again what is wrong with a document: its files came after its text. */
@@ -357,30 +366,6 @@ function definition(params: unknown) {
 
 // --- Outputs -----------------------------------------------------------------
 
-/** How often the host hears which command runs, in ms: it takes a hundred messages a second. */
-const TELL = 20;
-
-/** How a request goes through the commands: the time runs for each apart, until it is cancelled. */
-function stepping(
-  ctx: { firstLine: number; signal: AbortSignal; step(name: string): void },
-  checked: Checked,
-  ms: number,
-) {
-  let told = Number.NEGATIVE_INFINITY;
-  return {
-    ms,
-    stop: () => ctx.signal.aborted,
-    running(index: number) {
-      if (performance.now() - told < TELL) return;
-      told = performance.now();
-      const line = (checked.commands[index] as Checked["commands"][number]).line - 1;
-      ctx.step(
-        `${line < ctx.firstLine ? "a command in" : "the command at"} ${lineName(line, ctx.firstLine)}`,
-      );
-    },
-  };
-}
-
 /** The goals after the command the position is in, and what that command says. */
 async function goals(ctx: ProduceContext) {
   const checked = asked(ctx);
@@ -426,8 +411,9 @@ async function run(ctx: ProduceContext) {
     items = [];
     sent = performance.now();
   };
-  const { done, problems } = await check(checked, RUN, {
+  const { done, problems, quit } = await check(checked, RUN, {
     ...stepping(ctx, checked, RUN),
+    retry: true,
     ran(index, outcome) {
       if (index < next) return;
       next = index + 1;
@@ -451,12 +437,12 @@ async function run(ctx: ProduceContext) {
       theorems: engine.theorems(mark, named(checked, done, ctx.firstLine)),
     }));
     const proved = theorems.filter(([, , how]) => how === "proved").length;
-    const notes = heard(said).printed;
+    const checkedTo = quit ? "Checked up to Quit." : "Checked.";
     items.push({
       kind: "text/plain",
       data: printedText([
-        proved > 0 ? `Checked. ${count(proved, "theorem")} proved.` : "Checked.",
-        ...notes,
+        proved > 0 ? `${checkedTo} ${count(proved, "theorem")} proved.` : checkedTo,
+        ...heard(said).printed,
       ]),
     });
   }
