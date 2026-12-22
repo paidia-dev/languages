@@ -209,7 +209,9 @@ await expect(
   "two classes with a main are named",
   () =>
     ends(
-      ["A", "B"].map((name) => `class ${name} { public static void main(String[] a) {} }\n`).join(""),
+      ["A", "B"]
+        .map((name) => `class ${name} { public static void main(String[] a) {} }\n`)
+        .join(""),
     ),
   "error: [0: More than one class has a main method: A, B. Keep one, or make one of them public.]",
 );
@@ -255,11 +257,10 @@ await expect(
   },
   "error: undefined|half; end|The program ended with exit code 3.\n",
 );
-// javac would take it for NaN (modules/languages/_java/library/numbers.patch).
 await expect(
-  "a hexadecimal double is refused in words, not taken for another number",
-  () => ends("void main() { IO.println(0x1p3); }\n"),
-  "error: [0: javac failed on this program: This playground reads a double only in decimal, and of at most 800 characters. The program may be right: the fault is this playground's, or it lacks a part of Java.]",
+  "what javac said of a program is the answer, also when javac then fails",
+  () => ends("void main() { x -> var y = 1; }\n"),
+  "error: [0: lambda expression not expected here][0: cannot find symbol\n  symbol:   variable var\n  location: class Main]",
 );
 // WebAssembly allows a type 63 supertypes, Java any number of superclasses (docs/plan.md L38).
 await expect(

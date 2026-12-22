@@ -163,6 +163,11 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
     let ok: boolean;
     try {
       ok = compiler.compile();
+    } catch (thrown) {
+      // It can fail after an error of the program that it has reported: that is the answer.
+      if (!diagnostics.some((d) => d.severity === "error")) throw thrown;
+      ok = false;
+      compiler = create();
     } finally {
       listener.destroy();
     }
