@@ -2080,7 +2080,8 @@ Each package here wires in what the language's own project already runs in the b
   statement is parsed, as BQN's website offers it. It follows the text and runs nothing.
 - **What a program reaches:** its output, the reader's input (`•GetLine`, `•term`), the arguments
   (`•args`), the clock, random numbers, and an empty file system in memory (`•file`) that lasts
-  one run. The build has no `•SH` and no `•FFI`.
+  one run. The build has no `•SH` and no `•FFI`, and there is no `/dev/tty`: Emscripten's is the
+  browser's console, so CBQN says that it cannot write to it.
 - **The editor compiles and never runs the document,** with the same CBQN. Hover shows the help
   page of a glyph and the key that types it, both read at build time from BQN's own repository.
 - **Glyphs.** BQN is typed with a prefix: `\` and a key (`\r` gives `↑`). A package cannot change

@@ -80,6 +80,17 @@ expect(
   ),
   'ok: 1\nλ\nerr\n⟨ "in" ⟩\n',
 );
+expect(
+  "there is no terminal, and CBQN says that it cannot write to one",
+  await produce('"/dev/tty" •file.Chars "hi"\n'),
+  [
+    `error: Error: Couldn't write to file "/dev/tty"`,
+    "main.bqn:1:",
+    '  "/dev/tty" •file.Chars "hi"',
+    "             ^^^^^^^^^^^",
+    `[1:12 Couldn't write to file "/dev/tty"]`,
+  ].join("\n"),
+);
 expect("an assignment shows no value", await produce("a←5\n"), "ok: ");
 expect(
   "nor does an export, or a value too large to draw",

@@ -22,7 +22,11 @@ interface Module {
   _cbqn_explainText(src: number, length: bigint, names: number, count: number): number;
   /** Prints the places of the calls that are running. */
   _vm_pstLive(): void;
-  FS: { getStream(descriptor: number): { stream_ops: { write: Write } } };
+  FS: {
+    getStream(descriptor: number): { stream_ops: { write: Write } };
+    unlink(path: string): void;
+    chmod(path: string, mode: number): void;
+  };
 }
 
 /** What the module's file system calls for each write to a file. */
@@ -111,6 +115,10 @@ export async function loadEngine(): Promise<Engine> {
       // The device's own operations, so also of a program that opens `/dev/stdout`.
       cbqn.FS.getStream(descriptor).stream_ops.write = write;
     }
+    // Emscripten's terminals are the browser's console. A program that opens one gets CBQN's error,
+    // and cannot make a file in its place.
+    for (const name of ["tty", "tty1"]) cbqn.FS.unlink(`/dev/${name}`);
+    cbqn.FS.chmod("/dev", 0o555);
     return cbqn;
   };
 
@@ -171,7 +179,8 @@ export async function loadEngine(): Promise<Engine> {
   return {
     async run(text, { argv, stdin, show }, write) {
       // CBQN's report of an error is the last that it writes, and starts with `ERROR` as a write of
-      // its own (entries.patch): so may what the program writes.
+      // its own (entries.patch). The program may write the same: then all of stderr from there on
+      // waits until its next write to stdout or the end, and an endless loop never shows it.
       let report: string | undefined;
       const pass = () => {
         if (report !== undefined) write("stderr", report);
