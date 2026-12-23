@@ -1,5 +1,5 @@
 /**
- * The run worker of the Scheme package: serves the outputs `run` and `expand`
+ * The run worker of the Scheme package: serves the outputs `run`, `check` and `expand`
  * with Chibi-Scheme built to WebAssembly (`chibi.ts`).
  *
  * `run` reads the whole program first. If the reader finds an error (an
@@ -17,13 +17,17 @@
  * (no SharedArrayBuffer, no threads): that is the host's timeout, which
  * restarts the worker (the framework's docs/protocol.md §4.4).
  *
+ * `check` evaluates the page's tests after the program in the same way, by the library
+ * (chibi test) (`driver.scm`, docs/plan.md L67).
+ *
  * `expand` shows the top-level forms at the cursor with their macros
  * expanded, in Chibi's core forms: `let` is a `lambda` applied, `cond` is
  * `if`. The program's own macros, imports and record types are evaluated
  * first, as the editor's diagnostics do (`program.ts`); nothing else of it is.
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { type ProduceContext, serve } from "@paidia/worker";
+import { Checks, Report, testsOf } from "../checks.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
@@ -54,6 +58,21 @@ interface Part {
   /** Whether a diagnostic can point into it (the document). */
   editable: boolean;
 }
+
+/** The page's code before the program, and the program. */
+const partsOf = ({ document, context }: Pick<ProduceContext, "document" | "context">): Part[] => [
+  ...context
+    .filter((c) => c.role === "prelude" || c.role === "setup")
+    .map((c) => ({
+      name: c.name,
+      text: c.text,
+      shown: c.role === "prelude",
+      editable: false,
+    })),
+  { name: "the program", text: document.text, shown: true, editable: true },
+];
+
+const TESTS = "tests.scm";
 
 const stdout = (text: string): Item => ({
   kind: "text/x-ansi",
@@ -124,17 +143,7 @@ async function start(config: Config): Promise<void> {
             ? `line ${line + 1} of the setup`
             : `line ${line - firstLine + 1}`;
         };
-        const parts: Part[] = [
-          ...context
-            .filter((c) => c.role === "prelude" || c.role === "setup")
-            .map((c) => ({
-              name: c.name,
-              text: c.text,
-              shown: c.role === "prelude",
-              editable: false,
-            })),
-          { name: "the program", text: document.text, shown: true, editable: true },
-        ];
+        const parts = partsOf({ document, context });
 
         // Read everything first: a program with a read error does not run.
         const programs: { part: Part; forms: Datum[]; lines: Lines }[] = [];
@@ -219,6 +228,76 @@ async function start(config: Config): Promise<void> {
           }
         }
         return "ok";
+      },
+
+      async check(asked) {
+        const { signal } = asked;
+        const given = testsOf(asked.context);
+        if (given === undefined) return "ok";
+        const checks = new Checks(asked);
+        const report = new Report(checks, (message) =>
+          // Chibi prints this one, with the place in its library that the error went through.
+          message
+            .replace(/^(an error outside of a test: )ERROR(?: on line \d+ of file \S+)?: /, "$1")
+            .trimEnd(),
+        );
+        /** The tests are at fault, or the page's code, not the reader's. */
+        const wrong = (message: string, name = TESTS) => {
+          checks.add({ name, ok: false, message });
+          return "error" as const;
+        };
+        /** The reader's code is at fault. */
+        const own = (found: { range: unknown; message: string }[]) => ({
+          status: "error" as const,
+          items: [
+            {
+              kind: DIAGNOSTICS,
+              data: found.map((d) => ({ ...d, severity: 1, source: "scheme" })),
+            },
+          ],
+        });
+        const ended = (code: number) => `the program ended here: (exit ${code})`;
+
+        const programs = partsOf(asked).map((part) => ({
+          part,
+          lines: new Lines(part.text),
+          ...read(part.text),
+        }));
+        for (const { part, lines, errors } of programs) {
+          const [first] = errors;
+          if (first === undefined) continue;
+          if (!part.editable) return wrong(first.message, part.name);
+          return own(errors.map((e) => ({ range: lines.range(e), message: e.message })));
+        }
+        const tests = read(given);
+        const lines = new Lines(given);
+        const line = (at: number) => `line ${lines.position(at).line + 1}: `;
+        const [mistake] = tests.errors;
+        if (mistake) return wrong(line(mistake.start) + mistake.message);
+
+        const scheme = await take();
+        scheme.onReport((text) => report.write(text));
+        scheme.call("r");
+        for (const { part, lines, forms } of programs)
+          for (const form of forms) {
+            if (signal.aborted) return "error";
+            const { error, exit } = scheme.call("e", part.text.slice(form.start, form.end));
+            if (exit !== undefined) return wrong(ended(exit));
+            if (error === undefined) continue;
+            if (!part.editable) return wrong(error, part.name);
+            const hint = error.startsWith("undefined variable")
+              ? missingImport(form, forms, part.text)
+              : undefined;
+            return own([{ range: lines.range(form), message: hint ? `${error}. ${hint}` : error }]);
+          }
+        for (const form of tests.forms) {
+          if (signal.aborted) return "error";
+          const { error, exit } = scheme.call("t", given.slice(form.start, form.end));
+          const why = exit === undefined ? error : ended(exit);
+          // What the heap or the stack had no room for ends a test without a word of its own.
+          if (why !== undefined && !report.stop(why)) return wrong(line(form.start) + why);
+        }
+        return checks.close(TESTS);
       },
 
       async expand({ document, range }) {

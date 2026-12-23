@@ -14,6 +14,8 @@
 #   checks.scheme-input          a stdin line and an argument reach the program, no run shares
 #                                an interpreter, and an error's line is the reader's
 #                                (languages/scheme/input.check.ts)
+#   checks.scheme-tests          a page's tests: their verdicts, an error, a loop
+#                                (languages/scheme/tests.check.ts)
 #   checks.scheme-minikanren     faster-miniKanren's own tests on the library
 #                                (languages/scheme/minikanren.check.ts)
 #   checks.scheme-libraries      a library of nixpkgs' and one of the site's own in a run and in the
@@ -29,7 +31,8 @@
 # Two workers (the framework's docs/protocol.md §3), the same interpreter in both:
 #   lsp   diagnostics, hover and completion: the reader for syntax errors,
 #         and Chibi to expand and analyse each form without running it
-#   run   the `run` and `expand` outputs: Chibi evaluates the program
+#   run   the `run`, `check` and `expand` outputs: Chibi evaluates the program, or
+#         the program and the page's tests
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics. Each worker loads its own copy of the module (the
 # browser fetches the files once).
@@ -74,6 +77,14 @@ let
       "application/vnd.playground.diagnostics+json"
     ];
   };
+
+  tests = import ./_tests.nix;
+
+  outputs = [
+    runOutput
+    (tests.output 20000)
+    expandOutput
+  ];
 
   chibiFiles = [
     "chibi.js"
@@ -184,10 +195,7 @@ let
             ];
           }
         ];
-        outputs = [
-          runOutput
-          expandOutput
-        ];
+        inherit outputs;
         examples = [
           {
             name = "Hello, world";
@@ -231,6 +239,7 @@ let
             path = "examples/input.scm";
             expected = "examples/input.expected";
           }
+          (tests.example "scm")
         ];
         # The package's own code (MIT OR Apache-2.0), Chibi-Scheme (BSD-3-Clause), and
         # Emscripten's runtime and C library in the module (MIT), and faster-miniKanren (MIT).
@@ -245,10 +254,7 @@ let
         cp ${
           pkgs.writeText "config.json" (
             builtins.toJSON {
-              outputs = [
-                runOutput
-                expandOutput
-              ];
+              inherit outputs;
             }
           )
         } $out/config.json
@@ -298,6 +304,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "scm") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            tests.shared
             ../../languages/libraries.ts
           ];
           script = "node languages/scheme/build.ts $TMPDIR/workers";
@@ -324,6 +331,11 @@ in
           };
         };
         scheme-examples = cp.checkLanguage pkgs scheme { };
+
+        scheme-tests = tests.check config {
+          id = "scheme";
+          package = scheme;
+        };
 
         scheme-input = config.npmTask {
           name = "scheme-input";

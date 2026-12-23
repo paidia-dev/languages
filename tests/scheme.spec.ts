@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -140,6 +141,17 @@ test("Scheme runs a program, expands a macro, answers hover and shows errors", a
   });
   await page.keyboard.insertText("(display (fact 3)\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
+
+  await expectVerdicts(page, "scheme", "playground:///scheme/check.scm", {
+    code: "(define (total numbers) (apply * numbers))\n",
+    tests: [
+      "(import (chibi test))",
+      '(test "nothing" 1 (total (list)))',
+      '(test "two" 3 (total (list 1 2)))',
+      "",
+    ].join("\n"),
+    verdicts: ["ok nothing", "FAIL two: expected 3, got 2"],
+  });
 
   await expectLongPrint(
     page,

@@ -17,6 +17,9 @@ interface Emscripten {
   FS: {
     mkdir(path: string): void;
     writeFile(path: string, data: string): void;
+    makedev(major: number, minor: number): number;
+    registerDevice(device: number, operations: object): void;
+    mkdev(path: string, device: number): void;
   };
   ccall(name: string, returns: "string", types: string[], args: unknown[]): string;
 }
@@ -50,7 +53,9 @@ export interface Answer {
 
 export interface Chibi {
   /** One request: an operation character and its text, as `driver.scm` documents. */
-  call(operation: "i" | "v" | "r" | "e" | "s" | "a" | "d" | "x", text?: string): Answer;
+  call(operation: "i" | "v" | "r" | "e" | "t" | "s" | "a" | "d" | "x", text?: string): Answer;
+  /** What the forms of a page's tests (`t`) report from now on, as it comes. */
+  onReport(told: (text: string) => void): void;
 }
 
 /** Where the interpreter finds its libraries. */
@@ -106,11 +111,26 @@ export async function startChibi(
   });
   writeFiles(module.FS, LIBRARY_ROOT, { ...library, ...added });
   module.FS.writeFile("/driver.scm", driver);
+  let told = (_: string): void => {};
+  const decoder = new TextDecoder();
+  const device = module.FS.makedev(64, 0);
+  module.FS.registerDevice(device, {
+    open() {},
+    close() {},
+    write(_: unknown, buffer: Uint8Array, offset: number, length: number) {
+      told(decoder.decode(buffer.subarray(offset, offset + length), { stream: true }));
+      return length;
+    },
+  });
+  module.FS.mkdev("/dev/pgtests", device);
 
   const started = module.ccall("pg_init", "string", [], []);
   if (started !== "") throw new Error(`Chibi did not start: ${started}`);
 
   return {
+    onReport(listener) {
+      told = listener;
+    },
     call(operation, text = "") {
       const answer = JSON.parse(
         module.ccall("pg_call", "string", ["string"], [operation + text]),

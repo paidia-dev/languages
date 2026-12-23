@@ -4855,6 +4855,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 | Prolog | plunit: `test(Name, Options) :- Body` in a unit, with its options (`==`, `all`, `fail`, `throws`, `forall`, `setup`) and `assertion/1`; the import of plunit may be left out | the `timeout` option, tests side by side; a place in the code for an error |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 | Ruby | Minitest: the methods `test_…` of a `Minitest::Test`, `describe` and `it`, `setup`, `skip` | RSpec; Minitest's plugins, benchmarks and parallel tests |
+| Scheme | `(chibi test)`: `test`, `test-assert`, `test-not`, `test-error`, `test-values`, in a `test-group` or not | SRFI 64, whose failures lose the error's message; a place in the code for an error |
 
 - **What runs before the tests.** Python's top level does, as on import: `__name__` is `main`, so what
   stands under `if __name__ == "__main__":` does not run. Ruby's does, but for `if __FILE__ == $0`.
@@ -4879,6 +4880,11 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   messages to a device of its own. The program's directives run before the tests; its queries (`?- Goal.`) and
   `initialization(main, main)` do not. An error while the program loads ends the check, with its place. A test
   that calls `halt` has failed, and those after it do not run.
+- **Scheme's `(chibi test)`** is Chibi's own test library, and was in the package but for the colours it
+  imports (`(chibi term ansi)`, now there). It takes the reporter as a parameter: the driver's writes each
+  test's end to a device of its own. The program's forms run before the tests. An error between the tests of a
+  group ends the group, and is a failed verdict in the group's name. A test that calls `exit` has failed; the
+  others still run.
 - **Go's own `testing`** runs the tests, and its report (`-test.v=test2json`) goes to a file that the worker
   reads as it is written; the program has its own standard output. A test with subtests has a verdict only
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the

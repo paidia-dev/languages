@@ -12,6 +12,9 @@
 ;;;   r         a fresh program environment
 ;;;   e <form>  evaluate the form in it, capturing what it writes
 ;;;             -> {"out", "err", "value"?, "error"?, "exit"?}
+;;;   t <form>  the same with a form of the page's tests: how each test of
+;;;             (chibi test) ends goes to the file /dev/pgtests, as `Report` of
+;;;             languages/checks.ts reads it
 ;;;   s <form>  evaluate it silently (an import, a macro, a record type)
 ;;;             -> {} or {"error"}
 ;;;   a <form>  expand and analyse it without running it
@@ -64,13 +67,18 @@
 
 (define dying-words "ERROR in child thread: ")
 
+;; Where `words` are in `text` for the last time, or #f.
+(define (last-index text words)
+  (let ((m (string-length words)))
+    (let loop ((i (- (string-length text) m)))
+      (cond ((< i 0) #f)
+            ((string=? (substring text i (+ i m)) words) i)
+            (else (loop (- i 1)))))))
+
 ;; `text` without that note and what follows it.
 (define (without-dying-words text)
-  (let ((m (string-length dying-words)))
-    (let loop ((i (- (string-length text) m)))
-      (cond ((< i 0) text)
-            ((string=? (substring text i (+ i m)) dying-words) (substring text 0 i))
-            (else (loop (- i 1)))))))
+  (let ((at (last-index text dying-words)))
+    (if at (substring text 0 at) text)))
 
 (define (exit-request? e)
   (and (pair? e) (eq? (car e) exit-tag)))
@@ -175,7 +183,8 @@
         "{}"
         (error-answer (describe (cdr r))))))
 
-(define (run-form text)
+;; `evaluate` is the procedure above, or the one for a form of the tests.
+(define (run-form text evaluate)
   (let* ((out (open-output-string))
          (err (open-output-string))
          (r (try (lambda ()
@@ -204,6 +213,95 @@
                               ((integer? code) (number->string code))
                               (else "0")))))
           '())))))
+
+;;; A page's tests, by (chibi test)
+
+(define tests-env #f)
+(define tests-report #f)
+
+;; Loaded with the first form: the parameters of (chibi test) are the tests' own.
+(define (load-tests!)
+  (set! tests-env (module-env (load-module '(chibi test))))
+  (set! tests-report (open-output-file "/dev/pgtests")))
+
+(define (evaluate-test x env)
+  (if (not tests-env) (load-tests!))
+  (parameterize (((eval 'current-test-reporter tests-env) test-ended)
+                 ((eval 'current-test-group-reporter tests-env) group-ended))
+    (evaluate x env)))
+
+(define (report! event text)
+  (write-string event tests-report)
+  (write-char #\space tests-report)
+  (string-for-each
+   (lambda (c)
+     (case c
+       ((#\newline) (write-string "\\n" tests-report))
+       ((#\\) (write-string "\\\\" tests-report))
+       (else (write-char c tests-report))))
+   text)
+  (newline tests-report)
+  (flush-output-port tests-report))
+
+;; The name of a test after those of the groups it is in.
+(define (in-groups name)
+  (let loop ((group ((eval 'current-test-group tests-env))) (names (list name)))
+    (if group
+        (loop (cdr (assq 'parent (cdr group)))
+              (if (equal? (car group) "") names (cons (car group) names)))
+        (join names " › "))))
+
+;; What (chibi test) calls as each test begins and ends, with all it knows of it.
+(define (test-ended status info)
+  (case status
+    ((BEGIN)
+     (let ((name (field info 'name)))
+       (report! "begin"
+                (in-groups (cond ((not name) (source info))
+                                 ((string? name) name)
+                                 (else (written name)))))))
+    ((PASS) (report! "ok" ""))
+    ((SKIP) (report! "skip" ""))
+    (else (report! "failed" (failure info)))))
+
+(define (field info name)
+  (let ((found (assq name info)))
+    (and found (cdr found))))
+
+;; The text of what is tested, as (chibi test) shows it: on one line, cut where it is long.
+(define (source info)
+  ((eval 'test-get-name! tests-env) (list (assq 'source info))))
+
+(define (failure info)
+  (let ((e (field info 'exception)))
+    (cond
+     ((exit-request? e)
+      (string-append "the program ended here: " (written (cons 'exit (cdr e)))))
+     ((and e (field info 'expect-error))
+      (string-append "the error should satisfy " (written (field info 'error-type-test-expr))
+                     ", got " (describe e)))
+     (e (describe e))
+     ((field info 'assertion) (string-append "assertion failed: " (source info)))
+     ((field info 'expect-error)
+      (string-append "expected an error, got " (written (field info 'result))))
+     (else
+      (string-append "expected " (written (field info 'expected))
+                     ", got " (written (field info 'result)))))))
+
+;; Called at the start of a group with its parent, and at its end alone. An error between its
+;; tests ends a group: (chibi test) notes it there, and prints it.
+(define group-error "error in group outside of tests\n")
+(define (group-ended group . parent)
+  (if (and (null? parent) (field (cdr group) 'ERROR))
+      (let* ((text (get-output-string (current-error-port)))
+             (at (last-index text group-error)))
+        (report! "begin" (car group))
+        (report! "failed"
+                 (if at
+                     (string-append "an error outside of a test: "
+                                    (substring text (+ at (string-length group-error))
+                                               (string-length text)))
+                     "an error outside of a test")))))
 
 (define (declare-names text)
   (for-each
@@ -343,7 +441,8 @@
         ((#\i) (set! program-input (open-input-string text)) "{}")
         ((#\v) (set! program-arguments (cons "main.scm" (read-form text))) "{}")
         ((#\r) (set! program-env (new-program-env)) "{}")
-        ((#\e) (run-form text))
+        ((#\e) (run-form text evaluate))
+        ((#\t) (run-form text evaluate-test))
         ((#\s) (quietly (lambda () (evaluate (read-form text) program-env))))
         ((#\a) (analyse-form text))
         ((#\d) (declare-names text))
