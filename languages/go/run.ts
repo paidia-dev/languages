@@ -12,6 +12,8 @@
  *   - An exit code other than 0 ends the output as `go run` does, with `exit status 1`; a panic and
  *     a deadlock with the runtime's own message and goroutine trace, and a diagnostic at the line.
  *     A program that waits for a connection or a signal from outside ends with a line that says so.
+ * - `check` compiles and links the page's tests with the program, once, and runs them with Go's own
+ *   `testing` (./check.ts). A panic ends the process, so the tests after it run in another.
  * - `assembly` is what the compiler generates for the reader's functions (`-S`, ./assembly.ts).
  * - `optimizer` is what it decided on the way: calls inlined, values moved to the heap (`-m`).
  *
@@ -20,20 +22,26 @@
  */
 import type { OutputDecl } from "@paidia/protocol";
 import { type ProduceContext, serve } from "@paidia/worker";
+import { Checks, testsOf } from "../checks.ts";
 import { assembly } from "./assembly.ts";
+import { declaredTests, REPORT, Report, TESTS, testMain } from "./check.ts";
 import { Files, type Stdio } from "./files.ts";
 import { GOROOT } from "./go-command.ts";
 import {
   asleep,
   compiled,
+  type Diagnostic,
   decisions,
+  diagnostics,
   failure,
+  lastWords,
   listed,
   type Source,
+  said,
   seeksNetwork,
   stopped,
 } from "./messages.ts";
-import { run, shareGlobals } from "./process.ts";
+import { type Ended, run, shareGlobals } from "./process.ts";
 import { loadToolchain, type Toolchain } from "./toolchain.ts";
 
 /** How many writes are sent at once; after them what a program writes is gathered for `FLUSH_MS`. */
@@ -124,6 +132,20 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
     items: [listed(failure(output, source))],
   });
 
+  /** What a program finds: its directories, the time zones, and the names of this computer. */
+  const system = () => {
+    const files = new Files();
+    files.makeDirectory("/tmp");
+    files.makeDirectory("/home");
+    files.write(ZONEINFO, toolchain.zones);
+    files.write("/etc/hosts", "127.0.0.1 localhost\n");
+    return files;
+  };
+  const environment = {
+    env: { HOME: "/home", TMPDIR: "/tmp", ZONEINFO },
+    cwd: "/home",
+  };
+
   serve({
     name: "go",
     version: toolchain.version,
@@ -138,11 +160,6 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         if (!linked.ok) return failed(linked.output, source);
 
         const { stdio, show, end, flush, errors } = streams(context);
-        const files = new Files();
-        files.makeDirectory("/tmp");
-        files.makeDirectory("/home");
-        files.write(ZONEINFO, toolchain.zones);
-        files.write("/etc/hosts", "127.0.0.1 localhost\n");
         // Through `syscall/js` a program can wait for the browser's own events, and set globals.
         const js = result.imports.has("syscall/js");
         const restore = js ? shareGlobals() : undefined;
@@ -151,9 +168,8 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
           const ended = await run({
             module: linked.program,
             argv: ["main", ...argv],
-            env: { HOME: "/home", TMPDIR: "/tmp", ZONEINFO },
-            files,
-            cwd: "/home",
+            ...environment,
+            files: system(),
             stdio,
             alone: !js,
             signal,
@@ -173,6 +189,85 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         if (code === 0) return "ok";
         const place = stopped(errors(), source);
         return { status: "error", items: place ? [listed([place])] : [] };
+      },
+
+      check: async (context) => {
+        const { document, firstLine, signal } = context;
+        const given = testsOf(context.context);
+        if (given === undefined) return "ok";
+        const checks = new Checks(context);
+        /** The tests are at fault, not the reader's code. */
+        const wrong = (message: string) => {
+          checks.add({ name: TESTS, ok: false, message });
+          return "error" as const;
+        };
+        const tests = declaredTests(given);
+        const refused = tests.find(({ problem }) => problem !== undefined);
+        if (refused) return wrong(`line ${refused.line}: ${refused.problem}`);
+        const main = testMain(tests.map(({ name }) => name));
+
+        const source = { text: document.text, firstLine, there: toolchain.there };
+        const result = await toolchain.compileTests(compiled(source), given, main, signal);
+        const linked = result.ok ? await toolchain.link(result, signal) : result;
+        if (!result.ok || !linked.ok) {
+          const output = linked.ok ? "" : linked.output;
+          // Where both have mistakes, those of the tests may come from the reader's.
+          const mistakes = said(output, TESTS, toolchain.there);
+          const own = diagnostics(output, source).length > 0;
+          return mistakes !== "" && !own ? wrong(mistakes) : failed(output, source);
+        }
+
+        const places: Diagnostic[] = [];
+        let code = "ok" as "ok" | "error";
+        for (let first = 0; first < tests.length; ) {
+          const report = new Report(checks);
+          const files = system();
+          files.watch(REPORT, (bytes) => report.write(bytes));
+          let errors = "";
+          const decoder = new TextDecoder();
+          const js = result.imports.has("syscall/js");
+          const restore = js ? shareGlobals() : undefined;
+          let ended: Ended;
+          try {
+            ended = await run({
+              module: linked.program,
+              argv: ["main", String(first)],
+              ...environment,
+              files,
+              stdio: {
+                // What the program prints is not shown (docs/plan.md L67).
+                write: (stream, bytes) => {
+                  if (stream === 2)
+                    errors = (errors + decoder.decode(bytes, { stream: true })).slice(-KEPT);
+                },
+                read: async () => new Uint8Array(0),
+              },
+              alone: !js,
+              signal,
+            });
+          } finally {
+            restore?.();
+          }
+          if (ended.asleep !== undefined) errors += asleep(ended.asleep).text;
+          // 1 is what `testing` ends with where a test failed.
+          const died =
+            ended.asleep !== undefined || ended.code > 1 || report.waiting || report.started === 0;
+          const why = died
+            ? (lastWords(errors) ?? `the program ended here: exit status ${ended.code}`)
+            : undefined;
+          const place = died ? stopped(errors, source) : undefined;
+          if (place && !places.some((p) => JSON.stringify(p) === JSON.stringify(place)))
+            places.push(place);
+          report.end(why);
+          if (report.started === 0) {
+            // It never came to the tests: a variable or an `init`, of the program or of the tests.
+            code = place ? "error" : wrong(why ?? "");
+            break;
+          }
+          first += report.started;
+        }
+        checks.send();
+        return { status: code, items: places.length > 0 ? [listed(places)] : [] };
       },
 
       assembly: async (context) => {

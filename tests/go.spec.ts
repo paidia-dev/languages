@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -83,6 +84,25 @@ test("Go runs a program, shows its assembly, answers hover and completion, and s
     "playground:///go/long.go",
     `package main\n\nimport (\n\t"fmt"\n\t"strings"\n)\n\nfunc main() { fmt.Print(strings.Repeat("x", ${LONG})) }\n`,
   );
+
+  await expectVerdicts(page, "go", "playground:///go/check.go", {
+    code: "package main\n\nfunc total(xs []int) int { return xs[0] }\n",
+    tests: [
+      "package main",
+      "",
+      'import "testing"',
+      "",
+      "func TestOne(t *testing.T) { if total([]int{1}) != 1 { t.Fail() } }",
+      "func TestNone(t *testing.T) { total(nil) }",
+      'func TestTwo(t *testing.T) { t.Errorf("total = %d, want 3", total([]int{1, 2})) }',
+      "",
+    ].join("\n"),
+    verdicts: [
+      "ok TestOne",
+      "FAIL TestNone: panic: runtime error: index out of range [0] with length 0",
+      "FAIL TestTwo: total = 1, want 3",
+    ],
+  });
 
   // The other outputs: the generated code, linked to its lines, and the optimizer's decisions.
   const output = (id: string) =>

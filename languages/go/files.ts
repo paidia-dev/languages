@@ -20,6 +20,8 @@ interface FileNode {
   mode: number;
   mtime: number;
   ino: number;
+  /** Hears each write to it. */
+  told?: (bytes: Uint8Array) => void;
 }
 
 interface DirectoryNode {
@@ -146,6 +148,13 @@ export class Files {
     });
   }
 
+  /** Makes an empty file each write to which `told` hears at once, while the program goes on. */
+  watch(path: string, told: (bytes: Uint8Array) => void): void {
+    this.write(path, "");
+    const node = this.#lookup(path);
+    if (node?.kind === "file") node.told = told;
+  }
+
   /** Makes a directory, with those it is in. */
   makeDirectory(path: string): void {
     let directory = this.#root;
@@ -256,6 +265,7 @@ export class Files {
         this.#resize(node, Math.max(node.size, at + bytes.length));
       node.data.set(bytes, at);
       node.mtime = Date.now();
+      node.told?.(bytes);
       if (position === null) file.position = at + bytes.length;
       return bytes.length;
     };

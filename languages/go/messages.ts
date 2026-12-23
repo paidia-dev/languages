@@ -92,6 +92,19 @@ const continued = (line: string): string =>
       file === HIDDEN ? `${said}, in the page's hidden code` : `${file}${place}: ${said}`,
     );
 
+/** What the compiler says of the file `name`: `line 3: undefined: x`, a line each. */
+export function said(output: string, name: string, there = ""): string {
+  const found: string[] = [];
+  for (const line of output.split("\n")) {
+    const [, file, row, message = ""] =
+      /^(?:\.\/)?(\w+\.go):(\d+)(?::\d+)?: (.*)$/.exec(line) ?? [];
+    if (file === name && message !== "too many errors")
+      found.push(`line ${row}: ${reworded(message, there)}`);
+    else if (line.startsWith("\t") && found.length > 0) found.push(line.trim());
+  }
+  return found.join("\n");
+}
+
 /** The places of the document a tool's output names, with their messages. */
 export function diagnostics(output: string, { text, firstLine, there = "" }: Source): Diagnostic[] {
   const lines = text.split("\n");
@@ -205,9 +218,19 @@ const ADDRESS =
 /** Whether a program's output has such an error. */
 export const seeksNetwork = (text: string): boolean => ADDRESS.test(text);
 
+/**
+ * The words of a panic or a fatal error, the last ones: the program may have printed such a line
+ * itself. `testing` panics again with what a test panicked with.
+ */
+const panicked = (stderr: string) =>
+  [...stderr.matchAll(/^((?:panic|fatal error): .*?)(?: \[recovered[^\]]*\])?$/gm)].at(-1);
+
+/** What a program that stopped itself said of it. */
+export const lastWords = (stderr: string): string | undefined => panicked(stderr)?.[1];
+
 /** Where a program stopped itself, if its trace names a line of the document, and what it said. */
 export function stopped(stderr: string, { text, firstLine }: Source): Diagnostic | undefined {
-  const said = /^(?:panic|fatal error): .*$/m.exec(stderr);
+  const said = panicked(stderr);
   if (!said) return undefined;
   const row = READER.exec(stderr.slice(said.index))?.[1];
   if (row === undefined) return undefined;
@@ -221,6 +244,6 @@ export function stopped(stderr: string, { text, firstLine }: Source): Diagnostic
     },
     severity: 1,
     source: "go",
-    message: said[0],
+    message: said[1] ?? "",
   };
 }

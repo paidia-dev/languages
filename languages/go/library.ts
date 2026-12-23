@@ -16,6 +16,8 @@ export const PACKS: { name: string; packages: RegExp }[] = [
     packages:
       /^(bufio|bytes|cmp|container\/\w+|context|errors|flag|fmt|io|iter|log|maps|math|math\/(bits|cmplx|rand|rand\/v2)|os|path|path\/filepath|regexp|runtime|runtime\/debug|slices|sort|strconv|strings|sync|sync\/atomic|text\/tabwriter|time|unicode|unicode\/\w+|unsafe)$/,
   },
+  // Of its own, for the page's tests (docs/plan.md L67): the packs after it need it too.
+  { name: "testing", packages: /^testing$/ },
   { name: "text", packages: /^(embed|encoding|hash|html|index|io|log|math|text|unique|uuid)\b/ },
   { name: "net", packages: /^(crypto|database|expvar|mime|net)\b/ },
   { name: "rest", packages: /^/ },

@@ -22,6 +22,7 @@
 #   checks.go-behaviour   input and arguments, a panic, a deadlock, exit codes, files, time zones,
 #                         each pack of the library, programs that run at once
 #                         (languages/go/behaviour.check.ts)
+#   checks.go-tests       a page's tests: their verdicts, a panic, a loop (languages/go/tests.check.ts)
 #   checks.go-libraries   a published module with those it needs and one of the site's own, in a
 #                         run and in the editor; cgo, and a module that is not there, stop the build
 #
@@ -72,6 +73,8 @@ let
     vendorHash = "sha256-fPnB0e+WJRNpL3ue7tbMFwqT3tMOzISfxFurx3yUGUw=";
   };
 
+  tests = import ./_tests.nix;
+
   outputs = [
     {
       id = "run";
@@ -87,6 +90,7 @@ let
       ];
       timeoutMs = 60000;
     }
+    (tests.output 60000)
     {
       id = "assembly";
       title = "Assembly";
@@ -298,6 +302,10 @@ let
                   "library/core.pack"
                   # The packs after the first come when a program imports a package in them (D189).
                   {
+                    path = "library/testing.pack";
+                    lazy = true;
+                  }
+                  {
                     path = "library/text.pack";
                     lazy = true;
                   }
@@ -320,15 +328,17 @@ let
             ];
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.go";
-            expected = "examples/${e.file}.expected";
-          }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.go";
+              expected = "examples/${e.file}.expected";
+            }
+            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          ) examples
+          ++ [ (tests.example "go") ];
         license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND MIT AND Apache-2.0";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
@@ -501,6 +511,7 @@ in
           name = "go-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            tests.shared
             ../../languages/typescript/adapter.ts
             ../../languages/library-text.ts
             ../../languages/libraries.ts
@@ -538,6 +549,7 @@ in
           };
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-tests" = tests.check config { inherit id package; };
         "${id}-behaviour" = config.npmTask {
           name = "go-behaviour";
           full = true;

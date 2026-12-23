@@ -1,10 +1,11 @@
 /**
  * Go's own compiler and linker, `cmd/compile` and `cmd/link` of the release built for its js port
- * (modules/languages/go.nix), run in this worker as `go build` runs them: a program's files and
- * the archives of the library, and of the modules a site added, in memory, a WebAssembly module
- * out.
+ * (modules/languages/go.nix), run in this worker as `go build` and `go test` run them: a program's
+ * files and the archives of the library, and of the modules a site added, in memory, a WebAssembly
+ * module out.
  */
 import { Files, type Stdio } from "./files.ts";
+import { PROGRAM, TESTS } from "./check.ts";
 import { fileHead } from "./imports.ts";
 import { available, listLibraries } from "../libraries.ts";
 import { unpack } from "../pack.ts";
@@ -26,7 +27,14 @@ import { run } from "./process.ts";
 
 /** What the compiler made of a program: what the linker needs, and what it wrote. */
 export type Compiled =
-  | { ok: true; output: string; files: Files; packages: string[]; imports: Set<string> }
+  | {
+      ok: true;
+      output: string;
+      files: Files;
+      /** The archives for the linker, as its configuration names them. */
+      archives: string;
+      imports: Set<string>;
+    }
   | { ok: false; output: string };
 
 export interface Toolchain {
@@ -38,6 +46,11 @@ export interface Toolchain {
   there: string;
   /** Compiles a program of one file, with further flags of the compiler. */
   compile(text: string, flags: string[], signal: AbortSignal): Promise<Compiled>;
+  /**
+   * Compiles a program with the tests of its package and the `main` that runs them. The two are
+   * packages of their own, so that the program may have a `main` or not.
+   */
+  compileTests(text: string, tests: string, main: string, signal: AbortSignal): Promise<Compiled>;
   /** Links a compiled program: the program, or what the linker wrote. */
   link(
     compiled: Compiled & { ok: true },
@@ -104,44 +117,78 @@ export async function loadToolchain(): Promise<Toolchain> {
   const config = (paths: string[]) =>
     paths.map((path) => `packagefile ${path}=/library/${path}.a\n`).join("");
 
+  /** The files of a compilation: the archives of what `texts` import, and of what those need. */
+  const prepare = async (texts: string[]) => {
+    const imports = importsOf(index, texts);
+    // The linker takes the runtime with every program, and through EVENTS the runtime hears that
+    // no event will come (./process.ts, `alone`).
+    const packages = [...closure(index, ["runtime", EVENTS, ...imports])];
+    const files = new Files();
+    files.makeDirectory("/tmp");
+    const names = [...new Set(packages.map((path) => index.packages[path]?.pack ?? ""))];
+    const packs = await Promise.all(names.map(load));
+    for (const path of packages) {
+      const archive = packs.map((pack) => pack.get(path)).find((bytes) => bytes);
+      if (archive === undefined) throw new Error(`library: no archive of ${path}`);
+      files.write(`/library/${path}.a`, archive);
+    }
+    files.write("/build/compile.cfg", config(packages.filter(isPublic)));
+    return { files, imports, archives: config(packages) };
+  };
+
+  /** Compiles files of `/program` as the package `path`, to `/build/<path>.a`. */
+  const compilePackage = (
+    files: Files,
+    path: string,
+    sources: string[],
+    flags: string[],
+    signal: AbortSignal,
+  ) =>
+    tool(
+      compiler,
+      [
+        ...["compile", "-o", `/build/${path}.a`, "-p", path, `-lang=go${language}`, "-complete"],
+        ...["-dwarf=false", "-pack", "-trimpath", "/program=>.", ...flags],
+        ...["-importcfg", "/build/compile.cfg", ...sources.map((name) => `./${name}`)],
+      ],
+      files,
+      signal,
+    );
+  /** A file of the package `name` that takes the browser's events. */
+  const events = (name: string) => `package ${name}\n\nimport _ "${EVENTS}"\n`;
+
   return {
     version: index.version,
     zones,
     there: available(libraries),
 
     async compile(text, flags, signal) {
-      const imports = importsOf(index, [text]);
-      // The linker takes the runtime with every program, and through EVENTS the runtime hears that
-      // no event will come (./process.ts, `alone`).
-      const packages = [...closure(index, ["runtime", EVENTS, ...imports])];
-      const files = new Files();
-      files.makeDirectory("/tmp");
-      const names = [...new Set(packages.map((path) => index.packages[path]?.pack ?? ""))];
-      const archives = await Promise.all(names.map(load));
-      for (const path of packages) {
-        const archive = archives.map((pack) => pack.get(path)).find((bytes) => bytes);
-        if (archive === undefined) throw new Error(`library: no archive of ${path}`);
-        files.write(`/library/${path}.a`, archive);
-      }
-      files.write("/build/compile.cfg", config(packages.filter(isPublic)));
+      const { files, imports, archives } = await prepare([text]);
       files.write(`/program/${MAIN}`, text);
-      const name = fileHead(text).name || "main";
-      files.write("/program/events.go", `package ${name}\n\nimport _ "${EVENTS}"\n`);
-      const { code, output } = await tool(
-        compiler,
-        [
-          ...["compile", "-o", "/build/main.a", "-p", "main", `-lang=go${language}`, "-complete"],
-          ...["-dwarf=false", "-pack", "-trimpath", "/program=>.", ...flags],
-          ...["-importcfg", "/build/compile.cfg", `./${MAIN}`, "./events.go"],
-        ],
-        files,
-        signal,
-      );
-      return code === 0 ? { ok: true, output, files, packages, imports } : { ok: false, output };
+      files.write("/program/events.go", events(fileHead(text).name || "main"));
+      const sources = [MAIN, "events.go"];
+      const { code, output } = await compilePackage(files, "main", sources, flags, signal);
+      return code === 0 ? { ok: true, output, files, archives, imports } : { ok: false, output };
     },
 
-    async link({ files, packages }, signal) {
-      files.write("/build/link.cfg", config(packages));
+    async compileTests(text, tests, main, signal) {
+      const { files, imports, archives } = await prepare([text, tests, main]);
+      files.write(`/program/${MAIN}`, text);
+      files.write(`/program/${TESTS}`, tests);
+      files.write("/program/run.go", main);
+      files.write("/program/events.go", events("main"));
+      const program = await compilePackage(files, PROGRAM, [MAIN, TESTS], [], signal);
+      if (program.code !== 0) return { ok: false, output: program.output };
+      const own = `packagefile ${PROGRAM}=/build/${PROGRAM}.a\n`;
+      files.write("/build/compile.cfg", archives + own);
+      const sources = ["run.go", "events.go"];
+      const { code, output } = await compilePackage(files, "main", sources, [], signal);
+      if (code !== 0) return { ok: false, output };
+      return { ok: true, output, files, archives: archives + own, imports };
+    },
+
+    async link({ files, archives }, signal) {
+      files.write("/build/link.cfg", archives);
       const { code, output } = await tool(
         linker,
         [
