@@ -148,6 +148,12 @@ let
             done
             cp config.json $out
           '';
+      # A package's bundle and help come when a program takes it with `library()` (D189): the workers
+      # `need` the bundle then (languages/r/engine.ts), and a failed download is asked for again.
+      lazy = path: {
+        inherit path;
+        lazy = true;
+      };
       parts = [
         "r.js"
         "r.wasm"
@@ -155,7 +161,7 @@ let
         "config.json"
         "base.data"
       ]
-      ++ map (name: "${name}.data") names;
+      ++ map (name: lazy "${name}.data") names;
       source = {
         name = "R";
         description =
@@ -208,7 +214,8 @@ let
                   "help.json"
                 ]
                 ++ parts
-                ++ map (name: "docs/${name}.json") (config.own ++ names);
+                ++ map (name: "docs/${name}.json") config.own
+                ++ map (name: lazy "docs/${name}.json") names;
                 policy = "wasm";
               }
             ];
