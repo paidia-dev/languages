@@ -126,12 +126,17 @@ let
     }
   ];
 
-  # The compiler's files, which both workers read; the run's also the libraries' IR.
+  # The compiler's files, which both workers read; the run's also the libraries' IR. The
+  # compiler's own IR is what a quoted macro is linked with: the page fetches it when the compiler
+  # asks for it (D189), which a program without one never does.
   compilerFiles = [
     "scala-compiler.js"
     "scala-compiler.wasm"
     "scala-compiler.json"
-    "scala-compiler-ir.zip"
+    {
+      path = "scala-compiler-ir.zip";
+      lazy = true;
+    }
     "rt.jar"
     "scala-library.jar"
     "scalajs-library.jar"
