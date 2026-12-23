@@ -32,11 +32,16 @@ interface TyDiagnostic {
 interface Handle {
   free(): void;
 }
+/** An edit that goes with a completion, such as the import it needs. */
+interface TyEdit {
+  range: Range;
+  new_text: string;
+}
 interface Completion {
   name: string;
   kind: number | undefined;
   detail: string | undefined;
-  additional_text_edits: unknown[] | undefined;
+  additional_text_edits: TyEdit[] | undefined;
 }
 interface Workspace {
   openFile(path: string, contents: string): Handle;
@@ -222,18 +227,24 @@ async function start() {
     hover: (document, position) =>
       workspace.hover(sync(document), at(position))?.markdown.trim() || null,
     completion: (document, position) =>
-      workspace
-        .completions(sync(document), at(position))
-        // An item that needs an import edit would insert a name the program cannot use.
-        .filter(
-          (c) => c.additional_text_edits === undefined || c.additional_text_edits.length === 0,
-        )
-        .map((c) => ({
-          label: c.name,
-          // ty's kinds are LSP's, shifted down by one (Text is 0, LSP's is 1).
-          kind: c.kind === undefined ? 1 : c.kind + 1,
-          ...(c.detail === undefined ? {} : { detail: c.detail }),
-        })),
+      workspace.completions(sync(document), at(position)).map((c) => ({
+        label: c.name,
+        // ty's kinds are LSP's, shifted down by one (Text is 0, LSP's is 1).
+        kind: c.kind === undefined ? 1 : c.kind + 1,
+        ...(c.detail === undefined ? {} : { detail: c.detail }),
+        // The import a name needs goes in with it (the framework's D187).
+        ...(c.additional_text_edits === undefined || c.additional_text_edits.length === 0
+          ? {}
+          : {
+              additionalTextEdits: c.additional_text_edits.map((e) => ({
+                range: {
+                  start: { line: e.range.start.line - 1, character: e.range.start.column - 1 },
+                  end: { line: e.range.end.line - 1, character: e.range.end.column - 1 },
+                },
+                newText: e.new_text,
+              })),
+            }),
+      })),
   });
 }
 

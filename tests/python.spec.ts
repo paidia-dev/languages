@@ -81,6 +81,16 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   await page.keyboard.insertText('n: int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
 
+  // A completion that needs an import brings it (D187): ty's edit, placed at the top.
+  await page.keyboard.insertText("defaultd");
+  await page.keyboard.press("Control+Space");
+  // A click: CodeMirror takes no Enter in the first moment after the list opens.
+  await page
+    .locator(".cm-tooltip-autocomplete li[aria-selected]")
+    .filter({ hasText: "defaultdict" })
+    .click({ timeout: 60_000 });
+  await expect(editor.locator(".cm-content")).toContainText("from collections import defaultdict");
+
   await expectLongPrint(page, "python", "playground:///python/long.py", `print("x" * ${LONG})\n`);
 
   expect(violations, violations.join("\n")).toEqual([]);
