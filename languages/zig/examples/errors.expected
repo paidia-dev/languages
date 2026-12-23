@@ -1,0 +1,12 @@
+30 spent, 70 left
+50 spent, 20 left
+error: InsufficientFunds
+main.zig:7:39: in main.Account.withdraw
+    if (amount > account.balance) return error.InsufficientFunds;
+                                  ^
+main.zig:14:9: in main.spend
+    try account.withdraw(amount);
+    ^
+main.zig:22:5: in main.main
+    try spend(&account, &.{ 30, 50, 40 });
+    ^

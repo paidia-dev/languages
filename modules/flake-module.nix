@@ -138,6 +138,7 @@ in
         "jq"
         "forth"
         "fortran"
+        "zig"
         "x86-64"
         "x86-64-gas"
         "logic"

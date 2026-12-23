@@ -1,0 +1,11 @@
+FAIL an account pays what is asked: 4 spent, 6 left
+error.InsufficientFunds
+main.zig:7:39: in main.Account.withdraw
+    if (amount > account.balance) return error.InsufficientFunds;
+                                  ^
+main.zig:14:9: in main.spend
+    try account.withdraw(amount);
+    ^
+main.zig:28:5: in main.test.an account pays what is asked
+    try spend(&account, &.{ 4, 7 });
+    ^

@@ -36,6 +36,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Dart (after the split) | L52 |
 | Ruby (after the split) | L33 |
 | Go (after the split) | L37 |
+| Zig (after the split) | L43 |
 | ARM assembly (after the split) | L51 |
 | RISC-V and MIPS assembly (after the split) | L49 |
 | Erlang (after the split) | L45 |
@@ -2700,6 +2701,83 @@ CRAN's where a site names them. GPL-3.0 of the two versions R offers.
   fonts. The editor's R and the run's start in 2.4 s in Chromium, 1.8 s in Firefox and 1.1 s in WebKit, on
   a machine with other work. The first run, a regression with a plot, takes 0.1 to 0.2 s. After 200 runs
   in one page memory is level in Chromium and Firefox; WebKit gains some 1 MB a run.
+
+### L43. Zig on its own compiler and ZLS (2026-12-23)
+
+The Zig package (`zig`) compiles the reader's program to WebAssembly in the browser, with Zig 0.17.1's
+own compiler, and runs it there. The editor is ZLS 0.17.1, Zig's language server.
+
+- **Whose build (L47).** Zig's own: its build script has a kind of compiler for this, `-Ddev=wasm`, with one
+  thread, Zig's own generator of WebAssembly, its own linker and no LLVM. zigtools' playground
+  (`playground.zigtools.org`) is made with it too, and the functions a page calls ZLS by are its file
+  (`_zig/zls/zls.zig`). Both are compiled from nixpkgs' sources, for WASI, by the Zig of the same release.
+- **Three patches**, each in `modules/languages/_zig`, with its reason at its head. Without them a
+  program works, but one that fails cannot say where: Zig writes no debug information for WebAssembly.
+  - `lines.patch` (48 lines): a program carries a list of its statements, with their places in the text and
+    their functions' names. The page looks a failing program's stack up in it.
+  - `traces.patch` (49 lines): the generator keeps Zig's error return trace, the way of an error through each
+    `try`, which it left out.
+  - `zls.patch` (6 lines): ZLS finds a site's libraries, for which it would run a build script.
+- **Compared with native Zig** of the same release:
+  - 477 programs of Zig's own tests and its language reference, against the same program compiled for WASI by
+    LLVM: one wrong result, `@extern` of a name with a weak and a strong `@export`, which takes the
+    weak one. Zig's tests skip some things on this generator. Of those, variables of a thread, `@sqrt` of
+    `f80` and `f128` and a saturating shift by a large number gave the right results when tried; inline
+    assembly in some forms, and symbols that another object file defines, stay unproved.
+  - The places in the traces of 41 programs that fail: the same in 40. The other is the report of lost memory,
+    which cannot say where the memory was taken.
+- **The run** is `zig run` in Debug mode, Zig's default, with all its checks: an integer that overflows, an
+  index outside a slice, a wrong field of a union, `unreachable`. Each ends the program with Zig's own words,
+  and the page adds the calls that led there, each with its line of the text; Safari tells the functions'
+  names alone. An error that leaves `main` shows its trace with the lines in every browser. A stack that is
+  full and a status other than 0 are said in words.
+- **What a program has:** the whole standard library, 1 GB of memory, a stack of 8 MB, files in memory (64 MB)
+  that go with it, those beside the code among them, and a clock. `std.Thread.spawn` is a compile error, a
+  connection or a process an error of Zig's. `io.async` works, one after the other; `io.concurrent`
+  is `error.ConcurrencyUnavailable`. There is no C: Zig compiles that with clang, which is not here.
+- **Input.** `stdin` and `argv`. Without an input text the program asks the reader for each line, where the
+  browser can suspend it (JSPI); elsewhere it is at the end of its input. A program that sleeps lets others
+  run in the same way.
+- **Tests** are an output of their own, `check`: `zig test` on the document's `test` blocks, a verdict for each,
+  with what it printed and the place where it failed. A program with `main` and tests has both outputs. A
+  panic ends the tests after it, as natively, and the page says how many did not run.
+- **Three listings**, each on its own: `wasm`, the program's functions in WebAssembly's text, linked to the
+  lines they come from; `air`, Zig's typed form of them; `zir`, its form of the text before types. Zig
+  prints the last two itself (`--verbose-air`, `ast-check -t`); wasm-tools' printer, a small crate
+  (`languages/zig/printer`), prints the first.
+- **The editor** is ZLS: hover, completion, signatures, definitions, references, renaming, highlights,
+  semantic colours, inlay hints, and `zig fmt`. ZLS itself knows errors of the syntax and unused names; for
+  errors of types it asks the compiler, natively in a process. Here the worker does that, a third of a
+  second after the last key, and publishes both as one list.
+- **Two workers** with the same compiler: a program without end stops the runner, not the editor. In the
+  runner only the compiler takes turns; each program is an instance of its own.
+- **A site's own libraries** (L61). `libraries` takes packages of Zig, directories with a `build.zig`, with
+  those they need. Zig's own build runs their scripts at build time, which say what modules they offer;
+  each must compile with this Zig. `sources` takes a file or directory of the site's own. A module that
+  links C or that a build makes is refused.
+- **Size.** 5.4 MB as served: Zig's library 3.4 MB, `zig.wasm` 1.3 MB (7.5 as it is), `zls.wasm` 0.6 MB. Both
+  workers use the same files.
+- **Times** in seconds from the loopback, on a desktop (load 2 to 12), and in brackets on half a core:
+
+  | | Chromium | Firefox | WebKit |
+  |---|---|---|---|
+  | start | 0.2 (1.9) | 0.5 (4.3) | 0.3 (1.7) |
+  | first run | 0.8 (14.7) | 1.2 (7.1) | 0.7 (6.9) |
+  | next runs | 0.1 (0.8 to 2.8) | 0.2 (0.3 to 0.7) | 0.1 (0.6 to 2.5) |
+  | WebAssembly | 0.2 (1.7) | 0.3 (0.7) | 0.2 (1.5) |
+  | AIR | 0.5 (4.3) | 1.2 (1.6) | 0.5 (2.4) |
+  | hover | 0.0 (0.6) | 0.0 (0.0) | 0.0 (0.8) |
+
+  In the first run Zig reads its library; it keeps what it read for the next. The browser's processes
+  together take 1.0 to 1.3 GB in Chromium, 1.2 to 1.5 in Firefox and 1.4 to 1.6 in WebKit, level over 200 runs in
+  a row in one page, which take 100 to 180 ms each.
+- **Licences.** Zig, its library and ZLS are MIT, as are the packages in ZLS. Parts of the library are ported
+  from musl (MIT), Go (BSD-3-Clause) and LLVM (Apache-2.0 with its exception).
+- **To watch.** Zig changes its library and its compiler with each release, and its ZLS follows: the patches
+  apply without fuzz or stop the build, and the comparisons above are run again.
+
+Checked by `zig-conformance`, `zig-examples`, `zig-behaviour`, `zig-libraries`, the unit tests of
+`languages/zig` and the spec in three browsers.
 
 ### L44. Nix, by its own evaluator (2026-12-22)
 

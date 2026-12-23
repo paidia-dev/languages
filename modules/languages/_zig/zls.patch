@@ -1,0 +1,18 @@
+Which file a module's name stands for, ZLS learns by running a program's build script. A page cannot:
+there a module is at a place that its name gives, where languages/zig/libraries.ts puts it.
+
+--- a/src/DocumentStore.zig
++++ b/src/DocumentStore.zig
+@@ -1595,6 +1595,12 @@
+         return .none;
+     }
+ 
++    if (builtin.os.tag == .wasi) {
++        const path = try std.fmt.allocPrint(allocator, "/libraries/{s}/.root.zig", .{import_str});
++        defer allocator.free(path);
++        return .{ .one = try .fromPath(allocator, path) };
++    }
++
+     if (!supports_build_system) return .none;
+ 
+     if (std.mem.eql(u8, import_str, "root")) {

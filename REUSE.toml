@@ -188,6 +188,27 @@ precedence = "override"
 SPDX-FileCopyrightText = "The LLVM authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
+# Patches of Zig and its library (MIT).
+[[annotations]]
+path = ["modules/languages/_zig/lines.patch", "modules/languages/_zig/traces.patch"]
+precedence = "override"
+SPDX-FileCopyrightText = "Zig contributors"
+SPDX-License-Identifier = "MIT"
+
+# Go's licence, for the parts of Zig's library that are ported from Go.
+[[annotations]]
+path = "modules/languages/_zig/go.LICENSE"
+precedence = "override"
+SPDX-FileCopyrightText = "The Go Authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+# A patch of ZLS, and its functions for a page, a file of zigtools' playground (MIT).
+[[annotations]]
+path = ["modules/languages/_zig/zls.patch", "modules/languages/_zig/zls/zls.zig"]
+precedence = "override"
+SPDX-FileCopyrightText = "ZLS contributors"
+SPDX-License-Identifier = "MIT"
+
 # A patch of wasi-libc and of musl in it (MIT).
 [[annotations]]
 path = "modules/languages/_cc/libc.patch"

@@ -1,0 +1,138 @@
+Error return traces on Zig's WebAssembly generator, which does not make them. The pointer to the
+trace, which other generators hand from function to function, is at a fixed address here, and a function
+that starts a trace of its own puts the outer one back when it returns. An error's place is the number
+of its statement in the list that lines.patch writes, as a WebAssembly program cannot know where it
+runs; the library prints those numbers, and languages/zig/stderr.ts looks them up.
+
+--- a/lib/std/debug.zig
++++ b/lib/std/debug.zig
+@@ -882,7 +882,10 @@
+     const di = getSelfDebugInfo() catch |err| switch (err) {
+         error.UnsupportedTarget => {
+             t.setColor(.dim) catch {};
+-            try writer.print("Cannot print stack trace: debug info unavailable for target\n\n", .{});
++            try writer.print("Cannot print stack trace: debug info unavailable for target", .{});
++            // The numbers of the lines, which the page can look up.
++            for (addresses) |line| try writer.print(" {d}", .{line});
++            try writer.writeAll("\n\n");
+             t.setColor(.reset) catch {};
+             return;
+         },
+--- a/src/codegen/wasm/CodeGen.zig
++++ b/src/codegen/wasm/CodeGen.zig
+@@ -183,6 +183,8 @@
+ /// The current stack pointer subtracted with the stack size. From this value, we will calculate
+ /// all offsets of the stack values.
+ bottom_stack_value: WValue = .none,
++/// The caller's error return trace, in a function that has one of its own.
++outer_trace: WValue = .none,
+ /// Arguments of this function declaration
+ /// This will be set after `resolveCallingConventionValues`
+ args: []WValue,
+@@ -1135,6 +1137,11 @@
+     }
+ }
+ 
++/// The address of the pointer to the error return trace, which all functions share, and of the line
++/// that calls `returnError`. They are the last bytes of the stack: the next frame overflows it.
++const error_trace: WValue = .{ .imm32 = 4 };
++const error_line: WValue = .{ .imm32 = 8 };
++
+ /// Reads the stack pointer from `Context.initial_stack_value` and writes it
+ /// to the global stack pointer variable
+ fn restoreStackPointer(cg: *CodeGen) !void {
+@@ -1142,6 +1149,7 @@
+     try cg.emitWValue(cg.initial_stack_value);
+ 
+     try cg.addTag(.global_set_sp);
++    if (cg.outer_trace != .none) try cg.store(error_trace, cg.outer_trace, .usize, .{});
+ }
+ 
+ /// From a given type, will create space on the virtual stack to store the value of such type.
+@@ -1895,9 +1903,21 @@
+ 
+         .is_named_enum_value => try cg.airIsNamedEnumValue(inst),
+ 
+-        .err_return_trace,
+-        .set_err_return_trace,
+-        .save_err_return_trace_index,
++        .err_return_trace => cg.finishAir(inst, try cg.load(error_trace, .usize, .{}), &.{}),
++        .set_err_return_trace => {
++            const un_op = cg.air.instructions.items(.data)[@backingInt(inst)].un_op;
++            cg.outer_trace = try cg.ensureAllocLocal(.usize);
++            _ = try cg.load(error_trace, .usize, .{});
++            try cg.addLocal(.local_set, cg.outer_trace.local);
++            try cg.store(error_trace, try cg.resolveInst(un_op), .usize, .{});
++            return cg.finishAir(inst, .none, &.{un_op});
++        },
++        .save_err_return_trace_index => {
++            const ty_pl = cg.air.instructions.items(.data)[@backingInt(inst)].ty_pl;
++            const offset: u32 = @intCast(ty_pl.ty.structFieldOffset(ty_pl.payload, cg.pt.zcu));
++            const trace = try cg.load(error_trace, .usize, .{});
++            return cg.finishAir(inst, try cg.load(trace, .usize, .{ .offset = offset }), &.{});
++        },
+         .addrspace_cast,
+         => |tag| return cg.fail("TODO: Implement wasm inst: {s}", .{@tagName(tag)}),
+ 
+@@ -2161,6 +2181,12 @@
+         try cg.emitWValue(varargs_buf);
+     }
+ 
++    if (call.callee.toInterned() == zcu.std_lang_decl_values.get(.returnError)) {
++        try cg.emitWValue(error_line);
++        try cg.addTag(.line_index);
++        try cg.addMemArg(.i32_store, .{ .offset = 0, .alignment = .@"4" });
++    }
++
+     if (callee) |nav_index| {
+         try cg.addInst(.{ .tag = .call_nav, .data = .{ .nav_index = nav_index } });
+     } else {
+@@ -7305,6 +7331,8 @@
+ }
+ 
+ fn airRetAddr(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
++    if (cg.func_index == cg.pt.zcu.std_lang_decl_values.get(.returnError))
++        return cg.finishAir(inst, try cg.load(error_line, .usize, .{}), &.{});
+     // TODO: Implement this properly once stack serialization is solved
+     return cg.finishAir(inst, switch (cg.ptr_size) {
+         .wasm32 => .{ .imm32 = 0 },
+--- a/src/codegen/wasm/Emit.zig
++++ b/src/codegen/wasm/Emit.zig
+@@ -148,6 +148,14 @@
+             inst += 1;
+             continue :loop tags[inst];
+         },
++        .line_index => {
++            try code.ensureUnusedCapacity(gpa, 6);
++            code.appendAssumeCapacity(@backingInt(std.wasm.Opcode.i32_const));
++            writeSleb128(code, @as(i32, @intCast(wasm.flush_buffer.lines.items.len)));
++
++            inst += 1;
++            continue :loop tags[inst];
++        },
+         .errors_len => {
+             try code.ensureUnusedCapacity(gpa, 6);
+             code.appendAssumeCapacity(@backingInt(std.wasm.Opcode.i32_const));
+--- a/src/codegen/wasm/Mir.zig
++++ b/src/codegen/wasm/Mir.zig
+@@ -174,6 +174,9 @@
+         enum_tag_name_table_ref,
+         /// Lowers to a `call` instruction, using `intrinsic`.
+         call_intrinsic,
++        /// Lowers to an i32_const containing the number, from 1, of the last
++        /// `dbg_line` in the program so far.
++        line_index,
+         /// Pops a value from the stack, and discards it.
+         ///
+         /// Uses `tag` (no additional data).
+--- a/src/target.zig
++++ b/src/target.zig
+@@ -970,7 +970,7 @@
+             else => false,
+         },
+         .error_return_trace => switch (backend) {
+-            .stage2_llvm, .stage2_x86_64 => true,
++            .stage2_llvm, .stage2_x86_64, .stage2_wasm => true,
+             else => false,
+         },
+         .is_named_enum_value => switch (backend) {

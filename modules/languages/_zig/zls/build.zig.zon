@@ -1,0 +1,8 @@
+.{
+    .name = .playground,
+    .version = "0.0.0",
+    .fingerprint = 0xdc188848360fd988,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{ .zls = .{ .path = "zls" } },
+    .paths = .{""},
+}
