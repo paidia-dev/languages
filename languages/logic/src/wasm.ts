@@ -4,7 +4,7 @@
  * error's JSON, `{ code, kind, message, setting?, details? }`, as a string.
  * `call` turns that into a `Failure`.
  *
- * The settings are always the module's own, the tab's: bounds on work and
+ * The settings are the module's own, the tab's, but for the colours: bounds on work and
  * memory, no clock (a search ends at its work bound), one thread.
  */
 import init, * as dx from "deduxit-web";
@@ -17,8 +17,26 @@ export async function load(): Promise<void> {
   await init({ module_or_path: fetch("deduxit_web_bg.wasm") });
 }
 
-/** The settings every call passes: none, which is the tab's defaults. */
-export const SETTINGS = "";
+/** The tab's defaults, but a drawing takes the page's colours: it is read on a dark page too. */
+const settings = {
+  export: {
+    svg: {
+      text: "currentColor",
+      line: "currentColor",
+      link: "currentColor",
+      par: "var(--pg-blue, #0072b2)",
+      input: "var(--pg-blue, #0072b2)",
+      highlight: "var(--pg-orange, #d55e00)",
+      dominator: "var(--pg-purple, #cc79a7)",
+    },
+  },
+};
+
+/** The settings every call passes. */
+export const SETTINGS = JSON.stringify(settings);
+
+/** The same, for a derivation drawn as a Fitch proof. */
+export const FITCH = JSON.stringify({ ...settings, view: { layout: "fitch" } });
 
 /** What a failing call threw. */
 export class Failure extends Error {

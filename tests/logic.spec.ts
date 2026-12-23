@@ -32,11 +32,11 @@ async function open(page: Page, id: string) {
       ([id, uri, output]) => window.harness.run(id, uri, output),
       [id, uri, output] as const,
     );
-    return {
-      uri,
-      status: result.status,
-      items: [...streamed, ...(result.items ?? [])] as Item[],
-    };
+    const items = [...streamed, ...(result.items ?? [])] as Item[];
+    // A drawing takes the page's colours: black could not be read on a dark one.
+    for (const { kind, data } of items)
+      if (kind === "image/svg+xml") expect(data).not.toMatch(/(fill|stroke)="(black|#)/);
+    return { uri, status: result.status, items };
   };
   return { run, uri: (n: number) => `playground:///${id}/cell-${n}.txt` };
 }

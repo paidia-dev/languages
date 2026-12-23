@@ -39,6 +39,7 @@ import {
   descriptionOf,
   Failure,
   type Outcome,
+  FITCH,
   SETTINGS,
   type Started,
 } from "./wasm.ts";
@@ -249,9 +250,7 @@ function fitch({ doc, fragment }: Context): Produced {
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
   if (!found.found)
     return { status: "ok", items: [text("nothing to draw: no derivation was found")] };
-  const drawn = attempt(() =>
-    callText(() => deduxit.rules_draw(found.session, '{"view":{"layout":"fitch"}}')),
-  );
+  const drawn = attempt(() => callText(() => deduxit.rules_draw(found.session, FITCH)));
   if (drawn instanceof Failure)
     return { status: "ok", items: [text(`no Fitch proof: ${drawn.message}`)] };
   return { status: "ok", items: [text(descriptionOf(drawn)), svg(drawn)] };
