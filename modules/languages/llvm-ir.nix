@@ -319,8 +319,8 @@ let
             "ir.wasm"
             "c.tar"
             "program.a"
-            # Read when the first text for a 64-bit machine runs; no host fetches it later than the
-            # rest yet.
+            # Marked lazy: the page fetches it when the first text for a 64-bit machine runs (D189),
+            # and again at the next run if the download failed.
             {
               path = "wide.tar";
               lazy = true;
