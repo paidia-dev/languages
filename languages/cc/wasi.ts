@@ -3,12 +3,14 @@
  * program, each a module that imports `wasi_snapshot_preview1`.
  *
  * The file system is a tree in memory, `Files`; a module sees it whole, at `/`, its working
- * directory. There is no other: nothing reaches a disk or a network. Standard input is the bytes
- * the host has given and the module has not read; what the module writes to standard output and error goes to a function.
+ * directory, unless `preopens` says what it sees. There is no other: nothing reaches a disk or a
+ * network. Standard input is the bytes the host has given and the module has not read; what the
+ * module writes to standard output and error goes to a function.
  *
  * `proc_exit` records the status and returns. The C library's call of it is followed by an
  * `unreachable`, so the module traps there and the host reads `exitCode`. An exception of the
- * host's would not do: a `catch (...)` of a C++ program catches it, and no trap.
+ * host's would not do: a `catch (...)` of a C++ program catches it, and no trap. Zig's library takes
+ * a return for a fault of the program, and nothing there catches: `throwsAtExit`.
  */
 
 /** The errors of WASI this host gives. */
@@ -180,6 +182,10 @@ export interface Options {
   args: string[];
   /** The time of day, if the files have the same clock. */
   timeOfDay?: () => bigint;
+  /** The directories the module sees, by its names for them and their paths in `files`. */
+  preopens?: [name: string, path: string][];
+  /** `proc_exit` ends the module by an exception, and does not return. */
+  throwsAtExit?: boolean;
   /** The standard input: what is not read of it. */
   stdin?: { rest: Uint8Array };
   /**
@@ -197,6 +203,11 @@ export interface Options {
   piped?: boolean;
   /** Called before the module sleeps (`sleep(1)`): the time to show what it wrote. */
   beforeSleep?: () => void;
+  /**
+   * Waits so many milliseconds while the module sleeps, so that the worker does other things
+   * meanwhile; without it the worker computes until then. The module waits for it, as for `ask`.
+   */
+  sleep?: (ms: number) => Promise<void>;
   /**
    * The module is one for wasm64, of Emscripten's C library: a pointer and a size have 8 bytes, and
    * the errors are Linux's.
@@ -229,20 +240,43 @@ export class Wasi {
   readonly #options: Options;
   readonly #timeOfDay: () => bigint;
   readonly #descriptors = new Map<number, Descriptor>();
+  /** The names of the open directories, from descriptor 3 on. */
+  readonly #preopened: Uint8Array[] = [];
   #memory!: WebAssembly.Memory;
   #inputEnded = false;
 
   constructor(options: Options) {
     this.#options = options;
     this.#timeOfDay = options.timeOfDay ?? timeOfDay();
-    for (const target of [0, 1, 2, options.files.root] as const)
+    const open = (target: Descriptor["target"]) =>
       this.#descriptors.set(this.#descriptors.size, { target, position: 0, append: false });
+    for (const stream of [0, 1, 2] as const) open(stream);
+    for (const [name, path] of options.preopens ?? [["/", "/"]]) {
+      const directory = options.files.find(path);
+      if (directory?.type !== "directory") throw new Error(`not a directory: ${path}`);
+      open(directory);
+      this.#preopened.push(new TextEncoder().encode(name));
+    }
     this.imports = this.#functions();
     if (options.ask && Suspending)
       this.imports["fd_read"] = new Suspending(
         async (fd: number, list: number, count: number, out: number) => {
           if (this.#descriptors.get(fd)?.target === 0) await this.#fill();
           return this.#read(fd, list, count, undefined, out);
+        },
+      );
+    const { sleep } = options;
+    if (sleep && Suspending)
+      this.imports["poll_oneoff"] = new Suspending(
+        async (list: number, events: number, count: number, out: number) => {
+          if (count === 0) return E.inval;
+          const first = this.#soonest(list, count);
+          const wait = Number(first.until - this.#now(1)) / 1e6;
+          if (wait > 0) {
+            options.beforeSleep?.();
+            await sleep(wait);
+          }
+          return this.#wake(first, events, out);
         },
       );
     if (!options.wide) return;
@@ -434,6 +468,14 @@ export class Wasi {
   /** Waits for the soonest of the subscribed clocks. Nothing can block here, so it computes. */
   #poll(list: number, events: number, count: number, out: number): number {
     if (count === 0) return E.inval;
+    const first = this.#soonest(list, count);
+    if (first.until > this.#now(1)) this.#options.beforeSleep?.();
+    while (this.#now(1) < first.until);
+    return this.#wake(first, events, out);
+  }
+
+  /** The subscription that ends first. */
+  #soonest(list: number, count: number): { user: bigint; type: number; until: bigint } {
     const view = this.#view();
     const subscriptions = Array.from({ length: count }, (_, i) => {
       const at = list + i * 48;
@@ -446,9 +488,12 @@ export class Wasi {
       const wait = absolute ? time - this.#now(view.getUint32(at + 16, true)) : time;
       return { user, type, until: this.#now(1) + wait };
     });
-    const first = subscriptions.reduce((a, b) => (b.until < a.until ? b : a));
-    if (first.until > this.#now(1)) this.#options.beforeSleep?.();
-    while (this.#now(1) < first.until);
+    return subscriptions.reduce((a, b) => (b.until < a.until ? b : a));
+  }
+
+  /** Tells the module that a subscription has ended. */
+  #wake(first: { user: bigint; type: number }, events: number, out: number): number {
+    const view = this.#view();
     this.#bytes(events, 32).fill(0);
     view.setBigUint64(events, first.user, true);
     view.setUint8(events + 10, first.type);
@@ -514,6 +559,7 @@ export class Wasi {
       sched_yield: () => E.ok,
       proc_exit: (status: number) => {
         this.exitCode ??= status;
+        if (this.#options.throwsAtExit) throw new Error("the module has ended");
         return E.ok;
       },
       poll_oneoff: (list: number, events: number, count: number, out: number) =>
@@ -563,19 +609,25 @@ export class Wasi {
         return files.resize(file, Number(size)) ? E.ok : E.nospc;
       },
       fd_prestat_get: (fd: number, out: number) => {
-        if (fd !== 3) return E.badf;
+        const name = this.#preopened[fd - 3];
+        if (!name) return E.badf;
         this.#view().setUint32(out, 0, true);
-        this.#view().setUint32(out + 4, 1, true);
+        this.#view().setUint32(out + 4, name.length, true);
         return E.ok;
       },
-      fd_prestat_dir_name: (_fd: number, at: number) => {
-        this.#bytes(at, 1).set([47]); // "/"
+      fd_prestat_dir_name: (fd: number, at: number, length: number) => {
+        const name = this.#preopened[fd - 3];
+        if (!name) return E.badf;
+        this.#bytes(at, length).set(name.subarray(0, length));
         return E.ok;
       },
       fd_read: (fd: number, list: number, count: number, out: number) =>
         this.#read(fd, list, count, undefined, out),
+      // The input has no positions, as on Linux: Zig's library asks for them first.
       fd_pread: (fd: number, list: number, count: number, from: bigint, out: number) =>
-        this.#read(fd, list, count, Number(from), out),
+        this.#descriptors.get(fd)?.target === 0
+          ? E.spipe
+          : this.#read(fd, list, count, Number(from), out),
       fd_write: (fd: number, list: number, count: number, out: number) =>
         this.#write(fd, list, count, undefined, out),
       fd_pwrite: (fd: number, list: number, count: number, at: bigint, out: number) =>

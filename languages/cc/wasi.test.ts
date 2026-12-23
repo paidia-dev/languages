@@ -59,3 +59,38 @@ describe("Wasi", () => {
     expect(connected(files).times("a")).toEqual([0n, 0n]);
   });
 });
+
+describe("a host of a program that has no root", () => {
+  it("names its directories, and ends the program where it asks for that", () => {
+    const files = new Files();
+    files.write("work/a", new Uint8Array([1, 2]));
+    files.write("lib/b", new Uint8Array());
+    const wasi = new Wasi({
+      files,
+      args: [],
+      write: () => {},
+      preopens: [
+        [".", "work"],
+        ["/lib", "lib"],
+      ],
+      throwsAtExit: true,
+    });
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    wasi.attach({ exports: { memory } } as unknown as WebAssembly.Instance);
+    const call = (name: string, ...args: (number | bigint)[]) =>
+      (wasi.imports[name] as (...args: (number | bigint)[]) => number)(...args);
+    const name = (fd: number) => {
+      expect(call("fd_prestat_get", fd, 0)).toBe(0);
+      const length = new DataView(memory.buffer).getUint32(4, true);
+      expect(call("fd_prestat_dir_name", fd, 16, length)).toBe(0);
+      return new TextDecoder().decode(new Uint8Array(memory.buffer, 16, length));
+    };
+    expect([name(3), name(4)]).toEqual([".", "/lib"]);
+    expect(call("fd_prestat_get", 5, 0)).not.toBe(0);
+    new Uint8Array(memory.buffer).set(new TextEncoder().encode("a"), 32);
+    expect(call("path_filestat_get", 3, 0, 32, 1, 256)).toBe(0);
+    expect(new DataView(memory.buffer).getBigUint64(256 + 32, true)).toBe(2n);
+    expect(call("fd_pread", 0, 0, 0, 0n, 256)).toBe(70);
+    expect(() => call("proc_exit", 3)).toThrow("ended");
+  });
+});
