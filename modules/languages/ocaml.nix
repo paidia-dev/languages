@@ -39,6 +39,10 @@
 #       What the kit does not ask (languages/ocaml/behaviour.check.ts): fresh
 #       environments, context files, errors with their places, exceptions,
 #       Check and QCheck, what Merlin answers.
+#   checks.ocaml-session
+#       What the runs of one session share and what is kept from the others,
+#       Stop and a time limit in a session, 200 runs with level memory, in
+#       both toplevel variants (languages/ocaml/session.check.ts, L66).
 #   checks.ocaml-limits
 #       The time limits (languages/ocaml/limits.check.ts): twenty phrases of
 #       a second each run, one of six seconds is a timeout that names it and
@@ -89,9 +93,11 @@ let
     (root + "/limits.check.ts")
     (root + "/engines.check.ts")
     (root + "/messages.check.ts")
+    (root + "/session.check.ts")
     (root + "/sources.check.ts")
     (root + "/fixtures")
     (root + "/harness.ts")
+    ../../languages/sessions.ts
   ];
 
   # The findlib names a library installs: its `passthru.libraries', else its
@@ -432,6 +438,13 @@ in
           full = true;
           files = behaviourFiles;
           script = "node languages/ocaml/behaviour.check.ts ${ocaml}";
+        };
+
+        ocaml-session = config.npmTask {
+          name = "ocaml-session";
+          full = true;
+          files = behaviourFiles;
+          script = "node languages/ocaml/session.check.ts ${ocaml}";
         };
 
         ocaml-limits = config.npmTask {

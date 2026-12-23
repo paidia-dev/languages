@@ -45,7 +45,7 @@ export function start(language: string, structure = false): void {
     name: `${language}-toplevel`,
     outputs: outputs as OutputDecl[],
     produce: {
-      run: ({ document, context, emit, step, firstLine }) => {
+      run: ({ document, context, emit, step, firstLine, session }) => {
         const { status, diagnostics } = execute(
           toplevel(),
           document.text,
@@ -54,7 +54,7 @@ export function start(language: string, structure = false): void {
           emit,
           languageOf(),
           structure,
-          { firstLine, onStep: step },
+          { firstLine, onStep: step, ...(session === undefined ? {} : { session }) },
         );
         return {
           status,
@@ -64,6 +64,7 @@ export function start(language: string, structure = false): void {
               : [],
         };
       },
+      // Its verdict is on the document alone, so it declares no session.
       check: ({ document, context, step, firstLine }) => {
         const { status, diagnostics, verdicts } = execute(
           toplevel(),
@@ -93,7 +94,10 @@ export function start(language: string, structure = false): void {
         };
       },
     },
-    // Each run starts from a fresh environment, so there is nothing to forget.
-    reset: () => {},
+    // The environment that a session's runs share (docs/plan.md L66).
+    reset: (session) => toplevel().forget(session),
+    release: (_refs, sessions) => {
+      for (const session of sessions) toplevel().forget(session);
+    },
   });
 }

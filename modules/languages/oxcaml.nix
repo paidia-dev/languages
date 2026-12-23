@@ -25,6 +25,9 @@
 #       diagnostic, a hover and a completion.
 #   checks.oxcaml-examples
 #       Every example in both variants under Node, against its `.expected' file.
+#   checks.oxcaml-session
+#       What the runs of one session share and what is kept from the others
+#       (languages/ocaml/session.check.ts, L66).
 #   checks.oxcaml-structure
 #       A document runs as the structures of a compiled file (structure.check.ts).
 #
@@ -298,12 +301,14 @@ in
     }:
     let
       oxcaml = mkOxcamlEngine pkgs { };
-      # sources.check.ts, structure.check.ts and what they import (the harness
-      # is OCaml's); they run as npm tasks.
+      # sources.check.ts, structure.check.ts, OCaml's session.check.ts and what
+      # they import (the harness is OCaml's); they run as npm tasks.
       checkFiles = [
         (root + "/sources.check.ts")
         (root + "/structure.check.ts")
         (ocamlRoot + "/harness.ts")
+        (ocamlRoot + "/session.check.ts")
+        ../../languages/sessions.ts
       ];
     in
     {
@@ -346,6 +351,13 @@ in
 
         # A document runs as the structures of a compiled file: modes that
         # follow from a later use, directives, a final expression, errors.
+        oxcaml-session = config.npmTask {
+          name = "oxcaml-session";
+          full = true;
+          files = checkFiles;
+          script = "node languages/ocaml/session.check.ts ${oxcaml}";
+        };
+
         oxcaml-structure = config.npmTask {
           name = "oxcaml-structure";
           full = true;

@@ -3,6 +3,7 @@
     "id": "run",
     "title": "Output",
     "triggers": ["run"],
+    "session": true,
     "kinds": [
       "application/vnd.playground.code+json",
       "text/x-ansi",

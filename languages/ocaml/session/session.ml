@@ -28,9 +28,9 @@ let place_of (loc : Location.t) =
 
 (* The toplevel names weak type variables from a counter that never goes
    back ('_weak1, '_weak2, ...), so a run would print '_weak5 after a few
-   typechecks where its prose says '_weak1. Within a run or a typecheck,
+   typechecks where its prose says '_weak1. Within an environment,
    each is renamed by its first appearance, from '_weak1. *)
-let weak = Hashtbl.create 8
+let weak = ref (Hashtbl.create 8)
 
 let is_digit = function '0' .. '9' -> true | _ -> false
 
@@ -49,11 +49,11 @@ let renumber s =
       done;
       let k = String.sub s (i + p) (!j - i - p) in
       let m =
-        match Hashtbl.find_opt weak k with
+        match Hashtbl.find_opt !weak k with
         | Some m -> m
         | None ->
-            let m = Hashtbl.length weak + 1 in
-            Hashtbl.add weak k m;
+            let m = Hashtbl.length !weak + 1 in
+            Hashtbl.add !weak k m;
             m
       in
       Buffer.add_string b (prefix ^ string_of_int m);
@@ -100,19 +100,139 @@ let recording_printer : Location.report_printer =
           :: !reports);
   }
 
+(* A printer that a phrase installed: its name, which the environment of that
+   phrase gives its meaning, and the value there of the function, or of the
+   module it is in, if the program defined it. *)
+type printer = {
+  name : Longident.t;
+  path : Path.t;
+  env : Env.t;
+  value : (string * Obj.t) option;
+}
+
+type environment = {
+  types : Env.t;
+  mutable values : (string * Obj.t) list;
+  installed : printer list;  (** The last one first. *)
+  warnings : Warnings.state;
+  flags : bool list;
+  limits : int list;
+  weak_names : (string, int) Hashtbl.t;
+}
+
+(* What the directives #labels, #principal and #rectypes, #print_depth and
+   #print_length set. *)
+let flags = Clflags.[ classic; principal; recursive_types ]
+let limits = Toploop.[ max_printer_depth; max_printer_steps ]
+let printers = ref []
+
+(* The toplevel has one table of values for every environment, by name. *)
+let value_of env id =
+  let path = Path.Pident id in
+  List.find_map
+    (fun (address, eval) ->
+      match address path env with
+      | exception Not_found -> None
+      | (_ : Env.address) -> Some (Translmod.toplevel_name id, eval env path))
+    [
+      (Env.find_value_address, Toploop.eval_value_path);
+      (Env.find_constructor_address, Toploop.eval_extension_path);
+      (Env.find_module_address, Toploop.eval_module_path);
+      (Env.find_class_address, Toploop.eval_class_path);
+    ]
+
+let set_value (name, value) = Toploop.setvalue name value
+
+(* The toplevel has one list of printers too, and shows it to nobody: a
+   directive puts one there and another takes it away. *)
+let direct directive p =
+  Toploop.toplevel_env := p.env;
+  Option.iter set_value p.value;
+  directive (Format.make_formatter (fun _ _ _ -> ()) ignore) p.name
+
+let enter e =
+  List.iter (direct Topdirs.dir_install_printer) (List.rev e.installed);
+  printers := e.installed;
+  Toploop.toplevel_env := e.types;
+  List.iter set_value e.values;
+  (* From here on only the toplevel has them. In JavaScript a function that a
+     phrase defines holds what runs after the phrase, and so [e]: each cell
+     would keep all that the ones before it defined. *)
+  e.values <- [];
+  Warnings.restore e.warnings;
+  List.iter2 ( := ) flags e.flags;
+  List.iter2 ( := ) limits e.limits;
+  weak := e.weak_names
+
+let current ~values =
+  {
+    types = !Toploop.toplevel_env;
+    values;
+    installed = !printers;
+    warnings = Warnings.backup ();
+    flags = List.map ( ! ) flags;
+    limits = List.map ( ! ) limits;
+    weak_names = !weak;
+  }
+
 let initial = ref None
+let sessions = Hashtbl.create 8
 
 let start () =
   (Location.report_printer := fun () -> recording_printer);
-  initial := Some (!Toploop.toplevel_env, Warnings.backup ())
+  initial := Some (current ~values:[])
 
-let reset () =
-  Hashtbl.reset weak;
+let fresh () =
   match !initial with
-  | Some (env, warnings) ->
-      Toploop.toplevel_env := env;
-      Warnings.restore warnings
-  | None -> invalid_arg "Session.reset: Session.start has not run"
+  | Some e -> { e with weak_names = Hashtbl.create 8 }
+  | None -> invalid_arg "Session.within: Session.start has not run"
+
+(* Takes the environment that [enter] and the phrases since made out of the
+   toplevel, whose table then holds none of its values. *)
+let leave () =
+  let env = !Toploop.toplevel_env in
+  let e =
+    current
+      ~values:(List.filter_map (value_of env) (Env.diff (fresh ()).types env))
+  in
+  List.iter (direct Topdirs.dir_remove_printer) e.installed;
+  List.iter (fun (name, _) -> set_value (name, Obj.repr ())) e.values;
+  e
+
+let within name f =
+  let kept = Option.bind name (Hashtbl.find_opt sessions) in
+  enter (match kept with Some e -> e | None -> fresh ());
+  Fun.protect f ~finally:(fun () ->
+      let e = leave () in
+      Option.iter (fun name -> Hashtbl.replace sessions name e) name)
+
+let forget = function
+  | Some name -> Hashtbl.remove sessions name
+  | None -> Hashtbl.reset sessions
+
+(* Keeps [printers] true after a directive that changed them. *)
+let note : Parsetree.toplevel_phrase -> unit = function
+  | Ptop_dir
+      {
+        pdir_name = { txt; _ };
+        pdir_arg = Some { pdira_desc = Pdir_ident name; _ };
+        _;
+      } -> (
+      let env = !Toploop.toplevel_env in
+      match (txt, Env.find_value_by_name name env) with
+      | exception Not_found -> ()
+      | "install_printer", (path, _) ->
+          let value = value_of env (Path.head path) in
+          printers := { name; path; env; value } :: !printers
+      | "remove_printer", (path, _) ->
+          let rec remove = function
+            | [] -> []
+            | p :: rest when Path.same p.path path -> rest
+            | p :: rest -> p :: remove rest
+          in
+          printers := remove !printers
+      | _ -> ())
+  | _ -> ()
 
 (* The phrases up to the first syntax error, which comes last. The code ends
    with ";;" so that its last phrase needs none. The first line of [code] is
@@ -228,6 +348,7 @@ let run ~print ~structure ~first_line ~output ~on_start ~on_phrase code =
                       Toploop.execute_phrase print ppf
                         (Toploop.preprocess_phrase ppf item))
                 in
+                if ok then note item;
                 ran := !ran && ok)
               (items ~structure phrase)
         | Stdlib.Error (exn, (at : Lexing.position)) ->

@@ -54,8 +54,15 @@ export interface Toplevel {
     code: string,
     tests: string | null,
     onPhrase: (phrase: PhraseReport) => void,
-    options: { structure: boolean; firstLine: number; onStart: (start: StartReport) => void },
+    options: {
+      session?: string;
+      structure: boolean;
+      firstLine: number;
+      onStart: (start: StartReport) => void;
+    },
   ): { verdicts: Verdict[] | null };
+  /** Drops the environment of a session, or of every one. */
+  forget(session?: string): void;
 }
 
 /**
@@ -123,8 +130,8 @@ export interface Executed {
 }
 
 /**
- * Runs `text` after the context's `prelude` and `setup` files, in a fresh
- * environment, and (for a check) the `tests` files after it. `onItems` gets
+ * Runs `text` after the context's `prelude` and `setup` files, in the environment of
+ * `session` or in a fresh one, and (for a check) the `tests` files after it. `onItems` gets
  * each phrase's items as it ends. `language` names the grammar of the
  * printed answers and the source of the diagnostics. With `structure`, each
  * part runs as the structures of a compiled file, not phrase by phrase.
@@ -140,7 +147,7 @@ export function execute(
   onItems: (items: Item[]) => void,
   language = "ocaml",
   structure = false,
-  hooks: { firstLine?: number; onStep?: (name: string) => void } = {},
+  hooks: { session?: string; firstLine?: number; onStep?: (name: string) => void } = {},
 ): Executed {
   const firstLine = hooks.firstLine ?? 0;
   const lines = text.split("\n");
@@ -219,7 +226,12 @@ export function execute(
         onItems(items);
       }
     },
-    { structure, firstLine, onStart: (start) => hooks.onStep?.(stepName(start)) },
+    {
+      ...(hooks.session === undefined ? {} : { session: hooks.session }),
+      structure,
+      firstLine,
+      onStart: (start) => hooks.onStep?.(stepName(start)),
+    },
   );
   return { status: failed ? "error" : "ok", items: all, diagnostics, verdicts };
 }

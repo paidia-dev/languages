@@ -3,15 +3,18 @@
    worker's glue (toplevel.ts) speaks JSON-RPC and calls it.
 
      playgroundOcaml.run(setup, code, tests, onPhrase, options) -> { verdicts }
+     playgroundOcaml.forget(session)
      playgroundOcaml.language   (the package's id, if it is not "ocaml")
 
    [setup] runs first, then [code]; [tests] (or null) runs after, for the
-   checks. Each starts from a fresh environment. [options] is
-   { structure: boolean, firstLine: number, onStart: function }: whether each
-   part runs as the structures of a compiled file, not phrase by phrase
-   (Session.run); how many lines of [code] come before the reader's, so that
-   the compiler's line numbers count from the reader's first line; and a
-   function called as each phrase (or, in the tests, each check) begins, with
+   checks. [options] is
+   { session?: string, structure: boolean, firstLine: number,
+     onStart: function }: the session whose environment the run shares (without
+   one, it starts from a fresh environment); whether each part runs as the
+   structures of a compiled file, not phrase by phrase (Session.run); how many
+   lines of [code] come before the reader's, so that the compiler's line
+   numbers count from the reader's first line; and a function called as each
+   phrase (or, in the tests, each check) begins, with
    { part, line, column, endLine, endColumn } or { part: "check", name }.
    [onPhrase] is called as each phrase ends, with an object
 
@@ -20,7 +23,8 @@
 
    [part] is "setup", "code" or "tests"; lines count from 1, columns from 0 in
    bytes of UTF-8, as the compiler does. [verdicts] is null without [tests],
-   else [{ name, passed, detail }].
+   else [{ name, passed, detail }]. [forget] drops the environment of a session,
+   or of every one if [session] is undefined.
 
    The same file is compiled by js_of_ocaml and by wasm_of_ocaml, each with
    its own library that compiles phrases at run time (the dune files). It
@@ -98,8 +102,11 @@ let verdict (v : Check.verdict) =
       ("name", str v.name); ("passed", bool v.passed); ("detail", str v.detail);
     ]
 
+let text s = Js.to_string s
+let optional s = Option.map text (Js.Optdef.to_option s)
+
 let run setup code tests (on_phrase : Js.Unsafe.any) options =
-  let text s = Js.to_string s in
+  let session = optional (Js.Unsafe.get options "session") in
   let structure = Js.to_bool (Js.Unsafe.get options "structure") in
   let first_line =
     int_of_float (Js.float_of_number (Js.Unsafe.get options "firstLine"))
@@ -112,7 +119,7 @@ let run setup code tests (on_phrase : Js.Unsafe.any) options =
   Check.on_start :=
     (fun name -> on_start [ ("part", str "check"); ("name", str name) ]);
   let verdicts =
-    Program.run ~structure ~first_line ~output
+    Program.run ~session ~structure ~first_line ~output
       ~on_start:(fun part p ->
         on_start (("part", str (part_name part)) :: place p))
       ~on_phrase:(fun part p ->
@@ -146,6 +153,10 @@ let () =
   Js.Unsafe.set Js.Unsafe.global "playgroundOcaml"
     (obj
        (("run", Js.Unsafe.inject (Js.wrap_callback run))
+       :: ( "forget",
+            Js.Unsafe.inject
+              (Js.wrap_callback (fun session ->
+                   Session.forget (optional session))) )
        :: (if language = "" then [] else [ ("language", str language) ])));
   let ready = Js.Unsafe.get Js.Unsafe.global "playgroundReady" in
   if Js.typeof ready = Js.string "function" then

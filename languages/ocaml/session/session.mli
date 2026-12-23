@@ -1,6 +1,6 @@
-(** One toplevel session: code run phrase by phrase, each answered with what
-    the toplevel prints, the program's output, and errors and warnings with
-    their places. *)
+(** The toplevel, with an environment for each session: code run phrase by
+    phrase, each answered with what the toplevel prints, the program's output,
+    and errors and warnings with their places. *)
 
 type kind = Error | Warning | Alert
 
@@ -26,12 +26,19 @@ type phrase = {
 
 val start : unit -> unit
 (** Call once, after the toplevel is initialised: takes over the printing of
-    errors and warnings, and remembers the empty environment for {!reset}. *)
+    errors and warnings, and remembers the environment that {!within} begins
+    with. *)
 
-val reset : unit -> unit
-(** Back to the environment and warning settings {!start} saw, so that no run
-    sees another's definitions. Weak type variables are named from ['_weak1]
-    again: the toplevel's own counter never goes back. *)
+val within : string option -> (unit -> 'a) -> 'a
+(** [within session f] is [f ()], whose {!run}s share an environment: the
+    definitions, the printers, and the settings that directives change. It is
+    the one that [f] of the last [within] of the same [session] left. The first
+    begins with the one {!start} saw, as does every [within None], whose
+    environment is dropped at the end. Weak type variables are named from
+    ['_weak1] in each: the toplevel's own counter never goes back. *)
+
+val forget : string option -> unit
+(** Drops the environment of a session, or with [None] of every one. *)
 
 val run :
   print:bool ->
@@ -42,15 +49,15 @@ val run :
   on_phrase:(phrase -> unit) ->
   string ->
   unit
-(** [run ~print ~structure ~first_line ~output ~on_start ~on_phrase code]
-    parses [code] and runs it, calling [on_start] with a phrase's place before
-    it runs and [on_phrase] after it. The compiler's own line numbers (in an
-    [Assert_failure], and in places) count from the line after [first_line]
-    lines of [code]: the reader's code follows hidden code of that many lines,
-    and its first line is line 1. [print] says whether the toplevel
+(** [run ~print ~structure ~first_line ~output ~on_start ~on_phrase code],
+    in {!within}, parses [code] and runs it, calling [on_start] with a phrase's
+    place before it runs and [on_phrase] after it. The compiler's own line
+    numbers (in an [Assert_failure], and in places) count from the line after
+    [first_line] lines of [code]: the reader's code follows hidden code of that
+    many lines, and its first line is line 1. [print] says whether the toplevel
     prints values and types. [output ()] returns the stdout and the stderr
-    written since its last call. A syntax error ends the run, after the
-    phrases before it.
+    written since its last call. A syntax error ends the run, after the phrases
+    before it.
 
     A phrase is one structure item: each definition has its own answer, an
     error stops only its item, and the modes of an item are settled before

@@ -1,8 +1,8 @@
 /**
  * A package built with a local dune library (the engine's `sources`,
  * the framework's docs/plan.md D25, D70), in both toplevel variants under Node: a program that
- * calls the library runs, and Merlin knows its types. Nix's `oxcaml-sources`
- * runs it on fixtures/greeting:
+ * calls the library runs, in a session too (docs/plan.md L66), and Merlin knows its types. Nix's
+ * `oxcaml-sources` runs it on fixtures/greeting:
  *
  *   node languages/oxcaml/sources.check.ts <built package>
  */
@@ -26,17 +26,25 @@ for (const variant of [0, 1]) {
   const pkg = await startPackage(packageDir, {
     variant: Math.min(variant, Math.max(...manifest.workers.map((w) => w.variants.length)) - 1),
   });
-  const uri = pkg.open(PROGRAM, { uri: "playground:///sources/main.ml" });
+  const run = async (code: string, name: string, session?: string) => {
+    const uri = pkg.open(code, { uri: `playground:///sources/${name}.ml` });
+    const { status, items } = await pkg.produce(
+      { output: "run", textDocument: { uri }, trigger: "run", ...(session ? { session } : {}) },
+      { timeoutMs: 60_000 },
+    );
+    const printed = items
+      .map((i) => (i.kind === "text/x-ansi" ? (i.data as { text: string }).text : ""))
+      .join("");
+    assert.equal(status, "ok", printed);
+    return { uri, printed };
+  };
 
-  const result = await pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run" },
-    { timeoutMs: 60_000 },
-  );
-  const printed = result.items
-    .map((i) => (i.kind === "text/x-ansi" ? (i.data as { text: string }).text : ""))
-    .join("");
-  assert.equal(result.status, "ok", printed);
+  const { uri, printed } = await run(PROGRAM, "main");
   assert.match(printed, /hello, x \/ thank you, y/);
+
+  await run("open Greeting\nlet polite = Polite.thanks", "first", "nb");
+  const next = await run('print_endline (hello "x" ^ " / " ^ polite "y")', "second", "nb");
+  assert.match(next.printed, /hello, x \/ thank you, y/);
 
   const hover = await pkg.request(
     "textDocument/hover",
@@ -46,6 +54,6 @@ for (const variant of [0, 1]) {
   assert.match(JSON.stringify(hover), /string -> string/);
 
   await pkg.close();
-  console.log(`ok   variant ${variant}: runs and hovers with a local library`);
+  console.log(`ok   variant ${variant}: runs, also in a session, and hovers with a local library`);
 }
 process.exit(0);

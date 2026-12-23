@@ -22,9 +22,9 @@ let problem (p : Session.phrase) =
   | None, true, Some d -> Some (one_line d.message)
   | None, true, None -> None
 
-let run ~structure ~first_line ~output ~on_start ~on_phrase ~setup ~code ~tests
-    =
-  Session.reset ();
+let run ~session ~structure ~first_line ~output ~on_start ~on_phrase ~setup
+    ~code ~tests =
+  Session.within session @@ fun () ->
   Check.reset ();
   ignore (output () : string * string);
   Session.run ~print:false ~structure ~first_line:0 ~output

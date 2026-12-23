@@ -29,6 +29,7 @@ const fake = (phrases: PhraseReport[], verdicts: Verdict[] | null) =>
       for (const p of phrases) onPhrase(p);
       return { verdicts };
     },
+    forget: () => {},
   }) as Toplevel;
 
 describe("positions", () => {
@@ -136,6 +137,7 @@ describe("running", () => {
   it("joins the prelude and setup before the document and the tests after it, for a check", () => {
     const seen: (string | null)[] = [];
     const toplevel: Toplevel = {
+      forget: () => {},
       run: (setup, code, tests) => {
         seen.push(setup, code, tests);
         return { verdicts: [{ name: "a", passed: true, detail: "" }] };
@@ -154,6 +156,7 @@ describe("running", () => {
   it("asks the toplevel to run structures, or phrases", () => {
     const seen: boolean[] = [];
     const toplevel: Toplevel = {
+      forget: () => {},
       run: (_setup, _code, _tests, _on, options) => {
         seen.push(options.structure);
         return { verdicts: null };
@@ -221,6 +224,7 @@ describe("running", () => {
   it("names each step as a reader would, from the reader's code", () => {
     const names: string[] = [];
     const toplevel: Toplevel = {
+      forget: () => {},
       run: (_setup, _code, _tests, _on, options) => {
         const at = { column: 0, endLine: 1, endColumn: 0 };
         for (const start of [
