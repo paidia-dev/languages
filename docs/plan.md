@@ -407,8 +407,8 @@ none of the old ones is kept. What changed here:
   (its `docs/migrating.md`): the workers import from `@paidia/protocol` only names it keeps,
   the checks' names of `paidia/conformance` stayed, the browser tests drive the harness and the
   element's `run()`, the site loads the elements once (a script tag) and imports only
-  `paidia/static.css`. No package declares `session` or `input`; the logic packages' sessions
-  keep `release.refs`.
+  `paidia/static.css`. No package declares `session` (three do since L66) or `input`; the logic
+  packages' sessions keep `release.refs`.
 - **npm locks.** Both locks name the npm packages the line builds: the three `file:` entries
   were written again (`docs/guide.md`), so the stale entry whose command pointed at
   `build/cli.js` is gone and `node_modules/.bin/paidia` is back. Biome skips all six links.
@@ -4713,3 +4713,43 @@ these too (the author's choice of 2026-12-22, for 15 languages and what is small
 - **`cache-push --list`** prints each path with its size and who takes it, and uploads nothing. A push
   first says how many paths it uploads and how large they are. Its check afterwards covers
   everything that a pushed path refers to.
+
+### L66. Python, OCaml and OxCaml keep a session (2026-12-23)
+
+Playgrounds of a page that name one `session` are the cells of a notebook (the framework's D98, D176):
+what one defines, the next one sees. The output `run` of these three packages now declares `session`.
+
+- **Apart.** Two sessions never see each other's names, nor does a playground without one, which finds a
+  new environment on every run, as before.
+  - Python: each session has a module `__main__`, modules of the program's and the site's own,
+    `sys.path`, a current directory with its files, and matplotlib's settings.
+  - OCaml, OxCaml: the toplevel has one table of values by name. A run puts there what its session
+    defined and takes it out at its end, with the types, the printers of `#install_printer`, the settings
+    of directives and the names of weak type variables.
+  - Not apart, with or without a session: what a program changes in the standard library itself (a Python
+    function it replaces, OCaml's `Random` state), and Python's files outside the current directory.
+- **What a cell shows.** In a session, Python shows the value of a cell's last line, as a notebook does,
+  unless it ends with `;`, and the figures that are open at its end. Without a session it shows only
+  what the program prints, as before. The OCaml toplevel answers in both.
+- **Tasks of Python** go on between the cells, and print into the run of their session that is on. Without
+  a session they end with the run.
+- **What ends a session.** An error does not: what the cell did before it stays. Nor does a Stop that the
+  program answers within the framework's second (D180): a Python cell that waits or prints, an OCaml
+  phrase that ends by then. A longer computation, a time limit or a crash restarts the worker. All
+  sessions in it are then gone, the chip says why, and the next run starts a new one.
+- **The editor** is not told what the session has run. With `depends-on` it knows the cells that a
+  playground names, and Run runs those first. Without it, a name of an earlier cell is marked as
+  unknown, though the run finds it. So every cell of a notebook should name the one before.
+- **`check` keeps no session,** so a verdict is the same whatever ran before. An exercise that builds on
+  other cells names them in `depends-on`.
+- **`precompute`** runs a page's sessions in the same workers, so its results are those of Run.
+  `checks.site` counts them on `/notebook/`, and the site's spec compares them with Run's. There an error
+  ends the session (D176): the cells after it have no results.
+- **Memory.** What a cell held is freed once it runs again: 200 runs of one that holds 4 or 8 MB leave
+  the memory level. OxCaml's toplevel grows by itself, by up to 1 MB a run, as before. In a session, a
+  module or a class that a cell of OCaml defines again stays in the toplevel's table, as in OCaml's own
+  toplevel: other modules may refer to it.
+- **Faults this ended, without a session too.** A printer or a setting that one OCaml program installed
+  held for all later ones, and its modules stayed in memory (about 2 MB a run, for one with an array of
+  300,000 numbers). Python's collector never ran between short programs, so cycles stayed (up to 2.7 MB a
+  run); it now runs after each.

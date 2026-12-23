@@ -133,6 +133,16 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | x86-64 assembly | the system call `read` | on the stack, the first at `[rsp + 16]` | yes |
 | LLVM IR | `@getchar`, `@scanf` | the `argv` of `@main` | |
 
+### Sessions
+
+Playgrounds of a page that name one `session` share what they define, as the cells of a notebook do.
+The runs of these languages keep one; `/notebook/` on the demo site shows it (`docs/plan.md` L66).
+
+| Language | What a cell leaves for the next | Shown besides what it prints |
+|---|---|---|
+| Python | names, imports, files in the program's directory, tasks that still run | the value of its last line, and figures |
+| OCaml, OxCaml | definitions, and the toplevel's directives | the toplevel's answers, as in any run |
+
 ## Using it on a site
 
 In a flake built with flake-parts, import this flake's module (it imports the framework's) and

@@ -173,6 +173,15 @@ prove.) A program that reads while it runs gets each line from `ctx.input()`, on
 feature `input`, as in `go` and `java`: the lines of the page's input field, or, where that is
 empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` proves both.
 
+**Sessions** (the framework's D98). An interpreter or a toplevel can keep an environment for the
+playgrounds of a page that name one session. It declares `session: true` on the output, and its worker
+takes `session` in `produce` and serves `reset` and `release`. Each session has its own environment, and
+a run without one gets a new one. The kit checks that much. The language adds
+`languages/<id>/session.check.ts` on the helper `languages/sessions.ts`, and `checks.<id>-session`: what
+a cell run again gives, what Stop, a time limit, a crash and an error leave, input and libraries in a
+session, and the memory of 200 runs. `tests/notebook.ts` holds the cells of its spec. Copy `python`'s or
+`ocaml`'s.
+
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
 and serves the methods: `rocq` steps a sentence at a time, says what coq-lsp is still checking,
