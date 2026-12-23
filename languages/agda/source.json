@@ -19,7 +19,7 @@
         {
           "runtime": "wasm",
           "entry": "check.js",
-          "files": ["check.js", "agda.wasm", "stdlib.bin"],
+          "files": ["check.js", "agda.wasm", { "path": "stdlib.bin", "lazy": true }],
           "probes": ["simd"],
           "policy": "wasm",
           "features": ["inspect"]
@@ -33,7 +33,7 @@
         {
           "runtime": "wasm",
           "entry": "lsp.js",
-          "files": ["lsp.js", "agda.wasm", "stdlib.bin"],
+          "files": ["lsp.js", "agda.wasm", { "path": "stdlib.bin", "lazy": true }],
           "probes": ["simd"],
           "policy": "wasm"
         }

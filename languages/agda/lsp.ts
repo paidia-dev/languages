@@ -29,13 +29,13 @@ function start(agda: Awaited<ReturnType<typeof loadAgda>>) {
       latest.set(document.uri, document.version);
       await new Promise((resolve) => setTimeout(resolve, 250));
       if (latest.get(document.uri) !== document.version) return [];
-      const r = run(agda, document.text, (f) => [commands.load(f)]);
+      const r = await run(agda, document.text, (f) => [commands.load(f)]);
       if (r.crash !== undefined || r.responses[0] === undefined)
         return [stoppedDiagnostic(r.crash ?? "no answer")];
       return diagnosticsOf(document.text, r.responses[0]);
     },
 
-    hover: (document, position) => {
+    hover: async (document, position) => {
       const line = document.text.split("\n")[position.line] ?? "";
       const name = nameAt(line, position.character);
       if (name === "") return null;
@@ -44,7 +44,7 @@ function start(agda: Awaited<ReturnType<typeof loadAgda>>) {
       const goalMaybe = mark === "?" || mark === "{" || mark === "!" || mark === "}";
       // An operator is declared as `_+_`.
       const candidates = /^[\p{L}\p{N}_'-]/u.test(name) ? [name] : [name, `_${name}_`];
-      const r = run(agda, document.text, (f) => [
+      const r = await run(agda, document.text, (f) => [
         commands.load(f),
         ...candidates.map((c) => commands.infer(f, c)),
         ...(goalMaybe ? Array.from({ length: 10 }, (_, id) => commands.goalContext(f, id)) : []),

@@ -87,8 +87,8 @@ function start(agda: Agda) {
     version: "2.9.0",
     outputs: OUTPUTS,
     produce: {
-      run: ({ document }) => {
-        const r = run(agda, document.text, (f) => [commands.load(f)]);
+      run: async ({ document }) => {
+        const r = await run(agda, document.text, (f) => [commands.load(f)]);
         const crashed = failed(r);
         if (crashed) return crashed;
         const load = r.responses[0];
@@ -109,9 +109,9 @@ function start(agda: Agda) {
         return { status: errors === 0 ? "ok" : "error", items };
       },
 
-      goals: ({ document, range }) => {
+      goals: async ({ document, range }) => {
         const position = range?.start ?? { line: 0, character: 0 };
-        const r = run(agda, document.text, (f) => [
+        const r = await run(agda, document.text, (f) => [
           commands.load(f),
           ...Array.from({ length: MOST_GOALS }, (_, id) => commands.goalContext(f, id)),
         ]);
@@ -152,7 +152,7 @@ function start(agda: Agda) {
         };
       },
 
-      normalise: ({ document, range }) => {
+      normalise: async ({ document, range }) => {
         const lines = document.text.split("\n");
         const selected = range
           ? lines
@@ -170,7 +170,7 @@ function start(agda: Agda) {
           return { status: "ok", items: [text("Select an expression to normalise.\n")] };
         // The kit selects the whole document; a module is no expression.
         const expression = selected.replace(/\s+/g, " ");
-        const r = run(agda, document.text, (f) => [
+        const r = await run(agda, document.text, (f) => [
           commands.load(f),
           commands.compute(f, expression),
         ]);
@@ -193,13 +193,13 @@ function start(agda: Agda) {
     // A name in a goal: its type in the goal's context and why it is in scope. An operator's
     // part (`+` of `n + m`) is asked as the operator (`_+_`, `+_`, `_+`) when the part alone is
     // not in scope.
-    inspect: ({ document, item, tag }): InspectResult | null => {
+    inspect: async ({ document, item, tag }): Promise<InspectResult | null> => {
       const goal = /^goal-(\d+)$/.exec(item);
       const name = tagName(tag);
       if (!goal || name === undefined) return null;
       const id = Number(goal[1]);
       const asked = namesFor(name);
-      const r = run(agda, document.text, (f) => [
+      const r = await run(agda, document.text, (f) => [
         commands.load(f),
         ...asked.flatMap((n) => [commands.inferIn(f, id, n), commands.whyInScope(f, id, n)]),
       ]);
