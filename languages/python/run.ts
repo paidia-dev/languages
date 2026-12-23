@@ -13,14 +13,16 @@
  * files: there is no package index and no network. A figure matplotlib shows
  * is an `image/svg+xml` item (`./backend.py`).
  *
- * `./runner.py` executes the program in a fresh namespace and streams what it
+ * `./runner.py` executes the program, in an environment of its own or in that of
+ * its session (docs/plan.md L66), and streams what it
  * writes; this file turns that into `text/x-ansi` items and a status. An
  * exception ends the run with its traceback on stderr, status `error` and a
  * diagnostics item at its line. The reader's input text is `sys.stdin` and their
- * arguments follow `main.py` in `sys.argv`. Nothing can interrupt Python from outside
- * (`KeyboardInterrupt` needs a SharedArrayBuffer, which the sandbox lacks), so
- * a program that never ends is the host's timeout, which restarts the worker
- * (the framework's docs/protocol.md §4.4).
+ * arguments follow `main.py` in `sys.argv`. Stop ends a program where it waits for an
+ * `await`, and what it left in its session stays. Nothing can interrupt Python while it
+ * computes (`KeyboardInterrupt` needs a SharedArrayBuffer, which the sandbox lacks): the host
+ * then restarts the worker, as after its time limit (the framework's docs/protocol.md §4.4),
+ * and the sessions are gone.
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
@@ -164,7 +166,11 @@ async function start(config: Config) {
     emit: unknown,
     stdin: string,
     argv: string,
+    session: string | undefined,
   ) => Promise<unknown>;
+  const stopRun = pyodide.globals.get("stop") as () => void;
+  const stop = () => stopRun();
+  const forget = pyodide.globals.get("forget") as (session?: string) => void;
 
   /**
    * Installs the packages the files import, from the package's wheels, each file on its own (one
@@ -188,7 +194,8 @@ async function start(config: Config) {
     // They share the interpreter, and `print`.
     inTurn: ["run"],
     produce: {
-      run: async ({ document, context, emit, print: show, step, stdin, argv }) => {
+      run: async (ctx) => {
+        const { document, context, emit, step, stdin, argv, session, signal } = ctx;
         // Hidden and visible context files come first, then the document. A
         // traceback names it `main.py`, whatever the page calls the document.
         const parts: [string, string][] = [
@@ -198,7 +205,10 @@ async function start(config: Config) {
           ["main.py", document.text],
         ];
 
-        print = show;
+        // `print` and `emit` throw once the run is stopped: what the program still shows is dropped.
+        print = (stream, text) => {
+          if (!signal.aborted) ctx.print(stream, text);
+        };
         let answer: unknown;
         try {
           // The installation and the program each get the run's time limit (D57): the first
@@ -206,23 +216,31 @@ async function start(config: Config) {
           if (config.packages.length > 0) {
             step("installing the packages");
             await install(parts);
+            if (signal.aborted) return "ok";
             step("the program");
           }
+          signal.addEventListener("abort", stop);
           answer = await run(
             JSON.stringify(parts),
             (stream: Stream | "image", text: string) => {
-              if (stream === "image") emit([{ kind: "image/svg+xml", data: text }]);
-              else print(stream, text);
+              if (stream !== "image") print(stream, text);
+              else if (!signal.aborted) emit([{ kind: "image/svg+xml", data: text }]);
             },
             stdin ?? "",
             JSON.stringify(argv ?? []),
+            session,
           );
         } finally {
+          signal.removeEventListener("abort", stop);
           print = () => {};
         }
         if (answer === null || answer === undefined) return "ok";
         return { status: "error", items: diagnostics(String(answer)) };
       },
+    },
+    reset: (session) => forget(session),
+    release: (_refs, sessions) => {
+      for (const session of sessions) forget(session);
     },
   });
 }

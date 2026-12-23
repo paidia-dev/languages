@@ -1,5 +1,5 @@
 /**
- * Checks which modules a Python run leaves loaded for the next (`runner.py`, `_forget`): those
+ * Checks which modules a Python run leaves loaded for the next (`runner.py`, `_take`): those
  * on the interpreter's own search path stay (the standard library, the installed packages), a
  * module of the program's own is forgotten. Run by the `python-modules` check, under Node.js in
  * the world the sandbox frame gives a worker:

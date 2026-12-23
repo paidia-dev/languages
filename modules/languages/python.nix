@@ -26,9 +26,14 @@
 #   checks.python-modules     a run leaves the standard library's modules
 #                             loaded and forgets the program's own
 #                             (languages/python/modules.check.ts)
+#   checks.python-session     what the runs of one session share, what is kept
+#                             from the others, Stop, a time limit and a crash
+#                             in a session, 200 runs with level memory
+#                             (languages/python/session.check.ts, L66)
 #   checks.python-packages    numpy, Pillow and matplotlib in a package that has
-#                             them: a run imports each, a figure is an image, ty
-#                             knows them (languages/python/packages.check.ts)
+#                             them: a run imports each, a figure is an image, also
+#                             in a session, ty knows them
+#                             (languages/python/packages.check.ts)
 #   checks.python-package-licences
 #                             each licence python-packages' wheels add has its
 #                             text in the package: the wheel's own files, or a
@@ -189,6 +194,7 @@ let
     id = "run";
     title = "Output";
     triggers = [ "run" ];
+    session = true;
     takes = [
       "stdin"
       "argv"
@@ -548,6 +554,16 @@ in
           full = true;
           files = [ (root + "/modules.check.ts") ];
           script = "node languages/python/modules.check.ts ${python}";
+        };
+
+        python-session = config.npmTask {
+          name = "python-session";
+          full = true;
+          files = [
+            (root + "/session.check.ts")
+            ../../languages/sessions.ts
+          ];
+          script = "node languages/python/session.check.ts ${python}";
         };
 
         python-packages = config.npmTask {

@@ -24,11 +24,16 @@ function expect(name: string, ok: boolean, got: unknown) {
   }
 }
 
-/** A run of `text`: its status, what it printed and its items. */
-async function run(text: string) {
+/** A run of `text`, in a session or without one: its status, what it printed and its items. */
+async function run(text: string, session?: string) {
   const uri = pkg.open(text, { uri: "playground:///check/main.py" });
   const result = await pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run" },
+    {
+      output: "run",
+      textDocument: { uri },
+      trigger: "run",
+      ...(session === undefined ? {} : { session }),
+    },
     { timeoutMs: 120_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
@@ -92,6 +97,29 @@ expect(
   "the last run's unshown figure and its settings are gone",
   next.printed === "0 1.5 white\n",
   next,
+);
+
+// In a session (L66) the imports and the settings stay, and a cell shows its figures at its end.
+await run(
+  'import numpy as np, matplotlib.pyplot as plt\nplt.rcParams["lines.linewidth"] = 7\n',
+  "a",
+);
+const plotted = await run("plt.plot(np.arange(3));\n", "a");
+const value = await run("fig = plt.figure()\nfig\n", "a");
+const settings = await run('print(plt.get_fignums(), plt.rcParams["lines.linewidth"])\n', "a");
+const outside = await run(
+  'import matplotlib.pyplot as plt\nprint(plt.get_fignums(), plt.rcParams["lines.linewidth"])\n',
+);
+const images = (items: Item[]) => items.filter((i) => i.kind === "image/svg+xml").length;
+expect(
+  "a session keeps numpy, matplotlib and its settings, and shows each cell's figures once",
+  images(plotted.items) === 1 &&
+    plotted.printed === "" &&
+    images(value.items) === 1 &&
+    value.printed === "" &&
+    settings.printed === "[] 7.0\n" &&
+    outside.printed === "[] 1.5\n",
+  [plotted.printed, value.printed, settings.printed, outside.printed, plotted.items.length],
 );
 
 const absent = await run("import scipy\n");
