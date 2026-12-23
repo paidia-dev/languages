@@ -92,6 +92,10 @@ BASELINE_ASK = [
 ]
 BASELINE_DENY = ["Bash(git *)"]
 
+# The options with which `gh api` can write. `gh api` is allowed, so each asks,
+# first or later on the line, its value apart or attached.
+GH_API_WRITES = ["-X", "--method", "-f", "--raw-field", "-F", "--field", "--input"]
+
 # Payloads every hook must survive without blocking or printing.
 MALFORMED = [
     "",
@@ -178,6 +182,29 @@ OUTWARD_ASK = [
     "jj config set --repo signing.backend none",
     "jj config edit --repo",
     "jj --ignore-working-copy config edit --user",
+    # gh api: a method, a field or a body, in every spelling gh takes
+    "gh api -X DELETE repos/o/r",
+    "gh api repos/o/r -X DELETE",
+    "gh api repos/o/r -XDELETE",
+    "gh api repos/o/r -X=DELETE",
+    "gh api repos/o/r --method DELETE",
+    "gh api repos/o/r --method=DELETE",
+    "gh api -iXDELETE repos/o/r",
+    "gh api repos/o/r/issues -ftitle=x",
+    "gh api repos/o/r/issues -f title=x",
+    "gh api repos/o/r/issues -Fn=1",
+    "gh api repos/o/r/issues --field=n=1",
+    "gh api repos/o/r/issues --raw-field=title=x",
+    "gh api repos/o/r/issues --input=body.json",
+    "gh api repos/o/r/issues --input -",
+    "gh -X DELETE api repos/o/r",
+    "gh api -H 'Accept: x' -q .id repos/o/r -XPATCH",
+    "gh api graphql -f query='mutation { x }'",
+    "nix develop -c gh api -XDELETE repos/o/r",
+    "nix run nixpkgs#gh -- api --method=DELETE repos/o/r",
+    "echo $(gh api -XDELETE repos/o/r)",
+    # one that cannot be parsed
+    "gh api repos/o/r -XDELETE -q '.id",
     # a shell that reads its script from stdin: no guard sees the script
     "bash <<< 'jj git push'",
     "bash <<< 'echo hi'",
@@ -210,6 +237,14 @@ OUTWARD_ALLOWED = [
     "jj describe -m 'explain why jj git push asks'",
     "echo 'see $(jj git push)'",
     'echo "now: $(jj log -r @ --no-graph)"',
+    # gh api without them reads; a value that looks like one is a value
+    "gh api repos/o/r",
+    "gh api -i repos/o/r --paginate --slurp",
+    "gh api repos/o/r --jq '.fork'",
+    "gh api repos/o/r -q.Field",
+    "gh api repos/o/r -H 'X-Foo: -X' -t '{{.f}}'",
+    "gh api repos/o/r/contents/-X/input",
+    "gh api --hostname=example.org --cache 1h user",
     "wrangler dev",
     "wrangler tail",
     "wrangler -e dev dev",
@@ -386,6 +421,14 @@ def test_bookmark_rules(suite, tmp, env):
                     suite.expect(rule in ask, f"{rule} does not ask")
 
 
+def test_gh_api_rules(suite):
+    suite.section("settings.json: gh api")
+    ask = json.loads(SETTINGS.read_text()).get("permissions", {}).get("ask", [])
+    for option in GH_API_WRITES:
+        for rule in [f"Bash(gh api {option}*)", f"Bash(gh api * {option}*)"]:
+            suite.expect(rule in ask, f"{rule} does not ask")
+
+
 def ask_reason(result):
     """The ask reason of a PreToolUse JSON decision, or None."""
     try:
@@ -530,6 +573,7 @@ def test_format_edits(suite, tmp, env):
 def main():
     suite = Suite()
     test_registration(suite)
+    test_gh_api_rules(suite)
     test_outward_guard(suite)
     test_fail_open(suite)
     test_fail_closed(suite)

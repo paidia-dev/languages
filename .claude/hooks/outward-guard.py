@@ -5,7 +5,7 @@
 The ask rules in settings.json catch `jj git push`, the bookmark changes,
 `wrangler deploy` and `deploy` written plainly, from the start of a command.
 They do not see past a global flag (`jj --ignore-working-copy git push`,
-`jj -R . b m`), nor into `nix develop -c`, `nix run .#wrangler -- deploy`,
+`jj -R . b m`) or into short flags run together (`gh api -iXDELETE`), nor into `nix develop -c`, `nix run .#wrangler -- deploy`,
 `bash -c`, `env`, `xargs`, `$( )` or backticks. This hook resolves every
 command a line runs with the resolver of the machine's git guard,
 `claude-jj-guard` (`commands()`, `nix_run()` and `shell_reads_stdin()`),
@@ -20,6 +20,9 @@ loaded from the command on PATH, and answers "ask" for:
   `whoami`, `tail`, `--version`, `-v`, `--help`, `deployments list`,
   `versions list`, `versions view`), past global options and their values
   (`-e dev deploy` deploys): the others can change the account;
+- `gh api` with a method, a field or a body (`-X`, `-f`, `-F`, `--input`, their
+  long forms), however it is spelled and wherever it stands: those can write
+  to GitHub, and `gh api` without them only reads;
 - a shell that reads its script from stdin (`... | sh`, `bash <<< ...`,
   `sh -s`, `zsh < file`), which no guard can see;
 - `deploy`, the conventional name of a deploy command (this repo has none
@@ -27,9 +30,9 @@ loaded from the command on PATH, and answers "ask" for:
 - `cache-push` and every `cachix` command but `--help` and `--version`: they
   upload to the public binary cache or change the machine's Nix and Cachix
   configuration;
-- `nix run` of the flake's or nixpkgs' `wrangler`, `deploy`, `cachix` or `jj`
-  (nixpkgs' `jujutsu`), judged on the arguments nix passes it: the words
-  after the installable and after `--` (the resolver's `nix_run()`).
+- `nix run` of the flake's or nixpkgs' `wrangler`, `deploy`, `cachix`, `gh`
+  or `jj` (nixpkgs' `jujutsu`), judged on the arguments nix passes it: the
+  words after the installable and after `--` (the resolver's `nix_run()`).
 
 An "ask" puts the decision in front of the user; it never denies. Reads the
 hook payload on stdin; always exits 0. An unreadable payload, or one that is
@@ -70,9 +73,25 @@ WRANGLER_INFO_FLAGS = {"--version", "-v", "--help"}
 # Wrangler's global options that take a value (`wrangler --help`, 4.x).
 WRANGLER_VALUE_OPTIONS = {"-e", "--env", "-c", "--config", "--cwd", "--env-file"}
 
+# `gh api`'s options (`gh api --help`, gh 2.107): those that set the method or
+# send parameters or a body, and the other ones that take a value.
+GH_API_WRITES = {"-X", "--method", "-f", "--raw-field", "-F", "--field", "--input"}
+GH_API_VALUE_OPTIONS = {
+    "-H",
+    "--header",
+    "-p",
+    "--preview",
+    "-q",
+    "--jq",
+    "-t",
+    "--template",
+    "--cache",
+    "--hostname",
+}
+
 # What `nix run` can start that this hook judges, by the installable's name,
 # and the programs nixpkgs ships under another package name.
-NIX_RUN_PROGRAMS = {"wrangler", "deploy", "jj", "cachix", "cache-push"}
+NIX_RUN_PROGRAMS = {"wrangler", "deploy", "jj", "gh", "cachix", "cache-push"}
 CACHIX_INFO_FLAGS = {"--help", "-h", "--version", "-V"}
 NIX_PACKAGE_PROGRAMS = {"jujutsu": "jj"}
 
@@ -138,6 +157,39 @@ def wrangler_reason(args):
     return f"`wrangler {shown}` is not one of Wrangler's read-only commands"
 
 
+def gh_reason(args):
+    """Why `gh api` may write, or None. gh takes options in any order, before
+    `api` too, a value apart, attached or after `=`, and short ones together."""
+    words, writes, j = [], [], 0
+    while j < len(args):
+        token = args[j]
+        j += 1
+        if token == "--":
+            words += args[j:]
+            break
+        if not token.startswith("-") or token == "-":
+            words.append(token)
+            continue
+        if token.startswith("--"):
+            name, attached = token.split("=", 1)[0], "=" in token
+            options = [(name, attached)]
+        else:
+            letters = token[1:]
+            options = [("-" + c, i + 1 < len(letters)) for i, c in enumerate(letters)]
+        for name, attached in options:
+            if name in GH_API_WRITES:
+                writes.append(name)
+            if name in GH_API_WRITES or name in GH_API_VALUE_OPTIONS:
+                # Its value is the rest of this token, or the next one.
+                j += 0 if attached else 1
+                break
+            if name == "-=":
+                break
+    if words[:1] == ["api"] and writes:
+        return f"`gh api {writes[0]}` can write to GitHub"
+    return None
+
+
 def reason_for(program, args, guard):
     if guard.shell_reads_stdin(program, args):
         return f"`{program}` reads its script from stdin, where no guard can read it"
@@ -145,6 +197,8 @@ def reason_for(program, args, guard):
         return jj_reason(args)
     if program == "wrangler":
         return wrangler_reason(args)
+    if program == "gh":
+        return gh_reason(args)
     if program == "deploy":
         return "`deploy` publishes a demo or the landing page"
     if program == "cache-push":
@@ -162,7 +216,7 @@ def reason_for(program, args, guard):
 
 
 COARSE = re.compile(
-    r"(?<![\w./-])(jj\s.*\bgit\s+push|jj\s.*\b(bookmark|b)\s+(?!l(ist)?\b)\w|wrangler|deploy|cachix|cache-push)(?![\w./-])"
+    r"(?<![\w./-])(jj\s.*\bgit\s+push|jj\s.*\b(bookmark|b)\s+(?!l(ist)?\b)\w|gh\s.*\s(?:-[a-zA-Z]*[XfF]|--(?:method|field|raw-field|input))\S*|wrangler|deploy|cachix|cache-push)(?![\w./-])"
 )
 
 
