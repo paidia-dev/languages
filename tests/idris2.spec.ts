@@ -199,8 +199,9 @@ test("two playgrounds share the worker: one runs while the other loops and is st
   });
   const endless = page.locator("#endless");
   const other = page.locator("#other");
-  const press = (playground: typeof other, name: string) =>
-    playground.getByRole("button", { name, exact: true }).click();
+  // Before the first start Run's name also says what it downloads.
+  const press = (playground: typeof other, name: "Run" | "Stop") =>
+    playground.getByRole("button", { name: name === "Run" ? /^Run(:|$)/ : /^Stop$/ }).click();
 
   await press(endless, "Run");
   await expect(endless).toContainText("started", { timeout: 120_000 });
