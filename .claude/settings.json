@@ -119,8 +119,6 @@
       "Bash(tsc --noEmit *)",
       "Bash(biome lint *)",
       "Bash(biome format *)",
-      "Bash(node packages/protocol/write-schemas.ts)",
-      "Bash(node packages/conformance/cli.ts *)",
       "Bash(paidia check *)",
       "Bash(paidia exercises *)",
       "Bash(paidia compose *)",
