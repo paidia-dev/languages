@@ -53,6 +53,17 @@ await cells(
 await cells("a cell shows the value of its last expression", [["a", "x = 6\nx * 7\n"]], "42\n");
 await cells("but not None, or before a ;", [["a", "x * 7;\n"]], "");
 await cells("a playground without a session shows none", [[undefined, "6 * 7\n"]], "");
+const html = await run(
+  "a",
+  "class Mark:\n    def _repr_html_(self): return '<mark>42</mark>'\nprint('text')\nMark()\n",
+);
+expect(
+  "a value with HTML of its own is shown as that, its class and other values as text",
+  html.text === "text\n" &&
+    html.kinds.join() === "text/html" &&
+    (await run("a", "Mark\n")).text === "<class '__main__.Mark'>\n",
+  html,
+);
 await cells(
   "a session's classes are __main__'s",
   [

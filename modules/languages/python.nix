@@ -203,6 +203,7 @@ let
       "text/x-ansi"
       "application/vnd.playground.diagnostics+json"
       "image/svg+xml"
+      "text/html"
     ];
     timeoutMs = 20000;
   };

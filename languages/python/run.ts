@@ -220,9 +220,10 @@ async function start(config: Config) {
           signal.addEventListener("abort", stop);
           answer = await run(
             JSON.stringify(parts),
-            (stream: Stream | "image", text: string) => {
-              if (stream !== "image") print(stream, text);
-              else emit([{ kind: "image/svg+xml", data: text }]);
+            (stream: Stream | "image" | "html", text: string) => {
+              if (stream === "image") emit([{ kind: "image/svg+xml", data: text }]);
+              else if (stream === "html") emit([{ kind: "text/html", data: text }]);
+              else print(stream, text);
             },
             stdin ?? "",
             JSON.stringify(argv ?? []),

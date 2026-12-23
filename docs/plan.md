@@ -4811,7 +4811,8 @@ what one defines, the next one sees. The output `run` of these three packages no
   - Not apart, with or without a session: what a program changes in the standard library itself (a Python
     function it replaces, OCaml's `Random` state), and Python's files outside the current directory.
 - **What a cell shows.** In a session, Python shows the value of a cell's last line, as a notebook does,
-  unless it ends with `;`, and the figures that are open at its end. Without a session it shows only
+  unless it ends with `;`, and the figures that are open at its end. **Amended** by L68: a value with the
+  method `_repr_html_` is shown as the web page that it gives. Without a session it shows only
   what the program prints, as before. The OCaml toplevel answers in both.
 - **Tasks of Python** go on between the cells, and print into the run of their session that is on. Without
   a session they end with the run.

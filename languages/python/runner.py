@@ -16,7 +16,8 @@ Top-level `await` works. A top-level `asyncio.run(x)` runs as `await x`: the
 program is already inside Pyodide's event loop, which `asyncio.run` refuses.
 
 `emit("image", svg)` receives a figure the program shows (`plt.show()`, backend.py), which
-`install(backend)` makes matplotlib's backend before the first run.
+`install(backend)` makes matplotlib's backend before the first run. `emit("html", text)` receives a
+cell's value that has HTML of its own (`_repr_html_`, as a table of pandas has).
 """
 
 import ast
@@ -222,11 +223,20 @@ def install(backend):
     os.environ["MPLBACKEND"] = "module://_paidia_matplotlib"
 
 
+def _html(value):
+    """The value as HTML, if it has the method that notebooks ask for it."""
+    method = getattr(type(value), "_repr_html_", None)
+    html = method(value) if callable(method) else None
+    return html if isinstance(html, str) else None
+
+
 def _show(value):
     """`sys.displayhook` of a cell. Python's own would also put the value into `builtins`."""
     figure = sys.modules.get("matplotlib.figure")
     if figure is not None and isinstance(value, figure.Figure):
         importlib.import_module("_paidia_matplotlib").display(value)
+    elif (html := _html(value)) is not None:
+        _current.emit("html", html)
     elif value is not None:
         print(repr(value))
 
