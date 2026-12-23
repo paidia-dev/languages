@@ -7,7 +7,8 @@
 import { format, inspect } from "./inspect.ts";
 
 export type Stream = "stdout" | "stderr";
-export type Print = (stream: Stream, text: string) => void;
+/** `false` says that the run is over (`print` of `serve()`): the program's console then throws. */
+export type Print = (stream: Stream, text: string) => unknown;
 
 /**
  * The key of the messages a program's worker sends its run (./worker-prelude.ts): a line of
@@ -26,8 +27,11 @@ export function isEnvelope(data: unknown): data is Envelope {
 /** The console's methods, printing through `print`. */
 export function consoleOf(print: Print): Record<string, (...args: unknown[]) => void> {
   let indent = "";
-  const write = (stream: Stream, text: string) =>
-    print(stream, `${indent === "" ? text : text.replace(/^/gm, indent)}\n`);
+  const write = (stream: Stream, text: string) => {
+    // A program that prints in a loop after a Stop ends at its next line, as it did when `print` threw.
+    if (print(stream, `${indent === "" ? text : text.replace(/^/gm, indent)}\n`) === false)
+      throw new Error("The run was stopped");
+  };
   const methods: Record<string, (...args: unknown[]) => void> = {
     log: (...a) => write("stdout", format(a)),
     info: (...a) => write("stdout", format(a)),

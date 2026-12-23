@@ -27,8 +27,7 @@ export async function loadExecute(): Promise<Execute> {
         signal.addEventListener("abort", stop, { once: true });
         worker.listen(
           (said: Said) => {
-            // What the worker sent before it was ended can still come, and `print` would throw.
-            if (signal.aborted) return;
+            // What the worker sent before it was ended can still come; `print` drops it.
             if (Array.isArray(said)) for (const { stream, text } of said) print(stream, text);
             else resolve(said);
           },

@@ -157,7 +157,8 @@ function start(java: Java, outputs: OutputDecl[]) {
               const at = stderr.lastIndexOf(UNCAUGHT);
               stderr = at < 0 ? stderr.slice(-UNCAUGHT.length) : stderr.slice(at, at + 65536);
             }
-            print(stream, text);
+            // The run is over: the program ends at its next line, as it did when `print` threw.
+            if (print(stream, text) === false) throw new Error("The run was stopped");
           },
         );
         const end = ending(outcome, stderr, document.text, (stack) =>

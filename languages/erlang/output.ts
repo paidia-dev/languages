@@ -222,9 +222,9 @@ export async function runner(
 
   const run = async (asked: ProduceContext) => {
     const { document, firstLine, context, stdin, argv, print, signal } = asked;
-    // Between a Stop and the program's end there is more to print, and `print` throws.
+    // Between a Stop and the program's end there is more to print, and `print` drops it.
     const write = written((stream, text) => {
-      if (!signal.aborted) print(stream, text);
+      print(stream, text);
     });
     let answer: Answer;
     try {

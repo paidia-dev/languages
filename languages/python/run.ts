@@ -146,7 +146,7 @@ async function start(config: Config) {
   };
 
   const lock = await fetch("pyodide-lock.json").then((r) => r.text());
-  let print: (stream: Stream, text: string) => void = () => {};
+  let print: (stream: Stream, text: string) => unknown = () => {};
   // Output of the interpreter itself, not of `sys.stdout`.
   const pyodide = await withIndex(() =>
     loadPyodide({
@@ -205,10 +205,8 @@ async function start(config: Config) {
           ["main.py", document.text],
         ];
 
-        // `print` and `emit` throw once the run is stopped: what the program still shows is dropped.
-        print = (stream, text) => {
-          if (!signal.aborted) ctx.print(stream, text);
-        };
+        // Once the run is stopped, `print` and `emit` say `false` and drop what the program still shows.
+        print = ctx.print;
         let answer: unknown;
         try {
           // The installation and the program each get the run's time limit (D57): the first
@@ -224,7 +222,7 @@ async function start(config: Config) {
             JSON.stringify(parts),
             (stream: Stream | "image", text: string) => {
               if (stream !== "image") print(stream, text);
-              else if (!signal.aborted) emit([{ kind: "image/svg+xml", data: text }]);
+              else emit([{ kind: "image/svg+xml", data: text }]);
             },
             stdin ?? "",
             JSON.stringify(argv ?? []),

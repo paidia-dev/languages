@@ -40,9 +40,8 @@ async function start(outputs: OutputDecl[]) {
         const flush = () => {
           clearTimeout(timer);
           timer = undefined;
-          // A stopped run takes no more.
-          if (pending.text !== "" && !signal.aborted)
-            emit([{ kind: "text/x-ansi", data: pending }]);
+          // A stopped run takes no more: `emit` says `false`.
+          if (pending.text !== "") emit([{ kind: "text/x-ansi", data: pending }]);
           pending = { ...pending, text: "" };
         };
         const print = (stream: Stream, text: string) => {
