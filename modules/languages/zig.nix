@@ -84,6 +84,7 @@ let
       // {
         id = "check";
         title = "Tests";
+        tests = true;
         kinds = [
           "application/vnd.playground.verdicts+json"
           "text/x-ansi"
