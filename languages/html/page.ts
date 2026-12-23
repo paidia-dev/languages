@@ -33,7 +33,7 @@ export function draw(id: "html" | "css", version: string, outputs: OutputDecl[])
     name: `${id}-page`,
     version,
     outputs,
-    features: ["files"],
+    features: ["documentContext"],
     produce: id === "html" ? { page, tree } : { page },
   });
 }

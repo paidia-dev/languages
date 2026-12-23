@@ -1,0 +1,9 @@
+Query {path a X}.
+Found solution:
+X = a
+Found solution:
+X = b
+Found solution:
+X = c
+No more solutions.
+Checked. 1 theorem proved.

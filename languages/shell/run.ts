@@ -47,7 +47,7 @@ async function start(config: Config) {
     name: "shell",
     version: config.version,
     outputs: config.outputs,
-    features: ["files"],
+    features: ["documentContext"],
     produce: {
       run: async ({ document, context, files, emit, stdin, argv, signal }) => {
         // The context files come first, in the same script; the shell then counts lines from

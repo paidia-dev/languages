@@ -9,9 +9,9 @@
  * command at a time, and the worker takes its messages between two of them. While you type a
  * command has a few seconds; what needs more is checked on Run.
  *
- * Files: the page's own beside the code, and the specifications of Abella's examples
- * (`Specification "stlc-weak-norm".`), which the page's come before. The host gives the page's
- * files with an output's request only, so the editor's side knows them from the last one.
+ * Files: the page's own beside the code, which the host tells with the document, and the
+ * specifications of Abella's examples (`Specification "stlc-weak-norm".`), which the page's come
+ * before.
  */
 import type { Item, Position } from "@paidia/protocol";
 import {
@@ -45,7 +45,6 @@ import {
 const scope = globalThis as unknown as {
   playground: { starting(promise: Promise<unknown>): void };
   fetch(path: string): Promise<Response>;
-  postMessage(message: string): void;
 };
 
 /** The time one command may take, in ms: while the reader types, for the goals, and on Run. */
@@ -73,12 +72,9 @@ scope.playground.starting(
 
 // --- The files beside a document --------------------------------------------
 
-/** The page's files of each document, as its last output request gave them. */
-const beside = new Map<string, File[]>();
-
 /** The files a document sees: the page's, and Abella's own specifications it names. */
-function filesOf(uri: string, text: string): string {
-  const own = beside.get(uri) ?? [];
+function filesOf({ text, files: page }: Document): string {
+  const own = page.map(({ name, text }): File => [name, text]);
   const names = new Set(own.map(([name]) => name));
   const files = [...own];
   const all = [text, ...own.map(([, t]) => t)].join("\n");
@@ -89,21 +85,8 @@ function filesOf(uri: string, text: string): string {
   return JSON.stringify(files);
 }
 
-const checkedOf = ({ uri, text }: { uri: string; text: string }): Checked =>
-  documents.open(uri, text, filesOf(uri, text));
-
-/** The document of an output's request, and the page's files with it. */
-function asked(ctx: ProduceContext): Checked {
-  const files = ctx.files.map(({ name, text }): File => [name, text]);
-  const { uri } = ctx.document;
-  if (JSON.stringify(files) !== JSON.stringify(beside.get(uri))) {
-    beside.set(uri, files);
-    // What the editor's side said of the document, it said without these files.
-    const shown = latest.get(uri);
-    if (shown?.text === ctx.document.text) void again(shown);
-  }
-  return checkedOf(ctx.document);
-}
+const checkedOf = (document: Document): Checked =>
+  documents.open(document.uri, document.text, filesOf(document));
 
 // --- Problems ----------------------------------------------------------------
 
@@ -124,7 +107,6 @@ function reason(outcome: Outcome, ms: number): string {
 }
 
 const OPENING = /^Opening: \.\/(.+)$/;
-const MISSING = /^There is no file (.+) beside the code\.$/;
 
 /** The problem of a command that failed. */
 function failure(checked: Checked, index: number, outcome: Outcome, ms: number): Problem {
@@ -258,26 +240,7 @@ async function diagnose(document: Document): Promise<Diagnostic[]> {
     running: telling(document, checked, checked.commands.at(-1)?.end ?? 0),
   });
   if (!stop()) serving.checking(document, []);
-  if (beside.has(document.uri)) return problems;
-  return problems.map((problem) => {
-    const file = MISSING.exec(problem.message)?.[1];
-    if (!file) return problem;
-    const message = `${file} is read when an output is asked for: until then the check stops here.`;
-    return { ...problem, severity: 3, message };
-  });
-}
-
-/** Says again what is wrong with a document: its files came after its text. */
-async function again(document: Document): Promise<void> {
-  const params = {
-    uri: document.uri,
-    version: document.version,
-    diagnostics: await diagnose(document),
-  };
-  if (latest.get(document.uri) === document)
-    scope.postMessage(
-      JSON.stringify({ jsonrpc: "2.0", method: "textDocument/publishDiagnostics", params }),
-    );
+  return problems;
 }
 
 /** The command an offset is in or right after, if any, and how many end before it. */
@@ -369,7 +332,7 @@ function definition(params: unknown) {
 
 /** The goals after the command the position is in, and what that command says. */
 async function goals(ctx: ProduceContext) {
-  const checked = asked(ctx);
+  const checked = checkedOf(ctx.document);
   const position = ctx.range?.start ?? START;
   const offset = checked.text.offset(position);
   const wanted = checked.commands.filter((c) => c.start < offset).length;
@@ -403,7 +366,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The run: each command that prints with what it prints, then what was proved, or what failed. */
 async function run(ctx: ProduceContext) {
-  const checked = asked(ctx);
+  const checked = checkedOf(ctx.document);
   let items: Item[] = [];
   let next = 0;
   let quick = QUICK;
@@ -456,7 +419,7 @@ const HOW: Record<string, string> = { proved: "proved", skip: "skipped", axiom: 
 
 /** The theorems and axioms of the document, or why it does not check. */
 async function theorems(ctx: ProduceContext) {
-  const checked = asked(ctx);
+  const checked = checkedOf(ctx.document);
   const { done, problems } = await check(checked, TYPING, stepping(ctx, checked, TYPING));
   if (ctx.signal.aborted) return "error" as const;
   const wrong = problems.filter((p) => p.severity !== 2);
@@ -498,7 +461,7 @@ const serving = serve({
   name: "abella",
   version: "0.1.0",
   outputs: OUTPUTS,
-  features: ["files"],
+  features: ["documentContext"],
   capabilities: { definitionProvider: true },
   diagnose,
   hover,

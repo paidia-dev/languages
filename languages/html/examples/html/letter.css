@@ -1,0 +1,17 @@
+article {
+  max-width: 24rem;
+  margin: auto;
+  padding: 1.5rem;
+  background: ivory;
+  color: #333;
+  font-family: Georgia, serif;
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+.name {
+  font-style: italic;
+  text-align: right;
+}

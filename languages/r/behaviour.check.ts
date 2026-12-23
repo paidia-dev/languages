@@ -24,11 +24,19 @@ interface Range {
 }
 
 let documents = 0;
-const open = (text: string) =>
-  pkg.open(text, { uri: `playground:///behaviour/doc${++documents}.R` });
+const open = (text: string, files: { name: string; text: string }[] = []) =>
+  pkg.open(text, {
+    uri: `playground:///behaviour/doc${++documents}.R`,
+    context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+  });
 
-async function produce(output: string, text: string, more: Record<string, unknown> = {}) {
-  const uri = open(text);
+/** What goes with a run besides its text. */
+interface More extends Record<string, unknown> {
+  files?: { name: string; text: string }[];
+}
+
+async function produce(output: string, text: string, { files, ...more }: More = {}) {
+  const uri = open(text, files);
   const { status, items: sent } = await pkg.produce(
     { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand", ...more },
     { timeoutMs: 180_000 },
@@ -53,7 +61,7 @@ async function produce(output: string, text: string, more: Record<string, unknow
     plots: items.filter((i: Item) => i.kind === "image/svg+xml").map((i: Item) => String(i.data)),
   };
 }
-const run = (text: string, more?: Record<string, unknown>) => produce("run", text, more);
+const run = (text: string, more?: More) => produce("run", text, more);
 
 /** The position of `|` in `text`, and the text without it. */
 function marked(text: string) {
@@ -354,7 +362,7 @@ await check("two runs at once do not mix", async () => {
 
 await check("a file beside the program is there to read", async () => {
   const { out } = await run("sum(read.csv('data.csv')$n)\n", {
-    context: [{ role: "file", name: "data.csv", text: "n\n1\n2\n" }],
+    files: [{ name: "data.csv", text: "n\n1\n2\n" }],
   });
   assert.equal(out, "[1] 3\n");
 });

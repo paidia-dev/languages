@@ -4245,10 +4245,9 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
 - **A term nested too deeply** (`s (s (s …))`) fills the browser's stack, and a message at the
   command says so.
 - **Files.** `Specification` and `Import` find the page's files, and `Specification` also the 33
-  specifications of Abella's own examples by name; pointing at the name shows the text. The editor
-  knows the page's files only once an output was asked for: the host sends them with that. Until
-  then a name it does not find is an information. A fault in a file is an error at the command
-  that reads it, in Abella's words: only a typing error in a `.mod` names the file and the line.
+  specifications of Abella's own examples by name; pointing at the name shows the text. A fault in a
+  file is an error at the command that reads it, in Abella's words: only a typing error in a `.mod`
+  names the file and the line.
 - **Left out.** The notes `Reading specification` and `Importing`, and writing a compiled file.
 
 **Elpi (`elpi`).** Elpi 4.1.3, a λProlog with constraints.
@@ -5071,3 +5070,15 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
   Lua in German; the largest is LLVM IR's, whose passes are values of an option (818 bytes in Greek and
   Thai, 669 in German; next is C's, at most 236). An English page fetches none. The manifest names each
   file with its hash, which adds 1.0 kB to it on every page (Lua's: 1.1 to 2.0 kB).
+
+### L71. The lock moves to framework 372def6: completions with places, files with the document (2026-12-23)
+
+- **Lock.** `paidia` moves to the framework's `372def6`. The dependencies of its npm packages are the same,
+  so the npm locks stay.
+- **Files with the document** (D179). HTML, Zig, R, Nix, Shell, Elpi and Abella name `documentContext`, no
+  longer `files`: the host sends the files before the text, so Abella's editor finds them before the first
+  Run. Each has an example with files. Elpi's language server still takes none: a program that accumulates
+  a file is checked for its syntax until it runs.
+- **Notices.** What Lean's and `rocq-server`'s jails hold was compared with the licence texts beside their
+  workers: Node there is `nodejs-slim`, without npm and Corepack. Lean's names Bash because
+  the jail holds it: the C compiler that `lake` names starts through a script.

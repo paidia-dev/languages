@@ -9,8 +9,8 @@
  *   that was stopped in the middle of a command, and after one that filled the stack.
  * - What the commands before it printed is shown while a long one runs.
  * - A command without end is named while the reader types, and does not hold the editor.
- * - The files beside the code are found, also by the editor's side once a run brought them; a
- *   fault in one is told with the file's name.
+ * - The files beside the code are found, by the editor's side too; a fault in one is told with
+ *   the file's name.
  * - What a run says at its end, of what was proved, skipped or left out.
  * - Hidden lines are not counted, and what they hold is not shown.
  */
@@ -162,51 +162,37 @@ for (const variant of [0, 1]) {
     next,
   );
 
-  // Files of the page.
-  const context = [
-    {
-      role: "file" as const,
-      name: "own.sig",
-      text: "sig own.\nkind i type.\ntype a, b i.\ntype e i -> i -> o.\n",
-    },
-    { role: "file" as const, name: "own.mod", text: "module own.\ne a b.\n" },
-  ];
-  const uri = pkg.open('Specification "own".\nTheorem edge : {e a b}.\nsearch.\n');
-  const [missing] = await pkg.diagnostics(uri);
-  expect(
-    name("a file that is not there"),
-    missing?.severity === 3 && missing.message.startsWith("own.sig is read when an output"),
-    missing,
-  );
-  const again = new Promise<unknown[]>((resolve) => {
-    const off = pkg.onNotification("textDocument/publishDiagnostics", (params) => {
-      const p = params as { uri: string; diagnostics: unknown[] };
-      if (p.uri !== uri) return;
-      off();
-      resolve(p.diagnostics);
+  // Files of the page, told with the text: the editor's side and a run read the same.
+  const signature = {
+    name: "own.sig",
+    text: "sig own.\nkind i type.\ntype a, b i.\ntype e i -> i -> o.\n",
+  };
+  const module = { name: "own.mod", text: "module own.\ne a b.\n" };
+  const uses = pkg.open("");
+  const told = async (files: { name: string; text: string }[]) => {
+    pkg.open('Specification "own".\nTheorem edge : {e a b}.\nsearch.\n', {
+      uri: uses,
+      context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
     });
-  });
-  const there = await produce(uri, { output: "run", context } as Params);
+    const [typed] = await pkg.diagnostics(uses);
+    const { status, items } = await produce(uses, { output: "run" });
+    return { typed, status, text: textOf(items), ran: problemsOf(items)[0] };
+  };
+  const there = await told([signature, module]);
   expect(
-    name("a file that is"),
-    there.status === "ok" && textOf(there.items) === "Checked. 1 theorem proved.\n",
+    name("a file beside the code"),
+    !there.typed && there.status === "ok" && there.text === "Checked. 1 theorem proved.\n",
     there,
   );
-  const said = await again;
-  expect(name("the editor's side knows it then"), said.length === 0, said);
-  const none = await produce(uri, { output: "run", context: [] } as Params);
-  const [gone] = problemsOf(none.items);
+  const none = await told([]);
   expect(
     name("a page that has no such file"),
-    gone?.severity === 1 && gone.message === "There is no file own.sig beside the code.",
-    gone,
+    [none.typed, none.ran].every(
+      (p) => p?.severity === 1 && p.message === "There is no file own.sig beside the code.",
+    ),
+    none,
   );
-  const faulty = context.map((f) =>
-    f.name === "own.mod" ? { ...f, text: "module own.\n\ne a b b.\n" } : f,
-  );
-  const [within] = problemsOf(
-    (await produce(uri, { output: "run", context: faulty } as Params)).items,
-  );
+  const { ran: within } = await told([signature, { ...module, text: "module own.\n\ne a b b.\n" }]);
   expect(
     name("a fault in a file"),
     within?.range.start.line === 0 && within.message.startsWith("own.mod, line 3: Typing error"),

@@ -113,6 +113,15 @@ let
       shows = [ "run" ];
     }
     {
+      name = "Files beside the code";
+      file = "files";
+      files = [
+        "stats.zig"
+        "readings.txt"
+      ];
+      shows = [ "run" ];
+    }
+    {
       name = "An error and its way";
       file = "errors";
       shows = [
@@ -221,6 +230,12 @@ let
             );
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.optionalAttrs (e ? files) {
+            files = map (path: {
+              inherit path;
+              source = "examples/${path}";
+            }) e.files;
+          }
         ) examples;
         license = "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception";
       };

@@ -51,7 +51,7 @@ test("the hidden parts and the files of a run", () => {
       { name: "t", role: "tests", text: "test {}" },
       { name: "s", role: "setup", text: "const std = 1;" },
     ],
-    files: [{ name: "a.txt", role: "file", text: "A" }],
+    files: [{ name: "a.txt", text: "A" }],
   } as unknown as Parameters<typeof producedOf>[0]);
   expect(source.text).toBe("const std = 1;\ncode\ntest {}");
   expect(source.files).toEqual([{ name: "a.txt", text: "A" }]);

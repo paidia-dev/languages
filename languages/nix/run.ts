@@ -57,7 +57,7 @@ async function start(): Promise<void> {
   serve({
     name: "nix",
     version: config.version,
-    features: ["files"],
+    features: ["documentContext"],
     outputs: config.outputs,
     produce: { ...outputs(PARTS, evaluate), ...outputs(["parsed"], parse) },
   });

@@ -186,9 +186,16 @@ const STATES = 4000;
 for (const variant of [0, 1]) {
   const pkg = await startPackage(dir, { variant });
   let count = 0;
-  const produce = async (output: string, text: string, params: object = {}) => {
-    const uri = pkg.open(text, { uri: `playground:///check/${count++}.thm` });
-    const request = { output, textDocument: { uri }, trigger: "run" as const, ...params };
+  const produce = async (
+    output: string,
+    text: string,
+    files: { name: string; text: string }[] = [],
+  ) => {
+    const uri = pkg.open(text, {
+      uri: `playground:///check/${count++}.thm`,
+      context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+    });
+    const request = { output, textDocument: { uri }, trigger: "run" as const };
     const { status, items } = await pkg.produce(request, { timeoutMs: 120_000 });
     return { uri, status, items: items as Item[] };
   };
@@ -202,15 +209,14 @@ for (const variant of [0, 1]) {
     const file = join(work, path);
     const text = readFileSync(file, "utf8");
     if (variant > 0 && text.length > SHORT) continue;
-    const context = readdirSync(dirname(file))
+    const files = readdirSync(dirname(file))
       .filter((name) => /\.(?:sig|mod|thm|thmod)$/.test(name) && name !== basename(file))
       .map((name) => ({
         name,
         text: readFileSync(join(dirname(file), name), "utf8"),
-        role: "file",
       }));
     const there = command(file, "--print-interactions");
-    const { uri, status, items } = await produce("run", text, { context });
+    const { uri, status, items } = await produce("run", text, files);
     expect(`${path}: its status`, status, there.ok ? "ok" : "error");
     expect(`${path}: its notes`, notes(textOf(items)), notes(there.printed));
     if (variant === 0 && text.length < STATES) {
@@ -237,8 +243,7 @@ for (const variant of [0, 1]) {
           textDocument: { uri },
           trigger: "demand",
           range: { start: position, end: position },
-          context,
-        } as Parameters<typeof pkg.produce>[0]);
+        });
         const item = shown.items.find((i) => i.kind.includes("goals"));
         const unfocused = textOf(shown.items as Item[]).startsWith("This part is proved.");
         if (item && !unfocused)

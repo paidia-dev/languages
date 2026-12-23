@@ -45,7 +45,7 @@ let
       # Stepping, what is still checked, a name's detail, and the page's files.
       features = [
         "checking"
-        "files"
+        "documentContext"
         "inspect"
         "steps"
       ];
@@ -137,6 +137,21 @@ let
             expectedOutputs.run = "examples/subject-reduction.expected";
           }
           {
+            name = "A specification of the page's own";
+            path = "examples/files.thm";
+            expectedOutputs.run = "examples/files.expected";
+            files = [
+              {
+                path = "paths.sig";
+                source = "examples/paths.sig";
+              }
+              {
+                path = "paths.mod";
+                source = "examples/paths.mod";
+              }
+            ];
+          }
+          {
             name = "Infinite lists";
             path = "examples/streams.thm";
             expectedOutputs.run = "examples/streams.expected";
@@ -222,6 +237,19 @@ in
             line = 2;
             character = 7;
             label = "truth";
+          };
+          documentContext = {
+            text = "Specification \"own\".\nTheorem edge : {e a b}.\nsearch.\n";
+            files = [
+              {
+                name = "own.sig";
+                text = "sig own.\nkind i type.\ntype a, b i.\ntype e i -> i -> o.\n";
+              }
+              {
+                name = "own.mod";
+                text = "module own.\ne a b.\n";
+              }
+            ];
           };
         };
         abella-examples = cp.checkLanguage pkgs abella { };

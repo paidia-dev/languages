@@ -100,9 +100,9 @@ const answers: [name: string, code: string, printed: string, given?: Given][] = 
     "[ (import ./own.nix 2) (builtins.readFile ./data.txt) ]",
     '[ 4 "é\\n" ]',
     {
-      context: [
-        { role: "file", name: "own.nix", text: "x: x * 2\n" },
-        { role: "file", name: "data.txt", text: "é\n" },
+      files: [
+        { name: "own.nix", text: "x: x * 2\n" },
+        { name: "data.txt", text: "é\n" },
       ],
     },
   ],

@@ -1,6 +1,6 @@
 /**
  * Checks that what a page gives reaches a script: the `run` output takes `stdin` and `argv`,
- * and the files beside the code (the feature `files`) are in its directory. Run by the
+ * and the files beside the code (the feature `documentContext`) are in its directory. Run by the
  * `shell-input` check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/shell/input.check.ts <package-dir>
@@ -16,12 +16,15 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 interface Input {
   stdin?: string;
   argv?: string[];
-  context?: { name: string; role: "file"; text: string }[];
+  files?: { name: string; text: string }[];
 }
 
 /** What `text` prints, run with the reader's input. */
-async function printed(text: string, input: Input): Promise<string> {
-  const uri = pkg.open(text, { uri: "playground:///check/input.sh" });
+async function printed(text: string, { files = [], ...input }: Input): Promise<string> {
+  const uri = pkg.open(text, {
+    uri: "playground:///check/input.sh",
+    context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+  });
   const result = await pkg.produce(
     { output: "run", textDocument: { uri }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
@@ -57,7 +60,7 @@ ask; echo "1 $answer"; while read -r line; do echo "2 $line"; ask; echo "3 $answ
   {
     name: "the files beside the code are in its directory",
     text: "wc -l < data/a.csv; ls -R\n",
-    input: { context: [{ name: "data/a.csv", role: "file", text: "x,1\ny,2\n" }] },
+    input: { files: [{ name: "data/a.csv", text: "x,1\ny,2\n" }] },
     want: "2\n.:\ndata\n\n./data:\na.csv\n",
   },
 ];

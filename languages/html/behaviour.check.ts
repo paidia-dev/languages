@@ -62,10 +62,6 @@ async function produce(pkg: Package, output: string, own: string, around: Around
     textDocument: { uri },
     trigger: output === "tree" ? "demand" : "run",
     firstLine,
-    context: [
-      ...(around.files ?? []).map((file) => ({ ...file, role: "file" as const })),
-      ...(around.after ? [{ name: "after", text: around.after, role: "after" as const }] : []),
-    ],
   });
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
   return { status, kinds: items.map((i) => i.kind), data: items.map((i) => i.data) };

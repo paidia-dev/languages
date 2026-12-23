@@ -25,8 +25,9 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import type { Manifest } from "@paidia/protocol";
 import type { Library } from "./evaluate.ts";
 import { startRuns } from "../runs.check.ts";
 
@@ -296,22 +297,30 @@ for (const line of expressions.filter((l) => l !== "" && !l.startsWith("# "))) {
 
 // The examples, in the package's own worker.
 const { open, produce, close } = await startRuns(dir, ".nix");
-for (const file of readdirSync(join(dir, "examples")).filter((f) => f.endsWith(".nix"))) {
-  const text = readFileSync(join(dir, "examples", file), "utf8");
+const { examples } = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as Manifest;
+for (const example of examples) {
+  const file = basename(example.path);
+  const text = readFileSync(join(dir, example.path), "utf8");
+  const files = (example.files ?? []).map(({ path, source }) => ({
+    name: path,
+    text: readFileSync(join(dir, source), "utf8"),
+  }));
   const page = join(home, "page");
   mkdirSync(page, { recursive: true });
+  for (const { name, text } of files) writeFileSync(join(page, name), text);
   const path = join(page, "main.nix");
   writeFileSync(path, text);
   const search = { NIX_PATH: `nixpkgs=${nixpkgs}` };
   const given = file === "input.nix" ? ["--argstr", "name", "Ada", "--arg", "count", "3"] : [];
-  const uri = open(text);
+  const uri = open(text, undefined, { files });
   const nix = (argv: string[]) => {
     const { status, out, err } = theirs(
       "nix-instantiate",
       ["--store", "dummy://?read-only=false", ...argv, path, ...given],
       { env: search },
     );
-    return { status, out, err: err.replaceAll(page, "/page") };
+    const here = (said: string) => said.replaceAll(page, "/page");
+    return { status, out: here(out), err: here(err) };
   };
 
   const eager = ["--eval", "--strict"];

@@ -84,6 +84,11 @@ let
           file = "card";
         }
         {
+          name = "A stylesheet beside the page";
+          file = "letter";
+          files."letter.css" = "letter.css";
+        }
+        {
           name = "An animation";
           file = "animation";
         }
@@ -114,12 +119,12 @@ let
         {
           name = "A card";
           file = "card";
-          markup = true;
+          files."index.html" = "card.html";
         }
         {
           name = "A menu";
           file = "menu";
-          markup = true;
+          files."index.html" = "menu.html";
         }
       ];
     };
@@ -186,13 +191,11 @@ let
             path = "examples/${e.file}.${id}";
           }
           // lib.optionalAttrs (e ? expectedOutputs) { inherit (e) expectedOutputs; }
-          // lib.optionalAttrs (e ? markup) {
-            files = [
-              {
-                path = "index.html";
-                source = "examples/${e.file}.html";
-              }
-            ];
+          // lib.optionalAttrs (e ? files) {
+            files = lib.mapAttrsToList (path: file: {
+              inherit path;
+              source = "examples/${file}";
+            }) e.files;
           }
         ) language.examples;
         license = "(MIT OR Apache-2.0) AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND CC0-1.0";

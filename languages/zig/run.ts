@@ -187,7 +187,7 @@ function start(
     name: "zig",
     version,
     outputs,
-    features: ["files"],
+    features: ["documentContext"],
     produce: {
       run,
       check,

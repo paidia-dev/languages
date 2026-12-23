@@ -206,7 +206,7 @@ let
                   "shellcheck.wasm"
                   "config.json"
                 ];
-                features = [ "files" ];
+                features = [ "documentContext" ];
                 policy = "wasm";
               }
             ];
@@ -217,6 +217,14 @@ let
           (example "Word frequencies" "words" { })
           (example "Arrays and functions" "inventory" { })
           (example "Files, find and xargs" "files" { })
+          (example "A table from a file" "sums" {
+            files = [
+              {
+                path = "sales.csv";
+                source = "examples/sales.csv";
+              }
+            ];
+          })
           (example "What ShellCheck sees" "quotes" {
             status = "error";
             expectedOutputs.check = "examples/quotes.check.expected";

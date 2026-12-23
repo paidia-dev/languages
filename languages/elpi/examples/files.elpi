@@ -1,0 +1,8 @@
+% Files beside the code: accumulate takes in the rules of one, and the program
+% reads another.
+
+accumulate family.
+
+main :- open_in "title.txt" S, input_line S Title, print Title.
+
+% ?- grandparent ada X.

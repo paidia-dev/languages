@@ -20,7 +20,7 @@ export interface Given {
   argv?: string[];
   firstLine?: number;
   /** The files beside the code. */
-  context?: { role: "file"; name: string; text: string }[];
+  files?: { name: string; text: string }[];
 }
 
 function show(status: string, all: Item[]): Shown {
@@ -46,13 +46,16 @@ export async function startRuns(dir: string, extension: string) {
   let documents = 0;
   let failed = 0;
 
-  const open = (text: string, uri = `playground:///check/${++documents}${extension}`) =>
-    pkg.open(text, { uri });
+  const open = (
+    text: string,
+    uri = `playground:///check/${++documents}${extension}`,
+    { files = [] }: Given = {},
+  ) => pkg.open(text, { uri, context: { firstLine: 0, codeStart: 0, afterLength: 0, files } });
 
   async function produce(
     uri: string,
     output: string,
-    given: Given = {},
+    { files: _, ...given }: Given = {},
     options: RunOptions = {},
   ): Promise<Shown> {
     const { status, items } = await pkg.produce(
@@ -84,7 +87,7 @@ export async function startRuns(dir: string, extension: string) {
       right: (...shown: Shown[]) => boolean,
     ): Promise<void> {
       const began = performance.now();
-      const uri = open(text);
+      const uri = open(text, undefined, given);
       const shown: Shown[] = [];
       for (const output of outputs) shown.push(await produce(uri, output, given));
       report(name, right(...shown), began, shown);

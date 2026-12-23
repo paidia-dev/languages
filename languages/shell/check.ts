@@ -34,14 +34,17 @@ async function produce(
     beside = {},
   }: { name?: string; signal?: AbortSignal; beside?: Record<string, string> } = {},
 ) {
-  const uri = pkg.open(text, { uri: `playground:///check/${name}.sh` });
+  const files = Object.entries(beside).map(([name, text]) => ({ name, text }));
+  const uri = pkg.open(text, {
+    uri: `playground:///check/${name}.sh`,
+    context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+  });
   const result = await pkg.produce(
     {
       output,
       textDocument: { uri },
       trigger: output === "run" ? "run" : "change",
       ...(stdin && { stdin }),
-      context: Object.entries(beside).map(([name, text]) => ({ name, text, role: "file" })),
     },
     { timeoutMs: 120_000, ...(signal && { signal }) },
   );

@@ -258,8 +258,13 @@ const INPUTS = ["", "\n", "one", "one\ntwothree\nfour", "é→λ\nab\n", "a\nbc"
 for (const variant of [0, 1]) {
   const pkg = await startPackage(dir, { variant });
   const of = (name: string) => `${variant === 0 ? "wasm" : "js"}: ${name}`;
-  const run = async (text: string, params: object = {}) => {
-    const uri = pkg.open(text);
+  const run = async (
+    text: string,
+    { files = [], ...params }: { files?: { name: string; text: string }[]; stdin?: string } = {},
+  ) => {
+    const uri = pkg.open(text, {
+      context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+    });
     const request = { output: "run", textDocument: { uri }, trigger: "run" as const, ...params };
     const { status, items } = await pkg.produce(request, { timeoutMs: 120_000 });
     pkg.notify("textDocument/didClose", { textDocument: { uri } });
@@ -290,12 +295,11 @@ for (const variant of [0, 1]) {
     if (variant > 0 && text.length > 400 && !MORE[file]) continue;
     const there = command(MORE[file] ? work : tests, ["-test", "-no-config", file], "");
     if (!there) continue;
-    const context = [...(MORE[file] ? [] : beside(file))].map((name) => ({
-      role: "file",
+    const files = [...(MORE[file] ? [] : beside(file))].map((name) => ({
       name,
       text: readFileSync(join(tests, name), "utf8"),
     }));
-    const { ok, items } = await run(text, { context });
+    const { ok, items } = await run(text, { files });
     if (items.some((i) => String(i.data).startsWith("There is no main"))) {
       expect(of(`${file}: no main`), there.ok, false);
       continue;

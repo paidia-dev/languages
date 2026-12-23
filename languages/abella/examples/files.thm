@@ -1,0 +1,12 @@
+% Paths in a graph. Its nodes, edges and paths are a specification of the page's
+% own: the files paths.sig and paths.mod beside the code.
+
+Specification "paths".
+
+Query {path a X}.
+
+Theorem path_trans : forall X Y Z,
+  {path X Y} -> {path Y Z} -> {path X Z}.
+induction on 1. intros. case H1.
+  search.
+  apply IH to H4 H2. search.

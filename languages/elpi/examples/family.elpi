@@ -1,0 +1,12 @@
+% Who is whose parent.
+
+kind person type.
+type ada, bea, cleo, dora person.
+
+pred parent o:person, o:person.
+parent ada bea.
+parent bea cleo.
+parent bea dora.
+
+pred grandparent o:person, o:person.
+grandparent A C :- parent A B, parent B C.

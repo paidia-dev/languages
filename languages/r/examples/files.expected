@@ -1,0 +1,9 @@
+    name group points
+1    Ada   red     91
+2   Alan  blue     78
+3  Grace   red     85
+4 Edsger  blue     80
+  group points
+1  blue     79
+2   red     88
+[1] "Ada"

@@ -261,6 +261,17 @@ let
             status = "error";
           }
           {
+            name = "A table from a file";
+            path = "examples/files.R";
+            expected = "examples/files.expected";
+            files = [
+              {
+                path = "scores.csv";
+                source = "examples/scores.csv";
+              }
+            ];
+          }
+          {
             name = "Input and arguments";
             path = "examples/input.R";
             expected = "examples/input.expected";

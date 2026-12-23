@@ -7,8 +7,8 @@
  * Nothing of the program runs here.
  *
  * Each document is a file `main.elpi` in a directory of its own, so that what one playground
- * accumulates is never another's. The host gives the files beside the code to the outputs only:
- * a program that accumulates one is not checked here beyond its syntax, and says so.
+ * accumulates is never another's. The server takes no file beside the code: a program that
+ * accumulates one is not checked here beyond its syntax, and says so.
  */
 import type { Position, Range } from "@paidia/protocol";
 import { type CompletionItem, type Diagnostic, type Document, serve } from "@paidia/worker";
@@ -120,7 +120,7 @@ const STOPPED: Diagnostic = {
 
 /** What it says when a check broke off: in the JavaScript variant a text that fills the stack. */
 const BROKEN = /^internal error: /;
-/** A file it does not find; the host gives this worker none. */
+/** A file it does not find: it takes none. */
 const MISSING = /^Parser: File (\S+) not found in:/;
 
 async function diagnose(document: Document): Promise<Diagnostic[]> {

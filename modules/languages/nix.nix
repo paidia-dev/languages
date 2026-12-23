@@ -161,6 +161,14 @@ let
       ];
     }
     {
+      name = "Files beside the code";
+      file = "files";
+      files = [
+        "total.nix"
+        "prices.json"
+      ];
+    }
+    {
       name = "An error and its trace";
       file = "error";
       status = "error";
@@ -308,7 +316,7 @@ let
                   "config.json"
                 ];
                 policy = "wasm";
-                features = [ "files" ];
+                features = [ "documentContext" ];
               }
             ];
           }
@@ -322,6 +330,12 @@ let
           }
           // lib.optionalAttrs (e ? shows) {
             expectedOutputs = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
+          }
+          // lib.optionalAttrs (e ? files) {
+            files = map (path: {
+              inherit path;
+              source = "examples/${path}";
+            }) e.files;
           }
           // lib.intersectAttrs {
             argv = null;

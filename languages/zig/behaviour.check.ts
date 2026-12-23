@@ -31,12 +31,22 @@ async function produce(
   { setup = "", tests, files = {}, ...given }: Given = {},
   options: RunOptions = { timeoutMs: 120_000 },
 ): Promise<Produced> {
-  const { text, firstLine } = composeDocument({ setup, prelude: "", code }, pkg.manifest);
-  const uri = pkg.open(text, { uri: `playground:///check${documents++}/main.zig` });
+  const { text, firstLine, codeStart } = composeDocument(
+    { setup, prelude: "", code },
+    pkg.manifest,
+  );
+  const uri = pkg.open(text, {
+    uri: `playground:///check${documents++}/main.zig`,
+    context: {
+      firstLine,
+      codeStart,
+      afterLength: 0,
+      files: Object.entries(files).map(([name, text]) => ({ name, text })),
+    },
+  });
   const trigger = ["run", "check"].includes(output) ? "run" : "change";
   const context: ContextFile[] = [
     ...(tests === undefined ? [] : [{ name: "tests.zig", text: tests, role: "tests" as const }]),
-    ...Object.entries(files).map(([name, text]) => ({ name, text, role: "file" as const })),
   ];
   try {
     return await pkg.produce(

@@ -144,7 +144,7 @@ let
                   "tail-calls"
                 ];
                 policy = "wasm";
-                features = [ "files" ];
+                features = [ "documentContext" ];
               }
               {
                 runtime = "js";
@@ -154,7 +154,7 @@ let
                   "web_api.bc.js"
                 ];
                 policy = "wasm";
-                features = [ "files" ];
+                features = [ "documentContext" ];
               }
             ];
           }
@@ -170,6 +170,21 @@ let
             name = "Goals that wait";
             path = "examples/constraints.elpi";
             expectedOutputs.run = "examples/constraints.expected";
+          }
+          {
+            name = "Files beside the code";
+            path = "examples/files.elpi";
+            expectedOutputs.run = "examples/files.expected";
+            files = [
+              {
+                path = "family.elpi";
+                source = "examples/family.elpi";
+              }
+              {
+                path = "title.txt";
+                source = "examples/title.txt";
+              }
+            ];
           }
           {
             name = "Arguments and input";

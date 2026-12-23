@@ -29,6 +29,10 @@ interface Item {
   data: unknown;
   id?: string;
 }
+interface File {
+  name: string;
+  text: string;
+}
 
 /** A program whose answers and output name the document they are of. */
 const lists = (name: string, n: number) => `kind item type.
@@ -139,10 +143,12 @@ for (const variant of [0, 1]) {
     items.flatMap((i) => (i.kind.includes("diagnostics") ? (i.data as Diagnostic[]) : []));
   const run = async (
     text: string,
-    params: object = {},
+    { files = [], ...params }: { files?: File[] } & Record<string, unknown> = {},
     options: Parameters<typeof pkg.produce>[1] = {},
   ) => {
-    const uri = pkg.open(text);
+    const uri = pkg.open(text, {
+      context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+    });
     const request = { output: "run", textDocument: { uri }, trigger: "run" as const, ...params };
     const { status, items } = await pkg.produce(request, { timeoutMs: 20_000, ...options });
     return { status, items: items as Item[] };
@@ -224,16 +230,15 @@ for (const variant of [0, 1]) {
   expect(of("a run after it"), next.ok, next);
 
   // Files of the page.
-  const file = (name: string, text: string) => ({ role: "file", name, text });
-  const context = [
-    file("lib.elpi", "pred from-lib o:int.\nfrom-lib 1.\nfrom-lib 2.\n"),
-    file("data.txt", "one line\nañother"),
+  const files = [
+    { name: "lib.elpi", text: "pred from-lib o:int.\nfrom-lib 1.\nfrom-lib 2.\n" },
+    { name: "data.txt", text: "one line\nañother" },
   ];
   const uses = `accumulate lib.
 main :- open_in "data.txt" S, input_line S A, input_line S B, print A B.
 % ?- from-lib X.
 `;
-  const there = await run(uses, { context });
+  const there = await run(uses, { files });
   expect(
     of("files beside the code"),
     there.status === "ok" &&
@@ -248,10 +253,8 @@ main :- open_in "data.txt" S, input_line S A, input_line S B, print A B.
       missing.range.start.line === 0,
     missing,
   );
-  const wrong = problems(
-    (await run("accumulate lib.\n", { context: [file("lib.elpi", '\npred p o:int.\np "a".\n')] }))
-      .items,
-  );
+  const faulty = [{ name: "lib.elpi", text: '\npred p o:int.\np "a".\n' }];
+  const wrong = problems((await run("accumulate lib.\n", { files: faulty })).items);
   expect(
     of("an error in a file is at what takes it in"),
     wrong[0]?.range.start.line === 0 && wrong[0].message.startsWith("lib.elpi, line 3: literal"),

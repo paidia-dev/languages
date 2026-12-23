@@ -247,6 +247,6 @@ serve({
   name: "elpi",
   version: "0.1.0",
   outputs: OUTPUTS,
-  features: ["files"],
+  features: ["documentContext"],
   produce: { run },
 });
