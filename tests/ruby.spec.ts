@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -100,6 +101,24 @@ test("Ruby runs a program, answers hover and completion, and shows a syntax erro
   expect(blocks.streamed).toContain("200");
 
   await expectLongPrint(page, "ruby", "playground:///ruby/long.rb", `print "x" * ${LONG}\n`);
+
+  await expectVerdicts(page, "ruby", "playground:///ruby/check.rb", {
+    code: "def total(xs)\n  xs.fetch(0)\nend\n",
+    tests: [
+      'require "minitest/autorun"',
+      "class TotalTest < Minitest::Test",
+      "  def test_one = assert_equal(1, total([1]))",
+      "  def test_none = total([])",
+      "  def test_two = assert_equal(3, total([1, 2]))",
+      "end",
+      "",
+    ].join("\n"),
+    verdicts: [
+      "ok test_one",
+      "FAIL test_none: index 0 outside of array bounds: 0...0 (IndexError)",
+      "FAIL test_two: Expected: 3\n  Actual: 1",
+    ],
+  });
 
   // The outputs that do not run the program.
   const types = await run("types", "class Point\n  def x = 1\nend\nPoint.new.x\n", "types");

@@ -11,6 +11,8 @@
 #                            cancellation
 #   checks.ruby-examples     the examples again, as the kit does not count them separately
 #   checks.ruby-input        `gets`, ARGF and ARGV (languages/ruby/input.check.ts)
+#   checks.ruby-tests        a page's tests: their verdicts, an exception, a loop
+#                            (languages/ruby/tests.check.ts)
 #   checks.ruby-behaviour    the standard library, what cannot work and how it says so, hidden
 #                            code, deep recursion, fibers, the editor's answers
 #                            (languages/ruby/behaviour.check.ts)
@@ -28,7 +30,7 @@
 # Two workers (the framework's docs/protocol.md §3), both on the same ruby.wasm:
 #   lsp   a Ruby that stays: Prism for diagnostics, TypeProf and RBS for hover and completion
 #         (languages/ruby/server.rb).
-#   run   `run` (a fresh Ruby for each run), and `types`, `bytecode` and `tree`, from a Ruby that
+#   run   `run` and `check` (a fresh Ruby for each), and `types`, `bytecode` and `tree`, from a Ruby that
 #         stays, started at the first of them.
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
@@ -52,6 +54,8 @@ let
   diagnostics = "application/vnd.playground.diagnostics+json";
   code = "application/vnd.playground.code+json";
 
+  tests = import ./_tests.nix;
+
   outputs = [
     {
       id = "run";
@@ -67,6 +71,7 @@ let
       ];
       timeoutMs = 20000;
     }
+    (tests.output 20000)
     {
       id = "types";
       title = "Types";
@@ -136,6 +141,7 @@ let
           "server.ts"
           "site.ts"
           "run.rb"
+          "place.rb"
           "server.rb"
           "gemspec.rb"
           "signatures.rb"
@@ -249,6 +255,7 @@ let
           (example "An uncaught exception" "runtime-error" // { status = "error"; })
           (example "A syntax error" "syntax-error" // { status = "error"; })
           (example "Input and arguments" "input")
+          (tests.example "rb")
         ];
         license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND dtoa AND Zlib AND BSL-1.0 AND Unicode-3.0 AND MIT AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later WITH Bison-exception-2.2";
       };
@@ -313,6 +320,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "rb") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            tests.shared
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];
@@ -397,6 +405,11 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "node languages/ruby/input.check.ts ${ruby}";
+        };
+
+        ruby-tests = tests.check config {
+          id = "ruby";
+          package = ruby;
         };
 
         ruby-behaviour = config.npmTask {

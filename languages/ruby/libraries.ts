@@ -133,6 +133,7 @@ await buildLibraries(async ({ libraries, sources }, [wasm, bundles, ruby]) => {
     for (const { files } of from) addFiles(root, Object.fromEntries(files));
     addFiles(root, {
       "playground/run.rb": readFileSync(here("run.rb"), "utf8"),
+      "playground/place.rb": readFileSync(here("place.rb"), "utf8"),
       "main.rb": `begin
   require ARGV[0]
 rescue ScriptError, StandardError, SystemStackError => error

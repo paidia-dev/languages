@@ -1,0 +1,3 @@
+ok test_adds_the_numbers
+ok test_the_order_does_not_matter
+ok test_the_sum_of_nothing_is_zero

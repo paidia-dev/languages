@@ -54,6 +54,22 @@ export function addFiles(
   }
 }
 
+/** A file that hands on what is written to it, each piece as it comes. */
+export class ToldFile extends File {
+  readonly #told: (text: string) => void;
+
+  constructor(told: (text: string) => void) {
+    super([]);
+    this.#told = told;
+  }
+
+  path_open() {
+    const decoder = new TextDecoder();
+    const told = (bytes: Uint8Array) => this.#told(decoder.decode(bytes, { stream: true }));
+    return { ret: 0, fd_obj: new ConsoleStdout(told) };
+  }
+}
+
 /** The text of a file of the tree, or `undefined` if there is none. */
 export function readFile(root: Map<string, Inode>, path: string): string | undefined {
   let at: Inode | undefined = new Directory(root);
