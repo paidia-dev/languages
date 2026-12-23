@@ -14,7 +14,8 @@
   {
     "id": "check",
     "title": "Checks",
-    "triggers": ["demand"],
+    "tests": true,
+    "triggers": ["run"],
     "kinds": [
       "application/vnd.playground.verdicts+json",
       "application/vnd.playground.diagnostics+json"

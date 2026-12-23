@@ -296,6 +296,12 @@ let
             expected = "examples/effect.expected";
           }
           {
+            name = "Tests";
+            path = "examples/tests.ml";
+            tests = "examples/tests.tests.ml";
+            expectedOutputs.check = "examples/tests.check.expected";
+          }
+          {
             name = "A type error";
             path = "examples/type-error.ml";
             expected = "examples/type-error.expected";

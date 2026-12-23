@@ -263,6 +263,12 @@ let
             expected = "examples/later-use.expected";
           }
           {
+            name = "Tests";
+            path = "examples/tests.ml";
+            tests = "examples/tests.tests.ml";
+            expectedOutputs.check = "examples/tests.check.expected";
+          }
+          {
             name = "A mode error";
             path = "examples/mode-error.ml";
             expected = "examples/mode-error.expected";
