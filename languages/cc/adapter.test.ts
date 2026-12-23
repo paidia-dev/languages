@@ -118,6 +118,13 @@ describe("adapt", () => {
     ]);
   });
 
+  it("sets in the body of a statement that a completion puts in", () => {
+    const { received, answer } = connected();
+    const put = (newText: string) => ({ label: "if", textEdit: { newText } });
+    answer({ id: 1, result: { items: [put("if ($1) {\n$0\n}")] } });
+    expect(received).toMatchObject([{ result: { items: [put("if ($1) {\n\t$0\n}")] } }]);
+  });
+
   it("puts a diagnostic's notes into its message, without line numbers", async () => {
     const { say, next, received, answer } = connected();
     say(open("int x;\nint x();\n"));

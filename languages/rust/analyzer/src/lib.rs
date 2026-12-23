@@ -27,7 +27,7 @@ use ra_ap_ide::{
 };
 use ra_ap_ide_db::{
     base_db::FileChange, imports::insert_use::{ImportGranularity, InsertUseConfig},
-    ChangeWithProcMacros,
+    ChangeWithProcMacros, SnippetCap,
 };
 use ra_ap_intern::Symbol;
 use ra_ap_paths::{AbsPathBuf, Utf8PathBuf};
@@ -156,6 +156,9 @@ struct Completion {
     sort_text: String,
     #[serde(rename = "textEdit")]
     text_edit: TextEdit,
+    /// 2, LSP's snippet, if the text has places to go on at.
+    #[serde(rename = "insertTextFormat", skip_serializing_if = "Option::is_none")]
+    insert_text_format: Option<u8>,
     #[serde(rename = "additionalTextEdits", skip_serializing_if = "Vec::is_empty")]
     additional_text_edits: Vec<TextEdit>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -400,8 +403,10 @@ impl Session {
                     detail: item.detail.clone().or_else(|| item.label.detail_left.as_ref().map(|d| d.to_string())),
                     documentation: item.documentation.as_ref().map(|d| d.as_str().to_owned()),
                     filter_text: item.lookup().to_owned(),
-                    sort_text: format!("{i:05}"),
+                    // The most relevant first: a name in scope before one that needs an import.
+                    sort_text: format!("{:08x}{i:05}", !item.relevance.score()),
                     text_edit,
+                    insert_text_format: item.is_snippet.then_some(2),
                     additional_text_edits: additional,
                     deprecated: item.deprecated,
                 }
@@ -485,10 +490,10 @@ fn completion_config() -> CompletionConfig<'static> {
         enable_turbofish: true,
         term_search_fuel: 200,
         full_function_signatures: false,
-        callable: Some(CallableSnippets::AddParentheses),
+        callable: Some(CallableSnippets::FillArguments),
         add_colons_to_module: false,
         add_semicolon_to_unit: false,
-        snippet_cap: None,
+        snippet_cap: SnippetCap::new(true),
         insert_use: InsertUseConfig {
             granularity: ImportGranularity::Crate,
             enforce_granularity: true,

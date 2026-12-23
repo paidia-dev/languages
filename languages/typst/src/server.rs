@@ -394,14 +394,17 @@ impl Server {
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                let apply = c.apply.as_ref().unwrap_or(&c.label);
-                let snippet = c.apply.as_ref().is_some_and(|a| a.contains("${"));
+                let template = c.apply.as_ref().filter(|a| a.contains("${"));
+                let text = match template {
+                    Some(template) => snippet(template),
+                    None => c.apply.as_ref().unwrap_or(&c.label).to_string(),
+                };
                 let mut item = json!({
                     "label": c.label.as_str(),
                     "kind": completion_kind(&c.kind),
                     "sortText": format!("{i:05}"),
-                    "textEdit": { "range": replace, "newText": apply.as_str() },
-                    "insertTextFormat": if snippet { 2 } else { 1 },
+                    "textEdit": { "range": replace, "newText": text },
+                    "insertTextFormat": if template.is_some() { 2 } else { 1 },
                 });
                 if let Some(detail) = &c.detail {
                     item["detail"] = json!(detail.as_str());
@@ -494,6 +497,37 @@ fn render(compiled: &Compiled) -> Value {
     }
 }
 
+/// A template of typst-ide's (`${name}(${})`) as LSP writes one: its places numbered in their order,
+/// an empty one at the end as where the cursor stays.
+fn snippet(template: &str) -> String {
+    let literal = |text: &str| {
+        text.chars().fold(String::new(), |mut out, c| {
+            if matches!(c, '\\' | '$' | '}') {
+                out.push('\\');
+            }
+            out.push(c);
+            out
+        })
+    };
+    let mut pieces = template.split("${");
+    let mut out = literal(pieces.next().unwrap_or_default());
+    for (i, piece) in pieces.enumerate() {
+        let (inside, after) = piece.split_once('}').unwrap_or((piece, ""));
+        // `2:2` has a number already.
+        let text = match inside.split_once(':') {
+            Some((number, text)) if number.parse::<u8>().is_ok() => text,
+            _ => inside,
+        };
+        let number = i + 1;
+        match (text, after) {
+            ("", "") => out.push_str("$0"),
+            _ => out.push_str(&format!("${{{number}:{}}}", literal(text))),
+        }
+        out.push_str(&literal(after));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,6 +581,15 @@ mod tests {
         assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
         assert_eq!(out[0]["params"]["version"], 3);
         assert_eq!(out[0]["params"]["diagnostics"][0]["severity"], 1);
+    }
+
+    #[test]
+    fn a_completion_has_its_places_as_lsp_writes_them() {
+        assert_eq!(snippet("import \"@${}\": ${}"), "import \"@${1:}\": $0");
+        assert_eq!(snippet("$${x}$"), "\\$${1:x}\\$");
+        assert_eq!(snippet("{ ${} }"), "{ ${1:} \\}");
+        assert_eq!(snippet("${x}_${2:2}"), "${1:x}_${2:2}");
+        assert_eq!(snippet("for ${x} in ${(a: 1)} {}"), "for ${1:x} in ${2:(a: 1)} {\\}");
     }
 
     #[test]

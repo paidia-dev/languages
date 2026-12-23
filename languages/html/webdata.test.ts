@@ -1,10 +1,8 @@
 import { expect, test } from "vitest";
 import { getDefaultCSSDataProvider } from "vscode-css-languageservice";
-import { getLanguageService, TextDocument } from "vscode-html-languageservice";
 import { htmlData as original } from "vscode-html-languageservice/lib/esm/languageFacts/data/webCustomData.js";
 import { CSS_FACTS, HTML_FACTS } from "./facts.ts";
 import { classesIn, idsIn, selectorsIn } from "./names.ts";
-import { plain } from "./plain.ts";
 import { Styles } from "./styles.ts";
 import { cssData, htmlData } from "./webdata.ts";
 import { AT_RULES, ATTRIBUTES, ELEMENTS, PROPERTIES } from "./words.ts";
@@ -62,15 +60,13 @@ test("a property with words is offered before one without", () => {
   expect(order.indexOf("color")).toBeLessThan(order.indexOf("alignment-baseline"));
 });
 
-test("what is put in ends where the reader types on", () => {
-  const service = getLanguageService();
-  const text = TextDocument.create("file:///a", "html", 1, "<p ");
-  const cursor = { line: 0, character: 3 };
-  const { items } = service.doComplete(text, cursor, service.parseHTMLDocument(text));
-  const attribute = plain(items).find(({ label }) => label === "class");
-  expect(attribute?.textEdit?.newText).toBe("class=");
-  const put = new Styles("p { color: ").completion({ line: 0, character: 11 });
-  expect(put.find(({ label }) => label === "rgb")?.textEdit?.newText).toBe("rgb(");
+test("a function is put in with a place for its value, not with the example in its name", () => {
+  const put = new Styles("p { transform: ").completion({ line: 0, character: 15 });
+  expect(put.find(({ label }) => label.startsWith("rotateX"))).toMatchObject({
+    label: "rotateX()",
+    insertTextFormat: 2,
+    textEdit: { newText: "rotateX($1)" },
+  });
 });
 
 test("a media query's features and their values are offered", () => {

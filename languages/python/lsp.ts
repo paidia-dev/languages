@@ -41,6 +41,8 @@ interface Completion {
   name: string;
   kind: number | undefined;
   detail: string | undefined;
+  /** What goes in where it is not the name: `sep=`, or a name behind its module. */
+  insert_text: string | undefined;
   additional_text_edits: TyEdit[] | undefined;
 }
 interface Workspace {
@@ -227,8 +229,11 @@ async function start() {
     hover: (document, position) =>
       workspace.hover(sync(document), at(position))?.markdown.trim() || null,
     completion: (document, position) =>
-      workspace.completions(sync(document), at(position)).map((c) => ({
+      workspace.completions(sync(document), at(position)).map((c, i) => ({
         label: c.name,
+        insertText: c.insert_text ?? c.name,
+        // ty gives the likeliest first.
+        sortText: String(i).padStart(5, "0"),
         // ty's kinds are LSP's, shifted down by one (Text is 0, LSP's is 1).
         kind: c.kind === undefined ? 1 : c.kind + 1,
         ...(c.detail === undefined ? {} : { detail: c.detail }),

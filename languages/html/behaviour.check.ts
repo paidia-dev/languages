@@ -156,7 +156,7 @@ try {
     ["/main"],
   );
   expect(
-    "an attribute is put in up to its value, and none runs a script",
+    "an attribute is put in with a place for its value, and none runs a script",
     (
       (await ask(html, "<p >", "completion", at(0, 3))) as {
         label: string;
@@ -165,7 +165,7 @@ try {
     )
       .filter(({ label }) => /^(class|onclick)$/.test(label))
       .map(({ textEdit }) => textEdit.newText),
-    ["class="],
+    ['class="$1"'],
   );
   expect(
     "the classes of the stylesheet are offered",

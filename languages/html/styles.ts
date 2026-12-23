@@ -17,7 +17,6 @@ import {
 import { bare, checkEnds, startOf } from "./ends.ts";
 import { CSS_FACTS } from "./facts.ts";
 import { type File, fileAt, leavesPage } from "./files.ts";
-import { plain } from "./plain.ts";
 import { similar } from "./similar.ts";
 import { checkValues } from "./values.ts";
 import { cssData } from "./webdata.ts";
@@ -167,7 +166,7 @@ export class Styles {
     });
     const have = new Set(items.map((item) => item.label));
     const more = this.#namesAt(position, names).filter((item) => !have.has(item.label));
-    return [...plain(items), ...more];
+    return [...(items as CompletionItem[]), ...more];
   }
 
   /** The markup's names where a selector stands and a `.` or `#` was typed. */

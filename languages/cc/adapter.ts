@@ -71,6 +71,7 @@ interface Item {
   label: string;
   labelDetails?: { detail?: string };
   detail?: string;
+  textEdit?: { range: object; newText: string };
 }
 
 export interface Program {
@@ -87,8 +88,12 @@ export interface Program {
   close(): void;
 }
 
-/** clangd gives the type that a function returns, its name and its parameters each apart. */
+/**
+ * clangd gives the type that a function returns, its name and its parameters each apart; and the body
+ * of a statement (`if (…) {`) as a line that is not set in.
+ */
 function complete({ labelDetails, ...item }: Item): Item {
+  if (item.textEdit) item.textEdit.newText = item.textEdit.newText.replace(/\{\n(?=\$)/g, "{\n\t");
   const type = item.detail ?? "";
   const parameters = labelDetails?.detail ?? "";
   if (type === "" && parameters === "") return item;

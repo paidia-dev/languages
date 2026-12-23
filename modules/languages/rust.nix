@@ -380,7 +380,7 @@ in
             text = "fn main() {\n    let v = vec![1, 2, 3];\n    v.ite\n}\n";
             line = 2;
             character = 9;
-            label = "iter";
+            label = "iter()";
           };
         };
 

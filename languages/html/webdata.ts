@@ -74,6 +74,9 @@ interface Entry {
   references?: { url: string }[];
 }
 
+/** `rotateX()` for `rotateX('angle')`: the service puts in what is between the brackets, too. */
+const callOf = (value: string) => value.replace(/\(.+\)$/, "()");
+
 function lean(entry: Entry): Lean {
   const { status, baseline, browsers, references } = entry;
   const told =
@@ -91,7 +94,7 @@ function lean(entry: Entry): Lean {
     ...(entry.syntax ? { syntax: entry.syntax } : {}),
     ...(entry.atRule ? { atRule: entry.atRule } : {}),
     ...(entry.restrictions ? { restrictions: entry.restrictions } : {}),
-    ...(entry.values ? { values: [...new Set(entry.values.map((v) => v.name))] } : {}),
+    ...(entry.values ? { values: [...new Set(entry.values.map((v) => callOf(v.name)))] } : {}),
     ...(entry.valueSet ? { valueSet: entry.valueSet } : {}),
     ...(entry.void ? { void: true as const } : {}),
     ...(entry.attributes ? { attributes: entry.attributes.map(lean) } : {}),

@@ -39,7 +39,7 @@ const violations = (page: Page) => {
   return found;
 };
 
-test("a page follows its text in place, a mistake is marked, and the tree says what was added", async ({
+test("a page follows its text in place, a mistake is marked, a completion goes on, and the tree says what was added", async ({
   page,
 }) => {
   const found = violations(page);
@@ -61,6 +61,16 @@ test("a page follows its text in place, a mistake is marked, and the tree says w
   await expect(marks).toHaveText(["style", "colr"]);
   await page.keyboard.type(">");
   await expect(marks).toHaveText(["colr"]);
+
+  // An attribute comes with a place for its value; Tab leads behind it.
+  await page.keyboard.type("<p cl");
+  await expect(page.locator(".cm-tooltip-autocomplete li[aria-selected]")).toContainText("class");
+  await page.waitForTimeout(200); // the list ignores Enter for a moment after it opens
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("note");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(">Typed</p>");
+  await expect(drawn(page, "page").locator("p.note")).toHaveText("Typed");
 
   await page.locator("#page").getByRole("tab", { name: "Tree" }).click();
   await expect(page.locator("#page .pg-item-tree")).toContainText("<tbody>, added by the browser");

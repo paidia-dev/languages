@@ -30,8 +30,16 @@ const URI_KEYS = new Set(["uri", "rootUri", "targetUri", "scopeUri", "oldUri", "
 /** The ids of the worker's own requests to the server, apart from the host's. */
 const OWN = "paidia-typescript:";
 
-/** The inlay hints the editor shows: TypeScript's, as VS Code's settings name them. */
+/**
+ * What the editor shows, as VS Code's settings name it: TypeScript's inlay hints, and completions that
+ * put in all of a method which a class or an object lacks.
+ */
 export const PREFERENCES = {
+  suggest: {
+    classMemberSnippets: { enabled: true },
+    objectLiteralMethodSnippets: { enabled: true },
+  },
+  format: { indentSize: 2 },
   inlayHints: {
     parameterNames: { enabled: "literals", suppressWhenArgumentMatchesName: true },
     parameterTypes: { enabled: true },

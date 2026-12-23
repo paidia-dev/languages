@@ -19,7 +19,6 @@ import { elementsOf, parsePage } from "./parse.ts";
 import { diagnose } from "./problems.ts";
 import { cssIn, cssOf } from "./regions.ts";
 import { CAPABILITIES, editorRequests, reader } from "./requests.ts";
-import { plain } from "./plain.ts";
 import { markdownOf, Styles } from "./styles.ts";
 import { htmlData } from "./webdata.ts";
 
@@ -87,8 +86,10 @@ class Page {
       return this.styles.completion(position, selectorsIn(this.#document.text));
     asked.length = 0;
     const { items: all } = service.doComplete(this.text, position, this.tree);
-    // No script runs in the page that is drawn.
-    const items = plain(all).filter(({ label }) => !/^on[a-z]+$/.test(label));
+    const { endTagStart } = this.tree.findNodeAt(this.text.offsetAt(position));
+    // No script runs in the page that is drawn. An end tag is for an element that has none yet.
+    const not = endTagStart === undefined ? /^on[a-z]+$/ : /^(on[a-z]+$|<\/)/;
+    const items = all.filter(({ label }) => !not.test(label)) as CompletionItem[];
     const named = asked.at(-1);
     if (!named) return items;
     // One of several classes is replaced alone.
@@ -153,7 +154,8 @@ serve({
   version: VERSION,
   features: ["documentContext"],
   capabilities: {
-    completionProvider: { triggerCharacters: ["<", "/", ">", '"', "'", "=", " ", ":", "."] },
+    // Not `>`: a list with the end tag would open there, and take the Enter that begins a line.
+    completionProvider: { triggerCharacters: ["<", "/", '"', "'", "=", " ", ":", "."] },
     ...CAPABILITIES,
   },
   diagnose: ({ text, files, codeStart: from, codeEnd: to }) =>

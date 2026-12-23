@@ -1,0 +1,36 @@
+--- a/src/Main/langserver/LanguageServer/Handler/Completion.hs
++++ b/src/Main/langserver/LanguageServer/Handler/Completion.hs
+@@ -37,7 +37,7 @@
+ import Language.LSP.VFS (VirtualFile (VirtualFile), virtualFileText)
+ import Common.Name
+     ( Name(..), ModuleName,
+-      isHiddenName, isHandlerConName,
++      isHiddenName, isHandlerConName, isImplicitParamName,
+       nameIsNil,
+       showPlain,
+       nameNil,
+@@ -395,8 +395,10 @@
+       insertText = Nothing
+       insertTextFormat = Just InsertTextFormat_Snippet
+       insertTextMode = Nothing
++      -- Koka fills in the implicit and the optional ones: a place for each would have to be deleted.
+       arguments = case splitFunScheme funType
+-        of Just (tvars, pars, eff, res) -> pars
++        of Just (tvars, pars, eff, res) ->
++             filter (\(name, tp) -> not (isImplicitParamName name || isOptional tp)) pars
+            Nothing -> []
+       numArgs = length arguments - (if hasDotPrefix then 1 else 0)
+       -- trailingFunArgTp = case arguments
+@@ -444,9 +446,9 @@
+     command
+     xdata
+   where
+-    indentation = T.length $ T.takeWhile (== ' ') line
+-    clauseIndentation = T.replicate indentation " "
+-    clauseBodyIndentation = T.replicate (indentation + 2) " "
++    -- The client adds the indentation of the line.
++    clauseIndentation = "  "
++    clauseBodyIndentation = "    "
+     typeName = conInfoTypeName conInfo
+     typeNameId = T.replace "@hnd-" "" $ T.pack $ nameStem typeName
+     label = "handler for " <> typeNameId

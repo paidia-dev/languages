@@ -13,7 +13,7 @@
  * start in Chromium inside the frame's opaque origin).
  */
 import type * as TS from "typescript";
-import { type Document, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
 import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
 import { thereIs } from "./library.ts";
 import { lineStarts, offsetAt, positionAt } from "./positions.ts";
@@ -73,6 +73,16 @@ const HINTS: TS.UserPreferences = {
   includeInlayPropertyDeclarationTypeHints: true,
   includeInlayFunctionLikeReturnTypeHints: true,
   includeInlayEnumMemberValueHints: true,
+};
+
+/**
+ * What a completion may put in beside a name: `this.` before a member, brackets where a property needs
+ * them (`o["a-b"]`), and a `case` for each value that is left. TypeScript offers whole methods in its
+ * own files only.
+ */
+const COMPLETES: TS.UserPreferences = {
+  includeCompletionsWithInsertText: true,
+  includeCompletionsWithSnippetText: true,
 };
 
 /** LSP's CompletionItemKind for TypeScript's ScriptElementKind. */
@@ -240,12 +250,31 @@ function start(libs: Record<string, string>, site: SiteTypes) {
             newText: module,
           },
         }));
-      const completions = service.getCompletionsAtPosition(name, offset, {});
-      return (completions?.entries ?? []).map((entry) => ({
-        label: entry.name,
-        kind: COMPLETION_KIND[entry.kind] ?? 1,
-        detail: entry.kind,
-      }));
+      const completions = service.getCompletionsAtPosition(name, offset, COMPLETES, {
+        ...ts.getDefaultFormatCodeSettings("\n"),
+        indentSize: 2,
+      });
+      return (completions?.entries ?? []).map((entry): CompletionItem => {
+        const { name: label, insertText, isSnippet, labelDetails, replacementSpan: span } = entry;
+        return {
+          label: label + (labelDetails?.detail ?? ""),
+          kind: COMPLETION_KIND[entry.kind] ?? 1,
+          detail: entry.kind,
+          filterText: label,
+          ...(isSnippet ? { insertTextFormat: 2 } : {}),
+          ...(span
+            ? {
+                textEdit: {
+                  range: {
+                    start: positionAt(starts, span.start),
+                    end: positionAt(starts, span.start + span.length),
+                  },
+                  newText: insertText ?? label,
+                },
+              }
+            : { insertText: insertText ?? label }),
+        };
+      });
     },
     requests: {
       // The document is the last one `diagnose` saw: the server runs it on every open and change.

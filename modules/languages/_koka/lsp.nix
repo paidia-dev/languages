@@ -1,7 +1,7 @@
 # Koka's language server for WebAssembly, as a reactor: `koka-lsp.wasm' and
 # its JavaScript glue `jsffi.mjs'. It is the `koka-lsp-wasm' executable of
 # Koka's `dev' branch, built as Koka's own workflow builds it and optimised by
-# wasm-opt -O4, with two changes:
+# wasm-opt -O4, with three changes:
 #   - reactor.patch: the server does not read stdin. The host calls the exported
 #     `start' once, then `handleMessage' with each LSP message (JSON text);
 #     replies leave through `globalThis.kokaPost'. GHC's scheduler runs the
@@ -10,6 +10,10 @@
 #   - diagnostics.patch: a document without errors gets its empty list, with
 #     its version. Without it the server says nothing of one that had none
 #     before.
+#   - completion.patch: a call has no place for an implicit or an optional
+#     argument, which Koka fills in; and the clauses of a handler's template
+#     are set in by one step from its line, not by the line's own indentation
+#     once more.
 #
 # The build:
 #   - lsp and lsp-types are the fork of haskell/lsp that Koka's cabal.project
@@ -53,6 +57,7 @@ pkgs.stdenvNoCC.mkDerivation {
   patches = [
     ./reactor.patch
     ./diagnostics.patch
+    ./completion.patch
   ];
   postPatch = ''
     ${toolchain.cut}

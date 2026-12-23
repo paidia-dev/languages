@@ -3708,8 +3708,6 @@ order, streams, timers, files, an error nothing caught. The output is the same, 
   past 64 bits, `createSync(exclusive: true)` on a file that is there, a write after `stdout.close()`,
   a zero timer beside timers already due, and `timeZoneName`.
 - A trace has no `<asynchronous suspension>` with the callers that wait, and in Safari no lines.
-- A name completed from a library that is not imported yet comes without its import, which the quick
-  fix adds: the framework does not apply a completion's further edits.
 
 4.8 MB to download: 2.0 MB for the editor (the server 1.6 MB, the libraries' sources 0.4 MB), 2.7 MB
 for the run (the compiler 0.9 MB, the compiled libraries 1.8 MB). 14 MB on disk. A browser needs
@@ -4956,9 +4954,8 @@ animations, transitions and `:hover` work, and no script, link or form does.
     tool found. Once a page, a hint says that scripts do not run, and one that nothing is loaded.
 - **The editor** is VS Code's two services: completion, hover, both tags of a pair renamed, definitions,
   folding, formatting, and fixes for misspelt names. Each side knows the other's file: classes of the
-  stylesheet in `class="…"`, the markup's classes and ids in a rule. The framework's editor takes no
-  snippets, so a completion ends where the reader types on: `class=`, `rotate(` (`plain.ts`). The `on…`
-  attributes are not offered, as no script runs.
+  stylesheet in `class="…"`, the markup's classes and ids in a rule. The `on…` attributes are not
+  offered, as no script runs.
 - **What is kept of the services' data.** Their `webCustomData.js` (from `@vscode/web-custom-data`) mixes
   sources. Kept are facts: names, the syntax of values, value names, status, the year since which browsers
   have it, and the address of the page on MDN; from mdn/data and mdn/browser-compat-data (CC0-1.0),
@@ -5075,6 +5072,25 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 
 - **Lock.** `paidia` moves to the framework's `372def6`. The dependencies of its npm packages are the same,
   so the npm locks stay.
+- **What a completion puts in** (D207). The framework's editor takes snippets now: it puts the cursor at the
+  first place, and Tab leads to the next. A package takes what its server sends of itself to an editor that
+  takes them, mended where it is wrong. What a server ships turned off stays off, and no snippet is ours.
+
+  | Language | What goes in |
+  |---|---|
+  | Dart, Zig | a call with a place for each argument, whole overriding methods (Dart), templates of statements |
+  | Koka | the same and templates of handlers; a patch takes away the places of implicit and optional arguments (`println(x,)`) and sets a handler's clauses in by one step |
+  | Go | a call with the cursor between its brackets, `Field: ` in a struct, templates behind a value (`xs.for!`) |
+  | C, C++ | a call with the cursor between its brackets, and the signature beside it; templates of statements, whose body the adapter sets in. Not a place for each argument, clangd's other way: those of a variadic function (`std::println`) would have to be deleted |
+  | Rust | newly on: a call with a place for each argument, templates of statements and behind a value; the likeliest first |
+  | TypeScript | newly on: all of a method that a class or an object lacks, a `case` for each value left. A function comes without brackets, TypeScript's default |
+  | JavaScript | newly on: a `case` for each value left, `this.` and `["a-b"]` where they are needed |
+  | HTML, CSS | newly on: `class="…"`, `rotate(…)`, `rgb(…)` with a place for each value. The end tag comes when asked for. A place never holds the example that is in a value's name (`rotateX('angle')`) |
+  | Typst | newly on: Typst's templates, whose places (`${name}`) are not written as LSP has them, so the worker does |
+  | Python | names; `sep=` and `collections.OrderedDict` whole. ty's brackets behind a function are off as it ships, and wrong where the function is a value (`key=len`) |
+  | C# | names: Roslyn's snippets are for keywords only and need parts of an editor that the package leaves out |
+  | The others | names: their servers have no snippets (F#, Haskell, OCaml, Ruby, Nix, Gleam, Rzk, Rocq, Lean), or the package offers names of its own |
+
 - **Files with the document** (D179). HTML, Zig, R, Nix, Shell, Elpi and Abella name `documentContext`, no
   longer `files`: the host sends the files before the text, so Abella's editor finds them before the first
   Run. Each has an example with files. Elpi's language server still takes none: a program that accumulates
