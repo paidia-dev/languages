@@ -4821,6 +4821,8 @@ what one defines, the next one sees. The output `run` of these three packages no
 - **The editor** is not told what the session has run. With `depends-on` it knows the cells that a
   playground names, and Run runs those first. Without it, a name of an earlier cell is marked as
   unknown, though the run finds it. So every cell of a notebook should name the one before.
+  **Amended** by L69: since the framework's D201 the editor reads the earlier cells of the session
+  without `depends-on`.
 - **`check` keeps no session,** so a verdict is the same whatever ran before. An exercise that builds on
   other cells names them in `depends-on`.
 - **`precompute`** runs a page's sessions in the same workers, so its results are those of Run.
@@ -4834,3 +4836,40 @@ what one defines, the next one sees. The output `run` of these three packages no
   held for all later ones, and its modules stayed in memory (about 2 MB a run, for one with an array of
   300,000 numbers). Python's collector never ran between short programs, so cycles stayed (up to 2.7 MB a
   run); it now runs after each.
+
+### L69. The lock moves to framework 1ccdfbb: the page's tests, lazy files and a library's text (2026-12-23)
+
+- **Lock.** `paidia` moves to the framework's `1ccdfbb`. The dependencies of its npm packages are the same,
+  so the npm locks stay. Of its renames only the harness page's `<paidia-items>` (now `<paidia-output>`)
+  was used here.
+- **The page's tests** (D193). `check` of OCaml and OxCaml says `tests: true` and runs with Run (it was on
+  demand); each has an example, "Tests", with a file of tests beside the code and the verdicts its `check`
+  gives. Zig's `check` says it too: its tests are `test` blocks in the code. Not so in egglog and ARM64
+  (the verdicts of the program's own checks are in Run), Lean, Rocq and Elixir (their tests are appended
+  to the document and give no verdict output), nor in the type checks of Agda, Twelf and Rzk.
+- **A later cell knows the earlier ones** (D201). Python's, OCaml's, OxCaml's, JavaScript's and
+  TypeScript's workers already read the document the context gives. The notebook spec has a fourth cell of
+  the session with no `depends-on`; typing an unknown name there marks that name alone.
+- **Lazy files** (D189), what a first run does not download now: Go's packs `text`, `net` and `rest`
+  (22.0 MB), Agda's standard library (16.2 MB, fetched when a text imports a module that is not built in;
+  comments are left out), Scala's compiler IR (20.4 MB), and with a site's packages each of Python's
+  wheels and R's packages with its help. C++ (22.6 MB) and LLVM IR (0.5 MB) had marks. The kit's figures
+  of the start and the lazy files: Go 31.4 MB and 22.0 MB, Agda 6.5 and 16.2, Scala 20.3 and 20.4, C++
+  21.9 and 22.6 (15.6 for the variant without the modules), LLVM IR 14.8 and 0.5. A pack or the library
+  that did not come is asked for again by the next run (`languages/go/packs.ts`; `languages/agda/load.ts`),
+  and unit tests hold it; the framework's page answers a later ask of a failed file afresh. Not proved: a
+  program that needs Scala's IR (a library's macro does not run here), and Pyodide's second try at a wheel.
+- **Small ones.** Python offers the import a name needs with its completion (ty's own edit, in 1-based
+  places; the Python spec takes one). `print` and `emit` answer `false` after a Stop, so Python, Erlang, Dart and ClojureScript lost
+  their own checks of the signal; JavaScript's console and Java's run throw on `false`, so a program that
+  prints in a loop ends at its next line. Scala's and Dart's variants name the probe `js-string`. Idris 2
+  names the file after the module in each of its workers already.
+- **A definition in the standard library** (D187): Go's (gopls's sources) and Dart's (the SDK) give the
+  panel below the code its text (unit tests; no browser spec has clicked one yet); `languages/library-text.ts` gives the address `playground://outside/<path>` and
+  answers `workspace/textDocumentContent`. Left out, as more than a small function: C and C++ (clangd's
+  headers are in the worker's files, but its adapter queues every message and the headers' root is not
+  settled), TypeScript (its libraries are inside `tsc.wasm`, not the worker's to read), Gleam and Zig (the
+  servers' files are not the adapters'), Koka, Lean and Rocq (their servers' sources are not in the page).
+- **The demo site.** The framework runs every playground when it finishes the pages and stops at one that
+  ends in an error (D195); each language page's examples whose status is `error` say `data-build="fails"`.
+  `checks.site` passes.

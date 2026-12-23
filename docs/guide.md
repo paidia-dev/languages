@@ -321,8 +321,9 @@ What holds for the rows down to Lean's:
   has the library's name and the reason:
   `paidia: prolog: native: it has a C part (twice.c), which the SWI-Prolog of a page cannot load`.
 - **The editor knows them** as the run does: errors, hover and completion, where the language has
-  them (Scala has errors alone). A definition in a library does not open, as the framework's editor
-  goes only to places in the page's own code.
+  them (Scala has errors alone). A definition in a library of the site's own does not open: a worker
+  gives the text of a definition only in its language's standard library (Go's and Dart's so far,
+  `languages/library-text.ts`; the framework's D187).
 - **A library that is not there** is the tool's own error, followed by the list of what is:
   `This playground has inspect, greeting.polite.`
 - **Contributions of several modules merge**, as below. A library named twice in two versions, or
