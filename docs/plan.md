@@ -4873,3 +4873,8 @@ what one defines, the next one sees. The output `run` of these three packages no
 - **The demo site.** The framework runs every playground when it finishes the pages and stops at one that
   ends in an error (D195); each language page's examples whose status is `error` say `data-build="fails"`.
   `checks.site` passes.
+- **Amended 2026-12-23.** The lock moves on to the framework's `bc51e43`: a web page (`text/html`) is drawn
+  whole, changes in place and follows the site's colours (D202); a page shows the titles of a package's
+  `l10n` file (D205), and code fixed around the reader's (D197). Its npm packages have the same
+  dependencies, so the npm locks stay. No package gave a page before L68 or has an `l10n` file, so nothing
+  else changes.
