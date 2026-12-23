@@ -1,5 +1,14 @@
+<!doctype html>
+<html lang="en">
+<title>3 languages</title>
+<style>
+  li:nth-child(odd) { color: tomato; }
+</style>
+
+<h1>3 languages</h1>
 <ul>
   <li>PHP, 1995</li>
   <li>Hack, 2014</li>
   <li>C &amp; C++, 1985</li>
 </ul>
+</html>

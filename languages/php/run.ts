@@ -1,7 +1,8 @@
 /**
  * The run worker of the PHP package: serves `run` with PHP's command-line
  * interpreter (engine.ts), a fresh instance for each run. What the program
- * writes is streamed as text: HTML too, which is shown and not rendered.
+ * writes is streamed as text, HTML too. Where all of it is a web page (page.ts),
+ * the page follows as an item of its own, drawn by the host.
  * PHP's messages (warnings, fatal errors, an uncaught exception with its
  * stack) go to stderr as PHP words them, and to a diagnostic at their line. The
  * page's hidden code runs first, as a file of its own (files.ts).
@@ -17,6 +18,7 @@ import { serve } from "@paidia/worker";
 import { ahead, loadPhp, MAIN, type Outcome, SETUP } from "./engine.ts";
 import { runFiles } from "./files.ts";
 import { diagnostics, isError, stopped } from "./messages.ts";
+import { PrintedPage } from "./page.ts";
 
 interface Config {
   outputs: OutputDecl[];
@@ -66,6 +68,7 @@ async function start(config: Config) {
           context.filter((c) => c.role === "prelude" || c.role === "setup"),
         );
 
+        const page = new PrintedPage();
         let outcome: Outcome;
         try {
           outcome = php.run(code.text, {
@@ -73,6 +76,7 @@ async function start(config: Config) {
             ...(stdin === undefined ? {} : { stdin }),
             ...(argv === undefined ? {} : { argv }),
             write(stream, text) {
+              if (stream === "stdout") page.add(text);
               if (pending !== undefined && pending.stream !== stream) flush();
               pending = { stream, text: (pending?.text ?? "") + text };
               if (atOnce-- > 0 || performance.now() - flushed > 40) flush();
@@ -87,6 +91,7 @@ async function start(config: Config) {
         flush();
 
         const items: Item[] = [];
+        if (page.text !== undefined) items.push({ kind: "text/html", data: page.text });
         const { status, reports } = outcome;
         if (status !== 0 && !reports.some(isError))
           items.push(stderr(`The program exited with status ${status}.\n`));

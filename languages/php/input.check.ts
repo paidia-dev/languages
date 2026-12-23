@@ -19,6 +19,8 @@ interface Ran {
   status: string;
   stdout: string;
   stderr: string;
+  /** The web page drawn from what the program printed, if any. */
+  page?: string | undefined;
   /** Each diagnostic as `<line>:<column> <severity> <message>`, from 1. */
   places: string[];
 }
@@ -49,7 +51,8 @@ async function run(
     if (kind === "text/x-ansi") {
       const { stream, text } = data as { stream: "stdout" | "stderr"; text: string };
       ran[stream] += text;
-    } else if (kind === "application/vnd.playground.diagnostics+json")
+    } else if (kind === "text/html") ran.page = String(data);
+    else if (kind === "application/vnd.playground.diagnostics+json")
       ran.places.push(...(data as Mark[]).map(place));
   }
   return ran;
@@ -416,6 +419,19 @@ expect(
   ),
   { status: "ok", stdout: "2026-04-05 00:00 UTC 1970-01-01 00:00:00" },
 );
+expect(
+  "a page that a program prints is drawn too, up to where an error ended it",
+  await run("<!doctype html>\n<h1><?= 6 * 7 ?></h1>\n<?php nope(); ?>\n</html>"),
+  {
+    status: "error",
+    stdout: "<!doctype html>\n<h1>42</h1>\n",
+    page: "<!doctype html>\n<h1>42</h1>\n",
+  },
+);
+expect("other tags are text alone", await run("<p><?= 6 * 7 ?></p>"), {
+  stdout: "<p>42</p>",
+  page: undefined,
+});
 
 await pkg.close();
 if (failed > 0) {

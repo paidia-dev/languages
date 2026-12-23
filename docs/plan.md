@@ -1800,7 +1800,8 @@ reader's browser.
   `run` is a fresh interpreter for each run, its files in memory, also when several playgrounds
   of a page run at once: an instance goes to one run only, and a run that has begun waits for
   nothing. PHP's messages go to stderr as the command line words them and to diagnostics at their
-  line. HTML is shown as text.
+  line. HTML is shown as text. **Amended** by L68: where all that a program prints is a web page
+  (`<!doctype html>` or `<html` comes first), the page is drawn too.
 - **Hover and completion** read PHP's own declarations, the `*.stub.php` files of its source,
   turned into `library.json` at build time by a PHP script on the interpreter the package ships,
   which leaves out what this build has not. The text's own functions, classes and variables come

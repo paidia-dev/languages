@@ -57,7 +57,33 @@ let
     ];
     kinds = [
       "text/x-ansi"
+      "text/html"
       "application/vnd.playground.diagnostics+json"
+    ];
+    # A site can show the drawn page alone (`run.page`), or what was printed.
+    parts = [
+      {
+        id = "stdout";
+        title = "Printed";
+        kinds = [ "text/x-ansi" ];
+        stream = "stdout";
+      }
+      {
+        id = "stderr";
+        title = "Errors";
+        kinds = [ "text/x-ansi" ];
+        stream = "stderr";
+      }
+      {
+        id = "page";
+        title = "Page";
+        kinds = [ "text/html" ];
+      }
+      {
+        id = "problems";
+        title = "Problems";
+        kinds = [ "application/vnd.playground.diagnostics+json" ];
+      }
     ];
     timeoutMs = 20000;
   };
@@ -74,7 +100,7 @@ let
         ;
       source = {
         name = "PHP";
-        description = "PHP 8.6 in your browser: PHP's own command-line interpreter on WebAssembly, which also checks the code as you type. With mbstring, iconv, bcmath, XML, sessions and SQLite; no network, and no fibers. HTML is shown as text.";
+        description = "PHP 8.6 in your browser: PHP's own command-line interpreter on WebAssembly, which also checks the code as you type. With mbstring, iconv, bcmath, XML, sessions and SQLite; no network, and no fibers. A web page that a program prints is drawn below its text.";
         aliases = [ ];
         extensions = [ ".php" ];
         inherit (php pkgs) version;
@@ -156,7 +182,7 @@ let
             expected = "examples/words.expected";
           }
           {
-            name = "HTML with PHP in it";
+            name = "A web page with PHP in it";
             path = "examples/page.php";
             expected = "examples/page.expected";
           }
