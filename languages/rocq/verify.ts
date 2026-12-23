@@ -305,7 +305,14 @@ try {
       text.length < 1_000_000,
     () => `status ${run.status}, ${text.length} characters: ${text.slice(-500)}`,
   );
-  const list = (await pkg.diagnostics(longUri, PATIENCE)) as Diagnostic[];
+  // The last list may come a moment after the run, and coq-lsp is idle for moments while it checks:
+  // on a busy machine the worker may then have said that nothing is left to check.
+  let list: Diagnostic[] = [];
+  const until = performance.now() + 30_000;
+  do {
+    if (list.length > 0) await new Promise((resolve) => setTimeout(resolve, 100));
+    list = (await pkg.diagnostics(longUri, PATIENCE)) as Diagnostic[];
+  } while (!list.some((d) => d.severity === 1) && performance.now() < until);
   expect(
     "a long Search: the diagnostics are a part too, with the error",
     list.some((d) => d.severity === 1) && Buffer.byteLength(JSON.stringify(list)) < 150_000,
