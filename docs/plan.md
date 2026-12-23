@@ -1966,6 +1966,9 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     TeaVM's source, as published beside its jars, only the changed files are compiled. It also
     adds a few classes that the class libraries name and lacked, and takes TeaVM's browser API
     out, whose `File` stood beside Java's, and which has no page here.
+  - One expression of the JavaScript runtime (`languages/java/build.ts`): it compiled a program in the
+    browser's other threads, where WebKit now and then loses it (`languages/program-module.ts`); of 200
+    programs one after the other in a page, two stood still.
 
   None is sent upstream yet, nor are those of TeaVM: they are the author's to send.
 - **Patches of TeaVM** (2026-12-22): 31 in `_java/library`, 482 lines of code added. They mend

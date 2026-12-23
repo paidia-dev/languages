@@ -289,6 +289,8 @@ in
           javac-source.tar.xz; and with Apache Harmony's Scanner and
           InputMismatchException (Apache-2.0), changed as each file says:
           nix/classlib there.
+          Its JavaScript, in lsp.js and run.js, is changed in one expression:
+          it compiles a program with "new WebAssembly.Module".
         OpenJDK's class library: GPL-2.0-only WITH Classpath-exception-2.0. These files of
           it, unchanged, are in the library that a program is linked with (classlib.bin,
           sdk.bin), and what of them it uses in the program; their source is in

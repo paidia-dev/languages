@@ -13,9 +13,9 @@
  *   lsp.js, run.js     the workers (./lsp.ts, ./run.ts) with TeaVM's runtime, each one
  *                      classic script
  */
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { build } from "vite";
+import { build, type Plugin } from "vite";
 
 const [out, dist, deobfuscator] = process.argv.slice(2);
 if (!out || !dist || !deobfuscator)
@@ -30,13 +30,27 @@ const FILES = {
 for (const [from, to] of Object.entries(FILES)) copyFileSync(join(dist, from), join(out, to));
 copyFileSync(deobfuscator, join(out, "deobfuscator.wasm"));
 
+/**
+ * TeaVM's runtime, changed in one place: it compiles a program's bytes in the worker's own thread. Why:
+ * ../program-module.ts.
+ */
+const RUNTIME = "compiler.wasm-runtime.js";
+const BEHIND = 'return await WebAssembly.compile(e,{builtins:["js-string"]})';
+const HERE = 'return new WebAssembly.Module(e,{builtins:["js-string"]})';
+const parts = readFileSync(join(dist, RUNTIME), "utf8").split(BEHIND);
+if (parts.length !== 2) throw new Error(`${RUNTIME}: expected one ${BEHIND}`);
+const runtime = parts.join(HERE);
+const teavmRuntime: Plugin = {
+  name: "teavm-runtime",
+  resolveId: (id) => (id === "teavm-runtime" ? "\0teavm-runtime" : undefined),
+  load: (id) => (id === "\0teavm-runtime" ? runtime : undefined),
+};
+
 for (const name of ["lsp", "run"]) {
   await build({
     configFile: false,
-    resolve: {
-      preserveSymlinks: true,
-      alias: { "teavm-runtime": join(dist, "compiler.wasm-runtime.js") },
-    },
+    plugins: [teavmRuntime],
+    resolve: { preserveSymlinks: true },
     logLevel: "warn",
     build: {
       outDir: out,
