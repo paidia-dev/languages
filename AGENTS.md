@@ -30,16 +30,18 @@ lists them; the languages' are among them (D22 to D31, D37, D42 to D48). This re
 
 ## Status
 
-Every language in README's table is built with its checks (conformance, examples, behaviour),
-its engine (`engines.<id>`), its spec in three browsers (Scala's in two: WebKit runs it too
-slowly, L30), and its page on the site. Lean (L23) and `rocq-server`, the newest Rocq with
-MathComp (L46), run native on a remote only: their specs run them through one on loopback, and
-they have no page; Lean's browser build waits for threaded variants. The languages' inputs are
-in `nix/inputs/` (the partition `full`, as in the framework's D70). The binary cache
-`paidia.cachix.org` holds what a site fetches, and for most languages what a package with
-libraries is built from (L65); the author fills it with `cache-push` (L7). README's table of input
-says which take stdin and argv. There is no CI. Next: nothing planned; fix-ups as consuming sites
-report them.
+Every language in README's table is built with its checks (conformance, examples, behaviour), its
+engine (`engines.<id>`), its spec in three browsers (Scala's in two: WebKit runs it too slowly,
+L30), and its page on the site. Lean (L23) and `rocq-server`, the newest Rocq with MathComp (L46),
+run native on a remote only: their specs run them through one on loopback, and they have no page;
+Lean's browser build waits for threaded variants. The languages' inputs are in `nix/inputs/` (the
+partition `full`, as in the framework's D70). The binary cache `paidia.cachix.org` holds what a site
+fetches, and for most languages what a package with libraries is built from (L65); the author fills
+it with `cache-push` (L7). README's table of input says which take stdin and argv. A file that a
+manifest marks `lazy` comes when a worker first asks for it (the framework's D189): Go's packs after
+the first, Agda's standard library, C++'s `std`, Scala's compiler IR, LLVM IR's 64-bit library, and
+a site's Python wheels and R packages (L69). There is no CI. Next: nothing planned; fix-ups as
+consuming sites report them.
 
 ## Hard rules
 
@@ -115,7 +117,7 @@ a language missing from README or the guide.
 |---|---|
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs, flake-parts and the framework (`flake-module.nix`: `flakeModules.default`, `lib`, the id list; `node-modules.nix`, `ocaml-check.nix`); `modules/languages/` (each language package and its engine) and `modules/dev/` (dev shell, formatter, checks, site, e2e) are the partition `full` |
 | `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs, flake-parts and the framework |
-| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages; `languages/_remote/`, no language, is what the workers on a remote share (L46); the files beside the directories are what every language shares for a site's own libraries (`libraries*.ts`, `licences.ts`, `pack.ts`, L61), and `cache-parts.ts`, which finds what `cache-push` pushes (L65) |
+| `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages; `languages/_remote/`, no language, is what the workers on a remote share (L46); the files beside the directories are what every language shares for a site's own libraries (`libraries*.ts`, `licences.ts`, `pack.ts`, L61); `library-text.ts`, the text of a definition in a language's standard library, for the page (L69), and `cache-parts.ts`, which finds what `cache-push` pushes (L65) |
 | `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/`; `_remote.nix`, what the packages on a remote share; `_libraries.nix` and `_libraries-check.nix`, a site's own libraries (L61) |
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `remote.ts` (the framework's engine server on loopback, for the packages that run on a remote, L46; `remote-page.ts` opens a playground of one in a spec), `libraries.spec.ts` (packages with a site's own libraries, L61), `long-print.ts` (a print longer than one message, a step of each runner's spec), `module-sources/` |
@@ -147,6 +149,9 @@ them.
 - Import the framework as its npm packages (`@paidia/worker` and `/protocol` in a
   worker, which imports nothing else of the framework; `@paidia/core/conformance` and
   `/highlight` in checks, `/testing` in the browser tests' servers), never by a file path.
+- A worker's Nix module names each shared file of `languages/` that the worker imports in its `files`
+  (`library-text.ts`, `typescript/adapter.ts`). A missing one fails the workers' build, not `lint` or
+  `tests`.
 - npm only updates `package-lock.json`; Nix installs `node_modules`. New packages must be
   at least 14 days old (`.npmrc`). Temporary exception, the author's of 2026-12-03: until
   2027-01-15, any version released before 2027 may be taken whatever its age (`before=` in
