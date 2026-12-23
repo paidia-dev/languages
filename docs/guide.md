@@ -188,7 +188,7 @@ session, and the memory of 200 runs. `tests/notebook.ts` holds the cells of its 
 
 **A page's tests** (the framework's D193; L67). A language with a Run declares a second output, `check`
 (title "Checks", `tests: true`, trigger `run`, the kinds verdicts and diagnostics, no `takes`, no `session`),
-and names it in `inTurn` beside `run`. Its tests come in the context with the role `tests`.
+and names it in `inTurn` beside `run` if two runs cannot go on at once. Its tests come in the context with the role `tests`.
 
 - **The author writes what the language's people write**, with the test library that the package has. Where
   there is none, a helper of ours takes the names of the usual one, and only those that an exercise needs.

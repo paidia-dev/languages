@@ -14,6 +14,9 @@ export type Request =
       argv: string[];
       /** Modules to load before the program's. */
       setup: { text: string; file: string }[];
+      /** Elixir: a page's tests, which run after the program; each line of their report begins with `mark`. */
+      tests?: string;
+      mark?: string;
     } & Program);
 
 /** The reader's code, and the text its page puts before it, which counts as another file. */
@@ -39,6 +42,8 @@ export interface Answer {
   text?: string;
   /** What the compiler found, or where in the program an exception began. */
   diagnostics?: Finding[];
+  /** What is wrong with the page's tests, outside of any test. */
+  tests?: string;
   /** `playground.erl` itself failed. */
   error?: string;
 }

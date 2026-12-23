@@ -16,13 +16,16 @@
 #   checks.elixir-input        a line of stdin and arguments reach the program, a run leaves
 #                              nothing to the next, lines count from the reader's own first, two
 #                              runs at once do not mix (languages/elixir/input.check.ts)
+#   checks.elixir-tests        a page's tests: their verdicts, an exception, a loop
+#                              (languages/elixir/tests.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   Elixir's parser, for the errors of syntax as the text changes; its formatter; hover
 #         and completion from Elixir's documentation. The compiler waits for a run: it runs a
 #         module's body and its macros.
 #   run   `run' runs the text as `elixir main.exs' does a script, and lists what the compiler
-#         finds, linked to its place; `quoted' is its syntax tree.
+#         finds, linked to its place; `check' runs a page's tests by ExUnit; `quoted' is its
+#         syntax tree.
 #
 # Licences: Elixir and its grammar are Apache-2.0, with Unicode's data; the rest as in the
 # Erlang package.
@@ -51,6 +54,7 @@ let
       ];
       timeoutMs = 60000;
     }
+    (tests.output 60000)
     {
       id = "quoted";
       title = "Quoted expression";
@@ -63,6 +67,8 @@ let
       timeoutMs = 30000;
     }
   ];
+
+  tests = import ./_tests.nix;
 
   examples = [
     {
@@ -79,7 +85,7 @@ let
     }
     {
       name = "Tests with ExUnit";
-      file = "tests";
+      file = "ex-unit";
       # It prints how long it took.
       timed = true;
     }
@@ -179,15 +185,17 @@ let
             variants = variants "run" [ ];
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.exs";
-          }
-          // lib.optionalAttrs (!(e.timed or false)) { expected = "examples/${e.file}.expected"; }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.exs";
+            }
+            // lib.optionalAttrs (!(e.timed or false)) { expected = "examples/${e.file}.expected"; }
+            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          ) examples
+          ++ [ (tests.example "exs") ];
         license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND (BSD-3-Clause WITH PCRE2-exception) AND (Apache-2.0 WITH LLVM-exception) AND BSL-1.0 AND Unicode-3.0";
       };
       src = pkgs.runCommand "playground-elixir-files" { } ''
@@ -233,8 +241,8 @@ in
           ];
           tools = [ elixir ];
           compile = ''
-            cp ${root}/beam/playground_elixir.ex .
-            ERL_LIBS= elixirc -pa $ebin -o $ebin playground_elixir.ex
+            cp ${root}/beam/*.ex .
+            ERL_LIBS= elixirc -pa $ebin -o $ebin *.ex
           '';
         };
 
@@ -254,7 +262,10 @@ in
                 root
                 ../../languages/erlang
               ]
-            ++ [ ../../languages/print.ts ];
+            ++ [
+              tests.shared
+              ../../languages/print.ts
+            ];
           script = "node languages/erlang/build.ts $TMPDIR/workers languages/elixir/{lsp,run}.ts";
           installPhase = "cp -r $TMPDIR/workers $out";
         };
@@ -292,6 +303,11 @@ in
           '';
         };
         elixir-examples = cp.checkLanguage pkgs package { };
+
+        elixir-tests = tests.check config {
+          id = "elixir";
+          inherit package;
+        };
 
         elixir-input = config.npmTask {
           name = "elixir-input";

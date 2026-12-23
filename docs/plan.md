@@ -4847,6 +4847,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
+| Elixir | ExUnit: `test` and `describe` in a module with `use ExUnit.Case`, `setup`, `setup_all`, tags | doctests; tests side by side (`async` changes nothing) |
 | Go | `func TestX(t *testing.T)` of `testing`, with `t.Run`, `t.Error`, `t.Skip`; the tests' file is `main_test.go`, of the program's package | `TestMain`, examples, benchmarks and fuzz tests; an external package `main_test` |
 | Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
 | Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
@@ -4858,7 +4859,8 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   stands under `if __name__ == "__main__":` does not run. Ruby's does, but for `if __FILE__ == $0`.
   JavaScript's does too; what it leaves waiting (a
   timeout) is not waited for. Go's variables and `init` functions do; its `main` does not and need not be
-  there. Nor does Java's or Haskell's.
+  there. Nor does Java's or Haskell's. Elixir's program runs whole, but for what it asks to run at its end
+  (`System.at_exit`, so the tests of an `ExUnit.start()` of its own).
 - **What the program prints in a check is not shown.** Run shows it, and a list of verdicts between a
   program's lines is hard to read. OCaml and Koka had it so; Zig shows what its tests print, as `zig test` does.
 - **Each test is a step** (the framework's D57). The limit counts for one test, and the page says which one
@@ -4869,6 +4871,9 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 - **Ruby's Minitest** comes with Ruby and was in the package. Its messages are its own; the order is the
   file's. The report goes to a file that the worker reads as it is written. A test that ends Ruby (`exit!`,
   blocks nested too deeply) fails, and those after it run in a new instance.
+- **Elixir's ExUnit** was in the package too. Its messages are its own, without the stack; a formatter of ours
+  (`languages/elixir/beam/playground_ex_unit.ex`) writes them for the worker. `ExUnit.start()` is not needed. A test
+  that stops the virtual machine (`System.halt`) has failed, and those after it do not run.
 - **Go's own `testing`** runs the tests, and its report (`-test.v=test2json`) goes to a file that the worker
   reads as it is written; the program has its own standard output. A test with subtests has a verdict only
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the
@@ -4978,7 +4983,7 @@ animations, transitions and `:hover` work, and no script, link or form does.
 - **The page's tests** (D193). `check` of OCaml and OxCaml says `tests: true` and runs with Run (it was on
   demand); each has an example, "Tests", with a file of tests beside the code and the verdicts its `check`
   gives. Zig's `check` says it too: its tests are `test` blocks in the code. Not so in egglog and ARM64
-  (the verdicts of the program's own checks are in Run), Lean, Rocq and Elixir (their tests are appended
+  (the verdicts of the program's own checks are in Run), Lean and Rocq (their tests are appended
   to the document and give no verdict output), nor in the type checks of Agda, Twelf and Rzk.
 - **A later cell knows the earlier ones** (D201). Python's, OCaml's, OxCaml's, JavaScript's and
   TypeScript's workers already read the document the context gives. The notebook spec has a fourth cell of

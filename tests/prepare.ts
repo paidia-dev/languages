@@ -156,13 +156,14 @@ for (const [language, notebook] of Object.entries(NOTEBOOKS))
   );
 // Erlang and Elixir on the BEAM (docs/plan.md L45), which needs an isolated frame: the harness
 // page opens none, the element does.
-const beam = (language: string, text: string[]) =>
+const beam = (language: string, text: string[], tests?: string[]) =>
   writeFile(
     join(out, `${language}.html`),
     page(
       `${language} on the BEAM test`,
       [
-        `<paidia-playground id="program" language="${language}" base="/" toolbar="run stop format">`,
+        `<paidia-playground id="program" language="${language}" base="/" toolbar="run check stop format">`,
+        ...(tests ? [`<template data-tests>${tests.join("\n")}</template>`] : []),
         `<pre><code>${text.join("\n")}`,
         "</code></pre>",
         "</paidia-playground>",
@@ -174,14 +175,24 @@ await beam("erlang", [
   "main(_) -&gt;",
   '    io:format("~p ~w~n", [re:run("abc", "b+"), length(integer_to_list(1 bsl 500))]).',
 ]);
-await beam("elixir", [
-  "defmodule Shape do",
-  "  def area({:square, side}), do: side*side",
-  "end",
-  "",
-  'IO.puts("area #{Shape.area({:square, 3})}")',
-  "Task.await(Task.async(fn -&gt; Enum.sum(1..10) end)) |&gt; IO.inspect()",
-]);
+await beam(
+  "elixir",
+  [
+    "defmodule Shape do",
+    "  def area({:square, side}), do: side*side",
+    "end",
+    "",
+    'IO.puts("area #{Shape.area({:square, 3})}")',
+    "Task.await(Task.async(fn -&gt; Enum.sum(1..10) end)) |&gt; IO.inspect()",
+  ],
+  [
+    "defmodule ShapeTest do",
+    "  use ExUnit.Case",
+    '  test "a square", do: assert Shape.area({:square, 2}) == 4',
+    '  test "a circle", do: assert Shape.area({:circle, 1}) &gt; 3',
+    "end",
+  ],
+);
 // Java asks for each line its program reads (docs/plan.md L38, the framework's D97).
 await writeFile(
   join(out, "java.html"),

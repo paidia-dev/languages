@@ -200,8 +200,12 @@ export function checker(start: () => Promise<Machine>, first: Machine) {
 }
 
 export interface Runner {
-  /** One request. That `playground.erl` itself failed is an error. */
-  ask(request: Request, signal: AbortSignal): Promise<Answer>;
+  /** One request; what a program writes comes to `write`. That `playground.erl` itself failed is an error. */
+  ask(
+    request: Request,
+    signal: AbortSignal,
+    write?: (stream: Stream, bytes: Uint8Array) => void,
+  ): Promise<Answer>;
   /** The program, compiled and run. */
   run(context: ProduceContext): Promise<Produced>;
 }

@@ -8,12 +8,14 @@
 #            any of it (a module's body and its macros run as they are compiled)
 #   quoted   its syntax tree, as Elixir shows quoted expressions
 #   format   the text as `mix format` leaves it
-#   run      compiles and runs it, and what it asked to run at the end (ExUnit's tests)
+#   run      compiles and runs it, and what it asked to run at the end (ExUnit's tests); with
+#            `tests', those of the page in its place, which playground_ex_unit.ex reports
 defmodule :playground_elixir do
   @moduledoc false
 
   # The file of the text a page puts before the reader's code.
   @hidden "hidden.exs"
+  @tests "tests.exs"
 
   # As Elixir's command starts, with Logger in the place of the handler that `playground_host' has.
   def start do
@@ -57,10 +59,12 @@ defmodule :playground_elixir do
     File.write!(file, request["text"])
     File.write!(@hidden, request["hidden"] || "")
     System.argv(request["argv"])
-    ended = :playground.run(fn -> script(request) end, String.to_charlist(stdin))
+    run = if request["tests"], do: &tests/1, else: &script/1
+    ended = :playground.run(fn -> run.(request) end, String.to_charlist(stdin))
     library()
 
     case ended do
+      {:returned, {:tests, found, said}} -> %{status: :error, tests: wrong(found, said)}
       {:returned, {result, found}} -> result(result, diagnostics(found, file), file)
       {:killed, pid, reason} -> failed({:EXIT, pid}, reason, [], [], file)
       {kind, reason, stack} -> failed(kind, reason, stack, [], file)
@@ -119,6 +123,68 @@ defmodule :playground_elixir do
     end)
   after
     Logger.flush()
+  end
+
+  # The program without what it asked to run at its end, then the page's tests, by ExUnit.
+  defp tests(%{"file" => file, "setup" => setup, "tests" => tests, "mark" => mark} = request) do
+    {result, _} =
+      program =
+      Code.with_diagnostics(fn ->
+        ended(fn ->
+          for %{"text" => t, "file" => f} <- setup, do: Code.compile_string(t, f)
+          program(request, file)
+        end)
+      end)
+
+    with {:status, 0} <- result,
+         {{:status, 0}, _} <- compiled(tests) do
+      ExUnit.configure(
+        formatters: [:playground_ex_unit],
+        playground_mark: mark,
+        # In the file's order. The page has the limit.
+        seed: 0,
+        max_cases: 1,
+        timeout: :infinity
+      )
+
+      ExUnit.run()
+      :playground_ex_unit.say(mark, "end")
+      {{:status, 0}, []}
+    else
+      {{_, _, _} = failure, found} -> {:tests, found, failure}
+      _ -> program
+    end
+  end
+
+  defp compiled(tests) do
+    # A message of the compiler's shows the lines it is about.
+    File.write!(@tests, tests)
+    Code.with_diagnostics(fn -> ended(fn -> Code.compile_string(tests, @tests) end) end)
+  end
+
+  # What is wrong with the page's tests, outside of any test, and on which line.
+  defp wrong(found, {kind, reason, stack}) do
+    errors = for %{severity: :error, message: m, position: p} <- found, do: {p, m}
+
+    {place, message} =
+      case {errors, reason} do
+        {[first | _], _} ->
+          first
+
+        # Its `line' is that of the delimiter that is open.
+        {_, %MismatchedDelimiterError{} = error} ->
+          {error.end_line, error.description}
+
+        {_, %struct{} = error} when struct in [SyntaxError, TokenMissingError] ->
+          {error.line, error.description}
+
+        _ ->
+          calls = for {_, _, _, at} <- stack, at[:file] == String.to_charlist(@tests), do: at[:line]
+          {List.first(calls), Exception.format_banner(kind, reason, stack)}
+      end
+
+    line = if is_tuple(place), do: elem(place, 0), else: place
+    if line in [nil, 0], do: message, else: "line #{line}: #{message}"
   end
 
   # The text before the reader's code runs first, in a file of its own, so that each counts its

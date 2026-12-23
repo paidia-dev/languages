@@ -31,6 +31,17 @@ test("Elixir runs a program, formats it, explains it, and marks what is wrong", 
   await expect(output).toContainText("55");
   expect(await variant(program)).toMatchObject({ index: 0, lacks: [] });
 
+  // The page's tests, by ExUnit.
+  await program.getByRole("button", { name: "Check" }).click();
+  await expect(output).toContainText("no function clause matching in Shape.area/1", {
+    timeout: 60_000,
+  });
+  const checks = program.evaluate(async (element) => {
+    type Pg = { snapshot: { checks?: unknown } };
+    return (await (element as unknown as { ready: Promise<Pg> }).ready).snapshot.checks;
+  });
+  expect(await checks).toEqual({ ok: false, passed: 1, total: 2 });
+
   // Elixir's own formatter.
   await program.getByRole("button", { name: "Format" }).click();
   await expect(code).toContainText("side * side", { timeout: 60_000 });
