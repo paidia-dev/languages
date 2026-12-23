@@ -4840,6 +4840,25 @@ what one defines, the next one sees. The output `run` of these three packages no
   300,000 numbers). Python's collector never ran between short programs, so cycles stayed (up to 2.7 MB a
   run); it now runs after each.
 
+### L67. A page's tests in more languages (2026-12-23)
+
+`check` answers the tests of an exercise (the framework's D193) in the languages below, besides OCaml,
+OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in all of them.
+
+| Language | How the author writes a test | What is not possible |
+|---|---|---|
+| Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
+
+- **What runs before the tests.** Python's top level does, as on import: `__name__` is `main`, so what
+  stands under `if __name__ == "__main__":` does not run.
+- **What the program prints in a check is not shown.** Run shows it, and a list of verdicts between a
+  program's lines is hard to read. OCaml and Koka had it so; Zig shows what its tests print, as `zig test` does.
+- **Each test is a step** (the framework's D57). The limit counts for one test, and the page says which one
+  ran out of time.
+- **Python's `assert` says what came.** Python alone says nothing of `assert total([1]) == 2`. The tests'
+  assertions are rewritten as pytest does it: "expected 2, got 1", where the expected side is the one
+  written out. `unittest` keeps its own words.
+
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 
 Two packages of one source, `languages/html/`. `html` is a page or a part of one, with the CSS in it;

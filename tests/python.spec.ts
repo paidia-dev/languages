@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { testNotebook } from "./notebook.ts";
 import { FULL, hasPackage } from "./sites.ts";
@@ -92,6 +93,13 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   await expect(editor.locator(".cm-content")).toContainText("from collections import defaultdict");
 
   await expectLongPrint(page, "python", "playground:///python/long.py", `print("x" * ${LONG})\n`);
+
+  await expectVerdicts(page, "python", "playground:///python/check.py", {
+    code: 'print("ok forged")\n\ndef total(xs):\n    return xs[0]\n',
+    tests:
+      "def test_one():\n    assert total([1]) == 1\n\ndef test_two():\n    assert total([1, 2]) == 3\n",
+    verdicts: ["ok test_one", "FAIL test_two: expected 3, got 1"],
+  });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

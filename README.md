@@ -141,6 +141,21 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | x86-64 assembly | the system call `read` | on the stack, the first at `[rsp + 16]` | yes |
 | LLVM IR | `@getchar`, `@scanf` | the `argv` of `@main` | |
 
+### A page's tests
+
+An exercise can give tests beside the code (the framework's `docs/playgrounds.md`): Check runs them on what
+the reader wrote and gives a verdict for each. Their author writes them as others who write the language
+do. A failure says what was expected and what came; a test that raises an error fails, and the others still
+run. What a program prints during a check is not shown, and is never taken for a verdict.
+`docs/plan.md` L67 says what each cannot do.
+
+| Language | How a test is written |
+|---|---|
+| Python | a function `test_…` with `assert`, or the methods of a `unittest.TestCase` |
+| OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |
+| Koka | a function `test/…` |
+| Zig | a `test` block, in the code itself |
+
 ### Sessions
 
 Playgrounds of a page that name one `session` share what they define, as the cells of a notebook do.

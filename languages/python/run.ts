@@ -23,10 +23,15 @@
  * computes (`KeyboardInterrupt` needs a SharedArrayBuffer, which the sandbox lacks): the host
  * then restarts the worker, as after its time limit (the framework's docs/protocol.md §4.4),
  * and the sessions are gone.
+ *
+ * `check` runs the page's tests after the program (`./checks.py`, docs/plan.md L67). What they and the
+ * program print is not shown.
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { type ProduceContext, serve } from "@paidia/worker";
+import { Checks, testsOf } from "../checks.ts";
 import BACKEND from "./backend.py?raw";
+import CHECKS from "./checks.py?raw";
 import RUNNER from "./runner.py?raw";
 
 interface Config {
@@ -129,12 +134,22 @@ async function loadLoader(): Promise<{ loadPyodide: LoadPyodide }> {
   }
 }
 
-/** A diagnostics item for the answer of `run`, if the program failed at a line. */
-function diagnostics(answer: string): Item[] {
-  const parsed = JSON.parse(answer) as { diagnostics: unknown[] };
-  return parsed.diagnostics.length === 0
-    ? []
-    : [{ kind: "application/vnd.playground.diagnostics+json", data: parsed.diagnostics }];
+/** The answer of `run` in ./runner.py, or none of a program that ended without a failure. */
+interface Answer {
+  diagnostics: unknown[];
+  /** Of a check: whether every test ran. */
+  ended?: boolean;
+}
+
+/** The status of an answer, and an item for the lines the program failed at. */
+function produced(answer: unknown) {
+  if (answer === null || answer === undefined) return "ok";
+  const { diagnostics, ended } = JSON.parse(String(answer)) as Answer;
+  const items: Item[] =
+    diagnostics.length === 0
+      ? []
+      : [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }];
+  return { status: ended ? ("ok" as const) : ("error" as const), items };
 }
 
 async function start(config: Config) {
@@ -167,6 +182,8 @@ async function start(config: Config) {
     stdin: string,
     argv: string,
     session: string | undefined,
+    tests?: string,
+    report?: (name: string, ok?: boolean, message?: string) => void,
   ) => Promise<unknown>;
   const stopRun = pyodide.globals.get("stop") as () => void;
   const stop = () => stopRun();
@@ -187,54 +204,82 @@ async function start(config: Config) {
       );
   };
 
+  /**
+   * The files of a program, by the names tracebacks give them: hidden and visible context files come
+   * first, then the document, `main.py` whatever the page calls it.
+   */
+  const partsOf = ({ document, context }: ProduceContext): [string, string][] => [
+    ...context
+      .filter((c) => c.role === "prelude" || c.role === "setup")
+      .map((c): [string, string] => [c.name, c.text]),
+    ["main.py", document.text],
+  ];
+
+  /** Runs `program` after the packages it imports are installed; Stop ends it where it waits. */
+  const running = async (
+    { step, signal }: ProduceContext,
+    texts: [string, string][],
+    program: () => Promise<unknown>,
+  ) => {
+    try {
+      // The installation and the program each get the run's time limit (D57): the first
+      // import of matplotlib takes seconds on a slow machine.
+      if (config.packages.length > 0) {
+        step("installing the packages");
+        await install(texts);
+        if (signal.aborted) return "ok";
+        step("the program");
+      }
+      signal.addEventListener("abort", stop);
+      return produced(await program());
+    } finally {
+      signal.removeEventListener("abort", stop);
+      print = () => {};
+    }
+  };
+
+  let knowsTests = false;
   serve({
     name: "pyodide",
     version: pyodide.version,
     outputs: config.outputs,
     // They share the interpreter, and `print`.
-    inTurn: ["run"],
+    inTurn: ["run", "check"],
     produce: {
-      run: async (ctx) => {
-        const { document, context, emit, step, stdin, argv, session, signal } = ctx;
-        // Hidden and visible context files come first, then the document. A
-        // traceback names it `main.py`, whatever the page calls the document.
-        const parts: [string, string][] = [
-          ...context
-            .filter((c) => c.role === "prelude" || c.role === "setup")
-            .map((c): [string, string] => [c.name, c.text]),
-          ["main.py", document.text],
-        ];
-
+      run: (ctx) => {
+        const parts = partsOf(ctx);
         // Once the run is stopped, `print` and `emit` say `false` and drop what the program still shows.
         print = ctx.print;
-        let answer: unknown;
-        try {
-          // The installation and the program each get the run's time limit (D57): the first
-          // import of matplotlib takes seconds on a slow machine.
-          if (config.packages.length > 0) {
-            step("installing the packages");
-            await install(parts);
-            if (signal.aborted) return "ok";
-            step("the program");
-          }
-          signal.addEventListener("abort", stop);
-          answer = await run(
+        return running(ctx, parts, () =>
+          run(
             JSON.stringify(parts),
             (stream: Stream | "image" | "html", text: string) => {
-              if (stream === "image") emit([{ kind: "image/svg+xml", data: text }]);
-              else if (stream === "html") emit([{ kind: "text/html", data: text }]);
+              if (stream === "image") ctx.emit([{ kind: "image/svg+xml", data: text }]);
+              else if (stream === "html") ctx.emit([{ kind: "text/html", data: text }]);
               else print(stream, text);
             },
-            stdin ?? "",
-            JSON.stringify(argv ?? []),
-            session,
-          );
-        } finally {
-          signal.removeEventListener("abort", stop);
-          print = () => {};
-        }
-        if (answer === null || answer === undefined) return "ok";
-        return { status: "error", items: diagnostics(String(answer)) };
+            ctx.stdin ?? "",
+            JSON.stringify(ctx.argv ?? []),
+            ctx.session,
+          ),
+        );
+      },
+      check: async (ctx) => {
+        const tests = testsOf(ctx.context);
+        if (tests === undefined) return "ok";
+        if (!knowsTests) pyodide.runPython(CHECKS, { globals: pyodide.globals });
+        knowsTests = true;
+        const parts = partsOf(ctx);
+        const checks = new Checks(ctx);
+        const report = (name: string, ok?: boolean, message?: string) => {
+          if (ok === undefined) checks.begin(name);
+          else checks.add({ name, ok, ...(message ? { message } : {}) });
+        };
+        const answer = await running(ctx, [...parts, ["tests.py", tests]], () =>
+          run(JSON.stringify(parts), () => {}, "", "[]", undefined, tests, report),
+        );
+        checks.send();
+        return answer;
       },
     },
     reset: (session) => forget(session),

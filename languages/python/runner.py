@@ -1,6 +1,6 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(parts, emit, stdin, argv, session)` executes each (file name, source) of `parts` (a JSON
+`run(parts, emit, stdin, argv, session, tests, report)` executes each (file name, source) of `parts` (a JSON
 text) in order in one module, `__main__`. `emit(stream, text)` receives everything the
 program writes to stdout and stderr, as it is written. `stdin` is the text `sys.stdin` reads
 (`input()` too) and `argv` (a JSON list) the arguments after `main.py` in `sys.argv`. The answer is None when
@@ -11,6 +11,9 @@ Without a `session` a program finds nothing of the ones before it: not their nam
 their tasks or the files in its directory. The runs of a session are the cells of a notebook
 (docs/plan.md L66): each goes on with what the ones before it left (`_Environment`), until
 `forget(session)`, and shows the value of its last expression.
+
+With `tests`, the text of the page's tests, the program is loaded as a module that tests import: it
+is `main`, not `__main__`. Its tests run after it (checks.py), and `report` hears of each.
 
 Top-level `await` works. A top-level `asyncio.run(x)` runs as `await x`: the
 program is already inside Pyodide's event loop, which `asyncio.run` refuses.
@@ -128,9 +131,13 @@ def _is_shown(statement, source):
     return not line[statement.end_col_offset :].lstrip().startswith(b";")
 
 
-def _compile(source, filename, cell):
-    """The code of a file: of a `cell` that ends with a value to show, in two parts."""
+def _compile(source, filename, cell, change=None):
+    """The code of a file: of a `cell` that ends with a value to show, in two parts.
+
+    `change` is another `ast.NodeTransformer` to pass it through."""
     tree = ast.parse(source, filename, "exec")
+    if change is not None:
+        tree = change.visit(tree)
     tree = ast.fix_missing_locations(_RunToAwait().visit(tree))
     trees = [(tree, "exec")]
     if cell and tree.body and _is_shown(tree.body[-1], source):
@@ -251,8 +258,8 @@ _MAIN = sys.modules["__main__"]
 class _Environment:
     """What the runs of a session share. A program without a session has one to itself."""
 
-    def __init__(self):
-        self.main = types.ModuleType("__main__")
+    def __init__(self, name="__main__"):
+        self.main = types.ModuleType(name)
         self.main.__builtins__ = builtins
         # Where the running program's text and figures go: nowhere between two runs.
         self.emit = _nowhere
@@ -272,7 +279,7 @@ class _Environment:
         self.runs += 1
         self.before = set(sys.modules)
         sys.modules.update(self.modules)
-        sys.modules["__main__"] = self.main
+        sys.modules[self.main.__name__] = self.main
         if os.path.isdir(self.files):
             os.chdir("/")
             os.rmdir(_HOME)
@@ -310,11 +317,11 @@ class _Environment:
             del self.code[name]
             linecache.cache.pop(name, None)
 
-    def compile(self, source, name, cell):
+    def compile(self, source, name, cell, change=None):
         """The code of a file. A traceback finds the file's lines as long as some of it lives."""
         linecache.cache[name] = (len(source), None, _lines(source), name)
         self.code[name] = []
-        codes = _compile(source, name, cell)
+        codes = _compile(source, name, cell, change)
         nested = codes[:]
         while nested:
             code = nested.pop()
@@ -380,10 +387,10 @@ def stop():
     _task.cancel()
 
 
-async def _run(parts, emit, stdin, argv, session):
+async def _run(parts, emit, stdin, argv, session, tests=None, report=None):
     global _current
     cell = session is not None
-    environment = _sessions.get(session) or _Environment()
+    environment = _sessions.get(session) or _Environment("__main__" if tests is None else "main")
     if cell:
         _sessions[session] = environment
     _current = environment
@@ -409,16 +416,19 @@ async def _run(parts, emit, stdin, argv, session):
         pyplot = sys.modules.get("matplotlib.pyplot") if cell else None
         if pyplot is not None:
             pyplot.show()
+        if tests is not None:
+            return json.dumps(await _check(tests, environment, sources["main.py"], report))
         return None
-    except SystemExit as error:
-        if error.code in (None, 0):
-            return None
-        if not isinstance(error.code, int):
-            print(error.code, file=sys.stderr)
-        return json.dumps({"diagnostics": []})
     except BaseException as error:
         if _task.cancelling():
             return None
+        # A program that ends itself has ended well, but before its tests.
+        if isinstance(error, SystemExit) and tests is None:
+            if error.code in (None, 0):
+                return None
+            if not isinstance(error.code, int):
+                print(error.code, file=sys.stderr)
+            return json.dumps({"diagnostics": []})
         tb = error.__traceback__
         # Frames of this file and of the parser come before the program's own.
         while tb is not None and tb.tb_frame.f_code.co_filename not in sources:

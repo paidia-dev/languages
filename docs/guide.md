@@ -186,6 +186,25 @@ a cell run again gives, what Stop, a time limit, a crash and an error leave, inp
 session, and the memory of 200 runs. `tests/notebook.ts` holds the cells of its spec. Copy `python`'s or
 `ocaml`'s.
 
+**A page's tests** (the framework's D193; L67). A language with a Run declares a second output, `check`
+(title "Checks", `tests: true`, trigger `run`, the kinds verdicts and diagnostics, no `takes`, no `session`),
+and names it in `inTurn` beside `run`. Its tests come in the context with the role `tests`.
+
+- **The author writes what the language's people write**, with the test library that the package has. Where
+  there is none, a helper of ours takes the names of the usual one, and only those that an exercise needs.
+- **The tests see every name of the reader's code**, and it sees none of theirs. The program's top level
+  runs first if the language runs it on import; its `main` does not run.
+- **Verdicts go through `Checks`** (`languages/checks.ts`), one for each test, in the order of the file and as
+  each ends. `begin` names the test, so the limit counts for it alone. A skipped test gives none.
+- **Not through stdout.** What the program prints is dropped, so it can neither forge a verdict nor hide one.
+- **Whose mistake.** An error of the reader's code is a diagnostic at its line, and with it a check that
+  does not reach the tests has the status `error`. A tests file that does not compile is one verdict that failed, under the
+  file's name, with the line and the compiler's words, also where it uses a name that the reader's code lacks.
+- **It proves this** with an example "Tests" (`examples/tests.<ext>`, its `tests`, and the verdicts in
+  `expectedOutputs.check`), from which the kit also makes a check without tests and one without the code;
+  `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts`, and `checks.<id>-tests`; and
+  `expectVerdicts` of `tests/check-tests.ts` in its spec. Copy `python`'s.
+
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
 and serves the methods: `rocq` steps a sentence at a time, says what coq-lsp is still checking,

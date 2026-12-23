@@ -30,6 +30,9 @@
 #                             from the others, Stop, a time limit and a crash
 #                             in a session, 200 runs with level memory
 #                             (languages/python/session.check.ts, L66)
+#   checks.python-tests       what `check' says of a page's tests that pass,
+#                             fail, raise, never end or do not compile
+#                             (languages/python/tests.check.ts, L67)
 #   checks.python-packages    numpy, Pillow and matplotlib in a package that has
 #                             them: a run imports each, a figure is an image, also
 #                             in a session, ty knows them
@@ -208,6 +211,13 @@ let
     timeoutMs = 20000;
   };
 
+  tests = import ./_tests.nix;
+
+  outputs = [
+    runOutput
+    (tests.output 20000)
+  ];
+
   mkPackage =
     pkgs: packages:
     let
@@ -238,7 +248,7 @@ let
         python3 -I ${./_python/site-packages.py} $out ${lib.escapeShellArgs wheels}
       '';
       config = {
-        outputs = [ runOutput ];
+        inherit outputs;
         packages = chosen;
       };
       notices = import ./_python/notices.nix { inherit pkgs; };
@@ -358,7 +368,7 @@ let
             ];
           }
         ];
-        outputs = [ runOutput ];
+        inherit outputs;
         examples = [
           {
             name = "Hello, world";
@@ -381,6 +391,7 @@ let
             path = "examples/input.py";
             expected = "examples/input.expected";
           }
+          (tests.example "py")
         ];
         # The whole expression: the manifest's `license' holds up to 1024 characters (the
         # framework's `MAX_LICENSE_LENGTH'), and the framework refuses a longer one.
@@ -511,6 +522,7 @@ in
         python-workers = config.npmTask {
           name = "python-workers";
           files = [
+            tests.shared
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "py") && !lib.hasSuffix ".test.ts" f.name
             ) root)
@@ -553,6 +565,11 @@ in
           full = true;
           files = [ (root + "/input.check.ts") ];
           script = "node languages/python/input.check.ts ${python}";
+        };
+
+        python-tests = tests.check config {
+          id = "python";
+          package = python;
         };
 
         python-modules = config.npmTask {

@@ -26,12 +26,16 @@ interface Harness {
   activate(id: string): Promise<Engine["state"]>;
   /** Opens a document in the language server. */
   open(id: string, uri: string, text: string): void;
-  /** An output's result: a run, or with a position an output on demand there. */
+  /**
+   * An output's result: a run, or with a position an output on demand there; `input` is what goes with
+   * a run besides the document.
+   */
   run(
     id: string,
     uri: string,
     output?: string,
     at?: Position,
+    input?: Pick<Parameters<Engine["produce"]>[0], "stdin" | "argv" | "context">,
   ): Promise<{ streamed: Item[]; result: Produced }>;
   /** A button an item offered, pressed. */
   action(

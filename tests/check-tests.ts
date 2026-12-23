@@ -1,0 +1,47 @@
+/**
+ * A page's tests (`check`, docs/plan.md L67), a step of the spec of each language that has them: the
+ * package's worker judges a program in a browser as `checks.<id>-tests` has it do under Node.js, which
+ * proves the rest. In Chromium alone, unless the language's runtime is another one elsewhere. The
+ * package is loaded.
+ */
+import { expect, type Page, test } from "@playwright/test";
+
+interface Checked {
+  code: string;
+  tests: string;
+  /** What `check` says: `ok name`, or `FAIL name: message`. */
+  verdicts: string[];
+  browsers?: string[];
+}
+
+/** Checks `code` with `tests`, and expects these verdicts of a check that ran to its end. */
+export async function expectVerdicts(
+  page: Page,
+  id: string,
+  uri: string,
+  { code, tests, verdicts, browsers = ["chromium"] }: Checked,
+) {
+  if (!browsers.includes(test.info().project.name)) return;
+  await test.step("the page's tests give a verdict each", async () => {
+    const got = await page.evaluate(
+      async ({ id, uri, code, tests }) => {
+        window.harness.open(id, uri, code);
+        const { streamed, result } = await window.harness.run(id, uri, "check", undefined, {
+          context: [{ name: "tests", text: tests, role: "tests" }],
+        });
+        const all = [...streamed, ...(result.items ?? [])].filter((i) =>
+          i.kind.includes("verdicts"),
+        );
+        const last = (all.at(-1)?.data ?? []) as { name: string; ok: boolean; message?: string }[];
+        return [
+          result.status,
+          ...last.map((v) =>
+            v.ok ? `ok ${v.name}` : `FAIL ${v.name}${v.message ? `: ${v.message}` : ""}`,
+          ),
+        ];
+      },
+      { id, uri, code, tests },
+    );
+    expect(got).toEqual(["ok", ...verdicts]);
+  });
+}

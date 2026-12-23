@@ -1,0 +1,77 @@
+/**
+ * What the checks of the languages' `check` outputs share (docs/plan.md L67): a program and its tests
+ * run in a built package, and what they gave is compared as text. The conformance kit holds the
+ * example "Tests" to the rest: its verdicts, none without tests, and not passed without the code.
+ */
+import { startPackage } from "@paidia/core/conformance";
+
+export interface Case {
+  name: string;
+  code: string;
+  tests: string;
+  /** Hidden code before the reader's, on lines of its own that end with a newline. */
+  setup?: string;
+  /**
+   * The status or `timeout`, then a line for each verdict (`ok name`, `FAIL name: message`), then one
+   * for each place in the reader's code (`at 2:5 message`, counted from 1).
+   */
+  gives: string | RegExp;
+  /** The limit of each test, for one that never ends. */
+  timeoutMs?: number;
+}
+
+interface Place {
+  range: { start: { line: number; character: number } };
+  message: string;
+}
+
+/** Runs the cases one after the other, and ends the process: 0 if each gave what it says. */
+export async function checkTests(dir: string | undefined, extension: string, cases: Case[]) {
+  if (!dir) throw new Error("usage: tests.check.ts <package-dir>");
+  const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+  let failed = 0;
+  for (const [index, { name, code, tests, setup, gives, timeoutMs }] of cases.entries()) {
+    const uri = pkg.open(code, { uri: `playground:///check/${index}${extension}` });
+    const shown: { id?: string | undefined; kind: string; data?: unknown }[] = [];
+    const context = [
+      ...(setup === undefined ? [] : [{ name: "setup", text: setup, role: "setup" as const }]),
+      { name: "tests", text: tests, role: "tests" as const },
+    ];
+    const began = performance.now();
+    const status = await pkg
+      .produce(
+        { output: "check", textDocument: { uri }, trigger: "run", context },
+        { timeoutMs: timeoutMs ?? 120_000, onItems: (items) => shown.push(...items) },
+      )
+      .then(
+        (produced) => {
+          // Those of the answer come after the ones that were streamed.
+          shown.splice(0, shown.length, ...produced.items);
+          return produced.status as string;
+        },
+        (error: { code?: string }) => String(error.code ?? error),
+      );
+    const took = Math.round(performance.now() - began);
+    // An item with the `id` of an earlier one takes its place.
+    const items = shown.filter((i, at) => !i.id || !shown.slice(at + 1).some((j) => j.id === i.id));
+    const lines = items.flatMap(({ kind, data }) => {
+      if (kind.includes("verdicts"))
+        return (data as { name: string; ok: boolean; message?: string }[]).map(
+          (v) => `${v.ok ? "ok" : "FAIL"} ${v.name}${v.message ? `: ${v.message}` : ""}`,
+        );
+      if (kind.includes("diagnostics"))
+        return (data as Place[]).map(
+          ({ range: { start }, message }) =>
+            `at ${start.line + 1}:${start.character + 1} ${message}`,
+        );
+      return [`${kind} ${JSON.stringify(data)}`];
+    });
+    const got = [status, ...lines].join("\n");
+    const right = typeof gives === "string" ? got === gives : gives.test(got);
+    if (!right) failed++;
+    console.log(`${right ? "ok  " : "FAIL"} ${name} (${took} ms)${right ? "" : `\n${got}`}`);
+    pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  }
+  await pkg.close();
+  process.exit(failed === 0 ? 0 : 1);
+}
