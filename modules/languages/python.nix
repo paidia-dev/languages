@@ -220,7 +220,12 @@ let
           inherit (entry) sha256;
         }
       ) entries;
-      wheelFiles = map (entry: "packages/${entry.file_name}") entries;
+      # A wheel comes when a program imports its package (D189): `loadPackagesFromImports` asks for it
+      # through the world's `fetch`, and a download that failed is asked for again at the next run.
+      wheelFiles = map (entry: {
+        path = "packages/${entry.file_name}";
+        lazy = true;
+      }) entries;
       # What Pyodide may install: the chosen wheels, nothing it would have to fetch from elsewhere.
       packageLock = pkgs.writeText "pyodide-lock.json" (
         builtins.toJSON {
