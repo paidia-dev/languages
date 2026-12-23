@@ -175,7 +175,8 @@ let
         "c.tar"
         "cpp.tar"
       ];
-      # Read when a text first says `import std;'; no host fetches them later than the rest yet.
+      # Marked lazy: the page fetches each when a text first says `import std;' (D189), and again at the
+      # next run if the download failed.
       modules = [
         "std.pcm"
         "std.compat.pcm"
