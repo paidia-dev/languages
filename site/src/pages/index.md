@@ -28,6 +28,9 @@ name = sys.stdin.readline().strip() or "world"
 print(f"Hello, {name}!", sys.argv[1:])
 ```
 
+In some languages, playgrounds can share what they define, as the cells of a
+[notebook](/notebook/).
+
 ## Languages
 
 [Languages](/languages/) lists them all, each with its own examples. Rust is checked, not run.

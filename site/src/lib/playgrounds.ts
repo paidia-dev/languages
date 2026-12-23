@@ -70,10 +70,22 @@ const SERVER_REQUESTS: Record<string, string> = {
   uiua: "format",
 };
 
-let cached: LanguageInfo[] | undefined;
+interface Built {
+  languages: LanguageInfo[];
+  /** Code of the language with this id as static HTML. */
+  highlight: (id: string, code: string) => string;
+}
 
-/** The languages, read once per build, highlighted by one highlighter for all grammars. */
-export function languages(): LanguageInfo[] {
+let cached: Built | undefined;
+
+/** The languages by their names. */
+export const languages = (): LanguageInfo[] => built().languages;
+
+/** `code` as static HTML, highlighted by the grammar of the language with this id. */
+export const highlight = (id: string, code: string): string => built().highlight(id, code);
+
+/** The built directory, read once per build, with one highlighter for all grammars. */
+function built(): Built {
   if (cached) return cached;
   const index = json<{ packages: { id: string; path: string }[] }>(join(dir, "index.json"));
   const packages = index.packages.map((p) => {
@@ -87,8 +99,12 @@ export function languages(): LanguageInfo[] {
     };
   });
   const highlighter = new Highlighter(packages.map((p) => p.grammar));
-  cached = packages
-    .map(({ id, base, manifest, grammar }) => {
+  const highlight = (id: string, code: string) => {
+    const grammar = packages.find((p) => p.id === id)?.grammar;
+    return (grammar && highlighter.toHtml(grammar.name, code)) || escapeHtml(code);
+  };
+  const languages = packages
+    .map(({ id, base, manifest }) => {
       const taken = new Set(manifest.outputs.flatMap((o) => o.takes ?? []));
       const takes = [
         ...(taken.has("stdin") ? ["standard input"] : []),
@@ -114,7 +130,7 @@ export function languages(): LanguageInfo[] {
           return {
             name: e.name,
             code,
-            html: highlighter.toHtml(grammar.name, code) || escapeHtml(code),
+            html: highlight(id, code),
             error: e.status === "error",
             input: takes !== "" && /^input\./.test(basename(e.path)),
             ...(stdin === undefined ? {} : { stdin }),
@@ -124,5 +140,6 @@ export function languages(): LanguageInfo[] {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  cached = { languages, highlight };
   return cached;
 }

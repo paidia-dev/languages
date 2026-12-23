@@ -6,6 +6,7 @@
  * Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
 import { expectLongPrint, LONG } from "./long-print.ts";
+import { testNotebook } from "./notebook.ts";
 import { FULL, NONE } from "./sites.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
@@ -179,3 +180,5 @@ for (const [mode, site] of Object.entries(SITES)) {
     });
   });
 }
+
+testNotebook("ocaml", "OCaml");

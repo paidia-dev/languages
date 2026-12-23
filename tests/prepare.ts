@@ -3,8 +3,8 @@
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
- * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages, of the
- * BEAM's threads and of Java's input load.
+ * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages, of
+ * notebooks, of the BEAM's threads and of Java's input load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
@@ -17,6 +17,7 @@
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { NOTEBOOKS, notebookBody } from "./notebook.ts";
 
 const root = join(import.meta.dirname, "..");
 const out = process.argv[2] ?? join(root, ".cache", "e2e");
@@ -145,6 +146,14 @@ await writeFile(
     ['<link rel="stylesheet" href="/element/static.css">'],
   ),
 );
+// A notebook of each language with sessions (docs/plan.md L66).
+for (const [language, notebook] of Object.entries(NOTEBOOKS))
+  await writeFile(
+    join(out, `notebook-${language}.html`),
+    page(`${language} notebook test`, notebookBody(language, notebook), [
+      '<link rel="stylesheet" href="/element/static.css">',
+    ]),
+  );
 // Erlang and Elixir on the BEAM (docs/plan.md L45), which needs an isolated frame: the harness
 // page opens none, the element does.
 const beam = (language: string, text: string[]) =>

@@ -2,7 +2,8 @@
  * The repository's own site (site/, the framework's docs/plan.md D36) in three browsers,
  * under the strict page policy its _headers sets (the test server sends the
  * same): the home page's playgrounds run, every language has a page with its
- * examples, and nothing pushes a phone's screen sideways.
+ * examples, a notebook's results are those the build computed, and nothing pushes a phone's screen
+ * sideways.
  *
  * Needs E2E_DOCS (the built site) and E2E_LANGUAGES (the ids of modules/flake-module.nix's
  * `packageIds`; a language that runs only on a remote, Lean, is not among them), which the `e2e`
@@ -120,10 +121,35 @@ test("Run fills every output Run produces: a logic's verdict, proof and counterm
   await expect(playground.locator(".pg-output")).toContainText("no countermodel");
 });
 
+test("a notebook shows the results the build computed, and Run gives the same (L66)", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const found = violations(page);
+  await openPage(page, `${DOCS}/notebook/`);
+  for (const [session, last] of [
+    ["python", "19.9 °C"],
+    ["ocaml", "[3.14159265358979312; 4.]"],
+  ] as const) {
+    const cells = page.locator(`paidia-playground[session="${session}"]`);
+    await expect(cells).toHaveCount(3);
+    const outputs = cells.locator(".pg-output");
+    await expect(outputs).toHaveCount(3);
+    await expect(outputs.last()).toContainText(last);
+    const computed = await outputs.allInnerTexts();
+    expect(computed.every((text) => text.trim() !== "")).toBe(true);
+    // The last cell's Run runs first the two it builds on.
+    await cells.last().locator(".pg-run").click();
+    await expect(cells.last().locator(".pg-session")).toContainText("3 runs", { timeout: 180_000 });
+    await expect.poll(() => outputs.allInnerTexts()).toEqual(computed);
+  }
+  expect(found, found.join("\n")).toEqual([]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test("nothing pushes the page sideways", async ({ page }) => {
-    for (const path of ["/", "/languages/", "/languages/koka/"]) {
+    for (const path of ["/", "/languages/", "/languages/koka/", "/notebook/"]) {
       await openPage(page, `${DOCS}${path}`);
       await expect(page.locator("main")).toBeVisible();
       const { overflow, wide } = await page.evaluate(() => {

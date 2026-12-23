@@ -1,0 +1,83 @@
+---
+import Page from "../layouts/Page.astro";
+import { highlight } from "../lib/playgrounds.ts";
+
+/** Each cell builds on the one before it. */
+const notebooks = [
+  {
+    language: "python",
+    name: "Python",
+    cells: [
+      {
+        id: "readings",
+        text: "Readings of a thermometer, in degrees Celsius. The value of a cell's last line is shown.",
+        code: "import statistics\n\nreadings = [18.2, 21.0, 20.3, 19.9]\nlen(readings)",
+      },
+      {
+        id: "fahrenheit",
+        text: "The same in degrees Fahrenheit.",
+        code: "fahrenheit = [round(c * 9 / 5 + 32, 1) for c in readings]\nfahrenheit",
+      },
+      {
+        id: "summary",
+        text: "Their mean, from both cells above.",
+        code: "for name, values in (\"C\", readings), (\"F\", fahrenheit):\n    print(f\"{statistics.mean(values):.1f} °{name}\")",
+      },
+    ],
+  },
+  {
+    language: "ocaml",
+    name: "OCaml",
+    cells: [
+      {
+        id: "shape",
+        text: "A type, and the area of its values.",
+        code: "type shape = Circle of float | Square of float\n\nlet area = function\n  | Circle r -> Float.pi *. r *. r\n  | Square s -> s *. s",
+      },
+      {
+        id: "shapes",
+        text: "Some shapes. The toplevel answers with their type and value.",
+        code: "let shapes = [ Circle 1.0; Square 2.0 ]",
+      },
+      {
+        id: "areas",
+        text: "Their areas.",
+        code: "List.map area shapes",
+      },
+    ],
+  },
+];
+---
+<Page title="Notebooks">
+  <h1>Notebooks</h1>
+  <p class="lead">
+    Playgrounds that name one <code>session</code> are the cells of a notebook: a cell sees what
+    the ones before it define, and keeps it from run to run.
+  </p>
+  <p>
+    The results below were computed when this site was built (<code>precompute</code>). Press Run to
+    compute one again in your browser: the cells it builds on run first, since it names them in{" "}
+    <code>depends-on</code>. Reset session forgets what was defined.
+  </p>
+  {notebooks.map(({ language, name, cells }) => (
+    <section>
+      <h2>{name}</h2>
+      {cells.map(({ id, text, code }, i) => (
+        <>
+          <p>{text}</p>
+          <paidia-playground
+            id={id}
+            language={language}
+            base="/paidia/"
+            label={id}
+            session={language}
+            depends-on={cells[i - 1]?.id}
+            precompute
+          >
+            <pre class="pg-static"><code set:html={`${highlight(language, code)}\n`} /></pre>
+          </paidia-playground>
+        </>
+      ))}
+    </section>
+  ))}
+</Page>

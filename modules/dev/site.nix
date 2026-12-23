@@ -4,7 +4,8 @@
 #
 #   packages.site   the built site, with the playgrounds at /paidia/ and
 #                   the headers for Cloudflare or Netlify in _headers
-#   checks.site     a page per language, the strict policy and the frames'
+#   checks.site     a page per language, the results of the notebooks' cells
+#                   computed by the build, the strict policy and the frames'
 #                   rules in _headers, no inline script, style element or
 #                   style attribute
 #   checks.playgrounds-site
@@ -76,9 +77,13 @@
             || fail "no playground on /languages/$id/"
         done
         grep -q '<paidia-playground' $site/index.html || fail "no playground on the home page"
+        cells=$(grep -o '<paidia-playground[^>]* precompute' $site/notebook/index.html | wc -l)
+        computed=$(grep -o '<template data-outputs>' $site/notebook/index.html | wc -l)
+        [[ $cells -gt 0 && $computed == "$cells" ]] \
+          || fail "/notebook/ has the results of $computed of its $cells cells"
         grep -q "default-src 'none'" $site/_headers || fail "no page policy in _headers"
         grep -q 'frame-ancestors' $site/_headers || fail "no frame rules in _headers"
-        if grep -l '<script>\|<style\| style=' $site/index.html $site/languages/*/index.html; then
+        if grep -l '<script>\|<style\| style=' $site/index.html $site/notebook/index.html $site/languages/*/index.html; then
           fail "an inline script, style element or style attribute, which the policy refuses"
         fi
         touch $out

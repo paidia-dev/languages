@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
+import { testNotebook } from "./notebook.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const SITE = FULL;
@@ -84,6 +85,8 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+testNotebook("python", "Python");
 
 test("Python with packages imports numpy, shows a figure, and ty knows them", async ({ page }) => {
   test.skip(!hasPackage("python-packages"), "no python-packages in the e2e directory");

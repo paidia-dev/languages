@@ -8,6 +8,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
 import { expectLongPrint, LONG } from "./long-print.ts";
+import { testNotebook } from "./notebook.ts";
 import { FULL, NONE } from "./sites.ts";
 
 const SITES = {
@@ -168,3 +169,5 @@ for (const [mode, site] of Object.entries(SITES)) {
     });
   });
 }
+
+testNotebook("oxcaml", "OxCaml");
