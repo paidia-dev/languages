@@ -1,0 +1,23 @@
+<html>, added by the browser
+  <head>, added by the browser
+  <body>, added by the browser
+    <table>
+      <tbody>, added by the browser
+        <tr>
+          <th>
+            “Planet”
+          <th>
+            “Moons”
+        <tr>
+          <td>
+            “Earth”
+          <td>
+            “1”
+        <tr>
+          <td>
+            “Mars”
+          <td>
+            “2”
+    <!-- The table has no <tbody> here. The browser adds one: see Tree. -->
+    <style>
+      “/* So the first selector finds nothing, and the second does. */ table > tr { co…”

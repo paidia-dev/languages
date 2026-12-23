@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Three seasons</title>
+  <!-- The page follows the width of its window. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      margin: 1rem;
+      font-family: system-ui, sans-serif;
+    }
+
+    main {
+      display: grid;
+      gap: 1rem;
+    }
+
+    section {
+      padding: 0 1rem;
+      border-top: 4px solid currentColor;
+    }
+
+    /* From this width on there is room for three columns. */
+    @media (width >= 34rem) {
+      main {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Three seasons</h1>
+  <main>
+    <section>
+      <h2>Spring</h2>
+      <p>The snow goes, and the first flowers come.</p>
+    </section>
+    <section>
+      <h2>Summer</h2>
+      <p>Long days, warm nights, sudden rain.</p>
+    </section>
+    <section>
+      <h2>Autumn</h2>
+      <p>Apples, mist and yellow leaves.</p>
+    </section>
+  </main>
+</body>
+</html>

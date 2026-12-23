@@ -64,6 +64,8 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `sml`: SOSML
 - `clojurescript`: its own compiler, which compiles itself
 - `logo`: jslogo
+- `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
+  Two packages of one source, `languages/html/`
 
 Routes of one language or two:
 

@@ -1,0 +1,18 @@
+<table>
+  <tr><th>Planet</th><th>Moons</th></tr>
+  <tr><td>Earth</td><td>1</td></tr>
+  <tr><td>Mars</td><td>2</td></tr>
+</table>
+
+<!-- The table has no <tbody> here. The browser adds one: see Tree. -->
+<style>
+  /* So the first selector finds nothing, and the second does. */
+  table > tr {
+    color: tomato;
+  }
+
+  tbody > tr:nth-child(even) {
+    background: khaki;
+    color: black;
+  }
+</style>

@@ -91,6 +91,8 @@ in
         "java"
         "javascript"
         "typescript"
+        "html"
+        "css"
         "python"
         "lua"
         "ruby"

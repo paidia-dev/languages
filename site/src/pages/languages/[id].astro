@@ -31,9 +31,11 @@ const { language } = Astro.props as { language: LanguageInfo };
         toolbar={language.toolbar}
         inputs={example.input ? "" : undefined}
         argv={example.argv}
+        notes={example.files.length > 0 ? "" : undefined}
         data-build={example.error ? "fails" : undefined}
       >
         {example.stdin && <template data-stdin>{example.stdin}</template>}
+        {example.files.map(({ path, text }) => <template data-file={path}>{text}</template>)}
         <pre class="pg-static"><code set:html={`${example.html}\n`} /></pre>
       </paidia-playground>
     </section>

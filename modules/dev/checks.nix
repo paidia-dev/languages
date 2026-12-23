@@ -127,12 +127,15 @@
         # remote, the wire, the hosted world or the engine writer, whose
         # commands are data. The names are this repository's languages. `logic'
         # and `go' are also English words, `shell' one the framework's comments
-        # use, so they count only as quoted ids. An id of one letter (`c') is no
-        # word to look for, nor is `nix', whose store the remote runs from.
+        # use, `html' and `css' the formats of a page, so they count only as
+        # quoted ids. An id of one letter (`c') is no word to look for, nor is
+        # `nix', whose store the remote runs from.
         remote-sources =
           let
             words = [
+              "css"
               "go"
+              "html"
               "logic"
               "shell"
             ];

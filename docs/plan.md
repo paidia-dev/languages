@@ -60,6 +60,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Idris 2 | L58 |
 | Common Lisp | L59 |
 | Nix (after the split) | L44 |
+| HTML, CSS (after the split) | L68 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -4836,6 +4837,85 @@ what one defines, the next one sees. The output `run` of these three packages no
   held for all later ones, and its modules stayed in memory (about 2 MB a run, for one with an array of
   300,000 numbers). Python's collector never ran between short programs, so cycles stayed (up to 2.7 MB a
   run); it now runs after each.
+
+### L68. HTML and CSS: the page beside the code (2026-12-23)
+
+Two packages of one source, `languages/html/`. `html` is a page or a part of one, with the CSS in it;
+`css` is rules for a page that is given. The page is drawn by the framework (`text/html`, its D202), so
+animations, transitions and `:hover` work, and no script, link or form does.
+
+- **The other half of a page is a file beside the code, under the name a page would use.** In `html`,
+  `<link rel="stylesheet" href="style.css">` takes `style.css` from the files beside it. In `css`, the
+  markup is the HTML file beside the rules: `index.html`, or else the first. The first `<link>` in it that
+  names no file there is the reader's stylesheet; without one the rules go last in the head. SVG pictures
+  are taken from the files in the same way (`<img src>`, `url()`). Without an HTML file the rules get a small page of
+  the usual elements (`default-page.ts`). Hidden code before and after the reader's is part of the same
+  text, as in every language. Why files: a course writes these names anyway, and the reader sees the
+  file above the code; an attribute or a marker of our own would have to be learned.
+- **Outputs, each its own.** `page` follows the typing. `tree` (HTML, on demand) is the tree a browser
+  makes of the text, by parse5: what it added, moved, closed and ignored, each node with its place. With
+  hidden code it shows the reader's part and what that stands in. A lone fragment is a page to both.
+- **Two workers.** `page` draws and holds parse5; `lsp` holds the rest and comes when the reader turns to
+  the editor.
+- **Whose errors.**
+  - parse5: the errors the HTML standard names, under those names, linked to the standard. The mark is on
+    the tag or name that is wrong; the parser's own place is often behind it. An open `<title>`, `<style>`,
+    `<textarea>` or `<script>` takes in the rest of the page: that is an error at its start tag.
+  - html-validate, with rules chosen here (`says.ts`): what may stand where, stray and missing end tags,
+    unknown and old elements, a picture without `alt`, a field without a label, a doubled `id`. parse5 says nothing of
+    most of these. Its rules of style are off, and so is what a fragment breaks by being one. It stops at a
+    tag that is not whole, so the text is then judged without that tag, and no other mark comes or goes while
+    a reader types one. With an open comment or `<script>` it says nothing.
+  - VS Code's CSS service, also in `<style>` and `style="…"`. It does not check values, so css-tree does
+    (`color: rde`), and offers the nearest word that fits there. `ends.ts` marks the rule
+    whose `}` is missing, and the `;` after a rule, for which browsers drop the next one (tried in three). The
+    service takes the rules after a broken declaration for broken too, so each such declaration counts once
+    and the rest is judged without it (`styles.ts`). css-tree is behind the browsers in places: a value with a
+    function newer than its tables (relative colours, `calc-size()`, some shapes) is not reported.
+  - Broken syntax is an error, the rest a warning. The sentences are ours, short, and say no more than the
+    tool found. Once a page, a hint says that scripts do not run, and one that nothing is loaded.
+- **The editor** is VS Code's two services: completion, hover, both tags of a pair renamed, definitions,
+  folding, formatting, and fixes for misspelt names. Each side knows the other's file: classes of the
+  stylesheet in `class="…"`, the markup's classes and ids in a rule. The framework's editor takes no
+  snippets, so a completion ends where the reader types on: `class=`, `rotate(` (`plain.ts`). The `on…`
+  attributes are not offered, as no script runs.
+- **What is kept of the services' data.** Their `webCustomData.js` (from `@vscode/web-custom-data`) mixes
+  sources. Kept are facts: names, the syntax of values, value names, status, the year since which browsers
+  have it, and the address of the page on MDN; from mdn/data and mdn/browser-compat-data (CC0-1.0),
+  web-features (Apache-2.0) and Microsoft's own lists (MIT). Left out are every description, as MDN's texts are CC BY-SA 2.5, and
+  the ranking by Chrome Status (CC BY 2.5). The sentences on elements, attributes and common properties are
+  this package's own (`words.ts`). The CSS service holds more sentences in its code (`builtinData.js`), of the
+  CSS specifications for the most part: those become empty in the build. `checks.html-behaviour` looks for
+  each description in the built workers and finds none.
+- **No evaluated code.** html-validate checks its configuration with ajv, which writes a function and evaluates
+  it. The configuration here is fixed, so a stand-in takes ajv's place (`ajv.ts`), and the policy is `plain`.
+- **A page that another language prints.** PHP: where the text on stdout begins with `<!doctype html>` or
+  `<html`, the run gives the page too, once, as its part `run.page`. Python: in a notebook, a value with
+  `_repr_html_`, the method that notebooks ask, is shown as that page. Not Ruby: it has no such custom, and a
+  script that prints HTML prints a text.
+- **Not there.** Scripts, and so no JavaScript colours in `<script>`: its grammar is larger than HTML's and CSS's
+  together. SCSS and Less, which the CSS service reads too: no browser does. No colour picker, no end tag typed by itself,
+  no renaming of both tags as one types: the framework's editor asks for none of these.
+- **Licences.** The two services, parse5, html-validate, css-tree and Shiki's grammars are MIT; what comes with them
+  is BSD-2-Clause, BSD-3-Clause, ISC and CC0-1.0. `<id>.NOTICE.txt` holds each text.
+- **Size.** To download, HTML 357 kB and CSS 199 kB (brotli); on disk 1.8 and 1.0 MB. Of these a reader who only
+  looks takes 50 kB (`page.js`, parse5 nearly all of it) and the grammar (21 and 11 kB). The editor's part is
+  286 and 137 kB; measured each by itself: the HTML service 49 kB (89 with the descriptions), the CSS service 86 (128),
+  html-validate 122 with ajv, css-tree 50, parse5 36.
+- **Times**, on a machine with a load of 3 to 4 on 16 cores, three pages each, the first of them with an empty cache:
+
+  | | From Run to the drawn page, HTML | The same, CSS after it | From a key to its mark, server running | From a key to the changed page |
+  |---|---|---|---|---|
+  | Chromium | 0.2 to 0.4 s | 0.13 to 0.14 s | 0.18 to 0.19 s | 0.52 to 0.55 s |
+  | Firefox | 0.35 to 0.65 s | 0.28 to 0.29 s | 0.19 to 0.20 s | 0.52 to 0.54 s |
+  | WebKit | 0.31 to 0.62 s | 0.16 to 0.25 s | 0.18 to 0.19 s | 0.52 to 0.53 s |
+  | Chromium, half a core | 1.2 to 1.5 s | 0.4 to 0.5 s | 0.10 to 0.18 s | 0.5 to 0.8 s |
+  | Firefox, half a core | 1.4 to 2.4 s | 0.6 to 0.7 s | 0.10 to 0.28 s | 0.5 to 0.9 s |
+  | WebKit, half a core | 2.3 to 4.4 s | 0.8 to 1.1 s | 0.10 to 0.39 s | 0.6 to 1.1 s |
+
+  Half a second of the last column is the pause that the framework waits for. A page of 12,000 characters takes the worker
+  8 ms, its tree and its problems about 30 ms each; while a tag is typed, the problems up to twice that. `timeoutMs` is 10 s. 200 texts in a row leave the memory of either
+  worker level.
 
 ### L69. The lock moves to framework 1ccdfbb: the page's tests, lazy files and a library's text (2026-12-23)
 

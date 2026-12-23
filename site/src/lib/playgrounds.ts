@@ -16,6 +16,8 @@ export interface Example {
   error: boolean;
   /** Whether the example reads the reader's input (`input.*` of a language whose run takes it). */
   input: boolean;
+  /** The files beside the code, as the package's own files hold them. */
+  files: { path: string; text: string }[];
   /** What its input fields start with, from the files beside it: `input.stdin`, `input.argv`. */
   stdin?: string;
   argv?: string;
@@ -38,7 +40,12 @@ interface Manifest {
   description?: string;
   aliases: string[];
   grammar: { path: string };
-  examples: { name: string; path: string; status?: string }[];
+  examples: {
+    name: string;
+    path: string;
+    status?: string;
+    files?: { path: string; source: string }[];
+  }[];
   outputs: { takes?: string[] }[];
   workers: { variants: { features?: string[] }[] }[];
 }
@@ -56,8 +63,10 @@ const optional = (path: string) => (existsSync(path) ? readFileSync(path, "utf8"
 const SERVER_REQUESTS: Record<string, string> = {
   c: "format rename code-actions",
   cpp: "format rename code-actions",
+  css: "format rename code-actions",
   elixir: "format",
   go: "format rename code-actions",
+  html: "format rename code-actions",
   dart: "format rename code-actions",
   idris2: "code-actions",
   koka: "code-actions",
@@ -132,6 +141,10 @@ function built(): Built {
             code,
             html: highlight(id, code),
             error: e.status === "error",
+            files: (e.files ?? []).map(({ path, source }) => ({
+              path,
+              text: readFileSync(join(base, source), "utf8"),
+            })),
             input: takes !== "" && /^input\./.test(basename(e.path)),
             ...(stdin === undefined ? {} : { stdin }),
             ...(argv === undefined ? {} : { argv }),

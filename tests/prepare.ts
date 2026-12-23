@@ -4,7 +4,7 @@
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
  * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages, of
- * notebooks, of the BEAM's threads and of Java's input load.
+ * notebooks, of the BEAM's threads, of Java's input and of web pages load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
@@ -199,6 +199,30 @@ await writeFile(
       '    IO.println((name + " ").repeat(count) + in.hasNext());',
       "}",
       "</code></pre>",
+      "</paidia-playground>",
+    ],
+    ['<link rel="stylesheet" href="/element/static.css">'],
+  ),
+);
+// Web pages (docs/plan.md L68): HTML, CSS with its markup in a file, and the page of a PHP program,
+// shown without the text it is printed as.
+const escaped = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+await writeFile(
+  join(out, "html.html"),
+  page(
+    "Web pages test",
+    [
+      '<paidia-playground id="page" language="html" base="/">',
+      `<pre><code>${escaped(
+        '<button type="button" class="save">Save</button>\n<table><tr><td>One</table>\n<style>\n.save { color: rgb(1, 2, 3) }\n</style>',
+      )}</code></pre>`,
+      "</paidia-playground>",
+      '<paidia-playground id="rules" language="css" base="/" notes>',
+      "<pre><code>.note { color: rgb(1, 2, 3) }</code></pre>",
+      `<template data-file="index.html">${escaped('<p class="note">Given</p>')}</template>`,
+      "</paidia-playground>",
+      '<paidia-playground id="printed" language="php" base="/" tabs="run.page">',
+      `<pre><code>${escaped('<!doctype html>\n<html lang="en">\n<title>Sum</title>\n<p><?= 6 * 7 ?></p>\n</html>')}</code></pre>`,
       "</paidia-playground>",
     ],
     ['<link rel="stylesheet" href="/element/static.css">'],
