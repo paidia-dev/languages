@@ -5,8 +5,7 @@
  * implementation). Its API is `CompilerLib` in that project's README.
  */
 import { load } from "teavm-runtime";
-import { listClass } from "./bytecode.ts";
-import { launcher, mainOf } from "./launcher.ts";
+import type { Launcher } from "./launcher.ts";
 import { type JavacDiagnostic, renamed, type SourceFile } from "./sources.ts";
 
 /** A diagnostic of either compiler; `type` says whose. */
@@ -59,8 +58,6 @@ export interface TeaVMProblem {
 export interface Linked {
   module?: Uint8Array<ArrayBuffer>;
   problems: TeaVMProblem[];
-  /** Why Java does not start this `main` (./launcher.ts). */
-  refused?: string;
 }
 
 /**
@@ -69,8 +66,8 @@ export interface Linked {
  */
 export interface Java {
   compile(files: SourceFile[], signal?: AbortSignal): Promise<Compiled>;
-  /** Compiles the class files to one WebAssembly module, which starts at `main`. */
-  link(compiled: Compiled, main: string, signal?: AbortSignal): Promise<Linked>;
+  /** Compiles the class files to one WebAssembly module, which `launcher` starts. */
+  link(compiled: Compiled, launcher: Launcher, signal?: AbortSignal): Promise<Linked>;
 }
 
 const INSIDE = /^Failed generating method body due to internal exception: ([^\n]*)/;
@@ -196,31 +193,29 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
       }),
     );
 
-  /** The class that starts `main` (./launcher.ts), its file and its name, or why there is none. */
-  const launchers = new Map<string, Int8Array>();
-  const launch = async (classes: Compiled["classes"], main: string) => {
-    const own = classes.get(`${main.replaceAll(".", "/")}.class`) as Int8Array;
-    const method = mainOf(listClass(new Uint8Array(own)));
-    if (typeof method === "string") return method;
-    const { files, path, main: start } = launcher(main, method);
+  /** The class files of a launcher: its own, and those of the classes in it. */
+  const launchers = new Map<string, Compiled["classes"]>();
+  const launch = async ({ files, path }: Launcher) => {
     const key = files.map((f) => f.text).join("");
-    let content = launchers.get(key);
-    if (content === undefined) {
-      const made = await compiled(files);
-      content = made.classes.get(path);
-      if (content === undefined) throw new Error(made.diagnostics[0]?.message);
-      launchers.set(key, content);
+    let own = launchers.get(key);
+    if (own === undefined) {
+      const { classes, diagnostics } = await compiled(files);
+      const name = path.replace(/\.class$/, "");
+      own = new Map([...classes].filter(([file]) => file.startsWith(name)));
+      if (own.size === 0) throw new Error(diagnostics[0]?.message);
+      launchers.set(key, own);
     }
-    return { path, content, start };
+    return own;
   };
 
   const teavm = async (
     classes: Compiled["classes"],
-    starting: { path: string; content: Int8Array; start: string },
+    { main, assertions = false }: Launcher,
+    launched: Compiled["classes"],
   ): Promise<Linked> => {
     compiler.clearOutputFiles();
-    for (const [path, content] of classes) compiler.addOutputClassFile(path, content);
-    compiler.addOutputClassFile(starting.path, starting.content);
+    for (const [path, content] of [...classes, ...launched])
+      compiler.addOutputClassFile(path, content);
     const problems: TeaVMProblem[] = [];
     const listener = compiler.onDiagnostic((d) =>
       problems.push({
@@ -233,9 +228,9 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
     try {
       const ok = await compiler.generateWebAssembly({
         outputName: "app",
-        mainClass: starting.start,
+        mainClass: main,
         // `assert` does nothing unless Java is told to check it.
-        assertionsRemoved: true,
+        assertionsRemoved: !assertions,
       });
       // An exception inside TeaVM, which it reports with its whole stack, once for each method.
       const inside = problems.map((p) => INSIDE.exec(p.message)?.[1]).find((said) => said);
@@ -272,13 +267,12 @@ export async function loadCompiler({ links }: { links: boolean }): Promise<Java>
         const names = first.ok ? undefined : renamed(files, first.diagnostics);
         return names === undefined ? first : compiled(names);
       }),
-    link: ({ classes }, main, signal) =>
+    link: ({ classes }, launcher, signal) =>
       next(signal, async () => {
-        const starting = await launch(classes, main);
-        if (typeof starting === "string") return { problems: [], refused: starting };
+        const launched = await launch(launcher);
         return attempt(
           "TeaVM",
-          () => teavm(classes, starting),
+          () => teavm(classes, launcher, launched),
           (message) => ({ problems: [{ severity: "error", message, file: null, line: 0 }] }),
         );
       }),

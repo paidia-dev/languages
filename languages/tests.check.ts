@@ -49,7 +49,9 @@ export async function checkTests(dir: string | undefined, extension: string, cas
           shown.splice(0, shown.length, ...produced.items);
           return produced.status as string;
         },
-        (error: { code?: string }) => String(error.code ?? error),
+        // `timeout`, or what the worker failed with.
+        (error: { code?: unknown; message?: string }) =>
+          typeof error.code === "string" ? error.code : String(error.message),
       );
     const took = Math.round(performance.now() - began);
     // An item with the `id` of an earlier one takes its place.

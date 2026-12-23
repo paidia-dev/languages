@@ -9,3 +9,9 @@ declare module "teavm-runtime" {
     options?: LoadOptions,
   ): Promise<{ exports: Record<string, unknown>; module: WebAssembly.Module }>;
 }
+
+/** Vite's `?raw` import: the file's text. */
+declare module "*.java?raw" {
+  const text: string;
+  export default text;
+}

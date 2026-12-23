@@ -4848,13 +4848,14 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
 | Go | `func TestX(t *testing.T)` of `testing`, with `t.Run`, `t.Error`, `t.Skip`; the tests' file is `main_test.go`, of the program's package | `TestMain`, examples, benchmarks and fuzz tests; an external package `main_test` |
+| Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
 | JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip` of each; `node:assert` and `node:assert/strict` | hooks (`beforeEach`), mocks, subtests (`t.test`); the types in the tests are not checked |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 
 - **What runs before the tests.** Python's top level does, as on import: `__name__` is `main`, so what
   stands under `if __name__ == "__main__":` does not run. JavaScript's does too; what it leaves waiting (a
   timeout) is not waited for. Go's variables and `init` functions do; its `main` does not and need not be
-  there.
+  there. Nor does Java's.
 - **What the program prints in a check is not shown.** Run shows it, and a list of verdicts between a
   program's lines is hard to read. OCaml and Koka had it so; Zig shows what its tests print, as `zig test` does.
 - **Each test is a step** (the framework's D57). The limit counts for one test, and the page says which one
@@ -4867,6 +4868,12 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the
   process, so that test fails and those after it run in a new process. `testing` has a pack of its own
   (0.5 MB, lazy), which was in the pack `net` (9.7 MB).
+- **JUnit's names in Java.** Its tests are what every course reads, and Java's own library has none. JUnit 5
+  is under the EPL-2.0, which this repository takes for a whole toolchain only. `languages/java/junit` has
+  four annotations and the assertions, written here under its names; nothing of JUnit is in it. A failure
+  reads "expected 6, got 5". No other file can name a method of a compact source file (JEP 512), so there
+  the tests join the document. The program is compiled and linked once with all its tests; one that ends the
+  program (`System.exit`, a stack overflow) fails, and those after it run in a new instance.
 - **Node.js's names in JavaScript.** Its test runner comes with the runtime that most people use, and no
   browser has it. `languages/javascript/check.ts` and `assert.ts` have the part of `node:test` and
   `node:assert` that an exercise needs; a unit test holds `assert` to Node.js's own. The program and its

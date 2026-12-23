@@ -1,7 +1,9 @@
 /**
- * The run worker of the Java package: serves `run` and `bytecode`. javac compiles the document
- * to class files (./compiler.ts); `bytecode` lists them (./bytecode.ts), `run` has TeaVM compile
- * them to WebAssembly and runs that (./program.ts), each run in an instance of its own.
+ * The run worker of the Java package: serves `run`, `check` and `bytecode`. javac compiles the
+ * document to class files (./compiler.ts); `bytecode` lists them (./bytecode.ts), `run` has TeaVM
+ * compile them to WebAssembly and runs that (./program.ts), each run in an instance of its own.
+ * `check` does so with the page's tests (./check.ts), all in one instance; those after a test that
+ * ended the program run in another.
  *
  * The entry point is a `main`, static or not, with or without arguments (JEP 512): the
  * document's own class first, else the only class that has one. What the program prints streams
@@ -13,9 +15,12 @@
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { type Diagnostic, serve } from "@paidia/worker";
+import { Checks, Report, secret, testsOf } from "../checks.ts";
 import { listClass } from "./bytecode.ts";
-import { type Compiled, type Java, loadCompiler } from "./compiler.ts";
+import { composed, mistakes, TESTS, testLauncher, testsIn, withMain } from "./check.ts";
+import { type Compiled, type Java, loadCompiler, type TeaVMProblem } from "./compiler.ts";
+import { programLauncher } from "./launcher.ts";
 import { type Outcome, runProgram } from "./program.ts";
 import { documentDiagnostics, explained, positions, shown, sources, stackLine } from "./sources.ts";
 
@@ -49,6 +54,45 @@ function lineRange(text: string, line: number) {
   };
 }
 
+/** What TeaVM says of a program that javac accepts, at the document's lines. */
+function unlinked(problems: TeaVMProblem[], path: string, text: string): Item {
+  const last = positions(text)(text.length).line;
+  return {
+    kind: DIAGNOSTICS,
+    data: problems.map(({ severity, message, file, line }) => ({
+      range:
+        file === path && line > 0
+          ? lineRange(text, Math.min(line - 1, last))
+          : { start: ORIGIN, end: ORIGIN },
+      severity: severity === "error" ? 1 : 2,
+      source: "teavm",
+      // Most often a method that TeaVM's library calls and does not have.
+      message:
+        file === path || file === null
+          ? explained(message)
+          : `${explained(message)} (${file.slice(file.lastIndexOf("/") + 1)}:${line})`,
+    })),
+  };
+}
+
+/** The place of an exception in the document. */
+const thrownAt = (text: string, line: number, message: string) => ({
+  range: lineRange(text, line),
+  severity: 1 as const,
+  source: "java",
+  message,
+});
+
+/** Why the browser stopped a program. */
+function stopped(error: unknown): string {
+  const said = error instanceof Error ? error.message : String(error);
+  // The end of code that TeaVM took for one that no program reaches.
+  const why = /unreachable/i.test(said)
+    ? "TeaVM made wrong WebAssembly of it. That is this playground's fault, not the program's."
+    : said;
+  return `The browser stopped the program: ${why}`;
+}
+
 /** What the end of a run adds to its output. */
 function ending(
   outcome: Outcome,
@@ -69,22 +113,15 @@ function ending(
       status: "error" as const,
       items: [printed(`The program ended with exit code ${outcome.code}.`)],
     };
-  if (outcome.ended === "stopped") {
-    const said = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
-    // The end of code that TeaVM took for one that no program reaches.
-    const why = /unreachable/i.test(said)
-      ? "TeaVM made wrong WebAssembly of it. That is this playground's fault, not the program's."
-      : said;
-    return {
-      status: "error" as const,
-      items: [printed(`The browser stopped the program: ${why}`)],
-    };
-  }
+  if (outcome.ended === "stopped")
+    return { status: "error" as const, items: [printed(stopped(outcome.error))] };
   const line = stderr.startsWith(UNCAUGHT) ? at(stderr) : undefined;
   if (line === undefined) return { status: "error" as const, items: [] };
   const [message = ""] = stderr.slice(UNCAUGHT.length).split("\n");
-  const diagnostic = { range: lineRange(text, line), severity: 1, source: "java", message };
-  return { status: "error" as const, items: [{ kind: DIAGNOSTICS, data: [diagnostic] }] };
+  return {
+    status: "error" as const,
+    items: [{ kind: DIAGNOSTICS, data: [thrownAt(text, line, message)] }],
+  };
 }
 
 function start(java: Java, outputs: OutputDecl[]) {
@@ -117,28 +154,12 @@ function start(java: Java, outputs: OutputDecl[]) {
             ],
           };
 
-        const { module, problems, refused } = await java.link(compiled, main, signal);
-        if (refused !== undefined) return { status: "error", items: [...items, failure(refused)] };
-        if (module === undefined) {
-          const at = positions(document.text);
-          items.push({
-            kind: DIAGNOSTICS,
-            data: problems.map(({ severity, message, file, line }) => ({
-              range:
-                file === path && line > 0
-                  ? lineRange(document.text, Math.min(line - 1, at(document.text.length).line))
-                  : { start: ORIGIN, end: ORIGIN },
-              severity: severity === "error" ? 1 : 2,
-              source: "teavm",
-              // Most often a method that TeaVM's library calls and does not have.
-              message:
-                file === path || file === null
-                  ? explained(message)
-                  : `${explained(message)} (${file.slice(file.lastIndexOf("/") + 1)}:${line})`,
-            })),
-          });
-          return { status: "error", items };
-        }
+        const starts = programLauncher(compiled.classes, main);
+        if (typeof starts === "string")
+          return { status: "error", items: [...items, failure(starts)] };
+        const { module, problems } = await java.link(compiled, starts, signal);
+        if (module === undefined)
+          return { status: "error", items: [...items, unlinked(problems, path, document.text)] };
 
         let stderr = "";
         const outcome = await runProgram(
@@ -165,6 +186,81 @@ function start(java: Java, outputs: OutputDecl[]) {
           stackLine(stack, path, firstLine),
         );
         return { status: end.status, items: [...items, ...end.items] };
+      },
+
+      check: async (run) => {
+        const { document, context, firstLine, signal } = run;
+        const given = testsOf(context);
+        if (given === undefined) return "ok";
+        const checks = new Checks(run);
+        const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
+        const program = composed(document.text, hidden, given);
+        const compiled = await java.compile(program.files, signal);
+        const [path = "", tests = ""] = [0, program.file].map((at) => compiled.files[at]?.path);
+        /** The tests are at fault, not the reader's code. */
+        const wrong = (message: string) => {
+          checks.add({ name: program.file === 0 ? TESTS : tests, ok: false, message });
+          return "error" as const;
+        };
+        if (!compiled.ok) {
+          const own = sources(withMain(document.text), hidden);
+          const alone = await java.compile(own, signal);
+          if (!alone.ok) return { status: "error", items: report(alone) };
+          return wrong(mistakes(compiled.diagnostics, compiled.files, program));
+        }
+        const listings = [...compiled.classes.values()].map((c) => listClass(new Uint8Array(c)));
+        const found = testsIn(listings, tests, program.firstLine);
+        if (typeof found === "string") return wrong(found);
+        if (found.length === 0) return "ok";
+        const { module, problems } = await java.link(compiled, testLauncher(found), signal);
+        /** Whether a line of the file (from 1) is one of the document's. */
+        const isOwn = (file: string | null, line: number) =>
+          file === path && (program.file !== 0 || line <= program.firstLine);
+        if (module === undefined) {
+          const own = problems.filter(({ file, line }) => isOwn(file, line));
+          if (own.length === 0) return wrong(problems.map((p) => explained(p.message)).join("\n"));
+          return { status: "error", items: [unlinked(own, path, document.text)] };
+        }
+
+        const places = new Map<number, Diagnostic>();
+        const mark = secret();
+        const failed = (message: string, stack: string) => {
+          const line = stackLine(stack, path, firstLine);
+          if (line !== undefined && !places.has(line))
+            places.set(line, thrownAt(document.text, line, message.split("\n")[0] ?? ""));
+          return message;
+        };
+        const reported = new Report(checks, failed, mark);
+        while (!reported.ended) {
+          const first = reported.begun;
+          const outcome = await runProgram(
+            module,
+            {
+              stdin: "",
+              argv: [mark, `${first}`],
+              ask: async () => null,
+              place: (file, line) =>
+                isOwn(file, line) ? shown({ file, line }, path, firstLine) : { file: TESTS, line },
+              signal,
+            },
+            // What the program prints is not shown (docs/plan.md L67).
+            (stream, text) => {
+              if (stream === "stderr") reported.write(text);
+            },
+          );
+          reported.stop(
+            outcome.ended === "stopped"
+              ? stopped(outcome.error)
+              : outcome.ended === "exit"
+                ? `The program ended here with exit code ${outcome.code}.`
+                : "The test waits for ever.",
+          );
+          if (!reported.ended && reported.begun === first)
+            return wrong("The program ended before its first test.");
+        }
+        checks.send();
+        const items = places.size > 0 ? [{ kind: DIAGNOSTICS, data: [...places.values()] }] : [];
+        return { status: "ok", items };
       },
 
       bytecode: async ({ document, context, firstLine, signal }) => {

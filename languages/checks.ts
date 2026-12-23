@@ -32,6 +32,13 @@ export function testsOf(context: readonly { role: string; text: string }[]): str
   return texts.length === 0 ? undefined : texts.join("\n");
 }
 
+/**
+ * What begins each line of a language's own report of its tests, where that shares a stream with what the
+ * program prints: another word in each check, which the program does not know.
+ */
+export const secret = (): string =>
+  Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(36)).join("");
+
 /** The words of a failed comparison, after the test's own message if it has one. */
 export const unequal = (expected: string, got: string, message?: string): string =>
   [
@@ -82,5 +89,85 @@ export class Checks {
     ]);
     this.#sent = this.#verdicts.length;
     this.#at = performance.now();
+  }
+}
+
+/**
+ * Hears of a failure: its message, and what the language says of its place. What it answers is the message
+ * that the verdict gives.
+ */
+export type Failed = (message: string, at: string) => string;
+
+/**
+ * Reads what a runner of tests written in the language itself reports, as it comes, and gives the verdicts.
+ * Each line is an event, a space and a text, where `\\n` is a line break and `\\\\` a backslash:
+ *
+ *   begin NAME       a test begins
+ *   ok, skip         it has passed; it has no verdict
+ *   at TEXT          before `failed`: where, in the language's own form
+ *   failed MESSAGE   it has failed
+ *   end              all tests have run
+ *
+ * With `mark` (`secret`) the lines share a stream with what the program prints: each begins after it, and
+ * the rest is the program's.
+ */
+export class Report {
+  /** How many tests have begun. */
+  begun = 0;
+  /** Whether all have run. */
+  ended = false;
+  readonly #checks: Checks;
+  readonly #failed: Failed;
+  readonly #mark: string;
+  #rest = "";
+  #name: string | undefined;
+  #at = "";
+
+  constructor(checks: Checks, failed: Failed = (message) => message, mark = "") {
+    this.#checks = checks;
+    this.#failed = failed;
+    this.#mark = mark;
+  }
+
+  /** A piece of the report, not always whole lines. */
+  write(text: string): void {
+    const lines = (this.#rest + text).split("\n");
+    this.#rest = lines.pop() ?? "";
+    for (const line of lines) {
+      // The program may have left its own line unfinished.
+      const at = line.indexOf(this.#mark);
+      if (at >= 0) this.#event(line.slice(at + this.#mark.length).trimEnd());
+    }
+  }
+
+  /**
+   * The runner is gone. The test that ran, if one did, has failed for `why`; the answer says whether
+   * there was one.
+   */
+  stop(why: string): boolean {
+    if (this.#name === undefined) return false;
+    this.#end({ ok: false, message: why });
+    return true;
+  }
+
+  #event(line: string): void {
+    const [event = "", ...words] = line.split(" ");
+    const text = words.join(" ").replace(/\\([\\n])/g, (_, c) => (c === "n" ? "\n" : "\\"));
+    if (event === "begin") {
+      this.begun++;
+      this.#name = text;
+      this.#at = "";
+      this.#checks.begin(text);
+    } else if (event === "ok") this.#end({ ok: true });
+    else if (event === "skip") this.#name = undefined;
+    else if (event === "at") this.#at = text;
+    else if (event === "failed") {
+      this.#end({ ok: false, message: this.#failed(text, this.#at) });
+    } else if (event === "end") this.ended = true;
+  }
+
+  #end(result: { ok: boolean; message?: string }): void {
+    this.#checks.add({ name: this.#name ?? "", ...result });
+    this.#name = undefined;
   }
 }

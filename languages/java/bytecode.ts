@@ -10,10 +10,16 @@ export interface ClassMethod {
   name: string;
   descriptor: string;
   flags: number;
+  /** The first line of its code (from 0). */
+  line?: number;
+  /** Its annotations that a program can read, by their classes, each with its `value` if a text. */
+  annotations: Map<string, string | undefined>;
 }
 
 /** One listing: its text, and per instruction the listing's line and the source's (from 0). */
 export interface Listing {
+  /** The class's name, `pkg.Name`. */
+  name: string;
   text: string;
   /** `SourceFile` of the class, `Main.java`. */
   file: string | undefined;
@@ -423,7 +429,8 @@ export function listClass(bytes: Uint8Array): Listing {
     return `${`${pc}`.padStart(8)}: ${name.padEnd(13)} ${rest()}`.trimEnd();
   };
 
-  const code = () => {
+  /** Reads a method's code, and gives its first line. */
+  const code = (): number | undefined => {
     read.at += 4;
     const length = read.u4();
     const start = read.at;
@@ -451,6 +458,27 @@ export function listClass(bytes: Uint8Array): Listing {
       const source = table.findLast(([from]) => from <= pc)?.[1];
       if (source !== undefined) mapped.push({ line, source: source - 1 });
     }
+    return table[0] && table[0][1] - 1;
+  };
+
+  /** Reads the value of an annotation's element (chapter 4.7.16.1), and gives it if it is a text. */
+  const element = (): string | undefined => {
+    const tag = String.fromCharCode(read.u1());
+    if (tag === "s") return utf8(read.u2());
+    if (tag === "@") annotation();
+    else if (tag === "[") for (let left = read.u2(); left > 0; left--) element();
+    else read.at += tag === "e" ? 4 : 2;
+    return undefined;
+  };
+  const annotation = (): [string, string | undefined] => {
+    const type = readSignature(utf8(read.u2())).types[0] ?? "";
+    let value: string | undefined;
+    for (let left = read.u2(); left > 0; left--) {
+      const name = utf8(read.u2());
+      const said = element();
+      if (name === "value") value = said;
+    }
+    return [type, value];
   };
 
   /** A field's or a method's attributes: the generic signature, what it throws, where its code is. */
@@ -458,15 +486,18 @@ export function listClass(bytes: Uint8Array): Listing {
     let signature = descriptor;
     let throws: string[] = [];
     let codeAt: number | undefined;
+    const annotations: ClassMethod["annotations"] = new Map();
     attributes((name) => {
       if (name === "Signature") signature = utf8(read.u2());
       else if (name === "Code") codeAt = read.at;
+      else if (name === "RuntimeVisibleAnnotations")
+        for (let left = read.u2(); left > 0; left--) annotations.set(...annotation());
       else if (name === "Exceptions")
         for (let left = read.u2(); left > 0; left--) throws.push(dotted(named(read.u2())));
     });
     const said = readSignature(signature);
     if (said.throws.length > 0) throws = said.throws;
-    return { ...said, throws, codeAt };
+    return { ...said, throws, codeAt, annotations };
   };
 
   const dotted = (name: string) => name.replaceAll("/", ".");
@@ -491,8 +522,9 @@ export function listClass(bytes: Uint8Array): Listing {
     const flags = read.u2();
     const name = utf8(read.u2());
     const descriptor = utf8(read.u2());
-    methods.push({ name, descriptor, flags });
-    const { parameters, takes, types, throws, codeAt } = member(descriptor);
+    const { parameters, takes, types, throws, codeAt, annotations } = member(descriptor);
+    const method: ClassMethod = { name, descriptor, flags, annotations };
+    methods.push(method);
     if (flags & VARARGS) takes.push((takes.pop() ?? "").replace(/\[\]$/, "..."));
     const isDefault =
       isInterface &&
@@ -513,7 +545,8 @@ export function listClass(bytes: Uint8Array): Listing {
     if (codeAt !== undefined) {
       const after = read.at;
       read.at = codeAt;
-      code();
+      const line = code();
+      if (line !== undefined) method.line = line;
       read.at = after;
     }
   }
@@ -541,5 +574,12 @@ export function listClass(bytes: Uint8Array): Listing {
       : []),
     "{",
   ].join(" ");
-  return { text: `${lines.join("\n")}\n`, file, flags: access, methods, lines: mapped };
+  return {
+    name: dotted(own),
+    text: `${lines.join("\n")}\n`,
+    file,
+    flags: access,
+    methods,
+    lines: mapped,
+  };
 }

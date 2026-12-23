@@ -19,6 +19,8 @@
 #                            separately
 #   checks.java-input        stdin, typed lines and arguments reach the program
 #                            (languages/java/input.check.ts)
+#   checks.java-tests        a page's tests: their verdicts, an exception, a loop
+#                            (languages/java/tests.check.ts)
 #   checks.java-bytecode     the bytecode listing against the JDK's own javap
 #                            (languages/java/bytecode.check.ts)
 #   checks.java-results      what programs print against the JDK's own `java', with
@@ -29,7 +31,8 @@
 #   lsp   javac's errors and warnings, with their ranges. teavm-javac has no API
 #         for javac's trees and types, so neither hover nor completion is served.
 #   run   `run': javac, TeaVM, and the program's own WebAssembly module, with
-#         stdin and arguments. `bytecode': what javac made, as `javap -c -p'
+#         stdin and arguments. `check': the same with the page's tests, in JUnit
+#         5's form (languages/java/check.ts). `bytecode': what javac made, as `javap -c -p'
 #         lists it, each instruction linked to its line.
 # The module needs WebAssembly's garbage collection and exceptions, the variant's
 # probes. TeaVM's runtime makes its calls between Java and JavaScript with
@@ -63,6 +66,8 @@ let
   id = "java";
   root = ../../languages/java;
 
+  tests = import ./_tests.nix;
+
   outputs = [
     {
       id = "run";
@@ -78,6 +83,7 @@ let
       ];
       timeoutMs = 60000;
     }
+    (tests.output 60000)
     {
       id = "bytecode";
       title = "Bytecode";
@@ -204,15 +210,17 @@ let
             ];
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.java";
-            expected = "examples/${e.file}.expected";
-          }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.java";
+              expected = "examples/${e.file}.expected";
+            }
+            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          ) examples
+          ++ [ (tests.example "java") ];
         # The package's own code; javac and OpenJDK's classes (GPL-2.0 with the Classpath
         # exception; JOpt Simple in it, MIT); TeaVM, HPPC and Joda-Time's data (Apache-2.0); ASM,
         # jzlib and threeten-bp (BSD-3-Clause); Rhino (MPL-2.0); CLDR's data
@@ -352,6 +360,8 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            (root + "/junit")
+            tests.shared
           ];
           script = ''
             ${pkgs.unzip}/bin/unzip -q -j ${compiler.deobfuscator} \
@@ -379,6 +389,7 @@ in
           files = [ (root + "/input.check.ts") ];
           script = "node languages/java/input.check.ts ${package}";
         };
+        "${id}-tests" = tests.check config { inherit id package; };
         "${id}-results" = config.npmTask {
           name = "java-results";
           full = true;
@@ -401,7 +412,8 @@ in
             mkdir $TMPDIR/program
             for program in languages/java/{examples,results}/*.java; do
               name=$(basename $program .java)
-              if [ $name = type-error ]; then continue; fi
+              # Not programs: one that does not compile, and a page's tests.
+              case $name in type-error | *.tests) continue ;; esac
               mkdir -p $TMPDIR/classes/$name
               cp $program $TMPDIR/program/Main.java
               ${jdk}/bin/javac -nowarn -d $TMPDIR/classes/$name $TMPDIR/program/Main.java

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -104,6 +105,24 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
     "playground:///java/Long.java",
     `void main() {\n    IO.println("x".repeat(${LONG}));\n}\n`,
   );
+
+  await expectVerdicts(page, "java", "playground:///java/Check.java", {
+    code: "int total(int... xs) {\n    return xs[0];\n}\n",
+    tests: [
+      "import static org.junit.jupiter.api.Assertions.*;",
+      "import org.junit.jupiter.api.Test;",
+      "@Test void one() { assertEquals(1, total(1)); }",
+      "@Test void none() { total(); }",
+      "@Test void two() { assertEquals(3, total(1, 2)); }",
+      "",
+    ].join("\n"),
+    verdicts: [
+      "ok one",
+      "FAIL none: java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0",
+      "FAIL two: expected 3, got 1",
+    ],
+    places: ["2 java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0"],
+  });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

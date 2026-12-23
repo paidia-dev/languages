@@ -73,6 +73,8 @@
         fileSets.npm
         # The TypeScript and JSON of the language packages, not their OCaml.
         (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../../languages)
+        # Text that a worker imports (`?raw`).
+        ../../languages/java/junit
         ../../tests
         ../../vitest.config.ts
         ../../playwright.config.ts
