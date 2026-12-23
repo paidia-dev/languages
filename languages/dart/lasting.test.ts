@@ -57,7 +57,8 @@ async function fake() {
   await say({ method: "initialized" });
   return { log, document, hover };
 }
-const clean = (uri: string) => expect.objectContaining({ params: { uri, diagnostics: [] } });
+const clean = (uri: string) =>
+  expect.objectContaining({ params: { uri, version: 1, diagnostics: [] } });
 
 test("a document that ends the server is left out, with the reason, until it changes", async () => {
   const { log, document, hover } = await fake();

@@ -95,6 +95,10 @@ interface Open {
 interface Running {
   /** The document it is about. */
   uri: string | undefined;
+  /** The hidden copy that a run has the server check in its document's place. */
+  copy?: string;
+  /** Tells the host that the run has begun; gone once it did. */
+  begins?: () => void;
   /** Ends it with `reason`, and the request it made of the server. */
   end(reason: Error): void;
   serverId?: number;
@@ -326,6 +330,18 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
     }
   }
 
+  /**
+   * coq-lsp is at the document `uri`, so the runs that ask about it have begun. It checks one
+   * document after the other, and until then they wait for another one's check.
+   */
+  function begin(uri: string): void {
+    for (const run of running.values()) {
+      if ((run.copy ?? run.uri) !== uri) continue;
+      run.begins?.();
+      delete run.begins;
+    }
+  }
+
   server.listen((said) => {
     let raw = said;
     if (typeof said === "string")
@@ -362,6 +378,7 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
     const params = message["params"] as Json | undefined;
     if (method === "textDocument/publishDiagnostics" && params) {
       const uri = params["uri"] as string;
+      begin(uri);
       const version = (params["version"] as number | undefined) ?? 0;
       // A closed copy has no name left: nothing waits for its last word.
       const list = ((params["diagnostics"] as Json[]) ?? []).filter(aboutDocument);
@@ -380,6 +397,7 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
       return;
     } else if (method === "$/coq/fileProgress" && params) {
       const document = params["textDocument"] as { uri: string; version?: number };
+      begin(document.uri);
       const processing = (params["processing"] as { range: Range }[] | undefined) ?? [];
       checking(
         document.uri,
@@ -666,6 +684,8 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
       return;
     }
     const { signal, entry } = track(id, documentOf(params));
+    if (method === METHODS.produce)
+      entry.begins = () => send({ method: METHOD.items.name, params: { request: id, items: [] } });
     try {
       send({ id, result: await answer(method, params, entry, signal) });
     } catch (error) {
@@ -934,9 +954,10 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
     const head = leading.length > 0 ? `${leading.join("\n")}\n` : "";
     const offset = head === "" ? 0 : head.split("\n").length - 1;
     const text = head + doc.text + (trailing.length > 0 ? `\n${trailing.join("\n")}` : "");
-    return hidden(doc, text, async (copy) =>
-      renderRun(await checked(copy, entry, signal), offset, lines),
-    );
+    return hidden(doc, text, async (copy) => {
+      entry.copy = copy.uri;
+      return renderRun(await checked(copy, entry, signal), offset, lines);
+    });
   }
 
   return { idle: () => idle };

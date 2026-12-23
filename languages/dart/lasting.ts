@@ -3,6 +3,8 @@
  * ./adapter.ts and the server, and knows how the session began and the open documents. It starts
  * another server and opens the documents one at a time: one that ends this server too is left out
  * until it changes, with the reason as its diagnostic. A request that waited gets an error.
+ *
+ * Diagnostics go on with the document's version, which Dart's server leaves out.
  */
 import type { Endpoint } from "@paidia/worker";
 import { end, reason } from "./guard.ts";
@@ -24,7 +26,12 @@ interface Document {
 interface Message {
   id?: number | string | null;
   method?: string;
-  params?: { textDocument?: Document; contentChanges?: { text: string }[]; uri?: string };
+  params?: {
+    textDocument?: Document;
+    contentChanges?: { text: string }[];
+    uri?: string;
+    version?: number | undefined;
+  };
   result?: { capabilities?: { textDocumentSync?: unknown } } | null;
 }
 
@@ -56,7 +63,9 @@ export async function lasting(start: Start): Promise<Endpoint> {
     const capabilities = message.result?.capabilities;
     // A change brings the whole text, with which a document is opened again.
     if (capabilities) capabilities.textDocumentSync = { openClose: true, change: 1 };
-    handler(capabilities ? JSON.stringify(message) : text);
+    const published = message.method === PUBLISH ? message.params : undefined;
+    if (published) published.version = open.get(published.uri ?? "")?.version;
+    handler(capabilities || published ? JSON.stringify(message) : text);
   };
 
   /** Passes a message on to a server that is ready. */

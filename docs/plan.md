@@ -5079,6 +5079,11 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
   longer `files`: the host sends the files before the text, so Abella's editor finds them before the first
   Run. Each has an example with files. Elpi's language server still takes none: a program that accumulates
   a file is checked for its syntax until it runs.
+- **A text that a language does not come out of** (D208) is kept from its worker until it changes. For that
+  the framework has to know which text is checked and which run has begun. Every package was asked with a
+  clean text, a broken one and a run, but for the two on a remote, whose code was read. Dart's server leaves out the version of a document, which the worker
+  adds; Koka's said nothing of a clean text, which a patch mends; Typst, Lean and Rocq now say
+  that a run begins. Rocq says so once coq-lsp is at the text, as it checks one document after the other.
 - **Notices.** What Lean's and `rocq-server`'s jails hold was compared with the licence texts beside their
   workers: Node there is `nodejs-slim`, without npm and Corepack. Lean's names Bash because
   the jail holds it: the C compiler that `lake` names starts through a script.

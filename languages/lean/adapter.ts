@@ -690,6 +690,9 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
       },
     };
     running.set(id, run);
+    // Lean checks each document in a process of its own, so no other one holds this up: the run begins.
+    if (method === METHODS.produce)
+      sendHost({ method: METHOD.items.name, params: { request: id, items: [] } });
     try {
       sendHost({ id, result: await answer(method, params, run, controller.signal) });
     } catch (thrown) {

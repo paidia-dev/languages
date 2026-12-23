@@ -18,7 +18,9 @@ test.skip(
   "the Typst package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Typst draws pages, underlines an error, answers hover, and outlines", async ({ page }) => {
+test("Typst draws pages, underlines an error, answers hover, outlines, and leaves out a text without an end", async ({
+  page,
+}) => {
   test.setTimeout(300_000);
   const violations: string[] = [];
   page.on("console", (m) => {
@@ -64,6 +66,7 @@ test("Typst draws pages, underlines an error, answers hover, and outlines", asyn
   // With the error, Run fails and says why; without it, the document is a page of drawn text.
   const failed = await page.evaluate((uri) => window.harness.run("typst", uri, "run"), URI);
   expect(failed.result.status).toBe("error");
+
   const fixed = DOCUMENT.replace('1 + "two"', "1 + 2");
   await page.evaluate(({ uri, text }) => window.harness.editor("typst", uri, text), {
     uri: "playground:///typst/fixed.typ",
@@ -87,6 +90,21 @@ test("Typst draws pages, underlines an error, answers hover, and outlines", asyn
   expect(math.result.status, JSON.stringify(math.result)).toBe("ok");
   const drawn = (math.result.items ?? []).find((i: { kind: string }) => i.kind === "image/svg+xml");
   expect(String(drawn?.data)).toMatch(/<use [^>]*xlink:href="#g[0-9A-F]+"/);
+
+  // One worker checks every text in turn. The framework leaves out the one that holds it up, and the
+  // run of another goes on.
+  await page.clock.install();
+  const loop = (body: string) => `for i in range(9999) { ${body} }`;
+  const other = page.evaluate(
+    ({ slow, uri }) => {
+      window.harness.open("typst", "playground:///typst/slow.typ", slow);
+      return window.harness.run("typst", uri, "run");
+    },
+    { slow: `#${loop(loop(loop("")))}\n`, uri: formula },
+  );
+  await page.waitForTimeout(1000);
+  await page.clock.runFor(31_000);
+  expect((await other).result.status).toBe("ok");
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

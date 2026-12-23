@@ -1,0 +1,23 @@
+--- a/src/Main/langserver/LanguageServer/Handler/TextDocument.hs
++++ b/src/Main/langserver/LanguageServer/Handler/TextDocument.hs
+@@ -207,8 +207,9 @@
+ -- A build retains all errors over all loaded modules, so we can always publish all,
+ -- including those of files that are not open. An error is published under the URI the
+ -- editor uses for its file (`getEditorUri`), which may go through a symbolic link.
+--- Each file that had or has diagnostics is published with its current version (if it
+--- is open), including an empty list once its errors are gone: a client may drop a
++-- The file that was built, and each that had or has diagnostics, is published with its
++-- current version (if it is open), an empty list too: a client may wait for the
++-- diagnostics of a version to know that it is checked, and may drop a
+ -- notification for an older version, which is the version `flushDiagnosticsBySource`
+ -- would send. The explicit (possibly empty) entry for our source replaces the stored
+ -- diagnostics even when the version is unchanged.
+@@ -226,7 +227,7 @@
+                                      partitionBySource (M.findWithDefault [] uri diagss)
+                          mversion <- getVirtualFileVersion uri
+                          publishDiagnostics maxDiags uri mversion diags)
+-             (S.toList (S.union previous (M.keysSet diagss)))
++             (S.toList (S.insert defaultUri (S.union previous (M.keysSet diagss))))
+        modifyLSState (\ls -> ls{ diagnosedUris = M.keysSet diagss })
+ 
+ diagSourceKoka :: Maybe T.Text

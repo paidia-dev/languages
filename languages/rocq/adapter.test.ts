@@ -370,6 +370,32 @@ describe("the adapter", () => {
     expect(answerTo(2)?.["result"]).toMatchObject({ status: "ok" });
   });
 
+  it("says that a run begins once coq-lsp is at its text", () => {
+    const t = harness();
+    t.open("Check 1.");
+    const textDocument = { uri };
+    const run = (id: number, given: Json = {}) =>
+      t.host({
+        id,
+        method: "playground/produce",
+        params: { output: "run", textDocument, trigger: "run", ...given },
+      });
+    const begun = () => t.heard("playground/items");
+    run(2);
+    run(3, { context: [{ role: "tests", text: "Check 2." }] });
+    expect(begun()).toEqual([]);
+    t.progress(0);
+    t.publish();
+    expect(begun()).toEqual([{ request: 2, items: [] }]);
+    const opened = t.toServer.filter((m) => m["method"] === "textDocument/didOpen");
+    const [, copy] = opened.map((m) => m["params"] as { textDocument: { uri: string } });
+    t.server({
+      method: "textDocument/publishDiagnostics",
+      params: { uri: copy?.textDocument.uri, version: 1, diagnostics: [] },
+    });
+    expect(begun().slice(1)).toEqual([{ request: 3, items: [] }]);
+  });
+
   it("answers with an error of coq-lsp's as it is", async () => {
     const t = harness();
     t.open("");

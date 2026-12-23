@@ -160,8 +160,7 @@ async function main(): Promise<void> {
           uri: warm,
           languageId: "koka",
           version: 1,
-          // An error, because a server may publish nothing for a document without one.
-          text: 'fun bad() : int\n  1 + "one"\n',
+          text: "fun warm() : int\n  1 + 1\n",
         },
       },
     });

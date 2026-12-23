@@ -23,5 +23,11 @@ self.playground.starting(ready);
 self.addEventListener("message", async (event) => {
   if (typeof event.data !== "string") return;
   const worker = await ready;
+  const { id, method } = JSON.parse(event.data);
+  // Before it computes: the host then knows which run has begun (docs/protocol.md §4.4).
+  if (method === "playground/produce") {
+    const params = { request: id, items: [] };
+    self.postMessage(JSON.stringify({ jsonrpc: "2.0", method: "playground/items", params }));
+  }
   for (const message of worker.handle(event.data)) self.postMessage(message);
 });

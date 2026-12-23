@@ -1,11 +1,15 @@
 # Koka's language server for WebAssembly, as a reactor: `koka-lsp.wasm' and
 # its JavaScript glue `jsffi.mjs'. It is the `koka-lsp-wasm' executable of
 # Koka's `dev' branch, built as Koka's own workflow builds it and optimised by
-# wasm-opt -O4, with one change (reactor.patch): the server does not read
-# stdin. The host calls the exported `start' once, then `handleMessage' with
-# each LSP message (JSON text); replies leave through `globalThis.kokaPost'.
-# GHC's scheduler runs the server's thread between those calls, so nothing
-# blocks and no SharedArrayBuffer is needed (the framework's docs/plan.md D7).
+# wasm-opt -O4, with two changes:
+#   - reactor.patch: the server does not read stdin. The host calls the exported
+#     `start' once, then `handleMessage' with each LSP message (JSON text);
+#     replies leave through `globalThis.kokaPost'. GHC's scheduler runs the
+#     server's thread between those calls, so nothing blocks and no
+#     SharedArrayBuffer is needed (the framework's docs/plan.md D7).
+#   - diagnostics.patch: a document without errors gets its empty list, with
+#     its version. Without it the server says nothing of one that had none
+#     before.
 #
 # The build:
 #   - lsp and lsp-types are the fork of haskell/lsp that Koka's cabal.project
@@ -46,7 +50,10 @@ pkgs.stdenvNoCC.mkDerivation {
   src = inputs.koka-dev;
   # GHC's link step runs post-link.mjs, which is a Node.js script.
   nativeBuildInputs = toolchain.nativeBuildInputs ++ [ pkgs.nodejs ];
-  patches = [ ./reactor.patch ];
+  patches = [
+    ./reactor.patch
+    ./diagnostics.patch
+  ];
   postPatch = ''
     ${toolchain.cut}
     cut '^(executable koka(-plain|-playground)?|test-suite koka-test)$' koka.cabal
