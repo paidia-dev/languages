@@ -2,7 +2,7 @@
 import type { Item, Range, Tree } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import { type Doc, rangeOf } from "./document.ts";
-import type { Failure, Kripke, Structure } from "./wasm.ts";
+import { type Failure, type Kripke, type Structure, withFont } from "./wasm.ts";
 
 export const KIND = {
   text: "text/plain",
@@ -29,7 +29,7 @@ export const code = (data: string, language = "text", id?: string): Item => ({
 
 export const svg = (data: string, id?: string): Item => ({
   kind: KIND.svg,
-  data,
+  data: withFont(data),
   ...(id ? { id, op: "replace" } : {}),
 });
 

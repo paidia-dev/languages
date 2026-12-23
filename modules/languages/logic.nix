@@ -19,6 +19,7 @@
 #   packages.logic-server     server.js, the one worker, bundled, and
 #                             deduxit_web_bg.wasm
 #   packages.deduxit-web      deduxit's WebAssembly build, from its flake
+#   packages.logic-font       font.css, the font of the drawings
 #   checks.<id>-conformance   the conformance kit on each package
 #   checks.<id>-examples      the examples again
 #   checks.logic-default-fragment
@@ -29,6 +30,10 @@
 # the grammar and the examples. The worker loads deduxit's module with
 # `fetch', so its policy is `wasm'. Not shipped: deduxit's PNG and PDF
 # renderers (deduxit_web_render), which nothing here calls.
+#
+# deduxit's drawings name the font Euler Math and hold none. The packages put it into each
+# drawing (languages/logic/font.py): the 247 characters that deduxit sets, from the font file
+# in deduxit's source (OFL-1.1).
 #
 # deduxit's flake follows this one's nixpkgs and Rust inputs (flake.nix), so
 # one wasm-bindgen CLI serves both; deduxit fails its own build if the
@@ -362,7 +367,7 @@ let
     let
       l = languages.${id};
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) logic-server;
+      inherit (self.packages.${system}) logic-server logic-font;
       web = inputs.deduxit.packages.${system}.deduxit-web;
       source = {
         inherit (l)
@@ -403,6 +408,7 @@ let
                 files = [
                   "server.js"
                   "deduxit_web_bg.wasm"
+                  "font.css"
                   "config.json"
                 ];
                 policy = "wasm";
@@ -420,12 +426,12 @@ let
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) l.examples;
         # The server and the grammars are this repository's; the module and its
-        # notices are deduxit's (EUPL-1.2) and the crates linked into it.
-        license = "(MIT OR Apache-2.0) AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Unicode-3.0 AND Zlib";
+        # notices are deduxit's (EUPL-1.2) and the crates linked into it; the font is OFL-1.1.
+        license = "(MIT OR Apache-2.0) AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND OFL-1.1 AND Unicode-3.0 AND Zlib";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
-        cp ${logic-server}/{server.js,deduxit_web_bg.wasm} $out/
+        cp ${logic-server}/{server.js,deduxit_web_bg.wasm} ${logic-font}/font.css $out/
         cp ${
           pkgs.writeText "config.json" (
             builtins.toJSON {
@@ -436,6 +442,7 @@ let
         } $out/config.json
         cp ${web}/LICENSE $out/deduxit.LICENSE
         cp ${web}/THIRD-PARTY-NOTICES.txt $out/deduxit.THIRD-PARTY-NOTICES.txt
+        cp ${inputs.deduxit}/cli/fonts/OFL.txt $out/Euler-Math.LICENSE
         cp ${root}/${id}.tmLanguage.json $out/
         cp ${root}/examples/${id}/* $out/examples/
       '';
@@ -538,6 +545,20 @@ in
       {
         packages = {
           deduxit-web = inputs.deduxit.packages.${system}.deduxit-web;
+          logic-font =
+            pkgs.runCommand "logic-font"
+              {
+                nativeBuildInputs = [
+                  (pkgs.python3.withPackages (p: [
+                    p.brotli
+                    p.fonttools
+                  ]))
+                ];
+              }
+              ''
+                mkdir $out
+                python3 ${root + "/font.py"} ${inputs.deduxit} $out/font.css
+              '';
           logic-server = config.npmTask {
             name = "logic-server";
             files = [

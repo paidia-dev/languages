@@ -12,10 +12,23 @@ import init, * as dx from "deduxit-web";
 export type Dx = typeof dx;
 export const deduxit: Dx = dx;
 
-/** Loads the module from the package's files (`fetch` answers only those). */
+/** The font of the drawings as a style sheet (`font.py`), once loaded. */
+let font = "";
+
+/** Loads the module and the font from the package's files (`fetch` answers only those). */
 export async function load(): Promise<void> {
-  await init({ module_or_path: fetch("deduxit_web_bg.wasm") });
+  [font] = await Promise.all([
+    fetch("font.css").then((file) => file.text()),
+    init({ module_or_path: fetch("deduxit_web_bg.wasm") }),
+  ]);
 }
+
+/**
+ * A drawing with its font in it: deduxit only names the font, and an image on a page cannot use
+ * the page's, so each reader would see another one.
+ */
+export const withFont = (svg: string): string =>
+  svg.replace(/<\/svg>\s*$/, () => `<style>${font}</style></svg>`);
 
 /** The tab's defaults, but a drawing takes the page's colours: it is read on a dark page too. */
 const settings = {

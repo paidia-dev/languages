@@ -33,9 +33,12 @@ async function open(page: Page, id: string) {
       [id, uri, output] as const,
     );
     const items = [...streamed, ...(result.items ?? [])] as Item[];
-    // A drawing takes the page's colours: black could not be read on a dark one.
+    // A drawing takes the page's colours, as black could not be read on a dark one, and holds its font.
     for (const { kind, data } of items)
-      if (kind === "image/svg+xml") expect(data).not.toMatch(/(fill|stroke)="(black|#)/);
+      if (kind === "image/svg+xml") {
+        expect(data).not.toMatch(/(fill|stroke)="(black|#)/);
+        expect(data).toMatch(/@font-face\{font-family:"Euler Math";src:url\(data:font\/woff2/);
+      }
     return { uri, status: result.status, items };
   };
   return { run, uri: (n: number) => `playground:///${id}/cell-${n}.txt` };
