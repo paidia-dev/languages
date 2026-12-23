@@ -225,9 +225,13 @@
               # With --list, what is not built is named as such, and has no size.
               cut -d' ' -f1 "$work/ours" | xargs -r nix-store --check-validity --print-invalid > "$work/absent"
               without "$work/absent" "$work/ours" | cut -d' ' -f1 > "$work/built"
-              # What cachix uploads: the closure, but for what is signed by cache.nixos.org or there already.
+              # What cachix uploads: the closure, but for what cache.nixos.org holds (its signature says so,
+              # or its answer, for a path built here all the same) or is there already.
               xargs -r nix path-info --recursive --size --sigs < "$work/built" |
-                awk '!/cache\.nixos\.org-1:/ { print $1, $2 }' > "$work/sizes"
+                awk '!/cache\.nixos\.org-1:/ { print $1, $2 }' > "$work/unsigned"
+              cut -d' ' -f1 "$work/unsigned" > "$work/asking"
+              held https://cache.nixos.org "$work/asking" > "$work/upstream"
+              without "$work/upstream" "$work/unsigned" > "$work/sizes"
               cut -d' ' -f1 "$work/sizes" > "$work/closure"
               held https://paidia.cachix.org "$work/closure" > "$work/there"
               without "$work/there" "$work/sizes" > "$work/new"
@@ -248,13 +252,10 @@
               if [ -n "$mode" ]; then exit; fi
 
               xargs cachix push paidia < "$work/built"
-              # Every path must now be in a cache a site reads: this one, or
-              # cache.nixos.org for what cachix skipped. A push that left one out
-              # fails here, naming it.
+              # Every path must now be in the cache. A push that left one out fails
+              # here, naming it.
               held https://paidia.cachix.org "$work/closure" > "$work/there"
-              without "$work/there" "$work/closure" > "$work/missing"
-              held https://cache.nixos.org "$work/missing" > "$work/upstream"
-              if without "$work/upstream" "$work/missing" | grep . >&2; then
+              if without "$work/there" "$work/closure" | grep . >&2; then
                 echo "cache-push: these are not in the cache after the push" >&2
                 exit 1
               fi
