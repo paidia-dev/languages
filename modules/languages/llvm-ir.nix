@@ -474,6 +474,7 @@ in
               ]
             ))
             ../../languages/print.ts
+            ../../languages/program-module.ts
           ];
           script = "node languages/llvm-ir/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

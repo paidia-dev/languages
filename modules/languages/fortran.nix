@@ -282,6 +282,7 @@ in
             ../../languages/cc/wasi.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
+            ../../languages/program-module.ts
           ];
           script = ''
             node languages/fortran/build.ts $TMPDIR/workers

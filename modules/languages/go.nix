@@ -494,6 +494,7 @@ in
             ../../languages/typescript/adapter.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
+            ../../languages/program-module.ts
           ];
           script = ''
             mkdir $TMPDIR/workers

@@ -3,6 +3,7 @@
  * package (../cc/wasi.ts) with files of its own, and puts what ended it into words.
  */
 import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../cc/wasi.ts";
+import { programModule } from "../program-module.ts";
 import { MAIN } from "./source.ts";
 
 /** What a program may keep in files: they are in the worker's memory. */
@@ -61,7 +62,7 @@ export async function runProgram(
     stdin: { rest: new TextEncoder().encode(options.stdin) },
     ...(waits ? { ask } : {}),
   });
-  const { instance } = await WebAssembly.instantiate(program as BufferSource, {
+  const instance = await WebAssembly.instantiate(programModule(program), {
     wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
   });
   const ended = waits ? await wasi.runWaiting(instance) : wasi.run(instance);

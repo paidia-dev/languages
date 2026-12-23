@@ -2,6 +2,7 @@
  * Runs the reader's program, a WebAssembly module that clang and lld made, on the WASI host
  * (./wasi.ts) with files of its own, and puts what ended it into words.
  */
+import { programModule } from "../program-module.ts";
 import { Files, STACK_FULL, timeOfDay, Wasi } from "./wasi.ts";
 
 /** What a program may keep in files: they are in the worker's memory. */
@@ -61,7 +62,7 @@ export async function runProgram(
     timeOfDay: clock,
     stdin: { rest: new TextEncoder().encode(options.stdin) },
   });
-  const { instance } = await WebAssembly.instantiate(program as BufferSource, {
+  const instance = await WebAssembly.instantiate(programModule(program), {
     wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
     playground: {
       // Called by runtime/ubsan.c.

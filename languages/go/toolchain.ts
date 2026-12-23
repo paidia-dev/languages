@@ -8,6 +8,7 @@ import { Files, type Stdio } from "./files.ts";
 import { fileHead } from "./imports.ts";
 import { available, listLibraries } from "../libraries.ts";
 import { unpack } from "../pack.ts";
+import { programModule } from "../program-module.ts";
 import {
   ADDED,
   type AddedImports,
@@ -156,10 +157,7 @@ export async function loadToolchain(): Promise<Toolchain> {
       );
       const program = files.read("/build/main.wasm");
       if (code !== 0 || program === undefined) return { ok: false, output };
-      return {
-        ok: true,
-        program: await WebAssembly.compile(program as Uint8Array<ArrayBuffer>),
-      };
+      return { ok: true, program: programModule(program) };
     },
   };
 }
