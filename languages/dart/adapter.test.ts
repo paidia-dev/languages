@@ -4,6 +4,9 @@ import { adapt } from "./adapter.ts";
 
 const HOST = "playground:///a/main.dart";
 const OTHER = "playground:///b/main.dart";
+const LIBRARY: Record<string, string> = {
+  "/sdk/lib/core/print.dart": "void print(Object? object) {}\n",
+};
 
 /** The adapter between two ends that keep what they are sent. */
 function between() {
@@ -19,7 +22,7 @@ function between() {
     return { got, endpoint, say: (message: object) => handler(JSON.stringify(message)) };
   };
   const [host, server] = [end(), end()];
-  adapt(host.endpoint, server.endpoint);
+  adapt(host.endpoint, server.endpoint, (path) => LIBRARY[path]);
   return { host, server };
 }
 const open = (uri: string) => ({
@@ -45,14 +48,45 @@ test("each document is a program of its own for the server, and keeps its name f
   expect(host.got).toEqual([{ ...publish(OTHER) }]);
 });
 
-test("a place in Dart's libraries is outside the documents", () => {
+test("a place in the SDK is a library's file, whose text the worker gives; others are outside", () => {
   const { host, server } = between();
   host.say(open(HOST));
+  server.say({ id: 0, result: { capabilities: { workspace: {} } } });
+  expect(host.got.at(-1)).toMatchObject({
+    result: { capabilities: { workspace: { textDocumentContent: { schemes: ["playground"] } } } },
+  });
   server.say({
     id: 1,
-    result: [{ uri: "file:///sdk/lib/core/print.dart" }, { uri: "file:///play/p1/main.dart" }],
+    result: [
+      { uri: "file:///sdk/lib/core/print.dart" },
+      { uri: "file:///play/p1/main.dart" },
+      { uri: "file:///elsewhere/x.dart" },
+    ],
   });
-  expect(host.got).toEqual([{ id: 1, result: [{ uri: "playground://outside/" }, { uri: HOST }] }]);
+  expect(host.got.at(-1)).toEqual({
+    id: 1,
+    result: [
+      { uri: "playground://outside/lib/core/print.dart" },
+      { uri: HOST },
+      { uri: "playground://outside/" },
+    ],
+  });
+  const before = server.got.length;
+  host.say({
+    id: 2,
+    method: "workspace/textDocumentContent",
+    params: { uri: "playground://outside/lib/core/print.dart" },
+  });
+  host.say({
+    id: 3,
+    method: "workspace/textDocumentContent",
+    params: { uri: "playground://outside/../x" },
+  });
+  expect(host.got.slice(-2)).toEqual([
+    { jsonrpc: "2.0", id: 2, result: { text: "void print(Object? object) {}\n" } },
+    { jsonrpc: "2.0", id: 3, result: null },
+  ]);
+  expect(server.got.length).toBe(before);
 });
 
 test("completion offers nothing of another document", () => {

@@ -257,6 +257,7 @@ in
             (root + "/../nested.ts")
             (root + "/../javascript/module.ts")
             (root + "/../typescript/adapter.ts")
+            (root + "/../library-text.ts")
           ];
           script = "node languages/dart/build.ts ${built.version} ${built.compiler} ${built.server} $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

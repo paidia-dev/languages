@@ -4,8 +4,10 @@
  *
  * - **Documents.** Each is a program of its own: the host's `playground:///<id>/<name>.dart` is
  *   `main.dart` in a directory of its own for the server. LSP's URI fields are rewritten both ways; a
- *   place outside the documents (Dart's libraries) reaches the host as `playground://outside/`, as
- *   the framework's bridges do (its D99). Completion offers nothing of another document.
+ *   place in the SDK's libraries reaches the host as `playground://outside/<path under /sdk>`, and
+ *   the host asks this worker for its text (`workspace/textDocumentContent`, the framework's D187);
+ *   any other place outside the documents as `playground://outside/`, as the framework's bridges do
+ *   (its D99). Completion offers nothing of another document.
  * - **Settings** answer `workspace/configuration`, which the server asks only of a client that says
  *   it has some: `initialize` says so, whatever the host says.
  * - **The server's own requests** (registrations, progress) are answered here, with nothing; its
@@ -14,6 +16,7 @@
  *   docs/protocol.md §4.1.1).
  */
 import type { Endpoint } from "@paidia/worker";
+import { CONTENT, libraryText, libraryUri, offerLibraryText } from "../library-text.ts";
 import { rewriteUris } from "../typescript/adapter.ts";
 import { MAIN } from "./places.ts";
 
@@ -22,6 +25,8 @@ export const ROOT = "/play";
 
 const FOLDER = `file://${ROOT}`;
 const OUTSIDE = "playground://outside/";
+/** The SDK's libraries: `/sdk/lib/core/list.dart`. */
+const SDK = "/sdk/";
 
 /** The server's settings that differ from its defaults. */
 const SETTINGS = {
@@ -53,8 +58,15 @@ const CHANGED: Record<string, (result: Json | unknown[]) => unknown> = {
     JSON.parse(JSON.stringify(result).replace(/(?<=\*)p\d+\/(?=main\.dart\*)/g, "")) as unknown,
 };
 
-/** Connects `host` (the page, through the frame) and `server` until the worker ends. */
-export function adapt(host: Endpoint, server: Endpoint): void {
+/**
+ * Connects `host` (the page, through the frame) and `server` until the worker ends. `read` gives the
+ * text of a file of the server's, by its path, for a definition in the SDK.
+ */
+export function adapt(
+  host: Endpoint,
+  server: Endpoint,
+  read: (path: string) => string | undefined,
+): void {
   /** The documents' URIs, each way. A closed one keeps its directory for when it opens again. */
   const toServer = new Map<string, string>();
   const toHost = new Map<string, string>();
@@ -71,7 +83,8 @@ export function adapt(host: Endpoint, server: Endpoint): void {
     }
     return known;
   };
-  const hostUri = (uri: string): string => toHost.get(uri) ?? OUTSIDE;
+  const hostUri = (uri: string): string =>
+    toHost.get(uri) ?? libraryUri(uri, `file://${SDK}`) ?? OUTSIDE;
   const sendServer = (message: unknown) => server.post(JSON.stringify(message));
   const sendHost = (message: unknown) => host.post(JSON.stringify(message));
 
@@ -99,6 +112,10 @@ export function adapt(host: Endpoint, server: Endpoint): void {
       sendServer(message);
       return;
     }
+    if (message["method"] === CONTENT) {
+      sendHost(libraryText(message, (path) => read(SDK + path)));
+      return;
+    }
     const change = CHANGED[message["method"] as string];
     if (change) changing.set(message["id"], change);
     sendServer(rewriteUris(message, serverUri));
@@ -114,7 +131,10 @@ export function adapt(host: Endpoint, server: Endpoint): void {
       if (change && result) message["result"] = change(result);
       // The server's own extensions are not the host's.
       const { capabilities } = (result ?? {}) as { capabilities?: Json };
-      if (capabilities) delete capabilities["experimental"];
+      if (capabilities) {
+        delete capabilities["experimental"];
+        offerLibraryText(capabilities);
+      }
       sendHost(rewriteUris(message, hostUri));
       return;
     }

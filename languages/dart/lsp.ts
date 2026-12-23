@@ -49,7 +49,7 @@ async function start() {
     const send = scope.dartServer(all, output);
     return (message) => call(() => send(message));
   });
-  adapt(host, server);
+  adapt(host, server, (path) => library[path]);
 }
 
 scope.playground.starting(start());
