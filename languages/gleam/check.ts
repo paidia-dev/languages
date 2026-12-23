@@ -87,10 +87,12 @@ const main = (body: string, imports = "import gleam/io\n") =>
   );
 }
 {
-  const p = await produce(main("  echo [1, 2]\n  Nil"));
+  const p = await produce(main("  echo [Ok(1), Error(2)]\n  Nil"));
   expect(
-    "echo prints to stderr, with its place",
-    p.status === "ok" && p.stderr.includes("src/main.gleam:4") && p.stderr.includes("[1, 2]"),
+    "echo prints to stderr, with its place, and the constructors by their names",
+    p.status === "ok" &&
+      p.stderr.includes("src/main.gleam:4") &&
+      p.stderr.includes("[Ok(1), Error(2)]"),
     () => show(p),
   );
 }

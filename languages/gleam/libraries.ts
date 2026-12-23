@@ -380,7 +380,7 @@ async function bundle(one: Read, modules: Module[]): Promise<string> {
         minify: false,
         target: "es2022",
         lib: { entry, formats: ["es"], fileName: () => "library.mjs" },
-        rolldownOptions: { output: { codeSplitting: false } },
+        rolldownOptions: { output: { codeSplitting: false, keepNames: true } },
       },
     });
     const [output] = [built].flat() as { output: { type: string; code?: string }[] }[];

@@ -125,6 +125,8 @@ try {
       minify: false,
       target: "es2022",
       lib: { entry: join(scratch, "entry.mjs"), formats: ["es"], fileName: () => "stdlib.mjs" },
+      // `inspect` and `echo` show a value by its class's name: `Error(1)`, not `Error$1(1)`.
+      rolldownOptions: { output: { keepNames: true } },
     },
   });
   writeFileSync(join(out, "stdlib.mjs"), readFileSync(join(scratch, "dist/stdlib.mjs")));
