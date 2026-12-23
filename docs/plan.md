@@ -4852,6 +4852,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 | Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
 | Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
 | JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip` of each; `node:assert` and `node:assert/strict` | hooks (`beforeEach`), mocks, subtests (`t.test`); the types in the tests are not checked |
+| Prolog | plunit: `test(Name, Options) :- Body` in a unit, with its options (`==`, `all`, `fail`, `throws`, `forall`, `setup`) and `assertion/1`; the import of plunit may be left out | the `timeout` option, tests side by side; a place in the code for an error |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 | Ruby | Minitest: the methods `test_…` of a `Minitest::Test`, `describe` and `it`, `setup`, `skip` | RSpec; Minitest's plugins, benchmarks and parallel tests |
 
@@ -4874,6 +4875,10 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 - **Elixir's ExUnit** was in the package too. Its messages are its own, without the stack; a formatter of ours
   (`languages/elixir/beam/playground_ex_unit.ex`) writes them for the worker. `ExUnit.start()` is not needed. A test
   that stops the virtual machine (`System.halt`) has failed, and those after it do not run.
+- **Prolog's plunit** is among SWI-Prolog's libraries. What it says of each test goes through a hook on its
+  messages to a device of its own. The program's directives run before the tests; its queries (`?- Goal.`) and
+  `initialization(main, main)` do not. An error while the program loads ends the check, with its place. A test
+  that calls `halt` has failed, and those after it do not run.
 - **Go's own `testing`** runs the tests, and its report (`-test.v=test2json`) goes to a file that the worker
   reads as it is written; the program has its own standard output. A test with subtests has a verdict only
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the

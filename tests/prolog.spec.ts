@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -75,6 +76,21 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   expect(printed).toContain("?- grandparent(tom, Who).");
   // What the goal printed comes before its answers.
   expect(printed.indexOf("hello")).toBeLessThan(printed.indexOf('"columns":["N"]'));
+
+  await expectVerdicts(page, "prolog", "playground:///prolog/check.pl", {
+    code: "total([], 0).\ntotal([X|Xs], S) :- total(Xs, S0), S is X * S0.\n",
+    tests: [
+      ":- begin_tests(total).",
+      "test(none, S == 0) :- total([], S).",
+      "test(two, S == 3) :- total([1, 2], S).",
+      ":- end_tests(total).",
+      "",
+    ].join("\n"),
+    verdicts: [
+      "ok total:none",
+      "FAIL total:two: wrong answer for S (compared using ==)\n    Expected: 3\n    Got:      0",
+    ],
+  });
 
   // A syntax error: status error, with SWI-Prolog's message, and the rest still answers.
   const broken = await page.evaluate(async () => {

@@ -11,8 +11,8 @@
  * about 50 ms. Nothing blocks and nothing needs threads: Prolog runs
  * synchronously inside one call, so a run that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4). Standard
- * output and error are two devices of the instance's file system, read by
- * the worker as they are written.
+ * output and error, and the report of a page's tests, are devices of the
+ * instance's file system, read by the worker as they are written.
  */
 /** Emscripten's module, as much of it as is used. */
 interface SwiplModule {
@@ -43,6 +43,8 @@ export type Stream = "stdout" | "stderr";
 /** Where an instance's output goes. */
 export interface Sink {
   write(stream: Stream, text: string): void;
+  /** What runner.pl's `tests` reports. */
+  report?(text: string): void;
 }
 
 /** The program called `halt`: its status. */
@@ -132,25 +134,28 @@ export async function fresh(
     arguments: ["-q"],
   });
 
-  const device = (stream: Stream): DeviceOps => {
+  const device = (write: (text: string) => void): DeviceOps => {
     const decoder = new TextDecoder();
     return {
       open() {},
       close() {},
       write(_stream, buffer, offset, length) {
-        sink.write(
-          stream,
-          decoder.decode(buffer.subarray(offset, offset + length), { stream: true }),
-        );
+        write(decoder.decode(buffer.subarray(offset, offset + length), { stream: true }));
         return length;
       },
     };
   };
   const { FS } = module_;
-  FS.registerDevice(FS.makedev(64, 0), device("stdout"));
-  FS.registerDevice(FS.makedev(65, 0), device("stderr"));
-  FS.mkdev("/dev/pgout", FS.makedev(64, 0));
-  FS.mkdev("/dev/pgerr", FS.makedev(65, 0));
+  const devices = {
+    pgout: device((text) => sink.write("stdout", text)),
+    pgerr: device((text) => sink.write("stderr", text)),
+    pgtests: device((text) => sink.report?.(text)),
+  };
+  Object.entries(devices).forEach(([name, ops], i) => {
+    const dev = FS.makedev(64 + i, 0);
+    FS.registerDevice(dev, ops);
+    FS.mkdev(`/dev/${name}`, dev);
+  });
   FS.mkdir("/work");
   FS.writeFile("/runner.pl", runner);
   const place = (path: string, data: string | Uint8Array) => {

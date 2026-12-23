@@ -14,8 +14,13 @@
       load(Mode, Files, J) consults the program: Mode `run` executes its
                            directives, `check` only the declarations that
                            change how the rest is read and the bounded
-                           conditions of `:- if(Goal)`: see `guard` (J:
+                           conditions of `:- if(Goal)`: see `guard`; `test`
+                           is `run`, but keeps the messages as notes (J:
                            queries, notes)
+      tests(File, J)       runs the tests that this file has loaded, by
+                           library(plunit), and writes what comes of each to
+                           a device of its own, as `Report` of
+                           languages/checks.ts reads it
       solve(N, Max, Limit, J)
                            runs the N-th `?- Goal.` of the program, for at
                            most Limit inferences: its answers as rows of text
@@ -38,7 +43,7 @@
 :- use_module(library(solution_sequences)).
 
 :- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1,
-           hook/2, available/1.
+           hook/2, available/1, assertion/1.
 
 % Where the output goes: files that the worker's JavaScript implements.
 setup :-
@@ -225,10 +230,14 @@ safe_directive(Directive) :-
                 *******************************/
 
 % Messages of kind error and warning are ours: printed in the toplevel's
-% form but without its thread tag, or, when checking, kept as notes.
+% form but without its thread tag, or, when checking, kept as notes. Those of
+% the page's tests go into their report.
 :- multifile user:message_hook/3.
 :- dynamic user:message_hook/3.
 
+user:message_hook(plunit(Event), _, _) :-
+    pg_playground:active(test),
+    ( stream_property(_, alias(pg_tests)) -> pg_playground:told(Event) ; true ).
 user:message_hook(Term, Kind, Lines) :-
     memberchk(Kind, [error, warning]),
     pg_playground:active(Mode),
@@ -243,7 +252,7 @@ on_message(Mode, Term, Kind, Lines0) :-
     ( Kind == error -> count_error ; true ),
     what_there_is(Term, Lines0, Lines),
     ( location(Term, Loc) -> true ; Loc = none ),
-    (   Mode == check
+    (   memberchk(Mode, [check, test])
     ->  message_text(Lines, Text),
         note_for(Term, Kind, Loc, Text)
     ;   print_located(Kind, Loc, Lines)
@@ -307,13 +316,13 @@ location(_, at(File, Line, From, To)) :-
     ;   To = From
     ).
 
-note_for(Term, Kind, at(_, _, From, To), Text) :-
+note_for(Term, Kind, at(File, _, From, To), Text) :-
     !,
     code(Term, Code, Names),
-    assertz(note(d(Kind, Code, Text, From, To, Names))).
+    assertz(note(d(Kind, Code, Text, File, From, To, Names))).
 note_for(Term, Kind, none, Text) :-
     code(Term, Code, Names),
-    assertz(note(d(Kind, Code, Text, 0, 0, Names))).
+    assertz(note(d(Kind, Code, Text, '', 0, 0, Names))).
 
 % A short code for the warnings the editor can place more exactly.
 code(error(syntax_error(_), _), syntax, []) :- !.
@@ -325,9 +334,79 @@ code(Term, Code, []) :-
     ;   Code = other
     ).
 
-note_json(d(Kind, Code, Text, From, To, Names),
-          _{severity: Kind, code: Code, message: Text,
+note_json(d(Kind, Code, Text, File, From, To, Names),
+          _{severity: Kind, code: Code, message: Text, file: File,
             from: From, to: To, names: Names}).
+
+                /*******************************
+                *            TESTS             *
+                *******************************/
+
+tests(File, Json) :-
+    open('/dev/pgtests', write, _, [alias(pg_tests), buffer(line), encoding(utf8)]),
+    findall(Unit,
+            ( plunit:current_test_unit(Unit, _), plunit:unit_file(Unit, File) ),
+            Units),
+    ignore(plunit:run_tests(Units)),
+    say(end, ''),
+    to_json(_{}, Json).
+
+% What plunit says as it goes. A test that leaves a choice point has passed, as
+% for plunit, which warns; a blocked one is not told at all.
+told(begin(Unit:Test, _, _)) =>
+    retractall(assertion(_)),
+    say(begin, Unit:Test).
+told(progress(_, passed, _, _)) =>
+    say(ok, '').
+told(nondet(_, _, _)) =>
+    say(ok, '').
+told(progress(_, fixme(_), _, _)) =>
+    say(skip, '').
+told(failed_assertion(Unit:_, _, _, _, Reason, Goal)) =>
+    phrase(plunit:assertion_reason(Reason), Failed),
+    phrase(plunit:assertion_goal(Unit, Goal), Asserted),
+    append(Failed, [nl|Asserted], Lines),
+    message_text(['assertion'-[]|Lines], Text),
+    assertz(assertion(Text)).
+told(failed(_, _, _, assertion, _, _)) =>
+    findall(Text, retract(assertion(Text)), Texts),
+    atomic_list_concat(Texts, '\n', All),
+    say(failed, All).
+told(failed(Unit:_, _, _, Failure0, _, _)) =>
+    in_tests(Unit, Failure0, Failure),
+    phrase(plunit:failure(Failure), Lines),
+    message_text(Lines, Text),
+    say(failed, Text).
+told(timeout(_, _, _, Limit, _)) =>
+    phrase(plunit:timeout(Limit), Lines),
+    message_text(Lines, Text),
+    say(failed, Text).
+% None of the unit's tests runs then.
+told(error(Where, unit(Unit), _, What0)) =>
+    say(begin, Unit),
+    in_tests(Unit, What0, What),
+    ( What = throw(Error) -> message_to_string(Error, Text) ; Text = failed ),
+    format(atom(Said), '~w: ~w', [Where, Text]),
+    say(failed, Said).
+told(_) =>
+    true.
+
+% The tests are in a module of their unit's, which the message need not name.
+in_tests(Unit, throw(error(existence_error(procedure, Module:PI), _)),
+         throw(error(existence_error(procedure, PI), _))) :-
+    plunit:unit_module(Unit, Module),
+    !.
+in_tests(_, Failure, Failure).
+
+say(Event, Term) :-
+    format(string(Text), '~w', [Term]),
+    replaced(Text, "\\", '\\\\', Text1),
+    replaced(Text1, "\n", '\\n', Line),
+    format(pg_tests, '~w ~w~n', [Event, Line]).
+
+replaced(Text, From, To, Changed) :-
+    split_string(Text, From, "", Parts),
+    atomic_list_concat(Parts, To, Changed).
 
                 /*******************************
                 *           QUERIES            *

@@ -14,6 +14,8 @@
 #   checks.prolog-examples    the examples alone
 #   checks.prolog-input       a stdin line and an argument reach the program
 #                             (languages/prolog/input.check.ts)
+#   checks.prolog-tests       a page's tests: their verdicts, an error, a loop
+#                             (languages/prolog/tests.check.ts)
 #   checks.prolog-libraries   a pack and a module of the site's own in a run and in
 #                             the editor; a pack with a C part, and a module
 #                             that does not load, stop the build
@@ -27,8 +29,8 @@
 # the same files:
 #   lsp   consults the document with only its declarations executed:
 #         diagnostics, hover and completion.
-#   run   consults it for real, then answers each `?- Goal.` of the document;
-#         and, on demand, the proof of the query at the cursor.
+#   run   consults it for real, then answers each `?- Goal.` of the document,
+#         or runs the page's tests; and, on demand, the proof of the query at the cursor.
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics. Both run `runner.pl` (embedded in the scripts).
 #
@@ -66,6 +68,14 @@ let
     ];
     timeoutMs = 30000;
   };
+
+  tests = import ./_tests.nix;
+
+  outputs = [
+    runOutput
+    (tests.output 30000)
+    proofOutput
+  ];
 
   # The proof of the query at the cursor (runner.pl's `proof`).
   proofOutput = {
@@ -182,10 +192,7 @@ let
             ];
           }
         ];
-        outputs = [
-          runOutput
-          proofOutput
-        ];
+        inherit outputs;
         examples = [
           {
             name = "Family relations";
@@ -218,6 +225,7 @@ let
             path = "examples/input.pl";
             expected = "examples/input.expected";
           }
+          (tests.example "pl")
         ];
         # The package's own code (MIT OR Apache-2.0), SWI-Prolog and its libraries (BSD-2-Clause),
         # LibBF, utf8proc, Emscripten's runtime, musl and the grammar (MIT), PCRE2 (its own
@@ -234,10 +242,7 @@ let
         cp ${
           pkgs.writeText "config.json" (
             builtins.toJSON {
-              outputs = [
-                runOutput
-                proofOutput
-              ];
+              inherit outputs;
             }
           )
         } $out/config.json
@@ -297,6 +302,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "pl") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            tests.shared
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];
@@ -324,6 +330,11 @@ in
           };
         };
         prolog-examples = cp.checkLanguage pkgs prolog { };
+
+        prolog-tests = tests.check config {
+          id = "prolog";
+          package = prolog;
+        };
 
         prolog-input = config.npmTask {
           name = "prolog-input";

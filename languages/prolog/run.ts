@@ -10,9 +10,13 @@
  * The status is `error` if loading or a query raised an error, or the program
  * called `halt` with a status other than 0. A query is stopped after 300
  * million inferences, and after the first 100 answers.
+ *
+ * `check` consults the document and runs the page's tests, by library(plunit) (docs/plan.md L67).
  */
 import type { Item, OutputDecl } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
+import { Checks, Report, testsOf } from "../checks.ts";
+import { fromNote, type Note } from "./notes.ts";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import RUNNER from "./runner.pl?raw";
 import { siteLibraries } from "./site.ts";
@@ -29,6 +33,7 @@ interface Config {
 
 interface Loaded {
   errors: number;
+  notes: Note[];
   queries: {
     n: number;
     main: boolean;
@@ -52,6 +57,8 @@ const world = (
 ).playground;
 
 const MAIN = "/work/main.pl";
+const TESTS = "tests.pl";
+const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
 /**
  * The files of a run: hidden and visible context files first, then the
@@ -158,6 +165,49 @@ function start(config: Config) {
     outputs: config.outputs,
     produce: {
       proof: ({ document, context, range: at }) => prove(document, context, at?.start),
+      check: async (asked) => {
+        const { document, context } = asked;
+        const tests = testsOf(context);
+        if (tests === undefined) return "ok";
+        const checks = new Checks(asked);
+        const report = new Report(checks);
+        /** The tests are at fault, not the reader's code. */
+        const wrong = (message: string) => {
+          checks.add({ name: TESTS, ok: false, message });
+          return "error" as const;
+        };
+        const { files, order } = program(document, context);
+        const path = `/work/${TESTS}`;
+        try {
+          const prolog = await fresh(
+            { ...files, [path]: tests },
+            // What the program prints is not shown.
+            { write: () => {}, report: (text) => report.write(text) },
+          );
+          const errors = (loading: string[]) =>
+            (prolog.call("load", "test", loading) as Loaded).notes.filter(
+              (note) => note.severity === "error",
+            );
+          const own = errors(order);
+          const lines = splitLines(document.text);
+          const data = own
+            .filter((note) => note.file === "main.pl")
+            .flatMap((note) => fromNote(lines, note));
+          if (data.length > 0) return { status: "error", items: [{ kind: DIAGNOSTICS, data }] };
+          const [mistake] = [...own, ...errors([path])];
+          if (mistake) {
+            const said = mistake.message.replace(/^\w+\.pl:\d+:(?:\d+:)?\s*/, "");
+            if (mistake.file !== TESTS) return wrong(said);
+            return wrong(`line ${fromOffset(splitLines(tests), mistake.from).line + 1}: ${said}`);
+          }
+          prolog.call("tests", path);
+        } catch (error) {
+          if (!(error instanceof Halted)) throw error;
+          const why = `the program ended here: halt(${error.status})`;
+          return report.stop(why) ? "error" : wrong(why);
+        }
+        return checks.close(TESTS);
+      },
       run: async ({ document, context, emit, print, stdin, argv }) => {
         const { files, order } = program(document, context);
         let failed = false;
