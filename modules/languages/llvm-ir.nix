@@ -67,7 +67,7 @@ let
     }
     {
       id = "sroa";
-      title = "the same, also for parts of structures";
+      title = "variables and parts of structures to values";
     }
     {
       id = "instcombine";
@@ -79,7 +79,7 @@ let
     }
     {
       id = "early-cse";
-      title = "nothing computed twice in a row";
+      title = "obvious repeats computed once";
     }
     {
       id = "gvn";
@@ -95,7 +95,7 @@ let
     }
     {
       id = "adce";
-      title = "nothing that is not used";
+      title = "unused code removed";
     }
     {
       id = "loop-rotate";
@@ -145,7 +145,7 @@ let
     o0 = "none (-O0)";
     o1 = "some (-O1)";
     o2 = "full (-O2)";
-    o3 = "more, and larger (-O3)";
+    o3 = "more, and larger code (-O3)";
     os = "for size (-Os)";
   };
   optimize = default: {

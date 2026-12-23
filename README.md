@@ -204,6 +204,11 @@ choose languages:
 `packages.playgrounds` is then the directory to serve, as the framework's `docs/building.md`
 describes; its `docs/hosts.md` says how each host serves it.
 
+**In the reader's language.** On a page in one of the framework's 27 languages besides English, each
+package shows the titles of its tabs and options in that language: "Ausgabe" for "Output" on a German
+page. The names of its examples, and what a program or a compiler prints, stay as they are. A site can
+say other titles (the framework's `docs/styling.md`, "Titles of tabs, options and examples").
+
 **Binary cache.** The public cache <https://paidia.cachix.org> holds every language's
 package and, for most, the compilers that a package with libraries takes. All are built from `main`,
 so a site fetches them instead of building compilers for hours. A site hits it when its nixpkgs

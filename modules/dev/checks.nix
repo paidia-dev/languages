@@ -9,6 +9,8 @@
 #   docs-languages   every package of `packageIds', and those of a remote, is in README.md's
 #               table (`nix build .#<id>`) and in docs/guide.md's list of routes,
 #               the two lists that drift when a language is added
+#   titles      languages/titles.json has every title of every package's outputs, options, values,
+#               parts and groups, and no other (docs/plan.md L70): evaluation, no package is built
 #   language-inputs   no language package depends on a file of the framework
 #               outside its protocol layer, worker library and builder (its
 #               D77), so that a framework change to the UI rebuilds no
@@ -36,6 +38,7 @@
     }:
     let
       inherit (config) fileSets;
+      titles = import ../languages/_titles.nix { inherit lib; };
 
       # Those on a remote only are not in the list of the browser's packages.
       languageIds = packageIds ++ [
@@ -124,6 +127,33 @@
           done
           [ $fail = 0 ] && touch $out
         '';
+
+        titles =
+          let
+            # `sourceJson': what the framework's `mkLanguage' writes the manifest from.
+            sourceOf =
+              id: builtins.fromJSON (builtins.unsafeDiscardStringContext config.packages.${id}.sourceJson);
+            used = lib.concatMap (
+              id: map (title: title // { at = "${id}, ${title.at}"; }) (titles.titlesOf (sourceOf id))
+            ) languageIds;
+            missing = lib.filter ({ title, ... }: !lib.elem title titles.titles) used;
+            stale = lib.subtractLists (map ({ title, ... }: title) used) titles.titles;
+          in
+          pkgs.runCommand "check-titles"
+            {
+              problems = lib.concatStringsSep "\n" (
+                map ({ title, at }: "no entry for \"${title}\" (${at})") missing
+                ++ map (title: "no package has the title \"${title}\"") stale
+              );
+            }
+            ''
+              if [ -n "$problems" ]; then
+                echo "languages/titles.json:" >&2
+                echo "$problems" >&2
+                exit 1
+              fi
+              touch $out
+            '';
 
         # D1 of the framework (its docs/plan.md): no language name in its
         # remote, the wire, the hosted world or the engine writer, whose

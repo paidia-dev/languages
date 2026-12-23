@@ -1,6 +1,6 @@
 /**
  * What a run of clingo found, as the items of three outputs: the answer sets, the way of an
- * optimisation to its best one, and the statistics. It is told what playground.cpp reports. A
+ * optimization to its best one, and the statistics. It is told what playground.cpp reports. A
  * sentence here says no more than clingo reported: after a run that ended early, or after several
  * calls of `solve`, less is known.
  */
@@ -80,10 +80,10 @@ function cut(atoms: string[]): string {
 }
 
 export class Found {
-  readonly #sink: Sink<"answers" | "optimisation" | "statistics">;
+  readonly #sink: Sink<"answers" | "optimization" | "statistics">;
   readonly #maximises: boolean;
-  /** Whether the program has something to optimise. */
-  readonly #optimises: boolean;
+  /** Whether the program has something to optimize. */
+  readonly #optimizes: boolean;
   readonly #answers = new Rows<Answer>();
   readonly #way = new Rows<Answer | Bound>();
   #wayTotal = 0;
@@ -99,10 +99,10 @@ export class Found {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   /** `program`: its text, with the reader's input. */
-  constructor(sink: Sink<"answers" | "optimisation" | "statistics">, program: string) {
+  constructor(sink: Sink<"answers" | "optimization" | "statistics">, program: string) {
     this.#sink = sink;
     this.#maximises = /#maximi[sz]e/.test(program);
-    this.#optimises = /#(min|max)imi[sz]e|:~/.test(program);
+    this.#optimizes = /#(min|max)imi[sz]e|:~/.test(program);
   }
 
   /** Whether clingo came to its own end. */
@@ -157,7 +157,7 @@ export class Found {
 
   #draw(): void {
     if (this.#last) this.#sink.emit("answers", [this.#table(this.#answers.shown(this.#leads))]);
-    if (this.#wayTotal > 0) this.#sink.emit("optimisation", [this.#wayTable()]);
+    if (this.#wayTotal > 0) this.#sink.emit("optimization", [this.#wayTable()]);
   }
 
   /** One row for each answer set: its cost, and the atoms of each predicate in a column. */
@@ -261,7 +261,7 @@ export class Found {
       note([this.#says(why), ...(last ? rowsOf(rows, this.#total, this.#leads) : [])].join(" ")),
       ...(last && (this.#total === 1 || this.#leads) ? relations(last) : []),
     ]);
-    this.#sink.emit("optimisation", [note(this.#best(why))]);
+    this.#sink.emit("optimization", [note(this.#best(why))]);
     // clingo prints statistics after an error too: all are 0 if it solved nothing.
     const statistics = failed && this.#total === 0 ? "" : this.#statistics.trim();
     this.#sink.emit("statistics", [
@@ -314,9 +314,9 @@ export class Found {
   #best(why: string | undefined): string {
     if (this.#total === 0) return this.#says(why);
     if (!this.#last?.costs)
-      return this.#optimises
-        ? "Nothing was optimised: clingo reported no cost."
-        : "Nothing was optimised: that needs a #minimize, #maximize or weak constraint.";
+      return this.#optimizes
+        ? "Nothing was optimized: clingo reported no cost."
+        : "Nothing was optimized: that needs a #minimize, #maximize or weak constraint.";
     const stop = this.#stop(why);
     const reason = stop ? `: ${stop}` : "";
     const left = this.#wayTotal - this.#way.shown(true).length;

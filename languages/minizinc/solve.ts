@@ -1,6 +1,6 @@
 /**
  * One run of MiniZinc, which five outputs show: what the command prints, the solution as tables,
- * the way of an optimisation to its best solution, the statistics, and the flat model the solver
+ * the way of an optimization to its best solution, the statistics, and the flat model the solver
  * was given (found.ts). The command runs in a worker of its own (../command.ts), with `--json-stream`: its
  * messages are the data of the tables, and the text of the command is made from them (stream.ts).
  *
@@ -26,7 +26,7 @@ import {
   WHOLE,
 } from "./stream.ts";
 
-export const PARTS = ["run", "solution", "optimisation", "statistics", "flatzinc"] as const;
+export const PARTS = ["run", "solution", "optimization", "statistics", "flatzinc"] as const;
 export type Part = (typeof PARTS)[number];
 
 /** How long a run may take, unless the reader's arguments say otherwise. */
@@ -184,11 +184,11 @@ export function solve(engine: Engine, input: Input): Start<Part> {
       if (message.type === "more" && !counting) {
         counting = true;
         const others = "the others are counted, and only one each second and the last are printed";
-        if (!found.optimising || text.intermediate)
+        if (!found.optimizing || text.intermediate)
           say("stderr", `The first ${count(WHOLE, "solution")} are printed; ${others}.\n`);
       }
       const shown = found.add(message);
-      if (message.type === "solution" && found.optimising && !text.intermediate) held = shown;
+      if (message.type === "solution" && found.optimizing && !text.intermediate) held = shown;
       else {
         if (message.type === "status") release();
         const { stream, text: words } = text.of(shown);

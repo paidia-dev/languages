@@ -25,7 +25,7 @@ const end = (more: Partial<End>): End => ({ type: "end", calls: 1, result: "sat"
 function shown(
   reports: Report[],
   { why, failed, program = "", statistics = "" }: Case = {},
-): Record<"answers" | "optimisation" | "statistics", { text: string; rows: unknown[][] }> {
+): Record<"answers" | "optimization" | "statistics", { text: string; rows: unknown[][] }> {
   const items = new Map<string, Item[]>();
   const found = new Found(
     {
@@ -45,7 +45,7 @@ function shown(
       rows: (all.find(({ id }) => id)?.data as { rows: unknown[][] } | undefined)?.rows ?? [],
     };
   };
-  return { answers: of("answers"), optimisation: of("optimisation"), statistics: of("statistics") };
+  return { answers: of("answers"), optimization: of("optimization"), statistics: of("statistics") };
 }
 
 interface Case {
@@ -56,7 +56,7 @@ interface Case {
 }
 
 const LATE = "stopped after 4 seconds";
-const PLAIN = "Nothing was optimised: that needs a #minimize, #maximize or weak constraint.";
+const PLAIN = "Nothing was optimized: that needs a #minimize, #maximize or weak constraint.";
 
 describe("what is said of the answer sets claims no more than clingo reported", () => {
   const cases: [name: string, reports: Report[], more: Case, answers: string, best: string][] = [
@@ -145,7 +145,7 @@ describe("what is said of the answer sets claims no more than clingo reported", 
       "No answer set in 3 solve calls.",
     ],
     [
-      "several calls that optimise",
+      "several calls that optimize",
       [...costing(3, 1), end({ calls: 2, complete: true, optimum: true })],
       {},
       "2 answer sets in 2 solve calls.",
@@ -184,7 +184,7 @@ describe("what is said of the answer sets claims no more than clingo reported", 
       [answer(1), end({ complete: true })],
       { program: "{ a }. #minimize { 1 : a }." },
       "1 answer set: the search is complete.",
-      "Nothing was optimised: clingo reported no cost.",
+      "Nothing was optimized: clingo reported no cost.",
     ],
     [
       "listed with their costs (--opt-mode=enum)",
@@ -245,9 +245,9 @@ describe("what is said of the answer sets claims no more than clingo reported", 
     ],
   ];
   test.each(cases)("%s", (_, reports, more, answers, best) => {
-    const { answers: sets, optimisation } = shown(reports, more);
+    const { answers: sets, optimization } = shown(reports, more);
     expect(sets.text).toBe(answers);
-    expect(optimisation.text).toBe(best);
+    expect(optimization.text).toBe(best);
   });
 });
 
@@ -264,16 +264,16 @@ describe("a table with too much for it", () => {
   test("keeps the best one, after many others", () => {
     const all = costing(...Array.from({ length: 1500 }, (_, i) => 1500 - i));
     const bound: Report = { type: "bound", ms: 0, step: 1, level: 0, bound: "1" };
-    const { answers, optimisation } = shown([...all, bound, end({ optimum: true })]);
+    const { answers, optimization } = shown([...all, bound, end({ optimum: true })]);
     expect(answers.text).toBe(
       "The last answer set is optimal. The table has the first 999 and the last of 1,500.",
     );
     expect(answers.rows).toHaveLength(1000);
     expect(answers.rows.at(-1)).toEqual([1500, 1, "p(1500)"]);
-    expect(optimisation.text).toBe(
+    expect(optimization.text).toBe(
       "The last cost is proven to be the best. 501 more rows not shown.",
     );
-    expect(optimisation.rows.at(-1)).toEqual([15, 1500, 1, null]);
+    expect(optimization.rows.at(-1)).toEqual([15, 1500, 1, null]);
   });
 
   test("keeps the best one, after wide ones", () => {
@@ -295,11 +295,11 @@ describe("a table with too much for it", () => {
 });
 
 test("costs stand under their priority, bounds among them", () => {
-  const { optimisation } = shown([
+  const { optimization } = shown([
     { type: "bound", ms: 5, step: 1, level: 0, bound: "2", priorities: ["2", "0"] },
     answer(1, { costs: ["2", "7"], priorities: ["2", "0"] }),
   ]);
-  expect(optimisation.rows).toEqual([
+  expect(optimization.rows).toEqual([
     [0.005, null, null, null, "at least 2 at priority 2"],
     [0.01, 1, 2, 7, null],
   ]);

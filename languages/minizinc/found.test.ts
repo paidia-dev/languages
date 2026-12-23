@@ -59,12 +59,12 @@ function shown(messages: Message[], { argv = [], why, heard = "" }: Case = {}) {
   return {
     early,
     solution: of("solution"),
-    optimisation: of("optimisation"),
+    optimization: of("optimization"),
     flatzinc: of("flatzinc"),
   };
 }
 
-const PLAIN = "Nothing to optimise: the model asks for any solution (solve satisfy).";
+const PLAIN = "Nothing to optimize: the model asks for any solution (solve satisfy).";
 const STOPPED = "stopped after 4 seconds";
 
 describe("what is said of the solutions claims no more than the solver reported", () => {
@@ -234,7 +234,7 @@ describe("what is said of the solutions claims no more than the solver reported"
   test.each(cases)("%s", (_, messages, more, solutions, best, early) => {
     const seen = shown(messages, more);
     expect(seen.solution.text).toBe(solutions);
-    expect(seen.optimisation.text).toBe(best);
+    expect(seen.optimization.text).toBe(best);
     if (!more.why) expect(seen.early).toBe(early ? solutions : undefined);
   });
 });
@@ -255,7 +255,7 @@ describe("a table with too many solutions", () => {
       "The last solution is optimal. The table has the first 999 and the last of 1,601.",
     );
     expect(seen.solution.rows.at(-1)).toEqual([1601, 9]);
-    expect(seen.optimisation.rows.at(-1)).toEqual([0.09, 1601, 9]);
+    expect(seen.optimization.rows.at(-1)).toEqual([0.09, 1601, 9]);
   });
 });
 
@@ -288,7 +288,7 @@ describe("the flat model", () => {
 
 test("the values of --output-mode json make the tables too, and long numbers stay whole", () => {
   const json = '{  "x" : 9007199254740993,  "y" : [1, 2],  "_objective" : 5}';
-  const { rows } = shown([MAXIMIZE, { type: "solution", output: { json } }]).optimisation;
+  const { rows } = shown([MAXIMIZE, { type: "solution", output: { json } }]).optimization;
   expect(rows).toEqual([[0, 1, 5]]);
   expect(shown([SATISFY, { type: "solution", output: { json } }]).solution.rows).toEqual([
     [1, "9007199254740993", "[1, 2]"],

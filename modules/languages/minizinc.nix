@@ -110,8 +110,8 @@ let
       ];
     }
     {
-      id = "optimisation";
-      title = "Optimisation";
+      id = "optimization";
+      title = "Optimization";
       kinds = [
         table
         "text/plain"

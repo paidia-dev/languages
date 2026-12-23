@@ -36,7 +36,7 @@ test.skip(
   "the clingo package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("clingo optimises, shows its answer sets and an unsafe variable, stops an endless search, answers hover and completion", async ({
+test("clingo optimizes, shows its answer sets and an unsafe variable, stops an endless search, answers hover and completion", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -67,12 +67,12 @@ test("clingo optimises, shows its answer sets and an unsafe variable, stops an e
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(editor).toHaveAttribute("data-ran", /OPTIMUM FOUND/, { timeout: 90_000 });
 
-  // The other outputs, each alone: the answer sets, the optimisation, the ground program.
+  // The other outputs, each alone: the answer sets, the optimization, the ground program.
   const parts = await page.evaluate(async (text) => {
     const uri = "playground:///clingo/parts.lp";
     window.harness.open("clingo", uri, text);
     const shown: Record<string, unknown[]> = {};
-    for (const output of ["answers", "optimisation", "ground"]) {
+    for (const output of ["answers", "optimization", "ground"]) {
       const { streamed } = await window.harness.run("clingo", uri, output);
       // A later table takes the place of an earlier one.
       shown[output] = streamed.filter(
@@ -97,7 +97,7 @@ test("clingo optimises, shows its answer sets and an unsafe variable, stops an e
     {},
     { data: best },
   ]);
-  expect(JSON.stringify(parts["optimisation"])).toContain(
+  expect(JSON.stringify(parts["optimization"])).toContain(
     "The last cost is proven to be the best.",
   );
   expect(parts["ground"]).toMatchObject([

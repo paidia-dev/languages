@@ -57,7 +57,7 @@ await expect(
 await expect(
   "answer sets that are listed with their costs are not called steps to a best one",
   "{ a; b }. #minimize { 1 : a; 2 : b }.\n",
-  ["answers", "optimisation"],
+  ["answers", "optimization"],
   { argv: ["--opt-mode=enum", "0"] },
   (answers, way) =>
     answers.plain === "4 answer sets: the search is complete.\n" &&
@@ -82,7 +82,7 @@ end
   (answers) => answers.plain.startsWith("1 answer set in 2 solve calls.\n"),
 );
 await expect(
-  "an optimisation that reaches the limit shows the best found",
+  "an optimization that reaches the limit shows the best found",
   `item(1..60). { take(X) : item(X) }.
 :- take(X), take(Y), X < Y, (X*Y + X + Y) \\ 7 == 3.
 #maximize { (X*37) \\ 41 + 1,X : take(X) }.
@@ -90,7 +90,7 @@ ${PIGEONS.replace(/in\(P,H\) : hole\(H\)/, "in(P,H) : hole(H)")}`.replace(
     ":- in(P,H), in(Q,H), P < Q.",
     ":~ in(P,H), in(Q,H), P < Q. [1@2,P,Q]",
   ),
-  ["optimisation", "answers"],
+  ["optimization", "answers"],
   { argv: ["--time-limit=2"] },
   (way, answers) =>
     way.tables[0]?.columns.join() ===

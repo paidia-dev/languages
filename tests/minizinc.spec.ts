@@ -34,7 +34,7 @@ test.skip(
   "the minizinc package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("MiniZinc optimises, shows its solutions and a type error, stops an endless search, answers hover and completion", async ({
+test("MiniZinc optimizes, shows its solutions and a type error, stops an endless search, answers hover and completion", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -70,7 +70,7 @@ test("MiniZinc optimises, shows its solutions and a type error, stops an endless
     const uri = "playground:///minizinc/parts.mzn";
     window.harness.open("minizinc", uri, text);
     const shown: Record<string, unknown[]> = {};
-    for (const output of ["solution", "optimisation", "flatzinc"]) {
+    for (const output of ["solution", "optimization", "flatzinc"]) {
       const { streamed } = await window.harness.run("minizinc", uri, output);
       // A later table takes the place of an earlier one.
       shown[output] = streamed.filter(
@@ -94,7 +94,7 @@ test("MiniZinc optimises, shows its solutions and a type error, stops an endless
       },
     },
   ]);
-  expect(JSON.stringify(parts["optimisation"])).toContain(
+  expect(JSON.stringify(parts["optimization"])).toContain(
     "The last objective is proven to be the best.",
   );
   expect(parts["flatzinc"]).toMatchObject([

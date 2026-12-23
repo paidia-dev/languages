@@ -20,14 +20,16 @@
 #       The old names of `engines.<id>'.
 #
 # Two module arguments every module of the partition may name: `cp', the
-# framework's `lib' (paidia.lib) with one change, and `packageIds', the ids
+# framework's `lib' (paidia.lib) with two changes, and `packageIds', the ids
 # of every package this flake builds (`packages.<id>'), which
-# `packages.playgrounds', the site and the browser tests hold. The change:
-# `cp.mkLanguage' is given `nodeModules' (`packages.node-modules-workers'),
-# so that `assemble' compiles each grammar (the framework's D121). That
-# node_modules holds Shiki's three packages beside `@paidia/protocol' and
-# `/worker' (package.json), not the framework's UI: a change to the UI
-# leaves every package, and its binary-cache entry, as it was (docs/plan.md L9).
+# `packages.playgrounds', the site and the browser tests hold. The changes,
+# both to `cp.mkLanguage':
+# - It is given `nodeModules' (`packages.node-modules-workers'),
+#   so that `assemble' compiles each grammar (the framework's D121). That
+#   node_modules holds Shiki's three packages beside `@paidia/protocol' and
+#   `/worker' (package.json), not the framework's UI: a change to the UI
+#   leaves every package, and its binary-cache entry, as it was (docs/plan.md L9).
+# - It adds the titles of the package in other languages (./languages/_titles.nix, L70).
 {
   inputs,
   lib,
@@ -35,6 +37,7 @@
 }:
 let
   self = inputs.self;
+  titles = import ./languages/_titles.nix { inherit lib; };
 
   # The old `lib.mk<Lang>Engine' names, which now call the engines.
   oldEngineNames = {
@@ -80,6 +83,7 @@ in
               nodeModules = self.packages.${pkgs.stdenv.hostPlatform.system}.node-modules-workers;
             }
             // args
+            // titles.translated args
           );
       };
       packageIds = [

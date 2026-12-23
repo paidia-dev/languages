@@ -3982,7 +3982,7 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
   |---|---|---|---|
   | `run` | the command's text | `run` | the command's text |
   | `answers` | each answer set, a column for each predicate; the last one a table for each predicate | `solution` | each solution, a column for each variable; the last one's arrays as tables |
-  | `optimisation` | each better cost, with its time and the bound | `optimisation` | each better objective, with its time |
+  | `optimization` | each better cost, with its time and the bound | `optimization` | each better objective, with its time |
   | `statistics` | `--stats` | `statistics` | the compiler's and the solver's |
   | `ground` | the ground program (`--text`), a run of its own | `flatzinc` | the model the solver is given |
 
@@ -5039,3 +5039,35 @@ animations, transitions and `:hover` work, and no script, link or form does.
   `l10n` file (D205), and code fixed around the reader's (D197). Its npm packages have the same
   dependencies, so the npm locks stay. No package gave a page before L68 or has an `l10n` file, so nothing
   else changes.
+
+### L70. The titles of tabs, options and groups in 27 languages (2026-12-23)
+
+A page shows a package's titles in the page's language where the package has them (the framework's
+D205). No package had any: a German page said "Ausführen" on the button and "Output" on the tab.
+
+- **One table**, `languages/titles.json`: 91 English titles, each with a note that says what a reader
+  sees under it, and its word in each of the framework's 27 languages besides English. Several packages
+  share a title (55 have "Output"); in a file per package its word would stand in as many places and
+  could differ. Ten more titles are names (`JSON`, `LLVM IR`) and the same in every language. A second
+  agent checked each word by its note.
+- **The build makes the files.** `cp.mkLanguage` here (`modules/languages/_titles.nix`) writes
+  `l10n/<tag>.json` from the manifest's own titles, so no package's module says anything. A word that is
+  the English one is left out, and a language with no other word gets no file.
+- **What is translated:** the titles of outputs, options, their values, parts and groups. The words of
+  the framework's Check button and of its list of problems are the base of "Check", "Checks" and
+  "Problems". The name of a compiler's pass (`mem2reg`) and a flag (`-O2`) stay.
+- **One word for one thing.** The output `optimisation` of clingo and MiniZinc is now `optimization`,
+  "Optimization", as the option of the compilers is spelled. Both share an entry; its note names both
+  uses.
+- **What is not:** the names of examples (234 of them, about 6,300 texts; the code and comments they
+  open are English too), and a package's name and description. A name in the file would also take the
+  place of the name that a site gives its own engine of a language.
+- **Checks.** `checks.titles` compares the table with every package's titles, by evaluation alone: a
+  title without an entry is shown in English and fails the check, and so does an entry that no package
+  uses. A unit test (`languages/titles.test.ts`) holds each entry to every language that the framework
+  ships. The kit checks each file against its manifest, and Lua's spec opens a playground on a German
+  page.
+- **Sizes** (brotli). A page fetches one file for each package it shows: 84 bytes in the median, 44 for
+  Lua in German; the largest is LLVM IR's, whose passes are values of an option (818 bytes in Greek and
+  Thai, 669 in German; next is C's, at most 236). An English page fetches none. The manifest names each
+  file with its hash, which adds 1.0 kB to it on every page (Lua's: 1.1 to 2.0 kB).

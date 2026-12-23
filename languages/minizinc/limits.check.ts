@@ -56,7 +56,7 @@ for (const solver of ["gecode", "chuffed", "highs", "cbc"])
   await expect(
     `data and arguments reach MiniZinc, and ${solver} solves`,
     BAG,
-    ["run", "optimisation"],
+    ["run", "optimization"],
     { stdin: "room = 15;\n", argv: ["--solver", solver] },
     (run, way) =>
       run.status === "ok" &&
@@ -85,9 +85,9 @@ await expect(
 );
 for (const solver of ["gecode", "chuffed"])
   await expect(
-    `an optimisation that reaches the limit shows the best found (${solver})`,
+    `an optimization that reaches the limit shows the best found (${solver})`,
     RULER,
-    ["run", "optimisation"],
+    ["run", "optimization"],
     { argv: ["--time-limit", "3000", "--solver", solver] },
     (run, way) =>
       run.status === "ok" &&
@@ -102,7 +102,7 @@ for (const solver of ["gecode", "chuffed"])
 await expect(
   "Cbc sees its limit, and ends by itself",
   KNAPSACK,
-  ["run", "optimisation", "statistics"],
+  ["run", "optimization", "statistics"],
   { argv: ["--time-limit", "3000", "--solver", "cbc"] },
   (run, way, statistics) =>
     run.status === "ok" &&

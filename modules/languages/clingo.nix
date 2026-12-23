@@ -101,8 +101,8 @@ let
       ];
     }
     {
-      id = "optimisation";
-      title = "Optimisation";
+      id = "optimization";
+      title = "Optimization";
       kinds = [
         table
         "text/plain"
@@ -167,7 +167,7 @@ let
       inherit (pkgs.clingo) version;
       source = {
         name = "Clingo";
-        description = "Answer set programming with clingo in your browser: grounding, search and optimisation, its answer sets as tables, and its errors as you type. The input is a second file of facts or rules, the arguments are clingo's own. #script takes Lua, not Python. One thread, 1 GB of memory, and 60 seconds unless --time-limit says otherwise; #include finds only <incmode>.";
+        description = "Answer set programming with clingo in your browser: grounding, search and optimization, its answer sets as tables, and its errors as you type. The input is a second file of facts or rules, the arguments are clingo's own. #script takes Lua, not Python. One thread, 1 GB of memory, and 60 seconds unless --time-limit says otherwise; #include finds only <incmode>.";
         inherit version outputs;
         aliases = [
           "asp"

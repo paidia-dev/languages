@@ -1,6 +1,6 @@
 /**
  * One run of clingo, which four outputs show: what the command prints, its answer sets as tables,
- * the way of an optimisation to its best answer set, and the statistics of the search (found.ts).
+ * the way of an optimization to its best answer set, and the statistics of the search (found.ts).
  * The command runs in a worker of its own (../command.ts); beside its text it reports each answer
  * set as data (playground.cpp).
  *
@@ -16,7 +16,7 @@ import { code, count, ending, grouped, kept, MAX_KEPT, note, printed, Room } fro
 import { Found, type Report } from "./found.ts";
 import { countLines, PROGRAM, readMessages } from "./messages.ts";
 
-export const PARTS = ["run", "answers", "optimisation", "statistics"] as const;
+export const PARTS = ["run", "answers", "optimization", "statistics"] as const;
 export type Part = (typeof PARTS)[number];
 
 /** How long a run may take, unless the reader's arguments say otherwise. */

@@ -133,6 +133,7 @@ A language touches these files, besides its own:
 |---|---|
 | `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are its npm packages' (`@paidia/worker` and `/protocol` in a worker; `@paidia/core/conformance` and `/highlight` in checks) |
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
+| `languages/titles.json` | each title that no other package has yet (below, "Titles in other languages") |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
 | `modules/dev/site.nix`, `site/` | the site's languages, the page's examples, and the list `checks.site` looks for |
@@ -205,6 +206,22 @@ and names it in `inTurn` beside `run` if two runs cannot go on at once. Its test
   `expectedOutputs.check`), from which the kit also makes a check without tests and one without the code;
   `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts`, and `checks.<id>-tests`; and
   `expectVerdicts` of `tests/check-tests.ts` in its spec. Copy `python`'s.
+
+**Titles in other languages** (the framework's D205; L70). A package's `source.json` or module gives the
+titles of its outputs, options, values, parts and groups in English. `languages/titles.json` has the same
+titles in the 27 other languages of the framework, and each package's build takes its files
+`l10n/<tag>.json` from there. `checks.titles` lists each title that the table lacks, and each entry that no package uses.
+
+- **A new title** gets an entry under `titles`: the English title, a `note` that says what a reader sees
+  under it, and a word in each language. Another agent checks the words, by the note. Keep a tab's word
+  short, at most one and a half times the English one where the language allows it.
+- **A name** (of a language, a tool or a format: `JSON`, `LLVM IR`) goes into the list `names` and is the same everywhere.
+- **One title, one meaning.** Packages that say "Output" share one entry. Take a title that the table has
+  where it says the same; where it would say another thing, choose another English title. One entry may
+  serve two uses if one word fits both; its note then names both ("Optimization").
+- **The framework's words** (its `locales/<tag>.json`) come first: "Problems" is its word for the list of
+  problems, "Check" and "Checks" are built on the word of its Check button.
+- **In English everywhere**: the names of examples, and the package's name and description.
 
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant

@@ -1,6 +1,6 @@
 /**
  * What a run of MiniZinc found, as the items of four outputs: the solutions, the way of an
- * optimisation to its best one, the statistics and the flat model. It is told the messages of the
+ * optimization to its best one, the statistics and the flat model. It is told the messages of the
  * command (stream.ts). A sentence here says no more than the solver reported: that there is nothing
  * more to find, or nothing better, is known from the status that ends a search, which a search
  * that was stopped does not give.
@@ -58,7 +58,7 @@ const NONE: Record<string, string> = {
 };
 
 export class Found {
-  readonly #sink: Sink<"solution" | "optimisation" | "statistics" | "flatzinc">;
+  readonly #sink: Sink<"solution" | "optimization" | "statistics" | "flatzinc">;
   readonly #keepObjective: boolean;
   /** Whether the reader asked for all solutions. */
   readonly #all: boolean;
@@ -86,7 +86,7 @@ export class Found {
 
   /** `argv`: the reader's arguments. `limit`: the milliseconds the whole run may take. */
   constructor(
-    sink: Sink<"solution" | "optimisation" | "statistics" | "flatzinc">,
+    sink: Sink<"solution" | "optimization" | "statistics" | "flatzinc">,
     argv: string[],
     limit: number | undefined,
   ) {
@@ -98,8 +98,8 @@ export class Found {
     this.#limit = limit;
   }
 
-  /** Whether the model has something to optimise: its solutions then get better and better. */
-  get optimising(): boolean {
+  /** Whether the model has something to optimize: its solutions then get better and better. */
+  get optimizing(): boolean {
     return this.#method !== undefined && this.#method !== "satisfy";
   }
 
@@ -176,12 +176,12 @@ export class Found {
   #draw(): void {
     if (this.#total === 0) return;
     this.#sink.emit("solution", [this.#table()]);
-    if (this.optimising) this.#sink.emit("optimisation", [this.#way()]);
+    if (this.optimizing) this.#sink.emit("optimization", [this.#way()]);
   }
 
   /** One row for each solution. */
   #table(): Item {
-    const rows = this.#solutions.shown(this.optimising);
+    const rows = this.#solutions.shown(this.optimizing);
     const names = [...new Set(rows.flatMap(({ variables }) => variables.map((v) => v.name)))];
     return table(
       ["Solution", ...names],
@@ -222,7 +222,7 @@ export class Found {
 
   /** What the first output says of a search that ended early: the command says nothing, or little. */
   early(): string | undefined {
-    const more = this.#total > 0 && (this.optimising || this.#all);
+    const more = this.#total > 0 && (this.optimizing || this.#all);
     return !this.#ended && (more || this.#stop(undefined)) ? this.says() : undefined;
   }
 
@@ -242,7 +242,7 @@ export class Found {
         ? "No solution found: the solver does not say whether there is one."
         : "No solution to show: nothing was solved.";
     }
-    if (this.optimising)
+    if (this.optimizing)
       return this.#status === "OPTIMAL_SOLUTION"
         ? `The last solution is optimal${this.#gap ? WITHIN : ""}.`
         : `The last solution is the best found, not proven optimal${reason}.`;
@@ -273,12 +273,12 @@ export class Found {
   finish(why?: string): void {
     clearTimeout(this.#timer);
     this.#draw();
-    const shown = this.#solutions.shown(this.optimising).length;
+    const shown = this.#solutions.shown(this.optimizing).length;
     this.#sink.emit("solution", [
-      note([this.says(why), ...rowsOf(shown, this.#total, this.optimising)].join(" ")),
-      ...(this.optimising || this.#total === 1 ? this.#last.flatMap(arrayOf) : []),
+      note([this.says(why), ...rowsOf(shown, this.#total, this.optimizing)].join(" ")),
+      ...(this.optimizing || this.#total === 1 ? this.#last.flatMap(arrayOf) : []),
     ]);
-    this.#sink.emit("optimisation", [note(this.#best(why))]);
+    this.#sink.emit("optimization", [note(this.#best(why))]);
     this.#sink.emit(
       "statistics",
       this.#statistics.size > 0
@@ -290,7 +290,7 @@ export class Found {
 
   #best(why: string | undefined): string {
     if (this.#method === "satisfy")
-      return "Nothing to optimise: the model asks for any solution (solve satisfy).";
+      return "Nothing to optimize: the model asks for any solution (solve satisfy).";
     if (this.#total === 0 || this.#status in NONE) return this.says(why);
     const stop = this.#stop(why);
     const text =

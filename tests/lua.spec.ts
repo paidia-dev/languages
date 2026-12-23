@@ -129,5 +129,14 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
   // A syntax error: Lua's own message, under the text.
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 
+  // A page in German shows the package's titles in German (languages/titles.json).
+  await openPage(page, `${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate(async () => {
+    document.documentElement.lang = "de";
+    await window.harness.playground("lua", "german");
+  });
+  await expect(page.locator("#german .pg-tab").first()).toHaveText("Ausgabe");
+
   expect(violations, violations.join("\n")).toEqual([]);
 });
