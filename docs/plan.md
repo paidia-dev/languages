@@ -4848,6 +4848,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
 | Go | `func TestX(t *testing.T)` of `testing`, with `t.Run`, `t.Error`, `t.Skip`; the tests' file is `main_test.go`, of the program's package | `TestMain`, examples, benchmarks and fuzz tests; an external package `main_test` |
+| Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
 | Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
 | JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip` of each; `node:assert` and `node:assert/strict` | hooks (`beforeEach`), mocks, subtests (`t.test`); the types in the tests are not checked |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
@@ -4855,7 +4856,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 - **What runs before the tests.** Python's top level does, as on import: `__name__` is `main`, so what
   stands under `if __name__ == "__main__":` does not run. JavaScript's does too; what it leaves waiting (a
   timeout) is not waited for. Go's variables and `init` functions do; its `main` does not and need not be
-  there. Nor does Java's.
+  there. Nor does Java's or Haskell's.
 - **What the program prints in a check is not shown.** Run shows it, and a list of verdicts between a
   program's lines is hard to read. OCaml and Koka had it so; Zig shows what its tests print, as `zig test` does.
 - **Each test is a step** (the framework's D57). The limit counts for one test, and the page says which one
@@ -4868,6 +4869,11 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the
   process, so that test fails and those after it run in a new process. `testing` has a pack of its own
   (0.5 MB, lazy), which was in the pack `net` (9.7 MB).
+- **HUnit's names in Haskell.** GHC comes with no test library, and one more library would be in every
+  reader's download. `languages/haskell/check/HUnit.hs` is 90 lines on `base`, compiled with the tests. The
+  program and the tests are modules of their own: imports of one do not reach the other, and the tests see
+  every name of the program, whatever its header exports. A test that waits for ever ends at its limit, as a
+  run does.
 - **JUnit's names in Java.** Its tests are what every course reads, and Java's own library has none. JUnit 5
   is under the EPL-2.0, which this repository takes for a whole toolchain only. `languages/java/junit` has
   four annotations and the assertions, written here under its names; nothing of JUnit is in it. A failure

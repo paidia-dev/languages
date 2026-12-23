@@ -14,6 +14,8 @@ import type { Diagnostic } from "@paidia/worker";
 
 export interface GhcDiagnostic {
   severity: "error" | "warning";
+  /** The file it is about. */
+  file?: string;
   /** Absent for a message without a position (a missing `main`). */
   span?: { startLine: number; startColumn: number; endLine: number; endColumn: number };
   code?: number;
@@ -87,6 +89,7 @@ export function lineMessage(line: string): GhcDiagnostic | undefined {
   if (isRecord(span)) {
     const start = position(span["start"]);
     const end = position(span["end"]);
+    if (typeof span["file"] === "string") result.file = span["file"];
     if (start && end)
       result.span = {
         startLine: start[0],

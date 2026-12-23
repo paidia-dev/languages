@@ -153,6 +153,7 @@ run. What a program prints during a check is not shown, and is never taken for a
 |---|---|
 | Python | a function `test_…` with `assert`, or the methods of a `unittest.TestCase` |
 | Go | `func TestX(t *testing.T)`, in a file of the program's package |
+| Haskell | a list `tests`, in HUnit's notation |
 | Java | a method with `@Test`, and JUnit 5's assertions |
 | JavaScript, TypeScript | `test(name, fn)` of `node:test`, with `node:assert` |
 | OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |

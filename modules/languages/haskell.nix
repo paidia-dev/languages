@@ -38,6 +38,8 @@
 #                             programs the kit cannot take (languages/haskell/check.ts)
 #   checks.haskell-packages   a program per library in a package with `lens'
 #                             and `optics' (languages/haskell/packages.check.ts)
+#   checks.haskell-tests      a page's tests: their verdicts, an exception, a loop
+#                             (languages/haskell/tests.check.ts; L67)
 #   checks.haskell-stop       what a stopped program, or one that ended, leaves
 #                             to the next (languages/haskell/stop.check.ts; L63)
 #
@@ -72,6 +74,8 @@
   ...
 }:
 let
+  tests = import ./_tests.nix;
+
   mkHaskellEngine =
     pkgs:
     {
@@ -218,6 +222,8 @@ in
         haskell-workers = config.npmTask {
           name = "haskell-workers";
           files = [
+            ../../languages/haskell/check
+            tests.shared
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/haskell)
@@ -316,6 +322,11 @@ in
         haskell-packages = nodeCheck "check-haskell-packages" ''
           node languages/haskell/packages.check.ts ${config.packages.haskell-lens-optics}
         '';
+
+        haskell-tests = tests.check config {
+          id = "haskell";
+          package = config.packages.haskell;
+        };
 
         haskell-stop = nodeCheck "check-haskell-stop" ''
           node languages/haskell/stop.check.ts ${config.packages.haskell}

@@ -15,6 +15,7 @@ const ERROR = JSON.stringify({
 describe("lineMessage", () => {
   it("reads GHC's JSON diagnostic", () => {
     expect(lineMessage(ERROR)).toEqual({
+      file: "/tmp/Main.hs",
       severity: "error",
       code: 39999,
       message: "No instance for ‘Num String’\nIn the expression: 1",

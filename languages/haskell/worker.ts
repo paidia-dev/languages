@@ -2,7 +2,7 @@
  * The Haskell package's one worker: GHC 9.14 compiled to WebAssembly (the GHC
  * API, linked by `dyld.mjs`, plus a small driver module) behind the host's
  * JSON-RPC. It serves `run` (compile and run `Main` in GHC's bytecode
- * interpreter), diagnostics while typing (the same driver with `-fno-code`),
+ * interpreter), `check` (the page's tests, ./page-tests.ts), diagnostics while typing (the same driver with `-fno-code`),
  * hover (the type at a position) and completion (the names in scope, with
  * their types). A classic worker (a module worker made from a blob: URL does
  * not start in Chromium inside the frame's opaque origin) that loads the
@@ -38,6 +38,7 @@
  */
 import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
+import { Checks, Report, secret, testsOf } from "../checks.ts";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
@@ -45,13 +46,23 @@ import {
   programError,
   toColumn,
 } from "./messages.ts";
+import { ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
 
+const VERDICTS = "application/vnd.playground.verdicts+json";
 const OUTPUTS: OutputDecl[] = [
   {
     id: "run",
     title: "Output",
     triggers: ["run"],
     kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
+    timeoutMs: 120_000,
+  },
+  {
+    id: "check",
+    title: "Checks",
+    tests: true,
+    triggers: ["run"],
+    kinds: [VERDICTS, "application/vnd.playground.diagnostics+json"],
     timeoutMs: 120_000,
   },
   {
@@ -163,6 +174,8 @@ interface Sink {
   stderr(text: string): void;
 }
 let sink: Sink | undefined;
+/** Writes a file into the file system that GHC and the programs see. */
+let write: (path: string, data: Uint8Array) => void = () => {};
 /** The libraries the linker is loading, if any. */
 let loading: Promise<unknown> | undefined;
 
@@ -203,6 +216,7 @@ async function start(): Promise<Driver> {
     }
     dir.set(parts.at(-1) as string, new ghc.File(data));
   };
+  write = put;
   const libraries = new Map<string, Blob>();
   for (const [part, data] of [
     [index, pack],
@@ -391,10 +405,16 @@ function withMain(text: string): string {
   return named || /^main\b/m.test(text) ? text : `${text}\nmain :: IO ()\nmain = undefined\n`;
 }
 
+/** The end of an output that marks places in the code. */
+const marked = (status: "ok" | "error", data: Diagnostic[]) => ({
+  status,
+  items: data.length === 0 ? [] : [{ kind: "application/vnd.playground.diagnostics+json", data }],
+});
+
 serve({
   name: "ghc",
   outputs: OUTPUTS,
-  inTurn: ["run", "compile"],
+  inTurn: ["run", "check", "compile"],
   diagnose: async (document) => {
     latest.set(document.uri, document.version);
     const outcome = await ghc(
@@ -461,6 +481,63 @@ serve({
       if (diagnostics.length > 0)
         items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
       return { status: outcome.ok ? "ok" : "error", items };
+    },
+    check: async (context) => {
+      const { document, signal } = context;
+      const tests = testsOf(context.context);
+      if (tests === undefined) return "ok";
+      const checks = new Checks(context);
+      const mark = secret();
+      const places: GhcDiagnostic[] = [];
+      const failed = (message: string, at: string) => {
+        const exception = thrown(message, at);
+        if (exception.span) places.push(exception);
+        return exception.message;
+      };
+      const report = new Report(checks, failed, mark);
+      const { files, runner } = testFiles(document.text, tests, mark);
+      const encoder = new TextEncoder();
+      const outcome = await ghc(
+        ["-i/tmp"],
+        runner,
+        // What the program prints is not shown (docs/plan.md L67).
+        () => {},
+        (line) => report.write(`${line}\n`),
+        (api, flags, text) => {
+          for (const [path, file] of Object.entries(files)) write(path, encoder.encode(file));
+          untidy = true;
+          return api.run(flags, text);
+        },
+        signal,
+      );
+      void alone(async () => tidy(await driver));
+      if (signal.aborted) return "error";
+
+      const errors = outcome.diagnostics.filter((d) => d.severity === "error");
+      const own = errors.filter(ofCode);
+      if (own.length > 0) return marked("error", diagnosticsOf(own, document.text));
+      /** The tests are at fault, not the reader's code. */
+      const wrong = (message: string) => {
+        checks.add({ name: TESTS, ok: false, message });
+        return "error" as const;
+      };
+      if (errors.length > 0) {
+        const said = diagnosticsOf(errors, tests).map(({ range, message }, i) =>
+          ofTests(errors[i] as GhcDiagnostic)
+            ? `line ${range.start.line + 1}: ${message}`
+            : message,
+        );
+        // What is left is the runner's: it asks the module for `tests`.
+        return wrong(
+          errors.some(ofTests)
+            ? said.join("\n")
+            : `The file defines no \`tests\`: ${said.join("\n")}`,
+        );
+      }
+      const why = outcome.failure ?? "The program ended here.";
+      if (!report.ended && !report.stop(why)) return wrong(why);
+      checks.send();
+      return marked("ok", diagnosticsOf(places, document.text));
     },
     run: async ({ document, print, signal }) => {
       const stderr: string[] = [];

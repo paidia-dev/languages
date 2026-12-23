@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 import { expect, test } from "@playwright/test";
@@ -75,6 +76,23 @@ test("Haskell runs a program and shows a diagnostic", async ({ page }) => {
     "playground:///haskell/long.hs",
     `import qualified Data.ByteString.Char8 as B\n\nmain :: IO ()\nmain = B.putStr (B.replicate ${LONG} 'x')\n`,
   );
+
+  await expectVerdicts(page, "haskell", "playground:///haskell/check.hs", {
+    code: "total :: [Int] -> Int\ntotal (x : _) = x\n",
+    tests: [
+      "import Test.HUnit",
+      'tests = [ "one" ~: 1 ~=? total [1]',
+      '        , "none" ~: 0 ~=? total []',
+      '        , "two" ~: 3 ~=? total [1, 2] ]',
+      "",
+    ].join("\n"),
+    verdicts: [
+      "ok one",
+      "FAIL none: Non-exhaustive patterns in function total",
+      "FAIL two: expected 3, got 1",
+    ],
+    places: ["2 Non-exhaustive patterns in function total"],
+  });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

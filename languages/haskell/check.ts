@@ -33,7 +33,10 @@ function expect(name: string, condition: boolean, detail: () => string) {
   }
 }
 
-const names = (await readdir(examples)).filter((f) => f.endsWith(".hs")).map((f) => f.slice(0, -3));
+// Not a page's tests, beside the code they are for.
+const names = (await readdir(examples))
+  .filter((f) => f.endsWith(".hs") && !f.endsWith(".tests.hs"))
+  .map((f) => f.slice(0, -3));
 for (const name of names.sort()) {
   const code = await readFile(join(examples, `${name}.hs`), "utf8");
   const expected = await readFile(join(examples, `${name}.expected`), "utf8");
