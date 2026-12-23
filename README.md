@@ -160,6 +160,7 @@ run. What a program prints during a check is not shown, and is never taken for a
 | Elixir | ExUnit: `test "…"` in a module with `use ExUnit.Case` |
 | Prolog | plunit: `test(Name, Answer == Expected) :- …` between `begin_tests` and `end_tests` |
 | Scheme | `(test "name" expected expression)` of `(chibi test)` |
+| Gleam | a public function `…_test`, with `assert`, in a module that imports `main` |
 | OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |
 | Koka | a function `test/…` |
 | Zig | a `test` block, in the code itself |

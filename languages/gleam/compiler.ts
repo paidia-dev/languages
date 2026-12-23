@@ -16,12 +16,16 @@ export interface Problem {
   range: Range;
   severity: 1 | 2;
   message: string;
+  /** Its place is in the page's tests. */
+  tests?: boolean;
 }
 
 export interface Analysis {
   ok: boolean;
   diagnostics: Problem[];
   code?: string;
+  /** The code of the page's tests. */
+  tests?: string;
 }
 
 export type Target = "javascript" | "erlang";
@@ -30,14 +34,15 @@ interface Bindings {
   initialise_panic_hook(): void;
   load_stdlib(sources: string, codegen: boolean): string;
   load_library(gleamToml: string, sources: string, codegen: boolean): string;
-  analyse(source: string, target: Target): string;
+  analyse(source: string, target: Target, tests?: string): string;
 }
 
 declare const wasm_bindgen: ((init: { module_or_path: Promise<Response> }) => Promise<unknown>) &
   Bindings;
 
 export interface Compiler {
-  analyse(source: string, target: Target): Analysis;
+  /** The program `source`, the module `main`; and a page's tests, the module `main_test`. */
+  analyse(source: string, target: Target, tests?: string): Analysis;
 }
 
 /** Where a project holds the standard library's modules (stdlib.ts). */
@@ -62,7 +67,7 @@ async function load(packages: readonly GleamPackage[]): Promise<Compiler> {
   for (const { toml, sources } of packages)
     wasm_bindgen.load_library(toml, JSON.stringify(sources), false);
   return {
-    analyse: (source, target) => JSON.parse(wasm_bindgen.analyse(source, target)) as Analysis,
+    analyse: (...asked) => JSON.parse(wasm_bindgen.analyse(...asked)) as Analysis,
   };
 }
 

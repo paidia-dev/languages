@@ -192,7 +192,8 @@ and names it in `inTurn` beside `run` if two runs cannot go on at once. Its test
 
 - **The author writes what the language's people write**, with the test library that the package has. Where
   there is none, a helper of ours takes the names of the usual one, and only those that an exercise needs.
-- **The tests see every name of the reader's code**, and it sees none of theirs. The program's top level
+- **The tests see every name of the reader's code**, or the public ones where the language's own tests see no
+  more (Gleam), and it sees none of theirs. The program's top level
   runs first if the language runs it on import; its `main` does not run.
 - **Verdicts go through `Checks`** (`languages/checks.ts`), one for each test, in the order of the file and as
   each ends. `begin` names the test, so the limit counts for it alone. A skipped test gives none.

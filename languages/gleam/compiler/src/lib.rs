@@ -6,7 +6,8 @@
 //! has it: its own `compiler-wasm` crate hands back errors as text, and this
 //! crate keeps their spans, so a run's diagnostics have their places.
 //!
-//! For a run, the program is one module, `main`, in a package of its own. The
+//! For a run, the program is one module, `main`, in a package of its own; the
+//! page's tests, if there are any, are its module `main_test` in `test/`. The
 //! standard library, `gleam_stdlib`, is a package the compiler analyses once
 //! (`load_stdlib`) and keeps the interfaces of, as are the libraries a site added
 //! (`load_library`): each program is then analysed against them, as `gleam build`
@@ -49,6 +50,7 @@ use position::Positions;
 const STDLIB: &str = "gleam_stdlib";
 const APP: &str = "main";
 const APP_SOURCE: &str = "/app/src/main.gleam";
+const TESTS: &str = "/app/test/main_test.gleam";
 
 /// What the analysis of the packages a program can import leaves behind: the
 /// standard library, and those a site added.
@@ -359,6 +361,9 @@ struct Problem {
     range: Range,
     severity: u8,
     message: String,
+    /// Its place is in the page's tests.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    tests: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -369,15 +374,41 @@ struct Analysis {
     /// The generated code, when the target asked for it and there is no error.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<String>,
+    /// That of the page's tests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tests: Option<String>,
 }
 
-fn problem(diagnostic: &Diagnostic, source: &str, positions: &Positions) -> Problem {
-    let (span, label) = match &diagnostic.location {
-        Some(location) if location.path == APP_SOURCE => {
-            (Some(location.label.span), location.label.text.clone())
+/// One of the modules that are analysed, for the places in it.
+struct Text<'a> {
+    path: &'static str,
+    source: &'a str,
+    positions: Positions,
+}
+
+impl<'a> Text<'a> {
+    fn new(path: &'static str, source: &'a str) -> Self {
+        let positions = Positions::new(source);
+        Text {
+            path,
+            source,
+            positions,
         }
-        _ => (None, None),
-    };
+    }
+}
+
+/// `diagnostic` at its place in one of `texts`, or in the first where it is in none of them.
+fn problem(diagnostic: &Diagnostic, texts: &[Text]) -> Problem {
+    let found = diagnostic.location.as_ref().and_then(|location| {
+        let text = texts.iter().find(|text| location.path == text.path)?;
+        Some((text, &location.label))
+    });
+    let label = found.and_then(|(_, label)| label.text.clone());
+    let Text {
+        path,
+        source,
+        positions,
+    } = found.map_or(&texts[0], |(text, _)| text);
     let mut message = diagnostic.title.clone();
     for part in [Some(&diagnostic.text), label.as_ref(), diagnostic.hint.as_ref()]
         .into_iter()
@@ -387,8 +418,8 @@ fn problem(diagnostic: &Diagnostic, source: &str, positions: &Positions) -> Prob
         message.push_str("\n\n");
         message.push_str(part.trim_end());
     }
-    let (start, end) = match span {
-        Some(span) => (span.start as usize, span.end as usize),
+    let (start, end) = match found {
+        Some((_, label)) => (label.span.start as usize, label.span.end as usize),
         // No place of its own: the first line.
         None => (0, source.find('\n').unwrap_or(source.len())),
     };
@@ -402,13 +433,15 @@ fn problem(diagnostic: &Diagnostic, source: &str, positions: &Positions) -> Prob
             Level::Warning => 2,
         },
         message,
+        tests: *path == TESTS,
     }
 }
 
 /// Analyses `source`, the program (`main.gleam`), and generates its code for
-/// `target`: `javascript` or `erlang`. Answers a JSON `Analysis`.
+/// `target`: `javascript` or `erlang`; and that of `tests`, a page's, which import
+/// it. Answers a JSON `Analysis`.
 #[wasm_bindgen]
-pub fn analyse(source: &str, target: &str) -> Result<String, String> {
+pub fn analyse(source: &str, target: &str, tests: Option<String>) -> Result<String, String> {
     let target = match target {
         "javascript" => Target::JavaScript,
         "erlang" => Target::Erlang,
@@ -418,8 +451,17 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
     let (mut interfaces, mut defined) = (loaded.interfaces.clone(), loaded.defined.clone());
 
     let fs = files();
-    fs.write(&Utf8PathBuf::from(APP_SOURCE), source)
-        .map_err(|e| e.pretty_string())?;
+    let mut texts = vec![Text::new(APP_SOURCE, source)];
+    match &tests {
+        Some(tests) => texts.push(Text::new(TESTS, tests)),
+        None => fs
+            .delete_directory(Utf8Path::new("/app/test"))
+            .map_err(|e| e.pretty_string())?,
+    }
+    for text in &texts {
+        fs.write(Utf8Path::new(text.path), text.source)
+            .map_err(|e| e.pretty_string())?;
+    }
     // Output of an earlier run must not be mistaken for this one's.
     let build = Utf8PathBuf::from("/build/main");
     if fs.is_directory(&build) {
@@ -439,7 +481,6 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
         &warnings,
     );
 
-    let positions = Positions::new(source);
     let mut analysis = Analysis::default();
     let error = match outcome {
         Outcome::Ok(_) => None,
@@ -450,22 +491,26 @@ pub fn analyse(source: &str, target: &str) -> Result<String, String> {
             error
                 .to_diagnostics()
                 .iter()
-                .map(|d| problem(d, source, &positions)),
+                .map(|d| problem(d, &texts)),
         );
     }
     analysis.diagnostics.extend(
         warnings
             .take()
             .iter()
-            .map(|w| problem(&w.to_diagnostic(), source, &positions)),
+            .map(|w| problem(&w.to_diagnostic(), &texts)),
     );
     analysis.ok = error.is_none();
     if analysis.ok {
-        let path = match target {
-            Target::JavaScript => "/build/main/main.mjs".to_string(),
-            Target::Erlang => "/build/main/_gleam_artefacts/main.erl".to_string(),
+        let code = |module: &str| {
+            let path = match target {
+                Target::JavaScript => format!("/build/main/{module}.mjs"),
+                Target::Erlang => format!("/build/main/_gleam_artefacts/{module}.erl"),
+            };
+            fs.read(Utf8Path::new(&path)).ok()
         };
-        analysis.code = fs.read(Utf8Path::new(&path)).ok();
+        analysis.code = code(APP);
+        analysis.tests = tests.as_ref().and_then(|_| code("main_test"));
     }
     serde_json::to_string(&analysis).map_err(|e| e.to_string())
 }

@@ -82,8 +82,14 @@ export function createLinker({ make, load, standard, bundle }: Loader) {
     return made.url;
   }
 
-  /** Links and loads the module `js`, the program. `dispose` removes it with its libraries. */
-  return async function link(js: string): Promise<{ module: Promise<Namespace>; dispose(): void }> {
+  /**
+   * Links and loads the module `js`, the program, or `tests` with it, which import it. `dispose`
+   * removes them with their libraries.
+   */
+  return async function link(
+    js: string,
+    tests?: string,
+  ): Promise<{ module: Promise<Namespace>; dispose(): void }> {
     const made: Made[] = [];
     const own = new Map<string, Promise<Package>>();
     const dispose = () => {
@@ -109,9 +115,9 @@ export function createLinker({ make, load, standard, bundle }: Loader) {
       return one;
     };
 
-    /** `text` with each import pointed at the package that has it. */
-    async function linked(text: string): Promise<string> {
-      const urls = new Map<string, string>();
+    /** `text` with each import pointed at the package that has it, or at one of `beside`. */
+    async function linked(text: string, beside: Record<string, string> = {}): Promise<string> {
+      const urls = new Map(Object.entries(beside));
       for (const [, , specifier = ""] of text.matchAll(IMPORT)) {
         if (urls.has(specifier)) continue;
         const [, name = "", path = ""] = /^(?:\.\.\/|gleam:)(\w+)\/(.+)$/.exec(specifier) ?? [];
@@ -127,8 +133,12 @@ export function createLinker({ make, load, standard, bundle }: Loader) {
     }
 
     try {
-      const program = make(await linked(js));
+      let program = make(await linked(js));
       made.push(program);
+      if (tests !== undefined) {
+        program = make(await linked(tests, { "./main.mjs": program.url }));
+        made.push(program);
+      }
       return {
         module: load(program.url),
         dispose: () => {

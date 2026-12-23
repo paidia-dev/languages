@@ -1,6 +1,6 @@
 /**
- * The run worker of the Gleam package: serves the `run` output, and the
- * `javascript` and `erlang` outputs (what the compiler generates). Gleam's
+ * The run worker of the Gleam package: serves the `run` output, `check` (the page's tests, verdicts.ts),
+ * and the `javascript` and `erlang` outputs (what the compiler generates). Gleam's
  * compiler (compiler/, WebAssembly) compiles the program to JavaScript, which
  * the worker runs by importing it from a blob: URL, so the package needs policy
  * `wasm`, not `eval`.
@@ -20,8 +20,9 @@
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
 import { type Analysis, createCompiler } from "./compiler.ts";
-import { createLinker, type Made, type Namespace } from "./link.ts";
+import { createLinker, exportName, type Made, type Namespace } from "./link.ts";
 import { loadSite, type Site } from "./packages.ts";
+import { check } from "./verdicts.ts";
 
 type Stream = "stdout" | "stderr";
 type Print = (stream: Stream, text: string) => void;
@@ -157,9 +158,12 @@ async function execute(js: string, link: Link, print: Print): Promise<boolean> {
   }
 }
 
-const diagnosticsItem = (analysis: Analysis, { explain }: Site): Item => ({
+const diagnosticsItem = (
+  { diagnostics }: Pick<Analysis, "diagnostics">,
+  { explain }: Site,
+): Item => ({
   kind: DIAGNOSTICS,
-  data: analysis.diagnostics.map(
+  data: diagnostics.map(
     (d): Diagnostic => ({ ...d, message: explain(d.message), source: "gleam" }),
   ),
 });
@@ -170,6 +174,14 @@ const OUTPUTS = [
     title: "Output",
     triggers: ["run"],
     kinds: ["text/x-ansi", DIAGNOSTICS],
+    timeoutMs: 20000,
+  },
+  {
+    id: "check",
+    title: "Checks",
+    tests: true,
+    triggers: ["run"],
+    kinds: ["application/vnd.playground.verdicts+json", DIAGNOSTICS],
     timeoutMs: 20000,
   },
   {
@@ -189,10 +201,11 @@ const OUTPUTS = [
 world.starting(
   loadSite().then(async (site) => {
     const compiler = await createCompiler(site.packages);
+    const standard = world.url("stdlib.mjs");
     const link = createLinker({
       make: makeModule,
       load: importUrl,
-      standard: world.url("stdlib.mjs"),
+      standard,
       bundle: site.javascript,
     });
     // Node says once that its loader is experimental: before any run.
@@ -216,7 +229,7 @@ world.starting(
       name: "gleam",
       outputs: OUTPUTS as never,
       // They print through the worker's one `console`.
-      inTurn: ["run"],
+      inTurn: ["run", "check"],
       produce: {
         run: async ({ document, print }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
@@ -224,6 +237,27 @@ world.starting(
             return { status: "error", items: [diagnosticsItem(analysis, site)] };
 
           return (await execute(analysis.code, link, print)) ? "ok" : "error";
+        },
+        check: async (ctx) => {
+          const strings = (await importUrl(standard))[exportName("gleam/string.mjs")];
+          return check(ctx, {
+            analyse: (program, tests) =>
+              compiler.use((c) => c.analyse(program, "javascript", tests)),
+            diagnostics: (diagnostics) => diagnosticsItem({ diagnostics }, site),
+            explain: site.explain,
+            async load(program, tests, use) {
+              const restore = capture(() => {});
+              let linked: Awaited<ReturnType<Link>> | undefined;
+              try {
+                linked = await link(program, tests);
+                await use(await linked.module);
+              } finally {
+                restore();
+                linked?.dispose();
+              }
+            },
+            show: (strings as { inspect(value: unknown): string }).inspect,
+          });
         },
         javascript: generated("javascript"),
         erlang: generated("erlang"),

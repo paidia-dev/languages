@@ -4848,6 +4848,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
 | Elixir | ExUnit: `test` and `describe` in a module with `use ExUnit.Case`, `setup`, `setup_all`, tags | doctests; tests side by side (`async` changes nothing) |
+| Gleam | `pub fn …_test()` with `assert` or `let assert`, as `gleam test` runs it; the tests' file is `main_test.gleam` and imports `main` | gleeunit's own functions (`should`); a private function of the program |
 | Go | `func TestX(t *testing.T)` of `testing`, with `t.Run`, `t.Error`, `t.Skip`; the tests' file is `main_test.go`, of the program's package | `TestMain`, examples, benchmarks and fuzz tests; an external package `main_test` |
 | Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
 | Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
@@ -4885,6 +4886,10 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   test's end to a device of its own. The program's forms run before the tests. An error between the tests of a
   group ends the group, and is a failed verdict in the group's name. A test that calls `exit` has failed; the
   others still run.
+- **Gleam's `assert`** gives its operands to whoever catches it, so a failure reads "expected 6, got 5" with no
+  library. gleeunit, which `gleam new` puts in a project, is not in the package: it finds the functions `…_test` and
+  prints, and the worker does both. The tests are a module of the program's package, compiled with it once;
+  `languages/gleam/compiler` takes them as a second text. Nothing of the program runs before them.
 - **Go's own `testing`** runs the tests, and its report (`-test.v=test2json`) goes to a file that the worker
   reads as it is written; the program has its own standard output. A test with subtests has a verdict only
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the
@@ -4906,6 +4911,13 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   `node:assert` that an exercise needs; a unit test holds `assert` to Node.js's own. The program and its
   tests are one module, the tests in a block: they see what the program does not export, and it sees none of
   their names. An error's line comes from the source map of the transpiled program.
+- **What it costs.** A package grows by 0.2 to 14 kB compressed, and a reader without tests loads nothing more.
+  The program and its tests are compiled once. A check of the example's three tests takes as long as a run in
+  Python, Elixir, Prolog and Gleam, and up to three times as long elsewhere: 2 ms (Gleam) to 0.5 s (Scheme).
+- **Not there.** Rust has no Run: its compiler needs threads in a browser (the framework's D21). C, C++, C#, F#,
+  Scala, PHP, Dart and R have no test runner of their own. Their tests are written with a library (doctest, xUnit,
+  munit, PHPUnit, `package:test`, testthat), which would be one more thing to bundle, or with `assert`, which
+  ends the program at the first failure.
 
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 

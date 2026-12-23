@@ -3,7 +3,7 @@
 # release. The editor gets all the server offers (diagnostics, hover, completion, signature
 # help, definitions, references, rename, formatting, code actions, symbols, folding); the
 # outputs are the generated JavaScript and Erlang, and Run: the program is compiled to
-# JavaScript and imported.
+# JavaScript and imported; and with a page's tests, Checks.
 #
 #   engines.gleam pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? }
 #       The package directory built by `lib.mkLanguage'. `libraries = [ ./gleam ]'
@@ -45,6 +45,9 @@
 #       and fails, that every library module links, where an error is
 #       underlined, and what the language server answers: hover, completion,
 #       definitions, formatting, code actions, rename, references.
+#   checks.gleam-tests
+#       A page's tests: their verdicts, a panic, a loop
+#       (languages/gleam/tests.check.ts).
 #   checks.gleam-libraries
 #       gleam_json and a module of the site's own in a run and in the editor; a
 #       package that needs Node.js, and a module with a type error, stop the
@@ -99,6 +102,8 @@ let
   gleamVersion = "1.19.2";
   stdlibVersion = "1.3.2";
   toolchainVersion = "1.100.1";
+
+  tests = import ./_tests.nix;
 
   # What the manifest says, without hashes and sizes.
   source = {
@@ -175,6 +180,7 @@ let
         ];
         timeoutMs = 20000;
       }
+      (tests.output 20000)
       {
         id = "javascript";
         title = "JavaScript";
@@ -223,7 +229,8 @@ let
             file = "type-error";
             status = "error";
           }
-        ];
+        ]
+      ++ [ (tests.example "gleam") ];
     # The package's own code; Gleam and gleam_stdlib (Apache-2.0); the crates
     # the module links (gleam.crates.txt: mostly MIT and Apache-2.0, five of
     # them MPL-2.0; their licence texts in
@@ -523,6 +530,7 @@ in
         gleam-workers = config.npmTask {
           name = "gleam-workers";
           files = [
+            tests.shared
             ../../languages/libraries.ts
             (root + "/adapter.ts")
             (root + "/build.ts")
@@ -531,6 +539,7 @@ in
             (root + "/lsp.ts")
             (root + "/packages.ts")
             (root + "/run.ts")
+            (root + "/verdicts.ts")
           ];
           script = ''
             mkdir -p $TMPDIR/workers
@@ -583,6 +592,11 @@ in
         };
 
         gleam-examples = cp.checkLanguage pkgs gleam { };
+
+        gleam-tests = tests.check config {
+          id = "gleam";
+          package = gleam;
+        };
 
         gleam-behaviour = config.npmTask {
           name = "gleam-behaviour";

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -95,6 +96,17 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
   const hover = await page.evaluate((uri) => window.harness.hover("gleam", uri, 6, 5), URI);
   expect(JSON.stringify(hover)).toContain("fn(String) -> Nil");
   expect(JSON.stringify(hover)).toContain("Writes a string to standard output");
+
+  await expectVerdicts(page, "gleam", "playground:///gleam/check.gleam", {
+    code: "pub fn total(a: Int, b: Int) -> Int {\n  a * b\n}\n",
+    tests: [
+      "import main",
+      "pub fn nothing_test() { assert main.total(0, 0) == 0 }",
+      "pub fn two_test() { assert main.total(1, 2) == 3 }",
+      "",
+    ].join("\n"),
+    verdicts: ["ok nothing_test", "FAIL two_test: expected 3, got 2"],
+  });
 
   // A type error: the compiler's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
