@@ -30,6 +30,16 @@ test("each verdict is sent as it comes, many of them together, the last ones at 
   expect(sent).toHaveLength(before);
 });
 
+test("a file whose tests are none says so", () => {
+  const { checks } = recorded();
+  expect(checks.close("tests.rb")).toBe("error");
+  expect(checks.verdicts).toEqual([{ name: "tests.rb", ok: false, message: "no test ran" }]);
+  const { checks: skipped } = recorded();
+  skipped.begin("left out");
+  expect(skipped.close("tests.rb")).toBe("ok");
+  expect(skipped.verdicts).toEqual([]);
+});
+
 test("the tests are the context's, and none is not an empty file", () => {
   const file = (role: string, text: string) => ({ role, text });
   expect(testsOf([file("setup", "a"), file("tests", "b"), file("file", "c")])).toBe("b");

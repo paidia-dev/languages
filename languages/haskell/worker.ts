@@ -536,8 +536,7 @@ serve({
       }
       const why = outcome.failure ?? "The program ended here.";
       if (!report.ended && !report.stop(why)) return wrong(why);
-      checks.send();
-      return marked("ok", diagnosticsOf(places, document.text));
+      return marked(checks.close(TESTS), diagnosticsOf(places, document.text));
     },
     run: async ({ document, print, signal }) => {
       const stderr: string[] = [];

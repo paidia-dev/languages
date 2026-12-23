@@ -204,6 +204,7 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         const tests = declaredTests(given);
         const refused = tests.find(({ problem }) => problem !== undefined);
         if (refused) return wrong(`line ${refused.line}: ${refused.problem}`);
+        if (tests.length === 0) return checks.close(TESTS);
         const main = testMain(tests.map(({ name }) => name));
 
         const source = { text: document.text, firstLine, there: toolchain.there };
@@ -266,7 +267,7 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
           }
           first += report.started;
         }
-        checks.send();
+        if (code === "ok") code = checks.close(TESTS);
         return { status: code, items: places.length > 0 ? [listed(places)] : [] };
       },
 

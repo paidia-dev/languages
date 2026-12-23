@@ -53,6 +53,7 @@ export const unequal = (expected: string, got: string, message?: string): string
 export class Checks {
   readonly #run: Run;
   readonly #verdicts: Verdict[] = [];
+  #begun = false;
   #sent = 0;
   #at = 0;
 
@@ -67,6 +68,7 @@ export class Checks {
 
   /** The test `name` begins. */
   begin(name: string): void {
+    this.#begun = true;
     this.#run.step(`the test “${name}”`);
   }
 
@@ -76,7 +78,15 @@ export class Checks {
     if (this.#verdicts.length <= EACH || performance.now() - this.#at > PAUSE_MS) this.send();
   }
 
-  /** Sends what was not sent yet: called once more when the run is over. */
+  /** All tests of the file `file` have run. The status is `error` where that is none, and a verdict says so. */
+  close(file: string): "ok" | "error" {
+    const none = !this.#begun && this.#verdicts.length === 0;
+    if (none) this.add({ name: file, ok: false, message: "no test ran" });
+    this.send();
+    return none ? "error" : "ok";
+  }
+
+  /** Sends what was not sent yet. */
   send(): void {
     if (this.#sent === this.#verdicts.length) return;
     this.#run.emit([

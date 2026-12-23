@@ -211,7 +211,7 @@ function start(java: Java, outputs: OutputDecl[]) {
         const listings = [...compiled.classes.values()].map((c) => listClass(new Uint8Array(c)));
         const found = testsIn(listings, tests, program.firstLine);
         if (typeof found === "string") return wrong(found);
-        if (found.length === 0) return "ok";
+        if (found.length === 0) return checks.close(program.file === 0 ? TESTS : tests);
         const { module, problems } = await java.link(compiled, testLauncher(found), signal);
         /** Whether a line of the file (from 1) is one of the document's. */
         const isOwn = (file: string | null, line: number) =>
@@ -258,9 +258,8 @@ function start(java: Java, outputs: OutputDecl[]) {
           if (!reported.ended && reported.begun === first)
             return wrong("The program ended before its first test.");
         }
-        checks.send();
         const items = places.size > 0 ? [{ kind: DIAGNOSTICS, data: [...places.values()] }] : [];
-        return { status: "ok", items };
+        return { status: checks.close(program.file === 0 ? TESTS : tests), items };
       },
 
       bytecode: async ({ document, context, firstLine, signal }) => {

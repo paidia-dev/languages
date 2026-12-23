@@ -279,7 +279,9 @@ async function start(config: Config) {
           run(JSON.stringify(parts), () => {}, "", "[]", undefined, tests, report),
         );
         checks.send();
-        return answer;
+        // Without an answer the check was stopped.
+        if (typeof answer === "string" || answer.status === "error") return answer;
+        return { ...answer, status: checks.close("tests.py") };
       },
     },
     reset: (session) => forget(session),

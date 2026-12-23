@@ -303,9 +303,7 @@ export async function check(
       });
     }
   }
+  if (left.length === 0) return { status: checks.close(file), items: diagnostics(places) };
   checks.send();
-  return {
-    status: left.length === 0 ? ("ok" as const) : ("error" as const),
-    items: diagnostics(places),
-  };
+  return { status: "error" as const, items: diagnostics(places) };
 }
