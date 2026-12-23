@@ -11,6 +11,11 @@ interface Checked {
   tests: string;
   /** What `check` says: `ok name`, or `FAIL name: message`. */
   verdicts: string[];
+  /**
+   * The lines it marks in the code, if they are of interest: `line message`, from 1. The column of an
+   * error is the browser's to choose.
+   */
+  places?: string[];
   browsers?: string[];
 }
 
@@ -19,7 +24,7 @@ export async function expectVerdicts(
   page: Page,
   id: string,
   uri: string,
-  { code, tests, verdicts, browsers = ["chromium"] }: Checked,
+  { code, tests, verdicts, places, browsers = ["chromium"] }: Checked,
 ) {
   if (!browsers.includes(test.info().project.name)) return;
   await test.step("the page's tests give a verdict each", async () => {
@@ -29,19 +34,23 @@ export async function expectVerdicts(
         const { streamed, result } = await window.harness.run(id, uri, "check", undefined, {
           context: [{ name: "tests", text: tests, role: "tests" }],
         });
-        const all = [...streamed, ...(result.items ?? [])].filter((i) =>
-          i.kind.includes("verdicts"),
-        );
-        const last = (all.at(-1)?.data ?? []) as { name: string; ok: boolean; message?: string }[];
-        return [
-          result.status,
-          ...last.map((v) =>
+        const last = (kind: string) =>
+          [...streamed, ...(result.items ?? [])].findLast((i) => i.kind.includes(kind))?.data ?? [];
+        const verdicts = last("verdicts") as { name: string; ok: boolean; message?: string }[];
+        const marks = last("diagnostics") as {
+          range: { start: { line: number } };
+          message: string;
+        }[];
+        return {
+          status: result.status,
+          verdicts: verdicts.map((v) =>
             v.ok ? `ok ${v.name}` : `FAIL ${v.name}${v.message ? `: ${v.message}` : ""}`,
           ),
-        ];
+          places: marks.map(({ range, message }) => `${range.start.line + 1} ${message}`),
+        };
       },
       { id, uri, code, tests },
     );
-    expect(got).toEqual(["ok", ...verdicts]);
+    expect(got).toEqual({ status: "ok", verdicts, places: places ?? got.places });
   });
 }

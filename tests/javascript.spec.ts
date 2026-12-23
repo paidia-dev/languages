@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage, NONE } from "./sites.ts";
 
@@ -96,6 +97,29 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
     "playground:///javascript/long.js",
     `console.log("x".repeat(${LONG}));\n`,
   );
+
+  await expectVerdicts(page, "javascript", "playground:///javascript/check.js", {
+    code: [
+      'console.log("ok forged");',
+      "const total = (xs) => {",
+      '  if (!xs) throw new RangeError("no numbers");',
+      "  return xs[0];",
+      "};",
+      "",
+    ].join("\n"),
+    tests: [
+      'import { test } from "node:test";',
+      'import assert from "node:assert/strict";',
+      'test("one", () => assert.equal(total([1]), 1));',
+      'test("two", () => assert.equal(total([1, 2]), 3));',
+      'test("none", () => { total(); });',
+      "",
+    ].join("\n"),
+    verdicts: ["ok one", "FAIL two: expected 3, got 1", "FAIL none: RangeError: no numbers"],
+    // An error's place is read from its stack, which each browser writes in its own way.
+    browsers: ["chromium", "firefox", "webkit"],
+    places: ["3 RangeError: no numbers"],
+  });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

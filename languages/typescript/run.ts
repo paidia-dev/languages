@@ -1,6 +1,6 @@
 /**
- * The run worker of the TypeScript package: serves the `run` output and the `js` output (the
- * transpiled program). TypeScript 7's `transpileModule` (./tsc.ts) turns the document into an
+ * The run worker of the TypeScript package: serves the `run` output, `check`, the page's tests
+ * (../javascript/check.ts), and the `js` output (the transpiled program). TypeScript 7's `transpileModule` (./tsc.ts) turns the document into an
  * ES module; the run is JavaScript's (../javascript/execute.ts: its output, its end, its
  * workers). A program that has a syntax error does not run: the status is `error` with its
  * diagnostics. Types are the language worker's: `transpileModule` reports syntax only.
@@ -8,6 +8,13 @@
 import { isStringLiteralLikeNode } from "typescript-7/ast/is";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
+import {
+  check,
+  hiddenCode,
+  type Language,
+  type Transpiled,
+  withoutMap,
+} from "../javascript/check.ts";
 import { execute } from "../javascript/execute.ts";
 import { type Import, type SiteModules, siteModules } from "../javascript/library.ts";
 import { warmUp } from "../javascript/module.ts";
@@ -19,15 +26,15 @@ interface Config {
 }
 
 /** The document as JavaScript, and its syntax errors. */
-function transpile({ api }: Compiler, code: string) {
+function transpile({ api }: Compiler, code: string): Transpiled {
   const { noEmit: _, ...compilerOptions } = COMPILER_OPTIONS;
   const out = api.transpileModule(code, {
     fileName: "/main.ts",
     reportDiagnostics: true,
-    compilerOptions,
+    compilerOptions: { ...compilerOptions, sourceMap: true },
   });
   const diagnostics = (out.diagnostics ?? []).map(toDiagnostic);
-  return { js: out.outputText, diagnostics };
+  return { js: withoutMap(out.outputText), map: out.sourceMapText, diagnostics };
 }
 
 /** Where the module names those it imports, with `import(…)`: as TypeScript parses it. */
@@ -63,25 +70,29 @@ const failed = (diagnostics: Diagnostic[]) => ({
 
 async function start(config: Config, prelude: string, compiler: Compiler, site: SiteModules) {
   await warmUp();
+  const language: Language = {
+    tests: "tests.ts",
+    transpile: (code) => transpile(compiler, code),
+    importsOf: (js) => importsOf(compiler, js),
+  };
   serve({
     name: "typescript",
     version,
     outputs: config.outputs,
     // They print through the worker's one `console` (../javascript/execute.ts).
-    inTurn: ["run"],
+    inTurn: ["run", "check"],
     produce: {
       run: async ({ document, context, print, signal }) => {
-        // Hidden and visible context files come first, as one source: the
-        // document's own lines are `skip` lines further down.
-        const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const prefix = before.map((c) => `${c.text}\n`).join("");
-        const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
-        const { js, diagnostics } = transpile(compiler, prefix + document.text);
-        if (diagnostics.some((d) => d.severity === 1)) return failed(shifted(diagnostics, skip));
+        // Hidden and visible context files come first, as one source.
+        const hidden = hiddenCode(context);
+        const { js, diagnostics } = transpile(compiler, hidden.text + document.text);
+        if (diagnostics.some((d) => d.severity === 1))
+          return failed(shifted(diagnostics, hidden.lines));
         const program = { js, imports: importsOf(compiler, js) };
         const ok = await execute(program, print, signal, prelude, site);
         return ok ? "ok" : "error";
       },
+      check: (ctx) => check(ctx, language, prelude, site),
       js: ({ document }) => {
         const { js, diagnostics } = transpile(compiler, document.text);
         if (diagnostics.some((d) => d.severity === 1)) return failed(diagnostics);

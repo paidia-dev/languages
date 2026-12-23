@@ -28,7 +28,7 @@
 import { captureConsole, isEnvelope, type Print } from "./console.ts";
 import { inspect } from "./inspect.ts";
 import { type Import, link, type SiteModules, thereIs } from "./library.ts";
-import { loadProgram, moduleSpace } from "./module.ts";
+import { loadUrl, moduleSpace } from "./module.ts";
 
 /** How long the run waits for the timeouts and workers the program left once its module has run. */
 export const SETTLE_MS = 15_000;
@@ -160,8 +160,11 @@ function trackWorkers(prelude: string | undefined, print: Print) {
   };
 }
 
-/** The line a failure prints: an error event of a worker carries its message alone. */
-function uncaught(failure: { error: unknown } | { message: string }): string {
+/** What nothing caught: an error event of a worker carries its message alone. */
+export type Failure = { error: unknown } | { message: string };
+
+/** The line a failure prints. */
+function uncaught(failure: Failure): string {
   if ("error" in failure) return `Uncaught ${inspect(failure.error)}\n`;
   return `Uncaught ${failure.message.replace(/^Uncaught /, "")}\n`;
 }
@@ -172,20 +175,34 @@ export interface Program {
   imports: readonly Import[];
 }
 
+/** A program in the scope of its run, which has not begun. */
+export interface Running {
+  /** The module's URL, which the stacks of its errors name. */
+  url: string;
+  /** Runs the module; rejects with what it throws. */
+  load(): Promise<unknown>;
+  /** What nothing caught so far. */
+  failures: Failure[];
+  /** Waits in the browser's own time, which the program's clocks do not know. */
+  tick(ms: number): Promise<void>;
+  /** The timeouts that are to come and the workers that live. */
+  pending(): { timeouts: number; workers: number };
+}
+
 /**
- * Runs the program, printing through `print`; whether it ended without an uncaught failure.
- * `prelude` is the text of ./worker-prelude.ts, which the program's workers run first; without it
- * the program has no `Worker`. It imports what the site added.
+ * Gives a program its console, timers and workers, and `act` the program; then takes them back. The
+ * answer is what nothing caught. `prelude` is the text of ./worker-prelude.ts, which the program's
+ * workers run first; without it the program has no `Worker`. It imports what the site added.
  */
-export async function execute(
+export async function perform(
   { js, imports }: Program,
   print: Print,
-  signal: AbortSignal,
   prelude: string | undefined,
   site: SiteModules,
-): Promise<boolean> {
+  act: (running: Running) => Promise<void>,
+): Promise<Failure[]> {
   const scope = globalThis as unknown as EventTarget & Record<string, unknown>;
-  const failures: ({ error: unknown } | { message: string })[] = [];
+  const failures: Failure[] = [];
   const onError = (event: Event) => {
     event.preventDefault();
     const { error, message } = event as ErrorEvent;
@@ -203,26 +220,15 @@ export async function execute(
   scope.addEventListener("unhandledrejection", onRejection);
   const { real } = timers;
   const space = moduleSpace();
-  const tick = (ms: number) => new Promise<void>((resolve) => real.setTimeout(resolve, ms));
   try {
-    await loadProgram(space, link(js, imports, site, space));
-    // Promise jobs, timeouts and workers the module left behind.
-    const deadline = performance.now() + SETTLE_MS;
-    await tick(0);
-    while (
-      timers.pending() + workers.live() > 0 &&
-      performance.now() < deadline &&
-      !signal.aborted &&
-      failures.length === 0
-    )
-      await tick(5);
-    await tick(0);
-    const left = workers.live();
-    if (left > 0 && !signal.aborted && failures.length === 0)
-      print(
-        "stderr",
-        `The run ended ${left === 1 ? "a worker" : `${left} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
-      );
+    const url = space.add("main", link(js, imports, site, space));
+    await act({
+      url,
+      load: () => loadUrl(space, url),
+      failures,
+      tick: (ms) => new Promise<void>((resolve) => real.setTimeout(resolve, ms)),
+      pending: () => ({ timeouts: timers.pending(), workers: workers.live() }),
+    });
   } catch (error) {
     failures.unshift({ error });
   } finally {
@@ -235,12 +241,47 @@ export async function execute(
     for (const name of Object.getOwnPropertyNames(globalThis))
       if (!before.has(name)) Reflect.deleteProperty(globalThis, name);
   }
+  return failures;
+}
+
+/** Runs the program, printing through `print`; whether it ended without an uncaught failure. */
+export async function execute(
+  program: Program,
+  print: Print,
+  signal: AbortSignal,
+  prelude: string | undefined,
+  site: SiteModules,
+): Promise<boolean> {
+  const failures = await perform(
+    program,
+    print,
+    prelude,
+    site,
+    async ({ load, failures, tick, pending }) => {
+      await load();
+      // Promise jobs, timeouts and workers the module left behind.
+      const deadline = performance.now() + SETTLE_MS;
+      await tick(0);
+      const left = () => pending().timeouts + pending().workers;
+      while (left() > 0 && performance.now() < deadline && !signal.aborted && failures.length === 0)
+        await tick(5);
+      await tick(0);
+      const { workers } = pending();
+      if (workers > 0 && !signal.aborted && failures.length === 0)
+        print(
+          "stderr",
+          `The run ended ${workers === 1 ? "a worker" : `${workers} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
+        );
+    },
+  );
   for (const failure of failures) {
     print("stderr", uncaught(failure));
     // The engine names a module it did not find; the reader also gets what there is.
     const said = "error" in failure ? String(failure.error) : failure.message;
     if (
-      imports.some((i) => !Object.hasOwn(site.entries, i.specifier) && said.includes(i.specifier))
+      program.imports.some(
+        (i) => !Object.hasOwn(site.entries, i.specifier) && said.includes(i.specifier),
+      )
     )
       print("stderr", `${thereIs(site.available)}\n`);
   }

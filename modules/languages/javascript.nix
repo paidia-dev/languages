@@ -25,6 +25,9 @@
 #   checks.javascript-examples
 #                            the examples again, as the kit does not count
 #                            them separately
+#   checks.javascript-tests  what `check' says of a page's tests that pass, fail,
+#                            throw, never end or do not compile
+#                            (languages/javascript/tests.check.ts, L67)
 #   checks.javascript-libraries
 #                            npm packages and a module of the site's own in a
 #                            run and in the editor; a package that needs
@@ -38,7 +41,8 @@
 #         importing a blob: URL, so the policy is `wasm`, not `eval`. Its
 #         console is the output; the workers it starts (classic, from blob:
 #         URLs) run worker-prelude.js first, print to the output, and end
-#         with the run (execute.ts).
+#         with the run (execute.ts). `check' runs the page's tests, with
+#         `node:test' and `node:assert' of our own (check.ts, assert.ts).
 #
 # Pinned: typescript 6.0.3, the release tarball by the hash package-lock.json
 # records (the npm package `typescript`, which also gives the repository its
@@ -69,6 +73,11 @@ let
     ];
     timeoutMs = 20000;
   };
+  tests = import ./_tests.nix;
+  outputs = [
+    runOutput
+    (tests.output 20000)
+  ];
 
   examples = [
     {
@@ -116,7 +125,7 @@ let
           ".mjs"
           ".cjs"
         ];
-        outputs = [ runOutput ];
+        inherit outputs;
         version = "6.0.3";
         grammar = {
           scopeName = "source.js";
@@ -183,15 +192,17 @@ let
             ];
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.js";
-            expected = "examples/${e.file}.expected";
-          }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.js";
+              expected = "examples/${e.file}.expected";
+            }
+            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          ) examples
+          ++ [ (tests.example "js") ];
         # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
         license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT";
       };
@@ -202,7 +213,7 @@ let
         cp ${javascript-compiler}/LICENSE.txt $out/typescript.LICENSE.txt
         cp ${javascript-compiler}/ThirdPartyNoticeText.txt $out/typescript.ThirdPartyNoticeText.txt
         cp ${javascript-libs}/libs.json $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${javascript-grammar}/javascript.tmLanguage.json $out/
         cp ${javascript-grammar}/LICENSE.grammar $out/
         cp ${root + "/examples"}/* $out/examples/
@@ -270,6 +281,7 @@ in
           name = "javascript-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            tests.shared
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];
@@ -310,6 +322,7 @@ in
           '';
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-tests" = tests.check config { inherit id package; };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } withLibraries;
       };
     };

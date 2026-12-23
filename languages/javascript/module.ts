@@ -75,14 +75,10 @@ export function moduleSpace(): ModuleSpace {
   };
 }
 
-/** Loads a program that is `source`, in `space`; gives what it exports and its URL, which its errors' stacks name. */
-export async function loadProgram(
-  space: ModuleSpace,
-  source: string,
-): Promise<{ module: unknown; url: string }> {
-  const url = space.add("main", source);
+/** Loads the program at `url` of `space`; gives what it exports. */
+export async function loadUrl(space: ModuleSpace, url: string): Promise<unknown> {
   try {
-    return { module: await space.load(url), url };
+    return await space.load(url);
   } catch (error) {
     // The engine's message names the URL, which says nothing to the reader.
     if (error instanceof Error) error.message = error.message.split(url).join("main");
@@ -90,11 +86,12 @@ export async function loadProgram(
   }
 }
 
-/** `import(url)` of a module in text, in a space of its own. */
+/** `import(url)` of a module in text, in a space of its own: what it exports and its URL, which its errors' stacks name. */
 export async function importModule(source: string): Promise<{ module: unknown; url: string }> {
   const space = moduleSpace();
   try {
-    return await loadProgram(space, source);
+    const url = space.add("main", source);
+    return { module: await loadUrl(space, url), url };
   } finally {
     space.close();
   }

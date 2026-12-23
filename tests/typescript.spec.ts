@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -107,6 +108,25 @@ test("TypeScript runs a program, answers hover, and checks strictly without the 
     "playground:///typescript/long.ts",
     `console.log("x".repeat(${LONG}));\n`,
   );
+
+  await expectVerdicts(page, "typescript", "playground:///typescript/check.ts", {
+    code: [
+      "const total = (xs?: number[]): number => {",
+      '  if (!xs) throw new RangeError("no numbers");',
+      "  return xs[0] ?? 0;",
+      "};",
+      "",
+    ].join("\n"),
+    tests: [
+      'import { test } from "node:test";',
+      'import assert from "node:assert/strict";',
+      'test("one", () => assert.equal(total([1]), 1));',
+      'test("two", () => assert.equal(total([1, 2]), 3));',
+      'test("none", () => { total(); });',
+      "",
+    ].join("\n"),
+    verdicts: ["ok one", "FAIL two: expected 3, got 1", "FAIL none: RangeError: no numbers"],
+  });
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

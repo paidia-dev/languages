@@ -20,6 +20,8 @@
 #   checks.typescript-examples
 #                            the examples again, as the kit does not count
 #                            them separately
+#   checks.typescript-tests  what `check' says of a page's tests
+#                            (languages/javascript/tests.check.ts, L67)
 #   checks.typescript-libraries
 #                            npm packages and a module of the site's own in a
 #                            run and in the editor; a package that needs
@@ -37,8 +39,9 @@
 #         the newest ECMAScript's declarations (inside tsc.wasm) and the
 #         run's environment, no DOM.
 #   run   the API's `transpileModule`, then the program runs as JavaScript's
-#         does (languages/javascript/execute.ts), with its workers; also the
-#         `js` output, the transpiled program.
+#         does (languages/javascript/execute.ts), with its workers; the
+#         page's tests (languages/javascript/check.ts); and the `js` output,
+#         the transpiled program.
 # The policy is `wasm`: tsc.wasm is compiled in the worker, the program
 # imported from a blob: URL.
 #
@@ -67,6 +70,8 @@ let
   root = ../../languages/typescript;
   javascript = ../../languages/javascript;
 
+  tests = import ./_tests.nix;
+
   outputs = [
     {
       id = "run";
@@ -78,6 +83,7 @@ let
       ];
       timeoutMs = 20000;
     }
+    (tests.output 20000)
     {
       id = "js";
       title = "JavaScript";
@@ -207,15 +213,17 @@ let
             ];
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.ts";
-            expected = "examples/${e.file}.expected";
-          }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.ts";
+              expected = "examples/${e.file}.expected";
+            }
+            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          ) examples
+          ++ [ (tests.example "ts") ];
         # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
         license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT";
       };
@@ -257,6 +265,7 @@ in
           files = [
             (tsFiles root)
             (tsFiles javascript)
+            tests.shared
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];
@@ -309,6 +318,11 @@ in
           '';
         };
         "${id}-examples" = cp.checkLanguage pkgs package { };
+        "${id}-tests" = tests.check config {
+          inherit id package;
+          directory = "javascript";
+          arguments = ".ts";
+        };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } (
           (import ./_npm-libraries.nix { inherit lib pkgs; }).case id (self.engines.${id} pkgs)
         );

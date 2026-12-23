@@ -1,12 +1,14 @@
 /**
- * The run worker of the JavaScript package: serves the `run` output. TypeScript 6's
- * `transpileModule` (typescript.js, loaded as a script) reads the document for its syntax
- * errors and gives the module to run (./execute.ts: its output, its end, its workers). A
- * program that has a syntax error does not run: the status is `error` with its diagnostics.
+ * The run worker of the JavaScript package: serves the `run` output, and `check`, the page's tests
+ * (./check.ts). TypeScript 6's `transpileModule` (typescript.js, loaded as a script) reads the
+ * document for its syntax errors and gives the module to run (./execute.ts: its output, its end, its
+ * workers). A program that has a syntax error does not run: the status is `error` with its
+ * diagnostics.
  */
 import type * as TS from "typescript";
 import type { OutputDecl } from "@paidia/protocol";
 import { type Diagnostic, serve } from "@paidia/worker";
+import { check, hiddenCode, type Language, type Transpiled, withoutMap } from "./check.ts";
 import { execute } from "./execute.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
@@ -19,7 +21,7 @@ interface Config {
   outputs: OutputDecl[];
 }
 
-function transpile(code: string) {
+function transpile(code: string): Transpiled {
   const out = ts.transpileModule(code, {
     fileName: "main.js",
     reportDiagnostics: true,
@@ -27,7 +29,7 @@ function transpile(code: string) {
       target: ts.ScriptTarget.ES2023,
       module: ts.ModuleKind.ESNext,
       allowJs: true,
-      sourceMap: false,
+      sourceMap: true,
     },
   });
   const starts = lineStarts(code);
@@ -43,7 +45,7 @@ function transpile(code: string) {
       code: d.code,
       message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
     }));
-  return { js: out.outputText, diagnostics };
+  return { js: withoutMap(out.outputText), map: out.sourceMapText, diagnostics };
 }
 
 /** Where the module names those it imports, with `import(…)`. */
@@ -55,6 +57,8 @@ const importsOf = (js: string): Import[] =>
     end: end + 2,
   }));
 
+const language: Language = { tests: "tests.js", transpile, importsOf };
+
 async function start(config: Config, prelude: string, site: SiteModules) {
   await warmUp();
   serve({
@@ -62,22 +66,19 @@ async function start(config: Config, prelude: string, site: SiteModules) {
     version: ts.version,
     outputs: config.outputs,
     // They print through the worker's one `console` (./execute.ts).
-    inTurn: ["run"],
+    inTurn: ["run", "check"],
     produce: {
       run: async ({ document, context, print, signal }) => {
-        // Hidden and visible context files come first, as one source: the
-        // document's own lines are `skip` lines further down.
-        const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const prefix = before.map((c) => `${c.text}\n`).join("");
-        const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
-        const { js, diagnostics } = transpile(prefix + document.text);
+        // Hidden and visible context files come first, as one source.
+        const hidden = hiddenCode(context);
+        const { js, diagnostics } = transpile(hidden.text + document.text);
         if (diagnostics.some((d) => d.severity === 1))
           return {
             status: "error",
             items: [
               {
                 kind: "application/vnd.playground.diagnostics+json",
-                data: shifted(diagnostics, skip),
+                data: shifted(diagnostics, hidden.lines),
               },
             ],
           };
@@ -85,6 +86,7 @@ async function start(config: Config, prelude: string, site: SiteModules) {
         const ok = await execute(program, print, signal, prelude, site);
         return ok ? "ok" : "error";
       },
+      check: (ctx) => check(ctx, language, prelude, site),
     },
   });
 }

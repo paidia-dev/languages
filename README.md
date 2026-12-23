@@ -152,6 +152,7 @@ run. What a program prints during a check is not shown, and is never taken for a
 | Language | How a test is written |
 |---|---|
 | Python | a function `test_…` with `assert`, or the methods of a `unittest.TestCase` |
+| JavaScript, TypeScript | `test(name, fn)` of `node:test`, with `node:assert` |
 | OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |
 | Koka | a function `test/…` |
 | Zig | a `test` block, in the code itself |

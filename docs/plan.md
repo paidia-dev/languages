@@ -4847,10 +4847,12 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
+| JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip` of each; `node:assert` and `node:assert/strict` | hooks (`beforeEach`), mocks, subtests (`t.test`); the types in the tests are not checked |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 
 - **What runs before the tests.** Python's top level does, as on import: `__name__` is `main`, so what
-  stands under `if __name__ == "__main__":` does not run.
+  stands under `if __name__ == "__main__":` does not run. JavaScript's does too; what it leaves waiting (a
+  timeout) is not waited for.
 - **What the program prints in a check is not shown.** Run shows it, and a list of verdicts between a
   program's lines is hard to read. OCaml and Koka had it so; Zig shows what its tests print, as `zig test` does.
 - **Each test is a step** (the framework's D57). The limit counts for one test, and the page says which one
@@ -4858,6 +4860,11 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
 - **Python's `assert` says what came.** Python alone says nothing of `assert total([1]) == 2`. The tests'
   assertions are rewritten as pytest does it: "expected 2, got 1", where the expected side is the one
   written out. `unittest` keeps its own words.
+- **Node.js's names in JavaScript.** Its test runner comes with the runtime that most people use, and no
+  browser has it. `languages/javascript/check.ts` and `assert.ts` have the part of `node:test` and
+  `node:assert` that an exercise needs; a unit test holds `assert` to Node.js's own. The program and its
+  tests are one module, the tests in a block: they see what the program does not export, and it sees none of
+  their names. An error's line comes from the source map of the transpiled program.
 
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 

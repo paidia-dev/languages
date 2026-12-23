@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { lineStarts, offsetAt, positionAt } from "./positions.ts";
+import ts from "typescript";
+import { lineStarts, offsetAt, positionAt, positionIn } from "./positions.ts";
 
 describe("positions", () => {
   const text = "ab\ncd\r\nef";
@@ -23,4 +24,18 @@ describe("positions", () => {
     expect(offsetAt(text, starts, { line: 9, character: 99 })).toBe(text.length);
     expect(offsetAt(text, starts, { line: -1, character: -1 })).toBe(0);
   });
+});
+
+test("a place in what TypeScript made is the place in the source", () => {
+  const source =
+    "interface A {\n  x: number;\n}\n\nconst a: A = { x: 1 };\nthrow   new Error(String(a.x));\n";
+  const made = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2023, sourceMap: true },
+  });
+  const lines = made.outputText.split("\n");
+  const line = lines.findIndex((l) => l.startsWith("throw"));
+  const character = (lines[line] ?? "").indexOf("new Error");
+  expect(positionIn(made.sourceMapText, { line, character })).toEqual({ line: 5, character: 8 });
+  expect(positionIn(made.sourceMapText, { line: 99, character: 0 })).toBeUndefined();
+  expect(positionIn(undefined, { line, character })).toBeUndefined();
 });
