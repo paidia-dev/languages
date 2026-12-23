@@ -2,7 +2,8 @@
  * A notebook of three cells in one session (docs/plan.md L66), a page that tests/prepare.ts writes
  * for each language with sessions, and what its spec expects of it: a cell sees what the ones
  * before it define, the editor too where `depends-on` names them, a cell run again works on what
- * is there, and a playground beside them sees nothing.
+ * is there, and a playground beside them sees nothing. A fourth cell of the session that names
+ * no other knows their names in the editor all the same.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
@@ -62,6 +63,8 @@ export function notebookBody(language: string, { cells }: Notebook): string[] {
     ...cells.map((code, i) =>
       cell(ids[i] as string, ` session="nb"${i === 0 ? "" : ` depends-on="${ids[i - 1]}"`}`, code),
     ),
+    // The same session, and no `depends-on`: the editor reads the earlier cells all the same (D201).
+    cell("later", ` session="nb"`, cells[2]),
     cell("alone", "", cells[2]),
   ];
 }
@@ -98,6 +101,18 @@ export function testNotebook(language: keyof typeof NOTEBOOKS & string, name: st
     await test.step("a playground without the session sees none of it", async () => {
       await run(other);
       await expect(other.locator(".pg-output")).toContainText(alone, { timeout: 60_000 });
+    });
+
+    await test.step("a cell of the session that names no other knows the earlier ones", async () => {
+      const later = page.locator("#later");
+      await later.locator(".cm-content, .pg-code").first().click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.insertText(wrong);
+      const marks = later.locator(".cm-lintRange-error");
+      // Only the unknown name is marked: the earlier cells' names are not.
+      await expect(marks.first()).toBeAttached({ timeout: 120_000 });
+      await expect.poll(async () => (await marks.allTextContents()).join("")).toBe("nope");
+      await page.keyboard.press("ControlOrMeta+z");
     });
 
     await test.step("the editor knows the cells that depends-on names", async () => {
