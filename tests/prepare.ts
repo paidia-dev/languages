@@ -74,7 +74,7 @@ await writeFile(
       '<paidia-playground id="proof" language="logic" base="/" chrome="none" scope="chat">',
       "  a /\\ b |- b /\\ a",
       "</paidia-playground>",
-      '<paidia-items id="steps" for="proof" output="steps"></paidia-items>',
+      '<paidia-output id="steps" for="proof" output="steps"></paidia-output>',
     ],
     ['<link rel="stylesheet" href="/element/playground.css">'],
   ),
