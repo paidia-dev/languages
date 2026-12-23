@@ -21,6 +21,7 @@ import {
   ZONES,
 } from "./library.ts";
 import { MAIN } from "./messages.ts";
+import { remembered } from "./packs.ts";
 import { run } from "./process.ts";
 
 /** What the compiler made of a program: what the linker needs, and what it wrote. */
@@ -69,17 +70,12 @@ export async function loadToolchain(): Promise<Toolchain> {
     }),
   );
 
-  const packs = new Map<string, Promise<Map<string, Uint8Array>>>();
-  const load = (name: string) => {
-    let pack = packs.get(name);
-    if (pack === undefined) {
-      pack = fetch(name)
-        .then((r) => r.arrayBuffer())
-        .then((bytes) => unpack(new Uint8Array(bytes)));
-      packs.set(name, pack);
-    }
-    return pack;
-  };
+  // A pack that did not come is fetched again by the next program that needs it.
+  const load = remembered((name) =>
+    fetch(name)
+      .then((r) => r.arrayBuffer())
+      .then((bytes) => unpack(new Uint8Array(bytes))),
+  );
   const zones = (await load(packFile(PACKS[0]?.name ?? ""))).get(ZONES);
   if (zones === undefined) throw new Error(`library: no ${ZONES}`);
 

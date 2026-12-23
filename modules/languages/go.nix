@@ -296,9 +296,19 @@ let
                   "link.wasm"
                   "library.json"
                   "library/core.pack"
-                  "library/text.pack"
-                  "library/net.pack"
-                  "library/rest.pack"
+                  # The packs after the first come when a program imports a package in them (D189).
+                  {
+                    path = "library/text.pack";
+                    lazy = true;
+                  }
+                  {
+                    path = "library/net.pack";
+                    lazy = true;
+                  }
+                  {
+                    path = "library/rest.pack";
+                    lazy = true;
+                  }
                 ]
                 ++ added.files [
                   ".json"
