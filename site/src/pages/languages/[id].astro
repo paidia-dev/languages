@@ -31,6 +31,7 @@ const { language } = Astro.props as { language: LanguageInfo };
         toolbar={language.toolbar}
         inputs={example.input ? "" : undefined}
         argv={example.argv}
+        data-build={example.error ? "fails" : undefined}
       >
         {example.stdin && <template data-stdin>{example.stdin}</template>}
         <pre class="pg-static"><code set:html={`${example.html}\n`} /></pre>
