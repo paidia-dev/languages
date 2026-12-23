@@ -13,8 +13,8 @@ export const setBase = (): void =>
 
 /**
  * Throws a sentence for the reader if the browser cannot run what dart2wasm makes. The variant's
- * probes ask for WebAssembly's garbage collection and exceptions; the compiler's own test also for
- * its JavaScript strings.
+ * probes ask for WebAssembly's garbage collection, its exceptions and JavaScript's string builtins;
+ * the compiler's own test is the last word, as a probe is no proof.
  */
 export function checkBrowser(): void {
   if (!support)

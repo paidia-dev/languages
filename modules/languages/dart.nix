@@ -29,8 +29,8 @@
 #   run   the compiler, which stays; each program runs in a worker of its own, program.js, which
 #         ends with the run.
 #
-# Both need WebAssembly's garbage collection and exceptions with `exnref', the variant's probes, and
-# its JavaScript string builtins, which no probe names (languages/dart/world.ts).
+# Both need WebAssembly's garbage collection, exceptions with `exnref' and JavaScript's string
+# builtins, the variant's probes.
 #
 # Licences: the SDK and most packages in it are BSD-3-Clause, one Apache-2.0, two MIT; of the
 # libraries one file is MIT-Wu, and one has a part that is MIT; the grammar is the Dart team's (BSD-3-Clause), packed by Shiki (MIT).
@@ -65,6 +65,7 @@ let
   probes = [
     "gc"
     "exnref"
+    "js-string"
   ];
 
   mkEngine =

@@ -46,10 +46,9 @@
 #   run   `run': compile, find the entry point, link with Scala.js to an ES
 #         module, import it from a blob: URL; what it prints, or the
 #         diagnostics, or the exception. No standard input.
-# Both need WebAssembly 3.0 (GC, exnref, tail calls) and JSPI, the variant's
-# probes; a browser without one gets the framework's notice. The module also
-# imports the `js-string' builtins (no probe names them; the fork's loader has no
-# fallback). The policy is `wasm'.
+# Both need WebAssembly 3.0 (GC, exnref, tail calls), JSPI and the `js-string' builtins (the
+# fork's loader has no fallback), the variant's probes; a browser without one gets the
+# framework's notice. The policy is `wasm'.
 #
 # The build. The fork's branch `js-3.9.0-RC3', its newest (Scala 3.9.0-RC3, with
 # Scala.js 1.22.0), from GitHub by commit; the build reads the commit with JGit,
@@ -148,6 +147,7 @@ let
     "exnref"
     "tail-calls"
     "jspi"
+    "js-string"
   ];
 
   # `libraries': what Maven Central has for Scala.js, by the words of Scala's
