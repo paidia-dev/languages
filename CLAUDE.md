@@ -3,7 +3,8 @@
 ## Claude Code
 
 - **Rules** in `.claude/rules/` load when you read or edit a matching file: `writing.md`
-  (every Markdown file), `nix.md`, `typescript.md`, `claude-infra.md` (this setup).
+  (every Markdown file), `nix.md`, `typescript.md`, `licences.md` (what may be bundled),
+  `claude-infra.md` (this setup).
 - **Hooks** (`.claude/settings.json`): each edited file is formatted with treefmt; commands
   that reach outside the machine (push, bookmarks, deploys) ask first. The machine adds its
   own jj hooks (snapshot before nix, signing, git-write guard).
