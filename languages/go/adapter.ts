@@ -15,13 +15,15 @@
  *   (the framework's docs/protocol.md §4.1.1).
  */
 import type { Diagnostic, Endpoint } from "@paidia/worker";
+import { CONTENT, libraryText, libraryUri, offerLibraryText } from "../library-text.ts";
 import { rewriteUris } from "../typescript/adapter.ts";
-import { WORKSPACE } from "./go-command.ts";
+import { LIBRARY, WORKSPACE } from "./go-command.ts";
 import { isInternal } from "./imports.ts";
 import { notThere } from "./library.ts";
 
 const ROOT = `file://${WORKSPACE}`;
 const OUTSIDE = "playground://outside/";
+const IN_LIBRARY = `file://${LIBRARY}`;
 
 /** gopls's settings that differ from its defaults. */
 const SETTINGS = {
@@ -44,9 +46,15 @@ const MISSING = /^could not import (\S+) \(no required module provides package /
 
 /**
  * Connects `host` (the page, through the frame) and `server` until the worker ends. `there` names the
- * site's own libraries for the message about an import that is not there.
+ * site's own libraries for the message about an import that is not there, and `read` gives the text
+ * of a file of the server's, by its path, for a definition in the standard library.
  */
-export function adapt(host: Endpoint, server: Endpoint, there: string): void {
+export function adapt(
+  host: Endpoint,
+  server: Endpoint,
+  there: string,
+  read: (path: string) => string | undefined,
+): void {
   /** The documents' URIs, each way. A closed one keeps its directory for when it opens again. */
   const toServer = new Map<string, string>();
   const toHost = new Map<string, string>();
@@ -62,7 +70,8 @@ export function adapt(host: Endpoint, server: Endpoint, there: string): void {
     }
     return known;
   };
-  const hostUri = (uri: string): string => toHost.get(uri) ?? OUTSIDE;
+  const hostUri = (uri: string): string =>
+    toHost.get(uri) ?? libraryUri(uri, IN_LIBRARY) ?? OUTSIDE;
   const sendServer = (message: unknown) => server.post(JSON.stringify(message));
   const sendHost = (message: unknown) => host.post(JSON.stringify(message));
 
@@ -80,6 +89,10 @@ export function adapt(host: Endpoint, server: Endpoint, there: string): void {
       sendServer(message);
       return;
     }
+    if (message["method"] === CONTENT) {
+      sendHost(libraryText(message, (path) => read(LIBRARY + path)));
+      return;
+    }
     sendServer(rewriteUris(message, serverUri));
   });
 
@@ -89,7 +102,10 @@ export function adapt(host: Endpoint, server: Endpoint, there: string): void {
     if (method === undefined) {
       const result = message["result"] as { capabilities?: Json } | undefined;
       // gopls's own extensions are not the host's.
-      if (id === initialize && result?.capabilities) delete result.capabilities["experimental"];
+      if (id === initialize && result?.capabilities) {
+        delete result.capabilities["experimental"];
+        offerLibraryText(result.capabilities);
+      }
       sendHost(rewriteUris(message, hostUri));
       return;
     }

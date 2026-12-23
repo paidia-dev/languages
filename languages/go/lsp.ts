@@ -46,7 +46,7 @@ async function start() {
   const added = modules.flatMap((one) => installModule(files, one));
   const there = available(libraries);
   const server = startServer(module, files, version, added, there);
-  adapt(host, server, there);
+  adapt(host, server, there, (path) => files.readText(path));
   // The error is thrown from a task of its own, since the frame reports a worker's uncaught
   // exception as its failure and not a rejection.
   server.ended.then((why) => {
