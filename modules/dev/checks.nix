@@ -159,9 +159,11 @@
         # remote, the wire, the hosted world or the engine writer, whose
         # commands are data. The names are this repository's languages. `logic'
         # and `go' are also English words, `shell' one the framework's comments
-        # use, `html' and `css' the formats of a page, so they count only as
-        # quoted ids. An id of one letter (`c') is no word to look for, nor is
-        # `nix', whose store the remote runs from.
+        # use, `html' and `css' the formats of a page, `typescript' what it is
+        # written in, so they count only as quoted ids. An id of one letter
+        # (`c') is no word to look for, nor is `nix', whose store the remote
+        # runs from. Its tests may name one: in Python, say, a site signs its
+        # tickets.
         remote-sources =
           let
             words = [
@@ -170,6 +172,7 @@
               "html"
               "logic"
               "shell"
+              "typescript"
             ];
             languageNames =
               lib.filter (id: lib.stringLength id > 1) (lib.subtractLists (words ++ [ "nix" ]) languageIds)
@@ -183,7 +186,7 @@
           in
           pkgs.runCommand "check-remote-sources" { } ''
             cd ${inputs.paidia}
-            if grep -rniE "(\\b(${lib.concatStringsSep "|" languageNames})\\b|[\"'\`](${lib.concatStringsSep "|" words})[\"'\`])" --include='*.ts' \
+            if grep -rniE "(\\b(${lib.concatStringsSep "|" languageNames})\\b|[\"'\`](${lib.concatStringsSep "|" words})[\"'\`])" --include='*.ts' --exclude='*.test.ts' \
               packages/remote packages/conformance/remote-host.ts packages/conformance/world-host.ts \
               packages/build/engines.ts packages/protocol/remote.ts packages/protocol/framing.ts; then
               echo "a language name in the framework's remote, the wire, the hosted world or the engine writer (its D1)" >&2

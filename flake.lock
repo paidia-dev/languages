@@ -43,11 +43,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798049900,
-        "narHash": "sha256-5M/yLTfYHbZ9Cpil9ksqe4t2FqyTWAsj7N9lJq0hNgs=",
+        "lastModified": 1798120492,
+        "narHash": "sha256-fDuygCPdrpZtO228btNFzRBVIFyj65BEcq72R0ELqBw=",
         "owner": "paidia-dev",
         "repo": "paidia",
-        "rev": "372def618dd647071490706ddefc78e711871c6b",
+        "rev": "848c563ec1f08a466ef209facc88a357e3a61ee7",
         "type": "github"
       },
       "original": {
