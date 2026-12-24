@@ -149,15 +149,15 @@ in
             {
               perSystem.paidia.languages = {
                 ocaml.libraries = [ "a" ];
-                koka.modules.x = "x.kk";
-                haskell.packages = [ "lens" ];
+                koka.sources.x = "x.kk";
+                haskell.libraries = [ "lens" ];
               };
             }
             {
               perSystem.paidia.languages = {
                 ocaml.libraries = [ "b" ];
-                koka.modules.y = "y.kk";
-                haskell.packages = _: [ "optics" ];
+                koka.sources.y = "y.kk";
+                haskell.libraries = _: [ "optics" ];
                 haskell.language = "GHC2021";
               };
             }
@@ -165,8 +165,9 @@ in
           merged = site.allSystems.${system}.paidia.languages;
           got = {
             ocaml = lib.sort lib.lessThan merged.ocaml.libraries;
-            koka = merged.koka.modules;
-            haskell = lib.sort lib.lessThan merged.haskell.packages;
+            koka = merged.koka.sources;
+            # A list beside a function of the package set is one such function.
+            haskell = lib.sort lib.lessThan (merged.haskell.libraries { });
             inherit (merged.haskell) language;
           };
           want = {

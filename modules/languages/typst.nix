@@ -8,7 +8,7 @@
 #         fonts    a list of `{ package, files, license, licenseText, notice }': the font
 #                  files to ship (names inside `package'/share/fonts), their SPDX licence,
 #                  its text and a copyright line. The default is the set below.
-#         fontAliases  a list of `[ name family ]' (`aliases', a list of pairs, is the old name): the family's fonts also answer to `name'.
+#         fontAliases  a list of `[ name family ]': the family's fonts also answer to `name'.
 #                  Typst's own defaults (Libertinus Serif for text, DejaVu Sans Mono for
 #                  code, New Computer Modern Math for formulas) are fonts the repository
 #                  may not ship, so a document that sets no font resolves them to ours.
@@ -200,16 +200,7 @@ let
 in
 {
   # What flakeModules.default calls for `paidia.languages.typst' (modules/playgrounds.nix).
-  flake.engines.typst =
-    let
-      engine = cp.mkEngine "typst" mkTypstEngine;
-    in
-    pkgs: args:
-    # `aliases' used to be the fonts' (a list of pairs); it is the language's now.
-    if args ? aliases && args.aliases != [ ] && lib.isList (lib.head args.aliases) then
-      engine pkgs (removeAttrs args [ "aliases" ] // { fontAliases = args.aliases; })
-    else
-      engine pkgs args;
+  flake.engines.typst = cp.mkEngine "typst" mkTypstEngine;
 
   perSystem =
     { config, pkgs, ... }:

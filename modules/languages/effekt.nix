@@ -10,8 +10,7 @@
 #                             lsp.js (the workers, each bundled)
 #   engines.effekt pkgs { id ? ; name ? ; aliases ? ; sources ? { }; }
 #                             the package with Effekt modules of your own to
-#                             import (`lib.mkEffektEngine' and `modules' are
-#                             the old names). `sources' maps a name to a file,
+#                             import. `sources' maps a name to a file,
 #                             the module of that name (`{ "my/lib" =
 #                             ./lib.effekt; }' for `import my/lib'), or to a
 #                             directory, whose modules are named by their
@@ -89,17 +88,13 @@ let
     pkgs:
     {
       sources ? { },
-      # The old name of `sources': a module per name, a file each.
-      modules ? { },
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) effekt-workers;
       modulesJson = builtins.toFile "effekt-modules.json" (
         builtins.toJSON (
-          lib.mapAttrs (_: builtins.readFile) (
-            import ./_module-sources.nix { inherit lib; } "effekt" (modules // sources)
-          )
+          lib.mapAttrs (_: builtins.readFile) (import ./_module-sources.nix { inherit lib; } "effekt" sources)
         )
       );
       src = pkgs.runCommand "effekt-package-src" { } ''

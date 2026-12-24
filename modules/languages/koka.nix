@@ -12,8 +12,7 @@
 #   packages.koka-workers    compiler.js and lsp.js, the two workers bundled
 #   engines.koka pkgs { id ? ; name ? ; aliases ? ; sources ? { }; onReject ? "fail"; }
 #                            the package with Koka modules of your own to
-#                            import (`lib.mkKokaEngine' and `modules' are the
-#                            old names). `sources' maps a name to a file, the
+#                            import. `sources' maps a name to a file, the
 #                            module of that name (`{ "my/lib" = ./lib.kk; }'
 #                            for `import my/lib'), or to a directory, whose
 #                            modules are named by their paths below it
@@ -115,8 +114,6 @@ let
     pkgs:
     {
       sources ? { },
-      # The old name of `sources': a module per name, a file each.
-      modules ? { },
       onReject ? "fail",
     }:
     let
@@ -126,7 +123,7 @@ let
         lib.mapAttrsToList (name: path: {
           name = "${name}.kk";
           inherit path;
-        }) (import ./_module-sources.nix { inherit lib; } "kk" (modules // sources))
+        }) (import ./_module-sources.nix { inherit lib; } "kk" sources)
       );
 
       # The standard library and the modules, as sources and precompiled, by

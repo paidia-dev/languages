@@ -27,7 +27,7 @@ function expect(name: string, condition: boolean, detail: () => string) {
   }
 }
 
-// The package's default language is GHC2024 (mkHaskellEngine's `language`):
+// The package's default language is GHC2024 (the engine's `language`):
 // LambdaCase and DerivingStrategies need no pragma, in Run and in the editor.
 const ghc2024 = `data Shape = Circle Double | Square Double deriving stock (Show)
 

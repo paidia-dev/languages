@@ -13,11 +13,7 @@
 #       from the framework's own flake module imports this one instead.
 #   engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }
 #       How a language's package is made with arguments (modules/languages/
-#       <id>.nix, partitioned). `playgroundEngines' is its old name, and
-#       `lib.mk<Lang>Engine' the old functions: both stay for one release,
-#       as they did in the framework before the split (its D72).
-#   lib.mk<Lang>Engine
-#       The old names of `engines.<id>'.
+#       <id>.nix, partitioned).
 #
 # Two module arguments every module of the partition may name: `cp', the
 # framework's `lib' (paidia.lib) with two changes, and `packageIds', the ids
@@ -38,24 +34,6 @@
 let
   self = inputs.self;
   titles = import ./languages/_titles.nix { inherit lib; };
-
-  # The old `lib.mk<Lang>Engine' names, which now call the engines.
-  oldEngineNames = {
-    mkOcamlEngine = "ocaml";
-    mkOxcamlEngine = "oxcaml";
-    mkKokaEngine = "koka";
-    mkEffektEngine = "effekt";
-    mkAgdaEngine = "agda";
-    mkHaskellEngine = "haskell";
-    mkGleamEngine = "gleam";
-    mkRustEngine = "rust";
-    mkTypstEngine = "typst";
-    mkLogicEngine = "logic";
-    mkLinearLogicEngine = "linear-logic";
-    mkModalLogicEngine = "modal-logic";
-    mkLambdaEngine = "lambda";
-    mkCalculusEngine = "calculus";
-  };
 in
 {
   imports = [ inputs.flake-parts.flakeModules.flakeModules ];
@@ -156,11 +134,6 @@ in
     };
 
     flake = {
-      lib = lib.mapAttrs (
-        _: id: pkgs: args:
-        self.engines.${id} pkgs args
-      ) oldEngineNames;
-
       # The framework's module, with these languages as its engines.
       flakeModules.default = {
         key = "languages/flakeModules.default";
@@ -169,9 +142,6 @@ in
           paidia.engines = self.engines;
         };
       };
-
-      # The old name of `engines'.
-      playgroundEngines = self.engines;
     };
   };
 }

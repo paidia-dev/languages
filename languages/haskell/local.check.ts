@@ -1,7 +1,7 @@
 /**
  * Runs a program that imports `linear-base` (a Hackage package from nixpkgs,
  * built with the wasm32-wasi GHC) and a local cabal package
- * (`languages/haskell/linear-demo`, given to `mkHaskellEngine` as
+ * (`languages/haskell/linear-demo`, given to `engines.haskell` as
  * `{ name, src }`), through a package built with both
  * (`packages.haskell-linear`). Run by the `haskell-local` check:
  *

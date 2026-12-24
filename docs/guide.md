@@ -291,8 +291,8 @@ the other's library is an error there ("Unbound module"). Ids and aliases are un
 site: OCaml's `aliases` defaults to `[ "ml" ]`, so give each package its own, or `[ ]`.
 `checks.ocaml-engines` builds two such packages and tests this.
 
-Contributions merge: an engine's `libraries`, `modules` and `sources` concatenate (lists) or
-join by name (attribute sets); `packages` and `extensions` concatenate. Two modules that both
+Contributions merge: an engine's `libraries` and `sources` concatenate (lists) or join by name (attribute sets);
+`extensions` concatenate. Two modules that both
 set one name, or both set an argument that is not a collection (such as Haskell's
 `language`), are an error.
 
@@ -352,7 +352,7 @@ paidia.languages = {
 | Dart | packages, unpacked archives of pub.dev, with all they depend on (below) | `{ mine = ./mine; }`: a Dart package, `pubspec.yaml` at the directory's root and its libraries in `lib/`, imported as `package:mine/…` | |
 | Common Lisp | | `{ mine = ./mine.lisp; }`: a file, compiled to ECL's bytecode, for `(require "mine")`; it can ask for another in the same way | |
 | Nix | sources, `fetchFromGitHub { repo = "flake-utils"; … }`, found as `<flake-utils>` | `{ mine = ./mine; }`: a file or a directory, found as `<mine>` | a file that does not parse; packages of nixpkgs |
-| Python | `packages` (below) | | |
+| Python | names in Pyodide's lock file (below) | | what Pyodide has no wheel of |
 
 What holds for the rows down to Lean's:
 
@@ -438,10 +438,10 @@ built, and an error stops the build with the compiler's words.
 
 ## Python's packages
 
-`packages` names Pyodide's own wheels by their names in Pyodide's lock file (L28):
+`libraries` names Pyodide's own wheels by their names in Pyodide's lock file (L28):
 
 ```nix
-paidia.languages.python.packages = [ "numpy" "Pillow" "matplotlib" ];
+paidia.languages.python.libraries = [ "numpy" "Pillow" "matplotlib" ];
 ```
 
 The package then holds those wheels and their dependencies (`packages/`), fetched by the

@@ -35,7 +35,7 @@ let
   resolve =
     p:
     if builtins.isString p then
-      hs.${p} or (throw "mkHaskellEngine: haskellPackages has no package `${p}'")
+      hs.${p} or (throw "engines.haskell: haskellPackages has no package `${p}'")
     else
       p;
   isReal = p: p != null && p ? pname;

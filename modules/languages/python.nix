@@ -1,7 +1,7 @@
 # The Python language package (languages/python, the framework's docs/plan.md D21, D28; L28):
 #
-#   engines.python pkgs { id ? "python"; name ? ; aliases ? ; packages ? [ ]; }
-#                             the package with Pyodide's own wheels of `packages'
+#   engines.python pkgs { id ? "python"; name ? ; aliases ? ; libraries ? [ ]; }
+#                             the package with Pyodide's own wheels of `libraries'
 #                             (names in Pyodide's lock, `pillow' or `Pillow') and
 #                             of their dependencies, which a program installs by
 #                             importing them (L28)
@@ -56,7 +56,7 @@
 #         that carry types are site-packages.json (_python/site-packages.py).
 #   run   Pyodide 314.0.8 (CPython 3.14.2 on WebAssembly), loaded fully offline
 #         from the package's own files: no package index. The standard library,
-#         and the wheels of `packages' in packages/, which Pyodide's
+#         and the wheels of `libraries' in packages/, which Pyodide's
 #         `loadPackagesFromImports' installs against the package's lock file
 #         (the release's, cut to those wheels). Its loader is an ES module and
 #         the worker is classic, so it is imported dynamically by its package URL.
@@ -85,7 +85,7 @@ let
   ruffVersion = "0.17.6";
 
   # Pyodide's lock file, the release's own (checks.python-pyodide-lock), read when a site's
-  # `packages' are resolved: from this repository, as reading the fetched release at evaluation
+  # `libraries' are resolved: from this repository, as reading the fetched release at evaluation
   # time would import from a derivation.
   lock = lib.importJSON (root + "/vendor/pyodide-lock.json");
 
@@ -430,9 +430,9 @@ in
   flake.engines.python = cp.mkEngine "python" (
     pkgs:
     {
-      packages ? [ ],
+      libraries ? [ ],
     }:
-    mkPackage pkgs packages
+    mkPackage pkgs libraries
   );
 
   perSystem =
@@ -456,7 +456,7 @@ in
         id = "python-packages";
         name = "Python with numpy, Pillow and matplotlib";
         aliases = [ ];
-        packages = [
+        libraries = [
           "numpy"
           "Pillow"
           "matplotlib"
@@ -596,7 +596,7 @@ in
           # For the binary cache (modules/dev/cache.nix), another site beside it.
           passthru.sites = [
             python-packages
-            (self.engines.python pkgs { packages = [ "sympy" ]; })
+            (self.engines.python pkgs { libraries = [ "sympy" ]; })
           ];
         };
 

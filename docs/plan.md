@@ -1021,8 +1021,8 @@ Each fails on the package before.
 
 ### L28. Python takes Pyodide's packages (2026-12-18)
 
-`engines.python pkgs { packages = [ "numpy" "Pillow" "matplotlib" ]; }` (or
-`paidia.languages.python.packages`) builds the Python package with Pyodide's own wheels of
+`engines.python pkgs { libraries = [ "numpy" "Pillow" "matplotlib" ]; }` (or
+`paidia.languages.python.libraries`) builds the Python package with Pyodide's own wheels of
 those packages and of their dependencies. A program installs them by importing them, as in
 Pyodide's own console: before each run the worker calls Pyodide's `loadPackagesFromImports` on
 each file of the run, against the package's lock file. A site that names none gets the package
@@ -4534,8 +4534,8 @@ A site can add published libraries and code of its own to a language. Lua, Prolo
 TypeScript, Rocq and Rocq on a remote take them so, and Fortran (L54); `docs/guide.md` has the table.
 
 - **Two words.** `libraries` is a list of published packages, `sources` the site's own code by the
-  name a program imports. OCaml, Haskell, Koka and Effekt had them. Python keeps `packages`:
-  Pyodide's own wheels, which it calls so, by the names in its lock file. Agda's `libraries` stays the
+  name a program imports. OCaml, Haskell, Koka and Effekt had them. Python's
+  `libraries` are Pyodide's own wheels, by the names in its lock file. Agda's `libraries` stays the
   choice of what comes of its standard library.
 - **An entry of `libraries`** is what is most usual with Nix for the language: a name where nixpkgs
   has a set at the package's version (Lua, Rocq), else a package, or a source by its hash (Prolog's
@@ -4753,7 +4753,7 @@ driver grew from 39.7 kB to 57.9 kB (gzip).
 
 ### L65. The binary cache also holds what a package with libraries is built from (2026-12-22)
 
-A site that gives a language `libraries`, `sources` or `packages` builds that package itself (L61). It
+A site that gives a language `libraries` or `sources` builds that package itself (L61). It
 also built the compilers for it, for up to an hour and three quarters (R). `cache-push` now pushes
 these too (the author's choice of 2026-12-22, for 15 languages and what is small beside them).
 

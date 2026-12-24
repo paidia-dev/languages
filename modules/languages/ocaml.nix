@@ -3,7 +3,7 @@
 #   engines.ocaml pkgs { id ? "ocaml"; name ? "OCaml"; aliases ? [ "ml" ]; libraries ? [ ]; sources ? { }; }
 #       The package directory built by `lib.mkLanguage', with the extra
 #       libraries linked into the toplevel and visible to the language
-#       server (`lib.mkOcamlEngine' is the old name). `sources' maps a name to
+#       server. `sources' maps a name to
 #       a directory holding a dune library, of the site's own code
 #       (_ocaml/local-sources.nix; OxCaml takes the same). A library is a derivation that installs a findlib package
 #       (nixpkgs' ocamlPackages.*, or your own); its findlib names are its

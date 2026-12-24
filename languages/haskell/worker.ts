@@ -51,7 +51,7 @@ import { ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
 const MAIN_FILE = "/tmp/Main.hs";
 const LIBDIR = "/tmp/hslib/lib";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
-/** The package's language and extensions (`mkHaskellEngine`'s), for every compile. */
+/** The package's language and extensions (the engine's arguments), for every compile. */
 let options: string[] = [];
 /** The name GHC's messages call the document (`fileName` of the package's engine; native checks use it too). */
 let fileName = "Main.hs";

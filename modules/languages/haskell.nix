@@ -7,9 +7,8 @@
 #                             licence, the licence notes and the examples.
 #                             `engines.haskell pkgs { libraries }'.
 #   engines.haskell pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? { }; language ? "GHC2024"; extensions ? [ ]; fileName ? "Main.hs" }
-#                             the package with packages of your own to import
-#                             (`lib.mkHaskellEngine' and `packages' are the
-#                             old names), as names or as a function of
+#                             the package with packages of your own to import,
+#                             as names or as a function of
 #                             `pkgs.haskellPackages': `[ "lens" ]' or
 #                             `hs: [ hs.lens hs.optics ]'. An entry is also a
 #                             package from any source (`hs.callCabal2nix "x"
@@ -80,9 +79,8 @@ let
     pkgs:
     {
       # Names, packages, local cabal packages, or a function of
-      # `pkgs.haskellPackages' giving them; `packages' is the old name.
-      libraries ? null,
-      packages ? (_: [ ]),
+      # `pkgs.haskellPackages' giving them.
+      libraries ? [ ],
       # The site's own cabal packages by name: each a directory holding
       # `<name>.cabal' (or `{ src; dependencies ? [ ]; }').
       sources ? { },
@@ -100,7 +98,6 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) haskell-workers;
 
-      listed = if libraries != null then libraries else packages;
       local =
         name: source:
         if builtins.isAttrs source && !(source ? outPath) then
@@ -111,7 +108,7 @@ let
             src = source;
           };
       requested =
-        (if lib.isFunction listed then listed pkgs.haskellPackages else listed)
+        (if lib.isFunction libraries then libraries pkgs.haskellPackages else libraries)
         ++ lib.mapAttrsToList local sources;
       flags = map (x: "-X${x}") ((lib.optional (language != null) language) ++ extensions);
       toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
@@ -242,7 +239,7 @@ in
 
         # The package with lens and optics: what `haskell-packages' checks.
         haskell-lens-optics = self.engines.haskell pkgs {
-          packages = hs: [
+          libraries = hs: [
             hs.lens
             hs.optics
           ];
@@ -250,7 +247,7 @@ in
 
         # linear-base from nixpkgs and a local package: what `haskell-local' checks.
         haskell-linear = self.engines.haskell pkgs {
-          packages = hs: [
+          libraries = hs: [
             hs.linear-base
             {
               name = "linear-demo";

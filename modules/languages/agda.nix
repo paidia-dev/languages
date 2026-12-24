@@ -14,9 +14,7 @@
 #                            the package with a standard-library module list
 #                            of your own: the modules a program may import,
 #                            each with everything it imports, precompiled;
-#                            `[ ]` for none, a package without the library
-#                            (`lib.mkAgdaEngine' and `modules' are the old
-#                            names).
+#                            `[ ]` for none, a package without the library.
 #   checks.agda-conformance  the conformance kit on the package: a diagnostic,
 #                            hover and completion, every example, cancellation
 #   checks.agda-examples     the three outputs and a name's detail on fixed
@@ -114,16 +112,13 @@ let
   mkAgdaEngine =
     pkgs:
     {
-      # The standard library's modules to ship, `[ ]' for none; `modules' is
-      # the old name.
-      libraries ? null,
-      modules ? defaultModules,
+      # The standard library's modules to ship, `[ ]' for none.
+      libraries ? defaultModules,
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) agda-wasm agda-workers agda-grammar;
-      shipped = if libraries != null then libraries else modules;
-      withStdlib = shipped != [ ];
+      withStdlib = libraries != [ ];
       stdlib = pkgs.runCommand "agda-stdlib-bundle" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
         cp -r ${stdlibSources} work
         chmod -R u+w work
@@ -133,7 +128,7 @@ let
         } work/languages/agda/node_modules/@bjorn3/browser_wasi_shim
         node work/languages/agda/stdlib.ts ${agda-wasm}/agda.wasm ${
           self.packages.${system}.agda-stdlib-source
-        } ${lib.escapeShellArg (lib.concatStringsSep "," shipped)} $out
+        } ${lib.escapeShellArg (lib.concatStringsSep "," libraries)} $out
       '';
 
       src = pkgs.runCommand "agda-package-src" { } ''
