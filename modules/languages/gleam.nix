@@ -532,6 +532,7 @@ in
           files = [
             tests.shared
             ../../languages/libraries.ts
+            ../../languages/native-server.ts
             (root + "/adapter.ts")
             (root + "/build.ts")
             (root + "/compiler.ts")

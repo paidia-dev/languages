@@ -15,9 +15,10 @@
  *   the host, which applies an edit of the reader's document only (the framework's
  *   docs/protocol.md §4.1.1).
  */
+import { renameUris } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
 import { CONTENT, libraryText, libraryUri, offerLibraryText } from "../library-text.ts";
-import { rewriteUris } from "../typescript/adapter.ts";
+import { staysHere } from "../native-server.ts";
 import { MAIN } from "./places.ts";
 
 /** Where the documents are for the server. */
@@ -116,9 +117,10 @@ export function adapt(
       sendHost(libraryText(message, (path) => read(SDK + path)));
       return;
     }
+    if (staysHere(message, sendHost)) return;
     const change = CHANGED[message["method"] as string];
     if (change) changing.set(message["id"], change);
-    sendServer(rewriteUris(message, serverUri));
+    sendServer(renameUris(message, serverUri));
   });
 
   server.listen((text) => {
@@ -135,17 +137,17 @@ export function adapt(
         delete capabilities["experimental"];
         offerLibraryText(capabilities);
       }
-      sendHost(rewriteUris(message, hostUri));
+      sendHost(renameUris(message, hostUri));
       return;
     }
     if (id === undefined) {
       const uri = (message["params"] as { uri?: string } | undefined)?.uri ?? "";
       if (method === "textDocument/publishDiagnostics" && toHost.has(uri))
-        sendHost(rewriteUris(message, hostUri));
+        sendHost(renameUris(message, hostUri));
       return;
     }
     if (method === "workspace/applyEdit") {
-      sendHost(rewriteUris(message, hostUri));
+      sendHost(renameUris(message, hostUri));
       return;
     }
     const items = (message["params"] as { items?: unknown[] } | undefined)?.items ?? [];

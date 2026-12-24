@@ -20,13 +20,13 @@
  *   the host, which applies an edit of the reader's document only (the framework's
  *   docs/protocol.md §4.1.1).
  */
+import { renameUris } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
+import { staysHere } from "../native-server.ts";
 
 const HOST = "playground:///";
 const SERVER = "file:///";
 const OUTSIDE = "playground://outside/";
-/** LSP's fields that name a document or a place. */
-const URI_KEYS = new Set(["uri", "rootUri", "targetUri", "scopeUri", "oldUri", "newUri"]);
 /** The ids of the worker's own requests to the server, apart from the host's. */
 const OWN = "paidia-typescript:";
 
@@ -53,26 +53,6 @@ const SECTIONS = new Set(["typescript", "js/ts", "javascript"]);
 
 type Json = Record<string, unknown>;
 type Id = number | string;
-
-/** Rewrites LSP's URI fields of a JSON value with `change`, and a workspace edit's keys. */
-export function rewriteUris(value: unknown, change: (uri: string) => string, key = ""): unknown {
-  if (typeof value === "string") return URI_KEYS.has(key) ? change(value) : value;
-  if (Array.isArray(value)) return value.map((v) => rewriteUris(v, change, key));
-  if (typeof value === "object" && value !== null)
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => {
-        if (k === "changes" && typeof v === "object" && v !== null && !Array.isArray(v))
-          return [
-            k,
-            Object.fromEntries(
-              Object.entries(v).map(([uri, edits]) => [change(uri), rewriteUris(edits, change)]),
-            ),
-          ];
-        return [k, rewriteUris(v, change, k)];
-      }),
-    );
-  return value;
-}
 
 const toServer = (uri: string) => (uri.startsWith(HOST) ? SERVER + uri.slice(HOST.length) : uri);
 
@@ -107,7 +87,7 @@ export function adapt(host: Endpoint, server: Endpoint): void {
       sendHost({
         jsonrpc: "2.0",
         method: "textDocument/publishDiagnostics",
-        params: rewriteUris(
+        params: renameUris(
           { uri: serverUri, version: asked.version, diagnostics: result.items ?? [] },
           toHost,
         ),
@@ -139,11 +119,12 @@ export function adapt(host: Endpoint, server: Endpoint): void {
       });
       return;
     }
+    if (staysHere(message, sendHost)) return;
     if (method === "textDocument/didOpen" || method === "textDocument/didChange") {
       const document = params?.["textDocument"] as { uri: string; version: number };
       const serverUri = toServer(document.uri);
       documents.set(serverUri, { uri: document.uri, version: document.version });
-      sendServer(rewriteUris(message, toServer) as Json);
+      sendServer(renameUris(message, toServer));
       edits++;
       diagnose(serverUri);
       for (const uri of documents.keys()) if (uri !== serverUri) diagnose(uri);
@@ -151,11 +132,11 @@ export function adapt(host: Endpoint, server: Endpoint): void {
     }
     if (method === "textDocument/didClose") {
       const document = params?.["textDocument"] as { uri: string };
-      sendServer(rewriteUris(message, toServer) as Json);
+      sendServer(renameUris(message, toServer));
       documents.delete(toServer(document.uri));
       return;
     }
-    sendServer(rewriteUris(message, toServer) as Json);
+    sendServer(renameUris(message, toServer));
     if (method === "initialized")
       sendServer({
         jsonrpc: "2.0",
@@ -174,12 +155,12 @@ export function adapt(host: Endpoint, server: Endpoint): void {
       if (then) {
         own.delete(String(id));
         then(message);
-      } else sendHost(rewriteUris(message, toHost) as Json);
+      } else sendHost(renameUris(message, toHost));
       return;
     }
     if (id === undefined) return; // The server's notifications: logs and progress.
     if (method === "workspace/applyEdit") {
-      sendHost(rewriteUris(message, toHost) as Json);
+      sendHost(renameUris(message, toHost));
       return;
     }
     let result: unknown = null;

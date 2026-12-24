@@ -340,7 +340,7 @@ in
             ../../languages/libraries.ts
             ../../languages/pack.ts
             ../../languages/program-module.ts
-            ../../languages/typescript/adapter.ts
+            ../../languages/native-server.ts
           ];
           script = "node languages/zig/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

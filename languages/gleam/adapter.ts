@@ -21,7 +21,9 @@
  * - **What the server says to itself** (progress, its own requests, messages to show) stays in
  *   the worker. A diagnostic of a document that is not open is dropped.
  */
+import { renameUris } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
+import { staysHere } from "../native-server.ts";
 
 const HOST = "playground:///";
 const SERVER = "file:///";
@@ -31,8 +33,6 @@ const MODULE = "/src/main.gleam";
 export const PAUSE_MS = 100;
 /** JSON-RPC's error for a method the server lacks. */
 const METHOD_NOT_FOUND = -32601;
-/** LSP's fields that name a document or a place. */
-const URI_KEYS = new Set(["uri", "targetUri", "oldUri", "newUri"]);
 
 type Json = Record<string, unknown>;
 
@@ -41,26 +41,6 @@ export interface Server {
   start(params: unknown): Json;
   handle(message: Json): Json[];
   pause(): Json[];
-}
-
-/** Rewrites LSP's URI fields of a JSON value with `change`, and a workspace edit's keys. */
-export function rewriteUris(value: unknown, change: (uri: string) => string, key = ""): unknown {
-  if (typeof value === "string") return URI_KEYS.has(key) ? change(value) : value;
-  if (Array.isArray(value)) return value.map((v) => rewriteUris(v, change, key));
-  if (typeof value === "object" && value !== null)
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => {
-        if (k === "changes" && typeof v === "object" && v !== null && !Array.isArray(v))
-          return [
-            k,
-            Object.fromEntries(
-              Object.entries(v).map(([uri, edits]) => [change(uri), rewriteUris(edits, change)]),
-            ),
-          ];
-        return [k, rewriteUris(v, change, k)];
-      }),
-    );
-  return value;
 }
 
 /** The server's URI of a host document: its project's module. */
@@ -97,7 +77,7 @@ export function adapt(
     const diagnostics = found.map((d) => ({ ...d, message: explain(d.message) }));
     sendHost({
       method: "textDocument/publishDiagnostics",
-      params: rewriteUris({ uri, version: document.version, diagnostics }, toHost),
+      params: renameUris({ uri, version: document.version, diagnostics }, toHost),
     });
   };
 
@@ -106,7 +86,7 @@ export function adapt(
     const published = new Set<string>();
     for (const message of messages) {
       const method = message["method"];
-      if (method === undefined) sendHost(rewriteUris(message, toHost) as Json);
+      if (method === undefined) sendHost(renameUris(message, toHost));
       else if (method === "textDocument/publishDiagnostics") {
         const { uri, diagnostics } = message["params"] as {
           uri: string;
@@ -143,6 +123,7 @@ export function adapt(
       return;
     }
     if (method === "initialized" || method === "$/cancelRequest") return;
+    if (staysHere(message, sendHost)) return;
     if (method === "shutdown") {
       clearTimeout(timer);
       sendHost({ id, result: null });
@@ -162,7 +143,7 @@ export function adapt(
         version: document.version ?? 0,
         changed: true,
       });
-    const toServerMessage = rewriteUris(message, toServer) as Json;
+    const toServerMessage = renameUris(message, toServer);
     if (method === "textDocument/didClose" && document?.uri)
       documents.delete(toServer(document.uri));
     const answer = server.handle(toServerMessage);

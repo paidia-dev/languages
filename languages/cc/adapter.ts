@@ -26,9 +26,9 @@
  *   the last one stays out, with one diagnostic that says why, until it changes.
  * - **`exit`** ends the worker here: clangd would start a thread to watch its own end.
  */
-import type { Range } from "@paidia/protocol";
+import { type Range, renameUris } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
-import { rewriteUris } from "../typescript/adapter.ts";
+import { staysHere } from "../native-server.ts";
 import { NOTES, noted, stopped } from "./diagnostics.ts";
 
 const HOST = "playground:///";
@@ -149,6 +149,7 @@ export function adapt(
   host.listen((text) => {
     const message = JSON.parse(text) as Json;
     if (message["method"] === "exit") return close();
+    if (staysHere(message, post)) return;
     if (message["method"] === "$/cancelRequest") {
       const { id } = message["params"] as { id: unknown };
       const at = queue.findIndex((m) => m["id"] === id);
@@ -229,7 +230,7 @@ export function adapt(
       return;
     }
     const about = documentOf(message);
-    const changed = rewriteUris(message, toServer) as Json;
+    const changed = renameUris(message, toServer);
     const uri = about && toServer(about.uri);
     const before = uri === undefined ? undefined : documents.get(uri);
     if (method === "textDocument/didClose" && uri !== undefined) {
@@ -355,7 +356,7 @@ export function adapt(
         ready.push({ jsonrpc: "2.0", id: message["id"], result: null });
       // A document that closed has no diagnostics to publish.
       else if (uri === undefined || documents.has(uri))
-        host.post(JSON.stringify(rewriteUris(message, toHost)));
+        host.post(JSON.stringify(renameUris(message, toHost)));
     },
   };
 }

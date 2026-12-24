@@ -154,7 +154,7 @@ test("the files beside the code are the server's and the compiler's, and go with
   expect(checked[0]).toMatchObject({ files, firstLine: 2 });
 });
 
-test("answers: the feature, a place in a file beside the code, hover without links", () => {
+test("answers: the capability, a place in a file beside the code, hover without links", () => {
   const { say, open, page, server } = connected();
   say(
     "initialize",
@@ -168,9 +168,7 @@ test("answers: the feature, a place in a file beside the code, hover without lin
   say("textDocument/hover", { textDocument: { uri: URI }, position }, 3);
   const answers = page.filter((message) => "id" in message);
   expect(answers).toMatchObject([
-    {
-      result: { capabilities: { experimental: { playground: { features: ["documentContext"] } } } },
-    },
+    { result: { capabilities: { experimental: { playground: { version: 1 } } } } },
     { result: { uri: "playground:///x/words.zig" } },
     { result: { contents: { value: "a" } } },
   ]);

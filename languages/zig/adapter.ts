@@ -12,9 +12,9 @@
  *   together, so no error comes and goes while the reader types.
  * - **The server's own requests and notifications** (logs, registrations) stay here.
  */
-import { applyChanges } from "@paidia/protocol";
+import { applyChanges, renameUris } from "@paidia/protocol";
 import type { Diagnostic, Endpoint } from "@paidia/worker";
-import { rewriteUris } from "../typescript/adapter.ts";
+import { staysHere } from "../native-server.ts";
 import type { Json } from "./server.ts";
 import { type Beside, Source } from "./source.ts";
 
@@ -117,11 +117,11 @@ export function adapt(
       | null;
     if (result?.capabilities)
       result.capabilities["experimental"] = {
-        playground: { version: 1, features: ["documentContext"] },
+        playground: { version: 1 },
       };
     if (typeof result?.contents?.value === "string")
       result.contents.value = result.contents.value.replace(LINKS, "");
-    return rewriteUris(said, hostUri) as Json;
+    return renameUris(said, hostUri);
   }
 
   /** Opens the files beside the code, and closes those that are gone. */
@@ -166,7 +166,7 @@ export function adapt(
       const document: Document = { uri, version, text, root, firstLine: 0, files: [], found: [] };
       documents.set(uri, document);
       changed(document);
-      deliver(rewriteUris(message, serverUri) as Json);
+      deliver(renameUris(message, serverUri));
       judge(document);
       return;
     }
@@ -178,20 +178,19 @@ export function adapt(
         params["contentChanges"] as Parameters<typeof applyChanges>[1],
       );
       changed(document);
-      deliver(rewriteUris(message, serverUri) as Json);
+      deliver(renameUris(message, serverUri));
       judge(document);
       return;
     }
     if (method === "textDocument/didClose" && document) {
       clearTimeout(document.timer);
       place(document, []);
-      deliver(rewriteUris(message, serverUri) as Json);
+      deliver(renameUris(message, serverUri));
       documents.delete(uri);
       told.delete(uri);
       return;
     }
-    // The compiler's queue and the host's own methods are not the server's.
-    if (typeof method === "string" && method.startsWith("playground/")) return;
-    deliver(rewriteUris(message, serverUri) as Json);
+    if (staysHere(message, (answer) => host.post(JSON.stringify(answer)))) return;
+    deliver(renameUris(message, serverUri));
   });
 }

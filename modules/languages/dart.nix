@@ -251,10 +251,10 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
-            # A worker inside a worker, a module from a blob, and LSP's URI fields.
+            # A worker inside a worker, a module from a blob, and the messages that the server must not get.
             (root + "/../nested.ts")
             (root + "/../javascript/module.ts")
-            (root + "/../typescript/adapter.ts")
+            (root + "/../native-server.ts")
             (root + "/../library-text.ts")
           ];
           script = "node languages/dart/build.ts ${built.version} ${built.compiler} ${built.server} $TMPDIR/workers";

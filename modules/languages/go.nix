@@ -510,7 +510,7 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             tests.shared
-            ../../languages/typescript/adapter.ts
+            ../../languages/native-server.ts
             ../../languages/library-text.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts

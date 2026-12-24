@@ -265,6 +265,7 @@ in
             (tsFiles javascript)
             tests.shared
             ../../languages/libraries.ts
+            ../../languages/native-server.ts
             ../../languages/pack.ts
           ];
           script = ''

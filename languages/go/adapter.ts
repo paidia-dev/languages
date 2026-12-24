@@ -14,9 +14,10 @@
  *   `workspace/applyEdit` goes to the host, which applies an edit of the reader's document only
  *   (the framework's docs/protocol.md §4.1.1).
  */
+import { renameUris } from "@paidia/protocol";
 import type { Diagnostic, Endpoint } from "@paidia/worker";
 import { CONTENT, libraryText, libraryUri, offerLibraryText } from "../library-text.ts";
-import { rewriteUris } from "../typescript/adapter.ts";
+import { staysHere } from "../native-server.ts";
 import { LIBRARY, WORKSPACE } from "./go-command.ts";
 import { isInternal } from "./imports.ts";
 import { notThere } from "./library.ts";
@@ -93,7 +94,8 @@ export function adapt(
       sendHost(libraryText(message, (path) => read(LIBRARY + path)));
       return;
     }
-    sendServer(rewriteUris(message, serverUri));
+    if (staysHere(message, sendHost)) return;
+    sendServer(renameUris(message, serverUri));
   });
 
   server.listen((text) => {
@@ -106,7 +108,7 @@ export function adapt(
         delete result.capabilities["experimental"];
         offerLibraryText(result.capabilities);
       }
-      sendHost(rewriteUris(message, hostUri));
+      sendHost(renameUris(message, hostUri));
       return;
     }
     if (id === undefined) {
@@ -117,12 +119,12 @@ export function adapt(
           if (missing !== undefined && !isInternal(missing))
             found.message = notThere(missing, there);
         }
-        sendHost(rewriteUris(message, hostUri));
+        sendHost(renameUris(message, hostUri));
       }
       return;
     }
     if (method === "workspace/applyEdit") {
-      sendHost(rewriteUris(message, hostUri));
+      sendHost(renameUris(message, hostUri));
       return;
     }
     const items = (message["params"] as { items?: unknown[] } | undefined)?.items ?? [];
