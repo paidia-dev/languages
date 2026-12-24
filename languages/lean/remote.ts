@@ -7,7 +7,7 @@
  *   node remote.js <dir> <server…>    `lake serve` in the Lake workspace `<dir>`, as Lean's
  *                                     editors start it; or `lean --server`
  *
- * Lean's documents are named in the jail's working directory (`PLAYGROUND_WORK`), beside the
+ * Lean's documents are named in the jail's working directory (`PAIDIA_WORK`), beside the
  * workspace, never in it: the workspace is read-only, its libraries built. `LEAN_PATH` has the
  * packages that the site added, and the file that `PAIDIA_LIBRARIES` names lists them with the
  * site's own modules, which are beside it (./libraries.ts).
@@ -25,7 +25,7 @@ if (!dir || !program) {
   console.error("usage: remote.js <dir> <server…>");
   process.exit(2);
 }
-const work = process.env["PLAYGROUND_WORK"] ?? process.cwd();
+const work = process.env["PAIDIA_WORK"] ?? process.cwd();
 const listed = process.env["PAIDIA_LIBRARIES"];
 const libraries = listed ? (JSON.parse(readFileSync(listed, "utf8")) as Library[]) : [];
 // Of the site's own code, `libraries/<name>/` has the files.

@@ -7,7 +7,7 @@
  *
  *   node remote.js <server…>    `coq-lsp`, the program of rocq-lsp
  *
- * The documents are named in the jail's working directory (`PLAYGROUND_WORK`), which rocq-lsp
+ * The documents are named in the jail's working directory (`PAIDIA_WORK`), which rocq-lsp
  * takes for the root of its workspace; the libraries come from `ROCQPATH`. What the site added to
  * them is listed in the file that `PAIDIA_LIBRARIES` names (./libraries.ts).
  */
@@ -25,7 +25,7 @@ if (!program) {
   console.error("usage: remote.js <server…>");
   process.exit(2);
 }
-const work = process.env["PLAYGROUND_WORK"] ?? process.cwd();
+const work = process.env["PAIDIA_WORK"] ?? process.cwd();
 const listed = process.env["PAIDIA_LIBRARIES"];
 const libraries = listed ? (JSON.parse(readFileSync(listed, "utf8")) as Library[]) : [];
 // Of those that were compiled for this package, `libraries/<name>/` has the files.

@@ -129,7 +129,7 @@ let
           memoryMiB = 3072;
           cpuSeconds = 1200;
           # One sentence may compute without a word for as long as its output may take.
-          busyMs = 130000;
+          busySeconds = 130;
         };
         startMs = 10000;
       };
@@ -202,7 +202,9 @@ in
           };
           patienceMs = 120000;
         };
-
+      }
+      # The remote is Linux's (modules/dev/remote.nix).
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         rocq-server-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } (
           import ./_rocq/case.nix { inherit lib; } {
             language = "rocq-server";

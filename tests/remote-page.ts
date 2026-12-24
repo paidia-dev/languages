@@ -16,7 +16,7 @@ import { hasPackage, PORTS } from "./sites.ts";
 export function onRemote(id: string): (page: Page, code: string) => Promise<Locator> {
   test.skip(
     !hasPackage(id) || !hasRemote(),
-    `no ${id} package in the e2e directory, or no remote (PAIDIA_KIT, PAIDIA_ENGINES)`,
+    `no ${id} package in the e2e directory, or no remote (PAIDIA_REMOTE, PAIDIA_ENGINES)`,
   );
   let loopback: LoopbackRemote;
   let server: Awaited<ReturnType<typeof startTestServer>>;

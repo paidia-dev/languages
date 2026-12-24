@@ -2,16 +2,17 @@
  * The Lean package's own checks, through a loopback remote (tests/remote.ts), as a page's engine
  * drives its worker (`startPackage`):
  *
- *   node languages/lean/verify.ts <package-dir>                   (lean-examples)
+ *   node languages/lean/verify.ts <package-dir> --pids <limit>    (lean-examples)
  *   node languages/lean/verify.ts <package-dir> --native <lean>   (lean-native)
  *
  * The first form runs every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's), the goals of a proof with
  * a tag in each and a tag's detail, the diagnostics of a document Lean checks in parts, an output
  * longer than a remote's largest message, many outputs, a run whose document changes, and a program
- * that reads its input and arguments. The second is the oracle every build of Lean the package runs
- * must match: each example's messages from `lean --json`, and `main`'s output from `lean --run`,
- * equal the package's.
+ * that reads its input and arguments; and that a page's ten documents and a run take three quarters
+ * at most of the processes and threads that the package's jail allows. The second is the oracle
+ * every build of Lean the package runs must match: each example's messages from `lean --json`, and
+ * `main`'s output from `lean --run`, equal the package's.
  */
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -37,7 +38,9 @@ const PATIENCE = { timeoutMs: 300_000 };
 const args = process.argv.slice(2);
 const [dir] = args;
 const native = args.includes("--native") ? args[args.indexOf("--native") + 1] : undefined;
-if (!dir) throw new Error("usage: verify.ts <package-dir> [--native <lean>]");
+const pids = args.includes("--pids") ? Number(args[args.indexOf("--pids") + 1]) : undefined;
+if (!dir || (pids === undefined && native === undefined))
+  throw new Error("usage: verify.ts <package-dir> (--pids <limit> | --native <lean>)");
 
 let failed = 0;
 function expect(name: string, condition: boolean, detail: () => string): void {
@@ -287,7 +290,8 @@ async function checkBehaviour(): Promise<void> {
   );
   expect(
     "input: an exit code other than 0 is an error",
-    exited.status === "error" && itemsToText(exited.items) === "bye\n",
+    exited.status === "error" &&
+      itemsToText(exited.items) === "bye\n4:1 error: main exited with code 3\n",
     () => JSON.stringify(exited),
   );
 }
@@ -342,7 +346,29 @@ async function checkNative(lean: string): Promise<void> {
   }
 }
 
+/** Whether a page's documents fit the jail (`limit`): Lean starts a process with threads for each. */
+async function checkRoom(limit: number): Promise<void> {
+  let peak = 0;
+  const watching = setInterval(async () => {
+    peak = Math.max(peak, await loopback.threads());
+  }, 100);
+  const open = Array.from({ length: 10 }, (_, i) =>
+    pkg.open(`def main : IO Unit := pure ()\n#eval ${i}\n`),
+  );
+  for (const uri of open) await pkg.diagnostics(uri, PATIENCE);
+  await produceRun(open[0] as string);
+  clearInterval(watching);
+  for (const uri of open) pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  console.log(`ten documents and a run took ${peak} processes and threads`);
+  expect(
+    "a jail has room for a page's documents",
+    peak > 100 && peak <= 0.75 * limit,
+    () => `${peak} of ${limit}: more than three quarters of the package's limit \`pids\``,
+  );
+}
+
 try {
+  if (pids !== undefined) await checkRoom(pids);
   await (native === undefined ? checkBehaviour() : checkNative(native));
 } finally {
   await pkg.close();

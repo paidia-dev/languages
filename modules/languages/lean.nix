@@ -43,8 +43,8 @@
 #
 # Why on a remote: every browser build of Lean needs threads (SharedArrayBuffer), and Lean's
 # server spawns a process per document (the framework's D21). The jail's limits: 2 GiB of
-# memory (Init and Std are mapped from the store: ~640 MB), 1200 CPU seconds, `LEAN_NUM_THREADS`
-# 2 so that a session stays below the jail's 128 processes and threads (about 11 a document).
+# memory (Init and Std are mapped from the store: ~640 MB), 1200 CPU seconds, 330 processes
+# and threads (`pids`), and `LEAN_NUM_THREADS` 2, with which a document takes about 11.
 # `TZ` names a zone file: the server's log stamps local time, and a jail has no /etc/localtime.
 {
   lib,
@@ -54,6 +54,8 @@
 }:
 let
   root = ../../languages/lean;
+  # What a session may have of processes and threads, of which `lean-examples' takes three quarters at most.
+  pids = 330;
   outputs = lib.importJSON (root + "/outputs.json");
   source = lib.importJSON (root + "/source.json") // {
     inherit outputs;
@@ -137,6 +139,7 @@ let
         limits = {
           memoryMiB = 2048;
           cpuSeconds = 1200;
+          inherit pids;
         };
         # Lean's server and Init's import: about a second here; a cold page cache takes longer.
         startMs = 10000;
@@ -252,7 +255,9 @@ in
               IO.println "two"
           '';
         };
-
+      }
+      # The remote is Linux's (modules/dev/remote.nix).
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         lean-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = "lean";
           remote = true;
@@ -298,7 +303,7 @@ in
           name = "lean-examples";
           package = lean;
           files = [ (root + "/verify.ts") ];
-          script = "node languages/lean/verify.ts ${lean}";
+          script = "node languages/lean/verify.ts ${lean} --pids ${toString pids}";
         };
 
         lean-native = config.remoteTask {

@@ -17,7 +17,7 @@
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
 # directory first, unless PLAYGROUNDS_DIR and E2E_HARNESS are
-# set, and what the remote is made of, unless PAIDIA_KIT and
+# set, and what the remote is made of, unless PAIDIA_REMOTE and
 # PAIDIA_ENGINES are (remote.nix). The first time takes long: the
 # remote's engines are 4 GiB of the Nix store (Lean, Rocq with MathComp).
 {
@@ -77,13 +77,16 @@
       };
 
       config = {
-        # The framework's, here so that `nix build .#test-harness' and `.#remote-kit' find them.
-        packages.test-harness = harness;
-        packages.remote-kit = inputs.paidia.packages.${system}.remote-kit;
-
-        packages.e2e-playgrounds = cp.mkPlaygrounds pkgs {
-          packages =
-            map (id: config.packages.${id}) packageIds ++ config.e2ePackages ++ config.remotePackages;
+        # The framework's, here so that `nix build .#test-harness' and `.#remote' find them.
+        packages = {
+          test-harness = harness;
+          e2e-playgrounds = cp.mkPlaygrounds pkgs {
+            packages =
+              map (id: config.packages.${id}) packageIds ++ config.e2ePackages ++ config.remotePackages;
+          };
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          inherit (inputs.paidia.packages.${system}) remote;
         };
 
         checks.e2e = config.npmTask {
@@ -129,10 +132,12 @@
               : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
               export E2E_DOCS
               export E2E_LANGUAGES=${lib.escapeShellArg (toString packageIds)}
-              : "''${PAIDIA_KIT:=$(nix build --no-link --print-out-paths ".#remote-kit")/bin/paidia}"
-              export PAIDIA_KIT
-              : "''${PAIDIA_ENGINES:=$(nix build --no-link --print-out-paths ".#remote-engines")}"
-              export PAIDIA_ENGINES
+              ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                : "''${PAIDIA_REMOTE:=$(nix build --no-link --print-out-paths ".#remote")/bin/paidia-remote}"
+                export PAIDIA_REMOTE
+                : "''${PAIDIA_ENGINES:=$(nix build --no-link --print-out-paths ".#remote-engines")}"
+                export PAIDIA_ENGINES
+              ''}
               node tests/prepare.ts .cache/e2e && exec playwright test "$@"
             '';
           }

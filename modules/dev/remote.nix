@@ -1,7 +1,8 @@
 # The packages that run on a remote, checked through one (docs/plan.md L23, L46): the framework's
-# engine server (`paidia serve --engines', of its `remote-kit') over the package's engine, on
-# loopback, with the sandbox that contains nothing. It is started as a program (tests/remote.ts):
-# the server is AGPL-3.0-or-later, and nothing here takes it as a library.
+# `paidia-remote' (its package `remote') over the package's engine, on loopback, with the jail that
+# contains nothing. It is started as a program (tests/remote.ts):
+# the server is AGPL-3.0-or-later, and nothing here takes it as a library. The framework builds it
+# for Linux: elsewhere the checks that need it are not there, and the browser tests skip its packages.
 #
 #   config.remotePackages    the packages with no browser variant: a module adds its own. They are
 #                            in no site here (its host runs no server), but the browser tests
@@ -20,10 +21,12 @@
       ...
     }:
     let
-      env = packages: {
-        PAIDIA_KIT = "${inputs.paidia.packages.${system}.remote-kit}/bin/paidia";
-        PAIDIA_ENGINES = "${cp.mkRemoteEngines pkgs packages}";
-      };
+      env =
+        packages:
+        lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          PAIDIA_REMOTE = "${inputs.paidia.packages.${system}.remote}/bin/paidia-remote";
+          PAIDIA_ENGINES = "${cp.mkRemoteEngines pkgs packages}";
+        };
     in
     {
       options = {
