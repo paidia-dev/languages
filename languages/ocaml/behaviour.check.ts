@@ -8,7 +8,7 @@
  *   node languages/ocaml/behaviour.check.ts <built package>
  */
 import assert from "node:assert/strict";
-import { checker, type Context, loadPackage, session } from "./harness.ts";
+import { checker, loadPackage, session } from "./harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "behaviour.check.ts");
 
@@ -28,21 +28,11 @@ for (let i = 0; i < count; i++) {
       assert.match(s.diagnosticsItem(second.items)?.[0]?.message ?? "", /Unbound value x/);
     });
 
-    await check(`${label}: a prelude and a setup run first, unprinted`, async () => {
-      const run = await s.produce("run", "let () = print_int (base + two)\n", [
-        { name: "prelude.ml", text: "let base = 40\n", role: "prelude" },
-        { name: "setup.ml", text: "let two = 2\n", role: "setup" },
-      ]);
+    await check(`${label}: the page's hidden lines run first, unprinted`, async () => {
+      const text = "let base = 40\nlet two = 2\nlet () = print_int (base + two)\n";
+      const run = await s.produce("run", text, { firstLine: 2 });
       assert.equal(run.status, "ok");
       assert.equal(s.text(run.items), "42");
-    });
-
-    await check(`${label}: a failing setup is an error`, async () => {
-      const run = await s.produce("run", "let () = ()\n", [
-        { name: "setup.ml", text: "let x : int = 'a'\n", role: "setup" },
-      ]);
-      assert.equal(run.status, "error");
-      assert.match(s.diagnosticsItem(run.items)?.[0]?.message ?? "", /prelude or setup/);
     });
 
     await check(`${label}: stdout and stderr are items, in order, then the answer`, async () => {
@@ -109,18 +99,12 @@ for (let i = 0; i < count; i++) {
     await check(
       `${label}: check runs the tests after the document, with Check and QCheck`,
       async () => {
-        const tests: Context = [
-          {
-            name: "tests.ml",
-            role: "tests",
-            text:
-              'let () = Check.equal "adds" ~print:string_of_int ~expected:3 (fun () -> add 1 2)\n' +
-              'let () = Check.holds "zero" (fun () -> add 0 0 = 0)\n' +
-              'let () = Check.property "commutes" QCheck.(pair nat_small nat_small) (fun (a, b) -> add a b = add b a)\n' +
-              'let () = Check.property "bounded" QCheck.nat_small (fun a -> add a 1 < 3)\n',
-          },
-        ];
-        const good = await s.produce("check", "let add a b = a + b\n", tests);
+        const tests =
+          'let () = Check.equal "adds" ~print:string_of_int ~expected:3 (fun () -> add 1 2)\n' +
+          'let () = Check.holds "zero" (fun () -> add 0 0 = 0)\n' +
+          'let () = Check.property "commutes" QCheck.(pair nat_small nat_small) (fun (a, b) -> add a b = add b a)\n' +
+          'let () = Check.property "bounded" QCheck.nat_small (fun a -> add a 1 < 3)\n';
+        const good = await s.produce("check", "let add a b = a + b\n", { tests });
         assert.equal(good.status, "ok");
         const verdicts = s.verdicts(good.items) ?? [];
         assert.deepEqual(
@@ -133,31 +117,25 @@ for (let i = 0; i < count; i++) {
           ],
         );
         assert.match(verdicts[3]?.message ?? "", /fails for/);
-        const bad = await s.produce("check", "let add a b = a - b\n", tests);
+        const bad = await s.produce("check", "let add a b = a - b\n", { tests });
         const wrong = s.verdicts(bad.items) ?? [];
         assert.equal(wrong[0]?.ok, false);
         assert.match(wrong[0]?.message ?? "", /expected 3, got -1/);
-        const missing = await s.produce("check", "let other = 1\n", tests);
+        const missing = await s.produce("check", "let other = 1\n", { tests });
         const unbound = s.verdicts(missing.items) ?? [];
         assert.ok(unbound.length > 0 && unbound.every((v) => !v.ok));
       },
     );
 
     await check(`${label}: a failed check's detail is its verdict's message`, async () => {
-      const tests: Context = [
-        {
-          name: "tests.ml",
-          role: "tests",
-          text:
-            'let () = Check.holds "h" (fun () -> false)\n' +
-            'let () = Check.equal "plain" ~expected:1 (fun () -> 2)\n' +
-            'let () = Check.equal "shown" ~print:string_of_int ~expected:1 (fun () -> 2)\n' +
-            'let () = Check.equal "raises" ~expected:1 (fun () -> failwith "boom")\n' +
-            'let () = Check.property "p" ~count:50 QCheck.small_nat (fun n -> n < 0)\n' +
-            'let () = Check.equal "fine" ~expected:1 (fun () -> 1)\n',
-        },
-      ];
-      const run = await s.produce("check", "let () = ()\n", tests);
+      const tests =
+        'let () = Check.holds "h" (fun () -> false)\n' +
+        'let () = Check.equal "plain" ~expected:1 (fun () -> 2)\n' +
+        'let () = Check.equal "shown" ~print:string_of_int ~expected:1 (fun () -> 2)\n' +
+        'let () = Check.equal "raises" ~expected:1 (fun () -> failwith "boom")\n' +
+        'let () = Check.property "p" ~count:50 QCheck.small_nat (fun n -> n < 0)\n' +
+        'let () = Check.equal "fine" ~expected:1 (fun () -> 1)\n';
+      const run = await s.produce("check", "let () = ()\n", { tests });
       const verdicts = s.verdicts(run.items) ?? [];
       assert.deepEqual(
         verdicts.map((v) => [v.name, v.ok, v.message]),
@@ -219,7 +197,7 @@ for (let i = 0; i < count; i++) {
         )) as { contents: { value: string } } | null;
         assert.match(hover?.contents.value ?? "", /int/);
 
-        const run = await s.produce("run", text, undefined, firstLine);
+        const run = await s.produce("run", text, { firstLine });
         assert.equal(run.status, "error");
         // The toplevel's own text counts from the reader's code: its line 2.
         assert.match(s.text(run.items), /Assert_failure \("", 2, /);
@@ -235,7 +213,9 @@ for (let i = 0; i < count; i++) {
     await check(
       `${label}: a hidden setup that fails is told apart from the reader's code`,
       async () => {
-        const run = await s.produce("run", "let x : int = 'a'\nlet () = ()\n", undefined, 1);
+        const run = await s.produce("run", "let x : int = 'a'\nlet () = ()\n", {
+          firstLine: 1,
+        });
         assert.equal(run.status, "error");
         const d = s.diagnosticsItem(run.items) ?? [];
         assert.equal(d[0]?.range.start.line, 0);

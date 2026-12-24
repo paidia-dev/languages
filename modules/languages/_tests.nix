@@ -22,9 +22,11 @@
   example = extension: {
     name = "Tests";
     path = "examples/tests.${extension}";
-    expected = "examples/tests.expected";
+    expected = {
+      run = "examples/tests.expected";
+      check = "examples/tests.check.expected";
+    };
     tests = "examples/tests.tests.${extension}";
-    expectedOutputs.check = "examples/tests.check.expected";
   };
 
   shared = ../../languages/checks.ts;

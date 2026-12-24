@@ -1,4 +1,4 @@
-//! The world a Typst document compiles in: one main file, the page's hidden files by name,
+//! The world a Typst document compiles in: one main file, the files beside it by name,
 //! and the package's fonts. No file system, no packages, no network, no clock.
 
 use std::collections::HashMap;
@@ -63,7 +63,7 @@ pub struct PlaygroundWorld {
 }
 
 impl PlaygroundWorld {
-    /// `main` is the document; `extra` are hidden files that `#import` and `#include` reach.
+    /// `main` is the document; `extra` are the files beside it that `#import` and `#include` reach.
     pub fn new(shared: Shared, main: Source, extra: Vec<Source>) -> PlaygroundWorld {
         let id = main.id();
         let mut sources: HashMap<FileId, Source> =

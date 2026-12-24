@@ -4,21 +4,15 @@
  * file of the program, such as the facts of an instance, and the arguments are clingo's own
  * options.
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Runs, type Start } from "../shared-run.ts";
 import { type Engine, ground, type Input, PARTS, solve } from "./solve.ts";
 
 interface Config {
-  outputs: OutputDecl[];
   version: string;
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start(): Promise<void> {
+async function start(): Promise<Server> {
   const [config, module, script] = await Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     fetch("clingo.wasm")
@@ -35,27 +29,20 @@ async function start(): Promise<void> {
     return Object.fromEntries(
       parts.map((part) => [
         part,
-        async ({
-          document,
-          firstLine,
-          stdin = "",
-          argv = [],
-          emit,
-          step,
-          signal,
-        }: ProduceContext) => {
-          const input = { text: document.text, firstLine, stdin, argv: [...argv] };
-          return runs.read(document.uri, input, part, { emit, step }, signal);
+        async ({ document, stdin = "", argv = [], emit, step, signal }: ProduceContext) => {
+          const { uri, text, firstLine } = document;
+          const input = { text, firstLine, stdin, argv: [...argv] };
+          return runs.read(uri, input, part, { emit, step }, signal);
         },
       ]),
     );
   };
-  serve({
+  return {
     name: "clingo",
     version: config.version,
-    outputs: config.outputs,
+    sideBySide: [...PARTS, "ground"],
     produce: { ...outputs(PARTS, solve), ...outputs(["ground"], ground) },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

@@ -87,7 +87,8 @@ for (const variant of [0, 1]) {
     items.flatMap((i) => (typeof i.data === "string" ? [i.data] : [])).join("");
   const problemsOf = (items: { kind: string; data: unknown }[]) =>
     items.flatMap((i) => (i.kind.includes("diagnostics") ? (i.data as Diagnostic[]) : []));
-  type Params = Omit<Parameters<typeof pkg.produce>[0], "textDocument" | "trigger">;
+  type Request = Parameters<typeof pkg.produce>[0];
+  type Params = Omit<Request, "textDocument" | "trigger"> & Partial<Pick<Request, "textDocument">>;
   const produce = (uri: string, params: Params, options: Parameters<typeof pkg.produce>[1] = {}) =>
     pkg.produce(
       {
@@ -201,10 +202,11 @@ for (const variant of [0, 1]) {
 
   // Hidden lines: a theorem and a query in them are not the reader's.
   const hidden = "Theorem hidden : true.\nsearch.\nQuery true.\n";
-  const own = pkg.open(`${hidden}Theorem shown : true.\nsplit.\n`);
+  const failing = `${hidden}Theorem shown : true.\nsplit.\n`;
+  const own = pkg.open(failing);
   const goals = await produce(own, {
     output: "goals",
-    firstLine: 3,
+    textDocument: { uri: own, text: failing, firstLine: 3 },
     range: { start: { line: 4, character: 6 }, end: { line: 4, character: 6 } },
   });
   expect(
@@ -212,9 +214,11 @@ for (const variant of [0, 1]) {
     textOf(goals.items).startsWith("Error at line 2: "),
     goals,
   );
-  const proved = await produce(pkg.open(`${hidden}Theorem shown : true.\nsearch.\n`), {
+  const right = `${hidden}Theorem shown : true.\nsearch.\n`;
+  const again = pkg.open(right);
+  const proved = await produce(again, {
     output: "run",
-    firstLine: 3,
+    textDocument: { uri: again, text: right, firstLine: 3 },
   });
   expect(
     name("hidden commands print nothing"),

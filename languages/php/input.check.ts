@@ -42,7 +42,7 @@ async function run(
   const { text, firstLine } = composeDocument({ setup, prelude: "", code }, pkg.manifest);
   const uri = pkg.open(text, { uri: `playground:///check/${name}.php` });
   const result = await pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run", firstLine, ...input },
+    { output: "run", textDocument: { uri, text, firstLine }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });

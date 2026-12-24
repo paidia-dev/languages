@@ -2,7 +2,7 @@
  * What the checks of clingo's, MiniZinc's and Nix's runs share: a built package whose run worker is
  * started, documents of any text, and a line for each case.
  */
-import { type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 
 /** What an output shows at its end, by kind. */
@@ -18,6 +18,7 @@ export interface Shown {
 export interface Given {
   stdin?: string;
   argv?: string[];
+  /** How many lines of the text are the page's own, before the reader's. */
   firstLine?: number;
   /** The files beside the code. */
   files?: { name: string; text: string }[];
@@ -49,14 +50,17 @@ export async function startRuns(dir: string, extension: string) {
   const open = (
     text: string,
     uri = `playground:///check/${++documents}${extension}`,
-    { files = [] }: Given = {},
-  ) => pkg.open(text, { uri, context: { firstLine: 0, codeStart: 0, afterLength: 0, files } });
+    { files = [], firstLine = 0 }: Given = {},
+  ) => {
+    const codeStart = text.split("\n", firstLine).reduce((sum, line) => sum + line.length + 1, 0);
+    return pkg.open(text, { uri, context: { firstLine, codeStart, afterLength: 0, files } });
+  };
 
   async function produce(
     uri: string,
     output: string,
-    { files: _, ...given }: Given = {},
-    options: RunOptions = {},
+    { files: _, firstLine: _lines, ...given }: Given = {},
+    options: ProduceOptions = {},
   ): Promise<Shown> {
     const { status, items } = await pkg.produce(
       { output, textDocument: { uri }, trigger: "run", ...given },

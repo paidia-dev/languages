@@ -1,4 +1,4 @@
-{ prices = { apples = [36;1m3[0m; bread = [36;1m4[0m; cheese = [36;1m9[0m; }; total = [36;1m16[0m; }
+{ prices = { apples = 3; bread = 4; cheese = 9; }; total = 16; }
 {
   "prices": {
     "apples": 3,

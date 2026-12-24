@@ -23,7 +23,6 @@
  * second would load the library again.
  */
 import { adapt } from "./adapter.ts";
-import { OUTPUTS } from "./outputs.ts";
 import { PROJECT, SITE, type SiteFs, siteTheories, WORK } from "./site.ts";
 
 type Listener = (event: { data: unknown }) => void;
@@ -115,7 +114,6 @@ async function start(): Promise<void> {
       },
     },
     root: `file://${WORK}/`,
-    outputs: OUTPUTS,
     theories,
   });
 }

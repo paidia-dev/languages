@@ -17,22 +17,20 @@ let opened = 0;
 interface Given {
   stdin?: string;
   argv?: string[];
-  setup?: string;
+  /** How many lines of the text are the page's own, before the reader's. */
   firstLine?: number;
 }
 
 /** The status of a run and its items, each stream or kind before its text. */
-async function run(text: string, given: Given = {}) {
-  const { setup, ...input } = given;
+async function run(text: string, { firstLine = 0, ...input }: Given = {}) {
   const uri = `playground:///run/${opened++}.cljs`;
   pkg.open(text, { uri });
   const result = await pkg.produce(
     {
       output: "run",
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: "run",
       ...input,
-      ...(setup ? { context: [{ name: "setup", role: "setup" as const, text: setup }] } : {}),
     },
     { timeoutMs: 60_000 },
   );
@@ -132,18 +130,17 @@ expect(
   "error\nstdout 1\n\nstderr setup.cljs:1:32: no\n  at cljs.user/check (setup.cljs:1:32)\n  at main.cljs:2:2\n",
 );
 expect(
-  "a hidden setup runs first, and is not in the document",
-  await run("(println (twice 4))\n(gone)", { setup: "(defn twice [x] (* 2 x))\n" }),
+  "the hidden lines run first, and are not counted",
+  await run("(defn twice [x] (* 2 x))\n(println (twice 4))\n(gone)", { firstLine: 1 }),
   /^error\nstderr main\.cljs:2:2: warning: Use of undeclared Var cljs\.user\/gone\n\nstdout 8\n/,
 );
 expect(
   "a value of the hidden lines is not shown",
   [
     await run("(* 2 21)\n; nothing yet\n", { firstLine: 1 }),
-    await run("; nothing yet\n", { setup: "(* 2 21)\n" }),
     await run("(* 2 21)\n(* 2 4)\n", { firstLine: 1 }),
   ].join("; "),
-  "ok; ok; ok\nvalue 8\n",
+  "ok; ok\nvalue 8\n",
 );
 expect(
   "an endless result shows its start",

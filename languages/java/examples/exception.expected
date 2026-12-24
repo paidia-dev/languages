@@ -8,3 +8,4 @@ Exception in thread "main" java.lang.NumberFormatException: For input string: "f
 	at java.lang.Integer.parseInt(Integer.java:165)
 	at Main.parse(Main.java:3)
 	at Main.main(Main.java:11)
+3:9 error: java.lang.NumberFormatException: For input string: "forty"

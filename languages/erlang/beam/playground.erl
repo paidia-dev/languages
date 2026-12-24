@@ -54,9 +54,9 @@ answer(#{<<"do">> := <<"asm">>} = R) ->
     listing(R, [to_asm | playground_host:options(asm)], fun(Code) ->
         playground_io:capture(fun(Io) -> beam_listing:module(Io, Code) end)
     end);
-answer(#{<<"do">> := <<"run">>, <<"stdin">> := Stdin, <<"argv">> := Argv, <<"setup">> := Setup} = R) ->
+answer(#{<<"do">> := <<"run">>, <<"stdin">> := Stdin, <<"argv">> := Argv} = R) ->
     Arguments = [unicode:characters_to_list(A) || A <- Argv],
-    load_all(Setup ++ [R], fun(Module, File) ->
+    load(R, fun(Module, File) ->
         start(Module, File, unicode:characters_to_list(Stdin), Arguments)
     end).
 
@@ -109,17 +109,15 @@ compile(Forms, File, Options) ->
     playground_host:compiled(
         compile:noenv_forms(Forms, [binary, return, no_spawn_compiler_process, {source, File}, {error_location, column} | Options])).
 
-%% Compiles and loads each text, the page's other modules before the program, and starts the
-%% last.
-load_all([R | Rest], Start) ->
+%% Compiles and loads the program, and starts it.
+load(R, Start) ->
     {Forms, File} = forms(R),
     case compile(Forms, File, playground_host:options(run)) of
         {error, Es, Ws} ->
             #{status => compile, diagnostics => diagnostics(File, 1, Es) ++ diagnostics(File, 2, Ws), text => messages(Es)};
         {ok, Module, Beam, _} ->
             case playground_host:load(Module, File, Beam) of
-                ok when Rest =:= [] -> Start(Module, File);
-                ok -> load_all(Rest, Start);
+                ok -> Start(Module, File);
                 Refused ->
                     Lines = [line(L) || {attribute, L, module, _} <- Forms],
                     Said = case Refused of

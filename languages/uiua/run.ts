@@ -9,37 +9,21 @@
  * Nothing interrupts the interpreter from outside, so a program that never ends is the host's
  * timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { serve, type Server } from "@paidia/worker";
 import { loadEngine } from "./engine.ts";
 import { remarkItems, valueItems } from "./values.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** How many writes are sent as they come, before they are gathered. */
 const AT_ONCE = 100;
 
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const engine = await loadEngine();
-  serve({
+  return {
     name: "uiua",
     version: engine.version,
-    outputs,
     produce: {
-      run: ({ document, context, firstLine, emit, stdin, argv }) => {
-        const others = context
-          .filter((c) => c.role === "prelude" || c.role === "setup")
-          .map((c) => c.text.replace(/\n?$/, "\n"))
-          .join("");
-        const lines = document.text.split("\n");
-        const hidden =
-          others +
-          lines
-            .splice(0, firstLine)
-            .map((line) => `${line}\n`)
-            .join("");
+      run: ({ document: { text: all, firstLine, codeStart }, emit, stdin, argv }) => {
+        const [hidden, code] = [all.slice(0, codeStart), all.slice(codeStart)];
 
         let pending = { stream: 1, text: "" };
         // A program that never ends (the timeout) shows what it printed before, but for the end of
@@ -55,7 +39,7 @@ async function start(outputs: OutputDecl[]) {
         };
         const outcome = (() => {
           try {
-            return engine.run(hidden, lines.join("\n"), argv ?? [], stdin ?? "", (stream, text) => {
+            return engine.run(hidden, code, argv ?? [], stdin ?? "", (stream, text) => {
               if (stream !== pending.stream) flush();
               pending = { stream, text: pending.text + text };
               if (writes++ < AT_ONCE || performance.now() - flushed > 40) flush();
@@ -70,11 +54,7 @@ async function start(outputs: OutputDecl[]) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then((config) => start(config.outputs)),
-);
+serve(start());

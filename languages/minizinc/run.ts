@@ -3,21 +3,15 @@
  * show one run (solve.ts). The reader's input is the data of the model, and the arguments are
  * MiniZinc's own options, such as `--solver chuffed` or `-a`.
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Runs } from "../shared-run.ts";
 import { type Engine, type Input, PARTS, type Part, solve } from "./solve.ts";
 
 interface Config {
-  outputs: OutputDecl[];
   version: string;
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start(): Promise<void> {
+async function start(): Promise<Server> {
   const [config, library, module, script] = await Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     fetch("library.json").then((r) => r.json() as Promise<Record<string, string>>),
@@ -28,20 +22,21 @@ async function start(): Promise<void> {
   ]);
   const engine: Engine = { module, script, library };
   const runs = new Runs<Part, Input>(PARTS, (input) => solve(engine, input));
-  serve({
+  return {
     name: "minizinc",
     version: config.version,
-    outputs: config.outputs,
+    sideBySide: PARTS,
     produce: Object.fromEntries(
       PARTS.map((part) => [
         part,
-        ({ document, firstLine, stdin = "", argv = [], emit, step, signal }: ProduceContext) => {
-          const input: Input = { text: document.text, firstLine, stdin, argv: [...argv] };
-          return runs.read(document.uri, input, part, { emit, step }, signal);
+        ({ document, stdin = "", argv = [], emit, step, signal }: ProduceContext) => {
+          const { uri, text, firstLine } = document;
+          const input: Input = { text, firstLine, stdin, argv: [...argv] };
+          return runs.read(uri, input, part, { emit, step }, signal);
         },
       ]),
     ),
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

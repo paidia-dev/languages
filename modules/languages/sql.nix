@@ -31,8 +31,7 @@
 #   run   the `run` output (the script, in a fresh in-memory database, with
 #         fresh copies of the site's own that it attaches; a table
 #         for each statement that returns rows) and the `schema` output.
-# `config.json` carries the outputs the run worker declares. The policy is
-# `wasm`: sqlite3.js compiles WebAssembly and evaluates no JavaScript.
+# The policy is `wasm`: sqlite3.js compiles WebAssembly and evaluates no JavaScript.
 #
 # The build is upstream's, as its ext/wasm/README.md and GNUmakefile give it:
 # full-featured (FTS5, R-tree, percentile, dbstat, the bytecode and stmt
@@ -112,8 +111,6 @@ let
     {
       name = "Full-text search";
       file = "fts";
-      # The table too: FTS5's ranking and highlight, not only the counts.
-      tables = true;
     }
     {
       name = "A syntax error";
@@ -201,7 +198,6 @@ let
                   "run.js"
                   "sqlite3.js"
                   "sqlite3.wasm"
-                  "config.json"
                 ]
                 ++ added.files [ ".db" ];
                 policy = "wasm";
@@ -217,9 +213,6 @@ let
             expected = "examples/${e.file}.expected";
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
-          // lib.optionalAttrs (e.tables or false) {
-            expectedOutputs.run = "examples/${e.file}.run.expected";
-          }
         ) examples;
         # The package's own code; SQLite and its JavaScript API (public
         # domain, the blessing); Emscripten's runtime and musl (MIT).
@@ -229,7 +222,6 @@ let
         mkdir -p $out/examples
         cp ${sql-workers}/{lsp.js,run.js,sqlite3.js} $out/
         cp ${sql-wasm}/{sqlite3.wasm,*.LICENSE} $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/sql.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
         cp -r ${added.built}/. $out/

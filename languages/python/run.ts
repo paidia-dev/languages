@@ -27,15 +27,14 @@
  * `check` runs the page's tests after the program (`./checks.py`, docs/plan.md L67). What they and the
  * program print is not shown.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
-import { Checks, testsOf } from "../checks.ts";
+import type { Item } from "@paidia/protocol";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
+import { Checks } from "../checks.ts";
 import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
 import RUNNER from "./runner.py?raw";
 
 interface Config {
-  outputs: OutputDecl[];
   /** The packages of `packages/`, by their names in the lock file. */
   packages: string[];
 }
@@ -57,24 +56,14 @@ interface Pyodide {
 
 type LoadPyodide = (options: Record<string, unknown>) => Promise<Pyodide>;
 
-const world = (
-  globalThis as unknown as {
-    playground: {
-      url(path: string): string;
-      starting(promise: PromiseLike<unknown>): void;
-      node?: { getBuiltinModule(id: string): unknown };
-    };
-  }
-).playground;
-
 /**
  * `import()` of a package file. In a browser the platform's own; under the
  * conformance kit's Node world (the framework's docs/protocol.md §3.1) a script run by `vm`
  * has no dynamic import, so the main context's loader does it.
  */
 function load(path: string): Promise<unknown> {
-  const url = world.url(path);
-  const vm = world.node?.getBuiltinModule("node:vm") as
+  const url = self.playground.url(path);
+  const vm = self.playground.node?.getBuiltinModule("node:vm") as
     | {
         runInThisContext(code: string, options: unknown): (url: string) => Promise<unknown>;
         constants: { USE_MAIN_CONTEXT_DEFAULT_LOADER: symbol };
@@ -152,7 +141,7 @@ function produced(answer: unknown) {
   return { status: ended ? ("ok" as const) : ("error" as const), items };
 }
 
-async function start(config: Config) {
+async function start(config: Config): Promise<Server> {
   // The files are the package's own: Pyodide fetches them through the
   // world's `fetch`, by path.
   const { loadPyodide } = await loadLoader();
@@ -177,7 +166,7 @@ async function start(config: Config) {
   pyodide.runPython(RUNNER, { globals: pyodide.globals });
   (pyodide.globals.get("install") as (backend: string) => void)(BACKEND);
   const run = pyodide.globals.get("run") as (
-    parts: string,
+    source: string,
     emit: unknown,
     stdin: string,
     argv: string,
@@ -190,12 +179,12 @@ async function start(config: Config) {
   const forget = pyodide.globals.get("forget") as (session?: string) => void;
 
   /**
-   * Installs the packages the files import, from the package's wheels, each file on its own (one
+   * Installs the packages that texts import, from the package's wheels, each text on its own (one
    * that does not parse hides no other's imports). Pyodide's own messages ("Loading numpy") stay
    * out of the output; its errors go to stderr.
    */
-  const install = async (parts: [string, string][]) => {
-    for (const [, text] of parts)
+  const install = async (texts: string[]) => {
+    for (const text of texts)
       await withIndex(() =>
         pyodide.loadPackagesFromImports(text, {
           messageCallback: () => {},
@@ -204,21 +193,10 @@ async function start(config: Config) {
       );
   };
 
-  /**
-   * The files of a program, by the names tracebacks give them: hidden and visible context files come
-   * first, then the document, `main.py` whatever the page calls it.
-   */
-  const partsOf = ({ document, context }: ProduceContext): [string, string][] => [
-    ...context
-      .filter((c) => c.role === "prelude" || c.role === "setup")
-      .map((c): [string, string] => [c.name, c.text]),
-    ["main.py", document.text],
-  ];
-
   /** Runs `program` after the packages it imports are installed; Stop ends it where it waits. */
   const running = async (
     { step, signal }: ProduceContext,
-    texts: [string, string][],
+    texts: string[],
     program: () => Promise<unknown>,
   ) => {
     try {
@@ -239,20 +217,17 @@ async function start(config: Config) {
   };
 
   let knowsTests = false;
-  serve({
+  return {
     name: "pyodide",
     version: pyodide.version,
-    outputs: config.outputs,
-    // They share the interpreter, and `print`.
-    inTurn: ["run", "check"],
     produce: {
       run: (ctx) => {
-        const parts = partsOf(ctx);
+        const { text: source } = ctx.document;
         // Once the run is stopped, `print` and `emit` say `false` and drop what the program still shows.
         print = ctx.print;
-        return running(ctx, parts, () =>
+        return running(ctx, [source], () =>
           run(
-            JSON.stringify(parts),
+            source,
             (stream: Stream | "image" | "html", text: string) => {
               if (stream === "image") ctx.emit([{ kind: "image/svg+xml", data: text }]);
               else if (stream === "html") ctx.emit([{ kind: "text/html", data: text }]);
@@ -265,18 +240,20 @@ async function start(config: Config) {
         );
       },
       check: async (ctx) => {
-        const tests = testsOf(ctx.context);
+        const {
+          tests,
+          document: { text: source },
+        } = ctx;
         if (tests === undefined) return "ok";
         if (!knowsTests) pyodide.runPython(CHECKS, { globals: pyodide.globals });
         knowsTests = true;
-        const parts = partsOf(ctx);
         const checks = new Checks(ctx);
         const report = (name: string, ok?: boolean, message?: string) => {
           if (ok === undefined) checks.begin(name);
           else checks.add({ name, ok, ...(message ? { message } : {}) });
         };
-        const answer = await running(ctx, [...parts, ["tests.py", tests]], () =>
-          run(JSON.stringify(parts), () => {}, "", "[]", undefined, tests, report),
+        const answer = await running(ctx, [source, tests], () =>
+          run(source, () => {}, "", "[]", undefined, tests, report),
         );
         checks.send();
         // Without an answer the check was stopped.
@@ -288,10 +265,10 @@ async function start(config: Config) {
     release: (_refs, sessions) => {
       for (const session of sessions) forget(session);
     },
-  });
+  };
 }
 
-world.starting(
+serve(
   fetch("config.json")
     .then((r) => r.json() as Promise<Config>)
     .then(start),

@@ -1,2 +1,12 @@
 Type some lines, then end the input.
+Register	Hexadecimal	Signed
+x0	0x0	0
+x1	0x9d	157
+x2	0x100	256
+x3	0x0	0
+x4	0x0	0
+x5	0x0	0
+x8	0x5d	93
+N	Z	C	V	pc	Instructions
+0	1	1	0	0x74	15
 The program wrote nothing to the memory.

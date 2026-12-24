@@ -47,7 +47,7 @@ interface Graph {
 interface Bindings {
   initSync(init: { module: WebAssembly.Module }): unknown;
   analyse(text: string): string;
-  run(prelude: string, text: string, firstLine: number, write: Write): string;
+  run(text: string, firstLine: number, write: Write): string;
   graph(): string;
 }
 
@@ -59,7 +59,7 @@ export const VERSION = __EGGLOG_VERSION__;
 export interface Engine {
   analyse(text: string): Analysis;
   /** Runs a program, whose first `firstLine` lines are the page's. */
-  run(prelude: string, text: string, firstLine: number, write: Write): Outcome;
+  run(text: string, firstLine: number, write: Write): Outcome;
   /** The e-graph of the last run, `null` without one, and the tables not drawn whole. */
   graph(): { graph: Graph | null; omitted: string[] } | null;
 }
@@ -83,9 +83,9 @@ export async function loadEngine(): Promise<Engine> {
   };
   return {
     analyse: (text) => guarded((b) => b.analyse(text)),
-    run: (prelude, text, firstLine, write) => {
+    run: (text, firstLine, write) => {
       try {
-        return guarded((b) => b.run(prelude, text, firstLine, write));
+        return guarded((b) => b.run(text, firstLine, write));
       } catch (error) {
         // A panic comes as an error of the glue's; what the machine ends is no panic.
         const spent = error instanceof WebAssembly.RuntimeError || error instanceof RangeError;

@@ -13,8 +13,8 @@
  *
  * How a program takes turns with the others and ends is in execute.ts.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { LastRuns } from "../last-run.ts";
 import { assemble, data } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
@@ -28,17 +28,12 @@ import { load, type Simulator } from "./simulator.ts";
 
 interface Config {
   dialect: Dialect["id"];
-  outputs: OutputDecl[];
 }
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** The text among `items`: a diagnostic belongs to `run`. */
 const words = (items: Item[]) => items.filter(({ kind }) => kind === "text/x-ansi");
 
-function start(config: Config) {
+function start(config: Config): Server {
   const dialect = DIALECTS[config.dialect];
   const fresh = load();
   /** The simulator that no run is in, if there is one. */
@@ -54,7 +49,7 @@ function start(config: Config) {
   const runs = new LastRuns<Left>();
 
   async function run(
-    { document: { text }, firstLine, signal }: ProduceContext,
+    { document: { text, firstLine }, signal }: ProduceContext,
     argv: string[],
     io: Omit<Console, "signal">,
   ): Promise<{ answer: { status: Status; items: Item[] }; left?: Left }> {
@@ -106,18 +101,17 @@ function start(config: Config) {
     return { status: last.status, items: [...last.end, ...show(last)] };
   }
 
-  serve({
+  return {
     name: dialect.tool,
-    outputs: config.outputs,
+    sideBySide: ["run", "registers", "memory", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, ({ argv }, read) => run(context, argv, { read, write: context.print })),
       registers: (context) => after("registers", context, (left) => left.registers),
       memory: (context) => after("memory", context, (left) => left.memory()),
-      listing: ({ document, firstLine }) => {
+      listing: ({ document: { text, firstLine } }) => {
         // It runs nothing, and is done with it at once.
         idle ??= fresh();
-        const { text } = document;
         const setup = text.split("\n").slice(0, firstLine).join("\n");
         const hidden = setup === "" ? new Set<number>() : data(idle, dialect, setup);
         const { problems, program } = assemble(idle, dialect, text);
@@ -126,10 +120,10 @@ function start(config: Config) {
           : { status: "error", items: errors(problems, firstLine) };
       },
     },
-  });
+  };
 }
 
-world.starting(
+serve(
   fetch("config.json")
     .then((response) => response.json() as Promise<Config>)
     .then(start),

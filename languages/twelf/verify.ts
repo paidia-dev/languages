@@ -15,7 +15,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 import type { Item, Position } from "@paidia/protocol";
 
 const [dir, examples] = process.argv.slice(2);
@@ -60,20 +60,22 @@ async function produce(
     onItems?: (items: Item[]) => void;
   } = {},
 ) {
-  const uri = pkg.open(hidden + code, { uri: `playground:///check/${++count}.elf` });
+  const text = hidden + code;
+  const uri = pkg.open(text, { uri: `playground:///check/${++count}.elf` });
   const firstLine = hidden.split("\n").length - 1;
   const { status, items } = await pkg.produce(
     {
       output,
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: output === "run" ? "run" : "demand",
-      ...(firstLine > 0 ? { firstLine } : {}),
     },
     { timeoutMs: 300_000, ...options },
   );
   return {
     status,
-    text: printedText(items),
+    text: itemsToText(
+      items.filter((i) => i.kind !== "application/vnd.playground.diagnostics+json"),
+    ),
     found: shown(
       items
         .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
@@ -288,7 +290,7 @@ expect("a syntax error", (await produce("run", "nat : (type.\n")).found, [
     `${NAT}p : nat -> type.\npl : p (s N) <- p N.\npr : p (s N) <- p N.\na : type.\na1 : a.\na2 : a <- p ${steps}.\n%query 2 * a.\n`,
     {
       signal: stop.signal,
-      onItems: (items) => printedText(items).includes("Solution 1") && searches(),
+      onItems: (items) => itemsToText(items).includes("Solution 1") && searches(),
     },
   ).then(
     ({ status }) => status,

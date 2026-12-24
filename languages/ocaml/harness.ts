@@ -8,8 +8,6 @@ import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import type { Item, Manifest } from "@paidia/protocol";
 
-export type Context = { name: string; text: string; role: "prelude" | "setup" | "tests" }[];
-
 /** The built package in `dir`, as its manifest and path. */
 export async function loadPackage(dir: string | undefined, script: string) {
   if (!dir) {
@@ -44,15 +42,19 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
   let counter = 0;
   const open = (text: string) =>
     pkg.open(text, { uri: `playground:///behaviour/doc${++counter}.ml` });
-  const produce = async (output: string, text: string, context?: Context, firstLine?: number) => {
+  /** An output of a text whose first `firstLine` lines are the page's, checked with `tests`. */
+  const produce = async (
+    output: string,
+    text: string,
+    { firstLine = 0, tests }: { firstLine?: number; tests?: string } = {},
+  ) => {
     const uri = open(text);
     return pkg.produce(
       {
         output,
-        textDocument: { uri },
-        trigger: output === "run" ? "run" : "demand",
-        ...(context ? { context } : {}),
-        ...(firstLine ? { firstLine } : {}),
+        textDocument: { uri, text, firstLine },
+        trigger: "run",
+        ...(tests === undefined ? {} : { tests }),
       },
       { timeoutMs: 60_000 },
     );

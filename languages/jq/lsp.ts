@@ -4,16 +4,12 @@
  * hover, completion and definitions from jq's functions (`functions.json`),
  * its syntax (syntax.ts) and what the filter defines (scan.ts).
  */
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import type { Builtin } from "./builtins.ts";
 import { checker } from "./engine.ts";
 import { asArgument, readMessages } from "./messages.ts";
 import { definitionOf, offsetAt, rangeOf, scan, tokenAt } from "./scan.ts";
 import { FORMATS, SYNTAX, VARIABLES } from "./syntax.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const FUNCTION = 3;
@@ -26,7 +22,7 @@ const WARNING = 2;
 
 const card = (code: string, text: string) => `\`\`\`jq\n${code}\n\`\`\`\n${text}`;
 
-async function start() {
+async function start(): Promise<Server> {
   const [module, functions] = await Promise.all([
     fetch("jq.wasm")
       .then((r) => r.arrayBuffer())
@@ -44,7 +40,7 @@ async function start() {
   /** The open documents, for the requests that name one by its URI alone. */
   const open = new Map<string, string>();
 
-  serve({
+  return {
     name: "jq",
     capabilities: {
       completionProvider: { triggerCharacters: ["$", "@"] },
@@ -135,7 +131,7 @@ async function start() {
           : null;
       },
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

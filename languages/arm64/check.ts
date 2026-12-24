@@ -601,14 +601,12 @@ hlt #0
 // A page's hidden setup stands before the reader's code: the lines named are the reader's.
 {
   const setup = ".macro print char\nmov x0, #\\char\nmsr console, x0\nmov x0, #0\n.endm\n";
-  const uri = workers.open(`${setup}print 'k'\nldr x0, [x0, #4096]\nhlt #0\n`, {
-    uri: "playground:///check/setup.s",
-  });
+  const text = `${setup}print 'k'\nldr x0, [x0, #4096]\nhlt #0\n`;
+  const uri = workers.open(text, { uri: "playground:///check/setup.s" });
   const { items } = await workers.produce({
     output: "run",
-    textDocument: { uri },
+    textDocument: { uri, text, firstLine: 5 },
     trigger: "run",
-    firstLine: 5,
   });
   expect(
     "a macro of the page's setup, and the reader's line",

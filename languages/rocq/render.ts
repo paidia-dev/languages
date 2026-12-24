@@ -58,30 +58,25 @@ export function plain(message: string): string {
  * a command's output (`Compute`, `Check`, `Print`, …) as information (3), its
  * "x is defined" notes as hints (4), and warnings and errors as 2 and 1.
  *
- * `offset` is the number of lines hidden before the document (a prelude and
- * a setup), `lines` the document's own: output of the hidden text before it is
- * not shown, output of the tests after it is, and a problem in either is
- * reported at the document's start or end, since it has no place in the text.
- * Of messages longer than `MOST_RUN` it shows a part of each command's (languages/_remote/messages.ts).
+ * `firstLine` is where the reader's code starts, after the page's own lines, and `lines` how many
+ * the document has: output of the page's lines is not shown, output of what follows the document
+ * (tests) is, and a problem in what follows is placed at the document's end, since it has no
+ * place in the text. Of messages longer than `MOST_RUN` it shows a part of each command's
+ * (languages/_remote/messages.ts).
  */
 export function renderRun(
   list: Diagnostic[],
-  offset = 0,
+  firstLine = 0,
   lines = Number.POSITIVE_INFINITY,
 ): Rendered {
   const place = (range: Range): Range => {
-    const shift = (p: Range["start"]) => ({ line: p.line - offset, character: p.character });
-    const start = shift(range.start);
-    if (start.line < 0) return { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-    if (start.line >= lines) {
-      const end = { line: Math.max(0, lines - 1), character: 0 };
-      return { start: end, end };
-    }
-    return { start, end: shift(range.end) };
+    if (range.start.line < lines) return range;
+    const end = { line: Math.max(0, lines - 1), character: 0 };
+    return { start: end, end };
   };
   const shown = list.filter((d) => {
     const severity = d.severity ?? 1;
-    return severity <= 2 || (severity === INFORMATION && d.range.start.line >= offset);
+    return severity <= 2 || (severity === INFORMATION && d.range.start.line >= firstLine);
   });
   const sorted = within(shown, MOST_RUN).sort(
     (a, b) =>

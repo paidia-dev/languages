@@ -58,15 +58,14 @@ interface Given {
 let count = 0;
 /** Opens a text and gives what produces its outputs, in the order of a run. */
 function program(syntax: Syntax, text: string, given: Given = {}) {
-  const { stdin, argv, firstLine, host = workers[syntax] } = given;
+  const { stdin, argv, firstLine = 0, host = workers[syntax] } = given;
   const uri = host.open(text, { uri: given.uri ?? `playground:///check/p${++count}` });
   return async (output: string): Promise<Produced> => {
     const { status, items } = await host.produce(
       {
         output,
-        textDocument: { uri },
+        textDocument: { uri, text, firstLine },
         trigger: output === "listing" ? "change" : "run",
-        ...(firstLine === undefined ? {} : { firstLine }),
         ...(stdin === undefined || output !== "run" ? {} : { stdin }),
         ...(argv === undefined || output !== "run" ? {} : { argv }),
       },

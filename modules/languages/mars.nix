@@ -250,7 +250,6 @@ let
       packages = self.packages.${pkgs.stdenv.hostPlatform.system};
       config = builtins.toJSON {
         dialect = id;
-        inherit outputs;
       };
     in
     cp.mkLanguage pkgs {

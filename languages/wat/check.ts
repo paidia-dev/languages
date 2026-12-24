@@ -45,16 +45,15 @@ async function produce(
   text: string,
   argv?: string[],
   output = "run",
-  firstLine?: number,
+  firstLine = 0,
 ): Promise<Produced> {
   const uri = open(run, text);
   const { status, items } = await run.produce(
     {
       output,
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: output === "run" ? "run" : "change",
       ...(argv ? { argv } : {}),
-      ...(firstLine === undefined ? {} : { firstLine }),
     },
     { timeoutMs: 60_000 },
   );

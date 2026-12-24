@@ -143,13 +143,18 @@ for (const variant of [0, 1]) {
     items.flatMap((i) => (i.kind.includes("diagnostics") ? (i.data as Diagnostic[]) : []));
   const run = async (
     text: string,
-    { files = [], ...params }: { files?: File[] } & Record<string, unknown> = {},
+    {
+      files = [],
+      firstLine = 0,
+      ...params
+    }: { files?: File[]; firstLine?: number } & Record<string, unknown> = {},
     options: Parameters<typeof pkg.produce>[1] = {},
   ) => {
     const uri = pkg.open(text, {
       context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
     });
-    const request = { output: "run", textDocument: { uri }, trigger: "run" as const, ...params };
+    const textDocument = { uri, text, firstLine };
+    const request = { output: "run", textDocument, trigger: "run" as const, ...params };
     const { status, items } = await pkg.produce(request, { timeoutMs: 20_000, ...options });
     return { status, items: items as Item[] };
   };

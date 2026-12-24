@@ -10,21 +10,24 @@
  * accumulates is never another's. The server takes no file beside the code: a program that
  * accumulates one is not checked here beyond its syntax, and says so.
  */
-import type { Position, Range } from "@paidia/protocol";
-import { type CompletionItem, type Diagnostic, type Document, serve } from "@paidia/worker";
+import type { Position } from "@paidia/protocol";
+import {
+  type CompletionItem,
+  type Diagnostic,
+  type Requests,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
+import { type Answer, withoutNulls } from "../answers.ts";
 import { Text } from "../text.ts";
 import { KEYWORDS, type Name, namesOf, variablesAt } from "./names.ts";
 import { placed } from "./program.ts";
-import { type Message, Server, Stopped } from "./server.ts";
-
-const scope = globalThis as unknown as {
-  playground: { starting(promise: Promise<unknown>): void };
-  fetch(path: string): Promise<Response>;
-};
+import { type Message, Server as Elpi, Stopped } from "./server.ts";
 
 type Builtin = [name: string, kind: string, declaration: string, documentation: string];
 
-const server = new Server();
+const server = new Elpi();
 /** Ends when the server that is loading has loaded. */
 let loading: Promise<unknown> = Promise.resolve();
 
@@ -56,7 +59,7 @@ const START: Position = { line: 0, character: 0 };
  * stopped at it. The server is then loaded anew, and the document not given to it again before
  * it changes.
  */
-async function about<T>(document: Document, ask: (file: Open) => T): Promise<T | undefined> {
+async function about<T>(document: TextDocument, ask: (file: Open) => T): Promise<T | undefined> {
   await loading;
   if (fatal.get(document.uri) === document.text) return undefined;
   try {
@@ -72,7 +75,7 @@ async function about<T>(document: Document, ask: (file: Open) => T): Promise<T |
 }
 
 /** The document in the server, checked, with the text it has now. */
-function current({ uri, text }: Document): Open {
+function current({ uri, text }: TextDocument): Open {
   let file = open.get(uri);
   if (file) {
     open.delete(uri);
@@ -123,7 +126,7 @@ const BROKEN = /^internal error: /;
 /** A file it does not find: it takes none. */
 const MISSING = /^Parser: File (\S+) not found in:/;
 
-async function diagnose(document: Document): Promise<Diagnostic[]> {
+async function diagnose(document: TextDocument): Promise<Diagnostic[]> {
   const file = await about(document, (f) => f);
   if (!file || file.diagnostics.some((d) => BROKEN.test(d.message))) return [STOPPED];
   const incomplete = file.diagnostics.some((d) => MISSING.test(d.message));
@@ -147,7 +150,7 @@ async function diagnose(document: Document): Promise<Diagnostic[]> {
 /** The fence of its hover names a grammar of its editor's extension. */
 const FENCE = /^```elpi-hover$/gm;
 
-async function hover(document: Document, position: Position): Promise<string | null> {
+async function hover(document: TextDocument, position: Position): Promise<string | null> {
   const found = await about(
     document,
     (file) => server.request("textDocument/hover", at(file, position)).result,
@@ -177,7 +180,11 @@ const item = ({ name, kind, detail }: Name): CompletionItem => ({
   ...(detail ? { detail } : {}),
 });
 
-function completion(builtins: Builtin[], { text }: Document, position: Position): CompletionItem[] {
+function completion(
+  builtins: Builtin[],
+  { text }: TextDocument,
+  position: Position,
+): CompletionItem[] {
   const own = namesOf(text);
   const names = new Set(own.map((n) => n.name));
   return [
@@ -193,53 +200,47 @@ function completion(builtins: Builtin[], { text }: Document, position: Position)
   ];
 }
 
-/** The documents of the host, as it last sent them. */
-const latest = new Map<string, Document>();
-
 /** A request the server answers itself, about a place or about the whole document. */
 const passed =
-  <T>(method: string, answer: (result: T, file: Open, uri: string) => unknown) =>
-  async (params: unknown) => {
-    const { textDocument, ...rest } = params as { textDocument: { uri: string } };
-    const document = latest.get(textDocument.uri);
-    if (!document) return null;
+  <M extends keyof Requests>(
+    method: M,
+    answer: (result: Answer<M>, file: Open, uri: string) => Answer<M> = (result) => result,
+  ) =>
+  async (
+    { textDocument: _, ...rest }: { textDocument: { uri: string } },
+    _signal: AbortSignal,
+    document: TextDocument,
+  ) => {
     const result = await about(document, (file) => {
       const { result } = server.request(method, { ...rest, textDocument: { uri: file.uri } });
-      return result ? answer(result as T, file, document.uri) : null;
+      return result ? answer(withoutNulls(result as Answer<M>), file, document.uri) : null;
     });
     return result ?? null;
   };
 
-async function start() {
+async function start(): Promise<Server> {
   const [{ semanticTokensProvider }, builtins] = await Promise.all([
     server.start(),
-    scope.fetch("builtins.json").then((response) => response.json() as Promise<Builtin[]>),
+    fetch("builtins.json").then((response) => response.json() as Promise<Builtin[]>),
   ]);
-  serve({
+  return {
     name: "elpi-lsp",
     version: "0.1.0",
-    capabilities: {
-      definitionProvider: true,
-      documentHighlightProvider: true,
-      semanticTokensProvider,
-    },
-    diagnose: (document) => {
-      latest.set(document.uri, document);
-      return diagnose(document);
-    },
+    capabilities: { semanticTokensProvider },
+    diagnose,
     hover,
     completion: (document, position) => completion(builtins, document, position),
     requests: {
       // Elpi's own library is no document of the host.
-      "textDocument/definition": passed<{ uri: string; range: Range }[]>(
-        "textDocument/definition",
-        (places, file, uri) =>
-          places.filter((p) => p.uri === file.uri).map(({ range }) => ({ uri, range })),
+      "textDocument/definition": passed("textDocument/definition", (places, file, uri) =>
+        [places ?? []]
+          .flat()
+          .flatMap((p) => ("uri" in p && p.uri === file.uri ? [{ uri, range: p.range }] : [])),
       ),
-      "textDocument/documentHighlight": passed("textDocument/documentHighlight", (r) => r),
-      "textDocument/semanticTokens/full": passed("textDocument/semanticTokens/full", (r) => r),
+      "textDocument/documentHighlight": passed("textDocument/documentHighlight"),
+      "textDocument/semanticTokens/full": passed("textDocument/semanticTokens/full"),
     },
-  });
+  };
 }
 
-scope.playground.starting(start());
+serve(start());

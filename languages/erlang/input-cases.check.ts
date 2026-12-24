@@ -74,7 +74,7 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
 }
 
 /**
- * A document whose first two lines the page put before the reader's code (`firstLine: 2`): what
+ * A document whose first two lines the page put before the reader's code (`firstLine` 2): what
  * the program prints of its lines counts them from the reader's own first, and names the other
  * lines as another file's. Places stay the document's.
  */
@@ -93,7 +93,7 @@ export async function checkHidden(
     for (const { name, text, says, places } of cases) {
       const uri = pkg.open(text);
       const { items } = await pkg.produce(
-        { output: "run", textDocument: { uri }, trigger: "run", firstLine: 2 },
+        { output: "run", textDocument: { uri, text, firstLine: 2 }, trigger: "run" },
         { timeoutMs: 120_000 },
       );
       const printed = items.map((i) => (i.data as { text?: string }).text ?? "").join("");

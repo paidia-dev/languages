@@ -169,7 +169,6 @@ let
               "run.js"
               "assembler.wasm"
               "asim.js"
-              "config.json"
             ];
             policy = "wasm";
             # `mrs x0, console' and Linux's `read' ask the reader for a line.
@@ -236,7 +235,6 @@ let
         cp ${arm64-workers}/{lsp,run}.js $out/
         cp ${arm64-asim}/* $out/
         cp ${toolchain.assembler}/* ${toolchain.licenses}/* $out/
-        cp ${pkgs.writeText "arm64-config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/arm64.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

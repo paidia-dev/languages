@@ -114,7 +114,6 @@ let
             files = [
               "run.js"
               "jq.wasm"
-              "config.json"
             ];
             policy = "wasm";
           }
@@ -129,8 +128,7 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.jq";
-            # The output's text without its colours; `expected' would hold their escapes.
-            expectedOutputs.run = "examples/${e.file}.expected";
+            expected = "examples/${e.file}.expected";
           }
           // (if e ? status then { inherit (e) status; } else { })
         )
@@ -177,7 +175,6 @@ let
         cp ${jq-workers}/{lsp,run}.js $out/
         cp ${jq-wasm}/* $out/
         cp ${jq-functions} $out/functions.json
-        cp ${pkgs.writeText "jq-config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/jq.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

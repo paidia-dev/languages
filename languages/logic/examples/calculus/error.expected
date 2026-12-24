@@ -1,1 +1,3 @@
 error: cannot parse the sequent: unexpected "-" at line 1, character 8, expected a formula
+1:8 error: unexpected "-" at line 1, character 8, expected a formula
+1:8 error: unexpected "-" at line 1, character 8, expected a formula

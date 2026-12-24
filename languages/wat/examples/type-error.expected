@@ -1,0 +1,2 @@
+4:6 error: type mismatch: expected i32, found i64
+6:40 error: type mismatch: expected f64 but nothing on stack

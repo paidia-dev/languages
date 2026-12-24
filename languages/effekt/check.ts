@@ -18,7 +18,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: check.ts <package-dir> <examples-dir>");
@@ -59,8 +59,8 @@ async function run(code: string): Promise<Run> {
       `${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 1 ? "error" : "warning"}: ${d.message.split("\n")[0]}`,
   );
   const sources = reported.map((d) => d.source ?? "");
-  const prints = items.filter((i) => i.kind === "text/x-ansi").map((i) => printedText([i]));
-  return { status: result.status, text: printedText(items), prints, diagnostics, sources };
+  const prints = items.filter((i) => i.kind === "text/x-ansi").map((i) => itemsToText([i]));
+  return { status: result.status, text: itemsToText(items), prints, diagnostics, sources };
 }
 
 let failed = 0;
@@ -97,7 +97,9 @@ for (const name of names.sort()) {
   const got = await run(`def main() = {\n  val n = "x"\n  println("${interpolation}")\n}\n`);
   expect(
     "a warning comes with a program that runs",
-    got.status === "ok" && got.text === "x\n" && got.diagnostics.some((d) => d.includes("warning")),
+    got.status === "ok" &&
+      got.prints.join("") === "x\n" &&
+      got.diagnostics.some((d) => d.includes("warning")),
     () => JSON.stringify(got),
   );
 }
@@ -108,7 +110,7 @@ for (const name of names.sort()) {
   expect(
     "a runtime error comes after what was printed",
     got.status === "error" &&
-      got.text === "before\n" &&
+      got.prints.join("") === "before\n" &&
       got.diagnostics.some((d) => d.includes("boom")),
     () => JSON.stringify(got),
   );
@@ -120,7 +122,7 @@ for (const name of names.sort()) {
   expect(
     "a program that waits: all it prints, each text when it comes, and an error after that",
     got.status === "error" &&
-      got.text === "one\ntwo\n" &&
+      got.prints.join("") === "one\ntwo\n" &&
       got.prints.includes("one\n") &&
       got.diagnostics.some((d) => d.includes("boom")),
     () => JSON.stringify(got),

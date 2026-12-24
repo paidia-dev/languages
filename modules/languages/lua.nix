@@ -170,7 +170,6 @@ let
                 files = [
                   "run.js"
                   "lua.wasm"
-                  "config.json"
                 ]
                 ++ added.files [ ".json" ];
                 policy = "wasm";
@@ -224,16 +223,6 @@ let
         cp ${lua-wasm}/lua.wasm $out/
         cp ${root + "/lua.tmLanguage.json"} $out/lua.tmLanguage.json
         cp ${lua-licenses}/* $out/
-        cp ${
-          pkgs.writeText "config.json" (
-            builtins.toJSON {
-              outputs = [
-                runOutput
-                bytecodeOutput
-              ];
-            }
-          )
-        } $out/config.json
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

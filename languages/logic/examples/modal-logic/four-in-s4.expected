@@ -1,2 +1,8 @@
 valid in S4
+⊢ w0 : □p → □□p    R→
+  w0 : □p ⊢ w0 : □p → □□p, w0 : □□p    R□
+    w0 : □p, w0 R w1 ⊢ w0 : □p → □□p, w0 : □□p, w1 : □p    R□
+      w0 : □p, w0 R w1, w1 R w2 ⊢ w0 : □p → □□p, w0 : □□p, w1 : □p, w2 : p    Trans
+        w0 : □p, w0 R w1, w1 R w2, w0 R w2 ⊢ w0 : □p → □□p, w0 : □□p, w1 : □p, w2 : p    L□
+          w0 : □p, w0 R w1, w1 R w2, w2 : p, w0 R w2 ⊢ w0 : □p → □□p, w0 : □□p, w1 : □p, w2 : p    ax
 no countermodel: valid in S4

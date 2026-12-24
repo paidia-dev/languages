@@ -1,0 +1,5 @@
+3:13 error: In environment
+n : nat
+Unable to unify "n" with "n + 1".
+4:1 error:  (in proof add_one): Attempt to save an incomplete proof
+(there are remaining open goals).

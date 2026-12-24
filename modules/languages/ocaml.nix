@@ -299,7 +299,7 @@ let
             name = "Tests";
             path = "examples/tests.ml";
             tests = "examples/tests.tests.ml";
-            expectedOutputs.check = "examples/tests.check.expected";
+            expected.check = "examples/tests.check.expected";
           }
           {
             name = "A type error";
@@ -371,7 +371,6 @@ in
             (root + "/lsp.ts")
             (root + "/lsp/pack.ts")
             (root + "/run.ts")
-            (root + "/outputs.json")
           ];
           script = "node languages/ocaml/build.ts $TMPDIR/glue";
           installPhase = "cp -r $TMPDIR/glue $out";

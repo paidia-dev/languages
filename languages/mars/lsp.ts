@@ -4,17 +4,13 @@
  * directives, registers and system calls, and the names the text defines (scan.ts). It never runs
  * the program.
  */
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { assemble } from "./assemble.ts";
 import type { Dialect, Help } from "./dialect.ts";
 import { DIALECTS } from "./dialects.ts";
 import { instructions } from "./help.ts";
 import { type Definition, definitionOf, definitions, wordAt } from "./scan.ts";
 import { load } from "./simulator.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, value: 12, keyword: 14, constant: 21 } as const;
@@ -25,7 +21,7 @@ const DEFINED: Record<Definition["kind"], string> = {
   macro: "A macro",
 };
 
-function start({ dialect: id }: { dialect: Dialect["id"] }) {
+function start({ dialect: id }: { dialect: Dialect["id"] }): Server {
   const dialect = DIALECTS[id];
   const simulator = load()();
   dialect.prepare(simulator);
@@ -109,7 +105,7 @@ function start({ dialect: id }: { dialect: Dialect["id"] }) {
   /** The open documents, for the requests that name one by its URI alone. */
   const open = new Map<string, string>();
 
-  serve({
+  return {
     name: dialect.tool,
     capabilities: {
       completionProvider: { triggerCharacters: id === "mips" ? [".", "$"] : ["."] },
@@ -141,10 +137,10 @@ function start({ dialect: id }: { dialect: Dialect["id"] }) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(
+serve(
   fetch("config.json")
     .then((response) => response.json() as Promise<{ dialect: Dialect["id"] }>)
     .then(start),

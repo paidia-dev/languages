@@ -136,7 +136,7 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
     document.documentElement.lang = "de";
     await window.harness.playground("lua", "german");
   });
-  await expect(page.locator("#german .pg-tab").first()).toHaveText("Ausgabe");
+  await expect(page.locator("#german").getByRole("tab").first()).toHaveText("Ausgabe");
 
   expect(violations, violations.join("\n")).toEqual([]);
 });

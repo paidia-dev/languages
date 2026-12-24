@@ -7,12 +7,14 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the
  * runner and not the editor.
  */
-import { type Diagnostic, type Document, type Position, serve } from "@paidia/worker";
+import {
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { type Analysis, loadEngine } from "./engine.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** The range of the whole text. */
 function whole(text: string) {
@@ -23,7 +25,7 @@ function whole(text: string) {
   };
 }
 
-async function start() {
+async function start(): Promise<Server> {
   const engine = await loadEngine();
   const texts = new Map<string, string>();
   // The document compiled last: hover and completion ask about the text just checked.
@@ -57,7 +59,7 @@ async function start() {
     return [{ range: whole(text), newText: formatted }];
   };
 
-  serve({
+  return {
     name: "uiua",
     version: engine.version,
     capabilities: {
@@ -65,7 +67,7 @@ async function start() {
       definitionProvider: true,
       documentFormattingProvider: true,
     },
-    diagnose: (document: Document): Diagnostic[] => {
+    diagnose: (document: TextDocument): Diagnostic[] => {
       texts.set(document.uri, document.text);
       return about(document.text, (a) => a.diagnostics());
     },
@@ -77,7 +79,7 @@ async function start() {
       "textDocument/definition": definition,
       "textDocument/formatting": formatting,
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

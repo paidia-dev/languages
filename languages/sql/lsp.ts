@@ -10,9 +10,10 @@
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
   type Position,
   serve,
+  type Server,
+  type TextDocument,
 } from "@paidia/worker";
 import { type Analysis, analyze } from "./analysis.ts";
 import { complete, hover } from "./context.ts";
@@ -20,11 +21,11 @@ import { type Databases, loadDatabases } from "./databases.ts";
 import { load, type Sqlite } from "./engine.ts";
 import { lineStarts, offsetAt, rangeAt } from "./text.ts";
 
-function start(sqlite: Sqlite, databases: Databases) {
+function start(sqlite: Sqlite, databases: Databases): Server {
   // The latest analysis of each document: diagnostics, hover and completion
   // of one version share it.
   const analyses = new Map<string, Analysis>();
-  const analysis = (document: Document): Analysis => {
+  const analysis = (document: TextDocument): Analysis => {
     const known = analyses.get(document.uri);
     if (known && known.text === document.text) return known;
     const fresh = analyze(sqlite, document.text, databases);
@@ -33,10 +34,10 @@ function start(sqlite: Sqlite, databases: Databases) {
     if (analyses.size > 8) analyses.delete(analyses.keys().next().value ?? "");
     return fresh;
   };
-  const offset = (document: Document, position: Position) =>
+  const offset = (document: TextDocument, position: Position) =>
     offsetAt(document.text, lineStarts(document.text), position);
 
-  serve({
+  return {
     name: "sqlite",
     capabilities: { completionProvider: { triggerCharacters: ["."] } },
     diagnose: (document): Diagnostic[] => {
@@ -51,10 +52,7 @@ function start(sqlite: Sqlite, databases: Databases) {
     hover: (document, position) => hover(analysis(document), offset(document, position)),
     completion: (document, position): CompletionItem[] =>
       complete(analysis(document), offset(document, position), [...databases.keys()]),
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(Promise.all([load(), loadDatabases()]).then((loaded) => start(...loaded)));
+serve(Promise.all([load(), loadDatabases()]).then((loaded) => start(...loaded)));

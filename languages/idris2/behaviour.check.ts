@@ -19,11 +19,20 @@ type Place = { line: number; character: number };
 type Range = { start: Place; end: Place };
 type Given = { stdin?: string; argv?: string[]; firstLine?: number; range?: Range };
 
-async function produce(output: string, text: string, given: Given = {}): Promise<Produced> {
+async function produce(
+  output: string,
+  text: string,
+  { firstLine = 0, ...given }: Given = {},
+): Promise<Produced> {
   const uri = outputs.open(text);
   const trigger = output === "run" ? "run" : "demand";
   try {
-    return await outputs.produce({ output, textDocument: { uri }, trigger, ...given });
+    return await outputs.produce({
+      output,
+      textDocument: { uri, text, firstLine },
+      trigger,
+      ...given,
+    });
   } finally {
     outputs.notify("textDocument/didClose", { textDocument: { uri } });
   }

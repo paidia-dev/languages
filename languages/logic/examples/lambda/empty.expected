@@ -1,1 +1,10 @@
 empty: no term has this type
+w0 (the model's world): nothing -> w1: a
+w0 (the model's world): nothing -> w2: nothing
+w1: a -> w3: a
+w2: nothing -> w3: a
+world	forces	sees
+w0 *		w1, w2
+w1	a	w3
+w2		w3
+w3	a	

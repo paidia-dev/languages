@@ -155,10 +155,10 @@ await expect(
   "AbortError, ok: B 4\nB 5\nB 6\n",
 );
 /** What the program ends with: its stderr, and its diagnostics with their lines. */
-async function ends(text: string, params: { firstLine?: number } = {}) {
+async function ends(text: string, { firstLine = 0 } = {}) {
   const uri = pkg.open(text, { uri: "playground:///check/Main.java" });
   const { status, items } = await pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run", stdin: "", ...params },
+    { output: "run", textDocument: { uri, text, firstLine }, trigger: "run", stdin: "" },
     { timeoutMs: 120_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });

@@ -64,9 +64,9 @@ test("what a syntax error is in is no note, and colours stay", () => {
 });
 
 test("a place in the hidden lines is theirs", () => {
-  const names = { main: "main.f90", hidden: "hidden lines", context: "context" };
-  const source = new Source(names, "x\ny", 1, "z");
-  const all = "/context:1:1: error: a\n/hidden lines:1:1: error: b\n/main.f90:1:1: error: c";
+  const names = { main: "main.f90", hidden: "hidden lines" };
+  const source = new Source(names, "x\ny", 1);
+  const all = "/other.f90:1:1: error: a\n/hidden lines:1:1: error: b\n/main.f90:1:1: error: c";
   expect(messages(all, source).map((m) => m.range?.start.line)).toEqual([undefined, 0, 1]);
 });
 

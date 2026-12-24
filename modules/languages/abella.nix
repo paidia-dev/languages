@@ -42,10 +42,9 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) abella-worker;
       inherit (engine pkgs) version web licences;
-      # Stepping, what is still checked, a name's detail, and the page's files.
+      # Stepping, what is still checked, and a name's detail.
       features = [
         "checking"
-        "documentContext"
         "inspect"
         "steps"
       ];
@@ -128,18 +127,18 @@ let
           {
             name = "Addition commutes";
             path = "examples/plus.thm";
-            expectedOutputs.run = "examples/plus.expected";
-            expectedOutputs.theorems = "examples/plus.theorems";
+            expected.run = "examples/plus.expected";
+            expected.theorems = "examples/plus.theorems";
           }
           {
             name = "Evaluation keeps types";
             path = "examples/subject-reduction.thm";
-            expectedOutputs.run = "examples/subject-reduction.expected";
+            expected.run = "examples/subject-reduction.expected";
           }
           {
             name = "A specification of the page's own";
             path = "examples/files.thm";
-            expectedOutputs.run = "examples/files.expected";
+            expected.run = "examples/files.expected";
             files = [
               {
                 path = "paths.sig";
@@ -154,18 +153,18 @@ let
           {
             name = "Infinite lists";
             path = "examples/streams.thm";
-            expectedOutputs.run = "examples/streams.expected";
+            expected.run = "examples/streams.expected";
           }
           {
             name = "A step left out";
             path = "examples/skip.thm";
-            expectedOutputs.run = "examples/skip.expected";
-            expectedOutputs.theorems = "examples/skip.theorems";
+            expected.run = "examples/skip.expected";
+            expected.theorems = "examples/skip.theorems";
           }
           {
             name = "A proof that fails";
             path = "examples/error.thm";
-            expectedOutputs.run = "examples/error.expected";
+            expected.run = "examples/error.expected";
             status = "error";
           }
         ];
@@ -214,7 +213,6 @@ in
           name = "abella-worker";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
-            (root + "/outputs.json")
             ../../languages/ocaml-script.ts
             ../../languages/text.ts
           ];

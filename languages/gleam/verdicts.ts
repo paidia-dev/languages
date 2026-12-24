@@ -6,7 +6,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
-import { Checks, testsOf, unequal } from "../checks.ts";
+import { Checks, unequal } from "../checks.ts";
 import type { Analysis, Problem } from "./compiler.ts";
 import type { Namespace } from "./link.ts";
 
@@ -88,8 +88,7 @@ export interface Host {
 }
 
 export async function check(ctx: ProduceContext, host: Host) {
-  const { document, context, signal } = ctx;
-  const tests = testsOf(context);
+  const { document, tests, signal } = ctx;
   if (tests === undefined) return "ok";
   const checks = new Checks(ctx);
   const program = document.text;

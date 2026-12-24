@@ -18,7 +18,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 import {
   type Diagnostic,
   ErrorCodes,
@@ -89,16 +89,19 @@ const words = (text: string) => text.split(/\s+/).join(" ").trim();
 try {
   for (const e of pkg.manifest.examples) {
     const text = await readFile(join(dir, e.path), "utf8");
-    const expected = e.expected === undefined ? "" : await readFile(join(dir, e.expected), "utf8");
+    const expected =
+      typeof e.expected === "string" ? await readFile(join(dir, e.expected), "utf8") : "";
     const uri = pkg.open(text);
+    let printed = "";
     for (const round of [1, 2]) {
       const result = await produce(uri, "run");
+      printed = itemsToText(result.items.filter((i) => i.kind !== DIAGNOSTICS_KIND));
       const status = e.status ?? "ok";
       const problems = result.items.some((i) => i.kind === DIAGNOSTICS_KIND);
       expect(
         `${e.name} (run ${round})`,
         result.status === status &&
-          printedText(result.items) === expected &&
+          itemsToText(result.items) === expected &&
           problems === (status === "error"),
         () => `status ${result.status}: ${JSON.stringify(result.items)}`,
       );
@@ -107,7 +110,7 @@ try {
       const said = await compiled(native, text);
       expect(
         `${e.name} (rocq compile)`,
-        words(said) === words(expected),
+        words(said) === words(printed),
         () => `rocq compile printed ${JSON.stringify(said)}`,
       );
     }
@@ -152,7 +155,7 @@ try {
     () => JSON.stringify({ tag, detail }),
   );
   const done = await produce(uri, "goals", after(proof, "all: reflexivity."));
-  expect("goals: a proof done says so", printedText(done.items) === "No goals.\n", () =>
+  expect("goals: a proof done says so", itemsToText(done.items) === "No goals.\n", () =>
     JSON.stringify(done.items),
   );
 
@@ -257,7 +260,8 @@ try {
       .filter((i) => i.kind === DIAGNOSTICS_KIND)
       .flatMap((i) => i.data as Diagnostic[])
       .map((d) => d.message);
-    return JSON.stringify([printedText(items), ...said]);
+    const printed = items.filter((i) => i.kind !== DIAGNOSTICS_KIND);
+    return JSON.stringify([itemsToText(printed), ...said]);
   };
   const proved = await psatz("x y", "2 * x * y <= x ^ 2 + y ^ 2", 2);
   const none = "psatz needs the solver CSDP, which is not here.";
@@ -295,7 +299,7 @@ try {
   const run = await produce(longUri, "run");
   const seconds = Math.ceil((performance.now() - started) / 1000);
   stop();
-  const text = printedText(run.items);
+  const text = itemsToText(run.items);
   expect(
     "a long Search: a part of it, and all of the other commands",
     run.status === "error" &&

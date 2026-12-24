@@ -1,2 +1,11 @@
 Hello, world!
+Register	Hexadecimal	Signed
+rax	0x3c	60
+rcx	0x401018	4198424
+rdx	0xe	14
+rsi	0x402000	4202496
+rdi	0x0	0
+r11	0x202	514
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	1	0	1	0	0	0	0x40101f	8
 No write to the memory was seen.

@@ -260,7 +260,7 @@ let
             path = "examples/${e.file}.mzn";
           }
           // lib.optionalAttrs (e.shows != [ ]) {
-            expectedOutputs = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
+            expected = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
@@ -285,7 +285,7 @@ let
 
         This build (modules/languages/minizinc.nix): https://github.com/paidia-dev/languages
         EOF
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs version; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
         cp ${root}/minizinc.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

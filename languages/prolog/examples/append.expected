@@ -1,7 +1,18 @@
 ?- append([1, 2], [3, 4], List).
+List
+[1, 2, 3, 4]
 ?- append(Front, [3], [1, 2, 3]).
+Front
+[1, 2]
 ?- append(Front, Back, [a, b, c]).
+Front	Back
+[]	[a, b, c]
+[a]	[b, c]
+[a, b]	[c]
+[a, b, c]	[]
 ?- append(_, [Last], [a, b, c]).
+Last
+c
 ?- forall(member(X, [1, 2, 3]), (Y is X * X, format("~w squared is ~w~n", [X, Y]))).
 1 squared is 1
 2 squared is 4

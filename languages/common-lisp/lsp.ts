@@ -12,7 +12,7 @@
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
+  type TextDocument,
   type Position,
   serve,
 } from "@paidia/worker";
@@ -25,7 +25,6 @@ import { type Atom, changesReader, type Datum, nameOf, read, within } from "./re
 import { isCalled, signature, type Word, written } from "./words.ts";
 
 const scope = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
   importScripts(...paths: string[]): void;
 };
 
@@ -55,7 +54,7 @@ async function start(): Promise<void> {
     { print: () => {}, told: (what, text) => told(what, text) },
   );
 }
-scope.playground.starting(start());
+self.playground.starting(start());
 
 /** What is not read: `#.` runs code, `#1=` can hold itself, and `1d99999999` takes too long. */
 const unreadable = (datum: Datum) =>
@@ -65,7 +64,7 @@ const unreadable = (datum: Datum) =>
 
 const SEVERITY = { error: 1, warning: 2, hint: 4 } as const;
 
-async function diagnose(document: Document): Promise<Diagnostic[]> {
+async function diagnose(document: TextDocument): Promise<Diagnostic[]> {
   const { text } = document;
   const { forms, errors } = read(text);
   const problems: Problem[] = errors.map((e) => ({ ...e, severity: "error" }));
@@ -154,7 +153,7 @@ function describeWord(word: Word): string {
   return [code(signature(word)), told, kind].filter(Boolean).join("\n\n");
 }
 
-function hover(document: Document, position: Position): string | null {
+function hover(document: TextDocument, position: Position): string | null {
   const { text } = document;
   const { forms, atom } = symbolAt(text, new Lines(text).offset(position));
   if (!atom) return null;
@@ -182,7 +181,7 @@ const KIND: Record<string, number> = {
   type: 25,
 };
 
-function completion(document: Document, position: Position): CompletionItem[] {
+function completion(document: TextDocument, position: Position): CompletionItem[] {
   const { text } = document;
   const offset = new Lines(text).offset(position);
   const { forms, form } = symbolAt(text, offset);

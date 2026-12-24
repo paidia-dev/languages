@@ -1,2 +1,8 @@
 Hello, world!
+Register	Hexadecimal	Signed
+$at ($1)	0x10010000	268500992
+$v0 ($2)	0x0000000a	10
+$a0 ($4)	0x10010000	268500992
+hi	lo	pc	Instructions
+0x00000000	0x00000000	0x00400018	6
 The program wrote nothing to the memory.

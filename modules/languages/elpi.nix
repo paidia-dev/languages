@@ -144,7 +144,6 @@ let
                   "tail-calls"
                 ];
                 policy = "wasm";
-                features = [ "documentContext" ];
               }
               {
                 runtime = "js";
@@ -154,7 +153,6 @@ let
                   "web_api.bc.js"
                 ];
                 policy = "wasm";
-                features = [ "documentContext" ];
               }
             ];
           }
@@ -164,17 +162,17 @@ let
           {
             name = "Types for the lambda calculus";
             path = "examples/types.elpi";
-            expectedOutputs.run = "examples/types.expected";
+            expected.run = "examples/types.expected";
           }
           {
             name = "Goals that wait";
             path = "examples/constraints.elpi";
-            expectedOutputs.run = "examples/constraints.expected";
+            expected.run = "examples/constraints.expected";
           }
           {
             name = "Files beside the code";
             path = "examples/files.elpi";
-            expectedOutputs.run = "examples/files.expected";
+            expected.run = "examples/files.expected";
             files = [
               {
                 path = "family.elpi";
@@ -189,12 +187,12 @@ let
           {
             name = "Arguments and input";
             path = "examples/input.elpi";
-            expectedOutputs.run = "examples/input.expected";
+            expected.run = "examples/input.expected";
           }
           {
             name = "A type error";
             path = "examples/error.elpi";
-            expectedOutputs.run = "examples/error.expected";
+            expected.run = "examples/error.expected";
             status = "error";
           }
         ];
@@ -249,7 +247,7 @@ in
           name = "elpi-workers";
           files = [
             sources
-            (root + "/outputs.json")
+            ../../languages/answers.ts
             ../../languages/ocaml-script.ts
             ../../languages/text.ts
           ];

@@ -7,7 +7,7 @@
  *   node languages/go/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
-import { type Produced, type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type Produced, type ProduceOptions, startPackage } from "@paidia/core/conformance";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -22,13 +22,16 @@ type Given = { stdin?: string; argv?: string[]; firstLine?: number };
 async function produce(
   output: string,
   text: string,
-  given: Given = {},
-  options?: RunOptions,
+  { firstLine = 0, ...given }: Given = {},
+  options?: ProduceOptions,
 ): Promise<Produced> {
   const uri = pkg.open(text);
   const trigger = output === "run" ? "run" : "change";
   try {
-    return await pkg.produce({ output, textDocument: { uri }, trigger, ...given }, options);
+    return await pkg.produce(
+      { output, textDocument: { uri, text, firstLine }, trigger, ...given },
+      options,
+    );
   } finally {
     pkg.notify("textDocument/didClose", { textDocument: { uri } });
   }
@@ -57,7 +60,7 @@ function shown({ status, items }: Produced) {
 
 const main = (imports: string[], body: string) =>
   `package main\n\nimport (\n${imports.map((i) => `\t"${i}"\n`).join("")})\n\nfunc main() {\n${body}\n}\n`;
-const run = async (text: string, given?: Given, options?: RunOptions) =>
+const run = async (text: string, given?: Given, options?: ProduceOptions) =>
   shown(await produce("run", text, given, options));
 const ok = (out: string) => ({ status: "ok", out, err: "", places: [] });
 

@@ -6,16 +6,12 @@
  * Nothing of the script runs here: the run worker is a separate one (run.ts).
  */
 import type { Range } from "@paidia/protocol";
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { BUILTINS, KEYWORDS, PARAMETERS } from "./docs.ts";
 import type { Finding } from "./findings.ts";
 import type { Help } from "./help.ts";
 import { type Definition, definitions, isCommand, wordAt } from "./scan.ts";
 import { check } from "./shellcheck.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, module: 9, keyword: 14 } as const;
@@ -86,7 +82,7 @@ const overlaps = (a: Range, b: Range) =>
   (a.start.line - b.end.line || a.start.character - b.end.character) <= 0 &&
   (b.start.line - a.end.line || b.start.character - a.end.character) <= 0;
 
-async function start() {
+async function start(): Promise<Server> {
   const [shellcheck, help] = await Promise.all([
     fetch("shellcheck.wasm")
       .then((r) => r.arrayBuffer())
@@ -95,7 +91,7 @@ async function start() {
   ]);
   /** The findings of each document as last checked, for its code actions. */
   const checked = new Map<string, Finding[]>();
-  serve({
+  return {
     name: "shell",
     capabilities: {
       codeActionProvider: { codeActionKinds: ["quickfix"] },
@@ -109,19 +105,24 @@ async function start() {
     hover: (document, position) => hover(help, document.text, position),
     completion: (document, position) => completion(help, document.text, position),
     requests: {
-      "textDocument/codeAction": (params) => {
-        const { textDocument, range } = params as { textDocument: { uri: string }; range: Range };
+      "textDocument/codeAction": ({ textDocument, range }) => {
         return (checked.get(textDocument.uri) ?? [])
-          .filter((f) => f.fix !== undefined && overlaps(f.range, range))
-          .map(({ fix, ...diagnostic }) => ({
-            title: `Fix ${diagnostic.code}: ${diagnostic.message}`,
-            kind: "quickfix",
-            diagnostics: [diagnostic],
-            edit: { changes: { [textDocument.uri]: fix } },
-          }));
+          .filter((f) => overlaps(f.range, range))
+          .flatMap(({ fix, ...diagnostic }) =>
+            fix
+              ? [
+                  {
+                    title: `Fix ${diagnostic.code}: ${diagnostic.message}`,
+                    kind: "quickfix",
+                    diagnostics: [diagnostic],
+                    edit: { changes: { [textDocument.uri]: fix } },
+                  },
+                ]
+              : [],
+          );
       },
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

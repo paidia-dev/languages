@@ -7,33 +7,29 @@
  *   check   runs the page's tests, by ExUnit, after the program (docs/plan.md L67)
  *   quoted  the text's syntax tree, as Elixir shows a quoted expression
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
-import { Checks, Report, secret, testsOf } from "../checks.ts";
-import { type Answer, type Finding, Halted, world } from "../erlang/machine.ts";
+import { serve, type Server } from "@paidia/worker";
+import { Checks, Report, secret } from "../checks.ts";
+import { type Answer, type Finding, Halted } from "../erlang/machine.ts";
 import { ended, placed, runner, written } from "../erlang/output.ts";
-import { program, setupFiles } from "../erlang/places.ts";
+import { program } from "../erlang/places.ts";
 import { FILE, startElixir } from "./machine.ts";
 
 const TESTS = "tests.exs";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-async function serveOutputs(): Promise<void> {
+async function serveOutputs(): Promise<Server> {
   const [config, { ask, run }] = await Promise.all([
-    fetch("config.json").then(
-      (r) => r.json() as Promise<{ version: string; outputs: OutputDecl[] }>,
-    ),
+    fetch("config.json").then((r) => r.json() as Promise<{ version: string }>),
     runner(startElixir, "elixir", FILE),
   ]);
-  serve({
+  return {
     name: "elixir",
     version: config.version,
-    outputs: config.outputs,
+    sideBySide: ["run", "check", "quoted"],
     produce: {
       run,
       check: async (asked) => {
-        const { document, firstLine, context, signal } = asked;
-        const tests = testsOf(context);
+        const { document, tests, signal } = asked;
         if (tests === undefined) return "ok";
         const checks = new Checks(asked);
         const mark = secret();
@@ -49,7 +45,7 @@ async function serveOutputs(): Promise<void> {
           mark,
         );
         const marked = (list: Finding[]) => {
-          const data = placed(list, document.text, "elixir", firstLine);
+          const data = placed(list, document, "elixir");
           return data.length > 0 ? [{ kind: DIAGNOSTICS, data }] : [];
         };
         let answer: Answer;
@@ -57,11 +53,10 @@ async function serveOutputs(): Promise<void> {
           answer = await ask(
             {
               do: "run",
-              ...program(document.text, firstLine),
+              ...program(document),
               file: FILE,
               stdin: "",
               argv: [],
-              setup: setupFiles(context),
               tests,
               mark,
             },
@@ -85,15 +80,15 @@ async function serveOutputs(): Promise<void> {
         checks.add({ name: TESTS, ok: false, message: answer.tests ?? why });
         return "error";
       },
-      quoted: async ({ document, firstLine, signal }) => {
-        const { text } = program(document.text, firstLine);
+      quoted: async ({ document, signal }) => {
+        const { text } = program(document);
         const answer = await ask({ do: "quoted", text, file: FILE }, signal);
-        if (answer.status !== "ok") return ended(answer, document.text, "elixir", firstLine);
+        if (answer.status !== "ok") return ended(answer, document, "elixir");
         const data = { language: "elixir", text: answer.text ?? "" };
         return { status: "ok", items: [{ kind: "application/vnd.playground.code+json", data }] };
       },
     },
-  });
+  };
 }
 
-world.starting(serveOutputs());
+serve(serveOutputs());

@@ -1,8 +1,6 @@
 /**
  * What both workers of the Scala package give the compiler and take from it: the document as
- * `Main.scala`, a page's hidden files beside it as files of their own, and the compiler's
- * diagnostics as LSP's. Scala compiles several files together, so a prelude or setup needs no
- * splicing and the document's positions stay its own.
+ * `Main.scala`, the site's own code beside it, and the compiler's diagnostics as LSP's.
  */
 import type { Diagnostic } from "@paidia/worker";
 import type { ForkDiagnostic, SourceFile } from "./compiler.ts";
@@ -10,18 +8,11 @@ import type { ForkDiagnostic, SourceFile } from "./compiler.ts";
 /** The document's file name, as diagnostics name it. */
 export const MAIN = "Main.scala";
 
-/** The document, the site's own code and the hidden files that go with it, in order, as files. */
-export function sources(
-  text: string,
-  own: readonly SourceFile[] = [],
-  context: readonly { text: string }[] = [],
-): SourceFile[] {
-  return [
-    ...own,
-    ...context.map((c, i) => ({ path: `Context${i + 1}.scala`, content: c.text })),
-    { path: MAIN, content: text },
-  ];
-}
+/** The site's own code, then the document, as files. */
+export const sources = (text: string, own: readonly SourceFile[] = []): SourceFile[] => [
+  ...own,
+  { path: MAIN, content: text },
+];
 
 /** A fork diagnostic as LSP's; positions from 0 in both. */
 export function toLsp(d: ForkDiagnostic): Diagnostic {
@@ -41,7 +32,7 @@ export function toLsp(d: ForkDiagnostic): Diagnostic {
 }
 
 /**
- * The diagnostics of the document; one in a hidden file, or of none, is placed at the document's
+ * The diagnostics of the document; one in another file, or of none, is placed at the document's
  * start with its file and line named. A warning in the site's own code, by the files in `own`, is
  * for the site's author, who saw it when the package was built.
  */

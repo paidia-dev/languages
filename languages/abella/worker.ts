@@ -17,14 +17,13 @@ import type { Item, Position } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
+  type TextDocument,
   type ProduceContext,
   serve,
 } from "@paidia/worker";
 import { type Checked, Documents, type File, stepping } from "./checked.ts";
 import { Engine, type Outcome } from "./engine.ts";
 import { boundIn, COMMANDS, illegalAt, nameAt, namesOf, TACTICS, WORDS } from "./names.ts";
-import { OUTPUTS } from "./outputs.ts";
 import { START, stepTarget } from "./positions.ts";
 import {
   CODE_KIND,
@@ -42,11 +41,6 @@ import {
   TABLE_KIND,
 } from "./render.ts";
 
-const scope = globalThis as unknown as {
-  playground: { starting(promise: Promise<unknown>): void };
-  fetch(path: string): Promise<Response>;
-};
-
 /** The time one command may take, in ms: while the reader types, for the goals, and on Run. */
 const TYPING = 3000;
 const ASKED = 15_000;
@@ -61,10 +55,10 @@ const documents = new Documents(engine);
 /** Abella's own specifications, by name. */
 let specifications: Record<string, { sig: string; mod: string }> = {};
 
-scope.playground.starting(
+self.playground.starting(
   Promise.all([
     engine.restart(),
-    scope.fetch("specifications.json").then(async (response) => {
+    fetch("specifications.json").then(async (response) => {
       specifications = (await response.json()) as typeof specifications;
     }),
   ]),
@@ -73,7 +67,7 @@ scope.playground.starting(
 // --- The files beside a document --------------------------------------------
 
 /** The files a document sees: the page's, and Abella's own specifications it names. */
-function filesOf({ text, files: page }: Document): string {
+function filesOf({ text, files: page }: TextDocument): string {
   const own = page.map(({ name, text }): File => [name, text]);
   const names = new Set(own.map(([name]) => name));
   const files = [...own];
@@ -85,7 +79,7 @@ function filesOf({ text, files: page }: Document): string {
   return JSON.stringify(files);
 }
 
-const checkedOf = (document: Document): Checked =>
+const checkedOf = (document: TextDocument): Checked =>
   documents.open(document.uri, document.text, filesOf(document));
 
 // --- Problems ----------------------------------------------------------------
@@ -219,10 +213,10 @@ async function check(
 // --- The editor --------------------------------------------------------------
 
 /** The document as the editor's side last had it. */
-const latest = new Map<string, Document>();
+const latest = new Map<string, TextDocument>();
 
 /** Tells the host what is still to be checked up to `end`, once that takes a while. */
-function telling(document: Document, checked: Checked, end: number) {
+function telling(document: TextDocument, checked: Checked, end: number) {
   const began = performance.now();
   return (index: number) => {
     if (performance.now() - began < 100) return;
@@ -231,7 +225,7 @@ function telling(document: Document, checked: Checked, end: number) {
   };
 }
 
-async function diagnose(document: Document): Promise<Diagnostic[]> {
+async function diagnose(document: TextDocument): Promise<Diagnostic[]> {
   latest.set(document.uri, document);
   const checked = checkedOf(document);
   const stop = () => latest.get(document.uri) !== document;
@@ -252,7 +246,7 @@ function place(checked: Checked, offset: number) {
 
 const SPECIFICATION = /^\s*Specification\s+"([^"]+)"/;
 
-async function hover(document: Document, position: Position): Promise<string | null> {
+async function hover(document: TextDocument, position: Position): Promise<string | null> {
   const checked = checkedOf(document);
   const offset = checked.text.offset(position);
   const { before, command } = place(checked, offset);
@@ -291,7 +285,7 @@ const NAME_KINDS: Record<string, number> = {
 };
 const KEYWORD = 14;
 
-async function completion(document: Document, position: Position): Promise<CompletionItem[]> {
+async function completion(document: TextDocument, position: Position): Promise<CompletionItem[]> {
   const checked = checkedOf(document);
   const { before } = place(checked, checked.text.offset(position));
   const { done } = await checked.advance(before, { ms: TYPING });
@@ -344,7 +338,7 @@ async function goals(ctx: ProduceContext) {
   const text: string[] = [...printed];
   if (last?.status === "failed") {
     const { range, message } = failure(checked, done, last, ASKED);
-    text.push(`Error at ${lineName(range.start.line, ctx.firstLine)}: ${message}`);
+    text.push(`Error at ${lineName(range.start.line, ctx.document.firstLine)}: ${message}`);
   }
   if (!proof && text.length === 0) text.push("No proof is open here.");
   if (text.length > 0) items.push({ kind: "text/plain", data: printedText(text) });
@@ -384,7 +378,7 @@ async function run(ctx: ProduceContext) {
       next = index + 1;
       const command = checked.commands[index] as Checked["commands"][number];
       const printed = heard(outcome.said).printed.filter((m) => m !== "Proof completed");
-      if (command.line <= ctx.firstLine || printed.length === 0) return;
+      if (command.line <= ctx.document.firstLine || printed.length === 0) return;
       const source = checked.text.range(command.start, command.end);
       items.push(
         { kind: CODE_KIND, data: { language: "abella", text: command.text }, source },
@@ -399,7 +393,7 @@ async function run(ctx: ProduceContext) {
   if (!failed) {
     const { said, theorems } = await checked.at(done, (mark) => ({
       said: engine.finish(mark).said,
-      theorems: engine.theorems(mark, named(checked, done, ctx.firstLine)),
+      theorems: engine.theorems(mark, named(checked, done, ctx.document.firstLine)),
     }));
     const proved = theorems.filter(([, , how]) => how === "proved").length;
     const checkedTo = quit ? "Checked up to Quit." : "Checked.";
@@ -426,7 +420,7 @@ async function theorems(ctx: ProduceContext) {
   if (wrong.length > 0)
     return { status: "error" as const, items: [{ kind: DIAGNOSTICS_KIND, data: wrong }] };
   const rows = await checked.at(done, (mark) =>
-    engine.theorems(mark, named(checked, done, ctx.firstLine)),
+    engine.theorems(mark, named(checked, done, ctx.document.firstLine)),
   );
   if (rows.length === 0) return "ok" as const;
   const data = {
@@ -437,7 +431,7 @@ async function theorems(ctx: ProduceContext) {
 }
 
 /** The detail of a name of the goals. */
-async function inspect(document: Document, item: string, tag: string) {
+async function inspect(document: TextDocument, item: string, tag: string) {
   const position = parseGoalsId(item);
   const found = parseTagId(tag);
   if (!position || !found) return null;
@@ -460,13 +454,11 @@ async function inspect(document: Document, item: string, tag: string) {
 const serving = serve({
   name: "abella",
   version: "0.1.0",
-  outputs: OUTPUTS,
-  features: ["documentContext"],
-  capabilities: { definitionProvider: true },
   diagnose,
   hover,
   completion,
   requests: { "textDocument/definition": definition },
+  sideBySide: ["goals", "run", "theorems"],
   produce: { goals, run, theorems },
   async step({ document, from, to, signal }) {
     const checked = checkedOf(document);

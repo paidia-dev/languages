@@ -1,12 +1,10 @@
 /** The files of a package both workers read (modules/languages/_dotnet/default.nix makes them). */
-import type { OutputDecl } from "@paidia/protocol";
 import { unpack } from "./pack.ts";
 
 export interface Config {
   /** The package's language, which its messages name as their source: `csharp` or `fsharp`. */
   language: "csharp" | "fsharp";
   version: string;
-  outputs: OutputDecl[];
 }
 
 const get = async (path: string) => {

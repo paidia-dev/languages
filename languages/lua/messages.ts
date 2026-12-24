@@ -64,17 +64,16 @@ export function syntaxRange(text: string, located: Located): Range {
 export const LINE_BREAK = /\r\n|\n\r|\r|\n/;
 
 /**
- * A message with the lines of the context files taken out of its line
- * numbers. The run puts `offset` lines of context in front of the program
- * (run.ts), so Lua counts from there: `main.lua:7:` is line `7 - offset` of
- * the program, and a line within the context is `context:N:`. Only what Lua
- * itself wrote is changed: an error message a program builds by hand keeps
- * Lua's numbers.
+ * A message with its lines counted from the reader's first. Lua counts the
+ * `firstLine` lines that the page put before it too: `main.lua:7:` is line
+ * `7 - firstLine` of the reader's, and one of the page's is `setup:N:`. Only
+ * what Lua itself wrote is changed: an error message a program builds by hand
+ * keeps Lua's numbers.
  */
-export function programLines(message: string, offset: number): string {
-  if (offset === 0) return message;
+export function programLines(message: string, firstLine: number): string {
+  if (firstLine === 0) return message;
   return message.replace(/main\.lua:(\d+):/g, (_, n: string) =>
-    Number(n) > offset ? `${CHUNK}:${Number(n) - offset}:` : `context:${n}:`,
+    Number(n) > firstLine ? `${CHUNK}:${Number(n) - firstLine}:` : `setup:${n}:`,
   );
 }
 

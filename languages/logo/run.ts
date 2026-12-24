@@ -9,8 +9,8 @@
  * with FOREVER, is stopped here after `limitMs` and its drawing shown; the host's timeout is for
  * one that does not give way.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { Drawing } from "./drawing.ts";
 import {
   type Failure,
@@ -24,10 +24,6 @@ import {
 import { diagnostic, report } from "./places.ts";
 
 declare const __LOGO_VERSION__: string;
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** The canvas, in turtle steps. The turtle starts in its middle. */
 const SIZE = 600;
@@ -43,7 +39,6 @@ const ANSI = new Map(
 
 /** `config.json`: `limitMs` is how long a program may run. */
 interface Config {
-  outputs: OutputDecl[];
   limitMs: number;
 }
 
@@ -54,15 +49,16 @@ const WAIT = Object.assign((_time: unknown) => {}, {
   primitive: true,
 });
 
-async function start({ outputs, limitMs }: Config) {
+async function start({ limitMs }: Config): Promise<Server> {
   const { LogoInterpreter, newTurtle } = loadLogo();
 
-  serve({
+  return {
     name: "logo",
     version: __LOGO_VERSION__,
-    outputs,
+    sideBySide: ["run"],
     produce: {
-      run: async ({ document, context, firstLine, emit, stdin, signal }) => {
+      run: async ({ document, emit, stdin, signal }) => {
+        const { firstLine } = document;
         let pending = "";
         // A program that never ends (the timeout) shows what it printed before: the first writes
         // go at once, and only one that prints much has the rest sent every 40 ms.
@@ -109,8 +105,6 @@ async function start({ outputs, limitMs }: Config) {
         }, limitMs);
         let failed: Failure | undefined;
         try {
-          for (const c of context)
-            if (c.role === "prelude" || c.role === "setup") await logo.run(c.text);
           follow(logo, document.text);
           await logo.run(document.text);
         } catch (error) {
@@ -145,10 +139,10 @@ async function start({ outputs, limitMs }: Config) {
         return { status: "error", items };
       },
     },
-  });
+  };
 }
 
-world.starting(
+serve(
   fetch("config.json")
     .then((r) => r.json() as Promise<Config>)
     .then(start),

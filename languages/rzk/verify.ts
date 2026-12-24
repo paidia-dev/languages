@@ -15,7 +15,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 import type { Goals, Item, Position } from "@paidia/protocol";
 
 const [dir, examples] = process.argv.slice(2);
@@ -71,22 +71,22 @@ async function produce(
     onStep?: (step: string) => void;
   } = {},
 ) {
-  const uri = pkg.open(hidden + code, { uri: `playground:///check/${++count}.rzk` });
+  const text = hidden + code;
+  const uri = pkg.open(text, { uri: `playground:///check/${++count}.rzk` });
   const firstLine = hidden.split("\n").length - 1;
   const { status, items } = await pkg.produce(
     {
       output,
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: output === "run" ? "run" : "demand",
       ...(at ? { range: { start: at, end: at } } : {}),
-      ...(firstLine > 0 ? { firstLine } : {}),
     },
     { timeoutMs: 300_000, onStep, ...(signal ? { signal } : {}) },
   );
   const of = (kind: string): Item[] => items.filter((i) => i.kind === kind);
   return {
     status,
-    text: printedText(items),
+    text: itemsToText(items),
     found: shown(
       of("application/vnd.playground.diagnostics+json").flatMap((i) => i.data as Diagnostic[]),
     ),
@@ -210,7 +210,7 @@ const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
     "hidden lines: of what they compute, draw or leave open only that there is a hole",
     [text, found, goals, diagrams.images],
     [
-      "Computing NF for l\n  ?mine\nChecked, with 2 holes left to fill, 1 of them in the hidden lines.\n",
+      "Computing NF for l\n  ?mine\nChecked, with 2 holes left to fill, 1 of them in the hidden lines.\n33:18 warning: Hole ?mine\n  Goal: U\n",
       ["33:18-23 warning: Hole ?mine Goal: U"],
       [["?mine", "⊢ U"]],
       [],
@@ -228,7 +228,7 @@ const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
     [
       "Checked, with 1 hole left in the hidden lines. 1 postulate in the hidden lines is taken without a proof.\n",
       "1 hole in the hidden lines before the code.\n",
-      "1 hole in the hidden lines before the code.\n",
+      "?\n====\nU\n1 hole in the hidden lines before the code.\n",
     ],
   );
   const document = `# A note on \`#define\`\n\n\`\`\`rzk\n#lang rzk-1\n#compute-nf Unit\n`;

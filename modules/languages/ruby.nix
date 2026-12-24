@@ -249,7 +249,13 @@ let
           (example "Strings, blocks and a hash" "hello")
           (example "Data and pattern matching" "shapes")
           (
-            example "A class with Enumerable" "modules" // { expectedOutputs.types = "examples/modules.types"; }
+            example "A class with Enumerable" "modules"
+            // {
+              expected = {
+                run = "examples/modules.expected";
+                types = "examples/modules.types";
+              };
+            }
           )
           (example "Lazy sequences and a fiber" "lazy")
           (example "An uncaught exception" "runtime-error" // { status = "error"; })
@@ -269,7 +275,7 @@ let
         cp ${
           pkgs.writeText "config.json" (
             builtins.toJSON {
-              inherit outputs version;
+              inherit version;
             }
           )
         } $out/config.json

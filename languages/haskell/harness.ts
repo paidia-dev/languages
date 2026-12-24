@@ -4,7 +4,8 @@
  * checks (`check.ts`, `packages.check.ts`, `stop.check.ts`): programs to run, and
  * positions to ask about.
  */
-import { printedText, type RunOptions, startPackage } from "@paidia/core/conformance";
+import { itemsToText, type ProduceOptions, startPackage } from "@paidia/core/conformance";
+import type { Item } from "@paidia/protocol";
 
 export interface Run {
   status: string;
@@ -19,7 +20,7 @@ export interface Harness {
    * Compile and run a program; `given` may stop it. A function is asked for them when the run is
    * sent, once the check that opening the code starts is done.
    */
-  run(code: string, given?: RunOptions | (() => RunOptions)): Promise<Run>;
+  run(code: string, given?: ProduceOptions | (() => ProduceOptions)): Promise<Run>;
   /** The Compile output's text (GHC's rendered messages), and its status. */
   compile(code: string): Promise<{ status: string; text: string }>;
   /** The diagnostics GHC gives while typing, as `line:column severity: first line`. */
@@ -61,11 +62,12 @@ export async function openPackage(dir: string): Promise<Harness> {
         { output: "run", textDocument: { uri }, trigger: "run" },
         { timeoutMs: 120_000, ...(later ? given() : given) },
       );
+      const isDiagnostics = (i: Item) => i.kind === "application/vnd.playground.diagnostics+json";
       const diagnostics = items
-        .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
+        .filter(isDiagnostics)
         .flatMap((i) => i.data as PublishedDiagnostic[])
         .map(describe);
-      return { status, text: printedText(items), diagnostics };
+      return { status, text: itemsToText(items.filter((i) => !isDiagnostics(i))), diagnostics };
     },
     async compile(code) {
       const uri = open(code);

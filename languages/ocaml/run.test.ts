@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  execute,
-  lspPosition,
-  type PhraseReport,
-  stepName,
-  type Toplevel,
-  type Verdict,
-} from "./run.ts";
+import { execute, lspPosition, type PhraseReport, type Toplevel, type Verdict } from "./run.ts";
 
 const phrase = (over: Partial<PhraseReport>): PhraseReport => ({
   part: "code",
@@ -22,10 +15,13 @@ const phrase = (over: Partial<PhraseReport>): PhraseReport => ({
   ...over,
 });
 
+/** A document. */
+const D = { text: "D", firstLine: 0 };
+
 /** A toplevel that reports `phrases` and answers `verdicts`. */
 const fake = (phrases: PhraseReport[], verdicts: Verdict[] | null) =>
   ({
-    run: (_setup, _code, _tests, onPhrase) => {
+    run: (_code, _tests, onPhrase) => {
       for (const p of phrases) onPhrase(p);
       return { verdicts };
     },
@@ -57,10 +53,8 @@ describe("running", () => {
         ],
         null,
       ),
-      "let x = 1\nlet () = ()",
-      [],
-      "run",
-      (items) => streamed.push(items.map((i) => i.kind)),
+      { text: "let x = 1\nlet () = ()", firstLine: 0 },
+      { onItems: (items) => streamed.push(items.map((i) => i.kind)) },
     );
     expect(run.status).toBe("ok");
     expect(streamed).toEqual([
@@ -100,10 +94,7 @@ describe("running", () => {
         ],
         null,
       ),
-      'let () = failwith "boom"\nlet y',
-      [],
-      "run",
-      () => {},
+      { text: 'let () = failwith "boom"\nlet y', firstLine: 0 },
     );
     expect(run.status).toBe("error");
     expect(run.diagnostics).toEqual([
@@ -125,58 +116,38 @@ describe("running", () => {
   it("keeps a warning as a warning, and the run ok", () => {
     const run = execute(
       fake([phrase({ diagnostics: [{ kind: "warning", message: "Warning 8" }] })], null),
-      "x",
-      [],
-      "run",
-      () => {},
+      D,
     );
     expect(run.status).toBe("ok");
     expect(run.diagnostics[0]?.severity).toBe(2);
   });
 
-  it("joins the prelude and setup before the document and the tests after it, for a check", () => {
+  it("gives the toplevel the document, and for a check the tests", () => {
     const seen: (string | null)[] = [];
     const toplevel: Toplevel = {
       forget: () => {},
-      run: (setup, code, tests) => {
-        seen.push(setup, code, tests);
+      run: (code, tests) => {
+        seen.push(code, tests);
         return { verdicts: [{ name: "a", passed: true, detail: "" }] };
       },
     };
-    const context = [
-      { name: "p", text: "P", role: "prelude" as const },
-      { name: "t", text: "T", role: "tests" as const },
-      { name: "s", text: "S", role: "setup" as const },
-    ];
-    expect(execute(toplevel, "D", context, "check", () => {}).verdicts).toHaveLength(1);
-    execute(toplevel, "D", context, "run", () => {});
-    expect(seen).toEqual(["P\nS", "D", "T", "P\nS", "D", null]);
+    expect(execute(toplevel, D, { tests: "T" }).verdicts).toHaveLength(1);
+    execute(toplevel, D);
+    expect(seen).toEqual(["D", "T", "D", null]);
   });
 
   it("asks the toplevel to run structures, or phrases", () => {
     const seen: boolean[] = [];
     const toplevel: Toplevel = {
       forget: () => {},
-      run: (_setup, _code, _tests, _on, options) => {
+      run: (_code, _tests, _on, options) => {
         seen.push(options.structure);
         return { verdicts: null };
       },
     };
-    execute(toplevel, "D", [], "run", () => {});
-    execute(toplevel, "D", [], "run", () => {}, "oxcaml", true);
+    execute(toplevel, D);
+    execute(toplevel, D, { language: "oxcaml", structure: true });
     expect(seen).toEqual([false, true]);
-  });
-
-  it("fails a run whose setup fails, saying so", () => {
-    const run = execute(
-      fake([phrase({ part: "setup", ok: false, printed: "Exception: Not_found.\n" })], null),
-      "x",
-      [],
-      "run",
-      () => {},
-    );
-    expect(run.status).toBe("error");
-    expect(run.diagnostics[0]?.message).toContain("prelude or setup");
   });
 
   it("puts the toplevel's lines, counted from the reader's code, back on the document's", () => {
@@ -210,13 +181,7 @@ describe("running", () => {
         ],
         null,
       ),
-      "let x = 1\nopen List\nlet a = 1\nlet b = raise Not_found",
-      [],
-      "run",
-      () => {},
-      "ocaml",
-      false,
-      { firstLine: 2 },
+      { text: "let x = 1\nopen List\nlet a = 1\nlet b = raise Not_found", firstLine: 2 },
     );
     expect(run.diagnostics.map((d) => d.range.start.line)).toEqual([3, 2]);
   });
@@ -225,7 +190,7 @@ describe("running", () => {
     const names: string[] = [];
     const toplevel: Toplevel = {
       forget: () => {},
-      run: (_setup, _code, _tests, _on, options) => {
+      run: (_code, _tests, _on, options) => {
         const at = { column: 0, endLine: 1, endColumn: 0 };
         for (const start of [
           { part: "code" as const, line: -1, ...at },
@@ -237,15 +202,12 @@ describe("running", () => {
         return { verdicts: null };
       },
     };
-    execute(toplevel, "D", [], "run", () => {}, "ocaml", false, { onStep: (n) => names.push(n) });
+    execute(toplevel, D, { onStep: (n) => names.push(n) });
     expect(names).toEqual([
       "a phrase of the prelude or setup",
       "the phrase at line 3",
       "the phrase at line 2 of the tests",
       'the check "adds"',
     ]);
-    expect(stepName({ part: "setup", line: 4, column: 0, endLine: 4, endColumn: 1 })).toBe(
-      "the phrase at line 4 of the setup",
-    );
   });
 });

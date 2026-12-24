@@ -12,8 +12,6 @@ export type Request =
       file: string;
       stdin: string;
       argv: string[];
-      /** Modules to load before the program's. */
-      setup: { text: string; file: string }[];
       /** Elixir: a page's tests, which run after the program; each line of their report begins with `mark`. */
       tests?: string;
       mark?: string;
@@ -71,15 +69,3 @@ export class Halted extends Error {
   }
   readonly normal: boolean;
 }
-
-/** What the sandbox frame gives a worker (the framework's docs/protocol.md §3.1). */
-export const world = (
-  globalThis as unknown as {
-    playground: {
-      url(path: string): string;
-      starting(promise: PromiseLike<unknown>): void;
-      /** On Node.js, its modules. */
-      node?: { getBuiltinModule(name: string): unknown };
-    };
-  }
-).playground;

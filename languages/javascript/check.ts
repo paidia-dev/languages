@@ -12,12 +12,12 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
-import { Checks, testsOf } from "../checks.ts";
+import { Checks } from "../checks.ts";
 import { AssertionError, assert, strict } from "./assert.ts";
 import { type Failure, perform, type Running } from "./execute.ts";
 import { inspect } from "./inspect.ts";
 import type { Import, SiteModules } from "./library.ts";
-import { type Position, positionIn, shifted } from "./positions.ts";
+import { type Position, positionIn } from "./positions.ts";
 
 /** A text as JavaScript, its syntax errors, and where each of its places came from. */
 export interface Transpiled {
@@ -64,15 +64,6 @@ export { ${names.map((name) => `_${name} as ${name}`).join(", ")} };
 `;
   }
   return added;
-}
-
-/** The hidden code before a document, and how many lines it takes. */
-export function hiddenCode(context: ProduceContext["context"]): { text: string; lines: number } {
-  const text = context
-    .filter((c) => c.role === "prelude" || c.role === "setup")
-    .map((c) => `${c.text}\n`)
-    .join("");
-  return { text, lines: text.split("\n").length - 1 };
 }
 
 const CLAUSE =
@@ -196,20 +187,15 @@ const diagnostics = (data: Diagnostic[]): Item[] =>
 
 /** Runs the program and then its tests, a verdict each. */
 export async function check(
-  { document, context, emit, step, signal }: ProduceContext,
+  { document, tests: given, emit, step, signal }: ProduceContext,
   { tests: file, transpile, importsOf }: Language,
   prelude: string,
   site: SiteModules,
 ) {
-  const given = testsOf(context);
   if (given === undefined) return "ok" as const;
-  const hidden = hiddenCode(context);
-  const program = transpile(hidden.text + document.text);
+  const program = transpile(document.text);
   if (program.diagnostics.some((d) => d.severity === 1))
-    return {
-      status: "error" as const,
-      items: diagnostics(shifted(program.diagnostics, hidden.lines)),
-    };
+    return { status: "error" as const, items: diagnostics(program.diagnostics) };
 
   const checks = new Checks({ emit, step });
   const kept = (message: string) => checks.add({ name: file, ok: false, message });
@@ -232,13 +218,11 @@ export async function check(
   const mark = (failure: Failure): boolean => {
     const at = placeOf(errorOf(failure), url, 0, lines);
     const start = at && positionIn(program.map, at);
-    if (start === undefined || start.line < hidden.lines) return false;
-    const [place] = shifted([{ range: { start, end: start } }], hidden.lines);
+    if (start === undefined || start.line < document.firstLine) return false;
     const message = said(failure);
-    const known = places.some(
-      (p) => p.message === message && p.range.start.line === place?.range.start.line,
-    );
-    if (place && !known) places.push({ ...place, severity: 1, source: "javascript", message });
+    const known = places.some((p) => p.message === message && p.range.start.line === start.line);
+    const range = { start, end: start };
+    if (!known) places.push({ range, severity: 1, source: "javascript", message });
     return true;
   };
   /** The line of the tests that a failure outside a test came from. */

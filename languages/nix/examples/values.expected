@@ -1,16 +1,1 @@
-{ doubled = [ [36;1m2[0m [36;1m4[0m [36;1m6[0m [36;1m8[0m ]; first = [35;1m"one"[0m; message = [35;1m"Hello, Ada!"[0m; sum = [36;1m10[0m; }
-{
-  "doubled": [
-    2,
-    4,
-    6,
-    8
-  ],
-  "first": "one",
-  "message": "Hello, Ada!",
-  "sum": 10
-}
-{
-  "derivations": {},
-  "version": 4
-}
+{ doubled = [ 2 4 6 8 ]; first = "one"; message = "Hello, Ada!"; sum = 10; }

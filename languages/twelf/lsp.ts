@@ -7,14 +7,16 @@
  * `%solve` or a `%prove` is left out. What needs a constant that a `%solve` defines is checked by
  * Run alone, and a note says so.
  */
-import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+} from "@paidia/worker";
 import { loadTwelf, run } from "./engine.ts";
 import { code, diagnostic, solvedNames, stopped } from "./messages.ts";
 import { type Constant, meaning, nameAt, outline } from "./outline.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** Twelf's keywords, and a line about each. */
 const KEYWORDS: [label: string, detail: string][] = [
@@ -56,11 +58,11 @@ const fence = (text: string) => `\`\`\`twelf\n${text}\n\`\`\``;
 /** Whether a declaration is of a type or a type family. */
 const isFamily = ({ declaration }: Constant) => /(?:^|[\s.])type\.$/.test(declaration);
 
-function start(module: WebAssembly.Module) {
+function start(module: WebAssembly.Module): Server {
   /** Each open document: its text, its constants, and those that completion offers. */
   const open = new Map<string, { text: string; constants: Constant[]; offered: Constant[] }>();
 
-  serve({
+  return {
     name: "twelf",
     capabilities: {
       completionProvider: { triggerCharacters: ["%", "."] },
@@ -174,7 +176,7 @@ function start(module: WebAssembly.Module) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(loadTwelf().then(start));
+serve(loadTwelf().then(start));

@@ -9,14 +9,10 @@
  * Modules run in the other worker (run.ts): one that never ends restarts that
  * one and not the editor's.
  */
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { loadCompiler } from "./compiler.ts";
 import type { Entry } from "./instruction.ts";
 import { type Declaration, declarationAt, inComment, scan, tokenAt, visible } from "./scan.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND: Record<Declaration["kind"] | "keyword" | "instruction", number> = {
@@ -75,7 +71,7 @@ function describe(i: Entry): string {
   return `${i.summary}\n\n${facts.join(", ")}.`;
 }
 
-async function start() {
+async function start(): Promise<Server> {
   const [compiler, entries] = await Promise.all([
     loadCompiler(),
     fetch("instructions.json").then((r) => r.json() as Promise<Entry[]>),
@@ -84,7 +80,7 @@ async function start() {
   /** The open documents, for the requests that name one by its URI alone. */
   const open = new Map<string, string>();
 
-  serve({
+  return {
     name: "wat",
     capabilities: {
       completionProvider: { triggerCharacters: [".", "$"] },
@@ -170,7 +166,7 @@ async function start() {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

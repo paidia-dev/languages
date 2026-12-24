@@ -4,18 +4,20 @@
  *
  * The run worker is a separate one (./run.ts), so that compiling for a run does not hold the editor.
  */
-import { type CompletionItem, type Diagnostic, type Document, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Diagnostic,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { Compiler, Stopped, stoppedAt } from "./compiler.ts";
 import { type Config, compilerFiles, documentation, json, references, runtime } from "./files.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** How long after the first answer the services of an editor load, in milliseconds. */
 const WARM_MS = 200;
 
-async function start() {
+async function start(): Promise<Server> {
   const [{ language, version }, native, files, texts, { references: known }] = await Promise.all([
     json<Config>("config.json"),
     runtime(),
@@ -29,7 +31,7 @@ async function start() {
     references: known,
     documentation: texts,
   });
-  const documents = new Map<string, Document>();
+  const documents = new Map<string, TextDocument>();
   let warm = false;
 
   /** Asks about a text; what the compiler ends on has no answer. */
@@ -51,7 +53,7 @@ async function start() {
   };
 
   const formats = language === "csharp";
-  serve({
+  return {
     name: language,
     version,
     capabilities: {
@@ -88,7 +90,7 @@ async function start() {
           }
         : {}),
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

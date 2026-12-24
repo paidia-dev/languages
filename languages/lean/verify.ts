@@ -17,7 +17,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 import {
   type Diagnostic,
   ErrorCodes,
@@ -74,7 +74,7 @@ const pkg = await startPackage(dir, {
   ...PATIENCE,
 });
 
-type Extra = Partial<Pick<ProduceParams, "stdin" | "argv" | "context">>;
+type Extra = Partial<Pick<ProduceParams, "stdin" | "argv" | "tests">>;
 const produceRun = (uri: string, extra: Extra = {}) =>
   pkg.produce({ output: "run", textDocument: { uri }, trigger: "run", ...extra }, PATIENCE);
 const produceGoals = (uri: string, position: Position) =>
@@ -93,7 +93,8 @@ const examples = await Promise.all(
   pkg.manifest.examples.map(async (e) => ({
     ...e,
     text: await readFile(join(dir, e.path), "utf8"),
-    expected: e.expected === undefined ? undefined : await readFile(join(dir, e.expected), "utf8"),
+    expected:
+      typeof e.expected === "string" ? await readFile(join(dir, e.expected), "utf8") : undefined,
   })),
 );
 
@@ -107,8 +108,8 @@ async function checkBehaviour(): Promise<void> {
       expect(
         `${e.name} (run ${round})`,
         result.status === (e.status ?? "ok") &&
-          (e.expected === undefined || printedText(result.items) === e.expected),
-        () => `status ${result.status}, printed ${JSON.stringify(printedText(result.items))}`,
+          (e.expected === undefined || itemsToText(result.items) === e.expected),
+        () => `status ${result.status}, printed ${JSON.stringify(itemsToText(result.items))}`,
       );
     }
   }
@@ -157,7 +158,7 @@ async function checkBehaviour(): Promise<void> {
     JSON.stringify(unknown),
   );
   const done = await produceGoals(uri, at(proof, "omega", 5));
-  expect("goals: a proof done says so", printedText(done.items) === "No goals\n", () =>
+  expect("goals: a proof done says so", itemsToText(done.items) === "No goals\n", () =>
     JSON.stringify(done.items),
   );
 
@@ -182,7 +183,7 @@ async function checkBehaviour(): Promise<void> {
   const long = await produceRun(
     pkg.open("#eval IO.println (String.ofList (List.replicate 5000000 'a'))\n#eval 6 * 7\n"),
   );
-  const printed = printedText(long.items);
+  const printed = itemsToText(long.items);
   expect(
     "a long output: its start, and the next command's",
     long.status === "ok" && /^a+\[\d+ more characters not shown\]\n42\n$/.test(printed),
@@ -211,7 +212,7 @@ async function checkBehaviour(): Promise<void> {
     const started = performance.now();
     const manyUri = pkg.open(`${head}${many}\n`);
     const result = await produceRun(manyUri);
-    const said = printedText(result.items);
+    const said = itemsToText(result.items);
     expect(
       `${name}: every one is printed`,
       result.status === "ok" &&
@@ -238,18 +239,14 @@ async function checkBehaviour(): Promise<void> {
 
   // --- A run whose document changes meanwhile never answers with the new text's output. ---
   const slow = "#eval show IO Unit from IO.sleep 6000\n";
-  for (const [name, own, context] of [
-    ["a run", `${slow}#eval 1 + 1\n`, []],
-    [
-      "a run with hidden files",
-      "#eval 1 + 1\n",
-      [{ name: "tests.lean", text: slow, role: "tests" as const }],
-    ],
+  for (const [name, own, given] of [
+    ["a run", `${slow}#eval 1 + 1\n`, {}],
+    ["a run with tests", "#eval 1 + 1\n", { tests: slow }],
   ] as const) {
     // At once, and when Lean is at the slow command (of the hidden copy, if there is one).
     for (const wait of [0, 3000]) {
       const changed = pkg.open(own);
-      const answer = produceRun(changed, { context: [...context] }).then(
+      const answer = produceRun(changed, given).then(
         (result) => JSON.stringify(result),
         (error: { code?: unknown }) => error.code,
       );
@@ -263,7 +260,7 @@ async function checkBehaviour(): Promise<void> {
       );
       expect(
         `${name}: the next one is of the new text`,
-        printedText((await produceRun(changed)).items) === "5\n",
+        itemsToText((await produceRun(changed)).items) === "5\n",
         () => "",
       );
     }
@@ -276,13 +273,13 @@ async function checkBehaviour(): Promise<void> {
   const given = await produceRun(inputUri, { stdin: "Ada\n", argv: ["x", "y z"] });
   expect(
     "input: main reads its input and arguments",
-    given.status === "ok" && printedText(given.items) === "Hello, Ada!\nArguments: [x, y z]\n",
+    given.status === "ok" && itemsToText(given.items) === "Hello, Ada!\nArguments: [x, y z]\n",
     () => JSON.stringify(given),
   );
   const none = await produceRun(inputUri);
   expect(
     "input: the next run sees none of it",
-    printedText(none.items) === "Hello, world!\nArguments: []\n",
+    itemsToText(none.items) === "Hello, world!\nArguments: []\n",
     () => JSON.stringify(none),
   );
   const exited = await produceRun(
@@ -290,7 +287,7 @@ async function checkBehaviour(): Promise<void> {
   );
   expect(
     "input: an exit code other than 0 is an error",
-    exited.status === "error" && printedText(exited.items) === "bye\n",
+    exited.status === "error" && itemsToText(exited.items) === "bye\n",
     () => JSON.stringify(exited),
   );
 }
@@ -334,11 +331,12 @@ async function checkNative(lean: string): Promise<void> {
       text += out;
     }
     const got = await produceRun(pkg.open(e.text), extra);
+    const printed = itemsToText(got.items.filter((i) => i.kind !== DIAGNOSTICS));
     expect(
       `native: ${e.name}`,
-      printedText(got.items) === text && problems(got.items).join("\n") === wanted.join("\n"),
+      printed === text && problems(got.items).join("\n") === wanted.join("\n"),
       () =>
-        `lean printed ${JSON.stringify(text)}, the package ${JSON.stringify(printedText(got.items))}\n` +
+        `lean printed ${JSON.stringify(text)}, the package ${JSON.stringify(printed)}\n` +
         `lean said ${JSON.stringify(wanted)}, the package ${JSON.stringify(problems(got.items))}`,
     );
   }

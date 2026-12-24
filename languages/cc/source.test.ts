@@ -12,23 +12,14 @@ describe("Source", () => {
   });
 
   it("counts the reader's lines from the first one, and finds hidden ones", () => {
-    const source = new Source("cpp", "int hidden;\nint shown = 1;\n", 1, "int before;");
+    const source = new Source("cpp", "int hidden;\nint shown = 1;\n", 1);
     expect(source.text).toBe(
-      [
-        '#line 1 "context.h"',
-        "int before;",
-        '#line 1 "prelude.h"',
-        "int hidden;",
-        '#line 1 "main.cpp"',
-        "int shown = 1;",
-        "",
-      ].join("\n"),
+      ['#line 1 "prelude.h"', "int hidden;", '#line 1 "main.cpp"', "int shown = 1;", ""].join("\n"),
     );
     expect(source.position("main.cpp", 1, 5)).toEqual({ line: 1, character: 4 });
     expect(source.position("prelude.h", 1, 5)).toEqual({ line: 0, character: 4 });
-    expect(source.position("context.h", 1, 5)).toBeUndefined();
     // The same place by its line in the whole text.
-    expect(source.inText("main.cpp", 6, 5)).toEqual({ line: 1, character: 4 });
+    expect(source.inText("main.cpp", 4, 5)).toEqual({ line: 1, character: 4 });
   });
 
   it("finds the token at a place", () => {

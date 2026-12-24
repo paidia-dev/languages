@@ -6,15 +6,11 @@
  * search never holds the editor.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { type CompletionItem, type Document, serve } from "@paidia/worker";
+import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import { type Analysis, analyse, bindingsAt, declarationOf } from "./analysis.ts";
 import { BINDERS, COMMANDS, type Doc, docOf, FUNCTIONS, KEYWORDS, SORTS } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
 import { lineStarts, offsetOf, rangeOf, read, wordAt } from "./reader.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, class: 7, value: 12, keyword: 14, property: 10 } as const;
@@ -30,10 +26,10 @@ const fence = (code: string) => `\`\`\`smtlib\n${code}\n\`\`\``;
 const written = (name: string, doc: Doc) =>
   FUNCTIONS.has(name) ? `(${doc.signature})` : doc.signature;
 
-function start(engine: Engine) {
+function start(engine: Engine): Server {
   /** The last analysis of each document, by its text. */
   const known = new Map<string, { text: string; analysis: Analysis }>();
-  const analysisOf = ({ uri, text }: Document): Analysis => {
+  const analysisOf = ({ uri, text }: TextDocument): Analysis => {
     const last = known.get(uri);
     if (last?.text === text) return last.analysis;
     const analysis = analyse(engine, text);
@@ -41,7 +37,7 @@ function start(engine: Engine) {
     return analysis;
   };
 
-  function hover(document: Document, position: Position): string | null {
+  function hover(document: TextDocument, position: Position): string | null {
     const { text } = document;
     const offset = offsetOf(text, position);
     const word = wordAt(text, offset);
@@ -67,7 +63,7 @@ function start(engine: Engine) {
       : null;
   }
 
-  function completion(document: Document, position: Position): CompletionItem[] {
+  function completion(document: TextDocument, position: Position): CompletionItem[] {
     const { text } = document;
     const offset = offsetOf(text, position);
     const word = wordAt(text, offset);
@@ -142,7 +138,7 @@ function start(engine: Engine) {
     return target ? { uri, range: rangeOf(lineStarts(text), target.atom) } : null;
   }
 
-  serve({
+  return {
     name: "z3",
     version: engine.version,
     capabilities: {
@@ -153,10 +149,10 @@ function start(engine: Engine) {
     hover,
     completion,
     requests: { "textDocument/definition": definition },
-  });
+  };
 }
 
-world.starting(
+serve(
   fetch("z3.wasm")
     .then((r) => r.arrayBuffer())
     .then(loadEngine)

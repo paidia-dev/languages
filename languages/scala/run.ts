@@ -13,7 +13,7 @@
  * framework's docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { serve, type Server } from "@paidia/worker";
 import { load, type Scala } from "./compiler.ts";
 import { explain, loadSite, type Site } from "./site.ts";
 import { documentDiagnostics, MAIN, sources } from "./sources.ts";
@@ -21,27 +21,15 @@ import { documentDiagnostics, MAIN, sources } from "./sources.ts";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const ORIGIN = { line: 0, character: 0 };
 
-function start(scala: Scala, { libraries, own }: Site) {
-  serve({
+function start(scala: Scala, { libraries, own }: Site): Server {
+  return {
     name: "scala",
     version: scala.version,
-    outputs: [
-      {
-        id: "run",
-        title: "Output",
-        triggers: ["run"],
-        kinds: ["text/x-ansi", DIAGNOSTICS],
-        timeoutMs: 180_000,
-      },
-    ],
-    // They share the compiler, which takes one program at a time.
-    inTurn: ["run"],
     produce: {
-      run: async ({ document, context, emit }) => {
-        const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
+      run: async ({ document, emit }) => {
         const print = (text: string) =>
           emit([{ kind: "text/x-ansi", data: { stream: "stdout", text } }]);
-        const ran = await scala.run(sources(document.text, own, hidden), async () => null, print);
+        const ran = await scala.run(sources(document.text, own), async () => null, print);
         const items: Item[] = [];
         const diagnostics = explain(
           documentDiagnostics(ran.diagnostics, own),
@@ -73,12 +61,7 @@ function start(scala: Scala, { libraries, own }: Site) {
         return { status: ran.ok && !ran.starved ? "ok" : "error", items };
       },
     },
-  });
+  };
 }
 
-const scope = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
-scope.playground.starting(
-  loadSite().then(async (site) => start(await load(site.types, site.code), site)),
-);
+serve(loadSite().then(async (site) => start(await load(site.types, site.code), site)));

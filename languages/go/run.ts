@@ -12,17 +12,20 @@
  *   - An exit code other than 0 ends the output as `go run` does, with `exit status 1`; a panic and
  *     a deadlock with the runtime's own message and goroutine trace, and a diagnostic at the line.
  *     A program that waits for a connection or a signal from outside ends with a line that says so.
- * - `check` compiles and links the page's tests with the program, once, and runs them with Go's own
- *   `testing` (./check.ts). A panic ends the process, so the tests after it run in another.
+ * - `check` compiles and links the page's tests (`ctx.tests`) with the program, once, and runs them
+ *   with Go's own `testing` (./check.ts). A panic ends the process, so the tests after it run in
+ *   another.
  * - `assembly` is what the compiler generates for the reader's functions (`-S`, ./assembly.ts).
  * - `optimizer` is what it decided on the way: calls inlined, values moved to the heap (`-m`).
+ *
+ * The compiler and the program are processes of their own in each run, so all four are in
+ * `sideBySide`: a program that waits for a line holds up no other playground of the page.
  *
  * Nothing can interrupt a program that computes and never waits: it is the host's timeout, which
  * restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
-import { Checks, testsOf } from "../checks.ts";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
+import { Checks } from "../checks.ts";
 import { assembly } from "./assembly.ts";
 import { declaredTests, REPORT, Report, TESTS, testMain } from "./check.ts";
 import { Files, type Stdio } from "./files.ts";
@@ -122,10 +125,16 @@ function streams({ emit, stdin, input }: ProduceContext) {
   return { stdio, show, end, flush, errors: () => errors };
 }
 
-function start(toolchain: Toolchain, outputs: OutputDecl[]) {
-  const compile = async ({ document, firstLine, signal }: ProduceContext, flags: string[]) => {
-    const source = { text: document.text, firstLine, there: toolchain.there };
-    return { source, result: await toolchain.compile(compiled(source), flags, signal) };
+function start(toolchain: Toolchain): Server {
+  /** The program as the compiler takes it. */
+  const sourceOf = ({ document: { text, firstLine } }: ProduceContext): Source => ({
+    text,
+    firstLine,
+    there: toolchain.there,
+  });
+  const compile = async (context: ProduceContext, flags: string[]) => {
+    const source = sourceOf(context);
+    return { source, result: await toolchain.compile(compiled(source), flags, context.signal) };
   };
   const failed = (output: string, source: Source) => ({
     status: "error" as const,
@@ -146,11 +155,11 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
     cwd: "/home",
   };
 
-  serve({
+  return {
     name: "go",
     version: toolchain.version,
-    outputs,
     features: ["input"],
+    sideBySide: ["run", "check", "assembly", "optimizer"],
     produce: {
       run: async (context) => {
         const { argv = [], signal } = context;
@@ -192,8 +201,7 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
       },
 
       check: async (context) => {
-        const { document, firstLine, signal } = context;
-        const given = testsOf(context.context);
+        const { tests: given, signal } = context;
         if (given === undefined) return "ok";
         const checks = new Checks(context);
         /** The tests are at fault, not the reader's code. */
@@ -207,7 +215,7 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         if (tests.length === 0) return checks.close(TESTS);
         const main = testMain(tests.map(({ name }) => name));
 
-        const source = { text: document.text, firstLine, there: toolchain.there };
+        const source = sourceOf(context);
         const result = await toolchain.compileTests(compiled(source), given, main, signal);
         const linked = result.ok ? await toolchain.link(result, signal) : result;
         if (!result.ok || !linked.ok) {
@@ -284,15 +292,7 @@ function start(toolchain: Toolchain, outputs: OutputDecl[]) {
         return { status: "ok", items: found.length > 0 ? [listed(found)] : [] };
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
-  Promise.all([
-    loadToolchain(),
-    fetch("config.json").then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>),
-  ]).then(([toolchain, { outputs }]) => start(toolchain, outputs)),
-);
+serve(loadToolchain().then(start));

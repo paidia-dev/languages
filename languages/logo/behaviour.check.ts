@@ -39,17 +39,16 @@ const pkg = await startPackage(dir, { variant: 0 });
 let documents = 0;
 async function run(
   text: string,
-  { setup, ...given }: { stdin?: string; setup?: string; firstLine?: number } = {},
+  { firstLine = 0, ...given }: { stdin?: string; firstLine?: number } = {},
   by: Package = pkg,
 ) {
   const uri = by.open(text, { uri: `playground:///check/${documents++}.logo` });
   const result = await by.produce(
     {
       output: "run",
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: "run",
       ...given,
-      ...(setup === undefined ? {} : { context: [{ name: "setup", role: "setup", text: setup }] }),
     },
     { timeoutMs: 60_000 },
   );
@@ -82,7 +81,7 @@ expect(
 );
 expect(
   "a setup's procedures, and lines counted from the program's own",
-  (await run("greet\nto f\n  greet 3\nend\nf\n", { setup: "to greet\nprint 1\nend\n\n" })).text,
+  (await run("to greet\nprint 1\nend\n\ngreet\nto f\n  greet 3\nend\nf\n", { firstLine: 4 })).text,
   "1\n1\nmain.logo:3:9: Don't know what to do with 3\n  in f, called at main.logo:5:1\n",
 );
 expect(
@@ -141,7 +140,11 @@ expect("FOREVER is stopped", forever.text, LIMIT);
 expect("and its drawing is shown", forever.drawing !== undefined, true);
 for (const loop of ["forever []", "while [1 = 1] []"])
   expect(`${loop} is stopped`, (await run(`type "a ${loop}\n`, {}, short)).text, `a${LIMIT}`);
-expect("also in a setup", (await run("print 1\n", { setup: "forever []\n" }, short)).text, LIMIT);
+expect(
+  "also in a setup",
+  (await run("forever []\nprint 1\n", { firstLine: 1 }, short)).text,
+  LIMIT,
+);
 await short.close();
 
 const uri = pkg.open("forever [forward 1 right 1]\nto f\n  forward side\nend\n");

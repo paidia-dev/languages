@@ -3,82 +3,83 @@ trace: adding 2
 trace: adding 3
 trace: adding 1
 trace: adding two
-[31;1merror:[0m
-       … while evaluating the attribute '[35;1mwrong[0m'
-         [34;1mat [35;1m/page/main.nix:11:3[0m:
+error:
+       … while evaluating the attribute 'wrong'
+         at /page/main.nix:11:3:
            10|   ];
            11|   wrong = sum [
-             |   [31;1m^[0m
+             |   ^
            12|     1
 
-       … while calling the '[35;1mfoldl'[0m' builtin
-         [34;1mat [35;1m/page/main.nix:11:11[0m:
+       … while calling the 'foldl'' builtin
+         at /page/main.nix:11:11:
            10|   ];
            11|   wrong = sum [
-             |           [31;1m^[0m
+             |           ^
            12|     1
 
-       [35;1m(stack trace truncated; use '--show-trace' to show the full, detailed trace)[0m
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
 
-       [31;1merror:[0m cannot add [35;1ma string[0m to an integer
-       [34;1mat [35;1m/page/main.nix:3:75[0m:
+       error: cannot add a string to an integer
+       at /page/main.nix:3:75:
             2| let
             3|   sum = builtins.foldl' (a: b: builtins.trace "adding ${toString b}" (a + b)) 0;
-             |                                                                           [31;1m^[0m
+             |                                                                           ^
+            4| in
+3:75 error: cannot add a string to an integer
+trace: adding 1
+trace: adding 2
+trace: adding 3
+trace: adding 1
+trace: adding two
+error:
+       … while evaluating the attribute 'wrong'
+         at /page/main.nix:11:3:
+           10|   ];
+           11|   wrong = sum [
+             |   ^
+           12|     1
+
+       … while calling the 'foldl'' builtin
+         at /page/main.nix:11:11:
+           10|   ];
+           11|   wrong = sum [
+             |           ^
+           12|     1
+
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
+
+       error: cannot add a string to an integer
+       at /page/main.nix:3:75:
+            2| let
+            3|   sum = builtins.foldl' (a: b: builtins.trace "adding ${toString b}" (a + b)) 0;
+             |                                                                           ^
             4| in
 trace: adding 1
 trace: adding 2
 trace: adding 3
 trace: adding 1
 trace: adding two
-[31;1merror:[0m
-       … while evaluating the attribute '[35;1mwrong[0m'
-         [34;1mat [35;1m/page/main.nix:11:3[0m:
+error:
+       … while evaluating the attribute 'wrong'
+         at /page/main.nix:11:3:
            10|   ];
            11|   wrong = sum [
-             |   [31;1m^[0m
+             |   ^
            12|     1
 
-       … while calling the '[35;1mfoldl'[0m' builtin
-         [34;1mat [35;1m/page/main.nix:11:11[0m:
+       … while calling the 'foldl'' builtin
+         at /page/main.nix:11:11:
            10|   ];
            11|   wrong = sum [
-             |           [31;1m^[0m
+             |           ^
            12|     1
 
-       [35;1m(stack trace truncated; use '--show-trace' to show the full, detailed trace)[0m
+       (stack trace truncated; use '--show-trace' to show the full, detailed trace)
 
-       [31;1merror:[0m cannot add [35;1ma string[0m to an integer
-       [34;1mat [35;1m/page/main.nix:3:75[0m:
+       error: cannot add a string to an integer
+       at /page/main.nix:3:75:
             2| let
             3|   sum = builtins.foldl' (a: b: builtins.trace "adding ${toString b}" (a + b)) 0;
-             |                                                                           [31;1m^[0m
-            4| in
-trace: adding 1
-trace: adding 2
-trace: adding 3
-trace: adding 1
-trace: adding two
-[31;1merror:[0m
-       … while evaluating the attribute '[35;1mwrong[0m'
-         [34;1mat [35;1m/page/main.nix:11:3[0m:
-           10|   ];
-           11|   wrong = sum [
-             |   [31;1m^[0m
-           12|     1
-
-       … while calling the '[35;1mfoldl'[0m' builtin
-         [34;1mat [35;1m/page/main.nix:11:11[0m:
-           10|   ];
-           11|   wrong = sum [
-             |           [31;1m^[0m
-           12|     1
-
-       [35;1m(stack trace truncated; use '--show-trace' to show the full, detailed trace)[0m
-
-       [31;1merror:[0m cannot add [35;1ma string[0m to an integer
-       [34;1mat [35;1m/page/main.nix:3:75[0m:
-            2| let
-            3|   sum = builtins.foldl' (a: b: builtins.trace "adding ${toString b}" (a + b)) 0;
-             |                                                                           [31;1m^[0m
+             |                                                                           ^
             4| in

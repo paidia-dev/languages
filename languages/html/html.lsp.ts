@@ -4,12 +4,12 @@
  * draws it.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { type CompletionItem, type Diagnostic, type Document, serve } from "@paidia/worker";
+import { type CompletionItem, type Diagnostic, type TextDocument, serve } from "@paidia/worker";
 import {
   getLanguageService,
   type HTMLDocument,
   newHTMLDataProvider,
-  TextDocument,
+  TextDocument as ServiceDocument,
 } from "vscode-html-languageservice";
 import { stylesheetOf } from "./compose.ts";
 import { HTML_FACTS } from "./facts.ts";
@@ -41,16 +41,16 @@ service.setCompletionParticipants([
 
 /** A text that is open, read once for all that is asked of it. */
 class Page {
-  readonly text: TextDocument;
+  readonly text: ServiceDocument;
   readonly tree: HTMLDocument;
-  readonly #document: Document;
+  readonly #document: TextDocument;
   /** Its CSS as one stylesheet, so that a rule in one place finds a variable from another. */
   readonly styles: Styles;
   readonly #regions;
 
-  constructor(document: Document) {
+  constructor(document: TextDocument) {
     this.#document = document;
-    this.text = TextDocument.create(document.uri, "html", document.version, document.text);
+    this.text = ServiceDocument.create(document.uri, "html", document.version, document.text);
     this.tree = service.parseHTMLDocument(this.text);
     this.#regions = cssIn(document.text, service);
     this.styles = new Styles(cssOf(document.text, this.#regions), document.uri);
@@ -152,7 +152,6 @@ const pageOf = reader((document) => new Page(document));
 serve({
   name: "html",
   version: VERSION,
-  features: ["documentContext"],
   capabilities: {
     // Not `>`: a list with the end tag would open there, and take the Enter that begins a line.
     completionProvider: { triggerCharacters: ["<", "/", '"', "'", "=", " ", ":", "."] },

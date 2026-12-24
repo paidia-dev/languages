@@ -2,7 +2,6 @@ import { ErrorCodes } from "@paidia/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOO_LONG } from "../_remote/messages.ts";
 import { adapt } from "./adapter.ts";
-import { OUTPUTS } from "./outputs.ts";
 
 type Json = Record<string, unknown>;
 
@@ -30,7 +29,6 @@ function harness() {
       },
     },
     root: "file:///work/",
-    outputs: OUTPUTS,
     theories: { roots: ["Stdlib", "Mine"], modules: ["Mine.Pair"] },
   });
   const host = (m: Json) => fromHost(JSON.stringify({ jsonrpc: "2.0", ...m }));
@@ -214,11 +212,11 @@ describe("the adapter", () => {
     ["was closed", "the document was closed", (t: ReturnType<typeof harness>) => t.close()],
   ])("answers a request whose document %s meanwhile:", (_, message, happen) => {
     const goals = { output: "goals", range: { start: at, end: at } };
-    const files = { output: "run", context: [{ text: "Check 1.", role: "tests" }] };
+    const files = { output: "run", tests: "Check 1." };
     const detail = { output: "goals", item: "goals@0:0", tag: "0.0:x" };
     it.each([
       ["a run", "playground/produce", { output: "run" }, "coq/getDocument"],
-      ["a run with hidden files", "playground/produce", files, "coq/getDocument"],
+      ["a run with tests", "playground/produce", files, "coq/getDocument"],
       ["goals", "playground/produce", goals, "proof/goals"],
       ["a step", "playground/step", { to: "next" }, "coq/getDocument"],
       ["a name's detail", "playground/inspect", detail, "proof/goals"],
@@ -382,7 +380,7 @@ describe("the adapter", () => {
       });
     const begun = () => t.heard("playground/items");
     run(2);
-    run(3, { context: [{ role: "tests", text: "Check 2." }] });
+    run(3, { tests: "Check 2." });
     expect(begun()).toEqual([]);
     t.progress(0);
     t.publish();

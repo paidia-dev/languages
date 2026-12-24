@@ -5,3 +5,4 @@ main.cljs:4:15: No price for plum
   at cljs.user/total (main.cljs:7:34)
   at cljs.user/total (main.cljs:7:4)
   at main.cljs:14:11
+4:15 error: No price for plum

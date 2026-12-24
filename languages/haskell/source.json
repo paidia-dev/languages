@@ -82,9 +82,11 @@
     {
       "name": "Tests",
       "path": "examples/tests.hs",
-      "expected": "examples/tests.expected",
-      "tests": "examples/tests.tests.hs",
-      "expectedOutputs": { "check": "examples/tests.check.expected" }
+      "expected": {
+        "run": "examples/tests.expected",
+        "check": "examples/tests.check.expected"
+      },
+      "tests": "examples/tests.tests.hs"
     }
   ],
   "license": "BSD-3-Clause AND MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)"

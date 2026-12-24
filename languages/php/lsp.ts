@@ -9,16 +9,18 @@
  * The run worker is a separate one (run.ts), so that a program that never ends
  * restarts the runner and not the editor.
  */
-import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+} from "@paidia/worker";
 import { loadPhp, MAIN, type Php } from "./engine.ts";
 import { check } from "./files.ts";
 import { Library, type LibraryData, type LibraryMember } from "./library.ts";
 import { diagnostics, placeless } from "./messages.ts";
 import { classOf, cursorAt, declarations, shortName, wordAt } from "./scan.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = {
@@ -187,7 +189,7 @@ function completion(library: Library, text: string, position: Position): Complet
   ];
 }
 
-async function start() {
+async function start(): Promise<Server> {
   const [create, library] = await Promise.all([
     loadPhp(),
     fetch("library.json")
@@ -218,13 +220,13 @@ async function start() {
       ];
     }
   };
-  serve({
+  return {
     name: "php",
     capabilities: { completionProvider: { triggerCharacters: ["$", ">", ":"] } },
     diagnose: (document) => diagnose(document.text),
     hover: (document, position) => hover(library, document.text, position),
     completion: (document, position) => completion(library, document.text, position),
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

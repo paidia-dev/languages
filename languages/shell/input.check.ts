@@ -1,7 +1,7 @@
 /**
  * Checks that what a page gives reaches a script: the `run` output takes `stdin` and `argv`,
- * and the files beside the code (the feature `documentContext`) are in its directory. Run by the
- * `shell-input` check, under Node.js in the world the sandbox frame gives a worker:
+ * and the files beside the code are in its directory. Run by the `shell-input` check, under Node.js
+ * in the world the sandbox frame gives a worker:
  *
  *   node languages/shell/input.check.ts <package-dir>
  */

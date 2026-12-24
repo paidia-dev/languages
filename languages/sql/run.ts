@@ -13,18 +13,14 @@
  * worker (the framework's docs/protocol.md §4.4). Every run opens a new database, and a copy of
  * each of the site's own that it attaches (databases.ts), so runs share nothing.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { analyze, locate } from "./analysis.ts";
 import { attach, type Databases, loadDatabases, refused } from "./databases.ts";
 import { Connection, load, type Sqlite, type Value } from "./engine.ts";
 import { eachStatement, isDml, messageOf, significant } from "./script.ts";
 import { schemaOutput } from "./schema.ts";
 import { lineStarts, type Range, rangeAt } from "./text.ts";
-
-interface Config {
-  outputs: OutputDecl[];
-}
 
 /** Rows shown for one statement; the rest are left out, and the output says so. */
 const MAX_ROWS = 1000;
@@ -65,10 +61,9 @@ const text = (stream: "stdout" | "stderr", line: string, source: Range): Item =>
   source,
 });
 
-function start(sqlite: Sqlite, config: Config, databases: Databases) {
-  serve({
+function start(sqlite: Sqlite, databases: Databases): Server {
+  return {
     name: "sqlite",
-    outputs: config.outputs,
     produce: {
       run: ({ document, emit }) => {
         const source = document.text;
@@ -145,16 +140,7 @@ function start(sqlite: Sqlite, config: Config, databases: Databases) {
       },
       schema: ({ document }) => schemaOutput(analyze(sqlite, document.text, databases)),
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
-  Promise.all([
-    load(),
-    fetch("config.json").then((r) => r.json() as Promise<Config>),
-    loadDatabases(),
-  ]).then((loaded) => start(...loaded)),
-);
+serve(Promise.all([load(), loadDatabases()]).then((loaded) => start(...loaded)));

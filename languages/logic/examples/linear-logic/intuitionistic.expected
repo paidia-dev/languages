@@ -1,1 +1,4 @@
 provable in intuitionistic linear logic (IMLL)
+A ⊸ B, A ⊢ B    ⊸L
+  A ⊢ A    ax
+  B ⊢ B    ax

@@ -219,7 +219,6 @@ let
                 files = [
                   "run.js"
                   "program.js"
-                  "config.json"
                 ]
                 ++ engine;
                 policy = "wasm";
@@ -276,7 +275,6 @@ let
         cp ${common-lisp-ecl}/* $out/
         cp ${libraries}/* $out/
         cp ${common-lisp-grammar}/{common-lisp.tmLanguage.json,LICENSE.grammar} $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/driver.lisp $out/
         cp ${root}/examples/* $out/examples/
       '';

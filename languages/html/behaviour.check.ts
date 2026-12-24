@@ -56,12 +56,11 @@ function open(pkg: Package, own: string, { files = [], before = "", after = "" }
 }
 
 async function produce(pkg: Package, output: string, own: string, around: Around = {}) {
-  const { uri, firstLine } = open(pkg, own, around);
+  const { uri } = open(pkg, own, around);
   const { status, items } = await pkg.produce({
     output,
     textDocument: { uri },
     trigger: output === "tree" ? "demand" : "run",
-    firstLine,
   });
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
   return { status, kinds: items.map((i) => i.kind), data: items.map((i) => i.data) };

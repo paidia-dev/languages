@@ -6,3 +6,12 @@ World 1 forces a; world 3 is above it.
 World 2 forces nothing; world 3 is above it.
 World 3 forces a.
 World 0 forces each formula left of ⊢ and not the one right of it, so ⊢ ((a → b) → a) → a is not valid in intuitionistic logic.
+w0 (the model's world): nothing -> w1: a
+w0 (the model's world): nothing -> w2: nothing
+w1: a -> w3: a
+w2: nothing -> w3: a
+world	forces	sees
+w0 *		w1, w2
+w1	a	w3
+w2		w3
+w3	a	

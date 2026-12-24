@@ -18,7 +18,7 @@
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
-import { type Diagnostic, serve } from "@paidia/worker";
+import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { type Analysis, createCompiler } from "./compiler.ts";
 import { createLinker, exportName, type Made, type Namespace } from "./link.ts";
 import { loadSite, type Site } from "./packages.ts";
@@ -30,23 +30,13 @@ type Print = (stream: Stream, text: string) => void;
 const CODE = "application/vnd.playground.code+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-const world = (
-  globalThis as unknown as {
-    playground: {
-      url(path: string): string;
-      starting(promise: PromiseLike<unknown>): void;
-      node?: { getBuiltinModule(id: string): unknown };
-    };
-  }
-).playground;
-
 /**
  * Under the conformance kit's Node world (the framework's docs/protocol.md §3.1), never in a
  * browser: Node cannot import a blob: URL, nor `import()` from this script, so
  * a module goes through a file and the main context's loader.
  */
 function findNode() {
-  const getBuiltinModule = world.node?.getBuiltinModule;
+  const getBuiltinModule = self.playground.node?.getBuiltinModule;
   const fs = getBuiltinModule?.("node:fs") as typeof import("node:fs") | undefined;
   const vm = getBuiltinModule?.("node:vm") as typeof import("node:vm") | undefined;
   const os = getBuiltinModule?.("node:os") as typeof import("node:os") | undefined;
@@ -168,40 +158,10 @@ const diagnosticsItem = (
   ),
 });
 
-const OUTPUTS = [
-  {
-    id: "run",
-    title: "Output",
-    triggers: ["run"],
-    kinds: ["text/x-ansi", DIAGNOSTICS],
-    timeoutMs: 20000,
-  },
-  {
-    id: "check",
-    title: "Checks",
-    tests: true,
-    triggers: ["run"],
-    kinds: ["application/vnd.playground.verdicts+json", DIAGNOSTICS],
-    timeoutMs: 20000,
-  },
-  {
-    id: "javascript",
-    title: "JavaScript",
-    triggers: ["change"],
-    kinds: [CODE, DIAGNOSTICS],
-  },
-  {
-    id: "erlang",
-    title: "Erlang",
-    triggers: ["change"],
-    kinds: [CODE, DIAGNOSTICS],
-  },
-] as const;
-
-world.starting(
-  loadSite().then(async (site) => {
+serve(
+  loadSite().then(async (site): Promise<Server> => {
     const compiler = await createCompiler(site.packages);
-    const standard = world.url("stdlib.mjs");
+    const standard = self.playground.url("stdlib.mjs");
     const link = createLinker({
       make: makeModule,
       load: importUrl,
@@ -225,11 +185,8 @@ world.starting(
           };
         });
 
-    serve({
+    return {
       name: "gleam",
-      outputs: OUTPUTS as never,
-      // They print through the worker's one `console`.
-      inTurn: ["run", "check"],
       produce: {
         run: async ({ document, print }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
@@ -262,6 +219,6 @@ world.starting(
         javascript: generated("javascript"),
         erlang: generated("erlang"),
       },
-    });
+    };
   }),
 );

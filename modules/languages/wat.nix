@@ -142,7 +142,6 @@ let
             entry = "run.js";
             files = [
               "run.js"
-              "config.json"
             ]
             ++ compilerFiles;
             policy = "wasm";
@@ -158,12 +157,16 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.wat";
-            expected = "examples/${e.file}.expected";
+            expected =
+              if e ? outputs then
+                {
+                  run = "examples/${e.file}.expected";
+                }
+                // lib.genAttrs e.outputs (id: "examples/${e.file}.${id}.expected")
+              else
+                "examples/${e.file}.expected";
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
-          // lib.optionalAttrs (e ? outputs) {
-            expectedOutputs = lib.genAttrs e.outputs (id: "examples/${e.file}.${id}.expected");
-          }
         )
         [
           {
@@ -215,7 +218,6 @@ let
         cp ${wat-glue}/wat_playground_bg.wasm $out/
         cp ${wat-instructions}/instructions.json $out/
         cp ${wat-instructions}/LICENSE $out/spec.LICENSE.txt
-        cp ${pkgs.writeText "wat-config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${wat-compiler}/crates.txt $out/wat.crates.txt
         cp ${wat-compiler}/crates.NOTICE.txt $out/wat.THIRD-PARTY-NOTICES.txt
         cp ${root}/wat.tmLanguage.json $out/

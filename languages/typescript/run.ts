@@ -6,24 +6,12 @@
  * diagnostics. Types are the language worker's: `transpileModule` reports syntax only.
  */
 import { isStringLiteralLikeNode } from "typescript-7/ast/is";
-import type { OutputDecl } from "@paidia/protocol";
-import { type Diagnostic, serve } from "@paidia/worker";
-import {
-  check,
-  hiddenCode,
-  type Language,
-  type Transpiled,
-  withoutMap,
-} from "../javascript/check.ts";
+import { type Diagnostic, serve, type Server } from "@paidia/worker";
+import { check, type Language, type Transpiled, withoutMap } from "../javascript/check.ts";
 import { execute } from "../javascript/execute.ts";
 import { type Import, type SiteModules, siteModules } from "../javascript/library.ts";
 import { warmUp } from "../javascript/module.ts";
-import { shifted } from "../javascript/positions.ts";
 import { COMPILER_OPTIONS, type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
-
-interface Config {
-  outputs: OutputDecl[];
-}
 
 /** The document as JavaScript, and its syntax errors. */
 function transpile({ api }: Compiler, code: string): Transpiled {
@@ -68,26 +56,20 @@ const failed = (diagnostics: Diagnostic[]) => ({
   items: [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }],
 });
 
-async function start(config: Config, prelude: string, compiler: Compiler, site: SiteModules) {
+async function start(prelude: string, compiler: Compiler, site: SiteModules): Promise<Server> {
   await warmUp();
   const language: Language = {
     tests: "tests.ts",
     transpile: (code) => transpile(compiler, code),
     importsOf: (js) => importsOf(compiler, js),
   };
-  serve({
+  return {
     name: "typescript",
     version,
-    outputs: config.outputs,
-    // They print through the worker's one `console` (../javascript/execute.ts).
-    inTurn: ["run", "check"],
     produce: {
-      run: async ({ document, context, print, signal }) => {
-        // Hidden and visible context files come first, as one source.
-        const hidden = hiddenCode(context);
-        const { js, diagnostics } = transpile(compiler, hidden.text + document.text);
-        if (diagnostics.some((d) => d.severity === 1))
-          return failed(shifted(diagnostics, hidden.lines));
+      run: async ({ document, print, signal }) => {
+        const { js, diagnostics } = transpile(compiler, document.text);
+        if (diagnostics.some((d) => d.severity === 1)) return failed(diagnostics);
         const program = { js, imports: importsOf(compiler, js) };
         const ok = await execute(program, print, signal, prelude, site);
         return ok ? "ok" : "error";
@@ -107,17 +89,13 @@ async function start(config: Config, prelude: string, compiler: Compiler, site: 
         };
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
+serve(
   Promise.all([
-    fetch("config.json").then((r) => r.json() as Promise<Config>),
     fetch("worker-prelude.js").then((r) => r.text()),
     startCompiler(),
     siteModules(),
-  ]).then(([config, prelude, compiler, site]) => start(config, prelude, compiler, site)),
+  ]).then(([prelude, compiler, site]) => start(prelude, compiler, site)),
 );

@@ -13,8 +13,8 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { printedText, startPackage } from "@paidia/core/conformance";
-import type { Position } from "@paidia/protocol";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
+import type { Item, Position } from "@paidia/protocol";
 
 const [dir, server, source] = process.argv.slice(2);
 if (!dir || !server || !source)
@@ -161,11 +161,15 @@ for (const [name, text] of all) {
     { output: "run", textDocument: { uri }, trigger: "run" },
     { timeoutMs: 600_000 },
   );
+  const isDiagnostics = (i: Item) => i.kind === "application/vnd.playground.diagnostics+json";
   const got: Said = {
     status,
-    printed: printedText(items).replace(/^No declarations\. .*\n/, ""),
+    printed: itemsToText(items.filter((i) => !isDiagnostics(i))).replace(
+      /^No declarations\. .*\n/,
+      "",
+    ),
     errors: items
-      .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
+      .filter(isDiagnostics)
       .flatMap((i) => i.data as { message: string; range: { start: Position; end: Position } }[])
       .map(({ message, range }) => ({ place: written(text, range), message })),
   };

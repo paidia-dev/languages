@@ -74,7 +74,7 @@ describe("error messages", () => {
     expect(programLines(raw, 3)).toBe(
       "main.lua:2: boom\nstack traceback:\n\tmain.lua:2: in main chunk",
     );
-    expect(programLines("main.lua:2: boom", 3)).toBe("context:2: boom");
+    expect(programLines("main.lua:2: boom", 3)).toBe("setup:2: boom");
   });
 
   test("Lua's line breaks include the pair of a newline and a carriage return", () => {

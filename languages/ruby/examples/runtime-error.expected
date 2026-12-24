@@ -5,3 +5,5 @@ main.rb:3:in 'Object#average': undefined method 'summ' for an instance of Array 
          ^^^^^
 Did you mean?  sum
 	from main.rb:7:in '<main>'
+3:10 error: undefined method 'summ' for an instance of Array (NoMethodError)
+Did you mean?  sum

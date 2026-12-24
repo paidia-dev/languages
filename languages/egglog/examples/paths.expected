@@ -4,4 +4,6 @@
    (distance "Augsburg") -> 130
    (distance "Dachau") -> 180
 )
+ok (check (= (distance "Dachau") 180))
+ok (fail (check (distance "Trier")))
 The program makes no term of a sort it declares, so its e-graph has no e-class.

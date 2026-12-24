@@ -7,9 +7,14 @@
  *   node languages/zig/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
-import { hoverText, type Produced, type RunOptions, startPackage } from "@paidia/core/conformance";
+import {
+  hoverText,
+  type Produced,
+  type ProduceOptions,
+  startPackage,
+} from "@paidia/core/conformance";
 import { composeDocument } from "@paidia/core/data";
-import type { ContextFile, Item } from "@paidia/protocol";
+import type { Item } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -28,8 +33,8 @@ let documents = 0;
 async function produce(
   output: string,
   code: string,
-  { setup = "", tests, files = {}, ...given }: Given = {},
-  options: RunOptions = { timeoutMs: 120_000 },
+  { setup = "", files = {}, ...given }: Given = {},
+  options: ProduceOptions = { timeoutMs: 120_000 },
 ): Promise<Produced> {
   const { text, firstLine, codeStart } = composeDocument(
     { setup, prelude: "", code },
@@ -45,14 +50,8 @@ async function produce(
     },
   });
   const trigger = ["run", "check"].includes(output) ? "run" : "change";
-  const context: ContextFile[] = [
-    ...(tests === undefined ? [] : [{ name: "tests.zig", text: tests, role: "tests" as const }]),
-  ];
   try {
-    return await pkg.produce(
-      { output, textDocument: { uri }, trigger, firstLine, context, ...given },
-      options,
-    );
+    return await pkg.produce({ output, textDocument: { uri }, trigger, ...given }, options);
   } finally {
     pkg.notify("textDocument/didClose", { textDocument: { uri } });
   }
@@ -79,7 +78,7 @@ const STD = 'const std = @import("std");\n';
 /** A program whose \`main\` has \`body\` from line 3 on, after \`before\`. */
 const main = (body: string, before = "") =>
   `${STD}pub fn main(init: std.process.Init) !void {\n    _ = init;\n${body}\n}\n${before}`;
-const run = async (text: string, given?: Given, options?: RunOptions) =>
+const run = async (text: string, given?: Given, options?: ProduceOptions) =>
   shown(await produce("run", text, given, options));
 
 /** A run that ends with an error: why it ended, and the lines it names. */

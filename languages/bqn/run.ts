@@ -11,15 +11,11 @@
  * Nothing interrupts CBQN from outside, so a program that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { FILE, loadEngine } from "./engine.ts";
 import { diagnostic } from "./places.ts";
 import { plain, statements } from "./tokens.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string): Item => ({
@@ -42,25 +38,19 @@ function shows(text: string): boolean {
   );
 }
 
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const engine = await loadEngine();
-  serve({
+  return {
     name: "bqn",
     version: __CBQN_VERSION__,
-    outputs,
     produce: {
-      run: async ({ document, context, firstLine, emit, stdin, argv }) => {
-        const before = context
-          .filter((c) => c.role === "prelude" || c.role === "setup")
-          .map((c) => c.text.replace(/\n?$/, "\n"))
-          .join("");
-        const others = before.split("\n").length - 1;
-        const hidden = others + firstLine;
+      run: async ({ document, emit, stdin, argv }) => {
+        const { firstLine } = document;
         const seen = document.text.split("\n").slice(firstLine).join("\n");
         /** CBQN counts lines from the first hidden one, the reader from the first they see. */
         const own = (text: string) =>
           text.replace(/^main\.bqn:(\d+):$/gm, (_, n: string) =>
-            Number(n) > hidden ? `${FILE}:${Number(n) - hidden}:` : `setup.bqn:${n}:`,
+            Number(n) > firstLine ? `${FILE}:${Number(n) - firstLine}:` : `setup.bqn:${n}:`,
           );
 
         let pending = { stream: "stdout", text: "" };
@@ -76,7 +66,7 @@ async function start(outputs: OutputDecl[]) {
           flushed = performance.now();
         };
         const outcome = await engine.run(
-          before + document.text,
+          document.text,
           { argv: argv ?? [], stdin: stdin ?? "", show: shows(seen) },
           (stream, text) => {
             if (stream !== pending.stream) flush();
@@ -86,7 +76,7 @@ async function start(outputs: OutputDecl[]) {
         );
         flush();
         if (outcome.failure) {
-          const mark = diagnostic(outcome.failure, document.text, others, firstLine);
+          const mark = diagnostic(outcome.failure, document.text, firstLine);
           return {
             status: "error",
             items: [
@@ -108,18 +98,12 @@ async function start(outputs: OutputDecl[]) {
         };
       },
 
-      explain: async ({ document, context, firstLine }) => {
+      explain: async ({ document }) => {
         const names = new Set<string>();
-        const define = (text: string) => {
-          for (const { defines } of statements(text)) for (const n of defines) names.add(plain(n));
-        };
-        for (const c of context) if (c.role === "prelude" || c.role === "setup") define(c.text);
-
         const drawings: string[] = [];
-        const visible = document.text.split("\n").slice(0, firstLine).join("\n").length;
         for (const statement of statements(document.text)) {
           const first = statement.tokens.find((t) => t.type !== "space" && t.type !== "newline");
-          if ((first?.start ?? 0) < visible) {
+          if ((first?.start ?? 0) < document.codeStart) {
             for (const n of statement.defines) names.add(plain(n));
             continue;
           }
@@ -144,7 +128,7 @@ async function start(outputs: OutputDecl[]) {
         return { status: "ok", items: [{ kind: "text/plain", data: drawings.join("\n") }] };
       },
     },
-  });
+  };
 }
 
 /** What CBQN draws, without the blanks it leaves at the right. */
@@ -152,8 +136,4 @@ const tidy = (drawn: string): string => drawn.replaceAll(/ +$/gm, "");
 
 declare const __CBQN_VERSION__: string;
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then((config) => start(config.outputs)),
-);
+serve(start());

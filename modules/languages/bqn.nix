@@ -127,7 +127,6 @@ let
                   "run.js"
                   "cbqn.js"
                   "cbqn.wasm"
-                  "config.json"
                 ];
                 policy = "wasm";
               }
@@ -165,7 +164,6 @@ let
         cp ${bqn-workers}/* $out/
         cp ${bqn-wasm}/cbqn.{js,wasm} $out/
         cp ${root}/bqn.tmLanguage.json $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/examples/* $out/examples/
         {
           cat ${pkgs.writeText "notice" ''

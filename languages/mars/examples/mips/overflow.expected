@@ -1,2 +1,11 @@
 line 6: The result does not fit in 32 bits, and this instruction checks that; the one with `u` does not
+6:9 error: The result does not fit in 32 bits, and this instruction checks that; the one with `u` does not
+Register	Hexadecimal	Signed
+$at ($1)	0x00000001	1
+$v0 ($2)	0x00000000	0
+$t0 ($8)	0x7fffffff	2147483647
+$t1 ($9)	0x80000000	-2147483648
+$t2 ($10)	0x00000000	0
+hi	lo	pc	Instructions
+0x00000000	0x00000000	0x00400018	6
 The program wrote nothing to the memory.

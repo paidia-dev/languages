@@ -5,7 +5,7 @@
  * (run.ts): a long search never holds the editor.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { type CompletionItem, type Document, serve } from "@paidia/worker";
+import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import { Checker } from "./check.ts";
 import { DOCS, SAME } from "./docs.ts";
 import {
@@ -18,10 +18,6 @@ import {
   tokenAt,
   tokenize,
 } from "./program.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, keyword: 14, constant: 21 } as const;
@@ -57,7 +53,7 @@ function describe(text: string, statements: Statement[], signature: string): str
   ].join("\n\n");
 }
 
-function start(checker: Checker, version: string) {
+function start(checker: Checker, version: string): Server {
   const texts = new Map<string, string>();
 
   /** The mention of a predicate at a place, and the program around it. */
@@ -69,7 +65,7 @@ function start(checker: Checker, version: string) {
     return [statements, mention];
   }
 
-  function hover({ text }: Document, position: Position): string | null {
+  function hover({ text }: TextDocument, position: Position): string | null {
     const offset = offsetAt(text, position);
     const token = tokenAt(tokenize(text), offset);
     if (!token || token.kind === "comment" || token.kind === "string") return null;
@@ -79,7 +75,7 @@ function start(checker: Checker, version: string) {
     return mention ? describe(text, statements, mention.signature) : null;
   }
 
-  function completion({ text }: Document, position: Position): CompletionItem[] {
+  function completion({ text }: TextDocument, position: Position): CompletionItem[] {
     const offset = offsetAt(text, position);
     const tokens = tokenize(text);
     const token = tokenAt(tokens, offset);
@@ -156,7 +152,7 @@ function start(checker: Checker, version: string) {
       : null;
   }
 
-  serve({
+  return {
     name: "clingo",
     version,
     capabilities: {
@@ -175,10 +171,10 @@ function start(checker: Checker, version: string) {
     hover,
     completion,
     requests: { "textDocument/definition": definition },
-  });
+  };
 }
 
-world.starting(
+serve(
   Promise.all([
     fetch("clingo.wasm")
       .then((r) => r.arrayBuffer())

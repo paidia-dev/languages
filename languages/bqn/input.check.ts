@@ -20,17 +20,17 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 /** The status of an output, and the text of its items. */
 async function produce(
   text: string,
-  input: {
-    stdin?: string;
-    argv?: string[];
-    context?: { name: string; role: "setup"; text: string }[];
-    firstLine?: number;
-  } = {},
+  { firstLine = 0, ...input }: { stdin?: string; argv?: string[]; firstLine?: number } = {},
   output = "run",
 ) {
   const uri = pkg.open(text, { uri: "playground:///check/input.bqn" });
   const result = await pkg.produce(
-    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "change", ...input },
+    {
+      output,
+      textDocument: { uri, text, firstLine },
+      trigger: output === "run" ? "run" : "change",
+      ...input,
+    },
     { timeoutMs: 60_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
@@ -101,8 +101,8 @@ expect("a large value is not drawn in vain", await produce("x←↕1e7"), "ok: "
 expect("an expression shows its value", await produce("a←5\na+1 # six\n"), "ok: 6\n");
 expect(
   "the lines of a hidden setup are not counted",
-  await produce("F 1\nF b\n", { context: [{ name: "setup", role: "setup", text: "F←{𝕩}\nG←F" }] }),
-  "error: Error: Undefined identifier\nmain.bqn:2:\n  F b\n    ^\n[2:3 Undefined identifier]",
+  await produce("F←{𝕩}\nG←F\nF 1\nF b\n", { firstLine: 2 }),
+  "error: Error: Undefined identifier\nmain.bqn:2:\n  F b\n    ^\n[4:3 Undefined identifier]",
 );
 expect(
   "nor are the lines at the start of the document that the reader does not see",

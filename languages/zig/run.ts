@@ -7,8 +7,8 @@
  * Nothing can interrupt a program from outside, so one that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, type Produced, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { available, type Library, listLibraries } from "../libraries.ts";
 import { programModule } from "../program-module.ts";
 import { type Compiler, loadCompiler, type Request } from "./compiler.ts";
@@ -23,12 +23,7 @@ import { report } from "./verdicts.ts";
 
 interface Config {
   version: string;
-  outputs: OutputDecl[];
 }
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 const NOTHING = "There is nothing to run here: no `pub fn main` and no `test`.\n";
 
@@ -45,9 +40,9 @@ const stack = () => new Error().stack ?? "";
 function start(
   compiler: Compiler,
   printer: Printer,
-  { version, outputs }: Config,
+  { version }: Config,
   libraries: Library[],
-) {
+): Server {
   /** What a program that uses a module that is not there may use. */
   const told = (messages: Message[]): Item[] => {
     const shown = items(messages);
@@ -183,11 +178,10 @@ function start(
       ? { status: "ok", items: shown }
       : { status: "error", items: [stderr("No function of this code is in the program.\n")] };
 
-  serve({
+  return {
     name: "zig",
     version,
-    outputs,
-    features: ["documentContext"],
+    sideBySide: ["run", "check", "zir", "air", "wasm"],
     produce: {
       run,
       check,
@@ -218,10 +212,10 @@ function start(
         return none(wasm(printer(program.bytes), program.places(), source));
       },
     },
-  });
+  };
 }
 
-world.starting(
+serve(
   Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     listLibraries(),

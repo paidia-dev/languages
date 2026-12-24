@@ -244,7 +244,7 @@ let
         cp ${erlang-beam}/beam.{emu.mjs,wasm} ${erlang-otp}/otp.tar $out/
         cp ${erlang-atomvm}/AtomVM.{js,wasm} ${erlang-library}/erlang.avm $out/
         cp ${erlang-grammar}/erlang.tmLanguage.json ${erlang-licenses}/* $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version outputs; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
         cp -r ${root}/examples $out/examples
       '';
     in

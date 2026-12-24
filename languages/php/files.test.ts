@@ -8,52 +8,28 @@ const code = "<?php\nnamespace App;\n";
 
 describe("the files of a run", () => {
   test("the hidden parts are one file and the reader's code another", () => {
-    const { text, firstLine } = composeDocument(
-      { setup: "<?php\n$a = 1;", prelude: "<?php\n$b = 2;\n", code },
-      rules,
-    );
-    expect(runFiles(text, firstLine, [])).toEqual({
+    const parts = { setup: "<?php\n$a = 1;", prelude: "<?php\n$b = 2;\n", code };
+    expect(runFiles(composeDocument(parts, rules))).toEqual({
       hidden: { text: "<?php\n$a = 1;\n?>\n<?php\n$b = 2;\n", line: 0 },
       code: { text: code, line: 6 },
     });
   });
 
   test("a document without hidden parts is the reader's alone", () => {
-    expect(runFiles(code, 0, [])).toEqual({ code: { text: code, line: 0 } });
-  });
-
-  test("context files come first, and count as lines before the document", () => {
-    const context = [{ text: "<?php\n$a = 1;\n" }, { text: "<?php $b = 2;" }];
-    expect(runFiles(code, 0, context).hidden).toEqual({
-      text: "<?php\n$a = 1;\n?>\n<?php $b = 2;\n",
-      line: -5,
-    });
-    const { text, firstLine } = composeDocument(
-      { setup: "<?php $c = 3;", prelude: "", code },
-      rules,
-    );
-    expect(runFiles(text, firstLine, context)).toEqual({
-      hidden: { text: "<?php\n$a = 1;\n?>\n<?php $b = 2;\n?>\n<?php $c = 3;\n", line: -5 },
-      code: { text: code, line: 2 },
+    expect(runFiles({ text: code, firstLine: 0, codeStart: 0 })).toEqual({
+      code: { text: code, line: 0 },
     });
   });
 
   test("a setup with a closing tag of its own prints none", () => {
-    const { text, firstLine } = composeDocument(
-      { setup: "<?php $c = 3 ?>", prelude: "", code },
-      rules,
-    );
-    expect(runFiles(text, firstLine, []).hidden?.text).toBe("<?php $c = 3 ?>\n");
+    const document = composeDocument({ setup: "<?php $c = 3 ?>", prelude: "", code }, rules);
+    expect(runFiles(document).hidden?.text).toBe("<?php $c = 3 ?>\n");
   });
 
-  test("nor does one before a prelude, or a context file, and the lines stay", () => {
+  test("nor does one before a prelude, and the lines stay", () => {
     const own = "<?php\n$c = 3;\n?>";
-    const { text, firstLine } = composeDocument({ setup: own, prelude: own, code }, rules);
-    const { hidden } = runFiles(text, firstLine, [{ text: own }]);
-    expect(hidden).toEqual({
-      text: `${own}\n<?php ?>\n${own}\n<?php ?>\n${own}\n`,
-      line: -4,
-    });
+    const document = composeDocument({ setup: own, prelude: own, code }, rules);
+    expect(runFiles(document).hidden).toEqual({ text: `${own}\n<?php ?>\n${own}\n`, line: 0 });
   });
 });
 

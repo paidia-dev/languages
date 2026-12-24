@@ -224,7 +224,6 @@ in
             ../../languages/_remote/messages.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
-            (root + "/outputs.json")
           ];
           script = "node languages/rocq/build.ts $TMPDIR/worker";
           installPhase = "cp -r $TMPDIR/worker $out";

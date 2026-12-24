@@ -4,7 +4,7 @@
  * diagnostic at its place.
  */
 import type { Item } from "@paidia/protocol";
-import type { Diagnostic, ProduceContext, Produced } from "@paidia/worker";
+import type { Diagnostic, ProduceContext, Produced, TextDocument } from "@paidia/worker";
 import {
   type Answer,
   type Finding,
@@ -13,7 +13,7 @@ import {
   type Request,
   type Stream,
 } from "./machine.ts";
-import { program, range, setupFiles } from "./places.ts";
+import { program, range } from "./places.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
@@ -25,21 +25,20 @@ const failure = (text: string): Item => ({
 });
 
 /**
- * Where in the document each finding is, as LSP has it. The reader's code starts at line `first`;
- * a warning about what the page put before it is not the reader's to act on, so it is left out.
+ * Where in the document each finding is, as LSP has it. A warning about what the page put before
+ * the reader's code is not the reader's to act on, so it is left out.
  */
 export function placed(
   found: Finding[],
-  document: string,
+  { text, firstLine: first }: Pick<TextDocument, "text" | "firstLine">,
   source: string,
-  first = 0,
 ): Diagnostic[] {
   // A finding without a line is shown at the first of the reader's.
   const lineOf = (d: Finding) =>
     d.line === 0 ? first && first + 1 : d.line + (d.hidden ? 0 : first);
   const shown = found.filter((d) => !d.hidden || d.severity === 1);
   return shown.map((d) => ({
-    range: range(document, lineOf(d), d.column),
+    range: range(text, lineOf(d), d.column),
     severity: d.severity,
     source,
     message: d.message,
@@ -54,10 +53,10 @@ export function written(print: (stream: Stream, text: string) => void) {
 }
 
 /** What failed, for the output's pane, and what was found at its places in the text. */
-export function ended(answer: Answer, document: string, source: string, first: number): Produced {
+export function ended(answer: Answer, document: TextDocument, source: string): Produced {
   const ok = answer.status === "ok";
   const items: Item[] = answer.text && !ok ? [failure(answer.text)] : [];
-  const found = placed(answer.diagnostics ?? [], document, source, first);
+  const found = placed(answer.diagnostics ?? [], document, source);
   if (found.length > 0) items.push({ kind: DIAGNOSTICS, data: found });
   return { status: ok ? "ok" : "error", items };
 }
@@ -225,7 +224,7 @@ export async function runner(
   };
 
   const run = async (asked: ProduceContext) => {
-    const { document, firstLine, context, stdin, argv, print, signal } = asked;
+    const { document, stdin, argv, print, signal } = asked;
     // Between a Stop and the program's end there is more to print, and `print` drops it.
     const write = written((stream, text) => {
       print(stream, text);
@@ -235,11 +234,10 @@ export async function runner(
       answer = await ask(
         {
           do: "run",
-          ...program(document.text, firstLine),
+          ...program(document),
           file,
           stdin: stdin ?? "",
           argv: argv ?? [],
-          setup: setupFiles(context),
         },
         signal,
         write,
@@ -248,7 +246,7 @@ export async function runner(
       if (!(error instanceof Halted)) throw error;
       answer = error.normal ? { status: "ok" } : { status: "error", text: error.message };
     }
-    return ended(answer, document.text, source, firstLine);
+    return ended(answer, document, source);
   };
 
   return { ask, run };

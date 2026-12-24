@@ -8,17 +8,19 @@
  * The run worker is a separate one (run.ts), so that a program that never
  * ends restarts the runner and not the editor.
  */
-import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+} from "@paidia/worker";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Doc, doc, globals, KEYWORDS, LIBRARIES, members } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
 import type { LuaLibrary, Module, Value } from "./library.ts";
 import { CHUNK, locate, syntaxRange } from "./messages.ts";
 import { cursorAt, declared, required, requiredAt, wordAt } from "./scan.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { method: 2, function: 3, variable: 6, module: 9, value: 12, keyword: 14 } as const;
@@ -179,7 +181,7 @@ function diagnose(engine: Engine, modules: Modules, there: string, text: string)
   ];
 }
 
-async function start() {
+async function start(): Promise<Server> {
   const [engine, libraries] = await Promise.all([
     fetch("lua.wasm")
       .then((r) => r.arrayBuffer())
@@ -196,14 +198,14 @@ async function start() {
     ),
   );
   const there = available(libraries);
-  serve({
+  return {
     name: "lua",
     version: engine.version,
     capabilities: { completionProvider: { triggerCharacters: [".", ":", '"', "'"] } },
     diagnose: (document) => diagnose(engine, modules, there, document.text),
     hover: (document, position) => hover(modules, document.text, position),
     completion: (document, position) => completion(modules, document.text, position),
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

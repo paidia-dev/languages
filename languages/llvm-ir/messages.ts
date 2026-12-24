@@ -70,10 +70,10 @@ function placeOf(source: Source, pattern: RegExp): Position {
   return { line: 0, character: 0 };
 }
 
-function pointer(source: Source, { range, old, now, call }: OldPointer): Finding {
+function pointer({ range, old, now, call }: OldPointer): Finding {
   return {
     severity: call ? 1 : 2,
-    line: range.start.line + source.before,
+    line: range.start.line,
     range,
     pointer: true,
     message: call
@@ -109,7 +109,7 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
   });
   const onLayout = (severity: Severity, message: string): Finding => {
     const start = placeOf(source, /^\s*target\s+(?:datalayout|triple)\b/);
-    return { severity, message, line: start.line + source.before, range: source.whole(start.line) };
+    return { severity, message, line: start.line, range: source.whole(start.line) };
   };
   const [first = "", ...details] = problem.message.split("\n");
   const help = (table: [RegExp, string][]) => table.find(([words]) => words.test(first))?.[1];
@@ -160,9 +160,7 @@ function finding(source: Source, problem: Problem, checked: Checked): Finding | 
           2,
           "Assembly is for the processor of the module's target. A program runs here as WebAssembly, and only its assembly is understood.",
         ),
-        ...(problem.kind === "asm"
-          ? {}
-          : { line: start.line + source.before, range: source.word(start) }),
+        ...(problem.kind === "asm" ? {} : { line: start.line, range: source.word(start) }),
       };
     }
     case "intrinsic":
@@ -235,14 +233,14 @@ export function findings(source: Source, checked: Checked): Finding[] {
     .map((problem) => finding(source, problem, checked))
     .filter((f) => f !== undefined);
   const document = source.lines.join("\n");
-  all.push(...oldPointers(document).map((p) => pointer(source, p)));
+  all.push(...oldPointers(document).map((p) => pointer(p)));
   const { triple } = checked;
   if (triple && !WEBASSEMBLY.test(triple)) {
     const start = placeOf(source, /^\s*target\s+triple\b/);
     const [processor] = triple.split("-");
     all.push({
       severity: 3,
-      line: start.line + source.before,
+      line: start.line,
       range: { start, end: { ...start, character: source.line(start.line).length } },
       message: `A program runs here as WebAssembly, not on ${processor}, with its variables laid out in memory as this text says. LLVM's passes know no costs of ${processor} here, so they may choose otherwise than LLVM does there.`,
     });

@@ -1,5 +1,5 @@
 /** Places in the reader's text, between Erlang's (from 1) and the protocol's (from 0). */
-import type { ContextFile } from "@paidia/worker";
+import type { TextDocument } from "@paidia/worker";
 import type { Program } from "./machine.ts";
 
 /** The program's name to the compiler, so in its messages and stack traces. */
@@ -8,13 +8,13 @@ export const FILE = "main.erl";
 export const lines = (text: string): string[] => text.split(/\r\n?|\n/);
 
 /**
- * A document's two parts: the reader's code starts at line `first` (from 0), after what its page
- * put before it. Each counts its lines from its own start.
+ * A document's two parts: the reader's code, and what its page put before it. Each counts its lines
+ * from its own start.
  */
-export function program(document: string, first: number): Program {
-  if (first === 0) return { text: document };
-  const all = lines(document);
-  return { hidden: all.slice(0, first).join("\n"), text: all.slice(first).join("\n") };
+export function program({ text, firstLine }: TextDocument): Program {
+  if (firstLine === 0) return { text };
+  const all = lines(text);
+  return { hidden: all.slice(0, firstLine).join("\n"), text: all.slice(firstLine).join("\n") };
 }
 
 /** A character that a name goes on with. */
@@ -42,14 +42,4 @@ export function range(text: string, line: number, column: number) {
     start: { line: at, character: start },
     end: { line: at, character: start + word.length },
   };
-}
-
-/** The modules a page gives beside the program, each compiled and loaded before it. */
-export function setupFiles(context: ContextFile[]): { text: string; file: string }[] {
-  return context
-    .filter((c) => c.role === "prelude" || c.role === "setup")
-    .map((c, index) => {
-      const module = /^\s*-module\(\s*([a-z][\w@]*)\s*\)/m.exec(c.text)?.[1];
-      return { text: c.text, file: `${module ?? `setup${index + 1}`}.erl` };
-    });
 }

@@ -26,12 +26,6 @@ const KIND = "application/vnd.playground.verdicts+json";
 const EACH = 50;
 const PAUSE_MS = 100;
 
-/** The page's tests, or nothing where the document has none: `check` then gives no verdict. */
-export function testsOf(context: readonly { role: string; text: string }[]): string | undefined {
-  const texts = context.filter((c) => c.role === "tests").map((c) => c.text);
-  return texts.length === 0 ? undefined : texts.join("\n");
-}
-
 /**
  * What begins each line of a language's own report of its tests, where that shares a stream with what the
  * program prints: another word in each check, which the program does not know.

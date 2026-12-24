@@ -21,13 +21,13 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 /** The status of an output, and its items as `<last part of the kind>: <data>`. */
 async function produce(
   text: string,
-  context: { name: string; role: "setup"; text: string }[] = [],
-  output = "run",
+  /** How many of its lines are the page's own, before the reader's. */
   firstLine = 0,
+  output = "run",
 ) {
   const uri = pkg.open(text, { uri: "playground:///check/main.egg" });
   const result = await pkg.produce(
-    { output, textDocument: { uri }, trigger: "run", context, firstLine },
+    { output, textDocument: { uri, text, firstLine }, trigger: "run" },
     { timeoutMs: 100_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
@@ -62,18 +62,16 @@ expect(
   order,
 );
 
-const setup = [
-  { name: "setup", role: "setup" as const, text: "(datatype N (Z) (S N))\n(let $one (S (Z)))" },
-];
-const hidden = await produce("(extract $one)\n(extract $two)\n", setup);
+const setup = "(datatype N (Z) (S N))\n(let $one (S (Z)))\n";
+const hidden = await produce(`${setup}(extract $one)\n(extract $two)\n`, 2);
 expect(
   "a hidden setup runs first and is not counted in places",
   hidden.startsWith('error\nx-ansi {"stream":"stdout","text":"(S (Z))\\n"}') &&
-    hidden.includes('"start":{"character":9,"line":1}'),
+    hidden.includes('"start":{"character":9,"line":3}'),
   hidden,
 );
 
-const lines = await produce("(ruleset a)\n\n(check (= 1 1))\n(run b 1)\n", [], "run", 2);
+const lines = await produce("(ruleset a)\n\n(check (= 1 1))\n(run b 1)\n", 2);
 expect(
   "a place counts from the reader's first line",
   lines.includes("In 2:1-9 of main.egg: (run b 1)") &&
@@ -81,13 +79,13 @@ expect(
   lines,
 );
 
-const graph = await produce("(S $one)\n", setup, "graph");
+const graph = await produce(`${setup}(S $one)\n`, 2, "graph");
 expect(
   "the e-graph is an output of its own",
   graph.startsWith("ok\ngraph ") && graph.includes('"label":"N $one"'),
   graph,
 );
-const stopped = await produce("(S $one)\n(check (= $one (Z)))\n", setup, "graph");
+const stopped = await produce(`${setup}(S $one)\n(check (= $one (Z)))\n`, 2, "graph");
 expect(
   "a program that fails still has the e-graph it had made",
   stopped.startsWith("error\ngraph ") && stopped.includes("Check failed"),
@@ -125,7 +123,7 @@ const proofs = await produce(await readFile(math, "utf8"));
 expect("a schedule ends at its goal", /^ok\n/.test(proofs), proofs.slice(-600));
 
 const deep = `(datatype N (Z) (S N))\n${"(S ".repeat(200_000)}(Z)${")".repeat(200_000)}\n`;
-const spent = await produce(deep, [], "graph");
+const spent = await produce(deep, 0, "graph");
 expect(
   "a program that egglog does not survive says so, and has no e-graph",
   /^error\nplain "There is no e-graph.*out of memory or stack/s.test(spent),

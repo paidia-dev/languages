@@ -6,20 +6,15 @@
  * diagnostics.
  */
 import type * as TS from "typescript";
-import type { OutputDecl } from "@paidia/protocol";
-import { type Diagnostic, serve } from "@paidia/worker";
-import { check, hiddenCode, type Language, type Transpiled, withoutMap } from "./check.ts";
+import { type Diagnostic, serve, type Server } from "@paidia/worker";
+import { check, type Language, type Transpiled, withoutMap } from "./check.ts";
 import { execute } from "./execute.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
-import { lineStarts, positionAt, shifted } from "./positions.ts";
+import { lineStarts, positionAt } from "./positions.ts";
 
 importScripts("typescript.js");
 const ts = (globalThis as unknown as { ts: typeof TS }).ts;
-
-interface Config {
-  outputs: OutputDecl[];
-}
 
 function transpile(code: string): Transpiled {
   const out = ts.transpileModule(code, {
@@ -59,28 +54,18 @@ const importsOf = (js: string): Import[] =>
 
 const language: Language = { tests: "tests.js", transpile, importsOf };
 
-async function start(config: Config, prelude: string, site: SiteModules) {
+async function start(prelude: string, site: SiteModules): Promise<Server> {
   await warmUp();
-  serve({
+  return {
     name: "javascript",
     version: ts.version,
-    outputs: config.outputs,
-    // They print through the worker's one `console` (./execute.ts).
-    inTurn: ["run", "check"],
     produce: {
-      run: async ({ document, context, print, signal }) => {
-        // Hidden and visible context files come first, as one source.
-        const hidden = hiddenCode(context);
-        const { js, diagnostics } = transpile(hidden.text + document.text);
+      run: async ({ document, print, signal }) => {
+        const { js, diagnostics } = transpile(document.text);
         if (diagnostics.some((d) => d.severity === 1))
           return {
             status: "error",
-            items: [
-              {
-                kind: "application/vnd.playground.diagnostics+json",
-                data: shifted(diagnostics, hidden.lines),
-              },
-            ],
+            items: [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }],
           };
         const program = { js, imports: importsOf(js) };
         const ok = await execute(program, print, signal, prelude, site);
@@ -88,16 +73,11 @@ async function start(config: Config, prelude: string, site: SiteModules) {
       },
       check: (ctx) => check(ctx, language, prelude, site),
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
-  Promise.all([
-    fetch("config.json").then((r) => r.json() as Promise<Config>),
-    fetch("worker-prelude.js").then((r) => r.text()),
-    siteModules(),
-  ]).then(([config, prelude, site]) => start(config, prelude, site)),
+serve(
+  Promise.all([fetch("worker-prelude.js").then((r) => r.text()), siteModules()]).then(
+    ([prelude, site]) => start(prelude, site),
+  ),
 );

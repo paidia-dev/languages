@@ -2,12 +2,11 @@
    puts one object on the worker's global scope, `playgroundOcaml`, and the
    worker's glue (toplevel.ts) speaks JSON-RPC and calls it.
 
-     playgroundOcaml.run(setup, code, tests, onPhrase, options) -> { verdicts }
+     playgroundOcaml.run(code, tests, onPhrase, options) -> { verdicts }
      playgroundOcaml.forget(session)
      playgroundOcaml.language   (the package's id, if it is not "ocaml")
 
-   [setup] runs first, then [code]; [tests] (or null) runs after, for the
-   checks. [options] is
+   [code] runs, and [tests] (or null) after it, for the checks. [options] is
    { session?: string, structure: boolean, firstLine: number,
      onStart: function }: the session whose environment the run shares (without
    one, it starts from a fresh environment); whether each part runs as the
@@ -21,7 +20,7 @@
      { part, line, column, endLine, endColumn, printed, stdout, stderr, ok,
        diagnostics: [{ kind, message, line?, column?, endLine?, endColumn? }] }
 
-   [part] is "setup", "code" or "tests"; lines count from 1, columns from 0 in
+   [part] is "code" or "tests"; lines count from 1, columns from 0 in
    bytes of UTF-8, as the compiler does. [verdicts] is null without [tests],
    else [{ name, passed, detail }]. [forget] drops the environment of a session,
    or of every one if [session] is undefined.
@@ -80,7 +79,6 @@ let diagnostic (d : Session.diagnostic) =
     :: Option.fold ~none:[] ~some:place d.place)
 
 let part_name : Program.part -> string = function
-  | Setup -> "setup"
   | Code -> "code"
   | Tests -> "tests"
 
@@ -105,7 +103,7 @@ let verdict (v : Check.verdict) =
 let text s = Js.to_string s
 let optional s = Option.map text (Js.Optdef.to_option s)
 
-let run setup code tests (on_phrase : Js.Unsafe.any) options =
+let run code tests (on_phrase : Js.Unsafe.any) options =
   let session = optional (Js.Unsafe.get options "session") in
   let structure = Js.to_bool (Js.Unsafe.get options "structure") in
   let first_line =
@@ -125,7 +123,7 @@ let run setup code tests (on_phrase : Js.Unsafe.any) options =
       ~on_phrase:(fun part p ->
         ignore
           (Js.Unsafe.fun_call on_phrase [| Js.Unsafe.inject (phrase part p) |]))
-      ~setup:(text setup) ~code:(text code)
+      ~code:(text code)
       ~tests:(Option.map text (Js.Opt.to_option tests))
   in
   obj

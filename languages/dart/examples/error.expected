@@ -3,3 +3,4 @@ Unhandled exception:
 Bad state: Only 30 left, not 40
 #0      Account.withdraw (main.dart:6:7)
 #1      main (main.dart:15:13)
+6:7 error: Bad state: Only 30 left, not 40

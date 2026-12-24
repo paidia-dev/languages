@@ -111,15 +111,11 @@ expect(
   [given, read],
 );
 
-const hidden = await run("hidden", "base + two\n", {
-  context: [
-    { role: "prelude", name: "prelude.py", text: "base = 40\n" },
-    { role: "setup", name: "setup.py", text: "two = 2\ntwo\n" },
-  ],
-});
-const document = await run("hidden", "left out\nbase + 1\n", {
-  context: [{ role: "document", name: "main.py", text: "base + 1\n" }],
-  firstLine: 1,
+const hidden = await run("hidden", "base = 40\ntwo = 2\ntwo\nbase + two\n", {}, {}, 3);
+// In a session the page sends the text that it has not run yet.
+const uri = pkg.open("left out\nbase + 1\n");
+const document = await run("hidden", "", {
+  textDocument: { uri, text: "base + 1\n", firstLine: 0 },
 });
 expect(
   "the hidden parts run first and show no value; a cell runs only the text it is sent",

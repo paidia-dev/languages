@@ -1,2 +1,13 @@
 valid in classical logic
+a → b, b → c ⊢ a → c    →L
+  b → c ⊢ a, a → c    →L
+    ⊢ a, b, a → c    →R
+      a ⊢ a, b, c    ax
+    c ⊢ a, a → c    →R
+      c, a ⊢ a, c    ax
+  b, b → c ⊢ a → c    →L
+    b ⊢ b, a → c    →R
+      b, a ⊢ b, c    ax
+    b, c ⊢ a → c    →R
+      b, c, a ⊢ c    ax
 no countermodel: valid in classical logic

@@ -91,13 +91,12 @@ function program(text: string, given: Given = {}) {
   const { host = workers } = given;
   const uri = host.open(text, { uri: `playground:///check/p${++opened}.s` });
   return async (output: string, now: Given = {}): Promise<Produced> => {
-    const { stdin, argv, firstLine, signal } = { ...given, ...now };
+    const { stdin, argv, firstLine = 0, signal } = { ...given, ...now };
     const { status, items } = await host.produce(
       {
         output,
-        textDocument: { uri },
+        textDocument: { uri, text, firstLine },
         trigger: output === "listing" ? "change" : "run",
-        ...(firstLine === undefined ? {} : { firstLine }),
         ...(output === "run"
           ? { ...(stdin === undefined ? {} : { stdin }), ...(argv ? { argv } : {}) }
           : {}),

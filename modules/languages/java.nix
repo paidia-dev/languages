@@ -197,7 +197,6 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
-                  "config.json"
                   "compiler.wasm"
                   "deobfuscator.wasm"
                   "sdk.bin"
@@ -232,7 +231,6 @@ let
         cp -r ${java-workers}/. $out/
         cp ${java-grammar}/java.tmLanguage.json $out/
         cp ${java-grammar}/LICENSE.grammar $out/java.tmLanguage.LICENSE
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

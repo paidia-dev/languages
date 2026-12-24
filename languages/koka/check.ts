@@ -26,7 +26,7 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 
 const [dir, examples, verdicts] = process.argv.slice(2);
 if (!dir || !examples)
@@ -72,8 +72,8 @@ async function run(code: string, output = "run"): Promise<Run> {
   const plain = items.filter((i) => i.kind === "text/plain").map((i) => i.data as string);
   return {
     status,
-    text: output === "run" ? printedText(items) : plain.join(""),
-    prints: items.filter((i) => i.kind === "text/x-ansi").map((i) => printedText([i])),
+    text: output === "run" ? itemsToText(items) : plain.join(""),
+    prints: items.filter((i) => i.kind === "text/x-ansi").map((i) => itemsToText([i])),
     diagnostics,
   };
 }
@@ -186,7 +186,7 @@ if (verdicts) {
     const code = await readFile(join(verdicts, `${name}.kk`), "utf8");
     const native = await readFile(join(verdicts, `${name}.native`), "utf8");
     const got = await run(code);
-    const verdict = `${got.status === "ok" ? "ok" : "error"}\n${got.status === "ok" ? got.text : ""}`;
+    const verdict = `${got.status === "ok" ? "ok" : "error"}\n${got.status === "ok" ? got.prints.join("") : ""}`;
     const nativeVerdict = native.startsWith("error") ? "error\n" : native;
     const known = KNOWN_DIFFERENCES[name];
     if (known === undefined)

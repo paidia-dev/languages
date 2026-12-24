@@ -1,2 +1,10 @@
 line 6: address 0x60 is outside the program's memory, which ends at 0x5f
+6:9 error: address 0x60 is outside the program's memory, which ends at 0x5f
+Register	Hexadecimal	Signed
+x0	0x8	8
+x1	0x60	96
+x2	0x24	36
+x3	0x1	1
+N	Z	C	V	pc	Instructions
+0	0	1	0	0xc	36
 The program wrote nothing to the memory.

@@ -36,9 +36,9 @@
  * interface files (./rootfs.ts); each library's bytes stay in its own file
  * and are compiled straight from it.
  */
-import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
+import type { Diagnostic, Item } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
-import { Checks, Report, secret, testsOf } from "../checks.ts";
+import { Checks, Report, secret } from "../checks.ts";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
@@ -47,32 +47,6 @@ import {
   toColumn,
 } from "./messages.ts";
 import { ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
-
-const VERDICTS = "application/vnd.playground.verdicts+json";
-const OUTPUTS: OutputDecl[] = [
-  {
-    id: "run",
-    title: "Output",
-    triggers: ["run"],
-    kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
-    timeoutMs: 120_000,
-  },
-  {
-    id: "check",
-    title: "Checks",
-    tests: true,
-    triggers: ["run"],
-    kinds: [VERDICTS, "application/vnd.playground.diagnostics+json"],
-    timeoutMs: 120_000,
-  },
-  {
-    id: "compile",
-    title: "Compile",
-    triggers: ["demand"],
-    kinds: ["text/plain", "application/vnd.playground.diagnostics+json"],
-    timeoutMs: 120_000,
-  },
-];
 
 const MAIN_FILE = "/tmp/Main.hs";
 const LIBDIR = "/tmp/hslib/lib";
@@ -289,9 +263,7 @@ async function start(): Promise<Driver> {
 
 const driver = start();
 // Not ready before GHC is up; unavailable if it does not start.
-(
-  globalThis as unknown as { playground: { starting(p: PromiseLike<unknown>): void } }
-).playground.starting(driver);
+self.playground.starting(driver);
 
 let last: Promise<unknown> = Promise.resolve();
 /** Calls GHC once the calls before are over. The outputs wait for each other in `serve` already. */
@@ -413,8 +385,8 @@ const marked = (status: "ok" | "error", data: Diagnostic[]) => ({
 
 serve({
   name: "ghc",
-  outputs: OUTPUTS,
-  inTurn: ["run", "check", "compile"],
+  // They share one GHC session, and one `stdin`, `stdout` and `stderr`.
+  sideBySide: [],
   diagnose: async (document) => {
     latest.set(document.uri, document.version);
     const outcome = await ghc(
@@ -483,8 +455,7 @@ serve({
       return { status: outcome.ok ? "ok" : "error", items };
     },
     check: async (context) => {
-      const { document, signal } = context;
-      const tests = testsOf(context.context);
+      const { document, tests, signal } = context;
       if (tests === undefined) return "ok";
       const checks = new Checks(context);
       const mark = secret();

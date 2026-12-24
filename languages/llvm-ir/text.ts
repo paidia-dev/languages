@@ -23,36 +23,30 @@ export const mask = (text: string) =>
   });
 
 /**
- * The document as LLVM reads it. It may start with hidden lines (the page's setup and prelude),
- * and a host may send more text to put before it: LLVM reads all of it as one module, and a line is
- * named by its number in the reader's code.
+ * The document as LLVM reads it. It may start with hidden lines (the page's setup and prelude):
+ * LLVM reads all of it as one module, and a line is named by its number in the reader's code.
  */
 export class Source {
-  /** The whole text, for LLVM. */
+  /** The text, for LLVM. */
   readonly text: string;
   readonly lines: string[];
-  /** How many lines come before the document. */
-  readonly before: number;
   /** The document's line where the reader's code starts. */
   readonly firstLine: number;
 
-  constructor(document: string, firstLine = 0, before = "") {
+  constructor(document: string, firstLine = 0) {
     this.lines = document.split(LINE_BREAK);
     this.firstLine = firstLine;
-    const lines = before === "" ? [] : before.split(LINE_BREAK);
-    this.before = lines.length;
-    this.text = `${[...lines, ...this.lines].join("\n")}\n`;
+    this.text = `${this.lines.join("\n")}\n`;
   }
 
   line(line: number): string {
     return this.lines[line] ?? "";
   }
 
-  /** The document's place of a line and column of the whole text (from 0, in bytes). */
+  /** The document's place of a line and column of LLVM's (from 0, in bytes). */
   at(line: number, column: number): Position | undefined {
-    const inDocument = line - this.before;
-    if (inDocument < 0) return undefined;
-    const at = Math.min(inDocument, this.lines.length - 1);
+    if (line < 0) return undefined;
+    const at = Math.min(line, this.lines.length - 1);
     const bytes = new TextEncoder().encode(this.line(at)).subarray(0, column);
     return { line: at, character: new TextDecoder().decode(bytes).length };
   }
@@ -73,11 +67,11 @@ export class Source {
   }
 
   hidden(line: number): boolean {
-    return line - this.before < this.firstLine;
+    return line < this.firstLine;
   }
-  /** The number the reader's editor gives a line of the whole text (from 0). */
+  /** The number the reader's editor gives a line (from 0). */
   number(line: number): number {
-    return line - this.before - this.firstLine + 1;
+    return line - this.firstLine + 1;
   }
   /** Where a message is, as clang writes it: "main.ll:3:5". A hidden line has no number. */
   place(line: number, range?: Range): string {
@@ -85,9 +79,9 @@ export class Source {
     const column = range ? `:${range.start.character + 1}` : "";
     return `${MAIN}:${this.number(line)}${column}`;
   }
-  /** A line of the whole text as an instruction: without its indentation and comment. */
+  /** A line as an instruction: without its indentation and comment. */
   code(line: number): string {
-    const text = this.line(line - this.before);
+    const text = this.line(line);
     return text.slice(0, mask(text).trimEnd().length).trim();
   }
   /** A whole line of the document. */

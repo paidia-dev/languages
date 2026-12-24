@@ -3,11 +3,11 @@
  * runs name a session or none, what each of them shows, and many runs whose memory is level. The
  * package runs under Node.js, in the world the sandbox frame gives a worker.
  */
-import { type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Diagnostic, ProduceParams } from "@paidia/protocol";
 
 /** What a run may be given. */
-export type Given = Partial<Omit<ProduceParams, "output" | "textDocument" | "trigger">>;
+export type Given = Partial<Omit<ProduceParams, "output" | "trigger">>;
 
 /** What a run showed. */
 export interface Shown {
@@ -26,12 +26,16 @@ export async function startSessions(dir: string, variant = 0) {
   let documents = 0;
   let failed = 0;
 
-  /** Runs `code`, as the page runs a cell of `session`, or a playground without one. */
+  /**
+   * Runs `code`, as the page runs a cell of `session`, or a playground without one. The first
+   * `firstLine` lines are the page's own.
+   */
   async function run(
     session: string | undefined,
     code: string,
     given: Given = {},
-    options: RunOptions = {},
+    options: ProduceOptions = {},
+    firstLine = 0,
   ): Promise<Shown> {
     const uri = pkg.open(code, {
       uri: `playground:///check/${++documents}${pkg.manifest.extensions[0] ?? ""}`,
@@ -41,7 +45,7 @@ export async function startSessions(dir: string, variant = 0) {
       const { status, items } = await pkg.produce(
         {
           output: "run",
-          textDocument: { uri },
+          textDocument: { uri, text: code, firstLine },
           trigger: "run",
           ...(session === undefined ? {} : { session }),
           ...given,

@@ -8,3 +8,4 @@
     
     main.exs:2: Area.area/1
     main.exs:7: (file)
+2:3 error: ** (FunctionClauseError) no function clause matching in Area.area/1

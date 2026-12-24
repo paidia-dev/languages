@@ -1,2 +1,10 @@
 line 6: This reads address 0xba3200, where the program has no memory
+6:9 error: This reads address 0xba3200, where the program has no memory
+Register	Hexadecimal	Signed
+rax	0x0	0
+rcx	0xf4240	1000000
+rsi	0x402000	4202496
+rdi	0x0	0
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	0	0	0	0	0	0	0x40100c	2
 No write to the memory was seen.

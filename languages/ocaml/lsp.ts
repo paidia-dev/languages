@@ -12,16 +12,12 @@
 import { byteString, unpack } from "./lsp/pack.ts";
 
 const scope = globalThis as unknown as {
-  playground: {
-    files: readonly string[];
-    starting(promise: PromiseLike<unknown>): void;
-  };
   importScripts(...urls: string[]): void;
   jsoo_fs_tmp?: { name: string; content: string }[];
 };
 
 async function load(): Promise<void> {
-  const packs = scope.playground.files.filter((f) => /^cmis\/.*\.bin$/.test(f)).sort();
+  const packs = self.playground.files.filter((f) => /^cmis\/.*\.bin$/.test(f)).sort();
   const files: { name: string; content: string }[] = [];
   for (const path of packs) {
     const bytes = new Uint8Array(await (await fetch(path)).arrayBuffer());
@@ -33,4 +29,4 @@ async function load(): Promise<void> {
   scope.importScripts("merlin.js");
 }
 
-scope.playground.starting(load());
+self.playground.starting(load());

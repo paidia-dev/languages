@@ -10,7 +10,13 @@
  * DOM. Every file is a module, so documents never share a scope. A classic worker (a module worker made from a blob: URL does not start in
  * Chromium inside the frame's opaque origin).
  */
-import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { type SiteTypes, siteTypes } from "../javascript/declarations.ts";
 import { thereIs } from "../javascript/library.ts";
 import { lineStarts, offsetAt, positionAt } from "../javascript/positions.ts";
@@ -20,14 +26,14 @@ import { quickInfo } from "./quickinfo.ts";
 import { type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
 import { fileName, Workspace } from "./workspace.ts";
 
-function start(compiler: Compiler, site: SiteTypes) {
+function start(compiler: Compiler, site: SiteTypes): Server {
   const workspace = new Workspace(compiler);
-  const at = (document: Document, position: Position) => {
+  const at = (document: TextDocument, position: Position) => {
     const name = workspace.open(document.uri, document.text);
     return { name, offset: offsetAt(document.text, lineStarts(document.text), position) };
   };
 
-  serve({
+  return {
     name: "typescript",
     version,
     capabilities: {
@@ -80,12 +86,7 @@ function start(compiler: Compiler, site: SiteTypes) {
         }));
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
-  siteTypes().then(async (site) => start(await startCompiler({ files: site.files }), site)),
-);
+serve(siteTypes().then(async (site) => start(await startCompiler({ files: site.files }), site)));

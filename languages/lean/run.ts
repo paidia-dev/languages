@@ -38,31 +38,26 @@ const INFORMATION = 3;
  * The output and the problems of a checked document. Lean gives a command's output as
  * information (3), and warnings and errors as 2 and 1; hints (4) are the editor's.
  *
- * `offset` is the number of lines hidden before the document (a prelude, a setup) and `lines`
- * the document's own: output of the hidden text before it is not shown, output of what follows
- * it (tests, the run of `main`) is, and a problem in either is placed at the document's start
- * or end, since it has no place in the text. Of messages longer than `MOST_RUN` it shows a part
- * of each command's (languages/_remote/messages.ts).
+ * `firstLine` is where the reader's code starts, after the page's own lines, and `lines` how many
+ * the document has: output of the page's lines is not shown, output of what follows the document
+ * (tests, the run of `main`) is, and a problem in what follows is placed at the document's end,
+ * since it has no place in the text. Of messages longer than `MOST_RUN` it shows a part of each
+ * command's (languages/_remote/messages.ts).
  */
 export function renderRun(
   list: readonly Diagnostic[],
-  offset = 0,
+  firstLine = 0,
   lines = Number.POSITIVE_INFINITY,
 ): Rendered {
   const place = (range: Range): Range => {
-    const shift = (p: Position) => ({ line: p.line - offset, character: p.character });
-    const start = shift(range.start);
-    if (start.line < 0) return { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-    if (start.line >= lines) {
-      const end = { line: Math.max(0, lines - 1), character: 0 };
-      return { start: end, end };
-    }
-    return { start, end: shift(range.end) };
+    if (range.start.line < lines) return range;
+    const end = { line: Math.max(0, lines - 1), character: 0 };
+    return { start: end, end };
   };
   const shown = list.filter((d) => {
     const severity = d.severity ?? 1;
     if (d.isSilent) return false;
-    if (severity === INFORMATION) return d.range.start.line >= offset && d.message !== "";
+    if (severity === INFORMATION) return d.range.start.line >= firstLine && d.message !== "";
     return severity <= 2;
   });
   const sorted = within(shown, MOST_RUN).sort(
@@ -148,19 +143,12 @@ export function definesMain(symbols: unknown): boolean {
   );
 }
 
-/**
- * A run's text: hidden files before the document (a prelude, a setup), the document, the
- * tests after it and, for a program, its run. `offset` is where the document starts.
- */
-export function compose(
-  document: string,
-  context: readonly { text: string; role: string }[],
-  run: string,
-): { text: string; offset: number } {
-  const leading = context.filter((c) => c.role !== "tests").map((c) => c.text);
-  const trailing = context.filter((c) => c.role === "tests").map((c) => c.text);
-  const head = leading.length > 0 ? `${leading.join("\n")}\n` : "";
-  const offset = head === "" ? 0 : head.split("\n").length - 1;
-  const tests = trailing.length > 0 ? `\n${trailing.join("\n")}\n` : "";
-  return { text: head + document + tests + run, offset };
-}
+/** A run's text: the document, the page's tests after it and, for a program, its run. */
+export const compose = (document: string, tests: string, run: string): string =>
+  document +
+  (tests === ""
+    ? ""
+    : `
+${tests}
+`) +
+  run;

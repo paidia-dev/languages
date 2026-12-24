@@ -10,19 +10,16 @@
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
   type Position,
   serve,
+  type Server,
+  type TextDocument,
 } from "@paidia/worker";
 import { loadEngine } from "./engine.ts";
 import type { Reference } from "./help.ts";
 import { glyphCompletion, toGlyphs } from "./input.ts";
 import { diagnostic, rangeAt } from "./places.ts";
 import { plain, statements, type Token, tokens } from "./tokens.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** Text as Markdown code, whatever backquotes it holds. */
 const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
@@ -32,7 +29,7 @@ function offsetOf(text: string, { line, character }: Position): number {
   return lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
 }
 
-async function start() {
+async function start(): Promise<Server> {
   const [engine, reference] = await Promise.all([
     loadEngine(),
     fetch("reference.json").then((r) => r.json() as Promise<Reference>),
@@ -42,7 +39,7 @@ async function start() {
   const systemNames = new Map(Object.keys(system).map((name) => [plain(name), name]));
   const texts = new Map<string, string>();
 
-  const hover = ({ text }: Document, position: Position): string | null => {
+  const hover = ({ text }: TextDocument, position: Position): string | null => {
     const offset = offsetOf(text, position);
     const token = tokens(text).find((t) => t.start <= offset && offset < t.start + t.text.length);
     const page = token && token.type !== "string" ? glyphs[token.text] : undefined;
@@ -54,7 +51,7 @@ async function start() {
     return name === undefined ? null : `\`${name}\`\n\n${system[name]}`;
   };
 
-  const completion = ({ text }: Document, position: Position): CompletionItem[] => {
+  const completion = ({ text }: TextDocument, position: Position): CompletionItem[] => {
     const before = (text.split("\n")[position.line] ?? "").slice(0, position.character);
     const glyphItems = glyphCompletion(before, position, reference);
     if (glyphItems) return glyphItems;
@@ -96,7 +93,7 @@ async function start() {
     return [{ range: whole, newText: formatted }];
   };
 
-  serve({
+  return {
     name: "bqn",
     version: __CBQN_VERSION__,
     capabilities: {
@@ -106,7 +103,7 @@ async function start() {
       },
       documentFormattingProvider: true,
     },
-    diagnose: async (document: Document): Promise<Diagnostic[]> => {
+    diagnose: async (document: TextDocument): Promise<Diagnostic[]> => {
       texts.set(document.uri, document.text);
       // CBQN calls a text without a statement an error, which it is only to run.
       if (statements(document.text).length === 0) return [];
@@ -117,9 +114,9 @@ async function start() {
     hover,
     completion,
     requests: { "textDocument/formatting": formatting },
-  });
+  };
 }
 
 declare const __CBQN_VERSION__: string;
 
-world.starting(start());
+serve(start());

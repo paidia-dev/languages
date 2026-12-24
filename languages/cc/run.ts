@@ -48,11 +48,9 @@ const said = ({ stderr }: Ran, source: Source): Item[] =>
     ...(range ? { source: range } : {}),
   }));
 
-function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
-  const sourceOf = ({ document, context, firstLine }: ProduceContext) => {
-    const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-    return new Source(id, document.text, firstLine, before.map((c) => c.text).join("\n"));
-  };
+function outputs(toolchain: Toolchain, { id, version }: Config) {
+  const sourceOf = ({ document: { text, firstLine } }: ProduceContext) =>
+    new Source(id, text, firstLine);
   /** A text that clang wrote. */
   const text = (path: string) => new TextDecoder().decode(toolchain.output(path));
   const compile = (source: Source, options: string[]) =>
@@ -141,9 +139,8 @@ function outputs(toolchain: Toolchain, { id, version, outputs }: Config) {
   serve({
     name: id,
     version,
-    outputs,
     // They share the toolchain's files, and no program can wait for anything.
-    inTurn: ["run", "compile", "wasm", "llvm-ir", "preprocessed"],
+    sideBySide: [],
     produce: {
       run,
       compile: messages,

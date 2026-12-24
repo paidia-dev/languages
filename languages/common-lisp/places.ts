@@ -138,21 +138,13 @@ export function marks(
   return problems;
 }
 
-/** One text of a program: the document, or what a page runs before it. */
-export interface Part {
-  name: string;
-  text: string;
-  /** How many of its first lines the reader does not see; of the setup, all. */
-  hidden: number;
-  document: boolean;
-}
+/** The program's name in messages. */
+export const MAIN = "main.lisp";
 
 /** `main.lisp:3`; a line the reader does not see is one of the setup, counted from its start. */
-export function placed(part: Part, offset: number): string {
-  const line = part.text.slice(0, offset).split("\n").length;
-  return part.document && line > part.hidden
-    ? `${part.name}:${line - part.hidden}`
-    : `setup.lisp:${line}`;
+export function placed(text: string, firstLine: number, offset: number): string {
+  const line = text.slice(0, offset).split("\n").length;
+  return line > firstLine ? `${MAIN}:${line - firstLine}` : `setup.lisp:${line}`;
 }
 
 /** What a mark in the document covers: the form that begins at an offset, or its first line. */

@@ -224,8 +224,7 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.zig";
-            # The text without its colours.
-            expectedOutputs = lib.genAttrs e.shows (
+            expected = lib.genAttrs e.shows (
               output: "examples/${e.file}${lib.optionalString (output != "run") ".${output}"}.expected"
             );
           }
@@ -242,7 +241,6 @@ let
       config = pkgs.writeText "config.json" (
         builtins.toJSON {
           inherit (toolchain) version;
-          inherit outputs;
         }
       );
       src = pkgs.runCommand "playground-${id}-files" { } ''

@@ -11,19 +11,15 @@
  * The run worker is a separate one (./run.ts), so that a program that never ends restarts the
  * runner and not the editor.
  */
-import { type CompletionItem, type Diagnostic, serve } from "@paidia/worker";
+import { type CompletionItem, type Diagnostic, serve, type Server } from "@paidia/worker";
 import type { Bundle } from "./engine.ts";
 import SERVER from "./server.rb?raw";
 import { startServer } from "./server.ts";
 import { loadSite } from "./site.ts";
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
 const json = <T>(path: string) => fetch(path).then((r) => r.json() as Promise<T>);
 
-async function start() {
+async function start(): Promise<Server> {
   const [bytes, library, site] = await Promise.all([
     fetch("ruby.wasm").then((r) => r.arrayBuffer()),
     json<Bundle>("ruby-lib.json"),
@@ -38,7 +34,7 @@ async function start() {
   });
 
   let warm = false;
-  serve({
+  return {
     name: "ruby",
     version: ruby.call("version") as string,
     capabilities: { completionProvider: { triggerCharacters: [".", ":", "@", "$"] } },
@@ -69,7 +65,7 @@ async function start() {
         }),
       );
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

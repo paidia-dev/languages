@@ -1,6 +1,6 @@
 import type { Item } from "@paidia/protocol";
 import { expect, test } from "vitest";
-import { Checks, Report, testsOf, unequal, type Verdict } from "./checks.ts";
+import { Checks, Report, unequal, type Verdict } from "./checks.ts";
 
 /** Checks whose items and steps are kept. */
 function recorded() {
@@ -38,13 +38,6 @@ test("a file whose tests are none says so", () => {
   skipped.begin("left out");
   expect(skipped.close("tests.rb")).toBe("ok");
   expect(skipped.verdicts).toEqual([]);
-});
-
-test("the tests are the context's, and none is not an empty file", () => {
-  const file = (role: string, text: string) => ({ role, text });
-  expect(testsOf([file("setup", "a"), file("tests", "b"), file("file", "c")])).toBe("b");
-  expect(testsOf([file("setup", "a")])).toBeUndefined();
-  expect(testsOf([file("tests", "")])).toBe("");
 });
 
 test("a failure says what was expected and what came, after the test's own message", () => {

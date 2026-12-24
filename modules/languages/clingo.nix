@@ -246,7 +246,7 @@ let
             path = "examples/${e.file}.lp";
           }
           // lib.optionalAttrs (e.shows != [ ]) {
-            expectedOutputs = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
+            expected = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
@@ -256,7 +256,7 @@ let
         mkdir -p $out/examples
         cp ${clingo-workers}/{lsp,run,solver}.js $out/
         cp ${clingo-wasm}/{clingo.wasm,*.LICENSE} $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs version; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
         cp ${root}/clingo.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

@@ -7,16 +7,12 @@
  * restarts without the editor.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { serve, type Server } from "@paidia/worker";
 import { completion, hover } from "./editor.ts";
 import { type Finding, findings } from "./messages.ts";
 import { type Checked, loadReader, type Reader } from "./reader.ts";
 import type { Reference } from "./reference.ts";
 import { type Definition, definitions, Source, usesOf, visible, wordAt } from "./text.ts";
-
-const { playground } = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
 
 /** What is known of an open document. */
 interface Known {
@@ -38,7 +34,7 @@ const diagnostic = ({ severity, message, range }: Finding & { range: Range }) =>
   source: "llvm",
 });
 
-function language(reader: Reader, reference: Reference) {
+function language(reader: Reader, reference: Reference): Server {
   const documents = new Map<string, Known>();
   /** The last check of a text that could be read: its types hold while the text has an error. */
   const lastRead = new Map<string, Checked>();
@@ -57,7 +53,7 @@ function language(reader: Reader, reference: Reference) {
   };
   const uriOf = (params: unknown) => (params as { textDocument: { uri: string } }).textDocument.uri;
 
-  serve({
+  return {
     name: "llvm-ir",
     capabilities: {
       completionProvider: { triggerCharacters: ["%", "@", "#", "!", "."] },
@@ -122,10 +118,10 @@ function language(reader: Reader, reference: Reference) {
         ];
       },
     },
-  });
+  };
 }
 
-playground.starting(
+serve(
   Promise.all([
     loadReader(),
     fetch("reference.json").then((response) => response.json() as Promise<Reference>),

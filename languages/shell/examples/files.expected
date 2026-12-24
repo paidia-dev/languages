@@ -4,3 +4,10 @@ notes/shopping.txt:0
 notes/today.txt:2
 DONE -> water the plants
 DONE -> call Ada
+Files
+  notes/
+    shopping.txt (11 bytes)
+      milk, eggs
+    today.txt (38 bytes)
+      DONE: water the plants
+      DONE: call Ada

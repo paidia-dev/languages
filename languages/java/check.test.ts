@@ -22,7 +22,7 @@ test("a file is compact if a method or a field stands outside of any class", () 
 
 test("the tests join a compact file, and every place in them is still known", () => {
   const tests = 'import a.B;\nimport\n  a.C;\n@Test void one() { say("import x;"); }\n';
-  const { files, file, firstLine, lineOf } = composed("int x;\nvoid main() {}", [], tests);
+  const { files, file, firstLine, lineOf } = composed("int x;\nvoid main() {}", tests);
   const text = files[file]?.text ?? "";
   expect(text.split("\n")[0]).toBe("import a.B;import   a.C;int x;");
   expect(firstLine).toBe(2);
@@ -31,10 +31,6 @@ test("the tests join a compact file, and every place in them is still known", ()
     0, 1, 3, 3,
   ]);
 
-  const apart = composed("class A {}", [{ text: "class Setup {}" }], tests);
-  expect(apart.files.slice(0, 3).map(({ path }) => path)).toEqual([
-    "Main.java",
-    "Setup1.java",
-    TESTS,
-  ]);
+  const apart = composed("class A {}", tests);
+  expect(apart.files.slice(0, 2).map(({ path }) => path)).toEqual(["Main.java", TESTS]);
 });

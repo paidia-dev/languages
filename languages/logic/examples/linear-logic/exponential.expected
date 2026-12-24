@@ -1,1 +1,7 @@
 provable in classical linear logic (MELL)
+⊢ ?A⊥, A ⊗ A    ?c
+  ⊢ ?A⊥, ?A⊥, A ⊗ A    ?d
+    ⊢ ?A⊥, A⊥, A ⊗ A    ?d
+      ⊢ A⊥, A⊥, A ⊗ A    ⊗
+        ⊢ A⊥, A    ax
+        ⊢ A⊥, A    ax

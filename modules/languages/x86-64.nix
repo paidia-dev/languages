@@ -355,7 +355,6 @@ let
           pkgs.writeText "${id}-config.json" (
             builtins.toJSON {
               inherit (language) syntax;
-              inherit outputs;
             }
           )
         } $out/config.json

@@ -12,7 +12,7 @@ const UNDEFINED = /^wasm-ld: error: .*?undefined symbol: (.+)$/;
 
 export interface LinkerError {
   message: string;
-  /** Where the code uses what is missing: "main.c:3:10", and the same if it is in the document. */
+  /** Where the code uses what is missing: "main.c:3:10", and the same in the document. */
   place?: string;
   range?: Range;
 }

@@ -1,0 +1,11 @@
+Register	Hexadecimal	Signed
+rax	0x3c	60
+rcx	0x6f	111
+rdx	0x4ffffffffee8	87960930221800
+rsi	0x4ffffffffed8	87960930221784
+rdi	0x0	0
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	1	0	1	0	0	0	0x40106b	936
+Address	Label	Hexadecimal	Value
+0x4ffffffffec0	stack	0x000000000040103b	4198459
+0x4ffffffffec8	stack	0x0000000000401064	4198500

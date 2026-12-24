@@ -120,7 +120,6 @@ let
             entry = "run.js";
             files = [
               "run.js"
-              "config.json"
               "gforth.wasm"
               "gforth.fi"
             ];
@@ -186,7 +185,6 @@ let
         cp ${forth-workers}/{lsp,run}.js $out/
         cp ${forth-gforth}/* $out/
         cp ${forth-words} $out/words.json
-        cp ${pkgs.writeText "forth-config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/forth.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

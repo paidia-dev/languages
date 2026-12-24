@@ -6,9 +6,8 @@
  * without a class around it) is the class `Main`. Java names a file after its public class: a
  * document that declares `public class Primes` is the file `Primes.java` instead, which javac
  * asks for itself (`renamed`). The document may begin with the page's own lines, hidden from the
- * reader (`firstLine`, the framework's docs/protocol.md §5.2): a line that a text names counts
- * from the reader's first, and is `Hidden.java`'s when it is one of the page's. Code that a host
- * gives beside the document (`context`) is a file of its own.
+ * reader (`document.firstLine`): a line that a text names counts
+ * from the reader's first, and is `Hidden.java`'s when it is one of the page's.
  */
 import type { Diagnostic } from "@paidia/worker";
 
@@ -32,13 +31,8 @@ const ORIGIN = { line: 0, character: 0 };
 /** The kinds the library names, as the protocol numbers them; its "other" is a note. */
 const SEVERITY: Record<string, 1 | 2> = { error: 1, warning: 2 };
 
-/** The document as the first file, each hidden text as one after it. */
-export function sources(text: string, hidden: { text: string }[] = []): SourceFile[] {
-  return [
-    { path: MAIN, text },
-    ...hidden.map((h, i) => ({ path: `Setup${i + 1}.java`, text: h.text })),
-  ];
-}
+/** The files of a program that is the document alone. */
+export const sources = (text: string): SourceFile[] => [{ path: MAIN, text }];
 
 const PUBLIC_NAME =
   /^(?:class|interface|enum|record|@interface) \S+ is public, should be declared in a file named (\S+\.java)$/;

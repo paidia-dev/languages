@@ -1,4 +1,4 @@
-[ [35;1m"1: Hello, Ada!"[0m [35;1m"2: Hello, Ada!"[0m [35;1m"3: Hello, Ada!"[0m ]
+[ "1: Hello, Ada!" "2: Hello, Ada!" "3: Hello, Ada!" ]
 [
   "1: Hello, Ada!",
   "2: Hello, Ada!",

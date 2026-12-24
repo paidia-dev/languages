@@ -16,7 +16,6 @@ const stylesOf = reader(({ text, uri }) => new Styles(text, uri));
 serve({
   name: "css",
   version: VERSION,
-  features: ["documentContext"],
   capabilities: {
     completionProvider: { triggerCharacters: [":", "-", " ", ".", "#", "@", "(", "/"] },
     ...CAPABILITIES,

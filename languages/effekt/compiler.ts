@@ -13,8 +13,8 @@
  * (the framework's docs/protocol.md §4.4). The standard library is checked once, by the first
  * run, and kept.
  */
-import type { Diagnostic as Reported, Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Diagnostic as Reported, Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import {
   compileErrors,
   type Diagnostic,
@@ -23,49 +23,19 @@ import {
   load,
   MAIN,
   ORIGIN,
+  reported,
   writeMain,
 } from "./engine.ts";
 import { evaluate } from "./run.ts";
 
-const OUTPUTS: OutputDecl[] = [
-  {
-    id: "run",
-    title: "Output",
-    triggers: ["run"],
-    kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
-    timeoutMs: 120_000,
-  },
-];
-
-/** A diagnostic of the compiler's, in the document (`skip` lines of context precede it). */
-function shift(d: Diagnostic, skip: number): Reported {
-  const start = {
-    line: Math.max(0, d.range.start.line - skip),
-    character: d.range.start.character,
-  };
-  const end = { line: Math.max(0, d.range.end.line - skip), character: d.range.end.character };
-  return {
-    range: { start, end },
-    severity: d.severity ?? 1,
-    source: d.source ?? "effekt",
-    message: d.message,
-  };
-}
-
-function start(engine: Engine) {
+function start(engine: Engine): Server {
   const { compiler } = engine;
-  serve({
+  return {
     name: "effekt",
     version: engine.version,
-    outputs: OUTPUTS,
+    sideBySide: ["run"],
     produce: {
-      run: async ({ document, context, print, signal }) => {
-        // Hidden and visible context files come first, as one source: the
-        // document's own lines are `skip` lines further down.
-        const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const prefix = before.map((c) => `${c.text}\n`).join("");
-        const skip = prefix === "" ? 0 : prefix.split("\n").length - 1;
-
+      run: async ({ document, print, signal }) => {
         const diagnostics: Reported[] = [];
         const finish = (ok: boolean) => {
           const items: Item[] =
@@ -86,12 +56,12 @@ function start(engine: Engine) {
 
         let checked: Diagnostic[];
         try {
-          writeMain(compiler, prefix + document.text);
+          writeMain(compiler, document.text);
           checked = Array.from(compiler.typecheck(MAIN));
         } catch (error) {
           return fail(`compiler error: ${messageOf(error)}`);
         }
-        diagnostics.push(...checked.map((d) => shift(d, skip)));
+        diagnostics.push(...checked.map(reported));
         if (checked.some((d) => d.severity === undefined || d.severity === 1)) return finish(false);
 
         let program: string;
@@ -100,7 +70,7 @@ function start(engine: Engine) {
         } catch (error) {
           // Errors past the type checker (a missing `main', say) come as one text.
           const errors = compileErrors(error instanceof Error ? error.message : String(error));
-          diagnostics.push(...errors.map((d) => shift(d, skip)));
+          diagnostics.push(...errors.map(reported));
           return finish(false);
         }
 
@@ -112,10 +82,7 @@ function start(engine: Engine) {
         return finish(true);
       },
     },
-  });
+  };
 }
 
-const scope = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
-scope.playground.starting(load().then(start));
+serve(load().then(start));

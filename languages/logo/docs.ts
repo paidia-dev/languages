@@ -1,4 +1,5 @@
 /** Hover and completion: the program's procedures and variables, and jslogo's guide (guide.ts). */
+import type { Range } from "@paidia/protocol";
 import type { CompletionItem } from "@paidia/worker";
 import type { Reference } from "./guide.ts";
 import { type Token, tokenize } from "./tokens.ts";
@@ -62,7 +63,7 @@ export function completion(
   text: string,
   names: readonly string[],
   reference: Reference,
-  range: NonNullable<CompletionItem["textEdit"]>["range"],
+  range: Range,
 ): CompletionItem[] {
   const own = procedures(text);
   const item = (label: string, kind: number, more: Partial<CompletionItem>): CompletionItem => ({

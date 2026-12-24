@@ -2,7 +2,6 @@
  * What the two workers of a package share: which of the two languages it is, and how the
  * toolchain is loaded before the first message (the framework's docs/protocol.md §3.1).
  */
-import type { OutputDecl } from "@paidia/protocol";
 import type { LanguageId } from "./source.ts";
 import { loadToolchain, type Toolchain } from "./toolchain.ts";
 
@@ -10,16 +9,11 @@ import { loadToolchain, type Toolchain } from "./toolchain.ts";
 export interface Config {
   id: LanguageId;
   version: string;
-  outputs: OutputDecl[];
 }
-
-const { playground } = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
 
 /** Starts a worker that knows which language it is for. */
 export function configured(serving: (config: Config) => Promise<void>): void {
-  playground.starting(
+  self.playground.starting(
     fetch("config.json")
       .then((response) => response.json())
       .then((config) => serving(config as Config)),

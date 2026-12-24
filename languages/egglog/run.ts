@@ -12,36 +12,30 @@
  * Nothing interrupts egglog from outside, so a schedule that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server, type TextDocument } from "@paidia/worker";
 import { type Engine, loadEngine, type Outcome, VERSION } from "./engine.ts";
 import { errorItems, graphItems, type Verdict, verdicts } from "./items.ts";
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
+type Answer = Parameters<Parameters<Engine["run"]>[2]>;
 
-type Answer = Parameters<Parameters<Engine["run"]>[3]>;
-
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const engine = await loadEngine();
   let last: { program: string; answers: Answer[]; outcome: Outcome } | undefined;
 
   /** The program's run: the last one, if it was this program's. */
   const execute = (
-    prelude: string,
-    text: string,
-    firstLine: number,
+    { text, firstLine }: TextDocument,
     write: (...answer: Answer) => void,
   ): Outcome => {
-    const program = JSON.stringify([prelude, text, firstLine]);
+    const program = JSON.stringify([text, firstLine]);
     if (last?.program === program) {
       for (const answer of last.answers) write(...answer);
       return last.outcome;
     }
     last = undefined;
     const answers: Answer[] = [];
-    const outcome = engine.run(prelude, text, firstLine, (...answer) => {
+    const outcome = engine.run(text, firstLine, (...answer) => {
       answers.push(answer);
       write(...answer);
     });
@@ -49,18 +43,11 @@ async function start(outputs: OutputDecl[]) {
     return outcome;
   };
 
-  const hidden = (context: { role: string; text: string }[]) =>
-    context
-      .filter((c) => c.role === "prelude" || c.role === "setup")
-      .map((c) => c.text)
-      .join("\n");
-
-  serve({
+  return {
     name: "egglog",
     version: VERSION,
-    outputs,
     produce: {
-      run: ({ document, context, firstLine, emit }) => {
+      run: ({ document, emit }) => {
         let text = "";
         let checks: Verdict[] = [];
         // Answers are sent at most every 40 ms, but the first at once, and all
@@ -77,7 +64,7 @@ async function start(outputs: OutputDecl[]) {
           if (items.length > 0) emit(items);
           flushed = performance.now();
         };
-        const outcome = execute(hidden(context), document.text, firstLine, (kind, answer) => {
+        const outcome = execute(document, (kind, answer) => {
           if (kind === "schedule") {
             flush();
             return;
@@ -101,19 +88,15 @@ async function start(outputs: OutputDecl[]) {
           ? { status: "ok", items: [] }
           : { status: "error", items: errorItems(outcome) };
       },
-      graph: ({ document, context, firstLine }) => {
-        const outcome = execute(hidden(context), document.text, firstLine, () => {});
+      graph: ({ document }) => {
+        const outcome = execute(document, () => {});
         const items = graphItems(engine.graph(), outcome);
         return outcome.report === null
           ? { status: "ok", items }
           : { status: "error", items: [...items, ...errorItems(outcome)] };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then((config) => start(config.outputs)),
-);
+serve(start());

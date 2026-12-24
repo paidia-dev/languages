@@ -21,7 +21,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { printedText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 import type { Goals, Item, Range } from "@paidia/protocol";
 
 const [dir, examples, flag] = process.argv.slice(2);
@@ -65,7 +65,7 @@ async function produce(
       (d) =>
         `${d.range.start.line + 1}:${d.range.start.character + 1} ${["", "error", "warning", "info"][d.severity]}: ${d.message.replace(/\s+/g, " ")}`,
     );
-  return { status, text: printedText(items), diagnostics, items, uri };
+  return { status, text: itemsToText(items), diagnostics, items, uri };
 }
 
 let failed = 0;

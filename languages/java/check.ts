@@ -81,13 +81,12 @@ export const withMain = (text: string): string =>
     ? `${text}\nvoid main() {}`
     : text;
 
-/** The document, the page's own code and the tests as the files of one program. */
-export function composed(text: string, hidden: { text: string }[], tests: string): Composed {
-  const others = sources(text, hidden);
+/** The document and the tests as the files of one program. */
+export function composed(text: string, tests: string): Composed {
   if (!isCompact(text))
     return {
-      files: [...others, { path: TESTS, text: withMain(tests) }, ...JUNIT],
-      file: others.length,
+      files: [...sources(text), { path: TESTS, text: withMain(tests) }, ...JUNIT],
+      file: 1,
       firstLine: 0,
       lineOf: (offset) => positions(tests)(offset).line,
     };
@@ -103,11 +102,7 @@ export function composed(text: string, hidden: { text: string }[], tests: string
   });
   const before = `${first}${text}\n`;
   return {
-    files: [
-      { path: others[0]?.path ?? "", text: withMain(before + rest) },
-      ...others.slice(1),
-      ...JUNIT,
-    ],
+    files: [...sources(withMain(before + rest)), ...JUNIT],
     file: 0,
     firstLine: before.split("\n").length - 1,
     lineOf: (offset) => {

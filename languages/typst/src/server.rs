@@ -21,8 +21,6 @@ use typst_ide::{CompletionKind, Tooltip, autocomplete, tooltip};
 use crate::world::{PlaygroundWorld, Shared, file_id};
 
 const NAME: &str = "typst";
-/// The manifest, whose outputs `initialize` answers: one list, so the two cannot differ.
-const SOURCE: &str = include_str!("../source.json");
 const PROTOCOL_VERSION: u32 = 1;
 
 const METHOD_NOT_FOUND: i64 = -32601;
@@ -34,18 +32,30 @@ struct Compiled {
     document: Option<PagedDocument>,
     diagnostics: Vec<SourceDiagnostic>,
     world: PlaygroundWorld,
+    /// The line at which the reader's code starts.
+    first_line: usize,
 }
 
 struct Document {
     version: i64,
     source: Source,
-    /// The compile of the current text, without hidden files; dropped by every change.
+    /// The compile of the current text; dropped by every change.
     compiled: Option<Compiled>,
+}
+
+/// What `playground/documentContext` tells of a document.
+#[derive(Clone, Default)]
+struct Context {
+    first_line: usize,
+    /// The files beside the code.
+    files: Vec<Source>,
 }
 
 #[derive(Default)]
 pub struct Server {
     documents: HashMap<String, Document>,
+    /// By uri: told before the text it is for.
+    contexts: HashMap<String, Context>,
     fonts: Vec<Font>,
     aliases: Vec<(String, String)>,
     shared: Option<Shared>,
@@ -110,8 +120,8 @@ fn is_font_default_warning(d: &SourceDiagnostic) -> bool {
         })
 }
 
-/// Compiles the main file with its hidden files.
-fn compile(world: PlaygroundWorld) -> Compiled {
+/// Compiles the document with the files beside it.
+fn compile(world: PlaygroundWorld, first_line: usize) -> Compiled {
     let typst::diag::Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
     let mut diagnostics: Vec<SourceDiagnostic> = Vec::new();
     let document = match output {
@@ -122,12 +132,13 @@ fn compile(world: PlaygroundWorld) -> Compiled {
         }
     };
     diagnostics.extend(warnings.into_iter().filter(|w| !is_font_default_warning(w)));
-    Compiled { document, diagnostics, world }
+    Compiled { document, diagnostics, world, first_line }
 }
 
-/// A diagnostic as LSP's: in the main file at its range, elsewhere at the top with its
-/// file's name in front.
-fn lsp_diagnostic(world: &PlaygroundWorld, d: &SourceDiagnostic) -> Value {
+/// A diagnostic as LSP's: in the document at its range, elsewhere at the start of the reader's code
+/// with its file's name in front.
+fn lsp_diagnostic(compiled: &Compiled, d: &SourceDiagnostic) -> Value {
+    let world = &compiled.world;
     let source = world.main_source();
     let file: Option<FileId> = match d.span.get() {
         DiagSpanKind::Detached => None,
@@ -149,7 +160,10 @@ fn lsp_diagnostic(world: &PlaygroundWorld, d: &SourceDiagnostic) -> Value {
         }
         None => None,
     };
-    let bytes = bytes.unwrap_or(0..0);
+    let bytes = bytes.unwrap_or_else(|| {
+        let start = source.lines().line_to_byte(compiled.first_line).unwrap_or(0);
+        start..start
+    });
     let severity = if d.severity == Severity::Error { 1 } else { 2 };
     json!({ "range": range(&source, bytes), "severity": severity, "message": message, "source": NAME })
 }
@@ -170,7 +184,7 @@ fn completion_kind(kind: &CompletionKind) -> u32 {
 }
 
 fn lsp_diagnostics(compiled: &Compiled) -> Vec<Value> {
-    compiled.diagnostics.iter().map(|d| lsp_diagnostic(&compiled.world, d)).collect()
+    compiled.diagnostics.iter().map(|d| lsp_diagnostic(compiled, d)).collect()
 }
 
 /// The headings of a document, nested by depth.
@@ -267,17 +281,18 @@ impl Server {
         out
     }
 
-    fn world(&mut self, uri: &str, extra: Vec<Source>) -> Option<PlaygroundWorld> {
-        let shared = self.shared();
-        let document = self.documents.get(uri)?;
-        Some(PlaygroundWorld::new(shared, document.source.clone(), extra))
+    /// Compiles a text as the document `uri`, with the files beside it.
+    fn compile(&mut self, uri: &str, source: Source, first_line: Option<usize>) -> Compiled {
+        let Context { first_line: told, files } = self.contexts.get(uri).cloned().unwrap_or_default();
+        compile(PlaygroundWorld::new(self.shared(), source, files), first_line.unwrap_or(told))
     }
 
     /// The compile of a document's current text, made once per text.
     fn compiled(&mut self, uri: &str) -> Option<&Compiled> {
-        if self.documents.get(uri)?.compiled.is_none() {
-            let world = self.world(uri, Vec::new())?;
-            self.documents.get_mut(uri)?.compiled = Some(compile(world));
+        let document = self.documents.get(uri)?;
+        if document.compiled.is_none() {
+            let compiled = self.compile(uri, document.source.clone(), None);
+            self.documents.get_mut(uri)?.compiled = Some(compiled);
         }
         self.documents.get(uri)?.compiled.as_ref()
     }
@@ -294,6 +309,11 @@ impl Server {
         let document = &params["textDocument"];
         let uri = document["uri"].as_str().unwrap_or_default().to_string();
         match method {
+            // The document's text follows it.
+            "playground/documentContext" => {
+                let first_line = params["firstLine"].as_u64().unwrap_or(0) as usize;
+                self.contexts.insert(uri, Context { first_line, files: files(&params["files"]) });
+            }
             "textDocument/didOpen" => {
                 let text = document["text"].as_str().unwrap_or_default().to_string();
                 let version = document["version"].as_i64().unwrap_or(0);
@@ -314,6 +334,7 @@ impl Server {
             }
             "textDocument/didClose" => {
                 self.documents.remove(&uri);
+                self.contexts.remove(&uri);
             }
             _ => {}
         }
@@ -322,15 +343,12 @@ impl Server {
     fn request(&mut self, method: &str, params: &Value) -> Answer {
         if method == "initialize" {
             self.initialized = true;
-            let source: Value = serde_json::from_str(SOURCE).expect("source.json is JSON");
             return Ok(json!({
                 "capabilities": {
                     "textDocumentSync": 1,
                     "hoverProvider": true,
                     "completionProvider": { "triggerCharacters": ["#", ".", "@", "(", ":", "$"] },
-                    "experimental": {
-                        "playground": { "version": PROTOCOL_VERSION, "outputs": source["outputs"] },
-                    },
+                    "experimental": { "playground": { "version": PROTOCOL_VERSION } },
                 },
                 "serverInfo": { "name": NAME, "version": env!("CARGO_PKG_VERSION") },
             }));
@@ -417,26 +435,34 @@ impl Server {
 
     fn produce(&mut self, params: &Value) -> Answer {
         let uri = self.uri(params)?;
+        let given = &params["textDocument"];
+        // The text to run, where it is not the open document's.
+        let own = given["text"].as_str().map(|text| {
+            let source = Source::new(file_id(file_name(uri)), text.to_string());
+            self.compile(uri, source, given["firstLine"].as_u64().map(|line| line as usize))
+        });
+        let compiled = match &own {
+            Some(compiled) => compiled,
+            None => self.compiled(uri).expect("an open document"),
+        };
         match params["output"].as_str().unwrap_or_default() {
             "outline" => {
-                let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
+                let source = compiled.world.main_source();
                 // Half-typed markup parses into a tree with error nodes, whose headings are
                 // not the document's: an error with Typst's own reasons, so that a host keeps
                 // the last outline (the framework's docs/protocol.md §5.2).
-                if document.source.root().diagnosis().errors {
-                    let Some(compiled) = self.compiled(uri) else { return Ok(done("ok", vec![])) };
+                if source.root().diagnosis().errors {
                     let errors: Vec<Value> = compiled
                         .diagnostics
                         .iter()
                         .filter(|d| d.severity == Severity::Error)
-                        .map(|d| lsp_diagnostic(&compiled.world, d))
+                        .map(|d| lsp_diagnostic(compiled, d))
                         .collect();
                     return Ok(done("error", vec![json!({
                         "kind": "application/vnd.playground.diagnostics+json", "data": errors,
                     })]));
                 }
-                let Some(document) = self.documents.get(uri) else { return Ok(done("ok", vec![])) };
-                let mut roots = outline(&document.source);
+                let mut roots = outline(&source);
                 let tree = match roots.len() {
                     0 => return Ok(done("ok", vec![plain("No headings.\n")])),
                     1 => roots.remove(0),
@@ -446,25 +472,16 @@ impl Server {
                     "kind": "application/vnd.playground.tree+json", "data": tree,
                 })]))
             }
-            "run" => {
-                let hidden = hidden_files(&params["context"]);
-                if hidden.is_empty() {
-                    let Some(compiled) = self.compiled(uri) else { return Ok(done("ok", vec![])) };
-                    Ok(render(compiled))
-                } else {
-                    let Some(world) = self.world(uri, hidden) else { return Ok(done("ok", vec![])) };
-                    Ok(render(&compile(world)))
-                }
-            }
+            "run" => Ok(render(compiled)),
             output => Err((INVALID_PARAMS, format!("no output {output}"))),
         }
     }
 }
 
-/// The page's hidden files from a `playground/produce` request's `context`.
-fn hidden_files(context: &Value) -> Vec<Source> {
-    let files = context.as_array().map(Vec::as_slice).unwrap_or_default();
-    files
+/// The files of a `playground/documentContext`.
+fn files(told: &Value) -> Vec<Source> {
+    let told = told.as_array().map(Vec::as_slice).unwrap_or_default();
+    told
         .iter()
         .filter_map(|f| {
             let (name, text) = (f["name"].as_str()?, f["text"].as_str()?);
@@ -555,15 +572,6 @@ mod tests {
     }
 
     #[test]
-    fn initialize_answers_the_manifest_outputs() {
-        let mut server = Server::default();
-        let out = exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" }));
-        let source: Value = serde_json::from_str(SOURCE).unwrap();
-        let playground = &out[0]["result"]["capabilities"]["experimental"]["playground"];
-        assert_eq!(playground["outputs"], source["outputs"]);
-    }
-
-    #[test]
     fn requests_before_initialize_fail() {
         let mut server = Server::default();
         let out = exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "shutdown" }));
@@ -650,17 +658,48 @@ mod tests {
     }
 
     #[test]
-    fn hidden_files_are_importable_in_run_only() {
-        let mut server = started("#import \"setup.typ\": greeting\n#greeting\n");
+    fn the_files_beside_the_code_are_there_for_checks_and_runs() {
+        let mut server = started("");
+        let tell = |server: &mut Server, version: i64, files: Value| {
+            let document = json!({ "uri": "playground:///a/a.typ", "version": version });
+            exchange(server, json!({
+                "jsonrpc": "2.0", "method": "playground/documentContext",
+                "params": {
+                    "textDocument": document, "files": files,
+                    "firstLine": 1, "codeStart": 1, "afterLength": 0,
+                },
+            }));
+            let text = "\n#import \"lib/a.typ\": greeting\n#greeting\n";
+            let out = exchange(server, json!({
+                "jsonrpc": "2.0", "method": "textDocument/didChange",
+                "params": { "textDocument": document, "contentChanges": [{ "text": text }] },
+            }));
+            out[0]["params"]["diagnostics"].clone()
+        };
+        let good = json!([{ "name": "lib/a.typ", "text": "#let greeting = [Hi]" }]);
+        assert_eq!(tell(&mut server, 2, good), json!([]));
+        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "ok");
+        // A mistake in a file is told where the reader's code starts.
+        let bad = json!([{ "name": "lib/a.typ", "text": "#let greeting = 1 + [Hi]" }]);
+        let said = tell(&mut server, 3, bad)[0].clone();
+        assert!(said["message"].as_str().unwrap().starts_with("lib/a.typ: "));
+        assert_eq!(said["range"]["start"], json!({ "line": 1, "character": 0 }));
+        tell(&mut server, 4, json!([]));
+        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "error");
+    }
+
+    #[test]
+    fn a_run_is_of_the_text_it_brings() {
+        let mut server = started("= Open\n");
         let out = exchange(&mut server, json!({
             "jsonrpc": "2.0", "id": 3, "method": "playground/produce",
             "params": {
-                "output": "run", "textDocument": { "uri": "playground:///a/a.typ" },
-                "context": [{ "name": "setup.typ", "text": "#let greeting = [Hi]", "role": "setup" }],
+                "output": "outline", "trigger": "run",
+                "textDocument": { "uri": "playground:///a/a.typ", "text": "= Own\n", "firstLine": 0 },
             },
         }));
-        assert_eq!(out[0]["result"]["status"], "ok");
-        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "error");
+        assert_eq!(out[0]["result"]["items"][0]["data"]["label"], "Own");
+        assert_eq!(produce(&mut server, "outline")[0]["result"]["items"][0]["data"]["label"], "Open");
     }
 
     #[test]

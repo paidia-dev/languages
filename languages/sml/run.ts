@@ -10,15 +10,16 @@
  * (`val x = 1 : int`); its `source` is the declaration. A syntax or type
  * error ends the run with status `error` and a diagnostics item, an uncaught
  * exception with `uncaught exception Name` on stderr; the declarations before
- * the failure keep their output. Each run starts from the Basis library, so
+ * the failure keep their output. What the page's hidden lines print or bind
+ * is not shown. Each run starts from the Basis library, so
  * runs do not affect each other. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  *
  * `types` checks without evaluating: one `code` item per declaration with
  * its bindings and types, linked to the declaration.
  */
-import type { Item, OutputDecl, Range } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item, Range } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { analyse, type Span } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import { lineStarts, positionAt } from "./positions.ts";
@@ -27,51 +28,25 @@ import type { Interpreter } from "./sosml.ts";
 importScripts("sosml.js");
 const I = (globalThis as unknown as { Interpreter: Interpreter }).Interpreter;
 
-interface Config {
-  outputs: OutputDecl[];
-}
-
-/** The files before the document, as one text, and the offsets of the hidden `setup` files in it. */
-function contextBefore(context: { role: string; text: string }[]) {
-  let prefix = "";
-  const hidden: [number, number][] = [];
-  for (const file of context) {
-    if (file.role !== "prelude" && file.role !== "setup") continue;
-    if (file.role === "setup") hidden.push([prefix.length, prefix.length + file.text.length + 1]);
-    prefix += `${file.text}\n`;
-  }
-  return { prefix, hidden };
-}
-
-function start(config: Config) {
-  serve({
+function start(): Server {
+  return {
     name: "sosml",
     version: I.Version.VERSION,
-    outputs: config.outputs,
     produce: {
-      run: ({ document, context, emit }) => {
-        const { prefix, hidden } = contextBefore(context);
-        const text = prefix + document.text;
+      run: ({ document: { text, codeStart }, emit }) => {
         const starts = lineStarts(text);
-        const skip = prefix.length;
         const range = (span: Span): Range => ({
-          start: positionAt(starts, span.start - skip),
-          end: positionAt(starts, span.end - skip),
+          start: positionAt(starts, span.start),
+          end: positionAt(starts, span.end),
         });
         const analysis = analyse(I, text, {
           evaluate: true,
           onStep: (step) => {
-            // What a hidden setup file prints or binds is not the reader's.
-            if (hidden.some(([from, to]) => from <= step.start && step.end <= to)) return;
+            if (step.end <= codeStart) return;
             const out = step.stdout + step.bindings.map((b) => `${b}\n`).join("");
             if (out === "") return;
-            emit([
-              {
-                kind: "text/x-ansi",
-                data: { stream: "stdout", text: out },
-                ...(step.start >= skip ? { source: range(step) } : {}),
-              },
-            ]);
+            const data = { stream: "stdout", text: out };
+            emit([{ kind: "text/x-ansi", data, source: range(step) }]);
           },
         });
         const { failure } = analysis;
@@ -88,7 +63,7 @@ function start(config: Config) {
           items: [
             {
               kind: "application/vnd.playground.diagnostics+json",
-              data: diagnosticsOf(analysis, text, skip).filter((d) => d.severity === 1),
+              data: diagnosticsOf(analysis, text).filter((d) => d.severity === 1),
             },
           ],
         };
@@ -123,14 +98,7 @@ function start(config: Config) {
         };
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());

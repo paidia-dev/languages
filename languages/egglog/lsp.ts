@@ -6,15 +6,17 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the
  * runner and not the editor.
  */
-import { type Diagnostic, type Document, type Position, serve } from "@paidia/worker";
+import {
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { type Analysis, loadEngine, VERSION } from "./engine.ts";
 import { completion, hover, type Reference, tokenAt } from "./names.ts";
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start() {
+async function start(): Promise<Server> {
   const [engine, reference] = await Promise.all([
     loadEngine(),
     fetch("reference.json").then((r) => r.json() as Promise<Reference>),
@@ -39,14 +41,14 @@ async function start() {
     return found ? { uri: textDocument.uri, range: found.range } : null;
   };
 
-  serve({
+  return {
     name: "egglog",
     version: VERSION,
     capabilities: {
       completionProvider: { triggerCharacters: ["$", ":", "-"] },
       definitionProvider: true,
     },
-    diagnose: (document: Document): Diagnostic[] => {
+    diagnose: (document: TextDocument): Diagnostic[] => {
       texts.set(document.uri, document.text);
       return analyse(document.text).diagnostics;
     },
@@ -60,7 +62,7 @@ async function start() {
       return completion(token, position.line, analyse(document.text).names, reference);
     },
     requests: { "textDocument/definition": definition },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

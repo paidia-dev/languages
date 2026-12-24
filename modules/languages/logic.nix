@@ -26,8 +26,7 @@
 #                             an engine's default fragment reaches its config.json
 #
 # The packages differ by `config.json': the package's id, its default
-# fragment and its outputs (the server keys its handlers by output id), and by
-# the grammar and the examples. The worker loads deduxit's module with
+# fragment, and by the outputs, the grammar and the examples. The worker loads deduxit's module with
 # `fetch', so its policy is `wasm'. Not shipped: deduxit's PNG and PDF
 # renderers (deduxit_web_render), which nothing here calls.
 #
@@ -436,7 +435,6 @@ let
           pkgs.writeText "config.json" (
             builtins.toJSON {
               inherit id fragment;
-              inherit (l) outputs;
             }
           )
         } $out/config.json

@@ -1,4 +1,5 @@
 /** Hover and completion from what the compiler knows of a name (engine.ts). */
+import type { Range } from "@paidia/protocol";
 import type { CompletionItem } from "@paidia/worker";
 import type { Described } from "./engine.ts";
 
@@ -40,10 +41,7 @@ const VARIABLE = 6;
 const MODULE = 9;
 const KEYWORD = 14;
 
-export function completionItem(
-  described: Described,
-  range: NonNullable<CompletionItem["textEdit"]>["range"],
-): CompletionItem {
+export function completionItem(described: Described, range: Range): CompletionItem {
   const { label = described.name, doc, own, special, macro, namespace } = described;
   const kind = namespace
     ? MODULE

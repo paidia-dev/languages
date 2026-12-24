@@ -10,8 +10,14 @@
  * A classic worker: a module worker made from a blob: URL does not start in Chromium inside the
  * frame's opaque origin.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type Diagnostic, type ProduceContext, type Produced, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import {
+  type Diagnostic,
+  type ProduceContext,
+  type Produced,
+  serve,
+  type Server,
+} from "@paidia/worker";
 import { nested } from "../nested.ts";
 import { type End, loadTwelf } from "./engine.ts";
 import { diagnostic, type Message, type Part, sorter, stopped } from "./messages.ts";
@@ -20,10 +26,6 @@ import source from "./source.json" with { type: "json" };
 
 /** How often a step is named, in milliseconds; the host takes at most 100 a second. */
 const STEP = 50;
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** Checks a signature: `said` gets each message as Twelf hands it over. */
 type Check = (
@@ -67,18 +69,19 @@ async function loadCheck(): Promise<Check> {
 /** Checks the document, printing the parts named; `none` is said when there was nothing of them. */
 async function produce(
   check: Check,
-  { document, firstLine, print, step, signal }: ProduceContext,
+  { document, print, step, signal }: ProduceContext,
   parts: readonly Part[],
   none: string,
 ): Promise<Produced> {
   const part = sorter();
+  const { text, firstLine } = document;
   const errors: Diagnostic[] = [];
   let printed = false;
   let stepped = Number.NEGATIVE_INFINITY;
-  const end = await check(document.text, firstLine, signal, (message) => {
+  const end = await check(text, firstLine, signal, (message) => {
     const of = part(message);
     if (of === "error") {
-      errors.push(...diagnostic(document.text, message, firstLine));
+      errors.push(...diagnostic(text, message, firstLine));
       return;
     }
     // Twelf says a query before it searches, and the rest when it is done: what takes long then is
@@ -94,7 +97,7 @@ async function produce(
     printed = true;
     print("stdout", message.text);
   });
-  if ("stopped" in end) errors.push(stopped(document.text, end.stopped, end.line, firstLine));
+  if ("stopped" in end) errors.push(stopped(text, end.stopped, end.line, firstLine));
   const items: Item[] =
     errors.length > 0
       ? [{ kind: "application/vnd.playground.diagnostics+json", data: errors }]
@@ -104,11 +107,11 @@ async function produce(
   return { status: "status" in end ? end.status : "error", items };
 }
 
-function start(check: Check) {
-  serve({
+function start(check: Check): Server {
+  return {
     name: "twelf",
     version: source.version,
-    outputs: source.outputs as OutputDecl[],
+    sideBySide: ["run", "answers", "theorems"],
     produce: {
       run: (ctx) =>
         produce(
@@ -132,7 +135,7 @@ function start(check: Check) {
           "Nothing to prove. `%mode`, `%worlds` and `%total` say what a family should satisfy.\n",
         ),
     },
-  });
+  };
 }
 
-world.starting(loadCheck().then(start));
+serve(loadCheck().then(start));

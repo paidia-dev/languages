@@ -10,19 +10,17 @@
  *
  * In both listings, the lines that come from a line of the program are linked to it.
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, type Produced, serve } from "@paidia/worker";
+import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { assemblyListing, coreListing, type Listing } from "./listing.ts";
-import { type Machine, world } from "./machine.ts";
+import type { Machine } from "./machine.ts";
 import { ended, runner } from "./output.ts";
 import { FILE, lines, program } from "./places.ts";
 
 interface Config {
   version: string;
-  outputs: OutputDecl[];
 }
 
-async function serveOutputs(startMachine: () => Promise<Machine>): Promise<void> {
+async function serveOutputs(startMachine: () => Promise<Machine>): Promise<Server> {
   const [config, { ask, run }] = await Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     runner(startMachine, "erlang", FILE),
@@ -30,12 +28,9 @@ async function serveOutputs(startMachine: () => Promise<Machine>): Promise<void>
 
   const list =
     (what: "core" | "asm", listing: (text: string) => Listing) =>
-    async ({ document, firstLine, signal }: ProduceContext): Promise<Produced> => {
-      const answer = await ask(
-        { do: what, ...program(document.text, firstLine), file: FILE },
-        signal,
-      );
-      if (answer.status !== "ok") return ended(answer, document.text, "erlang", firstLine);
+    async ({ document, signal }: ProduceContext): Promise<Produced> => {
+      const answer = await ask({ do: what, ...program(document), file: FILE }, signal);
+      if (answer.status !== "ok") return ended(answer, document, "erlang");
       const { text, from } = listing(answer.text ?? "");
       const shown = lines(text);
       const source = lines(document.text);
@@ -52,7 +47,7 @@ async function serveOutputs(startMachine: () => Promise<Machine>): Promise<void>
               language: "erlang",
               text,
               mappings: from
-                .map((m) => ({ line: m.line, source: m.source - 1 + firstLine }))
+                .map((m) => ({ line: m.line, source: m.source - 1 + document.firstLine }))
                 .filter((m) => m.source < source.length)
                 .map((m) => ({ from: whole(m.line, shown), to: whole(m.source, source) })),
             },
@@ -61,15 +56,15 @@ async function serveOutputs(startMachine: () => Promise<Machine>): Promise<void>
       };
     };
 
-  serve({
+  return {
     name: "erlang",
     version: config.version,
-    outputs: config.outputs,
+    sideBySide: ["run", "core", "beam"],
     produce: { run, core: list("core", coreListing), beam: list("asm", assemblyListing) },
-  });
+  };
 }
 
 /** The worker is ready once its virtual machine is. */
 export function start(startMachine: () => Promise<Machine>): void {
-  world.starting(serveOutputs(startMachine));
+  serve(serveOutputs(startMachine));
 }

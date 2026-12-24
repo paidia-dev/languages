@@ -88,14 +88,14 @@ test("the command of a RUN line, as LLVM's tests write it", () => {
 });
 
 test("hidden lines count for LLVM and not for the reader", () => {
-  const source = new Source("; hidden\nret é x", 1, "; before");
-  expect(source.text).toBe("; before\n; hidden\nret é x\n");
+  const source = new Source("; hidden\nret é x", 1);
+  expect(source.text).toBe("; hidden\nret é x\n");
   // The column is in bytes.
-  const range = source.range([2, 7, 2, 7]);
+  const range = source.range([1, 7, 1, 7]);
   expect(range).toEqual({ start: { line: 1, character: 6 }, end: { line: 1, character: 7 } });
-  expect(source.place(2, range)).toBe("main.ll:1:7");
-  expect(source.place(1)).toBe("a hidden line");
-  expect(source.at(0, 0)).toBeUndefined();
+  expect(source.place(1, range)).toBe("main.ll:1:7");
+  expect(source.place(0)).toBe("a hidden line");
+  expect(source.at(-1, 0)).toBeUndefined();
 });
 
 test("an old `load` and `getelementptr` keep the type behind the pointer", () => {

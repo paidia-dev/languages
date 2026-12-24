@@ -13,17 +13,13 @@
  * How a program takes turns with the others and ends is in execute.ts.
  */
 import type { Item } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
 import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
 import type { Machine } from "./machine.ts";
 import type { Problem, Program, Syntax } from "./program.ts";
 import { listing, memory, registers } from "./show.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 type Status = "ok" | "error";
 interface Result {
@@ -142,7 +138,7 @@ interface Last {
   results: Record<"registers" | "memory", Result>;
 }
 
-async function start({ syntax, outputs }: Config) {
+async function start({ syntax }: Config): Promise<Server> {
   const source = syntax === "nasm" ? "nasm" : "llvm";
   const [assembler, make] = await Promise.all([loadAssembler(syntax), loadMachine()]);
 
@@ -152,8 +148,7 @@ async function start({ syntax, outputs }: Config) {
   const newest = new Map<string, symbol>();
 
   async function run(
-    { uri, text }: { uri: string; text: string },
-    firstLine: number,
+    { uri, text, firstLine }: TextDocument,
     args: string[],
     io: Console,
   ): Promise<Result> {
@@ -201,13 +196,13 @@ async function start({ syntax, outputs }: Config) {
   /** Shows the machine after a run of the program: the last one, if `output` has not shown it. */
   async function after(
     output: keyof Last["results"],
-    { document, firstLine, signal }: ProduceContext,
+    { document, signal }: ProduceContext,
   ): Promise<Result> {
     let kept = last.get(document.uri);
     if (kept?.text !== document.text || kept.shown.has(output)) {
       const same = kept?.text === document.text ? kept : undefined;
       const again = [...(same?.input ?? [])];
-      await run(document, firstLine, same?.args ?? [], {
+      await run(document, same?.args ?? [], {
         read: async () => again.shift() ?? null,
         print: () => {},
         signal,
@@ -219,26 +214,26 @@ async function start({ syntax, outputs }: Config) {
     return kept.results[output];
   }
 
-  serve({
+  return {
     name: "blink",
-    outputs,
+    sideBySide: ["run", "registers", "memory", "listing"],
     produce: {
       run: (context) =>
-        run(context.document, context.firstLine, context.argv ?? [], {
+        run(context.document, context.argv ?? [], {
           read: () => context.input(),
           print: context.print,
           signal: context.signal,
         }),
       registers: (context) => after("registers", context),
       memory: (context) => after("memory", context),
-      listing: async ({ document, firstLine }) => {
+      listing: async ({ document }) => {
         const { problems, program } = await assembler.assemble(document.text);
         return program
-          ? { status: "ok", items: listing(program, document.text, syntax, firstLine) }
-          : { status: "error", items: errors(problems, firstLine) };
+          ? { status: "ok", items: listing(program, document.text, syntax, document.firstLine) }
+          : { status: "error", items: errors(problems, document.firstLine) };
       },
     },
-  });
+  };
 }
 
-world.starting(loadConfig().then(start));
+serve(loadConfig().then(start));

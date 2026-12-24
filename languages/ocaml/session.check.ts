@@ -109,15 +109,11 @@ for (let variant = 0; variant < count; variant++) {
     "val x : int = <3>",
   );
 
-  const hidden = await run("hidden", "base + two\n", {
-    context: [
-      { role: "prelude", name: "prelude.ml", text: "let base = 40\n" },
-      { role: "setup", name: "setup.ml", text: "let two = 2\n" },
-    ],
-  });
-  const document = await run("hidden", "let left = out\nlet y = base + 1;;\ny + nope\n", {
-    context: [{ role: "document", name: "main.ml", text: "let y = base + 1;;\ny + nope\n" }],
-    firstLine: 1,
+  const hidden = await run("hidden", "let base = 40\nlet two = 2\n;;\nbase + two\n", {}, {}, 3);
+  // In a session the page sends the text that it has not run yet.
+  const uri = pkg.open("let left = out\nlet y = base + 1;;\ny + nope\n");
+  const document = await run("hidden", "", {
+    textDocument: { uri, text: "let y = base + 1;;\ny + nope\n", firstLine: 0 },
   });
   expect(
     "the hidden parts run first; a cell runs only the text it is sent",
@@ -129,18 +125,12 @@ for (let variant = 0; variant < count; variant++) {
     [hidden, document],
   );
 
-  const uri = pkg.open("let checked = 1\nlet r = ()\n");
+  const checked = pkg.open("let checked = 1\nlet r = ()\n");
   const verdict = await pkg.produce({
     output: "check",
-    textDocument: { uri },
-    trigger: "demand",
-    context: [
-      {
-        role: "tests",
-        name: "tests.ml",
-        text: 'let () = Check.holds "one" (fun () -> checked = 1)\n',
-      },
-    ],
+    textDocument: { uri: checked },
+    trigger: "run",
+    tests: 'let () = Check.holds "one" (fun () -> checked = 1)\n',
   });
   const untouched = await run("a", "!r\n");
   expect(

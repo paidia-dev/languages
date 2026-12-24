@@ -51,7 +51,7 @@ describe("run", () => {
     expect(renderRun([]).items).toEqual([]);
   });
 
-  test("hidden text shifts lines; its output is dropped and its problems moved", () => {
+  test("output of the page's lines is dropped, and a problem of the tests is at the end", () => {
     const run = renderRun(
       [
         { range: at(0), severity: 3, message: "from the prelude" },
@@ -61,14 +61,14 @@ describe("run", () => {
         { range: at(9), severity: 1, message: "in the tests" },
       ],
       2,
-      4,
+      5,
     );
     expect(run.items[0]?.data).toBe("in the document\n");
     const problems = run.items[1]?.data as { range: ReturnType<typeof at>; message: string }[];
     expect(problems.map((p) => [p.message, p.range.start.line])).toEqual([
       ["in the prelude", 0],
-      ["in the document, too", 2],
-      ["in the tests", 3],
+      ["in the document, too", 4],
+      ["in the tests", 4],
     ]);
   });
 });

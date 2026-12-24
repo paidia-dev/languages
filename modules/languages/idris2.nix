@@ -148,6 +148,7 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             (root + "/source.json")
+            ../../languages/answers.ts
             ../../languages/nested.ts
             ../../languages/show.ts
           ];

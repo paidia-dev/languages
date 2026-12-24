@@ -1,6 +1,18 @@
 ?- parent(tom, Child).
+Child
+bob
+liz
 ?- grandparent(tom, Who).
+Who
+ann
+pat
 ?- ancestor(Who, jim).
+Who
+pat
+tom
+bob
 ?- sibling(ann, Sibling).
+Sibling
+pat
 ?- parent(jim, _).
 false.

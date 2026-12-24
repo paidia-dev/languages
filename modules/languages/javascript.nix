@@ -184,7 +184,6 @@ let
                   "run.js"
                   "worker-prelude.js"
                   "typescript.js"
-                  "config.json"
                 ]
                 ++ added.files [ ".run.json" ];
                 policy = "wasm";
@@ -213,7 +212,6 @@ let
         cp ${javascript-compiler}/LICENSE.txt $out/typescript.LICENSE.txt
         cp ${javascript-compiler}/ThirdPartyNoticeText.txt $out/typescript.ThirdPartyNoticeText.txt
         cp ${javascript-libs}/libs.json $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${javascript-grammar}/javascript.tmLanguage.json $out/
         cp ${javascript-grammar}/LICENSE.grammar $out/
         cp ${root + "/examples"}/* $out/examples/

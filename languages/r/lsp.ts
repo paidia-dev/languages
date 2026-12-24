@@ -7,7 +7,13 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the runner and not
  * the editor.
  */
-import { type CompletionItem, type Diagnostic, type Position, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+} from "@paidia/worker";
 import { loadR, type R } from "./engine.ts";
 import { Help } from "./help.ts";
 import { type Problem, problems } from "./messages.ts";
@@ -19,10 +25,6 @@ interface Config {
   /** The packages of R itself that are not attached from the start. */
   own: string[];
 }
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND: Record<string, number> = {
@@ -61,7 +63,7 @@ const code = (text: string) => `\`\`\`r\n${text}\n\`\`\``;
 /** A function of the text's own, as its declaration says. */
 const signatureOf = (d: Declaration) => `${d.name} <- function(${(d.parameters ?? []).join(", ")})`;
 
-async function start() {
+async function start(): Promise<Server> {
   const [{ make, bundles, need }, config, help] = await Promise.all([
     loadR(),
     fetch("config.json").then((r) => r.json() as Promise<Config>),
@@ -253,7 +255,7 @@ async function start() {
     return [...items.values()];
   };
 
-  serve({
+  return {
     name: "r",
     capabilities: {
       completionProvider: { triggerCharacters: ["$", ":", "@"] },
@@ -308,7 +310,7 @@ async function start() {
         };
       },
     },
-  });
+  };
 }
 
 interface Place {
@@ -343,4 +345,4 @@ function logicalLine(text: string, offset: number): string {
   return lines.slice(from).join(" ");
 }
 
-world.starting(start());
+serve(start());

@@ -231,10 +231,11 @@ const TELL = 20;
 
 /** How a request goes through the commands: the time runs for each apart, until it is cancelled. */
 export function stepping(
-  ctx: { firstLine: number; signal: AbortSignal; step(name: string): void },
+  ctx: { document: { firstLine: number }; signal: AbortSignal; step(name: string): void },
   checked: Checked,
   ms: number,
 ) {
+  const { firstLine } = ctx.document;
   let told = Number.NEGATIVE_INFINITY;
   return {
     ms,
@@ -244,7 +245,7 @@ export function stepping(
       told = performance.now();
       const line = (checked.commands[index] as Checked["commands"][number]).line - 1;
       ctx.step(
-        `${line < ctx.firstLine ? "a command in" : "the command at"} ${lineName(line, ctx.firstLine)}`,
+        `${line < firstLine ? "a command in" : "the command at"} ${lineName(line, firstLine)}`,
       );
     },
   };

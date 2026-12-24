@@ -1,4 +1,4 @@
-type part = Setup | Code | Tests
+type part = Code | Tests
 
 (* A message on one line: the compiler breaks its own over several. *)
 let one_line s =
@@ -22,13 +22,11 @@ let problem (p : Session.phrase) =
   | None, true, Some d -> Some (one_line d.message)
   | None, true, None -> None
 
-let run ~session ~structure ~first_line ~output ~on_start ~on_phrase ~setup
-    ~code ~tests =
+let run ~session ~structure ~first_line ~output ~on_start ~on_phrase ~code
+    ~tests =
   Session.within session @@ fun () ->
   Check.reset ();
   ignore (output () : string * string);
-  Session.run ~print:false ~structure ~first_line:0 ~output
-    ~on_start:(on_start Setup) ~on_phrase:(on_phrase Setup) setup;
   Session.run ~print:true ~structure ~first_line ~output ~on_start:(on_start Code)
     ~on_phrase:(on_phrase Code) code;
   Option.map

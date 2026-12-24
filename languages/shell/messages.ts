@@ -11,13 +11,13 @@ export const SCRIPT = "main.sh";
 const MOST = 20;
 
 /**
- * `text` with the lines of the context files taken out of its line numbers: the run puts
- * `offset` lines in front of the script, and the shell counts from there.
+ * `text` with the lines counted from the reader's first: the shell counts the `firstLine` lines that
+ * the page put before it too. A message about one of those names the setup.
  */
-export function scriptLines(text: string, offset: number): string {
-  if (offset === 0) return text;
+export function scriptLines(text: string, firstLine: number): string {
+  if (firstLine === 0) return text;
   return text.replace(/^main\.sh: line (\d+): /gm, (_, n: string) =>
-    Number(n) > offset ? `${SCRIPT}: line ${Number(n) - offset}: ` : "context: ",
+    Number(n) > firstLine ? `${SCRIPT}: line ${Number(n) - firstLine}: ` : `the setup: line ${n}: `,
   );
 }
 

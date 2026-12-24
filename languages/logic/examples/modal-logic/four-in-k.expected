@@ -5,3 +5,9 @@ World 0, the model's world, forces nothing; it sees world 1.
 World 1 forces p; it sees world 2.
 World 2 forces nothing.
 At world 0 every formula left of ⊢ is true and every formula right of it false, so ⊢ □p → □□p is not valid in K.
+w0 (the model's world): nothing -> w1: p
+w1: p -> w2: nothing
+world	forces	sees
+w0 *		w1
+w1	p	w2
+w2		

@@ -7,3 +7,4 @@ Traceback (most recent call last):
     return a / b
            ~~^~~
 ZeroDivisionError: division by zero
+2:5 error: ZeroDivisionError: division by zero

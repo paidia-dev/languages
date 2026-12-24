@@ -1,1 +1,4 @@
 error: cannot parse the sequent: unexpected "|" at line 1, character 6, expected a formula
+1:6 error: unexpected "|" at line 1, character 6, expected a formula
+1:6 error: unexpected "|" at line 1, character 6, expected a formula
+1:6 error: unexpected "|" at line 1, character 6, expected a formula

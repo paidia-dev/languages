@@ -1,0 +1,11 @@
+{
+  "doubled": [
+    2,
+    4,
+    6,
+    8
+  ],
+  "first": "one",
+  "message": "Hello, Ada!",
+  "sum": 10
+}

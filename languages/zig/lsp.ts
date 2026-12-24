@@ -17,7 +17,6 @@ const scope = globalThis as unknown as {
   postMessage(message: string): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
   close?: () => void;
-  playground: { starting(promise: PromiseLike<unknown>): void };
 };
 
 const host: Endpoint = {
@@ -56,4 +55,4 @@ async function start() {
   adapt(host, new Server(module, compiler.tree), check);
 }
 
-scope.playground.starting(start());
+self.playground.starting(start());

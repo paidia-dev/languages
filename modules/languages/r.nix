@@ -112,10 +112,6 @@ let
       names = map (p: p.name) chosen;
       shown = lib.filter (p: p.asked) chosen;
       config = {
-        outputs = [
-          runOutput
-          treeOutput
-        ];
         # The packages that a program can take, each with those it needs: the bundles to load. The native
         # R adds what each loads where it is there, with what that needs: ggplot2 dplyr.
         packages = lib.listToAttrs (map (p: lib.nameValuePair p.name p.all) chosen);
@@ -237,7 +233,10 @@ let
             ];
           }
         ];
-        inherit (config) outputs;
+        outputs = [
+          runOutput
+          treeOutput
+        ];
         examples = [
           {
             name = "Vectors and text";

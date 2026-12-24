@@ -17,7 +17,7 @@
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
+  type TextDocument,
   type Position,
   serve,
 } from "@paidia/worker";
@@ -43,7 +43,7 @@ interface Analysis {
 let analysed: Promise<Analysis> | undefined;
 let analysedText: string | undefined;
 
-function analyse(document: Document): Promise<Analysis> {
+function analyse(document: TextDocument): Promise<Analysis> {
   if (analysed && analysedText === document.text) return analysed;
   const text = document.text;
   analysedText = text;
@@ -154,6 +154,4 @@ serve({
 });
 
 const site = siteLibraries();
-(
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground.starting(boot(RUNNER, site));
+self.playground.starting(boot(RUNNER, site));

@@ -2,3 +2,4 @@ Start
 main.logo:3:34: Don't know about variable SIDE
   in polygon, called at main.logo:7:19
   in flower, called at main.logo:11:1
+3:34 error: Don't know about variable SIDE

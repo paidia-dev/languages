@@ -5,3 +5,5 @@ NAs introduced by coercion
 [1] "not an even number: 7"
 Error in half(3) : not an even number: 3
 Execution halted
+9:1 warning: NAs introduced by coercion
+2:3 error: Error in half(3) : not an even number: 3

@@ -6,3 +6,5 @@ Stack trace:
 #0 /app/main.php(13): average(Array)
 #1 {main}
   thrown in /app/main.php on line 6
+12:1 warning: Undefined variable $missing
+6:9 error: Uncaught InvalidArgumentException: no numbers

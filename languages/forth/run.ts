@@ -11,14 +11,10 @@
  * docs/protocol.md §4.4). Each run has a new instance, and none awaits
  * anything, so two playgrounds that share the worker never meet.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { printer } from "../print.ts";
 import { type Failure, type Gforth, interpret } from "./engine.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** The rows of a stack a table shows. */
 const SHOWN = 200;
@@ -55,7 +51,7 @@ function explain({ message, at, calls }: Failure, firstLine: number): string {
   return [at ? `${lineName(at.line, firstLine)}: ${message}` : message, ...shown, ""].join("\n");
 }
 
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const [module, image] = await Promise.all([
     fetch("gforth.wasm")
       .then((r) => r.arrayBuffer())
@@ -64,16 +60,15 @@ async function start(outputs: OutputDecl[]) {
   ]);
   const gforth: Gforth = { module, image: new Uint8Array(image) };
 
-  serve({
+  return {
     name: "forth",
-    outputs,
     produce: {
-      run: ({ document, firstLine = 0, stdin, emit }) => {
+      run: ({ document: { text, firstLine }, stdin, emit }) => {
         const { print, flush } = printer(emit);
         let last = "\n";
-        const out = (stream: "stdout" | "stderr", text: string) => {
-          last = text;
-          print(stream, text);
+        const out = (stream: "stdout" | "stderr", said: string) => {
+          last = said;
+          print(stream, said);
         };
         const onNewLine = () => (last.endsWith("\n") ? "" : "\n");
         /** Warnings, and what `~~` shows. Gforth starts such a line with a line's end. */
@@ -91,22 +86,17 @@ async function start(outputs: OutputDecl[]) {
           notes = notes.slice(length);
           if (said) out("stderr", `${onNewLine()}${said}${said.endsWith("\n") ? "" : "\n"}`);
         };
-        const { failure, stack, floats } = interpret(
-          gforth,
-          document.text,
-          stdin ?? "",
-          (stream, text) => {
-            if (stream === 2) {
-              notes += text;
-              // Its whole lines at once: the program may never print again.
-              const end = notes.lastIndexOf("\n") + 1;
-              if (end > 1) sayNotes(end);
-              return;
-            }
-            sayNotes();
-            out("stdout", text);
-          },
-        );
+        const { failure, stack, floats } = interpret(gforth, text, stdin ?? "", (stream, said) => {
+          if (stream === 2) {
+            notes += said;
+            // Its whole lines at once: the program may never print again.
+            const end = notes.lastIndexOf("\n") + 1;
+            if (end > 1) sayNotes(end);
+            return;
+          }
+          sayNotes();
+          out("stdout", said);
+        });
         sayNotes();
         if (failure) {
           out("stderr", `${onNewLine()}${explain(failure, firstLine)}`);
@@ -137,11 +127,7 @@ async function start(outputs: OutputDecl[]) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then(({ outputs }) => start(outputs)),
-);
+serve(start());

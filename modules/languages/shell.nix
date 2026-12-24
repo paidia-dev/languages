@@ -206,7 +206,6 @@ let
                   "shellcheck.wasm"
                   "config.json"
                 ];
-                features = [ "documentContext" ];
                 policy = "wasm";
               }
             ];
@@ -227,7 +226,10 @@ let
           })
           (example "What ShellCheck sees" "quotes" {
             status = "error";
-            expectedOutputs.check = "examples/quotes.check.expected";
+            expected = {
+              run = "examples/quotes.expected";
+              check = "examples/quotes.check.expected";
+            };
           })
           (example "Input and arguments" "input" { })
         ];
@@ -256,7 +258,6 @@ let
           pkgs.writeText "config.json" (
             builtins.toJSON {
               version = bashkitVersion;
-              inherit outputs;
             }
           )
         } $out/config.json

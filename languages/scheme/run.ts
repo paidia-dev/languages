@@ -25,52 +25,19 @@
  * `if`. The program's own macros, imports and record types are evaluated
  * first, as the editor's diagnostics do (`program.ts`); nothing else of it is.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
-import { Checks, Report, testsOf } from "../checks.ts";
+import type { Item, Range } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
+import { Checks, Report } from "../checks.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
 import type { SchemeLibrary } from "./library.ts";
 import { definitions, isDeclaration } from "./program.ts";
-import { atoms, type Datum, Lines, read } from "./reader.ts";
+import { atoms, type Datum, Lines, type Read, read } from "./reader.ts";
 import { importHint, learn } from "./standard.ts";
-
-interface Config {
-  outputs: OutputDecl[];
-}
-
-const world = (
-  globalThis as unknown as {
-    playground: { starting(promise: PromiseLike<unknown>): void };
-  }
-).playground;
 
 const CODE = "application/vnd.playground.code+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
-
-/** One piece of the program: a hidden or visible context file, or the document. */
-interface Part {
-  name: string;
-  text: string;
-  /** Whether what it prints is shown. */
-  shown: boolean;
-  /** Whether a diagnostic can point into it (the document). */
-  editable: boolean;
-}
-
-/** The page's code before the program, and the program. */
-const partsOf = ({ document, context }: Pick<ProduceContext, "document" | "context">): Part[] => [
-  ...context
-    .filter((c) => c.role === "prelude" || c.role === "setup")
-    .map((c) => ({
-      name: c.name,
-      text: c.text,
-      shown: c.role === "prelude",
-      editable: false,
-    })),
-  { name: "the program", text: document.text, shown: true, editable: true },
-];
 
 const TESTS = "tests.scm";
 
@@ -84,6 +51,16 @@ const stderr = (text: string): Item => ({
 });
 /** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const ending = (text: string): Item => ({ ...stderr(text), id: "end" });
+
+/** Errors at places of the program, as an item. */
+const marks = (found: { range: Range; message: string }[]): Item => ({
+  kind: DIAGNOSTICS,
+  data: found.map((d) => ({ ...d, severity: 1, source: "scheme" })),
+});
+
+/** The errors that the reader finds in a program. */
+const unread = ({ errors }: Read, lines: Lines) =>
+  errors.map((e) => ({ range: lines.range(e), message: e.message }));
 
 /** The import that a form with an undefined variable lacks, if a library here has a name it uses. */
 function missingImport(form: Datum, program: readonly Datum[], text: string): string | undefined {
@@ -110,7 +87,7 @@ function schemeList(strings: string[]): string {
   return `(${quoted.join(" ")})`;
 }
 
-async function start(config: Config): Promise<void> {
+async function start(): Promise<Server> {
   const libraries = await listLibraries();
   const held = await readLibraries<SchemeLibrary>(libraries);
   for (const { names } of held) learn(names);
@@ -130,45 +107,28 @@ async function start(config: Config): Promise<void> {
     return mine;
   };
 
-  serve({
+  return {
     name: "scheme",
-    outputs: config.outputs,
     reset() {},
     produce: {
-      async run({ document, context, emit, signal, stdin, argv, firstLine }) {
+      async run({ document: { text, firstLine }, emit, signal, stdin, argv }) {
         // The document may start with the page's hidden lines: the reader's are counted from 1.
-        const place = (part: Part, line: number) => {
-          if (!part.editable) return `line ${line + 1} in ${part.name}`;
-          return line < firstLine
-            ? `line ${line + 1} of the setup`
-            : `line ${line - firstLine + 1}`;
-        };
-        const parts = partsOf({ document, context });
+        const place = (line: number) =>
+          line < firstLine ? `line ${line + 1} of the setup` : `line ${line - firstLine + 1}`;
 
         // Read everything first: a program with a read error does not run.
-        const programs: { part: Part; forms: Datum[]; lines: Lines }[] = [];
-        const failures: Item[] = [];
-        const diagnostics: unknown[] = [];
-        for (const part of parts) {
-          const result = read(part.text);
-          const lines = new Lines(part.text);
-          programs.push({ part, forms: result.forms, lines });
-          for (const e of result.errors) {
-            const where = place(part, lines.position(e.start).line);
-            failures.push(stderr(`Error (${where}): ${e.message}\n`));
-            if (part.editable)
-              diagnostics.push({
-                range: lines.range(e),
-                severity: 1,
-                message: e.message,
-                source: "scheme",
-              });
-          }
-        }
-        if (failures.length > 0) {
-          if (diagnostics.length > 0) failures.push({ kind: DIAGNOSTICS, data: diagnostics });
-          return { status: "error", items: failures };
-        }
+        const program = read(text);
+        const { forms } = program;
+        const lines = new Lines(text);
+        const wrong = unread(program, lines);
+        if (wrong.length > 0)
+          return {
+            status: "error",
+            items: [
+              ...wrong.map((e) => stderr(`Error (${place(e.range.start.line)}): ${e.message}\n`)),
+              marks(wrong),
+            ],
+          };
 
         const scheme = await take();
         scheme.call("i", stdin ?? "");
@@ -176,63 +136,54 @@ async function start(config: Config): Promise<void> {
         scheme.call("r");
         // Whether what is printed so far ends inside a line: a value starts on a new one.
         let inLine = false;
-        for (const { part, forms, lines } of programs) {
-          for (const form of forms) {
-            if (signal.aborted) return "error";
-            const answer = scheme.call("e", part.text.slice(form.start, form.end));
-            const { line } = lines.position(form.start);
-            let printed = answer.out ?? "";
-            if (answer.value !== undefined && part.editable && line >= firstLine) {
-              if (printed === "" ? inLine : !printed.endsWith("\n")) printed += "\n";
-              printed += `=> ${answer.value}\n`;
-            }
-            if (part.shown) {
-              if (printed !== "") {
-                emit([stdout(printed)]);
-                inLine = !printed.endsWith("\n");
-              }
-              if (answer.err) {
-                emit([stderr(answer.err)]);
-                inLine = false;
-              }
-            }
-            if (answer.error !== undefined) {
-              const where = place(part, line);
-              const hint = answer.error.startsWith("undefined variable")
-                ? missingImport(form, forms, part.text)
-                : undefined;
-              const message = hint ? `${answer.error}. ${hint}` : answer.error;
-              const items: Item[] = [ending(`Error (${where}): ${message}\n`)];
-              if (part.editable)
-                items.push({
-                  kind: DIAGNOSTICS,
-                  data: [
-                    {
-                      range: lines.range(form),
-                      severity: 1,
-                      message,
-                      source: "scheme",
-                    },
-                  ],
-                });
-              return { status: "error", items };
-            }
-            if (answer.exit !== undefined) {
-              return answer.exit === 0
-                ? "ok"
-                : {
-                    status: "error",
-                    items: [ending(`The program exited with code ${answer.exit}.\n`)],
-                  };
-            }
+        for (const form of forms) {
+          if (signal.aborted) return "error";
+          const answer = scheme.call("e", text.slice(form.start, form.end));
+          const { line } = lines.position(form.start);
+          let printed = answer.out ?? "";
+          if (answer.value !== undefined && line >= firstLine) {
+            if (printed === "" ? inLine : !printed.endsWith("\n")) printed += "\n";
+            printed += `=> ${answer.value}\n`;
+          }
+          if (printed !== "") {
+            emit([stdout(printed)]);
+            inLine = !printed.endsWith("\n");
+          }
+          if (answer.err) {
+            emit([stderr(answer.err)]);
+            inLine = false;
+          }
+          if (answer.error !== undefined) {
+            const hint = answer.error.startsWith("undefined variable")
+              ? missingImport(form, forms, text)
+              : undefined;
+            const message = hint ? `${answer.error}. ${hint}` : answer.error;
+            return {
+              status: "error",
+              items: [
+                ending(`Error (${place(line)}): ${message}\n`),
+                marks([{ range: lines.range(form), message }]),
+              ],
+            };
+          }
+          if (answer.exit !== undefined) {
+            return answer.exit === 0
+              ? "ok"
+              : {
+                  status: "error",
+                  items: [ending(`The program exited with code ${answer.exit}.\n`)],
+                };
           }
         }
         return "ok";
       },
 
       async check(asked) {
-        const { signal } = asked;
-        const given = testsOf(asked.context);
+        const {
+          signal,
+          document: { text },
+          tests: given,
+        } = asked;
         if (given === undefined) return "ok";
         const checks = new Checks(asked);
         const report = new Report(checks, (message) =>
@@ -241,55 +192,37 @@ async function start(config: Config): Promise<void> {
             .replace(/^(an error outside of a test: )ERROR(?: on line \d+ of file \S+)?: /, "$1")
             .trimEnd(),
         );
-        /** The tests are at fault, or the page's code, not the reader's. */
-        const wrong = (message: string, name = TESTS) => {
-          checks.add({ name, ok: false, message });
+        /** The tests are at fault, not the reader's code. */
+        const wrong = (message: string) => {
+          checks.add({ name: TESTS, ok: false, message });
           return "error" as const;
         };
-        /** The reader's code is at fault. */
-        const own = (found: { range: unknown; message: string }[]) => ({
-          status: "error" as const,
-          items: [
-            {
-              kind: DIAGNOSTICS,
-              data: found.map((d) => ({ ...d, severity: 1, source: "scheme" })),
-            },
-          ],
-        });
         const ended = (code: number) => `the program ended here: (exit ${code})`;
 
-        const programs = partsOf(asked).map((part) => ({
-          part,
-          lines: new Lines(part.text),
-          ...read(part.text),
-        }));
-        for (const { part, lines, errors } of programs) {
-          const [first] = errors;
-          if (first === undefined) continue;
-          if (!part.editable) return wrong(first.message, part.name);
-          return own(errors.map((e) => ({ range: lines.range(e), message: e.message })));
-        }
+        const program = read(text);
+        const lines = new Lines(text);
+        const own = unread(program, lines);
+        if (own.length > 0) return { status: "error", items: [marks(own)] };
         const tests = read(given);
-        const lines = new Lines(given);
-        const line = (at: number) => `line ${lines.position(at).line + 1}: `;
+        const testLines = new Lines(given);
+        const line = (at: number) => `line ${testLines.position(at).line + 1}: `;
         const [mistake] = tests.errors;
         if (mistake) return wrong(line(mistake.start) + mistake.message);
 
         const scheme = await take();
         scheme.onReport((text) => report.write(text));
         scheme.call("r");
-        for (const { part, lines, forms } of programs)
-          for (const form of forms) {
-            if (signal.aborted) return "error";
-            const { error, exit } = scheme.call("e", part.text.slice(form.start, form.end));
-            if (exit !== undefined) return wrong(ended(exit));
-            if (error === undefined) continue;
-            if (!part.editable) return wrong(error, part.name);
-            const hint = error.startsWith("undefined variable")
-              ? missingImport(form, forms, part.text)
-              : undefined;
-            return own([{ range: lines.range(form), message: hint ? `${error}. ${hint}` : error }]);
-          }
+        for (const form of program.forms) {
+          if (signal.aborted) return "error";
+          const { error, exit } = scheme.call("e", text.slice(form.start, form.end));
+          if (exit !== undefined) return wrong(ended(exit));
+          if (error === undefined) continue;
+          const hint = error.startsWith("undefined variable")
+            ? missingImport(form, program.forms, text)
+            : undefined;
+          const message = hint ? `${error}. ${hint}` : error;
+          return { status: "error", items: [marks([{ range: lines.range(form), message }])] };
+        }
         for (const form of tests.forms) {
           if (signal.aborted) return "error";
           const { error, exit } = scheme.call("t", given.slice(form.start, form.end));
@@ -336,26 +269,14 @@ async function start(config: Config): Promise<void> {
           if (answer.error !== undefined)
             return {
               status: "error",
-              items: [
-                {
-                  kind: DIAGNOSTICS,
-                  data: [
-                    {
-                      range: lines.range(form),
-                      severity: 1,
-                      message: answer.error,
-                      source: "scheme",
-                    },
-                  ],
-                },
-              ],
+              items: [marks([{ range: lines.range(form), message: answer.error }])],
             };
           items.push(codeItem(answer.text ?? "", form, lines));
         }
         return { status: "ok", items };
       },
     },
-  });
+  };
 }
 
 /** A code item for the text of an expanded form, linked to the form it came from. */
@@ -376,8 +297,4 @@ function codeItem(text: string, form: Datum, document: Lines): Item {
   };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());

@@ -17,11 +17,11 @@ const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 /** What `text` prints and leaves on the stack, run with the reader's input. */
 async function stdout(
   text: string,
-  input: { stdin?: string; argv?: string[]; firstLine?: number } = {},
+  { firstLine = 0, ...input }: { stdin?: string; argv?: string[]; firstLine?: number } = {},
 ) {
   const uri = pkg.open(text, { uri: "playground:///check/input.ua" });
   const result = await pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run", ...input },
+    { output: "run", textDocument: { uri, text, firstLine }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });

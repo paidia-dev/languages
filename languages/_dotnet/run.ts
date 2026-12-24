@@ -6,15 +6,17 @@
  * starts the program in another, in a worker of its own (./execute.ts). The reader's text is the
  * program's standard input, their arguments its arguments.
  */
-import { type Diagnostic, type Produced, type ProduceContext, serve } from "@paidia/worker";
+import {
+  type Diagnostic,
+  type ProduceContext,
+  type Produced,
+  serve,
+  type Server,
+} from "@paidia/worker";
 import { Compiler, Stopped, stoppedAt } from "./compiler.ts";
 import { loadExecute } from "./execute.ts";
 import { type Config, compilerFiles, json, library, references, runtime } from "./files.ts";
 import { uncaught } from "./messages.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 const CODE = "application/vnd.playground.code+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
@@ -28,9 +30,9 @@ const refused = (found: Diagnostic[]): Produced => ({
   items: [{ kind: DIAGNOSTICS, data: found.filter((one) => one.severity === 1) }],
 });
 
-async function start() {
+async function start(): Promise<Server> {
   const [
-    { language, version, outputs },
+    { language, version },
     native,
     files,
     assemblies,
@@ -57,18 +59,18 @@ async function start() {
         return await produce(context);
       } catch (error) {
         if (!(error instanceof Stopped)) throw error;
-        return refused([stoppedAt(context.firstLine, error, language)]);
+        return refused([stoppedAt(context.document.firstLine, error, language)]);
       }
     };
 
-  serve({
+  return {
     name: language,
     version,
-    outputs,
+    sideBySide: ["run", "il", "types"],
     produce: {
       run: asked(async (context) => {
-        const { document, stdin, argv, firstLine } = context;
-        const compiled = await compiler.compile(document.text, firstLine);
+        const { document, stdin, argv } = context;
+        const compiled = await compiler.compile(document.text, document.firstLine);
         if (!compiled.ok) return refused(compiled.diagnostics);
         const { image, symbols } = compiled.program;
         const files = {
@@ -81,13 +83,13 @@ async function start() {
           context,
         );
         if (code === 0) return "ok";
-        const place = uncaught(errors, document.text, firstLine);
+        const place = uncaught(errors, document.text, document.firstLine);
         const items = place ? [{ kind: DIAGNOSTICS, data: [{ ...place, source: language }] }] : [];
         return { status: "error", items };
       }),
 
-      il: asked(async ({ document, firstLine }) => {
-        const listing = await compiler.ask<Listing>("Listing", document.text, firstLine);
+      il: asked(async ({ document: { text: code, firstLine } }) => {
+        const listing = await compiler.ask<Listing>("Listing", code, firstLine);
         if (!listing.ok) return refused(listing.diagnostics);
         const { text, mappings } = listing;
         return {
@@ -102,7 +104,7 @@ async function start() {
         return { status: "ok", items: [{ kind: CODE, data: { language, text } }] };
       }),
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

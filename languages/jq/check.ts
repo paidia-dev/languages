@@ -40,12 +40,12 @@ interface Produced {
 
 async function produce(
   filter: string,
-  input: { stdin?: string; argv?: string[]; firstLine?: number } = {},
+  { firstLine = 0, ...input }: { stdin?: string; argv?: string[]; firstLine?: number } = {},
   colours = false,
 ): Promise<Produced> {
   const uri = open(run, filter);
   const { status, items } = await run.produce(
-    { output: "run", textDocument: { uri }, trigger: "run", ...input },
+    { output: "run", textDocument: { uri, text: filter, firstLine }, trigger: "run", ...input },
     { timeoutMs: 60_000 },
   );
   const stream = (name: string) => {

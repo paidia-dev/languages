@@ -266,7 +266,7 @@ let
             name = "Tests";
             path = "examples/tests.ml";
             tests = "examples/tests.tests.ml";
-            expectedOutputs.check = "examples/tests.check.expected";
+            expected.check = "examples/tests.check.expected";
           }
           {
             name = "A mode error";
@@ -328,7 +328,6 @@ in
             (ocamlRoot + "/lsp.ts")
             (ocamlRoot + "/lsp/pack.ts")
             (ocamlRoot + "/run.ts")
-            (ocamlRoot + "/outputs.json")
             (root + "/toplevel.ts")
           ];
           script = "node languages/ocaml/build.ts $TMPDIR/glue languages/oxcaml/toplevel.ts";

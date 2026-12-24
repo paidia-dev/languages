@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { startPackage } from "@paidia/core/conformance";
 import { PlaygroundError } from "@paidia/protocol";
-import { checker, type Context, loadPackage } from "./harness.ts";
+import { checker, loadPackage } from "./harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "limits.check.ts");
 
@@ -31,7 +31,7 @@ for (let i = 0; i < count; i++) {
   const produce = async (
     output: "run" | "check",
     text: string,
-    context?: Context,
+    tests?: string,
     onStep?: (step: string) => void,
   ) => {
     const uri = pkg.open(text, { uri: `playground:///limits/doc${++counter}.ml` });
@@ -39,8 +39,8 @@ for (let i = 0; i < count; i++) {
       {
         output,
         textDocument: { uri },
-        trigger: output === "run" ? "run" : "demand",
-        ...(context ? { context } : {}),
+        trigger: "run",
+        ...(tests === undefined ? {} : { tests }),
       },
       onStep ? { onStep } : {},
     );
@@ -102,13 +102,7 @@ for (let i = 0; i < count; i++) {
 
     await check(`${label}: a check of slow properties is timed per check`, async () => {
       // Three checks of 4 s: 12 s in all, over the check's limit of 10 s for one.
-      const tests: Context = [
-        {
-          name: "tests.ml",
-          role: "tests",
-          text: `${spin}${[1, 2, 3].map((n) => `let () = Check.holds "slow ${n}" (fun () -> spin 4.0; true)\n`).join("")}`,
-        },
-      ];
+      const tests = `${spin}${[1, 2, 3].map((n) => `let () = Check.holds "slow ${n}" (fun () -> spin 4.0; true)\n`).join("")}`;
       const result = await produce("check", "let add a b = a + b\n", tests);
       assert.equal(result.status, "ok");
       const verdicts = result.items.find(
@@ -125,13 +119,7 @@ for (let i = 0; i < count; i++) {
     });
 
     await check(`${label}: a check that spins is a timeout that names it`, async () => {
-      const tests: Context = [
-        {
-          name: "tests.ml",
-          role: "tests",
-          text: `${spin}let () = Check.equal "ready" ~expected:1 (fun () -> 1)\nlet () = Check.holds "stuck" (fun () -> spin 12.0; true)\n`,
-        },
-      ];
+      const tests = `${spin}let () = Check.equal "ready" ~expected:1 (fun () -> 1)\nlet () = Check.holds "stuck" (fun () -> spin 12.0; true)\n`;
       await assert.rejects(
         produce("check", "let add a b = a + b\n", tests),
         timeout(/the check "stuck" took longer than 10000 ms/),

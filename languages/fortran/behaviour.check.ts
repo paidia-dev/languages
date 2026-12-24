@@ -7,7 +7,7 @@
  *   node languages/fortran/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
-import { type Produced, type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type Produced, type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import { composeDocument } from "@paidia/core/data";
 
 const [dir] = process.argv.slice(2);
@@ -22,14 +22,14 @@ async function produce(
   output: string,
   code: string,
   { setup = "", ...given }: Given = {},
-  options: RunOptions = { timeoutMs: 120_000 },
+  options: ProduceOptions = { timeoutMs: 120_000 },
 ): Promise<Produced> {
   const { text, firstLine } = composeDocument({ setup, prelude: "", code }, pkg.manifest);
   const uri = pkg.open(text, { uri: `playground:///check/${documents++}.f90` });
   const trigger = output === "run" ? "run" : "change";
   try {
     return await pkg.produce(
-      { output, textDocument: { uri }, trigger, firstLine, ...given },
+      { output, textDocument: { uri, text, firstLine }, trigger, ...given },
       options,
     );
   } finally {
@@ -54,7 +54,7 @@ function shown({ status, items }: Produced) {
 
 const main = (body: string, contained = "") =>
   `program p\n  implicit none\n${body}\n${contained === "" ? "" : `contains\n${contained}\n`}end program p\n`;
-const run = async (text: string, given?: Given, options?: RunOptions) =>
+const run = async (text: string, given?: Given, options?: ProduceOptions) =>
   shown(await produce("run", text, given, options));
 const ok = (out: string) => ({ status: "ok", out, err: "", lines: [] });
 

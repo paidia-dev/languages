@@ -12,7 +12,13 @@
  * the module with `fetch`, both from the package's own files. Positions are
  * 0-based in the protocol and 1-based in ty; both count UTF-16 code units.
  */
-import { type Diagnostic, type Document, type Position, serve } from "@paidia/worker";
+import {
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 
 interface Range {
   start: TyPosition;
@@ -99,7 +105,7 @@ const TOKEN_TYPES = [
 const SEVERITY = [3, 2, 1, 1, 4] as const;
 
 /** The path a document has in ty's project: its own, as a Python file. */
-function pathOf(document: Document): string {
+function pathOf(document: TextDocument): string {
   const path = decodeURIComponent(new URL(document.uri).pathname);
   return /\.pyi?$/.test(path) ? path : `${path}.py`;
 }
@@ -119,7 +125,7 @@ async function sitePackages(): Promise<Record<string, string>> {
   return (await fetch("site-packages.json").then((r) => r.json())) as Record<string, string>;
 }
 
-async function start() {
+async function start(): Promise<Server> {
   await wasm_bindgen({ module_or_path: await fetch("ty_wasm_bg.wasm") });
   // CPython 3.14 on Emscripten is what the program runs on (run.ts).
   const environment = { "python-version": "3.14", "python-platform": "emscripten" };
@@ -137,7 +143,7 @@ async function start() {
   const at = (p: Position): TyPosition => new wasm_bindgen.Position(p.line + 1, p.character + 1);
 
   /** The document's file in ty's project, with its current text. */
-  const sync = (document: Document): Handle => {
+  const sync = (document: TextDocument): Handle => {
     const known = files.get(document.uri);
     if (known === undefined) {
       const handle = workspace.openFile(pathOf(document), document.text);
@@ -158,7 +164,7 @@ async function start() {
   });
   workspace.closeFile(warm);
 
-  serve({
+  return {
     name: "ty",
     version: wasm_bindgen.version(),
     capabilities: {
@@ -250,10 +256,7 @@ async function start() {
               })),
             }),
       })),
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(start());
+serve(start());

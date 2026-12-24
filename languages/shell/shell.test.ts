@@ -9,9 +9,9 @@ import { AT_ONCE, LONGEST, type Stream, writer } from "./writer.ts";
 
 describe("the shell's messages", () => {
   const errors = "main.sh: line 4: foo: command not found\nls: cannot access 'x'\n";
-  it("name the script's own lines, without the context's", () => {
+  it("name the script's own lines, without the page's", () => {
     expect(scriptLines(errors, 2)).toContain("main.sh: line 2: foo:");
-    expect(scriptLines("main.sh: line 1: x\n", 2)).toBe("context: x\n");
+    expect(scriptLines("main.sh: line 1: x\n", 2)).toBe("the setup: line 1: x\n");
   });
   it("become diagnostics at their line, each once", () => {
     const text = "echo\n  foo  \n";

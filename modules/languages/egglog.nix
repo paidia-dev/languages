@@ -123,7 +123,6 @@ let
                 files = [
                   "run.js"
                   "egglog_playground_bg.wasm"
-                  "config.json"
                 ];
                 policy = "wasm";
               }
@@ -162,7 +161,6 @@ let
         cp ${root}/egglog.tmLanguage.json $out/
         cp ${egglog-wasm}/crates.txt $out/egglog.crates.txt
         cp ${egglog-wasm}/crates.NOTICE.txt $out/egglog.THIRD-PARTY-NOTICES.txt
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

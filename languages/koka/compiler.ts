@@ -13,27 +13,10 @@
  * (../timers.ts). A compile cannot be interrupted; the host's timeout
  * restarts the worker (the framework's docs/protocol.md §4.4).
  */
-import type { Diagnostic, Item, OutputDecl } from "@paidia/protocol";
+import type { Diagnostic, Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import { type Bundle, compile, filesOf, MAIN_FILE, run } from "./engine.ts";
 import { type Message, toMessage, withoutModule } from "./messages.ts";
-
-const OUTPUTS: OutputDecl[] = [
-  {
-    id: "run",
-    title: "Output",
-    triggers: ["run"],
-    kinds: ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
-    timeoutMs: 20_000,
-  },
-  {
-    id: "compile",
-    title: "Compiler",
-    triggers: ["demand"],
-    kinds: ["text/plain", "application/vnd.playground.diagnostics+json"],
-    timeoutMs: 20_000,
-  },
-];
 
 async function loadModule(path: string): Promise<WebAssembly.Module> {
   try {
@@ -63,8 +46,8 @@ function utf16(line: string, column: number): number {
   return at + Math.max(0, column - n);
 }
 
-/** A compiler message as an LSP diagnostic, in the document (`skip` lines of context precede it). */
-function toDiagnostic(m: Message, text: string, skip: number): Diagnostic {
+/** A compiler message as an LSP diagnostic, in the document. */
+function toDiagnostic(m: Message, text: string): Diagnostic {
   const severity = m.severity === "error" ? 1 : 2;
   if (m.line === 0)
     return {
@@ -74,9 +57,9 @@ function toDiagnostic(m: Message, text: string, skip: number): Diagnostic {
       message: m.message,
     };
   const lines = text.split("\n");
-  const line = Math.max(0, m.line - 1 - skip);
+  const line = Math.max(0, m.line - 1);
   const character = utf16(lines[line] ?? "", Math.max(0, m.column - 1));
-  const endLine = m.endLine === undefined ? line : Math.max(0, m.endLine - 1 - skip);
+  const endLine = m.endLine === undefined ? line : Math.max(0, m.endLine - 1);
   const endCharacter =
     m.endColumn === undefined
       ? wordEnd(text, line, character)
@@ -89,34 +72,20 @@ function toDiagnostic(m: Message, text: string, skip: number): Diagnostic {
   };
 }
 
-/** Hidden and visible context files come first, as one source: the document's own lines are `skip` lines further down. */
-function withContext(context: { role: string; text: string }[]): {
-  prefix: string;
-  skip: number;
-} {
-  const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-  const prefix = before.map((c) => `${c.text}\n`).join("");
-  return { prefix, skip: prefix === "" ? 0 : prefix.split("\n").length - 1 };
-}
-
 function start(module: WebAssembly.Module, bundle: Bundle) {
   const files = filesOf(bundle);
   serve({
     name: "koka",
     version: bundle.version,
-    outputs: OUTPUTS,
-    // They use the worker's one `console` and its timers (./engine.ts).
-    inTurn: ["run"],
     produce: {
       // The compiler's own words, as `koka` prints them compiling a file: its
       // messages in order, a blank line after each. Nothing runs.
-      compile: async ({ document, context }) => {
-        const { prefix, skip } = withContext(context);
-        const compiled = compile(module, files, "main", withoutModule(prefix + document.text));
+      compile: async ({ document }) => {
+        const compiled = compile(module, files, "main", withoutModule(document.text));
         const diagnostics = compiled.errors
           .map((e) => toMessage(e, MAIN_FILE))
           .filter((m) => m.line > 0)
-          .map((m) => toDiagnostic(m, document.text, skip));
+          .map((m) => toDiagnostic(m, document.text));
         const text = compiled.errors.map((e) => `${e}\n`).join("\n");
         const items: Item[] = [
           {
@@ -128,17 +97,16 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
           items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
         return { status: compiled.success ? "ok" : "error", items };
       },
-      run: async ({ document, context, print, signal }) => {
-        const { prefix, skip } = withContext(context);
+      run: async ({ document, print, signal }) => {
         const outcome = await run(
           module,
           files,
-          prefix + document.text,
+          document.text,
           (text) => print("stdout", text),
           signal,
         );
 
-        const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text, skip));
+        const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text));
         const items: Item[] =
           diagnostics.length === 0
             ? []

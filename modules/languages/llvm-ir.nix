@@ -333,8 +333,7 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.ll";
-            # The text without its colours.
-            expectedOutputs = {
+            expected = {
               run = "examples/${e.file}.expected";
               interpreter = "examples/${e.file}.steps";
             };
@@ -346,7 +345,6 @@ let
       config = pkgs.writeText "config.json" (
         builtins.toJSON {
           inherit (toolchain) version;
-          inherit outputs;
           passes = lib.listToAttrs (
             map (pass: {
               name = pass.id;

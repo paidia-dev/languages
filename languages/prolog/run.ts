@@ -13,9 +13,9 @@
  *
  * `check` consults the document and runs the page's tests, by library(plunit) (docs/plan.md L67).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
-import { Checks, Report, testsOf } from "../checks.ts";
+import type { Item } from "@paidia/protocol";
+import { type Server, serve } from "@paidia/worker";
+import { Checks, Report } from "../checks.ts";
 import { fromNote, type Note } from "./notes.ts";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import RUNNER from "./runner.pl?raw";
@@ -26,10 +26,6 @@ const MAX_ANSWERS = 100;
 const INFERENCES = 300_000_000;
 const PROOF_INFERENCES = 20_000_000;
 const million = (n: number) => `${n / 1_000_000} million`;
-
-interface Config {
-  outputs: OutputDecl[];
-}
 
 interface Loaded {
   errors: number;
@@ -52,32 +48,10 @@ interface Solved {
   more: boolean;
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
+/** The document's file: messages name it `main.pl`, whatever the page calls the document. */
 const MAIN = "/work/main.pl";
 const TESTS = "tests.pl";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
-
-/**
- * The files of a run: hidden and visible context files first, then the
- * document. Messages name it `main.pl`, whatever the page calls the document.
- */
-function program(document: { text: string }, context: { role: string; text: string }[]) {
-  const files: Record<string, string> = {};
-  const order: string[] = [];
-  context
-    .filter((c) => c.role === "prelude" || c.role === "setup")
-    .forEach((c, i) => {
-      const path = `/work/part${i}.pl`;
-      files[path] = c.text;
-      order.push(path);
-    });
-  files[MAIN] = document.text;
-  order.push(MAIN);
-  return { files, order };
-}
 
 /** The document range of a query: from its first character to its final `.`. */
 function queryRange(lines: string[], query: { from: number; to: number }): Range {
@@ -94,12 +68,10 @@ interface ProofNode {
 /** The proof of the query at the cursor: the clauses that prove its first answer. */
 async function prove(
   document: { text: string },
-  context: { role: string; text: string }[],
   at: { line: number } | undefined,
 ): Promise<{ status: Status; items: Item[] }> {
-  const { files, order } = program(document, context);
-  const prolog = await fresh(files, { write: () => {} });
-  const loaded = prolog.call("load", "check", order) as Loaded;
+  const prolog = await fresh({ [MAIN]: document.text }, { write: () => {} });
+  const loaded = prolog.call("load", "check", [MAIN]) as Loaded;
   const lines = splitLines(document.text);
   const span = (q: Loaded["queries"][number]) => queryRange(lines, q);
   const own = loaded.queries.filter((q) => q.file === "main.pl" && !q.main);
@@ -159,15 +131,13 @@ async function prove(
 
 type Status = "ok" | "error";
 
-function start(config: Config) {
-  serve({
+function start(): Server {
+  return {
     name: "swipl",
-    outputs: config.outputs,
     produce: {
-      proof: ({ document, context, range: at }) => prove(document, context, at?.start),
+      proof: ({ document, range: at }) => prove(document, at?.start),
       check: async (asked) => {
-        const { document, context } = asked;
-        const tests = testsOf(context);
+        const { document, tests } = asked;
         if (tests === undefined) return "ok";
         const checks = new Checks(asked);
         const report = new Report(checks);
@@ -176,11 +146,10 @@ function start(config: Config) {
           checks.add({ name: TESTS, ok: false, message });
           return "error" as const;
         };
-        const { files, order } = program(document, context);
         const path = `/work/${TESTS}`;
         try {
           const prolog = await fresh(
-            { ...files, [path]: tests },
+            { [MAIN]: document.text, [path]: tests },
             // What the program prints is not shown.
             { write: () => {}, report: (text) => report.write(text) },
           );
@@ -188,7 +157,7 @@ function start(config: Config) {
             (prolog.call("load", "test", loading) as Loaded).notes.filter(
               (note) => note.severity === "error",
             );
-          const own = errors(order);
+          const own = errors([MAIN]);
           const lines = splitLines(document.text);
           const data = own
             .filter((note) => note.file === "main.pl")
@@ -208,19 +177,18 @@ function start(config: Config) {
         }
         return checks.close(TESTS);
       },
-      run: async ({ document, context, emit, print, stdin, argv }) => {
-        const { files, order } = program(document, context);
+      run: async ({ document, emit, print, stdin, argv }) => {
         let failed = false;
 
         try {
-          const prolog = await fresh(files, { write: print }, { stdin, argv });
-          const loaded = prolog.call("load", "run", order) as Loaded;
+          const prolog = await fresh({ [MAIN]: document.text }, { write: print }, { stdin, argv });
+          const loaded = prolog.call("load", "run", [MAIN]) as Loaded;
           if (loaded.errors > 0) failed = true;
           prolog.flush();
 
           const lines = splitLines(document.text);
           for (const query of loaded.queries) {
-            // A query of the document stands for its text; one of a context file has none.
+            // A query of the document stands for its text; one of a library's has none.
             const own = query.file === "main.pl";
             const source = own ? queryRange(lines, query) : undefined;
             const at = source ? { source } : {};
@@ -289,12 +257,7 @@ function start(config: Config) {
         return failed ? "error" : "ok";
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
-world.starting(boot(RUNNER, siteLibraries()));
+serve(boot(RUNNER, siteLibraries()).then(start));

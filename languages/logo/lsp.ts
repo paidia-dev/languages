@@ -6,7 +6,7 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the
  * runner and not the editor.
  */
-import { type Diagnostic, type Position, serve } from "@paidia/worker";
+import { type Diagnostic, type Position, serve, type Server } from "@paidia/worker";
 import { check } from "./check.ts";
 import { completion, hover, procedures } from "./docs.ts";
 import { Drawing } from "./drawing.ts";
@@ -17,11 +17,7 @@ import { tokenAt } from "./tokens.ts";
 
 declare const __LOGO_VERSION__: string;
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start(reference: Reference) {
+async function start(reference: Reference): Promise<Server> {
   const { LogoInterpreter, newTurtle } = loadLogo();
   const silent: Stream = {
     read: async () => "",
@@ -50,7 +46,7 @@ async function start(reference: Reference) {
     return own ? { uri: textDocument.uri, range: rangeOf(text, own.name) } : null;
   };
 
-  serve({
+  return {
     name: "logo",
     version: __LOGO_VERSION__,
     capabilities: {
@@ -72,10 +68,10 @@ async function start(reference: Reference) {
       return completion(text, names, reference, { start: position(text, end - typed), end: at });
     },
     requests: { "textDocument/definition": definition },
-  });
+  };
 }
 
-world.starting(
+serve(
   fetch("reference.json")
     .then((r) => r.json() as Promise<Reference>)
     .then(start),

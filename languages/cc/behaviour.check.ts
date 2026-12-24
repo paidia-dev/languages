@@ -364,12 +364,13 @@ if (id === "cpp") {
 
 /** An output's texts of a document, after `hidden` lines that the reader does not see. */
 const texts = async (output: string, uri: string, code: string, hidden: number, more = {}) => {
-  const opened = run.open(`${"// the page's own\n".repeat(hidden)}${code}`, { uri });
+  const text = `${"// the page's own\n".repeat(hidden)}${code}`;
+  run.open(text, { uri });
   const { items } = await run.produce(
-    { output, textDocument: { uri: opened }, trigger: "run", firstLine: hidden, ...more },
+    { output, textDocument: { uri, text, firstLine: hidden }, trigger: "run", ...more },
     TIMEOUT,
   );
-  run.notify("textDocument/didClose", { textDocument: { uri: opened } });
+  run.notify("textDocument/didClose", { textDocument: { uri } });
   return items.map((i) => (i.data as { text: string }).text).join("");
 };
 

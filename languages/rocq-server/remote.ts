@@ -18,11 +18,7 @@ import { stdioEndpoint } from "@paidia/worker";
 import { startServer } from "../_remote/child.ts";
 import type { Library } from "../libraries.ts";
 import { adapt } from "../rocq/adapter.ts";
-import { OUTPUTS } from "../rocq/outputs.ts";
 import { theoriesOf } from "../rocq/site.ts";
-
-/** Longer than in the browser, as MathComp takes to load (rocq-server.nix says the same). */
-const TIMEOUT_MS = 120_000;
 
 const [program, ...args] = process.argv.slice(2);
 if (!program) {
@@ -47,6 +43,5 @@ adapt({
   host: stdioEndpoint(),
   server: startServer(program, args, work),
   root: pathToFileURL(`${work}/`).href,
-  outputs: OUTPUTS.map((output) => ({ ...output, timeoutMs: TIMEOUT_MS })),
   theories: theoriesOf(["Stdlib", "mathcomp"], libraries),
 });

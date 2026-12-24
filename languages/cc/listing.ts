@@ -4,7 +4,7 @@
  * library left out. Line tables (`-gline-tables-only`) say which line a part comes from.
  */
 import type { Item, Range } from "@paidia/protocol";
-import { CONTEXT, type Source as WholeSource } from "./source.ts";
+import type { Source as WholeSource } from "./source.ts";
 
 /** What a listing asks of the text it is made from. */
 type Source = Pick<WholeSource, "holds" | "line" | "position">;
@@ -134,13 +134,10 @@ function placesOfIr(lines: string[], holds: (name: string) => boolean) {
   };
 }
 
-/**
- * Where the reader's code, or what comes before it, first uses the function or variable `symbol`, in
- * clang's IR of both.
- */
+/** Where the document first uses the function or variable `symbol`, in clang's IR of it. */
 export function useInIr(output: string, source: Source, symbol: string): Place | undefined {
   const lines = output.split("\n");
-  const placeOf = placesOfIr(lines, (name) => source.holds(name) || name === CONTEXT);
+  const placeOf = placesOfIr(lines, (name) => source.holds(name));
   for (const [i, line] of lines.entries())
     if (/^ /.test(line) && [...line.matchAll(IR_NAMES)].some(([, a, b]) => (a ?? b) === symbol)) {
       const place = placeOf(i);

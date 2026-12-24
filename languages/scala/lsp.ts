@@ -10,16 +10,16 @@
  * Chromium inside the frame's opaque origin); the messages that arrive while the compiler loads
  * wait for its listener (the framework's docs/protocol.md §3.1).
  */
-import { serve } from "@paidia/worker";
+import { serve, type Server } from "@paidia/worker";
 import { load, type Scala } from "./compiler.ts";
 import { explain, loadSite, type Site } from "./site.ts";
 import { documentDiagnostics, sources } from "./sources.ts";
 
 const DEBOUNCE_MS = 300;
 
-function start(scala: Scala, { libraries, own }: Site) {
+function start(scala: Scala, { libraries, own }: Site): Server {
   const newest = new Map<string, number>();
-  serve({
+  return {
     name: "scala",
     version: scala.version,
     diagnose: async (document) => {
@@ -29,17 +29,14 @@ function start(scala: Scala, { libraries, own }: Site) {
       const compiled = await scala.compile(sources(document.text, own));
       return explain(documentDiagnostics(compiled.diagnostics, own), document.text, libraries);
     },
-  });
+  };
 }
 
-const scope = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
-scope.playground.starting(
+serve(
   loadSite().then(async (site) => {
     const scala = await load(site.types);
     // The first compile reads the class path: before the first document, not after it.
     await scala.compile(sources("object Warm\n", site.own));
-    start(scala, site);
+    return start(scala, site);
   }),
 );

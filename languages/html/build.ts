@@ -6,7 +6,7 @@
  *
  *   node languages/html/build.ts <out-dir> <config.json>
  *
- * `config.json` is `{ "<id>": { "version", "outputs" } }`, as in the manifests.
+ * `config.json` is `{ "<id>": { "version" } }`, as in the manifests.
  *
  * What the build changes:
  * - The language services' data, `webCustomData.js`, becomes empty, and facts.ts the finished facts, so
@@ -73,14 +73,14 @@ export const HTML_FACTS = /* @__PURE__ */ JSON.parse(${JSON.stringify(JSON.strin
 };
 
 const unused = join(import.meta.dirname, "unused.ts");
-for (const [id, { version, outputs }] of Object.entries(languages)) {
+for (const [id, { version }] of Object.entries(languages)) {
   const modules = new Set<string>();
   for (const worker of ["lsp", "page"]) {
     const built = await build({
       configFile: false,
       logLevel: "warn",
       plugins: [facts],
-      define: { VERSION: JSON.stringify(version), OUTPUTS: JSON.stringify(outputs) },
+      define: { VERSION: JSON.stringify(version) },
       resolve: {
         preserveSymlinks: true,
         alias: {

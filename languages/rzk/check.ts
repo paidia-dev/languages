@@ -8,8 +8,8 @@
  * A check runs in turns with the worker's other work, so Stop and the host's timeout end it at once
  * (the framework's docs/protocol.md §4.4). Each definition is a step, so the limit holds for one.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { drawings } from "./diagram.ts";
 import { type Answer, loadRzk, run } from "./engine.ts";
 import {
@@ -25,10 +25,6 @@ import {
 } from "./messages.ts";
 import source from "./source.json" with { type: "json" };
 import { commands } from "./words.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 const text = (data: string): Item => ({ kind: "text/plain", data });
 
@@ -60,13 +56,14 @@ function found(document: string, answer: Answer, firstLine: number): Item[] {
   return data.length > 0 ? [{ kind: "application/vnd.playground.diagnostics+json", data }] : [];
 }
 
-function start(module: WebAssembly.Module) {
-  serve({
+function start(module: WebAssembly.Module): Server {
+  return {
     name: "rzk",
     version: source.version,
-    outputs: source.outputs as OutputDecl[],
+    sideBySide: ["run", "goals", "diagrams"],
     produce: {
-      run: async ({ document, firstLine, print, step, signal }) => {
+      run: async ({ document, print, step, signal }) => {
+        const { firstLine } = document;
         const steps = paced(step);
         const log = progress(
           { step: steps.step, print: (t) => print("stdout", t) },
@@ -81,7 +78,8 @@ function start(module: WebAssembly.Module) {
           : { status: "ok", items: [text(summary(document.text, answer, firstLine)), ...items] };
       },
 
-      goals: async ({ document, firstLine, range, step, signal }) => {
+      goals: async ({ document, range, step, signal }) => {
+        const { firstLine } = document;
         const steps = paced(step);
         const log = progress({ step: steps.step, print: () => {} });
         const answer = await run(module, "check", [[MAIN, document.text]], log, signal);
@@ -118,7 +116,8 @@ function start(module: WebAssembly.Module) {
         return { status, items: [...goals, ...(hidden > 0 ? [text(before)] : []), ...errors] };
       },
 
-      diagrams: async ({ document, firstLine, emit, step, signal }) => {
+      diagrams: async ({ document, emit, step, signal }) => {
+        const { firstLine } = document;
         let drawn = 0;
         const steps = paced(step);
         const log = drawings(
@@ -153,7 +152,7 @@ function start(module: WebAssembly.Module) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(loadRzk().then(start));
+serve(loadRzk().then(start));

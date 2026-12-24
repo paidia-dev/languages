@@ -1,4 +1,4 @@
-; A run: its setup, the document and its checks.
+; A run: the document and its checks.
 
 (library
  (name program)

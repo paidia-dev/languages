@@ -159,7 +159,7 @@ let
         cp ${logo-workers}/* $out/
         cp ${logo-jslogo}/{jslogo.js,jslogo.LICENSE.md} $out/
         cp ${root}/logo.tmLanguage.json $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs limitMs; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit limitMs; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

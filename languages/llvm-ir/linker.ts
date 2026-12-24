@@ -18,7 +18,7 @@ function placeOf(source: Source, name: string): { place: string; range?: Range; 
     (d) => d.name === name || d.name === `@"${name.slice(1)}"`,
   );
   if (!at) return { place: "", declared: "" };
-  const place = source.place(at.range.start.line + source.before, at.range);
+  const place = source.place(at.range.start.line, at.range);
   return { place, range: at.range, declared: at.text };
 }
 

@@ -16,14 +16,13 @@
  * Nothing can interrupt R from outside, so a program that never ends is the host's timeout, which restarts
  * this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
 import { diagnostics, problems, stopped } from "./messages.ts";
 import { scan } from "./scan.ts";
 
 interface Config {
-  outputs: OutputDecl[];
   /** The packages of the site's, each with those it needs. */
   packages: Record<string, string[]>;
   /** What R's own device draws on, in points. */
@@ -43,10 +42,6 @@ const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const TREE = "application/vnd.playground.tree+json";
 const SVG = "image/svg+xml";
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
 /** A text in parts that a message can hold: the framework does not cut an item that has an id. */
 function* pieces(text: string): Iterable<string> {
   for (let at = 0; at < text.length; ) {
@@ -60,7 +55,7 @@ function* pieces(text: string): Iterable<string> {
 
 const lineCount = (text: string) => text.split("\n").length - 1;
 
-async function start() {
+async function start(): Promise<Server> {
   const [config, { make, bundles, need }] = await Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     loadR(),
@@ -74,34 +69,13 @@ async function start() {
   const { width, height } = config.page;
   const blank = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}pt" height="${height}pt" viewBox="0 0 ${width} ${height}"/>`;
 
-  serve({
+  return {
     name: "r",
-    outputs: config.outputs,
-    features: ["documentContext"],
-    // They share one R, and a program waits for stacks of its own (`deeper`, engine.ts).
-    inTurn: ["run"],
     produce: {
-      run: async ({
-        document,
-        context,
-        files,
-        after,
-        firstLine,
-        emit,
-        stdin,
-        argv,
-        signal,
-        step,
-      }) => {
-        // The page's hidden code runs first; its lines are counted before the document's.
-        const before = context
-          .filter((c) => c.role === "prelude" || c.role === "setup")
-          .map((c) => `${c.text.replace(/\n$/, "")}\n`)
-          .join("");
-        const program = before + document.text;
-        const hidden = lineCount(before);
-        const first = hidden + firstLine + 1;
-        const last = hidden + lineCount(document.text) + 1 - (after ? lineCount(after) + 1 : 0);
+      run: async ({ document, after, emit, stdin, argv, signal, step }) => {
+        const { text: program, firstLine, files } = document;
+        const first = firstLine + 1;
+        const last = lineCount(program) + 1 - (after ? lineCount(after) + 1 : 0);
 
         const named = scan([program, ...files.map((f) => f.text)].join("\n")).packages.flatMap(
           (name) => (Object.hasOwn(config.packages, name) ? (config.packages[name] ?? []) : []),
@@ -177,7 +151,7 @@ async function start() {
             const text = `The program exited with status ${status}.\n`;
             items.push({ kind: "text/x-ansi", data: { stream: "stderr", text } });
           }
-          const data = diagnostics(reports, document.text, { before: hidden, first, last });
+          const data = diagnostics(reports, program, { first, last });
           if (data.length > 0) items.push({ kind: DIAGNOSTICS, data });
           return { status: status === 0 ? "ok" : "error", items };
         }
@@ -225,7 +199,7 @@ async function start() {
         };
       },
     },
-  });
+  };
 }
 
 interface Position {
@@ -233,4 +207,4 @@ interface Position {
   character: number;
 }
 
-world.starting(start());
+serve(start());

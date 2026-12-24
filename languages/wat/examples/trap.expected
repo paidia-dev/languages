@@ -2,3 +2,4 @@
 trap: integer divide by zero
   in $divide, line 8
   in main, line 14
+8:8 error: integer divide by zero

@@ -1,8 +1,8 @@
 /**
  * The text a compiler reads, clang or Flang (../fortran), and the places in it. The document may
- * start with hidden lines (the page's setup and prelude), and a host may send more text to put before
- * it: each piece is a file of its own to the compiler (`#line`), so that what the compiler and the
- * program say about the reader's code counts its lines as the editor does.
+ * start with hidden lines (the page's setup and prelude): each of the two pieces is a file of its own
+ * to the compiler (`#line`), so that what the compiler and the program say about the reader's code
+ * counts its lines as the editor does.
  */
 import type { Position, Range } from "@paidia/protocol";
 
@@ -10,18 +10,14 @@ export type LanguageId = "c" | "cpp";
 
 /** What the compiler calls the reader's code. */
 export const MAIN: Record<LanguageId, string> = { c: "main.c", cpp: "main.cpp" };
-/** The text a host puts before the document. */
-export const CONTEXT = "context.h";
-/** The names of the pieces: the reader's code, the hidden lines before it, what a host puts first. */
+/** The names of the pieces: the reader's code, and the hidden lines before it. */
 export interface Names {
   main: string;
   hidden: string;
-  context: string;
 }
 const namesOf = (language: LanguageId): Names => ({
   main: MAIN[language],
   hidden: "prelude.h",
-  context: CONTEXT,
 });
 
 const LINE_BREAK = /\r\n|\r|\n/;
@@ -30,27 +26,26 @@ export class Source {
   /** The whole text, for the compiler. */
   readonly text: string;
   readonly #lines: string[];
-  /** The pieces that are in the document: the lines where each starts, in it and in `text`. */
+  /** The pieces: the lines where each starts, in the document and in `text`. */
   readonly #pieces: { name: string; document: number; text: number }[] = [];
 
-  /** `firstLine` is where the reader's code starts in `document`; `before` comes before it all. */
-  constructor(names: LanguageId | Names, document: string, firstLine = 0, before = "") {
-    const { main, hidden, context } = typeof names === "string" ? namesOf(names) : names;
+  /** `firstLine` is where the reader's code starts in `document`. */
+  constructor(names: LanguageId | Names, document: string, firstLine = 0) {
+    const { main, hidden } = typeof names === "string" ? namesOf(names) : names;
     this.#lines = document.split(LINE_BREAK);
-    if (firstLine === 0 && before === "") {
+    if (firstLine === 0) {
       this.text = document;
       this.#pieces.push({ name: main, document: 0, text: 0 });
       return;
     }
     const all: string[] = [];
-    const add = (name: string, lines: string[], at?: number) => {
+    const add = (name: string, start: number, end?: number) => {
       all.push(`#line 1 "${name}"`);
-      if (at !== undefined) this.#pieces.push({ name, document: at, text: all.length });
-      all.push(...lines);
+      this.#pieces.push({ name, document: start, text: all.length });
+      all.push(...this.#lines.slice(start, end));
     };
-    if (before !== "") add(context, before.split(LINE_BREAK));
-    if (firstLine > 0) add(hidden, this.#lines.slice(0, firstLine), 0);
-    add(main, this.#lines.slice(firstLine), firstLine);
+    add(hidden, 0, firstLine);
+    add(main, firstLine);
     this.text = all.join("\n");
   }
 

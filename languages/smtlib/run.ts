@@ -4,33 +4,24 @@
  * after the other; the first to ask starts the solve, and one that asks a second time ends it and
  * starts another. Each document has a solve of its own, which no other document touches.
  */
-import type { OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { serve, type Server } from "@paidia/worker";
 import { loadEngine } from "./engine.ts";
 import { PARTS, Solve } from "./solve.ts";
 
-interface Config {
-  outputs: OutputDecl[];
-}
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start(config: Config) {
+async function start(): Promise<Server> {
   const engine = await loadEngine(await fetch("z3.wasm").then((r) => r.arrayBuffer()));
   /** Each document's last solve, until every part of it was read. */
   const solves = new Map<string, Solve>();
 
-  serve({
+  return {
     name: "z3",
     version: engine.version,
-    outputs: config.outputs,
+    sideBySide: PARTS,
     produce: Object.fromEntries(
       PARTS.map((part) => [
         part,
-        async ({ document, firstLine, emit, step, signal }) => {
-          const { uri, text } = document;
+        async ({ document, emit, step, signal }) => {
+          const { uri, text, firstLine } = document;
           let solve = solves.get(uri);
           const shared =
             solve?.text === text &&
@@ -48,11 +39,7 @@ async function start(config: Config) {
         },
       ]),
     ),
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());

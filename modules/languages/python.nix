@@ -248,7 +248,6 @@ let
         python3 -I ${./_python/site-packages.py} $out ${lib.escapeShellArgs wheels}
       '';
       config = {
-        inherit outputs;
         packages = chosen;
       };
       notices = import ./_python/notices.nix { inherit pkgs; };

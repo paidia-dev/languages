@@ -4,13 +4,9 @@
  * table.ts) and the program's own, and the definition of one. It never runs
  * the program: Forth compiles by running.
  */
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { type Definition, rangeOf, type Scan, scan, type Token } from "./scan.ts";
 import { known, signature, type Word, type Words } from "./word.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds: a function, a variable. */
 const FUNCTION = 3;
@@ -44,7 +40,7 @@ function definitionOf(found: Scan, { text, line }: Token): Definition | undefine
   return all.findLast((d) => d.line <= line) ?? all[0];
 }
 
-async function start() {
+async function start(): Promise<Server> {
   const shipped = (await fetch("words.json").then((r) => r.json())) as Words;
   const list = shipped.words;
   const words = new Map(list.map((word) => [word.name.toUpperCase(), word]));
@@ -52,7 +48,7 @@ async function start() {
   /** The open documents, for the requests that name one by its URI alone. */
   const open = new Map<string, string>();
 
-  serve({
+  return {
     name: "forth",
     capabilities: { completionProvider: {}, definitionProvider: true },
     diagnose: ({ uri, text }) => {
@@ -126,7 +122,7 @@ async function start() {
         return defined ? { uri: textDocument.uri, range: rangeOf(defined) } : null;
       },
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

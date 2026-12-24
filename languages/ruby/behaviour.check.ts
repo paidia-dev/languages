@@ -7,7 +7,7 @@
  *   node languages/ruby/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
-import { type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);
@@ -29,12 +29,17 @@ const open = (text: string) =>
 async function produce(
   output: string,
   text: string,
-  more: Record<string, unknown> = {},
-  told: RunOptions = {},
+  { firstLine = 0, ...more }: Record<string, unknown> & { firstLine?: number } = {},
+  told: ProduceOptions = {},
 ) {
   const uri = open(text);
   const { status, items } = await pkg.produce(
-    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand", ...more },
+    {
+      output,
+      textDocument: { uri, text, firstLine },
+      trigger: output === "run" ? "run" : "demand",
+      ...more,
+    },
     { timeoutMs: 120_000, ...told },
   );
   const printed = (stream: string) =>
@@ -239,11 +244,10 @@ await check("a syntax error is at its place, in a long line too", async () => {
   assert.match(err, /^main\.rb: main\.rb:1: syntax errors found \(SyntaxError\)/);
   assert.deepEqual(diagnostics[0]?.range.start, { line: 0, character: long.length + 2 });
   // After a setup in which `x` is a variable, `x /2` is a division.
-  const context = [{ role: "setup", name: "setup", text: "x = 4\n" }];
-  const after = await run("puts x /2\ny = = 1\n", { context });
+  const after = await run("x = 4\nputs x /2\ny = = 1\n", { firstLine: 1 });
   assert.match(after.err, /^main\.rb: main\.rb:2: syntax errors found/);
   assert.doesNotMatch(after.err, /playground/);
-  assert.deepEqual(after.diagnostics[0]?.range.start, { line: 1, character: 2 });
+  assert.deepEqual(after.diagnostics[0]?.range.start, { line: 2, character: 2 });
 });
 
 await check("exit, abort and at_exit end a program as in a terminal", async () => {
@@ -347,10 +351,10 @@ await check("hidden code shares the program's scope and not its line numbers", a
   assert.equal(out, '6\n"rest\\n"\n1\n');
   assert.equal(err, "main.rb:2:in '<main>': no (RuntimeError)\n");
   assert.equal(diagnostics[0]?.range.start.line, 3);
-  const context = [{ role: "setup", name: "setup", text: "def f = raise('no')\n" }];
-  const frames = await run("def g = caller\np g, caller, caller_locations(0).size\nf\n", {
-    context,
-  });
+  const frames = await run(
+    "def f = raise('no')\ndef g = caller\np g, caller, caller_locations(0).size\nf\n",
+    { firstLine: 1 },
+  );
   assert.equal(frames.out, "[\"main.rb:2:in '<main>'\"]\n[]\n1\n");
   assert.doesNotMatch(frames.err, /playground/);
 });

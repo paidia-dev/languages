@@ -6,15 +6,11 @@
  * a long search never holds the editor.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { type CompletionItem, type Document, serve } from "@paidia/worker";
+import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import { Checker } from "./check.ts";
 import { DOCS } from "./docs.ts";
 import type { LibraryDoc, LibraryDocs } from "./library.ts";
 import { type Declaration, offsetAt, rangeOf, readModel, tokenAt, tokenize } from "./model.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = {
@@ -41,7 +37,7 @@ const describe = ({ signature, comment, kind }: Declaration) =>
 const describeLibrary = ({ signatures, text, include }: LibraryDoc) =>
   `${fence(signatures.join("\n"))}\n${text}${include ? `\n\nIt needs \`include "${include}";\`, or \`globals.mzn\` for all constraints.` : ""}`;
 
-function start(checker: Checker, library: LibraryDocs, version: string) {
+function start(checker: Checker, library: LibraryDocs, version: string): Server {
   const texts = new Map<string, string>();
   const includes = [
     ...new Set(["globals.mzn", ...Object.values(library).flatMap((d) => d.include ?? [])]),
@@ -56,7 +52,7 @@ function start(checker: Checker, library: LibraryDocs, version: string) {
     );
   }
 
-  function hover({ text }: Document, position: Position): string | null {
+  function hover({ text }: TextDocument, position: Position): string | null {
     const token = tokenAt(tokenize(text), offsetAt(text, position));
     if (token?.kind !== "name") return null;
     const doc = DOCS.get(token.text);
@@ -67,7 +63,7 @@ function start(checker: Checker, library: LibraryDocs, version: string) {
     return known ? describeLibrary(known) : null;
   }
 
-  function completion({ text }: Document, position: Position): CompletionItem[] {
+  function completion({ text }: TextDocument, position: Position): CompletionItem[] {
     const offset = offsetAt(text, position);
     const tokens = tokenize(text);
     const token = tokens.find((t) => t.start < offset && offset <= t.end);
@@ -126,7 +122,7 @@ function start(checker: Checker, library: LibraryDocs, version: string) {
       : null;
   }
 
-  serve({
+  return {
     name: "minizinc",
     version,
     capabilities: {
@@ -145,11 +141,11 @@ function start(checker: Checker, library: LibraryDocs, version: string) {
     hover,
     completion,
     requests: { "textDocument/definition": definition },
-  });
+  };
 }
 
 const json = <T>(name: string) => fetch(name).then((r) => r.json() as Promise<T>);
-world.starting(
+serve(
   Promise.all([
     fetch("minizinc.wasm")
       .then((r) => r.arrayBuffer())

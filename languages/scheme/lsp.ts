@@ -23,7 +23,7 @@
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
+  type TextDocument,
   type Position,
   serve,
 } from "@paidia/worker";
@@ -34,12 +34,6 @@ import type { SchemeLibrary } from "./library.ts";
 import { definitions, prepare } from "./program.ts";
 import { type Atom, atomAt, atoms, type Datum, Lines, read } from "./reader.ts";
 import { importHint, learn, type Standard, STANDARD, standard } from "./standard.ts";
-
-const world = (
-  globalThis as unknown as {
-    playground: { starting(promise: PromiseLike<unknown>): void };
-  }
-).playground;
 
 let chibi: Chibi | undefined;
 /** What a site's libraries define, by the name a program imports: `(greeting polite)`. */
@@ -57,13 +51,13 @@ async function start() {
   const files = Object.assign({}, ...held.map((l) => l.files));
   chibi = await startChibi(DRIVER, files, available(libraries));
 }
-world.starting(start());
+self.playground.starting(start());
 
 const SOURCE = "scheme";
 const ERROR = 1;
 const WARNING = 2;
 
-function diagnose(document: Document): Diagnostic[] {
+function diagnose(document: TextDocument): Diagnostic[] {
   const { text } = document;
   const lines = new Lines(text);
   const { forms, errors } = read(text);
@@ -142,7 +136,7 @@ function defined(text: string, forms: readonly Datum[]): Defined[] {
   return found;
 }
 
-function hover(document: Document, position: Position): string | null {
+function hover(document: TextDocument, position: Position): string | null {
   const { text } = document;
   const lines = new Lines(text);
   const offset = lines.offset(position);
@@ -173,7 +167,7 @@ function hover(document: Document, position: Position): string | null {
 
 const KIND = { function: 3, variable: 6, keyword: 14, class: 7 } as const;
 
-function completion(document: Document): CompletionItem[] {
+function completion(document: TextDocument): CompletionItem[] {
   const { forms } = read(document.text);
   const own = defined(document.text, forms);
   const names = new Set(own.map((d) => d.name));

@@ -148,11 +148,10 @@ def _results(unittest, report, failed):
 
 async def _check(tests, environment, source, report):
     """What the reader's code raised in the tests, as diagnostics, and whether all tests ran."""
-    sources = {"main.py": source}
     diagnostics = []
 
     def failed(error):
-        diagnostic = _diagnostic(error, sources)
+        diagnostic = _diagnostic(error, "main.py", source)
         if diagnostic is not None and diagnostic not in diagnostics:
             diagnostics.append(diagnostic)
 

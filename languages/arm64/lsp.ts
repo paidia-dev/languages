@@ -4,15 +4,11 @@
  * the instructions, directives and registers (instructions.ts) and the names the
  * text defines (scan.ts). It never runs the program.
  */
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { CONDITIONS, condition, DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
 import type { Assembler } from "./assembler.ts";
 import { loadAssembler } from "./load.ts";
 import { definitionOf, definitions, wordAt } from "./scan.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, keyword: 14, constant: 21, value: 12 } as const;
@@ -83,36 +79,25 @@ function completion(text: string, position: Position): CompletionItem[] {
   ];
 }
 
-/** The open documents, for the requests that name one by its URI alone. */
-const open = new Map<string, string>();
-
-const start = (assembler: Assembler) =>
-  serve({
-    name: "llvm",
-    capabilities: { completionProvider: { triggerCharacters: ["."] }, definitionProvider: true },
-    diagnose: ({ uri, text }) => {
-      open.set(uri, text);
-      return assembler.assemble(text).problems.map((problem) => ({ ...problem, source: "llvm" }));
+const start = (assembler: Assembler): Server => ({
+  name: "llvm",
+  capabilities: { completionProvider: { triggerCharacters: ["."] } },
+  diagnose: ({ text }) =>
+    assembler.assemble(text).problems.map((problem) => ({ ...problem, source: "llvm" })),
+  hover: ({ text }, position) => hover(text, position),
+  completion: ({ text }, position) => completion(text, position),
+  requests: {
+    "textDocument/definition": ({ position }, _signal, { uri, text }) => {
+      const word = wordAt(text, position);
+      const found = word?.text ? definitionOf(text, word.text, position.line) : undefined;
+      if (!found) return null;
+      const start = { line: found.line, character: found.character };
+      return {
+        uri,
+        range: { start, end: { ...start, character: start.character + found.name.length } },
+      };
     },
-    hover: ({ text }, position) => hover(text, position),
-    completion: ({ text }, position) => completion(text, position),
-    requests: {
-      "textDocument/definition": (params) => {
-        const { textDocument, position } = params as {
-          textDocument: { uri: string };
-          position: Position;
-        };
-        const text = open.get(textDocument.uri) ?? "";
-        const word = wordAt(text, position);
-        const found = word?.text ? definitionOf(text, word.text, position.line) : undefined;
-        if (!found) return null;
-        const start = { line: found.line, character: found.character };
-        return {
-          uri: textDocument.uri,
-          range: { start, end: { ...start, character: start.character + found.name.length } },
-        };
-      },
-    },
-  });
+  },
+});
 
-world.starting(loadAssembler().then(start));
+serve(loadAssembler().then(start));

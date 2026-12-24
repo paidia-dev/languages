@@ -15,7 +15,7 @@
  * checked: the Basis library's, the program's own, the structures, and after
  * `Name.` that structure's members.
  */
-import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type TextDocument, type Position, serve } from "@paidia/worker";
 import { type Analysis, analyse } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import { KEYWORDS, type Token } from "./lex.ts";
@@ -30,7 +30,7 @@ const I = (globalThis as unknown as { Interpreter: Interpreter }).Interpreter;
 /** The latest analysis of each open document, for hover and completion after the diagnostics. */
 const analyses = new Map<string, { text: string; analysis: Analysis }>();
 
-function analysisOf(document: Document): Analysis {
+function analysisOf(document: TextDocument): Analysis {
   const known = analyses.get(document.uri);
   if (known?.text === document.text) return known.analysis;
   const analysis = analyse(I, document.text, { evaluate: false });
@@ -78,7 +78,7 @@ function hoverText(state: State, text: string): string | null {
   );
 }
 
-function hover(document: Document, position: Position): string | null {
+function hover(document: TextDocument, position: Position): string | null {
   const analysis = analysisOf(document);
   const offset = offsetAt(document.text, lineStarts(document.text), position);
   const token = tokenAt(analysis.tokens, offset);
@@ -130,7 +130,7 @@ function inScope(state: State): CompletionItem[] {
   return [...items.values()];
 }
 
-function completion(document: Document, position: Position): CompletionItem[] {
+function completion(document: TextDocument, position: Position): CompletionItem[] {
   const analysis = analysisOf(document);
   const offset = offsetAt(document.text, lineStarts(document.text), position);
   const before = document.text.slice(0, offset);

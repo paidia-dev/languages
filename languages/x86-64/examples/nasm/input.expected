@@ -1,1 +1,15 @@
 Hello, world!
+Register	Hexadecimal	Signed
+rax	0x3c	60
+rcx	0x40108e	4198542
+rdx	0x2	2
+rsp	0x4ffffffffed0	87960930221776
+rsi	0x40200c	4202508
+rdi	0x0	0
+r11	0x297	663
+r12	0x402007	4202503
+r13	0x5	5
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	1	0	1	0	0	0	0x401080	39
+Address	Label	Hexadecimal	Value
+0x4ffffffffec8	stack	0x0000000000401079	4198521

@@ -215,7 +215,6 @@ in
             ../../languages/_remote/messages.ts
             ../../languages/_remote/build.ts
             ../../languages/libraries.ts
-            (root + "/outputs.json")
           ];
           script = "node languages/_remote/build.ts languages/lean/remote.ts $TMPDIR/worker";
           installPhase = ''

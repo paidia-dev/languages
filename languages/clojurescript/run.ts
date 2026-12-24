@@ -9,31 +9,27 @@
  * framework's docs/protocol.md §4.4). A macro that never ends is not, for it runs in this one: the
  * host restarts it.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import type { Stream } from "../javascript/console.ts";
-import { FILE, loadEngine, type Problem, SETUP } from "./engine.ts";
+import { FILE, loadEngine, type Problem } from "./engine.ts";
 import { loadExecute } from "./execute.ts";
 import { diagnostic, ownLines, report, told } from "./places.ts";
 
 declare const __CLOJURESCRIPT_VERSION__: string;
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
 /** How many lines are sent as they come, before they are gathered. */
 const AT_ONCE = 100;
 
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const [execute, engine] = await Promise.all([loadExecute(), loadEngine()]);
-  serve({
+  return {
     name: "clojurescript",
     version: __CLOJURESCRIPT_VERSION__,
-    outputs,
+    sideBySide: ["run"],
     produce: {
-      run: async ({ document, context, firstLine, emit, stdin, argv, signal }) => {
-        const setup = context.filter((c) => c.role === "prelude" || c.role === "setup");
+      run: async ({ document, emit, stdin, argv, signal }) => {
+        const { firstLine } = document;
         let pending: { stream: Stream; text: string } = { stream: "stdout", text: "" };
         let lines = 0;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,10 +60,7 @@ async function start(outputs: OutputDecl[]) {
         // The next run's, once this one has answered.
         const renew = () => setTimeout(() => engine.renew());
         const program = await engine.compile(
-          [
-            ...setup.map(({ text }) => ({ file: SETUP, text, hidden: 0 })),
-            { file: FILE, text: document.text, hidden: firstLine },
-          ],
+          [{ file: FILE, text: document.text, hidden: firstLine }],
           (text) => print("stderr", text),
         );
         const problems = program.problems.map((p) => ownLines(p, firstLine));
@@ -102,11 +95,7 @@ async function start(outputs: OutputDecl[]) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then((config) => start(config.outputs)),
-);
+serve(start());

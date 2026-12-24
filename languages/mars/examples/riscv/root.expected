@@ -3,4 +3,16 @@
 1.4142156862745097
 1.4142135623746899
 1.414213562373095
+Register	Hexadecimal	Signed
+t0 (x5)	0x10010008	268501000
+s0 (x8, fp)	0x00000000	0
+a0 (x10)	0x0000000a	10
+a7 (x17)	0x0000000a	10
+Register	Hexadecimal	Value	Precision
+ft0 (f0)	0x4000000000000000	2	double
+ft1 (f1)	0x3fe0000000000000	0.5	double
+ft2 (f2)	0x4006a09e667f3bcc	2.82842712474619	double
+fa0 (f10)	0x3ff6a09e667f3bcc	1.414213562373095	double
+pc	Instructions
+0x00400048	58
 The program wrote nothing to the memory.

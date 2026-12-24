@@ -33,12 +33,19 @@ const open = (text: string, files: { name: string; text: string }[] = []) =>
 /** What goes with a run besides its text. */
 interface More extends Record<string, unknown> {
   files?: { name: string; text: string }[];
+  /** How many lines of the text are the page's own, before the reader's. */
+  firstLine?: number;
 }
 
-async function produce(output: string, text: string, { files, ...more }: More = {}) {
+async function produce(output: string, text: string, { files, firstLine = 0, ...more }: More = {}) {
   const uri = open(text, files);
   const { status, items: sent } = await pkg.produce(
-    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand", ...more },
+    {
+      output,
+      textDocument: { uri, text, firstLine },
+      trigger: output === "run" ? "run" : "demand",
+      ...more,
+    },
     { timeoutMs: 180_000 },
   );
   const items = shown(sent);
@@ -146,19 +153,17 @@ await check("what precedes a syntax error runs, as with Rscript", async () => {
 await check(
   "the page's hidden code runs, prints no values, and is named in what it does wrong",
   async () => {
-    const context = [
-      { role: "setup", name: "setup", text: "secret <- 41\nsecret\nh <- function() stop('no')\n" },
-    ];
-    const { status, all } = await run("secret + 1\n", { context });
+    const hidden = "secret <- 41\nsecret\nh <- function() stop('no')\n";
+    const { status, all } = await run(`${hidden}secret + 1\n`, { firstLine: 3 });
     assert.deepEqual([status, all], ["ok", "[1] 42\n"]);
 
     const own = await run("a <- 1\na\nb <- 2\nb\n", { firstLine: 2 });
     assert.equal(own.out, "[1] 2\n");
 
-    const wrong = await run("1\nh()\n", { context });
-    assert.deepEqual(lines(wrong), [[0, "In the page's hidden code: Error in h() : no"]]);
-    const late = await run("x <- 1\n\nstop('mine')\n", { context });
-    assert.deepEqual(lines(late), [[2, "Error: mine"]]);
+    const wrong = await run(`${hidden}1\nh()\n`, { firstLine: 3 });
+    assert.deepEqual(lines(wrong), [[3, "In the page's hidden code: Error in h() : no"]]);
+    const late = await run(`${hidden}x <- 1\n\nstop('mine')\n`, { firstLine: 3 });
+    assert.deepEqual(lines(late), [[5, "Error: mine"]]);
   },
 );
 

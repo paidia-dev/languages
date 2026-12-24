@@ -1,7 +1,7 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(parts, emit, stdin, argv, session, tests, report)` executes each (file name, source) of `parts` (a JSON
-text) in order in one module, `__main__`. `emit(stream, text)` receives everything the
+`run(source, emit, stdin, argv, session, tests, report)` executes the text `source`, `main.py`, in the
+module `__main__`. `emit(stream, text)` receives everything the
 program writes to stdout and stderr, as it is written. `stdin` is the text `sys.stdin` reads
 (`input()` too) and `argv` (a JSON list) the arguments after `main.py` in `sys.argv`. The answer is None when
 the program ended normally, else a JSON text: {"diagnostics": [...]}, where a
@@ -153,12 +153,12 @@ def _range(line, start, end):
     }
 
 
-def _diagnostic(error, sources):
-    """The diagnostic for `error` in one of the program's own files, or None."""
+def _diagnostic(error, name, source):
+    """The diagnostic for `error` in the program, the file `name`, or None."""
     message = "".join(traceback.format_exception_only(type(error), error)).strip()
     message = message.splitlines()[-1] if message else type(error).__name__
-    if isinstance(error, SyntaxError) and error.filename in sources and error.lineno:
-        lines = _lines(sources[error.filename])
+    lines = _lines(source)
+    if isinstance(error, SyntaxError) and error.filename == name and error.lineno:
         line = lines[error.lineno - 1].rstrip("\r\n") if error.lineno <= len(lines) else ""
         start = (error.offset or 1) - 1
         end = start + 1
@@ -174,11 +174,10 @@ def _diagnostic(error, sources):
             "source": "python",
             "message": message,
         }
-    frames = [f for f in traceback.extract_tb(error.__traceback__) if f.filename in sources]
+    frames = [f for f in traceback.extract_tb(error.__traceback__) if f.filename == name]
     if not frames:
         return None
     frame = frames[-1]
-    lines = _lines(sources[frame.filename])
     line = lines[frame.lineno - 1].rstrip("\r\n") if frame.lineno <= len(lines) else ""
     start = len(line) - len(line.lstrip())
     return {
@@ -387,7 +386,7 @@ def stop():
     _task.cancel()
 
 
-async def _run(parts, emit, stdin, argv, session, tests=None, report=None):
+async def _run(source, emit, stdin, argv, session, tests=None, report=None):
     global _current
     cell = session is not None
     environment = _sessions.get(session) or _Environment("__main__" if tests is None else "main")
@@ -402,22 +401,16 @@ async def _run(parts, emit, stdin, argv, session, tests=None, report=None):
     older = environment.tasks()
     # A cell has a file name of its own, as at Python's prompt: later ones may call its functions.
     main = f"<run {environment.runs}>" if cell else "main.py"
-    files = [
-        (main if name == "main.py" else f"{main} {name}" if cell else name, source)
-        for name, source in json.loads(parts)
-    ]
-    sources = dict(files)
     try:
-        for name, source in files:
-            for code in environment.compile(source, name, cell and name == main):
-                result = eval(code, environment.main.__dict__)
-                if code.co_flags & inspect.CO_COROUTINE:
-                    await result
+        for code in environment.compile(source, main, cell):
+            result = eval(code, environment.main.__dict__)
+            if code.co_flags & inspect.CO_COROUTINE:
+                await result
         pyplot = sys.modules.get("matplotlib.pyplot") if cell else None
         if pyplot is not None:
             pyplot.show()
         if tests is not None:
-            return json.dumps(await _check(tests, environment, sources["main.py"], report))
+            return json.dumps(await _check(tests, environment, source, report))
         return None
     except BaseException as error:
         if _task.cancelling():
@@ -431,10 +424,10 @@ async def _run(parts, emit, stdin, argv, session, tests=None, report=None):
             return json.dumps({"diagnostics": []})
         tb = error.__traceback__
         # Frames of this file and of the parser come before the program's own.
-        while tb is not None and tb.tb_frame.f_code.co_filename not in sources:
+        while tb is not None and tb.tb_frame.f_code.co_filename != main:
             tb = tb.tb_next
         sys.stderr.write("".join(traceback.format_exception(type(error), error, tb)))
-        diagnostic = _diagnostic(error, sources)
+        diagnostic = _diagnostic(error, main, source)
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:
         # As `asyncio.run` does, a program ends its tasks with it. In a notebook they go on, but

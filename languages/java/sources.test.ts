@@ -19,15 +19,6 @@ const diagnostic = (d: Partial<JavacDiagnostic>): JavacDiagnostic => ({
   ...d,
 });
 
-describe("sources", () => {
-  it("puts hidden code in files beside the document", () => {
-    expect(sources("a", [{ text: "b" }])).toEqual([
-      { path: "Main.java", text: "a" },
-      { path: "Setup1.java", text: "b" },
-    ]);
-  });
-});
-
 describe("renamed", () => {
   const files = sources("public class Primes {}");
   const misnamed = (name: string) =>
@@ -41,9 +32,12 @@ describe("renamed", () => {
   });
   it("keeps the names of a program with another error, and two files apart", () => {
     expect(renamed(files, [diagnostic({})])).toBeUndefined();
-    const two = sources("public class A {}", [{ text: "public class A {}" }]);
+    const two = [
+      ...sources("public class A {}"),
+      { path: "Tests.java", text: "public class A {}" },
+    ];
     expect(
-      renamed(two, [misnamed("A"), { ...misnamed("A"), fileName: "Setup1.java" }]),
+      renamed(two, [misnamed("A"), { ...misnamed("A"), fileName: "Tests.java" }]),
     ).toBeUndefined();
   });
 });
@@ -62,7 +56,7 @@ describe("positions", () => {
 });
 
 describe("documentDiagnostics", () => {
-  const files = sources("int x = 1\nint y;\n", [{ text: "int z" }]);
+  const files = [...sources("int x = 1\nint y;\n"), { path: "Tests.java", text: "int z" }];
   it("widens an empty place to the character that stands there", () => {
     const [d] = documentDiagnostics([diagnostic({ startPosition: 8, endPosition: 8 })], files);
     expect(d?.range).toEqual({
@@ -114,15 +108,15 @@ describe("documentDiagnostics", () => {
     expect(said("variable z of type int[]", "")).toBe("");
     expect(said("variable t of type T\n  where T is a type-variable:", "")).toBe("");
   });
-  it("names the file of an error in hidden code, at the document's start", () => {
+  it("names the file of an error beside the document, at the document's start", () => {
     const [d] = documentDiagnostics(
-      [diagnostic({ fileName: "Setup1.java", severity: "warning", startPosition: 5 })],
+      [diagnostic({ fileName: "Tests.java", severity: "warning", startPosition: 5 })],
       files,
     );
     expect(d).toMatchObject({
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
       severity: 2,
-      message: "Setup1.java: ';' expected",
+      message: "Tests.java: ';' expected",
     });
   });
 });

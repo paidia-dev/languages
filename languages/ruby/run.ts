@@ -17,9 +17,9 @@
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
 import { Directory, type Inode } from "@bjorn3/browser_wasi_shim";
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type Diagnostic, type ProduceContext, serve } from "@paidia/worker";
-import { Checks, Report, testsOf } from "../checks.ts";
+import type { Item } from "@paidia/protocol";
+import { type Diagnostic, type ProduceContext, serve, type Server } from "@paidia/worker";
+import { Checks, Report } from "../checks.ts";
 import CHECK from "./check.rb?raw";
 import { addFiles, type Bundle, readFile, runProgram, ToldFile, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
@@ -34,11 +34,10 @@ import {
 import PLACE from "./place.rb?raw";
 import RUN from "./run.rb?raw";
 import SERVER from "./server.rb?raw";
-import { type Server, startServer } from "./server.ts";
+import { type Server as Ruby, startServer } from "./server.ts";
 import { loadSite } from "./site.ts";
 
 interface Config {
-  outputs: OutputDecl[];
   version: string;
 }
 
@@ -52,13 +51,9 @@ const NO_TYPES = "# The program defines no class, module, method or constant.\n"
 /** How many writes of a run are sent one by one; `puts` makes two of a line. */
 const EAGER = 100;
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
 const json = <T>(path: string) => fetch(path).then((r) => r.json() as Promise<T>);
 
-async function start() {
+async function start(): Promise<Server> {
   const [config, bytes, bundle, site] = await Promise.all([
     json<Config>("config.json"),
     fetch("ruby.wasm").then((r) => r.arrayBuffer()),
@@ -67,7 +62,7 @@ async function start() {
   ]);
   const module = await WebAssembly.compile(bytes);
 
-  let stays: Server | undefined;
+  let stays: Ruby | undefined;
   /** The Ruby that stays. */
   const server = () => {
     stays ??= startServer({
@@ -82,7 +77,7 @@ async function start() {
   const syntaxErrors = (text: string) =>
     (server().call("diagnose", text) as Diagnostic[]).filter((d) => d.severity === 1);
   /** Asks the server; for a text with a syntax error, answers with its diagnostics. */
-  const ask = async (text: string, produce: (server: Server) => Item[] | Promise<Item[]>) => {
+  const ask = async (text: string, produce: (server: Ruby) => Item[] | Promise<Item[]>) => {
     const errors = syntaxErrors(text);
     if (errors.length > 0)
       return { status: "error" as const, items: [{ kind: DIAGNOSTICS, data: errors }] };
@@ -94,15 +89,10 @@ async function start() {
    * hidden or not. That runs first, in the same scope (./hidden.rb), and Ruby counts the program's lines from
    * its own first.
    */
-  const parts = ({ document, context, firstLine }: ProduceContext) => {
-    const lines = document.text.split("\n");
-    const before = context
-      .filter((c) => c.role === "prelude" || c.role === "setup")
-      .map((c) => c.text)
-      .concat(firstLine > 0 ? lines.slice(0, firstLine).join("\n") : [])
-      .join("\n");
-    return { program: lines.slice(firstLine).join("\n"), before };
-  };
+  const parts = ({ document: { text, codeStart } }: ProduceContext) => ({
+    program: text.slice(codeStart),
+    before: text.slice(0, codeStart),
+  });
   type Parts = ReturnType<typeof parts>;
 
   /** A file system built anew, library and all: whatever a program writes ends with its run. */
@@ -144,8 +134,8 @@ async function start() {
     if (report !== undefined) return [uncaught(report, program)].filter((d) => d !== undefined);
     if (!refused(printed)) return [];
     // With the code before it: a name that is a variable there can change how a line reads.
-    const lines = before.split("\n").length;
-    return syntaxErrors(`${before}\n${program}`).map(({ range: { start, end }, ...rest }) => ({
+    const lines = before.split("\n").length - 1;
+    return syntaxErrors(before + program).map(({ range: { start, end }, ...rest }) => ({
       ...rest,
       range: {
         start: { ...start, line: start.line - lines },
@@ -154,14 +144,12 @@ async function start() {
     }));
   };
 
-  serve({
+  return {
     name: "ruby",
     version: config.version,
-    outputs: config.outputs,
-    inTurn: ["run", "check"],
     produce: {
       run: (context) => {
-        const { emit, stdin, argv, firstLine } = context;
+        const { emit, stdin, argv } = context;
         const text = parts(context);
         const root = files(text);
 
@@ -215,13 +203,16 @@ async function start() {
         flush();
         if (code === 0) return "ok";
 
-        return { status: "error", items: marked(located(root, printed, text), firstLine) };
+        return {
+          status: "error",
+          items: marked(located(root, printed, text), context.document.firstLine),
+        };
       },
 
       check: (context) => {
-        const tests = testsOf(context.context);
+        const { tests } = context;
         if (tests === undefined) return "ok";
-        const { firstLine } = context;
+        const { firstLine } = context.document;
         const text = parts(context);
         const checks = new Checks(context);
         const places = new Map<string, Located>();
@@ -278,10 +269,10 @@ async function start() {
           return [{ kind: "application/vnd.playground.code+json", data }];
         }),
 
-      bytecode: ({ document, firstLine }) =>
+      bytecode: ({ document }) =>
         ask(document.text, (ruby) => {
           const listing = ruby.call("bytecode", document.text) as string;
-          const text = countFrom(listing, firstLine);
+          const text = countFrom(listing, document.firstLine);
           const lines = text.split("\n");
           const source = document.text.split("\n");
           const whole = (all: string[], line: number) => ({
@@ -308,7 +299,7 @@ async function start() {
           },
         ]),
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

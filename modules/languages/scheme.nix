@@ -186,7 +186,6 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
-                  "config.json"
                 ]
                 ++ chibiFiles
                 ++ added.files [ ".json" ];
@@ -251,13 +250,6 @@ let
         cp ${scheme-chibi-wasm}/{chibi.js,chibi.wasm,*.LICENSE} $out/
         cp ${scheme-library}/{lib.json,faster-minikanren.LICENSE} $out/
         cp ${root}/scheme.tmLanguage.json $out/
-        cp ${
-          pkgs.writeText "config.json" (
-            builtins.toJSON {
-              inherit outputs;
-            }
-          )
-        } $out/config.json
         cp ${root}/examples/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

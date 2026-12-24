@@ -162,7 +162,6 @@ let
                   "run.js"
                   "php.js"
                   "php.wasm"
-                  "config.json"
                 ];
                 policy = "wasm";
               }
@@ -237,7 +236,6 @@ let
         cp ${php-wasm}/* $out/
         cp ${php-stubs} $out/library.json
         cp ${php-grammar}/* $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

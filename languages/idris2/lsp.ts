@@ -8,7 +8,8 @@
  * when a newer version has arrived by then, so that typing does not queue a check per key.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { type CompletionItem, type Document, serve } from "@paidia/worker";
+import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
+import { type Answer, withoutNulls } from "../answers.ts";
 import { Compiler, type NameInScope } from "./compiler.ts";
 import { quotePlaces } from "./convert.ts";
 import { loadParts } from "./parts.ts";
@@ -44,12 +45,6 @@ interface Action {
   edit?: { changes?: Record<string, { range: Range; newText: string }[]> };
 }
 
-interface AtDocument {
-  textDocument: { uri: string };
-  position: Position;
-  range: Range;
-}
-
 const importsIn = (text: string): string =>
   (withoutComments(text).match(/^import[ \t].*$/gm) ?? []).map((line) => line.trim()).join("\n");
 
@@ -60,8 +55,8 @@ function fenced(text: string, language = ""): string {
   return `${fence}${language}\n${text}\n${fence}`;
 }
 
-function start(compiler: Compiler) {
-  const documents = new Map<string, Document>();
+function start(compiler: Compiler): Server {
+  const documents = new Map<string, TextDocument>();
   /** The names that each set of imports brings: none if one of them is wrong. */
   const scopes = new Map<string, NameInScope[]>();
   /** The names each document had last. */
@@ -84,7 +79,7 @@ function start(compiler: Compiler) {
   };
 
   /** The names in scope; while an import is wrong the ones before, or those of every module. */
-  const scopeOf = ({ uri, text }: Document): NameInScope[] => {
+  const scopeOf = ({ uri, text }: TextDocument): NameInScope[] => {
     const names = imported(text);
     if (names.length === 0) return last.get(uri) ?? imported("module Main\n");
     last.set(uri, names);
@@ -92,24 +87,26 @@ function start(compiler: Compiler) {
   };
 
   /** A question of the editor's about its document, once that is loaded. */
-  const ask = async (method: string, params: unknown, more?: object) => {
+  const ask = async (
+    method: string,
+    { text }: TextDocument,
+    place: { position?: Position; range?: Range },
+    more?: object,
+  ) => {
     await compiler.ready();
-    const { textDocument, position, range } = params as AtDocument;
-    const document = documents.get(textDocument.uri);
-    if (document === undefined) return { text: "", answer: null };
-    compiler.check(document.text);
-    return { text: document.text, answer: compiler.ask(method, { position, range }, more) };
+    compiler.check(text);
+    return withoutNulls(compiler.ask(method, place, more));
   };
 
-  /** Ranges of the compiler's as ranges of the open document; none for another file's. */
-  const located = (text: string, uri: string, answer: unknown) =>
+  /** Ranges of the compiler's in the open document; none for another file's. */
+  const located = (text: string, answer: unknown) =>
     [answer].flat().flatMap((place) => {
       const { uri: file, range } = (place ?? {}) as { uri?: string; range?: Range };
       if (range === undefined || (file !== undefined && file !== compiler.uri)) return [];
-      return [{ ...(file !== undefined && { uri }), range: utf16Range(text, range) }];
+      return [{ range: utf16Range(text, range) }];
     });
 
-  serve({
+  return {
     name: "idris2-lsp",
     version: "0.8.0",
     capabilities: {
@@ -203,23 +200,24 @@ function start(compiler: Compiler) {
     },
 
     requests: {
-      "textDocument/definition": async (params) => {
-        const { uri } = (params as AtDocument).textDocument;
-        const { text, answer } = await ask("textDocument/definition", params);
-        return located(text, uri, answer)[0] ?? null;
+      "textDocument/definition": async ({ position }, _signal, document) => {
+        const { uri, text } = document;
+        const [place] = located(text, await ask("textDocument/definition", document, { position }));
+        return place ? { uri, ...place } : null;
       },
 
-      "textDocument/documentHighlight": async (params) => {
-        const { text, answer } = await ask("textDocument/documentHighlight", params);
-        return located(text, "", answer);
-      },
+      "textDocument/documentHighlight": async ({ position }, _signal, document) =>
+        located(document.text, await ask("textDocument/documentHighlight", document, { position })),
 
-      "textDocument/signatureHelp": async (params) =>
-        (await ask("textDocument/signatureHelp", params)).answer,
+      "textDocument/signatureHelp": async ({ position }, _signal, document) =>
+        (await ask("textDocument/signatureHelp", document, {
+          position,
+        })) as Answer<"textDocument/signatureHelp">,
 
       // LSP's relative encoding, from characters to UTF-16 units.
-      "textDocument/semanticTokens/full": async (params) => {
-        const { text, answer } = await ask("textDocument/semanticTokens/full", params);
+      "textDocument/semanticTokens/full": async (_params, _signal, document) => {
+        const { text } = document;
+        const answer = await ask("textDocument/semanticTokens/full", document, {});
         const { data = [] } = (answer ?? {}) as { data?: number[] };
         const converted: number[] = [];
         let line = 0;
@@ -245,11 +243,10 @@ function start(compiler: Compiler) {
         return { data: converted };
       },
 
-      "textDocument/codeAction": async (params) => {
-        const { range, textDocument } = params as AtDocument;
-        const { text, answer } = await ask("textDocument/codeAction", params, {
-          context: { diagnostics: [] },
-        });
+      "textDocument/codeAction": async ({ range }, _signal, document) => {
+        const { uri, text } = document;
+        const context = { diagnostics: [] };
+        const answer = await ask("textDocument/codeAction", document, { range }, { context });
         return ((answer ?? []) as Action[])
           .map((action) => ({
             title: action.title.replace(/^QuickFix: /, "").replace("?Main.", "?"),
@@ -269,15 +266,12 @@ function start(compiler: Compiler) {
           )
           .map(({ for: _, edits, ...action }) => ({
             ...action,
-            edit: { changes: { [textDocument.uri]: edits } },
+            edit: { changes: { [uri]: edits } },
           }));
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 importScripts("chez.js");
-world.starting(Compiler.load(loadParts()).then(start));
+serve(Compiler.load(loadParts()).then(start));

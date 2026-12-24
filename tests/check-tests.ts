@@ -32,7 +32,7 @@ export async function expectVerdicts(
       async ({ id, uri, code, tests }) => {
         window.harness.open(id, uri, code);
         const { streamed, result } = await window.harness.run(id, uri, "check", undefined, {
-          context: [{ name: "tests", text: tests, role: "tests" }],
+          tests,
         });
         const last = (kind: string) =>
           [...streamed, ...(result.items ?? [])].findLast((i) => i.kind.includes(kind))?.data ?? [];

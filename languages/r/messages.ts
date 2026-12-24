@@ -43,20 +43,20 @@ function rest(lines: string[], line: number, column: number) {
 }
 
 /**
- * A run's reports as diagnostics of the document, which follows `before` lines of the program. The reader's
+ * A run's reports as diagnostics of the document. The reader's
  * code is from the line `first` of the program to `last`: what is in the page's hidden code is told at the
  * nearest line that the reader sees, and says so.
  */
 export function diagnostics(
   reports: Report[],
   document: string,
-  { before, first, last }: { before: number; first: number; last: number },
+  { first, last }: { first: number; last: number },
 ): Diagnostic[] {
   const lines = document.split("\n");
   const seen = new Set<string>();
   return reports.flatMap(({ kind, line, column, message }) => {
     const isHidden = line < first || line > last;
-    const at = Math.min(Math.max(line, first), Math.max(first, last)) - before - 1;
+    const at = Math.min(Math.max(line, first), Math.max(first, last)) - 1;
     // Another statement before it on its line: R counted from the statement.
     const from = column === 0 || (lines[at] ?? "").includes(";") ? 0 : column - 1;
     const found: Diagnostic = {

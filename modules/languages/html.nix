@@ -99,7 +99,7 @@ let
         {
           name = "What the browser adds";
           file = "table";
-          expectedOutputs.tree = "examples/table.expected";
+          expected.tree = "examples/table.expected";
         }
       ];
     };
@@ -190,7 +190,7 @@ let
             inherit (e) name;
             path = "examples/${e.file}.${id}";
           }
-          // lib.optionalAttrs (e ? expectedOutputs) { inherit (e) expectedOutputs; }
+          // lib.optionalAttrs (e ? expected) { inherit (e) expected; }
           // lib.optionalAttrs (e ? files) {
             files = lib.mapAttrsToList (path: file: {
               inherit path;
@@ -223,7 +223,7 @@ in
         f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
       ) root;
       configJson = pkgs.writeText "config.json" (
-        builtins.toJSON (lib.mapAttrs (_: l: { inherit (l) version outputs; }) languages)
+        builtins.toJSON (lib.mapAttrs (_: l: { inherit (l) version; }) languages)
       );
       beside = {
         name = "style.css";
@@ -236,6 +236,7 @@ in
           name = "html-workers";
           files = [
             sources
+            ../../languages/answers.ts
             ../../languages/text.ts
           ];
           script = "node languages/html/build.ts $TMPDIR/workers ${configJson}";

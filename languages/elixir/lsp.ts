@@ -6,14 +6,13 @@
  *
  * The same virtual machine as the outputs', so that a page downloads one.
  */
-import { serve } from "@paidia/worker";
-import { world } from "../erlang/machine.ts";
+import { serve, type Server } from "@paidia/worker";
 import { checker, placed } from "../erlang/output.ts";
 import { lines } from "../erlang/places.ts";
 import { completion, type Docs, hover } from "./docs.ts";
 import { FILE, startElixir } from "./machine.ts";
 
-async function serveEditor(): Promise<void> {
+async function serveEditor(): Promise<Server> {
   const [machine, docs, { version }] = await Promise.all([
     startElixir(),
     fetch("docs.json").then((r) => r.json() as Promise<Docs>),
@@ -22,7 +21,7 @@ async function serveEditor(): Promise<void> {
   const ask = checker(startElixir, machine);
   /** The open documents, for a request that names one. */
   const texts = new Map<string, string>();
-  serve({
+  return {
     name: "elixir",
     version,
     capabilities: {
@@ -32,7 +31,7 @@ async function serveEditor(): Promise<void> {
     diagnose: async ({ uri, text }) => {
       texts.set(uri, text);
       const { diagnostics } = await ask({ do: "check", text, file: FILE });
-      return placed(diagnostics ?? [], text, "elixir");
+      return placed(diagnostics ?? [], { text, firstLine: 0 }, "elixir");
     },
     hover: (document, position) => hover(docs, document.text, position),
     completion: (document, position) => completion(docs, document.text, position),
@@ -49,7 +48,7 @@ async function serveEditor(): Promise<void> {
         return [{ range: { start: { line: 0, character: 0 }, end }, newText }];
       },
     },
-  });
+  };
 }
 
-world.starting(serveEditor());
+serve(serveEditor());

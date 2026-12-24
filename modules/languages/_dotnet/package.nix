@@ -146,7 +146,7 @@ let
 
   config = {
     language = id;
-    inherit (source) outputs version;
+    inherit (source) version;
   };
 
   shared = [

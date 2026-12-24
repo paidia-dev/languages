@@ -205,7 +205,6 @@ let
                   "run.js"
                   "worker-prelude.js"
                   "tsc.wasm"
-                  "config.json"
                 ]
                 ++ added.files [ ".run.json" ];
                 policy = "wasm";
@@ -230,7 +229,6 @@ let
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
         cp ${typescript-workers}/* $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${typescript-grammar}/typescript.tmLanguage.json $out/
         cp ${typescript-grammar}/LICENSE.grammar $out/
         cp ${root + "/examples"}/* $out/examples/

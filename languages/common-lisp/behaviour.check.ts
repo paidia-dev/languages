@@ -17,24 +17,22 @@ const pkg = await startPackage(dir, { roles: ["lsp", "outputs"], variant: 0 });
 let opened = 0;
 interface Given {
   output?: string;
-  setup?: string;
+  /** How many lines of the text are the page's own, before the reader's. */
   firstLine?: number;
   /** The cursor, for an output that needs one. */
   at?: [line: number, character: number];
 }
 
 /** The status of a run and its items, each stream or kind before its text. */
-async function run(text: string, { output = "run", setup, firstLine, at }: Given = {}) {
+async function run(text: string, { output = "run", firstLine = 0, at }: Given = {}) {
   const uri = pkg.open(text, { uri: `playground:///run/${opened++}.lisp` });
   const [line = 0, character = 0] = at ?? [];
   const result = await pkg.produce(
     {
       output,
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: output === "run" ? "run" : "demand",
       ...(at ? { range: { start: { line, character }, end: { line, character } } } : {}),
-      ...(firstLine === undefined ? {} : { firstLine }),
-      ...(setup ? { context: [{ name: "setup", role: "setup" as const, text: setup }] } : {}),
     },
     { timeoutMs: 120_000 },
   );
@@ -196,7 +194,7 @@ expect(
 );
 expect(
   "a hidden setup runs first, and an error in it has no mark",
-  `${await run("(twice 4)", { setup: "(defun twice (x) (* 2 x))\n(twice 1)\n" })}\n${await run("1", { setup: '\n(error "no")' })}`,
+  `${await run("(defun twice (x) (* 2 x))\n(twice 1)\n(twice 4)", { firstLine: 2 })}\n${await run('\n(error "no")\n1', { firstLine: 2 })}`,
   "ok\n=> 8\nerror\nstderr setup.lisp:2: no\n",
 );
 expect(

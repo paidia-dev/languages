@@ -6,16 +6,16 @@
  * type errors, hover and completion from the suite's vocabulary, and one
  * handler per output.
  *
- * `config.json`: `{ id, fragment, outputs }`. `fragment` is the default
+ * `config.json`: `{ id, fragment }`. `fragment` is the default
  * fragment, which a cell's `% fragment: …` pragma overrides.
  */
-import type { OutputDecl } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
   type Position,
   serve,
+  type Server,
+  type TextDocument,
 } from "@paidia/worker";
 import { calculusSuite } from "./calculus.ts";
 import { type Doc, lineStarts, offsetAt, parseDocument } from "./document.ts";
@@ -31,7 +31,6 @@ import { Failure, load } from "./wasm.ts";
 interface Config {
   id: string;
   fragment: string;
-  outputs: OutputDecl[];
 }
 
 const SUITES: Record<string, Suite> = {
@@ -41,6 +40,9 @@ const SUITES: Record<string, Suite> = {
   lambda,
   calculus: calculusSuite,
 };
+
+/** The outputs that a run shows beside `run`: the evidence for its verdict. */
+const BESIDE_RUN = new Set(["proof", "countermodel"]);
 
 /** The fragment of a cell: its pragma's, else the package's. */
 function fragmentOf(
@@ -76,7 +78,7 @@ function tokenAt(tokens: TokenDoc[], line: string, character: number): TokenDoc 
   return best?.token;
 }
 
-async function start(): Promise<void> {
+async function start(): Promise<Server> {
   const [config] = await Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     load(),
@@ -95,22 +97,21 @@ async function start(): Promise<void> {
     );
   const defaultFragment = chosen.name;
 
-  const named = (document: Document) => {
+  const named = (document: TextDocument) => {
     const doc = parseDocument(document.text);
     return { doc, chosen: fragmentOf(suite, doc, defaultFragment) };
   };
 
-  serve({
+  return {
     name: config.id,
-    outputs: config.outputs,
-    diagnose(document: Document): Diagnostic[] {
+    diagnose(document: TextDocument): Diagnostic[] {
       const { doc, chosen } = named(document);
       if ("failure" in chosen) return [diagnosticOf(chosen.failure, doc)];
       if (doc.empty) return [];
       const failure = suite.check(doc, chosen.fragment);
       return failure ? [diagnosticOf(failure, doc)] : [];
     },
-    hover(document: Document, position: Position): string | null {
+    hover(document: TextDocument, position: Position): string | null {
       const { doc } = named(document);
       const starts = lineStarts(doc.source);
       const offset = offsetAt(doc.source, starts, position);
@@ -128,7 +129,7 @@ async function start(): Promise<void> {
       const token = tokenAt(suite.tokens, line, position.character);
       return token ? `**${token.title}**: ${token.meaning}` : null;
     },
-    completion(document: Document, position: Position): CompletionItem[] {
+    completion(document: TextDocument, position: Position): CompletionItem[] {
       const { doc } = named(document);
       const starts = lineStarts(doc.source);
       const offset = offsetAt(doc.source, starts, position);
@@ -168,20 +169,17 @@ async function start(): Promise<void> {
       return items;
     },
     produce: Object.fromEntries(
-      config.outputs.map((output) => [
-        output.id,
+      Object.entries(suite.produce).map(([output, handler]) => [
+        output,
         async ({ document, emit }) => {
           const { doc, chosen } = named(document);
-          // Run's other outputs (D56) leave the error and the prompt to `run`.
-          const beside = output.id !== "run" && output.triggers.includes("run");
+          // Run's other outputs leave the error and the prompt to `run`.
+          const beside = BESIDE_RUN.has(output);
           if ("failure" in chosen)
             return {
               status: "error" as const,
               items: (beside ? diagnosticsOf : failureItems)(chosen.failure, doc),
             };
-          const handler = suite.produce[output.id];
-          if (!handler)
-            return { status: "error" as const, items: [text(`no output ${output.id}`)] };
           if (doc.empty)
             return {
               status: "ok" as const,
@@ -200,10 +198,7 @@ async function start(): Promise<void> {
     },
     release: (refs) => suite.release?.(refs),
     reset: () => suite.reset?.(),
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(start());
+serve(start());

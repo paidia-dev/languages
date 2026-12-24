@@ -1,2 +1,10 @@
 valid in K
+⊢ w0 : □(p → q) → □p → □q    R→
+  w0 : □(p → q) ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q    R→
+    w0 : □(p → q), w0 : □p ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q, w0 : □q    R□
+      w0 : □(p → q), w0 : □p, w0 R w1 ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q, w0 : □q, w1 : q    L□
+        w0 : □(p → q), w0 : □p, w0 R w1, w1 : p → q ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q, w0 : □q, w1 : q    L□
+          w0 : □(p → q), w0 : □p, w0 R w1, w1 : p → q, w1 : p ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q, w0 : □q, w1 : q    L→
+            w0 : □(p → q), w0 : □p, w0 R w1, w1 : p → q, w1 : p ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q, w0 : □q, w1 : q, w1 : p    ax
+            w0 : □(p → q), w0 : □p, w0 R w1, w1 : q, w1 : p → q, w1 : p ⊢ w0 : □(p → q) → □p → □q, w0 : □p → □q, w0 : □q, w1 : q    ax
 no countermodel: valid in K

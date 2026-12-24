@@ -1,2 +1,15 @@
 1 + 2 + 3 + … + 10 is 55.
+Register	Hexadecimal	Signed
+rax	0x3c	60
+rcx	0x401043	4198467
+rdx	0x1c	28
+rbx	0xa	10
+rsi	0x402030	4202544
+rdi	0x0	0
+r11	0x242	578
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	1	0	1	0	0	0	0x401064	83
+Register	Hexadecimal	As doubles	As floats
+xmm0	0000000000000000 404b800000000000	55 0	0 3.1796875 0 0
+xmm1	0000000000000000 4024000000000000	10 0	0 2.5625 0 0
 No write to the memory was seen.

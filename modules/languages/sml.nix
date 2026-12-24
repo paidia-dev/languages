@@ -147,7 +147,6 @@ let
                 files = [
                   "run.js"
                   "sosml.js"
-                  "config.json"
                 ];
                 policy = "wasm";
               }
@@ -171,7 +170,6 @@ let
         cp ${sml-workers}/{lsp,run}.js $out/
         cp ${sml-interpreter}/build/interpreter.min.js $out/sosml.js
         cp ${sml-interpreter}/LICENSE $out/sosml.LICENSE.txt
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/sml.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

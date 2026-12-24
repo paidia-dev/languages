@@ -2,3 +2,4 @@ Two numbers: 3/2
 main.lisp:11: DIVISION-BY-ZERO in (/ 0 0)
   in AVERAGE (main.lisp:4)
   in REPORT (main.lisp:7)
+11:1 error: DIVISION-BY-ZERO in (/ 0 0)

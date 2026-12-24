@@ -17,9 +17,9 @@ test("reports are lines, with their messages' line ends and Rscript's list of ca
 test("a report is at its line of the document, from where its statement begins", () => {
   const text = "x <- 1\nif (x)   stop('no')  \n";
   const [found] = diagnostics(
-    [{ kind: "error", line: 4, column: 10, message: "Error: no" }],
+    [{ kind: "error", line: 2, column: 10, message: "Error: no" }],
     text,
-    { before: 2, first: 3, last: 5 },
+    { first: 1, last: 3 },
   );
   expect(found && span(found)).toEqual([
     { line: 1, character: 9 },
@@ -30,9 +30,8 @@ test("a report is at its line of the document, from where its statement begins",
 test("one in the page's hidden code says so, at the nearest line that is seen; a loop's is one", () => {
   const report = { kind: "warning" as const, line: 1, column: 1, message: "old" };
   const found = diagnostics([report, report, { ...report, line: 9 }], "a\nb\nc", {
-    before: 2,
-    first: 4,
-    last: 5,
+    first: 2,
+    last: 3,
   });
   expect(found.map((d) => [d.range.start.line, d.message])).toEqual([
     [1, "In the page's hidden code: old"],

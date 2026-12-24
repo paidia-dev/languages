@@ -34,15 +34,14 @@ interface Produced {
 }
 
 let count = 0;
-async function produce(text: string, stdin?: string, firstLine?: number): Promise<Produced> {
+async function produce(text: string, stdin?: string, firstLine = 0): Promise<Produced> {
   const uri = run.open(text, { uri: `playground:///check/p${++count}.fth` });
   const { status, items } = await run.produce(
     {
       output: "run",
-      textDocument: { uri },
+      textDocument: { uri, text, firstLine },
       trigger: "run",
       ...(stdin === undefined ? {} : { stdin }),
-      ...(firstLine === undefined ? {} : { firstLine }),
     },
     { timeoutMs: 60_000 },
   );

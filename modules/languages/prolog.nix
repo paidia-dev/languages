@@ -181,7 +181,6 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
-                  "config.json"
                   "swipl-web.js"
                   "swipl-web.wasm"
                   "swipl-web.data"
@@ -239,13 +238,6 @@ let
         cp ${prolog-swipl}/* $out/
         cp ${prolog-grammar}/prolog.tmLanguage.json ${prolog-grammar}/LICENSE.grammar $out/
         cp ${prolog-licenses}/* $out/
-        cp ${
-          pkgs.writeText "config.json" (
-            builtins.toJSON {
-              inherit outputs;
-            }
-          )
-        } $out/config.json
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

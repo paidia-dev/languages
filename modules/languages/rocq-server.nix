@@ -158,7 +158,6 @@ in
           ../../languages/_remote
         ]
         ++ [
-          ../../languages/rocq/outputs.json
           ../../languages/libraries.ts
           ../../languages/pack.ts
         ]

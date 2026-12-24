@@ -168,7 +168,6 @@ let
                 files = [
                   "run.js"
                   "program.js"
-                  "config.json"
                   "packages.json"
                   "support.json"
                   "compiler.wasm"
@@ -217,7 +216,6 @@ let
         cp ${dart-platform}/{platform.dill,library.json,support.json} $out/
         cp ${dart-licences}/dart.LICENSES.txt $out/
         cp ${dart-grammar}/{dart.tmLanguage.json,LICENSE.grammar} $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${packages} $out/packages.json
         cp ${root}/examples/* $out/examples/
       '';

@@ -99,19 +99,23 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
   );
 }
 {
-  // A hidden file of the page is reachable by `#import`.
-  const { uri } = await open('#import "setup.typ": greeting\n#greeting\n');
+  // A file that the page puts beside the code is reachable by `#import`.
+  const files = [{ name: "setup.typ", text: '#let greeting = "Hello"\n' }];
+  const uri = pkg.open('#import "setup.typ": greeting\n#greeting\n', {
+    context: { firstLine: 0, codeStart: 0, afterLength: 0, files },
+  });
   const result = await pkg.produce(
     {
       output: "run",
       textDocument: { uri },
       trigger: "run",
-      context: [{ name: "setup.typ", text: '#let greeting = "Hello"\n', role: "setup" }],
     },
     { timeoutMs: 120_000 },
   );
-  expect("a setup file is importable", result.status === "ok" && pages(result).length === 1, () =>
-    JSON.stringify(result).slice(0, 400),
+  expect(
+    "a file beside the code is importable",
+    result.status === "ok" && pages(result).length === 1,
+    () => JSON.stringify(result).slice(0, 400),
   );
 }
 {

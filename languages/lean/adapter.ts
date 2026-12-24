@@ -34,7 +34,14 @@
  *   hears of it.
  * - Lean's own requests to its client (watching files) are answered here, with nothing.
  */
-import { ErrorCodes, METHOD, METHODS, PROTOCOL_VERSION } from "@paidia/protocol";
+import {
+  type DocumentContextParams,
+  ErrorCodes,
+  METHOD,
+  type ProduceParams,
+  PROTOCOL_VERSION,
+  renameUris,
+} from "@paidia/protocol";
 import { available, type Library } from "../libraries.ts";
 import {
   detail,
@@ -54,7 +61,6 @@ import {
   newest,
   within,
 } from "../_remote/messages.ts";
-import { OUTPUTS } from "./outputs.ts";
 import { joinRanges, type Processing, type Range, sameRanges, stillChecking } from "./progress.ts";
 import { compose, type Diagnostic, definesMain, renderRun, runner } from "./run.ts";
 
@@ -91,8 +97,6 @@ const OUTSIDE = "playground://outside/";
 const MINE = "paidia:";
 /** What this worker names at `initialize` (D95): a tag's detail. It does not step. */
 const FEATURES = ["inspect"];
-/** LSP's fields that name a document or a place (the framework's D99 lists them). */
-const URI_KEYS = new Set(["uri", "rootUri", "targetUri", "scopeUri", "oldUri", "newUri"]);
 
 class Cancelled extends Error {
   constructor() {
@@ -115,26 +119,6 @@ interface Open {
   server: string;
   version: number;
   text: string;
-}
-
-/** Rewrites LSP's URI fields of a JSON value with `change`, and a workspace edit's keys. */
-function rewriteUris(value: unknown, change: (uri: string) => string, key = ""): unknown {
-  if (typeof value === "string") return URI_KEYS.has(key) ? change(value) : value;
-  if (Array.isArray(value)) return value.map((v) => rewriteUris(v, change, key));
-  if (typeof value === "object" && value !== null)
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => {
-        if (k === "changes" && typeof v === "object" && v !== null && !Array.isArray(v))
-          return [
-            k,
-            Object.fromEntries(
-              Object.entries(v).map(([uri, edits]) => [change(uri), rewriteUris(edits, change)]),
-            ),
-          ];
-        return [k, rewriteUris(v, change, k)];
-      }),
-    );
-  return value;
 }
 
 /** A module name Lean takes for a file: its parts identifiers. */
@@ -161,6 +145,8 @@ export function explain(message: string, libraries: readonly Library[]): string 
 /** Starts the adapter between the host and Lean's server; it runs until either side ends. */
 export function adapt({ host, server, root, libraries = [] }: AdapterOptions): void {
   const documents = new Map<string, Open>();
+  /** The line where the reader's code starts in each, after the page's own (`documentContext`). */
+  const firstLines = new Map<string, number>();
   const toServer = new Map<string, string>();
   const toHost = new Map<string, string>();
   /** Lean's names of the hidden copies open now: Lean's messages about them stay here. */
@@ -221,7 +207,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
 
   const sendHost = (message: Json) => host.post(JSON.stringify({ jsonrpc: "2.0", ...message }));
   const sendServer = (message: Json) =>
-    server.post(JSON.stringify(rewriteUris({ jsonrpc: "2.0", ...message }, toServerUri)));
+    server.post(JSON.stringify(renameUris({ jsonrpc: "2.0", ...message }, toServerUri)));
   const notify = () => {
     for (const wake of waiting.splice(0)) wake();
   };
@@ -233,7 +219,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
         const list = within(params["diagnostics"] as Diagnostic[], MOST_DIAGNOSTICS);
         sendHost({
           method: "textDocument/publishDiagnostics",
-          params: rewriteUris({ ...params, diagnostics: list }, toHostUri),
+          params: renameUris({ ...params, diagnostics: list }, toHostUri),
         });
       });
       news.set(uri, known);
@@ -271,11 +257,11 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
           textDocumentSync: typeof sync === "object" && sync !== null ? { ...sync, change: 1 } : 1,
           experimental: {
             ...(capabilities["experimental"] as Json | undefined),
-            playground: { version: PROTOCOL_VERSION, outputs: OUTPUTS, features: FEATURES },
+            playground: { version: PROTOCOL_VERSION, features: FEATURES },
           },
         };
       }
-      host.post(JSON.stringify(rewriteUris(message, toHostUri)));
+      host.post(JSON.stringify(renameUris(message, toHostUri)));
       return;
     }
     // A request of Lean's own (registering a file watcher): there is nothing to give.
@@ -357,7 +343,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     held.delete(server);
     sendHost({
       method: "textDocument/publishDiagnostics",
-      params: rewriteUris(waiting.params, toHostUri),
+      params: renameUris(waiting.params, toHostUri),
     });
   }
 
@@ -442,6 +428,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
         const doc = documents.get(uri);
         outdated(uri, "the document was closed");
         documents.delete(uri);
+        firstLines.delete(uri);
         told.delete(uri);
         if (doc) {
           diagnostics.delete(doc.server);
@@ -464,15 +451,15 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
         }
         break;
       }
-      case METHODS.produce:
-      case METHODS.action:
-      case METHODS.reset:
-      case METHODS.release:
-      case METHOD.inspect.name:
-        void playground(method, id, params);
+      case METHOD.documentContext.name: {
+        const { textDocument, firstLine } = params as DocumentContextParams;
+        firstLines.set(textDocument.uri, firstLine);
         return;
+      }
     }
-    sendServer(message);
+    // The framework's own requests are answered here: Lean knows none of them.
+    if (method.startsWith("playground/")) void playground(method, id, params);
+    else sendServer(message);
   });
 
   // --- Asking Lean -----------------------------------------------------------
@@ -668,13 +655,13 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   // --- playground/* ----------------------------------------------------------
 
   async function playground(method: string, id: Id | undefined, params: Json) {
-    if (method === METHODS.release) {
+    if (method === METHOD.release.name) {
       const released = params["refs"];
       if (Array.isArray(released)) for (const ref of released) drop(String(ref));
       return;
     }
     if (id === undefined) return;
-    if (method === METHODS.reset) {
+    if (method === METHOD.reset.name) {
       sendHost({ id, result: null });
       return;
     }
@@ -691,7 +678,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     };
     running.set(id, run);
     // Lean checks each document in a process of its own, so no other one holds this up: the run begins.
-    if (method === METHODS.produce)
+    if (method === METHOD.produce.name)
       sendHost({ method: METHOD.items.name, params: { request: id, items: [] } });
     try {
       sendHost({ id, result: await answer(method, params, run, controller.signal) });
@@ -717,7 +704,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     run: Running,
     signal: AbortSignal,
   ): Promise<unknown> {
-    if (method !== METHODS.produce && method !== METHOD.inspect.name)
+    if (method !== METHOD.produce.name && method !== METHOD.inspect.name)
       throw new Rpc(ErrorCodes.MethodNotFound, `unknown ${method}`);
     const uri = (params["textDocument"] as { uri: string }).uri;
     const doc = documents.get(uri);
@@ -732,7 +719,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     if (output === "run")
       return runDocument(
         doc,
-        (params["context"] as { text: string; role: string }[] | undefined) ?? [],
+        params as unknown as ProduceParams,
         typeof params["stdin"] === "string" ? params["stdin"] : "",
         Array.isArray(params["argv"]) ? params["argv"].map(String) : [],
         run,
@@ -885,28 +872,34 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   }
 
   /**
-   * Checks the document and gives its messages; one that defines `main`, or has tests, is
-   * checked again as a hidden copy with them after it.
+   * Checks the text to run and gives its messages; one that defines `main`, or has tests, is
+   * checked again as a hidden copy with them after it. A text that is not the document's is
+   * a hidden copy too.
    */
   async function runDocument(
     doc: Open,
-    context: { text: string; role: string }[],
+    { textDocument, tests = "" }: ProduceParams,
     stdin: string,
     argv: string[],
     run: Running,
     signal: AbortSignal,
   ) {
-    const lines = doc.text.split("\n").length;
-    const own = await checked(doc.server, doc.version, run, signal);
+    const { text = doc.text } = textDocument;
+    const firstLine =
+      textDocument.text === undefined
+        ? (firstLines.get(doc.uri) ?? 0)
+        : (textDocument.firstLine ?? 0);
+    const lines = text.split("\n").length;
+    const asked = text === doc.text ? doc : open(text, run);
+    const own = await checked(asked.server, asked.version, run, signal);
     const symbols = await result(
-      ask("textDocument/documentSymbol", { textDocument: { uri: doc.server } }, run, signal),
+      ask("textDocument/documentSymbol", { textDocument: { uri: asked.server } }, run, signal),
     );
     const program = definesMain(symbols) ? runner(stdin, argv) : "";
-    if (program === "" && context.length === 0) return renderRun(own, 0, lines);
+    if (program === "" && tests === "") return renderRun(own, firstLine, lines);
     // A document Lean rejects is not run: its messages are the answer, as a compiler's would be.
-    if (own.some((d) => (d.severity ?? 1) === 1)) return renderRun(own, 0, lines);
-    const { text, offset } = compose(doc.text, context, program);
-    const copy = open(text, run);
-    return renderRun(await checked(copy.server, copy.version, run, signal), offset, lines);
+    if (own.some((d) => (d.severity ?? 1) === 1)) return renderRun(own, firstLine, lines);
+    const copy = open(compose(text, tests, program), run);
+    return renderRun(await checked(copy.server, copy.version, run, signal), firstLine, lines);
   }
 }

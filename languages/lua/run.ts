@@ -13,8 +13,8 @@
  * Nothing can interrupt Lua from outside, so a program that never ends is the
  * host's timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { loadEngine, preamble } from "./engine.ts";
 import type { LuaLibrary } from "./library.ts";
@@ -28,17 +28,9 @@ import {
 } from "./messages.ts";
 import PRELUDE from "./prelude.lua?raw";
 
-interface Config {
-  outputs: OutputDecl[];
-}
-
 type Stream = "stdout" | "stderr";
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start(config: Config) {
+async function start(): Promise<Server> {
   const [engine, libraries] = await Promise.all([
     fetch("lua.wasm")
       .then((r) => r.arrayBuffer())
@@ -50,22 +42,11 @@ async function start(config: Config) {
   );
   const modules = available(libraries);
 
-  serve({
+  return {
     name: "lua",
     version: engine.version,
-    outputs: config.outputs,
     produce: {
-      run: ({ document, context, emit, stdin, argv }) => {
-        // Hidden and visible context files come first, in the same chunk, so
-        // that a function they define is the program's. Lua then counts lines
-        // from the context's first: `programLines` and `offset` undo that.
-        const before = context
-          .filter((c) => c.role === "prelude" || c.role === "setup")
-          .map((c) => c.text.replace(/\n?$/, "\n"))
-          .join("");
-        const offset = before.split(LINE_BREAK).length - 1;
-        const code = before + document.text;
-
+      run: ({ document, emit, stdin, argv }) => {
         let pending: { stream: Stream; text: string } | undefined;
         // Output is sent at most every 40 ms, but the first write at once: a
         // program that then never ends (the timeout) still shows it.
@@ -86,16 +67,15 @@ async function start(config: Config) {
               if (performance.now() - flushed > 40) flush();
             };
             const before = preamble({ stdin, argv, available: modules }) + PRELUDE;
-            return engine.run(before, code, write, files);
+            return engine.run(before, document.text, write, files);
           } finally {
             flush();
           }
         })();
         if (outcome.status === 0) return "ok";
 
-        const message = tidyTraceback(programLines(outcome.text, offset));
+        const message = tidyTraceback(programLines(outcome.text, document.firstLine));
         const located = locate(outcome.text);
-        const line = located === undefined ? undefined : located.line - offset;
         const items: Item[] = [
           {
             kind: "text/x-ansi",
@@ -104,8 +84,8 @@ async function start(config: Config) {
             data: { stream: "stderr", text: `lua: ${message}\n` },
           },
         ];
-        if (located !== undefined && line !== undefined && line >= 0) {
-          const range = syntaxRange(document.text, { ...located, line });
+        if (located !== undefined) {
+          const range = syntaxRange(document.text, located);
           items.push({
             kind: "application/vnd.playground.diagnostics+json",
             data: [{ range, severity: 1, source: "lua", message: located.message }],
@@ -150,11 +130,7 @@ async function start(config: Config) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());

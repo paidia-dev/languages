@@ -28,7 +28,7 @@
 #                            Cargo.lock records
 #
 # How it works (languages/typst/src): the crate implements Typst's `World' with the document
-# as the main file, the page's hidden files (`setup', `prelude') by name, and the package's
+# as the main file, the files beside it by name, and the package's
 # fonts. Nothing reads a file system, a package registry or the clock. `typst::compile'
 # lays the document out; `typst-svg' draws each page; `typst-ide' answers hover and
 # completion.
@@ -227,7 +227,6 @@ in
         fileset = lib.fileset.unions [
           (root + "/Cargo.toml")
           (root + "/Cargo.lock")
-          (root + "/source.json")
           (root + "/.cargo")
           (root + "/src")
         ];

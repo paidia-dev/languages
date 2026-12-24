@@ -1,1 +1,7 @@
-5The program wrote nothing to the memory.
+5Register	Hexadecimal	Signed
+$v0 ($2)	0x0000000a	10
+$a0 ($4)	0x00000005	5
+$t0 ($8)	0x00000000	0
+hi	lo	pc	Instructions
+0x00000000	0x00000000	0x00400024	21
+The program wrote nothing to the memory.

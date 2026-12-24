@@ -1,9 +1,13 @@
 ?- unicode_nfd("é", D), string_codes(D, Codes),
    format("decomposed: ~w~n", [Codes]).
 decomposed: [101,769]
+D	Codes
+'é'	[101, 769]
 ?- forall(member(C, `λ→`),
           ( unicode_name(C, Name), format("~c  ~w~n", [C, Name]) )).
 λ  GREEK SMALL LETTER LAMDA
 →  RIGHTWARDS ARROW
 true.
 ?- current_prolog_flag(version, V), V >= 110000.
+V
+110003

@@ -8,7 +8,6 @@ const request = (text: string): Request => ({
   file: "main.erl",
   stdin: "",
   argv: [],
-  setup: [],
 });
 
 /** Virtual machines that answer when the test says so. */

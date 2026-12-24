@@ -1,1 +1,10 @@
 Checked, with 1 hole left to fill.
+10:12 warning: Hole ?image
+  Goal: B [t ≡ 0₂ ↦ F x, t ≡ 1₂ ↦ F y]
+  t : 2
+  A : U
+  B : U
+  F : A → B
+  x : A
+  y : A
+  f : hom A x y

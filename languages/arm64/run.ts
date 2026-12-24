@@ -11,22 +11,14 @@
  *
  * How a program takes turns with the others and ends is in execute.ts.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { LastRuns } from "../last-run.ts";
 import type { Problem, Program } from "./assembler.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { loadAssembler, loadMachine } from "./load.ts";
 import type { Machine } from "./machine.ts";
 import { listing, memory, registers } from "./show.ts";
-
-interface Config {
-  outputs: OutputDecl[];
-}
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 type Status = "ok" | "error";
 
@@ -148,7 +140,7 @@ function verdicts(machine: Machine): Item[] {
   ];
 }
 
-async function start(config: Config) {
+async function start(): Promise<Server> {
   const assembler = await loadAssembler();
   const machineOf = loadMachine();
 
@@ -160,7 +152,7 @@ async function start(config: Config) {
   const runs = new LastRuns<Left>();
 
   async function run(
-    { document: { text }, firstLine, signal }: ProduceContext,
+    { document: { text, firstLine }, signal }: ProduceContext,
     io: Omit<Console, "signal">,
   ): Promise<{ answer: { status: Status; items: Item[] }; left?: Left }> {
     const { problems, program } = assembler.assemble(text);
@@ -204,13 +196,13 @@ async function start(config: Config) {
     const { status, result } = left;
     return {
       status,
-      items: Array.isArray(result) ? errors(result, context.firstLine) : show(result),
+      items: Array.isArray(result) ? errors(result, context.document.firstLine) : show(result),
     };
   }
 
-  serve({
+  return {
     name: "asim",
-    outputs: config.outputs,
+    sideBySide: ["run", "registers", "memory", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, (_, read) =>
@@ -223,18 +215,14 @@ async function start(config: Config) {
       registers: (context) =>
         after("registers", context, ({ machine }) => registers(machine, context.document.text)),
       memory: (context) => after("memory", context, ({ machine }) => memory(machine)),
-      listing: ({ document, firstLine }) => {
-        const { problems, program } = assembler.assemble(document.text);
+      listing: ({ document: { text, firstLine } }) => {
+        const { problems, program } = assembler.assemble(text);
         return program
-          ? { status: "ok", items: listing(program, document.text) }
+          ? { status: "ok", items: listing(program, text) }
           : { status: "error", items: errors(problems, firstLine) };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());

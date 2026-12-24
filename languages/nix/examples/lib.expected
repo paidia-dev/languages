@@ -1,15 +1,15 @@
 {
-  flags = [35;1m"'--output=result' --verbose"[0m;
+  flags = "'--output=result' --verbose";
   free = [
-    [35;1m"hello"[0m
-    [35;1m"shell"[0m
+    "hello"
+    "shell"
   ];
   names = [
-    [35;1m"editor-1.0"[0m
-    [35;1m"hello-2.12"[0m
-    [35;1m"shell-5.2"[0m
+    "editor-1.0"
+    "hello-2.12"
+    "shell-5.2"
   ];
-  newer = [36;1mtrue[0m;
+  newer = true;
 }
 {
   "flags": "'--output=result' --verbose",

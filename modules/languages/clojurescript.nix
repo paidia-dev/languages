@@ -121,7 +121,6 @@ let
                 files = [
                   "run.js"
                   "program.js"
-                  "config.json"
                 ]
                 ++ engine;
                 policy = "plain";
@@ -170,7 +169,6 @@ let
         cp ${clojurescript-workers}/{lsp,run,program}.js $out/
         cp ${clojurescript-engine}/{runtime.js,compiler.js,libraries.json,clojurescript.LICENSES.txt} $out/
         cp ${clojurescript-grammar}/{clojure.tmLanguage.json,LICENSE.grammar} $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

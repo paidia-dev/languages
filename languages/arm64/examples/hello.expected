@@ -1,2 +1,7 @@
 Hello, world!
+Register	Hexadecimal	Signed
+x0	0x0	0
+x1	0x27	39
+N	Z	C	V	pc	Instructions
+0	0	0	0	0x14	60
 The program wrote nothing to the memory.

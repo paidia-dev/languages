@@ -15,7 +15,6 @@ import { checkBrowser, setBase } from "./world.ts";
 const scope = globalThis as unknown as {
   postMessage(message: string): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
-  playground: { starting(promise: PromiseLike<unknown>): void };
   dartServer(files: string, output: (message: string) => void): (message: string) => void;
 };
 
@@ -52,4 +51,4 @@ async function start() {
   adapt(host, server, (path) => library[path]);
 }
 
-scope.playground.starting(start());
+self.playground.starting(start());

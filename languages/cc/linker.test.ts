@@ -32,14 +32,6 @@ describe("linkerErrors", () => {
     ]);
   });
 
-  it("gives the place in what comes before the document, which has no range there", () => {
-    const said = undefinedSymbol("_ZN6Animal5speakEv");
-    const before = IR.replace('filename: "main.cpp"', 'filename: "context.h"');
-    expect(linkerErrors(said, said, before, SOURCE)).toEqual([
-      expect.objectContaining({ place: "context.h:4:5" }),
-    ]);
-  });
-
   it("says what is wrong with main, and shows any other error as lld says it", () => {
     const mismatch = `wasm-ld: warning: function signature mismatch: main
 >>> defined as (i32, i32, i32) -> i32 in /sysroot/lib/playground/library.a(main.o)

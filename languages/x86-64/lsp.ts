@@ -5,16 +5,12 @@
  * (instructions.ts) and the names the text defines (scan.ts). It never runs the
  * program.
  */
-import { type CompletionItem, type Position, serve } from "@paidia/worker";
+import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { callName } from "./calls.ts";
 import { DIRECTIVES, help, INSTRUCTIONS, PARTS, register } from "./instructions.ts";
 import { loadAssembler, loadConfig } from "./load.ts";
 import type { Assembler, Syntax } from "./program.ts";
 import { definitionOf, definitions, isAtt, wordAt } from "./scan.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, keyword: 14, constant: 21 } as const;
@@ -102,10 +98,10 @@ function words(syntax: Syntax, language: string) {
 /** The open documents, for the requests that name one by its URI alone. */
 const open = new Map<string, string>();
 
-function start(assembler: Assembler, syntax: Syntax) {
+function start(assembler: Assembler, syntax: Syntax): Server {
   const { hover, completion } = words(syntax, syntax === "nasm" ? "x86-64" : "x86-64-gas");
   const source = syntax === "nasm" ? "nasm" : "llvm";
-  serve({
+  return {
     name: source,
     capabilities: {
       completionProvider: { triggerCharacters: [".", "%"] },
@@ -138,7 +134,7 @@ function start(assembler: Assembler, syntax: Syntax) {
         };
       },
     },
-  });
+  };
 }
 
-world.starting(loadConfig().then(async ({ syntax }) => start(await loadAssembler(syntax), syntax)));
+serve(loadConfig().then(async ({ syntax }) => start(await loadAssembler(syntax), syntax)));

@@ -9,7 +9,7 @@
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item, KnownKind, Range } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Text } from "../text.ts";
 import {
   type Elpi,
@@ -20,7 +20,6 @@ import {
   prepare,
   type Program,
 } from "./engine.ts";
-import { OUTPUTS } from "./outputs.ts";
 import { hasMain, placed, type Query, queriesOf, reason } from "./program.ts";
 
 const CODE_KIND = "application/vnd.playground.code+json" satisfies KnownKind;
@@ -112,7 +111,7 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   const say = (stream: "stdout" | "stderr", text: string) =>
     ctx.emit([{ kind: "text/x-ansi", id: `end-${++count}`, data: { stream, text: `${text}\n` } }]);
   elpi.open({
-    files: new Map(ctx.files.map(({ name, text }) => [name, text])),
+    files: new Map(ctx.document.files.map(({ name, text }) => [name, text])),
     stdin: ctx.stdin ?? "",
     print: ctx.print,
   });
@@ -139,7 +138,7 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   };
 
   // Elpi knows the name main in every program: only the text tells whether it has one.
-  const texts = [ctx.document.text, ...ctx.files.map((f) => f.text)];
+  const texts = [ctx.document.text, ...ctx.document.files.map((f) => f.text)];
   const main = texts.some(hasMain) ? mainOf(elpi, program, ctx.argv ?? []) : undefined;
   if (main) {
     if (main.error) return wrong([inQuery(document, nowhere(document), main.error)]);
@@ -155,7 +154,7 @@ function running(ctx: ProduceContext, elpi: Elpi) {
       });
   }
 
-  const from = document.offset({ line: ctx.firstLine, character: 0 });
+  const from = document.offset({ line: ctx.document.firstLine, character: 0 });
   const queries = queriesOf(ctx.document.text, from);
   if (!main && queries.length === 0)
     ctx.emit([text("There is no main and no query to run. A query is a comment: % ?- goal.\n")]);
@@ -239,14 +238,10 @@ function mainOf(elpi: Elpi, program: Program, argv: readonly string[]) {
   return listed.query ? listed : bare;
 }
 
-(
-  globalThis as unknown as { playground: { starting(promise: Promise<unknown>): void } }
-).playground.starting(prepare());
-
-serve({
+const server: Server = {
   name: "elpi",
   version: "0.1.0",
-  outputs: OUTPUTS,
-  features: ["documentContext"],
+  sideBySide: ["run"],
   produce: { run },
-});
+};
+serve(prepare().then(() => server));

@@ -6,33 +6,33 @@
  *
  * The same virtual machine as the outputs', so that a page downloads one.
  */
-import { serve } from "@paidia/worker";
+import { serve, type Server } from "@paidia/worker";
 import { completion, type Docs, hover } from "./docs.ts";
-import { type Machine, world } from "./machine.ts";
+import type { Machine } from "./machine.ts";
 import { checker, placed } from "./output.ts";
 import { FILE } from "./places.ts";
 
-async function serveEditor(startMachine: () => Promise<Machine>): Promise<void> {
+async function serveEditor(startMachine: () => Promise<Machine>): Promise<Server> {
   const [machine, docs, { version }] = await Promise.all([
     startMachine(),
     fetch("docs.json").then((r) => r.json() as Promise<Docs>),
     fetch("config.json").then((r) => r.json() as Promise<{ version: string }>),
   ]);
   const ask = checker(startMachine, machine);
-  serve({
+  return {
     name: "erlang",
     version,
     capabilities: { completionProvider: { triggerCharacters: [":", "#", "?", "-"] } },
     diagnose: async ({ text }) => {
       const { diagnostics } = await ask({ do: "check", text, file: FILE });
-      return placed(diagnostics ?? [], text, "erlang");
+      return placed(diagnostics ?? [], { text, firstLine: 0 }, "erlang");
     },
     hover: (document, position) => hover(docs, document.text, position),
     completion: (document, position) => completion(docs, document.text, position),
-  });
+  };
 }
 
 /** The worker is ready once its virtual machine is. */
 export function start(startMachine: () => Promise<Machine>): void {
-  world.starting(serveEditor(startMachine));
+  serve(serveEditor(startMachine));
 }

@@ -6,18 +6,20 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the
  * runner and not the editor.
  */
-import { type Diagnostic, type Document, type Position, serve } from "@paidia/worker";
+import {
+  type Diagnostic,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { type Engine, loadEngine, type Problem } from "./engine.ts";
 import { completionItem, hover } from "./names.ts";
 import { diagnostic, locals, nameAt } from "./places.ts";
 
 declare const __CLOJURESCRIPT_VERSION__: string;
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
-async function start() {
+async function start(): Promise<Server> {
   const engine: Engine = await loadEngine();
   const texts = new Map<string, string>();
   // The document the compiler answers about: hover and completion ask about the text just checked.
@@ -60,14 +62,14 @@ async function start() {
     return null;
   };
 
-  serve({
+  return {
     name: "clojurescript",
     version: __CLOJURESCRIPT_VERSION__,
     capabilities: {
       completionProvider: { triggerCharacters: ["/", "-"] },
       definitionProvider: true,
     },
-    diagnose: (document: Document): Diagnostic[] => {
+    diagnose: (document: TextDocument): Diagnostic[] => {
       texts.set(document.uri, document.text);
       return analyse(document.text).flatMap((p) => diagnostic(p, document.text) ?? []);
     },
@@ -90,7 +92,7 @@ async function start() {
       ].map((d) => completionItem(d, range));
     },
     requests: { "textDocument/definition": definition },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

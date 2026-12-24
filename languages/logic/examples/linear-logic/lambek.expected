@@ -1,1 +1,6 @@
 provable in the Lambek calculus (IMLL)
+c / b, a, a \ b ⊢ c    \L
+  c / b, b ⊢ c    /L
+    b ⊢ b    ax
+    c ⊢ c    ax
+  a ⊢ a    ax

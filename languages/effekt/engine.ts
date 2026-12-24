@@ -12,6 +12,7 @@
  *
  * Both workers load the same file, so the browser fetches it once.
  */
+import type { Diagnostic as Reported } from "@paidia/protocol";
 
 /** A position in LSP's terms: lines and columns from 0. */
 export interface Position {
@@ -27,6 +28,21 @@ export interface Diagnostic {
   message: string;
   /** The compiler's: `effekt` and the phase that reported it, as `effekt [typer]`. */
   source?: string;
+}
+
+/** A diagnostic of the compiler's as the protocol has it: plain objects, which the compiler's are not. */
+export function reported({ range, severity, source, message }: Diagnostic): Reported {
+  const start = range?.start ?? ORIGIN;
+  const end = range?.end ?? start;
+  return {
+    range: {
+      start: { line: start.line, character: start.character },
+      end: { line: end.line, character: end.character },
+    },
+    severity: severity ?? 1,
+    source: source ?? "effekt",
+    message: String(message),
+  };
 }
 
 /** The compiler's `LanguageServer`, the part used. */

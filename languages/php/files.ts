@@ -4,34 +4,30 @@
  * as a file of their own, so that it counts the reader's lines from 1, and the reader's file may
  * begin with `declare(strict_types=1)` or `namespace`, as PHP asks.
  */
+import type { TextDocument } from "@paidia/worker";
 import type { Report } from "./messages.ts";
 
 export interface PhpFile {
   text: string;
-  /** The document's line, from 0, that is the file's first; less than 0 if lines come before it. */
+  /** The document's line, from 0, that is the file's first. */
   line: number;
 }
 
 /** The files of a run: what is hidden, if anything is, then the reader's code. */
-export function runFiles(
-  text: string,
-  firstLine: number,
-  context: { text: string }[],
-): { hidden?: PhpFile; code: PhpFile } {
-  let at = 0;
-  for (let line = 0; line < firstLine && at < text.length; line++) {
-    const next = text.indexOf("\n", at);
-    at = next < 0 ? text.length : next + 1;
-  }
-  const code = { text: text.slice(at), line: firstLine };
-  const before = context.map((c) => `${c.text.replace(/\n$/, "")}\n?>\n`).join("");
+export function runFiles({
+  text,
+  firstLine,
+  codeStart,
+}: Pick<TextDocument, "text" | "firstLine" | "codeStart">): { hidden?: PhpFile; code: PhpFile } {
+  const code = { text: text.slice(codeStart), line: firstLine };
   // After a part that ends in a `?>` of its own PHP would print the document's: one that opens
   // and closes prints nothing and keeps the lines. The last is not needed at all.
-  const hidden = (before + text.slice(0, at))
+  const hidden = text
+    .slice(0, codeStart)
     .replace(/(?<=\?>\n)\?>(?=\n)/g, "<?php ?>")
     .replace(/\n(\?>|<\?php \?>)\n$/, "\n");
   if (hidden === "") return { code };
-  return { hidden: { text: hidden, line: 1 - before.split("\n").length }, code };
+  return { hidden: { text: hidden, line: 0 }, code };
 }
 
 /** The numbers PHP gives its two kinds of error in a text it cannot compile. */

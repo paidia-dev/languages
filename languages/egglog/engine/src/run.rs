@@ -20,19 +20,13 @@ pub fn last(look: impl FnOnce(&mut EGraph) -> Json) -> Json {
     LAST.with_borrow_mut(|last| last.as_mut().map_or(Json::Null, look))
 }
 
-/// Runs `text` after `prelude`, whose places are its own. `write` gets `out` with what a command
-/// answers, `warning` with egglog's warnings, and `check` with a verdict for each `check` and
-/// `fail`, on which egglog itself is silent; and `schedule` before each command that runs rules,
-/// which may never end. The result is `{ report, diagnostics }`: the error
-/// that ended the run as egglog words it, and at its place in the document. The lines of a report
-/// or a warning count from the reader's first, `first_line`; the page's before it are
-/// `setup.egg`, and have no diagnostic.
-pub fn run(
-    prelude: &str,
-    text: &str,
-    first_line: usize,
-    mut write: impl FnMut(&str, &str),
-) -> Json {
+/// Runs `text`. `write` gets `out` with what a command answers, `warning` with egglog's warnings,
+/// and `check` with a verdict for each `check` and `fail`, on which egglog itself is silent; and
+/// `schedule` before each command that runs rules, which may never end. The result is
+/// `{ report, diagnostics }`: the error that ended the run as egglog words it, and at its place in
+/// the document. The lines of a report or a warning count from the reader's first, `first_line`;
+/// the page's before it are `setup.egg`, and have no diagnostic.
+pub fn run(text: &str, first_line: usize, mut write: impl FnMut(&str, &str)) -> Json {
     warnings::hold();
     LAST.set(None);
     let forms = syntax::read(text);
@@ -41,7 +35,7 @@ pub fn run(
         _ => write(kind, text),
     };
     let mut egraph = language::running();
-    let ran = program(&mut egraph, prelude, text, &forms, &mut write);
+    let ran = program(&mut egraph, text, &forms, &mut write);
     for warning in warnings::take() {
         write("warning", &warning);
     }
@@ -61,20 +55,13 @@ pub fn run(
 
 fn program(
     egraph: &mut EGraph,
-    prelude: &str,
     text: &str,
     forms: &[Node],
     write: &mut impl FnMut(&str, &str),
 ) -> Result<(), String> {
     let mut rulesets = Rulesets::default();
-    for form in syntax::read(prelude) {
-        rulesets.declare(prelude, &form);
-    }
     let mut ahead = forms.iter().peekable();
     let words = |error: Error| error.to_string();
-    for command in egraph.parse_program(Some("prelude.egg".to_string()), prelude).map_err(words)? {
-        egraph.run_program(vec![command]).map_err(words)?;
-    }
     // As egglog does: a program that does not parse does not start.
     for command in egraph.parse_program(Some(FILE.to_string()), text).map_err(words)? {
         let span = span(&command).cloned();
@@ -158,9 +145,9 @@ mod tests {
     use super::*;
 
     /// What a program wrote, and its result.
-    fn ran(prelude: &str, text: &str) -> (Vec<String>, Json) {
+    fn ran(text: &str) -> (Vec<String>, Json) {
         let mut wrote = Vec::new();
-        let result = run(prelude, text, 0, |kind, text| {
+        let result = run(text, 0, |kind, text| {
             if kind != "schedule" {
                 wrote.push(format!("{kind}: {text}"));
             }
@@ -170,7 +157,7 @@ mod tests {
 
     /// The place, line and character from 0, and the words of the error of a program.
     fn error(text: &str) -> String {
-        let (_, result) = ran("", text);
+        let (_, result) = ran(text);
         let diagnostic = &result["diagnostics"][0];
         let start = &diagnostic["range"]["start"];
         let message = diagnostic["message"].as_str().unwrap();
@@ -185,8 +172,7 @@ mod tests {
     #[test]
     fn keeps_the_answers_before_an_error() {
         let (wrote, result) = ran(
-            "(relation edge (i64 i64))",
-            "(edge 1 2)\n(print-size edge)\n(check (edge 1 2))\n(check (edge 2 1))\n(print-size edge)",
+            "(relation edge (i64 i64))\n(edge 1 2)\n(print-size edge)\n(check (edge 1 2))\n(check (edge 2 1))\n(print-size edge)",
         );
         assert_eq!(
             wrote,
@@ -196,7 +182,7 @@ mod tests {
                 "check: {\"name\":\"(check (edge 2 1))\",\"ok\":false}",
             ],
         );
-        assert_eq!(result["diagnostics"][0]["range"]["start"], json!({ "line": 3, "character": 0 }));
+        assert_eq!(result["diagnostics"][0]["range"]["start"], json!({ "line": 4, "character": 0 }));
     }
 
     #[test]
@@ -208,7 +194,7 @@ mod tests {
             "(run-schedule (repeat 50 (run :until (= $a $b)) (eval 1)))",
             "(run-schedule (let-scheduler s (back-off)) (repeat 50 (run-with s :until (= $a $b))))",
         ] {
-            let (wrote, result) = ran("", &format!("{COUNT}{schedule}\n(print-size Num)"));
+            let (wrote, result) = ran(&format!("{COUNT}{schedule}\n(print-size Num)"));
             assert_eq!(result["report"], Json::Null, "{schedule}");
             assert_eq!(wrote, ["out: 7\n"], "{schedule}");
         }
@@ -240,7 +226,7 @@ mod tests {
             "(repeat 3 (run r)) (print-size n)",
             "(repeat 3 (run both) (eval 1))",
         ] {
-            let (wrote, result) = ran("", &format!("{rules}(run-schedule {schedule})\n(print-size n)"));
+            let (wrote, result) = ran(&format!("{rules}(run-schedule {schedule})\n(print-size n)"));
             assert_eq!(result["report"], Json::Null, "{schedule}");
             assert_eq!(wrote.last().unwrap(), "out: 4\n", "{schedule}");
         }
@@ -257,12 +243,12 @@ mod tests {
     #[test]
     fn lines_count_from_the_readers_first() {
         let text = "(relation r (i64))\n(r 1)\n(check (r 1))\n(check (r 2))";
-        let result = run("", text, 2, |_, _| {});
+        let result = run(text, 2, |_, _| {});
         let report = result["report"].as_str().unwrap();
         assert!(report.starts_with("In 2:1-13 of main.egg: (check (r 2))"), "{report}");
         assert_eq!(result["diagnostics"][0]["range"]["start"]["line"], 3);
 
-        let result = run("", "(check (= 1 2))\n(check (= 1 1))", 1, |_, _| {});
+        let result = run("(check (= 1 2))\n(check (= 1 1))", 1, |_, _| {});
         let report = result["report"].as_str().unwrap();
         assert!(report.starts_with("In 1:1-15 of setup.egg: (check (= 1 2))"), "{report}");
         assert_eq!(result["diagnostics"], json!([]));
@@ -270,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_program_that_does_not_parse_does_not_start() {
-        let (wrote, result) = ran("", "(print-size)\n(extract");
+        let (wrote, result) = ran("(print-size)\n(extract");
         assert!(wrote.is_empty());
         assert_eq!(result["diagnostics"][0]["message"], "parse error: unexpected end of file");
     }

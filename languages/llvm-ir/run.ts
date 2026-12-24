@@ -9,8 +9,8 @@
  * they refuse. Nothing can interrupt a program from outside, so one that never ends is the host's
  * timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl, Range } from "@paidia/protocol";
-import { type Produced, type ProduceContext, serve } from "@paidia/worker";
+import type { Item, Range } from "@paidia/protocol";
+import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { wasmText } from "../cc/listing.ts";
 import { runProgram } from "../cc/program.ts";
 import { printer, type Stream } from "../print.ts";
@@ -24,7 +24,6 @@ import { loadToolchain, runsWide, type Toolchain } from "./toolchain.ts";
 /** `config.json`, written by modules/languages/llvm-ir.nix. */
 interface Config {
   version: string;
-  outputs: OutputDecl[];
   passes: Record<string, Pass>;
 }
 
@@ -38,10 +37,6 @@ const NO_MEMORY64 =
   "this text is for a 64-bit machine, and this browser cannot run such a program yet: it has no WebAssembly with 64-bit memories. The editor, the interpreter and the passes work all the same.";
 /** The most warnings a run shows. */
 const WARNINGS = 20;
-
-const { playground } = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
 
 const BOLD = "\x1b[1m";
 const RED = "\x1b[31m";
@@ -79,9 +74,8 @@ function unstarted(source: Source, why: NoStart): Item {
   if (why === "main")
     return message("", "error", "there is no function `@main`, where a program starts");
   const main = definitions(source.lines.join("\n")).find(({ name }) => name === "@main");
-  const line = (main?.range.start.line ?? 0) + source.before;
   return message(
-    main ? source.place(line, main.range) : "",
+    main ? source.place(main.range.start.line, main.range) : "",
     "error",
     "a program starts at `@main` with no parameters, or with those that C has for it: `i32`, `i32, ptr` or `i32, ptr, ptr`",
     main?.range,
@@ -110,11 +104,10 @@ function table(
   };
 }
 
-function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passes }: Config) {
+function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Config): Server {
   /** The text, and the reasons it goes no further. */
-  const read = ({ document, context, firstLine }: ProduceContext) => {
-    const before = context.filter((c) => c.role === "prelude" || c.role === "setup");
-    const source = new Source(document.text, firstLine, before.map((c) => c.text).join("\n"));
+  const read = ({ document }: ProduceContext) => {
+    const source = new Source(document.text, document.firstLine);
     const checked = reader.check(source.text);
     const found = findings(source, checked);
     const errors = found.filter(({ severity }) => severity === 1).map((f) => shown(source, f));
@@ -330,12 +323,11 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
       : { status: "error", items: [ansi("stderr", tidy(ran.stderr))] };
   };
 
-  serve({
+  return {
     name: "llvm-ir",
     version,
-    outputs,
-    // They share the toolchain's files, and no program can wait for anything.
-    inTurn: ["run", "passes", "optimized", "wasm"],
+    // The others share the toolchain's files, and no program can wait for anything.
+    sideBySide: ["interpreter", "graph"],
     produce: {
       run,
       interpreter,
@@ -354,7 +346,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, outputs, passe
       graph,
       wasm,
     },
-  });
+  };
 }
 
 /** The choice "os": LLVM's level 2 on functions that ask for little code. */
@@ -389,7 +381,7 @@ function withoutNames(text: string, source: Source): { lines: string[]; dropped:
   return { lines: lines.map((line) => line.trimEnd()), dropped };
 }
 
-playground.starting(
+serve(
   Promise.all([
     loadToolchain(),
     loadReader(),

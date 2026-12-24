@@ -13,7 +13,13 @@
  * start in Chromium inside the frame's opaque origin).
  */
 import type * as TS from "typescript";
-import { type CompletionItem, type Document, type Position, serve } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
 import { thereIs } from "./library.ts";
 import { lineStarts, offsetAt, positionAt } from "./positions.ts";
@@ -113,7 +119,7 @@ const COMPLETION_KIND: Record<string, number> = {
   string: 12,
 };
 
-function start(libs: Record<string, string>, site: SiteTypes) {
+function start(libs: Record<string, string>, site: SiteTypes): Server {
   const options = compilerOptions();
   const documents = new Map<string, { text: string; version: number }>();
   const folders = directories(site.files.keys());
@@ -147,7 +153,7 @@ function start(libs: Record<string, string>, site: SiteTypes) {
   );
 
   /** Makes the language service see the document's current text; its file name. */
-  const sync = (document: Document): string => {
+  const sync = (document: TextDocument): string => {
     const name = fileName(document.uri);
     const known = documents.get(name);
     if (known === undefined) documents.set(name, { text: document.text, version: 1 });
@@ -176,7 +182,7 @@ function start(libs: Record<string, string>, site: SiteTypes) {
     return found;
   };
 
-  serve({
+  return {
     name: "javascript",
     version: ts.version,
     capabilities: {
@@ -304,13 +310,10 @@ function start(libs: Record<string, string>, site: SiteTypes) {
           }));
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-world.starting(
+serve(
   Promise.all([
     fetch("libs.json").then((r) => r.json() as Promise<{ files: Record<string, string> }>),
     siteTypes(),

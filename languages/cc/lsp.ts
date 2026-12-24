@@ -9,7 +9,7 @@
  * and one request runs at a time.
  */
 import type { Position, Range } from "@paidia/protocol";
-import { type Document, serve } from "@paidia/worker";
+import { type TextDocument, serve } from "@paidia/worker";
 import {
   argumentStart,
   candidates,
@@ -33,11 +33,11 @@ const touches = (a: Range, b: Range) => {
 };
 
 function language(toolchain: Toolchain, { id, version }: Config) {
-  const documents = new Map<string, Document>();
-  const checked = new Map<string, { document: Document; found: Found[] }>();
+  const documents = new Map<string, TextDocument>();
+  const checked = new Map<string, { document: TextDocument; found: Found[] }>();
 
   /** What clang completes at a place of the document. */
-  const complete = async (document: Document, at: Position) => {
+  const complete = async (document: TextDocument, at: Position) => {
     const source = new Source(id, document.text);
     const { stdout } = await toolchain.exclusive(() =>
       toolchain.compile(source, ["-fsyntax-only"], completeAt(MAIN[id], source.place(at))),
@@ -45,7 +45,7 @@ function language(toolchain: Toolchain, { id, version }: Config) {
     return stdout;
   };
 
-  const check = async (document: Document) => {
+  const check = async (document: TextDocument) => {
     documents.set(document.uri, document);
     await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
     return toolchain.exclusive(async () => {

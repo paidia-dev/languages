@@ -195,7 +195,6 @@ let
                 files = [
                   "run.js"
                   "z3.wasm"
-                  "config.json"
                 ];
                 policy = "wasm";
               }
@@ -207,7 +206,7 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.smt2";
-            expectedOutputs = lib.genAttrs ([ "run" ] ++ e.shows) (o: "examples/${e.file}.${o}.expected");
+            expected = lib.genAttrs ([ "run" ] ++ e.shows) (o: "examples/${e.file}.${o}.expected");
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
@@ -217,7 +216,6 @@ let
         mkdir -p $out/examples
         cp ${smtlib-workers}/{lsp,run}.js $out/
         cp ${smtlib-wasm}/{z3.wasm,*.LICENSE} $out/
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root}/smtlib.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

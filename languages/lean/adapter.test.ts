@@ -361,8 +361,8 @@ describe("the adapter", () => {
   ])("ends a run at %s, never with the new text's output", async (what, code) => {
     const lean = "file:///work/main.lean";
     const settle = () => new Promise((r) => setTimeout(r, 0));
-    for (const context of [[], [{ name: "tests.lean", text: "#eval 2", role: "tests" }]]) {
-      const hidden = context.length > 0;
+    for (const given of [{}, { tests: "#eval 2" }]) {
+      const hidden = "tests" in given;
       const about = (m: Json) => ((m["params"] as Json)["uri"] as string) ?? "";
       // Lean checked the document already if the run goes on to its hidden copy, which waits.
       const t = harness((m) => {
@@ -379,7 +379,7 @@ describe("the adapter", () => {
         t.server({ method: "textDocument/publishDiagnostics", params });
       };
       if (hidden) publish(1, "1");
-      const run = { output: "run", textDocument: { uri }, trigger: "run", context };
+      const run = { output: "run", textDocument: { uri }, trigger: "run", ...given };
       t.host({ id: 7, method: "playground/produce", params: run });
       await settle();
       const asked = t.toServer.findLast((m) => m["method"] === "textDocument/waitForDiagnostics");

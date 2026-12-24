@@ -14,9 +14,9 @@
  * it (the framework's D97); the arguments are `main`'s. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type Diagnostic, serve } from "@paidia/worker";
-import { Checks, Report, secret, testsOf } from "../checks.ts";
+import type { Item } from "@paidia/protocol";
+import { type Diagnostic, serve, type Server } from "@paidia/worker";
+import { Checks, Report, secret } from "../checks.ts";
 import { listClass } from "./bytecode.ts";
 import { composed, mistakes, TESTS, testLauncher, testsIn, withMain } from "./check.ts";
 import { type Compiled, type Java, loadCompiler, type TeaVMProblem } from "./compiler.ts";
@@ -124,14 +124,14 @@ function ending(
   };
 }
 
-function start(java: Java, outputs: OutputDecl[]) {
-  serve({
+function start(java: Java): Server {
+  return {
     name: "java",
-    outputs,
+    sideBySide: ["run", "check", "bytecode"],
     produce: {
-      run: async ({ document, context, firstLine, print, stdin, argv, input, signal }) => {
-        const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const compiled = await java.compile(sources(document.text, hidden), signal);
+      run: async ({ document, print, stdin, argv, input, signal }) => {
+        const { firstLine } = document;
+        const compiled = await java.compile(sources(document.text), signal);
         const items = report(compiled);
         if (!compiled.ok) return { status: "error", items };
 
@@ -189,12 +189,11 @@ function start(java: Java, outputs: OutputDecl[]) {
       },
 
       check: async (run) => {
-        const { document, context, firstLine, signal } = run;
-        const given = testsOf(context);
+        const { document, tests: given, signal } = run;
+        const { firstLine } = document;
         if (given === undefined) return "ok";
         const checks = new Checks(run);
-        const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const program = composed(document.text, hidden, given);
+        const program = composed(document.text, given);
         const compiled = await java.compile(program.files, signal);
         const [path = "", tests = ""] = [0, program.file].map((at) => compiled.files[at]?.path);
         /** The tests are at fault, not the reader's code. */
@@ -203,8 +202,7 @@ function start(java: Java, outputs: OutputDecl[]) {
           return "error" as const;
         };
         if (!compiled.ok) {
-          const own = sources(withMain(document.text), hidden);
-          const alone = await java.compile(own, signal);
+          const alone = await java.compile(sources(withMain(document.text)), signal);
           if (!alone.ok) return { status: "error", items: report(alone) };
           return wrong(mistakes(compiled.diagnostics, compiled.files, program));
         }
@@ -262,9 +260,8 @@ function start(java: Java, outputs: OutputDecl[]) {
         return { status: checks.close(program.file === 0 ? TESTS : tests), items };
       },
 
-      bytecode: async ({ document, context, firstLine, signal }) => {
-        const hidden = context.filter((c) => c.role === "prelude" || c.role === "setup");
-        const compiled = await java.compile(sources(document.text, hidden), signal);
+      bytecode: async ({ document, signal }) => {
+        const compiled = await java.compile(sources(document.text), signal);
         if (!compiled.ok) return { status: "error", items: report(compiled) };
         const path = compiled.files[0]?.path;
         const source = document.text.split(/\r\n|\n|\r/);
@@ -274,7 +271,7 @@ function start(java: Java, outputs: OutputDecl[]) {
         for (const content of compiled.classes.values()) {
           const listing = listClass(new Uint8Array(content));
           // The reader's classes, not the page's own.
-          const own = listing.lines.filter((l) => l.source >= firstLine);
+          const own = listing.lines.filter((l) => l.source >= document.firstLine);
           if (listing.file !== path || (own.length === 0 && listing.lines.length > 0)) continue;
           const lines = listing.text.split("\n");
           for (const mapping of own)
@@ -303,15 +300,7 @@ function start(java: Java, outputs: OutputDecl[]) {
         };
       },
     },
-  });
+  };
 }
 
-const scope = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
-scope.playground.starting(
-  Promise.all([
-    loadCompiler({ links: true }),
-    fetch("config.json").then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>),
-  ]).then(([java, config]) => start(java, config.outputs)),
-);
+serve(loadCompiler({ links: true }).then(start));

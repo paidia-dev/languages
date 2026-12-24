@@ -8,7 +8,7 @@
  * the next one before a check.
  */
 import type { Position } from "@paidia/protocol";
-import { type CompletionItem, type Document, serve } from "@paidia/worker";
+import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import type { Source } from "../cc/source.ts";
 import { type Library, listLibraries } from "../libraries.ts";
 import { loadCompiler } from "./compiler.ts";
@@ -16,10 +16,6 @@ import { diagnostics, said } from "./messages.ts";
 import type { Names } from "./names.ts";
 import { codeOf, type Kind, pathAt, type Place, Scopes } from "./scope.ts";
 import { sourceOf } from "./source.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 const DEBOUNCE_MS = 250;
 
@@ -46,13 +42,13 @@ function wordEnd(line: string, character: number): number | undefined {
 /** `grid: main.f90, 4, 24-28`: a name and where it is declared. */
 const PLACE = /^([a-z]\w*): \/?(.+), (\d+), (\d+)-(\d+)$/gm;
 
-async function start() {
+async function start(): Promise<Server> {
   const [libraries, names] = await Promise.all([
     listLibraries(),
     fetch("names.json").then((r) => r.json() as Promise<Names>),
   ]);
   const compiler = await loadCompiler(libraries.flatMap((l: Library) => l.files));
-  const documents = new Map<string, Document>();
+  const documents = new Map<string, TextDocument>();
   /** The names of the last text of each document that Flang could read: none, where it could none. */
   const read = new Map<string, Scopes | undefined>();
   /** The last text that was asked where its names are declared. */
@@ -106,7 +102,7 @@ async function start() {
     return { uri, ...(await at(uri, documents.get(uri)?.text ?? "", position)) };
   };
 
-  serve({
+  return {
     name: "fortran",
     capabilities: {
       completionProvider: { triggerCharacters: ["%"] },
@@ -188,7 +184,7 @@ async function start() {
           : (scopes?.uses(path, line) ?? []).map((range) => ({ range }));
       },
     },
-  });
+  };
 }
 
-world.starting(start());
+serve(start());

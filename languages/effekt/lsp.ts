@@ -20,7 +20,8 @@
  * written in the document or in a module it imports, and says so. Completion is lexical
  * (./declarations.ts), because the compiler's JavaScript build exports none.
  */
-import { serve } from "@paidia/worker";
+import type { Diagnostic } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import {
   complete,
   type Declaration,
@@ -32,19 +33,11 @@ import {
   PRELUDE,
   wordAt,
 } from "./declarations.ts";
-import {
-  type Diagnostic,
-  messageOf,
-  type Engine,
-  load,
-  MAIN,
-  ORIGIN,
-  writeMain,
-} from "./engine.ts";
+import { messageOf, type Engine, load, MAIN, ORIGIN, reported, writeMain } from "./engine.ts";
 
 const DEBOUNCE_MS = 300;
 
-function start(engine: Engine) {
+function start(engine: Engine): Server {
   const { compiler } = engine;
 
   /** The last text the compiler checked, whose state `infoAt` reads. */
@@ -54,12 +47,7 @@ function start(engine: Engine) {
     writeMain(compiler, text);
     let diagnostics: Diagnostic[];
     try {
-      diagnostics = Array.from(compiler.typecheck(MAIN), (d) => ({
-        range: { start: d.range?.start ?? ORIGIN, end: d.range?.end ?? d.range?.start ?? ORIGIN },
-        severity: d.severity ?? 1,
-        source: d.source ?? "effekt",
-        message: String(d.message),
-      }));
+      diagnostics = Array.from(compiler.typecheck(MAIN), reported);
     } catch (error) {
       diagnostics = [
         {
@@ -110,7 +98,7 @@ function start(engine: Engine) {
   /** The newest version of each document seen by `diagnose`, to drop a check a later change supersedes. */
   const newest = new Map<string, number>();
 
-  serve({
+  return {
     name: "effekt",
     version: engine.version,
     diagnose: async (document) => {
@@ -139,10 +127,7 @@ function start(engine: Engine) {
     completion: (document, position) =>
       complete(document.text, position, visible(document.text), paths),
     capabilities: { completionProvider: { triggerCharacters: ["."] } },
-  });
+  };
 }
 
-const scope = globalThis as unknown as {
-  playground: { starting(promise: PromiseLike<unknown>): void };
-};
-scope.playground.starting(load().then(start));
+serve(load().then(start));

@@ -1,1 +1,28 @@
-3628800
+3628800Register	Hexadecimal	Signed
+ra (x1)	0x00400048	4194376
+sp (x2)	0x7fffeffc	2147479548
+t0 (x5)	0x00000002	2
+t1 (x6)	0x0000000a	10
+a0 (x10)	0x00375f00	3628800
+a7 (x17)	0x0000000a	10
+pc	Instructions
+0x00400058	128
+Address	Place	Hexadecimal	Value
+0x7fffefb4	stack	0x00000002	2
+0x7fffefb8	stack	0x00400020	4194336
+0x7fffefbc	stack	0x00000003	3
+0x7fffefc0	stack	0x00400020	4194336
+0x7fffefc4	stack	0x00000004	4
+0x7fffefc8	stack	0x00400020	4194336
+0x7fffefcc	stack	0x00000005	5
+0x7fffefd0	stack	0x00400020	4194336
+0x7fffefd4	stack	0x00000006	6
+0x7fffefd8	stack	0x00400020	4194336
+0x7fffefdc	stack	0x00000007	7
+0x7fffefe0	stack	0x00400020	4194336
+0x7fffefe4	stack	0x00000008	8
+0x7fffefe8	stack	0x00400020	4194336
+0x7fffefec	stack	0x00000009	9
+0x7fffeff0	stack	0x00400020	4194336
+0x7fffeff4	stack	0x0000000a	10
+0x7fffeff8	stack	0x00400048	4194376

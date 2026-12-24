@@ -13,7 +13,7 @@
  * A check cannot be interrupted; the host's timeout restarts the worker
  * (the framework's docs/protocol.md §4.4).
  */
-import type { Diagnostic, InspectResult, Item, OutputDecl } from "@paidia/protocol";
+import type { Diagnostic, InspectResult, Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
 import {
   contains,
@@ -27,28 +27,6 @@ import { commands, HOME } from "./commands.ts";
 import type { Run } from "./engine.ts";
 import { GOALS_KIND, goalData, namesFor, tagName } from "./goals.ts";
 import { type Agda, loadAgda, run } from "./load.ts";
-
-const KINDS = ["text/plain", "application/vnd.playground.diagnostics+json"];
-
-const OUTPUTS: OutputDecl[] = [
-  { id: "run", title: "Check", triggers: ["run"], kinds: KINDS, timeoutMs: 120_000 },
-  {
-    id: "goals",
-    title: "Goals",
-    triggers: ["demand"],
-    needs: "position",
-    kinds: [GOALS_KIND, ...KINDS],
-    timeoutMs: 120_000,
-  },
-  {
-    id: "normalise",
-    title: "Normal form",
-    triggers: ["demand"],
-    needs: "selection",
-    kinds: KINDS,
-    timeoutMs: 120_000,
-  },
-];
 
 /** Goals asked for at most, by number: Agda numbers them from 0 and there is no command to ask how many. */
 const MOST_GOALS = 20;
@@ -85,7 +63,6 @@ function start(agda: Agda) {
   serve({
     name: "agda",
     version: "2.9.0",
-    outputs: OUTPUTS,
     produce: {
       run: async ({ document }) => {
         const r = await run(agda, document.text, (f) => [commands.load(f)]);

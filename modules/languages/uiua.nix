@@ -120,7 +120,6 @@ let
                 files = [
                   "run.js"
                   "uiua_playground_bg.wasm"
-                  "config.json"
                 ];
                 policy = "wasm";
               }
@@ -158,7 +157,6 @@ let
         cp ${root}/engine/uiua.tmLanguage.json $out/
         cp ${uiua-wasm}/crates.txt $out/uiua.crates.txt
         cp ${uiua-wasm}/crates.NOTICE.txt $out/uiua.THIRD-PARTY-NOTICES.txt
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { outputs = [ runOutput ]; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in

@@ -13,8 +13,14 @@
  * then waits only for the program. A check cannot be interrupted; the host's time limit restarts
  * this worker (the framework's docs/protocol.md §4.4).
  */
-import type { InspectResult, Item, OutputDecl, Range } from "@paidia/protocol";
-import { type Diagnostic, type Document, type Produced, serve } from "@paidia/worker";
+import type { InspectResult, Item, Range } from "@paidia/protocol";
+import {
+  type Diagnostic,
+  type Produced,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
 import { ending } from "../show.ts";
 import { Compiler, type Hole } from "./compiler.ts";
 import {
@@ -38,6 +44,8 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** The module, checked, as one output needs it. */
 interface Checked {
+  /** The document's line where the reader's code starts. */
+  firstLine: number;
   text: string;
   /** Its name. */
   module: string;
@@ -62,14 +70,14 @@ interface Runner extends Parts {
   execute: Execute;
 }
 
-function start(compiler: Compiler, runner: Runner) {
+function start(compiler: Compiler, runner: Runner): Server {
   /** After it, everything about this document is to be asked before the next `await`. */
-  const check = async ({ text }: Document, firstLine: number): Promise<Checked> => {
+  const check = async ({ text, firstLine }: TextDocument): Promise<Checked> => {
     await compiler.ready();
     const module = moduleName(text);
     const words = (message: string) => shiftLines(message, module, firstLine);
     const found = compiler.check(text).map((d) => ({ ...d, message: words(d.message) }));
-    return { text, module, words, found, failed: found.some(stops) };
+    return { text, firstLine, module, words, found, failed: found.some(stops) };
   };
 
   const refused = ({ found }: Checked): Produced => ({
@@ -78,11 +86,7 @@ function start(compiler: Compiler, runner: Runner) {
   });
 
   /** Why the compiler makes no program of the module. */
-  const uncompiled = (
-    { text, module, words }: Checked,
-    error: string,
-    firstLine: number,
-  ): Produced => {
+  const uncompiled = ({ text, firstLine, module, words }: Checked, error: string): Produced => {
     const main = compiler.definition("main") ?? {
       start: { line: firstLine, character: 0 },
       end: { line: firstLine, character: 1 },
@@ -96,11 +100,11 @@ function start(compiler: Compiler, runner: Runner) {
 
   /** What the REPL says of the selected expression, after `before`. */
   const evaluate = async (
-    document: Document,
+    document: TextDocument,
     range: Range | undefined,
     before: string,
   ): Promise<Produced> => {
-    const checked = await check(document, 0);
+    const checked = await check(document);
     const text = range ? slice(document.text, range) : "";
     const code = withoutComments(text).trim();
     if (range === undefined || code === "")
@@ -131,13 +135,14 @@ function start(compiler: Compiler, runner: Runner) {
       ? `?${name} in the setup`
       : `?${name} at line ${range.start.line - firstLine + 1}`;
 
-  serve({
+  return {
     name: "idris2",
     version: config.version,
-    outputs: config.outputs as OutputDecl[],
+    sideBySide: ["run", "holes", "type", "value", "javascript"],
     produce: {
-      run: async ({ document, firstLine, stdin = "", argv = [], emit, print, signal }) => {
-        const checked = await check(document, firstLine);
+      run: async ({ document, stdin = "", argv = [], emit, print, signal }) => {
+        const { firstLine } = document;
+        const checked = await check(document);
         if (checked.failed) return refused(checked);
         const holes = compiler.holes();
         const made = compiler.scheme();
@@ -149,7 +154,7 @@ function start(compiler: Compiler, runner: Runner) {
           ];
           return { status: "ok", items: [textItem(`${lines.join("\n")}\n`)] };
         }
-        if ("error" in made) return uncompiled(checked, made.error, firstLine);
+        if ("error" in made) return uncompiled(checked, made.error);
 
         const { execute, scheme, ...parts } = runner;
         const program = { ...parts, scheme: await scheme, text: made.program, stdin, argv };
@@ -167,8 +172,9 @@ function start(compiler: Compiler, runner: Runner) {
         };
       },
 
-      holes: async ({ document, range, firstLine }) => {
-        const checked = await check(document, firstLine);
+      holes: async ({ document, range }) => {
+        const { firstLine } = document;
+        const checked = await check(document);
         if (checked.failed) return refused(checked);
         const all = compiler.holes();
         if (all.length === 0)
@@ -213,8 +219,8 @@ function start(compiler: Compiler, runner: Runner) {
 
       value: ({ document, range }) => evaluate(document, range, ""),
 
-      javascript: async ({ document, firstLine }) => {
-        const checked = await check(document, firstLine);
+      javascript: async ({ document }) => {
+        const checked = await check(document);
         if (checked.failed) return refused(checked);
         const made = compiler.javascript();
         if (made === "no main")
@@ -222,7 +228,7 @@ function start(compiler: Compiler, runner: Runner) {
             status: "ok",
             items: [textItem("The compiler makes a script of main, and this module has none.\n")],
           };
-        if ("error" in made) return uncompiled(checked, made.error, firstLine);
+        if ("error" in made) return uncompiled(checked, made.error);
         const script = new TextDecoder().decode(made.program);
         return {
           status: "ok",
@@ -235,7 +241,7 @@ function start(compiler: Compiler, runner: Runner) {
     // its documentation.
     inspect: async ({ document, tag }): Promise<InspectResult | null> => {
       const asked = tagOf(tag);
-      if (asked === undefined || (await check(document, 0)).failed) return null;
+      if (asked === undefined || (await check(document)).failed) return null;
       const { name } = asked;
       const hole = compiler.holes().find((hole) => compare(hole.range.start, asked.at) === 0);
       const premise = hole?.premises.find((premise) => premise.name === name);
@@ -248,7 +254,7 @@ function start(compiler: Compiler, runner: Runner) {
         ...(definition && { definition }),
       };
     },
-  });
+  };
 }
 
 const DIFFERENT =
@@ -259,14 +265,11 @@ const codeItem = (language: string, text: string): Item => ({
   data: { language, text },
 });
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 importScripts("chez.js");
 const parts = loadParts();
 const scheme = bytesOf("scheme.boot");
 const textOf = (name: string) => fetch(name).then((r) => r.text());
-world.starting(
+serve(
   Promise.all([
     Compiler.load(parts),
     parts,

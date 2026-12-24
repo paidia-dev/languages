@@ -11,8 +11,8 @@
  * - A program that never ends is stopped with its worker, on Stop or at the host's limit (the
  *   framework's docs/protocol.md §4.4). A compile cannot be stopped: its result is dropped.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type Diagnostic, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { type Compile, loadCompiler } from "./compiler.ts";
 import { type Ended, type Execute, loadExecute } from "./execute.ts";
 import { hint } from "./hints.ts";
@@ -49,42 +49,15 @@ function ending(said: Ended): string {
   return `Unhandled exception:\n${said.error}\n${said.trace}${note ? `${note}\n` : ""}`;
 }
 
-function start([compile, execute, outputs, site, support]: [
-  Compile,
-  Execute,
-  OutputDecl[],
-  Packages,
-  Support,
-]) {
-  serve({
+function start([compile, execute, site, support]: [Compile, Execute, Packages, Support]): Server {
+  return {
     name: "dart",
     version: __DART_VERSION__,
-    outputs,
+    sideBySide: ["run"],
     produce: {
-      run: async ({ document, context, firstLine, print, stdin, argv, signal }) => {
-        // A host that does not put the hidden lines into the document sends them apart.
-        const before = context
-          .filter((c) => c.role === "prelude" || c.role === "setup")
-          .map((c) => `${c.text}\n`)
-          .join("");
-        const text = before + document.text;
-        const added = before.split("\n").length - 1;
-        const hidden = added + firstLine;
-        const listed = (found: Diagnostic[]): Item[] =>
-          found.length === 0
-            ? []
-            : [
-                {
-                  kind: DIAGNOSTICS,
-                  data: found.map((d) => ({
-                    ...d,
-                    range: {
-                      start: { ...d.range.start, line: Math.max(0, d.range.start.line - added) },
-                      end: { ...d.range.end, line: Math.max(0, d.range.end.line - added) },
-                    },
-                  })),
-                },
-              ];
+      run: async ({ document: { text, firstLine }, print, stdin, argv, signal }) => {
+        const listed = (data: Diagnostic[]): Item[] =>
+          data.length === 0 ? [] : [{ kind: DIAGNOSTICS, data }];
 
         const { wasm, js, map, messages, failure } = await compile(program(text, site, support));
         // Stopped meanwhile: the program is not to start.
@@ -92,15 +65,15 @@ function start([compile, execute, outputs, site, support]: [
         const marks = diagnostics(
           messages,
           text,
-          hidden,
+          firstLine,
           site.packages.map(({ name }) => name),
         );
         if (!wasm || !js || !map) {
           if (!marks.some((d) => d.severity === 1))
             marks.push({
               range: {
-                start: { line: hidden, character: 0 },
-                end: { line: hidden, character: 0 },
+                start: { line: firstLine, character: 0 },
+                end: { line: firstLine, character: 0 },
               },
               severity: 1,
               source: "dart",
@@ -110,7 +83,7 @@ function start([compile, execute, outputs, site, support]: [
         }
 
         const said = await execute(
-          { wasm, js, map, hidden, argv: argv ?? [], input: stdin ?? "" },
+          { wasm, js, map, hidden: firstLine, argv: argv ?? [], input: stdin ?? "" },
           print,
           signal,
         );
@@ -123,24 +96,19 @@ function start([compile, execute, outputs, site, support]: [
             ...(end === ""
               ? []
               : [{ kind: "text/x-ansi", id: "end", data: { stream: "stderr", text: end } }]),
-            ...listed("error" in said ? [...marks, ...mark(said, text, hidden)] : marks),
+            ...listed("error" in said ? [...marks, ...mark(said, text, firstLine)] : marks),
           ],
         };
       },
     },
-  });
+  };
 }
 
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
-
 const json = async <T>(path: string): Promise<T> => (await fetch(path)).json() as Promise<T>;
-world.starting(
+serve(
   Promise.all([
     loadCompiler(),
     loadExecute(),
-    json<{ outputs: OutputDecl[] }>("config.json").then(({ outputs }) => outputs),
     json<Packages>("packages.json"),
     json<Support>("support.json"),
   ]).then(start),

@@ -1,5 +1,5 @@
 /** What the .NET packages' checks share: a package started as the sandbox frame starts it, and asked. */
-import { type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 
 export interface Range {
@@ -23,12 +23,17 @@ export async function started(dir: string, roles?: ("lsp" | "outputs")[]) {
   async function produce(
     output: string,
     text: string,
-    more: Record<string, unknown> = {},
-    told: RunOptions = {},
+    { firstLine = 0, ...more }: Record<string, unknown> & { firstLine?: number } = {},
+    told: ProduceOptions = {},
   ): Promise<Answer> {
     const uri = open(text);
     const { status, items } = await pkg.produce(
-      { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand", ...more },
+      {
+        output,
+        textDocument: { uri, text, firstLine },
+        trigger: output === "run" ? "run" : "demand",
+        ...more,
+      },
       { timeoutMs: 240_000, ...told },
     );
     pkg.notify("textDocument/didClose", { textDocument: { uri } });
@@ -71,7 +76,10 @@ export async function started(dir: string, roles?: ("lsp" | "outputs")[]) {
     pkg,
     open,
     produce,
-    run: (text: string, more?: Record<string, unknown>, told?: RunOptions) =>
-      produce("run", text, more, told),
+    run: (
+      text: string,
+      more?: Record<string, unknown> & { firstLine?: number },
+      told?: ProduceOptions,
+    ) => produce("run", text, more, told),
   };
 }

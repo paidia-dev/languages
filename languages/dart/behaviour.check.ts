@@ -7,32 +7,29 @@
  *   node languages/dart/behaviour.check.ts <package-dir>
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import { type RunOptions, startPackage } from "@paidia/core/conformance";
+import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
-interface Given extends RunOptions {
-  /** Hidden lines that are sent apart, by their role. */
-  before?: { role: "prelude" | "setup"; text: string }[];
+interface Given extends ProduceOptions {
+  /** How many lines of the text are the page's own, before the reader's. */
   firstLine?: number;
 }
 
 let opened = 0;
 
-async function produce(text: string, { before, firstLine, ...how }: Given = {}) {
+async function produce(text: string, { firstLine = 0, ...how }: Given = {}) {
   const uri = `playground:///run/${opened++}.dart`;
   pkg.open(text, { uri });
   try {
     return await pkg.produce(
       {
         output: "run",
-        textDocument: { uri },
+        textDocument: { uri, text, firstLine },
         trigger: "run",
-        ...(firstLine === undefined ? {} : { firstLine }),
-        ...(before ? { context: before.map((c) => ({ name: c.role, ...c })) } : {}),
       },
       { timeoutMs: 60_000, ...how },
     );
@@ -91,18 +88,11 @@ expect(
   ].join("\n"),
 );
 expect(
-  "a hidden setup that is sent apart is before the reader's first line",
-  await run('void main() {\n  print(twice(4));\n  print(twice("a"));\n}\n', {
-    before: [{ role: "setup", text: HIDDEN }],
+  "a name of the hidden lines is there, and its wrong use is marked in the reader's",
+  await run(`${HIDDEN}void main() {\n  print(twice(4));\n  print(twice("a"));\n}\n`, {
+    firstLine: 2,
   }),
-  "error\nmark 3:15 The argument type 'String' can't be assigned to the parameter type 'int'.",
-);
-expect(
-  "a hidden prelude is there too",
-  await run("void main() => print(one);\n", {
-    before: [{ role: "prelude", text: "const one = 1;\n" }],
-  }),
-  "ok\n1\n",
+  "error\nmark 5:15 The argument type 'String' can't be assigned to the parameter type 'int'.",
 );
 expect(
   "an error in a function given to a library has the program's calls only",

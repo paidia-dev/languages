@@ -1,2 +1,44 @@
 (Fn (Int) (Int))
 (Int)
+ok (fail (check (type-of (Empty) $bad)))
+Type -> Int
+Type -> Fn
+Fn -> Type 1
+Fn -> Type 2
+Term -> Const 1
+Term -> Name "x"
+Term $id -> Lam "x"
+Lam "x" -> Type 2
+Lam "x" -> Term 3
+Term $good -> App
+App -> Term $id 1
+App -> Term 2
+Term $bad -> App
+App -> Term 1
+App -> Term $id 2
+Context -> Empty
+Context -> With "x"
+With "x" -> Context 1
+With "x" -> Type 3
+wanted -> Context 1
+wanted -> Term $good 2
+wanted -> Context 1
+wanted -> Term $bad 2
+wanted -> Context 1
+wanted -> Term $id 2
+wanted -> Context 1
+wanted -> Term 2
+wanted -> Context 1
+wanted -> Term 2
+Type -> type-of
+type-of -> Context 1
+type-of -> Term 2
+Type -> type-of
+type-of -> Context 1
+type-of -> Term 2
+Type -> type-of
+type-of -> Context 1
+type-of -> Term $id 2
+Type -> type-of
+type-of -> Context 1
+type-of -> Term $good 2

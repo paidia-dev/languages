@@ -1,1 +1,18 @@
 derivable in NK
+((a → b) → a) → a    RAA
+  ⊥    ¬E
+    [¬(((a → b) → a) → a)]⁶    hypothesis
+    ((a → b) → a) → a    →I
+      a    RAA
+        ⊥    ¬E
+          [¬a]⁴    hypothesis
+          a    →E
+            [(a → b) → a]⁵    hypothesis
+            a → b    RAA
+              ⊥    ¬E
+                [¬(a → b)]³    hypothesis
+                a → b    →I
+                  b    RAA
+                    ⊥    ¬E
+                      [¬a]⁴    hypothesis
+                      [a]²    hypothesis

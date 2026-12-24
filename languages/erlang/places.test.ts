@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { range, setupFiles } from "./places.ts";
+import { range } from "./places.ts";
 
 const text = '-module(a).\nmain() ->\n    io:format("é𝄞", [Nmae]).\n';
 
@@ -20,17 +20,4 @@ test("a line alone is the line's text, no place the start", () => {
     start: { line: 0, character: 0 },
     end: { line: 0, character: 0 },
   });
-});
-
-test("a page's modules are compiled under their own names", () => {
-  expect(
-    setupFiles([
-      { uri: "a", role: "prelude", text: "-module(shapes).\n" },
-      { uri: "b", role: "setup", text: "f() -> 1.\n" },
-      { uri: "c", role: "other", text: "" },
-    ] as never),
-  ).toEqual([
-    { text: "-module(shapes).\n", file: "shapes.erl" },
-    { text: "f() -> 1.\n", file: "setup2.erl" },
-  ]);
 });

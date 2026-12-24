@@ -1,0 +1,5 @@
+{
+  "greeting": "/nix/store/i832nbn9bqwwf605l20wihxssa233spg-greeting",
+  "hello": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello",
+  "output": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello"
+}

@@ -206,7 +206,7 @@ let
         cp ${erlang-licenses}/*.txt $out/
         rm $out/atomvm.LICENSE.txt
         cp ${elixir.src}/LICENSE $out/elixir.LICENSE.txt
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version outputs; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
         cp -r ${root}/examples $out/examples
       '';
     in

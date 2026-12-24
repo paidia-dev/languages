@@ -207,8 +207,7 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.f90";
-            # The text without its colours.
-            expectedOutputs.run = "examples/${e.file}.expected";
+            expected.run = "examples/${e.file}.expected";
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
@@ -217,7 +216,6 @@ let
       config = pkgs.writeText "config.json" (
         builtins.toJSON {
           inherit (toolchain) version;
-          inherit outputs;
         }
       );
       src = pkgs.runCommand "playground-${id}-files" { } ''

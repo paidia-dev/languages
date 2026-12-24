@@ -1,2 +1,4 @@
 main.erl:6:32: variable 'Nmae' is unbound, did you mean 'Name'?
 main.erl:7:5: function lenght/1 undefined
+6:32 error: variable 'Nmae' is unbound, did you mean 'Name'?
+7:5 error: function lenght/1 undefined

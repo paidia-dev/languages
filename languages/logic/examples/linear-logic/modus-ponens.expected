@@ -1,1 +1,4 @@
 provable in classical linear logic (MLL)
+⊢ A⊥, A ⊗ B⊥, B    ⊗
+  ⊢ A⊥, A    ax
+  ⊢ B⊥, B    ax

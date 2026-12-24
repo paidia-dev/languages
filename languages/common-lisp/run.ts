@@ -11,18 +11,14 @@
  *
  * The last two evaluate the definitions before that form first, and nothing else.
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type ProduceContext, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
 import { Lines } from "../scheme/reader.ts";
 import { loadExecute } from "./execute.ts";
 import { definitions } from "./names.ts";
-import { charactersBefore, formAt, offsetOf, type Part, placed, plain } from "./places.ts";
+import { charactersBefore, formAt, MAIN, offsetOf, placed, plain } from "./places.ts";
 import type { End } from "./program.ts";
 import { listAt, read, type Span } from "./reader.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
@@ -76,34 +72,31 @@ function said(end: End): { message: string; type?: string } | undefined {
 }
 
 /** How an error's text and marks look in the document, for a program that failed. */
-function report(end: End, parts: Part[], text: string): Item[] {
+function report(end: End, { text, firstLine, codeStart }: TextDocument): Item[] {
   const words = said(end);
   if (!words) return [];
-  const part = parts.find((p) => p.name === end.part) ?? parts.at(-1);
-  if (!part) return [ended(`${words.message}\n`)];
   const { failure } = end;
-  let offset = offsetOf(part.text, end.form ?? 0);
+  let offset = offsetOf(text, end.form ?? 0);
   let { message } = words;
   if (failure?.at !== undefined) {
-    const at = offsetOf(part.text, failure.at);
+    const at = offsetOf(text, failure.at);
     if (failure.type === "END-OF-FILE") {
       // Where it is not closed says more than where the text ends.
-      const open = read(part.text).errors.findLast((e) => e.start >= offset);
+      const open = read(text).errors.findLast((e) => e.start >= offset);
       if (open) offset = open.start;
       message = open?.message ?? "The program ends inside this form";
     } else offset = Math.max(offset, at - 1);
   }
 
+  const place = (at: number) => placed(text, firstLine, at);
   const own = new Map(
-    parts.flatMap((p) =>
-      definitions(p.text)
-        .reverse()
-        .map((d) => [d.name, placed(p, d.atom.start)] as const),
-    ),
+    definitions(text)
+      .reverse()
+      .map((d) => [d.name, place(d.atom.start)] as const),
   );
   const calls = (failure?.calls ?? []).flatMap(({ name, standard }) => {
-    const place = own.get(name);
-    if (place) return `  in ${name} (${place})`;
+    const defined = own.get(name);
+    if (defined) return `  in ${name} (${defined})`;
     // Of Common Lisp's own functions only those that the program has methods of.
     return standard ? [] : `  in ${name}`;
   });
@@ -116,8 +109,8 @@ function report(end: End, parts: Part[], text: string): Item[] {
     !message.startsWith(words.type)
       ? `${words.type}: `
       : "";
-  const items = [ended(`${[`${placed(part, offset)}: ${type}${message}`, ...calls].join("\n")}\n`)];
-  if (part.document && !placed(part, offset).startsWith("setup"))
+  const items = [ended(`${[`${place(offset)}: ${type}${message}`, ...calls].join("\n")}\n`)];
+  if (offset >= codeStart)
     items.push({
       kind: DIAGNOSTICS,
       data: [
@@ -132,15 +125,8 @@ function report(end: End, parts: Part[], text: string): Item[] {
   return items;
 }
 
-async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
+async function start(): Promise<Server> {
   const execute = await loadExecute();
-
-  const partsOf = ({ context, document, firstLine }: ProduceContext): Part[] => [
-    ...context
-      .filter((c) => c.role === "prelude" || c.role === "setup")
-      .map(({ text }, i) => ({ name: `setup ${i}`, text, hidden: 0, document: false })),
-    { name: "main.lisp", text: document.text, hidden: firstLine, document: true },
-  ];
 
   /** The definitions before the form at the cursor, and that form. */
   const atCursor =
@@ -158,23 +144,17 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
           status: "ok",
           items: [{ kind: "text/plain", data: "Put the cursor in a form." }],
         };
-      const parts = partsOf(given);
-      const main = parts.at(-1) as Part;
-      const before = [
-        ...parts.slice(0, -1).flatMap((p) => sources(p)),
-        ...sources(main, top.start),
-      ];
       const [start = 0] = charactersBefore(text, [form.start]);
       const items: Item[] = [];
       const end = await execute(
         call,
-        `(:definitions (${before.join(" ")}) :form ${place(main, start, form)})`,
+        `(:definitions (${sources(text, top.start).join(" ")}) :form ${source(text, start, form)})`,
         (some) => items.push(...some),
         signal,
       );
-      const failed = report(end, parts, text).filter((i) => i.kind !== DIAGNOSTICS);
+      const failed = report(end, document).filter((i) => i.kind !== DIAGNOSTICS);
       if (failed.length > 0) {
-        const itself = end.part === main.name && end.form === start;
+        const itself = end.form === start;
         const why = "This form needs those before it, and one of them fails:\n";
         return {
           status: "error",
@@ -205,30 +185,25 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
       };
     };
 
-  serve({
+  return {
     name: "common-lisp",
-    outputs,
     reset() {},
+    sideBySide: ["run", "expand", "bytecode"],
     produce: {
       async run(given) {
         const { document, stdin, argv, emit, input, signal } = given;
-        const parts = partsOf(given);
-        const request = parts.map((part) => {
-          // The values of what the reader does not see are not shown.
-          const shown = part.document
-            ? [...part.text.split("\n").slice(0, part.hidden).join("\n")].length
-            : "nil";
-          return `(${lisp(part.name)} ${lisp(part.text)} ${shown})`;
-        });
+        const { text, codeStart } = document;
+        // The values of what the reader does not see are not shown.
+        const shown = [...text.slice(0, codeStart)].length;
         const end = await execute(
           "run",
           // The page's text goes in whole; without one each line that the program reads is asked for.
-          `(:parts (${request.join(" ")}) :input ${stdin ? lisp(stdin) : "nil"} :arguments (${(argv ?? []).map(lisp).join(" ")}))`,
+          `(:parts ((${lisp(MAIN)} ${lisp(text)} ${shown})) :input ${stdin ? lisp(stdin) : "nil"} :arguments (${(argv ?? []).map(lisp).join(" ")}))`,
           emit,
           signal,
           input,
         );
-        const items = report(end, parts, document.text);
+        const items = report(end, document);
         if (items.length > 0) return { status: "error", items };
         if (end.ending && "exit" in end.ending && end.ending.exit !== 0)
           return {
@@ -240,7 +215,7 @@ async function start({ outputs }: { outputs: OutputDecl[] }): Promise<void> {
       expand: atCursor("expand"),
       bytecode: atCursor("bytecode"),
     },
-  });
+  };
 }
 
 /** ECL's listing of a function without the constants it begins with, its columns with spaces. */
@@ -253,24 +228,18 @@ const listing = (text: string) =>
     )
     .join("\n");
 
-/** A form for the driver: the name of its part, where in that it begins, in characters, its text. */
-const place = (part: Part, start: number, form: Span) =>
-  `(${lisp(part.name)} ${start} ${lisp(part.text.slice(form.start, form.end))})`;
+/** A form for the driver: where in the text it begins, in characters, and what it is. */
+const source = (text: string, start: number, form: Span) =>
+  `(${lisp(MAIN)} ${start} ${lisp(text.slice(form.start, form.end))})`;
 
-/** The forms of a part, up to an offset. */
-function sources(part: Part, to = part.text.length): string[] {
-  const forms = read(part.text).forms.filter(
-    (f) => f.end <= to && !(f.type === "list" && !f.closed),
-  );
+/** The forms of a text that end before an offset. */
+function sources(text: string, to: number): string[] {
+  const forms = read(text).forms.filter((f) => f.end <= to && !(f.type === "list" && !f.closed));
   const starts = charactersBefore(
-    part.text,
+    text,
     forms.map((f) => f.start),
   );
-  return forms.map((form) => place(part, starts.next().value as number, form));
+  return forms.map((form) => source(text, starts.next().value as number, form));
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then(start),
-);
+serve(start());

@@ -16,10 +16,10 @@
 import {
   type CompletionItem,
   type Diagnostic,
-  type Document,
   type Position,
   serve,
   type Server,
+  type TextDocument,
 } from "@paidia/worker";
 
 interface Session {
@@ -35,21 +35,6 @@ declare const wasm_bindgen: {
   Session: new (sysroot: string) => Session;
 };
 
-const OUTPUTS = [
-  {
-    id: "expand",
-    title: "Expand macro",
-    triggers: ["demand"],
-    needs: "position",
-    kinds: [
-      "application/vnd.playground.code+json",
-      "text/plain",
-      "application/vnd.playground.diagnostics+json",
-    ],
-    timeoutMs: 20000,
-  },
-] satisfies NonNullable<Server["outputs"]>;
-
 async function create(): Promise<Session> {
   const [, sysroot] = await Promise.all([
     wasm_bindgen({ module_or_path: fetch("rust_analysis_bg.wasm") }),
@@ -63,12 +48,12 @@ async function create(): Promise<Session> {
   return session;
 }
 
-function start(created: Session) {
+function start(created: Session): Server {
   let session = created;
   let loaded: { uri: string; text: string } | undefined;
 
   /** The analysis, holding this document's text. */
-  const load = (document: Document): Session => {
+  const load = (document: TextDocument): Session => {
     if (loaded?.uri !== document.uri || loaded.text !== document.text) {
       session.set_text(document.text);
       loaded = { uri: document.uri, text: document.text };
@@ -77,7 +62,7 @@ function start(created: Session) {
   };
 
   /** A panic in WebAssembly leaves the instance unusable: start over. */
-  const guarded = async <T>(document: Document, f: (s: Session) => T): Promise<T> => {
+  const guarded = async <T>(document: TextDocument, f: (s: Session) => T): Promise<T> => {
     try {
       return f(load(document));
     } catch (error) {
@@ -87,10 +72,9 @@ function start(created: Session) {
     }
   };
 
-  serve({
+  return {
     name: "rust-analyzer",
     capabilities: { completionProvider: { triggerCharacters: [".", ":"] } },
-    outputs: OUTPUTS,
     diagnose: (document) =>
       guarded(document, (s) => {
         const found = JSON.parse(s.diagnostics()) as (Diagnostic & { unnecessary?: boolean })[];
@@ -131,9 +115,7 @@ function start(created: Session) {
         };
       },
     },
-  });
+  };
 }
 
-(
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground.starting(create().then(start));
+serve(create().then(start));

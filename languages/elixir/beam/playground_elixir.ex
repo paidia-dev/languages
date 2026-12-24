@@ -111,14 +111,11 @@ defmodule :playground_elixir do
 
   ## Running
 
-  defp script(%{"file" => file, "setup" => setup} = request) do
+  defp script(%{"file" => file} = request) do
     :io.setopts([:binary])
 
     Code.with_diagnostics([log: true], fn ->
-      ended(fn ->
-        for %{"text" => t, "file" => f} <- setup, do: Code.compile_string(t, f)
-        program(request, file)
-      end)
+      ended(fn -> program(request, file) end)
       |> at_exit()
     end)
   after
@@ -126,15 +123,10 @@ defmodule :playground_elixir do
   end
 
   # The program without what it asked to run at its end, then the page's tests, by ExUnit.
-  defp tests(%{"file" => file, "setup" => setup, "tests" => tests, "mark" => mark} = request) do
+  defp tests(%{"file" => file, "tests" => tests, "mark" => mark} = request) do
     {result, _} =
       program =
-      Code.with_diagnostics(fn ->
-        ended(fn ->
-          for %{"text" => t, "file" => f} <- setup, do: Code.compile_string(t, f)
-          program(request, file)
-        end)
-      end)
+      Code.with_diagnostics(fn -> ended(fn -> program(request, file) end) end)
 
     with {:status, 0} <- result,
          {{:status, 0}, _} <- compiled(tests) do

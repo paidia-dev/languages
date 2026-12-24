@@ -35,7 +35,7 @@ interface Harness {
     uri: string,
     output?: string,
     at?: Position,
-    input?: Pick<Parameters<Engine["produce"]>[0], "stdin" | "argv" | "context">,
+    input?: Pick<Parameters<Engine["produce"]>[0], "stdin" | "argv" | "tests">,
   ): Promise<{ streamed: Item[]; result: Produced }>;
   /** A button an item offered, pressed. */
   action(

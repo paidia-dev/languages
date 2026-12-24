@@ -1,2 +1,5 @@
 valid in classical logic
+∀x. P(x) ⊢ ∃x. P(x)    ∀L
+  ∀x. P(x), P(a) ⊢ ∃x. P(x)    ∃R
+    P(a) ⊢ P(a), ∃x. P(x)    ax
 no countermodel: valid in classical logic

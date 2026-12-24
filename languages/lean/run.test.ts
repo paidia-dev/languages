@@ -28,7 +28,7 @@ describe("renderRun", () => {
     ]);
   });
 
-  it("hides the output of hidden text before the document, and places what follows it at its end", () => {
+  it("hides the output of the page's lines, and places what follows the document at its end", () => {
     const rendered = renderRun(
       [
         { range: at(0), severity: 3, message: "setup" },
@@ -73,15 +73,9 @@ describe("main", () => {
     expect(text.startsWith("\n")).toBe(true);
   });
 
-  it("follows the document and its tests; hidden text before it shifts its lines", () => {
-    expect(compose("doc", [{ text: "test", role: "tests" }], "run")).toEqual({
-      text: "doc\ntest\nrun",
-      offset: 0,
-    });
-    expect(compose("doc", [{ text: "a\nb", role: "prelude" }], "")).toEqual({
-      text: "a\nb\ndoc",
-      offset: 2,
-    });
+  it("follows the document and its tests", () => {
+    expect(compose("doc", "test", "run")).toBe("doc\ntest\nrun");
+    expect(compose("doc", "", "")).toBe("doc");
   });
 });
 

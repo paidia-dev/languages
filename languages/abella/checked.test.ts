@@ -106,7 +106,7 @@ describe("Checked", () => {
     const checked = documents.open("a", "one. two. three.", "[]");
     const stop = new AbortController();
     // The first command tells the host what runs: Stop comes while it does.
-    const ctx = { firstLine: 0, signal: stop.signal, step: () => stop.abort() };
+    const ctx = { document: { firstLine: 0 }, signal: stop.signal, step: () => stop.abort() };
     expect(await checked.advance(3, stepping(ctx, checked, 1000))).toEqual({ done: 1 });
     expect(fake.ran).toEqual(["one."]);
   });

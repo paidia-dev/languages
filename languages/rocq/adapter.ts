@@ -15,7 +15,14 @@
  * as the goal holds it, anything else as Rocq's `About` prints it, checked in a hidden
  * copy of the document up to where the goals were asked.
  */
-import { ErrorCodes, METHOD, METHODS, type OutputDecl, PROTOCOL_VERSION } from "@paidia/protocol";
+import {
+  type DocumentContextParams,
+  ErrorCodes,
+  METHOD,
+  type ProduceParams,
+  PROTOCOL_VERSION,
+  renameUris,
+} from "@paidia/protocol";
 import {
   DIAGNOSTICS_EVERY,
   MOST_DIAGNOSTICS,
@@ -50,8 +57,6 @@ export interface AdapterOptions {
   server: { post(message: string): void; listen(handler: (message: unknown) => void): void };
   /** The directory coq-lsp takes the documents to be in, as a `file:` URI that ends with `/`. */
   root: string;
-  /** The outputs the package's manifest declares. */
-  outputs: readonly OutputDecl[];
   /** What a document can require. */
   theories: SiteTheories;
 }
@@ -139,18 +144,6 @@ const NOT_FOUND = /^Cannot find a physical path bound to logical path/;
 
 const isStopped = (error: unknown) => error instanceof Rpc && error.message === STOPPED;
 
-/** The fields that name a document in the messages that coq-lsp takes and sends. */
-const URI_KEYS = new Set(["uri", "targetUri", "rootUri"]);
-
-/** Rewrites the URIs of a JSON value with `change`. */
-function rewrite(value: unknown, change: (uri: string) => string, key = ""): unknown {
-  if (typeof value === "string") return URI_KEYS.has(key) ? change(value) : value;
-  if (Array.isArray(value)) return value.map((v) => rewrite(v, change));
-  if (typeof value === "object" && value !== null)
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rewrite(v, change, k)]));
-  return value;
-}
-
 /** The document that a request's `params` name. */
 const documentOf = (params: unknown) =>
   (params as { textDocument?: { uri?: string } } | undefined)?.textDocument?.uri;
@@ -190,7 +183,7 @@ const aboutDocument = (diagnostic: Json) =>
  * Starts the adapter between the host and coq-lsp; it runs until either side ends. `idle` says
  * whether the server has nothing left to check.
  */
-export function adapt({ host, server, root, outputs, theories }: AdapterOptions): {
+export function adapt({ host, server, root, theories }: AdapterOptions): {
   idle(): boolean;
 } {
   // A document is `playground:///<id>/<name>.v` for the host. coq-lsp takes the file's
@@ -215,6 +208,8 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
   const uriToHost = (s: string) => (s.startsWith("file:") ? (toHostUri.get(s) ?? OUTSIDE) : s);
 
   const documents = new Map<string, Open>();
+  /** The line where the reader's code starts in each, after the page's own (`documentContext`). */
+  const firstLines = new Map<string, number>();
   /** The latest diagnostics coq-lsp published for each document, with their version. */
   const diagnostics = new Map<string, { version: number; list: Json[] }>();
   /** Whether the server has nothing left to check (`$/coq/serverStatus`). */
@@ -248,7 +243,7 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
   let initializeId: number | string | undefined;
 
   const send = (message: Json) => host.post(JSON.stringify({ jsonrpc: "2.0", ...message }));
-  const toServer = (message: Json) => server.post(JSON.stringify(rewrite(message, uriToServer)));
+  const toServer = (message: Json) => server.post(JSON.stringify(renameUris(message, uriToServer)));
 
   function newsOf(uri: string) {
     let known = news.get(uri);
@@ -351,7 +346,7 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
         return;
       }
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return;
-    const message = rewrite(raw, uriToHost) as Json;
+    const message = renameUris(raw, uriToHost) as Json;
     if (message["jsonrpc"] !== "2.0") return;
     const id = message["id"];
     const method = message["method"];
@@ -368,7 +363,7 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
         result.capabilities = {
           ...result.capabilities,
           experimental: {
-            playground: { version: PROTOCOL_VERSION, outputs, features: FEATURES },
+            playground: { version: PROTOCOL_VERSION, features: FEATURES },
           },
         };
       }
@@ -515,12 +510,18 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
         const uri = (params as { textDocument: { uri: string } }).textDocument.uri;
         outdated(uri, "the document was closed");
         documents.delete(uri);
+        firstLines.delete(uri);
         diagnostics.delete(uri);
         busy.delete(uri);
         news.get(uri)?.diagnostics.stop();
         news.get(uri)?.checking.stop();
         news.delete(uri);
         break;
+      }
+      case METHOD.documentContext.name: {
+        const { textDocument, firstLine } = params as unknown as DocumentContextParams;
+        firstLines.set(textDocument.uri, firstLine);
+        return;
       }
       case METHOD.viewRange.name: {
         const p = params as { textDocument: { uri: string }; range: Range };
@@ -552,10 +553,10 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
       case "textDocument/definition":
         void afterChecking(message);
         return;
-      case METHODS.produce:
-      case METHODS.action:
-      case METHODS.reset:
-      case METHODS.release:
+      case METHOD.produce.name:
+      case METHOD.action.name:
+      case METHOD.reset.name:
+      case METHOD.release.name:
       case METHOD.step.name:
       case METHOD.inspect.name:
         void playground(method, id, params ?? {});
@@ -677,14 +678,14 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
   // --- playground/* ----------------------------------------------------------
 
   async function playground(method: string, id: number | string | undefined, params: Json) {
-    if (method === METHODS.release) return;
+    if (method === METHOD.release.name) return;
     if (id === undefined) return;
-    if (method === METHODS.reset) {
+    if (method === METHOD.reset.name) {
       send({ id, result: null });
       return;
     }
     const { signal, entry } = track(id, documentOf(params));
-    if (method === METHODS.produce)
+    if (method === METHOD.produce.name)
       entry.begins = () => send({ method: METHOD.items.name, params: { request: id, items: [] } });
     try {
       send({ id, result: await answer(method, params, entry, signal) });
@@ -702,7 +703,11 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
     entry: Running,
     signal: AbortSignal,
   ): Promise<unknown> {
-    if (method !== METHODS.produce && method !== METHOD.step.name && method !== METHOD.inspect.name)
+    if (
+      method !== METHOD.produce.name &&
+      method !== METHOD.step.name &&
+      method !== METHOD.inspect.name
+    )
       throw new Rpc(ErrorCodes.MethodNotFound, `unknown ${method}`);
     const uri = (params["textDocument"] as { uri: string }).uri;
     const doc = documents.get(uri);
@@ -738,13 +743,7 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
       );
       return tagged ? goalsItems(reply, position) : renderGoals(reply);
     }
-    if (output === "run")
-      return check(
-        doc,
-        (params["context"] as { text: string; role: string }[] | undefined) ?? [],
-        entry,
-        signal,
-      );
+    if (output === "run") return check(doc, params as unknown as ProduceParams, entry, signal);
     throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
   }
 
@@ -936,27 +935,27 @@ export function adapt({ host, server, root, outputs, theories }: AdapterOptions)
   }
 
   /**
-   * Checks the whole document and gives what its commands printed. With hidden
-   * files (`context`) the server checks a copy of prelude, setup, the document
-   * and tests in one, and the results are mapped back to the document's lines.
+   * Checks the whole text to run and gives what its commands printed. With tests, or of a
+   * text that is not the document's, the server checks a copy with the tests at its end.
    */
   async function check(
     doc: Open,
-    context: { text: string; role: string }[],
+    { textDocument, tests = "" }: ProduceParams,
     entry: Running,
     signal: AbortSignal,
   ): Promise<{ status: "ok" | "error"; items: unknown[] }> {
-    const leading = context.filter((c) => c.role !== "tests").map((c) => c.text);
-    const trailing = context.filter((c) => c.role === "tests").map((c) => c.text);
-    const lines = doc.text.split("\n").length;
-    if (leading.length === 0 && trailing.length === 0)
-      return renderRun(await checked(doc, entry, signal), 0, lines);
-    const head = leading.length > 0 ? `${leading.join("\n")}\n` : "";
-    const offset = head === "" ? 0 : head.split("\n").length - 1;
-    const text = head + doc.text + (trailing.length > 0 ? `\n${trailing.join("\n")}` : "");
-    return hidden(doc, text, async (copy) => {
+    const { text = doc.text } = textDocument;
+    const firstLine =
+      textDocument.text === undefined
+        ? (firstLines.get(doc.uri) ?? 0)
+        : (textDocument.firstLine ?? 0);
+    const lines = text.split("\n").length;
+    const checkedText = tests === "" ? text : `${text}\n${tests}`;
+    if (checkedText === doc.text)
+      return renderRun(await checked(doc, entry, signal), firstLine, lines);
+    return hidden(doc, checkedText, async (copy) => {
       entry.copy = copy.uri;
-      return renderRun(await checked(copy, entry, signal), offset, lines);
+      return renderRun(await checked(copy, entry, signal), firstLine, lines);
     });
   }
 

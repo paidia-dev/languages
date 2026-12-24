@@ -13,7 +13,7 @@ export interface Case {
   setup?: string;
   /**
    * The status or `timeout`, then a line for each verdict (`ok name`, `FAIL name: message`), then one
-   * for each place in the reader's code (`at 2:5 message`, counted from 1).
+   * for each place in the code (`at 2:5 message`, counted from 1 at the reader's first line).
    */
   gives: string | RegExp;
   /** The limit of each test, for one that never ends. */
@@ -30,17 +30,16 @@ export async function checkTests(dir: string | undefined, extension: string, cas
   if (!dir) throw new Error("usage: tests.check.ts <package-dir>");
   const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
   let failed = 0;
-  for (const [index, { name, code, tests, setup, gives, timeoutMs }] of cases.entries()) {
-    const uri = pkg.open(code, { uri: `playground:///check/${index}${extension}` });
+  for (const [index, { name, code, tests, setup = "", gives, timeoutMs }] of cases.entries()) {
+    const text = `${setup}${code}`;
+    const firstLine = setup.split("\n").length - 1;
+    const context = { firstLine, codeStart: setup.length, afterLength: 0, files: [] };
+    const uri = pkg.open(text, { uri: `playground:///check/${index}${extension}`, context });
     const shown: { id?: string | undefined; kind: string; data?: unknown }[] = [];
-    const context = [
-      ...(setup === undefined ? [] : [{ name: "setup", text: setup, role: "setup" as const }]),
-      { name: "tests", text: tests, role: "tests" as const },
-    ];
     const began = performance.now();
     const status = await pkg
       .produce(
-        { output: "check", textDocument: { uri }, trigger: "run", context },
+        { output: "check", textDocument: { uri }, trigger: "run", tests },
         { timeoutMs: timeoutMs ?? 120_000, onItems: (items) => shown.push(...items) },
       )
       .then(
@@ -64,7 +63,7 @@ export async function checkTests(dir: string | undefined, extension: string, cas
       if (kind.includes("diagnostics"))
         return (data as Place[]).map(
           ({ range: { start }, message }) =>
-            `at ${start.line + 1}:${start.character + 1} ${message}`,
+            `at ${start.line + 1 - firstLine}:${start.character + 1} ${message}`,
         );
       return [`${kind} ${JSON.stringify(data)}`];
     });

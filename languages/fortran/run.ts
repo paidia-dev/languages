@@ -8,8 +8,8 @@
  * Nothing can interrupt a program from outside, so one that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { type Produced, type ProduceContext, serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { llvmIr, wasmText } from "../cc/listing.ts";
 import type { Source } from "../cc/source.ts";
 import { available, type Library, listLibraries } from "../libraries.ts";
@@ -21,12 +21,7 @@ import { producedOf } from "./source.ts";
 
 interface Config {
   version: string;
-  outputs: OutputDecl[];
 }
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /**
  * A run spends its time in the compiler, and what the standard leaves undefined is as the program has
@@ -35,7 +30,7 @@ const world = (
 const OPTIMIZE = "-O0";
 const LINES_ONLY = "-debug-info-kind=line-tables-only";
 
-function start(compiler: Compiler, { version, outputs }: Config, libraries: Library[]) {
+function start(compiler: Compiler, { version }: Config, libraries: Library[]): Server {
   const text = (path: string) => new TextDecoder().decode(compiler.output(path));
 
   /** What a program that uses a module that is not there may use. */
@@ -120,10 +115,10 @@ function start(compiler: Compiler, { version, outputs }: Config, libraries: Libr
     };
   const TO_FILE = ["-o", "listing"];
 
-  serve({
+  return {
     name: "fortran",
     version,
-    outputs,
+    sideBySide: ["run", "tree", "hlfir", "llvm-ir", "wasm"],
     produce: {
       run,
       tree: listing(["-fdebug-dump-parse-tree"], syntaxTree),
@@ -131,10 +126,10 @@ function start(compiler: Compiler, { version, outputs }: Config, libraries: Libr
       "llvm-ir": listing([LINES_ONLY, "-emit-llvm", ...TO_FILE], llvmIr),
       wasm: listing([LINES_ONLY, "-fverbose-asm", "-S", ...TO_FILE], wasmText),
     },
-  });
+  };
 }
 
-world.starting(
+serve(
   Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
     listLibraries(),

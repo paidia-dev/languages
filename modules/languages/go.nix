@@ -295,7 +295,6 @@ let
                 entry = "run.js";
                 files = [
                   "run.js"
-                  "config.json"
                   "compile.wasm"
                   "link.wasm"
                   "library.json"
@@ -350,7 +349,6 @@ let
         cp ${go-gopls}/gopls.{wasm,LICENSE,LICENSES.txt} $out/
         cp ${go-grammar}/go.tmLanguage.json $out/
         cp ${go-grammar}/LICENSE.grammar $out/go.tmLanguage.LICENSE
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs; })} $out/config.json
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

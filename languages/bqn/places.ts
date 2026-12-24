@@ -32,9 +32,8 @@ export function places(report: string, file: string): Place[] {
   });
 }
 
-/** A place as a range of `text`, whose columns are UTF-16 units; none if it lies before it. */
-export function rangeOf(place: Place, text: string, hidden = 0): Range | undefined {
-  const line = place.line - hidden;
+/** A place as a range of `text`, whose columns are UTF-16 units; none if it lies after it. */
+export function rangeOf({ line, ...place }: Place, text: string): Range | undefined {
   const source = text.split("\n")[line];
   if (source === undefined) return undefined;
   const column = (points: number) => [...source].slice(0, points).join("").length;
@@ -57,13 +56,12 @@ export function rangeAt(text: string, at: Pick<Token, "start" | "text">): Range 
 }
 
 /**
- * An error as a mark in `text`, at the innermost place there. CBQN read `others` lines before the
- * text, and the reader does not see its first `hidden` ones: an error only in those has no mark.
+ * An error as a mark in `text`, at the innermost place there. The reader does not see its first
+ * `hidden` lines: an error only in those has no mark.
  */
 export function diagnostic(
   { message, places: found }: { message: string; places: Place[] },
   text: string,
-  others = 0,
   hidden = 0,
 ): Diagnostic | undefined {
   const seen = (range: Range | undefined) => range !== undefined && range.start.line >= hidden;
@@ -71,7 +69,7 @@ export function diagnostic(
   const [named] = /•\S+/u.exec(message) ?? [];
   const ranges =
     found.length > 0
-      ? found.map((p) => rangeOf(p, text, others))
+      ? found.map((p) => rangeOf(p, text))
       : tokens(text)
           .filter((t) => named && t.type === "name" && plain(t.text) === plain(named))
           .map((t) => rangeAt(text, t));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ForkDiagnostic } from "./compiler.ts";
-import { documentDiagnostics, MAIN, sources, toLsp } from "./sources.ts";
+import { documentDiagnostics, MAIN, toLsp } from "./sources.ts";
 
 const diagnostic = (d: Partial<ForkDiagnostic>): ForkDiagnostic => ({
   severity: "error",
@@ -13,15 +13,6 @@ const diagnostic = (d: Partial<ForkDiagnostic>): ForkDiagnostic => ({
   endColumn: 20,
   code: null,
   ...d,
-});
-
-describe("sources", () => {
-  it("puts the hidden files before the document, each a file of its own", () => {
-    expect(sources("@main def m() = ()", [], [{ text: "val a = 1" }])).toEqual([
-      { path: "Context1.scala", content: "val a = 1" },
-      { path: MAIN, content: "@main def m() = ()" },
-    ]);
-  });
 });
 
 describe("toLsp", () => {
@@ -45,10 +36,10 @@ describe("toLsp", () => {
 });
 
 describe("documentDiagnostics", () => {
-  it("places a hidden file's diagnostic at the start, naming its file and line", () => {
-    const [d] = documentDiagnostics([diagnostic({ file: "Context1.scala", line: 2 })]);
+  it("places another file's diagnostic at the start, naming its file and line", () => {
+    const [d] = documentDiagnostics([diagnostic({ file: "Own.scala", line: 2 })]);
     expect(d?.range.start).toEqual({ line: 0, character: 0 });
-    expect(d?.message).toBe("Context1.scala:3: Found: String, Required: Int");
+    expect(d?.message).toBe("Own.scala:3: Found: String, Required: Int");
   });
 
   it("keeps the document's own where they are", () => {

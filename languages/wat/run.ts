@@ -17,8 +17,8 @@
  * host's timeout, which restarts this worker (the framework's
  * docs/protocol.md §4.4). Each run has a new instance.
  */
-import type { Item, OutputDecl, Position, Range } from "@paidia/protocol";
-import { type Diagnostic, serve } from "@paidia/worker";
+import type { Item, Position, Range } from "@paidia/protocol";
+import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { type Call, plan } from "./calls.ts";
 import { type Import, loadCompiler, type ModuleInfo, type Problem } from "./compiler.ts";
 import { printer, type Stream } from "../print.ts";
@@ -29,10 +29,6 @@ type Print = (stream: Stream, text: string) => void;
 const CODE = "application/vnd.playground.code+json";
 const TABLE = "application/vnd.playground.table+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 const diagnostics = (problems: Problem[]): Item => ({
   kind: DIAGNOSTICS,
@@ -263,20 +259,19 @@ function execute(
   return { status: "ok", items: table() };
 }
 
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const compiler = await loadCompiler();
-  serve({
+  return {
     name: "wat",
-    outputs,
     produce: {
-      run: ({ document, firstLine, argv, emit }) => {
+      run: ({ document, argv, emit }) => {
         const { diagnostics: problems, module } = compiler.analyse(document.text);
         if (!module) return { status: "error", items: [diagnostics(problems)] };
 
         const { print, flush } = printer(emit);
         const result = execute(
           document.text,
-          firstLine,
+          document.firstLine,
           compiler.binary(),
           module,
           argv ?? [],
@@ -293,11 +288,7 @@ async function start(outputs: OutputDecl[]) {
         return { status: "ok", items: [{ kind: CODE, data: { language: "wat", text, mappings } }] };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then(({ outputs }) => start(outputs)),
-);
+serve(start());

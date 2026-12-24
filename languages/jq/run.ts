@@ -13,15 +13,11 @@
  * host's timeout, which restarts this worker (the framework's
  * docs/protocol.md §4.4).
  */
-import { type Item, type OutputDecl, parseAnsi } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import { type Item, parseAnsi } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { printer } from "../print.ts";
 import { run } from "./engine.ts";
 import { asArgument, countLines, readMessages } from "./messages.ts";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** The options that say themselves what to do with the input: `-n`, `-s`, `-R`, also in `-rn`. */
 const READING = /^(?:--(?:null-input|slurp|raw-input)|-[A-Za-z]*[nsR][A-Za-z]*)$/;
@@ -61,13 +57,12 @@ const text = (stream: string, value: string): Item => ({
   data: { stream, text: value },
 });
 
-async function start(outputs: OutputDecl[]) {
+async function start(): Promise<Server> {
   const module = await WebAssembly.compile(await fetch("jq.wasm").then((r) => r.arrayBuffer()));
-  serve({
+  return {
     name: "jq",
-    outputs,
     produce: {
-      run: ({ document, firstLine, stdin = "", argv = [], emit }) => {
+      run: ({ document, stdin = "", argv = [], emit }) => {
         const filter = document.text;
         const onNull = stdin.trim() === "" && !saysHowToRead(argv);
         const { print, flush } = printer(emit);
@@ -92,7 +87,7 @@ async function start(outputs: OutputDecl[]) {
           },
         );
         const problems = messages.map((message) => `${message}\n`).join("");
-        if (problems) print("stderr", countLines(problems, firstLine));
+        if (problems) print("stderr", countLines(problems, document.firstLine));
         flush();
 
         const items: Item[] = [];
@@ -113,11 +108,7 @@ async function start(outputs: OutputDecl[]) {
         return { status: status === 0 ? "ok" : "error", items };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<{ outputs: OutputDecl[] }>)
-    .then(({ outputs }) => start(outputs)),
-);
+serve(start());

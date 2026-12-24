@@ -13,22 +13,14 @@
  * host's timeout, which restarts this worker (the framework's
  * docs/protocol.md §4.4).
  */
-import type { Item, OutputDecl } from "@paidia/protocol";
-import { serve } from "@paidia/worker";
+import type { Item } from "@paidia/protocol";
+import { serve, type Server } from "@paidia/worker";
 import { ahead, loadPhp, MAIN, type Outcome, SETUP } from "./engine.ts";
 import { runFiles } from "./files.ts";
 import { diagnostics, isError, stopped } from "./messages.ts";
 import { PrintedPage } from "./page.ts";
 
-interface Config {
-  outputs: OutputDecl[];
-}
-
 type Stream = "stdout" | "stderr";
-
-const world = (
-  globalThis as unknown as { playground: { starting(promise: PromiseLike<unknown>): void } }
-).playground;
 
 /** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string): Item => ({
@@ -37,15 +29,14 @@ const stderr = (text: string): Item => ({
   data: { stream: "stderr", text },
 });
 
-async function start(config: Config) {
+async function start(): Promise<Server> {
   // The next run's instance is made while the reader looks at the last one's output.
   const instance = await ahead(await loadPhp());
 
-  serve({
+  return {
     name: "php",
-    outputs: config.outputs,
     produce: {
-      run: async ({ document, context, firstLine, emit, stdin, argv, signal }) => {
+      run: async ({ document, emit, stdin, argv, signal }) => {
         // The only wait: from here on a run holds the worker until it ends.
         const php = await instance();
         signal.throwIfAborted();
@@ -62,11 +53,7 @@ async function start(config: Config) {
           pending = undefined;
           flushed = performance.now();
         };
-        const { hidden, code } = runFiles(
-          document.text,
-          firstLine,
-          context.filter((c) => c.role === "prelude" || c.role === "setup"),
-        );
+        const { hidden, code } = runFiles(document);
 
         const page = new PrintedPage();
         let outcome: Outcome;
@@ -104,11 +91,7 @@ async function start(config: Config) {
         return { status: status === 0 ? "ok" : "error", items };
       },
     },
-  });
+  };
 }
 
-world.starting(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());

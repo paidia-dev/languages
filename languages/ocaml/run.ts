@@ -5,10 +5,11 @@
  * this turns the reports into items, with LSP positions.
  */
 import type { Item, Range } from "@paidia/protocol";
+import type { TextDocument } from "@paidia/worker";
 
 /** A phrase as toplevel.ml reports it. Lines count from 1, columns from 0 in UTF-8 bytes. */
 export interface PhraseReport {
-  part: "setup" | "code" | "tests";
+  part: "code" | "tests";
   printed: string;
   stdout: string;
   stderr: string;
@@ -37,7 +38,7 @@ export interface Verdict {
 /** A phrase or a check about to run, as toplevel.ml reports it (lines as in `PhraseReport`). */
 export type StartReport =
   | {
-      part: "setup" | "code" | "tests";
+      part: "code" | "tests";
       line: number;
       column: number;
       endLine: number;
@@ -50,7 +51,6 @@ export interface Toplevel {
   /** The package's id, if it is not "ocaml". */
   language?: string;
   run(
-    setup: string,
     code: string,
     tests: string | null,
     onPhrase: (phrase: PhraseReport) => void,
@@ -71,7 +71,6 @@ export interface Toplevel {
  */
 export function stepName(start: StartReport): string {
   if (start.part === "check") return `the check "${start.name}"`;
-  if (start.part === "setup") return `the phrase at line ${start.line} of the setup`;
   if (start.part === "tests") return `the phrase at line ${start.line} of the tests`;
   return start.line >= 1 ? `the phrase at line ${start.line}` : "a phrase of the prelude or setup";
 }
@@ -111,16 +110,6 @@ export function lspRange(
   };
 }
 
-const WHOLE: Range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-
-/** What went wrong in a phrase, in the toplevel's words, or undefined. */
-export function problem(phrase: PhraseReport): string | undefined {
-  const error = phrase.diagnostics.find((d) => d.kind === "error");
-  if (error) return error.message;
-  if (!phrase.ok) return phrase.printed.trim() || "the phrase failed";
-  return undefined;
-}
-
 export interface Executed {
   status: "ok" | "error";
   /** Printed answers and output, in order (`run` only). */
@@ -129,59 +118,47 @@ export interface Executed {
   verdicts: Verdict[] | null;
 }
 
+export interface ExecuteOptions {
+  /** A page's tests: the document is checked with them, and nothing is printed. */
+  tests?: string;
+  /** The session whose environment the run shares; without one it has a fresh environment. */
+  session?: string;
+  /** The grammar of the printed answers, and the source of the diagnostics (default `ocaml`). */
+  language?: string;
+  /** Each part runs as the structures of a compiled file, not phrase by phrase. */
+  structure?: boolean;
+  /** Gets each phrase's items as it ends. */
+  onItems?: (items: Item[]) => void;
+  /** Hears each phrase, and each check, as it begins. */
+  onStep?: (name: string) => void;
+}
+
 /**
- * Runs `text` after the context's `prelude` and `setup` files, in the environment of
- * `session` or in a fresh one, and (for a check) the `tests` files after it. `onItems` gets
- * each phrase's items as it ends. `language` names the grammar of the
- * printed answers and the source of the diagnostics. With `structure`, each
- * part runs as the structures of a compiled file, not phrase by phrase.
- * `firstLine` is how many lines of `text` come before the reader's code: the
- * toplevel counts its own line numbers from it, and the ranges are put back
- * to the document's lines. `onStep` hears each phrase, and each check, as it begins.
+ * Runs a document. The toplevel counts its own line numbers from the reader's first line,
+ * `firstLine`, and the ranges are put back to the document's lines.
  */
 export function execute(
   toplevel: Toplevel,
-  text: string,
-  context: readonly { name: string; text: string; role: "prelude" | "setup" | "tests" }[],
-  mode: "run" | "check",
-  onItems: (items: Item[]) => void,
-  language = "ocaml",
-  structure = false,
-  hooks: { session?: string; firstLine?: number; onStep?: (name: string) => void } = {},
+  { text, firstLine }: Pick<TextDocument, "text" | "firstLine">,
+  {
+    tests,
+    session,
+    language = "ocaml",
+    structure = false,
+    onItems = () => {},
+    onStep = () => {},
+  }: ExecuteOptions = {},
 ): Executed {
-  const firstLine = hooks.firstLine ?? 0;
   const lines = text.split("\n");
-  const setup = context
-    .filter((c) => c.role !== "tests")
-    .map((c) => c.text)
-    .join("\n");
-  const tests = context
-    .filter((c) => c.role === "tests")
-    .map((c) => c.text)
-    .join("\n");
   const all: Item[] = [];
   const diagnostics: LspDiagnostic[] = [];
   let failed = false;
 
   const { verdicts } = toplevel.run(
-    setup,
     text,
-    mode === "check" ? tests : null,
+    tests ?? null,
     (phrase) => {
       if (phrase.part === "tests") return;
-      if (phrase.part === "setup") {
-        const why = problem(phrase);
-        if (why !== undefined) {
-          failed = true;
-          diagnostics.push({
-            range: WHOLE,
-            severity: 1,
-            source: language,
-            message: `In the prelude or setup: ${why}`,
-          });
-        }
-        return;
-      }
       // The toplevel's lines count from the reader's code; the range is the document's.
       const inDocument = <T extends { line: number; endLine: number }>(at: T): T => ({
         ...at,
@@ -208,14 +185,15 @@ export function execute(
             message: phrase.printed.trim() || "the phrase failed",
           });
       }
-      if (mode !== "run") return;
+      if (tests !== undefined) return;
       const items: Item[] = [];
       if (phrase.stdout)
         items.push({ kind: "text/x-ansi", data: { stream: "stdout", text: phrase.stdout } });
       if (phrase.stderr)
         items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: phrase.stderr } });
       const answer = phrase.printed.replace(/\n+$/, "");
-      if (answer)
+      // Not what the page's hidden lines define, which nobody asked for.
+      if (answer && phrase.endLine >= 1)
         items.push({
           kind: "application/vnd.playground.code+json",
           data: { language, text: answer },
@@ -227,10 +205,10 @@ export function execute(
       }
     },
     {
-      ...(hooks.session === undefined ? {} : { session: hooks.session }),
+      ...(session === undefined ? {} : { session }),
       structure,
       firstLine,
-      onStart: (start) => hooks.onStep?.(stepName(start)),
+      onStart: (start) => onStep(stepName(start)),
     },
   );
   return { status: failed ? "error" : "ok", items: all, diagnostics, verdicts };

@@ -544,10 +544,7 @@ for (const { name, output = "run", options, text, want, not } of cases) {
 }
 
 // Every pass the reader can choose, on a function with a loop and on its own result.
-const { outputs } = JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as {
-  outputs: { id: string; options?: { id: string; values: { id: string }[] }[] }[];
-};
-const [first] = outputs.find(({ id }) => id === "passes")?.options ?? [];
+const [first] = run.manifest.outputs.find(({ id }) => id === "passes")?.options ?? [];
 const sum = readFileSync(join(dir, "examples/variables.ll"), "utf8").replace(/^; RUN.*\n/, "");
 for (const { id } of (first?.values ?? []).filter(({ id }) => id !== "run-line")) {
   const uri = run.open(sum, { uri: "playground:///check/pass" });
@@ -569,12 +566,13 @@ for (const { id } of (first?.values ?? []).filter(({ id }) => id !== "run-line")
 
 /** An output's texts of a document, after `hidden` lines that the reader does not see. */
 const texts = async (output: string, uri: string, code: string, hidden: number, more = {}) => {
-  const opened = run.open(`${"; the page's own\n".repeat(hidden)}${code}`, { uri });
+  const text = `${"; the page's own\n".repeat(hidden)}${code}`;
+  run.open(text, { uri });
   const { items } = await run.produce(
-    { output, textDocument: { uri: opened }, trigger: "run", firstLine: hidden, ...more },
+    { output, textDocument: { uri, text, firstLine: hidden }, trigger: "run", ...more },
     TIMEOUT,
   );
-  run.notify("textDocument/didClose", { textDocument: { uri: opened } });
+  run.notify("textDocument/didClose", { textDocument: { uri } });
   return items.map((i) => JSON.stringify(i.data)).join("");
 };
 const WRONG = `${PRINT}${DIVIDE.replace("%q\n", "%q ; the end\n")}`;
@@ -750,11 +748,15 @@ for (const [name, line, character, want] of hovers)
 expect("editor: from a value to its definition", await ask("definition", { position: at(5, 12) }), [
   '"start":{"line":2,"character":2}',
 ]);
-expect("editor: the uses of a parameter", await ask("references", { position: at(0, 23) }), [
-  '"start":{"line":0,"character":22}',
-  '"start":{"line":2,"character":21}',
-  '"start":{"line":2,"character":25}',
-]);
+expect(
+  "editor: the uses of a parameter",
+  await ask("references", { position: at(0, 23), context: { includeDeclaration: true } }),
+  [
+    '"start":{"line":0,"character":22}',
+    '"start":{"line":2,"character":21}',
+    '"start":{"line":2,"character":25}',
+  ],
+);
 const completed: [string, string, string[], string[]][] = [
   ["instructions", "  ", ['"label":"getelementptr"', '"label":"phi"'], []],
   [

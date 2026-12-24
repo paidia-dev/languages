@@ -113,7 +113,15 @@ let
           }
         ];
         examples = [
-          (example "Pipelines and records" "hello" // { expectedOutputs.types = "examples/hello.types"; })
+          (
+            example "Pipelines and records" "hello"
+            // {
+              expected = {
+                run = "examples/hello.expected";
+                types = "examples/hello.types";
+              };
+            }
+          )
           (example "An expression and its value" "expressions")
           (example "Units of measure" "units")
           (example "Async that takes turns" "async")

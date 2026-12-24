@@ -62,6 +62,7 @@ let
   root = ../../languages/nix;
   sources = lib.fileset.unions [
     (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+    ../../languages/answers.ts
     ../../languages/command.ts
     ../../languages/command-worker.ts
     ../../languages/print.ts
@@ -316,7 +317,6 @@ let
                   "config.json"
                 ];
                 policy = "wasm";
-                features = [ "documentContext" ];
               }
             ];
           }
@@ -326,10 +326,14 @@ let
           {
             inherit (e) name;
             path = "examples/${e.file}.nix";
-            expected = "examples/${e.file}.expected";
-          }
-          // lib.optionalAttrs (e ? shows) {
-            expectedOutputs = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
+            expected =
+              if e ? shows then
+                {
+                  run = "examples/${e.file}.expected";
+                }
+                // lib.genAttrs ([ "json" ] ++ e.shows) (o: "examples/${e.file}.${o}.expected")
+              else
+                "examples/${e.file}.expected";
           }
           // lib.optionalAttrs (e ? files) {
             files = map (path: {
@@ -354,7 +358,7 @@ let
         cp ${nix-grammar}/nix.tmLanguage.{json,LICENSE} $out/
         cp ${inputs.nixpkgs}/COPYING $out/nixpkgs-lib.LICENSE
         cp ${library} $out/library.json
-        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit outputs version; })} $out/config.json
+        cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
         cp ${root}/examples/* $out/examples/
       '';
     in
