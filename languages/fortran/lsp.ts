@@ -106,8 +106,6 @@ async function start(): Promise<Server> {
     name: "fortran",
     capabilities: {
       completionProvider: { triggerCharacters: ["%"] },
-      definitionProvider: true,
-      documentHighlightProvider: true,
     },
 
     diagnose: async (document) => {

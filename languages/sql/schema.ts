@@ -7,12 +7,12 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Analysis, Entry } from "./analysis.ts";
-import { lineStarts, rangeAt } from "./text.ts";
+import { rangeAt } from "./text.ts";
 
 const TREE = "application/vnd.playground.tree+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-function treeOf(database: string, entries: Entry[], starts: number[]) {
+function treeOf(database: string, entries: Entry[], text: string) {
   const label = (e: Entry) => {
     if (e.kind === "index") return `index ${e.name} on ${e.table}`;
     if (e.kind === "trigger") return `trigger ${e.name} on ${e.table}`;
@@ -34,18 +34,17 @@ function treeOf(database: string, entries: Entry[], starts: number[]) {
     children: entries.map((e) => ({
       label: label(e),
       kind: e.kind,
-      range: rangeAt(starts, e.start, e.end),
+      range: rangeAt(text, e.start, e.end),
       children: e.columns.map((c) => ({
         label: columnLabel(c),
         kind: "column",
-        range: rangeAt(starts, e.start, e.end),
+        range: rangeAt(text, e.start, e.end),
       })),
     })),
   };
 }
 
 export function schemaOutput(analysis: Analysis): { status: "ok" | "error"; items: Item[] } {
-  const starts = lineStarts(analysis.text);
   if (analysis.problems.length > 0)
     return {
       status: "error",
@@ -53,7 +52,7 @@ export function schemaOutput(analysis: Analysis): { status: "ok" | "error"; item
         {
           kind: DIAGNOSTICS,
           data: analysis.problems.map((p) => ({
-            range: rangeAt(starts, p.start, p.end),
+            range: rangeAt(analysis.text, p.start, p.end),
             severity: 1,
             source: "sqlite",
             message: p.message,
@@ -72,7 +71,7 @@ export function schemaOutput(analysis: Analysis): { status: "ok" | "error"; item
       data: treeOf(
         database,
         entries.filter((e) => own(e) === database),
-        starts,
+        analysis.text,
       ),
     })),
   };

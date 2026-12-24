@@ -51,7 +51,6 @@ async function start(reference: Reference): Promise<Server> {
     version: __LOGO_VERSION__,
     capabilities: {
       completionProvider: { triggerCharacters: [":"] },
-      definitionProvider: true,
     },
     diagnose: async (document): Promise<Diagnostic[]> => {
       texts.set(document.uri, document.text);

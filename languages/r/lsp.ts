@@ -7,6 +7,7 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the runner and not
  * the editor.
  */
+import { offsetAt, positionAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -40,23 +41,6 @@ const KEYWORDS =
   "break else FALSE for function if Inf NA NA_character_ NA_integer_ NA_real_ NaN next NULL repeat TRUE while".split(
     " ",
   );
-
-/** The offset of an LSP position (a line and a UTF-16 column) in `text`. */
-function offsetOf(text: string, position: Position): number {
-  let offset = 0;
-  for (let line = 0; line < position.line; line++) {
-    const next = text.indexOf("\n", offset);
-    if (next < 0) return text.length;
-    offset = next + 1;
-  }
-  return Math.min(offset + position.character, text.length);
-}
-
-function positionOf(text: string, offset: number): Position {
-  const before = text.slice(0, offset);
-  const start = before.lastIndexOf("\n") + 1;
-  return { line: before.split("\n").length - 1, character: offset - start };
-}
 
 const code = (text: string) => `\`\`\`r\n${text}\n\`\`\``;
 
@@ -165,7 +149,7 @@ async function start(): Promise<Server> {
 
   const hover = async (text: string, position: Position): Promise<string | null> => {
     const found = scan(text);
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     // Also just after a name.
     const at = found.tokens.findIndex(
       (t) => t.start <= offset && (offset < t.end || (offset === t.end && t.kind === "name")),
@@ -187,7 +171,7 @@ async function start(): Promise<Server> {
     }
     const own = from === undefined && declarationOf(found.declarations, token.text, offset);
     if (own) {
-      const line = positionOf(text, own.start).line + 1;
+      const line = positionAt(text, own.start).line + 1;
       const what =
         own.kind === "function"
           ? code(signatureOf(own))
@@ -198,7 +182,7 @@ async function start(): Promise<Server> {
   };
 
   const completion = async (text: string, position: Position): Promise<CompletionItem[]> => {
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     const line = text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset);
     const word = /[\p{L}\p{N}._]*$/u.exec(line)?.[0] ?? "";
     const start = offset - word.length;
@@ -260,7 +244,6 @@ async function start(): Promise<Server> {
     capabilities: {
       completionProvider: { triggerCharacters: ["$", ":", "@"] },
       signatureHelpProvider: { triggerCharacters: ["(", ","] },
-      definitionProvider: true,
     },
     diagnose: (document) => {
       texts.set(document.uri, document.text);
@@ -272,7 +255,7 @@ async function start(): Promise<Server> {
       "textDocument/signatureHelp": async (params) => {
         const { textDocument, position } = params as Place;
         const text = texts.get(textDocument.uri) ?? "";
-        const around = await signature(text, offsetOf(text, position));
+        const around = await signature(text, offsetAt(text, position));
         if (around === undefined) return null;
         const label = `${around.call.name}(${around.parameters.join(", ")})`;
         return {
@@ -299,14 +282,14 @@ async function start(): Promise<Server> {
       "textDocument/definition": (params) => {
         const { textDocument, position } = params as Place;
         const text = texts.get(textDocument.uri) ?? "";
-        const offset = offsetOf(text, position);
+        const offset = offsetAt(text, position);
         const { tokens, declarations } = scan(text);
         const token = tokens.find((t) => t.start <= offset && offset <= t.end && t.kind === "name");
         const own = token && declarationOf(declarations, token.text, offset);
         if (!own) return null;
         return {
           uri: textDocument.uri,
-          range: { start: positionOf(text, own.start), end: positionOf(text, own.end) },
+          range: { start: positionAt(text, own.start), end: positionAt(text, own.end) },
         };
       },
     },

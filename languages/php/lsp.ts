@@ -9,6 +9,7 @@
  * The run worker is a separate one (run.ts), so that a program that never ends
  * restarts the runner and not the editor.
  */
+import { offsetAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -40,17 +41,6 @@ const KEYWORDS =
     " ",
   );
 
-/** The offset of an LSP position (a line and a UTF-16 column) in `text`. */
-function offsetOf(text: string, position: Position): number {
-  let offset = 0;
-  for (let line = 0; line < position.line; line++) {
-    const next = text.indexOf("\n", offset);
-    if (next < 0) return text.length;
-    offset = next + 1;
-  }
-  return Math.min(offset + position.character, text.length);
-}
-
 interface Entry {
   signature: string;
   notes?: string[];
@@ -67,7 +57,7 @@ const describe = (entry: Entry, rest?: string): string =>
 const declaredOn = (line: number) => `Declared on line ${line + 1}.`;
 
 function hover(library: Library, text: string, position: Position): string | null {
-  const offset = offsetOf(text, position);
+  const offset = offsetAt(text, position);
   const word = wordAt(text, offset);
   if (!word) return null;
   const { names, classes } = declarations(text);
@@ -105,7 +95,7 @@ function hover(library: Library, text: string, position: Position): string | nul
 }
 
 function completion(library: Library, text: string, position: Position): CompletionItem[] {
-  const offset = offsetOf(text, position);
+  const offset = offsetAt(text, position);
   const cursor = cursorAt(text, offset);
   if (!cursor) return [];
   // The word being typed declares itself: the text without it is what is there.
@@ -120,7 +110,6 @@ function completion(library: Library, text: string, position: Position): Complet
           ...(entry.notes
             ? { documentation: { kind: "markdown", value: entry.notes.join("\n\n") } }
             : {}),
-          ...(entry.notes?.some((n) => n.startsWith("Deprecated")) ? { deprecated: true } : {}),
         }
       : {}),
   });

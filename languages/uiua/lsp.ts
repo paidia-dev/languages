@@ -64,8 +64,6 @@ async function start(): Promise<Server> {
     version: engine.version,
     capabilities: {
       completionProvider: { triggerCharacters: ["&", "."] },
-      definitionProvider: true,
-      documentFormattingProvider: true,
     },
     diagnose: (document: TextDocument): Diagnostic[] => {
       texts.set(document.uri, document.text);

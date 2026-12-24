@@ -2,22 +2,16 @@
  * An analysis's failure and warnings as LSP diagnostics, for the language
  * server (live) and the run worker (the items of a failed run).
  */
+import { positionAt } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import type { Analysis, Span } from "./analyse.ts";
-import { lineStarts, positionAt } from "./positions.ts";
 
-/**
- * `text` is what was analysed; `skip` characters of its start are a context
- * (a prelude) that is not the document: a diagnostic inside it is shown at
- * the document's start.
- */
-export function diagnosticsOf(analysis: Analysis, text: string, skip = 0): Diagnostic[] {
-  const starts = lineStarts(text);
-  const range = (span: Span) => {
-    if (span.start < skip)
-      return { start: positionAt(starts, skip), end: positionAt(starts, skip) };
-    return { start: positionAt(starts, span.start), end: positionAt(starts, span.end) };
-  };
+/** `text` is what was analysed. */
+export function diagnosticsOf(analysis: Analysis, text: string): Diagnostic[] {
+  const range = (span: Span) => ({
+    start: positionAt(text, span.start),
+    end: positionAt(text, span.end),
+  });
   const diagnostics: Diagnostic[] = [];
   for (const step of analysis.steps)
     for (const warning of step.warnings)

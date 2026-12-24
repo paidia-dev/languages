@@ -10,14 +10,14 @@
  * What fails in the program is a diagnostic at its line, found through the source map; what keeps the
  * tests from running is a verdict under the name of their file.
  */
-import type { Item } from "@paidia/protocol";
+import type { Item, Position } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
 import { Checks, type Why, words } from "../checks.ts";
 import { AssertionError, assert, strict } from "./assert.ts";
 import { type Failure, perform, type Running } from "./execute.ts";
 import { inspect } from "./inspect.ts";
 import type { Import, SiteModules } from "./library.ts";
-import { type Position, positionIn } from "./positions.ts";
+import { positionIn } from "./positions.ts";
 
 /** A text as JavaScript, its syntax errors, and where each of its places came from. */
 export interface Transpiled {

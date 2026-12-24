@@ -7,6 +7,7 @@
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the
  * runner and not the editor.
  */
+import { offsetAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -24,11 +25,6 @@ import { plain, statements, type Token, tokens } from "./tokens.ts";
 /** Text as Markdown code, whatever backquotes it holds. */
 const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
 
-function offsetOf(text: string, { line, character }: Position): number {
-  const lines = text.split("\n");
-  return lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
-}
-
 async function start(): Promise<Server> {
   const [engine, reference] = await Promise.all([
     loadEngine(),
@@ -40,7 +36,7 @@ async function start(): Promise<Server> {
   const texts = new Map<string, string>();
 
   const hover = ({ text }: TextDocument, position: Position): string | null => {
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     const token = tokens(text).find((t) => t.start <= offset && offset < t.start + t.text.length);
     const page = token && token.type !== "string" ? glyphs[token.text] : undefined;
     if (page) {
@@ -61,7 +57,7 @@ async function start(): Promise<Server> {
       start: { line: position.line, character: position.character - word.length },
       end: position,
     };
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     const all = tokens(text);
     const here = all.find((t) => t.start < offset && offset <= t.start + t.text.length);
     if (here && here.type !== "name") return [];
@@ -101,7 +97,6 @@ async function start(): Promise<Server> {
       completionProvider: {
         triggerCharacters: ["\\", "•", ...Object.keys(keys).filter((k) => !/[A-Za-z0-9]/.test(k))],
       },
-      documentFormattingProvider: true,
     },
     diagnose: async (document: TextDocument): Promise<Diagnostic[]> => {
       texts.set(document.uri, document.text);

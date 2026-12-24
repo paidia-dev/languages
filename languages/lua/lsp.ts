@@ -8,6 +8,7 @@
  * The run worker is a separate one (run.ts), so that a program that never
  * ends restarts the runner and not the editor.
  */
+import { offsetAt, positionAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -24,23 +25,6 @@ import { cursorAt, declared, required, requiredAt, wordAt } from "./scan.ts";
 
 /** LSP's completion item kinds. */
 const KIND = { method: 2, function: 3, variable: 6, module: 9, value: 12, keyword: 14 } as const;
-
-/** The offset of an LSP position (a line and a UTF-16 column) in `text`. */
-function offsetOf(text: string, position: Position): number {
-  let offset = 0;
-  for (let line = 0; line < position.line; line++) {
-    const next = text.indexOf("\n", offset);
-    if (next < 0) return text.length;
-    offset = next + 1;
-  }
-  return Math.min(offset + position.character, text.length);
-}
-
-/** The position of an offset in `text`. */
-function positionOf(text: string, offset: number): Position {
-  const before = text.slice(0, offset).split("\n");
-  return { line: before.length - 1, character: (before.at(-1) ?? "").length };
-}
 
 const fence = (code: string) => `\`\`\`lua\n${code}\n\`\`\``;
 
@@ -68,7 +52,7 @@ const valueText = (name: string, value: Value) =>
     .join("\n\n");
 
 function hover(modules: Modules, text: string, position: Position): string | null {
-  const offset = offsetOf(text, position);
+  const offset = offsetAt(text, position);
   const call = required(text).find((r) => r.start <= offset && offset <= r.end);
   const called = modules.get(call?.module ?? "");
   if (call && called) return moduleText(call.module, called);
@@ -98,7 +82,7 @@ const moduleText = (name: string, module: Module & { library: string }) =>
   `${valueText(name, module)}\n\nThe module \`${name}\` of the library ${module.library}.`;
 
 function completion(modules: Modules, text: string, position: Position): CompletionItem[] {
-  const offset = offsetOf(text, position);
+  const offset = offsetAt(text, position);
   const typed = requiredAt(text, offset);
   if (typed !== undefined)
     return [...modules].map(([name, module]) => ({
@@ -107,7 +91,7 @@ function completion(modules: Modules, text: string, position: Position): Complet
       detail: module.library,
       // The name's dots are part of it.
       textEdit: {
-        range: { start: positionOf(text, offset - typed.length), end: position },
+        range: { start: positionAt(text, offset - typed.length), end: position },
         newText: name,
       },
     }));
@@ -163,7 +147,7 @@ function diagnose(engine: Engine, modules: Modules, there: string, text: string)
     return required(text)
       .filter((r) => !OWN.has(r.module) && !modules.has(r.module))
       .map((r) => ({
-        range: { start: positionOf(text, r.start), end: positionOf(text, r.end) },
+        range: { start: positionAt(text, r.start), end: positionAt(text, r.end) },
         severity: 2,
         source: "lua",
         message: `module '${r.module}' not found: this playground has ${there || "no libraries"}`,

@@ -5,12 +5,12 @@
  * them, and SMT-LIB's own names (docs.ts). The run worker is a separate one (run.ts): a long
  * search never holds the editor.
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Position, type Range, offsetAt } from "@paidia/protocol";
 import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import { type Analysis, analyse, bindingsAt, declarationOf } from "./analysis.ts";
 import { BINDERS, COMMANDS, type Doc, docOf, FUNCTIONS, KEYWORDS, SORTS } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
-import { lineStarts, offsetOf, rangeOf, read, wordAt } from "./reader.ts";
+import { rangeOf, read, wordAt } from "./reader.ts";
 
 /** LSP's completion item kinds. */
 const KIND = { function: 3, variable: 6, class: 7, value: 12, keyword: 14, property: 10 } as const;
@@ -39,7 +39,7 @@ function start(engine: Engine): Server {
 
   function hover(document: TextDocument, position: Position): string | null {
     const { text } = document;
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     const word = wordAt(text, offset);
     if (!word) return null;
     const analysis = analysisOf(document);
@@ -65,7 +65,7 @@ function start(engine: Engine): Server {
 
   function completion(document: TextDocument, position: Position): CompletionItem[] {
     const { text } = document;
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     const word = wordAt(text, offset);
     const analysis = analysisOf(document);
     const item = (label: string, kind: number, doc?: Doc): CompletionItem => ({
@@ -129,13 +129,13 @@ function start(engine: Engine): Server {
     const last = known.get(uri);
     if (!last) return null;
     const { text, analysis } = last;
-    const offset = offsetOf(text, position);
+    const offset = offsetAt(text, position);
     const word = wordAt(text, offset);
     if (!word) return null;
     const target =
       bindingsAt(text, read(text), offset).find((b) => b.atom.text === word.text) ??
       declarationOf(analysis, word.text, offset);
-    return target ? { uri, range: rangeOf(lineStarts(text), target.atom) } : null;
+    return target ? { uri, range: rangeOf(text, target.atom) } : null;
   }
 
   return {
@@ -143,7 +143,6 @@ function start(engine: Engine): Server {
     version: engine.version,
     capabilities: {
       completionProvider: { triggerCharacters: ["(", ":"] },
-      definitionProvider: true,
     },
     diagnose: (document) => analysisOf(document).diagnostics,
     hover,

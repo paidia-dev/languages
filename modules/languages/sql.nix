@@ -140,6 +140,7 @@ let
           "text.ts"
         ];
         arguments = [ "${self.packages.${pkgs.stdenv.hostPlatform.system}.sql-wasm}" ];
+        nodeModules = self.packages.${pkgs.stdenv.hostPlatform.system}.node-modules-workers;
       };
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sql-wasm sql-workers;
       manifest = {

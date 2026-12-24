@@ -9,6 +9,7 @@
  * `config.json`: `{ id, fragment }`. `fragment` is the default
  * fragment, which a cell's `% fragment: …` pragma overrides.
  */
+import { offsetAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -18,7 +19,7 @@ import {
   type TextDocument,
 } from "@paidia/worker";
 import { calculusSuite } from "./calculus.ts";
-import { type Doc, lineStarts, offsetAt, parseDocument } from "./document.ts";
+import { type Doc, parseDocument } from "./document.ts";
 import { resolve } from "./fragments.ts";
 import { diagnosticOf, diagnosticsOf, failureItems, text } from "./items.ts";
 import { lambda } from "./lambda.ts";
@@ -113,8 +114,7 @@ async function start(): Promise<Server> {
     },
     hover(document: TextDocument, position: Position): string | null {
       const { doc } = named(document);
-      const starts = lineStarts(doc.source);
-      const offset = offsetAt(doc.source, starts, position);
+      const offset = offsetAt(doc.source, position);
       const pragma = doc.pragma;
       if (pragma && offset >= pragma.from && offset <= pragma.to) {
         const word = pragma.words.find((w) => offset >= w.start && offset <= w.end);
@@ -131,8 +131,7 @@ async function start(): Promise<Server> {
     },
     completion(document: TextDocument, position: Position): CompletionItem[] {
       const { doc } = named(document);
-      const starts = lineStarts(doc.source);
-      const offset = offsetAt(doc.source, starts, position);
+      const offset = offsetAt(doc.source, position);
       const pragma = doc.pragma;
       if (pragma && offset >= pragma.from && offset <= pragma.to)
         return suite.vocabulary.names.map((name) => ({

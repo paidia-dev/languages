@@ -13,14 +13,14 @@
  * worker (the framework's docs/protocol.md §4.4). Every run opens a new database, and a copy of
  * each of the site's own that it attaches (databases.ts), so runs share nothing.
  */
-import type { Item } from "@paidia/protocol";
+import type { Item, Range } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { analyze, locate } from "./analysis.ts";
 import { attach, type Databases, loadDatabases, refused } from "./databases.ts";
 import { Connection, load, type Sqlite, type Value } from "./engine.ts";
 import { eachStatement, isDml, messageOf, significant } from "./script.ts";
 import { schemaOutput } from "./schema.ts";
-import { lineStarts, type Range, rangeAt } from "./text.ts";
+import { rangeAt } from "./text.ts";
 
 /** Rows shown for one statement; the rest are left out, and the output says so. */
 const MAX_ROWS = 1000;
@@ -67,7 +67,6 @@ function start(sqlite: Sqlite, databases: Databases): Server {
     produce: {
       run: ({ document, emit }) => {
         const source = document.text;
-        const starts = lineStarts(source);
         const db = new Connection(sqlite);
         let status: "ok" | "error" = "ok";
         let printed = false;
@@ -77,7 +76,7 @@ function start(sqlite: Sqlite, databases: Databases): Server {
         };
         try {
           eachStatement(db, source, (s) => {
-            const range = rangeAt(starts, s.start, s.end);
+            const range = rangeAt(source, s.start, s.end);
             if (s.error !== undefined || !s.prepared) {
               const problem = locate(source, s.start, s.end, s.error ?? "");
               status = "error";
@@ -85,7 +84,7 @@ function start(sqlite: Sqlite, databases: Databases): Server {
                 text(
                   "stderr",
                   `error: ${problem.message}`,
-                  rangeAt(starts, problem.start, problem.end),
+                  rangeAt(source, problem.start, problem.end),
                 ),
               ]);
               return false;
@@ -135,7 +134,7 @@ function start(sqlite: Sqlite, databases: Databases): Server {
         } finally {
           db.close();
         }
-        if (!printed) print([text("stdout", "ok", rangeAt(starts, 0, source.length))]);
+        if (!printed) print([text("stdout", "ok", rangeAt(source, 0, source.length))]);
         return status;
       },
       schema: ({ document }) => schemaOutput(analyze(sqlite, document.text, databases)),

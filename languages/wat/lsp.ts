@@ -9,6 +9,7 @@
  * Modules run in the other worker (run.ts): one that never ends restarts that
  * one and not the editor's.
  */
+import { offsetAt, positionAt } from "@paidia/protocol";
 import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import { loadCompiler } from "./compiler.ts";
 import type { Entry } from "./instruction.ts";
@@ -41,22 +42,6 @@ const KEYWORDS = [
   ...["externref", "anyref", "eqref", "i31ref", "structref", "arrayref", "exnref", "null"],
 ];
 
-function offsetOf(text: string, position: Position): number {
-  let offset = 0;
-  for (let line = 0; line < position.line; line++) {
-    const next = text.indexOf("\n", offset);
-    if (next < 0) return text.length;
-    offset = next + 1;
-  }
-  return Math.min(offset + position.character, text.length);
-}
-
-function positionOf(text: string, offset: number): Position {
-  const before = text.slice(0, offset);
-  const line = before.split("\n").length - 1;
-  return { line, character: offset - (before.lastIndexOf("\n") + 1) };
-}
-
 const fence = (code: string) => `\`\`\`wat\n${code}\n\`\`\``;
 
 const head = (i: Entry) => [i.name, i.immediates].filter(Boolean).join(" ");
@@ -84,7 +69,6 @@ async function start(): Promise<Server> {
     name: "wat",
     capabilities: {
       completionProvider: { triggerCharacters: [".", "$"] },
-      definitionProvider: true,
     },
     diagnose: ({ uri, text }) => {
       open.set(uri, text);
@@ -94,7 +78,7 @@ async function start(): Promise<Server> {
     },
 
     hover: ({ text }, position) => {
-      const offset = offsetOf(text, position);
+      const offset = offsetAt(text, position);
       const scanned = scan(text);
       const word = scanned.tokens[tokenAt(scanned.tokens, offset)];
       if (word?.type !== "word") return null;
@@ -106,7 +90,7 @@ async function start(): Promise<Server> {
     },
 
     completion: ({ text }, position): CompletionItem[] => {
-      const offset = offsetOf(text, position);
+      const offset = offsetAt(text, position);
       if (inComment(text, offset)) return [];
       const scanned = scan(text);
       const index = scanned.tokens.findIndex((t) => t.start < offset && offset <= t.end);
@@ -114,8 +98,8 @@ async function start(): Promise<Server> {
       if (token?.type === "string") return [];
       const typed = token?.type === "word" ? token : undefined;
       const range = {
-        start: positionOf(text, typed?.start ?? offset),
-        end: positionOf(text, typed?.end ?? offset),
+        start: positionAt(text, typed?.start ?? offset),
+        end: positionAt(text, typed?.end ?? offset),
       };
       const item = (label: string, kind: number, more: Partial<CompletionItem>) => ({
         label,
@@ -155,13 +139,13 @@ async function start(): Promise<Server> {
         };
         const text = open.get(textDocument.uri);
         if (text === undefined) return null;
-        const declared = declarationAt(scan(text), offsetOf(text, position));
+        const declared = declarationAt(scan(text), offsetAt(text, position));
         if (!declared) return null;
         return {
           uri: textDocument.uri,
           range: {
-            start: positionOf(text, declared.start),
-            end: positionOf(text, declared.end),
+            start: positionAt(text, declared.start),
+            end: positionAt(text, declared.end),
           },
         };
       },

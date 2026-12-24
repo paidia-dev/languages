@@ -50,7 +50,6 @@ async function start(): Promise<Server> {
 
   return {
     name: "forth",
-    capabilities: { completionProvider: {}, definitionProvider: true },
     diagnose: ({ uri, text }) => {
       open.set(uri, text);
       return scan(text, forth).problems.map(({ token, message }) => ({

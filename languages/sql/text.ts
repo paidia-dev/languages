@@ -3,6 +3,7 @@
  * offsets, and LSP positions. Offsets count UTF-16 code units, as LSP and the
  * editor do.
  */
+import { positionAt, type Range } from "@paidia/protocol";
 
 export type TokenKind =
   | "word" // a keyword or an unquoted name
@@ -134,48 +135,6 @@ export function skipTrivia(text: string, i: number, semicolons = false): number 
   }
 }
 
-/** The offset at which each line of `text` starts. */
-export function lineStarts(text: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 13 && text.charCodeAt(i + 1) === 10) i++;
-    if (c === 10 || c === 13) starts.push(i + 1);
-  }
-  return starts;
-}
-
-export interface Position {
-  line: number;
-  character: number;
-}
-
-export interface Range {
-  start: Position;
-  end: Position;
-}
-
-export function positionAt(starts: number[], offset: number): Position {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if ((starts[mid] ?? 0) <= offset) low = mid;
-    else high = mid - 1;
-  }
-  return { line: low, character: offset - (starts[low] ?? 0) };
-}
-
-/** The offset of a position; a line past the end is the last line, a column past its end is its end. */
-export function offsetAt(text: string, starts: number[], position: Position): number {
-  const line = Math.min(Math.max(position.line, 0), starts.length - 1);
-  const start = starts[line] ?? 0;
-  const next = starts[line + 1] ?? text.length + 1;
-  // The line's end is before its line break, which may be `\r\n`.
-  const end = next - 1 - (text[next - 2] === "\r" && text[next - 1] === "\n" ? 1 : 0);
-  return Math.min(start + Math.max(position.character, 0), end, text.length);
-}
-
-export function rangeAt(starts: number[], start: number, end: number): Range {
-  return { start: positionAt(starts, start), end: positionAt(starts, end) };
+export function rangeAt(text: string, start: number, end: number): Range {
+  return { start: positionAt(text, start), end: positionAt(text, end) };
 }

@@ -109,7 +109,6 @@ function start({ dialect: id }: { dialect: Dialect["id"] }): Server {
     name: dialect.tool,
     capabilities: {
       completionProvider: { triggerCharacters: id === "mips" ? [".", "$"] : ["."] },
-      definitionProvider: true,
     },
     diagnose: ({ uri, text }) => {
       open.set(uri, text);

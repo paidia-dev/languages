@@ -4,13 +4,12 @@
  * predicates (program.ts) and clingo's own words (docs.ts). The run worker is a separate one
  * (run.ts): a long search never holds the editor.
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Position, type Range, offsetAt } from "@paidia/protocol";
 import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import { Checker } from "./check.ts";
 import { DOCS, SAME } from "./docs.ts";
 import {
   type Mention,
-  offsetAt,
   rangeOf,
   readProgram,
   type Statement,
@@ -157,7 +156,6 @@ function start(checker: Checker, version: string): Server {
     version,
     capabilities: {
       completionProvider: { triggerCharacters: ["#"] },
-      definitionProvider: true,
     },
     diagnose: async ({ uri, text }) => {
       texts.set(uri, text);

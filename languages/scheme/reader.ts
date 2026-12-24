@@ -8,6 +8,7 @@
  * syntax, not what a datum means. Offsets count UTF-16 code units, as the
  * protocol does.
  */
+import { offsetAt, type Position, positionAt, type Range } from "@paidia/protocol";
 
 export interface Span {
   start: number;
@@ -297,32 +298,22 @@ export function read(text: string): Read {
   return { forms, errors };
 }
 
-/** Line starts of a text, to convert between offsets and LSP positions. */
+/** The places of a text, as LSP counts them. */
 export class Lines {
-  readonly starts: number[] = [0];
   readonly text: string;
   constructor(text: string) {
     this.text = text;
-    for (let i = 0; i < text.length; i++) if (text[i] === "\n") this.starts.push(i + 1);
   }
 
-  position(offset: number): { line: number; character: number } {
-    let low = 0;
-    let high = this.starts.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      if ((this.starts[mid] as number) <= offset) low = mid;
-      else high = mid - 1;
-    }
-    return { line: low, character: offset - (this.starts[low] as number) };
+  position(offset: number): Position {
+    return positionAt(this.text, offset);
   }
 
-  offset(position: { line: number; character: number }): number {
-    const start = this.starts[Math.min(position.line, this.starts.length - 1)] as number;
-    return Math.min(start + position.character, this.text.length);
+  offset(position: Position): number {
+    return offsetAt(this.text, position);
   }
 
-  range(span: Span) {
+  range(span: Span): Range {
     return { start: this.position(span.start), end: this.position(span.end) };
   }
 }

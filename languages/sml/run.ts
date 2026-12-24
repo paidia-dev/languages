@@ -18,11 +18,10 @@
  * `types` checks without evaluating: one `code` item per declaration with
  * its bindings and types, linked to the declaration.
  */
-import type { Item, Range } from "@paidia/protocol";
+import { type Item, type Range, positionAt } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { analyse, type Span } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
-import { lineStarts, positionAt } from "./positions.ts";
 import type { Interpreter } from "./sosml.ts";
 
 importScripts("sosml.js");
@@ -34,10 +33,9 @@ function start(): Server {
     version: I.Version.VERSION,
     produce: {
       run: ({ document: { text, codeStart }, emit }) => {
-        const starts = lineStarts(text);
         const range = (span: Span): Range => ({
-          start: positionAt(starts, span.start),
-          end: positionAt(starts, span.end),
+          start: positionAt(text, span.start),
+          end: positionAt(text, span.end),
         });
         const analysis = analyse(I, text, {
           evaluate: true,
@@ -70,7 +68,6 @@ function start(): Server {
       },
       types: ({ document }) => {
         const analysis = analyse(I, document.text, { evaluate: false });
-        const starts = lineStarts(document.text);
         const items: Item[] = analysis.steps.flatMap((step): Item[] =>
           step.bindings.length === 0
             ? []
@@ -79,8 +76,8 @@ function start(): Server {
                   kind: "application/vnd.playground.code+json",
                   data: { language: "sml", text: step.bindings.join("\n") },
                   source: {
-                    start: positionAt(starts, step.start),
-                    end: positionAt(starts, step.end),
+                    start: positionAt(document.text, step.start),
+                    end: positionAt(document.text, step.end),
                   },
                 },
               ],

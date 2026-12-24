@@ -3,7 +3,7 @@
  * script cut into the pieces Z3 is given one by one. It never decides what is an error: Z3 reads
  * every piece itself. Offsets count UTF-16 code units, as the protocol does.
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Range, positionAt } from "@paidia/protocol";
 
 export interface Span {
   start: number;
@@ -169,36 +169,10 @@ export function namedTerms(node: Node | undefined): { name: Atom; term: Node }[]
   return found.sort((a, b) => a.name.start - b.name.start);
 }
 
-/** The offsets at which the lines of `text` start. */
-export function lineStarts(text: string): number[] {
-  const starts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
-  return starts;
-}
-
-export function positionAt(starts: number[], offset: number): Position {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >> 1;
-    if ((starts[middle] as number) <= offset) low = middle;
-    else high = middle - 1;
-  }
-  return { line: low, character: offset - (starts[low] as number) };
-}
-
-export const rangeOf = (starts: number[], { start, end }: Span): Range => ({
-  start: positionAt(starts, start),
-  end: positionAt(starts, end),
+export const rangeOf = (text: string, { start, end }: Span): Range => ({
+  start: positionAt(text, start),
+  end: positionAt(text, end),
 });
-
-/** The offset of an LSP position in `text`. */
-export function offsetOf(text: string, position: Position): number {
-  const starts = lineStarts(text);
-  const start = starts[position.line];
-  if (start === undefined) return text.length;
-  return Math.min(start + position.character, starts[position.line + 1] ?? text.length);
-}
 
 /** The symbol or keyword at `offset`, the cursor in it or at its end. */
 export function wordAt(text: string, offset: number): Atom | undefined {

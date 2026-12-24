@@ -8,6 +8,7 @@
  * paths. It knows neither local scopes nor types: after a dot it offers every
  * function. Pure, so that the unit tests need no compiler.
  */
+import { offsetAt } from "@paidia/protocol";
 
 /** LSP's CompletionItemKind, the part used. */
 export const Kind = {
@@ -208,18 +209,6 @@ export function ownDeclarations(text: string): Declaration[] {
 /** The modules a document imports. */
 export const imports = (text: string): string[] =>
   Array.from(text.matchAll(/^\s*import\s+([\w/]+)/gm), (m) => m[1] ?? "");
-
-/** The offset of a position in a text. */
-export function offsetAt(text: string, { line, character }: Position): number {
-  let offset = 0;
-  for (let l = 0; l < line; l++) {
-    const next = text.indexOf("\n", offset);
-    if (next < 0) return text.length;
-    offset = next + 1;
-  }
-  const end = text.indexOf("\n", offset);
-  return Math.min(offset + character, end < 0 ? text.length : end);
-}
 
 /** The identifier at a position, and its range. */
 export function wordAt(text: string, position: Position) {

@@ -9,7 +9,6 @@ import { placeOf, wording } from "./messages.ts";
 import {
   type Atom,
   type List,
-  lineStarts,
   type Node,
   namedTerms,
   type Piece,
@@ -110,11 +109,10 @@ function signature(text: string, piece: Piece, declared: Declared): string {
 
 /** Reads the whole script with Z3, solving nothing. */
 export function analyse(engine: Engine, text: string): Analysis {
-  const starts = lineStarts(text);
   const analysis: Analysis = { diagnostics: [], declarations: [], builtins: [] };
   const report = (span: Span, message: string, severity: 1 | 2) =>
     analysis.diagnostics.push({
-      range: rangeOf(starts, span),
+      range: rangeOf(text, span),
       severity,
       source: "z3",
       message,

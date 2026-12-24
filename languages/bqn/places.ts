@@ -6,8 +6,8 @@
  *       b←aa+1
  *         ^^
  */
-import type { Range } from "@paidia/protocol";
-import type { Diagnostic, Position } from "@paidia/worker";
+import { type Range, positionAt } from "@paidia/protocol";
+import type { Diagnostic } from "@paidia/worker";
 import { plain, type Token, tokens } from "./tokens.ts";
 
 /** A line of the program, from 0, and columns of it in code points. */
@@ -45,14 +45,7 @@ export function rangeOf({ line, ...place }: Place, text: string): Range | undefi
 
 /** Where the token `at` starts and ends in `text`. */
 export function rangeAt(text: string, at: Pick<Token, "start" | "text">): Range {
-  const position = (offset: number): Position => {
-    const before = text.slice(0, offset);
-    return {
-      line: before.split("\n").length - 1,
-      character: offset - (before.lastIndexOf("\n") + 1),
-    };
-  };
-  return { start: position(at.start), end: position(at.start + at.text.length) };
+  return { start: positionAt(text, at.start), end: positionAt(text, at.start + at.text.length) };
 }
 
 /**

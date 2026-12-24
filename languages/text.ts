@@ -2,25 +2,17 @@
  * Places in a document, for tools that count bytes of UTF-8 (those written in OCaml): JavaScript
  * and LSP count UTF-16 units.
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Position, type Range, offsetAt, positionAt } from "@paidia/protocol";
 
 /** A text with its offsets in bytes, in UTF-16 units and as positions. */
 export class Text {
   readonly text: string;
-  /** The offset where each line starts. */
-  readonly #lines: number[] = [0];
   /** For each UTF-16 offset the bytes before it; absent when the text is ASCII, where both agree. */
   readonly #bytes: Uint32Array | undefined;
 
   constructor(text: string) {
     this.text = text;
-    let ascii = true;
-    for (let i = 0; i < text.length; i++) {
-      const c = text.charCodeAt(i);
-      if (c === 10) this.#lines.push(i + 1);
-      if (c > 127) ascii = false;
-    }
-    if (ascii) return;
+    if (!/[^\0-\x7f]/.test(text)) return;
     const bytes = new Uint32Array(text.length + 1);
     let n = 0;
     for (let i = 0; i < text.length; i++) {
@@ -54,20 +46,11 @@ export class Text {
   }
 
   position(offset: number): Position {
-    let low = 0;
-    let high = this.#lines.length - 1;
-    while (low < high) {
-      const middle = (low + high + 1) >> 1;
-      if ((this.#lines[middle] as number) <= offset) low = middle;
-      else high = middle - 1;
-    }
-    return { line: low, character: offset - (this.#lines[low] as number) };
+    return positionAt(this.text, offset);
   }
 
-  offset({ line, character }: Position): number {
-    if (line >= this.#lines.length) return this.text.length;
-    const end = this.#lines[line + 1] ?? this.text.length + 1;
-    return Math.min((this.#lines[line] as number) + character, end - 1);
+  offset(position: Position): number {
+    return offsetAt(this.text, position);
   }
 
   range(from: number, to: number): Range {

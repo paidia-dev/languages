@@ -57,9 +57,6 @@ function language(reader: Reader, reference: Reference): Server {
     name: "llvm-ir",
     capabilities: {
       completionProvider: { triggerCharacters: ["%", "@", "#", "!", "."] },
-      definitionProvider: true,
-      referencesProvider: true,
-      documentHighlightProvider: true,
       codeActionProvider: { codeActionKinds: ["quickfix"] },
     },
     diagnose: ({ uri, text }) => {

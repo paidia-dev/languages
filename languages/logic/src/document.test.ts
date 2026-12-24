@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { lineStarts, offsetAt, parseDocument, positionAt } from "./document.ts";
+import { parseDocument } from "./document.ts";
 
 describe("a cell's text", () => {
   test("a comment is blanked to spaces of the same length, so that positions stay", () => {
@@ -32,13 +32,5 @@ describe("a cell's text", () => {
   test("words may be separated by commas", () => {
     const doc = parseDocument("% fragment: affine, mix\n");
     expect(doc.pragma?.words.map((w) => w.text)).toEqual(["affine", "mix"]);
-  });
-
-  test("positions are lines and UTF-16 columns, and back", () => {
-    const text = "ab\n𝒜c\nd";
-    const starts = lineStarts(text);
-    expect(positionAt(starts, 4)).toEqual({ line: 1, character: 1 });
-    for (const offset of [0, 2, 3, 5, 6, 7])
-      expect(offsetAt(text, starts, positionAt(starts, offset))).toBe(offset);
   });
 });

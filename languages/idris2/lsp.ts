@@ -111,10 +111,7 @@ function start(compiler: Compiler): Server {
     version: "0.8.0",
     capabilities: {
       completionProvider: { triggerCharacters: ["."] },
-      definitionProvider: true,
-      documentHighlightProvider: true,
       signatureHelpProvider: { triggerCharacters: [" "] },
-      codeActionProvider: true,
       semanticTokensProvider: {
         legend: { tokenTypes: TOKEN_TYPES, tokenModifiers: [] },
         full: true,

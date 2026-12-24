@@ -3,7 +3,7 @@
  * and fields, with what the filter itself defines, and where comments and
  * strings are. Not a parser: jq's own finds what is wrong (engine.ts).
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Range, positionAt } from "@paidia/protocol";
 
 export interface Token {
   /** `$x` is a variable with its `$`, `@csv` a format, `.a` and the key of `{a: 1}` a field. */
@@ -169,21 +169,6 @@ export function definitionOf(scanned: Scan, token: Token): Definition | undefine
   );
 }
 
-export function offsetAt(source: string, { line, character }: Position): number {
-  let start = 0;
-  for (let i = 0; i < line; i++) {
-    const next = source.indexOf("\n", start);
-    if (next < 0) return source.length;
-    start = next + 1;
-  }
-  return Math.min(start + character, source.length);
-}
-
 export function rangeOf(source: string, from: number, to: number): Range {
-  const position = (offset: number) => {
-    const before = source.slice(0, offset);
-    const line = before.split("\n").length - 1;
-    return { line, character: offset - (before.lastIndexOf("\n") + 1) };
-  };
-  return { start: position(from), end: position(to) };
+  return { start: positionAt(source, from), end: positionAt(source, to) };
 }

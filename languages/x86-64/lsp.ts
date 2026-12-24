@@ -105,7 +105,6 @@ function start(assembler: Assembler, syntax: Syntax): Server {
     name: source,
     capabilities: {
       completionProvider: { triggerCharacters: [".", "%"] },
-      definitionProvider: true,
     },
     diagnose: async ({ uri, text }) => {
       open.set(uri, text);

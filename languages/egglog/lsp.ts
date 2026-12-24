@@ -46,7 +46,6 @@ async function start(): Promise<Server> {
     version: VERSION,
     capabilities: {
       completionProvider: { triggerCharacters: ["$", ":", "-"] },
-      definitionProvider: true,
     },
     diagnose: (document: TextDocument): Diagnostic[] => {
       texts.set(document.uri, document.text);

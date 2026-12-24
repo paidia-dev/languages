@@ -129,6 +129,7 @@ let
           "${scheme-chibi-wasm}"
           "${scheme-library}/lib.json"
         ];
+        nodeModules = self.packages.${system}.node-modules-workers;
       };
       source = {
         name = "Scheme";

@@ -13,7 +13,7 @@ import { buildLibraries, type Given, readText, Refused } from "../libraries-buil
 import { locate } from "./analysis.ts";
 import { Connection, load, type Sqlite } from "./engine.ts";
 import { eachStatement, messageOf, refusal, significant } from "./script.ts";
-import { lineStarts, rangeAt } from "./text.ts";
+import { rangeAt } from "./text.ts";
 
 /** How a database file starts. */
 const MAGIC = "SQLite format 3\0";
@@ -33,7 +33,6 @@ async function sqliteOf(directory: string): Promise<Sqlite> {
 
 /** Runs a script; its first error stops the build, with its line. */
 function runScript(db: Connection, name: string, file: string, text: string): void {
-  const starts = lineStarts(text);
   eachStatement(db, text, ({ start, end, error, prepared }) => {
     const reason = refusal(significant(text, start, end));
     try {
@@ -42,7 +41,7 @@ function runScript(db: Connection, name: string, file: string, text: string): vo
       while (prepared?.step()) {}
     } catch (thrown) {
       const problem = locate(text, start, end, error ?? messageOf(thrown));
-      const { line } = rangeAt(starts, problem.start, problem.end).start;
+      const { line } = rangeAt(text, problem.start, problem.end).start;
       throw new Refused(name, `${file}:${line + 1}: ${problem.message}`);
     }
     return undefined;

@@ -26,7 +26,6 @@ async function serveEditor(): Promise<Server> {
     version,
     capabilities: {
       completionProvider: { triggerCharacters: [".", "@"] },
-      documentFormattingProvider: true,
     },
     diagnose: async ({ uri, text }) => {
       texts.set(uri, text);

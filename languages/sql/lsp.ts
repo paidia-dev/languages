@@ -7,6 +7,7 @@
  * Nothing is run: only the schema statements reach the scratch database. A classic worker (a module worker made from a
  * blob: URL does not start in Chromium inside the frame's opaque origin).
  */
+import { offsetAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -19,7 +20,7 @@ import { type Analysis, analyze } from "./analysis.ts";
 import { complete, hover } from "./context.ts";
 import { type Databases, loadDatabases } from "./databases.ts";
 import { load, type Sqlite } from "./engine.ts";
-import { lineStarts, offsetAt, rangeAt } from "./text.ts";
+import { rangeAt } from "./text.ts";
 
 function start(sqlite: Sqlite, databases: Databases): Server {
   // The latest analysis of each document: diagnostics, hover and completion
@@ -34,16 +35,14 @@ function start(sqlite: Sqlite, databases: Databases): Server {
     if (analyses.size > 8) analyses.delete(analyses.keys().next().value ?? "");
     return fresh;
   };
-  const offset = (document: TextDocument, position: Position) =>
-    offsetAt(document.text, lineStarts(document.text), position);
+  const offset = (document: TextDocument, position: Position) => offsetAt(document.text, position);
 
   return {
     name: "sqlite",
     capabilities: { completionProvider: { triggerCharacters: ["."] } },
     diagnose: (document): Diagnostic[] => {
-      const starts = lineStarts(document.text);
       return analysis(document).problems.map((p) => ({
-        range: rangeAt(starts, p.start, p.end),
+        range: rangeAt(document.text, p.start, p.end),
         severity: 1,
         source: "sqlite",
         message: p.message,

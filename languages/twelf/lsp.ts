@@ -66,7 +66,6 @@ function start(module: WebAssembly.Module): Server {
     name: "twelf",
     capabilities: {
       completionProvider: { triggerCharacters: ["%", "."] },
-      definitionProvider: true,
     },
 
     diagnose: async ({ uri, text }) => {

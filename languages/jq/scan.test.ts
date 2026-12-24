@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { definitionOf, offsetAt, rangeOf, scan, tokenAt } from "./scan.ts";
+import { offsetAt } from "@paidia/protocol";
+import { definitionOf, rangeOf, scan, tokenAt } from "./scan.ts";
 
 const words = (source: string) => scan(source).tokens.map((t) => `${t.kind} ${t.text}`);
 

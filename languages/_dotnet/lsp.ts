@@ -59,7 +59,6 @@ async function start(): Promise<Server> {
     capabilities: {
       completionProvider: { triggerCharacters: ["."] },
       signatureHelpProvider: { triggerCharacters: ["(", ","] },
-      ...(formats ? { documentFormattingProvider: true } : {}),
     },
     diagnose: async (document) => {
       documents.set(document.uri, document);

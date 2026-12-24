@@ -8,6 +8,7 @@
  * given has every comment replaced by spaces of the same length: its
  * positions are the document's.
  */
+import { positionAt } from "@paidia/protocol";
 
 /** A word of the pragma, with its offsets in the document. */
 export interface Word {
@@ -66,37 +67,6 @@ export function parseDocument(source: string): Doc {
   return { source, body, pragma, empty: body.trim() === "" };
 }
 
-/** The offset at which each line of `text` starts. */
-export function lineStarts(text: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < text.length; i++) if (text[i] === "\n") starts.push(i + 1);
-  return starts;
-}
-
-export interface Position {
-  line: number;
-  character: number;
-}
-
-export function positionAt(starts: number[], offset: number): Position {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if ((starts[mid] ?? 0) <= offset) low = mid;
-    else high = mid - 1;
-  }
-  return { line: low, character: offset - (starts[low] ?? 0) };
-}
-
-export function offsetAt(text: string, starts: number[], position: Position): number {
-  const line = Math.min(Math.max(position.line, 0), starts.length - 1);
-  const start = starts[line] ?? 0;
-  const next = starts[line + 1] ?? text.length + 1;
-  return Math.min(start + Math.max(position.character, 0), next - 1, text.length);
-}
-
 export function rangeOf(text: string, start: number, end: number) {
-  const starts = lineStarts(text);
-  return { start: positionAt(starts, start), end: positionAt(starts, end) };
+  return { start: positionAt(text, start), end: positionAt(text, end) };
 }

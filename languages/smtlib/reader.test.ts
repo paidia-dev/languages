@@ -1,6 +1,7 @@
+import { offsetAt } from "@paidia/protocol";
 import { describe, expect, test } from "vitest";
 import { bindingsAt } from "./analysis.ts";
-import { namedTerms, offsetOf, read, tokenize, wordAt } from "./reader.ts";
+import { namedTerms, read, tokenize, wordAt } from "./reader.ts";
 
 const pieces = (text: string) =>
   read(text).map((p) => [p.name, text.slice(p.start, p.end), p.node?.closed]);
@@ -53,8 +54,8 @@ test("tokens: a negative number is one, a symbol may start with a minus", () => 
 
 test("the word at a place, a quoted symbol without its bars", () => {
   const text = "(assert\n (f |a b|))";
-  expect(wordAt(text, offsetOf(text, { line: 1, character: 2 }))?.text).toBe("f");
-  expect(wordAt(text, offsetOf(text, { line: 1, character: 6 }))?.text).toBe("a b");
+  expect(wordAt(text, offsetAt(text, { line: 1, character: 2 }))?.text).toBe("f");
+  expect(wordAt(text, offsetAt(text, { line: 1, character: 6 }))?.text).toBe("a b");
   expect(wordAt(text, 0)).toBeUndefined();
 });
 

@@ -21,12 +21,12 @@
  * the worker, applies to each command and is longer. A search that takes too much memory answers
  * `unknown` too (playground.cpp).
  */
-import type { Item, Range } from "@paidia/protocol";
+import { type Item, type Range, positionAt } from "@paidia/protocol";
 import { declaredNames } from "./analysis.ts";
 import { type Answer, type Context, Ended, type Engine } from "./engine.ts";
 import { LIMIT_MS, placeOf, whyUnknown, wording } from "./messages.ts";
 import { type Cut, coreTable, modelTable, type ScriptName } from "./model.ts";
-import { lineStarts, namedTerms, positionAt, rangeOf, read } from "./reader.ts";
+import { namedTerms, rangeOf, read } from "./reader.ts";
 import { turn } from "./turns.ts";
 
 export const PARTS = ["run", "model", "core", "proof"] as const;
@@ -204,7 +204,6 @@ export class Solve {
 
   *#run(context: Context): Generator<void, Status, void> {
     const { text, firstLine } = this;
-    const starts = lineStarts(text);
     const pieces = read(text);
     /** A place as the reader counts it, from the first line of their code. */
     const placed = (words: string, line: number, column = "") =>
@@ -255,7 +254,7 @@ export class Solve {
     for (const piece of pieces) {
       yield;
       if (!QUICK.test(piece.name)) this.#flush();
-      const source = rangeOf(starts, piece);
+      const source = rangeOf(text, piece);
       const { line } = source.start;
       const named = placed(`${piece.name || "the text"} ${line < firstLine ? "" : "at "}`, line);
       this.#begin(named);
@@ -304,7 +303,7 @@ export class Solve {
 
       for (const message of answer.messages) {
         const span = placeOf(text, piece, message.place);
-        const at = positionAt(starts, span.start);
+        const at = positionAt(text, span.start);
         const where = placed("", at.line, ` column ${at.character + 1}`);
         const words = wording(message.text, elapsed, LIMIT_MS);
         if (message.severity === 1) failed = true;
@@ -313,7 +312,7 @@ export class Solve {
           message.severity === 1
             ? `(error "${where}: ${words}")\n`
             : `WARNING: ${message.place ? `${where}: ` : ""}${words}\n`,
-          rangeOf(starts, span),
+          rangeOf(text, span),
         );
       }
       if (ended || (piece.name === "exit" && answer.messages.length === 0)) break;

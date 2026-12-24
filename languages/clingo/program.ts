@@ -3,7 +3,7 @@
  * statement defines and uses. clingo's own parser finds the errors (check.ts); this reading is
  * lenient, as a program under the cursor is rarely finished.
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Range, positionAt } from "@paidia/protocol";
 
 export type TokenKind =
   | "comment"
@@ -261,22 +261,6 @@ export function tokenAt(tokens: Token[], offset: number): Token | undefined {
   return tokens.find((t) => t.end === offset && t.kind !== "symbol") ?? inside;
 }
 
-export function offsetAt(text: string, { line, character }: Position): number {
-  let start = 0;
-  for (let i = 0; i < line; i++) {
-    const next = text.indexOf("\n", start);
-    if (next < 0) return text.length;
-    start = next + 1;
-  }
-  const end = text.indexOf("\n", start);
-  return Math.min(start + character, end < 0 ? text.length : end);
-}
-
 export function rangeOf(text: string, start: number, end: number): Range {
-  const at = (offset: number): Position => {
-    const before = text.slice(0, offset);
-    const line = before.split("\n").length - 1;
-    return { line, character: offset - (before.lastIndexOf("\n") + 1) };
-  };
-  return { start: at(start), end: at(end) };
+  return { start: positionAt(text, start), end: positionAt(text, end) };
 }

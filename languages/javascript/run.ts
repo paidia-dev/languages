@@ -5,13 +5,13 @@
  * workers). A program that has a syntax error does not run: the status is `error` with its
  * diagnostics.
  */
+import { positionAt } from "@paidia/protocol";
 import type * as TS from "typescript";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { check, type Language, type Transpiled, withoutMap } from "./check.ts";
 import { execute } from "./execute.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
-import { lineStarts, positionAt } from "./positions.ts";
 
 importScripts("typescript.js");
 const ts = (globalThis as unknown as { ts: typeof TS }).ts;
@@ -27,13 +27,12 @@ function transpile(code: string): Transpiled {
       sourceMap: true,
     },
   });
-  const starts = lineStarts(code);
   const diagnostics: Diagnostic[] = (out.diagnostics ?? [])
     .filter((d) => d.start !== undefined)
     .map((d) => ({
       range: {
-        start: positionAt(starts, d.start ?? 0),
-        end: positionAt(starts, (d.start ?? 0) + (d.length ?? 0)),
+        start: positionAt(code, d.start ?? 0),
+        end: positionAt(code, (d.start ?? 0) + (d.length ?? 0)),
       },
       severity: d.category === ts.DiagnosticCategory.Error ? 1 : 2,
       source: "ts",

@@ -12,6 +12,7 @@
  * scope. A classic worker (a module worker made from a blob: URL does not
  * start in Chromium inside the frame's opaque origin).
  */
+import { offsetAt, positionAt } from "@paidia/protocol";
 import type * as TS from "typescript";
 import {
   type CompletionItem,
@@ -22,7 +23,6 @@ import {
 } from "@paidia/worker";
 import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
 import { thereIs } from "./library.ts";
-import { lineStarts, offsetAt, positionAt } from "./positions.ts";
 
 importScripts("typescript.js");
 const ts = (globalThis as unknown as { ts: typeof TS }).ts;
@@ -187,16 +187,14 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
     version: ts.version,
     capabilities: {
       completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
-      inlayHintProvider: true,
     },
     diagnose: (document) => {
       const name = sync(document);
-      const starts = lineStarts(document.text);
       const strangers = imported(name).filter((node) => !site.modules.has(node.text));
       const missing = strangers.map((node) => ({
         range: {
-          start: positionAt(starts, node.getStart()),
-          end: positionAt(starts, node.end),
+          start: positionAt(document.text, node.getStart()),
+          end: positionAt(document.text, node.end),
         },
         // The program does not start without an import; an `import(…)` may be in a `try`.
         severity: ts.isCallExpression(node.parent) ? (2 as const) : (1 as const),
@@ -213,8 +211,8 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
           const start = d.start ?? 0;
           return {
             range: {
-              start: positionAt(starts, start),
-              end: positionAt(starts, start + (d.length ?? 0)),
+              start: positionAt(document.text, start),
+              end: positionAt(document.text, start + (d.length ?? 0)),
             },
             severity: SEVERITY[d.category],
             source: "ts",
@@ -226,7 +224,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
     },
     hover: (document, position: Position) => {
       const name = sync(document);
-      const offset = offsetAt(document.text, lineStarts(document.text), position);
+      const offset = offsetAt(document.text, position);
       const info = service.getQuickInfoAtPosition(name, offset);
       if (!info) return null;
       const signature = ts.displayPartsToString(info.displayParts);
@@ -240,8 +238,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
     },
     completion: (document, position: Position) => {
       const name = sync(document);
-      const starts = lineStarts(document.text);
-      const offset = offsetAt(document.text, starts, position);
+      const offset = offsetAt(document.text, position);
       const inside = imported(name).find(
         // A literal without its last quote ends where the line does.
         (n) => n.getStart() < offset && offset < n.end + (n.isUnterminated ? 1 : 0),
@@ -252,7 +249,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
           kind: COMPLETION_KIND["module"] ?? 1,
           // The name's slashes are part of it.
           textEdit: {
-            range: { start: positionAt(starts, inside.getStart() + 1), end: position },
+            range: { start: positionAt(document.text, inside.getStart() + 1), end: position },
             newText: module,
           },
         }));
@@ -272,8 +269,8 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
             ? {
                 textEdit: {
                   range: {
-                    start: positionAt(starts, span.start),
-                    end: positionAt(starts, span.start + span.length),
+                    start: positionAt(document.text, span.start),
+                    end: positionAt(document.text, span.start + span.length),
                   },
                   newText: insertText ?? label,
                 },
@@ -292,13 +289,12 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         const name = fileName(textDocument.uri);
         const text = documents.get(name)?.text;
         if (text === undefined) return [];
-        const starts = lineStarts(text);
-        const from = offsetAt(text, starts, range.start);
-        const to = offsetAt(text, starts, range.end);
+        const from = offsetAt(text, range.start);
+        const to = offsetAt(text, range.end);
         return service
           .provideInlayHints(name, { start: from, length: Math.max(0, to - from) }, HINTS)
           .map((hint) => ({
-            position: positionAt(starts, hint.position),
+            position: positionAt(text, hint.position),
             label: hint.displayParts?.map((part) => part.text).join("") ?? hint.text,
             ...(hint.kind === ts.InlayHintKind.Type
               ? { kind: 1 }

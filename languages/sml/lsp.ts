@@ -15,11 +15,11 @@
  * checked: the Basis library's, the program's own, the structures, and after
  * `Name.` that structure's members.
  */
+import { offsetAt } from "@paidia/protocol";
 import { type CompletionItem, type TextDocument, type Position, serve } from "@paidia/worker";
 import { type Analysis, analyse } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import { KEYWORDS, type Token } from "./lex.ts";
-import { lineStarts, offsetAt } from "./positions.ts";
 import { describeType, describeValue, exceptionText, printType } from "./print.ts";
 import type { Interpreter, State, StaticBasis } from "./sosml.ts";
 import { CONSTRUCTOR, EXCEPTION } from "./sosml.ts";
@@ -80,7 +80,7 @@ function hoverText(state: State, text: string): string | null {
 
 function hover(document: TextDocument, position: Position): string | null {
   const analysis = analysisOf(document);
-  const offset = offsetAt(document.text, lineStarts(document.text), position);
+  const offset = offsetAt(document.text, position);
   const token = tokenAt(analysis.tokens, offset);
   if (!token || (token.kind !== "id" && token.kind !== "longid")) return null;
   const step = analysis.steps.find((s) => s.start <= token.start && token.start < s.end);
@@ -132,7 +132,7 @@ function inScope(state: State): CompletionItem[] {
 
 function completion(document: TextDocument, position: Position): CompletionItem[] {
   const analysis = analysisOf(document);
-  const offset = offsetAt(document.text, lineStarts(document.text), position);
+  const offset = offsetAt(document.text, position);
   const before = document.text.slice(0, offset);
   const match = /((?:[A-Za-z][\w']*\.)*)[\w']*$/.exec(before);
   const qualifier = match?.[1] ?? "";

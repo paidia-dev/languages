@@ -10,6 +10,7 @@
  * DOM. Every file is a module, so documents never share a scope. A classic worker (a module worker made from a blob: URL does not start in
  * Chromium inside the frame's opaque origin).
  */
+import { offsetAt, positionAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Position,
@@ -19,7 +20,6 @@ import {
 } from "@paidia/worker";
 import { type SiteTypes, siteTypes } from "../javascript/declarations.ts";
 import { thereIs } from "../javascript/library.ts";
-import { lineStarts, offsetAt, positionAt } from "../javascript/positions.ts";
 import { withHint } from "./hint.ts";
 import { inlayHints } from "./inlay.ts";
 import { quickInfo } from "./quickinfo.ts";
@@ -30,7 +30,7 @@ function start(compiler: Compiler, site: SiteTypes): Server {
   const workspace = new Workspace(compiler);
   const at = (document: TextDocument, position: Position) => {
     const name = workspace.open(document.uri, document.text);
-    return { name, offset: offsetAt(document.text, lineStarts(document.text), position) };
+    return { name, offset: offsetAt(document.text, position) };
   };
 
   return {
@@ -38,7 +38,6 @@ function start(compiler: Compiler, site: SiteTypes): Server {
     version,
     capabilities: {
       completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
-      inlayHintProvider: true,
     },
     diagnose: (document) => {
       const name = workspace.open(document.uri, document.text);
@@ -73,12 +72,11 @@ function start(compiler: Compiler, site: SiteTypes): Server {
         const name = fileName(textDocument.uri);
         const text = workspace.text(name);
         if (text === undefined) return [];
-        const starts = lineStarts(text);
-        const from = offsetAt(text, starts, range.start);
-        const to = offsetAt(text, starts, range.end);
+        const from = offsetAt(text, range.start);
+        const to = offsetAt(text, range.end);
         const file = workspace.sourceFile(name);
         return inlayHints(workspace.project().checker, file, from, to).map((hint) => ({
-          position: positionAt(starts, hint.offset),
+          position: positionAt(text, hint.offset),
           label: hint.label,
           ...(hint.kind === "type" ? { kind: 1 } : hint.kind === "parameter" ? { kind: 2 } : {}),
           paddingLeft: hint.kind === "value",

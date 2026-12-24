@@ -67,7 +67,6 @@ async function start(): Promise<Server> {
     version: __CLOJURESCRIPT_VERSION__,
     capabilities: {
       completionProvider: { triggerCharacters: ["/", "-"] },
-      definitionProvider: true,
     },
     diagnose: (document: TextDocument): Diagnostic[] => {
       texts.set(document.uri, document.text);

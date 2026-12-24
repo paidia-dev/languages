@@ -4,11 +4,12 @@
  * hover, completion and definitions from jq's functions (`functions.json`),
  * its syntax (syntax.ts) and what the filter defines (scan.ts).
  */
+import { offsetAt } from "@paidia/protocol";
 import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
 import type { Builtin } from "./builtins.ts";
 import { checker } from "./engine.ts";
 import { asArgument, readMessages } from "./messages.ts";
-import { definitionOf, offsetAt, rangeOf, scan, tokenAt } from "./scan.ts";
+import { definitionOf, rangeOf, scan, tokenAt } from "./scan.ts";
 import { FORMATS, SYNTAX, VARIABLES } from "./syntax.ts";
 
 /** LSP's completion item kinds. */
@@ -44,7 +45,6 @@ async function start(): Promise<Server> {
     name: "jq",
     capabilities: {
       completionProvider: { triggerCharacters: ["$", "@"] },
-      definitionProvider: true,
     },
     diagnose: ({ uri, text }) => {
       open.set(uri, text);

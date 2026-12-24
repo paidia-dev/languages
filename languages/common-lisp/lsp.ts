@@ -236,7 +236,6 @@ serve({
   name: "common-lisp",
   capabilities: {
     completionProvider: { triggerCharacters: ["-", "*", ":"] },
-    definitionProvider: true,
   },
   diagnose(document) {
     texts.set(document.uri, document.text);

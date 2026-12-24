@@ -5,12 +5,12 @@
  * (library.ts), and the words of the language (docs.ts). The run worker is a separate one (run.ts):
  * a long search never holds the editor.
  */
-import type { Position, Range } from "@paidia/protocol";
+import { type Position, type Range, offsetAt } from "@paidia/protocol";
 import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
 import { Checker } from "./check.ts";
 import { DOCS } from "./docs.ts";
 import type { LibraryDoc, LibraryDocs } from "./library.ts";
-import { type Declaration, offsetAt, rangeOf, readModel, tokenAt, tokenize } from "./model.ts";
+import { type Declaration, rangeOf, readModel, tokenAt, tokenize } from "./model.ts";
 
 /** LSP's completion item kinds. */
 const KIND = {
@@ -127,7 +127,6 @@ function start(checker: Checker, library: LibraryDocs, version: string): Server 
     version,
     capabilities: {
       completionProvider: { triggerCharacters: ['"'] },
-      definitionProvider: true,
     },
     diagnose: async ({ uri, text }) => {
       texts.set(uri, text);
