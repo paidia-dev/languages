@@ -192,7 +192,7 @@ async def _check(tests, environment, source, report):
             if code.co_flags & inspect.CO_COROUTINE:
                 await result
     except BaseException as error:
-        if _task.cancelling():
+        if environment.stopped:
             raise
         failed(error)
         line = error.lineno if isinstance(error, SyntaxError) else None
@@ -226,7 +226,7 @@ async def _check(tests, environment, source, report):
         except skip:
             continue
         except BaseException as error:
-            if _task.cancelling():
+            if environment.stopped:
                 raise
             failed(error)
             report(_title(test), False, *_why(error))

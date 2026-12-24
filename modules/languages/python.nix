@@ -22,7 +22,9 @@
 #                             completion, every example, cancellation
 #   checks.python-examples    the examples again, as the kit does not count
 #                             them separately
-#   checks.python-input       a stdin line and an argument reach the program
+#   checks.python-input       a stdin line and an argument reach the program; one
+#                             without input asks for each line, and other
+#                             programs run meanwhile
 #                             (languages/python/input.check.ts)
 #   checks.python-modules     a run leaves the standard library's modules
 #                             loaded and forgets the program's own
@@ -251,6 +253,21 @@ let
       config = {
         packages = chosen;
       };
+      runVariant = {
+        runtime = "wasm";
+        entry = "run.js";
+        files = [
+          "run.js"
+          "config.json"
+          "pyodide.mjs"
+          "pyodide.asm.mjs"
+          "pyodide.asm.wasm"
+          "python_stdlib.zip"
+          "pyodide-lock.json"
+        ]
+        ++ wheelFiles;
+        policy = "wasm";
+      };
       notices = import ./_python/notices.nix { inherit pkgs; };
       bundled = lib.unique (lib.concatMap (name: licences.${name}.bundles or [ ]) chosen);
       # Every licence that applies, the package's own first.
@@ -349,22 +366,17 @@ let
           {
             id = "run";
             serves = [ "outputs" ];
+            # The same worker twice: where the browser can suspend a program (JSPI), it asks the
+            # reader for a line; elsewhere the page says that it cannot.
             variants = [
-              {
-                runtime = "wasm";
-                entry = "run.js";
-                files = [
-                  "run.js"
-                  "config.json"
-                  "pyodide.mjs"
-                  "pyodide.asm.mjs"
-                  "pyodide.asm.wasm"
-                  "python_stdlib.zip"
-                  "pyodide-lock.json"
-                ]
-                ++ wheelFiles;
-                policy = "wasm";
-              }
+              (
+                runVariant
+                // {
+                  probes = [ "jspi" ];
+                  features = [ "input" ];
+                }
+              )
+              runVariant
             ];
           }
         ];

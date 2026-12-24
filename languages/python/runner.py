@@ -1,16 +1,24 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(source, emit, stdin, argv, session, tests, report)` executes the text `source`, `main.py`, in the
-module `__main__`. `emit(stream, text)` receives everything the
+`run(source, emit, stdin, ask, argv, session, tests, report)` executes the text `source`, `main.py`, in the
+module `__main__`, and gives its task. `emit(stream, text)` receives everything the
 program writes to stdout and stderr, as it is written. `stdin` is the text `sys.stdin` reads
-(`input()` too) and `argv` (a JSON list) the arguments after `main.py` in `sys.argv`. The answer is None when
+(`input()` too). Where it is empty and `ask` is given, `ask()` promises each line as the program reads
+it, or None at the end: the program is suspended until then (`_Asking`). `argv` (a JSON list) is the arguments
+after `main.py` in `sys.argv`. The answer is None when
 the program ended normally, else a JSON text: {"diagnostics": [...]}, where a
-diagnostic is the LSP's, at the line the exception came from. One runs at a time; `stop()` ends it.
+diagnostic is the LSP's, at the line the exception came from. `stop(task)` ends it.
+
+Several programs may be under way, and one computes while others wait. There is one interpreter, so what
+a program finds in it (`_Environment`) is put in before the program computes, in the place of another
+program's (`_switch`). A program begins to compute in two ways: with a step of the event loop (`_Step`),
+and in the middle of one, where `run_sync` suspended it (`_suspend`), as `input()`, `time.sleep` and an
+`asyncio.run` inside a function do.
 
 Without a `session` a program finds nothing of the ones before it: not their names, their modules,
 their tasks or the files in its directory. The runs of a session are the cells of a notebook
 (docs/plan.md L66): each goes on with what the ones before it left (`_Environment`), until
-`forget(session)`, and shows the value of its last expression.
+`forget(session)`, and shows the value of its last expression. Its caller runs them one after the other.
 
 With `tests`, the text of the page's tests, the program is loaded as a module that tests import: it
 is `main`, not `__main__`. Its tests run after it (checks.py), and `report` hears of each.
@@ -32,6 +40,7 @@ import gc
 import importlib
 import inspect
 import io
+import itertools
 import json
 import linecache
 import os
@@ -43,6 +52,11 @@ import sysconfig
 import traceback
 import types
 import weakref
+
+import _pyodide_core
+import pyodide.ffi
+import pyodide.webloop
+from pyodide.ffi import JsException, can_run_sync, run_sync
 
 _FLAGS = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
 # Modules from the interpreter's own search path stay loaded between runs: the standard library
@@ -62,6 +76,12 @@ def _lines(source):
 def _utf16(line, column):
     """The UTF-16 length of the first `column` characters of `line`: the protocol's column."""
     return len(line[:column].encode("utf-16-le", "surrogatepass")) // 2
+
+
+def _emit(kind, data):
+    """Hands what is shown to the program that computes."""
+    if _inside is not None and _inside.emit is not None:
+        _inside.emit(kind, data)
 
 
 class _Stream(io.TextIOBase):
@@ -87,14 +107,57 @@ class _Stream(io.TextIOBase):
     def write(self, text):
         if not isinstance(text, str):
             raise TypeError(f"write() argument must be str, not {type(text).__name__}")
-        # A session's task goes on when the run that began it is over, also beside another's.
-        environment = _environment.get() or _current
-        if text and environment is not None:
-            environment.emit(self._name, text)
+        if text:
+            _emit(self._name, text)
         return len(text)
 
     def flush(self):
         pass
+
+
+class _Asking(io.RawIOBase):
+    """The standard input of a program that was given none: asks the reader for each line.
+
+    Where nobody can be asked, or the program cannot be suspended, it is at its end."""
+
+    def __init__(self, ask):
+        self._ask = ask
+        self._left = b""
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        if not self._left:
+            self._left = self._line()
+        part = self._left[: len(buffer)]
+        buffer[: len(part)] = part
+        self._left = self._left[len(part) :]
+        return len(part)
+
+    def _line(self):
+        if _inside is None or self._ask is None or not can_run_sync():
+            if _inside is not None:
+                _inside.unasked = True
+            return b""
+        line = _inside.wait(self._ask)
+        if line is None:
+            # The reader has no more: a program that reads on is at the end, and asks nobody.
+            self._line = lambda: b""
+            return b""
+        return f"{line}\n".encode("utf-8", "surrogatepass")
+
+
+def _system(stdin="", ask=None, argv=()):
+    """What a program finds in `sys`, and may replace: its streams and its arguments."""
+    source = io.BytesIO(stdin.encode("utf-8", "surrogatepass")) if stdin else _Asking(ask)
+    return {
+        "stdin": io.TextIOWrapper(io.BufferedReader(source), "utf-8", "surrogatepass"),
+        "stdout": _stdout,
+        "stderr": _stderr,
+        "displayhook": _show,
+        "argv": ["main.py", *argv],
+    }
 
 
 class _RunToAwait(ast.NodeTransformer):
@@ -194,7 +257,8 @@ def _own(module):
     if spec is not None and spec.origin in ("built-in", "frozen"):
         return False
     places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
-    return not any(place and place.startswith(_KEPT) for place in places)
+    # A program may give its module any value for a place: only text can be the interpreter's.
+    return not any(isinstance(place, str) and place.startswith(_KEPT) for place in places)
 
 
 def _take(before):
@@ -211,18 +275,18 @@ def _take(before):
     return own
 
 
-def _nowhere(*_):
-    pass
-
-
-# What backend.py hands a shown figure to: the running program's output, else nothing.
+# What backend.py hands a shown figure to.
 _display = types.ModuleType("_paidia_display")
-_display.show = _nowhere
+_display.show = lambda svg: _emit("image", svg)
 sys.modules[_display.__name__] = _display
 
 
-def install(backend):
-    """Makes `backend` (backend.py's text) matplotlib's backend, for a program that imports it."""
+def install(backend, turn):
+    """Makes `backend` (backend.py's text) matplotlib's backend, for a program that imports it.
+
+    `turn(emit)` hears whose turn it is to compute: by the `emit` of its program, or None."""
+    global _turn
+    _turn = turn
     path = pathlib.Path(sysconfig.get_paths()["purelib"], "_paidia_matplotlib.py")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(backend, encoding="utf-8")
@@ -242,83 +306,162 @@ def _show(value):
     if figure is not None and isinstance(value, figure.Figure):
         importlib.import_module("_paidia_matplotlib").display(value)
     elif (html := _html(value)) is not None:
-        _current.emit("html", html)
+        _emit("html", html)
     elif value is not None:
         print(repr(value))
 
 
-# Every program runs in this directory. A session's files wait elsewhere between its runs.
+# Every program runs in this directory. While another computes, its files wait in a place of their
+# own under `_ASIDE`.
 _HOME = os.getcwd()
 _ASIDE = "/home/sessions"
+_places = itertools.count()
 _PATH = sys.path[:]
 _MAIN = sys.modules["__main__"]
 
 
 class _Environment:
-    """What the runs of a session share. A program without a session has one to itself."""
+    """What a program finds in the interpreter as it left it, and the runs of a session share."""
 
     def __init__(self, name="__main__"):
         self.main = types.ModuleType(name)
         self.main.__builtins__ = builtins
-        # Where the running program's text and figures go: nowhere between two runs.
-        self.emit = _nowhere
+        # Where the program's text and figures go: None, nowhere, between two runs.
+        self.emit = None
         self.runs = 0
-        # The code of each run, by the name of its file, for as long as something may call it.
+        # The task that runs the program, None between two runs; and whether Stop ended it.
+        self.task = None
+        self.stopped = False
+        # The tasks that the runs before this one left, which go on in a notebook.
+        self.older = set()
+        # The error of an exchange that failed, with which the program ends.
+        self.broken = None
+        # While the program waits for a line: the steps of its tasks that came due, which wait too.
+        self.held = None
+        # Whether the program read input that nobody gave.
+        self.unasked = False
+        # The code of each run, by the name of its file, for as long as something may call it, and
+        # the lines of these files for a traceback.
         self.code = {}
-        # What is taken out of the interpreter between two runs.
+        self.lines = {}
+        # What is taken out of the interpreter while another program computes.
         self.modules = {}
-        self.path = _PATH
+        self.path = _PATH[:]
         self.directory = _HOME
-        self.files = f"{_ASIDE}/{id(self)}"
+        # Where its files wait: None while they are in `_HOME`, and before it has any.
+        self.files = None
+        self.system = _system()
         self.matplotlib = None
+        self.closed = False
 
-    def enter(self, emit):
-        """Puts the environment into the interpreter, for a run whose output `emit` gets."""
-        self.emit = emit
-        self.runs += 1
+    def enter(self):
+        """Puts the environment into the interpreter."""
         self.before = set(sys.modules)
         sys.modules.update(self.modules)
         sys.modules[self.main.__name__] = self.main
-        if os.path.isdir(self.files):
-            os.chdir("/")
-            os.rmdir(_HOME)
-            os.rename(self.files, _HOME)
-        sys.path[:] = self.path
+        linecache.cache.update(self.lines)
+        sys.path = self.path
         # The import system may know the directory with another program's files.
         sys.path_importer_cache.pop(_HOME, None)
+        for name, value in self.system.items():
+            setattr(sys, name, value)
+        if self.matplotlib is not None:
+            settings, figures = self.matplotlib
+            sys.modules["matplotlib"].rcParams.update(settings)
+            sys.modules["matplotlib._pylab_helpers"].Gcf.figs.update(figures)
+        os.chdir("/")
+        try:
+            os.rmdir(_HOME)
+        except OSError:
+            # What was written while no program computed is nobody's.
+            _remove(_aside())
+        files, self.files = self.files, None
+        if files is None:
+            os.mkdir(_HOME)
+        else:
+            os.rename(files, _HOME)
+        os.chdir(_HOME)
         with contextlib.suppress(OSError):
             os.chdir(self.directory)
-        if self.matplotlib is not None:
-            sys.modules["matplotlib"].rcParams.update(self.matplotlib)
 
     def leave(self):
-        """Takes the environment out of the interpreter: the next run may be another program's."""
-        self.emit = _nowhere
+        """Takes the environment out of the interpreter: another program computes next."""
         self.modules = _take(self.before)
         sys.modules["__main__"] = _MAIN
-        self.path = sys.path[:]
-        sys.path[:] = _PATH
+        for name in self.lines:
+            linecache.cache.pop(name, None)
+        self.path = sys.path
+        sys.path = _PATH[:]
+        for name, value in _system().items():
+            self.system[name] = getattr(sys, name, None)
+            setattr(sys, name, value)
+        if "matplotlib.pyplot" in sys.modules:
+            matplotlib = sys.modules["matplotlib"]
+            figures = sys.modules["matplotlib._pylab_helpers"].Gcf.figs
+            self.matplotlib = matplotlib.rcParams.copy(), figures.copy()
+            figures.clear()
+            matplotlib.rc_file_defaults()
         with contextlib.suppress(OSError):
             self.directory = os.getcwd()
         os.chdir("/")
-        os.makedirs(_ASIDE, exist_ok=True)
-        if os.path.isdir(_HOME):
-            os.rename(_HOME, self.files)
+        self.files = _aside()
+        if self.closed:
+            # What the tasks of a closed one still write is for nobody.
+            _remove(self.files)
+            self.files = None
         os.mkdir(_HOME)
         os.chdir(_HOME)
+
+    def fail(self, error):
+        """The environment could not be put in or taken out: its program ends, with the error."""
+        self.broken = self.broken or error
+        for task in self.tasks() | {self.task}:
+            # The one that computes hears of it from `_resume`.
+            if task not in (None, asyncio.current_task()):
+                _cancel(task)
+
+    def begin(self, emit, system):
+        """A run begins, whose output `emit` gets."""
+        # A task of the run before may have put the environment in.
+        _switch(None)
+        self.emit = emit
+        self.system = system
+        self.runs += 1
+        self.task = asyncio.current_task()
+        self.older = self.tasks()
+        self.stopped = self.unasked = False
+        self.broken = None
+
+    def end(self):
+        """The run is over. What it leaves is for the next one of its session."""
         pyplot = sys.modules.get("matplotlib.pyplot")
         if pyplot is not None:
             pyplot.close("all")
-            matplotlib = sys.modules["matplotlib"]
-            self.matplotlib = matplotlib.rcParams.copy()
-            matplotlib.rc_file_defaults()
         for name in [n for n, codes in self.code.items() if not any(code() for code in codes)]:
-            del self.code[name]
+            del self.code[name], self.lines[name]
             linecache.cache.pop(name, None)
+        _switch(None)
+        self.emit = None
+        self.older = set()
+        self.system = _system()
+
+    def wait(self, ask):
+        """What `ask()` promises. The program does nothing until then, as at a terminal; others do."""
+        self.held = []
+        try:
+            return _suspend(ask(), line=True)
+        except JsException:
+            if self.stopped:
+                raise asyncio.CancelledError from None
+            raise
+        finally:
+            held, self.held = self.held, None
+            for step in held:
+                _loop_call_later(0, step.turn)
 
     def compile(self, source, name, cell, change=None):
         """The code of a file. A traceback finds the file's lines as long as some of it lives."""
-        linecache.cache[name] = (len(source), None, _lines(source), name)
+        self.lines[name] = linecache.cache[name] = (len(source), None, _lines(source), name)
         self.code[name] = []
         codes = _compile(source, name, cell, change)
         nested = codes[:]
@@ -333,75 +476,231 @@ class _Environment:
         return {
             task
             for task in asyncio.all_tasks(_loop)
-            if task is not _task and task.get_context().get(_environment) is self
+            if task is not self.task and task.get_context().get(_environment) is self
         }
 
     def close(self):
-        """Ends the program's tasks, and removes its files and the lines of its code."""
+        """Ends the program's tasks, and removes its files."""
+        self.closed = True
+        if _inside is self:
+            _switch(None)
         for task in self.tasks():
-            task.cancel()
-        shutil.rmtree(self.files, ignore_errors=True)
-        for name in self.code:
-            linecache.cache.pop(name, None)
+            _cancel(task)
+        _remove(self.files)
+        self.files = None
 
 
-def _reset_streams(stdin=""):
-    """The streams of a run, and of what goes on after it."""
-    sys.stdout, sys.stderr, sys.stdin = _stdout, _stderr, io.StringIO(stdin)
-    sys.displayhook = _show
+def _aside():
+    """Moves what is at `_HOME` to a place of its own, and gives the place: None if nothing is there.
+
+    The place is new each time, so what stays in one is in the way of no program."""
+    if not os.path.lexists(_HOME):
+        return None
+    os.makedirs(_ASIDE, exist_ok=True)
+    place = f"{_ASIDE}/{next(_places)}"
+    os.rename(_HOME, place)
+    return place
+
+
+def _remove(place):
+    """Removes what a program left at `place`, a place of `_aside`, whatever it made of it."""
+    with contextlib.suppress(OSError):
+        if place is None:
+            return
+        if os.path.islink(place) or not os.path.isdir(place):
+            os.unlink(place)
+            return
+        try:
+            shutil.rmtree(place)
+        except OSError:
+            # A directory that lacks a permission can be neither read nor emptied.
+            directories = [place]
+            while directories:
+                directory = directories.pop()
+                os.chmod(directory, 0o700)
+                with os.scandir(directory) as entries:
+                    directories += [e.path for e in entries if e.is_dir(follow_symlinks=False)]
+            shutil.rmtree(place)
+
+
+def _switch(environment):
+    """Puts an environment into the interpreter, or none, in the place of the one that is there.
+
+    One that cannot be moved fails its own program. What another left in its directory fails none:
+    each has a place of its own (`_aside`)."""
+    global _inside
+    if environment is _inside:
+        return
+    left, _inside = _inside, environment
+    for one, move in (left, _Environment.leave), (environment, _Environment.enter):
+        if one is not None:
+            try:
+                move(one)
+            except Exception as error:
+                one.fail(error)
+    _turn(None if environment is None else environment.emit)
+
+
+def _resume(environment):
+    """Puts in the environment of the program that computes."""
+    _switch(environment)
+    if environment is not None and environment.broken is not None:
+        raise environment.broken
+
+
+class _Step(asyncio.Handle):
+    """A callback of the event loop, which runs in the environment of the program it belongs to."""
+
+    def turn(self):
+        """Runs it, unless it was cancelled. While its program waits for a line, it waits too."""
+        if self.cancelled():
+            return
+        environment = self.get_context().get(_environment)
+        if environment is not None:
+            if environment.held is not None:
+                environment.held.append(self)
+                return
+            _switch(environment)
+        self._run()
+
+
+def _call_later(delay, callback, *arguments, context=None):
+    """The event loop's `call_later`, through which every step of a task goes."""
+    step = _Step(callback, arguments, _loop, context)
+    _loop_call_later(delay, step.turn)
+    return step
+
+
+def _until(future):
+    """Suspends the program until `future` is over, and gives what it gave: its error is raised here.
+
+    Not by `run_sync(future)`: Pyodide prints the error of a future that it waits for so, also one
+    that the program handles or that Stop causes, and among the things of the program that
+    computes then."""
+    over = asyncio.Future(loop=_loop)
+    # In a context of its own: the callback is no step of the program, which may be held.
+    future.add_done_callback(lambda _: over.set_result(None), context=contextvars.Context())
+    run_sync(over)
+    return future.result()
+
+
+def _suspend(awaitable, line=False):
+    """What `awaitable` gives, for programs and for Pyodide itself, which know this as `run_sync`.
+
+    The program is suspended in the middle of a step until then. `line` says that it is the future
+    of a line: the program's tasks are held while it waits (`_Environment.wait`), and it is not."""
+    if not can_run_sync():
+        # It raises the error that says so.
+        return run_sync(awaitable)
+    environment, task = _inside, asyncio.current_task()
+    _suspended[task] = future = awaitable if line else asyncio.ensure_future(awaitable)
+    try:
+        return _until(future)
+    finally:
+        try:
+            # Its program waits for a line by now: so does this, for a step, which is held until then.
+            while not line and environment is not None and environment.held is not None:
+                _suspended[task] = step = asyncio.ensure_future(asyncio.sleep(0))
+                _until(step)
+        finally:
+            _suspended.pop(task, None)
+            _resume(environment)
+
+
+def _cancel(task):
+    """Cancels a task where it waits: also in the middle of a step, for another task."""
+    # As often as there are any: two may wait for each other.
+    for _ in range(len(_suspended)):
+        task = _suspended.get(task, task)
+    if isinstance(task, asyncio.Future):
+        task.cancel()
 
 
 _loop = asyncio.get_event_loop()
+_loop_call_later, _loop.call_later = _loop.call_later, _call_later
+for _module in _pyodide_core, pyodide.ffi, pyodide.webloop:
+    _module.run_sync = _suspend
 _stdout, _stderr = _Stream("stdout"), _Stream("stderr")
-_reset_streams()
+for _name, _value in _system().items():
+    setattr(sys, _name, _value)
 # The environments of the sessions, by name.
 _sessions = {}
-# The environment of the program that runs, and the task that runs it.
-_current = None
-_task = None
+# What the tasks wait for that are suspended in the middle of a step.
+_suspended = {}
+# The environment that is in the interpreter: that of the program that computes, or computed last.
+_inside = None
+_turn = None
 # The environment of the program that began the task which computes.
 _environment = contextvars.ContextVar("environment", default=None)
+# The environment of no program: what the collector runs for one that has ended computes in it, and
+# so does what that begins, as the `finally` of an unfinished asynchronous generator does. What it
+# prints and writes is for nobody.
+_nobody = _Environment()
+_nobody.closed = True
+_for_nobody = contextvars.Context()
+_for_nobody.run(_environment.set, _nobody)
 
 
 def forget(session=None):
     """Forgets a session, or every one. One whose run is under way is closed at its end."""
     for name in list(_sessions) if session is None else [session]:
         environment = _sessions.pop(name, None)
-        if environment is not None and environment is not _current:
+        if environment is not None and environment.task is None:
             environment.close()
 
 
 def run(*given):
     """The task that runs a program."""
-    global _task
-    _task = _loop.create_task(_run(*given))
-    # A function holds the module that holds it, so only the collector frees what a program left,
-    # and by itself it looks for that during a long run alone.
-    _task.add_done_callback(lambda _: gc.collect())
-    return _task
+    task = _loop.create_task(_run(*given))
+    task.add_done_callback(_collect, context=_for_nobody)
+    return task
 
 
-def stop():
-    """Ends the program that runs where it waits, as Ctrl-C ends `asyncio.run`."""
-    _task.cancel()
+def _collect(_):
+    """Frees what a program left, once it has ended.
+
+    A function holds the module that holds it, so only the collector does, and by itself it looks
+    for that during a long run alone."""
+    # What the programs before left behind had until now to end.
+    for task in _nobody.tasks():
+        _cancel(task)
+    gc.collect()
 
 
-async def _run(source, emit, stdin, argv, session, tests=None, report=None):
-    global _current
+def stop(task):
+    """Ends the program that `task` runs where it waits, as Ctrl-C ends `asyncio.run`."""
+    environment = task.get_context().get(_environment)
+    if environment is None:
+        # It has none after its last step, and none before its first. Stop waits for the first: a
+        # task that is cancelled before it begins ends with that error, which Pyodide prints.
+        if not task.done():
+            _loop.call_soon(stop, task)
+        return
+    environment.stopped = True
+    # A task of the run that is suspended in the middle of a step does not hear of Stop from the
+    # one that awaits it.
+    for one in {task} | (environment.tasks() - environment.older) & _suspended.keys():
+        _cancel(one)
+
+
+# What a reader is told whose program failed after it read input that nobody gave.
+_NO_INPUT = (
+    "The program reads input, and there was none: "
+    "if the page has a field for it, type it there before Run.\n"
+)
+
+
+async def _run(source, emit, stdin, ask, argv, session, tests=None, report=None):
     cell = session is not None
     environment = _sessions.get(session) or _Environment("__main__" if tests is None else "main")
     if cell:
         _sessions[session] = environment
-    _current = environment
     _environment.set(environment)
-    environment.enter(emit)
-    _reset_streams(stdin)
-    sys.argv = ["main.py", *json.loads(argv)]
-    _display.show = lambda svg: emit("image", svg)
-    older = environment.tasks()
+    environment.begin(emit, _system(stdin, ask, json.loads(argv)))
     # A cell has a file name of its own, as at Python's prompt: later ones may call its functions.
     main = f"<run {environment.runs}>" if cell else "main.py"
     try:
+        _resume(environment)
         for code in environment.compile(source, main, cell):
             result = eval(code, environment.main.__dict__)
             if code.co_flags & inspect.CO_COROUTINE:
@@ -413,8 +712,9 @@ async def _run(source, emit, stdin, argv, session, tests=None, report=None):
             return json.dumps(await _check(tests, environment, source, report))
         return None
     except BaseException as error:
-        if _task.cancelling():
+        if environment.stopped:
             return None
+        error = environment.broken or error
         # A program that ends itself has ended well, but before its tests.
         if isinstance(error, SystemExit) and tests is None:
             if error.code in (None, 0):
@@ -427,6 +727,8 @@ async def _run(source, emit, stdin, argv, session, tests=None, report=None):
         while tb is not None and tb.tb_frame.f_code.co_filename != main:
             tb = tb.tb_next
         sys.stderr.write("".join(traceback.format_exception(type(error), error, tb)))
+        if environment.unasked:
+            sys.stderr.write(_NO_INPUT)
         diagnostic = _diagnostic(error, main, source)
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:
@@ -434,18 +736,19 @@ async def _run(source, emit, stdin, argv, session, tests=None, report=None):
         # for those of a cell that was stopped.
         left = environment.tasks()
         if cell:
-            left = left - older if _task.cancelling() else set()
+            left = left - environment.older if environment.stopped else set()
         for task in left:
-            task.cancel()
-        try:
-            await asyncio.gather(*left, return_exceptions=True)
-        finally:
-            _display.show = _nowhere
-            environment.leave()
-            _reset_streams()
-            _current = None
-            if _sessions.get(session) is not environment:
-                environment.close()
+            _cancel(task)
+        # A task that ends cancelled has its error printed by Pyodide, for the page that awaits it.
+        with contextlib.suppress(asyncio.CancelledError):
+            if left:
+                await asyncio.gather(*left, return_exceptions=True)
+        environment.end()
+        if _sessions.get(session) is not environment:
+            environment.close()
+        environment.task = None
+        # What the event loop still does for this task is no step of the program.
+        _environment.set(None)
 
 
 # What the interpreter holds before the first program stays: the collector passes over it.

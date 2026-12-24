@@ -167,7 +167,9 @@ run before the first has ended. `sideBySide` of `serve()` says which may start a
 Name an output if each of its runs has a state of its own, such as a worker or an instance: a program
 that waits for input then holds up no other playground. Do not name one that uses what the worker has
 only once, such as its `console` or the one instance of a compiler; where every output does, give the
-empty list. The kit runs programs at the same time, which proves something only with one that waits: an
+empty list. An interpreter can also take one program's state out and put another's in whenever their
+turns change, as Python's does (`_switch` in `languages/python/runner.py`): before each step of a
+program, and wherever one goes on that was suspended in the middle of a step. The kit runs programs at the same time, which proves something only with one that waits: an
 example that does, or the program that the check of a language that can wait names (`waits.text` in
 `checkLanguage`).
 

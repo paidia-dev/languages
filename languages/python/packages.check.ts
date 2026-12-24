@@ -16,6 +16,7 @@ if (!dir) throw new Error("usage: packages.check.ts <package-dir>");
 const pkg = await startPackage(dir, { roles: ["outputs", "lsp"], variant: 0 });
 
 let failed = 0;
+let documents = 0;
 function expect(name: string, ok: boolean, got: unknown) {
   if (ok) console.log(`ok   ${name}`);
   else {
@@ -26,7 +27,7 @@ function expect(name: string, ok: boolean, got: unknown) {
 
 /** A run of `text`, in a session or without one: its status, what it printed and its items. */
 async function run(text: string, session?: string) {
-  const uri = pkg.open(text, { uri: "playground:///check/main.py" });
+  const uri = pkg.open(text, { uri: `playground:///check/main${++documents}.py` });
   const result = await pkg.produce(
     {
       output: "run",
@@ -97,6 +98,26 @@ expect(
   "the last run's unshown figure and its settings are gone",
   next.printed === "0 1.5 white\n",
   next,
+);
+
+// Two programs under way at once: each shows its own figure, drawn with its own settings.
+const plots = (width: number, points: string) =>
+  [
+    "import asyncio, matplotlib.pyplot as plt",
+    `plt.rcParams["lines.linewidth"] = ${width}`,
+    `plt.title("${points}")`,
+    "for _ in range(3): await asyncio.sleep(0.05)",
+    `print(plt.get_fignums(), plt.rcParams["lines.linewidth"], plt.gca().get_title())`,
+    "plt.show()",
+    "",
+  ].join("\n");
+const beside = await Promise.all([run(plots(3, "a")), run(plots(5, "b"))]);
+expect(
+  "two programs at once have each their own figure and settings",
+  beside[0]?.printed === "[1] 3.0 a\n" &&
+    beside[1]?.printed === "[1] 5.0 b\n" &&
+    beside.every(({ items }) => items.filter((i) => i.kind === "image/svg+xml").length === 1),
+  beside.map(({ printed }) => printed),
 );
 
 // In a session (L66) the imports and the settings stay, and a cell shows its figures at its end.

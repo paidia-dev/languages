@@ -168,6 +168,16 @@ expect(
   [beside, ticking, ended],
 );
 
+const quiet = await run(
+  undefined,
+  "import asyncio, time\nasync def nap():\n    time.sleep(1000)\nasync def fails():\n    raise ValueError\ndef handles():\n    try: asyncio.run(fails())\n    except ValueError: print('handled')\nasyncio.create_task(nap())\nawait asyncio.sleep(0.05)\nhandles()\n",
+);
+expect(
+  "no error is shown of what a program waited for in the middle of a step: not one that it handles, nor that of a task that sleeps at its end",
+  quiet.status === "ok" && quiet.text === "handled\n",
+  quiet,
+);
+
 const WAITS =
   "import asyncio\nstate = 'begun'\nother = asyncio.create_task(asyncio.sleep(1000))\nprint(state)\ntry:\n    await asyncio.sleep(1000)\nfinally:\n    print('late')\n    state = 'stopped'\n";
 const stop = await stopped("a", WAITS);
@@ -189,6 +199,25 @@ for (const session of ["a", undefined]) {
   );
 }
 {
+  // Pyodide suspends these in the middle of a step.
+  const naps = {
+    "time.sleep": "import time\nwhile True:\n    time.sleep(0.01)\n",
+    "an asyncio.run inside a function":
+      "import asyncio\ndef main():\n    asyncio.run(asyncio.sleep(1000))\nmain()\n",
+    "tasks that sleep":
+      "import asyncio, time\nasync def nap():\n    time.sleep(1000)\nawait asyncio.gather(nap(), nap())\n",
+  };
+  for (const [name, code] of Object.entries(naps)) {
+    const first = await stopped("a", `state = 'naps'\nprint(state)\n${code}`);
+    const next = await run("a", "print(state, kept)\n");
+    expect(
+      `Stop ends a cell that waits in ${name}, and leaves the session`,
+      first.status === "AbortError" && next.text === "naps 5\n" && pkg.restarts === 0,
+      [first, next, pkg.restarts],
+    );
+  }
+}
+{
   // The second run waits for its turn when the first is stopped; the third is stopped as it waits.
   const stop = new AbortController();
   const both = await Promise.all([
@@ -206,6 +235,19 @@ for (const session of ["a", undefined]) {
       last.text === "last stopped\n" &&
       pkg.restarts === 0,
     [both, last, pkg.restarts],
+  );
+}
+
+{
+  // The first waits longer than the second may take.
+  const [slow, quick] = await Promise.all([
+    run("limit", "import asyncio\nawait asyncio.sleep(4)\nprint('slow')\n"),
+    run("limit", "print('quick')\n", {}, { timeoutMs: 2500 }),
+  ]);
+  expect(
+    "the time a cell waits for the one before it does not count against its limit",
+    slow.text === "slow\n" && quick.text === "quick\n" && pkg.restarts === 0,
+    [slow, quick, pkg.restarts],
   );
 }
 
@@ -232,6 +274,94 @@ for (const [name, forget] of [
     "a session forgotten during its run: the run ends, the next one starts anew",
     mid.text === "1\n" && next.text === "False\n",
     [mid, next],
+  );
+}
+{
+  // A task that no `cancel` ends, and writes whenever it is its turn, also what cannot be removed as it is.
+  await run("over", "open('mine.txt', 'w').close()\n");
+  await run(
+    "stays",
+    "import asyncio, os\nasync def stay():\n    while True:\n        try: await asyncio.sleep(0.01)\n        except BaseException: pass\n        print('stays')\n        os.makedirs('stays/more', exist_ok=True)\n        os.chmod('stays', 0o500)\nt = asyncio.create_task(stay())\n",
+  );
+  await pkg.request("playground/reset", { session: "stays" });
+  const lists =
+    "import asyncio, os\nfor _ in range(6): await asyncio.sleep(0.02)\nprint(os.listdir('.'))\n";
+  const [over, alone] = await Promise.all([run("over", lists), run(undefined, lists)]);
+  expect(
+    "what a forgotten session's task still writes reaches no other program, and stops none",
+    over.text === "['mine.txt']\n" && alone.text === "[]\n" && pkg.restarts === 0,
+    [over, alone, pkg.restarts],
+  );
+}
+{
+  // What `shutil.rmtree` cannot remove: directories that may not be written or read, and a link.
+  await run("locks", "open('mine.txt', 'w').close()\n");
+  const locks = await run(
+    undefined,
+    "import os\nos.makedirs('locked/more'); os.chmod('locked', 0o500); os.mkdir('shut'); os.chmod('shut', 0)\nos.symlink('/tmp', 'link'); os.chmod('.', 0o500)\n",
+  );
+  const lists =
+    "import os\nprint(os.listdir('.'), [n for n in os.listdir('/home/sessions') if os.path.lexists(f'/home/sessions/{n}/link')])\n";
+  const [next, cell] = [await run(undefined, lists), await run("locks", lists)];
+  expect(
+    "what a program left in its directory is removed whatever its permissions, and stops no other",
+    locks.status === "ok" &&
+      next.text === "[] []\n" &&
+      cell.text === "['mine.txt'] []\n" &&
+      pkg.restarts === 0,
+    [locks, next, cell, pkg.restarts],
+  );
+}
+{
+  // What the collector frees, the unfinished generator's `finally` and `__del__`, runs after the program.
+  const leaves =
+    "import asyncio\nclass Held:\n    def __del__(self): self.write('freed')\n    def write(self, text): print(text); open('log.txt', 'w').write(text)\nasync def numbers():\n    try:\n        for i in range(9): yield i\n    finally:\n        await asyncio.sleep(0.03)\n        held.write('closed')\nheld, source = Held(), numbers()\nasync for n in source: break\nprint('ends')\n";
+  const keeps =
+    "import asyncio\nopen('log.txt', 'w').write('mine')\nfor _ in range(9): await asyncio.sleep(0.02)\nprint(open('log.txt').read())\n";
+  const beside = [run("log", keeps), run(undefined, keeps)];
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const left = await run(undefined, leaves);
+  const [cell, program] = await Promise.all(beside);
+  const next = await run("log", "print(open('log.txt').read())\n");
+  expect(
+    "what a program leaves to be freed prints and writes among no other's things",
+    left.text === "ends\n" && [cell, program, next].every((one) => one?.text === "mine\n"),
+    [left, cell, program, next],
+  );
+}
+{
+  // The first writes a character in two parts, and the second one of its own between them.
+  const [raw, other] = await Promise.all([
+    run(
+      undefined,
+      "import asyncio, os\nawait asyncio.sleep(0.05)\nos.write(1, 'é'.encode()[:1])\nawait asyncio.sleep(0.1)\nos.write(1, 'é'.encode()[1:])\nos.write(2, b'!')\n",
+    ),
+    run(undefined, "import asyncio, os\nawait asyncio.sleep(0.1)\nos.write(1, 'ü'.encode())\n"),
+  ]);
+  expect(
+    "what is written past sys.stdout is shown with its own program",
+    raw.text === "é!" && other.text === "ü",
+    [raw, other],
+  );
+}
+{
+  // The directory with the programs' cannot be written: nothing can be put in or taken out.
+  const [first, second] = await Promise.all([
+    run(
+      undefined,
+      "import asyncio, os\nos.chmod('/home', 0o500)\ntry: await asyncio.sleep(0.1)\nfinally: os.chmod('/home', 0o777)\nprint('went on')\n",
+    ),
+    run(undefined, "import asyncio\nawait asyncio.sleep(0.05)\nprint('second')\n"),
+  ]);
+  const next = await run(undefined, "print('next')\n");
+  expect(
+    "a program whose things cannot be exchanged ends with that error, and the next runs",
+    first.text.includes("PermissionError") &&
+      !first.text.includes("went on") &&
+      second.status !== "timeout" &&
+      next.text === "next\n" &&
+      pkg.restarts === 0,
+    [first, second, next, pkg.restarts],
   );
 }
 

@@ -343,7 +343,7 @@ none of the old ones is kept. What changed here:
   |---|---|---|
   | ARM assembly | `stdin` | Linux's `read`, a line, and `mrs x0, console`, a key; the program asks while it runs (L51) |
   | RISC-V assembly, MIPS assembly | `stdin`, `argv` | system calls that read a line, a number, a character or bytes, which ask while the program runs; the number of arguments in `a0` (`$a0`) and the address of the list of them in `a1` (`$a1`) (L49) |
-  | Python | `stdin`, `argv` | `sys.stdin` (`input()`), `sys.argv` after `main.py` |
+  | Python | `stdin`, `argv` | `sys.stdin` (`input()`), which asks while the program runs where the browser has JSPI (L73); `sys.argv` after `main.py` |
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
   | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
   | PHP (L36) | `stdin`, `argv` | `STDIN` and `php://stdin` (`fgets`, `fscanf`, `readline`); `$argv[1]` on |
@@ -4830,7 +4830,8 @@ what one defines, the next one sees. The output `run` of these three packages no
   method `_repr_html_` is shown as the web page that it gives. Without a session it shows only
   what the program prints, as before. The OCaml toplevel answers in both.
 - **Tasks of Python** go on between the cells, and print into the run of their session that is on. Without
-  a session they end with the run.
+  a session they end with the run. **Amended** by L73: they, and a program that waits, find what is
+  theirs again also while another program runs.
 - **What ends a session.** An error does not: what the cell did before it stays. Nor does a Stop that the
   program answers within the framework's second (D180): a Python cell that waits or prints, an OCaml
   phrase that ends by then. A longer computation, a time limit or a crash restarts the worker. All
@@ -5164,6 +5165,56 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 
 ### L73. Python asks for input, and its grammar is compiled (2026-12-25)
 
+- **`input()` waits for the reader.** Pyodide's `run_sync` suspends a program (JSPI), and it works in every
+  program that this package runs, since Pyodide's event loop starts each step of a task by a promising
+  call. `sys.stdin` asks for a line through `ctx.input()` when the program reads one. As under L72, the
+  `run` worker has two variants of the same files, the first with the probe `jspi` and the feature
+  `input`. Where a page gave input, that is read and nobody is asked.
+- **Without JSPI** a program is at the end of its input, as before. The page says that this variant
+  runs without input, from the features that the variants declare; `lacks` would say it a second time.
+  A program that fails after it read input that nobody gave says so below its traceback, and where to
+  type it if the page has a field for it.
+- **While a program waits for a line it does nothing else,** as at a terminal: the steps of its other
+  tasks are held until the line comes, and so is a task that wakes from `time.sleep` meanwhile. A callback
+  that the program cancels once it has its line does not run, though its time came while it waited: so
+  an `asyncio.timeout` around `input()` does not fire late.
+- **Programs run beside each other** (`sideBySide: ["run", "check"]`), or one that waits would hold up
+  every other playground of the page. There is one interpreter, so before a program computes, `runner.py`
+  puts in what it finds there: its modules, its directory, `sys.path`, the streams and the
+  arguments, matplotlib's settings and its open figures. It is the same exchange that keeps sessions
+  apart (L66), done whenever another program's turn comes and not only between two runs.
+  - A turn begins in two places, and both make the exchange: a step of the event loop, and the return
+    of `run_sync`. All that suspends a program in the middle of a step goes through it: `input()`,
+    `time.sleep`, `asyncio.run` and `run_until_complete` inside a function, and a program's own call. So
+    `runner.py` puts its own `run_sync` in the place of Pyodide's. It waits for the end of what it is
+    given, and raises its error in the program: Pyodide's prints the traceback of each such error, also
+    of one that the program handles, of the cancelling of a task that sleeps when its program ends, and
+    of a line that Stop refuses, this one in the output of the program that computes then.
+  - Stop ends a program in each of these: it cancels what the program waits for, as it does at an `await`,
+    and what the tasks of the run are suspended in, which would not hear of it from a program that awaits
+    them. A cell that awaits a task of an earlier cell which sleeps is not ended so: the worker restarts.
+    A program's own `cancel` reaches a task that is suspended so at its next `await`, as in Pyodide.
+  - A program's files are moved to a place of their own under `/home/sessions` when another's turn comes,
+    a new one each time, and back for its own. So what a program leaves in its directory fails no other:
+    a directory without permissions or a link is moved like any other, and removed with the program.
+  - An exchange that fails, say since a program made `/home` read-only, ends the program whose things
+    could not be moved, with that error. The step of no other is lost.
+  - A task that outlives its forgotten session computes in a directory of its own, which is removed after
+    each turn, and its output is dropped. A program that has ended is not put in again: what the event
+    loop still does for its task is no step of it. What the collector frees after a program ended, and
+    what that begins (the `finally` of an unfinished asynchronous generator, a `__del__`), runs in an
+    environment of no program, which keeps no file and shows nothing.
+  - What is written past `sys.stdout` (`os.write(1, …)`, C code) is shown with the program that computes,
+    also a character that is written in parts.
+  - Not apart: what a program changes in the standard library itself, as under L66; files outside its
+    directory, such as those in `/tmp`; and a Python function that JavaScript calls by itself
+    (`js.setTimeout`), which belongs to no task and runs among the things of the program that computed last,
+    its output too, as does a task that is begun in an empty `contextvars.Context`. A program can also end or break the others: a loop without end restarts the
+    worker of all, and one can remove the directories of the others, or take the permissions from `/home`,
+    where they all lie. The playgrounds of a page that share a
+    worker are one author's (the framework's D109); a stranger's code has a worker of its own.
+  - The runs of one session go one after the other. The time that a cell waits for the one before it does not count
+    against its limit.
 - **Compiled grammars.** Python's, JavaScript's and TypeScript's had five patterns that the framework
   cannot keep as data (its D121), and a page loaded the translator for them. `languages/grammar-rules.ts` puts
   other rules in their place, which `languages/python/grammar-rules.ts` and
@@ -5173,8 +5224,9 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
   compared, also cut and shuffled. `checks.compiled-grammars` fails if one is not compiled again.
   - One colour on a page is new, and right: a string on the line after a `\` is a string, not a
     docstring. The translated pattern had ended the rule a line early.
-  - Nine of Python's rules for strings in three quotes end with a reference alone, such as `(\2)`, here with `(\2)()`: the framework's compiled form
-    finds such an end by the text around the reference, and took any pattern between brackets for it.
+  - Nine of Python's rules for strings in three quotes end with a reference alone, such as `(\2)`,
+    here with `(\2)()`: the framework's compiled form finds such an end by the text around the
+    reference, and took any pattern between brackets for it.
 - **Not compiled:** Haskell, C#, Elpi (patterns that call themselves), Koka (a pattern that Oniguruma refuses
   too). Nor are C, C++, Common Lisp, CSS, Elixir, Erlang, Fortran, Go, HTML, Java, PHP, Ruby, Scala, Shell
   and Typst: the build's log names the first pattern of each that needs the translator. Whether a few

@@ -99,14 +99,14 @@ for a site that chose packages, each of Python's wheels and R's packages. Sizes 
 A run that takes standard input or arguments (`takes`) reads what the page or the reader gives: a page
 that sets `inputs` on the playground (or the fence flag `inputs`) shows the fields below the code.
 A language that asks takes a line from the reader while the program runs, if the page set no input.
-Fortran and Zig need a browser that can suspend a program for it (JSPI); in another a page
+Fortran, Python and Zig need a browser that can suspend a program for it (JSPI); in another a page
 that shows the input field says that the input must be typed before Run, and one without it says that the
 program runs without input.
 The run of a language that is not here takes neither yet; `docs/plan.md` L15 says what each needs.
 
 | Language | Standard input | Arguments | Asks |
 |---|---|---|---|
-| Python | `sys.stdin` | `sys.argv` | |
+| Python | `input()`, `sys.stdin` | `sys.argv` | yes, with JSPI |
 | Lua | `io.read` | `arg` | |
 | PHP | `STDIN`, `php://stdin` | `$argv` | |
 | R | `file("stdin")`, `readline()` | `commandArgs(TRUE)` | |

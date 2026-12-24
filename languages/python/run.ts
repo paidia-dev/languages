@@ -14,15 +14,22 @@
  * is an `image/svg+xml` item (`./backend.py`).
  *
  * `./runner.py` executes the program, in an environment of its own or in that of
- * its session (docs/plan.md L66), and streams what it
- * writes; this file turns that into `text/x-ansi` items and a status. An
- * exception ends the run with its traceback on stderr, status `error` and a
- * diagnostics item at its line. The reader's input text is `sys.stdin` and their
- * arguments follow `main.py` in `sys.argv`. Stop ends a program where it waits for an
- * `await`, and what it left in its session stays. Nothing can interrupt Python while it
- * computes (`KeyboardInterrupt` needs a SharedArrayBuffer, which the sandbox lacks): the host
- * then restarts the worker, as after its time limit (the framework's docs/protocol.md §4.4),
- * and the sessions are gone.
+ * its session (docs/plan.md L66), and streams what it writes; this file turns that
+ * into `text/x-ansi` items and a status. An exception ends the run with its
+ * traceback on stderr, status `error` and a diagnostics item at its line.
+ *
+ * The reader's input text is `sys.stdin` and their arguments follow `main.py` in
+ * `sys.argv`. A program without input text asks the reader for each line, in the
+ * variant that can suspend it (JSPI, Pyodide's `run_sync`); in the other it is at
+ * the end of its input (L73).
+ *
+ * Stop ends a program where it waits (`await`, `input()`, `time.sleep` where a program can be
+ * suspended), and what it left in its session stays. Nothing can interrupt Python while it computes (`KeyboardInterrupt` needs a
+ * SharedArrayBuffer, which the sandbox lacks): the host then restarts the worker, as
+ * after its time limit (the framework's docs/protocol.md §4.4), and the sessions are gone.
+ *
+ * Several programs may be under way: while one waits, another computes, in an
+ * environment of its own; how is in `./runner.py`. Only the runs of one session go one after the other (`inTurn`).
  *
  * `check` runs the page's tests after the program (`./checks.py`, docs/plan.md L67). What they and the
  * program print is not shown.
@@ -41,6 +48,13 @@ interface Config {
 
 type Stream = "stdout" | "stderr";
 
+/** Takes what a program shows. */
+type Emit = (kind: Stream | "image" | "html", data: string) => void;
+
+interface Writer {
+  write(bytes: Uint8Array): number;
+}
+
 interface Pyodide {
   runPython(code: string, options?: { globals?: unknown }): unknown;
   loadPackagesFromImports(
@@ -50,8 +64,16 @@ interface Pyodide {
       errorCallback: (message: string) => void;
     },
   ): Promise<unknown>;
+  setStdout(writer: Writer): void;
+  setStderr(writer: Writer): void;
   globals: { get(name: string): unknown; set(name: string, value: unknown): void };
   version: string;
+}
+
+/** A program's task, as Pyodide hands it out: to await it destroys it, but not a copy. */
+interface Task extends Promise<unknown> {
+  copy(): Task;
+  destroy(): void;
 }
 
 /** How checks.py tells of a test: that it begins, then how it ended, with a comparison's two values. */
@@ -91,12 +113,12 @@ function load(path: string): Promise<unknown> {
  * The `indexURL` Pyodide builds the addresses of its files from. A worker
  * made from a blob: URL has no directory to resolve a relative `indexURL`
  * against, and the world's `fetch` serves a package path, not a URL, so
- * `withIndex` maps this address, which is never requested, to the path.
+ * `serveIndex` maps this address, which is never requested, to the path.
  */
 const INDEX = "https://pyodide.invalid/";
 
-/** Runs `action` with `fetch` answering the files under `INDEX` from the package. */
-async function withIndex<T>(action: () => Promise<T>): Promise<T> {
+/** Makes `fetch` answer the addresses under `INDEX` with the package's files. */
+function serveIndex() {
   const scope = globalThis as unknown as Record<string, unknown>;
   const packageFetch = globalThis.fetch;
   // A worker has a location, which Pyodide resolves a relative address against.
@@ -105,11 +127,6 @@ async function withIndex<T>(action: () => Promise<T>): Promise<T> {
     const url = input instanceof Request ? input.url : String(input);
     return packageFetch(url.startsWith(INDEX) ? url.slice(INDEX.length) : input, init);
   };
-  try {
-    return await action();
-  } finally {
-    globalThis.fetch = packageFetch;
-  }
 }
 
 /**
@@ -159,32 +176,51 @@ async function start(config: Config): Promise<Server> {
   };
 
   const lock = await fetch("pyodide-lock.json").then((r) => r.text());
-  let print: (stream: Stream, text: string) => unknown = () => {};
-  // Output of the interpreter itself, not of `sys.stdout`.
-  const pyodide = await withIndex(() =>
-    loadPyodide({
-      indexURL: INDEX,
-      createPyodideModule,
-      lockFileContents: lock,
-      packageBaseUrl: `${INDEX}packages/`,
-      stdout: (text: string) => print("stdout", `${text}\n`),
-      stderr: (text: string) => print("stderr", `${text}\n`),
-      args: ["-I", "-X", "utf8"],
-    }),
-  );
+  // What is written past `sys.stdout`, by `os.write(1, …)` or C, is the program's that computes.
+  let emit: Emit | undefined;
+  // A character may come in parts, with another program's between them: each has its decoders.
+  const decoders = new WeakMap<Emit, Record<Stream, TextDecoder>>();
+  const writer = (stream: Stream) => ({
+    write: (bytes: Uint8Array) => {
+      if (emit) {
+        const mine = decoders.get(emit) ?? { stdout: new TextDecoder(), stderr: new TextDecoder() };
+        decoders.set(emit, mine);
+        emit(stream, mine[stream].decode(bytes, { stream: true }));
+      }
+      return bytes.length;
+    },
+  });
+  serveIndex();
+  const pyodide = await loadPyodide({
+    indexURL: INDEX,
+    createPyodideModule,
+    lockFileContents: lock,
+    packageBaseUrl: `${INDEX}packages/`,
+    stdout: () => {},
+    stderr: () => {},
+    args: ["-I", "-X", "utf8"],
+  });
   pyodide.runPython(RUNNER, { globals: pyodide.globals });
-  (pyodide.globals.get("install") as (backend: string) => void)(BACKEND);
+  pyodide.setStdout(writer("stdout"));
+  pyodide.setStderr(writer("stderr"));
+  const prepare = pyodide.globals.get("install") as (
+    backend: string,
+    turn: (now?: Emit) => void,
+  ) => void;
+  prepare(BACKEND, (now) => {
+    emit = now;
+  });
   const run = pyodide.globals.get("run") as (
     source: string,
-    emit: unknown,
+    emit: Emit,
     stdin: string,
+    ask: (() => Promise<string | undefined>) | undefined,
     argv: string,
     session: string | undefined,
     tests?: string,
     report?: Reported,
-  ) => Promise<unknown>;
-  const stopRun = pyodide.globals.get("stop") as () => void;
-  const stop = () => stopRun();
+  ) => Task;
+  const stop = pyodide.globals.get("stop") as (task: Task) => void;
   const forget = pyodide.globals.get("forget") as (session?: string) => void;
 
   /**
@@ -192,36 +228,61 @@ async function start(config: Config): Promise<Server> {
    * that does not parse hides no other's imports). Pyodide's own messages ("Loading numpy") stay
    * out of the output; its errors go to stderr.
    */
-  const install = async (texts: string[]) => {
+  const install = async (texts: string[], { print }: ProduceContext) => {
     for (const text of texts)
-      await withIndex(() =>
-        pyodide.loadPackagesFromImports(text, {
-          messageCallback: () => {},
-          errorCallback: (message) => print("stderr", `${message}\n`),
-        }),
-      );
+      await pyodide.loadPackagesFromImports(text, {
+        messageCallback: () => {},
+        errorCallback: (message) => print("stderr", `${message}\n`),
+      });
+  };
+
+  /** Settles once no run of a session is under way or waits. */
+  const sessions = new Map<string, Promise<unknown>>();
+
+  /** Does the work of a run, once the runs before it in its session have ended. */
+  const inTurn = async <T>({ session, signal, step }: ProduceContext, work: () => Promise<T>) => {
+    if (session === undefined) return work();
+    const before = sessions.get(session);
+    const mine = (async () => {
+      if (before) {
+        // The host counts the time of each step: that of the wait is not the run's.
+        const waits = setInterval(() => step("the run before it"), 1000);
+        await Promise.race([
+          before,
+          new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true })),
+        ]).finally(() => clearInterval(waits));
+        signal.throwIfAborted();
+        step("the program");
+      }
+      return work();
+    })();
+    const all = Promise.allSettled([before, mine]).then(() => {
+      if (sessions.get(session) === all) sessions.delete(session);
+    });
+    sessions.set(session, all);
+    return mine;
   };
 
   /** Runs `program` after the packages it imports are installed; Stop ends it where it waits. */
-  const running = async (
-    { step, signal }: ProduceContext,
-    texts: string[],
-    program: () => Promise<unknown>,
-  ) => {
+  const running = async (ctx: ProduceContext, texts: string[], program: () => Task) => {
+    const { step, signal } = ctx;
+    // The installation and the program each get the run's time limit (D57): the first
+    // import of matplotlib takes seconds on a slow machine.
+    if (config.packages.length > 0) {
+      step("installing the packages");
+      await install(texts, ctx);
+      if (signal.aborted) return "ok";
+      step("the program");
+    }
+    const task = program();
+    const copy = task.copy();
+    const stopped = () => stop(copy);
+    signal.addEventListener("abort", stopped);
     try {
-      // The installation and the program each get the run's time limit (D57): the first
-      // import of matplotlib takes seconds on a slow machine.
-      if (config.packages.length > 0) {
-        step("installing the packages");
-        await install(texts);
-        if (signal.aborted) return "ok";
-        step("the program");
-      }
-      signal.addEventListener("abort", stop);
-      return produced(await program());
+      return produced(await task);
     } finally {
-      signal.removeEventListener("abort", stop);
-      print = () => {};
+      signal.removeEventListener("abort", stopped);
+      copy.destroy();
     }
   };
 
@@ -229,24 +290,28 @@ async function start(config: Config): Promise<Server> {
   return {
     name: "pyodide",
     version: pyodide.version,
+    sideBySide: ["run", "check"],
     produce: {
       run: (ctx) => {
         const { text: source } = ctx.document;
-        // Once the run is stopped, `print` and `emit` say `false` and drop what the program still shows.
-        print = ctx.print;
-        return running(ctx, [source], () =>
+        const program = () =>
           run(
             source,
-            (stream: Stream | "image" | "html", text: string) => {
+            // Once the run is stopped, `print` and `emit` drop what the program still shows.
+            (stream, text) => {
               if (stream === "image") ctx.emit([{ kind: "image/svg+xml", data: text }]);
               else if (stream === "html") ctx.emit([{ kind: "text/html", data: text }]);
-              else print(stream, text);
+              else ctx.print(stream, text);
             },
             ctx.stdin ?? "",
+            // Python's `None` is JavaScript's `undefined`.
+            ctx.host.features.includes("input")
+              ? async () => (await ctx.input()) ?? undefined
+              : undefined,
             JSON.stringify(ctx.argv ?? []),
             ctx.session,
-          ),
-        );
+          );
+        return inTurn(ctx, () => running(ctx, [source], program));
       },
       check: async (ctx) => {
         const {
@@ -268,7 +333,7 @@ async function start(config: Config): Promise<Server> {
             });
         };
         const answer = await running(ctx, [source, tests], () =>
-          run(source, () => {}, "", "[]", undefined, tests, report),
+          run(source, () => {}, "", undefined, "[]", undefined, tests, report),
         );
         checks.send();
         // Without an answer the check was stopped.

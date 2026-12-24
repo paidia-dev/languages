@@ -15,6 +15,7 @@ const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }
   go: { lines: ["Ada"], prints: "Hello, Ada!" },
   java: { lines: ["19", "23"], ends: true, prints: "sum: 42" },
   mips: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
+  python: { lines: ["Ada"], prints: "Hello, Ada!" },
   riscv: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
   "x86-64": { lines: ["Ada"], prints: "Ada" },
   zig: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
