@@ -11,6 +11,9 @@
 #               the two lists that drift when a language is added
 #   titles      languages/titles.json has every title of every package's outputs, options, values,
 #               parts and groups, and no other (docs/plan.md L70): evaluation, no package is built
+#   compiled-grammars   the grammars with rules written another way (languages/grammar-rules.ts,
+#               docs/plan.md L73) are compiled in their packages: a package whose grammar
+#               the framework cannot compile ships its source alone, and says so in the log only
 #   language-inputs   no language package depends on a file of the framework
 #               outside its protocol layer, worker library and builder (its
 #               D77), so that a framework change to the UI rebuilds no
@@ -129,6 +132,23 @@
           done
           [ $fail = 0 ] && touch $out
         '';
+
+        compiled-grammars =
+          pkgs.runCommand "check-compiled-grammars" { nativeBuildInputs = [ pkgs.jq ]; }
+            ''
+              for package in ${
+                lib.escapeShellArgs (
+                  map (id: "${config.packages.${id}}") [
+                    "javascript"
+                    "python"
+                    "typescript"
+                  ]
+                )
+              }; do
+                jq -e .grammar.compiled "$package/manifest.json" || { echo "$package: its grammar is not compiled (nix log)" >&2; exit 1; }
+              done
+              touch $out
+            '';
 
         titles =
           let

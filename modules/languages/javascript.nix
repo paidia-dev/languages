@@ -18,7 +18,8 @@
 #                            run's environment (console, timers, workers),
 #                            no DOM
 #   packages.javascript-grammar
-#                            the grammar, from Shiki
+#                            the grammar, from Shiki, with a rule in a form
+#                            that the framework compiles (L73)
 #   checks.javascript-conformance
 #                            the conformance kit: a syntax error, hover and
 #                            completion, every example, cancellation
@@ -271,7 +272,11 @@ in
         '';
         javascript-grammar = config.npmTask {
           name = "javascript-grammar";
-          files = [ (root + "/grammar.ts") ];
+          files = [
+            ../../languages/grammar-rules.ts
+            (root + "/grammar.ts")
+            (root + "/grammar-rules.ts")
+          ];
           script = "node languages/javascript/grammar.ts $TMPDIR/grammar javascript";
           installPhase = "cp -r $TMPDIR/grammar $out";
         };

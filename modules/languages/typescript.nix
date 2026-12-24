@@ -11,7 +11,8 @@
 #                            server.js (with the WASI shim), lsp.js, run.js
 #                            and worker-prelude.js, bundled, and tsc.wasm
 #   packages.typescript-grammar
-#                            the grammar, from Shiki
+#                            the grammar, from Shiki, with a rule in a form
+#                            that the framework compiles (L73)
 #   checks.typescript-conformance
 #                            the conformance kit, in both variants of the
 #                            language worker: a type error, hover,
@@ -254,7 +255,11 @@ in
         ${id} = package;
         typescript-grammar = config.npmTask {
           name = "typescript-grammar";
-          files = [ (javascript + "/grammar.ts") ];
+          files = [
+            ../../languages/grammar-rules.ts
+            (javascript + "/grammar.ts")
+            (javascript + "/grammar-rules.ts")
+          ];
           script = "node languages/javascript/grammar.ts $TMPDIR/grammar typescript";
           installPhase = "cp -r $TMPDIR/grammar $out";
         };

@@ -14,7 +14,8 @@
 #                             output `lock' is the release's pyodide-lock.json
 #   packages.python-ty-wasm, python-ty-glue
 #                             ty built to WebAssembly (_python/ty.nix)
-#   packages.python-grammar   the grammar, from Shiki
+#   packages.python-grammar   the grammar, from Shiki, with a few rules in a form
+#                             that the framework compiles (L73)
 #   packages.python-licenses  the licences of Pyodide, CPython and ty, which
 #                             travel with the package
 #   checks.python-conformance the conformance kit: a diagnostic, hover and
@@ -513,7 +514,11 @@ in
         python-grammar = config.npmTask {
           name = "python-grammar";
           sources = config.fileSets.npm;
-          files = [ (root + "/grammar.ts") ];
+          files = [
+            ../../languages/grammar-rules.ts
+            (root + "/grammar.ts")
+            (root + "/grammar-rules.ts")
+          ];
           script = "node languages/python/grammar.ts $TMPDIR/grammar";
           installPhase = "cp -r $TMPDIR/grammar $out";
         };

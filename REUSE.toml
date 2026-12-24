@@ -312,6 +312,20 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Pyodide authors"
 SPDX-License-Identifier = "MPL-2.0"
 
+# Rules of MagicPython's grammar, and one of Microsoft's of JavaScript and TypeScript, written another
+# way (MIT).
+[[annotations]]
+path = "languages/python/grammar-rules.ts"
+precedence = "override"
+SPDX-FileCopyrightText = ["The MagicPython authors", "The Paidia contributors"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "languages/javascript/grammar-rules.ts"
+precedence = "override"
+SPDX-FileCopyrightText = ["Microsoft Corporation", "The Paidia contributors"]
+SPDX-License-Identifier = "MIT"
+
 # Effekt's TextMate grammar, from effekt-vscode (MIT), with two rules added
 # (languages/effekt/effekt.tmLanguage.LICENSE.md).
 [[annotations]]

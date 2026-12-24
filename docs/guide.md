@@ -253,7 +253,8 @@ The framework's code comes in two ways: the flake input `paidia` (its `lib`, its
 modules, `packages.npm-core` and `packages.test-harness`), and the npm packages it builds, which
 `node_modules` installs from the store (`lib.npmOverrides`; `packages.node-modules-workers`, which
 builds a package's parts, installs the two scoped packages with `lib.npmWorkerOverrides`, L9, L10; with
-Shiki's three packages it also compiles each grammar, L14). After a change in the framework
+Shiki's three packages it also compiles each grammar, L14; the build's log says why one is not, and
+`languages/grammar-rules.ts` writes its rules another way, L73). After a change in the framework
 that this repository depends on, move the lock: `nix flake update paidia` here. If the
 packages' own dependencies changed, write the npm locks again, at the root and in `site/` (the
 framework's procedure, in its `modules/dev/consumer.nix`):

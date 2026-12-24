@@ -324,6 +324,8 @@ none of the old ones is kept. What changed here:
 - **Koka's grammar** has `[^]` in a pattern, invalid in Oniguruma too (`]` first in a class is
   a literal), so the translator is right; the upstream grammar stays as it is.
 
+**Amended 2026-12-25 (L73).** JavaScript, TypeScript and Python are compiled too.
+
 ### L15. The lock moves to the framework's third wave (2026-12-07)
 
 - **Lock.** `paidia` moves to the framework's change `xqvlpqwy` (commit `2e29ede`: D90, D91,
@@ -5159,6 +5161,24 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 - **Remotes.** The checks start `paidia-remote`, which the framework builds for Linux alone: elsewhere they
   are not there, and the browser tests skip Lean and `rocq-server`. `rocq-server` may compute 130 s without a word
   (`busySeconds`), and Lean may have 330 processes and threads (L23).
+
+### L73. Python asks for input, and its grammar is compiled (2026-12-25)
+
+- **Compiled grammars.** Python's, JavaScript's and TypeScript's had five patterns that the framework
+  cannot keep as data (its D121), and a page loaded the translator for them. `languages/grammar-rules.ts` puts
+  other rules in their place, which `languages/python/grammar-rules.ts` and
+  `languages/javascript/grammar-rules.ts` hold: possessive spaces as a lookahead, an atomic group as a
+  lookahead with a reference, `\G` in an alternative as two rules. Oniguruma, for which the grammars were
+  written, gives the same scopes with and without the changes: 118,000 lines of the three languages were
+  compared, also cut and shuffled. `checks.compiled-grammars` fails if one is not compiled again.
+  - One colour on a page is new, and right: a string on the line after a `\` is a string, not a
+    docstring. The translated pattern had ended the rule a line early.
+  - Nine of Python's rules for strings in three quotes end with a reference alone, such as `(\2)`, here with `(\2)()`: the framework's compiled form
+    finds such an end by the text around the reference, and took any pattern between brackets for it.
+- **Not compiled:** Haskell, C#, Elpi (patterns that call themselves), Koka (a pattern that Oniguruma refuses
+  too). Nor are C, C++, Common Lisp, CSS, Elixir, Erlang, Fortran, Go, HTML, Java, PHP, Ruby, Scala, Shell
+  and Typst: the build's log names the first pattern of each that needs the translator. Whether a few
+  changes would do there is not tried.
 
 ### L74. Each language as an npm package (2026-12-25)
 
