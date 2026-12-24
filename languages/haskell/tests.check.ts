@@ -82,8 +82,7 @@ tests =
 `,
     gives: `ok
 FAIL equal: expected 6, got 3
-FAIL message: all of them
-expected 6, got 3
+FAIL message: all of them: expected 6, got 3
 FAIL texts: expected "a \\"b", got "\\233"
 FAIL truth: more than three
 FAIL pattern: Non-exhaustive patterns in function total

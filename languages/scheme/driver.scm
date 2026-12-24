@@ -272,6 +272,7 @@
 (define (source info)
   ((eval 'test-get-name! tests-env) (list (assq 'source info))))
 
+;; Why a test failed. The two values of a comparison are told apart from it.
 (define (failure info)
   (let ((e (field info 'exception)))
     (cond
@@ -283,10 +284,13 @@
      (e (describe e))
      ((field info 'assertion) (string-append "assertion failed: " (source info)))
      ((field info 'expect-error)
-      (string-append "expected an error, got " (written (field info 'result))))
-     (else
-      (string-append "expected " (written (field info 'expected))
-                     ", got " (written (field info 'result)))))))
+      (compared "an error" (field info 'result)))
+     (else (compared (written (field info 'expected)) (field info 'result))))))
+
+(define (compared expected got)
+  (report! "expected" expected)
+  (report! "got" (written got))
+  "")
 
 ;; Called at the start of a group with its parent, and at its end alone. An error between its
 ;; tests ends a group: (chibi test) notes it there, and prints it.

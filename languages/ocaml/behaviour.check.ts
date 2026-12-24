@@ -120,14 +120,14 @@ for (let i = 0; i < count; i++) {
         const bad = await s.produce("check", "let add a b = a - b\n", { tests });
         const wrong = s.verdicts(bad.items) ?? [];
         assert.equal(wrong[0]?.ok, false);
-        assert.match(wrong[0]?.message ?? "", /expected 3, got -1/);
+        assert.deepEqual([wrong[0]?.expected, wrong[0]?.got], ["3", "-1"]);
         const missing = await s.produce("check", "let other = 1\n", { tests });
         const unbound = s.verdicts(missing.items) ?? [];
         assert.ok(unbound.length > 0 && unbound.every((v) => !v.ok));
       },
     );
 
-    await check(`${label}: a failed check's detail is its verdict's message`, async () => {
+    await check(`${label}: a failed check says why, a comparison by its two values`, async () => {
       const tests =
         'let () = Check.holds "h" (fun () -> false)\n' +
         'let () = Check.equal "plain" ~expected:1 (fun () -> 2)\n' +
@@ -138,14 +138,14 @@ for (let i = 0; i < count; i++) {
       const run = await s.produce("check", "let () = ()\n", { tests });
       const verdicts = s.verdicts(run.items) ?? [];
       assert.deepEqual(
-        verdicts.map((v) => [v.name, v.ok, v.message]),
+        verdicts.map((v) => [v.name, v.ok, v.message ?? v.expected, v.got]),
         [
-          ["h", false, "does not hold"],
-          ["plain", false, "got another value than expected"],
-          ["shown", false, "expected 1, got 2"],
-          ["raises", false, 'raised Failure("boom")'],
-          ["p", false, verdicts[4]?.message],
-          ["fine", true, undefined],
+          ["h", false, "does not hold", undefined],
+          ["plain", false, "got another value than expected", undefined],
+          ["shown", false, "1", "2"],
+          ["raises", false, 'raised Failure("boom")', undefined],
+          ["p", false, verdicts[4]?.message, undefined],
+          ["fine", true, undefined, undefined],
         ],
       );
       assert.match(verdicts[4]?.message ?? "", /^fails for \d+/);

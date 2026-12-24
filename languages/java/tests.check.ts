@@ -109,8 +109,7 @@ int[] of(int... xs) { return xs; }
 `,
     gives: `ok
 FAIL equal: expected 6, got 3
-FAIL message: all of them
-expected 6, got 3
+FAIL message: all of them: expected 6, got 3
 FAIL texts: expected "a b", got "ab"
 FAIL kinds: expected 1 (Long), got 1 (Integer)
 FAIL lists: expected [1, 2], got [2]

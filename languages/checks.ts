@@ -10,9 +10,15 @@ export interface Verdict {
   /** The name the author gave the test. */
   name: string;
   ok: boolean;
-  /** Why it failed: the test's own message, what was expected and what came. */
+  /** Why it failed, in the words of the test's author or of the runtime. */
   message?: string;
+  /** The two values of a comparison, as the language writes them: the page names them. */
+  expected?: string;
+  got?: string;
 }
+
+/** Why a test failed. */
+export type Why = Pick<Verdict, "message" | "expected" | "got">;
 
 /** What a `check` runs with, and what it answers. */
 interface Run {
@@ -33,14 +39,11 @@ const PAUSE_MS = 100;
 export const secret = (): string =>
   Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(36)).join("");
 
-/** The words of a failed comparison, after the test's own message if it has one. */
-export const unequal = (expected: string, got: string, message?: string): string =>
+/** Why a test failed as one text, for what holds no more: an exception's message, a diagnostic. */
+export const words = ({ message, expected, got }: Why): string =>
   [
     ...(message ? [message] : []),
-    // Each on a line of its own where one of them takes several.
-    /\n/.test(expected + got)
-      ? `expected\n${expected}\ngot\n${got}`
-      : `expected ${expected}, got ${got}`,
+    ...(expected === undefined ? [] : [`expected ${expected}, got ${got}`]),
   ].join("\n");
 
 /** The verdicts of one `check`. */
@@ -109,7 +112,9 @@ export type Failed = (message: string, at: string) => string;
  *   begin NAME       a test begins
  *   ok, skip         it has passed; it has no verdict
  *   at TEXT          before `failed`: where, in the language's own form
- *   failed MESSAGE   it has failed
+ *   expected TEXT, got TEXT
+ *                    before `failed`: the two values of a comparison
+ *   failed MESSAGE   it has failed; without a message, the two values say why
  *   end              all tests have run
  *
  * With `mark` (`secret`) the lines share a stream with what the program prints: each begins after it, and
@@ -126,6 +131,7 @@ export class Report {
   #rest = "";
   #name: string | undefined;
   #at = "";
+  #values: Why = {};
 
   constructor(checks: Checks, failed: Failed = (message) => message, mark = "") {
     this.#checks = checks;
@@ -161,16 +167,20 @@ export class Report {
       this.begun++;
       this.#name = text;
       this.#at = "";
+      this.#values = {};
       this.#checks.begin(text);
     } else if (event === "ok") this.#end({ ok: true });
     else if (event === "skip") this.#name = undefined;
     else if (event === "at") this.#at = text;
+    else if (event === "expected" || event === "got")
+      this.#values = { ...this.#values, [event]: text };
     else if (event === "failed") {
-      this.#end({ ok: false, message: this.#failed(text, this.#at) });
+      const message = this.#failed(text, this.#at);
+      this.#end({ ok: false, ...(message ? { message } : {}), ...this.#values });
     } else if (event === "end") this.ended = true;
   }
 
-  #end(result: { ok: boolean; message?: string }): void {
+  #end(result: Omit<Verdict, "name">): void {
     this.#checks.add({ name: this.#name ?? "", ...result });
     this.#name = undefined;
   }

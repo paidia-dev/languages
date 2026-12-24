@@ -6,6 +6,7 @@
 module Test.HUnit
   ( Assertion,
     HUnitFailure (..),
+    FailureReason (..),
     assertFailure,
     assertBool,
     assertEqual,
@@ -25,13 +26,18 @@ import Control.Exception (Exception, throwIO)
 
 type Assertion = IO ()
 
--- | A failed assertion, in the words of its verdict.
-newtype HUnitFailure = HUnitFailure String deriving (Show)
+newtype HUnitFailure = HUnitFailure FailureReason deriving (Show)
+
+-- | The words of a verdict, or those of the test's author and the two values.
+data FailureReason
+  = Reason String
+  | ExpectedButGot (Maybe String) String String
+  deriving (Show)
 
 instance Exception HUnitFailure
 
 assertFailure :: String -> IO a
-assertFailure = throwIO . HUnitFailure
+assertFailure = throwIO . HUnitFailure . Reason
 
 assertBool :: String -> Bool -> Assertion
 assertBool _ True = pure ()
@@ -42,9 +48,8 @@ assertEqual :: (Eq a, Show a) => String -> a -> a -> Assertion
 assertEqual message expected got
   | expected == got = pure ()
   | otherwise =
-      assertFailure $
-        (if null message then "" else message ++ "\n")
-          ++ ("expected " ++ show expected ++ ", got " ++ show got)
+      throwIO . HUnitFailure $
+        ExpectedButGot (if null message then Nothing else Just message) (show expected) (show got)
 
 infix 1 @?, @=?, @?=
 

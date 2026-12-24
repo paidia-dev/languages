@@ -54,6 +54,15 @@ interface Pyodide {
   version: string;
 }
 
+/** How checks.py tells of a test: that it begins, then how it ended, with a comparison's two values. */
+type Reported = (
+  name: string,
+  ok?: boolean,
+  message?: string,
+  expected?: string | null,
+  got?: string | null,
+) => void;
+
 type LoadPyodide = (options: Record<string, unknown>) => Promise<Pyodide>;
 
 /**
@@ -172,7 +181,7 @@ async function start(config: Config): Promise<Server> {
     argv: string,
     session: string | undefined,
     tests?: string,
-    report?: (name: string, ok?: boolean, message?: string) => void,
+    report?: Reported,
   ) => Promise<unknown>;
   const stopRun = pyodide.globals.get("stop") as () => void;
   const stop = () => stopRun();
@@ -248,9 +257,15 @@ async function start(config: Config): Promise<Server> {
         if (!knowsTests) pyodide.runPython(CHECKS, { globals: pyodide.globals });
         knowsTests = true;
         const checks = new Checks(ctx);
-        const report = (name: string, ok?: boolean, message?: string) => {
+        const report: Reported = (name, ok, message, expected, got) => {
           if (ok === undefined) checks.begin(name);
-          else checks.add({ name, ok, ...(message ? { message } : {}) });
+          else
+            checks.add({
+              name,
+              ok,
+              ...(message ? { message } : {}),
+              ...(typeof expected === "string" ? { expected, got: got ?? "" } : {}),
+            });
         };
         const answer = await running(ctx, [source, tests], () =>
           run(source, () => {}, "", "[]", undefined, tests, report),

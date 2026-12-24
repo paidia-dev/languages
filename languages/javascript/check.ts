@@ -12,7 +12,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
-import { Checks } from "../checks.ts";
+import { Checks, type Why, words } from "../checks.ts";
 import { AssertionError, assert, strict } from "./assert.ts";
 import { type Failure, perform, type Running } from "./execute.ts";
 import { inspect } from "./inspect.ts";
@@ -128,8 +128,8 @@ function testRunner(checks: Checks) {
     if (options.skip || body === undefined) return Promise.resolve();
     last = last.then(async () => {
       checks.begin(name);
-      const message = await runner.run(body, name);
-      checks.add({ name, ok: message === undefined, ...(message ? { message } : {}) });
+      const why = await runner.run(body, name);
+      checks.add({ name, ok: why === undefined, ...why });
     });
     return last;
   };
@@ -149,7 +149,7 @@ function testRunner(checks: Checks) {
   const runner = {
     test: Object.assign(test, { skip, test, it: test, describe, suite: describe }),
     /** Runs a test; what it failed with, if it did. */
-    run: async (_body: Body, _name: string): Promise<string | undefined> => undefined,
+    run: async (_body: Body, _name: string): Promise<Why | undefined> => undefined,
     /** Resolves once no test is left: one may register others. */
     async ended() {
       for (let seen: Promise<void> | undefined; seen !== last; ) {
@@ -165,10 +165,10 @@ const errorOf = (failure: Failure): unknown =>
   "error" in failure ? failure.error : failure.message.replace(/^Uncaught /, "");
 
 /** What a verdict says of what a test threw. */
-function said(failure: Failure): string {
+function said(failure: Failure): Why {
   const error = errorOf(failure);
-  if (error instanceof AssertionError) return error.message;
-  return typeof error === "string" ? error : inspect(error);
+  if (error instanceof AssertionError) return error.why;
+  return { message: typeof error === "string" ? error : inspect(error) };
 }
 
 /** Where `error` came from in the module `url`: the innermost of its lines from `first` up to `last`. */
@@ -219,7 +219,7 @@ export async function check(
     const at = placeOf(errorOf(failure), url, 0, lines);
     const start = at && positionIn(program.map, at);
     if (start === undefined || start.line < document.firstLine) return false;
-    const message = said(failure);
+    const message = words(said(failure));
     const known = places.some((p) => p.message === message && p.range.start.line === start.line);
     const range = { start, end: start };
     if (!known) places.push({ range, severity: 1, source: "javascript", message });
@@ -247,7 +247,8 @@ export async function check(
       await tick(0);
       const found = failures.splice(0);
       found.forEach(mark);
-      return found.length === 0 ? undefined : found.map(said).join("\n");
+      const whys = found.map(said);
+      return whys.length > 1 ? { message: whys.map(words).join("\n") } : whys[0];
     };
     host.begin = async () => {
       await tick(0);
@@ -275,7 +276,7 @@ export async function check(
   Reflect.deleteProperty(globalThis, "paidia:check");
   for (const failure of left) {
     const marked = mark(failure);
-    if (begun) kept(`${testsLine(failure)}${said(failure)}`);
+    if (begun) kept(`${testsLine(failure)}${words(said(failure))}`);
     // A mistake that only the engine finds, as a name declared twice, comes without a place.
     else if (!marked) {
       const start = { line: 0, character: 0 };
@@ -283,7 +284,7 @@ export async function check(
         range: { start, end: start },
         severity: 1,
         source: "javascript",
-        message: said(failure),
+        message: words(said(failure)),
       });
     }
   }

@@ -80,7 +80,7 @@ export async function session(packageDir: string, manifest: Manifest, variantInd
       | undefined;
   const verdicts = (items: Item[]) =>
     items.find((i) => i.kind === "application/vnd.playground.verdicts+json")?.data as
-      | { name: string; ok: boolean; message?: string }[]
+      | { name: string; ok: boolean; message?: string; expected?: string; got?: string }[]
       | undefined;
   return {
     produce,

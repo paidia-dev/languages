@@ -45,7 +45,12 @@ let run ~session ~structure ~first_line ~output ~on_start ~on_phrase ~code
           match (fresh, phrase.ok, problem phrase) with
           | [], false, Some detail ->
               verdicts :=
-                { Check.name = "A check could not run"; passed = false; detail }
+                {
+                  Check.name = "A check could not run";
+                  passed = false;
+                  detail;
+                  values = None;
+                }
                 :: !verdicts
           | _ -> ())
         tests;

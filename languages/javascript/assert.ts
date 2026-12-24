@@ -1,23 +1,30 @@
 /**
  * `node:assert` for the page's tests of a JavaScript or TypeScript program (./check.ts): the functions
  * of Node.js's module that tests of an exercise use, with their arguments and their notion of equal.
- * No browser has them. A failure's message is ours: the test's own, then what was expected and what
- * came.
+ * No browser has them. A failure holds what the test's author says of it, what was expected and what
+ * came; its message is all of it.
  */
-import { unequal } from "../checks.ts";
+import { type Why, words } from "../checks.ts";
 import { inspect } from "./inspect.ts";
 
 export class AssertionError extends Error {
   override name = "AssertionError";
   readonly code = "ERR_ASSERTION";
+  /** What a verdict says of it. */
+  readonly why: Why;
+
+  constructor(why: Why) {
+    super(words(why));
+    this.why = why;
+  }
 }
 
 type Message = string | Error | undefined;
 
-function fail(message: Message, said: string): never {
+function fail(message: Message, said: Why): never {
   // As in Node.js: an error given as the message is what the assertion throws.
   if (message instanceof Error) throw message;
-  throw new AssertionError(message === undefined ? said : `${message}\n${said}`);
+  throw new AssertionError(message === undefined ? said : { message, ...said });
 }
 
 const typeOf = (value: object) => Object.prototype.toString.call(value);
@@ -119,13 +126,14 @@ const told = (expected: Expected, message: Message): [Expected, Message] =>
 
 function judge(threw: boolean, error: unknown, given: Expected, note: Message, what: string) {
   const [expected, message] = told(given, note);
-  if (!threw) fail(message, `expected ${what}, got none`);
-  if (!expectedError(error, expected)) fail(message, unequal(inspect(expected), inspect(error)));
+  if (!threw) fail(message, { expected: what, got: "none" });
+  if (!expectedError(error, expected))
+    fail(message, { expected: inspect(expected), got: inspect(error) });
 }
 
 function make(strict: boolean) {
   const truthy = (value: unknown, message?: Message) => {
-    if (!value) fail(message, unequal("a true value", inspect(value)));
+    if (!value) fail(message, { expected: "a true value", got: inspect(value) });
   };
   // biome-ignore lint/suspicious/noDoubleEquals: `equal` of `node:assert` compares so.
   const equals = (a: unknown, b: unknown) => Object.is(a, b) || (!strict && a == b);
@@ -133,7 +141,7 @@ function make(strict: boolean) {
     (holds: (a: unknown, b: unknown) => boolean, not = "") =>
     (actual: unknown, expected: unknown, message?: Message) => {
       if (holds(actual, expected)) return;
-      fail(message, unequal(`${not}${inspect(expected)}`, inspect(actual)));
+      fail(message, { expected: `${not}${inspect(expected)}`, got: inspect(actual) });
     };
   const not = (holds: (a: unknown, b: unknown) => boolean) =>
     comparison((a, b) => !holds(a, b), "anything but ");
@@ -152,11 +160,11 @@ function make(strict: boolean) {
     notDeepStrictEqual: not(deepStrict),
     match: (text: string, pattern: RegExp, message?: Message) => {
       if (typeof text !== "string" || !pattern.test(text))
-        fail(message, unequal(`a text that matches ${pattern}`, inspect(text)));
+        fail(message, { expected: `a text that matches ${pattern}`, got: inspect(text) });
     },
     doesNotMatch: (text: string, pattern: RegExp, message?: Message) => {
       if (typeof text === "string" && pattern.test(text))
-        fail(message, unequal(`a text that does not match ${pattern}`, inspect(text)));
+        fail(message, { expected: `a text that does not match ${pattern}`, got: inspect(text) });
     },
     throws: (run: () => unknown, expected?: Expected, message?: Message) => {
       let threw = false;
@@ -181,7 +189,7 @@ function make(strict: boolean) {
       judge(threw, error, rest[0], rest[1] as Message, "a rejection");
     },
     fail: (message: string | Error = "Failed") => {
-      throw message instanceof Error ? message : new AssertionError(message);
+      throw message instanceof Error ? message : new AssertionError({ message });
     },
   });
 }

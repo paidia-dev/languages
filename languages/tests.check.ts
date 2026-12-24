@@ -3,7 +3,7 @@
  * run in a built package, and what they gave is compared as text. The conformance kit holds the
  * example "Tests" to the rest: its verdicts, none without tests, and not passed without the code.
  */
-import { startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 
 export interface Case {
   name: string;
@@ -56,10 +56,7 @@ export async function checkTests(dir: string | undefined, extension: string, cas
     // An item with the `id` of an earlier one takes its place.
     const items = shown.filter((i, at) => !i.id || !shown.slice(at + 1).some((j) => j.id === i.id));
     const lines = items.flatMap(({ kind, data }) => {
-      if (kind.includes("verdicts"))
-        return (data as { name: string; ok: boolean; message?: string }[]).map(
-          (v) => `${v.ok ? "ok" : "FAIL"} ${v.name}${v.message ? `: ${v.message}` : ""}`,
-        );
+      if (kind.includes("verdicts")) return itemsToText([{ kind, data }]).trimEnd();
       if (kind.includes("diagnostics"))
         return (data as Place[]).map(
           ({ range: { start }, message }) =>

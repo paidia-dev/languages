@@ -84,8 +84,7 @@ fn is_even(n: Int, _yes: Bool) { n % 2 == 0 }
     gives: `ok
 FAIL right_test: expected 3, got 2
 FAIL left_test: expected 3, got 2
-FAIL message_test: the shape
-expected Point, got Circle(radius: 1.5)
+FAIL message_test: the shape: expected Point, got Circle(radius: 1.5)
 FAIL lines_test: expected "a\\nb", got "éa"
 FAIL less_test: assertion failed: total([1, 2]) > 5
 left: 2

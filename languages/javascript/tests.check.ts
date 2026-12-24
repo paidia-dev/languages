@@ -68,8 +68,7 @@ test("unhandled", () => {
 test("last", () => assert.strictEqual(total([2, 2]), 4));
 `,
     gives: `ok
-FAIL sums: all of them
-expected 6, got 3
+FAIL sums: all of them: expected 6, got 3
 FAIL lists: expected [ 1, 2 ], got [ 1, '1' ]
 FAIL nothing: TypeError: Cannot read properties of undefined (reading 'length')
 FAIL rejects: Error: late

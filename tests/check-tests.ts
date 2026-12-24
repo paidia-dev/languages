@@ -4,12 +4,13 @@
  * proves the rest. In Chromium alone, unless the language's runtime is another one elsewhere. The
  * package is loaded.
  */
+import { itemsToText } from "@paidia/core/conformance";
 import { expect, type Page, test } from "@playwright/test";
 
 interface Checked {
   code: string;
   tests: string;
-  /** What `check` says: `ok name`, or `FAIL name: message`. */
+  /** What `check` says: `ok name`, or `FAIL name: message: expected 6, got 5`. */
   verdicts: string[];
   /**
    * The lines it marks in the code, if they are of interest: `line message`, from 1. The column of an
@@ -28,7 +29,7 @@ export async function expectVerdicts(
 ) {
   if (!browsers.includes(test.info().project.name)) return;
   await test.step("the page's tests give a verdict each", async () => {
-    const got = await page.evaluate(
+    const { verdicts: said, ...rest } = await page.evaluate(
       async ({ id, uri, code, tests }) => {
         window.harness.open(id, uri, code);
         const { streamed, result } = await window.harness.run(id, uri, "check", undefined, {
@@ -36,21 +37,23 @@ export async function expectVerdicts(
         });
         const last = (kind: string) =>
           [...streamed, ...(result.items ?? [])].findLast((i) => i.kind.includes(kind))?.data ?? [];
-        const verdicts = last("verdicts") as { name: string; ok: boolean; message?: string }[];
         const marks = last("diagnostics") as {
           range: { start: { line: number } };
           message: string;
         }[];
         return {
           status: result.status,
-          verdicts: verdicts.map((v) =>
-            v.ok ? `ok ${v.name}` : `FAIL ${v.name}${v.message ? `: ${v.message}` : ""}`,
-          ),
+          verdicts: last("verdicts") as unknown[],
           places: marks.map(({ range, message }) => `${range.start.line + 1} ${message}`),
         };
       },
       { id, uri, code, tests },
     );
+    const kind = "application/vnd.playground.verdicts+json";
+    const got = {
+      ...rest,
+      verdicts: said.map((v) => itemsToText([{ kind, data: [v] }]).trimEnd()),
+    };
     expect(got).toEqual({ status: "ok", verdicts, places: places ?? got.places });
   });
 }

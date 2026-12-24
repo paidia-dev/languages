@@ -32,7 +32,7 @@ export function start(language: string, structure = false): void {
     self.playground.files.includes("ocaml-wasm.js") ? "ocaml-wasm.js" : "ocaml-js.js",
   );
   const toplevel = () => scope.playgroundOcaml as Toplevel;
-  // A package with an id of its own (`mkOcamlEngine { id }`, D62) names it in the toplevel.
+  // A package with an id of its own (`engines.ocaml pkgs { id = …; }`, D62) names it in the toplevel.
   const languageOf = () => toplevel().language || language;
 
   serve({
@@ -67,10 +67,10 @@ export function start(language: string, structure = false): void {
           items: [
             {
               kind: "application/vnd.playground.verdicts+json",
-              data: (verdicts ?? []).map((v) => ({
-                name: v.name,
-                ok: v.passed,
-                ...(v.detail ? { message: v.detail } : {}),
+              data: (verdicts ?? []).map(({ passed, detail, ...verdict }) => ({
+                ...verdict,
+                ok: passed,
+                ...(detail ? { message: detail } : {}),
               })),
             },
             ...(diagnostics.length > 0

@@ -201,6 +201,18 @@ function split(name: string): [pkg: string, outer: string, inner?: string] {
   ];
 }
 
+/** The comparison that failed (./junit/Assertions.java), as the launcher sees it. */
+const UNEQUAL: SourceFile = {
+  path: `${API.replaceAll(".", "/")}/Assertions.java`,
+  text: `package ${API};
+public class Assertions {
+  public static class Unequal extends java.lang.AssertionError {
+    public java.lang.String expected, actual, said;
+  }
+}
+`,
+};
+
 /**
  * The class that runs the tests, from the one its second argument counts. What it reports, on the
  * runtime's own standard error, is as `Report` of ../checks.ts reads it, after the mark that its first
@@ -251,6 +263,7 @@ export function testLauncher(tests: TestMethod[]): Launcher {
           )
           .join(" ")} }\n`,
       })),
+      UNEQUAL,
       {
         path: `${LAUNCHER}.java`,
         text: `${header}class ${LAUNCHER} {
@@ -274,7 +287,11 @@ export function testLauncher(tests: TestMethod[]): Launcher {
         for (var t = thrown; t != null; t = t == thrown ? t.getCause() : null)
           for (var frame : t.getStackTrace()) at.append("\\tat ").append(frame).append("\\n");
         report.println(args[0] + "at " + line(at.toString()));
-        report.println(args[0] + "failed " + line(own ? thrown.getMessage() : thrown.toString()));
+        if (thrown instanceof ${API}.Assertions.Unequal two) {
+          report.println(args[0] + "expected " + line(two.expected));
+          report.println(args[0] + "got " + line(two.actual));
+          report.println(args[0] + "failed " + line(two.said));
+        } else report.println(args[0] + "failed " + line(own ? thrown.getMessage() : thrown.toString()));
       }
     }
     report.println(args[0] + "end");

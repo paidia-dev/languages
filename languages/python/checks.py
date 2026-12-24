@@ -5,8 +5,18 @@ namespace of runner.py, once a document with tests is checked.
 name of the reader's program, and then its tests in the order of the file: functions whose name
 starts with `test`, awaited if they are coroutines, and the test methods of `unittest.TestCase`
 classes, run by `unittest` with their fixtures. `report(name)` says that a test begins,
-`report(name, ok, message)` how it ended.
+`report(name, ok, message, expected, got)` how it ended, the last two for a comparison.
 """
+
+
+class _Why(str):
+    """The message of a failed `assert`, with the two values of its comparison apart."""
+
+    def __new__(cls, message, expected, got):
+        said = f"expected {expected}, got {got}"
+        why = super().__new__(cls, f"{message}\n{said}" if message else said)
+        why.parts = message, expected, got
+        return why
 
 
 def _shown(value):
@@ -74,12 +84,20 @@ class _Assertions(ast.NodeTransformer):
 
 
 _WORDS = {
-    "@unequal": lambda expected, got: f"expected {_shown(expected)}, got {_shown(got)}",
+    "@unequal": lambda expected, got: _Why("", _shown(expected), _shown(got)),
     "@fails": lambda text, operator, left, right: (
         f"{text} does not hold: {_shown(left)} {operator} {_shown(right)}"
     ),
-    "@message": lambda message, said: f"{message}\n{said}",
+    "@message": lambda message, said: (
+        _Why(f"{message}", *said.parts[1:]) if isinstance(said, _Why) else f"{message}\n{said}"
+    ),
 }
+
+
+def _why(error):
+    """The same as a message and the two values of a comparison, for the verdict itself."""
+    said = error.args[0] if isinstance(error, AssertionError) and error.args else None
+    return said.parts if isinstance(said, _Why) else (_said(error), None, None)
 
 
 def _said(error):
@@ -89,6 +107,12 @@ def _said(error):
     text = "".join(traceback.format_exception_only(error)).strip()
     # Before the message of a syntax error stands its line, which may be the reader's or the tests'.
     return text.splitlines()[-1] if isinstance(error, SyntaxError) else text
+
+
+def _text(why):
+    """One of several failures of a test, whose verdict holds the values of none."""
+    message, expected, got = why
+    return message if expected is None else str(_Why(message, expected, got))
 
 
 def _title(test):
@@ -116,16 +140,18 @@ def _results(unittest, report, failed):
             super().stopTest(test)
             messages, self.messages = self.messages, None
             if messages or not self.skipped_now:
-                report(self.name(test), not messages, "\n".join(messages))
+                only = messages[0] if len(messages) == 1 else ("\n".join(map(_text, messages)), None, None)
+                report(self.name(test), not messages, *only)
 
         def add(self, test, error, about=""):
             failed(error)
-            message = about + _said(error)
+            message, *values = _why(error)
+            message = (about + message).strip()
             if self.messages is None:
                 # The fixture of a class or of the file: its tests do not run.
-                report(self.name(test), False, message)
+                report(self.name(test), False, message, *values)
             else:
-                self.messages.append(message)
+                self.messages.append((message, *values))
 
         def addFailure(self, test, err):
             self.add(test, err[1])
@@ -141,7 +167,7 @@ def _results(unittest, report, failed):
             self.skipped_now = True
 
         def addUnexpectedSuccess(self, test):
-            self.messages.append("it was expected to fail")
+            self.messages.append(("it was expected to fail", None, None))
 
     return Results()
 
@@ -203,7 +229,7 @@ async def _check(tests, environment, source, report):
             if _task.cancelling():
                 raise
             failed(error)
-            report(_title(test), False, _said(error))
+            report(_title(test), False, *_why(error))
         else:
             report(_title(test), True)
     return {"ended": True, "diagnostics": diagnostics}

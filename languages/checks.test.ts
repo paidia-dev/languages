@@ -1,6 +1,6 @@
 import type { Item } from "@paidia/protocol";
 import { expect, test } from "vitest";
-import { Checks, Report, unequal, type Verdict } from "./checks.ts";
+import { Checks, Report, type Verdict, words } from "./checks.ts";
 
 /** Checks whose items and steps are kept. */
 function recorded() {
@@ -40,10 +40,10 @@ test("a file whose tests are none says so", () => {
   expect(skipped.verdicts).toEqual([]);
 });
 
-test("a failure says what was expected and what came, after the test's own message", () => {
-  expect(unequal("6", "5")).toBe("expected 6, got 5");
-  expect(unequal("6", "5", "the sum")).toBe("the sum\nexpected 6, got 5");
-  expect(unequal("a\nb", "a")).toBe("expected\na\nb\ngot\na");
+test("a failure as one text has the message, then the two values", () => {
+  expect(words({ expected: "6", got: "5" })).toBe("expected 6, got 5");
+  expect(words({ message: "the sum", expected: "6", got: "5" })).toBe("the sum\nexpected 6, got 5");
+  expect(words({ message: "no" })).toBe("no");
 });
 
 test("a runner's report gives the verdicts, whatever the program prints between its lines", () => {
@@ -59,16 +59,20 @@ test("a runner's report gives the verdicts, whatever the program prints between 
   );
   report.write("led one\\ntwo \\\\n\n#7 begin left\n#7 skip\n");
   expect(report.stop("nothing ran")).toBe(false);
-  report.write("#7 begin last\n");
+  report.write("#7 begin sum\n#7 expected 6\n#7 got 5\n#7 failed \n#7 begin last\n");
   expect(report.stop("it ended")).toBe(true);
   expect(checks.verdicts).toEqual([
     { name: "a › b", ok: true },
     { name: "two", ok: false, message: "1\ntwo \\n" },
+    { name: "sum", ok: false, expected: "6", got: "5" },
     { name: "last", ok: false, message: "it ended" },
   ]);
-  expect(failed).toEqual([["one\ntwo \\n", "main:3"]]);
-  expect(steps).toHaveLength(4);
-  expect([report.begun, report.ended]).toEqual([4, false]);
+  expect(failed).toEqual([
+    ["one\ntwo \\n", "main:3"],
+    ["", ""],
+  ]);
+  expect(steps).toHaveLength(5);
+  expect([report.begun, report.ended]).toEqual([5, false]);
   report.write("#7 end \n");
   expect(report.ended).toBe(true);
 });

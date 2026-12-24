@@ -22,7 +22,8 @@
 
    [part] is "code" or "tests"; lines count from 1, columns from 0 in
    bytes of UTF-8, as the compiler does. [verdicts] is null without [tests],
-   else [{ name, passed, detail }]. [forget] drops the environment of a session,
+   else [{ name, passed, detail, expected, got }], the last two for a
+   comparison. [forget] drops the environment of a session,
    or of every one if [session] is undefined.
 
    The same file is compiled by js_of_ocaml and by wasm_of_ocaml, each with
@@ -96,9 +97,13 @@ let phrase (part : Program.part) (p : Session.phrase) =
 
 let verdict (v : Check.verdict) =
   obj
-    [
-      ("name", str v.name); ("passed", bool v.passed); ("detail", str v.detail);
-    ]
+    ([
+       ("name", str v.name); ("passed", bool v.passed); ("detail", str v.detail);
+     ]
+    @
+    match v.values with
+    | Some (expected, got) -> [ ("expected", str expected); ("got", str got) ]
+    | None -> [])
 
 let text s = Js.to_string s
 let optional s = Option.map text (Js.Optdef.to_option s)

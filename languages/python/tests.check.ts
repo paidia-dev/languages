@@ -94,8 +94,7 @@ def test_last():
     assert total([2, 2]) == 4
 `,
     gives: `ok
-FAIL test_equal: all of them
-expected 6, got 3
+FAIL test_equal: all of them: expected 6, got 3
 FAIL test_order: expected 6, got 3
 FAIL test_more: total([1, 2]) > 3 + HIDDEN does not hold: 3 > 3
 FAIL test_truth: not total([1, 1]) does not hold

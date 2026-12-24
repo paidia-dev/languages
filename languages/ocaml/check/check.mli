@@ -3,8 +3,14 @@
     the runner asserts. A gap still [failwith "not implemented"] fails its
     checks with "not implemented yet". *)
 
-type verdict = { name : string; passed : bool; detail : string }
-(** [detail] says why a check failed, and is empty when it passed. *)
+type verdict = {
+  name : string;
+  passed : bool;
+  detail : string;
+  values : (string * string) option;
+}
+(** Why a check failed: [detail] in words, or [values], what was expected and
+    what came, as [print] writes them. *)
 
 val equal :
   ?print:('a -> string) ->

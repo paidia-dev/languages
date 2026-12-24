@@ -33,6 +33,9 @@ export interface Verdict {
   name: string;
   passed: boolean;
   detail: string;
+  /** What was expected and what came, for a comparison. */
+  expected?: string;
+  got?: string;
 }
 
 /** A phrase or a check about to run, as toplevel.ml reports it (lines as in `PhraseReport`). */

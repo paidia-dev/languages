@@ -258,7 +258,7 @@ public final class Assertions {
             code.execute();
         } catch (Throwable thrown) {
             if (expected.isInstance(thrown)) return (T) thrown;
-            var other = new AssertionError(words(expected.getSimpleName(), thrown.toString(), message));
+            var other = new Unequal(expected.getSimpleName(), thrown.toString(), message);
             other.initCause(thrown);
             throw other;
         }
@@ -270,7 +270,7 @@ public final class Assertions {
         try {
             code.execute();
         } catch (Throwable thrown) {
-            var other = new AssertionError(words("no exception", thrown.toString(), null));
+            var other = new Unequal("no exception", thrown.toString(), null);
             other.initCause(thrown);
             throw other;
         }
@@ -283,14 +283,21 @@ public final class Assertions {
     }
 
     private static void differ(String expected, String actual, String message) {
-        throw new AssertionError(words(expected, actual, message));
+        throw new Unequal(expected, actual, message);
     }
 
-    private static String words(String expected, String actual, String message) {
-        var said = expected.contains("\n") || actual.contains("\n")
-            ? "expected\n" + expected + "\ngot\n" + actual
-            : "expected " + expected + ", got " + actual;
-        return message == null ? said : message + "\n" + said;
+    /** A failed comparison: its two values apart, for the verdict, and what the test's author says of it. */
+    public static final class Unequal extends AssertionError {
+        public final String expected;
+        public final String actual;
+        public final String said;
+
+        Unequal(String expected, String actual, String said) {
+            super((said == null ? "" : said + "\n") + "expected " + expected + ", got " + actual);
+            this.expected = expected;
+            this.actual = actual;
+            this.said = said == null ? "" : said;
+        }
     }
 
     private static String show(Object value) {

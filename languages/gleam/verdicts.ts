@@ -6,7 +6,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
-import { Checks, unequal } from "../checks.ts";
+import { Checks, type Why, words } from "../checks.ts";
 import type { Analysis, Problem } from "./compiler.ts";
 import type { Namespace } from "./link.ts";
 
@@ -42,18 +42,22 @@ const isPanic = (error: unknown): error is Panic =>
   typeof error === "object" && error !== null && "gleam_error" in error;
 
 /** Why a test failed: `error` is what it threw, `source` the text it is about, `show` Gleam's own `inspect`. */
-export function reason(error: unknown, source: string, show: (value: unknown) => string): string {
+export function reason(error: unknown, source: string, show: (value: unknown) => string): Why {
   if (!isPanic(error))
-    return error instanceof Error ? `${error.name}: ${error.message}` : `${error}`;
+    return { message: error instanceof Error ? `${error.name}: ${error.message}` : `${error}` };
   const { gleam_error: kind, message, left, right } = error;
-  if (kind === "let_assert") return `${message}\nvalue: ${show(error.value)}`;
-  if (kind !== "assert") return `${kind}: ${message}`;
+  if (kind === "let_assert") return { message: `${message}\nvalue: ${show(error.value)}` };
+  if (kind !== "assert") return { message: `${kind}: ${message}` };
   const own = message === "Assertion failed." ? undefined : message;
   if (error.operator === "==" && left && right) {
     // The expected side is the one written out, or the right one.
     const turned = left.kind === "literal" && right.kind !== "literal";
     const [expected, got] = turned ? [left, right] : [right, left];
-    return unequal(show(expected.value), show(got.value), own);
+    return {
+      ...(own === undefined ? {} : { message: own }),
+      expected: show(expected.value),
+      got: show(got.value),
+    };
   }
   const bytes = new TextEncoder().encode(source).subarray(error.expression_start, error.end);
   const values: [string, Operand | undefined][] = error.arguments?.map((a, at) => [
@@ -63,13 +67,14 @@ export function reason(error: unknown, source: string, show: (value: unknown) =>
     ["left", left],
     ["right", right],
   ];
-  return [
+  const lines = [
     ...(own === undefined ? [] : [own]),
     `assertion failed: ${new TextDecoder().decode(bytes)}`,
     ...values.flatMap(([name, a]) =>
       a === undefined || a.kind === "literal" ? [] : [`${name}: ${show(a.value)}`],
     ),
-  ].join("\n");
+  ];
+  return { message: lines.join("\n") };
 }
 
 /** The tests in the code generated for them, by name. */
@@ -122,8 +127,8 @@ export async function check(ctx: ProduceContext, host: Host) {
         checks.add({ name, ok: true });
       } catch (error) {
         const inProgram = isPanic(error) && error.module === "main";
-        const message = reason(error, inProgram ? program : tests, host.show);
-        checks.add({ name, ok: false, message });
+        const why = reason(error, inProgram ? program : tests, host.show);
+        checks.add({ name, ok: false, ...why });
         if (!inProgram) continue;
         const line = error.line - 1;
         const text = lines[line] ?? "";
@@ -131,7 +136,7 @@ export async function check(ctx: ProduceContext, host: Host) {
         places.push({
           range: { start: { line, character }, end: { line, character: text.trimEnd().length } },
           severity: 1,
-          message,
+          message: words(why),
         });
       }
     }

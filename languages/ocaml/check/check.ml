@@ -1,4 +1,9 @@
-type verdict = { name : string; passed : bool; detail : string }
+type verdict = {
+  name : string;
+  passed : bool;
+  detail : string;
+  values : (string * string) option;
+}
 
 let recorded = ref []
 let reset () = recorded := []
@@ -6,8 +11,8 @@ let verdicts () = List.rev !recorded
 
 let on_start = ref (fun (_ : string) -> ())
 
-let record name passed detail =
-  recorded := { name; passed; detail } :: !recorded
+let record ?values name passed detail =
+  recorded := { name; passed; detail; values } :: !recorded
 
 let raised = function
   | Failure message when message = "not implemented" -> "not implemented yet"
@@ -17,22 +22,20 @@ let equal ?print ?(eq = ( = )) name ~expected f =
   !on_start name;
   (* eq and print can raise too (= on functions does), so each is guarded,
      and the failure stays under the check's own name. *)
-  let describe actual =
+  let differ actual =
     match print with
     | Some print -> (
-        match
-          Printf.sprintf "expected %s, got %s" (print expected) (print actual)
-        with
-        | detail -> detail
-        | exception exn -> raised exn)
-    | None -> "got another value than expected"
+        match (print expected, print actual) with
+        | values -> record ~values name false ""
+        | exception exn -> record name false (raised exn))
+    | None -> record name false "got another value than expected"
   in
   match f () with
   | exception exn -> record name false (raised exn)
   | actual -> (
       match eq actual expected with
       | true -> record name true ""
-      | false -> record name false (describe actual)
+      | false -> differ actual
       | exception exn -> record name false (raised exn))
 
 let holds name f =
