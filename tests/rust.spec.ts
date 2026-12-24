@@ -91,3 +91,21 @@ test("Rust shows a type error, answers hover, expands a macro, and completes a c
 
   expect(violations, violations.join("\n")).toEqual([]);
 });
+
+test("Rust has nothing to run: Activate, then Refresh expands the macro at the cursor", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await openPage(page, `${SITE}/`);
+  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await page.evaluate((code) => window.harness.playground("rust", "macro", { code }), PROGRAM);
+  const rust = page.locator("#macro");
+  const toolbar = rust.locator(".pg-toolbar");
+  await expect(toolbar.getByRole("button", { name: /^Run/ })).toHaveCount(0);
+  await toolbar.getByRole("button", { name: /^Activate/ }).click();
+  await expect(rust.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 180_000 });
+
+  await rust.locator(".cm-line", { hasText: "square!(2)" }).getByText("square").click();
+  await rust.locator(".pg-output").getByRole("button", { name: "Refresh" }).click();
+  await expect(rust.locator(".pg-output")).toContainText(/2\s*\*\s*2/, { timeout: 60_000 });
+});

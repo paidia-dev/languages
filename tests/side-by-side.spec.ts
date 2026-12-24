@@ -1,0 +1,58 @@
+/**
+ * Two playgrounds of one page and one language, whose program asks for a line while it runs: the first
+ * waits for the reader, and the second runs meanwhile (`sideBySide`, docs/plan.md L72). Both run the
+ * package's example of input. That runs share nothing else is the conformance kit's to
+ * prove.
+ */
+import { expect, type Locator, test } from "@playwright/test";
+import { openPage } from "@paidia/core/testing";
+import { FULL, hasPackage } from "./sites.ts";
+
+/** What a reader answers, whether the program reads to the end of the input, and what it then prints. */
+const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
+  arm64: { lines: ["Ada"], prints: "Ada" },
+  "common-lisp": { lines: ["ada"], ends: true, prints: "Hello, Ada!" },
+  go: { lines: ["Ada"], prints: "Hello, Ada!" },
+  java: { lines: ["19", "23"], ends: true, prints: "sum: 42" },
+  mips: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
+  riscv: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
+  "x86-64": { lines: ["Ada"], prints: "Ada" },
+};
+
+async function answer(playground: Locator, lines: string[]) {
+  const ask = playground.locator(".pg-ask");
+  for (const line of lines) {
+    await expect(ask).toBeVisible();
+    await ask.locator(".pg-ask-line").fill(line);
+    await ask.locator(".pg-ask-line").press("Enter");
+  }
+}
+
+for (const [id, { lines, ends, prints }] of Object.entries(LANGUAGES))
+  test(`${id}: a program runs while another waits for a line`, {
+    tag: "@cross-browser",
+  }, async ({ page }) => {
+    test.skip(!hasPackage(id), "the package is not in the e2e directory");
+    test.setTimeout(180_000);
+    await openPage(page, `${FULL}/`);
+    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    await page.evaluate(async (id) => {
+      const index = await (await fetch("index.json")).json();
+      const { path } = index.packages.find((p: { id: string }) => p.id === id);
+      const { examples } = await (await fetch(`${path}manifest.json`)).json();
+      const example = examples.find((e: { name: string }) => e.name.startsWith("Input"));
+      const code = await (await fetch(`${path}${example.path}`)).text();
+      await window.harness.playground(id, "first", { code });
+      await window.harness.playground(id, "second", { code });
+    }, id);
+    const [first, second] = [page.locator("#first"), page.locator("#second")];
+    for (const playground of [first, second]) {
+      await playground.locator(".pg-run").click();
+      await expect(playground.locator(".pg-ask")).toBeVisible({ timeout: 60_000 });
+    }
+    await answer(second, lines);
+    if (ends) await second.getByRole("button", { name: "End of input" }).click();
+    await expect(second.locator(".pg-output")).toContainText(prints);
+    await expect(first.locator(".pg-ask")).toBeVisible();
+    await expect(first.locator(".pg-output")).not.toContainText(prints);
+  });
