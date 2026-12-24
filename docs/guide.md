@@ -154,11 +154,21 @@ names it, as `tests/lean.spec.ts` does. The site has no page for it.
 list of routes above.
 
 **Runs at the same time.** The playgrounds of a page share one worker, and the host may ask for a second
-run before the first has ended. Best is a state of its own for each run. Outputs that use what the
-worker has only once, such as its `console` or one instance of a compiler, are named in
-`serve({ inTurn: ["run"] })` (the framework's D184): one starts when the one before has ended. The kit
-runs programs at the same time, which proves something only with one that waits: an example that does,
-or the program that the check of a language that can wait names (`waits.text` in `checkLanguage`).
+run before the first has ended. `sideBySide` of `serve()` says which may start at once:
+
+- **Left out:** Run and the buttons of an item go in turn, each when the one before has ended. What an
+  edit or the page asks for (the triggers `change` and `demand`) starts at once, as it must not wait for a
+  long program.
+- **`sideBySide: ["run", "tree"]`:** the runs of the outputs named start at once. All others go in turn,
+  those of `change` and `demand` too.
+- **`sideBySide: []`:** every output goes in turn.
+
+Name an output if each of its runs has a state of its own, such as a worker or an instance: a program
+that waits for input then holds up no other playground. Do not name one that uses what the worker has
+only once, such as its `console` or the one instance of a compiler; where every output does, give the
+empty list. The kit runs programs at the same time, which proves something only with one that waits: an
+example that does, or the program that the check of a language that can wait names (`waits.text` in
+`checkLanguage`).
 
 **A program that waits.** Print through `print` of `produce`: it shows what is there before a wait,
 and does not flood the page. The `main` of a program compiled to JavaScript returns while the program
@@ -189,7 +199,7 @@ session, and the memory of 200 runs. `tests/notebook.ts` holds the cells of its 
 
 **A page's tests** (the framework's D193; L67). A language with a Run declares a second output, `check`
 (title "Checks", `tests: true`, trigger `run`, the kinds verdicts and diagnostics, no `takes`, no `session`),
-and names it in `inTurn` beside `run` if two runs cannot go on at once. Its tests come in the context with the role `tests`.
+and names it in `sideBySide` beside `run` if two runs can go on at once. Its tests are `ctx.tests`.
 
 - **The author writes what the language's people write**, with the test library that the package has. Where
   there is none, a helper of ours takes the names of the usual one, and only those that an exercise needs.
@@ -198,12 +208,14 @@ and names it in `inTurn` beside `run` if two runs cannot go on at once. Its test
   runs first if the language runs it on import; its `main` does not run.
 - **Verdicts go through `Checks`** (`languages/checks.ts`), one for each test, in the order of the file and as
   each ends. `begin` names the test, so the limit counts for it alone. A skipped test gives none.
+- **A comparison gives two values**, `expected` and `got`, as the language writes them. The page puts the words
+  around them in its reader's language. `message` is for what the test's author or the runtime says.
 - **Not through stdout.** What the program prints is dropped, so it can neither forge a verdict nor hide one.
 - **Whose mistake.** An error of the reader's code is a diagnostic at its line, and with it a check that
   does not reach the tests has the status `error`. A tests file that does not compile is one verdict that failed, under the
   file's name, with the line and the compiler's words, also where it uses a name that the reader's code lacks.
 - **It proves this** with an example "Tests" (`examples/tests.<ext>`, its `tests`, and the verdicts in
-  `expectedOutputs.check`), from which the kit also makes a check without tests and one without the code;
+  `expected.check`), from which the kit also makes a check without tests and one without the code;
   `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts`, and `checks.<id>-tests`; and
   `expectVerdicts` of `tests/check-tests.ts` in its spec. Copy `python`'s.
 

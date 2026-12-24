@@ -616,7 +616,7 @@ print the same.
   worker. Size: 0.44 MB with brotli; sql.js's package was 0.34 MB.
 - **What the reader gets of the extensions.** Completion offers `fts5`, `rtree`, FTS5's
   `bm25`, `highlight` and `snippet`, and the percentile functions; an example, "Full-text
-  search", whose table its check compares too (`expectedOutputs`); the schema output leaves
+  search", whose table its check compares too (`expected`); the schema output leaves
   out the shadow tables a virtual table keeps its data in (`pragma_table_list`'s `shadow`).
 
 ### L23. Lean 4, native on a remote first (2026-12-18)
@@ -685,8 +685,9 @@ through a remote (L46).
   code. A document with errors is not run.
 - **The jail.** The limits are 2048 MiB of memory and 1200 CPU seconds, with
   `LEAN_NUM_THREADS=2`. Measured with three documents open: about 11 threads and 100 to 180 MiB
-  (PSS) per document, over a base of 14 threads and 470 MiB. The framework's limits have no
-  `pids`, and its default of 128 processes and threads caps a session at about ten documents.
+  (PSS) per document, over a base of 14 threads and 470 MiB. The session may have 330 processes and
+  threads (`pids`), twice the most that ten documents and a run took (165); `lean-examples` fails above
+  three quarters.
   `TZ` names a zone file, because the server's log stamps local time and a jail has no
   `/etc/localtime`.
 - **Libraries.** Init, Std and Lean are the toolchain's. A site adds others with `libraries` (L62).
@@ -2940,8 +2941,8 @@ longer at the end and leave the browser's memory level. The limit of a run is 60
   worker with the framework's `startPackage(dir, { remote })`, through the framework's own
   engine server on loopback. `languages/lean/client.ts`, a second client of the protocol, is
   gone. The checks now cover the wire, the ticket and admission too.
-- **Started, not imported.** `tests/remote.ts` starts `paidia serve --engines … --sandbox
-  unsafe-process` (the framework's `packages.remote-kit`) and reads its address and secret.
+- **Started, not imported.** `tests/remote.ts` starts `paidia-remote <engines> --jail
+  unsafe-process` (the framework's `packages.remote`) and reads its address and secret.
   The framework's `@paidia/remote/testing` offers the same as a library, but it is
   AGPL-3.0-or-later, which rule 7 does not list. `modules/dev/remote.nix` gives a check the
   program and its package's engine (`remoteTask`).
@@ -4711,6 +4712,9 @@ Under Node.js, in milliseconds, twice each (Run after Stop: twelve times each):
 A call that follows a run at once waits for its finalizers: a garbage collection, about 35 ms. The
 driver grew from 39.7 kB to 57.9 kB (gzip).
 
+**Amended 2026-12-24 (L72).** `inTurn` is gone: the worker gives `sideBySide: []`, with which every output
+goes in turn.
+
 ### L64. The lock moves to framework 6f18ba4: runs beside each other, and programs that wait (2026-12-22)
 
 - **Lock.** `paidia` moves to the framework's `6f18ba4`. The dependencies of its npm packages are the
@@ -4750,6 +4754,9 @@ driver grew from 39.7 kB to 57.9 kB (gzip).
 - **Lean says that a check is over before the last list,** where an import fails. The editor was told
   that nothing is wrong, and heard the error right after. Where Lean has listed nothing, the adapter
   now waits for its answer to `textDocument/waitForDiagnostics`, which comes after the last list.
+
+**Amended 2026-12-24 (L72).** `inTurn` is gone. Runs go one after the other unless `serve()` names their
+output in `sideBySide`, as .NET, Dart, ClojureScript, Java and Fortran do.
 
 ### L65. The binary cache also holds what a package with libraries is built from (2026-12-22)
 
@@ -4915,6 +4922,9 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   Scala, PHP, Dart and R have no test runner of their own. Their tests are written with a library (doctest, xUnit,
   munit, PHPUnit, `package:test`, testthat), which would be one more thing to bundle, or with `assert`, which
   ends the program at the first failure.
+
+**Amended 2026-12-24 (L72).** A failed comparison gives its two values as the verdict's `expected` and
+`got`, and the page writes the words around them. The tests come to a run as `ctx.tests`.
 
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 
@@ -5103,3 +5113,36 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 - **Notices.** What Lean's and `rocq-server`'s jails hold was compared with the licence texts beside their
   workers: Node there is `nodejs-slim`, without npm and Corepack. Lean's names Bash because
   the jail holds it: the C compiler that `lake` names starts through a script.
+
+**Amended 2026-12-24 (L72).** No worker names `documentContext`: each is told the files with the document.
+
+### L72. The lock moves to framework 848c563: the wire of 1.0 (2026-12-24)
+
+- **Lock.** `paidia` moves to the framework's `848c563`. Its `docs/migrating.md` lists every name that
+  changed; here is what a language does with it.
+- **Which runs go in turn** is `sideBySide` of `serve()`. A language names there the outputs whose runs
+  share nothing: a worker, an instance or a simulator for each run. Their runs start at once, so a
+  program that waits for input holds up no other playground of the page, and the outputs it does not
+  name go in turn. A language that leaves the list out has one interpreter for all runs: Run and the
+  buttons of an item go in turn, and only what an edit or the page asks for (`change`, `demand`)
+  starts at once. C, C++ and Haskell give the empty list, which puts every output in turn, since each
+  of theirs needs the one compiler. LLVM IR names the interpreter and the graph alone.
+- **The document is the framework's.** A run takes `ctx.document`, which is the text to run, with the files
+  beside it and the line where the reader's code starts; the page's tests are `ctx.tests`. No worker
+  reads the text that its language server keeps, since a run may bring another. Typst, Lean and Rocq, which
+  speak the protocol themselves, do the same. OCaml and OxCaml do not answer for the page's
+  hidden definitions, as Python, R and Twelf do not; an error in them is still shown.
+- **A native language server** hears nothing of the framework: `languages/native-server.ts` keeps every
+  `playground/` message from it (C, C++, Dart, Gleam, Go, TypeScript, Zig).
+- **One `expected` for an example**: what Run prints, in the order of the outputs, or a file for each output.
+  `paidia check <package> --update` writes them, and they show tables, trees and problems too.
+- **Verdicts** have `expected` and `got` where the test compares two values, as the language writes them:
+  Gleam, Haskell, Java, JavaScript, OCaml, OxCaml, Python, Scheme and TypeScript. `message` is what the test's author
+  or the runtime says. ExUnit's, Minitest's and `std.testing`'s own words stay as they are.
+- **A site's own libraries** are `libraries` and `sources` in every language. Haskell's and Python's
+  `packages` and Koka's and Effekt's `modules` are gone.
+- **Places** come from `positionAt` and `offsetAt` of `@paidia/protocol`, not from a table of lines in each
+  language, and a capability that a handler implies is not said again.
+- **Remotes.** The checks start `paidia-remote`, which the framework builds for Linux alone: elsewhere they
+  are not there, and the browser tests skip Lean and `rocq-server`. `rocq-server` may compute 130 s without a word
+  (`busySeconds`), and Lean may have 330 processes and threads (L23).
