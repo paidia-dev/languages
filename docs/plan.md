@@ -2785,6 +2785,11 @@ own compiler, and runs it there. The editor is ZLS 0.17.1, Zig's language server
 Checked by `zig-conformance`, `zig-examples`, `zig-behaviour`, `zig-libraries`, the unit tests of
 `languages/zig` and the spec in three browsers.
 
+**Amended 2026-12-24 (L72).** The manifest did not declare `input`, so a page never asked. The `run`
+worker now has two variants of the same files: the first with the probe `jspi` and the feature `input`,
+the second for a browser without JSPI, where the page says that the input must be typed before Run, or,
+where it shows no input field, that the program runs without input.
+
 ### L44. Nix, by its own evaluator (2026-12-22)
 
 The Nix package evaluates an expression with Nix's own evaluator, `libnixexpr` of Nix 2.36.1,
@@ -3948,6 +3953,9 @@ WebAssembly in the browser, with LLVM's own Fortran compiler, Flang 23.1.8, and 
 
 Checked by `fortran-conformance`, `fortran-examples`, `fortran-behaviour`, `fortran-libraries`, the
 unit tests of `languages/fortran` and the spec in three browsers.
+
+**Amended 2026-12-24 (L72).** The manifest did not declare `input`, so a page never asked. The `run`
+worker now has two variants, as Zig's has (L43).
 
 ### L55. clingo and MiniZinc, each from its own sources (2026-12-22)
 
@@ -5127,6 +5135,11 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
   buttons of an item go in turn, and only what an edit or the page asks for (`change`, `demand`)
   starts at once. C, C++ and Haskell give the empty list, which puts every output in turn, since each
   of theirs needs the one compiler. LLVM IR names the interpreter and the graph alone.
+- **Fortran and Zig ask for a line on a page too.** Their programs wait by JSPI, and their manifests
+  named no `input`, so only a check's own client was ever asked. The first variant of their `run`
+  worker now declares it, with the probe `jspi`; the second is the same worker for a browser without,
+  and there the page says that the input must be typed before Run, or, where it shows no input field,
+  that the program runs without input. `tests/side-by-side.spec.ts` has each language that asks.
 - **The document is the framework's.** A run takes `ctx.document`, which is the text to run, with the files
   beside it and the line where the reader's code starts; the page's tests are `ctx.tests`. No worker
   reads the text that its language server keeps, since a run may bring another. Typst, Lean and Rocq, which

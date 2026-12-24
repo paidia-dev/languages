@@ -1,8 +1,9 @@
 /**
  * The run worker of the Zig package. `run` compiles the document with Zig (./compiler.ts) and runs the
  * program (./program.ts) with the reader's input and arguments; what it writes is shown as it comes,
- * and where a site gives no input text it asks the reader for each line. `check` does the same with the
- * document's tests. The other outputs show what Zig makes on the way (./listing.ts).
+ * and where a site gives no input text it asks the reader for each line, if the browser can suspend
+ * the program (JSPI). `check` compiles and runs the document's tests, which get an empty input. The
+ * other outputs show what Zig makes on the way (./listing.ts).
  *
  * Nothing can interrupt a program from outside, so one that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).

@@ -31,8 +31,9 @@
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
 # One thread, no network; a program's files are in its memory and go with it. A program that reads and
-# has no input text asks the reader for each line where the browser can suspend it (JSPI); in another
-# it is at the end of its input.
+# has no input text asks the reader for each line where the browser can suspend it (JSPI: the first
+# variant of `run', which declares `input'); in another it is at the end of its input, and a page with
+# the input field says that the input must be typed before Run (the second variant).
 #
 # To move to a newer Zig: nixpkgs has it and the ZLS that fits it; the patches apply without fuzz or
 # stop the build.
@@ -162,24 +163,22 @@ let
           "${toolchain.library}/library.tar"
         ];
       };
-      worker = name: serves: files: {
-        id = name;
-        inherit serves;
-        variants = [
-          {
-            runtime = "wasm";
-            entry = "${name}.js";
-            files = [
-              "${name}.js"
-              "zig.wasm"
-              "library.tar"
-            ]
-            ++ files
-            ++ added.files [ ".pack" ];
-            policy = "wasm";
-          }
-        ];
+      variant = name: files: {
+        runtime = "wasm";
+        entry = "${name}.js";
+        files = [
+          "${name}.js"
+          "zig.wasm"
+          "library.tar"
+        ]
+        ++ files
+        ++ added.files [ ".pack" ];
+        policy = "wasm";
       };
+      runFiles = [
+        "config.json"
+        "printer.wasm"
+      ];
       source = {
         name = "Zig";
         description = "Zig ${lib.versions.majorMinor toolchain.version}, compiled in your browser by Zig itself, with errors, hover and completion as you type and formatting. The program runs there too, in Debug mode: an overflow, an index outside a slice and a wrong field of a union end it with a message and the place, and an error that leaves `main` shows the way it took. Tests give a list of verdicts. See the WebAssembly beside the code, and Zig's own forms of a program, ZIR and AIR.";
@@ -210,14 +209,27 @@ let
           indentUnit = "    ";
         };
         workers = [
-          (worker "lsp" [ "lsp" ] [ "zls.wasm" ])
-          (worker "run"
-            [ "outputs" ]
-            [
-              "config.json"
-              "printer.wasm"
-            ]
-          )
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [ (variant "lsp" [ "zls.wasm" ]) ];
+          }
+          {
+            id = "run";
+            serves = [ "outputs" ];
+            # The same worker twice: where the browser can suspend a program (JSPI), it asks the
+            # reader for a line; elsewhere the page says that it cannot.
+            variants = [
+              (
+                variant "run" runFiles
+                // {
+                  probes = [ "jspi" ];
+                  features = [ "input" ];
+                }
+              )
+              (variant "run" runFiles)
+            ];
+          }
         ];
         examples = map (
           e:

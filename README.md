@@ -99,6 +99,9 @@ for a site that chose packages, each of Python's wheels and R's packages. Sizes 
 A run that takes standard input or arguments (`takes`) reads what the page or the reader gives: a page
 that sets `inputs` on the playground (or the fence flag `inputs`) shows the fields below the code.
 A language that asks takes a line from the reader while the program runs, if the page set no input.
+Fortran and Zig need a browser that can suspend a program for it (JSPI); in another a page
+that shows the input field says that the input must be typed before Run, and one without it says that the
+program runs without input.
 The run of a language that is not here takes neither yet; `docs/plan.md` L15 says what each needs.
 
 | Language | Standard input | Arguments | Asks |
@@ -136,8 +139,8 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | RISC-V and MIPS assembly | system calls: a number, a character, a line or bytes | their number in `a0`, the address of the list of them in `a1` (`$a0`, `$a1`) | yes |
 | C | `scanf`, `fgets` | the `argv` of `main` | |
 | C++ | `std::cin` | the `argv` of `main` | |
-| Fortran | `read (*, *)` | `get_command_argument` | yes |
-| Zig | `std.Io.File.stdin()` | `init.minimal.args` of `main` | yes |
+| Fortran | `read (*, *)` | `get_command_argument` | yes, with JSPI |
+| Zig | `std.Io.File.stdin()` | `init.minimal.args` of `main` | yes, with JSPI |
 | x86-64 assembly | the system call `read` | on the stack, the first at `[rsp + 16]` | yes |
 | LLVM IR | `@getchar`, `@scanf` | the `argv` of `@main` | |
 

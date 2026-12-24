@@ -29,8 +29,9 @@
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
 # One thread, no network; a program's files are in its memory and go with it. A program that reads and
-# has no input text asks the reader for each line where the browser can suspend it (JSPI); in another
-# it is at the end of its input.
+# has no input text asks the reader for each line where the browser can suspend it (JSPI: the first
+# variant of `run', which declares `input'); in another it is at the end of its input, and a page with
+# the input field says that the input must be typed before Run (the second variant).
 #
 # To move to a newer Flang: with the C package's LLVM (_cc/toolchain.nix); the patches of
 # _fortran/toolchain.nix apply without fuzz or stop the build.
@@ -145,23 +146,17 @@ let
           "${toolchain.library}/library.tar"
         ];
       };
-      worker = name: serves: files: {
-        id = name;
-        inherit serves;
-        variants = [
-          {
-            runtime = "wasm";
-            entry = "${name}.js";
-            files = [
-              "${name}.js"
-              "flang.wasm"
-              "library.tar"
-            ]
-            ++ files
-            ++ added.files [ ".pack" ];
-            policy = "wasm";
-          }
-        ];
+      variant = name: files: {
+        runtime = "wasm";
+        entry = "${name}.js";
+        files = [
+          "${name}.js"
+          "flang.wasm"
+          "library.tar"
+        ]
+        ++ files
+        ++ added.files [ ".pack" ];
+        policy = "wasm";
       };
       source = {
         name = "Fortran";
@@ -199,8 +194,27 @@ let
           indentUnit = "  ";
         };
         workers = [
-          (worker "lsp" [ "lsp" ] [ "names.json" ])
-          (worker "run" [ "outputs" ] [ "config.json" ])
+          {
+            id = "lsp";
+            serves = [ "lsp" ];
+            variants = [ (variant "lsp" [ "names.json" ]) ];
+          }
+          {
+            id = "run";
+            serves = [ "outputs" ];
+            # The same worker twice: where the browser can suspend a program (JSPI), it asks the
+            # reader for a line; elsewhere the page says that it cannot.
+            variants = [
+              (
+                variant "run" [ "config.json" ]
+                // {
+                  probes = [ "jspi" ];
+                  features = [ "input" ];
+                }
+              )
+              (variant "run" [ "config.json" ])
+            ];
+          }
         ];
         examples = map (
           e:

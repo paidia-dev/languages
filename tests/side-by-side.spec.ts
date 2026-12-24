@@ -1,8 +1,7 @@
 /**
  * Two playgrounds of one page and one language, whose program asks for a line while it runs: the first
  * waits for the reader, and the second runs meanwhile (`sideBySide`, docs/plan.md L72). Both run the
- * package's example of input. That runs share nothing else is the conformance kit's to
- * prove.
+ * package's example of input. That runs share nothing else is the conformance kit's to prove.
  */
 import { expect, type Locator, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
@@ -12,11 +11,13 @@ import { FULL, hasPackage } from "./sites.ts";
 const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
   arm64: { lines: ["Ada"], prints: "Ada" },
   "common-lisp": { lines: ["ada"], ends: true, prints: "Hello, Ada!" },
+  fortran: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
   go: { lines: ["Ada"], prints: "Hello, Ada!" },
   java: { lines: ["19", "23"], ends: true, prints: "sum: 42" },
   mips: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
   riscv: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
   "x86-64": { lines: ["Ada"], prints: "Ada" },
+  zig: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
 };
 
 async function answer(playground: Locator, lines: string[]) {

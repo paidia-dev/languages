@@ -2,8 +2,9 @@
  * The run worker of the Fortran package. `run` compiles the document with Flang, links it with lld
  * (./compiler.ts) and runs the program (./program.ts) with the reader's input and arguments; what it
  * writes is shown as it comes, and where a site gives no input text it asks the reader for each
- * line. The other outputs show what Flang makes on the way: the syntax tree, its own intermediate
- * language, LLVM's IR and the WebAssembly (./listing.ts).
+ * line, if the browser can suspend the program (JSPI). The other outputs show what Flang makes on
+ * the way: the syntax tree, its own intermediate language, LLVM's IR and the WebAssembly
+ * (./listing.ts).
  *
  * Nothing can interrupt a program from outside, so one that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
