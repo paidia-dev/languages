@@ -204,7 +204,8 @@ test("two playgrounds share the worker: one runs while the other loops and is st
     playground.getByRole("button", { name: name === "Run" ? /^Run(:|$)/ : /^Stop$/ }).click();
 
   await press(endless, "Run");
-  await expect(endless).toContainText("started", { timeout: 120_000 });
+  // Not in the whole playground: the program's text has the word too.
+  await expect(endless.locator(".pg-output")).toContainText("started", { timeout: 120_000 });
   await press(other, "Run");
   await expect(other.locator(".pg-output")).toContainText("the other", { timeout: 120_000 });
   await press(endless, "Stop");
