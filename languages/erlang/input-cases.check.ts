@@ -20,6 +20,13 @@ export interface Case {
   prints: string | RegExp | string[];
   /** What the message of its first diagnostic matches. */
   says?: RegExp;
+  /** The stream all of it comes on, where that is checked. */
+  stream?: "stdout" | "stderr";
+  /**
+   * How long it may take, in milliseconds: some times what it takes where time grows with the size of
+   * the input or the output, and a part of what it takes where it grows with the square.
+   */
+  withinMs?: number;
   /** `ok` by default. */
   status?: Produced["status"];
 }
@@ -37,15 +44,19 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
         output = "run",
         prints,
         says,
+        stream,
+        withinMs = Infinity,
         status: wanted = "ok",
         ...input
       } = one;
       if (only !== undefined && only !== variant) continue;
       const uri = pkg.open(text, { uri: "playground:///check/input" });
+      const began = performance.now();
       const { status, items } = await pkg.produce(
         { output, textDocument: { uri }, trigger: "run", ...input },
         { timeoutMs: 120_000 },
       );
+      const took = Math.round(performance.now() - began);
       pkg.notify("textDocument/didClose", { textDocument: { uri } });
       const printed = items
         .filter((i) => !i.kind.includes("diagnostics"))
@@ -59,10 +70,18 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
             : prints.test(printed);
       const found = items.filter((i) => i.kind.includes("diagnostics")).flatMap((i) => i.data);
       const message = (found[0] as { message: string } | undefined)?.message ?? "";
-      const ok = status === wanted && right && (says === undefined || says.test(message));
+      const elsewhere = items.filter(
+        ({ data }) => stream && (data as { stream?: string }).stream !== stream,
+      );
+      const ok =
+        status === wanted &&
+        right &&
+        elsewhere.length === 0 &&
+        took < withinMs &&
+        (says === undefined || says.test(message));
       if (!ok) failed++;
       const said = prints instanceof RegExp ? prints : JSON.stringify(prints);
-      const difference = `: ${status} ${JSON.stringify(printed)}, wanted ${wanted} ${said}; ${message}`;
+      const difference = `, ${took} ms, ${elsewhere.length} items on another stream: ${status} ${JSON.stringify(printed).slice(-4000)}, wanted ${wanted} ${said}; ${message}`;
       console.log(`${ok ? "ok  " : "FAIL"} ${variant} ${name}${ok ? "" : difference}`);
     }
     await pkg.close();

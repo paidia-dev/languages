@@ -66,6 +66,6 @@ put(Level, Msg, Loc, Meta) ->
             Process = case get_process_metadata() of P when is_map(P) -> P; _ -> #{} end,
             All = maps:merge(maps:merge(#{pid => self(), gl => group_leader(), time => timestamp()}, maps:merge(Loc, Process)), Meta),
             Text = logger_formatter:format(#{level => Level, msg => Msg, meta => All}, #{legacy_header => true, single_line => false}),
-            io:put_chars(user, Text), ok;
+            io:put_chars(standard_error, Text), ok;
         false -> ok
     end.

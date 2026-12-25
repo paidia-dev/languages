@@ -97,17 +97,20 @@ data(eof, _) -> eof;
 data(Chars, #device{binary = true}) -> unicode:characters_to_binary(Chars);
 data(Chars, _) -> Chars.
 
+%% A read costs what it takes, not what is left after it.
 line(#device{left = []} = D) -> {eof, D};
-line(#device{left = Left} = D) ->
-    case lists:splitwith(fun(C) -> C =/= $\n end, Left) of
-        {Line, [$\n | _]} -> take(length(Line) + 1, D);
-        {Line, []} -> take(length(Line), D)
-    end.
+line(#device{left = Left} = D) -> line(Left, [], D).
+line([$\n | Rest], Line, D) -> taken([$\n | Line], Rest, D);
+line([C | Rest], Line, D) -> line(Rest, [C | Line], D);
+line([], Line, D) -> taken(Line, [], D).
 
 take(_, #device{left = []} = D) -> {eof, D};
-take(N, #device{left = Left, position = P} = D) ->
-    {Chars, Rest} = lists:split(min(N, length(Left)), Left),
-    {Chars, D#device{left = Rest, position = P + length(Chars)}}.
+take(N, #device{left = Left} = D) -> take(N, Left, [], D).
+take(N, [C | Rest], Chars, D) when N > 0 -> take(N - 1, Rest, [C | Chars], D);
+take(_, Rest, Chars, D) -> taken(Chars, Rest, D).
+
+taken(Reversed, Rest, #device{position = P} = D) ->
+    {lists:reverse(Reversed), D#device{left = Rest, position = P + length(Reversed)}}.
 
 %% Line by line, as a terminal gives it.
 get_until(M, F, A, Continuation, D) ->

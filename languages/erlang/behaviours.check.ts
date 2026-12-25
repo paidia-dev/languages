@@ -8,7 +8,36 @@ import type { Case } from "./input-cases.check.ts";
 const BEAM = 0;
 const ATOMVM = 1;
 
+const lines = (count: number) => Array.from({ length: count }, (_, i) => `${i + 1}\n`).join("");
+/** A program that reads all its lines and counts them. */
+const COUNT = `main(_) -> io:format("~p", [count(0)]).
+count(N) -> case io:get_line("") of eof -> N; _ -> count(N + 1) end.
+`;
+
 export const behaviours: Case[] = [
+  // The BEAM is that much faster: a square of 20,000 lines hides in the time of a run.
+  ...[100_000, 20_000].map(
+    (count, variant): Case => ({
+      name: `${count} lines are read in a time that grows with them`,
+      variant,
+      text: COUNT,
+      stdin: lines(count),
+      prints: `${count}`,
+      withinMs: 6000,
+    }),
+  ),
+  {
+    name: "20000 lines are printed so, by a program that holds a long list",
+    text: 'main(_) -> [io:format("~p~n", [I]) || I <- lists:seq(1, 20000)].\n',
+    prints: lines(20_000),
+    withinMs: 6000,
+  },
+  {
+    name: "the logger writes to the standard error",
+    text: 'main(_) -> logger:error("a fault").\n',
+    prints: /a fault/,
+    stream: "stderr",
+  },
   {
     name: "a supervisor starts its killed server again",
     text: `-export([start_link/0, init/1, handle_call/3, handle_cast/2]).

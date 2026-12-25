@@ -1,8 +1,46 @@
 A build of AtomVM for the web without threads (AVM_EMSCRIPTEN_JSPI), OTP 29's instruction
-is_any_native_record, and five errors of its own mended;
+is_any_native_record, five errors of its own mended, and a receive and a literal that cost their
+own size, not the heap's;
 modules/languages/_erlang/atomvm.nix says why.
 SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
 
+--- a/src/libAtomVM/context.h
++++ b/src/libAtomVM/context.h
+@@ -383,6 +383,34 @@
+ }
+ 
+ /**
++ * @brief Whether the fragments beside the heap are to be copied into it
++ *
++ * @details Each literal of a module is a fragment, and copying them in copies the whole heap: it
++ * waits until they are many, or a quarter of the heap. It cannot wait where the stack is not in
++ * the root fragment.
++ * @param ctx a valid context.
++ */
++static inline bool context_should_collect_fragments(const Context *ctx)
++{
++    if (ctx->heap.root->next == NULL) {
++        return false;
++    }
++    if (ctx->e < ctx->heap.heap_start || ctx->e > ctx->heap.heap_end) {
++        return true;
++    }
++    size_t limit = (ctx->heap.heap_end - ctx->heap.heap_start) / 4;
++    size_t size = 0;
++    int count = 0;
++    for (HeapFragment *fragment = ctx->heap.root->next; fragment; fragment = fragment->next) {
++        size += fragment->heap_end - fragment->storage;
++        if (size > limit || ++count == 32) {
++            return true;
++        }
++    }
++    return false;
++}
++
++/**
+  * @brief Compares a term with an AtomString.
+  *
+  * @details Checks if the given term and the given AtomString refers to the same atom.
 --- a/src/libAtomVM/external_term.c
 +++ b/src/libAtomVM/external_term.c
 @@ -619,7 +619,8 @@
@@ -15,6 +53,28 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
              // Count elements and write the LIST_EXT header, then resume the cells
              // in order through a continuation.
              size_t len = 0;
+--- a/src/libAtomVM/mailbox.h
++++ b/src/libAtomVM/mailbox.h
+@@ -191,6 +191,8 @@
+     // Used by wait_timeout to know if there are match clauses to try
+     // when signal processing moved messages to the inner list.
+     bool receive_has_match_clauses;
++    // Whether what loop_rec gave is a copy on the heap, which leaves the message to be freed.
++    bool receive_copied;
+ } Mailbox;
+ 
+ // TODO: a lot of this code depends on Context * and should be decoupled
+--- a/src/libAtomVM/memory.c
++++ b/src/libAtomVM/memory.c
+@@ -159,7 +159,7 @@
+         // Target heap size depends on:
+         // - alloc_mode (MEMORY_FORCE_SHRINK takes precedence)
+         // - heap growth strategy
+-        bool should_gc = free_space < size || (alloc_mode == MEMORY_FORCE_SHRINK) || c->heap.root->next != NULL;
++        bool should_gc = free_space < size || (alloc_mode == MEMORY_FORCE_SHRINK) || context_should_collect_fragments(c);
+         size_t memory_size = 0;
+         if (!should_gc) {
+             switch (c->heap_growth_strategy) {
 --- a/src/libAtomVM/nifs.c
 +++ b/src/libAtomVM/nifs.c
 @@ -1726,10 +1726,9 @@
@@ -108,6 +168,15 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
  #define VM_ABORT() \
      goto do_abort;
  
+@@ -1105,7 +1111,7 @@
+         if (maybe_call_native(ctx, module_name, function_name, fun_arity, &return_value)) { \
+             PROCESS_MAYBE_TRAP_RETURN_VALUE(return_value);              \
+             x_regs[0] = return_value;                                   \
+-            if (ctx->heap.root->next) {                                 \
++            if (context_should_collect_fragments(ctx)) {                 \
+                 if (UNLIKELY(memory_ensure_free_with_roots(ctx, 0, 1, x_regs, MEMORY_FORCE_SHRINK) != MEMORY_GC_OK)) { \
+                     RAISE_ERROR(OUT_OF_MEMORY_ATOM);                    \
+                 }                                                       \
 @@ -1114,13 +1120,11 @@
          } else {                                                        \
              fun_module = globalcontext_get_module(ctx->global, term_to_atom_index(module)); \
@@ -133,6 +202,15 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
                  }
  
                  switch (func->type) {
+@@ -1938,7 +1942,7 @@
+                         term return_value = nif->nif_ptr(ctx, arity, x_regs);
+                         PROCESS_MAYBE_TRAP_RETURN_VALUE_RESTORE_PC_INDEX_ARITY(return_value, orig_pc, mod, index, arity);
+                         x_regs[0] = return_value;
+-                        if (ctx->heap.root->next) {
++                        if (context_should_collect_fragments(ctx)) {
+                             if (UNLIKELY(memory_ensure_free_with_roots(ctx, 0, 1, x_regs, MEMORY_FORCE_SHRINK) != MEMORY_GC_OK)) {
+                                 RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+                             }
 @@ -2046,13 +2050,18 @@
  
                  const struct ExportedFunction *func = module_resolve_function(mod, index, glb);
@@ -153,7 +231,73 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
                          PROCESS_MAYBE_TRAP_RETURN_VALUE_LAST(return_value);
                          x_regs[0] = return_value;
  
-@@ -3119,7 +3128,7 @@
+@@ -2063,7 +2072,7 @@
+                         ctx->cp = ctx->e[n_words];
+                         ctx->e += (n_words + 1);
+ 
+-                        if (ctx->heap.root->next) {
++                        if (context_should_collect_fragments(ctx)) {
+                             if (UNLIKELY(memory_ensure_free_with_roots(ctx, 0, 1, x_regs, MEMORY_FORCE_SHRINK) != MEMORY_GC_OK)) {
+                                 RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+                             }
+@@ -2250,7 +2259,7 @@
+                 DECODE_LITERAL(live, pc);
+                 TRACE("allocate/2 stack_need=%i, live=%i\n", stack_need, live);
+ 
+-                if (ctx->heap.root->next || ((ctx->heap.heap_ptr > ctx->e - (stack_need + 1)))) {
++                if (context_should_collect_fragments(ctx) || ((ctx->heap.heap_ptr > ctx->e - (stack_need + 1)))) {
+                     TRIM_LIVE_REGS(live);
+                     if (UNLIKELY(memory_ensure_free_with_roots(ctx, stack_need + 1, live, x_regs, MEMORY_CAN_SHRINK) != MEMORY_GC_OK)) {
+                         RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+@@ -2270,7 +2279,7 @@
+                 DECODE_LITERAL(live, pc);
+                 TRACE("allocate_heap/2 stack_need=%i, heap_need=%i, live=%i\n", stack_need, heap_need, live);
+ 
+-                if (ctx->heap.root->next || ((ctx->heap.heap_ptr + heap_need) > ctx->e - (stack_need + 1))) {
++                if (context_should_collect_fragments(ctx) || ((ctx->heap.heap_ptr + heap_need) > ctx->e - (stack_need + 1))) {
+                     TRIM_LIVE_REGS(live);
+                     if (UNLIKELY(memory_ensure_free_with_roots(ctx, heap_need + stack_need + 1, live, x_regs, MEMORY_CAN_SHRINK) != MEMORY_GC_OK)) {
+                         RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+@@ -2320,7 +2329,7 @@
+                 ctx->e += n_words + 1;
+                 DEBUG_DUMP_STACK(ctx);
+                 // Hopefully, we only need x[0]
+-                if (ctx->heap.root->next) {
++                if (context_should_collect_fragments(ctx)) {
+                     if (UNLIKELY(memory_ensure_free_with_roots(ctx, 0, 1, x_regs, MEMORY_FORCE_SHRINK) != MEMORY_GC_OK)) {
+                         RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+                     }
+@@ -2386,7 +2395,12 @@
+                     scheduler_cancel_timeout(ctx);
+                 }
+                 PROCESS_SIGNAL_MESSAGES();
+-                mailbox_remove_message(&ctx->mailbox, &ctx->heap);
++                MailboxMessage *removed = mailbox_take_message(&ctx->mailbox);
++                if (removed && ctx->mailbox.receive_copied) {
++                    mailbox_message_dispose_unsent(CONTAINER_OF(removed, Message, base), ctx->global, false);
++                } else if (removed) {
++                    mailbox_message_dispose(removed, &ctx->heap);
++                }
+                 ctx->mailbox.receive_has_match_clauses = false;
+                 // Cannot GC now as remove_message is GC neutral
+                 break;
+@@ -2416,6 +2430,15 @@
+                 if (mailbox_peek(ctx, &ret)) {
+                     TRACE_RECEIVE(ctx, ret);
+ 
++                    // As a fragment beside the heap, the message would have the whole heap copied
++                    // at the next allocation: a small one is copied into the heap if it has room.
++                    Message *peeked = CONTAINER_OF(ctx->mailbox.receive_pointer, Message, base);
++                    size_t size = peeked->heap_end - peeked->storage;
++                    ctx->mailbox.receive_copied = size <= 64 && size <= context_avail_free_memory(ctx);
++                    if (ctx->mailbox.receive_copied) {
++                        ret = memory_copy_term_tree(&ctx->heap, ret);
++                    }
++
+                     WRITE_REGISTER(dreg, ret);
+                 } else {
+                     JUMP_TO_ADDRESS(mod->labels[label]);
+@@ -3119,7 +3142,7 @@
  
                  const struct ExportedFunction *func = module_resolve_function(mod, index, glb);
                  if (IS_NULL_PTR(func)) {
@@ -162,7 +306,16 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
                  }
  
                  switch (func->type) {
-@@ -4639,14 +4648,12 @@
+@@ -3129,7 +3152,7 @@
+                         PROCESS_MAYBE_TRAP_RETURN_VALUE_LAST(return_value);
+                         x_regs[0] = return_value;
+ 
+-                        if (ctx->heap.root->next) {
++                        if (context_should_collect_fragments(ctx)) {
+                             if (UNLIKELY(memory_ensure_free_with_roots(ctx, 0, 1, x_regs, MEMORY_FORCE_SHRINK) != MEMORY_GC_OK)) {
+                                 RAISE_ERROR(OUT_OF_MEMORY_ATOM);
+                             }
+@@ -4639,14 +4662,12 @@
                      Module *target_module = globalcontext_get_module(ctx->global, term_to_atom_index(module));
                      if (IS_NULL_PTR(target_module)) {
                          pc = orig_pc;
@@ -179,7 +332,7 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
                      }
                      ctx->cp = module_address(mod->module_index, pc - code);
                      JUMP_TO_LABEL(target_module, target_label);
-@@ -4690,13 +4697,11 @@
+@@ -4690,13 +4711,11 @@
                  } else {
                      Module *target_module = globalcontext_get_module(ctx->global, term_to_atom_index(module));
                      if (IS_NULL_PTR(target_module)) {
@@ -195,7 +348,7 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
                      }
                      JUMP_TO_LABEL(target_module, target_label);
                  }
-@@ -5062,7 +5067,9 @@
+@@ -5062,7 +5081,9 @@
  
                      int map_pos = term_find_map_pos(src, key, ctx->global);
                      if (map_pos == TERM_MAP_NOT_FOUND) {
@@ -206,7 +359,7 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
                      } else if (map_pos == TERM_MAP_MEMORY_ALLOC_FAIL) {
                          RAISE_ERROR(OUT_OF_MEMORY_ATOM);
                      }
-@@ -5118,6 +5125,17 @@
+@@ -5118,6 +5139,17 @@
                  break;
              }
  

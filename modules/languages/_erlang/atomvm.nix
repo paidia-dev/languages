@@ -7,7 +7,7 @@
 #            have one (languages/erlang/beam/atomvm/merge.erl), and the playground's
 #            own; the archive is AtomVM's format, made by its packbeam
 #
-# The patch (139 lines; AtomVM's build for the web needs threads, so shared memory, which
+# The patch (197 added lines; AtomVM's build for the web needs threads, so shared memory, which
 # only an isolated frame has):
 #   - AVM_EMSCRIPTEN_JSPI, a build option: no `-pthread'; where the virtual machine
 #     has nothing to do it suspends (JavaScript Promise Integration) until a message
@@ -27,6 +27,12 @@
 #     that takes arguments none is made (`badarity'), where they were `[]'
 #   - `term_to_binary', which the compiler uses for a program's literals, keeps a list of more
 #     than 65535 bytes whole
+#   - a small message is copied into the heap of the process that receives it, if there is room:
+#     beside the heap, as they all were, it had the whole heap copied, so that a program with
+#     much in memory took quadratic time to print, which is a message for each call
+#   - a literal of a module, which is read beside the heap too, had the whole heap copied at
+#     the next call of a native function: they are copied in once they are 32, or a quarter
+#     of the heap
 #
 # Build options: AVM_DISABLE_SMP, one scheduler; AVM_PRINT_PROCESS_CRASH_DUMPS, the
 # error report of a process that ends with an exception; the interpreter alone, as
