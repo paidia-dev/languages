@@ -199,7 +199,9 @@ in
               echo "jslogo evaluates JavaScript" >&2
               exit 1
             fi
-            cp LICENSE.md $out/jslogo.LICENSE.md
+            # The file names the licence; its words come from SPDX.
+            { cat LICENSE.md; printf '\n'; cat ${pkgs.spdx-license-list-data.text}/text/Apache-2.0.txt; } \
+              > $out/jslogo.LICENSE.md
             cp language.html tests.js $out/
           '';
         };

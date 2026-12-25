@@ -37,7 +37,7 @@
 # repl_type_completor, Prism, minitest, libyaml and the grammar MIT; wasi-libc Apache-2.0 WITH
 # LLVM-exception and MIT, with musl (MIT), cloudlibc (BSD-2-Clause) and dlmalloc (CC0-1.0) in it;
 # browser_wasi_shim MIT OR Apache-2.0. Parts of Ruby's source carry other terms (its LEGAL file):
-# BSD-3-Clause, BSD-4-Clause-UC, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and Unicode's data, and
+# BSD-3-Clause, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and Unicode's data, and
 # GPL-3.0-or-later WITH Bison-exception-2.2 for parse.c, Ruby's older parser, which Bison made: the
 # exception lets a program that is no parser generator carry it under its own terms.
 {
@@ -261,7 +261,7 @@ let
           (example "Input and arguments" "input")
           (tests.example "rb")
         ];
-        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND dtoa AND Zlib AND BSL-1.0 AND Unicode-3.0 AND MIT AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later WITH Bison-exception-2.2";
+        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND BSD-3-Clause AND dtoa AND Zlib AND BSL-1.0 AND Unicode-3.0 AND MIT AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later WITH Bison-exception-2.2 AND SunPro";
       };
       src = pkgs.runCommand "playground-ruby-files" { } ''
         mkdir -p $out/examples

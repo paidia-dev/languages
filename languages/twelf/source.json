@@ -77,5 +77,5 @@
     },
     { "name": "A missing case", "path": "examples/missing.elf", "status": "error" }
   ],
-  "license": "(MIT OR Apache-2.0) AND BSD-2-Clause AND HPND AND SMLNJ AND MIT AND dtoa AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception"
+  "license": "(MIT OR Apache-2.0) AND BSD-2-Clause AND HPND AND SMLNJ AND MIT AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception"
 }

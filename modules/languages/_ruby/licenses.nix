@@ -41,7 +41,11 @@ pkgs.runCommand "ruby-licenses" { } ''
     done
   done
 
-  cp ${wasi-libc}/libc-top-half/musl/COPYRIGHT $out/musl.COPYRIGHT
+  cp ${
+    (import ../_musl.nix { inherit pkgs; }).from "${wasi-libc}/libc-top-half/musl"
+  } $out/musl.COPYRIGHT
   cp ${wasi-libc}/libc-bottom-half/cloudlibc/LICENSE $out/cloudlibc.LICENSE
   cp ${wasi-libc}/LICENSE $out/wasi-libc.LICENSE
+  # Ruby's tables of characters come from Unicode's data.
+  cp ${pkgs.spdx-license-list-data.text}/text/Unicode-3.0.txt $out/unicode.LICENSE
 ''
