@@ -181,24 +181,31 @@ in
     installPhase = ''
       cp ${library}/help.doc $out/
       cp ${library}/notices/* $out/
-      cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE.txt
+      cp ${(import ../_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE.txt
       cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE.txt
+      # The LGPL-2.1, which it names, is ecl.COPYING.txt.
+      tar xzOf ${library.src} ecl-${version}/src/gmp/README | sed '/USA\.$/q' > $out/gmp.LICENSE.txt
+      grep -q '02110-1301, USA' $out/gmp.LICENSE.txt
       cp ${pkgs.spdx-license-list-data.text}/text/Unicode-3.0.txt $out/unicode.LICENSE.txt
+      cp ${pkgs.emscripten}/share/emscripten/system/lib/compiler-rt/LICENSE.TXT $out/compiler-rt.LICENSE.txt
+      cp ${./mersenne-twister.LICENSE} $out/mersenne-twister.LICENSE.txt
       # What the LGPL asks for beside the program: the source, and how to link it anew.
-      cp ${root + "/ecl.patch"} $out/ecl.patch.txt
-      cp ${root + "/playground.c"} $out/playground.c.txt
-      cat > $out/ecl.SOURCE.txt <<'EOF'
-      ecl.wasm is Embeddable Common Lisp ${version} (ecl.LICENSE.txt), with the GNU MP library and the
-      Boehm-Demers-Weiser collector that its source holds, changed and linked with playground.c. ECL
-      and GMP are under the GNU Lesser General Public License, version 2.1 or later (ecl.COPYING.txt);
-      help.doc and words.json hold ECL's own documentation strings.
-
-      Its source: ${url}
-      The changes, beside this file: ecl.patch.txt, applied to that source on 2026-12-22 (the code of the
-      collector and the files of ecl.NOTICES.txt are unchanged); playground.c.txt, linked with it.
-      How to build it and link it with a changed ECL: modules/languages/_common-lisp/ecl.nix of
-      https://github.com/paidia-dev/languages
-      EOF
+      cp ${
+        (import ../_source.nix { inherit pkgs; }).file {
+          module = "modules/languages/_common-lisp/ecl.nix";
+          parts = [
+            {
+              name = "Embeddable Common Lisp ${version}, changed in December 2026, and in it the Boehm-Demers-Weiser collector and GMP 4.2.0, unchanged (help.doc and words.json hold its own documentation)";
+              licence = "LGPL-2.1-or-later, a part LGPL-2.0-or-later, and what ecl.NOTICES.txt says";
+              inherit url;
+            }
+          ];
+          changes = [
+            (root + "/ecl.patch")
+            (root + "/playground.c")
+          ];
+        }
+      } $out/ecl.SOURCE.txt
     '';
     # A package is static files: no path of the store is in them.
     __structuredAttrs = true;

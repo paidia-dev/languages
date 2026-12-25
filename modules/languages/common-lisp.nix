@@ -41,8 +41,8 @@
 # Licences: ECL is LGPL-2.1-or-later, parts of it LGPL-2.0-or-later; in it GMP (LGPL-2.1-or-later),
 # the Boehm-Demers-Weiser collector (Boehm-GC), `loop' (MIT's and Symbolics' notices), `defpackage'
 # (Boeing's), `format' and the pretty printer (public domain, from CMU Common Lisp), Unicode's data
-# (Unicode-3.0); musl and Emscripten's runtime are MIT, and so is the grammar; LLVM's compiler-rt, which
-# computes long doubles, is Apache-2.0 WITH LLVM-exception.
+# (Unicode-3.0), the Mersenne Twister (BSD-3-Clause); musl and Emscripten's runtime are MIT, and so is
+# the grammar; LLVM's compiler-rt, which computes long doubles, is Apache-2.0 WITH LLVM-exception.
 {
   lib,
   self,
@@ -266,7 +266,7 @@ let
                 status = "error";
               }
             ];
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.0-or-later AND Boehm-GC AND LicenseRef-MIT-Symbolics-Loop AND LicenseRef-Boeing-Defpackage AND LicenseRef-Public-Domain AND Unicode-3.0 AND MIT AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.0-or-later AND Boehm-GC AND LicenseRef-MIT-Symbolics-Loop AND LicenseRef-Boeing-Defpackage AND LicenseRef-Public-Domain AND Unicode-3.0 AND MIT AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception AND SunPro";
       };
       src = pkgs.runCommand "playground-common-lisp-files" { } ''
         mkdir -p $out/examples
