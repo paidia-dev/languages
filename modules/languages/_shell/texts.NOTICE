@@ -35,8 +35,7 @@ A line or more also comes from these, whose licences allow the GPL's version 3 o
   Perl              shasum (GPL-1.0-or-later or the Artistic License)
 
 So shell_engine_bg.wasm and help.json, each as a whole, are under GPL-3.0-or-later. The code in the
-module keeps the permissive licences of its own files (shell.crates.txt,
-shell.THIRD-PARTY-NOTICES.txt).
+module keeps the permissive licences of its own files (shell.THIRD-PARTY-NOTICES.txt).
 
 Their source is Bashkit @version@ with the patches at the end of shell.SOURCE.txt, and the crate and
 the build in https://github.com/paidia-dev/languages (languages/shell, modules/languages/shell.nix).

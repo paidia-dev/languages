@@ -29,8 +29,8 @@
 # `image', `apng', `gif' or `audio' (codecs: docs/plan.md L41), nor any that need a system.
 #
 # Licences: Uiua is MIT, its crates MIT, Apache-2.0, BSD, Zlib, Unicode-3.0 and alike
-# (uiua.crates.txt names every crate the module links, uiua.THIRD-PARTY-NOTICES.txt carries their
-# texts). The grammar is the package's own.
+# (uiua.THIRD-PARTY-NOTICES.txt names every crate the module links, with its licence and its text). The
+# grammar is the package's own.
 {
   inputs,
   lib,
@@ -65,7 +65,7 @@ let
     pkgs:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) uiua-wasm uiua-workers;
+      inherit (self.packages.${system}) uiua-notices uiua-workers;
       source = {
         name = "Uiua";
         description = "Uiua ${locked "uiua"} in your browser: array programs in glyphs you type by name, run by Uiua's own interpreter on WebAssembly, with arrays drawn and pictures shown. Its test blocks do not run.";
@@ -135,24 +135,17 @@ let
             status = "error";
           }
         ];
-        license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND MPL-2.0 AND 0BSD AND Zlib AND Unicode-3.0";
+        license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND MPL-2.0 AND 0BSD AND Zlib AND Unicode-3.0 AND SunPro AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-uiua-files" { } ''
         mkdir -p $out/examples
         cp ${uiua-workers}/* $out/
         cp ${root}/engine/uiua.tmLanguage.json $out/
-        cp ${uiua-wasm}/crates.txt $out/uiua.crates.txt
-        cp ${uiua-wasm}/crates.NOTICE.txt $out/uiua.THIRD-PARTY-NOTICES.txt
+        cp ${uiua-notices}/* $out/
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/uiua.nix";
-            parts = [
-              {
-                name = "Each crate of uiua.crates.txt";
-                licence = "its licence there, the MPL-2.0 for colored";
-                url = "https://crates.io/crates/<name>/<version>";
-              }
-            ];
+            crates = uiua-notices;
           }
         } $out/uiua.SOURCE.txt
         cp ${root}/examples/* $out/examples/
@@ -214,24 +207,20 @@ in
           wasmArgs
           // {
             cargoArtifacts = craneLib.buildDepsOnly wasmArgs;
-            nativeBuildInputs = [ pkgs.jq ];
             buildPhaseCargoCommand = "cargoWithProfile build --lib";
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
               mkdir $out
               cp target/wasm32-unknown-unknown/release/uiua_playground.wasm $out/
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown > metadata.json
-              # Every crate the module links, with its licence, then their texts (_crates/notices.sh).
-              jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-                | $m.packages | map(select(.id as $i | $ids | index($i)))
-                | sort_by(.name, .version) | .[]
-                | "\(.name) \(.version) \(.license // "unknown")"' metadata.json > $out/crates.txt
-              bash ${./_crates/notices.sh} metadata.json \
-                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
             '';
           }
         );
+
+        uiua-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "uiua";
+          inherit toolchain;
+          program = config.packages.uiua-wasm;
+        };
 
         # The glue must be written by the version of the crate the module was built with.
         uiua-workers = config.npmTask {

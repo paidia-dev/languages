@@ -20,6 +20,7 @@
 #                             deduxit_web_bg.wasm
 #   packages.deduxit-web      deduxit's WebAssembly build, from its flake
 #   packages.logic-font       font.css, the font of the drawings
+#   packages.logic-notices    the notices of the crates and of Rust's standard library
 #   checks.<id>-conformance   the conformance kit on each package
 #   checks.logic-default-fragment
 #                             an engine's default fragment reaches its config.json
@@ -365,7 +366,7 @@ let
     let
       l = languages.${id};
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) logic-server logic-font;
+      inherit (self.packages.${system}) logic-server logic-font logic-notices;
       web = inputs.deduxit.packages.${system}.deduxit-web;
       source = {
         inherit (l)
@@ -425,7 +426,7 @@ let
         ) l.examples;
         # The server and the grammars are this repository's; the module and its
         # notices are deduxit's (EUPL-1.2) and the crates linked into it; the font is OFL-1.1.
-        license = "(MIT OR Apache-2.0) AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND OFL-1.1 AND Unicode-3.0 AND Zlib";
+        license = "(MIT OR Apache-2.0) AND EUPL-1.2 AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND OFL-1.1 AND Unicode-3.0 AND Zlib AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
@@ -438,7 +439,7 @@ let
           )
         } $out/config.json
         cp ${web}/LICENSE $out/deduxit.LICENSE
-        cp ${web}/THIRD-PARTY-NOTICES.txt $out/deduxit.THIRD-PARTY-NOTICES.txt
+        cp ${logic-notices}/* $out/
         cp ${inputs.deduxit}/cli/fonts/OFL.txt $out/Euler-Math.LICENSE
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
@@ -564,6 +565,23 @@ in
         };
 
         packages = {
+          # The notices of the crates, as deduxit's build writes them for HTML, and Rust's standard
+          # library's, which it leaves out.
+          logic-notices =
+            let
+              rust = import ./_crates/notices.nix { inherit pkgs; } {
+                name = "rust";
+                toolchain = (inputs.rust-overlay.lib.mkRustBin { } pkgs).fromRustupToolchainFile (
+                  inputs.deduxit + "/rust-toolchain.toml"
+                );
+              };
+            in
+            pkgs.runCommand "logic-notices" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              mkdir $out
+              python3 -Ic 'import html, sys; sys.stdout.write(html.unescape(sys.stdin.read()))' \
+                < ${config.packages.deduxit-web}/THIRD-PARTY-NOTICES.txt > $out/deduxit.THIRD-PARTY-NOTICES.txt
+              cp ${rust}/* $out/
+            '';
           deduxit-web = inputs.deduxit.packages.${system}.deduxit-web;
           logic-font =
             pkgs.runCommand "logic-font"

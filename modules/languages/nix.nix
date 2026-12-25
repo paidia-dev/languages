@@ -187,6 +187,7 @@ let
         nix-formatter
         nix-grammar
         nix-language-server
+        nix-language-server-notices
         nix-nixpkgs-lib
         nix-workers
         ;
@@ -343,8 +344,8 @@ let
         cp ${nix-workers}/{lsp,run,evaluator}.js $out/
         cp ${nix-evaluator}/{nix.wasm,*.LICENSE} $out/
         cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
-        cp ${nix-language-server}/{nil.wasm,*.LICENSE,*.txt} $out/
-        cp ${nix-formatter}/{nixfmt.wasm,*.LICENSE,*.txt} $out/
+        cp ${nix-language-server}/{nil.wasm,*.LICENSE} ${nix-language-server-notices}/* $out/
+        cp ${nix-formatter}/{nixfmt.wasm,*.LICENSE} ${nix-formatter.licences}/* $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE
         cp ${nix-grammar}/nix.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "nix" ])} $out/nix.tmLanguage.LICENSE
@@ -369,6 +370,11 @@ let
                 licence = "LGPL-3.0-or-later";
                 url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
               }
+            ];
+            changes = [
+              ./_nix/libcxx.patch
+              ./_nix/no-coroutines.patch
+              ./_nix/deeper.patch
             ];
           }
         } $out/nix.SOURCE.txt
@@ -462,7 +468,6 @@ in
           CARGO_BUILD_RUSTFLAGS = cp.rustRemapFlags { inherit toolchain cargoVendorDir; };
           CARGO_TARGET_DIR = "target";
           nativeBuildInputs = [
-            pkgs.jq
             # nil asks it for the builtins and their documentation.
             native
           ];
@@ -475,15 +480,18 @@ in
             mkdir $out
             cp target/wasm32-wasip1/release/nix_playground.wasm $out/nil.wasm
             cp ${nil}/LICENSE-MIT $out/nil.LICENSE
-            # The licence and copyright texts of every crate the module links.
-            cargo metadata --format-version 1 --locked --offline --manifest-path server/Cargo.toml \
-              --filter-platform wasm32-wasip1 > metadata.json
-            bash ${./_crates/notices.sh} metadata.json \
-              ${pkgs.spdx-license-list-data.text}/text > $out/nil.THIRD-PARTY-NOTICES.txt
           '';
         };
 
         nix-formatter = import ./_nix/nixfmt.nix { inherit inputs lib pkgs; };
+
+        nix-language-server-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "nil";
+          inherit toolchain;
+          program = config.packages.nix-language-server;
+          manifest = "server/Cargo.toml";
+          target = "wasm32-wasip1";
+        };
 
         nix-nixpkgs-lib = pkgs.runCommand "nixpkgs-lib" { } ''
           mkdir -p $out/maintainers

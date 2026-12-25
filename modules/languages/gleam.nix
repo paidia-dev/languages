@@ -19,10 +19,9 @@
 #   packages.gleam
 #       That.
 #   packages.gleam-compiler
-#       gleam_playground.wasm and crates.txt: languages/gleam/compiler (a crate
+#       gleam_playground.wasm: languages/gleam/compiler (a crate
 #       of this repository) on `gleam-core' and `gleam-language-server', built
-#       by crane for wasm32-unknown-unknown, with the list of every crate it
-#       links and its licence.
+#       by crane for wasm32-unknown-unknown.
 #   packages.gleam-glue
 #       That, run through wasm-bindgen (`--target no-modules'):
 #       gleam_playground.js and gleam_playground_bg.wasm.
@@ -220,10 +219,9 @@ let
         ]
       ++ [ (tests.example "gleam") ];
     # The package's own code; Gleam and gleam_stdlib (Apache-2.0); the crates
-    # the module links (gleam.crates.txt: mostly MIT and Apache-2.0, five of
-    # them MPL-2.0; their licence texts in
-    # gleam.THIRD-PARTY-NOTICES.txt); the grammar (MIT).
-    license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND MPL-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND Zlib AND BSL-1.0 AND CC0-1.0";
+    # the module links (gleam.THIRD-PARTY-NOTICES.txt: mostly MIT and Apache-2.0, five of
+    # them MPL-2.0); the grammar (Apache-2.0).
+    license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND MPL-2.0 AND BSD-3-Clause AND ISC AND Unicode-3.0 AND Zlib AND BSL-1.0 AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception";
   };
 
   # The packages that a directory with a gleam.toml and its manifest.toml names, or is.
@@ -293,8 +291,8 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
-        gleam-compiler
         gleam-glue
+        gleam-notices
         gleam-stdlib
         gleam-workers
         gleam-grammar
@@ -335,19 +333,14 @@ let
         cp ${gleam-stdlib}/{project.json,stdlib.mjs} $out/
         cp ${gleam-source}/LICENCE $out/gleam.LICENCE
         cp ${gleam-stdlib-source}/LICENCE $out/gleam_stdlib.LICENCE
-        cp ${gleam-compiler}/crates.txt $out/gleam.crates.txt
-        cp ${gleam-compiler}/crates.NOTICE.txt $out/gleam.THIRD-PARTY-NOTICES.txt
+        cp ${gleam-notices}/* $out/
         cp ${gleam-grammar}/gleam.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "gleam" ])} $out/gleam.tmLanguage.LICENSE
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/gleam.nix";
+            crates = gleam-notices;
             parts = [
-              {
-                name = "Each crate of gleam.crates.txt";
-                licence = "its licence there, the MPL-2.0 for imbl, imbl-sized-chunks, priority-queue, pubgrub and version-ranges";
-                url = "https://crates.io/crates/<name>/<version>";
-              }
               {
                 name = "Gleam ${gleamVersion}";
                 licence = "Apache-2.0";
@@ -485,25 +478,19 @@ in
           # targets WebAssembly, not the wrapped host compiler.
           CC_wasm32_unknown_unknown = lib.getExe' pkgs.llvmPackages.clang-unwrapped "clang";
           AR_wasm32_unknown_unknown = lib.getExe' pkgs.llvmPackages.llvm "llvm-ar";
-          nativeBuildInputs = [ pkgs.jq ];
           buildPhaseCargoCommand = "cargoWithProfile build --lib --locked --manifest-path compiler/Cargo.toml";
           doInstallCargoArtifacts = false;
           installPhaseCommand = ''
             mkdir $out
             cp target/wasm32-unknown-unknown/release/gleam_playground.wasm $out/
-            # Every crate the module links, with its licence.
-            cargo metadata --format-version 1 --locked --offline \
-              --manifest-path compiler/Cargo.toml --filter-platform wasm32-unknown-unknown |
-              jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-                | $m.packages | map(select(.id as $i | $ids | index($i)))
-                | sort_by(.name, .version) | .[]
-                | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
-            # Their licence and copyright texts (_crates/notices.sh).
-            cargo metadata --format-version 1 --locked --offline --manifest-path compiler/Cargo.toml \
-              --filter-platform wasm32-unknown-unknown > metadata.json
-            bash ${./_crates/notices.sh} metadata.json \
-              ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
           '';
+        };
+
+        gleam-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "gleam";
+          inherit toolchain;
+          program = config.packages.gleam-compiler;
+          manifest = "compiler/Cargo.toml";
         };
 
         # wasm-bindgen writes the glue. It must be the version of the crate the

@@ -7,9 +7,9 @@
 #   packages.wat
 #       That.
 #   packages.wat-compiler
-#       wat_playground.wasm and crates.txt: languages/wat/compiler (a crate of this
+#       wat_playground.wasm: languages/wat/compiler (a crate of this
 #       repository) on wasm-tools' `wast', `wasmparser' and `wasmprinter', built by crane
-#       for wasm32-unknown-unknown, with the list of every crate it links and its licence.
+#       for wasm32-unknown-unknown.
 #   packages.wat-glue
 #       That, run through wasm-bindgen (`--target no-modules'): wat_playground.js and
 #       wat_playground_bg.wasm.
@@ -194,10 +194,9 @@ let
             status = "error";
           }
         ];
-    # The package's own code; the crates the module links (wat.crates.txt, their texts in
-    # wat.THIRD-PARTY-NOTICES.txt), each under MIT but unicode-ident's tables; the
-    # standard's data (spec.LICENSE.txt).
-    license = "(MIT OR Apache-2.0) AND MIT AND Unicode-3.0 AND W3C-20150513";
+    # The package's own code; the crates the module links (wat.THIRD-PARTY-NOTICES.txt), each under MIT
+    # but unicode-ident's tables; the standard's data (spec.LICENSE.txt).
+    license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Unicode-3.0 AND W3C-20150513 AND Apache-2.0 WITH LLVM-exception";
   };
 
   mkWatEngine =
@@ -205,9 +204,9 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
-        wat-compiler
         wat-glue
         wat-instructions
+        wat-notices
         wat-workers
         ;
       src = pkgs.runCommand "playground-wat-files" { } ''
@@ -216,8 +215,7 @@ let
         cp ${wat-glue}/wat_playground_bg.wasm $out/
         cp ${wat-instructions}/instructions.json $out/
         cp ${wat-instructions}/LICENSE $out/spec.LICENSE.txt
-        cp ${wat-compiler}/crates.txt $out/wat.crates.txt
-        cp ${wat-compiler}/crates.NOTICE.txt $out/wat.THIRD-PARTY-NOTICES.txt
+        cp ${wat-notices}/* $out/
         cp ${root}/wat.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';
@@ -305,24 +303,19 @@ in
               inherit toolchain;
               inherit (crate) cargoVendorDir;
             };
-            nativeBuildInputs = [ pkgs.jq ];
             buildPhaseCargoCommand = "cargoWithProfile build --lib --locked";
             installPhaseCommand = ''
               mkdir $out
               cp target/wasm32-unknown-unknown/release/wat_playground.wasm $out/
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown > metadata.json
-              # Every crate the module links, with its licence.
-              jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-                | $m.packages | map(select(.id as $i | $ids | index($i)))
-                | sort_by(.name, .version) | .[]
-                | "\(.name) \(.version) \(.license // "unknown")"' metadata.json > $out/crates.txt
-              # Their licence and copyright texts (_crates/notices.sh).
-              bash ${./_crates/notices.sh} metadata.json \
-                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
             '';
           }
         );
+
+        wat-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "wat";
+          inherit toolchain;
+          program = config.packages.wat-compiler;
+        };
 
         wat-glue = pkgs.runCommand "wat-glue" { nativeBuildInputs = [ pkgs.wasm-bindgen-cli ]; } ''
           ${checkBindgen}

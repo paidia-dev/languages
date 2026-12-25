@@ -140,7 +140,12 @@ let
     }:
     let
       toolchain = toolchainFor pkgs;
-      inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) zig-grammar zig-printer zig-workers;
+      inherit (self.packages.${pkgs.stdenv.hostPlatform.system})
+        zig-grammar
+        zig-notices
+        zig-printer
+        zig-workers
+        ;
       added = import ./_libraries.nix { inherit lib pkgs; } {
         language = id;
         inherit libraries sources;
@@ -237,7 +242,7 @@ let
             }) e.files;
           }
         ) examples;
-        license = "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception AND SunPro";
       };
       config = pkgs.writeText "config.json" (
         builtins.toJSON {
@@ -248,7 +253,7 @@ let
         mkdir -p $out/examples
         cp ${toolchain.compiler}/zig.wasm ${toolchain.library}/library.tar $out/
         cp ${toolchain.server}/zls.wasm $out/
-        cp ${zig-printer}/* $out/
+        cp ${zig-printer}/* ${zig-notices}/* $out/
         cp -r ${added.built}/. $out/
         cp ${zig-workers}/{lsp.js,run.js} $out/
         cp ${config} $out/config.json
@@ -315,16 +320,17 @@ in
             toolchain = rust;
             inherit cargoVendorDir;
           };
-          nativeBuildInputs = [ pkgs.jq ];
           buildPhaseCargoCommand = "cargoWithProfile build --lib --locked";
           installPhaseCommand = ''
             mkdir $out
             cp target/wasm32-unknown-unknown/release/zig_playground_printer.wasm $out/printer.wasm
-            cargo metadata --format-version 1 --locked --offline \
-              --filter-platform wasm32-unknown-unknown > metadata.json
-            bash ${./_crates/notices.sh} metadata.json \
-              ${pkgs.spdx-license-list-data.text}/text > $out/printer.NOTICE.txt
           '';
+        };
+
+        zig-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "printer";
+          toolchain = rust;
+          program = config.packages.zig-printer;
         };
 
         zig-grammar = config.npmTask {

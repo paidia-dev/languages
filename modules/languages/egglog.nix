@@ -28,8 +28,8 @@
 # Features: none, so no command line, allocator or graphviz.
 #
 # Licences: egglog is MIT; its crates are MIT, Apache-2.0, MPL-2.0 (im-rc and its two), Zlib and
-# alike (egglog.crates.txt names every crate the module links, egglog.THIRD-PARTY-NOTICES.txt
-# carries their texts). The grammar is the package's own.
+# alike (egglog.THIRD-PARTY-NOTICES.txt names every crate the module links, with its licence and
+# its text). The grammar is the package's own.
 {
   inputs,
   lib,
@@ -73,7 +73,7 @@ let
     pkgs:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) egglog-wasm egglog-workers;
+      inherit (self.packages.${system}) egglog-notices egglog-workers;
       source = {
         name = "egglog";
         description = "egglog ${locked "egglog"} in your browser: Datalog with equality saturation, run by egglog itself on WebAssembly, with a verdict for each check and the e-graph drawn.";
@@ -153,24 +153,17 @@ let
             status = "error";
           }
         ];
-        license = "(MIT OR Apache-2.0) AND MIT AND MPL-2.0";
+        license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND MPL-2.0 AND Zlib AND Unicode-3.0 AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-egglog-files" { } ''
         mkdir -p $out/examples
         cp ${egglog-workers}/* $out/
         cp ${root}/egglog.tmLanguage.json $out/
-        cp ${egglog-wasm}/crates.txt $out/egglog.crates.txt
-        cp ${egglog-wasm}/crates.NOTICE.txt $out/egglog.THIRD-PARTY-NOTICES.txt
+        cp ${egglog-notices}/* $out/
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/egglog.nix";
-            parts = [
-              {
-                name = "Each crate of egglog.crates.txt";
-                licence = "its licence there, the MPL-2.0 for bitmaps, im-rc, sized-chunks and colored";
-                url = "https://crates.io/crates/<name>/<version>";
-              }
-            ];
+            crates = egglog-notices;
           }
         } $out/egglog.SOURCE.txt
         cp ${root}/examples/* $out/examples/
@@ -240,24 +233,20 @@ in
           wasmArgs
           // {
             cargoArtifacts = craneLib.buildDepsOnly wasmArgs;
-            nativeBuildInputs = [ pkgs.jq ];
             buildPhaseCargoCommand = "cargoWithProfile build --lib";
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
               mkdir $out
               cp target/wasm32-unknown-unknown/release/egglog_playground.wasm $out/
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown > metadata.json
-              # Every crate the module links, with its licence, then their texts (_crates/notices.sh).
-              jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-                | $m.packages | map(select(.id as $i | $ids | index($i)))
-                | sort_by(.name, .version) | .[]
-                | "\(.name) \(.version) \(.license // "unknown")"' metadata.json > $out/crates.txt
-              bash ${./_crates/notices.sh} metadata.json \
-                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
             '';
           }
         );
+
+        egglog-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "egglog";
+          inherit toolchain;
+          program = config.packages.egglog-wasm;
+        };
 
         # The glue must be written by the version of the crate the module was built with.
         egglog-workers = config.npmTask {

@@ -80,7 +80,7 @@ assert lib.assertMsg (
   licenses = pkgs.runCommand "zig-licenses" { } ''
     mkdir $out
     cp ${zig.src}/LICENSE $out/zig.LICENSE
-    cp ${zig.src}/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
+    cp ${(import ../_musl.nix { inherit pkgs; }).wasi-libc} $out/musl.LICENSE
     cp ${zig.src}/lib/libcxx/LICENSE.TXT $out/llvm.LICENSE
     cp ${./go.LICENSE} $out/go.LICENSE
     cp ${zls.src}/LICENSE $out/zls.LICENSE

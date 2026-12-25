@@ -132,8 +132,8 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
-        shell-engine
         shell-glue
+        shell-notices
         shell-shellcheck
         shell-workers
         shell-help
@@ -231,14 +231,14 @@ let
           })
           (example "Input and arguments" "input" { })
         ];
-        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND bzip2-1.0.6 AND Apache-2.0";
+        license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND bzip2-1.0.6 AND Apache-2.0 AND SunPro AND Apache-2.0 WITH LLVM-exception";
       };
       src = pkgs.runCommand "playground-shell-files" { } ''
         mkdir -p $out/examples
         cp ${shell-workers}/{lsp,run}.js $out/
         cp ${shell-glue}/shell_engine_bg.wasm $out/
         cp ${shell-help}/help.json $out/
-        cp ${shell-shellcheck}/* $out/
+        cp ${shell-shellcheck}/* ${shell-shellcheck.licences}/* $out/
         cp ${./_shell/bashkit.LICENSE} $out/bashkit.LICENSE
         cp ${./_shell/bashkit.NOTICE} $out/bashkit.NOTICE
         substitute ${./_shell/texts.NOTICE} $out/shell.TEXTS.txt --subst-var-by version ${bashkitVersion}
@@ -270,8 +270,7 @@ let
             changes = bashkitPatches;
           }
         } $out/shell.SOURCE.txt
-        cp ${shell-engine}/crates.txt $out/shell.crates.txt
-        cp ${shell-engine}/crates.NOTICE.txt $out/shell.THIRD-PARTY-NOTICES.txt
+        cp ${shell-notices}/* $out/
         cp ${shell-grammar}/* $out/
         cp ${
           (import ./_grammar-notice.nix { inherit pkgs; } [ "shellscript" ])
@@ -359,22 +358,18 @@ in
           doCheck = false;
           CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
           CARGO_BUILD_RUSTFLAGS = cp.rustRemapFlags { inherit toolchain cargoVendorDir; };
-          nativeBuildInputs = [ pkgs.jq ];
           buildPhaseCargoCommand = "cargoWithProfile build --lib --locked";
           doInstallCargoArtifacts = false;
           installPhaseCommand = ''
             mkdir $out
             cp target/wasm32-unknown-unknown/release/shell_engine.wasm $out/
-            # Every crate the module links, with its licence.
-            cargo metadata --format-version 1 --locked --offline \
-              --filter-platform wasm32-unknown-unknown > metadata.json
-            jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-              | $m.packages | map(select(.id as $i | $ids | index($i)))
-              | sort_by(.name, .version) | .[]
-              | "\(.name) \(.version) \(.license // "unknown")"' metadata.json > $out/crates.txt
-            bash ${./_crates/notices.sh} metadata.json \
-              ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
           '';
+        };
+
+        shell-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "shell";
+          inherit toolchain;
+          program = config.packages.shell-engine;
         };
 
         # wasm-bindgen writes the glue. It must be the version of the crate the module was built

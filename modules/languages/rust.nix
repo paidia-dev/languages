@@ -68,10 +68,9 @@
 # first analysis' time), and tests. `core::arch' is then empty.
 #
 # Licences: rust-analyzer, wasm-bindgen, hashbrown and the standard library are
-# MIT OR Apache-2.0; the crates' list (crates.txt) names every crate the module
-# links, all of them MIT, Apache-2.0, Unicode-3.0, Zlib, Unlicense or alike, and
-# rust_analysis.THIRD-PARTY-NOTICES.txt carries their licence and copyright texts
-# (_crates/notices.sh). The grammar is Shiki's (MIT).
+# MIT OR Apache-2.0; rust_analysis.THIRD-PARTY-NOTICES.txt (_crates/notices.nix)
+# names every crate the module links, all of them MIT, Apache-2.0, Unicode-3.0,
+# Zlib, Unlicense or alike, with their texts. The grammar is VS Code's (MIT).
 {
   inputs,
   lib,
@@ -159,7 +158,7 @@ let
     ];
     # The package's own code; rust-analyzer, wasm-bindgen, hashbrown and the
     # standard library's sources (MIT OR Apache-2.0); the grammar (MIT).
-    license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Unicode-3.0 AND Zlib";
+    license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Unicode-3.0 AND Zlib AND SunPro AND Apache-2.0 WITH LLVM-exception";
   };
 
   mkRustEngine =
@@ -167,8 +166,8 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system})
-        rust-analysis
         rust-glue
+        rust-notices
         rust-sysroot
         rust-worker
         rust-grammar
@@ -180,8 +179,7 @@ let
         cp ${rust-sysroot}/sysroot.json $out/
         cp ${rust-sysroot}/LICENSE-MIT $out/rust.LICENSE-MIT
         cp ${rust-sysroot}/LICENSE-APACHE $out/rust.LICENSE-APACHE
-        cp ${rust-analysis}/crates.txt $out/rust_analysis.crates.txt
-        cp ${rust-analysis}/crates.NOTICE.txt $out/rust_analysis.THIRD-PARTY-NOTICES.txt
+        cp ${rust-notices}/* $out/
         cp ${rust-grammar}/rust.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "rust" ])} $out/rust.tmLanguage.LICENSE
         cp ${root}/examples/* $out/examples/
@@ -277,24 +275,11 @@ in
           commonArgs
           // {
             inherit cargoArtifacts;
-            nativeBuildInputs = [ pkgs.jq ];
             buildPhaseCargoCommand = "cargoWithProfile build --lib";
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
               mkdir $out
               cp target/wasm32-unknown-unknown/release/rust_analysis.wasm $out/
-              # Every crate the module links, with its licence.
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown |
-                jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-                  | $m.packages | map(select(.id as $i | $ids | index($i)))
-                  | sort_by(.name, .version) | .[]
-                  | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
-              # Their licence and copyright texts (_crates/notices.sh).
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown > metadata.json
-              bash ${./_crates/notices.sh} metadata.json \
-                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
             '';
           }
         );
@@ -314,6 +299,12 @@ in
             ${config.packages.rust-analysis}/rust_analysis.wasm
           cp work/rust_analysis.js work/rust_analysis_bg.wasm $out/
         '';
+
+        rust-notices = import ./_crates/notices.nix { inherit pkgs; } {
+          name = "rust_analysis";
+          inherit toolchain;
+          program = config.packages.rust-analysis;
+        };
 
         rust-sysroot =
           pkgs.runCommand "rust-sysroot"
