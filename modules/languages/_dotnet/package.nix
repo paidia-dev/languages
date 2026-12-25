@@ -130,19 +130,18 @@ let
     cp ${packages."${id}-licenses"}/* $out/
     cp ${pkgs.writeText "config.json" (builtins.toJSON config)} $out/config.json
     cp ${../../../languages + "/${id}/examples"}/* $out/examples/
-    pack $out/references $core/*.dll
+    pack $out/references.wasm $core/*.dll
     ${lib.optionalString (core != "") "core_library=${core}"}
     libraries=(${lib.optionalString (core != "") "$core_library"} ${
       lib.concatMapStrings (one: "${one}/*.dll") names
     })
-    pack $out/libraries "''${libraries[@]}"
+    pack $out/libraries.wasm "''${libraries[@]}"
     texts=($core/*.xml ${lib.optionalString (core != "") "\${core_library%.dll}.xml"})
     for one in "''${libraries[@]}"; do
       if [ "$one" != "''${core_library:-}" ] && [ -e "''${one%.dll}.xml" ]; then texts+=("''${one%.dll}.xml"); fi
     done
     documentation $out/documentation "''${texts[@]}"
     ${files}
-    (cd $out; ls *.[0-9]*.wasm | ${lib.getExe pkgs.jq} -nR '[inputs]' > packs.json)
   '';
 
   version = "${source.version}, .NET ${lib.getVersion dotnet-runtime}";
@@ -154,10 +153,9 @@ let
   shared = [
     "dotnet.js"
     "dotnet.native.wasm"
-    "compiler.*.wasm"
-    "references.*.wasm"
-    "libraries.*.wasm"
-    "packs.json"
+    "compiler.wasm"
+    "references.wasm"
+    "libraries.wasm"
     "config.json"
   ];
   worker = name: serves: files: {
@@ -184,7 +182,7 @@ in
       ])
       (worker "run" "outputs" [
         "program.js"
-        "library.*.wasm"
+        "library.wasm"
       ])
     ];
   }

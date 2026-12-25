@@ -92,11 +92,9 @@ export function boot(
   libraries: Promise<SiteLibraries> = Promise.resolve({ files: new Map(), available: "" }),
 ): Promise<void> {
   compiled ??= (async () => {
-    // A Node.js world has no WorkerGlobalScope, by which Emscripten knows a
-    // worker, and no location, which it reads the worker's directory from.
+    // The kit's world has no WorkerGlobalScope, by which Emscripten knows a worker.
     const scope = globalThis as unknown as Record<string, unknown>;
     scope["WorkerGlobalScope"] ??= function WorkerGlobalScope() {};
-    scope["location"] ??= new URL("https://swipl.invalid/");
     (globalThis as unknown as { importScripts(path: string): void }).importScripts("swipl-web.js");
     const [module, image, site] = await Promise.all([
       fetch("swipl-web.wasm")

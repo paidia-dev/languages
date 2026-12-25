@@ -16,14 +16,7 @@ export interface Config {
 
 export const loadConfig = async (): Promise<Config> => (await fetch("config.json")).json();
 
-async function compile(path: string): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch(path));
-  } catch {
-    // A server that does not serve it as application/wasm.
-    return WebAssembly.compile(await (await fetch(path)).arrayBuffer());
-  }
-}
+const compile = (path: string) => WebAssembly.compileStreaming(fetch(path));
 
 /** A script's `var` is a property of the worker's global object. */
 function script<T>(path: string, name: string): T {

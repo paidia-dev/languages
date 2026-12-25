@@ -71,12 +71,6 @@ export interface Setup<P extends Program> {
 /** What Emscripten's glue puts into a program's environment, unless each is said to be absent. */
 const GLUE_ENV = ["USER", "LOGNAME", "PATH", "PWD", "HOME", "LANG", "_"];
 
-/** Gives Emscripten's glue the worker's address, which the conformance kit's world does not have. */
-export function giveAddress(): void {
-  const scope = globalThis as unknown as { location?: { href: string } };
-  scope.location ??= { href: "blob:null/worker" };
-}
-
 /** Why a program broke down, in plain words. */
 export function plainly(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);

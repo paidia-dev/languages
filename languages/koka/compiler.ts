@@ -18,15 +18,6 @@ import { serve } from "@paidia/worker";
 import { type Bundle, compile, filesOf, MAIN_FILE, run } from "./engine.ts";
 import { type Message, toMessage, withoutModule } from "./messages.ts";
 
-async function loadModule(path: string): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch(path));
-  } catch {
-    // Served with another type than application/wasm: compile the bytes.
-    return WebAssembly.compile(await (await fetch(path)).arrayBuffer());
-  }
-}
-
 /** The end of the token (a string or a word) at a position, so that a diagnostic marks something visible. */
 function wordEnd(text: string, line: number, character: number): number {
   const source = text.split("\n")[line] ?? "";
@@ -118,6 +109,6 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
 }
 
 Promise.all([
-  loadModule("koka.wasm"),
+  WebAssembly.compileStreaming(fetch("koka.wasm")),
   fetch("stdlib.json").then((r) => r.json() as Promise<Bundle>),
 ]).then(([module, bundle]) => start(module, bundle));

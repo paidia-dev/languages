@@ -134,10 +134,8 @@ A language touches these files, besides its own:
 | `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are its npm packages' (`@paidia/worker` and `/protocol` in a worker; `@paidia/core/conformance` and `/highlight` in checks) |
 | `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` (`lib.checkLanguage`: the conformance kit, every example too) and any other check; the licence texts of the toolchain in the package, and `<name>.SOURCE.txt` where one asks for the source (`_source.nix`); in `toolchains`, where the newest version of what it is built from is to be asked, for the command `outdated`; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `languages/titles.json` | each title that no other package has yet (below, "Titles in other languages") |
-| `modules/flake-module.nix` | `<id>` in `packageIds` |
+| `modules/flake-module.nix` | `<id>` in `packageIds`, from which the playgrounds of the browser tests, the demo site and its page of the language's examples are made |
 | `npm/sizes.json` | the size of its npm package ([npm.md](npm.md), "A new language"); a language whose directory has another name than its id, also a line in `modules/dev/npm.nix` |
-| `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
-| `modules/dev/site.nix`, `site/` | the site's languages, the page's examples, and the list `checks.site` looks for |
 | `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`). `test` comes from `tests/fixture.ts` and fails when the page breaks its policy; `openHarness` there opens the harness page, and `openPage` of `@paidia/core/testing` any other, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
 | `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |

@@ -75,8 +75,6 @@ export async function loadEngine(): Promise<Engine> {
   const scope = globalThis as unknown as Record<string, unknown> & {
     importScripts(path: string): void;
   };
-  // A Node.js world has no location, from which Emscripten reads the worker's directory.
-  scope["location"] ??= new URL("https://cbqn.invalid/");
   scope.importScripts("cbqn.js");
   const factory = scope["createCBQN"] as Factory;
   const module = await WebAssembly.compileStreaming(fetch("cbqn.wasm"));

@@ -413,11 +413,7 @@ export async function loadR(): Promise<{
   /** Loads a bundle, once. */
   need: (bundle: string) => Promise<void>;
 }> {
-  // The loader asks for the worker's location; a worker made from a blob: URL has one, the
-  // conformance kit's world does not.
-  const scope = globalThis as unknown as { location?: unknown; createR?: CreateR };
-  if (scope.location === undefined)
-    Object.defineProperty(scope, "location", { value: { href: "blob:null/r" } });
+  const scope = globalThis as unknown as { createR?: CreateR };
   importScripts("r.js");
   const bytes = async (path: string) => fetch(path).then((r) => r.arrayBuffer());
   const listing = fetch("files.json").then((r) => r.json() as Promise<Listing>);

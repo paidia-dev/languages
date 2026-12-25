@@ -21,12 +21,8 @@ const bytes = (path: string) => get(path).then((answer) => answer.arrayBuffer())
 export const runtime = () =>
   bytes("dotnet.native.wasm").then((bytes) => WebAssembly.compile(bytes));
 
-/** The files of the packs of one name (./pack-files.ts), by their own names. */
-async function packed(name: string): Promise<Map<string, Uint8Array>> {
-  const all = await json<string[]>("packs.json");
-  const packs = await Promise.all(all.filter((path) => path.startsWith(`${name}.`)).map(bytes));
-  return new Map(packs.flatMap((pack) => [...unpack(new Uint8Array(pack))]));
-}
+/** The files of a pack (./pack-files.ts), by their own names. */
+const packed = async (name: string) => unpack(new Uint8Array(await bytes(`${name}.wasm`)));
 
 /** The compiler and its server, cut to what the server needs. */
 export const compilerFiles = () => packed("compiler");

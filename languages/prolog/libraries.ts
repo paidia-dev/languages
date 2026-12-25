@@ -63,6 +63,7 @@ await buildLibraries(async (given, [swipl]) => {
   Object.assign(globalThis, {
     process: undefined,
     self: globalThis,
+    location: new URL("blob:null/worker"),
     fetch: async (path: string) => new Response(readFileSync(join(swipl, path))),
     importScripts: (path: string) =>
       runInThisContext(readFileSync(join(swipl, path), "utf8"), { filename: path }),

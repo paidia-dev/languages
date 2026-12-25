@@ -4,7 +4,8 @@
  * classic scripts that read these from the package through the world's
  * `fetch` (the framework's docs/protocol.md §3.1).
  */
-import { type Files, runAgda, unpackFiles } from "./engine.ts";
+import { unpack } from "../pack.ts";
+import { type Files, runAgda } from "./engine.ts";
 
 export interface Agda {
   module: WebAssembly.Module;
@@ -13,17 +14,8 @@ export interface Agda {
   loading?: Promise<void> | undefined;
 }
 
-async function loadModule(path: string): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch(path));
-  } catch {
-    // Served with another type than application/wasm: compile the bytes.
-    return WebAssembly.compile(await (await fetch(path)).arrayBuffer());
-  }
-}
-
 export async function loadAgda(): Promise<Agda> {
-  return { module: await loadModule("agda.wasm"), std: new Map() };
+  return { module: await WebAssembly.compileStreaming(fetch("agda.wasm")), std: new Map() };
 }
 
 /**
@@ -47,7 +39,7 @@ export async function run(agda: Agda, text: string, make: Parameters<typeof runA
     agda.loading ??= fetch("stdlib.bin")
       .then((r) => r.arrayBuffer())
       .then((b) => {
-        for (const [path, bytes] of unpackFiles(new Uint8Array(b))) agda.std.set(path, bytes);
+        for (const [path, bytes] of unpack(new Uint8Array(b))) agda.std.set(path, bytes);
       });
     const loading = agda.loading;
     loading.catch(() => {

@@ -89,8 +89,7 @@ through `lib.npmOverrides` and `file:.paidia`, as the framework's guide (§6) de
 ### L2. The flake module fills the framework's registry (2026-12-04)
 
 `flakeModules.default` imports the framework's module and sets `paidia.engines` to this
-repository's `engines`; `engines.<id>` is `pkgs: args: package` as before (`lib.mkEngine`), and
-the old `lib.mk<Lang>Engine` names forward to it. The options of `paidia.languages.<name>`
+repository's `engines`; `engines.<id>` is `pkgs: args: package` as before (`lib.mkEngine`). The options of `paidia.languages.<name>`
 are the framework's, so a site changes its input and nothing else.
 
 Why: the framework's module stays language-neutral; engines here are an attribute set a site
@@ -3834,8 +3833,8 @@ the F# package (`fsharp`, aliases `fs` and `f-sharp`) runs F# 11 with F#'s. Both
   runtime 1.0, the reference assemblies 1.0, their documentation 1.1. F# is 15.5 MB: the compiler
   4.8, its core library 1.0, the rest as C#'s. The editor alone takes 9 MB, the run alone 14 MB.
   Files are packs of assemblies, stored uncompressed and compressed by the host, so a package takes
-  70 MB on disk. Packs stay under 16 MiB: the framework cuts a larger file into parts, which hosts
-  do not compress.
+  70 MB on disk. The compiler and the library are over 16 MiB, so the framework stores each in two parts,
+  which hosts compress as they do the whole.
 - **Times**, on a machine others used too (load 31 to 45), so upper bounds. Half a core is a CPU quota
   on the browser and the test's driver together:
 

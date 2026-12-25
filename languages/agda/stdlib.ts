@@ -22,7 +22,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { commands } from "./commands.ts";
-import { type Files, filesUnder, packFiles, runAgda } from "./engine.ts";
+import { pack } from "../pack.ts";
+import { type Files, filesUnder, runAgda } from "./engine.ts";
 import { Directory } from "@bjorn3/browser_wasi_shim";
 
 const [wasmPath, stdlibDir, modules, out] = process.argv.slice(2);
@@ -30,7 +31,7 @@ if (!wasmPath || !stdlibDir || modules === undefined || !out)
   throw new Error("usage: stdlib.ts AGDA_WASM STDLIB_DIR MODULES OUT");
 const MODULES = modules.split(",").filter((m) => m !== "");
 if (MODULES.length === 0) {
-  writeFileSync(out, packFiles(new Map()));
+  writeFileSync(out, pack([]));
   process.exit(0);
 }
 
@@ -76,7 +77,7 @@ for (const [path, data] of written) {
   count++;
 }
 if (count === 0) throw new Error("Agda wrote no interfaces");
-const archive = packFiles(kept);
+const archive = pack([...kept].sort(([a], [b]) => (a < b ? -1 : 1)));
 console.error(
   `${count} modules, ${(archive.length / 1e6).toFixed(1)} MB, checked in ${Math.round(performance.now() - started)} ms`,
 );

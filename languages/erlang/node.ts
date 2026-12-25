@@ -16,22 +16,6 @@ export async function importModule(path: string): Promise<unknown> {
   return load(self.playground.url(path));
 }
 
-/**
- * Node.js 24 may crash as a whole when a worker ends while it compiles a WebAssembly module as a
- * stream, which a virtual machine started ahead makes likely. From the module's bytes it does not.
- */
-export function provideCompiler(): void {
-  if (self.playground.node === undefined) return;
-  WebAssembly.instantiateStreaming = async (response, imports) =>
-    WebAssembly.instantiate(await (await response).arrayBuffer(), imports);
-}
-
-/** A location, which Emscripten's loader reads the script's directory from. */
-export function provideLocation(): void {
-  const scope = globalThis as unknown as { location?: unknown };
-  scope.location ??= new URL("https://erlang.invalid/");
-}
-
 /** What a browser's worker finds in its global scope; the thread's own module comes next. */
 const SCOPE = `
 const { parentPort, workerData } = require("node:worker_threads");

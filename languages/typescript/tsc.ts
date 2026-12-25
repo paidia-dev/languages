@@ -19,7 +19,6 @@ import {
 } from "typescript-7/sync";
 import { instantiateWasm, WasmTransport } from "typescript-7/wasm";
 import { ENVIRONMENT } from "../javascript/environment.ts";
-import { compile } from "./compile.ts";
 
 export { version } from "typescript-7";
 
@@ -57,11 +56,14 @@ export async function startCompiler({
   module?: WebAssembly.Module;
   files?: ReadonlyMap<string, string>;
 } = {}): Promise<Compiler> {
-  const instance = await instantiateWasm(module ?? (await compile("tsc.wasm")), {
-    // The reactor writes only its own failures; they reach the reader as a failed request.
-    stdout: () => {},
-    stderr: () => {},
-  });
+  const instance = await instantiateWasm(
+    module ?? (await WebAssembly.compileStreaming(fetch("tsc.wasm"))),
+    {
+      // The reactor writes only its own failures; they reach the reader as a failed request.
+      stdout: () => {},
+      stderr: () => {},
+    },
+  );
   const transport = new WasmTransport({ instance, cwd: "/", useCaseSensitiveFileNames: true });
   transport.setFile(ENVIRONMENT_FILE, ENVIRONMENT);
   for (const [path, text] of files) transport.setFile(path, text);

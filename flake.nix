@@ -9,8 +9,7 @@
 # starting with `_' is skipped: helpers a module imports by hand).
 #
 # Two parts, as the framework's (its D70). The modules directly in modules/
-# need only nixpkgs and flake-parts: `lib' (the old `mk<Lang>Engine' names,
-# `ocamlCheck') and `flakeModules.default'. A site that builds one language
+# need only nixpkgs and flake-parts: `lib' (`ocamlCheck') and `flakeModules.default'. A site that builds one language
 # therefore locks three inputs: nixpkgs, flake-parts and the framework. The
 # rest is the partition `full': modules/languages (each language's package
 # and engine) and modules/dev (dev shell, formatter, checks, the site), with

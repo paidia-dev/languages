@@ -123,11 +123,6 @@ function connect(files: Files, { input, write }: Start): void {
 }
 
 export async function startChez(start: Start): Promise<Chez> {
-  // The loader asks for the worker's address, which the conformance kit's world does not have.
-  const scope = globalThis as unknown as { location?: unknown };
-  if (scope.location === undefined)
-    Object.defineProperty(scope, "location", { value: { href: "blob:null/chez" } });
-
   const module = await createChez({
     ...start.events,
     preRun: [(module) => Object.assign(module.ENV, start.environment)],

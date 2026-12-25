@@ -35,8 +35,8 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   with `lib.mkLanguage`, offers `packages.<id>` and `flake.engines.<id>` (`pkgs: args:
   package`, which takes `id`, `name` and `aliases`: `lib.mkEngine` does that for a package
   without arguments of its own), and adds `<id>-conformance` (`lib.checkLanguage`). The other files it touches are listed in `docs/guide.md`, "In this
-  repository"; among them `packages.playgrounds` (`modules/dev/playgrounds.nix`), so that the
-  browser tests see it.
+  repository"; among them the list `packageIds` (`modules/flake-module.nix`), so that the
+  browser tests and the site see it.
 - **A manifest's source names no default:** `editor.brackets` only where they are not `()`, `[]`
   and `{}`, and the like (the framework's `docs/protocol.md` says what an absent field means).
 - **A manifest's `version`** is the language's own; where it is a tool's, it names the tool: `9.1.0, coq-lsp 0.2.4`,

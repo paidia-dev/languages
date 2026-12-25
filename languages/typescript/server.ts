@@ -15,7 +15,6 @@ import type { Endpoint } from "@paidia/worker";
 import { siteTypes } from "../javascript/declarations.ts";
 import { thereIs } from "../javascript/library.ts";
 import { adapt } from "./adapter.ts";
-import { compile } from "./compile.ts";
 import { hinting } from "./hint.ts";
 import { startServer } from "./process.ts";
 import { FILES } from "./tsconfig.ts";
@@ -35,7 +34,10 @@ const host: Endpoint = {
 };
 
 async function start() {
-  const [module, site] = await Promise.all([compile("tsc.wasm"), siteTypes()]);
+  const [module, site] = await Promise.all([
+    WebAssembly.compileStreaming(fetch("tsc.wasm")),
+    siteTypes(),
+  ]);
   let deliver: (message: string) => void = () => {};
   const files = [...Object.entries(FILES), ...site.files];
   const server = startServer(module, files, (message) => deliver(message));

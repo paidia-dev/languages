@@ -10,9 +10,9 @@
 #                  Patch.dll, which wires it into the library, and Check.dll, which checks a site's
 #                  own assemblies (languages/_dotnet/patch)
 #     fsharp-core  FSharp.Core.dll and its documentation, from the SDK
-#     runtime      dotnet.native.wasm and library.*.wasm: the runtime, and the whole class library
+#     runtime      dotnet.native.wasm and library.wasm: the runtime, and the whole class library
 #                  with ICU's data
-#     compiler     name: args: compiler.*.wasm, a server (languages/<id>/server) with its compiler,
+#     compiler     name: args: compiler.wasm, a server (languages/<id>/server) with its compiler,
 #                  cut to what the server reaches
 #     unpacked     Microsoft's runtime pack (below), with its licence texts for ./licenses.nix
 #   }
@@ -173,7 +173,7 @@ let
     cp --no-preserve=mode ${unpacked}/lib/net11.0/*.dll library/
     patch-library ${host}/Playground.dll ${unpacked}/lib/net11.0 patched
     cp patched/*.dll ${host}/Playground.dll ${unpacked}/native/icudt.dat library/
-    pack $out/library library/*
+    pack $out/library.wasm library/*
   '';
 
   # A compiler's files never run a reader's program, so they are cut to what the server reaches. The
@@ -206,7 +206,7 @@ let
       cp linked/*.dll files/
       cp patched/*.dll files/
       ${finish}
-      pack $out/compiler files/*
+      pack $out/compiler.wasm files/*
     '';
 in
 {

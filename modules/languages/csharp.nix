@@ -5,7 +5,7 @@
 #                              compiler, the grammar and the examples, with their licences
 #   engines.csharp pkgs { libraries ? [ ]; sources ? { }; id ? ; name ? ; aliases ? ; }
 #                              the package with libraries (_dotnet/package.nix)
-#   packages.csharp-compiler   compiler.*.wasm: Roslyn, its services for editors, ILSpy's
+#   packages.csharp-compiler   compiler.wasm: Roslyn, its services for editors, ILSpy's
 #                              disassembler and the server on them (languages/csharp/server)
 #   packages.csharp-licenses   the notices of all that is in the package
 #   packages.dotnet-runtime    the runtime and the class library

@@ -3,7 +3,7 @@
  * parser and checks, so that an error there is the one a run would report.
  */
 import createClingo from "clingo-glue";
-import { giveAddress, plainly, type Program } from "../command-worker.ts";
+import { plainly, type Program } from "../command-worker.ts";
 import { type Message, PROGRAM, readMessages } from "./messages.ts";
 
 interface Clingo extends Program {
@@ -20,7 +20,6 @@ export class Checker {
   }
 
   #start(): Promise<Clingo> {
-    giveAddress();
     return createClingo<Clingo>({
       instantiateWasm: (
         imports: WebAssembly.Imports,

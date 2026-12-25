@@ -8,15 +8,8 @@ import { type Machine, machineOn } from "./machine.ts";
 
 declare function importScripts(...urls: string[]): void;
 
-export async function loadAssembler(): Promise<Assembler> {
-  const path = "assembler.wasm";
-  try {
-    return new Assembler(await WebAssembly.compileStreaming(fetch(path)));
-  } catch {
-    // A server that does not serve it as application/wasm.
-    return new Assembler(await WebAssembly.compile(await (await fetch(path)).arrayBuffer()));
-  }
-}
+export const loadAssembler = async () =>
+  new Assembler(await WebAssembly.compileStreaming(fetch("assembler.wasm")));
 
 export function loadMachine(): (program: Program) => Machine {
   importScripts("asim.js");

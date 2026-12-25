@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pack } from "../pack.ts";
 import { type Agda, run } from "./load.ts";
+
+const LIBRARY = pack([["Data/Nat.agdai", new Uint8Array(1)]]);
 
 const seen = vi.hoisted(() => ({ std: [] as number[] }));
 vi.mock("./engine.ts", () => ({
-  unpackFiles: () => new Map([["Data/Nat.agdai", new Uint8Array(1)]]),
   runAgda: (_module: unknown, std: Map<string, unknown>) => {
     seen.std.push(std.size);
     return { responses: [], crash: undefined };
@@ -39,7 +41,7 @@ describe("run", () => {
   });
 
   it("gives a text that imports from it the library, fetched once", async () => {
-    const fetched = vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(1) }));
+    const fetched = vi.fn(async () => ({ arrayBuffer: async () => LIBRARY.slice().buffer }));
     vi.stubGlobal("fetch", fetched);
     const a = agda();
     await run(a, "open import Data.Nat\n", make);
@@ -52,7 +54,7 @@ describe("run", () => {
     const fetched = vi
       .fn()
       .mockRejectedValueOnce(new TypeError("stdlib.bin did not come"))
-      .mockResolvedValue({ arrayBuffer: async () => new ArrayBuffer(1) });
+      .mockResolvedValue({ arrayBuffer: async () => LIBRARY.slice().buffer });
     vi.stubGlobal("fetch", fetched);
     const a = agda();
     await expect(run(a, "import Data.Nat\n", make)).rejects.toThrow("did not come");

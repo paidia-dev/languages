@@ -6,7 +6,7 @@
 #                              licences
 #   engines.fsharp pkgs { libraries ? [ ]; sources ? { }; id ? ; name ? ; aliases ? ; }
 #                              the package with libraries (_dotnet/package.nix)
-#   packages.fsharp-compiler   compiler.*.wasm: the F# compiler's own service, ILSpy's disassembler and
+#   packages.fsharp-compiler   compiler.wasm: the F# compiler's own service, ILSpy's disassembler and
 #                              the server on them (languages/fsharp/server)
 #   packages.fsharp-core       FSharp.Core.dll and its documentation, as the SDK holds them
 #   packages.fsharp-licenses   the notices of all that is in the package

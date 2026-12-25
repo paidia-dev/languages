@@ -70,7 +70,7 @@ function firstOf() {
   return { is, goesTo: (failed: (message: string) => void) => void first.then(failed) };
 }
 
-/** Gives a Node.js worker thread what a browser's worker has of messages and events. */
+/** Gives a Node.js worker thread what a browser's worker has: messages, events and an address. */
 const NODE_WORLD = `{
   const { parentPort } = require("node:worker_threads");
   const target = new EventTarget();
@@ -78,6 +78,8 @@ const NODE_WORLD = `{
   Object.assign(globalThis, {
     addEventListener: target.addEventListener.bind(target),
     self: globalThis,
+    // As in the kit's own worker: a loader looks for its directory there.
+    location: new URL("blob:null/worker"),
     postMessage: (message) => parentPort.postMessage(message),
     playground: { node: { getBuiltinModule: process.getBuiltinModule } },
   });

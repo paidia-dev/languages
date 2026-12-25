@@ -5,7 +5,7 @@
  */
 import type { Range } from "@paidia/protocol";
 import createMiniZinc from "minizinc-glue";
-import { giveAddress, type Program, plainly } from "../command-worker.ts";
+import { type Program, plainly } from "../command-worker.ts";
 import { type Message, MODEL, rangeOf } from "./stream.ts";
 
 interface MiniZinc extends Program {
@@ -34,7 +34,6 @@ export class Checker {
   }
 
   async #start(): Promise<MiniZinc> {
-    giveAddress();
     const program = await createMiniZinc<MiniZinc>({
       instantiateWasm: (
         imports: WebAssembly.Imports,

@@ -1,4 +1,4 @@
-/** Several files in one, for a worker that reads many small ones: Go's library, Prolog's libraries. */
+/** Several files in one, for a worker that reads many small ones: Go's library, Agda's, Prolog's libraries. */
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

@@ -54,14 +54,7 @@ interface Exports {
   handleMessage(message: string): Promise<void>;
 }
 
-export async function loadRzk(): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch("rzk.wasm"));
-  } catch {
-    // Served with another type than application/wasm: compile the bytes.
-    return WebAssembly.compile(await (await fetch("rzk.wasm")).arrayBuffer());
-  }
-}
+export const loadRzk = () => WebAssembly.compileStreaming(fetch("rzk.wasm"));
 
 /** The exports that the glue calls from callbacks: the scheduler, a promise's end, a finalizer. */
 const CALLBACKS = [

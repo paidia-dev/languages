@@ -239,11 +239,7 @@ export async function ahead<T>(make: () => Promise<T>): Promise<() => Promise<T>
 
 /** The interpreter from the package's own files, in a worker. */
 export async function loadPhp(): Promise<() => Promise<Php>> {
-  // The loader asks for the worker's location; a worker made from a blob: URL has one, the
-  // conformance kit's world does not.
-  const scope = globalThis as unknown as { location?: unknown; createPhp?: CreatePhp };
-  if (scope.location === undefined)
-    Object.defineProperty(scope, "location", { value: { href: "blob:null/php" } });
+  const scope = globalThis as unknown as { createPhp?: CreatePhp };
   importScripts("php.js");
   const bytes = await fetch("php.wasm").then((r) => r.arrayBuffer());
   return instances(scope.createPhp as CreatePhp, await WebAssembly.compile(bytes));

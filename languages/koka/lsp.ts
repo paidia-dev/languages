@@ -57,18 +57,9 @@ function rewrite(value: unknown, from: string, to: string): unknown {
 const HOST = "playground:///";
 const SERVER = "file:///";
 
-async function loadModule(path: string): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch(path));
-  } catch {
-    // Served with another type than application/wasm: compile the bytes.
-    return WebAssembly.compile(await (await fetch(path)).arrayBuffer());
-  }
-}
-
 async function main(): Promise<void> {
   const [module, bundle] = await Promise.all([
-    loadModule("koka-lsp.wasm"),
+    WebAssembly.compileStreaming(fetch("koka-lsp.wasm")),
     fetch("stdlib.json").then((r) => r.json() as Promise<Bundle>),
   ]);
   // The glue defines `globalThis.kokaJsffi`.

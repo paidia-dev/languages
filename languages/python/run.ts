@@ -120,10 +120,7 @@ const INDEX = "https://pyodide.invalid/";
 
 /** Makes `fetch` answer the addresses under `INDEX` with the package's files. */
 function serveIndex() {
-  const scope = globalThis as unknown as Record<string, unknown>;
   const packageFetch = globalThis.fetch;
-  // A worker has a location, which Pyodide resolves a relative address against.
-  scope["location"] ??= new URL(INDEX);
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     return packageFetch(url.startsWith(INDEX) ? url.slice(INDEX.length) : input, init);

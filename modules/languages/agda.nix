@@ -107,6 +107,7 @@ let
         "messages.ts"
         "stdlib.ts"
       ]
+      ++ [ ../../languages/pack.ts ]
     );
   };
 
@@ -259,6 +260,7 @@ in
           name = "agda-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/agda)
+            ../../languages/pack.ts
           ];
           script = ''
             mkdir -p languages/agda/node_modules/@bjorn3

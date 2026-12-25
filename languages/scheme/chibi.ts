@@ -88,11 +88,6 @@ export async function startChibi(
   added: Record<string, string>,
   there = "",
 ): Promise<Chibi> {
-  // The loader asks for the worker's location; a worker made from a blob: URL
-  // has one, the kit's Node world does not.
-  const scope = globalThis as unknown as { location?: unknown };
-  if (scope.location === undefined)
-    Object.defineProperty(scope, "location", { value: { href: "blob:null/chibi" } });
   importScripts("chibi.js");
 
   const [wasm, library] = await Promise.all([

@@ -42,39 +42,6 @@ export const STD = "/std";
 export type Files = Map<string, Uint8Array>;
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-/**
- * The standard-library archive (`stdlib.bin`): a 4-byte big-endian length,
- * that many bytes of JSON `[[path, size], ...]`, then every file's bytes in
- * that order.
- */
-export function packFiles(files: Files): Uint8Array {
-  const entries = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
-  const header = encoder.encode(JSON.stringify(entries.map(([path, data]) => [path, data.length])));
-  const total = entries.reduce((n, [, data]) => n + data.length, 0);
-  const out = new Uint8Array(4 + header.length + total);
-  new DataView(out.buffer).setUint32(0, header.length);
-  out.set(header, 4);
-  let at = 4 + header.length;
-  for (const [, data] of entries) {
-    out.set(data, at);
-    at += data.length;
-  }
-  return out;
-}
-
-export function unpackFiles(archive: Uint8Array): Files {
-  const length = new DataView(archive.buffer, archive.byteOffset).getUint32(0);
-  const index = JSON.parse(decoder.decode(archive.subarray(4, 4 + length))) as [string, number][];
-  const files: Files = new Map();
-  let at = 4 + length;
-  for (const [path, size] of index) {
-    files.set(path, archive.subarray(at, at + size));
-    at += size;
-  }
-  return files;
-}
 
 /** A directory tree from a map of paths ("a/b.agda") to contents, under `prefix`. */
 function tree(files: Files, prefix: string): Map<string, File | Directory> {

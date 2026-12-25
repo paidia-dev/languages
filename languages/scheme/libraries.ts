@@ -260,6 +260,7 @@ if (import.meta.main)
     Object.assign(globalThis, {
       process: undefined,
       self: globalThis,
+      location: new URL("blob:null/worker"),
       fetch: async (path: string) =>
         new Response(readFileSync(path === "lib.json" ? own : join(wasm, path))),
       importScripts: (path: string) =>

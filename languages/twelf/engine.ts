@@ -9,14 +9,7 @@
 import { ConsoleStdout, File, OpenFile, WASI } from "@bjorn3/browser_wasi_shim";
 import { type Message, read, reason } from "./messages.ts";
 
-export async function loadTwelf(): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetch("twelf.wasm"));
-  } catch {
-    // Served with another type than application/wasm: compile the bytes.
-    return WebAssembly.compile(await (await fetch("twelf.wasm")).arrayBuffer());
-  }
-}
+export const loadTwelf = () => WebAssembly.compileStreaming(fetch("twelf.wasm"));
 
 /**
  * How a check ended: at the end of the text, at an error, or with Twelf itself stopped, and then why
