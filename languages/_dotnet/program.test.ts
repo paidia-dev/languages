@@ -47,6 +47,8 @@ async function ran(what: typeof program) {
 }
 const left = (status: number) => Object.assign(new Error(), { status });
 
+const printed = (stream: string, text: string) => ({ printed: [{ stream, text }] });
+
 it("shows each line as it comes, and standard output before a later error", async () => {
   const { said, code, errors } = await ran((page, write) => {
     write("stdout", "a\nb");
@@ -55,10 +57,10 @@ it("shows each line as it comes, and standard output before a later error", asyn
     page.note("a note\n");
   });
   expect(said).toEqual([
-    { stream: "stdout", text: "a\n" },
-    { stream: "stdout", text: "b" },
-    { stream: "stderr", text: "c\n" },
-    { stream: "stdout", text: "é" },
+    printed("stdout", "a\n"),
+    printed("stdout", "b"),
+    printed("stderr", "c\n"),
+    printed("stdout", "é"),
     { note: "a note\n" },
   ]);
   expect({ code, errors }).toEqual({ code: 0, errors: "c\n" });
@@ -70,7 +72,7 @@ it("ends with the program's exit code, and drops what comes after its end", asyn
     write("stdout", "a");
     throw left(300);
   });
-  expect(exit.said).toEqual([{ stream: "stdout", text: "a" }, { note: "Exit code 44.\n" }]);
+  expect(exit.said).toEqual([printed("stdout", "a"), { note: "Exit code 44.\n" }]);
   const aborted = await ran((page, write) => {
     write("stderr", "why\n");
     page.over(134);
@@ -78,7 +80,7 @@ it("ends with the program's exit code, and drops what comes after its end", asyn
     throw left(134);
   });
   expect(aborted).toEqual({
-    said: [{ stream: "stderr", text: "why\n" }],
+    said: [printed("stderr", "why\n")],
     code: 134,
     errors: "why\n",
   });
@@ -96,5 +98,5 @@ it("holds the runtime's own last words back until the end says whose they are", 
   ]);
   // The program's own lines, which begin the same way.
   const own = await ran((_, write) => write("stderr", words));
-  expect(own.said).toEqual([{ stream: "stderr", text: words }]);
+  expect(own.said).toEqual([printed("stderr", words)]);
 });

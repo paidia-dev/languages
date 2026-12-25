@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import type { Diagnostic } from "@paidia/protocol";
+import { lateLines } from "../late-lines.check.ts";
 import type { Reference } from "./help.ts";
 
 const [dir] = process.argv.slice(2);
@@ -128,6 +129,23 @@ expect(
   "the message is the error's, not what the program wrote to stderr",
   await produce('•term.ErrRaw "Error: mine"\n!"theirs"\n'),
   'error: Error: mineError: theirs\nmain.bqn:2:\n  !"theirs"\n  ^\n[2:1 theirs]',
+);
+expect(
+  "one that printed much and then computes shows each line as it prints it",
+  await lateLines(
+    pkg,
+    [
+      "_while_←{𝔽⍟𝔾∘𝔽_𝕣_𝔾∘𝔽⍟𝔾𝕩}",
+      "{•Out •Fmt 𝕩}¨↕600",
+      "start←•MonoTime@",
+      "⊢_while_{𝕊: 0.5>(•MonoTime@)-start}0",
+      '•Out "step"',
+      '•Out "loss"',
+      "⊢_while_{𝕊: 1}0",
+    ].join("\n"),
+    600,
+  ),
+  "step loss",
 );
 const explained = await readFile(join(import.meta.dirname, "explain.expected"), "utf8");
 expect(

@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { type Produced, type ProduceOptions, startPackage } from "@paidia/core/conformance";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -42,8 +43,7 @@ function shown({ status, items }: Produced) {
   let out = "";
   let err = "";
   const places: string[] = [];
-  // An item sent again under its id takes the place of the one before.
-  for (const { kind, data } of new Map(items.map((item, i) => [item.id ?? i, item])).values()) {
+  for (const { kind, data } of items) {
     if (kind === "text/x-ansi") {
       const { stream, text } = data as { stream: string; text: string };
       if (stream === "stderr") err += text;
@@ -103,11 +103,33 @@ const checks: [name: string, check: () => Promise<void>][] = [
         ].join("\n"),
       );
       let before = 0;
+      let out = "";
       const onItems = (items: Produced["items"]) => {
-        if (shown({ status: "ok", items }).out === "\uFEFFone\ntwo\n") before = performance.now();
+        out += shown({ status: "ok", items }).out;
+        if (out === "\uFEFFone\ntwo\n") before = performance.now();
       };
       assert.deepEqual(await run(text, {}, { onItems }), ok("\uFEFFone\ntwo\ncaf\uFFFD"));
       assert.ok(before > 0 && performance.now() - before > 900);
+    },
+  ],
+  [
+    "one that printed much and then computes shows each line as it prints it",
+    async () => {
+      const text = main(
+        ["fmt", "time"],
+        [
+          "\tfor i := range 600 {",
+          "\t\tfmt.Println(i)",
+          "\t}",
+          "\tfor start := time.Now(); time.Since(start) < time.Second/2; {",
+          "\t}",
+          '\tfmt.Println("step")',
+          '\tfmt.Println("loss")',
+          "\tfor {",
+          "\t}",
+        ].join("\n"),
+      );
+      assert.equal(await lateLines(pkg, text, 600), "step loss");
     },
   ],
   [

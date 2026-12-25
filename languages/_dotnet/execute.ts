@@ -25,7 +25,7 @@ export async function loadExecute(): Promise<Execute> {
         worker.listen(
           (said: Said) => {
             if (signal.aborted) return;
-            if ("stream" in said) print(said.stream, said.text);
+            if ("printed" in said) for (const { stream, text } of said.printed) print(stream, text);
             else if ("note" in said) {
               // Its `id` keeps it apart from what the program printed.
               const data = { stream: "stderr", text: said.note };

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { itemsToText } from "@paidia/core/conformance";
 import { openPage } from "@paidia/core/testing";
 import { expectVerdicts } from "./check-tests.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
@@ -60,10 +61,12 @@ test("Go runs a program, shows its assembly, answers hover and completion, and s
     const text = 'package main\n\nfunc main() {\n\tprintln("before")\n\tpanic("no")\n}\n';
     window.harness.open("go", uri, text);
     const { streamed, result } = await window.harness.run("go", uri);
-    return { status: result.status, text: JSON.stringify([streamed, result.items]) };
+    return { status: result.status, items: [...streamed, ...(result.items ?? [])] };
   });
   expect(boom.status).toBe("error");
-  expect(boom.text).toMatch(/before.*panic: no.*goroutine 1 \[running\].*main\.go:5.*diagnostics/);
+  expect(itemsToText(boom.items)).toMatch(
+    /before\npanic: no\n\ngoroutine 1 \[running\][\s\S]*main\.go:5[\s\S]*\n5:2 error: panic: no\n/,
+  );
 
   // Recursion without end, which each engine stops at a depth of its own, and the next run.
   const deep = await page.evaluate(async () => {
@@ -73,10 +76,9 @@ test("Go runs a program, shows its assembly, answers hover and completion, and s
       uri,
       "package main\n\nfunc f() int { return f() + 1 }\n\nfunc main() { println(f()) }\n",
     );
-    const { streamed } = await window.harness.run("go", uri);
-    return JSON.stringify(streamed);
+    return (await window.harness.run("go", uri)).streamed;
   });
-  expect(deep).toMatch(/stack overflow|stack exceeds/);
+  expect(itemsToText(deep)).toMatch(/stack overflow|stack exceeds/);
 
   await expectLongPrint(
     page,

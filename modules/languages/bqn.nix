@@ -258,6 +258,7 @@ in
           full = true;
           files = [
             (root + "/input.check.ts")
+            (root + "/../late-lines.check.ts")
             (root + "/explain.expected")
           ];
           script = "node languages/bqn/input.check.ts ${bqn}";

@@ -27,8 +27,6 @@ declare const __LOGO_VERSION__: string;
 
 /** The canvas, in turtle steps. The turtle starts in its middle. */
 const SIZE = 600;
-/** How many writes are sent as they come, before they are gathered. */
-const AT_ONCE = 100;
 /** The names of jslogo's palette that a text can have; the rest leave it as it is. */
 const ANSI = new Map(
   Object.entries({
@@ -57,19 +55,8 @@ async function start({ limitMs }: Config): Promise<Server> {
     version: __LOGO_VERSION__,
     sideBySide: ["run"],
     produce: {
-      run: async ({ document, emit, stdin, signal }) => {
+      run: async ({ document, print, stdin, signal }) => {
         const { firstLine } = document;
-        let pending = "";
-        // A program that never ends (the timeout) shows what it printed before: the first writes
-        // go at once, and only one that prints much has the rest sent every 40 ms.
-        let writes = 0;
-        let flushed = 0;
-        const flush = () => {
-          if (pending === "") return;
-          emit([{ kind: "text/x-ansi", data: { stream: "stdout", text: pending } }]);
-          pending = "";
-          flushed = performance.now();
-        };
         const lines = (stdin ?? "").replace(/\r?\n$/, "").split(/\r?\n/);
         const stream: Stream = {
           read: async (prompt) => {
@@ -79,8 +66,7 @@ async function start({ limitMs }: Config): Promise<Server> {
           write: (...texts) => {
             const text = texts.join("");
             const code = ANSI.get(stream.color.toLowerCase());
-            pending += code ? `\x1b[${code}m${text}\x1b[39m` : text;
-            if (writes++ < AT_ONCE || performance.now() - flushed > 40) flush();
+            print("stdout", code ? `\x1b[${code}m${text}\x1b[39m` : text);
           },
           clear: () => {},
           color: "#000000",
@@ -113,7 +99,6 @@ async function start({ limitMs }: Config): Promise<Server> {
           clearTimeout(timer);
           signal.removeEventListener("abort", stop);
         }
-        flush();
 
         const items: Item[] = [];
         if (canvas.drawn || turtle.x !== x || turtle.y !== y || turtle.r !== r) {

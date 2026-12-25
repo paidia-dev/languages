@@ -367,6 +367,7 @@ in
           files = [
             workers
             (root + "/${name}.check.ts")
+            (root + "/../late-lines.check.ts")
           ];
           script = "node --experimental-wasm-jspi languages/r/${name}.check.ts ${arguments}";
         };
@@ -387,7 +388,10 @@ in
 
         r-workers = config.npmTask {
           name = "r-workers";
-          files = [ workers ];
+          files = [
+            workers
+            (root + "/../gather.ts")
+          ];
           script = "node languages/r/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
         };

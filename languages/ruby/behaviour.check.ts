@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -530,6 +531,18 @@ await check("hover gives signatures, documentation and types", async () => {
   // A definition has its own signature, a block's parameter its value's type.
   assert.match((await hover('def ba|rk = "w"\nbark')) ?? "", /bark: -> String/);
   assert.match((await hover("[1, 2].each do |^i|\n  puts i\nend", "^")) ?? "", /i: Integer/);
+});
+
+await check("one that printed much and then computes shows each line as it prints it", async () => {
+  const text = [
+    "600.times { puts _1 }",
+    "start = Time.now",
+    "nil while Time.now - start < 0.5",
+    'puts "step"',
+    'puts "loss"',
+    "loop {}",
+  ].join("\n");
+  assert.equal(await lateLines(pkg, text, 600), "step loss");
 });
 
 await pkg.close();

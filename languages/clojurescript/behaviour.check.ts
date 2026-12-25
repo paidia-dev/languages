@@ -7,6 +7,7 @@
  *   node languages/clojurescript/behaviour.check.ts <package-dir>
  */
 import { startPackage } from "@paidia/core/conformance";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -285,6 +286,21 @@ expect(
   "a program that never ends shows all it printed before",
   await endless("(dotimes [i 1000] (println i))\n(while true)\n"),
   "timeout 1000 ok\nvalue 1\n",
+);
+expect(
+  "one that printed much and then computes shows each line as it prints it",
+  await lateLines(
+    pkg,
+    [
+      "(dotimes [i 10600] (println i))",
+      "(let [start (js/Date.now)] (while (< (- (js/Date.now) start) 500)))",
+      '(println "step")',
+      '(println "loss")',
+      "(while true)",
+    ].join("\n"),
+    10_600,
+  ),
+  "step loss",
 );
 expect(
   "and one that prints without end is stopped too, by its time or by the host's bound on lines",

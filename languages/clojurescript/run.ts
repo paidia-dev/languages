@@ -11,15 +11,11 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import type { Stream } from "../javascript/console.ts";
 import { FILE, loadEngine, type Problem } from "./engine.ts";
 import { loadExecute } from "./execute.ts";
 import { diagnostic, ownLines, report, told } from "./places.ts";
 
 declare const __CLOJURESCRIPT_VERSION__: string;
-
-/** How many lines are sent as they come, before they are gathered. */
-const AT_ONCE = 100;
 
 async function start(): Promise<Server> {
   const [execute, engine] = await Promise.all([loadExecute(), loadEngine()]);
@@ -28,24 +24,8 @@ async function start(): Promise<Server> {
     version: __CLOJURESCRIPT_VERSION__,
     sideBySide: ["run"],
     produce: {
-      run: async ({ document, emit, stdin, argv, signal }) => {
+      run: async ({ document, print, stdin, argv, signal }) => {
         const { firstLine } = document;
-        let pending: { stream: Stream; text: string } = { stream: "stdout", text: "" };
-        let lines = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const flush = () => {
-          clearTimeout(timer);
-          timer = undefined;
-          // A stopped run takes no more: `emit` says `false`.
-          if (pending.text !== "") emit([{ kind: "text/x-ansi", data: pending }]);
-          pending = { ...pending, text: "" };
-        };
-        const print = (stream: Stream, text: string) => {
-          if (stream !== pending.stream) flush();
-          pending = { stream, text: pending.text + text };
-          if (text.endsWith("\n") && lines++ < AT_ONCE) flush();
-          else timer ??= setTimeout(flush, 40);
-        };
         const failed = (text: string, problems: Problem[]) => {
           const marks = problems.flatMap((p) => diagnostic(p, document.text, firstLine) ?? []);
           // The `id` keeps it apart from what the program wrote to stderr.
@@ -68,7 +48,6 @@ async function start(): Promise<Server> {
         for (const problem of problems)
           if (problem.severity === "warning") print("stderr", told(problem, firstLine));
         if (errors.length > 0) {
-          flush();
           renew();
           return failed(errors.map((e) => told(e, firstLine)).join(""), errors);
         }
@@ -79,7 +58,6 @@ async function start(): Promise<Server> {
           print,
           signal,
         }).finally(renew);
-        flush();
         if (error)
           return failed(
             report(error, firstLine),

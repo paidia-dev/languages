@@ -2,6 +2,7 @@
  * The worker a program runs in. Each run has one of its own (./execute.ts), which starts ECL and
  * ends with the run: whatever the program redefines, fills or never ends, no other run sees.
  */
+import { gatherPrints, type Printed } from "../gather.ts";
 import { type Ecl, type Ending, type Files, startEcl } from "./ecl.ts";
 import type { Item } from "@paidia/protocol";
 
@@ -40,12 +41,6 @@ export interface End {
   macro?: string;
 }
 
-/** What the program printed on one stream. */
-interface Printed {
-  stream: "stdout" | "stderr";
-  text: string;
-}
-
 /**
  * What it sends: what the program prints and other items, as they come, that it waits for a line, then
  * how the call ended.
@@ -61,34 +56,7 @@ let answer: (line: string | null) => void = () => {};
 /** Whether something was printed since the form that is evaluated began. */
 let printed = false;
 
-/**
- * So many writes are sent as they come, and one more for each `GATHER_MS`, as the `print()` of a run
- * does it, which this worker does not have; the others wait for the next that may go. A loop that prints
- * without end would else send faster than the run's worker reads, and a Stop would wait behind it all.
- */
-const SINGLY = 500;
-const GATHER_MS = 40;
-
-/** What waits, in the order written: one text until the stream changes. */
-let pending: Printed[] = [];
-/** How many writes may go now, counted at `counted`. */
-let left = SINGLY;
-let counted = performance.now();
-const flush = () => {
-  if (pending.length > 0) scope.postMessage({ printed: pending });
-  pending = [];
-};
-const print = (stream: Printed["stream"], text: string) => {
-  const last = pending.at(-1);
-  if (last?.stream === stream) last.text += text;
-  else pending.push({ stream, text });
-  const now = performance.now();
-  left = Math.min(SINGLY, left + (now - counted) / GATHER_MS);
-  counted = now;
-  if (left < 1) return;
-  left--;
-  flush();
-};
+const { print, flush } = gatherPrints((printed) => scope.postMessage({ printed }));
 /** What is printed before it is sent first. */
 const send = (said: Said) => {
   flush();

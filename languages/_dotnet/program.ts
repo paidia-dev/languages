@@ -2,10 +2,9 @@
  * Runs one compiled program in a .NET runtime (./host/Host.cs is the part inside it), and passes on
  * what it prints as it prints it.
  */
+import { gatherPrints, type Printed } from "../gather.ts";
 import { ABORTED, died } from "./messages.ts";
 import { type Files, startRuntime } from "./runtime.ts";
-
-export type Stream = "stdout" | "stderr";
 
 export interface Job {
   /** The runtime, and every assembly the program needs, itself as `Program.dll`. */
@@ -22,7 +21,7 @@ export interface Ended {
 }
 
 /** What a run says: what the program prints, what is said of it, and how it ended or could not run. */
-export type Said = { stream: Stream; text: string } | { note: string } | { failed: string } | Ended;
+export type Said = { printed: Printed[] } | { note: string } | { failed: string } | Ended;
 
 interface Exports {
   Playground: { Host: { Run(argv: string[], input: Uint8Array, symbols: Uint8Array): void } };
@@ -34,12 +33,8 @@ const KEPT = 64 * 1024;
 /** The line with which the runtime itself begins to say why it ends. .NET's own has a small `e`. */
 const LAST_WORDS = "Unhandled Exception:\n";
 
-/** How many writes are sent as they come, before they are gathered for so many milliseconds. */
-const SINGLY = 10_000;
-const GATHER_MS = 40;
-
 /** Decodes a stream of bytes, some at a time. */
-function gather(show: (text: string) => void) {
+function decoded(show: (text: string) => void) {
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const bytes = new Uint8Array(8192);
   let length = 0;
@@ -64,25 +59,16 @@ export async function runProgram(job: Job, say: (said: Said) => void): Promise<E
   /** What may be the runtime's last words, until the end says whose they are. */
   let held = "";
 
-  let waiting: { stream: Stream; text: string } = { stream: "stdout", text: "" };
-  let writes = 0;
-  let sent = 0;
-  const send = () => {
-    if (waiting.text !== "") say(waiting);
-    waiting = { ...waiting, text: "" };
-    sent = performance.now();
-  };
-  const print = (stream: Stream, text: string) => {
+  const prints = gatherPrints((printed) => say({ printed }));
+  const print = (stream: Printed["stream"], text: string) => {
     if (stream === "stderr") errors = (errors + text).slice(-KEPT);
-    if (stream !== waiting.stream) send();
-    waiting = { stream, text: waiting.text + text };
-    if (writes++ < SINGLY || performance.now() - sent > GATHER_MS) send();
+    prints.print(stream, text);
   };
   // What the runtime still writes when the program is over is not the program's.
-  const stdout = gather((text) => {
+  const stdout = decoded((text) => {
     if (over === undefined) print("stdout", text);
   });
-  const stderr = gather((text) => {
+  const stderr = decoded((text) => {
     if (over !== undefined) return;
     if (held !== "" || text === LAST_WORDS) held += text;
     else print("stderr", text);
@@ -90,7 +76,7 @@ export async function runProgram(job: Job, say: (said: Said) => void): Promise<E
   const flush = (stream = true) => {
     stdout.send(stream);
     stderr.send(stream);
-    send();
+    prints.flush();
   };
   const note = (note: string) => {
     flush();
@@ -140,6 +126,6 @@ export async function runProgram(job: Job, say: (said: Said) => void): Promise<E
   // As a shell sees it: the last eight bits.
   const ended = (over ?? code) & 0xff;
   if (ended !== 0 && ended !== ABORTED) note(`Exit code ${ended}.\n`);
-  send();
+  prints.flush();
   return { code: ended, errors };
 }

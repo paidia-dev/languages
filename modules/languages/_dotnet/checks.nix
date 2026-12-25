@@ -25,6 +25,7 @@ let
     ../../../languages/_dotnet/results.check.ts
     ../../../languages/_dotnet/libraries.check.ts
     (root + "/behaviour.check.ts")
+    ../../../languages/late-lines.check.ts
     (root + "/libraries")
   ];
   task =

@@ -263,6 +263,7 @@ in
             "drawing"
             "interpreter"
             "tokens"
+            "../late-lines.check"
           ];
           script = "node languages/logo/behaviour.check.ts ${logo} ${config.packages.logo-jslogo}";
         };

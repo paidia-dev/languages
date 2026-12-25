@@ -12,7 +12,6 @@
  * Nothing interrupts egglog from outside, so a schedule that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item } from "@paidia/protocol";
 import { serve, type Server, type TextDocument } from "@paidia/worker";
 import { type Engine, loadEngine, type Outcome, VERSION } from "./engine.ts";
 import { errorItems, graphItems, type Verdict, verdicts } from "./items.ts";
@@ -47,41 +46,28 @@ async function start(): Promise<Server> {
     name: "egglog",
     version: VERSION,
     produce: {
-      run: ({ document, emit }) => {
-        let text = "";
+      run: ({ document, emit, print }) => {
         let checks: Verdict[] = [];
-        // Answers are sent at most every 40 ms, but the first at once, and all
-        // before a schedule: one that never ends (the timeout) still shows them.
-        let flushed = Number.NEGATIVE_INFINITY;
+        let sent = Number.NEGATIVE_INFINITY;
+        // The verdicts in a row are one item, after what was printed before them. `emit` sends first what
+        // `print` still holds.
         const flush = () => {
-          const items: Item[] = [];
-          if (text !== "") {
-            items.push({ kind: "text/x-ansi", data: { stream: "stdout", text } });
-          }
-          if (checks.length > 0) items.push(verdicts(checks));
-          text = "";
+          emit(checks.length > 0 ? [verdicts(checks)] : []);
           checks = [];
-          if (items.length > 0) emit(items);
-          flushed = performance.now();
+          sent = performance.now();
         };
         const outcome = execute(document, (kind, answer) => {
-          if (kind === "schedule") {
-            flush();
-            return;
-          }
-          if (kind === "check") checks.push(JSON.parse(answer) as Verdict);
+          if (kind === "check") {
+            checks.push(JSON.parse(answer) as Verdict);
+            // A check may be slow, and says nothing before it begins.
+            if (performance.now() - sent > 40) flush();
+          } else if (kind === "schedule") flush();
           else {
-            // The verdicts so far come before what is printed after them.
             if (checks.length > 0) flush();
-            if (kind === "out") text += answer;
-            else {
-              flush();
-              emit([
-                { kind: "text/x-ansi", data: { stream: "stderr", text: `warning: ${answer}\n` } },
-              ]);
-            }
+            if (kind === "out") print("stdout", answer);
+            else print("stderr", `warning: ${answer}\n`);
+            sent = performance.now();
           }
-          if (performance.now() - flushed > 40) flush();
         });
         flush();
         return outcome.report === null

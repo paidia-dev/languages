@@ -8,6 +8,7 @@
  */
 import { startPackage } from "@paidia/core/conformance";
 import type { Diagnostic } from "@paidia/worker";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -102,6 +103,19 @@ await expect(
   "error",
 );
 await expect("and the next run works", () => stdout("&p 1\n&exit 0\n&p 2\n"), "1\n");
+
+await expect(
+  "one that printed much and then computes shows each line as it prints it",
+  async () => ({
+    status: "ok",
+    printed: await lateLines(
+      pkg,
+      ["≡&p⇡600", "◌⍢(+1|<3000000)0", '&p "step"', '&p "loss"', "⍢(+1|≥0)0"].join("\n"),
+      600,
+    ),
+  }),
+  "step loss",
+);
 
 await pkg.close();
 if (failed > 0) {

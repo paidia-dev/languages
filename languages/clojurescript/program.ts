@@ -8,7 +8,7 @@
  * `SETTLE_MS` after the last form. What still waits is dropped. An error ends the run at once: a
  * form's, a timer's, or that of a promise nothing handles.
  */
-import type { Print, Stream } from "../javascript/console.ts";
+import { gatherPrints, type Printed } from "../gather.ts";
 import { type Loaded, newInstance, type Unit } from "./instance.ts";
 import { newWorld } from "./world.ts";
 
@@ -38,28 +38,14 @@ export interface Stop {
 }
 
 /** What it sends: what the program prints, then how it ended. */
-export type Said = { stream: Stream; text: string } | { value: string | null } | { stop: Stop };
+export type Said = { printed: Printed[] } | { value: string | null } | { stop: Stop };
 
 /** How long a run goes on for what the program left waiting, as in the JavaScript package. */
 const SETTLE_MS = 15_000;
-/** How many writes are sent as they come, before they are gathered. */
-const SINGLY = 10_000;
 
 const scope = globalThis as unknown as EventTarget & { postMessage(said: Said): void };
 
-let pending: { stream: Stream; text: string } = { stream: "stdout", text: "" };
-let writes = 0;
-let flushed = 0;
-const flush = () => {
-  if (pending.text !== "") scope.postMessage(pending);
-  pending = { ...pending, text: "" };
-  flushed = performance.now();
-};
-const print: Print = (stream, text) => {
-  if (stream !== pending.stream) flush();
-  pending = { stream, text: pending.text + text };
-  if (writes++ < SINGLY || performance.now() - flushed > 40) flush();
-};
+const { print, flush } = gatherPrints((printed) => scope.postMessage({ printed }));
 
 let failure: { error: unknown } | undefined;
 const failed = (error: unknown) => {

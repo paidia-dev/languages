@@ -332,7 +332,10 @@ in
         php-input = config.npmTask {
           name = "php-input";
           full = true;
-          files = [ (root + "/input.check.ts") ];
+          files = [
+            (root + "/input.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           script = "TZ=America/New_York node languages/php/input.check.ts ${package}";
         };
 

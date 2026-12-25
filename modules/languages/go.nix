@@ -556,7 +556,10 @@ in
         "${id}-behaviour" = config.npmTask {
           name = "go-behaviour";
           full = true;
-          files = [ (root + "/behaviour.check.ts") ];
+          files = [
+            (root + "/behaviour.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           script = "node languages/go/behaviour.check.ts ${package}";
         };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } {

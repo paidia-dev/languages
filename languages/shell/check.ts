@@ -10,7 +10,6 @@ import { mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
-import { applyItems } from "@paidia/core/items";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
@@ -49,7 +48,7 @@ async function produce(
     { timeoutMs: 120_000, ...(signal && { signal }) },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
-  const items = applyItems([], result.items);
+  const { items } = result;
   const written = items
     .filter((i) => i.kind === "text/x-ansi")
     .map((i) => i.data as { stream: string; text: string });

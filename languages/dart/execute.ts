@@ -3,14 +3,15 @@
  * one that never ends is stopped with its worker, and the compiler stays warm. The next run's
  * worker is started once a run has ended, while the reader looks at the output.
  */
+import type { Printed } from "../gather.ts";
 import { nested } from "../nested.ts";
-import type { Job, Print, Said, Stream } from "./program.ts";
+import type { Job, Said } from "./program.ts";
 
-export type Ended = Exclude<Said, Print[]>;
+export type Ended = Exclude<Said, Printed[]>;
 
 export type Execute = (
   job: Job,
-  print: (stream: Stream, text: string) => void,
+  print: (stream: Printed["stream"], text: string) => void,
   signal: AbortSignal,
 ) => Promise<Ended>;
 

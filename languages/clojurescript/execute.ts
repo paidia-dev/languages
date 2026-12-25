@@ -48,13 +48,13 @@ export async function loadExecute(): Promise<Execute> {
     // What the compiler knows of the places stays here.
     const units = program.units.map((unit): Unit => ({ ...unit, places: undefined }));
     try {
-      const said = await new Promise<Exclude<Said, { stream: unknown }>>((resolve, reject) => {
+      const said = await new Promise<Exclude<Said, { printed: unknown }>>((resolve, reject) => {
         const stop = () => reject(new Error("The run was stopped"));
         if (signal.aborted) stop();
         signal.addEventListener("abort", stop, { once: true });
         worker.listen(
           (said: Said) => {
-            if ("stream" in said) print(said.stream, said.text);
+            if ("printed" in said) for (const { stream, text } of said.printed) print(stream, text);
             else resolve(said);
           },
           (message) =>

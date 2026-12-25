@@ -11,6 +11,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
+import { lateLines } from "../late-lines.check.ts";
 import type { Reference } from "./names.ts";
 
 const [dir, math] = process.argv.slice(2);
@@ -118,6 +119,23 @@ expect(
   /took longer/.test(ended) && shown.includes("(check (Num 0))"),
   `${ended} ${shown}`,
 );
+
+const facts = Array.from({ length: 250 }, (_, i) => `(e ${i})\n`).join("");
+const late = await lateLines(
+  pkg,
+  [
+    `(relation e (i64)) (relation step (i64)) (relation loss (i64))\n${facts}(step 1) (loss 1) (loss 2)`,
+    ..."(print-size e)|".repeat(600).split("|"),
+    // Each asks for a sum that is not there, of all of three and of five numbers.
+    "(fail (check (e a) (e b) (e c) (= (+ a (+ b c)) -1)))",
+    "(print-size step)",
+    "(print-size loss)",
+    "(check (e a) (e b) (e c) (e d) (e f) (= (+ a (+ b (+ c (+ d f)))) -1))",
+  ].join("\n"),
+  600,
+  "2",
+);
+expect("one that printed much and then checks shows each answer as it comes", late === "1 2", late);
 
 const proofs = await produce(await readFile(math, "utf8"));
 expect("a schedule ends at its goal", /^ok\n/.test(proofs), proofs.slice(-600));

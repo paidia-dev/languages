@@ -20,8 +20,6 @@ import { runFiles } from "./files.ts";
 import { diagnostics, isError, stopped } from "./messages.ts";
 import { PrintedPage } from "./page.ts";
 
-type Stream = "stdout" | "stderr";
-
 /** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
@@ -36,23 +34,11 @@ async function start(): Promise<Server> {
   return {
     name: "php",
     produce: {
-      run: async ({ document, emit, stdin, argv, signal }) => {
+      run: async ({ document, print, stdin, argv, signal }) => {
         // The only wait: from here on a run holds the worker until it ends.
         const php = await instance();
         signal.throwIfAborted();
 
-        let pending: { stream: Stream; text: string } | undefined;
-        // The first 50 writes are sent at once, for a program that then never ends (the timeout) to
-        // show them whole: PHP writes a message in several pieces. What follows is sent at most
-        // every 40 ms.
-        let atOnce = 50;
-        let flushed = 0;
-        const flush = () => {
-          if (pending === undefined) return;
-          emit([{ kind: "text/x-ansi", data: pending }]);
-          pending = undefined;
-          flushed = performance.now();
-        };
         const { hidden, code } = runFiles(document);
 
         const page = new PrintedPage();
@@ -64,18 +50,14 @@ async function start(): Promise<Server> {
             ...(argv === undefined ? {} : { argv }),
             write(stream, text) {
               if (stream === "stdout") page.add(text);
-              if (pending !== undefined && pending.stream !== stream) flush();
-              pending = { stream, text: (pending?.text ?? "") + text };
-              if (atOnce-- > 0 || performance.now() - flushed > 40) flush();
+              print(stream, text);
             },
           });
         } catch (error) {
-          flush();
           const why = stopped(error);
           if (why === undefined) throw error;
           return { status: "error", items: [stderr(`PHP stopped: ${why}.\n`)] };
         }
-        flush();
 
         const items: Item[] = [];
         if (page.text !== undefined) items.push({ kind: "text/html", data: page.text });

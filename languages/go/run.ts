@@ -3,8 +3,7 @@
  *
  * - `run` links the program and runs it in this worker (./process.ts): goroutines take turns on its
  *   one thread, and a sleep or a read lets the worker go on.
- *   - What it writes comes as it runs, as `text/x-ansi`, standard error apart: its first writes at
- *     once, so that they show even if it then computes for ever.
+ *   - What it writes comes as it runs, as `text/x-ansi`, standard error apart.
  *   - It reads the reader's input text, or, where the page gives none, asks for each line as it
  *     needs it (`playground/input`); its arguments are `os.Args[1:]`.
  *   - It has files of its own, in memory, in an empty directory, gone with the run, as is what it
@@ -47,11 +46,6 @@ import {
 import { type Ended, run, shareGlobals } from "./process.ts";
 import { loadToolchain, type Toolchain } from "./toolchain.ts";
 
-/** How many writes are sent at once; after them what a program writes is gathered for `FLUSH_MS`. */
-const AT_ONCE = 50;
-const FLUSH_MS = 40;
-/** The longest text an item grows to, in characters. */
-const LONGEST = 16 * 1024;
 /** How much of standard error is kept to find where the program stopped, in characters. */
 const KEPT = 64 * 1024;
 
@@ -61,43 +55,17 @@ const ZONEINFO = `${GOROOT}/lib/time/zoneinfo.zip`;
 const encoder = new TextEncoder();
 
 /** The program's standard streams on the run's items. */
-function streams({ emit, stdin, input }: ProduceContext) {
+function streams({ print, stdin, input }: ProduceContext) {
   const names = { 1: "stdout", 2: "stderr" } as const;
   const decoder = () => new TextDecoder("utf-8", { ignoreBOM: true });
   const decoders = { 1: decoder(), 2: decoder() };
-  let pending: { stream: 1 | 2; text: string } | undefined;
-  /** The last item sent, and how many were. */
-  let last: { id: string; stream: 1 | 2; text: string } | undefined;
-  let sent = 0;
-  let flushed = Number.NEGATIVE_INFINITY;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let errors = "";
   let network = false;
 
-  const flush = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    if (pending === undefined) return;
-    const { stream, text } = pending;
-    pending = undefined;
-    flushed = performance.now();
-    sent++;
-    // Text in a row is one item, sent again as it grows. Longer text has no id: the worker library
-    // cuts it to fit messages.
-    if (last?.stream === stream && last.text.length + text.length <= LONGEST) last.text += text;
-    else last = { id: `text-${sent}`, stream, text };
-    const item = { kind: "text/x-ansi", data: { stream: names[stream], text: last.text } };
-    emit([last.text.length > LONGEST ? item : { ...item, id: last.id, op: "replace" }]);
-  };
   const show = (stream: 1 | 2, text: string) => {
-    if (text === "") return;
     if (stream === 2) errors = (errors + text).slice(-KEPT);
     network ||= seeksNetwork(text);
-    if (pending !== undefined && pending.stream !== stream) flush();
-    pending = { stream, text: (pending?.text ?? "") + text };
-    if (sent < AT_ONCE || performance.now() - flushed > FLUSH_MS) flush();
-    // A program that waits writes nothing more: the rest goes when the worker is next free.
-    else timer ??= setTimeout(flush, FLUSH_MS);
+    print(names[stream], text);
   };
 
   // The input text whole, or the reader line by line.
@@ -107,7 +75,6 @@ function streams({ emit, stdin, input }: ProduceContext) {
     write: (stream, bytes) => show(stream, decoders[stream].decode(bytes, { stream: true })),
     read: async (max) => {
       if (asks && (rest === undefined || rest.length === 0)) {
-        flush();
         const line = await input();
         rest = line === null ? new Uint8Array(0) : encoder.encode(`${line}\n`);
       }
@@ -122,7 +89,7 @@ function streams({ emit, stdin, input }: ProduceContext) {
     show(2, decoders[2].decode());
     if (network) show(2, "A program here has no network: it reaches only its own servers.\n");
   };
-  return { stdio, show, end, flush, errors: () => errors };
+  return { stdio, show, end, errors: () => errors };
 }
 
 function start(toolchain: Toolchain): Server {
@@ -167,7 +134,7 @@ function start(toolchain: Toolchain): Server {
         const linked = await toolchain.link(result, signal);
         if (!linked.ok) return failed(linked.output, source);
 
-        const { stdio, show, end, flush, errors } = streams(context);
+        const { stdio, show, end, errors } = streams(context);
         // Through `syscall/js` a program can wait for the browser's own events, and set globals.
         const js = result.imports.has("syscall/js");
         const restore = js ? shareGlobals() : undefined;
@@ -192,7 +159,6 @@ function start(toolchain: Toolchain): Server {
           if (code !== 0) show(2, `exit status ${code}\n`);
         } finally {
           restore?.();
-          flush();
         }
         if (code === 0) return "ok";
         const place = stopped(errors(), source);

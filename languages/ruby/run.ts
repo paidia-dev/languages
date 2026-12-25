@@ -48,9 +48,6 @@ const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 /** What `types` shows for a program without them. */
 const NO_TYPES = "# The program defines no class, module, method or constant.\n";
 
-/** How many writes of a run are sent one by one; `puts` makes two of a line. */
-const EAGER = 100;
-
 const json = <T>(path: string) => fetch(path).then((r) => r.json() as Promise<T>);
 
 async function start(): Promise<Server> {
@@ -149,31 +146,15 @@ async function start(): Promise<Server> {
     version: config.version,
     produce: {
       run: (context) => {
-        const { emit, stdin, argv } = context;
+        const { emit, print, stdin, argv } = context;
         const text = parts(context);
         const root = files(text);
 
         const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
-        let pending: { stream: Stream; text: string } | undefined;
         let printed = "";
-        // The first writes are sent at once, so that a program that then never ends shows them. After
-        // those, output is sent at most every 40 ms and when the program sleeps: what such a program
-        // wrote last, within 40 ms of the write before, is lost.
-        let writes = 0;
-        let flushed = Number.NEGATIVE_INFINITY;
-        const flush = () => {
-          if (pending === undefined) return;
-          const item: Item = { kind: "text/x-ansi", data: pending };
-          pending = undefined;
-          flushed = performance.now();
-          emit([item]);
-        };
         const write = (stream: Stream, text: string) => {
-          if (text === "") return;
           if (stream === "stderr") printed = (printed + text).slice(-20_000);
-          if (pending !== undefined && pending.stream !== stream) flush();
-          pending = { stream, text: (pending?.text ?? "") + text };
-          if (++writes <= EAGER || performance.now() - flushed > 40) flush();
+          print(stream, text);
         };
 
         let code: number;
@@ -190,7 +171,8 @@ async function start(): Promise<Server> {
             {
               write: (stream, chunk) =>
                 write(stream, decoders[stream].decode(chunk, { stream: true })),
-              idle: flush,
+              // What was printed before the program sleeps is shown first.
+              idle: () => emit([]),
             },
           );
         } catch (error) {
@@ -200,7 +182,6 @@ async function start(): Promise<Server> {
         }
         for (const stream of ["stdout", "stderr"] as const)
           write(stream, decoders[stream].decode());
-        flush();
         if (code === 0) return "ok";
 
         return {

@@ -18,6 +18,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { allowance, type Printed } from "../gather.ts";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
 import { diagnostics, problems, stopped } from "./messages.ts";
 import { scan } from "./scan.ts";
@@ -28,8 +29,6 @@ interface Config {
   /** What R's own device draws on, in points. */
   page: { width: number; height: number };
 }
-
-type Stream = "stdout" | "stderr";
 
 /** A piece of R's tree (editor.R): places from 1, both ends included. */
 interface Piece {
@@ -87,10 +86,12 @@ async function start(): Promise<Server> {
         for (;;) {
           signal.throwIfAborted();
           let count = 0;
-          let pending: { stream: Stream; text: string } | undefined;
-          // The first 50 lines are sent at once, for a program that then never ends (the timeout) to
-          // show them whole. The rest is sent at most every 40 ms: R writes each field of a table alone.
-          let atOnce = 50;
+          let pending: Printed | undefined;
+          // Not by `print`: another library may have the program start again, and only an item with an `id`
+          // can be withdrawn. Such an item joins no other: a page sets it apart, and R writes each field of a
+          // table alone. So what goes at once is whole lines, and few of them; a part of a line goes 40 ms
+          // after the last item or later.
+          const may = allowance(50);
           let flushed = 0;
           const flush = () => {
             if (pending === undefined) return;
@@ -113,8 +114,7 @@ async function start(): Promise<Server> {
               write(stream, text) {
                 if (pending !== undefined && pending.stream !== stream) flush();
                 pending = { stream, text: (pending?.text ?? "") + text };
-                if (performance.now() - flushed > 40 || (text.endsWith("\n") && atOnce-- > 0))
-                  flush();
+                if (performance.now() - flushed > 40 || (text.endsWith("\n") && may())) flush();
               },
               plot(page, svg) {
                 flush();

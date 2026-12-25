@@ -7,14 +7,13 @@
  * stack trace in Dart's own lines. The run ends as a Dart process does: when `main` has returned
  * and no timer waits, at `exit`, or at an error that nothing caught.
  */
+import { gatherPrints, type Printed } from "../gather.ts";
 import { importModule } from "../javascript/module.ts";
 import { own, trace } from "./places.ts";
 import { reader, type SourceMap } from "./stack.ts";
 import { setBase } from "./world.ts";
 
 declare const __DART_VERSION__: string;
-
-export type Stream = "stdout" | "stderr";
 
 /** What the worker is sent, once. */
 export interface Job {
@@ -28,15 +27,9 @@ export interface Job {
   input: string;
 }
 
-/** A text of one stream. */
-export interface Print {
-  stream: Stream;
-  text: string;
-}
-
 /** What it sends: what the program prints, in its order, then how it ended. */
 export type Said =
-  | Print[]
+  | Printed[]
   | { exit: number }
   /** An error nothing caught, in Dart's words, and its trace. */
   | { error: string; trace: string };
@@ -62,47 +55,16 @@ const scope = globalThis as unknown as EventTarget & {
 /** The browser's own: the program's are below. */
 const { setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask } = scope;
 
-/**
- * The rule of the framework's `print`, which cannot reach this worker: the first writes are sent as
- * they come, then one message each `HOLD_MS`, which earns one write back. What waits is sent by a
- * timer, or by the next write of a program that never waits.
- */
-const QUICK_WRITES = 500;
-const HOLD_MS = 40;
-
 let ended = false;
-let held: Print[] = [];
-let left = QUICK_WRITES;
-let counted = performance.now();
-let timer: number | undefined;
-const flush = () => {
-  if (held.length > 0) scope.postMessage(held);
-  held = [];
-};
-const due = () => {
-  const now = performance.now();
-  left = Math.min(QUICK_WRITES, left + (now - counted) / HOLD_MS);
-  counted = now;
-  clearTimeout(timer);
-  timer = undefined;
-  if (left < 1) timer = setTimeout(due, HOLD_MS);
-  else if (held.length > 0) {
-    left--;
-    flush();
-  }
-};
-const print = (stream: Stream, text: string) => {
-  if (ended || text === "") return;
-  const last = held.at(-1);
-  if (last?.stream === stream) last.text += text;
-  else held.push({ stream, text });
-  if (timer === undefined || performance.now() - counted >= HOLD_MS) due();
+const prints = gatherPrints((printed) => scope.postMessage(printed));
+const print = (stream: Printed["stream"], text: string) => {
+  if (!ended) prints.print(stream, text);
 };
 
 const end = (said: Said) => {
   if (ended) return;
   for (const stream of ["stdout", "stderr"] as const) print(stream, decoders[stream].decode());
-  flush();
+  prints.flush();
   ended = true;
   scope.postMessage(said);
 };
@@ -214,7 +176,7 @@ const host = {
   readByte: () => input[read++] ?? -1,
   /** Nothing can wait here but by counting the time. */
   sleep: (ms: number) => {
-    flush();
+    prints.flush();
     for (const over = performance.now() + ms; performance.now() < over; );
   },
   exit: (code: number) => {

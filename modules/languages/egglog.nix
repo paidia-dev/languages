@@ -315,7 +315,10 @@ in
         egglog-behaviour = config.npmTask {
           name = "egglog-behaviour";
           full = true;
-          files = [ (root + "/behaviour.check.ts") ];
+          files = [
+            (root + "/behaviour.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           # egglog's own programs are in its crate's tests.
           script = ''
             tests=$(echo ${cargoVendorDir}/*/egglog-${locked "egglog"}/tests)

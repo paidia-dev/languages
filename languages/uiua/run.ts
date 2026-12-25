@@ -13,41 +13,17 @@ import { serve, type Server } from "@paidia/worker";
 import { loadEngine } from "./engine.ts";
 import { remarkItems, valueItems } from "./values.ts";
 
-/** How many writes are sent as they come, before they are gathered. */
-const AT_ONCE = 100;
-
 async function start(): Promise<Server> {
   const engine = await loadEngine();
   return {
     name: "uiua",
     version: engine.version,
     produce: {
-      run: ({ document: { text: all, firstLine, codeStart }, emit, stdin, argv }) => {
+      run: ({ document: { text: all, firstLine, codeStart }, print, stdin, argv }) => {
         const [hidden, code] = [all.slice(0, codeStart), all.slice(codeStart)];
-
-        let pending = { stream: 1, text: "" };
-        // A program that never ends (the timeout) shows what it printed before, but for the end of
-        // a burst: the first writes go at once, a later one only 40 ms after the last that went.
-        let writes = 0;
-        let flushed = 0;
-        const flush = () => {
-          if (pending.text === "") return;
-          const stream = pending.stream === 2 ? "stderr" : "stdout";
-          emit([{ kind: "text/x-ansi", data: { stream, text: pending.text } }]);
-          pending = { ...pending, text: "" };
-          flushed = performance.now();
-        };
-        const outcome = (() => {
-          try {
-            return engine.run(hidden, code, argv ?? [], stdin ?? "", (stream, text) => {
-              if (stream !== pending.stream) flush();
-              pending = { stream, text: pending.text + text };
-              if (writes++ < AT_ONCE || performance.now() - flushed > 40) flush();
-            });
-          } finally {
-            flush();
-          }
-        })();
+        const outcome = engine.run(hidden, code, argv ?? [], stdin ?? "", (stream, text) => {
+          print(stream === 2 ? "stderr" : "stdout", text);
+        });
         return {
           status: outcome.ok ? "ok" : "error",
           items: [...valueItems(outcome.values), ...remarkItems(outcome, firstLine)],

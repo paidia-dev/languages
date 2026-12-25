@@ -19,7 +19,6 @@ import { run } from "./engine.ts";
 import { fileTree } from "./files.ts";
 import { located, SCRIPT, scriptLines } from "./messages.ts";
 import { check } from "./shellcheck.ts";
-import { writer, written } from "./writer.ts";
 
 interface Config {
   version: string;
@@ -27,6 +26,13 @@ interface Config {
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const TREE = "application/vnd.playground.tree+json";
+
+/** How the script ended. The `id` keeps it apart from what the script wrote to stderr. */
+const ended = (text: string): Item => ({
+  kind: "text/x-ansi",
+  id: "end",
+  data: { stream: "stderr", text },
+});
 
 const compile = (file: string) =>
   fetch(file)
@@ -43,10 +49,9 @@ async function start(config: Config): Promise<Server> {
     version: config.version,
     sideBySide: ["run", "check"],
     produce: {
-      run: async ({ document, emit, stdin, argv, signal }) => {
+      run: async ({ document, print, stdin, argv, signal }) => {
         const { text: script, firstLine, files } = document;
         let errors = "";
-        const out = writer(emit);
         const outcome = await run(
           shell,
           {
@@ -58,16 +63,16 @@ async function start(config: Config): Promise<Server> {
           },
           (stream, raw) => {
             if (stream === "stderr" && errors.length < 100_000) errors += raw;
-            out.write(stream, stream === "stderr" ? scriptLines(raw, firstLine) : raw);
+            print(stream, stream === "stderr" ? scriptLines(raw, firstLine) : raw);
           },
           signal,
-        ).finally(out.flush);
+        );
 
         const items: Item[] = [];
         if ("stopped" in outcome) {
-          items.push(written("stderr", `${SCRIPT}: ${outcome.stopped}\n`));
+          items.push(ended(`${SCRIPT}: ${outcome.stopped}\n`));
         } else if (outcome.status !== 0) {
-          items.push(written("stderr", `The script exited with status ${outcome.status}.\n`));
+          items.push(ended(`The script exited with status ${outcome.status}.\n`));
         }
         const ok = "status" in outcome && outcome.status === 0;
         const places = located(script, errors, ok ? 2 : 1);

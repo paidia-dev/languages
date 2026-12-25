@@ -152,6 +152,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) ../../languages/_dotnet)
+            ../../languages/gather.ts
             ../../languages/nested.ts
           ];
           script = ''

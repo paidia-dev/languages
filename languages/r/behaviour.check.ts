@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
+import { lateLines } from "../late-lines.check.ts";
 import { shown } from "./shown.ts";
 
 const [dir] = process.argv.slice(2);
@@ -395,6 +396,18 @@ await check("the editor: completion, hover and arguments, of R's and of the text
     /half <- function\(n\)/,
   );
   assert.equal(await hover("# me|an\n"), undefined);
+});
+
+await check("one that printed much and then computes shows each line as it prints it", async () => {
+  const text = [
+    'for (i in 1:600) cat(i, "\\n")',
+    "start <- Sys.time()",
+    "while (Sys.time() - start < 0.5) {}",
+    'cat("step\\n")',
+    'cat("loss\\n")',
+    "repeat {}",
+  ].join("\n");
+  assert.equal(await lateLines(pkg, text, 600), "step loss");
 });
 
 await pkg.close();

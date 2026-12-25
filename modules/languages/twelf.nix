@@ -100,6 +100,7 @@ in
         twelf-workers = config.npmTask {
           name = "twelf-workers";
           files = [
+            ../../languages/gather.ts
             ../../languages/nested.ts
             ../../languages/twelf/source.json
             (lib.fileset.fileFilter (
@@ -137,6 +138,7 @@ in
           full = true;
           files = [
             (../../languages/twelf + "/verify.ts")
+            ../../languages/late-lines.check.ts
             (../../languages/twelf + "/examples")
           ];
           script = "node languages/twelf/verify.ts ${twelf} languages/twelf/examples";

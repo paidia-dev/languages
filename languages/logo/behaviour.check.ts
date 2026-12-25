@@ -16,6 +16,7 @@ import { isDeepStrictEqual } from "node:util";
 import { runInThisContext } from "node:vm";
 import { startPackage } from "@paidia/core/conformance";
 import type { Manifest } from "@paidia/protocol";
+import { lateLines } from "../late-lines.check.ts";
 import { Drawing } from "./drawing.ts";
 import { loadLogo, type Statements, type Stream } from "./interpreter.ts";
 import { inside, type Token, tokenize } from "./tokens.ts";
@@ -102,6 +103,21 @@ expect(
   "a step too far to go round the canvas",
   (await run("setxy 1e300 1\n")).text,
   "main.logo:1:1: A turtle cannot go as far as 1e+300\n",
+);
+expect(
+  "one that printed much and then computes shows each line as it prints it",
+  await lateLines(
+    pkg,
+    [
+      "repeat 600 [print repcount]",
+      'repeat 500000 [make "i 1]',
+      'print "step',
+      'print "loss',
+      'forever [make "i 1]',
+    ].join("\n"),
+    600,
+  ),
+  "step loss",
 );
 const long = 'right 90 forward 100 repeat 20000 [make "i 1] print pos\n';
 const alone = await run(long);

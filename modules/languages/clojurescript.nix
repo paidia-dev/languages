@@ -225,6 +225,7 @@ in
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
             # Its worker, how a program becomes a module, and what its console prints.
+            (root + "/../gather.ts")
             (root + "/../nested.ts")
             (root + "/../javascript/module.ts")
             (root + "/../javascript/console.ts")
@@ -273,7 +274,10 @@ in
         clojurescript-behaviour = config.npmTask {
           name = "clojurescript-behaviour";
           full = true;
-          files = [ (root + "/behaviour.check.ts") ];
+          files = [
+            (root + "/behaviour.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           script = "node languages/clojurescript/behaviour.check.ts ${clojurescript}";
         };
       };

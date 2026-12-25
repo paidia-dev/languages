@@ -434,7 +434,10 @@ in
         ruby-behaviour = config.npmTask {
           name = "ruby-behaviour";
           full = true;
-          files = [ (root + "/behaviour.check.ts") ];
+          files = [
+            (root + "/behaviour.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           script = "node languages/ruby/behaviour.check.ts ${ruby}";
         };
       };

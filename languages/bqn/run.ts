@@ -24,9 +24,6 @@ const stderr = (text: string): Item => ({
   data: { stream: "stderr", text },
 });
 
-/** How many writes are sent as they come, before they are gathered. */
-const AT_ONCE = 100;
-
 /** Whether the REPL would show the program's value: not an assignment's, nor what `•Show` printed. */
 function shows(text: string): boolean {
   const last = statements(text).at(-1);
@@ -44,7 +41,7 @@ async function start(): Promise<Server> {
     name: "bqn",
     version: __CBQN_VERSION__,
     produce: {
-      run: async ({ document, emit, stdin, argv }) => {
+      run: async ({ document, print, stdin, argv }) => {
         const { firstLine } = document;
         const seen = document.text.split("\n").slice(firstLine).join("\n");
         /** CBQN counts lines from the first hidden one, the reader from the first they see. */
@@ -53,28 +50,11 @@ async function start(): Promise<Server> {
             Number(n) > firstLine ? `${FILE}:${Number(n) - firstLine}:` : `setup.bqn:${n}:`,
           );
 
-        let pending = { stream: "stdout", text: "" };
-        // A program that never ends (the timeout) shows what it printed before, but for the end of
-        // a burst: the first writes go at once, a later one only 40 ms after the last that went.
-        let writes = 0;
-        let flushed = 0;
-        const flush = () => {
-          if (pending.text === "") return;
-          const { stream, text } = pending;
-          emit([{ kind: "text/x-ansi", data: { stream, text } }]);
-          pending = { stream, text: "" };
-          flushed = performance.now();
-        };
         const outcome = await engine.run(
           document.text,
           { argv: argv ?? [], stdin: stdin ?? "", show: shows(seen) },
-          (stream, text) => {
-            if (stream !== pending.stream) flush();
-            pending = { stream, text: pending.text + text };
-            if (writes++ < AT_ONCE || performance.now() - flushed > 40) flush();
-          },
+          print,
         );
-        flush();
         if (outcome.failure) {
           const mark = diagnostic(outcome.failure, document.text, firstLine);
           return {

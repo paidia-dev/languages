@@ -296,7 +296,10 @@ in
         uiua-input = config.npmTask {
           name = "uiua-input";
           full = true;
-          files = [ (root + "/input.check.ts") ];
+          files = [
+            (root + "/input.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           script = "node languages/uiua/input.check.ts ${uiua}";
         };
 

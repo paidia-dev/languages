@@ -1,4 +1,3 @@
-import { applyItems } from "@paidia/core/items";
 import type { Item } from "@paidia/protocol";
 import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
@@ -15,9 +14,9 @@ const PROGRAM = [
   "",
 ].join("\n");
 
-/** What the script wrote, as the page shows it: an item sent again takes its own place. */
+/** What the script wrote. */
 const texts = (items: Item[]) =>
-  applyItems([], items)
+  items
     .filter((i) => i.kind === "text/x-ansi")
     .map((i) => (i.data as { text: string }).text)
     .join("");

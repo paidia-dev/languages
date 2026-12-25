@@ -9,6 +9,7 @@
  */
 import { startPackage } from "@paidia/core/conformance";
 import { composeDocument } from "@paidia/core/data";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -432,6 +433,26 @@ expect("other tags are text alone", await run("<p><?= 6 * 7 ?></p>"), {
   stdout: "<p>42</p>",
   page: undefined,
 });
+
+expect(
+  "one that printed much and then computes shows each line as it prints it",
+  {
+    stdout: await lateLines(
+      pkg,
+      [
+        "<?php",
+        'for ($i = 0; $i < 600; $i++) echo "$i\\n";',
+        "$start = microtime(true);",
+        "while (microtime(true) - $start < 0.5);",
+        'echo "step\\n";',
+        'echo "loss\\n";',
+        "while (true);",
+      ].join("\n"),
+      600,
+    ),
+  },
+  { stdout: "step loss" },
+);
 
 await pkg.close();
 if (failed > 0) {

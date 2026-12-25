@@ -17,6 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsToText, startPackage } from "@paidia/core/conformance";
 import type { Item, Position } from "@paidia/protocol";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: verify.ts <package-dir> <examples-dir>");
@@ -306,6 +307,23 @@ expect("a syntax error", (await produce("run", "nat : (type.\n")).found, [
     "a run beside an endless search, which is then stopped",
     [beside.status, beside.text, why, after],
     ["ok", await example("search.expected"), "AbortError", true],
+  );
+}
+{
+  // A query with two ways at each step and an answer at none: 18 steps take a while, 60 for ever.
+  const search = (steps: number) => `%query 0 * p ${"(s ".repeat(steps)}z${")".repeat(steps)}.`;
+  const many = Array.from({ length: 10_600 }, (_, i) => `a${i} : type.`);
+  const code = [
+    `${NAT}p : nat -> type.\npl : p (s N) <- p N.\npr : p (s N) <- p N.`,
+    ...many,
+    search(18),
+    "step : type.\nloss : type.",
+    search(60),
+  ];
+  expect(
+    "one that said much and then searches shows each declaration as it is checked",
+    (await lateLines(pkg, code.join("\n"), 0, "loss : type.")).split("  ").at(-1),
+    "step : type. loss : type.",
   );
 }
 {

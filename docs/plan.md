@@ -1343,7 +1343,8 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   `File.chmod`, which raise, and the times of directories, which stay those of their creation (1970
   for the one a program starts in).
 - **Output** goes out at once for the first 100 writes, then in batches of 40 ms. Of a program that
-  writes more and then never ends, the writes of the last 40 ms are lost.
+  writes more and then never ends, the writes of the last 40 ms are lost. **Amended 2026-12-25 (L76).** The framework's
+  `print()` counts them: 500 at once, and one more earned for each 40 ms.
 - **Differs from a desktop:** integers of the machine have 4 bytes (`1.size`, `[1].pack("l!")`), and
   `Math.gamma` can differ in the last digit.
 - **The library.** Ruby's standard library without what needs the missing extensions, and the
@@ -1868,7 +1869,8 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
   without any the reader is asked for each line. The run ends with `exit status N` as `go run` does.
   A panic or a deadlock prints Go's trace and is marked at the reader's line. The first 50 writes
   show at once, later ones every 40 ms, so of a program that then computes without end the lines of
-  its last 40 ms are missing: nothing can send them while it computes.
+  its last 40 ms are missing: nothing can send them while it computes. **Amended 2026-12-25 (L76).** The framework's
+  `print()` counts them: 500 at once, and one more earned for each 40 ms.
 - **A program that waits for ever.** The port waits for JavaScript's events where another system
   reports a deadlock, so the worker tells the runtime once nothing is left to wait for. The runtime
   hears it through `syscall/js`, which every program is therefore linked with. If a goroutine in the
@@ -2250,7 +2252,8 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
 - **Two outputs.** `run` prints what the script writes, both streams in the order written, takes
   `stdin` and `argv`, and says a status other than 0. What goes to one stream in a row is one
   item that grows (`writer.ts`): `printf a; printf b` is one line. The first 50 writes go out at
-  once, so that what a script prints before an endless loop is seen; more are gathered. The places
+  once, so that what a script prints before an endless loop is seen; more are gathered. **Amended 2026-12-25 (L76).**
+  The framework's `print()` does both, and `writer.ts` is gone. The places
   of the shell's errors (warnings if the script ends with status 0) and the files the script leaves
   in its directory are items of other kinds (diagnostics, a tree) of the same run. `check` is ShellCheck's findings as an output of its own,
   for a page that wants only them.
@@ -2569,9 +2572,10 @@ unmodified (L20).
   JavaScript's own types (`extend-type js/Date`), so runs in one worker would see each other's. An
   endless program is stopped with its worker, on Stop or at the limit, and the compiler stays. What
   it printed is shown, but after 10,000 writes output is gathered for 40 ms, so the last lines
-  before an endless loop can be lost. The next run's worker is started once a run has ended, with
-  the libraries loaded: a run costs what it did in one worker, and 0.1 to 0.3 s more only right
-  after another, under a load of 60 to 80.
+  before an endless loop can be lost (amended 2026-12-25, L76: each 40 ms earns one more write,
+  `languages/gather.ts`). The next run's worker is started once a run has ended, with the libraries
+  loaded: a run costs what it did in one worker, and 0.1 to 0.3 s more only right after another,
+  under a load of 60 to 80.
 - **Promises.** `^:async` and `await` work. A run ends when the last form's promise has settled and
   its timeouts have fired, 15 s after the program at the latest; then what still waits is dropped,
   and a line says so, of an interval too. An error in a timer, or in a promise that nothing handles,
@@ -3683,7 +3687,7 @@ which the author allowed for this. The UTF-8 decoder follows Björn Höhrmann's 
   which runs in a worker of its own. A run ends as `dart` does: when `main` is over and no timer
   waits, at `exit`, or at an error that nothing caught. Stop ends that worker only; during a compile, a
   second or two, it drops the result. After 500 writes the output comes every 40 ms, and a loop
-  without end that never waits keeps the last of it.
+  without end that never waits keeps the last of it. **Amended 2026-12-25 (L76).** After 10,000 (`languages/gather.ts`).
 - **`dart:io`** is there as far as a page can give it: the standard streams, the exit code, `sleep`,
   and files in memory by the Dart team's `package:file`, gone after the run. `Platform` has fixed values.
 - **An error's calls** are written as Dart writes them, by the browser's stack and the compiler's
@@ -4099,7 +4103,7 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
   longer by an edit of the built manifest. The framework still loads every file at a worker's start.
 - **Left as they are:** each package's own gathering of prints, which `print()` could replace, and
   outputs that could declare `parts`. **Amended 2026-12-25 (L75).** The gathering that several packages
-  shared is gone, and Lua's.
+  shared is gone, and Lua's. **Amended 2026-12-25 (L76).** So are the others that never earned a write back.
 
 ### L57. Rzk and Twelf (2026-12-22)
 
@@ -5318,3 +5322,28 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   sends to the run's by the same count (500 writes, and one more for each 40 ms): a loop that prints without
   end would send faster than the other reads, and a Stop would wait. More than ten
   languages still gather what their programs print by themselves, Go, PHP and Ruby among them.
+  **Amended 2026-12-25 (L76).** None of these does now but R. The count of a program with a worker of its own is
+  `languages/gather.ts`'s, for Common Lisp too, and it begins with 10,000 writes, not 500.
+
+### L76. Every language prints as the framework does (2026-12-25)
+
+- **The fault.** Twelve languages sent their first writes at once and never earned one back. After a long
+  print, of two lines printed together the second waited for the next write, however long the program
+  computed: a progress line came late, or not before Stop.
+- **`print()`.** BQN, egglog, Go, Logo, PHP, Ruby, the shell and Uiua print by the framework's, and have no
+  buffer, count or timer of their own. Ruby, before a program sleeps, and egglog, before a schedule, send
+  what `print()` holds by an `emit` of nothing. egglog's verdicts in a row stay one item, sent before the
+  next text, before a schedule, or with a check 40 ms after the last.
+- **A program in a worker of its own** (ClojureScript, Common Lisp, C#, F#, Dart, Twelf) posts to the run's
+  worker, which prints. What it posts is counted in `languages/gather.ts` by `print()`'s rule, one more for
+  each 40 ms, but from 10,000 writes, not 500: the run's worker is free to read them, and a burst before
+  an endless loop is shown whole.
+- **R** keeps its own buffer. A library that R finds only as the program runs makes the program start again,
+  and what it had printed is withdrawn, for which each item needs an `id`; `print()` gives none. Items with
+  an `id` do not join, and a page sets each apart: so R sends whole lines at once, and 50 of them, not 500,
+  counted by `gather.ts`.
+- **Left as it is:** `languages/command-worker.ts` (clingo, MiniZinc, Nix), whose count of 500 messages
+  begins anew each second and holds reports as well as text.
+- **Seen by a reader:** a part of a line may come before its end, and lines after a long burst come at once.
+  After more than 500 writes by `print()`, the last of the burst wait for the next write or the end.
+- **Checked** by a case in each language's behaviour or input check (`languages/late-lines.check.ts`).

@@ -380,7 +380,7 @@ expect(
   "one that printed much and then computes shows each line as it prints it",
   await endless(
     [
-      '(dotimes (i 600) (format t "~d~%" i))',
+      '(dotimes (i 10600) (format t "~d~%" i))',
       "(let ((end (+ (get-internal-real-time) (/ internal-time-units-per-second 2))))",
       "  (loop until (> (get-internal-real-time) end)))",
       '(format t "step~%")',
@@ -389,7 +389,7 @@ expect(
     ].join("\n"),
     "alone",
   ),
-  "timeout 602 alone ok\n=> 1",
+  "timeout 10602 alone ok\n=> 1",
 );
 expect(
   "and one that prints without end is stopped too, by its time or by the host's bound on lines",

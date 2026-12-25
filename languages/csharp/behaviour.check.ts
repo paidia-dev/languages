@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { type Range, started } from "../_dotnet/check.ts";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -148,6 +149,18 @@ await check("hover, completion, signatures and formatting", async () => {
     options: { tabSize: 4, insertSpaces: true },
   })) as { newText: string }[];
   assert.ok(edits.length > 0);
+});
+
+await check("one that printed much and then computes shows each line as it prints it", async () => {
+  const text = [
+    "for (var i = 0; i < 10600; i++) Console.WriteLine(i);",
+    "var start = DateTime.Now;",
+    "while ((DateTime.Now - start).TotalSeconds < 0.5) { }",
+    'Console.WriteLine("step");',
+    'Console.WriteLine("loss");',
+    "while (true) { }",
+  ].join("\n");
+  assert.equal(await lateLines(pkg, text, 10_600), "step loss");
 });
 
 end();

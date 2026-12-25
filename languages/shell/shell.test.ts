@@ -1,11 +1,8 @@
-import { applyItems } from "@paidia/core/items";
-import type { Item } from "@paidia/protocol";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fileTree } from "./files.ts";
 import { findings } from "./findings.ts";
 import { located, scriptLines } from "./messages.ts";
 import { definitions, isCommand, wordAt } from "./scan.ts";
-import { AT_ONCE, LONGEST, type Stream, writer } from "./writer.ts";
 
 describe("the shell's messages", () => {
   const errors = "main.sh: line 4: foo: command not found\nls: cannot access 'x'\n";
@@ -138,63 +135,5 @@ describe("the scan", () => {
       "variable a 3",
       "variable b 3",
     ]);
-  });
-});
-
-describe("what a script writes", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  /** A writer, what the page shows of it, and how often it sent. */
-  const page = () => {
-    const seen = { items: [] as Item[], sent: 0 };
-    const out = writer((more) => {
-      seen.sent += 1;
-      seen.items = applyItems(seen.items, more);
-    });
-    return { out, seen, texts: () => seen.items.map((i) => (i.data as { text: string }).text) };
-  };
-  /** The items shown for a few `writes`. */
-  const shown = (...writes: [Stream, string][]) => {
-    const { out, texts } = page();
-    for (const [stream, text] of writes) out.write(stream, text);
-    return texts();
-  };
-
-  it("goes at once while it is little, then every 40 ms", () => {
-    vi.useFakeTimers();
-    const { out, seen, texts } = page();
-    const all = (n: number) => ["x".repeat(n)];
-    for (let i = 0; i < AT_ONCE; i++) out.write("stdout", "x");
-    expect([seen.sent, texts()]).toEqual([AT_ONCE, all(AT_ONCE)]);
-    for (let i = 0; i < 1000; i++) out.write("stdout", "x");
-    expect([seen.sent, texts()]).toEqual([AT_ONCE, all(AT_ONCE)]);
-    vi.advanceTimersByTime(40);
-    expect([seen.sent, texts()]).toEqual([AT_ONCE + 1, all(AT_ONCE + 1000)]);
-    // A pause earns the writes that go at once back.
-    vi.advanceTimersByTime(10_000);
-    out.write("stdout", "x");
-    out.write("stdout", "x");
-    expect([seen.sent, texts()]).toEqual([AT_ONCE + 3, all(AT_ONCE + 1002)]);
-  });
-
-  it("is one item for as long as it is one stream", () => {
-    expect(shown(["stdout", "a"], ["stdout", "b\n"], ["stderr", "c\n"], ["stdout", "d"])).toEqual([
-      "ab\n",
-      "c\n",
-      "d",
-    ]);
-  });
-
-  it("is cut between lines when long", () => {
-    const long = "x\n".repeat(LONGEST);
-    expect(shown(["stdout", "a"], ["stdout", `b\n${long}c`], ["stdout", "d"])).toEqual([
-      "ab\n",
-      long,
-      "cd",
-    ]);
-    const line = "x".repeat(3 * LONGEST);
-    expect(shown(["stdout", "a"], ["stdout", line], ["stdout", "b"]).join("")).toBe(`a${line}b`);
   });
 });
