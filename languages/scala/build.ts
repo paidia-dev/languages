@@ -139,8 +139,12 @@ try {
         formats: ["es"],
         fileName: () => "scala-compiler.js",
       },
-      // One file: a blob: URL has no neighbours to import.
-      rollupOptions: { output: { codeSplitting: false } },
+      rollupOptions: {
+        // One file: a blob: URL has no neighbours to import.
+        output: { codeSplitting: false },
+        // No comment with each file's path: the scratch directory's name differs in each build.
+        experimental: { attachDebugInfo: "none" },
+      },
     },
   });
 

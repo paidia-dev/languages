@@ -126,7 +126,11 @@ try {
       target: "es2022",
       lib: { entry: join(scratch, "entry.mjs"), formats: ["es"], fileName: () => "stdlib.mjs" },
       // `inspect` and `echo` show a value by its class's name: `Error(1)`, not `Error$1(1)`.
-      rolldownOptions: { output: { keepNames: true } },
+      rolldownOptions: {
+        output: { keepNames: true },
+        // No comment with each file's path: the scratch directory's name differs in each build.
+        experimental: { attachDebugInfo: "none" },
+      },
     },
   });
   writeFileSync(join(out, "stdlib.mjs"), readFileSync(join(scratch, "dist/stdlib.mjs")));
