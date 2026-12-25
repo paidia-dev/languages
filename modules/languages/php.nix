@@ -207,7 +207,7 @@ let
           "CC0-1.0"
           "blessing"
           "(GPL-3.0-or-later WITH Bison-exception-2.2)"
-          "PHP-3.01"
+          "SunPro"
           "dtoa"
           "TCL"
           "Apache-1.0"
@@ -222,7 +222,8 @@ let
       src = pkgs.runCommand "playground-php-files" { } ''
         mkdir -p $out/examples
         cp ${php-workers}/{lsp,run}.js $out/
-        cp ${php-wasm}/* $out/
+        cp ${php-wasm}/* ${(php pkgs).licences}/* $out/
+        cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
         cp ${php-stubs} $out/library.json
         cp ${php-grammar}/* $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "php" ])} $out/LICENSE.grammar
@@ -232,7 +233,7 @@ let
             parts = [
               {
                 name = "PHP ${source.version}, whose libmbfl and libbcmath are under the LGPL-2.1-or-later";
-                licence = "PHP-3.01";
+                licence = "BSD-3-Clause";
                 url = "https://www.php.net/distributions/php-${source.version}.tar.xz";
               }
               {

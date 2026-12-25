@@ -7,7 +7,8 @@
 #   libphp    PHP's own objects (its embed library, libphp.a) and its headers
 #   wasm      php.js (Emscripten's loader, a classic script that defines
 #             `createPhp`) and php.wasm, with languages/php/playground.c linked
-#             in; and the licences of all they hold
+#             in
+#   licences  the licences of all they hold
 #
 # The build is the one php.net makes for its manual, whose "Run code" button runs
 # PHP in the reader's browser (github.com/php/web-php, public/js/php-web.wasm):
@@ -196,60 +197,67 @@ let
           -sEXPORTED_RUNTIME_METHODS=ccall,FS,ENV
         # phpinfo() shows the configure line, and libxml2 looks for a catalogue where it was built.
         remove-references-to -t ${deps} -t ${libxml2} -t ${libiconv} $out/php.wasm
-
-        # The licences of what the module holds, each part's own.
-        mkdir src
-        tar xJf ${src} -C src --strip-components=1
-        cd src
-        cp LICENSE $out/php.LICENSE
-        # What PHP's sources take from others: as the release lists it, then the notices that
-        # its list leaves out, from the files themselves (docs/plan.md L36 names the licences).
-        {
-          cat README.REDIST.BINS
-          for f in \
-            Zend/zend_{language_parser.c,simd.h,sort.c,strtod.c} TSRM/LICENSE \
-            main/{php_glob.c,php_io.h,php_open_temporary_file.c,snprintf.c,strlcpy.c} \
-            ext/calendar/gregor.c ext/hash/sha3/generic64lc/{brg_endian.h,KeccakP-1600-opt64.c} \
-            ext/lexbor/lexbor/core/dtoa.c ext/mbstring/php_unicode.c \
-            ext/opcache/zend_accelerator_util_funcs.c ext/standard/libavifinfo/PATENTS \
-            ext/standard/php_crypt_r.c sapi/cli/{php_http_parser.c,ps_title.c}
-          do
-            printf '\n\n%s\n\n' "$f"
-            case $f in
-              *.[ch]) gawk -v RS='[*]/' '
-                { sub(/.*\/[*]/, "") }
-                /[Cc]opyright|public domain|BEER-WARE/ && (!/Modified BSD/ || /hereby granted/) { print; n++ }
-                END { exit !n }' $f ;;
-              *) cat $f ;;
-            esac
-          done
-        } > $out/php-parts.LICENSE
-        # The credits two of the licences ask for.
-        grep -q 'software developed by the Apache Group' $out/php-parts.LICENSE
-        grep -q 'software developed by the University of' $out/php-parts.LICENSE
-        cp ext/mbstring/libmbfl/LICENSE $out/libmbfl.LICENSE
-        cp ext/bcmath/libbcmath/LICENSE $out/libbcmath.LICENSE
-        cp ext/date/lib/LICENSE.rst $out/timelib.LICENSE
-        cp ext/lexbor/LICENSE $out/lexbor.LICENSE
-        cp ext/uri/uriparser/COPYING.BSD-3-Clause $out/uriparser.LICENSE
-        cp ext/standard/libavifinfo/LICENSE $out/libavifinfo.LICENSE
-        cp ${deps}/*.LICENSE $out/
-        # GNU libiconv's terms with its copyright, which only its files hold, and its source's place.
-        {
-          printf 'GNU libiconv %s, its library alone, unchanged. Source:\n%s\n\n' \
-            ${pkgs.libiconvReal.version} \
-            https://ftp.gnu.org/gnu/libiconv/libiconv-${pkgs.libiconvReal.version}.tar.gz
-          tar -xOf ${pkgs.libiconvReal.src} --wildcards '*/lib/iconv.c' \
-            | sed -n '2,/^ [*][/]/s/^ [*] \{0,1\}//p' | sed '$d'
-          printf '\n'
-          cat ${deps}/libiconv.LICENSE
-        } > libiconv.LICENSE
-        grep -q 'Copyright (C) .* Free Software Foundation' libiconv.LICENSE
-        cp -f libiconv.LICENSE $out/
-        cp ${emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
-        cp ${emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
-        cp ${emscripten}/share/emscripten/system/lib/compiler-rt/LICENSE.TXT $out/compiler-rt.LICENSE
       '';
+
+  # The licences of what the module holds, each part's own; php.nix adds musl's.
+  licences = pkgs.runCommand "php-licences-${version}" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    mkdir $out src
+    tar xJf ${src} -C src --strip-components=1
+    cd src
+    cp LICENSE $out/php.LICENSE
+    # What PHP's sources take from others: as the release lists it, then the notices that
+    # its list leaves out, from the files themselves (docs/plan.md L36 names the licences).
+    {
+      cat README.REDIST.BINS
+      for f in \
+        Zend/zend_{language_parser.c,simd.h,sort.c,strtod.c} TSRM/LICENSE \
+        main/{php_glob.c,php_io.h,php_open_temporary_file.c,snprintf.c,strlcpy.c} \
+        ext/calendar/gregor.c ext/hash/sha3/generic64lc/{brg_endian.h,KeccakP-1600-opt64.c} \
+        ext/lexbor/lexbor/core/dtoa.c ext/mbstring/php_unicode.c \
+        ext/opcache/zend_accelerator_util_funcs.c ext/standard/libavifinfo/PATENTS \
+        ext/standard/php_crypt_r.c sapi/cli/{php_http_parser.c,ps_title.c}
+      do
+        printf '\n\n%s\n\n' "$f"
+        case $f in
+          *.[ch]) gawk -v RS='[*]/' '
+            { sub(/.*\/[*]/, "") }
+            /[Cc]opyright|public domain|BEER-WARE|special exception/ && (!/Modified BSD/ || /hereby granted/) { print; n++ }
+            END { exit !n }' $f ;;
+          *) cat $f ;;
+        esac
+      done
+    } > $out/php-parts.LICENSE
+    # The credits two of the licences ask for.
+    grep -q 'software developed by the Apache Group' $out/php-parts.LICENSE
+    grep -q 'software developed by the University of' $out/php-parts.LICENSE
+    grep -q 'Bison parser skeleton' $out/php-parts.LICENSE
+    cp ext/mbstring/libmbfl/LICENSE $out/libmbfl.LICENSE
+    # Its licence, and its author, whom only the files name.
+    {
+      python3 -I ${../_cc/notices.py} ext/bcmath/libbcmath src
+      cat ext/bcmath/libbcmath/LICENSE
+    } > $out/libbcmath.LICENSE
+    grep -q 'Philip A. Nelson' $out/libbcmath.LICENSE
+    cp ext/date/lib/LICENSE.rst $out/timelib.LICENSE
+    cp ext/lexbor/LICENSE $out/lexbor.LICENSE
+    cp ext/uri/uriparser/COPYING.BSD-3-Clause $out/uriparser.LICENSE
+    cp ext/standard/libavifinfo/LICENSE $out/libavifinfo.LICENSE
+    cp ${deps}/*.LICENSE $out/
+    # GNU libiconv's terms with its copyright, which only its files hold, and its source's place.
+    {
+      printf 'GNU libiconv %s, its library alone, unchanged. Source:\n%s\n\n' \
+        ${pkgs.libiconvReal.version} \
+        https://ftp.gnu.org/gnu/libiconv/libiconv-${pkgs.libiconvReal.version}.tar.gz
+      tar -xOf ${pkgs.libiconvReal.src} --wildcards '*/lib/iconv.c' \
+        | sed -n '2,/^ [*][/]/s/^ [*] \{0,1\}//p' | sed '$d'
+      printf '\n'
+      cat ${deps}/libiconv.LICENSE
+    } > libiconv.LICENSE
+    grep -q 'Copyright (C) .* Free Software Foundation' libiconv.LICENSE
+    cp -f libiconv.LICENSE $out/
+    cp ${emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
+    cp ${emscripten}/share/emscripten/system/lib/compiler-rt/LICENSE.TXT $out/compiler-rt.LICENSE
+  '';
 in
 {
   inherit
@@ -258,6 +266,7 @@ in
     libiconv
     deps
     libphp
+    licences
     wasm
     ;
 }
