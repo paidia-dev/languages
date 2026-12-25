@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { diagnosticsOf, lineMessage, programError, toCharacter, toColumn } from "./messages.ts";
+import {
+  diagnosticsOf,
+  type GhcDiagnostic,
+  lineMessage,
+  programError,
+  toCharacter,
+  toColumn,
+} from "./messages.ts";
 
 const ERROR = JSON.stringify({
   version: "1.1",
@@ -57,6 +64,40 @@ describe("diagnosticsOf", () => {
     expect(a?.range.end.character).toBe(5);
     expect(a?.severity).toBe(2);
     expect(b?.range.start).toEqual({ line: 0, character: 0 });
+  });
+});
+
+describe("a diagnostic's message", () => {
+  const message = (rendered: string) => {
+    const span = { file: "Main.hs", start: { line: 2, column: 1 }, end: { line: 2, column: 2 } };
+    const line = JSON.stringify({ version: "1.1", span, severity: "Error", rendered });
+    return diagnosticsOf([lineMessage(line) as GhcDiagnostic], "a\nb\n")[0]?.message;
+  };
+
+  it.each([
+    [
+      "an unknown name, on the line of the place",
+      "Main.hs:3:13: error: [GHC-88464] Variable not in scope: y\n  |\n3 |   where x = y\n  |             ^\n",
+      "Variable not in scope: y\n  |\n3 |   where x = y\n  |             ^",
+    ],
+    [
+      "a parse error, there too",
+      "Main.hs:2:19-20: error: [GHC-58481] parse error on input ‘)’\n  |\n2 | main = print (1 +))\n",
+      "parse error on input ‘)’\n  |\n2 | main = print (1 +))",
+    ],
+    [
+      "a parse error whose hint makes it several lines",
+      "Main.hs:1:1: error: [GHC-58481]\n    parse error (possibly incorrect indentation or mismatched brackets)\n",
+      "parse error (possibly incorrect indentation or mismatched brackets)",
+    ],
+    [
+      "a warning over several lines of the code",
+      "Main.hs:(3,1)-(4,9): warning: [GHC-62161] [-Wincomplete-patterns]\n    • Pattern match(es) are non-exhaustive\n    • In an equation\n",
+      "Pattern match(es) are non-exhaustive\n• In an equation",
+    ],
+    ["one without a place", "<no location info>: error: [x] is wrong\n", "[x] is wrong"],
+  ])("holds GHC's sentence: %s", (_, rendered, expected) => {
+    expect(message(rendered)).toBe(expected);
   });
 });
 

@@ -102,14 +102,16 @@ export function lineMessage(line: string): GhcDiagnostic | undefined {
 }
 
 /**
- * The text of GHC's rendering without its leading `file:line:col: error:`
- * line, and without the bullet GHC 9.14.1 puts before the first paragraph.
+ * What GHC puts before its message: `file:line:col: error: [code] [flag]`, the place also a span
+ * (`3:1-7`, `(3,1)-(4,7)`) or `<no location info>`. A message of one line follows on the same line.
  */
+const HEAD =
+  /^(?:\S+?:(?:\d+:\d+(?:-\d+)?|\(\d+,\d+\)-\(\d+,\d+\))|<[^>\n]*>): (?:error|warning):(?: \[(?:GHC-\d+|-W[^\]\n]*)\])*[ \t]*\n?/;
+
+/** GHC's rendering without its head, and without the bullet before the first paragraph. */
 function body(message: string): string {
-  const lines = message.split("\n");
-  const text = /^\S+:\d+:\d+(-\d+)?: (error|warning)/.test(lines[0] ?? "")
-    ? lines.slice(1).join("\n").replace(/^ {4}/gm, "").trim()
-    : message;
+  const head = HEAD.exec(message)?.[0];
+  const text = head ? message.slice(head.length).replace(/^ {4}/gm, "").trim() : message;
   return text.replace(/^• /, "");
 }
 
