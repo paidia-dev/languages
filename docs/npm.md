@@ -27,6 +27,31 @@ packages=$(nix build --no-link --print-out-paths .#npm-packages)
 node npm/check.ts "$packages" - --write
 ```
 
+## What each says of licences
+
+`checks.npm` looks into the files that the workers load, also inside archives, and holds the package's
+`license` and texts to what it finds:
+
+- A known library leaves a trace in the program that holds it. The package then has its notice, and its
+  licence in `license`.
+- `license` allows each part that a text lists on a line of its own with its version and licence, such as
+  `serde 1.0.228 MIT OR Apache-2.0`. The lists of Rust's crates are written that way.
+- Each licence in `license` has its text in the package. A licence that asks for the source (GPL, LGPL,
+  MPL, EPL, EUPL) is also named in `<name>.SOURCE.txt`.
+
+So a toolchain's new version that drops a notice, or brings a library, fails the check. It finds only the
+libraries in `LIBRARIES` in `npm/licences.ts`. **To add a row** after a new toolchain, or when a library
+turns up without its notice, write:
+
+| Field | What |
+|---|---|
+| `traces` | bytes that every program with the library holds and no other: an error message of its own, or numbers from one of its tables |
+| `notice` | a few words that only its notice has, such as its holder's name |
+| `licence` | its SPDX identifier |
+
+A licence that no package had yet also takes a row in `TEXTS`, with words from its text, and has to be on
+the list in `.claude/rules/licences.md`.
+
 ## Versions
 
 Each package has a version of its own. It is not the toolchain's, which often is no version that npm takes;
@@ -123,5 +148,6 @@ maintainer's computer, with npm 11.15 or newer:
 
 It gets its package from the list of ids. Add its size to `npm/sizes.json` (above). If its toolchain is
 under a licence that asks for the source (GPL, LGPL, MPL, EPL, EUPL), the language's module writes
-`<name>.SOURCE.txt` with `modules/languages/_source.nix`; the check says so when it is missing. A new name
-on npm also takes the steps 2 to 4 of the first release, for its own archive alone.
+`<name>.SOURCE.txt` with `modules/languages/_source.nix`; the check says so when it is missing. Give each
+library that its toolchain links a row in `npm/licences.ts`, if it has none (above). A new name on npm
+also takes the steps 2 to 4 of the first release, for its own archive alone.

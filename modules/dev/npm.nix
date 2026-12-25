@@ -8,7 +8,8 @@
 #   packages.npm-tarballs    all archives, and INTEGRITY: the sha512 of each as npm shows it for a
 #                            published version (`npm view <name>@<version> dist.integrity')
 #   checks.npm               npm/check.ts: every archive is installed into an empty project, with the
-#                            framework, by npm alone; each holds its licences and is as large as
+#                            framework, by npm alone; each holds the licences and notices of what is in
+#                            its files (npm/licences.ts) and is as large as
 #                            npm/sizes.json says; `paidia site' takes them all, and one runs in Chromium
 #
 # `rocq-server' and `lean' run on a remote only and have none. A package's version is that of its row in

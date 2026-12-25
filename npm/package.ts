@@ -61,6 +61,9 @@ export interface Manifest {
   license: string;
   aliases?: string[];
   outputs: { id: string; options?: { id: string; values: { id: string }[] }[] }[];
+  workers: {
+    variants: { files: { path: string; hash: string; parts?: { hash: string }[] }[] }[];
+  }[];
 }
 
 /** A package as it lies in a directory. */
@@ -103,8 +106,7 @@ export function read(directory: string): Built {
 }
 
 /** The files that hold licences, notices, or the word where a source is, by name. */
-export const isNotice = (file: string) =>
-  /licen[cs]e|copying|notice|\.crates\.txt$/i.test(file) || isSource(file);
+export const isNotice = (file: string) => /licen[cs]e|copying|notice/i.test(file) || isSource(file);
 export const isSource = (file: string) => /[.-]source\.(?:txt|tar\.\w+)$/i.test(file);
 
 /**

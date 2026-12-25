@@ -3,10 +3,10 @@
  *
  *   node npm/check.ts <packages> <archives> [--write]
  *
- * 1. Each holds what an npm package of a language has to: licences, where the source is that they ask
- *    for, at an address that a browser opens; no script and no dependency, and the framework as its one
- *    peer, optional; and it is no larger than npm/sizes.json says, with a tenth to spare. `--write`
- *    writes that file and ends.
+ * 1. Each holds what an npm package of a language has to: the licences and notices of what its files
+ *    hold (npm/licences.ts), where the source is that they ask for, at an address that a browser opens;
+ *    no script and no dependency, and the framework as its one peer, optional; and it is no larger than
+ *    npm/sizes.json says, with a tenth to spare. `--write` writes that file and ends.
  * 2. npm installs all archives into an empty project, without the network, and what it unpacks is what
  *    was packed (npm leaves some names out of an archive).
  * 3. The commands and the page of one package's README, as they stand there, give a playground that
@@ -31,7 +31,9 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { openPage, playground, startTestServer } from "@paidia/core/testing";
 import { chromium } from "@playwright/test";
-import { asksForSource, type Built, CDN_LIMIT, isNotice, isSource, read } from "./package.ts";
+import { held, unsaid } from "./licences.ts";
+import { type Built, CDN_LIMIT, isSource, read } from "./package.ts";
+import { loaded, unpack } from "./unpack.ts";
 
 /** The package whose README is followed to a running playground. */
 const OPENED = "lua";
@@ -48,16 +50,40 @@ const contentsOf = (directory: string): Record<string, unknown> =>
 /** `^1.2.0`, also of a release candidate: from one version to the next major one. */
 const RANGE = /^\^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 
+/** What `modules/languages/_source.nix` writes above the changes. */
+const CHANGES = /^=+ The changes[\s\S]*/m;
+
+/** The libraries in each file, by its hash: packages share some. */
+const libraries = new Map<string, Map<string, string>>();
+function librariesOf(id: string, built: Built): Map<string, string> {
+  const all = new Map<string, string>();
+  for (const [hash, content] of loaded(join(packages, id), built)) {
+    const here = libraries.get(hash) ?? held(unpack(content()));
+    libraries.set(hash, here);
+    for (const [name, path] of here) all.set(name, path);
+  }
+  return all;
+}
+
 function contents(id: string, built: Built): string[] {
   const directory = join(packages, id);
   const given = contentsOf(directory);
   const { license } = built.manifest;
   const readme = readFileSync(join(directory, "README.md"), "utf8");
   const peers = Object.entries((given["peerDependencies"] ?? {}) as Record<string, string>);
-  const addresses = built.files
-    .filter((file) => isSource(file) && file.endsWith(".txt"))
-    .flatMap((file) => readFileSync(join(directory, "cdn", built.path, file), "utf8").split(/\s+/))
-    .filter((word) => /^\w+:\/\//.test(word));
+  const texts = new Map(
+    readdirSync(join(directory, "cdn", built.path), { recursive: true, withFileTypes: true })
+      .filter((file) => file.isFile() && !file.name.endsWith(".json"))
+      .map((file) => join(file.parentPath, file.name))
+      .map((path) => [relative(join(directory, "cdn", built.path), path), path] as const)
+      .filter(([file]) => !/^(?:examples|l10n)\/|\.tar\./.test(file))
+      .map(([file, path]) => [file, readFileSync(path, "utf8")]),
+  );
+  // Each says where a source is, and then what was changed in it, which has addresses of its own.
+  const sources = [...texts].filter(([file]) => isSource(file));
+  const source = sources.map(([, text]) => text.replace(CHANGES, "")).join("\n");
+  for (const [file] of sources) texts.delete(file);
+  const addresses = source.split(/\s+/).filter((word) => /^\w+:\/\//.test(word));
   const found: [wrong: boolean, what: string][] = [
     [given["name"] !== `@paidia/lang-${id}`, `it is named ${given["name"]}`],
     [given["license"] !== license, `its licence is not the manifest's, ${license}`],
@@ -73,14 +99,10 @@ function contents(id: string, built: Built): string[] {
       !/^https?:\/\//.test(address),
       `no browser opens ${address}, where it says a source is`,
     ]),
-    [
-      / AND /.test(license) && !built.files.some((file) => isNotice(file) && !isSource(file)),
-      "it bundles a toolchain and holds no licence text",
-    ],
-    [
-      asksForSource(license) && !built.files.some(isSource),
-      `it is under ${license} and has no <name>.SOURCE.txt (modules/languages/_source.nix)`,
-    ],
+    ...unsaid({ license, texts, source }, librariesOf(id, built)).map((what): [boolean, string] => [
+      true,
+      what,
+    ]),
     [
       readme.includes("cdn.jsdelivr.net") === built.bytes > CDN_LIMIT,
       "its README is wrong about jsDelivr",

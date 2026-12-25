@@ -19,6 +19,7 @@ const manifest: Manifest = {
     { id: "run", options: [{ id: "level", values: [{ id: "0" }, { id: "1" }] }] },
     { id: "bytecode" },
   ],
+  workers: [],
 };
 const built = (path: string, changes: Partial<Manifest> = {}): Map<string, Built> =>
   new Map([
