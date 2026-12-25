@@ -4,17 +4,21 @@
  *
  *   node languages/javascript/tests.check.ts <package-dir> <.js|.ts>
  */
+import { stripTypeScriptTypes } from "node:module";
 import { type Case, checkTests } from "../tests.check.ts";
 
 const [, , dir, extension = ".js"] = process.argv;
 
+const typescript = extension === ".ts";
+
+/** Of TypeScript; without the types, in the same places, of JavaScript. */
 const cases: Case[] = [
   {
     name: "tests in Node.js's form pass, in the file's order, whatever the program prints",
     code: `console.log("FAIL sums: forged");
-export const total = (xs) => xs.reduce((a, b) => a + b, 0);
+export const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 // Not exported, and no import of the program's.
-const twice = (x) => 2 * x;
+const twice = (x: number) => 2 * x;
 const test = "the program's own";
 await 0;
 `,
@@ -47,7 +51,7 @@ ok the program does not see the tests' names`,
     setup: "const hidden = 1;\n",
     code: `console.log("ok sums");
 
-const total = (xs) => {
+const total = (xs: any) => {
   if (xs.length === 0) xs.none.length;
   return xs[0] + xs[1];
 };
@@ -105,10 +109,42 @@ at 2:9 Error: no`,
   },
   {
     name: "a program that fails before its tests gives no verdict",
-    code: "const x = 1;\n\nmissing();\n",
+    code: "const x: any = 1;\n\nx();\n",
     tests: 'import test from "node:test";\ntest("x", () => {});\n',
-    gives: "error\nat 3:1 ReferenceError: missing is not defined",
+    gives: "error\nat 3:1 TypeError: x is not a function",
+  },
+  {
+    name: "an error deep in hidden code marks the reader's line that led to it",
+    setup:
+      "const deep = (n: number): void => {\n  if (n === 0) throw new Error('deep');\n  deep(n - 1);\n};\n",
+    code: "const n = 50;\ndeep(n);\n",
+    tests: 'import test from "node:test";\ntest("x", () => {});\n',
+    gives: "error\nat 2:1 Error: deep",
   },
 ];
 
-await checkTests(dir, extension, cases);
+if (typescript)
+  cases.push({
+    name: "a type error fails the program, not its tests, which run all the same",
+    setup: "const factor: number = 2;\n",
+    code: `const twice = (x: number): number => factor * x;
+
+const text: string = twice(2);
+`,
+    tests: `import test from "node:test";
+import assert from "node:assert/strict";
+test("doubles", () => assert.equal(twice("4"), 8));
+`,
+    gives: `ok
+FAIL main.ts: main.ts:3:7: Type 'number' is not assignable to type 'string'.
+ok doubles
+at 3:7 Type 'number' is not assignable to type 'string'.`,
+  });
+
+const source = (code: string) =>
+  typescript ? code : stripTypeScriptTypes(code, { mode: "strip" });
+await checkTests(
+  dir,
+  extension,
+  cases.map((c) => ({ ...c, code: source(c.code), setup: source(c.setup ?? "") })),
+);

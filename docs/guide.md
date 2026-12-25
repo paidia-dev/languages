@@ -215,6 +215,8 @@ and names it in `sideBySide` beside `run` if two runs can go on at once. Its tes
 - **Whose mistake.** An error of the reader's code is a diagnostic at its line, and with it a check that
   does not reach the tests has the status `error`. A tests file that does not compile is one verdict that failed, under the
   file's name, with the line and the compiler's words, also where it uses a name that the reader's code lacks.
+  A program that runs in spite of what its compiler refuses (TypeScript's type errors, also those in the page's
+  hidden lines) has a failed verdict under its own name, and its tests run.
 - **It proves this** with an example "Tests" (`examples/tests.<ext>`, its `tests`, and the verdicts in
   `expected.check`), from which the kit also makes a check without tests and one without the code;
   `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts`, and `checks.<id>-tests`; and

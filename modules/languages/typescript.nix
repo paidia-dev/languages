@@ -100,6 +100,14 @@ let
       file = "hello";
     }
     {
+      name = "Types";
+      file = "types";
+    }
+    {
+      name = "A type error";
+      file = "type-error";
+    }
+    {
       name = "An async function";
       file = "async";
     }
@@ -128,7 +136,7 @@ let
           };
       source = {
         name = "TypeScript";
-        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own, and as in Node.js also when it has type errors. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "ts" ];
         extensions = [
           ".ts"
@@ -196,7 +204,12 @@ let
                   "worker-prelude.js"
                   "tsc.wasm"
                 ]
-                ++ added.files [ ".run.json" ];
+                ++ added.files [ ".run.json" ]
+                # What a program is checked with before its tests, not to run it.
+                ++ map (path: {
+                  inherit path;
+                  lazy = true;
+                }) (lib.remove "libraries.json" (added.files [ ".types.pack" ]));
                 policy = "wasm";
               }
             ];

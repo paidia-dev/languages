@@ -1,14 +1,16 @@
 /**
  * The `check` output of the JavaScript and TypeScript packages (docs/plan.md L67): the page's tests, as
  * Node.js's own test runner takes them. No browser has `node:test` and `node:assert`, so ours stand in
- * for them: `test` and `it`, `describe` and `suite`, `skip` of each, and ./assert.ts.
+ * for them: `test` and `it`, `describe` and `suite`, `skip`, `todo` and `only` of each, and ./assert.ts.
+ * What they lack is there by name, and says so when it is used.
  *
  * The program and its tests are one module: the program, then the tests in a block, with their imports
  * as `await import(…)`. So the tests see every name of the program, exported or not, and the program
  * none of theirs. A test begins when the one before has ended; what it leaves running is not waited for.
  *
  * What fails in the program is a diagnostic at its line, found through the source map; what keeps the
- * tests from running is a verdict under the name of their file.
+ * tests from running is a verdict under the name of their file. The type errors of a TypeScript program
+ * are a verdict under the program's name, before those of the tests, which run all the same.
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
@@ -92,45 +94,96 @@ export function inBlock(js: string, imports: readonly Import[]): string {
   return `${first.join(" ")} ${text}${js.slice(end)}`;
 }
 
-type Body = (context: { name: string }) => unknown;
-type Options = { skip?: unknown };
+type Body = (context: object) => unknown;
+type Options = { skip?: unknown; todo?: unknown; plan?: unknown };
+
+/** What stands for a member of `node:test` that is not here: whoever uses it is told its name. It can be printed. */
+function missing(name: string): unknown {
+  const tell = () => {
+    throw new Error(`A playground's tests have no ${name}.`);
+  };
+  Object.defineProperty(tell, "name", { value: name });
+  return new Proxy(tell, {
+    get: (of, key) => (typeof key === "symbol" || key in of ? Reflect.get(of, key) : tell()),
+  });
+}
+const allMissing = (names: readonly string[], owner = "") =>
+  Object.fromEntries(names.map((name) => [name, missing(`${owner}${name}`)]));
+
+const HOOKS = ["after", "afterEach", "before", "beforeEach", "mock"];
+const NOT_IN_MODULE = [...HOOKS, "run", "snapshot"];
+const NOT_IN_CONTEXT = [...HOOKS, "plan", "runOnly", "signal", "skip", "test", "todo", "waitFor"];
 
 /** `node:test`: each test runs when those registered before it have ended. */
-function testRunner(checks: Checks) {
+export function testRunner(checks: Checks) {
   let last: Promise<void> = Promise.resolve();
-  let group: string[] = [];
-  const read = (args: unknown[]): { name: string; options: Options; body: Body | undefined } => {
+  let group: { names: string[]; todo: boolean } = { names: [], todo: false };
+  const read = (args: unknown[], more: Options) => {
     const body = args.find((a) => typeof a === "function") as Body | undefined;
     const given = args.find((a) => typeof a === "string") as string | undefined;
-    const options = (args.find((a) => typeof a === "object" && a !== null) ?? {}) as Options;
-    return { name: [...group, given || body?.name || "a test"].join(" › "), options, body };
+    const said = (args.find((a) => typeof a === "object" && a !== null) ?? {}) as Options;
+    const { skip, todo, plan } = { ...said, ...more };
+    return {
+      name: [...group.names, given || body?.name || "a test"].join(" › "),
+      // One without a body is a plan for a test, as in Node.js.
+      body: skip ? undefined : body,
+      // Of `false`, which a program may compute, nothing is left to do.
+      todo: group.todo || (todo !== undefined && todo !== false),
+      plan,
+    };
   };
-  const test = (...args: unknown[]) => {
-    const { name, options, body } = read(args);
-    // One without a body is a plan for a test, as in Node.js.
-    if (options.skip || body === undefined) return Promise.resolve();
-    last = last.then(async () => {
-      checks.begin(name);
-      const why = await runner.run(body, name);
-      checks.add({ name, ok: why === undefined, ...why });
+  const testWith =
+    (more: Options) =>
+    (...args: unknown[]) => {
+      const { name, body, todo, plan } = read(args, more);
+      if (body === undefined) return Promise.resolve();
+      last = last.then(async () => {
+        checks.begin(name);
+        if (todo) {
+          // It runs, and whether it fails does not count: like a skipped one it has no verdict.
+          await runner.run(body, name);
+          return;
+        }
+        const why: Why | undefined =
+          plan === undefined
+            ? await runner.run(body, name)
+            : { message: "A playground's tests have no option plan." };
+        checks.add({ name, ok: why === undefined, ...why });
+      });
+      return last;
+    };
+  const describeWith =
+    (more: Options) =>
+    (...args: unknown[]) => {
+      const { name, body, todo } = read(args, more);
+      if (body === undefined) return;
+      const outer = group;
+      group = { names: [name], todo };
+      try {
+        body({ name });
+      } finally {
+        group = outer;
+      }
+    };
+  // `only` counts in Node.js with a flag of the command alone.
+  const kinds = (make: typeof testWith | typeof describeWith) =>
+    Object.assign(make({}), {
+      skip: make({ skip: true }),
+      todo: make({ todo: true }),
+      only: make({}),
     });
-    return last;
-  };
-  const describe = (...args: unknown[]) => {
-    const outer = group;
-    const { name, options, body } = read(args);
-    if (options.skip || body === undefined) return;
-    group = [name];
-    try {
-      body({ name });
-    } finally {
-      group = outer;
-    }
-  };
-  const skip = () => {};
-  Object.assign(describe, { skip });
+  const test = kinds(testWith);
+  const describe = kinds(describeWith);
   const runner = {
-    test: Object.assign(test, { skip, test, it: test, describe, suite: describe }),
+    test: Object.assign(test, {
+      ...{ test, it: test, describe, suite: describe },
+      ...allMissing(NOT_IN_MODULE),
+    }),
+    /** What a test is given. */
+    context: (name: string): object => ({
+      ...{ name, fullName: name, assert, diagnostic: () => {} },
+      ...allMissing(NOT_IN_CONTEXT, "t."),
+    }),
     /** Runs a test; what it failed with, if it did. */
     run: async (_body: Body, _name: string): Promise<Why | undefined> => undefined,
     /** Resolves once no test is left: one may register others. */
@@ -165,7 +218,7 @@ export async function check(
   site: SiteModules,
 ) {
   if (given === undefined) return "ok" as const;
-  const { extension, transpile, importsOf } = language;
+  const { extension, transpile, importsOf, typeErrors } = language;
   const file = `tests${extension}`;
   const program = transpile(document.text);
   if (program.diagnostics.some(isError))
@@ -187,6 +240,13 @@ export async function check(
   const lines = head.split("\n").length - 1;
 
   const places: Diagnostic[] = [];
+  const mistyped = (await typeErrors?.(document.text)) ?? [];
+  if (mistyped.length > 0) {
+    // The editor shows no hidden line; the verdict names it.
+    places.push(...mistyped.filter((d) => source.mark(d.range.start, d.message)));
+    const lines = mistyped.map((d) => `${source.told(d.range.start)}: ${d.message}`);
+    checks.add({ name: `main${extension}`, ok: false, message: lines.join("\n") });
+  }
   let begun = false;
   let url = "";
   /** The calls a failure came through, those from the line `from` of the module up to `to`. */
@@ -215,7 +275,7 @@ export async function check(
     url = running.url;
     runner.run = async (body, name) => {
       try {
-        await body({ name });
+        await body(runner.context(name));
       } catch (error) {
         failures.push({ error });
       }
@@ -259,7 +319,7 @@ export async function check(
       places.push({
         range: { start, end: start },
         severity: 1,
-        source: "javascript",
+        source: language.id,
         message: words(said(failure)),
       });
     }
