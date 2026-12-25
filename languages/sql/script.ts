@@ -3,7 +3,7 @@
  * so that its own rules decide where one ends (a trigger's body has
  * semicolons) and what is an error.
  */
-import type { Connection, SqliteError, Statement } from "./engine.ts";
+import { type Connection, SqliteError, type Statement } from "./engine.ts";
 import { nameOf, skipTrivia, textOf, type Token, tokenize } from "./text.ts";
 
 export interface Step {
@@ -18,6 +18,30 @@ export interface Step {
 
 export const messageOf = (thrown: unknown): string =>
   thrown instanceof Error ? thrown.message : String(thrown);
+
+const VISIBLE = "type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'";
+
+/** Commands of the sqlite3 program that a query answers too. */
+const COMMANDS: Record<string, string> = {
+  databases: "PRAGMA database_list",
+  indexes: "SELECT name FROM sqlite_schema WHERE type = 'index'",
+  schema: "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL",
+  tables: `SELECT name FROM sqlite_schema WHERE ${VISIBLE}`,
+};
+
+/**
+ * What to say of a line that begins with a dot, such as `.tables`: a command of the sqlite3 program,
+ * which SQLite itself does not know and most courses show. The program takes a name's beginning too.
+ */
+function dotCommand(line: string): string | undefined {
+  const typed = /^\.([a-z]+)\b/i.exec(line)?.[1];
+  if (!typed) return undefined;
+  const known = Object.keys(COMMANDS).find(
+    (name) => typed.length > 2 && name.startsWith(typed.toLowerCase()),
+  );
+  const instead = known ? `; here: ${COMMANDS[known]};` : "";
+  return `.${typed} is a command of the sqlite3 program, not SQL${instead}`;
+}
 
 /** The offset after the next top-level `;` from `from`, or the text's end. */
 function statementEnd(text: string, from: number): number {
@@ -47,11 +71,14 @@ export function eachStatement(
   let pos = skipTrivia(text, 0, true);
   db.prepareEach(text, pos, (p) => {
     const failed = "error" in p;
-    const next = failed ? statementEnd(text, pos) : p.tail;
+    // A command of the sqlite3 program is a line, with or without a semicolon.
+    const [line = ""] = text.slice(pos).split("\n", 1);
+    const command = failed ? dotCommand(line) : undefined;
+    const next = command ? pos + line.length : failed ? statementEnd(text, pos) : p.tail;
     const prepared = failed ? undefined : p.statement;
     if (failed || prepared) {
       const step: Step = { start: pos, end: trimEnd(text, pos, next) };
-      if (failed) step.error = p.error;
+      if (failed) step.error = command ? new SqliteError(command) : p.error;
       else if (prepared) step.prepared = prepared;
       let stop: boolean;
       try {

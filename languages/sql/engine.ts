@@ -106,6 +106,14 @@ export class Statement {
     );
   }
 
+  /** A REAL of the current row as SQLite writes it, `3.0`; undefined for any other value. */
+  real(column: number): string | undefined {
+    const { capi } = this.#sqlite;
+    return capi.sqlite3_column_type(this.pointer, column) === capi.SQLITE_FLOAT
+      ? (capi.sqlite3_column_text(this.pointer, column) ?? undefined)
+      : undefined;
+  }
+
   finalize(): void {
     this.#sqlite.capi.sqlite3_finalize(this.pointer);
   }

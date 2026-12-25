@@ -143,7 +143,7 @@ let
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) sql-wasm sql-workers;
       manifest = {
         name = "SQL";
-        description = "SQLite in your browser, as WebAssembly: run a script and read each query's result as a table; diagnostics from SQLite's own parser, and hover and completion from the tables the script creates.";
+        description = "SQLite in your browser, as WebAssembly: run a script and read each query's result as a table; diagnostics from SQLite's own parser, and hover and completion from the tables the script creates. It is SQLite's library: what the sqlite3 program adds, such as .tables or generate_series, is not here.";
         version = "SQLite ${checkedVersion}";
         aliases = [ "sqlite" ];
         extensions = [ ".sql" ];

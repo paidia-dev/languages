@@ -37,23 +37,17 @@ const hex = (bytes: Uint8Array) =>
 
 /**
  * A value as the table shows it: a blob as hex, an integer beyond 2^53 (a
- * bigint) exactly, as its digits, a number JSON cannot hold as text, a very
- * long text cut.
+ * bigint) exactly, as its digits, a very long text cut. A REAL is what SQLite
+ * writes (`real`), as text where a number would be shown otherwise: `3.0`, `Inf`.
  */
-const cell = (value: Value): string | number | null =>
-  value instanceof Uint8Array
-    ? hex(value)
-    : typeof value === "bigint"
-      ? String(value)
-      : typeof value === "number" && !Number.isFinite(value)
-        ? Number.isNaN(value)
-          ? "NaN"
-          : value > 0
-            ? "Inf"
-            : "-Inf"
-        : typeof value === "string" && value.length > MAX_CELL
-          ? `${value.slice(0, MAX_CELL)}…`
-          : value;
+function cell(value: Value, real: string | undefined): string | number | null {
+  if (value instanceof Uint8Array) return hex(value);
+  if (typeof value === "bigint") return String(value);
+  if (real !== undefined) return real === String(value) ? Number(value) : real;
+  return typeof value === "string" && value.length > MAX_CELL
+    ? `${value.slice(0, MAX_CELL)}…`
+    : value;
+}
 
 const text = (stream: "stdout" | "stderr", line: string, source: Range): Item => ({
   kind: "text/x-ansi",
@@ -109,7 +103,7 @@ function start(sqlite: Sqlite, databases: Databases): Server {
                     more = true;
                     break;
                   }
-                  rows.push(statement.row().map(cell));
+                  rows.push(statement.row().map((value, i) => cell(value, statement.real(i))));
                 }
                 const caption = dml
                   ? `${plural(db.changes(), "row")} changed`

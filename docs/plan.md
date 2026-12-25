@@ -607,7 +607,8 @@ print the same.
   types the workers use. Evaluating `modules/languages/sql.nix` fails if the versions differ.
 - **The C API for statements.** The object API's `prepare` gives neither a statement's tail
   nor the error's place. The workers prepare with `sqlite3_prepare_v3` on the script's UTF-8
-  copy in the module's memory and read SQLite's tail; values come from `sqlite3_column_js`.
+  copy in the module's memory and read SQLite's tail; values come from `sqlite3_column_js`, and a
+  REAL's text from `sqlite3_column_text`, since JavaScript writes 3.0 as 3.
   An error is drawn at the token `sqlite3_error_offset` names, its byte offset counted back
   into the text's UTF-16 indexes. An error without an offset (`no such table`, a run-time
   error) is placed by the name in its message.
@@ -1586,13 +1587,13 @@ that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
   terminal (`-M` for none). A module, a file or an environment there is not.
 - **No input.** jq runs a filter once for each value of its input, so with none it would print
   nothing. Here the input is then `null`: a filter that holds its data runs as it stands. Where
-  no result but null came of it, a note says why.
+  it ends well with no result but null, a note says why.
 - **Errors.** A filter that does not compile has jq's message at its place, in the editor and
   after a run. Its lines are counted from the reader's code, and a line of a hidden setup or
   prelude is named as one; only `$__loc__`, which the filter itself reads, counts those too. An
   error while the filter runs has no place: jq says where in the input it was. A variable that nothing defines is a warning in the editor, since `--arg` may.
-- **Input of an example.** A manifest's examples have no input of their own, so the site reads it
-  from files beside the example (`input.stdin`, `input.argv`), and so does the check.
+- **Input of an example.** The manifest gives it, `stdin` as a file's path and `argv` as words, from
+  `input.stdin` and `input.argv` beside the example, which the demo site reads too.
 - **Hover and completion.** The functions are those the built jq names (`builtins`); a line on
   each is this package's (`builtins.ts`), and the build fails if one has none. `gamma` is left
   out: jq names it, but musl has no such function, so a call is an error. jq's manual is under

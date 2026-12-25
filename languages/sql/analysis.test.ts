@@ -105,6 +105,17 @@ describe("problems", () => {
     expect(blamed("select 'é😀', x from t;")).toEqual([["t", "no such table: t"]]);
   });
 
+  test("a command of the sqlite3 program is told as one, with the query that answers the same", () => {
+    const [tables, mode] = blamed("create table t(a);\n.tables\n.mode box\nselect 1;\n");
+    expect(tables?.[0]).toBe(".tables");
+    expect(mode).toEqual([".mode box", ".mode is a command of the sqlite3 program, not SQL"]);
+    const query = tables?.[1]?.split("here: ")[1] ?? "";
+    const db = new Connection(sqlite);
+    db.exec("create table t(a unique); create view v as select 1; create index i on t(a)");
+    expect(db.rows(query)).toEqual([["t"], ["v"]]);
+    db.close();
+  });
+
   test("an incomplete statement blames its last token", () => {
     expect(blamed("select 1 +")).toEqual([["+", "incomplete input"]]);
     expect(blamed("select 1 +;")).toEqual([[";", 'near ";": syntax error']]);
