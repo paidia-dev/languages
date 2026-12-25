@@ -268,12 +268,13 @@ try {
 
 /**
  * Whether memory is level over 200 texts, one after the other, as a reader makes them by typing.
- * With one worker, so that no text waits for the other to read it.
+ * With one worker, so that no text waits for the other to read it. A sound heap grows too, by single
+ * steps of up to 130 MB at any moment, and is level between them. One that keeps what it read grows with
+ * nearly every ten texts, so what counts is the median of those rises.
  */
 async function level(
   role: "lsp" | "outputs",
   text: string,
-  limit: number,
   act: (pkg: Package, text: string) => Promise<unknown>,
 ) {
   const pkg = await startPackage(htmlDir as string, { roles: [role] });
@@ -286,16 +287,17 @@ async function level(
     used.push(Math.round(process.memoryUsage.rss() / 2 ** 20));
   }
   await pkg.close();
-  const [before, after] = [Math.min(...used.slice(5, 10)), Math.min(...used.slice(15))];
+  const rises = used.slice(1).map((mb, i) => mb - (used[i] as number));
+  const rise = rises.toSorted((a, b) => a - b)[Math.floor(rises.length / 2)] as number;
   expect(
-    `${role}: 200 texts of ${Math.round(text.length / 1024)} kB: ${before} MB in use after 100, ${after} MB after 200`,
-    after - before < limit || used,
+    `${role}: 200 texts of ${Math.round(text.length / 1024)} kB: ${rise} MB more with ten texts, ${used.at(-1)} MB in the end`,
+    rise < 8 || used,
     true,
   );
 }
-// 100 pages that stay would take 100 MB. The second limit leaves room for the garbage of a longer job.
-await level("outputs", long(2 ** 20 / 60), 50, (pkg, text) => produce(pkg, "page", text));
-await level("lsp", long((100 * 1024) / 60), 100, async (pkg, text) => {
+// Ten pages that stay take 10 MB and more; a sound heap showed at most 4.
+await level("outputs", long(2 ** 20 / 60), (pkg, text) => produce(pkg, "page", text));
+await level("lsp", long((100 * 1024) / 60), async (pkg, text) => {
   const { uri } = open(pkg, text);
   await pkg.diagnostics(uri);
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
