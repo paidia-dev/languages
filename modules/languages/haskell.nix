@@ -20,7 +20,8 @@
 #                             with its dependencies, at the version and from
 #                             the source nixpkgs has, by the compiler below
 #                             (_haskell/packages.nix). `fileName' is what
-#                             GHC's messages call the document. The package's
+#                             GHC's messages call the document: a `.hs' or
+#                             `.lhs' file without a directory. The package's
 #                             `passthru.native = { ghc; flags; fileName; }' is
 #                             what a native check needs to compile as the page
 #                             does: the compiler, `-X' flags and file name.
@@ -57,7 +58,7 @@
 # packages. The rootfs (_haskell/rootfs.nix) is these, trimmed as GHC's own
 # packaging script trims them.
 #
-# Pinned by hash: ghc-wasm-meta's commit (flake.nix) and the WASI shim that
+# Pinned by hash: ghc-wasm-meta-haskell's commit (nix/inputs/flake.nix) and the WASI shim that
 # dyld.mjs fetched from a CDN at run time (haskell-wasm/browser_wasi_shim,
 # commit f340f01; MIT OR Apache-2.0). The shim is bundled by Vite from its
 # source; it is not an npm dependency of this repository. The parts are GHC's,
@@ -92,9 +93,12 @@ let
       language ? "GHC2024",
       extensions ? [ ],
       # What GHC's messages call the document, and what a native check names
-      # its file (`passthru.native.fileName').
+      # its file (`passthru.native.fileName'): without a directory.
       fileName ? "Main.hs",
     }:
+    assert lib.assertMsg (
+      builtins.match "[A-Za-z0-9_.-]+\\.l?hs" fileName != null
+    ) "haskell: fileName is a .hs or .lhs file without a directory, not \"${fileName}\"";
     let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) haskell-workers;

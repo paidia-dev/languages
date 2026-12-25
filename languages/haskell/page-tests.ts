@@ -2,7 +2,8 @@
  * The page's tests (`check`, docs/plan.md L67) as three modules beside a `Main` that runs them
  * (./check/Runner.hs): the reader's program as `Program`, all its names exported; the tests as `Tests`,
  * which imports it; and `Test.HUnit` (./check/HUnit.hs). GHC names the first two in its messages by
- * their own files and lines, as `LINE` pragmas tell it.
+ * their own files and lines, as `LINE` pragmas tell it, and the runner `Runner.hs`: the reader's program
+ * has the name of the file that the driver compiles.
  */
 import HUNIT from "./check/HUnit.hs?raw";
 import RUNNER from "./check/Runner.hs?raw";
@@ -12,8 +13,16 @@ import type { GhcDiagnostic } from "./messages.ts";
 export const CODE = "Main.hs";
 export const TESTS = "Tests.hs";
 
-const PROGRAM_FILE = "/tmp/Program.hs";
-const TESTS_FILE = "/tmp/Tests.hs";
+/** Where they are: not beside the reader's file, or a run would find them. */
+const DIR = "/tmp/check";
+const PROGRAM_FILE = `${DIR}/Program.hs`;
+const TESTS_FILE = `${DIR}/Tests.hs`;
+
+/**
+ * GHC looks for modules there alone. It prints no line of the code with a message: it would take the line
+ * from a file of the name that the `LINE` pragmas give, which is not the module it compiles.
+ */
+export const FLAGS = ["-i", `-i${DIR}`, "-fno-diagnostics-show-caret"];
 
 /** A message about the program, not the tests; the pragmas before its code have no `LINE` pragma yet. */
 export const ofCode = ({ file }: GhcDiagnostic): boolean => file === CODE || file === PROGRAM_FILE;
@@ -75,7 +84,7 @@ export function testFiles(code: string, tests: string, mark: string) {
     files: {
       [PROGRAM_FILE]: asModule("Program", code, CODE),
       [TESTS_FILE]: asModule("Tests", tests, TESTS, "import Program"),
-      "/tmp/Test/HUnit.hs": HUNIT,
+      [`${DIR}/Test/HUnit.hs`]: HUNIT,
     },
     runner: RUNNER.replace('"MARK"', JSON.stringify(mark)),
   };

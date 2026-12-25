@@ -12,8 +12,9 @@
  * line, as `line:column severity: first line of the message`. (The
  * conformance kit takes only examples that run, so these are checked here.)
  * The fixed programs after that cover warnings, an exception the program does
- * not handle, a program without `main`, one importing `text`, and hover and
- * completion.
+ * not handle, threads that wait for ever, a program without `main` and one
+ * whose module has another name, one importing `text`, and hover and
+ * completion, also while a line is being written.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,6 +32,16 @@ function expect(name: string, condition: boolean, detail: () => string) {
     failed++;
     console.log(`FAIL ${name}\n${detail()}`);
   }
+}
+
+// First, as a library is loaded once: a program shows nothing of that.
+{
+  const got = await run(
+    "import System.Directory\nmain :: IO ()\nmain = getCurrentDirectory >>= putStrLn\n",
+  );
+  expect("the first import of a library that uses C's", got.text === "/tmp\n", () =>
+    JSON.stringify(got),
+  );
 }
 
 // Not a page's tests, beside the code they are for.
@@ -90,6 +101,44 @@ for (const name of names.sort()) {
   );
 }
 {
+  const waits = (action: string) =>
+    `import Control.Concurrent\nimport GHC.Conc\nmain :: IO ()\nmain = putStrLn "waits" >> ${action}\n`;
+  for (const [action, operation] of [
+    ["newEmptyMVar >>= takeMVar", "an MVar operation"],
+    ["atomically retry", "an STM transaction"],
+  ] as const) {
+    const started = performance.now();
+    const got = await run(waits(action));
+    const took = performance.now() - started;
+    expect(
+      `a wait that nothing ends: ${action}`,
+      got.status === "error" &&
+        got.text.startsWith(`waits\nthread blocked indefinitely in ${operation}`) &&
+        // Long before the limit of 120 s, on a busy machine too.
+        took < 10_000,
+      () => JSON.stringify({ ...got, took }),
+    );
+  }
+}
+{
+  const got = await run(
+    'module Foo (f) where\nf, main :: IO ()\nf = main\nmain = putStrLn "foo"\n',
+  );
+  expect("a module that is not Main", got.status === "ok" && got.text === "foo\n", () =>
+    JSON.stringify(got),
+  );
+}
+{
+  const got = await run(
+    "import GHC.Stack\nf :: HasCallStack => String\nf = prettyCallStack callStack\nmain :: IO ()\nmain = putStrLn f\n",
+  );
+  expect(
+    "the reader's file by its name alone",
+    got.text === "CallStack (from HasCallStack):\n  f, called at Main.hs:5:17 in main:Main\n",
+    () => JSON.stringify(got),
+  );
+}
+{
   // `text` links the C++ library (system-cxx-std-lib).
   const got = await run(
     'import qualified Data.Text as T\nmain :: IO ()\nmain = putStrLn (T.unpack (T.toUpper (T.pack "hello")))\n',
@@ -112,6 +161,25 @@ for (const name of names.sort()) {
     "completion: a local binder and a name of the Prelude, with types",
     local?.detail === "Int" && global?.detail === "String -> IO ()",
     () => JSON.stringify({ local, global }),
+  );
+}
+
+{
+  // Programs that GHC does not take: a name to come after `M.`, and a `do` with no end.
+  const imports = "import qualified Data.Map as M\nimport Data.List\n";
+  const module = `${imports}f :: Int\nf = M.\nmain :: IO ()\nmain = pure ()\n`;
+  const qualified = (await complete(module, 3, 6)).map(({ label }) => label);
+  expect(
+    "completion after `M.`: that module's names alone",
+    qualified.includes("empty") && !qualified.includes("putStrLn"),
+    () => JSON.stringify(qualified),
+  );
+  const unfinished = `${imports}g :: Int -> Int\ng n = n\nmain :: IO ()\nmain = do\n  let x = case g 1 of\n  so\n`;
+  const names = (await complete(unfinished, 7, 4)).map(({ label }) => label);
+  expect(
+    "completion in a program that does not parse",
+    ["sortOn", "g", "M"].every((name) => names.includes(name)) && !names.includes("insertWith"),
+    () => JSON.stringify(names),
   );
 }
 

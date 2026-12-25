@@ -1,17 +1,18 @@
 /**
  * The Haskell package's one worker: GHC 9.14 compiled to WebAssembly (the GHC
  * API, linked by `dyld.mjs`, plus a small driver module) behind the host's
- * JSON-RPC. It serves `run` (compile and run `Main` in GHC's bytecode
- * interpreter), `check` (the page's tests, ./page-tests.ts), diagnostics while typing (the same driver with `-fno-code`),
- * hover (the type at a position) and completion (the names in scope, with
- * their types). A classic worker (a module worker made from a blob: URL does
- * not start in Chromium inside the frame's opaque origin) that loads the
- * compiler in the background and holds readiness until it is up
- * (`playground.starting`).
+ * JSON-RPC. It serves `run` (compile the module and run its `main` in GHC's
+ * bytecode interpreter), `check` (the page's tests, ./page-tests.ts),
+ * diagnostics while typing (the same driver with `-fno-code`), hover (the type
+ * at a position) and completion (the names in scope, with their types, also in
+ * a program that is being written: ./completing.ts). A classic worker (a module
+ * worker made from a blob: URL does not start in Chromium inside the frame's
+ * opaque origin) that loads the compiler in the background and holds readiness
+ * until it is up (`playground.starting`).
  *
- * The driver (./driver/Playground.hs) is `myMain(libdir)`, which answers an
+ * The driver (./driver/Playground.hs) is `myMain(libdir, file)`, which answers an
  * object of async functions (`Driver` below). Those that take a program write
- * `/tmp/Main.hs`, load it with GHC's arguments, and run `Main.main` or
+ * it to `file` in `/tmp`, load it with GHC's arguments, and run its `main` or
  * answer from the typechecked module. GHC's messages come out of its stderr,
  * one JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
  * every request, one at a time (`alone` below): the compiler is not reentrant,
@@ -39,6 +40,7 @@
 import type { Diagnostic, Item } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
+import { atCursor, header, without, wordAt } from "./completing.ts";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
@@ -46,14 +48,13 @@ import {
   programError,
   toColumn,
 } from "./messages.ts";
-import { ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
+import { FLAGS as TEST_FLAGS, ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
 
-const MAIN_FILE = "/tmp/Main.hs";
 const LIBDIR = "/tmp/hslib/lib";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
 /** The package's language and extensions (the engine's arguments), for every compile. */
 let options: string[] = [];
-/** The name GHC's messages call the document (`fileName` of the package's engine; native checks use it too). */
+/** The document's file, by the name that GHC's messages give it (`fileName` of the package's engine; native checks use it too). */
 let fileName = "Main.hs";
 
 interface RootIndex {
@@ -93,7 +94,7 @@ interface Wasi {
   initialize(instance: unknown): void;
 }
 interface Linker {
-  exportFuncs: { myMain(libdir: string): Promise<Driver> };
+  exportFuncs: { myMain(libdir: string, file: string): Promise<Driver> };
   /** Loads libraries, for GHC as well. */
   loadDLLs(paths: string): Promise<void>;
 }
@@ -107,7 +108,7 @@ interface Driver {
   compile(ghcArgs: string, source: string): Promise<void>;
   /** Markdown: the type at a position, or "". */
   hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
-  /** A JSON array of `{ label, kind, detail? }`. */
+  /** A JSON array of `{ label, kind, detail?, after }` (`Named` below). */
   complete(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
   /** Ends the `run` or `compile` under way. */
   stop(): Promise<void>;
@@ -258,7 +259,7 @@ async function start(): Promise<Driver> {
       if (loading === mine) loading = undefined;
     }
   };
-  return dyld.exportFuncs.myMain(LIBDIR);
+  return dyld.exportFuncs.myMain(LIBDIR, fileName);
 }
 
 const driver = start();
@@ -377,6 +378,29 @@ function withMain(text: string): string {
   return named || /^main\b/m.test(text) ? text : `${text}\nmain :: IO ()\nmain = undefined\n`;
 }
 
+/** A name in scope, and the qualifiers it has here, "" for none. */
+interface Named extends CompletionItem {
+  after: string[];
+}
+
+/** How often GHC is asked again without what it refused, before the imports alone. */
+const REPAIRS = 5;
+
+/** The names in scope at a place of `text`: none if GHC refuses it, for errors at the lines `at`. */
+async function namesAt(text: string, line: number, character: number) {
+  const outcome = await ghc(
+    ["-fno-code"],
+    withMain(text),
+    () => {},
+    () => {},
+    (api, flags, source) => api.complete(flags, source, line, ghcColumn(text, { line, character })),
+  );
+  const at = outcome.diagnostics.flatMap(({ severity, span }) =>
+    severity === "error" && span ? [span.startLine - 1] : [],
+  );
+  return { names: JSON.parse(String(outcome.value ?? "[]")) as Named[], at };
+}
+
 /** The end of an output that marks places in the code. */
 const marked = (status: "ok" | "error", data: Diagnostic[]) => ({
   status,
@@ -416,22 +440,24 @@ serve({
     );
     return typeof outcome.value === "string" && outcome.value !== "" ? outcome.value : null;
   },
-  // The names in scope there, each with its type.
+  capabilities: { completionProvider: { triggerCharacters: ["."] } },
+  // The names in scope there, each with its type; after `M.`, those of `M`.
   completion: async (document, position) => {
-    const outcome = await ghc(
-      ["-fno-code"],
-      withMain(document.text),
-      () => {},
-      () => {},
-      (api, flags, text) =>
-        api.complete(flags, text, position.line, ghcColumn(document.text, position)),
-    );
-    if (typeof outcome.value !== "string") return [];
-    try {
-      return JSON.parse(outcome.value) as CompletionItem[];
-    } catch {
-      return [];
+    const word = wordAt(document.text, position.line, position.character);
+    const { qualifier } = word;
+    if (qualifier === undefined) return [];
+    let text = atCursor(document.text, word);
+    let { names, at } = await namesAt(text, word.line, word.start);
+    for (let i = 1; i <= REPAIRS && names.length === 0; i++) {
+      text = (i < REPAIRS && without(text, at)) || header(text);
+      ({ names, at } = await namesAt(text, word.line, word.start));
     }
+    const modules = new Set(names.flatMap(({ after }) => after));
+    modules.delete("");
+    return [
+      ...names.flatMap(({ after, ...item }) => (after.includes(qualifier) ? [item] : [])),
+      ...(qualifier === "" ? [...modules].map((label) => ({ label, kind: 9 })) : []),
+    ];
   },
   produce: {
     // `ghc -c -v0 -Wall`: GHC's own words, unchanged, for texts that quote them.
@@ -447,9 +473,7 @@ serve({
       // GHC prints a blank line after each message; `rendered` ends at its last line.
       const text = outcome.diagnostics.map((d) => `${d.rendered ?? `${d.message}\n`}\n`).join("");
       const diagnostics = diagnosticsOf(outcome.diagnostics, document.text);
-      const items: Item[] = [
-        { kind: "text/plain", data: text.replaceAll(`${MAIN_FILE}:`, `${fileName}:`) },
-      ];
+      const items: Item[] = [{ kind: "text/plain", data: text }];
       if (diagnostics.length > 0)
         items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
       return { status: outcome.ok ? "ok" : "error", items };
@@ -469,7 +493,7 @@ serve({
       const { files, runner } = testFiles(document.text, tests, mark);
       const encoder = new TextEncoder();
       const outcome = await ghc(
-        ["-i/tmp"],
+        TEST_FLAGS,
         runner,
         // What the program prints is not shown (docs/plan.md L67).
         () => {},
@@ -529,8 +553,8 @@ serve({
       const items: Item[] = [];
       const diagnostics: Diagnostic[] = diagnosticsOf(outcome.diagnostics, document.text);
       let said = programError(stderr.join("\n")).trim();
-      // The driver asks for `Main.main` after loading; without one, GHC's answer has no position.
-      if (/Not in scope: .Main\.main./.test(said)) {
+      // The driver asks for the module's `main` after loading; without one, GHC's answer has no position.
+      if (/Not in scope: .(?:[A-Z][\w']*\.)+main\b/.test(said)) {
         diagnostics.push(
           ...diagnosticsOf(
             [{ severity: "error", message: "The program has no `main` function" }],

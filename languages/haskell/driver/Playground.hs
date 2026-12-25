@@ -5,16 +5,19 @@
 -- | The in-browser driver of the Haskell package: a shared library the
 -- worker's linker (dyld.mjs) loads next to the GHC API. It is GHC's
 -- `playground001' test (testsuite/tests/ghc-api-browser), with more entry
--- points. `myMain libdir' starts one GHC session and returns an object of
--- async functions that share it, one call at a time, but for `stop':
+-- points. `myMain libdir file' starts one GHC session, for which the module is
+-- `file', and returns an object of async functions that share it, one call at a
+-- time, but for `stop':
 --
---   run(ghcArgs, source)                   compile the module and run `Main.main'
+--   run(ghcArgs, source)                   compile the module and run its `main'
 --   compile(ghcArgs, source)               compile the module, run nothing
 --   hover(ghcArgs, source, line, column)   the type at a position, as markdown
 --   complete(ghcArgs, source, line, column)
 --                                          the names in scope at a position, as
 --                                          a JSON array of
---                                          { label, kind, detail }
+--                                          { label, kind, detail, after }, where
+--                                          `after' holds the qualifiers that the
+--                                          name has here, "" for none
 --   stop()                                 end the `run' or `compile' under way
 --                                          (see `job')
 --   tidy()                                 run the finalizers a program left; its
@@ -44,6 +47,7 @@ import Control.Monad
 import Data.Array (Array)
 import Data.Char (isAscii, isControl, ord)
 import Data.Coerce
+import Data.Foldable (toList)
 import Data.IORef
 import Data.List (nub)
 import qualified Data.Map.Strict as M
@@ -67,7 +71,7 @@ import GHC.Iface.Ext.Utils
 import GHC.Plugins
 import GHC.Runtime.Interpreter
 import GHC.Tc.Types (TcGblEnv (..))
-import GHC.Types.Name.Reader (greName, globalRdrEnvElts)
+import GHC.Types.Name.Reader (RdrName (..), globalRdrEnvElts, greName, greRdrNames)
 import GHC.Utils.Exception (evaluate)
 import GHC.Wasm.Prim
 import Numeric (showHex)
@@ -85,11 +89,13 @@ type RunFunction = JSString -> JSString -> IO ()
 type QueryFunction = JSString -> JSString -> Int -> Int -> IO JSString
 
 -- | The entry point: returns { run, hover, complete, compile, stop, tidy }.
-myMain :: JSString -> IO Api
-myMain js_libdir =
+myMain :: JSString -> JSString -> IO Api
+myMain js_libdir js_file =
   defaultErrorHandler defaultFatalMessager defaultFlushOut $ do
     libdir <- evaluate $ fromJSString js_libdir
     freeJSVal $ coerce js_libdir
+    file <- evaluate $ fromJSString js_file
+    freeJSVal $ coerce js_file
     -- As on a terminal: a program that prints a line and waits has shown it.
     hSetBuffering stdout LineBuffering
     -- we don't use runGhc since we want to share a session to be
@@ -113,16 +119,13 @@ myMain js_libdir =
     -- the session is not reused concurrently, but it's up to the caller
     -- in js to ensure that.
     running <- newIORef Nothing
-    run <- toRun $ runMain running session dflags0
-    hover <- toQuery $ query session dflags0 "" hoverAt
-    complete <- toQuery $ query session dflags0 "[]" completeAt
-    compile <- toRun $ compileMain running session dflags0
+    run <- toRun $ runMain running session dflags0 file
+    hover <- toQuery $ query session dflags0 file "" hoverAt
+    complete <- toQuery $ query session dflags0 file "[]" completeAt
+    compile <- toRun $ compileMain running session dflags0 file
     stop <- toAction $ stopJob running
     tidy <- toAction tidyUp
     mkApi run hover complete compile stop tidy
-
-mainFile :: FilePath
-mainFile = "/tmp/Main.hs"
 
 -- | The thread of the job under way, if one is. Weak: the program must not be
 -- kept alive by it, or it never hears that it waits for ever.
@@ -135,7 +138,11 @@ type Running = IORef (Maybe (Weak ThreadId))
 -- call finds the handles as this one did.
 job :: Running -> IO a -> IO a
 job running act = do
+  c_home
   known <- threads
+  -- It ends with the rest, and holds on to no thread of this job, which it could not hear otherwise.
+  others <- evaluate . (`S.delete` known) =<< myThreadId
+  _ <- forkIO (hearDeadlocks others)
   renew <- mapM renewal standard
   me <- mkWeakThreadId =<< myThreadId
   r <- mask $ \restore -> do
@@ -149,6 +156,31 @@ job running act = do
   let holding (m, new) k = modifyMVar_ m (const (k >> new))
   foldr holding (endThreads known) (zip standard renew)
   either throwIO pure r
+
+-- | A thread that waits for what never comes hears of it (`BlockedIndefinitelyOnMVar',
+-- `…OnSTM') from the garbage collection that finds it out of reach. A native
+-- runtime collects when all threads wait; this one returns to JavaScript first,
+-- so the driver looks ten times a second and collects itself. Where every thread
+-- waits for another, soon; where one may still wake the rest (a timer), ever
+-- more seldom, as a collection takes a moment.
+hearDeadlocks :: S.Set ThreadId -> IO ()
+hearDeadlocks others = myThreadId >>= \me -> look (S.insert me others) 1 1
+  where
+    -- `left' looks until one that may wake the rest delays it no more, of `pause'.
+    look :: S.Set ThreadId -> Int -> Int -> IO ()
+    look before left pause = do
+      threadDelay 100000
+      waiting <- waits before
+      let soon = not (null waiting) && and waiting && pause - left >= min 8 pause - 1
+          due = left <= 1 && or waiting
+          next = min 64 (2 * pause)
+      if soon || due
+        then performMajorGC >> look before next next
+        else look before (max 1 (left - 1)) pause
+    -- Evaluated at once: a thread that this holds on to is within reach.
+    waits before = do
+      found <- mapM isWaiting . S.toList . (`S.difference` before) =<< threads
+      evaluate (length (filter id found)) >> pure found
 
 -- | What `stdin', `stdout' and `stderr' hold.
 standard :: [MVar Handle__]
@@ -230,6 +262,15 @@ isAlive t@(ThreadId t#) = do
 -- one that gives the others their turns: killed, that one ends the whole instance.
 foreign import ccall unsafe "playground_bound" isBound :: Addr# -> IO CInt
 
+-- | Whether a thread waits for another (./bound.c).
+foreign import ccall unsafe "playground_waits" c_waits :: Addr# -> IO CInt
+
+isWaiting :: ThreadId -> IO Bool
+isWaiting (ThreadId t#) = (/= 0) <$> c_waits (unsafeCoerce# t#)
+
+-- | Goes back to the directory of the reader's file, which a program may have left.
+foreign import ccall unsafe "playground_home" c_home :: IO ()
+
 -- | Reset the session's flags, then apply the caller's.
 withArgs :: DynFlags -> String -> Ghc DynFlags
 withArgs dflags0 args = do
@@ -248,13 +289,13 @@ withArgs dflags0 args = do
       <$> dynamicFlagWarnings
   pure dflags1
 
--- | Compile `Main.hs' and run `Main.main'.
-runMain :: Running -> Session -> DynFlags -> RunFunction
-runMain running session dflags0 js_args js_src =
+-- | Compile the module and run its `main', whatever the module is called.
+runMain :: Running -> Session -> DynFlags -> FilePath -> RunFunction
+runMain running session dflags0 file js_args js_src =
   defaultErrorHandler defaultFatalMessager defaultFlushOut $ job running $ do
     args <- evaluate $ fromJSString js_args
     freeJSVal $ coerce js_args
-    writeFile mainFile $ fromJSString js_src
+    writeFile file $ fromJSString js_src
     freeJSVal $ coerce js_src
     -- it's fine to call withCleanupSession since it just cleans up
     -- tmpfs for now. in the future if it does more cleanup that
@@ -263,42 +304,46 @@ runMain running session dflags0 js_args js_src =
     -- closed
     flip reflectGhc session $ withCleanupSession $ do
       _ <- withArgs dflags0 args
-      setTargets =<< (: []) <$> guessTarget mainFile Nothing Nothing
+      setTargets =<< (: []) <$> guessTarget file Nothing Nothing
       r <- load LoadAllTargets
       when (failed r) $ fail "load returned Failed"
-      setContext [IIDecl $ simpleImportDecl $ mkModuleName "Main"]
-      fhv <- compileExprRemote "Main.main"
+      graph <- getModuleGraph
+      let modules = [ms_mod ms | ms <- mgModSummaries graph, ml_hs_file (ms_location ms) == Just file]
+      setContext (map IIModule modules)
+      fhv <- compileExprRemote $ concatMap ((++ ".") . moduleNameString . moduleName) modules ++ "main"
       hsc_env <- getSession
       liftIO $ evalIO (hscInterp hsc_env) fhv
 
--- | Compile `Main.hs' as `ghc -c' does, running nothing: GHC's messages,
+-- | Compile the module as `ghc -c' does, running nothing: GHC's messages,
 -- warnings included, leave through stderr.
-compileMain :: Running -> Session -> DynFlags -> RunFunction
-compileMain running session dflags0 js_args js_src =
+compileMain :: Running -> Session -> DynFlags -> FilePath -> RunFunction
+compileMain running session dflags0 file js_args js_src =
   defaultErrorHandler defaultFatalMessager defaultFlushOut $ job running $ do
     args <- evaluate $ fromJSString js_args
     freeJSVal $ coerce js_args
-    writeFile mainFile $ fromJSString js_src
+    writeFile file $ fromJSString js_src
     freeJSVal $ coerce js_src
     flip reflectGhc session $ withCleanupSession $ do
       _ <- withArgs dflags0 args
-      setTargets =<< (: []) <$> guessTarget mainFile Nothing Nothing
+      setTargets =<< (: []) <$> guessTarget file Nothing Nothing
       r <- load LoadAllTargets
       when (failed r) $ fail "load returned Failed"
 
--- | Typecheck `Main.hs' (type errors deferred, so that a module with one
+-- | Typecheck the module (type errors deferred, so that a module with one
 -- still answers) and ask `k' about it; the answer for a module that does not
 -- parse is `none'.
 query ::
   Session ->
   DynFlags ->
+  FilePath ->
   String ->
   (Int -> Int -> ModSummary -> TypecheckedModule -> Ghc String) ->
   QueryFunction
-query session dflags0 none k js_args js_src line column = do
+query session dflags0 file none k js_args js_src line column = do
+  c_home
   args <- evaluate $ fromJSString js_args
   freeJSVal $ coerce js_args
-  writeFile mainFile $ fromJSString js_src
+  writeFile file $ fromJSString js_src
   freeJSVal $ coerce js_src
   answer <- try $ flip reflectGhc session $ withCleanupSession $ do
     dflags1 <- withArgs dflags0 args
@@ -308,7 +353,7 @@ query session dflags0 none k js_args js_src line column = do
           gopt_set
           dflags1
           [Opt_DeferTypeErrors, Opt_DeferTypedHoles, Opt_DeferOutOfScopeVariables]
-    setTargets =<< (: []) <$> guessTarget mainFile Nothing Nothing
+    setTargets =<< (: []) <$> guessTarget file Nothing Nothing
     r <- load LoadAllTargets
     if failed r
       then pure none
@@ -358,7 +403,8 @@ completeAt line column ms tm = do
   scoped <- forM (globalRdrEnvElts (tcg_rdr_env tcg)) $ \gre -> do
     let name = greName gre
     thing <- lookupName name
-    pure (item (kindOf name thing) (occNameString (nameOccName name)) (detailOf dflags thing))
+    let after = [case n of Qual m _ -> moduleNameString m; _ -> "" | n <- toList (greRdrNames gre)]
+    pure (item (kindOf name thing) (occNameString (nameOccName name)) (detailOf dflags thing) after)
   locals <- case tm_renamed_source tm of
     Nothing -> pure []
     Just rn -> do
@@ -391,7 +437,7 @@ detailOf dflags thing = case thing of
 -- bindings, pattern variables) whose scope contains the position.
 localBinders :: DynFlags -> HieFile -> Int -> Int -> [String]
 localBinders dflags hf line column =
-  [ item 6 (occNameString (nameOccName n)) (maybe "" render (identType d))
+  [ item 6 (occNameString (nameOccName n)) (maybe "" render (identType d)) [""]
   | ast <- M.elems (getAsts (hie_asts hf)),
     node <- flattenAst ast,
     info <- M.elems (getSourcedNodeInfo (sourcedNodeInfo node)),
@@ -410,10 +456,12 @@ localBinders dflags hf line column =
     within _ = False
 
 -- | One completion item, as JSON.
-item :: Int -> String -> String -> String
-item kind label detail =
+item :: Int -> String -> String -> [String] -> String
+item kind label detail after =
   "{\"label\":" ++ jsonString label ++ ",\"kind\":" ++ show kind
     ++ (if null detail then "" else ",\"detail\":" ++ jsonString detail)
+    ++ ",\"after\":"
+    ++ show after
     ++ "}"
 
 jsonString :: String -> String
@@ -460,5 +508,6 @@ foreign import javascript unsafe "({ run: $1, hover: $2, complete: $3, compile: 
 
 foreign export javascript "myMain"
   myMain ::
+    JSString ->
     JSString ->
     IO Api

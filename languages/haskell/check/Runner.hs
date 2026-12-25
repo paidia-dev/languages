@@ -1,5 +1,6 @@
 -- | Runs the page's tests (../page-tests.ts), one after the other. What it reports on stderr is as `Report` of
 -- languages/checks.ts reads it, each line after MARK, which each check replaces by a word of its own.
+{-# LINE 4 "Runner.hs" #-}
 module Main (main) where
 
 import Control.Exception

@@ -11,7 +11,7 @@ import {
 const ERROR = JSON.stringify({
   version: "1.1",
   ghcVersion: "ghc-9.14",
-  span: { file: "/tmp/Main.hs", start: { line: 3, column: 18 }, end: { line: 3, column: 19 } },
+  span: { file: "Main.hs", start: { line: 3, column: 18 }, end: { line: 3, column: 19 } },
   severity: "Error",
   code: 39999,
   message: ["No instance for ‘Num String’", "In the expression: 1"],
@@ -22,7 +22,7 @@ const ERROR = JSON.stringify({
 describe("lineMessage", () => {
   it("reads GHC's JSON diagnostic", () => {
     expect(lineMessage(ERROR)).toEqual({
-      file: "/tmp/Main.hs",
+      file: "Main.hs",
       severity: "error",
       code: 39999,
       message: "No instance for ‘Num String’\nIn the expression: 1",

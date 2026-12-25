@@ -117,7 +117,7 @@ at 8:10 not yet`,
     name: "a program that does not compile is told at its own line, without a verdict",
     code: 'module Main where\n\ntotal :: [Int] -> Int\ntotal xs = "0"\n',
     tests: 'import Test.HUnit\ntests = "one" ~: total [1] ~?= 1\n',
-    gives: /^error\nat 4:12 Couldn't match type ‘\[Char\]’ with ‘Int’\n[\s\S]*$/,
+    gives: /^error\nat 4:12 Couldn't match type ‘\[Char\]’ with ‘Int’\n[^|]*$/,
   },
   {
     name: "a file without tests says so",

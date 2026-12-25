@@ -5485,6 +5485,16 @@ with a library whose notice was missing, and most of those with a `license` that
   and as a diagnostic. Files, stdin and a recursion too deep each get a sentence, and no message holds
   frames of generated files or the package's directories. `std/num/random` works: it looked for `window`,
   which a worker lacks (`_koka/library.patch`, about 30 lines).
+- **Haskell's completion works while a line is written.** GHC gives no names for a module that does not parse.
+  The worker puts `()` in place of the word at the cursor, then leaves out the declarations where GHC's errors
+  are, at last all but the imports (`languages/haskell/completing.ts`). After `M.` it offers what `M` names
+  there, and nothing else; an unqualified word gets no name that is in scope only with a qualifier.
+- **A wait that nothing ends is heard in Haskell.** `newEmptyMVar >>= takeMVar` and `atomically retry` ran
+  until the host's time limit: a native runtime collects garbage when every thread waits, and so finds them,
+  but this one returns to JavaScript first. The driver looks ten times a second and collects itself.
+- **A Haskell module may have any name**, and its `main` runs; `module Foo where` ended in "Could not find
+  module `Main'". GHC compiles the reader's file from its own directory, so no message, backtrace or compile
+  output has a path to take out.
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

@@ -8,7 +8,7 @@ data Circle = Circle Double
 data Rect = Rect Double Double
 
 instance Shape Circle where
-  area (Circle r) = 3 * r * r
+  area (Circle r) = pi * r * r
   name _ = "circle"
 
 instance Shape Rect where

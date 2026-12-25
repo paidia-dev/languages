@@ -79,6 +79,9 @@ let
         # `system-cxx-std-lib' names the C++ library's directory in the SDK.
         sed -i 's|[^ ]*/share/wasi-sysroot/lib/wasm32-wasi|/tmp/clib|' \
           $root/tmp/hslib/lib/package.conf.d/system-cxx-std-lib-*.conf
+        # `unix' names libdl by itself, where GHC finds no directory for it: a warning in the first
+        # program that loads it. The library's own shared object already asks for it.
+        sed -i '/^extra-libraries: *dl$/d' $root/tmp/hslib/lib/package.conf.d/unix-*.conf
         if grep -l /nix/store $root/tmp/hslib/lib/package.conf.d/*.conf; then
           echo "a package entry names a store path" >&2
           exit 1
