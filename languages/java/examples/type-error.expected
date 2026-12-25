@@ -1,1 +1,1 @@
-6:22 error: incompatible types: java.lang.String cannot be converted to int
+6:22 error: incompatible types: String cannot be converted to int

@@ -1,3 +1,90 @@
+--- a/compiler/src/main/java/org/teavm/javac/Compiler.java
++++ b/compiler/src/main/java/org/teavm/javac/Compiler.java
+@@ -320,7 +320,7 @@
+             return;
+         }
+         var context = new Context();
+-        context.put(DiagnosticListener.class, new DiagnosticListenerImpl(diagnosticListeners));
++        context.put(DiagnosticListener.class, new DiagnosticListenerImpl(diagnosticListeners, context));
+         var fileManager = new FileManagerImpl(sourceFiles, classFiles, sdkFiles, outputFiles);
+         context.put(JavaFileManager.class, fileManager);
+         compiler = new SimpleJavaCompiler(context);
+--- a/compiler/src/main/java/org/teavm/javac/DiagnosticListenerImpl.java
++++ b/compiler/src/main/java/org/teavm/javac/DiagnosticListenerImpl.java
+@@ -16,6 +16,10 @@
+ 
+ package org.teavm.javac;
+ 
++import com.sun.tools.javac.util.Context;
++import com.sun.tools.javac.util.Log;
++import com.sun.tools.javac.util.RichDiagnosticFormatter;
++import com.sun.tools.javac.util.RichDiagnosticFormatter.RichConfiguration.RichFormatterFeature;
+ import java.util.List;
+ import javax.tools.Diagnostic;
+ import javax.tools.DiagnosticListener;
+@@ -23,9 +27,12 @@
+ 
+ class DiagnosticListenerImpl implements DiagnosticListener<JavaFileObject> {
+     private final List<Compiler.DiagnosticListenerRegistration> regs;
++    private final Context context;
++    private RichDiagnosticFormatter formatter;
+ 
+-    DiagnosticListenerImpl(List<Compiler.DiagnosticListenerRegistration> regs) {
++    DiagnosticListenerImpl(List<Compiler.DiagnosticListenerRegistration> regs, Context context) {
+         this.regs = regs;
++        this.context = context;
+     }
+ 
+     @Override
+@@ -33,7 +40,14 @@
+         if (regs.isEmpty()) {
+             return;
+         }
+-        var wrapper = new JavaDiagnostic(diagnostic);
++        if (formatter == null) {
++            // As `javac' prints: `String' for `java.lang.String'. Without what it adds below a message
++            // of its type variables.
++            formatter = (RichDiagnosticFormatter) Log.instance(context).getDiagnosticFormatter();
++            formatter.getConfiguration().disable(RichFormatterFeature.WHERE_CLAUSES);
++            formatter.getConfiguration().disable(RichFormatterFeature.UNIQUE_TYPEVAR_NAMES);
++        }
++        var wrapper = new JavaDiagnostic(diagnostic, formatter);
+         for (var reg : regs) {
+             reg.listener.onDiagnostic(wrapper);
+         }
+--- a/compiler/src/main/java/org/teavm/javac/JavaDiagnostic.java
++++ b/compiler/src/main/java/org/teavm/javac/JavaDiagnostic.java
+@@ -16,6 +16,8 @@
+ 
+ package org.teavm.javac;
+ 
++import com.sun.tools.javac.api.DiagnosticFormatter;
++import com.sun.tools.javac.util.JCDiagnostic;
+ import java.util.Locale;
+ import javax.tools.Diagnostic;
+ import javax.tools.JavaFileObject;
+@@ -24,8 +26,11 @@
+ 
+ public class JavaDiagnostic extends BaseDiagnostic {
+     private final Diagnostic<? extends JavaFileObject> innerDiagnostic;
++    private final DiagnosticFormatter<JCDiagnostic> formatter;
+ 
+-    public JavaDiagnostic(Diagnostic<? extends JavaFileObject> innerDiagnostic) {
++    public JavaDiagnostic(Diagnostic<? extends JavaFileObject> innerDiagnostic,
++            DiagnosticFormatter<JCDiagnostic> formatter) {
++        this.formatter = formatter;
+         this.innerDiagnostic = innerDiagnostic;
+     }
+ 
+@@ -51,7 +56,7 @@
+     @JSExport
+     @JSProperty
+     public String getMessage() {
+-        return innerDiagnostic.getMessage(Locale.ENGLISH);
++        return formatter.formatMessage((JCDiagnostic) innerDiagnostic, Locale.ENGLISH);
+     }
+ 
+     @Override
 --- a/compiler/src/main/java/org/teavm/javac/TeaVMDiagnostic.java
 +++ b/compiler/src/main/java/org/teavm/javac/TeaVMDiagnostic.java
 @@ -55,7 +55,7 @@

@@ -75,6 +75,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   #             classes javac names for them are not in the library it reads.
   #   messages  TeaVM's errors come with their places unfilled (`{{m0}}'): the
   #             rendered text is made and not returned.
+  #             And javac's have every class's full name, `java.lang.String', where
+  #             the command says `String': its own formatter for that is asked.
   #   library   the classes of TeaVM that ./library changes are compiled and read
   #             before its own: by this build, by the module's compilers, in the
   #             two class libraries.
