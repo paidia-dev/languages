@@ -65,7 +65,7 @@ let
           ".logo"
           ".lgo"
         ];
-        inherit (logo-jslogo) version;
+        version = "jslogo ${logo-jslogo.version}";
         grammar = {
           scopeName = "source.logo";
           path = "logo.tmLanguage.json";

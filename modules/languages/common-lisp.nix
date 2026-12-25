@@ -53,7 +53,6 @@ let
   root = ../../languages/common-lisp;
 
   ecl = pkgs: import ./_common-lisp/ecl.nix { inherit lib pkgs root; };
-  version = "26.5.5";
 
   outputs = [
     {
@@ -158,7 +157,7 @@ let
         ;
       source = {
         name = "Common Lisp";
-        inherit (common-lisp-ecl) version;
+        version = "ECL ${common-lisp-ecl.version}";
         description = "Embeddable Common Lisp ${common-lisp-ecl.version}, a Lisp of the ANSI standard, as WebAssembly, in your browser. A run evaluates the program form by form and shows the values that say something. Its compiler makes bytecode, as there is no C compiler; threads, sockets and ASDF are not there. Arguments are in ext:*unprocessed-ecl-command-args*, after the program's name.";
         aliases = [
           "lisp"

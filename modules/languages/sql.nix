@@ -144,7 +144,7 @@ let
       manifest = {
         name = "SQL";
         description = "SQLite in your browser, as WebAssembly: run a script and read each query's result as a table; diagnostics from SQLite's own parser, and hover and completion from the tables the script creates.";
-        version = checkedVersion;
+        version = "SQLite ${checkedVersion}";
         aliases = [ "sqlite" ];
         extensions = [ ".sql" ];
         inherit outputs;

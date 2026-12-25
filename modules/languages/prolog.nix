@@ -123,7 +123,7 @@ let
           ".pl"
           ".pro"
         ];
-        inherit version;
+        version = "SWI-Prolog ${version}";
         grammar = {
           scopeName = "source.prolog";
           path = "prolog.tmLanguage.json";

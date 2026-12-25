@@ -87,7 +87,8 @@ let
       source = {
         name = "Standard ML";
         description = "Standard ML, interpreted by SOSML in your browser: each declaration's bindings and types as a toplevel prints them, with errors, hover (types) and completion.";
-        inherit version outputs;
+        inherit outputs;
+        version = "SOSML ${version}";
         aliases = [ "standard-ml" ];
         extensions = [
           ".sml"

@@ -71,7 +71,7 @@ let
         description = "BQN in your browser: array programs in glyphs, run by CBQN ${bqn-wasm.version} on WebAssembly, each statement drawn as it is parsed, with the language's own help a hover away.";
         aliases = [ ];
         extensions = [ ".bqn" ];
-        inherit (bqn-wasm) version;
+        version = "CBQN ${bqn-wasm.version}";
         grammar = {
           scopeName = "source.bqn";
           path = "bqn.tmLanguage.json";

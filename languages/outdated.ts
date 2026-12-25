@@ -52,11 +52,17 @@ export function newest(names: string[], tag: string): string | undefined {
     .at(-1);
 }
 
-/** Whether `here` is behind. A commit may be cut short; words around a version do not count. */
+/**
+ * Whether `here` is behind. A commit may be cut short; words around a version do not count. A candidate
+ * is behind the release of its number. A newer candidate is never told of (`newest`): which one to take
+ * is the choice of whoever took this one.
+ */
 export function behind(here: string, there: string, branch: boolean): boolean {
   if (branch) return !there.startsWith(here);
-  const own = /\d+(\.\d+)*/.exec(here)?.[0];
-  return own === undefined || compare(own, there) < 0;
+  const [, own, candidate] = /(?:^|\s)v?(\d+(?:\.\d+)*)(-[a-z])?/i.exec(here) ?? [];
+  if (own === undefined) return true;
+  const difference = compare(own, there);
+  return difference < 0 || (difference === 0 && candidate !== undefined);
 }
 
 /** A connection that is lost is tried once more: some sixty are open at a time. */

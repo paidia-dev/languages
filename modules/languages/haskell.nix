@@ -287,7 +287,7 @@ in
             "$(ghc --numeric-version)"*) ;;
             *) echo "native $(ghc --numeric-version) and WebAssembly $(wasm32-wasi-ghc --numeric-version) GHC differ" >&2; exit 1 ;;
           esac
-          [ "$(ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
+          [ "GHC $(ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
             echo "the manifest names another GHC" >&2; exit 1; }
           # A UTF-8 locale, as the in-browser GHC has: the quotes and bullets are Unicode.
           export LC_ALL=C.UTF-8

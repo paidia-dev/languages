@@ -39,6 +39,8 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   browser tests see it.
 - **A manifest's source names no default:** `editor.brackets` only where they are not `()`, `[]`
   and `{}`, and the like (the framework's `docs/protocol.md` says what an absent field means).
+- **A manifest's `version`** is the language's own; where it is a tool's, it names the tool: `9.1.0, coq-lsp 0.2.4`,
+  `Chibi-Scheme 0.12`. Readers see it on npm. The `description` ends with what is not there.
 - **A toolchain names its source** in `toolchains`, beside its version (`modules/dev/outdated.nix`): `outdated`
   reads it. The version itself is written once.
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).

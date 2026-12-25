@@ -321,7 +321,7 @@ let
           ".py"
           ".pyi"
         ];
-        version = "${pyodideVersion}-${ruffVersion}";
+        version = "${pythonVersion}, Pyodide ${pyodideVersion}, ty (Ruff ${ruffVersion})";
         grammar = {
           scopeName = "source.python";
           path = "python.tmLanguage.json";

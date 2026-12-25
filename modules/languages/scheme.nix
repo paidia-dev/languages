@@ -140,7 +140,7 @@ let
           ".scm"
           ".sld"
         ];
-        version = "0.12";
+        version = "Chibi-Scheme 0.12";
         grammar = {
           scopeName = "source.scheme";
           path = "scheme.tmLanguage.json";

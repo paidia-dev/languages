@@ -12,7 +12,9 @@ test("the newest release is found by number, among the tags of its form", () => 
 test("a version set back is behind, the newest and a later one are not", () => {
   expect(behind("0.89.0", "0.90.0", false)).toBe(true);
   expect(behind("0.90.0", "0.90.0", false)).toBe(false);
+  for (const here of ["v5.5.0", "Z3 5.5.0"]) expect(behind(here, "5.5.0", false)).toBe(false);
   expect(behind("3.9.0-RC3", "3.8.4", false)).toBe(false);
+  expect(behind("3.9.0-RC3", "3.9.0", false)).toBe(true);
   expect(behind("2d0d6f4", "d370c014eb", true)).toBe(true);
   expect(behind("5d4016b", "5d4016be77", true)).toBe(false);
 });

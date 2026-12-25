@@ -146,7 +146,8 @@ let
       source = {
         name = "SMT-LIB";
         description = "SMT-LIB 2 on the Z3 solver in your browser: is there a value that makes every assertion true? Models, unsat cores and proofs; syntax and sort errors as you type. A check-sat that takes 20 seconds answers unknown; there is no include.";
-        inherit version outputs;
+        inherit outputs;
+        version = "Z3 ${version}";
         aliases = [
           "smt"
           "smt2"

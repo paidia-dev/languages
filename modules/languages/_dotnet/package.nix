@@ -25,6 +25,7 @@
   compile,
   # F#'s own library, as a shell expression of the build; its documentation is beside it.
   core ? "",
+  # The manifest's source. Its version is the language's; .NET's is added here.
   source,
   # Files of the package beside the common ones, as shell.
   files ? "",
@@ -144,9 +145,10 @@ let
     (cd $out; ls *.[0-9]*.wasm | ${lib.getExe pkgs.jq} -nR '[inputs]' > packs.json)
   '';
 
+  version = "${source.version}, .NET ${lib.getVersion dotnet-runtime}";
   config = {
     language = id;
-    inherit (source) version;
+    inherit version;
   };
 
   shared = [
@@ -188,6 +190,7 @@ in
   }
   // source
   // {
+    inherit version;
     grammar = {
       path = "${id}.tmLanguage.json";
     }

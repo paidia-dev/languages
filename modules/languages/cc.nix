@@ -244,7 +244,7 @@ let
           extensions
           outputs
           ;
-        inherit (toolchain) version;
+        version = "LLVM ${toolchain.version}";
         grammar = {
           scopeName = "source.${id}";
           path = "${id}.tmLanguage.json";

@@ -60,6 +60,7 @@
 let
   id = "javascript";
   root = ../../languages/javascript;
+  typescriptVersion = "6.0.3";
 
   runOutput = {
     id = "run";
@@ -124,7 +125,8 @@ let
           ".cjs"
         ];
         inherit outputs;
-        version = "6.0.3";
+        # The edition that the editor knows; a program has what the reader's browser has.
+        version = "ES2023, TypeScript ${typescriptVersion}";
         grammar = {
           scopeName = "source.js";
           path = "javascript.tmLanguage.json";
@@ -229,9 +231,9 @@ in
         self.engines.${id} pkgs
       );
 
-      typescript = pkgs.runCommand "typescript-6.0.3" {
+      typescript = pkgs.runCommand "typescript-${typescriptVersion}" {
         src = pkgs.fetchurl {
-          url = "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz";
+          url = "https://registry.npmjs.org/typescript/-/typescript-${typescriptVersion}.tgz";
           hash = "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==";
         };
       } "mkdir $out && tar xzf $src --strip-components=1 -C $out";
@@ -253,6 +255,7 @@ in
       toolchains.typescript-js = {
         source = "npm:typescript";
         languages = [ "javascript" ];
+        version = typescriptVersion;
         tag = "6.*";
       };
 

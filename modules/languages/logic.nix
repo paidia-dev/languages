@@ -375,7 +375,7 @@ let
           extensions
           outputs
           ;
-        version = web.version;
+        version = "deduxit ${web.version}";
         grammar = {
           scopeName = l.scope;
           path = "${id}.tmLanguage.json";

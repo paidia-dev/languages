@@ -63,7 +63,7 @@ let
   # What the manifest says, without hashes and sizes.
   source = {
     name = "Forth";
-    inherit version;
+    version = "Gforth ${version}";
     description = "Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard and Gforth's own words, with files that are gone after the run. A cell has 32 bits, and capitals do not count. Not there are the C interface and threads. A run interprets the program from its first line, shows the stacks it leaves, and names an error with its line and the calls that led there. KEY and ACCEPT read the input.";
     aliases = [ "gforth" ];
     extensions = [

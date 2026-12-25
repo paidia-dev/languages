@@ -59,7 +59,7 @@ let
         "c-sharp"
       ];
       extensions = [ ".cs" ];
-      version = "11.0.1";
+      version = "15";
       grammar.scopeName = "source.cs";
       editor = {
         comments = {
@@ -132,6 +132,7 @@ in
           "csharp"
           "fsharp"
         ];
+        version = dotnet.runtimeVersion;
       };
 
       packages = {

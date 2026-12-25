@@ -173,7 +173,7 @@ let
           ".f23"
         ];
         inherit outputs;
-        inherit (toolchain) version;
+        version = "LLVM ${toolchain.version}";
         grammar = {
           scopeName = "source.fortran.free";
           path = "fortran.tmLanguage.json";

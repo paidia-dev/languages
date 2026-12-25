@@ -142,7 +142,7 @@ let
       ];
       source = {
         name = "Shell";
-        version = bashkitVersion;
+        version = "Bashkit ${bashkitVersion}";
         description = "Shell scripts in Bash's language, with pipes, redirections, arrays, functions and the usual tools (grep, sed, awk, sort, find, xargs, jq and more) on files in memory. They run in your browser in Bashkit, a reimplementation of Bash, not GNU Bash itself. ShellCheck comments on the script as you type.";
         aliases = [
           "bash"

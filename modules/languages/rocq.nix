@@ -120,7 +120,7 @@ let
       };
       source = shared // {
         name = "Rocq";
-        inherit version;
+        version = "${rocqVersion}, coq-lsp ${version}";
         description = "Rocq ${rocqVersion} (formerly Coq), checked in your browser by coq-lsp's WebAssembly build: step through a proof and see its goals, the messages of Compute, Check and Print, and errors.";
         aliases = [
           "coq"
