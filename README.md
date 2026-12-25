@@ -158,7 +158,7 @@ run. What a program prints during a check is not shown, and is never taken for a
 | Language | How a test is written |
 |---|---|
 | Python | a function `test_…` with `assert`, or the methods of a `unittest.TestCase` |
-| Go | `func TestX(t *testing.T)`, in a file of the program's package |
+| Go | `func TestX(t *testing.T)`, `func ExampleX()` with `// Output:`, `func FuzzX(f *testing.F)` on the values it adds, in a file of the program's package; `go vet`, which `go test` asks first, does not run |
 | Haskell | a list `tests`, in HUnit's notation |
 | Java | a method with `@Test`, and JUnit 5's assertions, `@BeforeEach` and its like, `@Nested` |
 | JavaScript, TypeScript | `test(name, fn)` of `node:test`, with `node:assert` |

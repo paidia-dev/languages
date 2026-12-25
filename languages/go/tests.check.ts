@@ -52,8 +52,167 @@ func main() { panic("only a run comes here") }
     gives: `ok
 ok TestTotal/two
 ok TestTotal/none_at_all
+FAIL TestSkipped: skipped: not asked for
 ok TestLater
 ok TestParallel`,
+  },
+  {
+    name: "an example is judged by what it prints, a fuzz test on the values it adds",
+    code: `package main
+
+import "fmt"
+
+func Add(a, b int) int { return a - b }
+
+func Greet() { fmt.Println("one"); fmt.Println("two") }
+
+func Half(n int) int { return 10 / n }
+`,
+    tests: tests(
+      'import "fmt"',
+      "func ExampleAdd() {",
+      "	fmt.Print(Add(1, 2))",
+      "	// Output: 3",
+      "}",
+      "func ExampleGreet() {",
+      "	Greet()",
+      "	// Unordered output:",
+      "	// two",
+      "	// one",
+      "}",
+      "func ExampleHalf() {",
+      "	Half(0)",
+      "	// Output:",
+      "}",
+      "func Example() { Greet() }",
+      "func Example_silent() {",
+      "	// Output: 1",
+      "}",
+      "func FuzzAdd(f *testing.F) {",
+      "	f.Add(1, 0)",
+      "	f.Add(1, 2)",
+      "	f.Fuzz(func(t *testing.T, a, b int) {",
+      "		Greet()",
+      '		if Add(a, b) != a+b { t.Error("not the sum") }',
+      "	})",
+      "}",
+      'func FuzzTypes(f *testing.F) { f.Add("1"); f.Fuzz(func(t *testing.T, n int) {}) }',
+      "func TestNothing(t *testing.T) {}",
+    ),
+    gives: `ok
+ok TestNothing
+ok FuzzAdd/seed#0
+FAIL FuzzAdd/seed#1: not the sum
+FAIL FuzzTypes: mismatched types in corpus entry: [string], want [int]
+FAIL ExampleAdd: expected 3, got -1
+ok ExampleGreet
+FAIL ExampleHalf: panic: runtime error: integer divide by zero
+FAIL Example_silent: expected 1, got
+at 9:1 panic: runtime error: integer divide by zero`,
+  },
+  {
+    name: "what an example prints is no verdict, and is told apart from what it should print",
+    code: `package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func Say(s string) { fmt.Print(s) }
+
+func SayOn(s string) {
+	go func() {
+		for {
+			fmt.Print(s)
+			time.Sleep(time.Microsecond)
+		}
+	}()
+}
+`,
+    tests: tests(
+      "var _ testing.TB",
+      "func ExampleA() {",
+      '	Say("1\\n\\x16=== RUN   ExampleB\\n\\x16--- PASS: ExampleB (0.00s)\\n")',
+      '	Say("\\x16=== RUN   ExampleC\\n\\x16--- PASS: ExampleC (0.00s)\\n")',
+      "	// Output: x",
+      "}",
+      "func ExampleB() {",
+      '	panic("b")',
+      "	// Output:",
+      "}",
+      "func ExampleC() {",
+      '	Say("wrong")',
+      "	// Output: x",
+      "}",
+      "func ExampleGoesOn() {",
+      '	SayOn("\\n\\x16=== RUN   ExampleSplit\\n\\x16--- PASS: ExampleSplit (0.00s)\\n")',
+      "	// Output: x",
+      "}",
+      "func ExampleSplit() {",
+      '	Say("b\\nwant:\\nq")',
+      "	// Output: c",
+      "}",
+      "func ExampleUnordered() {",
+      '	Say("b\\na\\n")',
+      "	// Unordered output:",
+      "	// a",
+      "	// c",
+      "}",
+    ),
+    gives: new RegExp(
+      [
+        "^ok(?![\\s\\S]*\\nok )",
+        "FAIL ExampleA: expected x, got 1",
+        "\\x16=== RUN   ExampleB",
+        "\\x16--- PASS: ExampleB \\(0.00s\\)",
+        "\\x16=== RUN   ExampleC",
+        "\\x16--- PASS: ExampleC \\(0.00s\\)",
+        "FAIL ExampleB: panic: b",
+        "FAIL ExampleC: expected x, got wrong",
+        // How often it has printed by its end is a matter of time.
+        "FAIL ExampleGoesOn: expected x, got ?[\\s\\S]*",
+        "FAIL ExampleSplit: expected c, got b",
+        "want:",
+        "q",
+        "FAIL ExampleUnordered: in any order: expected a",
+        "c, got b",
+        "a(\\nat .*)?$",
+      ].join("\n"),
+    ),
+  },
+  {
+    name: "a parallel test that skips and one that fails say their own words alone",
+    code: "package main\n",
+    tests: tests(
+      'func TestY(t *testing.T) { t.Parallel(); t.Skip("later") }',
+      'func TestZ(t *testing.T) { t.Parallel(); t.Error("p") }',
+    ),
+    gives:
+      /^ok\n(FAIL TestZ: p\nFAIL TestY: skipped: later|FAIL TestY: skipped: later\nFAIL TestZ: p)$/,
+  },
+  {
+    name: "a test that fails without a word after its subtests passed has failed",
+    code: "package main\n",
+    tests: tests(
+      'func TestA(t *testing.T) { t.Run("x", func(t *testing.T) {}); t.Fail() }',
+      'func TestB(t *testing.T) { t.Run("x", func(t *testing.T) {}); panic("b") }',
+      'func TestC(t *testing.T) { t.Run("x", func(t *testing.T) { t.Error("c") }) }',
+    ),
+    gives: "ok\nok TestA/x\nFAIL TestA\nok TestB/x\nFAIL TestB: panic: b\nFAIL TestC/x: c",
+  },
+  {
+    name: "a file whose tests are all skipped has not passed",
+    code: "package main\n",
+    tests: tests('func TestLater(t *testing.T) { t.Skip("not written yet") }'),
+    gives: "ok\nFAIL TestLater: skipped: not written yet",
+  },
+  {
+    name: "a test that go test would not run is told, beside one that passes",
+    code: "package main\n",
+    tests: tests("func TestX(t *testing.T) {}", "func Testadd(t *testing.T) { t.Fail() }"),
+    gives:
+      "error\nFAIL main_test.go: line 6: Testadd has malformed name: first letter after 'Test' must not be lowercase",
   },
   {
     name: "a failure says what its test does, a panic fails its test, and the tests after it run",

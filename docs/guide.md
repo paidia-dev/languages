@@ -199,7 +199,7 @@ session, and the memory of 200 runs. `tests/notebook.ts` holds the cells of its 
 `ocaml`'s.
 
 **A page's tests** (the framework's D193; L67). A language with a Run declares a second output, `check`
-(title "Checks", `tests: true`, trigger `run`, the kinds verdicts and diagnostics, no `takes`, no `session`),
+(`tests.output` of `modules/languages/_tests.nix`: title "Tests", `tests: true`, trigger `run`, the kinds verdicts and diagnostics, no `takes`, no `session`),
 and names it in `sideBySide` beside `run` if two runs can go on at once. Its tests are `ctx.tests`.
 
 - **The author writes what the language's people write**, with the test library that the package has. Where
@@ -207,8 +207,9 @@ and names it in `sideBySide` beside `run` if two runs can go on at once. Its tes
 - **The tests see every name of the reader's code**, or the public ones where the language's own tests see no
   more (Gleam), and it sees none of theirs. The program's top level
   runs first if the language runs it on import; its `main` does not run.
-- **Verdicts go through `Checks`** (`languages/checks.ts`), one for each test, in the order of the file and as
-  each ends. `begin` names the test, so the limit counts for it alone. A skipped test gives none.
+- **Verdicts go through `Checks`** (`languages/checks.ts`), one for each test, in the order in which
+  the language runs them (the file's; Go's examples come last) and as each ends. `begin` names the test, so the limit counts for it alone. A skipped
+  test is one that has not passed, with its reason (`skipped`), as in Go and Zig; the others still leave it out.
 - **A comparison gives two values**, `expected` and `got`, as the language writes them. The page puts the words
   around them in its reader's language. `message` is for what the test's author or the runtime says.
 - **Not through stdout.** What the program prints is dropped, so it can neither forge a verdict nor hide one.
@@ -235,7 +236,7 @@ titles in the 27 other languages of the framework, and each package's build take
   where it says the same; where it would say another thing, choose another English title. One entry may
   serve two uses if one word fits both; its note then names both ("Optimization").
 - **The framework's words** (its `locales/<tag>.json`) come first: "Problems" is its word for the list of
-  problems, "Check" and "Checks" are built on the word of its Check button.
+  problems, "Check" is built on the word of its Check button.
 - **In English everywhere**: the names of examples, and the package's name and description.
 
 **How the language is typed** (the framework's D227; L75) is the manifest's `editor`. Two of its fields need

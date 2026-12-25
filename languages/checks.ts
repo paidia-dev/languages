@@ -46,6 +46,16 @@ export const words = ({ message, expected, got }: Why): string =>
     ...(expected === undefined ? [] : [`expected ${expected}, got ${got}`]),
   ].join("\n");
 
+/**
+ * A test that its author, or the test itself, left out. A verdict has no word for that yet (the
+ * framework's D193): it has not passed, and its message says why.
+ */
+export const skipped = (name: string, reason = ""): Verdict => ({
+  name,
+  ok: false,
+  message: reason === "" ? "skipped" : `skipped: ${reason}`,
+});
+
 /** The verdicts of one `check`. */
 export class Checks {
   readonly #run: Run;

@@ -178,7 +178,7 @@ function start(toolchain: Toolchain): Server {
         const refused = tests.find(({ problem }) => problem !== undefined);
         if (refused) return wrong(`line ${refused.line}: ${refused.problem}`);
         if (tests.length === 0) return checks.close(TESTS);
-        const main = testMain(tests.map(({ name }) => name));
+        const main = testMain(tests);
 
         const source = sourceOf(context);
         const result = await toolchain.compileTests(compiled(source), given, main, signal);
@@ -194,7 +194,7 @@ function start(toolchain: Toolchain): Server {
         const places: Diagnostic[] = [];
         let code = "ok" as "ok" | "error";
         for (let first = 0; first < tests.length; ) {
-          const report = new Report(checks);
+          const report = new Report(checks, tests);
           const files = system();
           files.watch(REPORT, (bytes) => report.write(bytes));
           let errors = "";
