@@ -219,7 +219,7 @@ let
         mkdir -p $out/examples
         cp ${typescript-workers}/* $out/
         cp ${typescript-grammar}/typescript.tmLanguage.json $out/
-        cp ${typescript-grammar}/LICENSE.grammar $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "typescript" ])} $out/LICENSE.grammar
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

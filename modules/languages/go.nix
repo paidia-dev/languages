@@ -338,7 +338,7 @@ let
         cp ${go-wasm}/PATENTS $out/go.PATENTS
         cp ${go-gopls}/gopls.{wasm,LICENSE,LICENSES.txt} $out/
         cp ${go-grammar}/go.tmLanguage.json $out/
-        cp ${go-grammar}/LICENSE.grammar $out/go.tmLanguage.LICENSE
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "go" ])} $out/go.tmLanguage.LICENSE
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

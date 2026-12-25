@@ -1,17 +1,17 @@
 /**
  * Writes the HTML or the CSS TextMate grammar from Shiki's `@shikijs/langs` (MIT; the grammars are
- * those of VS Code's own extensions, MIT, from TextMate's bundles), with Shiki's licence, run in the
+ * those of VS Code's own extensions, MIT, from TextMate's bundles), run in the
  * repository's node_modules by modules/languages/html.nix:
  *
  *   node languages/html/grammar.ts <out-dir> html|css
  *
- * Writes `<id>.tmLanguage.json` and `LICENSE.grammar`.
+ * Writes `<id>.tmLanguage.json`.
  *
  * A package holds one grammar, and Shiki's HTML leaves CSS and JavaScript to theirs. CSS's rules go
  * into HTML's file under names of their own. JavaScript's would make it five times as large for a
  * language that does not run here, so a script has the colour of plain text.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 interface Rule {
@@ -84,8 +84,3 @@ async function html(): Promise<Grammar> {
 
 const grammar = id === "css" ? css : await html();
 writeFileSync(join(out, `${id}.tmLanguage.json`), `${JSON.stringify(grammar)}\n`);
-// Not copied: the store's file is read-only, and the second grammar writes it again.
-writeFileSync(
-  join(out, "LICENSE.grammar"),
-  readFileSync(join(import.meta.dirname, "../../node_modules/@shikijs/langs/LICENSE")),
-);

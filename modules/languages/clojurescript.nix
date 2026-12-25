@@ -154,7 +154,8 @@ let
         mkdir -p $out/examples
         cp ${clojurescript-workers}/{lsp,run,program}.js $out/
         cp ${clojurescript-engine}/{runtime.js,compiler.js,libraries.json,clojurescript.LICENSES.txt} $out/
-        cp ${clojurescript-grammar}/{clojure.tmLanguage.json,LICENSE.grammar} $out/
+        cp ${clojurescript-grammar}/clojure.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "clojure" ])} $out/LICENSE.grammar
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/_clojurescript/engine.nix";

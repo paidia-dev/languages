@@ -126,6 +126,7 @@ let
     mkdir -p $out/examples
     cp ${dotnet-workers}/{lsp,run,program,dotnet}.js ${dotnet-runtime}/* $out/
     cp ${dotnet-workers}/${id}/* $out/
+    cp ${import ../_grammar-notice.nix { inherit pkgs; } [ id ]} $out/LICENSE.grammar
     cp ${packages."${id}-compiler"}/* $out/
     cp ${packages."${id}-licenses"}/* $out/
     cp ${pkgs.writeText "config.json" (builtins.toJSON config)} $out/config.json

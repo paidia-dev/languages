@@ -277,7 +277,7 @@ let
         mkdir -p $out/examples
         cp -r ${scala-workers}/. $out/
         cp ${scala-grammar}/scala.tmLanguage.json $out/
-        cp ${scala-grammar}/LICENSE.grammar $out/scala.tmLanguage.LICENSE
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "scala" ])} $out/scala.tmLanguage.LICENSE
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/scala.nix";

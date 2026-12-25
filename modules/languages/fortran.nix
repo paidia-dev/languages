@@ -247,7 +247,9 @@ let
         cp ${config} $out/config.json
         cp ${toolchain.licenses}/* $out/
         cp ${fortran-grammar}/fortran.tmLanguage.json $out/
-        cp ${fortran-grammar}/LICENSE.grammar $out/fortran.tmLanguage.LICENSE
+        cp ${
+          (import ./_grammar-notice.nix { inherit pkgs; } [ "fortran-free-form" ])
+        } $out/fortran.tmLanguage.LICENSE
         cp ${root + "/examples"}/* $out/examples/
       '';
     in

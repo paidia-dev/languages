@@ -338,7 +338,7 @@ let
         cp ${gleam-compiler}/crates.txt $out/gleam.crates.txt
         cp ${gleam-compiler}/crates.NOTICE.txt $out/gleam.THIRD-PARTY-NOTICES.txt
         cp ${gleam-grammar}/gleam.tmLanguage.json $out/
-        cp ${gleam-grammar}/gleam.tmLanguage.LICENSE $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "gleam" ])} $out/gleam.tmLanguage.LICENSE
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/gleam.nix";

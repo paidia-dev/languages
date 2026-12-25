@@ -18,6 +18,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The js_of_ocaml and wasm_of_ocaml authors"
 SPDX-License-Identifier = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"
 
+# OCaml's TextMate grammar, vscode-reasonml's by way of Shiki, and OxCaml's, made from it (Apache-2.0).
+[[annotations]]
+path = ["languages/ocaml/ocaml.tmLanguage.json", "languages/oxcaml/oxcaml.tmLanguage.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "The vscode-reasonml authors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # A patch of Abella's source (GPL-3.0-only).
 [[annotations]]
 path = "modules/languages/_abella/*.patch"

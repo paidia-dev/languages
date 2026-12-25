@@ -277,6 +277,7 @@ let
         cp ${built.bundles chosen}/* $out/
         cp -r ${built.docs chosen}/* $out/
         cp ${r-grammar}/* $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "r" ])} $out/LICENSE.grammar
         cp -r ${built.licences chosen} $out/licenses
         cp ${configured} $out/config.json
         cp ${

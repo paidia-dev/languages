@@ -345,7 +345,8 @@ let
         cp ${nix-language-server}/{nil.wasm,*.LICENSE,*.txt} $out/
         cp ${nix-formatter}/{nixfmt.wasm,*.LICENSE,*.txt} $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE
-        cp ${nix-grammar}/nix.tmLanguage.{json,LICENSE} $out/
+        cp ${nix-grammar}/nix.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "nix" ])} $out/nix.tmLanguage.LICENSE
         cp ${inputs.nixpkgs}/COPYING $out/nixpkgs-lib.LICENSE
         cp ${library} $out/library.json
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json

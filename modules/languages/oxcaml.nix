@@ -273,7 +273,7 @@ let
           }
         ];
         # As OCaml's (ocaml.nix).
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0";
       };
 
       licences = import ./_ocaml-licences.nix {
@@ -299,7 +299,7 @@ let
         cp -r ${engine}/. $out/
         cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.oxcaml-glue}/{toplevel,lsp}.js $out/
         cp ${root}/oxcaml.tmLanguage.json $out/
-        cp ${ocamlRoot}/LICENSE $out/LICENSE.grammar
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "ocaml" ])} $out/LICENSE.grammar
         cp ${licences}/* $out/
         cp -r ${root}/examples $out/
       '';

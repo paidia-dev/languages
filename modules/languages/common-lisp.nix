@@ -273,7 +273,8 @@ let
         cp ${common-lisp-workers}/{lsp,run,program}.js $out/
         cp ${common-lisp-ecl}/* $out/
         cp ${libraries}/* $out/
-        cp ${common-lisp-grammar}/{common-lisp.tmLanguage.json,LICENSE.grammar} $out/
+        cp ${common-lisp-grammar}/common-lisp.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "common-lisp" ])} $out/LICENSE.grammar
         cp ${root}/driver.lisp $out/
         cp ${root}/examples/* $out/examples/
       '';

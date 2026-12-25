@@ -196,7 +196,14 @@ let
         cp ${html-workers}/${id}.page.js $out/page.js
         cp ${html-workers}/${id}.NOTICE.txt $out/
         cp ${html-grammars}/${id}.tmLanguage.json $out/
-        cp ${html-grammars}/LICENSE.grammar $out/${id}.tmLanguage.LICENSE
+        cp ${
+          (import ./_grammar-notice.nix { inherit pkgs; } (
+            lib.unique [
+              id
+              "css"
+            ]
+          ))
+        } $out/${id}.tmLanguage.LICENSE
         cp ${root}/examples/${id}/* $out/examples/
       '';
     in

@@ -183,7 +183,7 @@ let
         cp ${rust-analysis}/crates.txt $out/rust_analysis.crates.txt
         cp ${rust-analysis}/crates.NOTICE.txt $out/rust_analysis.THIRD-PARTY-NOTICES.txt
         cp ${rust-grammar}/rust.tmLanguage.json $out/
-        cp ${rust-grammar}/rust.tmLanguage.LICENSE $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "rust" ])} $out/rust.tmLanguage.LICENSE
         cp ${root}/examples/* $out/examples/
       '';
     in

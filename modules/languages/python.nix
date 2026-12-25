@@ -405,7 +405,8 @@ let
         cp ${python-pyodide}/* $out/
         cp ${packageLock} $out/pyodide-lock.json
         cp ${python-ty-glue}/{ty_wasm.js,ty_wasm_bg.wasm} $out/
-        cp ${python-grammar}/python.tmLanguage.json ${python-grammar}/LICENSE.grammar $out/
+        cp ${python-grammar}/python.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "python" ])} $out/LICENSE.grammar
         cp ${python-licenses}/* $out/
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {

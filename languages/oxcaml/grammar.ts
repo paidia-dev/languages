@@ -1,5 +1,5 @@
 /**
- * Writes `oxcaml.tmLanguage.json`: the OCaml grammar (../ocaml, MIT) with
+ * Writes `oxcaml.tmLanguage.json`: the OCaml grammar (../ocaml, Apache-2.0) with
  * OxCaml's additions as an injection grammar, so that the OCaml rules stay
  * untouched and one file serves both.
  *

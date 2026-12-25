@@ -204,7 +204,7 @@ let
         cp ${javascript-compiler}/ThirdPartyNoticeText.txt $out/typescript.ThirdPartyNoticeText.txt
         cp ${javascript-libs}/libs.json $out/
         cp ${javascript-grammar}/javascript.tmLanguage.json $out/
-        cp ${javascript-grammar}/LICENSE.grammar $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "javascript" ])} $out/LICENSE.grammar
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

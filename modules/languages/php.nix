@@ -225,6 +225,7 @@ let
         cp ${php-wasm}/* $out/
         cp ${php-stubs} $out/library.json
         cp ${php-grammar}/* $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "php" ])} $out/LICENSE.grammar
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/_php/php.nix";

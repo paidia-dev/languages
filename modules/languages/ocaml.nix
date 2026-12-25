@@ -306,9 +306,9 @@ let
           }
         ];
         # The package's own code; the runtimes of OCaml and js_of_ocaml, and Menhir's (LGPL with
-        # OCaml's linking exception); Merlin, csexp, Sedlex and the grammar (MIT); QCheck
+        # OCaml's linking exception); Merlin, csexp and Sedlex (MIT); the grammar (Apache-2.0); QCheck
         # (BSD-2-Clause); Yojson (BSD-3-Clause).
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause";
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0";
       };
 
       licences = import ./_ocaml-licences.nix {
@@ -331,7 +331,7 @@ let
         cp -r ${engine}/. $out/
         cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.ocaml-glue}/{toplevel,lsp}.js $out/
         cp ${root}/ocaml.tmLanguage.json $out/
-        cp ${root}/LICENSE $out/LICENSE.grammar
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "ocaml" ])} $out/LICENSE.grammar
         cp ${licences}/* $out/
         cp -r ${root}/examples $out/
       '';

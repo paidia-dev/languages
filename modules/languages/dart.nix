@@ -205,7 +205,8 @@ let
         cp ${dart-compiler}/compiler.wasm ${dart-server}/server.wasm $out/
         cp ${dart-platform}/{platform.dill,library.json,support.json} $out/
         cp ${dart-licences}/dart.LICENSES.txt $out/
-        cp ${dart-grammar}/{dart.tmLanguage.json,LICENSE.grammar} $out/
+        cp ${dart-grammar}/dart.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "dart" ])} $out/LICENSE.grammar
         cp ${packages} $out/packages.json
         cp ${root}/examples/* $out/examples/
       '';

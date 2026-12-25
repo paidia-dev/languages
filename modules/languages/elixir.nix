@@ -211,6 +211,7 @@ let
         cp ${elixir-workers}/*.js ${elixir-docs}/docs.json $out/
         cp ${erlang-beam}/beam.{emu.mjs,wasm} ${elixir-otp}/otp.tar $out/
         cp ${elixir-grammar}/elixir.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "elixir" ])} $out/elixir.tmLanguage.LICENSE
         cp ${erlang-licenses}/*.txt $out/
         rm $out/atomvm.LICENSE.txt
         cp ${elixir.src}/LICENSE $out/elixir.LICENSE.txt

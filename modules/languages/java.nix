@@ -218,7 +218,7 @@ let
         mkdir -p $out/examples
         cp -r ${java-workers}/. $out/
         cp ${java-grammar}/java.tmLanguage.json $out/
-        cp ${java-grammar}/LICENSE.grammar $out/java.tmLanguage.LICENSE
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "java" ])} $out/java.tmLanguage.LICENSE
         cp ${root}/examples/* $out/examples/
       '';
     in

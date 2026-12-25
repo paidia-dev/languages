@@ -314,7 +314,7 @@ let
         cp ${config} $out/config.json
         cp ${toolchain.licenses}/* $out/
         cp ${cc-grammars}/${id}.tmLanguage.json $out/
-        cp ${cc-grammars}/LICENSE.grammar $out/${id}.tmLanguage.LICENSE
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ id ])} $out/${id}.tmLanguage.LICENSE
         cp ${root}/examples/${id}/* $out/examples/
       '';
     in

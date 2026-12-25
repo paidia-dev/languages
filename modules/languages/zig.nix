@@ -254,7 +254,7 @@ let
         cp ${config} $out/config.json
         cp ${toolchain.licenses}/* $out/
         cp ${zig-grammar}/zig.tmLanguage.json $out/
-        cp ${zig-grammar}/LICENSE.grammar $out/zig.tmLanguage.LICENSE
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "zig" ])} $out/zig.tmLanguage.LICENSE
         cp ${root + "/examples"}/* $out/examples/
       '';
     in

@@ -263,6 +263,9 @@ let
         cp ${shell-engine}/crates.txt $out/shell.crates.txt
         cp ${shell-engine}/crates.NOTICE.txt $out/shell.THIRD-PARTY-NOTICES.txt
         cp ${shell-grammar}/* $out/
+        cp ${
+          (import ./_grammar-notice.nix { inherit pkgs; } [ "shellscript" ])
+        } $out/shell.tmLanguage.LICENSE
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${koka-shim}/LICENSE-APACHE $out/browser_wasi_shim.LICENSE-APACHE
         cp ${

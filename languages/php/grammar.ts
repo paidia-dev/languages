@@ -5,7 +5,7 @@
  *
  *   node languages/php/grammar.ts <out-dir>
  *
- * Writes `php.tmLanguage.json` and `LICENSE.grammar`.
+ * Writes `php.tmLanguage.json`.
  *
  * Shiki's grammar reads a text as PHP from its first character, and leaves HTML,
  * SQL, JavaScript, CSS, JSON and XML to six other grammars. A PHP file is HTML
@@ -16,7 +16,7 @@
  * the colour of a function, and it would reach every argument. So does the scope of a link
  * in a comment, which is one for prose.
  */
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [out] = process.argv.slice(2);
@@ -103,7 +103,3 @@ const grammar = {
   },
 };
 writeFileSync(join(out, "php.tmLanguage.json"), `${JSON.stringify(grammar)}\n`);
-copyFileSync(
-  join(import.meta.dirname, "../../node_modules/@shikijs/langs/LICENSE"),
-  join(out, "LICENSE.grammar"),
-);

@@ -268,6 +268,7 @@ let
         cp ${ruby-workers}/* ${ruby-libraries}/* $out/
         cp ${ruby-wasm}/ruby.wasm $out/
         cp ${ruby-licenses}/* $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "ruby" ])} $out/LICENSE.grammar
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${koka-shim}/LICENSE-APACHE $out/browser_wasi_shim.LICENSE-APACHE
         cp ${

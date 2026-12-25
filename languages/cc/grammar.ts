@@ -1,16 +1,16 @@
 /**
  * Writes the C and C++ TextMate grammars from Shiki's `@shikijs/langs` (MIT; the grammars are
- * jeff-hykin/better-c-syntax's and better-cpp-syntax's, MIT), with Shiki's licence, run in the
+ * jeff-hykin/better-c-syntax's and better-cpp-syntax's, MIT), run in the
  * repository's node_modules by modules/languages/cc.nix:
  *
  *   node languages/cc/grammar.ts <out-dir>
  *
- * Writes `c.tmLanguage.json`, `cpp.tmLanguage.json` and `LICENSE.grammar`. A package holds one
+ * Writes `c.tmLanguage.json` and `cpp.tmLanguage.json`. A package holds one
  * grammar, so what these include of others goes: the assembly of an `asm` statement, the regular
  * expressions and shaders in some raw strings. The body of a C++ macro has a grammar of its own
  * there, a copy of C++'s that ends at the line's end: here it is C++.
  */
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [out] = process.argv.slice(2);
@@ -48,7 +48,3 @@ for (const [id, grammars] of Object.entries({ c, cpp })) {
   const written = alone(JSON.parse(JSON.stringify({ ...grammar, embeddedLangs: undefined })));
   writeFileSync(join(out, `${id}.tmLanguage.json`), `${JSON.stringify(written)}\n`);
 }
-copyFileSync(
-  join(import.meta.dirname, "../../node_modules/@shikijs/langs/LICENSE"),
-  join(out, "LICENSE.grammar"),
-);
