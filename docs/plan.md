@@ -2185,7 +2185,7 @@ programs that `results.check.ts` compares with the JDK's `java`; no check runs t
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 
 The Shell package (`shell`, aliases `bash` and `sh`) runs scripts in Bash's language in Bashkit
-0.24.0, a reimplementation of Bash and the usual text tools in Rust (MIT, Everruns), and shows
+0.25.0 (0.24.0 until L89), a reimplementation of Bash and the usual text tools in Rust (MIT, Everruns), and shows
 ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its description says so.
 
 - **Why not GNU Bash.** Bash starts every pipe, subshell and command substitution with `fork`,
@@ -2209,12 +2209,11 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
   lists the files left. The JavaScript wasm-bindgen writes is not changed but wrapped, so that a
   stack overflow inside a microtask ends the run with a message instead of being lost.
   `bzip2`'s codec, a Rust translation of the original, is under `bzip2-1.0.6` (rule 7).
-- **Two patches**, about 320 lines added. Their rule: a script gives Bash's result or says that it
+- **Two patches**, about 360 lines added. Their rule: a script gives Bash's result or says that it
   cannot, never a wrong result in silence.
   - `_shell/bashkit.patch`. Limits meant for a server of many tenants are raised, since the host
     ends a long run (`seq` stopped with an error at 100,000 lines), and a brace expansion over a
-    million words is an error (`{1..20000}` stayed as written). `read` in a function, `eval` or a
-    child shell uses up the caller's input; `BASH_SOURCE` is set in the script itself; an unclosed
+    million words is an error (`{1..20000}` stayed as written). `BASH_SOURCE` is set in the script itself; an unclosed
     `a=(` or `${x` is a syntax error; a quoted `{x}` before `>` is a word. `seq 0 0.1 0.3` reaches
     0.3, and `xargs` ends with GNU's status (123 if a command failed) and stops where GNU's does.
     An array made from another has its elements (`b=("${a[@]%.txt}")` made one of them all,
@@ -2229,13 +2228,15 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     Refused, where they gave a wrong result: options of `cp`, `mv`, `rm`, `mkdir`, `tar` and the
     checksum tools that were taken and ignored (`mv -n`, `cp -v`, `rm -i`), hard links, months and
     years in `date -d`, integers from 2^53 in `seq`, `numfmt --format` with `--to`.
+    An option that `read`, `pwd`, `command`, `timeout` or `file` does not know is named, and every syntax
+    error has a line (L89).
     `command not found` no longer advises on features of the crate, and the help of `busybox`, a
     command left out, is emptied (next point).
   - `_shell/bashkit-input.patch`. A command that reads the shell's input uses it up, and one that
     does not leaves it: `{ head -n 1; sort; } < f`, `sort` in a `while read` loop, `cat; cat`,
     `mapfile -tn 2`. `source lib < f` reads `f`. It stands alone so that an update of Bashkit it
-    does not fit can go without it. Then `read` alone uses up the input, and every other command
-    sees all of what is left again: `cat; cat` prints it twice.
+    does not fit can go without it. Then only the commands that Bashkit lists use up the input (`read`,
+    `cat`, `head`, `sort`, `grep` and more), and others leave it to be read again: `sed 1d; cat`.
 - **The help texts count as GPL-3.0-or-later** (2026-12-22). Bashkit is under MIT and calls itself
   an independent implementation, but compared with the real tools' `--help`, about half the 9,500
   words of its commands' help stand in shared runs of seven words or more: nearly all of `grep`'s,
@@ -2294,7 +2295,7 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
 - **What differs in silence**, left as it is to keep the patches small, the most frequent first:
   - Input: the loop `while read -r -u 3 x; do …; done 3< f` has one input, so a `read` in it takes
     its line from `f` too. `read` reads the text given before the run, not the reader's keys while
-    it runs. `command read`, `builtin read` and `dd count=3` use up all of it. `exec 3<&0; exec < f`
+    it runs. `dd count=3` uses up all of it. `exec 3<&0; exec < f`
     loses the input that 3 should keep, and after `(exec < f)` the script itself reads `f`.
   - Expansions: backquotes inside `${…}` stay text (``${x:-`date`}``; `${x:-$(date)}` works). A
     backslash that an unquoted `$r` brings into `${v//a/$r}` quotes nothing, where Bash makes
@@ -2302,13 +2303,11 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     here-document `${x:-a\\b}` and `${x:-\$}` keep every backslash. `${x:-"*"}` as a whole word
     becomes file names; between double quotes it does not. `${v#a{}` removes nothing, `${v#a\{}`
     does. A key in single quotes that holds `$`, `\` or `"` is not found (`${m['$x']}`); from a
-    variable it is. `declare -A m=("${pairs[@]}")` makes keys and values of the elements, where
-    Bash makes one key of them all; `a=("[1]=x")` sets element 1; and in
-    `local a=([1]="${a[0]}")` the `a` read is the new one. `set -u` does not notice a missing
-    element (`${a[9]}`) or an unset name inside another `${…}`.
+    variable it is. `a=("[1]=x")` sets element 1; and in `local a=([1]="${a[0]}")` the `a` read is
+    the new one. `set -u` does not notice an unset name inside another `${…}`.
   - Files: `tar -xv` writes the names to standard error. `ls -l` shows no link count, owner or
     group, so the size is its second column, not the fifth. `umask` does not change a new file's
-    mode. `/dev/zero` holds 1 MB and `/dev/urandom` 8 KB, except for `dd`.
+    mode.
   - Order: `set -x` writes a command's trace after its output, `cat a missing b` its error after the
     text of `b`, and background output comes at `wait`. What a group writes to a descriptor of its
     own (`{ …; } 3>&1`) comes after its other output, and what `$(…)` or a pipeline's stage writes
@@ -2322,11 +2321,10 @@ ShellCheck 0.12.0's findings as the reader types. It is not GNU Bash, and its de
     `set -e` a command that fails in a function runs the `ERR` trap, as if `set -E` were on.
     `caller` names the wrong line.
   - Status: `timeout -s KILL` ends with 124, not 137.
-  - The rest: `echo {x} > f` takes `{x}` for a file descriptor's name. `xargs -I {}` replaces `{}`
+  - The rest: `xargs -I {}` replaces `{}`
     in the command's name too. `$EPOCHSECONDS` and `$EPOCHREALTIME` are unset. `$BASH_VERSION` is
-    5.2.15. `grep --color=always` colours nothing. `time` gives the real time only, and `sleep` ends
-    after a minute.
-- **Size and time.** Bashkit is 8.1 MB of WebAssembly, 2.1 MB as downloaded, ShellCheck 5.8 MB
+    5.2.15. `grep --color=always` colours nothing. `time` gives the real time only.
+- **Size and time.** Bashkit is 8.2 MB of WebAssembly, 2.1 MB as downloaded, ShellCheck 5.8 MB
   and 1.2 MB; 3.4 MB in all. The run's worker lists ShellCheck too, for `check`, so a page with no
   editor downloads it with the first run: a file can be marked `lazy`, but no host acts on it yet.
   Measured on a busy machine (a load of 130), so full speed is faster:
@@ -5468,3 +5466,42 @@ with a library whose notice was missing, and most of those with a `license` that
   its own flag `optimise_clpfd` turns that off where a program is only read.
 - **MiniZinc warns of a variable without bounds** only if a constraint or the objective reaches it, or if all
   solutions are asked for, whose number depends on the bounds that the solver chose.
+
+### L89. Typst, SQL, jq and Shell say what is missing, and Typst's memory stays level (2026-12-25)
+
+- **Typst's memory.** Typst keeps the results of each compile (`comemo`) and drops none by itself: each
+  edit added to them until the worker ended. After each compile the worker drops what the last ten did not
+  use. After 500 edits the check's process holds less than 400 MB; the check asks for less than 600.
+- **The memory's end is told** as "out of memory: the document needs more than there is", and any other panic
+  as "Typst stopped: …" with its reason, not as `unreachable`. The worker still ends, and the host starts another.
+- **A page's words.** Typst draws letters as shapes, so a page had no text: none to read aloud, to find or
+  to copy. Its SVG export has no way to carry it. A page's `<title>` is now its first words, which the framework gives
+  the picture as its name, and the item's `text` has them all, for Copy and a printed page. The output
+  `text` has the document's words, to select, and for a screen reader. They are read from the
+  finished pages, so the text has the numbers of headings, the captions and the results of code.
+  - **Lines** begin where Typst says in the page that something begins: a paragraph, a heading, an item, a line of
+    code (an empty one too), a row of a table. A line that Typst broke to fit is whole again. In a script
+    without spaces, such as Japanese, it stays broken where the break falls beside a function's words (`#link(…)[…]`):
+    the page does not tell it from a `\` there. After a cell with several lines the next cell begins a line. Two
+    columns come one after the other.
+  - **A formula** is its letters in a row, italic ones as plain ones, which screen readers know. What its shape says is lost:
+    `x^2` is `x2`, and a fraction reads like a product. An `alt` on the formula
+    (`#math.equation(alt: "x squared", $x^2$)`) is read in its place.
+  - **The `alt` of a figure or an image** is a line before what the figure holds, once where both have the same.
+- **A character that no font has** was left blank in silence. It is a warning at its place. A site
+  gives fonts for more scripts with `extraFonts`. The package takes none: one for Chinese, Japanese and Korean
+  is larger than the whole package. Libertinus Mono (59 kB, OFL-1.1) is there for the `‣` of a list in a list.
+- **The date** (`datetime.today()`) is the reader's, by the browser's clock and time zone, also at the first
+  run after midnight. An offset in the call counts from UTC.
+- **`#import "@preview/…"`** says that there are no packages. They would need a network.
+- **SQL** shows a REAL as SQLite writes it: 3.0, not 3. A cell is a number where JavaScript writes the same.
+  A line that begins with a dot is said to be a command of the sqlite3 program, and for `.tables`, `.schema`,
+  `.indexes` and `.databases` with the query that answers the same. No such command is built here: they are not SQL.
+- **jq's input example** has its input and arguments in the manifest: a site can show it with them, and the conformance
+  kit runs it so. The framework's menu of examples brings the code alone. The note that there was no input comes
+  only where the run ended well.
+- **Shell** moves to Bashkit 0.25.0. What a child shell, a function and `eval` leave of their input goes back
+  to the caller there without a patch. The rest stands: 0.25.0 knows only for a list of
+  commands whether they use up the input (`sed 1d; cat` read it twice). `[ $x = 1]` names its line, and so do an open
+  `[[` and `((`. `read -z` and four others name the option that they do not know.
+  An error of a program such as `ls` has no line, as in Bash.
