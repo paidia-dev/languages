@@ -2,7 +2,7 @@
   "id": "typst",
   "name": "Typst",
   "version": "0.15.1",
-  "description": "Typst, compiled in your browser: the document as pages, errors and warnings with ranges, hover and completion from Typst's own IDE library, and the headings as an outline.",
+  "description": "Typst, compiled in your browser: the document as pages, errors and warnings with ranges, hover and completion from Typst's own IDE library, and the headings as an outline. Slovak text is not hyphenated.",
   "aliases": ["typ"],
   "extensions": [".typ"],
   "grammar": {
@@ -69,5 +69,5 @@
       "status": "error"
     }
   ],
-  "license": "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND BSD-2-Clause AND Zlib AND Unicode-3.0 AND CC0-1.0 AND LicenseRef-W3C-Document"
+  "license": "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND BSD-2-Clause AND Zlib AND Unicode-3.0 AND CC0-1.0 AND LicenseRef-W3C-Document AND SunPro AND Apache-2.0 WITH LLVM-exception AND BSD-3-Clause AND Unlicense AND CC-BY-SA-3.0 AND LPPL-1.3c AND FSFAP AND hyphen-bulgarian AND LicenseRef-Yves-Codet AND WTFPL AND LGPL-2.1-only"
 }

@@ -47,10 +47,11 @@
 # (OFL-1.1, which the author allowed for fonts, 2026-12-02) for formulas (the framework's docs/plan.md D47).
 #
 # Licences: Typst and its crates are Apache-2.0, MIT, BSD, Zlib, Unicode-3.0 and alike
-# (typst.crates.txt names every crate the module links, with its licence, and
-# typst.THIRD-PARTY-NOTICES.txt carries their licence texts). typst-assets' data
-# for HTML and MathML export is CC0 and the W3C Document licence, whose text ships in
-# typst-assets.NOTICE.txt. The grammar is tinymist's (Apache-2.0, typst.tmLanguage.LICENSE).
+# (typst.THIRD-PARTY-NOTICES.txt names every crate the module links, with its licence and its text).
+# typst-assets' data for HTML and MathML export is CC0, BSD-3-Clause and the W3C Document licence.
+# The data of other crates has licences of its own (typst-data.NOTICE.txt, _typst/notices.py): the
+# citation styles CC-BY-SA-3.0, the hyphenation patterns the LPPL, the LGPL-2.1 (Hungarian), MIT and
+# alike, the syntax definitions MIT, Apache-2.0 and alike. The grammar is tinymist's (Apache-2.0).
 # The fonts' notices are in fonts.NOTICE.txt and licenses/, and their licences join the
 # manifest's.
 {
@@ -63,6 +64,17 @@
 let
   root = ../../languages/typst;
   base = lib.importJSON (root + "/source.json");
+
+  lock = builtins.fromTOML (builtins.readFile (root + "/Cargo.lock"));
+  locked = name: (lib.findFirst (p: p.name == name) null lock.package).version;
+
+  patterns = "https://github.com/typst/hypher/tree/v${locked "hypher"}/patterns";
+  # Hyphenation patterns that stay out, by hypher's feature and their file there: a text in such a
+  # language is set without hyphens. Slovak's are under the GPL-2.0-or-later, which hypher's own licence
+  # does not say.
+  patternsLeftOut = {
+    slovak = "hyph-sk.tex";
+  };
 
   # Fonts the repository may ship, and the names Typst's defaults resolve to.
   defaultFonts = pkgs: [
@@ -130,7 +142,7 @@ let
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) typst-worker typst-wasm typst-grammar;
+      inherit (self.packages.${system}) typst-grammar typst-notices typst-worker;
 
       fontFiles = lib.concatMap (f: f.files) fonts;
       licenses = lib.unique (map (f: f.license) fonts);
@@ -184,10 +196,35 @@ let
       src = pkgs.runCommand "playground-typst-files" { } ''
         mkdir -p $out/examples $out/fonts $out/licenses
         cp ${typst-worker}/server.js ${typst-worker}/typst_playground_bg.wasm $out/
-        cp ${typst-wasm}/crates.txt $out/typst.crates.txt
-        cp ${typst-wasm}/crates.NOTICE.txt $out/typst.THIRD-PARTY-NOTICES.txt
-        cp ${typst-wasm}/typst-assets.NOTICE $out/typst-assets.NOTICE.txt
-        cp ${typst-grammar}/typst.tmLanguage.json ${typst-grammar}/typst.tmLanguage.LICENSE $out/
+        cp ${typst-notices}/* $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/typst.nix";
+            parts = [
+              {
+                name = "Hungarian's hyphenation patterns, in hypher ${locked "hypher"}";
+                licence = "LGPL-2.1-only";
+                url = patterns;
+              }
+              {
+                name = "Hyphenation patterns of other languages, in hypher ${locked "hypher"}, as typst-data.NOTICE.txt says";
+                licence = "LPPL-1.3c";
+                url = patterns;
+              }
+              {
+                name = "Citation styles and locales, in hayagriva ${locked "hayagriva"}";
+                licence = "CC-BY-SA-3.0";
+                url = [
+                  "https://github.com/citation-style-language/styles"
+                  "https://github.com/citation-style-language/locales"
+                ];
+              }
+            ];
+            crates = typst-notices;
+          }
+        } $out/typst.SOURCE.txt
+        cp ${typst-grammar}/typst.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "typst" ])} $out/typst.tmLanguage.LICENSE
         cp ${fontsJson} $out/fonts.json
         ${lib.concatMapStrings installFont fonts}
         ${lib.concatMapStrings (e: "cp ${root + "/${e.path}"} $out/${e.path}\n") examples}
@@ -223,7 +260,24 @@ in
         ];
       };
 
-      cargoVendorDir = craneLib.vendorCargoDeps { src = crateSource; };
+      cargoVendorDir = craneLib.vendorCargoDeps {
+        src = crateSource;
+        overrideVendorCargoPackage =
+          p: drv:
+          if p.name == "hypher" then
+            drv.overrideAttrs (_: {
+              postPatch = lib.concatMapStrings (feature: ''
+                substituteInPlace Cargo.toml --replace-fail '    "${feature}",' ""
+              '') (lib.attrNames patternsLeftOut);
+            })
+          else
+            drv;
+      };
+      # The patterns with their notices: the crate has them compiled only.
+      hypherSource = pkgs.fetchzip {
+        url = "https://github.com/typst/hypher/archive/refs/tags/v${locked "hypher"}.tar.gz";
+        hash = "sha256-atJUOTeKyLPnMSxtoINDwJf7OoFqU/DiFpUgqO4Z1D8=";
+      };
 
       commonArgs = {
         pname = "typst-playground";
@@ -242,11 +296,7 @@ in
         }";
       };
 
-      lockedBindgen =
-        let
-          lock = builtins.fromTOML (builtins.readFile (root + "/Cargo.lock"));
-        in
-        (lib.findFirst (p: p.name == "wasm-bindgen") null lock.package).version;
+      lockedBindgen = locked "wasm-bindgen";
     in
     {
       toolchains.typst.source = "https://github.com/typst/typst";
@@ -258,32 +308,38 @@ in
           wasmArgs
           // {
             cargoArtifacts = craneLib.buildDepsOnly wasmArgs;
-            nativeBuildInputs = [ pkgs.jq ];
             buildPhaseCargoCommand = "cargoWithProfile build --lib";
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
               mkdir $out
               cp target/wasm32-unknown-unknown/release/typst_playground.wasm $out/
-              # Every crate the module links, with its licence.
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown |
-                jq -r '. as $m | ($m.resolve.nodes | map(.id)) as $ids
-                  | $m.packages | map(select(.id as $i | $ids | index($i)))
-                  | sort_by(.name, .version) | .[]
-                  | "\(.name) \(.version) \(.license // "unknown")"' > $out/crates.txt
-              # Their licence and copyright texts (_crates/notices.sh).
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown > metadata.json
-              bash ${./_crates/notices.sh} metadata.json \
-                ${pkgs.spdx-license-list-data.text}/text > $out/crates.NOTICE.txt
-              # typst-assets' notices: the W3C Document licence asks for its text with the data.
-              cargo metadata --format-version 1 --locked --offline \
-                --filter-platform wasm32-unknown-unknown |
-                jq -r '.packages[] | select(.name == "typst-assets") | .manifest_path' |
-                xargs dirname | xargs -I{} cp {}/NOTICE $out/typst-assets.NOTICE
             '';
           }
         );
+
+        typst-notices =
+          let
+            crates = import ./_crates/notices.nix { inherit pkgs; } {
+              name = "typst";
+              inherit toolchain;
+              program = config.packages.typst-wasm;
+            };
+            acknowledgements = pkgs.fetchurl {
+              url = "https://raw.githubusercontent.com/CosmicHorrorDev/two-face/v${locked "two-face"}/generated/acknowledgements_full.md";
+              hash = "sha256-Vb5vmPkR31zsyVJ12Vt1qRbD9O+18N0yLH+DWmCu3qs=";
+            };
+          in
+          pkgs.runCommand "typst-notices"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+              passthru = { inherit (crates) sources; };
+            }
+            ''
+              mkdir $out
+              python3 -I ${./_typst/notices.py} ${crates}/typst.THIRD-PARTY-NOTICES.txt \
+                ${hypherSource}/patterns ${acknowledgements} ${pkgs.spdx-license-list-data.text}/text $out \
+                ${lib.escapeShellArgs (lib.attrValues patternsLeftOut)}
+            '';
 
         # wasm-bindgen writes the glue; it must be the version of the crate the module was
         # built with. Its warning that the module has no `target_features' section is about
@@ -305,7 +361,6 @@ in
           sources = config.fileSets.npm;
           files = [
             (root + "/grammar.ts")
-            (root + "/grammar.LICENSE")
           ];
           script = "node languages/typst/grammar.ts $TMPDIR/grammar";
           installPhase = "cp -r $TMPDIR/grammar $out";
