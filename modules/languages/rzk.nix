@@ -1,6 +1,6 @@
 # The Rzk language package (languages/rzk; docs/plan.md L57):
 #
-#   packages.rzk           the package directory: manifest.json, the two workers, Rzk 0.11.5 for
+#   packages.rzk           the package directory: manifest.json, the two workers, Rzk 0.11.6 for
 #                          WebAssembly, the TextMate grammar and the examples, each part with its
 #                          licence. `engines.rzk pkgs { }`.
 #   packages.rzk-wasm      rzk.wasm and its glue: Rzk's checkers and its language server as one

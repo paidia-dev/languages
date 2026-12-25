@@ -21,6 +21,8 @@ if (!dir || !cases) throw new Error("usage: upstream.ts <package-dir> <cases-dir
 interface Expected {
   status: string;
   tag?: string;
+  /** Where the first error begins: its file, if the case has several, and the place in it. */
+  file?: string;
   line?: number;
   column?: number;
   count?: number;
@@ -49,16 +51,34 @@ function expectation(yaml: string): Expected {
     }
     return items;
   };
-  const number = (key: string) => (value(key) ? Number(value(key)) : undefined);
+  /** The items of a list of maps, each with its fields as text. */
+  const entries = (key: string) =>
+    lines
+      .slice(lines.findIndex((l) => l.startsWith(`${key}:`)))
+      .join("\n")
+      .split(/\n(?=\S)/, 1)[0]
+      ?.split(/^ {2}- /m)
+      .slice(1)
+      .map((item) =>
+        Object.fromEntries([...item.matchAll(/^ *(\w+): *(.*)$/gm)].map((m) => m.slice(1))),
+      );
+  const has = (key: string) => lines.some((l) => l.startsWith(`${key}:`));
+  const errors = has("errors") ? (entries("errors") ?? []) : undefined;
+  const first = (key: string): string | undefined =>
+    value(`nbe_${key}`) ?? errors?.[0]?.[`nbe_${key}`] ?? value(key) ?? errors?.[0]?.[key];
+  const range = first("range") ?? "";
+  const [, line, column] = /start: \[(\d+), *(\d+)\]/.exec(range) ?? [];
+  const warnings = ["nbe_warnings", "warnings"].find(has);
   const defined = <T>(key: string, v: T | undefined) => (v === undefined ? {} : { [key]: v });
   return {
     status: value("status") ?? "",
     modules: list("modules") ?? [],
-    ...defined("tag", value("nbe_error_tag") ?? value("error_tag")),
-    ...defined("line", number("line")),
-    ...defined("column", number("column")),
-    ...defined("count", number("error_count")),
-    ...defined("warnings", list("nbe_warnings") ?? list("warnings")),
+    ...defined("tag", first("error_tag")),
+    ...defined("file", /file: ([^,]+),/.exec(range)?.[1]),
+    ...defined("line", line && Number(line)),
+    ...defined("column", column && Number(column)),
+    ...defined("count", errors?.length),
+    ...defined("warnings", warnings && (entries(warnings) ?? []).map((w) => w["tag"] ?? "")),
   };
 }
 
@@ -81,6 +101,8 @@ for (const file of files.sort()) {
   if (sources.some((s) => !s.endsWith(".rzk"))) continue;
   const texts = await Promise.all(sources.map((s) => readFile(join(cases, s), "utf8")));
   const text = texts.map((t, i) => (i === 0 ? t : t.replace(/^#lang rzk-1/m, ""))).join("\n");
+  const before = texts.slice(0, Math.max(0, expected.modules.indexOf(expected.file ?? "")));
+  const offset = before.reduce((n, t) => n + t.split("\n").length, 0);
   const uri = pkg.open(text, { uri: `playground:///check/${ran++}.rzk` });
   const { status, items } = await pkg.produce(
     { output: "run", textDocument: { uri }, trigger: "run" },
@@ -97,7 +119,7 @@ for (const file of files.sort()) {
     status !== expected.status && `status ${status}`,
     expected.tag !== undefined && first?.code !== expected.tag && `error ${first?.code}`,
     expected.line !== undefined &&
-      first?.range.start.line !== expected.line - 1 &&
+      first?.range.start.line !== offset + expected.line - 1 &&
       `line ${(first?.range.start.line ?? -1) + 1}`,
     expected.column !== undefined &&
       first?.range.start.character !== expected.column - 1 &&

@@ -9,7 +9,7 @@
  * affect each other). A program that checks prints its text, which must equal `<name>.expected`;
  * `error.rzk` must fail at the place given here. The programs after that cover holes, diagrams, a
  * hidden prelude, syntax errors, runs at the same time and after a stop, a full memory, and the
- * editor's requests.
+ * editor's requests; and a proof of anything, which Rzk before 0.11.6 took.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -118,6 +118,25 @@ for (const name of names.sort())
     "examples/error.rzk",
     [status, found],
     ["error", ["5:15-16 error: cannot unify expected type B with actual type A for term x"]],
+  );
+}
+
+// A family of topes that is false on its whole domain, used outside it: with it every type has a term.
+const UNSOUND = `#lang rzk-1
+#define empty (A : U) : (t : 2 | ⊥) → A := \\ t → recBOT
+#define at (psi : 2 → TOPE) (A : U) (f : (t : 2 | psi t) → A) : (t : 2 | psi t) → A := f
+#define anything (A : U) : A
+  := let chi := \\ (t : 2 | ⊥) → ⊤ in at chi A (\\ (t : chi) → empty A t) 0₂
+`;
+{
+  const { status, found } = await produce("run", UNSOUND);
+  expect(
+    "a proof of anything is refused",
+    [status, found[0]],
+    [
+      "error",
+      "5:38-40 error: local context is not included in (does not entail) the tope ⊥ in local context (normalised) ⊤ ⊤",
+    ],
   );
 }
 
@@ -256,9 +275,12 @@ const SYNTAX = [
     "#lang rzk-1\n#define a : U := )\n",
     "2:18-19 error: Layout error: found ) without an explicit layout block.",
   ],
-  ["#lang rzk-1\n#define a : U\n", "2:14-15 error: syntax error before `;'"],
+  ["#lang rzk-1\n#define a : U\n", "2:13-14 error: syntax error: incomplete command after `U'"],
   ["#define a : U := U\n", "1:1-8 error: syntax error before `#define'"],
-  ["#lang rzk-1\n#define é : U := (U\n", "2:20-21 error: syntax error before `;'"],
+  [
+    "#lang rzk-1\n#define é : U := (U\n",
+    "2:19-20 error: syntax error: incomplete command after `U'",
+  ],
   [
     "#lang rzk-1\n#define a : Unit := unit)\n#define b : U := U\n",
     "2:25-26 error: Layout error: found ) without an explicit layout block.",
@@ -372,7 +394,7 @@ for (const [code, wanted] of SYNTAX)
 // While the text does not parse, the names known before are still offered.
 lsp.open(`${segal}#define next : U := `, { uri });
 expect("editor: a syntax error", shown((await lsp.diagnostics(uri)) as Diagnostic[]), [
-  "30:21-22 error: syntax error before `;'",
+  "30:18-20 error: syntax error: incomplete command after `:='",
 ]);
 {
   const offered = (

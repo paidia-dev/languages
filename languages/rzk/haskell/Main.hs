@@ -42,6 +42,7 @@ import           Language.Rzk.VSCode.Env      (rzkEnvWithChecker)
 import           Language.Rzk.VSCode.Lsp      (handlers, syncOptions)
 import qualified Rzk.Check                    as Check
 import           Rzk.Diagnostic
+import           Rzk.Parse                    (parseWithDiagnostics)
 import qualified Rzk.TypeCheck                as Classic
 
 foreign export javascript "check" check :: JSString -> IO JSString
@@ -80,17 +81,20 @@ draw = checking $ \modules ->
 -- not parse.
 checking :: ([(FilePath, Rzk.Module)] -> [Diagnostic]) -> JSString -> IO JSString
 checking checker input = answer <$> case eitherDecodeStrict (T.encodeUtf8 (T.pack (fromJSString input))) of
-  Left err    -> pure (object ["parse" .= object ["file" .= T.empty, "message" .= err]])
+  Left err    -> pure (failure "" err)
   Right files -> parseAll files >>= \parsed -> pure $ case parsed of
-    Left (path, err) -> object ["parse" .= object ["file" .= path, "message" .= err]]
+    Left (path, err) -> failure path (diagnosticMessage err)
     Right modules    -> object ["diagnostics" .= checker modules]
   where
+    failure :: FilePath -> String -> Value
+    failure path message = object ["parse" .= object ["file" .= path, "message" .= message]]
     answer :: Value -> JSString
     answer = toJSString . T.unpack . T.decodeUtf8 . BL.toStrict . encode
 
-parseAll :: [(FilePath, T.Text)] -> IO (Either (FilePath, T.Text) [(FilePath, Rzk.Module)])
+-- | In the words of the language server and of @rzk typecheck@.
+parseAll :: [(FilePath, T.Text)] -> IO (Either (FilePath, Diagnostic) [(FilePath, Rzk.Module)])
 parseAll [] = pure (Right [])
-parseAll ((path, source) : files) = Rzk.parseModuleSafe source >>= \parsed -> case parsed of
+parseAll ((path, source) : files) = parseWithDiagnostics path source >>= \parsed -> case parsed of
   Left err     -> pure (Left (path, err))
   Right parsed' -> fmap ((path, parsed') :) <$> parseAll files
 

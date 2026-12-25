@@ -4116,7 +4116,7 @@ Two proof assistants, a package each.
 #### Rzk
 
 Rzk is a proof assistant for synthetic ∞-categories: a type theory with cubes, shapes and extension
-types. The package is Rzk 0.11.5, its newest release (BSD-3-Clause).
+types. The package is Rzk 0.11.6, its newest release (BSD-3-Clause).
 
 - **Whose build.** Rzk's library on GHC's own WebAssembly backend (ghc-wasm-meta's GHC 9.12), which
   Rzk's project uses for its own playground, no patch. That build, `rzk-js`, has the checker alone.
@@ -5533,6 +5533,10 @@ the server, a stack overflow lost what was printed, and the time of a long print
 - A module that is not there is named with the libraries there are, not with the places where Lean looked. The
   description says that there is no Mathlib.
 - A panic is told without a trace (`LEAN_BACKTRACE=0`).
+
+**Rzk 0.11.6.** Before it Rzk took a closed proof of every type, by a family of topes used outside its domain. The
+proof is a case of `rzk-examples`. A syntax error now has the editor's words in Check too: `incomplete command
+after`, on the last word there is.
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

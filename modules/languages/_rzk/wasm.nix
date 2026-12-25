@@ -30,7 +30,7 @@
   pkgs,
 }:
 let
-  version = "0.11.5";
+  version = "0.11.6";
   ghcWasm = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasm32-wasi-ghc.nix" { flavour = "9.12"; };
   cabal = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/cabal.nix" { };
   binaryen = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/binaryen.nix" { };
@@ -63,7 +63,7 @@ pkgs.stdenvNoCC.mkDerivation {
     owner = "rzk-lang";
     repo = "rzk";
     tag = "v${version}";
-    hash = "sha256-irpMOfikSyb/Nf+Xd6FyeUw4/IO+NUUYsneD+9wAaPE=";
+    hash = "sha256-rjBJALFQqvKpZFniU+IXS2DN+4WX4joCveqIfe+WeSQ=";
   };
   nativeBuildInputs = [
     ghcWasm

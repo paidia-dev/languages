@@ -1,7 +1,7 @@
 {
   "name": "Rzk",
-  "version": "0.11.5",
-  "description": "Rzk: a proof assistant for synthetic ∞-categories, with cubes and shapes in its type theory. Rzk 0.11.5 runs in your browser as WebAssembly: it checks the file, evaluates terms, shows what a hole needs and draws definitions as diagrams.",
+  "version": "0.11.6",
+  "description": "Rzk: a proof assistant for synthetic ∞-categories, with cubes and shapes in its type theory. Rzk 0.11.6 runs in your browser as WebAssembly: it checks the file, evaluates terms, shows what a hole needs and draws definitions as diagrams. A playground is one file.",
   "aliases": [],
   "extensions": [".rzk"],
   "grammar": { "scopeName": "source.rzk", "path": "rzk.tmLanguage.json" },

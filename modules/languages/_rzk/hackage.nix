@@ -1,5 +1,5 @@
 # The Hackage packages that Rzk's library needs beyond GHC's own libraries, as cabal's solver chose
-# them for rzk 0.11.5 with its `lsp' flag on (wasm.nix says how to redo the solve): each package's
+# them for rzk 0.11.6 with its `lsp' flag on (wasm.nix says how to redo the solve): each package's
 # tarball, and its latest .cabal revision where Hackage has one.
 {
   "Diff-1.0.2".hash = "sha256-zX4m09Xr9/LBp1Ja6+JR+8v/7ipjYttjS0viO541TYU=";
