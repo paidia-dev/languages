@@ -90,6 +90,13 @@ export function reason(error: unknown): string {
   return message;
 }
 
+/**
+ * Whether a program ended itself by `halt`. With terms after it, `halt` is how a program tells an
+ * error: `std.fatal-error` is defined by it.
+ */
+export const isHalt = (error: unknown): boolean =>
+  (error as { component?: string }).component !== undefined && reason(error) === "halt";
+
 const PLACE = /File "([^"]*)", line (\d+), column \d+, characters? \d+(?:-\d+)?/g;
 
 /**

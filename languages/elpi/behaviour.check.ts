@@ -120,6 +120,9 @@ const ENDS: [name: string, text: string, status: string, said: string[], rows?: 
     "error",
     ["stderr open", "stderr Error: stop\n"],
   ],
+  ["halt in a query", "\n% ?- halt.\n% ?- true.\n", "ok", ["halt ended the run.\n"]],
+  ["halt in main", "\nmain :- halt.\n% ?- true.\n", "ok", ["halt ended the run.\n"]],
+  ["halt with a message", '\n% ?- halt "stop".\n', "error", ["stderr Error: stop\n"]],
   ["a warning", "pred p o:int.\np X :- Y = 1, X = 2.\n% ?- p 2.\n", "ok", ["warning", "true.\n"]],
 ];
 

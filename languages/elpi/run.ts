@@ -4,6 +4,7 @@
  * (with the reader's arguments as a list of strings, as `elpi -exec main -- ARGS`), and then
  * answers each query, a comment `% ?- goal.`, as Elpi's REPL does: the query echoed, what it
  * printed, and its answers as a table with a column for each variable, or `true.` and `false.`.
+ * A `halt` ends the run, and a line says so.
  *
  * Nothing can interrupt Elpi from outside: a program that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
@@ -20,7 +21,7 @@ import {
   prepare,
   type Program,
 } from "./engine.ts";
-import { hasMain, placed, type Query, queriesOf, reason } from "./program.ts";
+import { hasMain, isHalt, placed, type Query, queriesOf, reason } from "./program.ts";
 
 const CODE_KIND = "application/vnd.playground.code+json" satisfies KnownKind;
 const TABLE_KIND = "application/vnd.playground.table+json" satisfies KnownKind;
@@ -124,13 +125,16 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   if (warned.length > 0) ctx.emit(problems(warned));
 
   let failed = false;
+  let halted = false;
   /** Runs a query to its end; what stops it goes to stderr. */
   const solve = (query: Parameters<Elpi["solve"]>[0], next: (outcome: Outcome) => boolean) => {
     try {
       elpi.solve(query, next);
     } catch (error) {
-      failed = true;
       elpi.flush();
+      halted = isHalt(error);
+      if (halted) return;
+      failed = true;
       say("stderr", `Error: ${cut(reason(error))}`);
     } finally {
       elpi.flush();
@@ -159,6 +163,7 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   if (!main && queries.length === 0)
     ctx.emit([text("There is no main and no query to run. A query is a comment: % ?- goal.\n")]);
   for (const [n, query] of queries.entries()) {
+    if (halted) break;
     const source = document.range(query.start, query.end);
     ctx.step(`query ${n + 1} of ${queries.length}`);
     ctx.emit([{ kind: CODE_KIND, data: { language: "elpi", text: query.goal }, source }]);
@@ -200,6 +205,7 @@ function running(ctx: ProduceContext, elpi: Elpi) {
     if (rows.length === MAX_ANSWERS)
       ctx.emit([{ ...text(`The first ${MAX_ANSWERS} answers: there may be more.\n`), source }]);
   }
+  if (halted) ctx.emit([text("halt ended the run.\n")]);
   return failed ? ("error" as const) : ("ok" as const);
 }
 
