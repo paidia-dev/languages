@@ -161,11 +161,24 @@ const CASES: [stdin: string, text: string, want: string][] = [
   ["1\n255\n3\n", `xargs -n 1 sh -c 'echo $1; exit $1' _; echo $?`, "1\n255\n124\n"],
   ["1\n2\n", "xargs -n 1 nope 2> f; echo $?; wc -l < f", "127\n1\n"],
   ["1\n2\n", `xargs -n 1 sh -c 'echo $1; nope' _; echo $?`, "1\n2\n123\n"],
+  // Letters of options together, and `--` before a name.
+  ["", "timeout -vf 5 echo a; timeout -vs KILL 5 echo b; timeout -vk5 5 echo c", "a\nb\nc\n"],
+  [
+    "",
+    "command -pv echo; command -pV cd; command -p -- echo a",
+    "echo\ncd is a shell builtin\na\n",
+  ],
 ];
 for (const [stdin, text, stdout] of CASES) {
   const want = { stdout, status: "0" };
   expect(text, [await here(text, stdin), gnu(text, stdin)], [want, want]);
 }
+
+expect(
+  "a name after `--` may begin with a dash",
+  await here("echo a > f; cp f ./-b; file -- f -b", ""),
+  { stdout: "f: ASCII text\n-b: ASCII text\n", status: "0" },
+);
 
 // What does not work here is said, never left out in silence: the message and the status.
 const REFUSED: [text: string, message: string, status: number][] = [
@@ -193,6 +206,25 @@ const REFUSED: [text: string, message: string, status: number][] = [
     `main.sh: line 1: \${s:+1}: \${s:+1} is not supported here: put it in a variable first`,
     1,
   ],
+  // An error names its line, and an option that is not known is named.
+  ["x=1\n[ $x = 1]", "main.sh: line 2: [: missing `]'", 2],
+  [
+    "x=1\n[[ $x == 1 ]\necho a",
+    "main.sh: line 2: unexpected EOF while looking for matching `]]'",
+    2,
+  ],
+  [
+    "x=1\nfor ((i = 0; i < 3\necho a",
+    "main.sh: line 2: syntax error: unexpected end of input in for loop",
+    2,
+  ],
+  ["x=1\nread -z x", "main.sh: line 2: read: -z: invalid option", 2],
+  ["x=1\npwd -z", "main.sh: line 2: pwd: -z: invalid option", 2],
+  ["x=1\ncommand -pz", "main.sh: line 2: command: -z: invalid option", 2],
+  ["x=1\nmapfile -z x", "main.sh: line 2: mapfile: -z: invalid option", 2],
+  ["x=1\ngetopt ab", "main.sh: line 2: getopt: command not found", 127],
+  ["timeout -vz 3 echo a", "timeout: invalid option -- 'z'", 125],
+  ["echo a > a; file -b a", "file: invalid option -- 'b'", 1],
   ["bc <<< 1/3", "main.sh: line 1: bc: command not found", 127],
   [
     "seq 9007199254740993 9007199254740995",

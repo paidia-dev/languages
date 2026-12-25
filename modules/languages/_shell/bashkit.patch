@@ -139,6 +139,20 @@
 +        }
          let (targets, dest) = files.split_at(files.len() - 1);
          let dest = dest[0];
+--- a/src/builtins/inspect.rs
++++ b/src/builtins/inspect.rs
+@@ -108,5 +108,10 @@
+ 
+         let mut output = String::new();
+-        let files: Vec<_> = ctx.args.iter().filter(|a| !a.starts_with('-')).collect();
++        let mut parts = ctx.args.splitn(2, |a| a == "--");
++        let before = parts.next().unwrap_or_default();
++        if let Some(option) = before.iter().find(|a| a.starts_with('-')) {
++            return Ok(super::invalid_option("file", option, 1));
++        }
++        let files: Vec<_> = before.iter().chain(parts.next().unwrap_or_default()).collect();
+ 
+         if files.is_empty() {
 --- a/src/builtins/limits.rs
 +++ b/src/builtins/limits.rs
 @@ -98,5 +98,5 @@
@@ -157,6 +171,26 @@
 +pub(crate) const YES_MAX_OUTPUT_BYTES: usize = 8 * 1_048_576;
  
  /// dd: max bytes one invocation moves (THREAT[TM-DOS-003]: `/dev/zero`
+--- a/src/builtins/mapfile.rs
++++ b/src/builtins/mapfile.rs
+@@ -104,5 +104,5 @@
+         let o = match parse_opts(ctx.args) {
+             Ok(o) => o,
+-            Err(msg) => return Ok(ExecResult::err(format!("mapfile: {msg}\n"), 2)),
++            Err(msg) => return Ok(ExecResult::err(format!("bash: mapfile: {msg}\n"), 2)),
+         };
+         if matches!(o.name.as_str(), "FUNCNAME" | "BASH_SOURCE" | "BASH_LINENO") {
+--- a/src/builtins/navigation.rs
++++ b/src/builtins/navigation.rs
+@@ -239,4 +239,8 @@
+                 "-L" => physical = false,
+                 "-LP" | "-PL" => physical = arg.ends_with('P'),
++                "--" => break,
++                _ if arg.len() > 1 && arg.starts_with('-') => {
++                    return Ok(ExecResult::err(format!("pwd: {arg}: invalid option\n"), 2));
++                }
+                 _ => {}
+             }
 --- a/src/builtins/numfmt.rs
 +++ b/src/builtins/numfmt.rs
 @@ -423,4 +423,7 @@
@@ -180,6 +214,29 @@
 +                }
                  _ => {
                      if self.status == 0 {
+--- a/src/builtins/read.rs
++++ b/src/builtins/read.rs
+@@ -118,6 +118,18 @@
+                             break;
+                         }
+-                        'e' | 'i' => {}
+-                        _ => {}
++                        'e' => {}
++                        'i' => {
++                            // The text `-e` begins with on a terminal.
++                            if chars.next().is_none() {
++                                args_iter.next();
++                            }
++                            break;
++                        }
++                        _ => {
++                            return Ok(ExecResult::err(
++                                format!("read: -{flag}: invalid option\n"),
++                                2,
++                            ));
++                        }
+                     }
+                 }
 --- a/src/builtins/seq.rs
 +++ b/src/builtins/seq.rs
 @@ -48,5 +48,6 @@
@@ -214,6 +271,42 @@
 +            RunAsKind::Busybox => "",
          };
          if self.kind == RunAsKind::Busybox
+--- a/src/builtins/test.rs
++++ b/src/builtins/test.rs
+@@ -66,5 +66,5 @@
+         // Check for closing ]
+         if ctx.args.is_empty() || ctx.args.last() != Some(&"]".to_string()) {
+-            return Ok(ExecResult::err("missing ]\n".to_string(), 2));
++            return Ok(ExecResult::err("[: missing `]'\n".to_string(), 2));
+         }
+ 
+@@ -789,5 +789,5 @@
+         let result = Bracket.execute(ctx).await.unwrap();
+         assert_eq!(result.exit_code, 2);
+-        assert!(result.stderr.contains("missing ]"));
++        assert!(result.stderr.contains("missing `]'"));
+     }
+ 
+--- a/src/builtins/timeout.rs
++++ b/src/builtins/timeout.rs
+@@ -118,4 +118,17 @@
+             };
+             if !s.chars().nth(1).is_some_and(|c| c.is_ascii_digit()) {
++                let name = s.split('=').next().unwrap_or(s);
++                if !["--signal", "--kill-after", "--foreground", "--verbose", "--"].contains(&name) {
++                    // Letters together: `-vf`, `-vs KILL`, `-vk5`.
++                    let rest = s[1..].trim_start_matches(['v', 'f', 'p']);
++                    preserve_status |= s[1..s.len() - rest.len()].contains('p');
++                    if !rest.is_empty() && !rest.starts_with(['s', 'k']) {
++                        let option = if s.starts_with("--") { s.into() } else { format!("-{rest}") };
++                        return Err(super::invalid_option("timeout", &option, 125));
++                    }
++                    if rest.len() == 1 {
++                        p.advance();
++                    }
++                }
+                 p.advance();
+             } else {
 --- a/src/interpreter/arithmetic.rs
 +++ b/src/interpreter/arithmetic.rs
 @@ -1115,4 +1115,5 @@
@@ -839,7 +932,26 @@
 +        if Self::nested(expr) {
              Ok(Box::pin(self.expand_command_subs_in_arithmetic(expr))
                  .await?
-@@ -13768,4 +13695,7 @@
+@@ -12550,4 +12477,18 @@
+                 cmd_args_start = i + 1;
+                 break;
++            } else if arg.len() > 1 && arg.starts_with('-') {
++                for letter in arg[1..].chars() {
++                    match letter {
++                        'v' | 'V' => mode = letter,
++                        'p' => {}
++                        _ => {
++                            return Ok(ExecResult::err(
++                                self.diag(format!("command: -{letter}: invalid option\n")),
++                                2,
++                            ));
++                        }
++                    }
++                }
++                i += 1;
+             } else {
+                 cmd_args_start = i;
+@@ -13768,4 +13709,7 @@
      /// variable `$key`. (Issue #861)
      fn expand_variable_or_literal(&self, s: &str) -> String {
 +        if Self::nested(s) {
@@ -847,13 +959,13 @@
 +        }
          // Handle $var and ${var} references in assoc array keys
          let trimmed = s.trim();
-@@ -13773,4 +13703,5 @@
+@@ -13773,4 +13717,5 @@
              && trimmed.matches('$').count() <= 1
              && let Some(var_name) = trimmed.strip_prefix('$')
 +            && Self::is_parameter(var_name.trim_start_matches('{').trim_end_matches('}'))
          {
              let var_name = var_name.trim_start_matches('{').trim_end_matches('}');
-@@ -13784,4 +13715,14 @@
+@@ -13784,4 +13729,14 @@
      }
  
 +    /// Whether `${s}` is a parameter alone: a name, a number, or a sign as `#`.
@@ -868,7 +980,7 @@
 +
      /// An assoc key with several references or quotes (`"$i$i"`, `'k'`,
      /// `a$b`): quotes are removed and `$name`/`${name}` expand. `$(...)`
-@@ -14872,5 +14813,8 @@
+@@ -14872,5 +14827,8 @@
                  continue;
              }
 -            if ch == '$' && chars.peek() == Some(&'(') {
@@ -993,7 +1105,39 @@
 +                "unterminated expansion" => Some('}'),
                  _ => None,
              };
-@@ -2893,5 +2894,11 @@
+@@ -622,5 +623,13 @@
+             self.failed_command_start = (start_offset, start_line);
+             self.top_level_list = true;
+-            let parsed = self.parse_command_list()?.map(|cmd| {
++            let parsed = match self.parse_command_list() {
++                // An error without a place is at the token it stopped at.
++                Err(Error::Parse { message, line: 0, .. }) => {
++                    let at = self.current_span.start;
++                    return Err(Error::parse_at(message, at.line, at.column));
++                }
++                parsed => parsed?,
++            };
++            let parsed = parsed.map(|cmd| {
+                 self.top_starts.push((start_offset, start_line));
+                 commands.push((*cmd, self.current_span.start.line));
+@@ -2080,4 +2089,5 @@
+     /// Parse [[ conditional expression ]]
+     fn parse_conditional(&mut self) -> Result<CompoundCommand> {
++        let start = self.current_span.start;
+         self.advance(); // consume '[['
+ 
+@@ -2253,6 +2263,8 @@
+                 }
+                 None => {
+-                    return Err(crate::error::Error::parse(
+-                        "unexpected end of input in [[ ]]".to_string(),
++                    return Err(Error::parse_at(
++                        "unexpected EOF while looking for matching `]]'",
++                        start.line,
++                        start.column,
+                     ));
+                 }
+@@ -2893,5 +2905,11 @@
                      self.advance();
                  }
 -                None => break,
@@ -1006,14 +1150,14 @@
 +                }
                  // bash: `a=(1 & 2)` is a syntax error at the operator.
                  Some(
-@@ -3267,5 +3274,5 @@
+@@ -3267,5 +3285,5 @@
          // bracket, so the name is read from the parts joined rather than from
          // a single one.
 -        let joined = words.last().and_then(|last| {
 +        let joined = words.last().filter(|last| !last.quoted).and_then(|last| {
              last.parts
                  .iter()
-@@ -4553,4 +4560,7 @@
+@@ -4553,4 +4571,7 @@
                          let mut in_dq = false;
                          while let Some(&ch) = chars.peek() {
 +                            if self.nested_expansion(chars, &mut pattern) {
@@ -1021,7 +1165,7 @@
 +                            }
                              if ch == '\x00' {
                                  pattern.push(chars.next().unwrap());
-@@ -4586,4 +4596,7 @@
+@@ -4586,4 +4607,7 @@
                              let mut in_dq = false;
                              while let Some(&ch) = chars.peek() {
 +                                if self.nested_expansion(chars, &mut repl) {
@@ -1029,7 +1173,7 @@
 +                                }
                                  if ch == '\x00' {
                                      repl.push(chars.next().unwrap());
-@@ -4951,6 +4964,15 @@
+@@ -4951,6 +4975,15 @@
      }
  
 +    /// Moves a `${…}` in a pattern or a replacement whole: a `/` or `}` in it is its own.
