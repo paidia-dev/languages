@@ -251,7 +251,7 @@ let
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
-        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND (BSD-3-Clause WITH PCRE2-exception) AND (Apache-2.0 WITH LLVM-exception) AND BSL-1.0 AND Unicode-3.0";
+        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND (BSD-3-Clause WITH PCRE2-exception) AND (Apache-2.0 WITH LLVM-exception) AND BSL-1.0 AND Unicode-3.0 AND SunPro";
       };
       src = pkgs.runCommand "playground-erlang-files" { } ''
         mkdir -p $out
@@ -343,24 +343,27 @@ in
         '';
 
         # The licences that travel with the package.
-        erlang-licenses = pkgs.runCommand "erlang-licenses" { } ''
+        erlang-licenses = pkgs.runCommand "erlang-licenses" { nativeBuildInputs = [ pkgs.python3 ]; } ''
           mkdir $out
           erts=${inputs.popcorn-otp}/erts/emulator
           cp ${config.packages.erlang-beam}/LICENSE $out/otp.LICENSE.txt
           cp ${config.packages.erlang-beam}/popcorn.LICENSE $out/popcorn.LICENSE.txt
           cp $erts/pcre/LICENCE $out/pcre2.LICENSE.txt
           cp $erts/zstd/LICENSE $out/zstd.LICENSE.txt
-          cp $erts/ryu/LICENSE-Apache2 $out/ryu.LICENSE.txt
+          { python3 -I ${./_cc/notices.py} $erts ryu; cat $erts/ryu/LICENSE-Apache2; } > $out/ryu.LICENSE.txt
           cp $erts/ryu/LICENSE-Boost $out/ryu-boost.LICENSE.txt
           cp ${pkgs.spdx-license-list-data.text}/text/Unicode-3.0.txt $out/unicode.LICENSE.txt
           # And the MIT licence of a decoder in it (src/libAtomVM/unicode.c).
           { cat ${inputs.atomvm}/LICENSES/Apache-2.0.txt; echo
             sed 's/\[year\] \[fullname\]/2008-2010 Bjoern Hoehrmann <bjoern@hoehrmann.de>/' \
               ${inputs.atomvm}/LICENSES/MIT.txt
+            printf '\nIt holds Mbed TLS %s, Copyright The Mbed TLS Contributors, under the Apache-2.0 above.\n' \
+              ${pkgs.mbedtls.version}
           } > $out/atomvm.LICENSE.txt
           tar xOf ${pkgs.zlib.src} --wildcards '*/LICENSE' > $out/zlib.LICENSE.txt
-          cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE.txt
+          cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE.txt
           cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE.txt
+          cp ${pkgs.emscripten}/share/emscripten/system/lib/compiler-rt/LICENSE.TXT $out/compiler-rt.LICENSE.txt
         '';
 
         erlang-workers = config.npmTask {

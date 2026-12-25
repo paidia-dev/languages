@@ -204,7 +204,7 @@ let
             // lib.optionalAttrs (e ? status) { inherit (e) status; }
           ) examples
           ++ [ (tests.example "exs") ];
-        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND (BSD-3-Clause WITH PCRE2-exception) AND (Apache-2.0 WITH LLVM-exception) AND BSL-1.0 AND Unicode-3.0";
+        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND (BSD-3-Clause WITH PCRE2-exception) AND (Apache-2.0 WITH LLVM-exception) AND BSL-1.0 AND Unicode-3.0 AND SunPro";
       };
       src = pkgs.runCommand "playground-elixir-files" { } ''
         mkdir -p $out
