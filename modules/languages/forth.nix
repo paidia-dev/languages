@@ -172,7 +172,7 @@ let
             status = "error";
           }
         ];
-    license = "(MIT OR Apache-2.0) AND GPL-3.0-or-later AND MIT";
+    license = "(MIT OR Apache-2.0) AND GPL-3.0-or-later AND MIT AND SunPro";
   };
 
   mkForthEngine =
@@ -344,21 +344,26 @@ in
             cp gforth-indirect.js gforth-indirect.wasm gforth.fi $node/
 
             cp COPYING $out/gforth.LICENSE.txt
-            cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE.txt
+            cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE.txt
             cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE.txt
             # What the GPL asks for beside the program: its source, and how it was built.
-            cp ${root + "/gforth.patch"} $out/gforth.patch.txt
-            cp ${root + "/playground.c"} $out/playground.c.txt
-            cp ${root + "/page.fs"} $out/page.fs.txt
-            cat > $out/gforth.SOURCE.txt <<'EOF'
-            gforth.wasm and gforth.fi are Gforth ${version}, Copyright (C) Free Software Foundation, Inc.,
-            under the GNU General Public License, version 3 or later (gforth.LICENSE.txt), with changes.
-
-            Its source: ${url}
-            The changes, beside this file: gforth.patch.txt, applied to that source; playground.c.txt and
-            page.fs.txt, added to it. words.json quotes that source on what its words do.
-            How they are built: modules/languages/forth.nix of https://github.com/paidia-dev/languages
-            EOF
+            cp ${
+              (import ./_source.nix { inherit pkgs; }).file {
+                module = "modules/languages/forth.nix";
+                parts = [
+                  {
+                    name = "Gforth ${version}, changed in December 2026 (words.json quotes it on what its words do)";
+                    licence = "GPL-3.0-or-later";
+                    inherit url;
+                  }
+                ];
+                changes = map (file: root + "/${file}") [
+                  "gforth.patch"
+                  "playground.c"
+                  "page.fs"
+                ];
+              }
+            } $out/gforth.SOURCE.txt
           '';
           outputChecks.out.allowedReferences = [ ];
           __structuredAttrs = true;
