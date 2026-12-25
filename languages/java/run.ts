@@ -19,7 +19,16 @@ import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
 import { endedWith } from "../ended.ts";
 import { listClass } from "./bytecode.ts";
-import { composed, mistakes, TESTS, testLauncher, testsIn, withMain } from "./check.ts";
+import {
+  composed,
+  mistakes,
+  TESTS,
+  type Refused,
+  testLauncher,
+  testsIn,
+  withMain,
+  withoutRefused,
+} from "./check.ts";
 import { type Compiled, type Java, loadCompiler, type TeaVMProblem } from "./compiler.ts";
 import { programLauncher } from "./launcher.ts";
 import { type Outcome, runProgram } from "./program.ts";
@@ -94,6 +103,9 @@ function stopped(error: unknown): string {
   return `The browser stopped the program: ${why}`;
 }
 
+const WAITS =
+  "The program was stopped: each thread that is left waits for ever, for what only another one could do (a deadlock).";
+
 /** What the end of a run adds to its output. */
 function ending(
   outcome: Outcome,
@@ -116,12 +128,13 @@ function ending(
     };
   if (outcome.ended === "stopped")
     return { status: "error" as const, items: [printed(stopped(outcome.error))] };
+  const waits = outcome.ended === "waits" ? [printed(WAITS)] : [];
   const line = stderr.startsWith(UNCAUGHT) ? at(stderr) : undefined;
-  if (line === undefined) return { status: "error" as const, items: [] };
+  if (line === undefined) return { status: "error" as const, items: waits };
   const [message = ""] = stderr.slice(UNCAUGHT.length).split("\n");
   return {
     status: "error" as const,
-    items: [{ kind: DIAGNOSTICS, data: [thrownAt(text, line, message)] }],
+    items: [...waits, { kind: DIAGNOSTICS, data: [thrownAt(text, line, message)] }],
   };
 }
 
@@ -195,20 +208,28 @@ function start(java: Java): Server {
         if (given === undefined) return "ok";
         const checks = new Checks(run);
         const program = composed(document.text, given);
-        const compiled = await java.compile(program.files, signal);
+        let compiled = await java.compile(program.files, signal);
+        const refused: Refused[] = [];
+        if (!compiled.ok) {
+          const alone = await java.compile(sources(withMain(document.text)), signal);
+          if (!alone.ok) return { status: "error", items: report(alone) };
+        }
+        // A test that is refused is left out, which may show another mistake.
+        while (!compiled.ok) {
+          const rest = withoutRefused(compiled.diagnostics, compiled.files, program);
+          if (rest === undefined) break;
+          refused.push(...rest.refused);
+          compiled = await java.compile(rest.files, signal);
+        }
         const [path = "", tests = ""] = [0, program.file].map((at) => compiled.files[at]?.path);
         /** The tests are at fault, not the reader's code. */
         const wrong = (message: string) => {
           checks.add({ name: program.file === 0 ? TESTS : tests, ok: false, message });
           return "error" as const;
         };
-        if (!compiled.ok) {
-          const alone = await java.compile(sources(withMain(document.text)), signal);
-          if (!alone.ok) return { status: "error", items: report(alone) };
-          return wrong(mistakes(compiled.diagnostics, compiled.files, program));
-        }
+        if (!compiled.ok) return wrong(mistakes(compiled.diagnostics, compiled.files, program));
         const listings = [...compiled.classes.values()].map((c) => listClass(new Uint8Array(c)));
-        const found = testsIn(listings, tests, program.firstLine);
+        const found = testsIn(listings, tests, program.firstLine, refused);
         if (typeof found === "string") return wrong(found);
         if (found.length === 0) return checks.close(program.file === 0 ? TESTS : tests);
         const { module, problems } = await java.link(compiled, testLauncher(found), signal);

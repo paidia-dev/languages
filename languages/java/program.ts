@@ -1,11 +1,11 @@
 /**
  * Runs a linked program (TeaVM's WebAssembly) once, in an instance of its own: what it prints,
- * its standard input and arguments, the places of its exceptions, and how it ends. A program
- * ends as in Java, when all its threads have, also after an exception in `main`: TeaVM's threads
- * take turns on this worker's event loop. It ends too when no thread has a turn to come, where Java waits for ever. A thread that
- * reads input the reader has yet to type waits the same way, and `ask` gets the line. Other
- * programs run meanwhile: all a run has is in its call of `runProgram`, and its `signal` stops
- * it alone.
+ * its standard input and arguments, the places of its exceptions, and how it ends. A program ends
+ * as in Java, when all its threads have, also after an exception in `main`: TeaVM's threads take
+ * turns on this worker's event loop. It ends too when no thread has a turn to come and one still
+ * waits, where Java waits for ever. A thread that reads input the reader has yet to type waits
+ * the same way, and `ask` gets the line. Other programs run meanwhile: all a run has is in its
+ * call of `runProgram`, and its `signal` stops it alone.
  */
 import { load } from "teavm-runtime";
 import { LAUNCHER } from "./launcher.ts";
@@ -18,6 +18,8 @@ export type Outcome =
   | { ended: "exit"; code: number }
   /** An exception left `main`: the launcher (./launcher.ts) printed it. */
   | { ended: "threw" }
+  /** Threads are left, and each waits for what only another could do. */
+  | { ended: "waits" }
   /** The browser stopped the program, by its limit of the stack or of memory. */
   | { ended: "stopped"; error: unknown };
 
@@ -176,6 +178,22 @@ export async function runProgram(
   let offered = 0;
   /** Whether an exception left `main`. The other threads go on. */
   let threw = false;
+  let exited = (code: number) => end({ ended: "exit", code });
+  let main: ((args: string[]) => void) | undefined;
+  /** How a program ended that has no turn left: the launcher exits when a thread still waits. */
+  const last = (): Outcome => {
+    let waits = false;
+    exited = () => {
+      waits = true;
+    };
+    try {
+      main?.([]);
+    } catch {
+      // What ends the call after the exit.
+    }
+    if (waits) return { ended: "waits" };
+    return { ended: threw ? "threw" : "returned" };
+  };
   const turn = (run: () => void) => {
     if (over) return;
     try {
@@ -192,7 +210,7 @@ export async function runProgram(
     }
     // What it printed so far, before it waits: a line may be unfinished.
     if (!over) out.flush();
-    if (turns.size === 0) end({ ended: threw ? "threw" : "returned" });
+    if (!over && turns.size === 0) end(last());
   };
 
   /** The program's next turn waits for the reader's line, not for a time. */
@@ -219,7 +237,7 @@ export async function runProgram(
   const { createForModule } = await deobfuscator;
   let places: ReturnType<Deobfuscator["createForModule"]> | undefined;
   const app = await load(module, {
-    onExit: (code) => end({ ended: "exit", code }),
+    onExit: (code) => exited(code),
     installImports(imports) {
       Object.assign(imports["teavmConsole"] as Record<string, unknown>, {
         putcharStdout: (unit: number) => out.put("stdout", unit),
@@ -263,7 +281,8 @@ export async function runProgram(
       });
     },
   });
-  turn(() => (app.exports as { main(args: string[]): void }).main(argv));
+  ({ main } = app.exports as { main(args: string[]): void });
+  turn(() => main?.(argv));
   const result = await outcome;
   out.flush();
   return result;

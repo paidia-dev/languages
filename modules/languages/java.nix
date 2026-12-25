@@ -39,9 +39,11 @@
 # The class library is TeaVM's, with the collections and the reading and printing of
 # numbers from OpenJDK, unchanged (_java/openjdk.sha256), and Apache Harmony's
 # Scanner (_java/classlib): streams, records, java.time, text, regular expressions
-# and files in the program's memory are there; the executors and the network are
-# not, and an import of one says so. Where a result was not Java's, a patch mends
-# it (_java/library); docs/plan.md L38 says what still differs.
+# and files in the program's memory are there; the executors, virtual threads, the
+# network, `ScopedValue' and stream gatherers are not. A public class of java.base or a
+# member that Java has and the library lacks is said to be missing here
+# (languages/java/sources.ts, missing.ts). Where a result was not Java's, a patch mends it
+# (_java/library); docs/plan.md L38 says what still differs.
 #
 # A program that reads input it was not given before the run asks the reader for
 # each line (`features = [ "input" ]', the framework's D97): TeaVM suspends the
@@ -135,7 +137,7 @@ let
       inherit (self.packages.${system}) java-grammar java-workers;
       source = {
         name = "Java";
-        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools or network. A few results still differ from Java's, such as the order in which classes are initialized.";
+        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools, virtual threads or network, nor newer parts such as ScopedValue and stream gatherers. A few results still differ from Java's, such as the order in which classes are initialized.";
         aliases = [ ];
         extensions = [ ".java" ];
         inherit outputs;
@@ -405,6 +407,7 @@ in
           full = true;
           files = [
             (root + "/results.check.ts")
+            (root + "/missing.ts")
             (root + "/results")
           ];
           script = "node languages/java/results.check.ts ${package} ${jdk}";

@@ -36,7 +36,16 @@ class CartTest {
     Cart cart;
 
     @BeforeEach
-    void setUp() { cart = new Cart(); cart.add(1); }
+    void setUp() { cart = new Cart(); cart.add(1); prepared++; }
+
+    @BeforeAll
+    static void once() { prepared = 40; }
+
+    static int prepared;
+    static String ended = "";
+
+    @AfterEach
+    void tearDown() { ended += cart.total() + " "; }
 
     @Test
     void zAdds() { cart.add(2); assertEquals(3, cart.total()); }
@@ -58,6 +67,8 @@ class CartTest {
             thread.start();
             thread.join();
             assertEquals(1, sum[0]);
+            assertEquals("3 1 ", ended);
+            assertEquals(43, prepared, () -> "each of the class's own, and this one's");
         }
     }
 
@@ -66,7 +77,7 @@ class CartTest {
         void refuses() { assertThrows(IllegalArgumentException.class, () -> { throw new NumberFormatException(); }); }
     }
 }
-`.replace("@Nested\n", "\n"),
+`,
     gives: `ok
 ok zAdds
 ok each test has a cart of its own
@@ -134,18 +145,151 @@ at 4:5 java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for lengt
     timeoutMs: 5000,
   },
   {
-    name: "tests that do not compile are not the reader's mistake",
+    name: "assertAll tells each failure, and a message is made only for one",
+    code: "Object x() { return 1; }\n",
+    tests: `${JUNIT}@Test void all() { assertAll("x", () -> assertEquals(2, x()), () -> assertNotNull(x()), () -> fail("no")); }
+@Test void kind() { assertEquals(1, assertInstanceOf(Integer.class, x(), () -> fail())); }
+@Test void other() { assertInstanceOf(String.class, x(), () -> "a " + "text"); }
+@Test void lists() { assertIterableEquals(List.of(1), new ArrayDeque<>(List.of(1))); }
+`,
+    gives: `ok
+FAIL all: x: 2 of 3 failed
+expected 2, got 1
+no
+ok kind
+FAIL other: a text: expected String, got 1 (Integer)
+ok lists`,
+  },
+  {
+    name: "a method around the tests that throws fails them",
     code: "int x = 1;\n",
-    tests: `${JUNIT}\n@Test\nvoid one() {\n    assertEqual(x, 1);\n}\n`,
+    tests: `${JUNIT}@BeforeAll static void begin() { throw new IllegalStateException("no"); }
+@Test void one() {}
+@Test void two() {}
+`,
+    gives: `ok
+FAIL one: java.lang.IllegalStateException: no
+FAIL two: java.lang.IllegalStateException: no`,
+  },
+  {
+    name: "a static class of tests may stand in a @Nested one, before the tests of that one",
+    code: "class P { static int x() { return 2; } }\n",
+    tests: `${JUNIT}class T {
+    @Nested class In {
+        static class Deep { @Test void deep() { assertEquals(2, P.x()); } }
+        @Test void inner() { assertEquals(2, P.x()); }
+    }
+    @Test void top() { assertEquals(1, P.x()); }
+}
+`,
+    gives: `ok
+ok deep
+ok inner
+FAIL top: expected 1, got 2`,
+  },
+  {
+    name: "what a test threw is told, not what the methods after it threw then, which fail one that passed",
+    code: "class P { static int x() { return 2; } }\n",
+    tests: `${JUNIT}class T {
+    String text;
+    @AfterEach void close() { text.length(); }
+    @Test void top() { assertEquals(1, P.x()); text = "a"; }
+    @Test void closes() {}
+    @Test void fine() { text = "a"; }
+}
+class U {
+    @AfterAll static void end() { throw new IllegalStateException("end"); }
+    @Test void own() { fail("own"); }
+}
+class V {
+    @AfterAll static void end() { throw new IllegalStateException("end"); }
+    @Test void passes() {}
+}
+`,
+    gives: `ok
+FAIL top: expected 1, got 2
+FAIL closes: java.lang.NullPointerException
+ok fine
+FAIL own: own
+FAIL passes: java.lang.IllegalStateException: end`,
+  },
+  ...["int x() { return 1; }\n", "class P { static int x() { return 1; } }\n"].map((code) => ({
+    name: `classes in classes run with the methods around them, beside ${code.trim()}`,
+    code,
+    tests: `${JUNIT}class T {
+    static String order = "";
+    @BeforeAll static void begin() { order += "a"; }
+    @BeforeEach void first() { order += "b"; }
+    @AfterEach void last() { order += "e"; }
+    @Test void top() { assertEquals(1, ${code.startsWith("int") ? "" : "P."}x()); }
+    @Nested class In {
+        @BeforeEach void second() { order += "c"; }
+        @AfterEach void next() { order += "d"; }
+        @Test void good() { assertEquals("abebc", order); }
+        @Nested class Deep {
+            @AfterAll static void end() { order += "f"; }
+            @Test void deep() { assertEquals("abebcdebc", order); }
+        }
+    }
+    static class Alone { @Test void last() { assertEquals("abebcdebcdef", order); } }
+}
+`,
+    gives: "ok\nok top\nok good\nok deep\nok last",
+  })),
+  {
+    name: "arrays of numbers are compared with a tolerance, and a form that is not here is said in short",
+    code: "int x = 1;\n",
+    tests: `${JUNIT}@Test void near() { assertArrayEquals(new double[] {1}, new double[] {1.01}, 0.1); }
+@Test void far() { assertArrayEquals(new double[] {1, 2}, new double[] {1, 2.5}, 0.1, "both"); }
+@Test void cause() { fail("m", new RuntimeException("c")); }
+@Test void floats() { assertArrayEquals(new float[] {1}, new float[] {1}); }
+`,
+    gives: `ok
+ok near
+FAIL far: both: expected [1.0, 2.0] ± 0.1, got [1.0, 2.5]
+FAIL cause: line 5: no suitable method found for fail(String,RuntimeException)
+This playground's JUnit has no such form of it.
+FAIL floats: line 6: no suitable method found for assertArrayEquals(float[],float[])
+This playground's JUnit has no such form of it.`,
+  },
+  {
+    name: "a test that does not compile fails alone, and says what this JUnit lacks",
+    code: "int x = 1;\n",
+    tests: `${JUNIT}import org.junit.jupiter.params.ParameterizedTest;
+
+@Test void one() { assertEquals(1, x); }
+@Test @DisplayName("in time") void two() { assertTimeout(null, () -> {}); }
+@ParameterizedTest void three(int n) { assertEquals(n, x); }
+@Test void four() { assertEquals(2, x); }
+`,
+    gives: `ok
+ok one
+FAIL in time: line 6: cannot find symbol
+  symbol:   method assertTimeout(<null>,()->{ })
+  location: class Main
+HERE
+FAIL three: line 7: cannot find symbol
+  symbol:   class ParameterizedTest
+  location: class Main
+HERE
+FAIL four: expected 2, got 1`.replaceAll(
+      "HERE",
+      "Of JUnit 5, this playground has the usual assertions, and `@Test`, `@Nested`, `@DisplayName`, `@Disabled`, `@BeforeEach`, `@AfterEach`, `@BeforeAll` and `@AfterAll`; no parameterized, repeated or dynamic tests.",
+    ),
+  },
+  {
+    name: "a mistake outside of a test is told once, and is not the reader's",
+    code: "int x = 1;\n",
+    tests: `${JUNIT}\nint y() { return z; }\n@Test void one() { assertEquals(x, y()); }\n`,
     gives:
-      "error\nFAIL Tests.java: line 6: cannot find symbol\n  symbol:   method assertEqual(int,int)\n  location: class Main",
+      "error\nFAIL Tests.java: line 4: cannot find symbol\n  symbol:   variable z\n  location: class Main",
   },
   {
     name: "a program without the method is told so, in javac's words",
     code: "class Sum {}\n",
     tests: `${JUNIT}@Test void one() { assertEquals(0, Sum.total()); }\n`,
     gives:
-      "error\nFAIL Tests.java: line 3: cannot find symbol\n  symbol:   method total()\n  location: class Sum",
+      "ok\nFAIL one: line 3: cannot find symbol\n  symbol:   method total()\n  location: class Sum",
   },
   {
     name: "a program that does not compile is told at its own line, without a verdict",

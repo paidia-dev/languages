@@ -1,24 +1,5 @@
 import { expect, test } from "vitest";
-import { composed, isCompact, TESTS } from "./check.ts";
-
-test("a file is compact if a method or a field stands outside of any class", () => {
-  for (const text of [
-    "void main() {}",
-    "import java.util.*;\n/** class A {} */\n@Deprecated static int x() { return 1; }",
-    'String s = "class A {";\nclass A {}',
-    "class A {}\nint[] xs = {1, 2};",
-    '@SuppressWarnings({"a", "b"}) int x;',
-  ])
-    expect(isCompact(text), text).toBe(true);
-  for (const text of [
-    "",
-    "// int x;\n",
-    "package a.b;\nimport static a.B.*;\npublic final class A { int x; void main() {} };",
-    '@SuppressWarnings({"a", "b"}) @Deprecated sealed interface A permits B {}\nrecord B(int x) {}',
-    "enum E { A('{'), B; }",
-  ])
-    expect(isCompact(text), text).toBe(false);
-});
+import { composed, TESTS } from "./check.ts";
 
 test("the tests join a compact file, and every place in them is still known", () => {
   const tests = 'import a.B;\nimport\n  a.C;\n@Test void one() { say("import x;"); }\n';

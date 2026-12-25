@@ -1,7 +1,8 @@
 /**
  * The class a program is started by. It calls the program's `main` and does as `java` does with
  * an exception that nobody catches, in any thread: it prints it with its causes and what they
- * suppressed. (TeaVM's own `printStackTrace` prints less.)
+ * suppressed. (TeaVM's own `printStackTrace` prints less.) Called again when no thread has a turn to
+ * come (./program.ts), it exits if one has not ended: each waits for what only another could do.
  *
  * The program's class is one that a compact source file leaves without a name that other source
  * could use. So the launcher is compiled beside a stub of that class, and only its own class
@@ -70,7 +71,14 @@ function launcher(name: string, main: ClassMethod): Launcher {
       {
         path: `${LAUNCHER}.java`,
         text: `${header}class ${LAUNCHER} {
+  static boolean begun, returned;
+
   public static void main(java.lang.String[] args) throws java.lang.Throwable {
+    if (begun) {
+      if (!returned || java.lang.Thread.activeCount() > 1) java.lang.System.exit(1);
+      return;
+    }
+    begun = true;
     ${TIME_ZONE()}
     java.lang.Thread.setDefaultUncaughtExceptionHandler(${LAUNCHER}::uncaught);
     try {
@@ -79,6 +87,8 @@ function launcher(name: string, main: ClassMethod): Launcher {
       var thread = java.lang.Thread.currentThread();
       thread.getUncaughtExceptionHandler().uncaughtException(thread, thrown);
       throw thrown;
+    } finally {
+      returned = true;
     }
   }
 

@@ -262,6 +262,63 @@ await expect(
   () => ends("void main() { x -> var y = 1; }\n"),
   "error: [0: lambda expression not expected here][0: cannot find symbol\n  symbol:   variable var\n  location: class Main]",
 );
+await expect(
+  "what Java has and this playground lacks is said, a method's in javac's words first",
+  () =>
+    ends(
+      [
+        "void main() {",
+        '    "x".indent(2);',
+        '    new StringBuilder().repeat("x", 2);',
+        "    Thread.ofVirtual();",
+        "    Stream.of(1).gather(null);",
+        "    ScopedValue.newInstance();",
+        "    ScopedValue<Integer> value;",
+        '    int x = "a";',
+        "}",
+        "",
+      ].join("\n"),
+    ),
+  [
+    "error: ",
+    ...[
+      [1, "indent(int)", "class String"],
+      [2, "repeat(String,int)", "class StringBuilder"],
+      [3, "ofVirtual()", "class Thread"],
+      [4, "gather(<null>)", "interface Stream<Integer>"],
+    ].map(
+      ([line, method, location]) =>
+        `[${line}: cannot find symbol\n  symbol:   method ${method}\n  location: ${location}\nOr this playground lacks it: its ${/\w+(?=<|$)/.exec(`${location}`)?.[0]} is a part of Java's.]`,
+    ),
+    ...[5, 6].map(
+      (line) =>
+        `[${line}: This playground does not have java.lang.ScopedValue: its class library is a part of Java's.]`,
+    ),
+    "[7: incompatible types: String cannot be converted to int]",
+  ].join(""),
+);
+await expect(
+  "threads that wait for each other end the run, which says so",
+  () =>
+    ends(
+      [
+        "final Object a = new Object(), b = new Object();",
+        "void take(Object first, Object second) {",
+        "    synchronized (first) {",
+        "        try { Thread.sleep(20); } catch (InterruptedException e) {}",
+        '        synchronized (second) { IO.println("both"); }',
+        "    }",
+        "}",
+        "void main() {",
+        "    new Thread(() -> take(a, b)).start();",
+        "    new Thread(() -> take(b, a)).start();",
+        '    IO.println("started");',
+        "}",
+        "",
+      ].join("\n"),
+    ),
+  "error: started\nThe program was stopped: each thread that is left waits for ever, for what only another one could do (a deadlock).\n",
+);
 // WebAssembly allows a type 63 supertypes, Java any number of superclasses (docs/plan.md L38).
 await expect(
   "a program for which TeaVM makes an invalid module is refused in words, and the next one runs",

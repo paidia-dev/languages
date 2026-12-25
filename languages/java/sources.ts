@@ -10,6 +10,7 @@
  * from the reader's first, and is `Hidden.java`'s when it is one of the page's.
  */
 import type { Diagnostic } from "@paidia/worker";
+import { MISSING } from "./missing.ts";
 
 export const MAIN = "Main.java";
 
@@ -33,6 +34,39 @@ const SEVERITY: Record<string, 1 | 2> = { error: 1, warning: 2 };
 
 /** The files of a program that is the document alone. */
 export const sources = (text: string): SourceFile[] => [{ path: MAIN, text }];
+
+/** Comments, and what stands between quotes: no code. */
+export const NO_CODE =
+  /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g;
+const MODIFIERS =
+  /^(?:@[\w.]+(?:\s*\([\s\S]*?\))?\s*|(?:public|private|protected|static|final|abstract|sealed|non-sealed|strictfp)\s+)*/;
+
+/** The declarations a file consists of, without its comments, and where each starts and ends. */
+export function declarations(text: string): { said: string; start: number; end: number }[] {
+  const code = text.replace(NO_CODE, (none) => none.replace(/[^\n]/g, " "));
+  const found: { said: string; start: number; end: number }[] = [];
+  let depth = 0;
+  let from = 0;
+  for (const { 0: token, index } of code.matchAll(/[{}();]/g)) {
+    if (token === "{" || token === "(") depth++;
+    else if (token === "}" || token === ")") depth--;
+    if (depth > 0 || token === ")") continue;
+    const end = index + 1;
+    const said = code.slice(from, end);
+    found.push({ said: said.trim(), start: end - said.trimStart().length, end });
+    from = end;
+  }
+  return found;
+}
+
+/** Whether a file is a compact source file: a method or a field stands outside of any class. */
+export const isCompact = (text: string): boolean =>
+  declarations(text).some(
+    ({ said }) =>
+      !/^(?:;|(?:import|package)\s|(?:class|interface|enum|record|@interface)\s)/.test(
+        said.replace(MODIFIERS, ""),
+      ),
+  );
 
 const PUBLIC_NAME =
   /^(?:class|interface|enum|record|@interface) \S+ is public, should be declared in a file named (\S+\.java)$/;
@@ -94,24 +128,52 @@ function rangeOf(text: string, start: number, end: number): Diagnostic["range"] 
 const ABSENT =
   /^cannot find symbol\n\s*symbol:\s*class (\S+)\n\s*location: package (javax?\.\S+)$|^package (javax?\.\S+) does not exist$|^(?:Class|Method|Field) (javax?\.[^\s(]+)\S* was not found$/;
 
-/** What javac says of a method or a field that a class does not have; the last is the class. */
+/**
+ * What javac says of a method, a field or a class that a type does not have; the last is the type, with its
+ * package or the class around it where the plain name would not tell.
+ */
 const UNKNOWN =
-  /^cannot find symbol\n\s*symbol:\s*(?:method|variable) .+\n\s*location: (?:(?:class|interface|enum) |variable \S+ of type )(\w+)(?:<.*>)?$/;
+  /^cannot find symbol\n\s*symbol:\s*(?:method|variable|class) .+\n\s*location: (?:(?:class|interface|enum) |variable \S+ of type )([\w.$]+)(?:<.*>)?$/;
+
+/** What it says of a class that it does not find by its name alone: `Name` is one, or stands before a dot. */
+const UNNAMED = /^cannot find symbol\n\s*symbol:\s*(?:class|variable) (\w+)\n/;
+
+/**
+ * The package of a class that Java has, this playground does not, and one of the files names without its
+ * package: a class of `java.lang`, one that an import covers, or any in a compact source file, which
+ * imports all of `java.base` by itself.
+ */
+function packageOf(name: string, files: SourceFile[]): string | undefined {
+  return Object.keys(MISSING).find((pkg) => {
+    if (!MISSING[pkg]?.split(/\s+/).includes(name)) return false;
+    const imported = new RegExp(
+      `\\bimport\\s+(?:module\\s+java\\.base|${pkg.replaceAll(".", "\\.")}\\.(?:\\*|${name}))\\s*;`,
+    );
+    return pkg === "java.lang" || files.some(({ text }) => imported.test(text) || isCompact(text));
+  });
+}
 
 /**
  * Such a message as a sentence that says what this playground lacks, and any other as it is. A
- * method or a field that a class of Java's library lacks here looks like a misspelt one, so what
+ * method, a field or a class that a class of Java's library lacks here looks like a misspelt one, so what
  * javac says is kept and the sentence follows it; a class of the program's own, in `files`, has all.
  */
 export function explained(message: string, files: SourceFile[] = []): string {
-  const found = ABSENT.exec(message);
   const type = UNKNOWN.exec(message)?.[1];
-  const own = new RegExp(`\\b(?:class|interface|enum|record)\\s+${type}\\b`);
-  if (type && !files.some(({ path, text }) => path === `${type}.java` || own.test(text)))
+  const name = type?.slice(type.lastIndexOf(".") + 1);
+  const own = new RegExp(`\\b(?:class|interface|enum|record)\\s+${name}\\b`);
+  // A name of one letter is a type variable's.
+  if (
+    type &&
+    !/^[A-Z]\d?$/.test(type) &&
+    !files.some(({ path, text }) => path === `${name}.java` || own.test(text))
+  )
     return `${message}\nOr this playground lacks it: its ${type} is a part of Java's.`;
-  if (!found) return message;
-  const [, name, inside, pkg, linked] = found;
-  const missing = linked ?? pkg ?? `${inside}.${name}`;
+  const unnamed = UNNAMED.exec(message)?.[1];
+  const [, simple = unnamed, inside = unnamed && packageOf(unnamed, files), pkg, linked] =
+    ABSENT.exec(message) ?? [];
+  const missing = linked ?? pkg ?? (inside && `${inside}.${simple}`);
+  if (missing === undefined) return message;
   return `This playground does not have ${missing}: its class library is a part of Java's.`;
 }
 

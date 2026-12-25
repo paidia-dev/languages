@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   documentDiagnostics,
   explained,
+  isCompact,
   type JavacDiagnostic,
   positions,
   renamed,
@@ -55,6 +56,25 @@ describe("positions", () => {
   });
 });
 
+it("a file is compact if a method or a field stands outside of any class", () => {
+  for (const text of [
+    "void main() {}",
+    "import java.util.*;\n/** class A {} */\n@Deprecated static int x() { return 1; }",
+    'String s = "class A {";\nclass A {}',
+    "class A {}\nint[] xs = {1, 2};",
+    '@SuppressWarnings({"a", "b"}) int x;',
+  ])
+    expect(isCompact(text), text).toBe(true);
+  for (const text of [
+    "",
+    "// int x;\n",
+    "package a.b;\nimport static a.B.*;\npublic final class A { int x; void main() {} };",
+    '@SuppressWarnings({"a", "b"}) @Deprecated sealed interface A permits B {}\nrecord B(int x) {}',
+    "enum E { A('{'), B; }",
+  ])
+    expect(isCompact(text), text).toBe(false);
+});
+
 describe("documentDiagnostics", () => {
   const files = [...sources("int x = 1\nint y;\n"), { path: "Tests.java", text: "int z" }];
   it("widens an empty place to the character that stands there", () => {
@@ -91,6 +111,29 @@ describe("documentDiagnostics", () => {
     );
     const own = "cannot find symbol\n  symbol:   class Shape\n  location: class Main";
     expect(said(own)).toBe(own);
+    expect(
+      said("cannot find symbol\n  symbol:   variable ScopedValue\n  location: class Main"),
+    ).toBe(
+      "This playground does not have java.lang.ScopedValue: its class library is a part of Java's.",
+    );
+    // A name alone means Java's class where the program imports it, as a compact file does by itself.
+    const missing = (name: string, text: string, kind = "class") =>
+      explained(
+        `cannot find symbol\n  symbol:   ${kind} ${name}\n  location: class Main`,
+        sources(text),
+      ).split("\n")[0];
+    const executors =
+      "This playground does not have java.util.concurrent.Executors: its class library is a part of Java's.";
+    for (const text of [
+      "void main() {}",
+      "import java.util.concurrent.*;\nclass Main {}",
+      "import java.util.concurrent.Executors;\nclass Main {}",
+      "import module java.base;\nclass Main {}",
+    ])
+      expect(missing("Executors", text, "variable"), text).toBe(executors);
+    for (const text of ["class Main {}", "import java.util.*;\nclass Main {}"])
+      expect(missing("Executors", text), text).toBe("cannot find symbol");
+    expect(missing("Lsit", "void main() {}")).toBe("cannot find symbol");
     expect(said("package shapes does not exist")).toBe("package shapes does not exist");
   });
   it("adds to a missing method of Java's that it may be missing here only", () => {
@@ -102,11 +145,12 @@ describe("documentDiagnostics", () => {
       "\nOr this playground lacks it: its Long is a part of Java's.",
     );
     expect(said("variable q of type Map<String,List<Integer>>", "")).toContain("its Map is");
-    expect(said("interface List", "")).toContain("its List is");
+    expect(said("class java.lang.String", "")).toContain("its java.lang.String is");
+    expect(said("interface Stream<T>", "")).toContain("its Stream is");
     expect(said("class Long", "record  Long(int x) {}")).toBe("");
     expect(said("class Main", "void main() {}")).toBe("");
     expect(said("variable z of type int[]", "")).toBe("");
-    expect(said("variable t of type T\n  where T is a type-variable:", "")).toBe("");
+    expect(said("variable t of type T", "")).toBe("");
   });
   it("names the file of an error beside the document, at the document's start", () => {
     const [d] = documentDiagnostics(
