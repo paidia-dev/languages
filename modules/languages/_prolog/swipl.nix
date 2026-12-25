@@ -7,8 +7,8 @@
 #   wasm      swipl-web.js (Emscripten's loader with SWI-Prolog's own
 #             JavaScript interface, src/wasm/prolog.js, a classic script that
 #             defines `SWIPL`), swipl-web.wasm and swipl-web.data (the boot
-#             file and the libraries, compiled to .qlf), with the licence
-#             notices of everything linked in
+#             file and the libraries, compiled to .qlf)
+#   licences  the licence notices of everything linked in
 #
 # The build is upstream's: its CMake build with Emscripten's toolchain file,
 # which sets the port (cmake/port/Emscripten.cmake: single-threaded, no
@@ -35,10 +35,12 @@
 # Emscripten, from nixpkgs' sources: zlib (mandatory), PCRE2 (library(pcre))
 # and utf8proc (library(unicode), which the npm build leaves out).
 #
-# Licences: SWI-Prolog and its packages BSD-2-Clause, LibBF MIT, zlib Zlib,
+# Licences: SWI-Prolog and its packages BSD-2-Clause, with others' files in them (David M. Gay's
+# conversion of numbers `dtoa', Brian Gladman's SHA and HMAC, Aladdin's MD5 and minizip Zlib, NetBSD's
+# crypt BSD-3-Clause, Kamp's MD5 passwords Beerware, MurmurHash in the public domain), LibBF MIT, zlib Zlib,
 # PCRE2 BSD-3-Clause WITH PCRE2-exception, utf8proc MIT (its Unicode data
 # under Unicode's data-files notice),
-# Emscripten's runtime MIT, musl MIT.
+# Emscripten's runtime and the MiniLZ4 in it MIT, musl MIT.
 { pkgs }:
 let
   version = "11.0.3";
@@ -139,15 +141,40 @@ let
     installPhase = ''
       mkdir $out
       cp build.wasm/src/swipl-web.{js,wasm,data} $out/
-      cp LICENSE $out/swipl.LICENSE
-      # LibBF's licence is the comment that opens libbf.c.
-      sed -n '2,/^ \*\//p' src/libbf/libbf.c | sed -e '$d' -e 's/^ \* \{0,1\}//' > $out/libbf.LICENSE
-      cp ${deps}/*.LICENSE $out/
-      cp ${emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
-      cp ${emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
     '';
   };
+
+  # The licences of what the module and its libraries hold.
+  licences = pkgs.runCommand "swipl-licences-${version}" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    mkdir $out swipl
+    tar xzf ${src} -C swipl --strip-components=1
+    cd swipl
+    {
+      cat LICENSE
+      printf '\nThe files name these holders of the copyright:\n\n'
+      python3 -I ${./holders.py} boot library src packages/{chr,clib,clpqr,http,json,pcre,plunit,semweb,sgml,utf8proc}
+    } > $out/swipl.LICENSE
+    # What its sources take from others.
+    {
+      python3 -I ${../_cc/notices.py} . src/os/dtoa.c src/libbf src/minizip/{crypt.h,ioapi.c,unzip.c,zip.c} \
+        packages/clib/{bsd-crypt.c,md5.c,md5.h,sha1} packages/semweb/murmur.c
+      printf '%s\npackages/clib/md5passwd.c\n\n' "$(printf '=%.0s' {1..78})"
+      sed -n '2,/\*\//s/^ \*\/\{0,1\} \{0,1\}//p' packages/clib/md5passwd.c
+    } > $out/swipl-parts.LICENSE
+    for holder in 'David M. Gay' 'Fabrice Bellard' 'Gilles Vollant' 'Regents' 'Aladdin' 'Brian Gladman' 'BEER-WARE'; do
+      grep -q "$holder" $out/swipl-parts.LICENSE || { echo "no notice of $holder" >&2; exit 1; }
+    done
+    cp ${deps}/*.LICENSE $out/
+    cp ${import ../_mini-lz4.nix { inherit pkgs; }} $out/mini-lz4.LICENSE
+    cp ${emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
+    cp ${(import ../_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
+  '';
 in
 {
-  inherit version src wasm;
+  inherit
+    licences
+    version
+    src
+    wasm
+    ;
 }

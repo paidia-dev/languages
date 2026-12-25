@@ -101,7 +101,6 @@ let
         prolog-workers
         prolog-swipl
         prolog-grammar
-        prolog-licenses
         ;
       inherit (swipl pkgs) version;
       added = import ./_libraries.nix { inherit lib pkgs; } {
@@ -219,18 +218,19 @@ let
           }
           (tests.example "pl")
         ];
-        # The package's own code (MIT OR Apache-2.0), SWI-Prolog and its libraries (BSD-2-Clause),
+        # The package's own code (MIT OR Apache-2.0), SWI-Prolog and its libraries (BSD-2-Clause, and what
+        # _prolog/swipl.nix names of others in them),
         # LibBF, utf8proc, Emscripten's runtime, musl and the grammar (MIT), PCRE2 (its own
         # SPDX line), zlib (Zlib), utf8proc's Unicode data (Unicode-3.0: its notice is
         # Unicode's older data-files notice, 1991-2007, with the same permissions).
-        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND MIT AND (BSD-3-Clause WITH PCRE2-exception) AND Zlib AND Unicode-3.0";
+        license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND MIT AND (BSD-3-Clause WITH PCRE2-exception) AND Zlib AND Unicode-3.0 AND dtoa AND Brian-Gladman-3-Clause AND BSD-3-Clause AND Beerware AND LicenseRef-Public-Domain AND SunPro";
       };
       src = pkgs.runCommand "playground-prolog-files" { } ''
         mkdir -p $out/examples
         cp ${prolog-workers}/{lsp,run}.js $out/
-        cp ${prolog-swipl}/* $out/
-        cp ${prolog-grammar}/prolog.tmLanguage.json ${prolog-grammar}/LICENSE.grammar $out/
-        cp ${prolog-licenses}/* $out/
+        cp ${prolog-swipl}/* ${(swipl pkgs).licences}/* $out/
+        cp ${prolog-grammar}/prolog.tmLanguage.json $out/
+        cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "prolog" ])} $out/LICENSE.grammar
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';
@@ -267,17 +267,6 @@ in
         # (`.data`), the runtime (`.wasm`) and its Emscripten loader, with
         # the licences of what they hold.
         prolog-swipl = (swipl pkgs).wasm;
-
-        # The grammar's licence.
-        prolog-licenses = pkgs.runCommand "prolog-licenses" { } ''
-          mkdir $out
-          cp ${
-            pkgs.fetchurl {
-              url = "https://raw.githubusercontent.com/arthwang/vsc-prolog/5e15f731d5ef8e0f3974589b84ddefe6a2bf78c7/LICENSE.txt";
-              hash = "sha256-tkd7pde7U4AuVYigphU+aR5J39JbRUf+K5eJjEnRWaA=";
-            }
-          } $out/vsc-prolog.LICENSE
-        '';
 
         prolog-grammar = config.npmTask {
           name = "prolog-grammar";
