@@ -5350,3 +5350,32 @@ package and how a page takes it from a CDN; here is what a language's own adds.
 - **Checked** by a case in each language's behaviour or input check (`languages/late-lines.check.ts`).
 - **The browser tests' Chromium** is the full browser (`channel: "chromium"`), as readers have it, not
   Playwright's `chrome-headless-shell`, which loses its page when an engine crashes.
+
+### L77. What every language shares is written once (2026-12-25)
+
+- **How a program ended** is one sentence, `languages/ended.ts`: "The program ended with exit status 3." Six
+  wordings said it before, and Python and Ruby said nothing. Erlang's and Elixir's nodes answer the status
+  alone. The protocol has no word for it. Go keeps `exit status 3`, which `go run` prints, and Prolog `% halt(3)`.
+- **A test in a browser fails if its page breaks the policy.** `tests/fixture.ts` listens in every test, not
+  only where a spec asks, and Biome refuses Playwright's own `test` in the specs. A test that provokes a
+  violation names it. The framework's `/testing` stays without it: a site's tests may break their policy on
+  purpose, and Playwright is theirs to choose.
+- **`outdated`** prints for each toolchain the version here, the newest one and where it asked, and changes
+  nothing. It builds the list (`packages.toolchains`) when it runs, so the dev shell reads no manifest.
+  Each language's module names the source in `toolchains`, beside the version; `checks.outdated` holds
+  that every package has one, or a reason for none. It asks Git hosts by Git's own protocol, whose answers
+  have no limit an hour, and npm, crates.io or a page of releases where a tool has no tags. A release is a tag of
+  numbers in the form that the module gives, as the newest tag of many projects names no release. A candidate
+  here is behind the release of its number, and no newer candidate is told of. For a
+  toolchain at a commit it compares with the branch. GHC is asked at its mirror: its own host answers
+  no program.
+- **The manifest's `version`** is the language's (Rocq's 9.1.0, not coq-lsp's 0.2.4) or names the tool
+  (`Chibi-Scheme 0.12`), since the npm package's README shows it. JavaScript's is the edition that its editor knows.
+- **An example runs once**, in the conformance kit. `<id>-examples` is left where a script does more.
+- **Brackets** stand in a manifest's source only where they are not the default.
+- **No stand-in for the kit's world.** The worker of the framework's kit has a location and compiles from the
+  bytes, so seven engines need no address of their own. A worker that a package starts itself has none
+  under Node.js, and gets one from `nested.ts` or `command.ts`. The frame serves every module as `application/wasm`,
+  so none is compiled a second time.
+- **Left as it is:** `languages/_remote/child.ts` reads LSP's frames itself. The framework's `FrameDecoder`
+  throws at a message over its limit, and an answer that is too large must become an error of that answer.
