@@ -155,8 +155,8 @@ let
           }
         ];
         # The package's own code; Abella and its examples' specifications; OCaml's runtime, the
-        # backends' and re (LGPL with the linking exception); yojson (BSD-3-Clause), base64 (ISC).
-        license = "(MIT OR Apache-2.0) AND GPL-3.0-only AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception AND BSD-3-Clause AND ISC";
+        # backends' and re (LGPL with the linking exception); yojson (BSD-3-Clause), base64 (ISC); fzstd (MIT).
+        license = "(MIT OR Apache-2.0) AND GPL-3.0-only AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception AND BSD-3-Clause AND ISC AND MIT";
       };
       src = pkgs.runCommand "playground-abella-files" { } ''
         mkdir -p $out/examples

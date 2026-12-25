@@ -65,9 +65,9 @@
 # Licences: Bashkit is MIT, but the help of many of its commands repeats the GNU tools' own, so
 # the module and help.json count as GPL-3.0-or-later (_shell/texts.NOTICE, shipped as
 # shell.TEXTS.txt; it names jq's and uutils' texts too). Its codec of bzip2 is under
-# bzip2-1.0.6. ShellCheck is GPL-3.0-or-later (a bundled toolchain; shellcheck.SOURCE.txt says
-# where its source, that of what it links and this build are, _source.nix), its Hackage packages and
-# GHC's runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later, wasi-libc with musl
+# bzip2-1.0.6. ShellCheck is GPL-3.0-or-later (a bundled toolchain). shell.SOURCE.txt says where the
+# source of both and of what ShellCheck links is, and ends with the patches of Bashkit (_source.nix).
+# ShellCheck's Hackage packages and GHC's runtime are BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later, wasi-libc with musl
 # MIT (one of the licences it offers), libffi-wasm MIT. The grammar is Shiki's (MIT). The WASI
 # implementation is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
 # modules/languages/koka.nix.
@@ -86,6 +86,10 @@ let
   lock = builtins.fromTOML (builtins.readFile (engine + "/Cargo.lock"));
   locked = name: (lib.findFirst (p: p.name == name) null lock.package).version;
   bashkitVersion = locked "bashkit";
+  bashkitPatches = [
+    ./_shell/bashkit.patch
+    ./_shell/bashkit-input.patch
+  ];
 
   runOutput = {
     id = "run";
@@ -240,8 +244,13 @@ let
         substitute ${./_shell/texts.NOTICE} $out/shell.TEXTS.txt --subst-var-by version ${bashkitVersion}
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
-            module = "modules/languages/_shell/shellcheck.nix";
+            module = "modules/languages/shell.nix";
             parts = [
+              {
+                name = "Bashkit ${bashkitVersion}, whose texts are in part the GNU tools' (shell.TEXTS.txt)";
+                licence = "GPL-3.0-or-later";
+                url = "https://static.crates.io/crates/bashkit/bashkit-${bashkitVersion}.crate";
+              }
               {
                 name = "ShellCheck ${shell-shellcheck.version}";
                 licence = "GPL-3.0-or-later";
@@ -258,8 +267,9 @@ let
                 url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
               }
             ];
+            changes = bashkitPatches;
           }
-        } $out/shellcheck.SOURCE.txt
+        } $out/shell.SOURCE.txt
         cp ${shell-engine}/crates.txt $out/shell.crates.txt
         cp ${shell-engine}/crates.NOTICE.txt $out/shell.THIRD-PARTY-NOTICES.txt
         cp ${shell-grammar}/* $out/
@@ -303,10 +313,7 @@ in
           p: drv:
           if p.name == "bashkit" then
             drv.overrideAttrs (old: {
-              patches = (old.patches or [ ]) ++ [
-                ./_shell/bashkit.patch
-                ./_shell/bashkit-input.patch
-              ];
+              patches = (old.patches or [ ]) ++ bashkitPatches;
               # No fuzz: a hunk whose context has changed fails instead of landing elsewhere.
               patchFlags = [
                 "-p1"

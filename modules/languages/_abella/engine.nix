@@ -64,6 +64,11 @@ in
       "re"
       "yojson"
     ];
+    fzstd = true;
+    changes = [
+      ./poll.patch
+      ./names.patch
+    ];
   };
 
   web = pkgs.stdenv.mkDerivation (

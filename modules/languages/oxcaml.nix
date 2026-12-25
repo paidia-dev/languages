@@ -289,6 +289,11 @@ let
           "sedlex"
           "yojson"
         ];
+        fzstd = true;
+        changes = [
+          ./_oxcaml/js_of_ocaml-rigid-ids.patch
+          ./_oxcaml/wasm_of_ocaml-rigid-ids.patch
+        ];
         compiler = "oxcaml-compiler";
         # Merlin comes in the compiler's repository.
         directories.merlin-lib = "external/merlin";

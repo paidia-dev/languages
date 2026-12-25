@@ -16,14 +16,29 @@
   compiler ? "ocaml",
   # The directory of a package's licence in its source, where it is not the first.
   directories ? { },
+  # Whether a program holds js_of_ocaml's `zstd.js', which is fzstd (MIT): js_of_ocaml adds it to one
+  # that reads compressed `Marshal' data, and checks.npm finds it there.
+  fzstd ? false,
+  # Whether the program comes from others, compiled with packages of their own versions: the texts are of
+  # `packages' alone, and <id>.SOURCE.txt names `parts' alone.
+  bundled ? false,
+  # The patches of those parts here (_source.nix).
+  changes ? [ ],
 }:
 let
   inherit (pkgs) lib;
   source = import ./_source.nix { inherit pkgs; };
 
-  # What js_of_ocaml-compiler's own files say beside nixpkgs' "GPL-2.0": its runtime is what a
-  # program holds.
-  exception = "LGPL-2.1-only with OCaml's linking exception";
+  # The LGPL packages as SPDX writes them, from their own files: nixpkgs names neither the linking
+  # exception nor `or later'. Of js_of_ocaml-compiler it is its runtime, which a program holds.
+  linking = version: "LGPL-${version} WITH OCaml-LGPL-linking-exception";
+  lesser = {
+    ${compiler} = linking "2.1-only";
+    js_of_ocaml-compiler = linking "2.1-only";
+    menhirLib = linking "2.0-only";
+    re = linking "2.1-or-later";
+    stdlib-shims = linking "2.1-only";
+  };
   all =
     map
       (name: {
@@ -31,12 +46,15 @@ let
         package = scope.${name};
       })
       (
-        [
+        lib.optionals (!bundled) [
           compiler
           "js_of_ocaml-compiler"
         ]
         ++ packages
       );
+
+  # `ocaml5.5.2-findlib' is findlib.
+  named = { name, package }: lib.last (builtins.match "(ocaml[0-9.]+-)?(.*)" (package.pname or name));
 
   one =
     { name, package }:
@@ -48,28 +66,34 @@ let
         tar xf "$source" -C unpacked --strip-components=1
         source=unpacked
       fi
-      cp "$source"/${directories.${name} or "."}/LICENSE* "$out/${package.pname or name}.LICENSE"
+      cat "$source"/${directories.${name} or "."}/LICENSE* > "$out/${
+        named { inherit name package; }
+      }.LICENSE"
     '';
 in
 pkgs.runCommand "ocaml-licences" { } ''
   mkdir $out
   ${lib.concatMapStrings one all}
+  ${lib.optionalString fzstd ''
+    cp ${
+      pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/101arrowz/fzstd/v0.1.1/LICENSE";
+        hash = "sha256-YiSRGbt99uVDAPN6NxRcJqbUQgQQqsiIGhGcW0J891E=";
+      }
+    } $out/fzstd.LICENSE
+  ''}
   cp ${
     source.file {
-      inherit module;
+      inherit module changes;
       parts =
         parts
         ++ map (
           { name, package }:
           {
             inherit package;
-            licence =
-              if name == compiler || name == "js_of_ocaml-compiler" then
-                exception
-              else
-                "${package.pname or name}.LICENSE";
+            licence = lesser.${name} or "${named { inherit name package; }}.LICENSE";
           }
-        ) all;
+        ) (lib.optionals (!bundled) all);
     }
   } $out/${id}.SOURCE.txt
 ''

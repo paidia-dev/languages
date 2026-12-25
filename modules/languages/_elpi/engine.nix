@@ -87,6 +87,11 @@ in
       "uutf"
       "yojson"
     ];
+    changes = [
+      ./web.patch
+      ./integers.patch
+      ./stack.patch
+    ];
   };
 
   web = pkgs.stdenv.mkDerivation (
