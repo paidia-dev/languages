@@ -14,7 +14,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 |---|---|
 | OCaml | D22, several engines and steps D62, the Check library D60 |
 | Koka | D23, fip diagnostics and wrong JavaScript refused D59 |
-| Effekt | D24, 0.89.0 L25 |
+| Effekt | D24, 0.89.0 L25, 0.90.0 L81 |
 | OxCaml | D25 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27 |
@@ -5442,6 +5442,10 @@ with a library whose notice was missing, and most of those with a `license` that
   has none.
 - **No libraries in ClojureScript.** A site cannot add any, and the description says so. One would have to be
   compiled by ClojureScript's JVM compiler with the runtime, for each site.
+
+### L81. Haskell, Koka, Agda and Effekt: what a reader meets (2026-12-25)
+
+- **Effekt 0.90.0**, built as L25 has it, with new hashes and no other change.
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

@@ -7,7 +7,7 @@
  *   effektCompiler   the compiler's `effekt` export. Its one class,
  *                    `LanguageServer()`, is a compiler over an in-memory file
  *                    system that holds the standard library (`common/`, `js/`)
- *   effektVersion    the release, e.g. "0.89.0"
+ *   effektVersion    the release, e.g. "0.90.0"
  *   effektStdlib     the standard library's module names, for completing imports
  *
  * Both workers load the same file, so the browser fetches it once.

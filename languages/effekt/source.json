@@ -1,6 +1,6 @@
 {
   "name": "Effekt",
-  "version": "0.89.0",
+  "version": "0.90.0",
   "aliases": [],
   "description": "Effekt: a language with lexical effect handlers and a type system that tracks effects. The compiler and the language server run in your browser as JavaScript.",
   "extensions": [".effekt"],
