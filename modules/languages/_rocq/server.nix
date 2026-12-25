@@ -106,6 +106,8 @@ let
       rocq-lsp
       rocqPackages.stdlib
       mathcomp
+      # `all_ssreflect', by which most books require it: deprecated since MathComp 2.5.
+      mathcomp.ssreflect
     ]
     ++ lib.concatMap withPropagated more
   );

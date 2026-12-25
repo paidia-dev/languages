@@ -10,9 +10,10 @@
  * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
  * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
  * errors; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
- * sent. On the remote also a run and goals whose document changed, and `psatz` with a goal that it
- * proves and one that takes too long. With `--native`, each example's messages are also those that
- * `rocq compile` prints.
+ * sent. On the remote also MathComp's `all_ssreflect`, and goals while it is loaded; a run and goals whose
+ * document changed; a sentence without an end whose run is stopped or which is edited, also while another document is checked; and `psatz` with
+ * a goal that it proves and one that takes too long. With `--native`, each example's messages are also those
+ * that `rocq compile` prints.
  */
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -62,7 +63,7 @@ const pkg = await startPackage(dir, {
   ...PATIENCE,
 });
 
-const produce = (uri: string, output: string, at?: Position) =>
+const produce = (uri: string, output: string, at?: Position, signal?: AbortSignal) =>
   pkg.produce(
     {
       output,
@@ -70,7 +71,7 @@ const produce = (uri: string, output: string, at?: Position) =>
       trigger: at ? "demand" : "run",
       ...(at ? { range: { start: at, end: at } } : {}),
     },
-    PATIENCE,
+    { ...PATIENCE, ...(signal ? { signal } : {}) },
   );
 const DIAGNOSTICS_KIND = "application/vnd.playground.diagnostics+json";
 const goalsOf = (items: readonly Item[]) => items.find((i) => i.kind === GOALS_KIND);
@@ -245,6 +246,102 @@ try {
     );
   }
 
+  // --- A sentence that never ends, computed so that coq-lsp hears nothing: once its run is stopped or
+  // it is edited, nothing goes on, and the next run answers. -----------------------------------
+  const endless = [
+    "Fixpoint loop (n m : nat) :=",
+    "  match n with O => m | S k => loop k (loop k m) end.",
+    "Check loop.",
+    "Compute loop 40 0.",
+    "Check 7.",
+    "",
+  ].join("\n");
+  const ending = endless.replace("loop 40", "loop 2");
+  for (const how of loopback ? ["stopped", "edited"] : []) {
+    const endlessUri = pkg.open(endless);
+    const stopping = new AbortController();
+    const answer = produce(endlessUri, "run", undefined, stopping.signal).then(
+      () => "answered",
+      () => "ended",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const during = (await loopback?.load()) ?? 0;
+    if (how === "stopped") stopping.abort();
+    else pkg.open(ending, { uri: endlessUri });
+    const said = await answer;
+    // A new server checks all documents again, for some seconds.
+    let later = 1;
+    for (let i = 0; i < 40 && later > 0.2; i++) later = (await loopback?.load()) ?? 1;
+    expect(
+      `a sentence without an end, ${how}: nothing goes on`,
+      said === "ended" && during > 0.5 && later < 0.2,
+      () => `${said}, ${during} of a processor before, ${later} after`,
+    );
+    if (how === "stopped") {
+      const list = (await pkg.diagnostics(endlessUri, PATIENCE)) as Diagnostic[];
+      expect(
+        "a sentence without an end, stopped: the text says where the check stands",
+        list.some((d) => d.range.start.line === 3 && d.message.startsWith("Stopped here.")),
+        () => JSON.stringify(list),
+      );
+      pkg.open(ending, { uri: endlessUri });
+    }
+    const next = await produce(endlessUri, "run");
+    expect(
+      `a sentence without an end, ${how}: the next run answers`,
+      next.status === "ok" && itemsToText(next.items).endsWith("7\n     : nat\n"),
+      () => JSON.stringify(next),
+    );
+  }
+
+  // --- A run that is stopped while it waits for another document's: that one goes on, and once Rocq
+  // comes to the stopped one, it leaves it. ----------------------------------------------------
+  if (loopback) {
+    const busy = produce(pkg.open(endless.replace("loop 40", "loop 28")), "run");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const waitingUri = pkg.open(endless);
+    const stopping = new AbortController();
+    const waiting = produce(waitingUri, "run", undefined, stopping.signal).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    stopping.abort();
+    await waiting;
+    const { status, items } = await busy;
+    expect(
+      "a run is stopped while it waits for another: that one has its results",
+      status === "ok" && itemsToText(items).endsWith("     = 0\n     : nat\n7\n     : nat\n"),
+      () => `${status} ${itemsToText(items)}`,
+    );
+    let later = 1;
+    for (let i = 0; i < 10 && later > 0.2; i++) later = await loopback.load();
+    const list = (await pkg.diagnostics(waitingUri, PATIENCE)) as Diagnostic[];
+    expect(
+      "a run is stopped while it waits for another: its own text is not computed afterwards",
+      later < 0.2 && list.some((d) => d.message.startsWith("Stopped here.")),
+      () => `${later} of a processor, ${JSON.stringify(list)}`,
+    );
+    pkg.notify("textDocument/didClose", { textDocument: { uri: waitingUri } });
+  }
+
+  // --- The line by which most books require MathComp, though it is deprecated since 2.5. ---------
+  if (loopback) {
+    const text = "From mathcomp Require Import all_ssreflect.\nCheck leqnn.\n";
+    const { status, items } = await produce(pkg.open(text), "run");
+    expect(
+      "all_ssreflect is there",
+      status === "ok" && itemsToText(items).startsWith("leqnn\n     : forall n : nat, n <= n\n"),
+      () => `${status} ${JSON.stringify(items)}`,
+    );
+    const loading = pkg.open(`${text}Check addnC.\n`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const isLoading = pkg.unchecked(loading);
+    const meanwhile = itemsToText((await produce(uri, "goals", after(proof, "?[right])."))).items);
+    expect(
+      "goals while another document loads MathComp: they are Rocq's",
+      isLoading && meanwhile.includes("twice n = n + n"),
+      () => `${isLoading} ${meanwhile}`,
+    );
+  }
+
   // --- `psatz` starts a solver, which only the remote's Rocq has; the check goes on without. ---
   const psatz = async (variables: string, goal: string, degree: number) => {
     const text = [
@@ -272,12 +369,12 @@ try {
   );
   if (loopback) {
     // A false goal, so that it tries ever larger problems, on a fast machine too.
-    const endless = await psatz("a b c d", "a * b <= c * d", 100);
+    const slowly = await psatz("a b c d", "a * b <= c * d", 100);
     expect(
       "psatz: says that its solver took too long",
-      endless ===
+      slowly ===
         JSON.stringify(["7\n     : R\n", "psatz found no proof in the time that its solver has."]),
-      () => endless,
+      () => slowly,
     );
   }
 

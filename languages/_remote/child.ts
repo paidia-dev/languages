@@ -2,7 +2,7 @@
  * A native language server as the child process of a package's worker on a remote (the
  * framework's D71, D99), for an adapter to talk to: LSP's framing on its standard input and
  * output, its standard error the remote's log. The worker ends when its input does, or when the
- * server does. Lean's and Rocq's workers start theirs with it.
+ * server ends by itself. Lean's and Rocq's workers start theirs with it.
  */
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
@@ -26,6 +26,8 @@ const KEPT_BYTES = 4096;
 export interface ChildServer {
   post(message: string): void;
   listen(handler: (message: string) => void): void;
+  /** Ends the server, whatever it computes, and starts another one. */
+  restart(): void;
 }
 
 /** How much of what the server writes to its standard error in a minute goes to the log. */
@@ -132,29 +134,46 @@ export function startServer(
   cwd: string,
   heard: (text: string) => void = () => {},
 ): ChildServer {
-  const child = spawn(program, args, { cwd });
-  log(child.stderr, heard);
-  // What is written to a server that has just ended is lost with it.
-  child.stdin.on("error", () => {});
-  // It ends with 0 after the host's `shutdown` and `exit`; anything else is a failure.
-  child.on("exit", (code, signal) => {
-    if (code !== 0) console.error(`${program} ended (${signal ?? code})`);
-    process.exit(code === 0 ? 0 : 1);
-  });
-  child.on("error", (error) => {
-    console.error(`${program}: ${error.message}`);
-    process.exit(3);
-  });
+  let handler: (message: string) => void = () => {};
+  function start() {
+    const child = spawn(program, args, { cwd });
+    log(child.stderr, heard);
+    // What is written to a server that has just ended is lost with it.
+    child.stdin.on("error", () => {});
+    child.stdout.on(
+      "data",
+      frames(MAX_BYTES, (message) => {
+        if (child === current) handler(message);
+      }),
+    );
+    // It ends with 0 after the host's `shutdown` and `exit`; anything else is a failure.
+    child.on("exit", (code, signal) => {
+      if (child !== current) return;
+      if (code !== 0) console.error(`${program} ended (${signal ?? code})`);
+      process.exit(code === 0 ? 0 : 1);
+    });
+    child.on("error", (error) => {
+      console.error(`${program}: ${error.message}`);
+      process.exit(3);
+    });
+    return child;
+  }
+  let current = start();
   process.stdin.on("end", () => {
-    child.kill();
+    current.kill();
     process.exit(0);
   });
   return {
     post: (message) => {
-      child.stdin.write(encodeFrame(message));
+      current.stdin.write(encodeFrame(message));
     },
-    listen: (handler) => {
-      child.stdout.on("data", frames(MAX_BYTES, handler));
+    listen: (given) => {
+      handler = given;
+    },
+    restart: () => {
+      const last = current;
+      current = start();
+      last.kill("SIGKILL");
     },
   };
 }

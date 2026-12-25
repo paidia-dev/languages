@@ -14,6 +14,12 @@
  * coq-lsp's `coq/viewRange`; `playground/inspect` gives a name of the goals: a hypothesis
  * as the goal holds it, anything else as Rocq's `About` prints it, checked in a hidden
  * copy of the document up to where the goals were asked.
+ *
+ * After Stop coq-lsp has a document up to the sentence that it was at, or it would go on or compute
+ * it again (`_remote/stopped.ts`); where it was at another document, once it comes to this one. Some
+ * computations it never leaves: a server that says nothing for a second after Stop, or after an edit
+ * of what it computes, is ended, and a new one gets the documents and what waits for an answer
+ * (`restart`; not in the browser, where the page starts the worker anew).
  */
 import {
   type DocumentContextParams,
@@ -32,6 +38,7 @@ import {
   TOO_LONG,
   within,
 } from "../_remote/messages.ts";
+import { commandAt, NOT_CHECKED, reaches, SILENCE, STOP_GRACE, upTo } from "../_remote/stopped.ts";
 import {
   type Diagnostic,
   definitionIn,
@@ -54,7 +61,12 @@ export interface AdapterOptions {
   /** The host's JSON-RPC messages, as text both ways. */
   host: { post(message: string): void; listen(handler: (message: string) => void): void };
   /** coq-lsp's: text to it, text or the parsed message from it. */
-  server: { post(message: string): void; listen(handler: (message: unknown) => void): void };
+  server: {
+    post(message: string): void;
+    listen(handler: (message: unknown) => void): void;
+    /** Ends it, whatever it computes, and starts another one, which knows nothing. */
+    restart?(): void;
+  };
   /** The directory coq-lsp takes the documents to be in, as a `file:` URI that ends with `/`. */
   root: string;
   /** What a document can require. */
@@ -104,6 +116,8 @@ interface Running {
   copy?: string;
   /** Tells the host that the run has begun; gone once it did. */
   begins?: () => void;
+  /** The output it asks for. */
+  output?: unknown;
   /** Ends it with `reason`, and the request it made of the server. */
   end(reason: Error): void;
   serverId?: number;
@@ -112,6 +126,8 @@ interface Running {
 /** A request of ours that the server has not answered. */
 interface Asked {
   answer(reply: Json): void;
+  /** The request. */
+  message: Json;
   /** What it is about; nothing for those of `answerWaiting`. */
   about?: {
     uri: string | undefined;
@@ -122,6 +138,10 @@ interface Asked {
   };
 }
 
+/** Where one sentence of Rocq's ends and the next begins. */
+const NEXT_SENTENCE = /\.\s/;
+/** What a document says at the sentence where the reader stopped its check. */
+const CUT = "Stopped here. Rocq checks the text from here on once it changes or runs again.";
 /** The answer about a place that Rocq does not come to. */
 const STOPPED = "Rocq stopped before this place, at an error that it cannot go on from.";
 
@@ -141,6 +161,12 @@ class Rpc extends Error {
 
 /** Rocq's message at a `Require` of what is not there. */
 const NOT_FOUND = /^Cannot find a physical path bound to logical path/;
+
+/**
+ * What coq-lsp gives in place of a goal, as a whole string of its answer, where the request came while it
+ * was at a sentence that it leaves slowly, such as a `Require` of MathComp.
+ */
+const INTERRUPTED = '"printer interrupted!"';
 
 const isStopped = (error: unknown) => error instanceof Rpc && error.message === STOPPED;
 
@@ -212,6 +238,14 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
   const firstLines = new Map<string, number>();
   /** The latest diagnostics coq-lsp published for each document, with their version. */
   const diagnostics = new Map<string, { version: number; list: Json[] }>();
+  /** The hidden copies open now. */
+  const copies = new Map<string, Open>();
+  /** The sentence that the server is at, and the document it is in, which may be a copy. */
+  let at: { uri: string; place: Position } | undefined;
+  /** The host's documents of which the server has only the start, each with what is said there. */
+  const cuts = new Map<string, Diagnostic>();
+  /** Those whose run was stopped before the server came to them. */
+  const stoppedEarly = new Set<string>();
   /** Whether the server has nothing left to check (`$/coq/serverStatus`). */
   let idle = true;
   let settling: ReturnType<typeof setTimeout> | undefined;
@@ -241,6 +275,8 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
   const passed = new Map<number | string, string | undefined>();
   let counter = 0;
   let initializeId: number | string | undefined;
+  /** The host's `initialize` as the server got it, for another server. */
+  let initialize: Json = {};
 
   const send = (message: Json) => host.post(JSON.stringify({ jsonrpc: "2.0", ...message }));
   const toServer = (message: Json) => server.post(JSON.stringify(renameUris(message, uriToServer)));
@@ -282,9 +318,11 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
 
   function ask(method: string, params: unknown): { id: number; reply: Promise<Json> } {
     const id = -++counter;
+    const message = { jsonrpc: "2.0", id, method, params };
     const reply = new Promise<Json>((answer) =>
       mine.set(id, {
         answer,
+        message,
         about: {
           uri: documentOf(params),
           place: (params as { position?: Position }).position,
@@ -292,7 +330,7 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         },
       }),
     );
-    toServer({ jsonrpc: "2.0", id, method, params });
+    toServer(message);
     return { id, reply };
   }
 
@@ -319,9 +357,10 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
           else about.again();
         }
       };
-      mine.set(id, { answer });
       const params = { textDocument: { uri } };
-      toServer({ jsonrpc: "2.0", id, method: "coq/getDocument", params });
+      const message = { jsonrpc: "2.0", id, method: "coq/getDocument", params };
+      mine.set(id, { answer, message });
+      toServer(message);
     }
   }
 
@@ -348,6 +387,8 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return;
     const message = renameUris(raw, uriToHost) as Json;
     if (message["jsonrpc"] !== "2.0") return;
+    clearTimeout(silence);
+    silence = undefined;
     const id = message["id"];
     const method = message["method"];
     if (typeof method !== "string") {
@@ -388,12 +429,20 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         sayEagerly(false);
       if (uri !== OUTSIDE) diagnostics.set(uri, { version, list });
       // The host hears of its own documents, never of a hidden copy.
-      if (documents.has(uri)) newsOf(uri).diagnostics.push({ ...params, diagnostics: list });
+      const note = cuts.get(uri);
+      if (documents.has(uri))
+        newsOf(uri).diagnostics.push({
+          ...params,
+          diagnostics: [...list, ...(note ? [note] : [])],
+        });
       return;
     } else if (method === "$/coq/fileProgress" && params) {
       const document = params["textDocument"] as { uri: string; version?: number };
       begin(document.uri);
       const processing = (params["processing"] as { range: Range }[] | undefined) ?? [];
+      const place = processing[0]?.range.start;
+      at = place && { uri: document.uri, place };
+      if (place && stoppedEarly.delete(document.uri)) stopped(document.uri);
       checking(
         document.uri,
         document.version,
@@ -405,6 +454,7 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
       clearTimeout(settling);
       if (idle)
         settling = setTimeout(() => {
+          at = undefined;
           for (const uri of [...busy]) checking(uri, documents.get(uri)?.version, []);
           answerWaiting();
         }, SETTLED);
@@ -438,6 +488,104 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
     told.checking.flush();
   }
 
+  // --- What the server does not come to the end of ------------------------------
+
+  const open = ({ uri, version }: Open, text: string) =>
+    toServer({
+      jsonrpc: "2.0",
+      method: "textDocument/didOpen",
+      // The host's language is the package's id, which a site may choose; coq-lsp reads a document's
+      // format from it.
+      params: { textDocument: { uri, languageId: "rocq", version, text } },
+    });
+
+  /** Gives the server a document anew, with `text`. */
+  function again(doc: Open, text: string): void {
+    const { uri } = doc;
+    toServer({
+      jsonrpc: "2.0",
+      method: "textDocument/didClose",
+      params: { textDocument: { uri } },
+    });
+    if (at?.uri === uri) at = undefined;
+    diagnostics.delete(uri);
+    open(doc, text);
+    askAgain(uri);
+  }
+
+  /** Asks again what waits about a document that the server just got: it forgets that at the end of one. */
+  function askAgain(uri: string): void {
+    const end = cuts.get(uri)?.range.start;
+    for (const [id, { about, message, answer }] of [...mine]) {
+      if (about?.uri !== uri) continue;
+      if (end && about.place && before(end, about.place)) {
+        mine.delete(id);
+        answer({ error: { code: ErrorCodes.RequestFailed, message: NOT_CHECKED } });
+      } else toServer(message);
+    }
+    const reason = new Rpc(ErrorCodes.ContentModified, "the document was opened again");
+    for (const [id, about] of passed)
+      if (about === uri) {
+        passed.delete(id);
+        failed(id, reason);
+      }
+  }
+
+  /** The text of a document that the server is to have. */
+  const known = (doc: Open) => {
+    const cut = cuts.get(doc.uri);
+    return cut ? upTo(doc.text, cut.range.start) : doc.text;
+  };
+
+  const cut = (doc: Open, place: Position) =>
+    void cuts.set(doc.uri, { range: commandAt(doc.text, place), severity: 3, message: CUT });
+
+  /**
+   * The reader stopped a run about `uri`: unless its check ends now or another run asks for it. What is
+   * computed for another document goes on.
+   */
+  function stopped(uri: string): void {
+    const version = documents.get(uri)?.version;
+    setTimeout(() => {
+      const doc = documents.get(uri);
+      if (!doc || doc.version !== version || at?.uri !== uri) return;
+      if ([...running.values()].some((run) => run.output === "run" && run.uri === uri)) return;
+      if (!cuts.has(uri)) {
+        cut(doc, at.place);
+        again(doc, known(doc));
+      }
+      demandWord();
+    }, STOP_GRACE);
+  }
+
+  let silence: ReturnType<typeof setTimeout> | undefined;
+
+  /** Asks the server for a word, and starts another one if it says nothing. */
+  function demandWord(): void {
+    if (!server.restart || silence !== undefined || passed.has(initializeId ?? "")) return;
+    // It answers any request, this one with an error: there is no such method.
+    toServer({ jsonrpc: "2.0", id: -++counter, method: "paidia/ping" });
+    silence = setTimeout(restart, SILENCE);
+  }
+
+  /** Starts another server in the place of the one that is lost in a sentence, and tells it all again. */
+  function restart(): void {
+    silence = undefined;
+    at = undefined;
+    idle = true;
+    clearTimeout(settling);
+    server.restart?.();
+    // It says all diagnostics after each sentence, as its options are.
+    eager = true;
+    toServer({ ...initialize, id: -++counter });
+    toServer({ jsonrpc: "2.0", method: "initialized", params: {} });
+    for (const doc of [...documents.values(), ...copies.values()]) {
+      diagnostics.delete(doc.uri);
+      open(doc, known(doc));
+      askAgain(doc.uri);
+    }
+  }
+
   // --- The host's messages ---------------------------------------------------
 
   host.listen((raw) => {
@@ -469,7 +617,7 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
           Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
         hostFeatures = strings(page?.features);
         hostKinds = strings(page?.kinds);
-        toServer({
+        initialize = {
           ...message,
           params: {
             ...init,
@@ -478,16 +626,16 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
             workspaceFolders: [{ uri: root.slice(0, -1), name: "playground" }],
             initializationOptions: options,
           },
-        });
+        };
+        toServer(initialize);
         return;
       }
       case "textDocument/didOpen": {
         const td = (params as { textDocument: Open }).textDocument;
-        documents.set(td.uri, { uri: td.uri, version: td.version, text: td.text });
+        const doc = { uri: td.uri, version: td.version, text: td.text };
+        documents.set(td.uri, doc);
         sayEagerly(true);
-        // The host's language is the package's id, which a site may choose; coq-lsp reads a
-        // document's format from it.
-        toServer({ ...message, params: { textDocument: { ...td, languageId: "rocq" } } });
+        open(doc, doc.text);
         return;
       }
       case "textDocument/didChange": {
@@ -498,13 +646,18 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         const text = p.contentChanges.at(-1)?.text;
         outdated(p.textDocument.uri, "the document changed");
         sayEagerly(true);
-        if (text !== undefined)
-          documents.set(p.textDocument.uri, {
-            uri: p.textDocument.uri,
-            version: p.textDocument.version,
-            text,
-          });
-        break;
+        if (text === undefined) break;
+        const { uri, version } = p.textDocument;
+        const old = documents.get(uri)?.text ?? "";
+        documents.set(uri, { uri, version, text });
+        cuts.delete(uri);
+        stoppedEarly.delete(uri);
+        toServer(message);
+        if (at?.uri === uri && reaches(old, text, at.place, NEXT_SENTENCE)) {
+          at = undefined;
+          demandWord();
+        }
+        return;
       }
       case "textDocument/didClose": {
         const uri = (params as { textDocument: { uri: string } }).textDocument.uri;
@@ -516,7 +669,11 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         news.get(uri)?.diagnostics.stop();
         news.get(uri)?.checking.stop();
         news.delete(uri);
-        break;
+        cuts.delete(uri);
+        stoppedEarly.delete(uri);
+        toServer(message);
+        left(uri);
+        return;
       }
       case METHOD.documentContext.name: {
         const { textDocument, firstLine } = params as unknown as DocumentContextParams;
@@ -538,6 +695,10 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         const target = running.get((params as { id: number | string }).id);
         if (target) {
           target.end(new Cancelled());
+          if (target.output === "run" && target.uri !== undefined) {
+            if (at?.uri !== target.uri) stoppedEarly.add(target.uri);
+            stopped(target.uri);
+          }
           return;
         }
         break;
@@ -566,6 +727,13 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
     }
     pass(message);
   });
+
+  /** The document `uri` is closed: the server is not to go on with a sentence of it. */
+  function left(uri: string): void {
+    if (at?.uri !== uri) return;
+    at = undefined;
+    demandWord();
+  }
 
   /** The completion of what the site added at a place in a `Require`. */
   function required(params: { textDocument: { uri: string }; position: Position }) {
@@ -685,6 +853,7 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
       return;
     }
     const { signal, entry } = track(id, documentOf(params));
+    entry.output = params["output"];
     if (method === METHOD.produce.name)
       entry.begins = () => send({ method: METHOD.items.name, params: { request: id, items: [] } });
     try {
@@ -730,17 +899,7 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
       const position = range?.start ?? START;
       // A host that shows the goals kind gets printer trees, whose tags mark the names.
       const tagged = hostKinds.includes(GOALS_KIND);
-      const reply = await call(
-        "proof/goals",
-        {
-          textDocument: { uri: doc.uri, version: doc.version },
-          position,
-          pp_format: tagged ? "Pp" : "Str",
-          compact: false,
-        },
-        entry,
-        signal,
-      );
+      const reply = await goals(doc, position, tagged ? "Pp" : "Str", entry, signal);
       return tagged ? goalsItems(reply, position) : renderGoals(reply);
     }
     if (output === "run") return check(doc, params as unknown as ProduceParams, entry, signal);
@@ -789,6 +948,34 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
       return await reply(request, signal);
     } finally {
       delete entry.serverId;
+    }
+  }
+
+  /**
+   * coq-lsp's goals at a place. Those that it did not print are asked for again, once nothing is left to
+   * check: each request interrupts the sentence that it is at, which it then checks from the start.
+   */
+  async function goals(
+    { uri, version }: Open,
+    position: Position,
+    format: "Pp" | "Str",
+    entry: Running,
+    signal: AbortSignal,
+  ): Promise<Json> {
+    const params = {
+      textDocument: { uri, version },
+      position,
+      pp_format: format,
+      compact: false,
+    };
+    for (;;) {
+      const end = cuts.get(uri)?.range.start;
+      if (end && before(end, position)) throw new Rpc(ErrorCodes.RequestFailed, NOT_CHECKED);
+      const reply = await call("proof/goals", params, entry, signal);
+      const { goals } = (reply["result"] ?? {}) as { goals?: unknown };
+      if (!JSON.stringify(goals ?? null).includes(INTERRUPTED)) return reply;
+      do await new Promise((resolve) => setTimeout(resolve, SETTLED));
+      while (!signal.aborted && (!idle || at));
     }
   }
 
@@ -858,13 +1045,8 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
     const named = parseTagId(tag);
     // Only a name goes into the command: a tag's id is the page's to send.
     if (!at || !named || !ROCQ_NAME.test(named.name)) return { contents: "" };
-    const goals = await call(
-      "proof/goals",
-      { textDocument: { uri: doc.uri, version: doc.version }, position: at, pp_format: "Str" },
-      entry,
-      signal,
-    );
-    const local = hypothesisNamed(goals, named.goal, named.name);
+    const printed = await goals(doc, at, "Str", entry, signal);
+    const local = hypothesisNamed(printed, named.goal, named.name);
     if (local !== undefined) return { contents: `${fenced(local)}\n\nA hypothesis of this goal.` };
 
     const { ranges } = await sentences(doc, entry, signal);
@@ -903,11 +1085,8 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
   async function hidden<T>(doc: Open, text: string, use: (copy: Open) => Promise<T>): Promise<T> {
     const directory = doc.uri.slice(0, doc.uri.lastIndexOf("/") + 1);
     const copy: Open = { uri: `${directory}run${++runs}.v`, version: 1, text };
-    toServer({
-      jsonrpc: "2.0",
-      method: "textDocument/didOpen",
-      params: { textDocument: { uri: copy.uri, languageId: "rocq", version: 1, text } },
-    });
+    copies.set(copy.uri, copy);
+    open(copy, text);
     try {
       return await use(copy);
     } finally {
@@ -916,6 +1095,8 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         method: "textDocument/didClose",
         params: { textDocument: { uri: copy.uri } },
       });
+      copies.delete(copy.uri);
+      left(copy.uri);
       diagnostics.delete(copy.uri);
       // The copy's name for the server is free again.
       const server = toServerUri.get(copy.uri);
@@ -951,6 +1132,9 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         : (textDocument.firstLine ?? 0);
     const lines = text.split("\n").length;
     const checkedText = tests === "" ? text : `${text}\n${tests}`;
+    stoppedEarly.delete(doc.uri);
+    // The server has all of it again.
+    if (checkedText === doc.text && cuts.delete(doc.uri)) again(doc, doc.text);
     if (checkedText === doc.text)
       return renderRun(await checked(doc, entry, signal), firstLine, lines);
     return hidden(doc, checkedText, async (copy) => {

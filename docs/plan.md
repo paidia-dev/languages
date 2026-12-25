@@ -3031,8 +3031,8 @@ jail, from nixpkgs' `rocqPackages_9_3`.
   they are 12 MB from the server and 0.3 MB to the page.
 - **One check for both** (`languages/rocq/verify.ts`): every example twice, goals, names, detail,
   steps, diagnostics, a document with 200 errors, a `Search _.` with 60 commands after it, `psatz`
-  without its solver, and on the remote an edit during a run and `psatz` with a goal that it proves
-  and one that takes too long. Each example's messages are also those of `rocq compile`, on the
+  without its solver, and on the remote an edit during a run, a sentence without an end (L85) and
+  `psatz` with a goal that it proves and one that takes too long. Each example's messages are also those of `rocq compile`, on the
   remote's own Rocq.
 - **MathComp is a library, required by name** (`From mathcomp Require Import boot algebra.`).
   It overrides notations of the prelude and warns of each. MathComp's own files turn those
@@ -5507,6 +5507,15 @@ with a library whose notice was missing, and most of those with a `license` that
   program (`#eval`, `run_cmd`, `native_decide`, also behind `open … in`), or of something above it, also opens the
   document anew. A check that ends within 250 ms is left alone. An elaborator that the text itself defines and
   that never ends is left only after Stop: nothing says that it hears no edit.
+- **Rocq** (coq-lsp) hears a cancel in most sentences and then computes them again; in some, `Compute` by its
+  virtual machine, it hears nothing until the end. So after Stop it too has the document up to the sentence.
+  Where it says nothing for a second after Stop, or after an edit of the sentence it is at, the worker
+  ends it and starts another one, with every document and what waits for an answer. It checks all of them again:
+  MathComp takes seconds. What is computed for another document goes on, and a run that is stopped while it
+  waits for one is left once Rocq comes to it. coq-lsp gives "printer interrupted!" for a goal that is asked for
+  while it is at a sentence that it leaves slowly, such as a `Require` of MathComp: the worker asks again once all
+  is checked, since each request makes it check that sentence from the start.
+  In the browser the page starts the worker anew, as before.
 
 Goals after the place of a Stop are answered with an error that says so, on both.
 
@@ -5525,6 +5534,9 @@ the server, a stack overflow lost what was printed, and the time of a long print
   minute, and the document is opened again up to the command. If two documents are being checked, that
   waits until Lean names the one, for ten seconds and more where the machine keeps an image of the process.
 - **Left to Lean:** `#eval IO.Process.exit 0` in a document still waits until Stop.
+
+**Rocq on a remote** has `all_ssreflect`, by which most books require MathComp. MathComp deprecates it since 2.5,
+and Rocq says so, so the example keeps `boot`.
 
 **Lean, besides:**
 

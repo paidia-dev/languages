@@ -338,6 +338,7 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             ../../languages/_remote/messages.ts
+            ../../languages/_remote/stopped.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];

@@ -29,6 +29,9 @@ const start = (text: string, place: Position): number => {
   return from + (/^\s*/.exec(text.slice(from))?.[0].length ?? 0);
 };
 
+/** How long a server may say nothing after Stop (ms) before it is ended and another one started. */
+export const SILENCE = 1000;
+
 /** The command that a server is at, from its start to the end of its first line. */
 export function commandAt(text: string, place: Position): Range {
   const from = start(text, place);
