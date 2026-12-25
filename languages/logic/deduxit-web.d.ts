@@ -72,6 +72,8 @@ declare module "deduxit-web" {
   export function lambda_draw(typing: string, settings: string): string;
   export function lambda_export(typing: string, format: string, settings: string): string;
 
+  export function rules_calculus(name: string): string;
+  export function rules_assume(session: string, goal: number, settings: string): string;
   export function rules_draw(session: string, settings: string): string;
   export function rules_export(session: string, format: string, settings: string): string;
 }

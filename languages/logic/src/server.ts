@@ -62,6 +62,22 @@ function fragmentOf(
   };
 }
 
+/**
+ * What deduxit refuses a cell with. Where the text before the line of the error reads by itself, the
+ * cell goes on after its sequent, which deduxit's message does not say.
+ */
+function refusal(suite: Suite, doc: Doc, fragment: string): Failure | undefined {
+  const failure = suite.check(doc, fragment);
+  const at = failure?.span?.start;
+  if (!failure || at === undefined) return failure;
+  const line = doc.body.lastIndexOf("\n", at - 1) + 1;
+  const before = doc.body.slice(0, line);
+  if (before.trim() === "" || doc.body.slice(line, at).trim() !== "") return failure;
+  if (suite.check({ ...doc, body: before }, fragment)) return failure;
+  const message = `a cell holds ${suite.holds}, and another text begins here (${failure.message})`;
+  return new Failure(failure.code, failure.kind, message, failure.details);
+}
+
 /** The token of the suite that covers a column of a line: the longest match. */
 function tokenAt(tokens: TokenDoc[], line: string, character: number): TokenDoc | undefined {
   let best: { token: TokenDoc; length: number } | undefined;
@@ -73,6 +89,7 @@ function tokenAt(tokens: TokenDoc[], line: string, character: number): TokenDoc 
         const before = line[at - 1] ?? " ";
         const after = line[at + symbol.length] ?? " ";
         if (alphanumeric && (/[A-Za-z0-9_']/.test(before) || /[A-Za-z0-9_']/.test(after))) continue;
+        if (token.followed && !token.followed.test(line.slice(at + symbol.length))) continue;
         if (!best || symbol.length > best.length) best = { token, length: symbol.length };
       }
     }
@@ -103,17 +120,20 @@ async function start(): Promise<Server> {
     return { doc, chosen: fragmentOf(suite, doc, defaultFragment) };
   };
 
+  const tokensOf = (chosen: ReturnType<typeof fragmentOf>) =>
+    suite.tokens("fragment" in chosen ? chosen.fragment : defaultFragment);
+
   return {
     name: config.id,
     diagnose(document: TextDocument): Diagnostic[] {
       const { doc, chosen } = named(document);
       if ("failure" in chosen) return [diagnosticOf(chosen.failure, doc)];
       if (doc.empty) return [];
-      const failure = suite.check(doc, chosen.fragment);
+      const failure = refusal(suite, doc, chosen.fragment);
       return failure ? [diagnosticOf(failure, doc)] : [];
     },
     hover(document: TextDocument, position: Position): string | null {
-      const { doc } = named(document);
+      const { doc, chosen } = named(document);
       const offset = offsetAt(doc.source, position);
       const pragma = doc.pragma;
       if (pragma && offset >= pragma.from && offset <= pragma.to) {
@@ -125,12 +145,12 @@ async function start(): Promise<Server> {
         if (name && detail) return `**${name}**: ${detail}`;
         return null;
       }
-      const line = doc.source.split("\n")[position.line] ?? "";
-      const token = tokenAt(suite.tokens, line, position.character);
+      const line = doc.body.split("\n")[position.line] ?? "";
+      const token = tokenAt(tokensOf(chosen), line, position.character);
       return token ? `**${token.title}**: ${token.meaning}` : null;
     },
     completion(document: TextDocument, position: Position): CompletionItem[] {
-      const { doc } = named(document);
+      const { doc, chosen } = named(document);
       const offset = offsetAt(doc.source, position);
       const pragma = doc.pragma;
       if (pragma && offset >= pragma.from && offset <= pragma.to)
@@ -149,7 +169,8 @@ async function start(): Promise<Server> {
             insertText: "% fragment: ",
           },
         ];
-      const items: CompletionItem[] = suite.tokens.map((t) => ({
+      const tokens = tokensOf(chosen);
+      const items: CompletionItem[] = tokens.map((t) => ({
         label: t.symbols[0] ?? t.title,
         kind: 24,
         detail: t.title,
@@ -160,7 +181,7 @@ async function start(): Promise<Server> {
       const seen = new Set<string>();
       for (const m of doc.body.matchAll(/[A-Za-z_][A-Za-z0-9_']*/g)) {
         const word = m[0];
-        if (!seen.has(word) && !suite.tokens.some((t) => t.symbols.includes(word))) {
+        if (!seen.has(word) && !tokens.some((t) => t.symbols.includes(word))) {
           seen.add(word);
           items.push({ label: word, kind: 6, detail: "in this cell" });
         }
@@ -182,7 +203,13 @@ async function start(): Promise<Server> {
           if (doc.empty)
             return {
               status: "ok" as const,
-              items: beside ? [] : [text("write a sequent, then run again")],
+              items: beside ? [] : [text(`write ${suite.holds}, then run again`)],
+            };
+          const failure = refusal(suite, doc, chosen.fragment);
+          if (failure)
+            return {
+              status: "error" as const,
+              items: (beside ? diagnosticsOf : failureItems)(failure, doc),
             };
           return handler({ doc, fragment: chosen.fragment, emit });
         },

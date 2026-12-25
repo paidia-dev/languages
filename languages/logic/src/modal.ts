@@ -14,7 +14,7 @@ import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { modalLogic as vocabulary } from "./fragments.ts";
-import { code, diagnosticsOf, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
+import { diagnosticsOf, exported, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
 import { remembered } from "./remembered.ts";
 import type { Context, Produced, Suite, TokenDoc } from "./suite.ts";
 import {
@@ -138,19 +138,18 @@ function exports({ doc, fragment }: Context): Produced {
       status: "ok",
       items: [text(verdictLine(outcome, fragment)), text("there is no derivation to export")],
     };
-  const items: Item[] = [];
-  for (const format of ["latex", "typst"]) {
-    const written = attempt(() =>
-      callText(() => deduxit.modal_export(JSON.stringify(outcome), format, SETTINGS)),
-    );
-    if (!(written instanceof Failure)) items.push(code(written, "text", `export-${format}`));
-  }
-  return { status: "ok", items };
+  return {
+    status: "ok",
+    items: exported(["latex", "typst"], (format) =>
+      deduxit.modal_export(JSON.stringify(outcome), format, SETTINGS),
+    ),
+  };
 }
 
 export const modal: Suite = {
   vocabulary,
-  tokens,
+  holds: "one sequent",
+  tokens: () => tokens,
   check,
   produce: { run, proof, countermodel, drawing, export: exports },
 };

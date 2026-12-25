@@ -14,12 +14,13 @@ import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { linearLogic as vocabulary } from "./fragments.ts";
-import { code, diagnosticsOf, failureItems, svg, text, tree } from "./items.ts";
+import { code, diagnosticsOf, exported, failureItems, svg, text, tree } from "./items.ts";
 import { remembered } from "./remembered.ts";
 import {
   act,
   type Adapter,
   type Button,
+  byDeduxit,
   type Candidate,
   type Choices,
   releaseSessions,
@@ -40,7 +41,7 @@ import {
   type Started,
 } from "./wasm.ts";
 
-const tokens: TokenDoc[] = [
+export const tokens: TokenDoc[] = [
   {
     symbols: ["*", "⊗"],
     title: "tensor",
@@ -117,7 +118,14 @@ interface Goal {
   formulas: { text: string }[];
 }
 
-const goalsOf = (view: View) => view["goals"] as Goal[];
+/** The goals, a negated atom written as the drawings write it: A⊥, where deduxit's view has ~A. */
+const goalsOf = (view: View): Goal[] =>
+  (view["goals"] as Goal[]).map(({ goal, formulas }) => ({
+    goal,
+    formulas: formulas.map(({ text }) => ({
+      text: text.replace(/~([\p{L}\p{N}_']+(?:\((?:[^()]|\([^()]*\))*\))?)/gu, "$1⊥"),
+    })),
+  }));
 
 /** The subsets of `items`, smallest first, at most `limit` of them. */
 function subsets(items: number[], limit: number): number[][] {
@@ -133,10 +141,8 @@ const splitTitle = (rule: string, g: Goal, position: number, left: number[]) =>
   `${rule} on ${g.formulas[position]?.text}, left: ${left.length ? left.map((i) => g.formulas[i]?.text).join(", ") : "nothing"}`;
 
 const adapter: Adapter = {
-  suite: "linear",
+  ...byDeduxit("linear"),
   drawing: (session) => deduxit.draw(session, SETTINGS),
-  goalText: (view, goal) =>
-    `⊢ ${(goalsOf(view).find((g) => g.goal === goal)?.formulas ?? []).map((f) => f.text).join(", ")}`,
   choices: (session, view, goal): Choices => {
     const g = goalsOf(view).find((x) => x.goal === goal);
     if (!g) return { buttons: [], refused: [] };
@@ -328,19 +334,18 @@ function exports({ doc, fragment }: Context): Produced {
   const found = attempt(() => proved(doc, fragment));
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
   if (!found) return { status: "ok", items: [text("there is no proof to export")] };
-  const items: Item[] = [];
-  for (const format of ["text", "latex", "typst", "rocq"]) {
-    const written = attempt(() =>
-      callText(() => deduxit.export_as(found.session, format, SETTINGS)),
-    );
-    if (!(written instanceof Failure)) items.push(code(written, "text", `export-${format}`));
-  }
-  return { status: "ok", items };
+  return {
+    status: "ok",
+    items: exported(["text", "latex", "typst", "rocq"], (format) =>
+      deduxit.export_as(found.session, format, SETTINGS),
+    ),
+  };
 }
 
 export const linear: Suite = {
   vocabulary,
-  tokens,
+  holds: "one sequent",
+  tokens: () => tokens,
   check,
   produce: { run, proof, steps, net, term: lambdaTerm, drawing, export: exports },
   action: ({ action, args }) => act(action, args),

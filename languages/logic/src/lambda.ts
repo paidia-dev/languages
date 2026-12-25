@@ -8,15 +8,25 @@
  *             principal type; a type: a term of it, or why there is none, and
  *             the terms it has
  *   steps     the reduction of a term, one β step at a time
- *   tree      the typing derivation of a term as a tree
+ *   derivation the typing derivation of a term as a tree
  *   drawing   the typing derivation as SVG
  *   export    the typing derivation as LaTeX and Typst
+ *   countermodel  for a type without terms, the Kripke model that shows it
  */
 import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { lambda as vocabulary } from "./fragments.ts";
-import { code, diagnosticsOf, failureItems, kripkeItems, svg, text, tree } from "./items.ts";
+import {
+  code,
+  diagnosticsOf,
+  exported,
+  failureItems,
+  kripkeItems,
+  svg,
+  text,
+  tree,
+} from "./items.ts";
 import { remembered } from "./remembered.ts";
 import type { Context, Produced, Suite, TokenDoc } from "./suite.ts";
 import {
@@ -39,6 +49,7 @@ const tokens: TokenDoc[] = [
   },
   {
     symbols: ["/\\", "Λ"],
+    followed: /^\s*[\p{L}_][\p{L}\p{N}_']*\s*\./u,
     title: "type abstraction",
     meaning: "`/\\X. M` (System F): M for every type X. Applied as `f [a]`.",
   },
@@ -156,6 +167,18 @@ function derivationOf(doc: Doc, calculus: string): { typing: string } | { messag
   return { typing: callText(() => deduxit.lambda_check(JSON.stringify(found.term), SETTINGS)) };
 }
 
+/** How many terms a type has. */
+type Count = { kind: "exactly" | "at_least"; count: number } | { kind: "infinite" };
+
+function counted(found: Count): string {
+  if (found.kind === "infinite") return "infinitely many terms up to βη-equality, among them";
+  const { count, kind } = found;
+  return `${kind === "exactly" ? "" : "at least "}${count} term${count === 1 ? "" : "s"} up to βη-equality`;
+}
+
+/** The most steps that the reduction shows. */
+const MOST_STEPS = 200;
+
 async function run({ doc, fragment }: Context): Promise<Produced> {
   const task = attempt(() => read(doc, fragment));
   if (task instanceof Failure) return { status: "error", items: failureItems(task, doc) };
@@ -196,18 +219,13 @@ async function run({ doc, fragment }: Context): Promise<Produced> {
   if (found.verdict === "inhabited") {
     items.push(text(`inhabited: ${found.term?.judgement ?? ""}`));
     const listed = attempt(() =>
-      call<{ count: { count: number; kind: string }; terms: TermDoc[] }>(() =>
+      call<{ count: Count; terms: TermDoc[] }>(() =>
         deduxit.lambda_enumerate(task.type, "", SETTINGS),
       ),
     );
     if (!(listed instanceof Failure)) {
-      const { count, kind } = listed.count;
-      const more = kind === "exactly" ? "" : kind === "at_least" ? "at least " : `${kind} `;
-      items.push(
-        text(
-          `${more}${count} term${count === 1 ? "" : "s"} up to βη-equality: ${listed.terms.map((t) => t.text ?? "").join(",  ")}`,
-        ),
-      );
+      const terms = listed.terms.map((t) => t.text ?? "").join(",  ");
+      items.push(text(`${counted(listed.count)}: ${terms}`));
     }
   } else if (found.verdict === "empty") {
     items.push(text("empty: no term has this type"));
@@ -222,11 +240,15 @@ async function steps({ doc, fragment, emit }: Context): Promise<Produced> {
     return { status: "ok", items: [text("a type has no reduction: write a term")] };
   let current = task.term;
   emit([code(((JSON.parse(current) as TermDoc).text ?? "").trim(), "text")]);
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; ; i++) {
     const step = attempt(() => reduce(current, 1));
     if (step instanceof Failure)
       return { status: "error", items: [text(`error: ${step.message}`)] };
     if (step.steps.length === 0) break;
+    if (i === MOST_STEPS) {
+      emit([text(`stopped after ${MOST_STEPS} steps: the term reduces further`)]);
+      break;
+    }
     emit([code(`→ ${step.term.text ?? ""}`, "text")]);
     current = JSON.stringify(step.term);
     if (step.end === "normal_form") break;
@@ -257,14 +279,12 @@ function exports({ doc, fragment }: Context): Produced {
   const found = attempt(() => derivationOf(doc, fragment));
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
   if ("message" in found) return { status: "ok", items: [text(found.message)] };
-  const items: Item[] = [];
-  for (const format of ["latex", "typst"]) {
-    const written = attempt(() =>
-      callText(() => deduxit.lambda_export(found.typing, format, SETTINGS)),
-    );
-    if (!(written instanceof Failure)) items.push(code(written, "text", `export-${format}`));
-  }
-  return { status: "ok", items };
+  return {
+    status: "ok",
+    items: exported(["latex", "typst"], (format) =>
+      deduxit.lambda_export(found.typing, format, SETTINGS),
+    ),
+  };
 }
 
 /** Run's countermodel: for a type without terms, the Kripke model that shows it (D56). */
@@ -294,7 +314,8 @@ async function countermodel({ doc, fragment }: Context): Promise<Produced> {
 
 export const lambda: Suite = {
   vocabulary,
-  tokens,
+  holds: "one term or type",
+  tokens: () => tokens,
   check,
   produce: { run, countermodel, steps, derivation, drawing, export: exports },
 };

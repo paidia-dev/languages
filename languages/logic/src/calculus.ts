@@ -11,18 +11,29 @@
  *   export    the derivation as LaTeX and Typst
  *
  * deduxit searches for proofs in the natural deduction files it ships only;
- * the other calculi are built by hand with `steps`.
+ * in the other calculi a derivation is built by hand with `steps`. What has a
+ * proof without the classical rule of the calculus is shown that one.
  */
 import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { calculus as vocabulary } from "./fragments.ts";
-import { code, diagnosticsOf, failureItems, svg, text, tree } from "./items.ts";
+import { diagnosticsOf, exported, failureItems, svg, text, tree } from "./items.ts";
+import {
+  eliminations,
+  intuitionistically,
+  plainHint,
+  type RulesSession,
+  takeOver,
+} from "./natural.ts";
+import { tokens as linearTokens } from "./linear.ts";
+import { tokens as ordinaryTokens } from "./ordinary.ts";
 import { remembered } from "./remembered.ts";
 import {
   act,
   type Adapter,
   type Button,
+  byDeduxit,
   type Candidate,
   type Choices,
   releaseSessions,
@@ -44,7 +55,8 @@ import {
   type Started,
 } from "./wasm.ts";
 
-const tokens: TokenDoc[] = [
+/** The connectives in natural deduction, by their rules. */
+const byRules: TokenDoc[] = [
   {
     symbols: ["->", "→"],
     title: "implication",
@@ -82,39 +94,114 @@ const tokens: TokenDoc[] = [
 /** Whether the calculus is natural deduction, with a formula as its judgement. */
 const natural = (calculus: string) => /^N/.test(calculus);
 
-/** What deduxit starts a session from: the cell's text, or a goal with its assumptions. */
-function statementOf(doc: Doc, calculus: string): string {
-  const body = doc.body.trim();
-  const turnstile = /\|-|⊢/.exec(body);
+const signs: TokenDoc[] = [
+  { symbols: ["T"], title: "true", meaning: "`T A`: A is true on this branch." },
+  { symbols: ["F"], title: "false", meaning: "`F A`: A is false on this branch." },
+];
+
+/** Where LL's rule file reads less than the suite of linear logic. */
+const oneSided: TokenDoc[] = [
+  { symbols: ["par", "⅋"], title: "par", meaning: "`A par B`: the dual of tensor." },
+  { symbols: ["~"], title: "negation", meaning: "`~a`: the dual of the atom a." },
+];
+
+/** The tokens of a calculus: those of its logic whose connectives its rule file has. */
+function tokensOf(name: string): TokenDoc[] {
+  const { connectives, sequent } = call<{
+    connectives: { name: string }[];
+    sequent: { mark?: string }[];
+  }>(() => deduxit.rules_calculus(name));
+  const known = new Set(connectives.map((c) => c.name));
+  // Assumptions are written before a turnstile in natural deduction too.
+  if (natural(name) || sequent.some((zone) => zone.mark === "⊢")) known.add("⊢");
+  const all = natural(name)
+    ? byRules
+    : name === "LL"
+      ? [...oneSided, ...linearTokens.filter((t) => !oneSided.some((o) => o.title === t.title))]
+      : [...ordinaryTokens, ...signs];
+  return all.filter((token) => token.symbols.some((symbol) => known.has(symbol)));
+}
+
+const TURNSTILE = /\|-|⊢/;
+
+/**
+ * What deduxit starts a session from: the cell's text, or a goal with its assumptions. Each of these
+ * has blanks for the text before it, so that deduxit names places of the cell.
+ */
+function statementOf({ body }: Doc, calculus: string): string {
+  const turnstile = TURNSTILE.exec(body);
   if (!natural(calculus) || !turnstile) return body;
-  const assumptions = body
-    .slice(0, turnstile.index)
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s !== "");
+  const inPlace = (from: number, to?: number) =>
+    body.slice(0, from).replace(/\S/g, " ") + body.slice(from, to);
+  const assumptions = [...body.slice(0, turnstile.index).matchAll(/[^,]+/g)]
+    .filter(([text]) => text.trim() !== "")
+    .map(({ index, 0: text }) => inPlace(index, index + text.length));
   return JSON.stringify({
-    goal: body.slice(turnstile.index + turnstile[0].length).trim(),
+    goal: inPlace(turnstile.index + turnstile[0].length),
     assumptions,
   });
 }
 
 function check(doc: Doc, calculus: string): Failure | undefined {
-  const result = attempt(() =>
-    deduxit.start("rules", statementOf(doc, calculus), calculus, SETTINGS),
-  );
-  return result instanceof Failure ? result : undefined;
+  const refusal = (body: string) => {
+    const statement = statementOf({ ...doc, body }, calculus);
+    const result = attempt(() => deduxit.start("rules", statement, calculus, SETTINGS));
+    return result instanceof Failure ? result : undefined;
+  };
+  const failure = refusal(doc.body);
+  const at = failure?.span?.start ?? 0;
+  if (TURNSTILE.exec(doc.body.slice(at))?.index !== 0) return failure;
+  // A second turnstile is refused before the text around it is read. With an atom in its place,
+  // deduxit says where the text that it belongs to begins.
+  const earlier = refusal(`${doc.body.slice(0, at)}x`);
+  return (earlier?.span?.start ?? at) < at ? earlier : failure;
 }
 
 interface RulesView extends View {
-  goals: { goal: number; sequent: string; zones: string[][] }[];
+  calculus: { name: string };
+  goals: { goal: number; sequent: string; zones: string[][]; hypotheses: string[] }[];
+}
+
+const goalOf = (view: View, goal: number) => (view as RulesView).goals.find((g) => g.goal === goal);
+
+/** Whether deduxit searches in a session's calculus: in natural deduction only. */
+const searches = (view: View) => natural((view as RulesView).calculus.name);
+
+/** A goal with the assumptions in force, as the statement of a session of its own. */
+const aloneOf = (view: View, goal: number): string => {
+  const { sequent = "", hypotheses = [] } = goalOf(view, goal) ?? {};
+  return JSON.stringify({ goal: sequent, assumptions: hypotheses });
+};
+
+const ASSUME = "Use the assumption";
+
+/** What a step needs that no button can ask for, as deduxit names it. */
+const needsOf = ({ needs }: Candidate): string[] => (Array.isArray(needs) ? needs : ["a formula"]);
+
+type Closed = Started<RulesView> & { outcome: Outcome };
+
+/** The proof of a statement that needs no classical rule, if there is one. */
+function plainProof(statement: string, calculus: string): Closed | undefined {
+  const closed = intuitionistically<Closed>(statement, calculus, (session, goal) =>
+    deduxit.close("rules", session, goal, SETTINGS),
+  );
+  return closed?.outcome.verdict === "valid" && closed.view.finished ? closed : undefined;
 }
 
 const adapter: Adapter = {
-  suite: "rules",
+  ...byDeduxit("rules"),
   drawing: (session) => deduxit.rules_draw(session, SETTINGS),
-  goalText: (view, goal) => (view as RulesView).goals.find((g) => g.goal === goal)?.sequent ?? "",
+  inForce: (view, goal) => {
+    if (!searches(view)) return [];
+    const hypotheses = goalOf(view, goal)?.hypotheses ?? [];
+    return [
+      hypotheses.length > 0
+        ? `assumptions in force: ${hypotheses.join(", ")}`
+        : "no assumption is in force",
+    ];
+  },
   choices: (session, view, goal): Choices => {
-    const g = (view as RulesView).goals.find((x) => x.goal === goal);
+    const g = goalOf(view, goal);
     const members = g?.zones.flat() ?? [];
     const candidates = attempt(() =>
       call<Candidate[]>(() => deduxit.candidates("rules", session, goal, "{}", SETTINGS)),
@@ -123,57 +210,98 @@ const adapter: Adapter = {
     const titled = (c: Candidate) =>
       c.at?.length ? `${c.rule} on ${c.at.map((i) => members[i] ?? i).join(", ")}` : c.rule;
     const buttons: Button[] = [];
+    const taking: Button[] = [];
     const refused: string[] = [];
+    const document = JSON.parse(session) as RulesSession;
+    if (g?.hypotheses.includes(g.sequent))
+      buttons.push({ title: `${ASSUME} ${g.sequent}`, step: { rule: null } });
     for (const c of candidates) {
       if (c.status === "applies")
         buttons.push({ title: titled(c), step: { rule: c.rule, at: c.at ?? [] } });
       else if (c.status === "refused")
         refused.push(`${titled(c)}: ${c.refusal?.message ?? "refused"}`);
-      else
+      else if (searches(view)) {
+        const found = eliminations(document, goal, c.rule);
+        if ("missing" in found)
+          refused.push(`${c.rule}: needs ${found.missing}, and no assumption has one in it`);
+        else
+          for (const given of found.given) {
+            const step = { rule: c.rule, at: [], given };
+            taking.push({ title: adapter.title(view, goal, step), step });
+          }
+      } else
         refused.push(
-          `${titled(c)}: needs ${Array.isArray(c.needs) ? c.needs.join(", ") : "a formula"} given, which a button cannot ask for; the hint and the search give it`,
+          `${titled(c)}: needs ${needsOf(c).join(", ")} given, which a button cannot ask for`,
         );
     }
-    return { buttons, refused };
+    return { buttons: [...buttons, ...taking], refused };
   },
   title: (view, goal, step) => {
-    const g = (view as RulesView).goals.find((x) => x.goal === goal);
+    const g = goalOf(view, goal);
     const members = g?.zones.flat() ?? [];
-    const { rule, at, given } = step as {
-      rule: string;
-      at?: number[];
-      given?: Record<string, string>;
-    };
+    const { rule, at, given } = step as Step;
+    if (rule === null) return `${ASSUME} ${g?.sequent}`;
     const on = at?.length ? ` on ${at.map((i) => members[i] ?? i).join(", ")}` : "";
     const with_ = Object.entries(given ?? {})
       .map(([k, v]) => `${k} = ${v}`)
       .join(", ");
     return `${rule}${on}${with_ ? `, with ${with_}` : ""}`;
   },
+  searches,
+  apply: (session, goal, step) =>
+    (step as Step | null)?.rule === null
+      ? deduxit.rules_assume(session, goal, SETTINGS)
+      : deduxit.apply("rules", session, goal, JSON.stringify(step), SETTINGS),
+  close: (session, view, goal) => {
+    const found = plainProof(aloneOf(view, goal), (view as RulesView).calculus.name);
+    if (!found) return deduxit.close("rules", session, goal, SETTINGS);
+    const goals = view.goals.map((g) => g.goal);
+    return takeOver(session, goal, goals, found.session as RulesSession);
+  },
+  hint: (session, view, goal) => {
+    const { name } = (view as RulesView).calculus;
+    const found = plainHint<{ outcome: Outcome }>(JSON.parse(session) as RulesSession, goal, name);
+    return found?.outcome.verdict === "valid"
+      ? JSON.stringify(found)
+      : deduxit.hint("rules", session, goal, SETTINGS);
+  },
 };
 
-function start(doc: Doc, calculus: string) {
-  return call<Started<RulesView>>(() =>
-    deduxit.start("rules", statementOf(doc, calculus), calculus, SETTINGS),
-  );
+/** A step of deduxit's: the rule `null` closes the goal by an assumption in force. */
+interface Step {
+  rule: string | null;
+  at?: number[];
+  given?: Record<string, string>;
 }
 
-/** The search's answer for the cell, or why the calculus has none; Run's outputs share the last. */
+/**
+ * The search's answer for the cell, or that the calculus has none; Run's outputs share the last.
+ * `session` is the finished derivation where there is one.
+ */
 const searched = remembered(
   (doc: Doc, calculus: string) => `${calculus}\n${doc.body}`,
-  (doc: Doc, calculus: string) => {
-    const started = start(doc, calculus);
-    const goal = started.view.goals[0]?.goal ?? 0;
-    const closed = attempt(() =>
-      call<Started<RulesView>>(() =>
-        deduxit.close("rules", JSON.stringify(started.session), goal, SETTINGS),
+  (doc: Doc, calculus: string): { searchless: true } | { outcome: Outcome; session: string } => {
+    const statement = statementOf(doc, calculus);
+    const started = call<Started<RulesView>>(() =>
+      deduxit.start("rules", statement, calculus, SETTINGS),
+    );
+    if (!searches(started.view)) return { searchless: true };
+    const found = plainProof(statement, calculus);
+    if (found) {
+      // The same derivation in the calculus of the cell, which has all rules of the smaller one.
+      const { calculus: rules } = started.session as RulesSession;
+      const session = { ...(found.session as RulesSession), calculus: rules };
+      return { outcome: found.outcome, session: JSON.stringify(session) };
+    }
+    const closed = call<Closed>(() =>
+      deduxit.close(
+        "rules",
+        JSON.stringify(started.session),
+        started.view.goals[0]?.goal ?? 0,
+        SETTINGS,
       ),
     );
-    if (closed instanceof Failure) {
-      if (closed.code === "not_applicable") return { searchless: true as const };
-      throw closed;
-    }
-    return { closed };
+    return { outcome: closed.outcome, session: JSON.stringify(closed.session) };
   },
 );
 
@@ -192,19 +320,29 @@ const searchless = (calculus: string) =>
 async function run({ doc, fragment }: Context): Promise<Produced> {
   const found = attempt(() => searched(doc, fragment));
   if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
+  const said = "searchless" in found ? searchless(fragment) : verdictOf(found.outcome, fragment);
+  return { status: "ok", items: [text(said)] };
+}
+
+/** The finished derivation of a cell, or what an output that shows it answers instead. */
+function derived(
+  { doc, fragment }: Context,
+  failed: typeof failureItems,
+  none: string,
+): { session: string } | { status: "ok" | "error"; items: Item[] } {
+  const found = attempt(() => searched(doc, fragment));
+  if (found instanceof Failure) return { status: "error", items: failed(found, doc) };
   if ("searchless" in found) return { status: "ok", items: [text(searchless(fragment))] };
-  return { status: "ok", items: [text(verdictOf(found.closed.outcome as Outcome, fragment))] };
+  if (found.outcome.verdict !== "valid")
+    return { status: "ok", items: [text(`${none}: ${verdictOf(found.outcome, fragment)}`)] };
+  return { session: found.session };
 }
 
 /** Run's proof: the derivation the search found, as a tree. */
-async function proof({ doc, fragment }: Context): Promise<Produced> {
-  const found = attempt(() => searched(doc, fragment));
-  if (found instanceof Failure) return { status: "error", items: diagnosticsOf(found, doc) };
-  if ("searchless" in found) return { status: "ok", items: [text(searchless(fragment))] };
-  const outcome = found.closed.outcome as Outcome;
-  if (outcome.verdict !== "valid")
-    return { status: "ok", items: [text(`no proof: ${verdictOf(outcome, fragment)}`)] };
-  const drawn = attempt(() => deduxit.rules_draw(JSON.stringify(found.closed.session), SETTINGS));
+async function proof(context: Context): Promise<Produced> {
+  const found = derived(context, diagnosticsOf, "no proof");
+  if ("items" in found) return found;
+  const drawn = attempt(() => callText(() => deduxit.rules_draw(found.session, SETTINGS)));
   const tree_ = drawn instanceof Failure ? undefined : treeOf(inferencesOf(descriptionOf(drawn)));
   return { status: "ok", items: [tree_ ? tree(tree_) : text("the derivation has no drawing")] };
 }
@@ -216,63 +354,39 @@ async function steps({ doc, fragment }: Context): Promise<Produced> {
   return { status: "ok", items: started.items };
 }
 
-/** The derivation as the search found it, or the session as it starts. */
-function derived(doc: Doc, calculus: string): { session: string; found: boolean } {
-  const started = start(doc, calculus);
-  const closed = attempt(() =>
-    call<Started<RulesView>>(() =>
-      deduxit.close(
-        "rules",
-        JSON.stringify(started.session),
-        started.view.goals[0]?.goal ?? 0,
-        SETTINGS,
-      ),
-    ),
-  );
-  if (closed instanceof Failure || (closed.outcome as Outcome).verdict !== "valid")
-    return { session: JSON.stringify(started.session), found: false };
-  return { session: JSON.stringify(closed.session), found: true };
-}
-
-function drawing({ doc, fragment }: Context): Produced {
-  const found = attempt(() => derived(doc, fragment));
-  if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
-  if (!found.found)
-    return { status: "ok", items: [text("nothing to draw: no derivation was found")] };
+function drawing(context: Context): Produced {
+  const found = derived(context, failureItems, "nothing to draw");
+  if ("items" in found) return found;
   return {
     status: "ok",
     items: [svg(callText(() => deduxit.rules_draw(found.session, SETTINGS)))],
   };
 }
 
-function fitch({ doc, fragment }: Context): Produced {
-  const found = attempt(() => derived(doc, fragment));
-  if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
-  if (!found.found)
-    return { status: "ok", items: [text("nothing to draw: no derivation was found")] };
+function fitch(context: Context): Produced {
+  const found = derived(context, failureItems, "nothing to draw");
+  if ("items" in found) return found;
   const drawn = attempt(() => callText(() => deduxit.rules_draw(found.session, FITCH)));
   if (drawn instanceof Failure)
     return { status: "ok", items: [text(`no Fitch proof: ${drawn.message}`)] };
   return { status: "ok", items: [text(descriptionOf(drawn)), svg(drawn)] };
 }
 
-function exports({ doc, fragment }: Context): Produced {
-  const found = attempt(() => derived(doc, fragment));
-  if (found instanceof Failure) return { status: "error", items: failureItems(found, doc) };
-  if (!found.found) return { status: "ok", items: [text("there is no derivation to export")] };
-  const items: Item[] = [];
-  for (const format of ["latex", "typst"]) {
-    const written = attempt(() =>
-      callText(() => deduxit.rules_export(found.session, format, SETTINGS)),
-    );
-    if (!(written instanceof Failure)) items.push(code(written, "text", `export-${format}`));
-  }
-  return { status: "ok", items };
+function exports(context: Context): Produced {
+  const found = derived(context, failureItems, "nothing to export");
+  if ("items" in found) return found;
+  return {
+    status: "ok",
+    items: exported(["latex", "typst"], (format) =>
+      deduxit.rules_export(found.session, format, SETTINGS),
+    ),
+  };
 }
 
 export const calculusSuite: Suite = {
   vocabulary,
-  tokens,
+  holds: "one judgement",
+  tokens: tokensOf,
   check,
   produce: { run, proof, steps, drawing, fitch, export: exports },
   action: ({ action, args }) => act(action, args),

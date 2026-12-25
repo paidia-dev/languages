@@ -37,11 +37,16 @@ export interface TokenDoc {
   title: string;
   /** One or two sentences, Markdown. */
   meaning: string;
+  /** What must follow for a symbol to mean this, where it has another meaning too. */
+  followed?: RegExp;
 }
 
 export interface Suite {
   vocabulary: Vocabulary;
-  tokens: TokenDoc[];
+  /** What a cell holds, for the message about one that goes on: `one sequent`. */
+  holds: string;
+  /** The tokens of a fragment. */
+  tokens(fragment: string): TokenDoc[];
   /** Reads the cell; returns what deduxit refused it with. */
   check(doc: Doc, fragment: string): Failure | undefined;
   /** One handler per output id of the package. */

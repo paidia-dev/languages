@@ -30,9 +30,15 @@ export async function load(): Promise<void> {
 export const withFont = (svg: string): string =>
   svg.replace(/<\/svg>\s*$/, () => `<style>${font}</style></svg>`);
 
-/** The tab's defaults, but a drawing takes the page's colours: it is read on a dark page too. */
+/**
+ * The tab's defaults, but a drawing takes the page's colours, as it is read on a dark page too, and
+ * an exported file is whole, with the packages and libraries it needs.
+ */
 const settings = {
   export: {
+    latex: { form: "standalone" },
+    typst: { form: "standalone" },
+    rocq: { form: "standalone" },
     svg: {
       text: "currentColor",
       line: "currentColor",

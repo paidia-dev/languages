@@ -22,6 +22,11 @@
 #   packages.logic-font       font.css, the font of the drawings
 #   packages.logic-notices    the notices of the crates and of Rust's standard library
 #   checks.<id>-conformance   the conformance kit on each package
+#   checks.logic-behaviour    proofs built by their buttons, and what each package says of a cell
+#                             that it judges in another logic, or that has no end
+#                             (languages/logic/behaviour.check.ts)
+#   checks.logic-rocq         the exported Rocq files compile in the Rocq package
+#                             (languages/logic/rocq.check.ts)
 #   checks.logic-default-fragment
 #                             an engine's default fragment reaches its config.json
 #
@@ -551,6 +556,24 @@ in
       }:
       let
         packages = lib.genAttrs ids (id: mkPackage pkgs id { });
+
+        # The Rocq package with the two libraries that an exported file may name. Of NanoYalla,
+        # only what a certificate imports: its other files need more.
+        rocq = self.engines.rocq pkgs {
+          sources = {
+            NanoYalla = builtins.path {
+              name = "nanoyalla";
+              path = "${inputs.deduxit.inputs.nanoyalla}/nanoyalla";
+              filter =
+                path: _:
+                builtins.elem (baseNameOf path) [
+                  "nanoll.v"
+                  "macroll.v"
+                ];
+            };
+            Deduxit = "${inputs.deduxit.inputs.rocq-deduxit}/theories";
+          };
+        };
       in
       {
         toolchains.deduxit = {
@@ -620,6 +643,19 @@ in
         // packages;
 
         checks = {
+          logic-behaviour = config.npmTask {
+            name = "logic-behaviour";
+            full = true;
+            files = [ (root + "/behaviour.check.ts") ];
+            script = "node languages/logic/behaviour.check.ts ${packages.logic} ${packages.linear-logic} ${packages.lambda} ${packages.calculus}";
+          };
+          logic-rocq = config.npmTask {
+            name = "logic-rocq";
+            full = true;
+            files = [ (root + "/rocq.check.ts") ];
+            script = "node languages/logic/rocq.check.ts ${packages.logic} ${packages.linear-logic} ${rocq}";
+          };
+
           # An engine with another default fragment writes it to config.json.
           logic-default-fragment =
             pkgs.runCommand "check-logic-default-fragment" { nativeBuildInputs = [ pkgs.jq ]; }

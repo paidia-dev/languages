@@ -316,7 +316,9 @@ test.describe("calculus", () => {
     const hinted = await press(page, "calculus", uri(1), goal0(first.items), /^Hint$/);
     expect(String(goal0(hinted)?.data)).toContain("hint: →I");
     const why = await press(page, "calculus", uri(1), goal0(hinted), /^Why not/);
-    expect(String(goal0(why)?.data)).toMatch(/∧E₁: needs B given/);
+    expect(String(goal0(why)?.data)).toContain(
+      "∧E₁: needs a formula (a ∧ b → b ∧ a) ∧ B, and no assumption",
+    );
     const taken = await press(page, "calculus", uri(1), goal0(why), /^Take the hint/);
     expect(JSON.stringify(taken)).toContain("1 step taken");
   });

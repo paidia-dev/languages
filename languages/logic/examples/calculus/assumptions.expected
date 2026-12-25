@@ -1,13 +1,4 @@
 derivable in NK
-a ∧ b    RAA
-  ⊥    ¬E
-    [¬(a ∧ b)]³    hypothesis
-    a ∧ b    ∧I
-      a    RAA
-        ⊥    ¬E
-          [¬a]¹    hypothesis
-          a    hypothesis
-      b    RAA
-        ⊥    ¬E
-          [¬b]²    hypothesis
-          b    hypothesis
+a ∧ b    ∧I
+  a    hypothesis
+  b    hypothesis

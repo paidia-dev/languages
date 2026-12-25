@@ -9,14 +9,14 @@
  * reader runs the output again.
  *
  * Each open goal is an item of its own, with one button per step that
- * deduxit says applies (`candidates`), one to close the goal by its search,
- * one for a hint (the step the search takes first, `hint`), and one that
- * lists the rules that do not apply with deduxit's reason for each. The hint
- * and the reasons are shown on demand, since a hint runs a search. The
- * derivation's item has Undo.
+ * deduxit says applies (`candidates`), and one that lists the rules that do
+ * not apply with deduxit's reason for each. Where deduxit has a search, one
+ * more closes the goal by it, and one gives a hint (the step the search takes
+ * first, `hint`). The hint and the reasons are shown on demand, since a hint
+ * runs a search. The derivation's item has Undo.
  */
 import type { Item } from "@paidia/protocol";
-import { inferencesOf, treeOf } from "./derivation.ts";
+import { type Inference, inferencesOf, treeOf } from "./derivation.ts";
 import { KIND, text } from "./items.ts";
 import {
   type Started,
@@ -60,13 +60,32 @@ export interface Adapter {
   suite: "ordinary" | "linear" | "rules";
   /** The suite's own drawing of the session as SVG. */
   drawing(session: string): string;
-  /** An open goal's text. */
-  goalText(view: View, goal: number): string;
+  /** What else is in force at a goal, beside its sequent: a line each. */
+  inForce(view: View, goal: number): string[];
   /** The steps that apply to a goal, and the rules that do not. */
   choices(session: string, view: View, goal: number): Choices;
   /** A step's title, for a step that deduxit's hint gives. */
   title(view: View, goal: number, step: unknown): string;
+  /** Whether deduxit has a search for these goals: without one there is no hint. */
+  searches(view: View): boolean;
+  /** Takes a step on a goal. This and the two after it answer as deduxit does, in JSON. */
+  apply(session: string, goal: number, step: unknown): string;
+  close(session: string, view: View, goal: number): string;
+  hint(session: string, view: View, goal: number): string;
 }
+
+/** The part of an adapter in which deduxit's own calls are enough. */
+export const byDeduxit = (
+  suite: Adapter["suite"],
+): Pick<Adapter, "suite" | "inForce" | "searches" | "apply" | "close" | "hint"> => ({
+  suite,
+  inForce: () => [],
+  searches: () => true,
+  apply: (session, goal, step) =>
+    deduxit.apply(suite, session, goal, JSON.stringify(step), SETTINGS),
+  close: (session, _, goal) => deduxit.close(suite, session, goal, SETTINGS),
+  hint: (session, _, goal) => deduxit.hint(suite, session, goal, SETTINGS),
+});
 
 export interface View {
   finished: boolean;
@@ -83,6 +102,8 @@ interface Note {
   hint?: string[];
   /** The step the hint takes, for its button. */
   hinted?: Button;
+  /** Why the search did not close the goal, once it was asked to. */
+  open?: string;
   /** Whether the rules that do not apply are listed. */
   why?: boolean;
 }
@@ -111,12 +132,14 @@ export function resetSessions(): void {
 /** The most buttons an item may have (`playground/action` allows 64). */
 const MOST = 60;
 
+/** The longest title that a button may have; a longer one is cut. */
+const LONGEST = 100;
+const titled = (title: string) =>
+  title.length > LONGEST ? `${title.slice(0, LONGEST - 1)}…` : title;
+
 const goalId = (n: number) => `goal-${n}`;
 
-function treeItem(ref: string, state: Kept): Item {
-  const inferences = inferencesOf(
-    descriptionOf(callText(() => state.adapter.drawing(state.session))),
-  );
+function treeItem(ref: string, state: Kept, inferences: Inference[]): Item {
   const goals = state.view.inferences;
   const root = treeOf(inferences, (i) => {
     const goal = goals[i.number - 1];
@@ -135,34 +158,42 @@ function treeItem(ref: string, state: Kept): Item {
   };
 }
 
-/** A goal's item: its sequent, what was asked for, and its buttons. */
-function goalItem(ref: string, state: Kept, goal: number): Item {
-  const { buttons, refused } = state.adapter.choices(state.session, state.view, goal);
+/** A goal's item: its sequent as the tree writes it, what was asked for, and its buttons. */
+function goalItem(ref: string, state: Kept, goal: number, sequent: string): Item {
+  const { adapter, session, view } = state;
+  const { buttons, refused } = adapter.choices(session, view, goal);
   const note = state.notes.get(goal) ?? {};
-  const lines = [`goal ${goal}: ${state.adapter.goalText(state.view, goal)}`];
+  const lines = [`goal ${goal}: ${sequent}`, ...adapter.inForce(view, goal)];
   if (note.hint) lines.push(...note.hint);
+  if (note.open) lines.push(note.open);
   if (note.why)
     lines.push(
       refused.length > 0 ? "rules that do not apply:" : "every rule on this goal applies",
       ...refused.map((r) => `  ${r}`),
     );
+  const searches = adapter.searches(view);
   const fixed = [
-    { id: "close", title: "Close this goal by search", args: { ref, goal } },
+    ...(searches && !note.open
+      ? [{ id: "close", title: "Close this goal by search", args: { ref, goal } }]
+      : []),
     ...(note.hinted
       ? [
           {
             id: "apply",
-            title: `Take the hint: ${note.hinted.title}`,
+            title: titled(`Take the hint: ${note.hinted.title}`),
             args: { ref, goal, step: note.hinted.step },
           },
         ]
-      : note.hint
+      : note.hint || !searches
         ? []
         : [{ id: "hint", title: "Hint", args: { ref, goal } }]),
     ...(note.why || refused.length === 0
       ? []
       : [{ id: "why", title: "Why not the other rules?", args: { ref, goal } }]),
   ];
+  const room = MOST - fixed.length;
+  if (buttons.length > room)
+    lines.push(`${buttons.length - room} more steps apply that have no button here`);
   return {
     kind: KIND.text,
     data: lines.join("\n"),
@@ -170,9 +201,9 @@ function goalItem(ref: string, state: Kept, goal: number): Item {
     op: "replace",
     actions: [
       ...fixed,
-      ...buttons.slice(0, MOST - fixed.length).map((b) => ({
+      ...buttons.slice(0, room).map((b) => ({
         id: "apply",
-        title: b.title,
+        title: titled(b.title),
         args: { ref, goal, step: b.step },
       })),
     ],
@@ -181,12 +212,19 @@ function goalItem(ref: string, state: Kept, goal: number): Item {
 
 /** The items for a session's current state, clearing the goals that closed. */
 function itemsOf(ref: string, state: Kept): Item[] {
-  const items: Item[] = [treeItem(ref, state)];
+  const inferences = inferencesOf(
+    descriptionOf(callText(() => state.adapter.drawing(state.session))),
+  );
+  const sequents = new Map(
+    inferences.filter((i) => i.open).map((i) => [state.view.inferences[i.number - 1], i.text]),
+  );
+  const items: Item[] = [treeItem(ref, state, inferences)];
   const open = new Set(state.view.goals.map((g) => g.goal));
   for (const goal of state.shown)
     if (!open.has(goal)) items.push({ kind: KIND.text, data: "", id: goalId(goal), op: "clear" });
   for (const goal of state.notes.keys()) if (!open.has(goal)) state.notes.delete(goal);
-  for (const { goal } of state.view.goals) items.push(goalItem(ref, state, goal));
+  for (const { goal } of state.view.goals)
+    items.push(goalItem(ref, state, goal, sequents.get(goal) ?? ""));
   state.shown = open;
   items.push(
     text(
@@ -239,11 +277,19 @@ const argsOf = (value: unknown): Args | undefined => {
 
 const proved = (o: Outcome) => o.verdict === "valid" || o.verdict === "proved";
 
+/** Why the search has no proof of a goal; nothing where it found one. */
+function noProof({ verdict, reason }: Outcome): string | undefined {
+  if (verdict === "not_valid" || verdict === "unprovable") return "this goal cannot be proved";
+  if (verdict === "unknown")
+    return `the search stopped at its ${reason?.kind.replaceAll("_", " ") ?? "bound"}`;
+  return undefined;
+}
+
 /** The lines and the step of deduxit's hint for a goal. */
 function hintOf(state: Kept, goal: number): Note {
   const hinted = attempt(() =>
     call<{ outcome: Outcome; steps: unknown[] }>(() =>
-      deduxit.hint(state.adapter.suite, state.session, goal, SETTINGS),
+      state.adapter.hint(state.session, state.view, goal),
     ),
   );
   if (hinted instanceof Failure) return { hint: [`no hint: ${hinted.message}`] };
@@ -253,14 +299,8 @@ function hintOf(state: Kept, goal: number): Note {
     const title = state.adapter.title(state.view, goal, first);
     return { hint: [`hint: ${title}`], hinted: { title, step: first } };
   }
-  if (outcome.verdict === "not_valid" || outcome.verdict === "unprovable")
-    return { hint: ["hint: no step leads to a proof, since this goal cannot be proved"] };
-  if (outcome.verdict === "unknown")
-    return {
-      hint: [
-        `no hint: the search stopped at its ${outcome.reason?.kind.replaceAll("_", " ") ?? "bound"}`,
-      ],
-    };
+  const none = noProof(outcome);
+  if (none) return { hint: [`no hint: ${none}`] };
   return { hint: ["no hint: the search found the proof but no first step"] };
 }
 
@@ -274,7 +314,6 @@ export function act(action: string, value: unknown): { status: "ok" | "error"; i
       items: [text("this session is gone: run the output again", "status")],
     };
   const { adapter } = state;
-  const settings = SETTINGS;
   const result = attempt(() => {
     const next = (answer: string) => {
       const started = JSON.parse(answer) as Started<View>;
@@ -287,13 +326,18 @@ export function act(action: string, value: unknown): { status: "ok" | "error"; i
       state.notes.set(goal, { ...state.notes.get(goal), ...add });
     if (action === "hint" && args.goal !== undefined) note(args.goal, hintOf(state, args.goal));
     else if (action === "why" && args.goal !== undefined) note(args.goal, { why: true });
-    else if (action === "undo") next(deduxit.undo(adapter.suite, state.session, settings));
-    else if (action === "close" && args.goal !== undefined)
-      next(deduxit.close(adapter.suite, state.session, args.goal, settings));
-    else if (action === "apply" && args.goal !== undefined)
-      next(
-        deduxit.apply(adapter.suite, state.session, args.goal, JSON.stringify(args.step), settings),
-      );
+    else if (action === "undo") next(deduxit.undo(adapter.suite, state.session, SETTINGS));
+    else if (action === "close" && args.goal !== undefined) {
+      const { goal } = args;
+      const answer = adapter.close(state.session, state.view, goal);
+      const { view, outcome } = call<Started<View>>(() => answer);
+      if (view.steps > state.view.steps) next(answer);
+      else {
+        const none = outcome && noProof(outcome);
+        note(goal, { open: `not closed: ${none ?? "the proof found cannot be shown in steps"}` });
+      }
+    } else if (action === "apply" && args.goal !== undefined)
+      next(adapter.apply(state.session, args.goal, args.step));
     else throw new Failure("action", "invalid", `unknown action ${action}`, {});
     return itemsOf(args.ref, state);
   });

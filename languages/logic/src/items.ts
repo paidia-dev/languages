@@ -2,7 +2,7 @@
 import type { Item, Range, Tree } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import { type Doc, rangeOf } from "./document.ts";
-import { type Failure, type Kripke, type Structure, withFont } from "./wasm.ts";
+import { attempt, callText, Failure, type Kripke, type Structure, withFont } from "./wasm.ts";
 
 export const KIND = {
   text: "text/plain",
@@ -26,6 +26,36 @@ export const code = (data: string, language = "text", id?: string): Item => ({
   data: { language, text: data },
   ...(id ? { id, op: "replace" } : {}),
 });
+
+/** The formats of an exported proof: what each is called, and the language that colours it. */
+const FORMATS = {
+  text: { name: "Text", language: "text" },
+  latex: { name: "LaTeX", language: "text" },
+  typst: { name: "Typst", language: "typst" },
+  rocq: { name: "Rocq", language: "rocq" },
+} as const;
+
+/** The libraries beside Rocq's own that a file asks for, by what its imports start with. */
+const ROCQ_LIBRARIES: [mark: string, needs: string][] = [
+  ["From NanoYalla ", "the library NanoYalla, from github.com/ComputerAidedLL/click-and-collect"],
+  ["From Deduxit.", "the library rocq-deduxit, from github.com/deduxit/rocq-deduxit"],
+];
+
+/** A proof in each format, under the format's name; one that deduxit cannot write says why. */
+export const exported = (
+  formats: readonly (keyof typeof FORMATS)[],
+  write: (format: string) => string,
+): Item[] =>
+  formats.flatMap((format) => {
+    const { name, language } = FORMATS[format];
+    const file = attempt(() => callText(() => write(format)));
+    if (file instanceof Failure) return [text(`No ${name} file: ${file.message}`)];
+    const needs = ROCQ_LIBRARIES.filter(([mark]) => file.includes(mark)).map(([, what]) => what);
+    return [
+      text(`${name}${needs.length > 0 ? `, which needs ${needs.join(" and ")}` : ""}:`),
+      code(file, language, `export-${format}`),
+    ];
+  });
 
 export const svg = (data: string, id?: string): Item => ({
   kind: KIND.svg,
@@ -112,7 +142,9 @@ export function kripkeItems(model: Kripke): Item[] {
 
 /** A finite structure as a table: each symbol and what it means. */
 export function structureItems(structure: Structure): Item[] {
-  const rows: (string | number)[][] = [["domain", `{0, …, ${structure.size - 1}}`]];
+  const { size } = structure;
+  const elements = size > 4 ? `0, 1, …, ${size - 1}` : [...Array(size).keys()].join(", ");
+  const rows: (string | number)[][] = [["domain", `{${elements}}`]];
   for (const c of structure.constants ?? []) rows.push(["constant", JSON.stringify(c)]);
   for (const f of structure.functions ?? []) rows.push(["function", JSON.stringify(f)]);
   for (const [name, tuples] of structure.predicates ?? [])

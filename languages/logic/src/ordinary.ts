@@ -7,8 +7,9 @@
  *             refutes the sequent: a Kripke model as a graph and a table, or
  *             a finite structure as a table
  *   steps     the proof built step by step, a button per rule that applies
- *   table     the truth table (classical, propositional)
- *   tableau   the signed tableau (classical, propositional)
+ *   table     the truth table (propositional). It and the tableau judge in
+ *             classical logic, and say so in a cell of another
+ *   tableau   the signed tableau (propositional)
  *   drawing   the proof, or the Kripke model, as SVG
  *   export    the proof as LaTeX, Typst and Rocq, and as text
  */
@@ -16,8 +17,8 @@ import type { Item, Tree } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { treeOf, inferencesOf } from "./derivation.ts";
 import {
-  code,
   diagnosticsOf,
+  exported,
   failureItems,
   kripkeItems,
   structureItems,
@@ -30,6 +31,7 @@ import {
   type Adapter,
   act,
   type Button,
+  byDeduxit,
   type Candidate,
   type Choices,
   startSession,
@@ -52,7 +54,7 @@ import {
   type Started,
 } from "./wasm.ts";
 
-const tokens: TokenDoc[] = [
+export const tokens: TokenDoc[] = [
   {
     symbols: ["->", "→"],
     title: "implication",
@@ -159,12 +161,8 @@ const goalOf = (view: View, goal: number) =>
   );
 
 const adapter: Adapter = {
-  suite: "ordinary",
+  ...byDeduxit("ordinary"),
   drawing: (session) => deduxit.ordinary_draw(session, SETTINGS),
-  goalText: (view, goal) => {
-    const g = goalOf(view, goal);
-    return g ? `${g.left.join(", ")} ⊢ ${g.right.join(", ")}` : "";
-  },
   choices: (session, view, goal): Choices => {
     const g = goalOf(view, goal);
     if (!g) return { buttons: [], refused: [] };
@@ -302,7 +300,17 @@ async function steps({ doc, fragment }: Context): Promise<Produced> {
   return { status: "ok", items: started.items };
 }
 
-function truthTable({ doc }: Context): Produced {
+/** What a classical method says in a cell of another logic: Run's verdict there may differ. */
+const classically = (method: string, fragment: string): Item[] =>
+  fragment === "classical"
+    ? []
+    : [
+        text(
+          `This ${method} judges in classical logic. Run judges in ${logicName(fragment)}, where fewer sequents are valid.`,
+        ),
+      ];
+
+function truthTable({ doc, fragment }: Context): Produced {
   const statement = attempt(() => statementOf(doc, "classical"));
   if (statement instanceof Failure) return { status: "error", items: failureItems(statement, doc) };
   const outcome = attempt(() =>
@@ -319,6 +327,7 @@ function truthTable({ doc }: Context): Produced {
   return {
     status: "ok",
     items: [
+      ...classically("truth table", fragment),
       text(`${rows.length} rows, ${falsifying.length} falsifying`),
       table(
         [...columns, "sequent"],
@@ -338,7 +347,7 @@ interface TableauNode {
   end?: { kind: string };
 }
 
-function tableau({ doc }: Context): Produced {
+function tableau({ doc, fragment }: Context): Produced {
   const statement = attempt(() => statementOf(doc, "classical"));
   if (statement instanceof Failure) return { status: "error", items: failureItems(statement, doc) };
   const outcome = attempt(() =>
@@ -368,6 +377,7 @@ function tableau({ doc }: Context): Produced {
   return {
     status: "ok",
     items: [
+      ...classically("tableau", fragment),
       text(`${outcome.verdict === "valid" ? "closed" : "open"} tableau`),
       tree(build(0, new Set())),
     ],
@@ -405,19 +415,18 @@ function exports({ doc, fragment }: Context): Produced {
         text("there is no proof to export"),
       ],
     };
-  const items: Item[] = [];
-  for (const format of ["text", "latex", "typst", "rocq"]) {
-    const written = attempt(() =>
-      callText(() => deduxit.ordinary_export(found.session, format, SETTINGS)),
-    );
-    if (!(written instanceof Failure)) items.push(code(written, "text", `export-${format}`));
-  }
-  return { status: "ok", items };
+  return {
+    status: "ok",
+    items: exported(["text", "latex", "typst", "rocq"], (format) =>
+      deduxit.ordinary_export(found.session, format, SETTINGS),
+    ),
+  };
 }
 
 export const ordinary: Suite = {
   vocabulary,
-  tokens,
+  holds: "one sequent",
+  tokens: () => tokens,
   check,
   produce: {
     run,
