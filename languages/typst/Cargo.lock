@@ -2250,11 +2250,14 @@ dependencies = [
 name = "typst-playground"
 version = "0.1.0"
 dependencies = [
+ "comemo",
  "serde_json",
+ "time",
  "typst",
  "typst-ide",
  "typst-layout",
  "typst-svg",
+ "unicode-normalization",
  "wasm-bindgen",
 ]
 

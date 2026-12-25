@@ -29,5 +29,7 @@ self.addEventListener("message", async (event) => {
     const params = { request: id, items: [] };
     self.postMessage(JSON.stringify({ jsonrpc: "2.0", method: "playground/items", params }));
   }
+  const now = new Date();
+  worker.set_clock(now.getTime() / 1000, -60 * now.getTimezoneOffset());
   for (const message of worker.handle(event.data)) self.postMessage(message);
 });

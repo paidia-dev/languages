@@ -4,7 +4,9 @@
 
 use wasm_bindgen::prelude::*;
 
+mod memory;
 pub mod server;
+mod words;
 pub mod world;
 
 #[wasm_bindgen]
@@ -15,6 +17,7 @@ pub struct Worker(server::Server);
 impl Worker {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Worker {
+        memory::watch();
         Worker::default()
     }
 
@@ -26,6 +29,12 @@ impl Worker {
     /// The fonts of `family` also answer to `name`.
     pub fn add_alias(&mut self, name: &str, family: &str) {
         self.0.add_alias(name, family);
+    }
+
+    /// The reader's clock, before each message: seconds since 1970 in UTC, and how many the
+    /// reader's own time is ahead of UTC.
+    pub fn set_clock(&mut self, seconds: f64, ahead: f64) {
+        self.0.set_clock(world::Now { seconds: seconds as i64, ahead: ahead as i64 });
     }
 
     /// One message in, the messages to send out, in order.

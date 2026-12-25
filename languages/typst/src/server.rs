@@ -1,4 +1,4 @@
-//! Typst's server: LSP for the editor and two outputs, by hand (the framework's docs/protocol.md §3–§5).
+//! Typst's server: LSP for the editor and three outputs, by hand (the framework's docs/protocol.md §3–§5).
 //! `Server::handle` takes one JSON-RPC message and returns the messages to send, in order:
 //! no I/O, so `cargo test` drives it as the host would.
 //!
@@ -18,7 +18,8 @@ use typst::text::Font;
 use typst::{World, WorldExt};
 use typst_ide::{CompletionKind, Tooltip, autocomplete, tooltip};
 
-use crate::world::{PlaygroundWorld, Shared, file_id};
+use crate::words;
+use crate::world::{Now, PlaygroundWorld, Shared, file_id};
 
 const NAME: &str = "typst";
 const PROTOCOL_VERSION: u32 = 1;
@@ -59,6 +60,7 @@ pub struct Server {
     fonts: Vec<Font>,
     aliases: Vec<(String, String)>,
     shared: Option<Shared>,
+    now: Now,
     initialized: bool,
 }
 
@@ -120,6 +122,10 @@ fn is_font_default_warning(d: &SourceDiagnostic) -> bool {
         })
 }
 
+/// How many compiles a result that none of them used is kept, as Typst's own `watch` has it.
+/// Without an end the memory grows with every keystroke.
+const KEPT_COMPILES: usize = 10;
+
 /// Compiles the document with the files beside it.
 fn compile(world: PlaygroundWorld, first_line: usize) -> Compiled {
     let typst::diag::Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
@@ -132,6 +138,8 @@ fn compile(world: PlaygroundWorld, first_line: usize) -> Compiled {
         }
     };
     diagnostics.extend(warnings.into_iter().filter(|w| !is_font_default_warning(w)));
+    diagnostics.extend(document.iter().flat_map(|document| words::undrawn(document, &world)));
+    comemo::evict(KEPT_COMPILES);
     Compiled { document, diagnostics, world, first_line }
 }
 
@@ -252,6 +260,10 @@ impl Server {
         self.shared = None;
     }
 
+    pub fn set_clock(&mut self, now: Now) {
+        self.now = now;
+    }
+
     fn shared(&mut self) -> Shared {
         let (fonts, aliases) = (&self.fonts, &self.aliases);
         self.shared.get_or_insert_with(|| Shared::new(fonts.clone(), aliases)).clone()
@@ -284,13 +296,15 @@ impl Server {
     /// Compiles a text as the document `uri`, with the files beside it.
     fn compile(&mut self, uri: &str, source: Source, first_line: Option<usize>) -> Compiled {
         let Context { first_line: told, files } = self.contexts.get(uri).cloned().unwrap_or_default();
-        compile(PlaygroundWorld::new(self.shared(), source, files), first_line.unwrap_or(told))
+        let world = PlaygroundWorld::new(self.shared(), self.now, source, files);
+        compile(world, first_line.unwrap_or(told))
     }
 
-    /// The compile of a document's current text, made once per text.
+    /// The compile of a document's current text, made once per text, and again once the date in it
+    /// may be another.
     fn compiled(&mut self, uri: &str) -> Option<&Compiled> {
         let document = self.documents.get(uri)?;
-        if document.compiled.is_none() {
+        if !document.compiled.as_ref().is_some_and(|c| c.world.now.same_dates(self.now)) {
             let compiled = self.compile(uri, document.source.clone(), None);
             self.documents.get_mut(uri)?.compiled = Some(compiled);
         }
@@ -449,18 +463,9 @@ impl Server {
             "outline" => {
                 let source = compiled.world.main_source();
                 // Half-typed markup parses into a tree with error nodes, whose headings are
-                // not the document's: an error with Typst's own reasons, so that a host keeps
-                // the last outline (the framework's docs/protocol.md §5.2).
+                // not the document's.
                 if source.root().diagnosis().errors {
-                    let errors: Vec<Value> = compiled
-                        .diagnostics
-                        .iter()
-                        .filter(|d| d.severity == Severity::Error)
-                        .map(|d| lsp_diagnostic(compiled, d))
-                        .collect();
-                    return Ok(done("error", vec![json!({
-                        "kind": "application/vnd.playground.diagnostics+json", "data": errors,
-                    })]));
+                    return Ok(errors(compiled));
                 }
                 let mut roots = outline(&source);
                 let tree = match roots.len() {
@@ -471,6 +476,16 @@ impl Server {
                 Ok(done("ok", vec![json!({
                     "kind": "application/vnd.playground.tree+json", "data": tree,
                 })]))
+            }
+            "text" => {
+                let Some(document) = &compiled.document else { return Ok(errors(compiled)) };
+                let world = &compiled.world;
+                let pages: Vec<String> =
+                    document.pages().iter().map(|page| words::of(&page.frame, world)).collect();
+                let text = pages.join("\n\n");
+                let text = text.trim_matches('\n');
+                let text = if text.is_empty() { "The document has no text." } else { text };
+                Ok(done("ok", vec![plain(&format!("{text}\n"))]))
             }
             "run" => Ok(render(compiled)),
             output => Err((INVALID_PARAMS, format!("no output {output}"))),
@@ -490,6 +505,20 @@ fn files(told: &Value) -> Vec<Source> {
         .collect()
 }
 
+/// The answer of an output that has nothing to show of a document with errors: Typst's reasons, so
+/// that a host keeps the last good one (the framework's docs/protocol.md §5.2).
+fn errors(compiled: &Compiled) -> Value {
+    let errors: Vec<Value> = compiled
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| lsp_diagnostic(compiled, d))
+        .collect();
+    done("error", vec![json!({
+        "kind": "application/vnd.playground.diagnostics+json", "data": errors,
+    })])
+}
+
 /// The pages as SVG, and what Typst said; an error with no pages when it failed.
 fn render(compiled: &Compiled) -> Value {
     let diagnostics = lsp_diagnostics(compiled);
@@ -502,10 +531,16 @@ fn render(compiled: &Compiled) -> Value {
             let mut items: Vec<Value> = document
                 .pages()
                 .iter()
-                .map(|page| json!({
-                    "kind": "image/svg+xml",
-                    "data": typst_svg::svg(page, &options),
-                }))
+                .map(|page| {
+                    let svg = typst_svg::svg(page, &options);
+                    let text = words::of(&page.frame, &compiled.world);
+                    if text.is_empty() {
+                        return json!({ "kind": "image/svg+xml", "data": svg });
+                    }
+                    json!({
+                        "kind": "image/svg+xml", "data": words::titled(svg, &text), "text": text,
+                    })
+                })
                 .collect();
             items.extend(report);
             done("ok", items)
@@ -685,6 +720,25 @@ mod tests {
         assert!(said["message"].as_str().unwrap().starts_with("lib/a.typ: "));
         assert_eq!(said["range"]["start"], json!({ "line": 1, "character": 0 }));
         tell(&mut server, 4, json!([]));
+        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "error");
+    }
+
+    #[test]
+    fn today_is_the_readers_and_moves_on() {
+        // 2026-12-25, 23:30 in UTC.
+        let evening = 1_798_241_400;
+        let mut server = Server::default();
+        server.set_clock(Now { seconds: evening, ahead: -3600 });
+        exchange(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" }));
+        let day = |day: u8, offset: &str| format!("#assert.eq(datetime.today({offset}).day(), {day})\n");
+        let text = day(25, "") + &day(26, "offset: 1");
+        exchange(&mut server, json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": { "uri": "playground:///a/a.typ", "version": 1, "text": text } },
+        }));
+        assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "ok");
+        // The same text an hour and a half later: it is the 26th here too.
+        server.set_clock(Now { seconds: evening + 5400, ahead: -3600 });
         assert_eq!(produce(&mut server, "run")[0]["result"]["status"], "error");
     }
 

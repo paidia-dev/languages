@@ -1,13 +1,15 @@
 # The Typst language package (languages/typst, the framework's docs/plan.md D47): Typst's own compiler
 # in the browser. Run shows the document as SVG pages; the editor gets Typst's errors and
-# warnings with ranges, and hover and completion from `typst-ide`; the outline lists the
-# headings.
+# warnings with ranges, and hover and completion from `typst-ide`; the text output has the words of
+# the pages, which are pictures (docs/plan.md L89); the outline lists the headings.
 #
-#   engines.typst pkgs { fonts ? …, fontAliases ? …, mathFont ? "STIX Two Math"; id ? ; name ? ; aliases ? }
+#   engines.typst pkgs { fonts ? …, extraFonts ? [ ], fontAliases ? …, mathFont ? "STIX Two Math"; id ? ; name ? ; aliases ? }
 #       The package directory built by `lib.mkLanguage'.
 #         fonts    a list of `{ package, files, license, licenseText, notice }': the font
 #                  files to ship (names inside `package'/share/fonts), their SPDX licence,
 #                  its text and a copyright line. The default is the set below.
+#         extraFonts  more such fonts, for a script that those lack: Typst takes them for each
+#                  character that a document's own font does not have.
 #         fontAliases  a list of `[ name family ]': the family's fonts also answer to `name'.
 #                  Typst's own defaults (Libertinus Serif for text, DejaVu Sans Mono for
 #                  code, New Computer Modern Math for formulas) are fonts the repository
@@ -21,7 +23,7 @@
 #   packages.typst-worker    server.js (wasm-bindgen's glue, then glue.js) and the module
 #   packages.typst-grammar   Shiki's Typst grammar, from tinymist, with its licence
 #   checks.typst-conformance the conformance kit: an error, hover, completion, every example
-#   checks.typst-examples    the examples again (languages/typst/check.ts)
+#   checks.typst-examples    the examples again, and what Typst says and draws (languages/typst/check.ts)
 #   checks.typst-tests       `cargo test', natively
 #   checks.typst-wasm-bindgen
 #                            wasm-bindgen-cli, which writes the glue, is the version
@@ -44,7 +46,8 @@
 #
 # Fonts: Typst draws nothing without fonts. The package ships Caladea (Apache-2.0) for text,
 # Open Sans (Apache-2.0) as a sans, Go Mono (BSD-3-Clause) for code and STIX Two Math
-# (OFL-1.1, which the author allowed for fonts, 2026-12-02) for formulas (the framework's docs/plan.md D47).
+# (OFL-1.1, which the author allowed for fonts, 2026-12-02) for formulas (the framework's
+# docs/plan.md D47), and Libertinus Mono (OFL-1.1) for the mark of a nested list, which the others lack.
 #
 # Licences: Typst and its crates are Apache-2.0, MIT, BSD, Zlib, Unicode-3.0 and alike
 # (typst.THIRD-PARTY-NOTICES.txt names every crate the module links, with its licence and its text).
@@ -121,6 +124,14 @@ let
       licenseText = "${pkgs.spdx-license-list-data.text}/text/OFL-1.1.txt";
       notice = "STIX Two Math, Copyright 2001-2021 The STIX Fonts Project Authors";
     }
+    {
+      # Small, and the one here with `‣', the mark of a list in a list.
+      package = pkgs.libertinus;
+      files = [ "LibertinusMono-Regular.otf" ];
+      license = "OFL-1.1";
+      licenseText = "${pkgs.spdx-license-list-data.text}/text/OFL-1.1.txt";
+      notice = "Libertinus Mono, Copyright 2012-2024 The Libertinus Project Authors";
+    }
   ];
   defaultAliases = [
     [
@@ -137,6 +148,7 @@ let
     pkgs:
     {
       fonts ? defaultFonts pkgs,
+      extraFonts ? [ ],
       fontAliases ? defaultAliases,
       mathFont ? "STIX Two Math",
     }:
@@ -144,8 +156,9 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) typst-grammar typst-notices typst-worker;
 
-      fontFiles = lib.concatMap (f: f.files) fonts;
-      licenses = lib.unique (map (f: f.license) fonts);
+      allFonts = fonts ++ extraFonts;
+      fontFiles = lib.concatMap (f: f.files) allFonts;
+      licenses = lib.unique (map (f: f.license) allFonts);
       examples = builtins.filter (e: mathFont != null || e.path != "examples/formula.typ") base.examples;
 
       source = base // {
@@ -226,7 +239,7 @@ let
         cp ${typst-grammar}/typst.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "typst" ])} $out/typst.tmLanguage.LICENSE
         cp ${fontsJson} $out/fonts.json
-        ${lib.concatMapStrings installFont fonts}
+        ${lib.concatMapStrings installFont allFonts}
         ${lib.concatMapStrings (e: "cp ${root + "/${e.path}"} $out/${e.path}\n") examples}
       '';
     in

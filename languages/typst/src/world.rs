@@ -1,10 +1,11 @@
 //! The world a Typst document compiles in: one main file, the files beside it by name,
-//! and the package's fonts. No file system, no packages, no network, no clock.
+//! the package's fonts, and the reader's date. No file system, no packages, no network.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use typst::diag::{FileError, FileResult};
+use time::OffsetDateTime;
+use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
@@ -56,25 +57,57 @@ pub fn file_id(name: &str) -> FileId {
     RootedPath::new(VirtualRoot::Project, path).intern()
 }
 
+/// The reader's clock.
+#[derive(Clone, Copy, Default)]
+pub struct Now {
+    /// Seconds since 1970 in UTC.
+    pub seconds: i64,
+    /// How many seconds the reader's own time is ahead of UTC.
+    pub ahead: i64,
+}
+
+impl Now {
+    fn date(self, offset: Option<Duration>) -> Option<Datetime> {
+        let ahead = offset.map_or(self.ahead, |offset| offset.seconds() as i64);
+        let date = OffsetDateTime::from_unix_timestamp(self.seconds.checked_add(ahead)?).ok()?.date();
+        Datetime::from_ymd(date.year(), date.month().into(), date.day())
+    }
+
+    /// Whether no time zone has begun another day since: they are whole quarters of an hour apart.
+    pub fn same_dates(self, other: Now) -> bool {
+        self.ahead == other.ahead && self.seconds.div_euclid(900) == other.seconds.div_euclid(900)
+    }
+}
+
 pub struct PlaygroundWorld {
     shared: Shared,
+    pub now: Now,
     main: FileId,
     sources: HashMap<FileId, Source>,
 }
 
 impl PlaygroundWorld {
     /// `main` is the document; `extra` are the files beside it that `#import` and `#include` reach.
-    pub fn new(shared: Shared, main: Source, extra: Vec<Source>) -> PlaygroundWorld {
+    pub fn new(shared: Shared, now: Now, main: Source, extra: Vec<Source>) -> PlaygroundWorld {
         let id = main.id();
         let mut sources: HashMap<FileId, Source> =
             extra.into_iter().map(|s| (s.id(), s)).collect();
         sources.insert(id, main);
-        PlaygroundWorld { shared, main: id, sources }
+        PlaygroundWorld { shared, now, main: id, sources }
     }
 
     /// The document.
     pub fn main_source(&self) -> Source {
         self.sources[&self.main].clone()
+    }
+
+    fn find(&self, id: FileId) -> FileResult<&Source> {
+        self.sources.get(&id).ok_or_else(|| match id.root() {
+            VirtualRoot::Package(_) => FileError::Package(PackageError::Other(Some(
+                "a playground has no packages, neither Typst Universe's nor local ones".into(),
+            ))),
+            _ => FileError::NotFound(id.vpath().get_without_slash().into()),
+        })
     }
 }
 
@@ -92,26 +125,19 @@ impl World for PlaygroundWorld {
     }
 
     fn source(&self, id: FileId) -> FileResult<Source> {
-        self.sources
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| FileError::NotFound(id.vpath().get_without_slash().into()))
+        self.find(id).cloned()
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        self.sources
-            .get(&id)
-            .map(|s| Bytes::from_string(s.text().to_string()))
-            .ok_or_else(|| FileError::NotFound(id.vpath().get_without_slash().into()))
+        self.find(id).map(|s| Bytes::from_string(s.text().to_string()))
     }
 
     fn font(&self, index: usize) -> Option<Font> {
         self.shared.fonts.get(index).cloned()
     }
 
-    /// The worker has no clock a document may see: `datetime.today()` is an error.
-    fn today(&self, _offset: Option<Duration>) -> Option<Datetime> {
-        None
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
+        self.now.date(offset)
     }
 }
 
