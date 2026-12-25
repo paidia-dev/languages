@@ -10,7 +10,6 @@
  */
 import type { Item, Range } from "@paidia/protocol";
 import { type Produced, type ProduceContext, serve } from "@paidia/worker";
-import { printer, type Stream } from "../print.ts";
 import type { Ran } from "./commands.ts";
 import { pieces, READABLE } from "./diagnostics.ts";
 import { linkerErrors } from "./linker.ts";
@@ -28,7 +27,7 @@ const OPTIMIZE = "-O0";
 /** clang's option for the lines that a listing's parts come from. */
 const LINES_ONLY = "-gline-tables-only";
 
-const ansi = (stream: Stream, text: string): Item => ({
+const ansi = (stream: "stdout" | "stderr", text: string): Item => ({
   kind: "text/x-ansi",
   data: { stream, text },
 });
@@ -77,7 +76,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
   };
 
   const run = async (context: ProduceContext): Promise<Produced> => {
-    const { emit, step, stdin = "", argv = [], signal } = context;
+    const { emit, print, step, stdin = "", argv = [], signal } = context;
     const source = sourceOf(context);
     step("compiling");
     const compiled = await compile(source, [OPTIMIZE, ...CHECKED, "-c", "-o", "main.o"]);
@@ -89,7 +88,6 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     if (!program) return "error";
     signal.throwIfAborted();
     step("the program");
-    const { print, flush } = printer(emit);
     const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
     let undefinedBehaviour = false;
     const ended = await runProgram(program, {
@@ -99,16 +97,15 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
         const stream = fd === 1 ? "stdout" : "stderr";
         print(stream, decoders[stream].decode(bytes, { stream: true }));
       },
-      beforeSleep: flush,
+      // Sends what was printed.
+      beforeSleep: () => emit([]),
       onUndefined: (message, file, line, column) => {
         undefinedBehaviour = true;
-        flush();
         const place = file === "" ? "" : `${file}:${line}:${column}`;
         const at = source.position(file, line, column);
         emit([ending(error(place, "runtime error", message, at && source.token(at)))]);
       },
     });
-    flush();
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (undefinedBehaviour) return "error";

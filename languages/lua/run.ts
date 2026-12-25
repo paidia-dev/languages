@@ -28,8 +28,6 @@ import {
 } from "./messages.ts";
 import PRELUDE from "./prelude.lua?raw";
 
-type Stream = "stdout" | "stderr";
-
 async function start(): Promise<Server> {
   const [engine, libraries] = await Promise.all([
     fetch("lua.wasm")
@@ -46,32 +44,14 @@ async function start(): Promise<Server> {
     name: "lua",
     version: engine.version,
     produce: {
-      run: ({ document, emit, stdin, argv }) => {
-        let pending: { stream: Stream; text: string } | undefined;
-        // Output is sent at most every 40 ms, but the first write at once: a
-        // program that then never ends (the timeout) still shows it.
-        let flushed = Number.NEGATIVE_INFINITY;
-        const flush = () => {
-          if (pending === undefined) return;
-          const item: Item = { kind: "text/x-ansi", data: pending };
-          pending = undefined;
-          flushed = performance.now();
-          emit([item]);
-        };
-        const outcome = (() => {
-          try {
-            const write = (stream: number, text: string) => {
-              const name: Stream = stream === 2 ? "stderr" : "stdout";
-              if (pending !== undefined && pending.stream !== name) flush();
-              pending = { stream: name, text: (pending?.text ?? "") + text };
-              if (performance.now() - flushed > 40) flush();
-            };
-            const before = preamble({ stdin, argv, available: modules }) + PRELUDE;
-            return engine.run(before, document.text, write, files);
-          } finally {
-            flush();
-          }
-        })();
+      run: ({ document, print, stdin, argv }) => {
+        const before = preamble({ stdin, argv, available: modules }) + PRELUDE;
+        const outcome = engine.run(
+          before,
+          document.text,
+          (stream, text) => print(stream === 2 ? "stderr" : "stdout", text),
+          files,
+        );
         if (outcome.status === 0) return "ok";
 
         const message = tidyTraceback(programLines(outcome.text, document.firstLine));

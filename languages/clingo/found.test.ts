@@ -30,8 +30,6 @@ function shown(
   const found = new Found(
     {
       emit: (part, more) => void items.set(part, [...(items.get(part) ?? []), ...more]),
-      step: () => {},
-      end: () => {},
     },
     program,
   );
@@ -328,7 +326,7 @@ describe("the statistics", () => {
 });
 
 test("the last answer set is printed when clingo stopped printing and did not end", () => {
-  const found = new Found({ emit: () => {}, step: () => {}, end: () => {} }, "");
+  const found = new Found({ emit: () => {} }, "");
   for (const report of costing(3, 1)) found.add(report);
   const sentence = `The last answer set is the best found, not proven optimal: ${LATE}.\n`;
   expect(found.late(LATE)).toBe(sentence);

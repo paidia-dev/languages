@@ -273,7 +273,6 @@ in
               ]
             ++ [
               tests.shared
-              ../../languages/print.ts
             ];
           script = "node languages/erlang/build.ts $TMPDIR/workers languages/elixir/{lsp,run}.ts";
           installPhase = "cp -r $TMPDIR/workers $out";

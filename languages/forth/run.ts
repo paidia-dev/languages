@@ -13,7 +13,6 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { printer } from "../print.ts";
 import { type Failure, type Gforth, interpret } from "./engine.ts";
 
 /** The rows of a stack a table shows. */
@@ -63,8 +62,7 @@ async function start(): Promise<Server> {
   return {
     name: "forth",
     produce: {
-      run: ({ document: { text, firstLine }, stdin, emit }) => {
-        const { print, flush } = printer(emit);
+      run: ({ document: { text, firstLine }, stdin, print }) => {
         let last = "\n";
         const out = (stream: "stdout" | "stderr", said: string) => {
           last = said;
@@ -100,7 +98,6 @@ async function start(): Promise<Server> {
         sayNotes();
         if (failure) {
           out("stderr", `${onNewLine()}${explain(failure, firstLine)}`);
-          flush();
           const { message, at } = failure;
           if (!at) return { status: "error" };
           const range = {
@@ -117,7 +114,6 @@ async function start(): Promise<Server> {
             ],
           };
         }
-        flush();
         return {
           status: "ok",
           items: [

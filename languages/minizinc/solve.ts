@@ -10,7 +10,6 @@
  */
 import type { Item } from "@paidia/protocol";
 import { GAVE_UP, launchWithin, type Said } from "../command.ts";
-import { printer } from "../print.ts";
 import type { Start } from "../shared-run.ts";
 import { count, ending, Room } from "../show.ts";
 import { Found, stoppedAfter } from "./found.ts";
@@ -133,8 +132,6 @@ export function solve(engine: Engine, input: Input): Start<Part> {
     const { argv, firstLine } = input;
     const { ms, whole } = limitOf(argv);
     const text = new Text(argv, firstLine);
-    const { print, flush } = printer((items) => sink.emit("run", items));
-    let pending: ReturnType<typeof setTimeout> | undefined;
     const room = new Room();
     /** Whether the last line that was printed has not ended. */
     let open = false;
@@ -143,19 +140,9 @@ export function solve(engine: Engine, input: Input): Start<Part> {
       const { text: fits, full } = room.take(words);
       if (fits !== "") {
         open = !fits.endsWith("\n");
-        print(stream, fits);
+        sink.print("run", stream, fits);
       }
-      if (full) print("stderr", full);
-      // What the printer keeps for the next line goes out if none comes.
-      pending ??= setTimeout(() => {
-        pending = undefined;
-        flush();
-      }, 50);
-    };
-    const settle = () => {
-      clearTimeout(pending);
-      pending = undefined;
-      flush();
+      if (full) sink.print("run", "stderr", full);
     };
 
     const found = new Found(sink, argv, whole ? ms : undefined);
@@ -207,7 +194,6 @@ export function solve(engine: Engine, input: Input): Start<Part> {
           type === "error" && /cannot handle constraint|not supported by/.test(message),
       );
       if (refused) say("stderr", notTheModel(argv, refused.message));
-      settle();
       sink.emit("run", marks(problems, input.text));
       found.finish(why);
     }
@@ -234,10 +220,7 @@ export function solve(engine: Engine, input: Input): Start<Part> {
         ended: (status) => {
           release();
           const early = status === 0 ? found.early() : undefined;
-          if (early) {
-            settle();
-            sink.emit("run", [ending(`${early}\n`)]);
-          }
+          if (early) sink.emit("run", [ending(`${early}\n`)]);
           finish(
             status === 0 ? undefined : "MiniZinc found an error, which the first output shows",
           );
@@ -253,7 +236,6 @@ export function solve(engine: Engine, input: Input): Start<Part> {
         late: () => {
           const why = stoppedAfter(ms);
           release();
-          settle();
           sink.emit("run", [ending(`${found.says(why)}\n`)]);
           finish(why);
           sink.end("ok");

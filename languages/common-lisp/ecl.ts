@@ -3,7 +3,6 @@
  * called: `ecl.js` is Emscripten's loader, which defines `createEcl`, and `driver.lisp` what is
  * asked of the Lisp.
  */
-import type { Stream } from "../print.ts";
 
 /** The most memory a program's data can take. */
 const HEAP = 512 * 1024 * 1024;
@@ -66,7 +65,7 @@ export interface Files {
 
 /** Where what a program prints goes, and what the driver tells. */
 export interface Host {
-  print(stream: Stream, text: string): void;
+  print(stream: "stdout" | "stderr", text: string): void;
   told(what: string, text: string): void;
   /** The program sleeps next. */
   waiting?(): void;

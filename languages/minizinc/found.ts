@@ -58,7 +58,7 @@ const NONE: Record<string, string> = {
 };
 
 export class Found {
-  readonly #sink: Sink<"solution" | "optimization" | "statistics" | "flatzinc">;
+  readonly #sink: Pick<Sink<"solution" | "optimization" | "statistics" | "flatzinc">, "emit">;
   readonly #keepObjective: boolean;
   /** Whether the reader asked for all solutions. */
   readonly #all: boolean;
@@ -86,7 +86,7 @@ export class Found {
 
   /** `argv`: the reader's arguments. `limit`: the milliseconds the whole run may take. */
   constructor(
-    sink: Sink<"solution" | "optimization" | "statistics" | "flatzinc">,
+    sink: Pick<Sink<"solution" | "optimization" | "statistics" | "flatzinc">, "emit">,
     argv: string[],
     limit: number | undefined,
   ) {

@@ -1449,6 +1449,8 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 - **Output comes at once,** line by line; only a program that prints more than 200 lines at a time
   has them collected, every 40 ms (`languages/print.ts`). So what it printed before an endless loop
   is shown, but for a line without its end, also after `fflush`: only whole lines are sent.
+  **Amended 2026-12-25 (L75).** The framework's `print()` sends it: a line without its end is shown too
+  once the program flushes it, and it is after 500 writes at a time that they are collected.
 - **Templates and `constexpr` functions** nest 256 deep, in the editor and in a run. clang allows
   1024 and 512, and fills the browser's stack before that: by the form of the code, clangd from 400
   on, and a clang that has just started, whose code is still the slow kind, from 200 on in Chromium
@@ -1522,6 +1524,9 @@ Each run sends what it prints in whole lines (`languages/print.ts`). The first 2
 once, and one more for each 40 ms after that; the others wait for the next one that may go, or for
 the program's end. So a program that prints and then never ends has shown its lines, but for the
 last ones of a longer burst and a line it did not finish.
+
+**Amended 2026-12-25 (L75).** `languages/print.ts` is gone. The framework's `print()` sends each write as it
+comes, the first 500 at once and later ones every 40 ms, so an unfinished line is shown too.
 
 **WebAssembly (`wat`).** The text format, WebAssembly 3.0, checked by wasm-tools and run by the
 browser's own engine.
@@ -4093,7 +4098,8 @@ Checked by the unit tests, the conformance kit and the examples of each, `clingo
 - **Files marked `lazy`.** `assemble` takes the mark, so C++'s modules are marked in its source, no
   longer by an edit of the built manifest. The framework still loads every file at a worker's start.
 - **Left as they are:** each package's own gathering of prints, which `print()` could replace, and
-  outputs that could declare `parts`.
+  outputs that could declare `parts`. **Amended 2026-12-25 (L75).** The gathering that several packages
+  shared is gone, and Lua's.
 
 ### L57. Rzk and Twelf (2026-12-22)
 
@@ -5304,3 +5310,11 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   assembly. A language whose brackets hold every block names none. Left out: a word that also ends a block's end
   (Fortran's `do`, for `end do`), and one after which the lines stay where they are (`with` of F# and OCaml, Nix's `in`).
   Haskell's `->` is there for its alternatives and functions, though it also ends the lines of a long type.
+- **One printer.** `languages/print.ts`, which gathered whole lines for nine workers, is gone, and so is Lua's
+  own buffer: the framework's `print()` does it, also for a program that never yields. A part of a line may
+  come before its end. clingo, MiniZinc and Nix, whose outputs share a run, print through
+  `languages/shared-run.ts`, which hands each write to the `print()` of the output that shows it and keeps
+  the text for one that asks later. A Common Lisp program has a worker of its own, which gathers what it
+  sends to the run's by the same count (500 writes, and one more for each 40 ms): a loop that prints without
+  end would send faster than the other reads, and a Stop would wait. More than ten
+  languages still gather what their programs print by themselves, Go, PHP and Ruby among them.

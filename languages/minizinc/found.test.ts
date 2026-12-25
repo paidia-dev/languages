@@ -38,8 +38,6 @@ function shown(messages: Message[], { argv = [], why, heard = "" }: Case = {}) {
   const found = new Found(
     {
       emit: (part, more) => void items.set(part, [...(items.get(part) ?? []), ...more]),
-      step: () => {},
-      end: () => {},
     },
     argv,
     LIMIT,
@@ -314,6 +312,9 @@ test("a run that is ended at its limit prints the best solution it had", async (
   )({
     emit: (part, items) => {
       if (part === "run") for (const { data } of items) printed += (data as { text: string }).text;
+    },
+    print: (_part, _stream, text) => {
+      printed += text;
     },
     step: () => {},
     end: (status) => {

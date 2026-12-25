@@ -26,6 +26,18 @@ function expect(name: string, got: string, want: string[], not: string[] = []) {
   );
 }
 
+/** What the items hold, each as JSON: what a stream gets in pieces is one text, as on a page. */
+function datas(items: readonly Item[]): string[] {
+  const all: Item["data"][] = [];
+  for (const { kind, data } of items) {
+    const [last, next] = [all.at(-1), data] as { stream?: string; text: string }[];
+    if (kind === "text/x-ansi" && last?.stream && next && last.stream === next.stream)
+      all[all.length - 1] = { stream: last.stream, text: last.text + next.text };
+    else all.push(data);
+  }
+  return all.map((data) => JSON.stringify(data));
+}
+
 /** A `main` of these lines, whose first is the text's second. */
 const main = (...lines: string[]) => `define i32 @main() {\n  ${lines.join("\n  ")}\n}\n`;
 const PRINT = `@number = constant [4 x i8] c"%d\\0A\\00"\ndeclare i32 @printf(ptr, ...)\n`;
@@ -538,7 +550,7 @@ for (const { name, output = "run", options, text, want, not } of cases) {
     TIMEOUT,
   );
   run.notify("textDocument/didClose", { textDocument: { uri } });
-  const got = [status, ...items.map((i) => JSON.stringify(i.data))].join("\n");
+  const got = [status, ...datas(items)].join("\n");
   // Colours, and the code's own quotes.
   expect(`${output}: ${name}`, got.replaceAll(/\\u001b\[\d*m/g, ""), want, not);
 }
@@ -573,7 +585,7 @@ const texts = async (output: string, uri: string, code: string, hidden: number, 
     TIMEOUT,
   );
   run.notify("textDocument/didClose", { textDocument: { uri } });
-  return items.map((i) => JSON.stringify(i.data)).join("");
+  return datas(items).join("");
 };
 const WRONG = `${PRINT}${DIVIDE.replace("%q\n", "%q ; the end\n")}`;
 for (const output of ["run", "interpreter", "wasm", "optimized", "passes"]) {
@@ -654,8 +666,8 @@ const ended = await run
   );
 expect(
   "what a program printed before it computed for ever is shown",
-  [ended, ...shown.map((i) => (i.data as { text: string }).text)].join("|"),
-  ["timeout|1\n|2\n"],
+  [ended, ...datas(shown)].join("|"),
+  ['timeout|{"stream":"stdout","text":"1\\n2\\n"}'],
 );
 await run.close();
 

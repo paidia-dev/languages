@@ -2,7 +2,6 @@
  * The worker a program runs in. Each run has one of its own (./execute.ts), which starts ECL and
  * ends with the run: whatever the program redefines, fills or never ends, no other run sees.
  */
-import { printer } from "../print.ts";
 import { type Ecl, type Ending, type Files, startEcl } from "./ecl.ts";
 import type { Item } from "@paidia/protocol";
 
@@ -41,8 +40,17 @@ export interface End {
   macro?: string;
 }
 
-/** What it sends: items as they come, that it waits for a line, then how the call ended. */
-export type Said = { items: Item[] } | { asks: true } | { end: End };
+/** What the program printed on one stream. */
+interface Printed {
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+/**
+ * What it sends: what the program prints and other items, as they come, that it waits for a line, then
+ * how the call ended.
+ */
+export type Said = { printed: Printed[] } | { items: Item[] } | { asks: true } | { end: End };
 
 const scope = globalThis as unknown as EventTarget & { postMessage(said: Said): void };
 
@@ -53,8 +61,39 @@ let answer: (line: string | null) => void = () => {};
 /** Whether something was printed since the form that is evaluated began. */
 let printed = false;
 
-const send = (items: Item[]) => scope.postMessage({ items });
-const { print, flush } = printer(send);
+/**
+ * So many writes are sent as they come, and one more for each `GATHER_MS`, as the `print()` of a run
+ * does it, which this worker does not have; the others wait for the next that may go. A loop that prints
+ * without end would else send faster than the run's worker reads, and a Stop would wait behind it all.
+ */
+const SINGLY = 500;
+const GATHER_MS = 40;
+
+/** What waits, in the order written: one text until the stream changes. */
+let pending: Printed[] = [];
+/** How many writes may go now, counted at `counted`. */
+let left = SINGLY;
+let counted = performance.now();
+const flush = () => {
+  if (pending.length > 0) scope.postMessage({ printed: pending });
+  pending = [];
+};
+const print = (stream: Printed["stream"], text: string) => {
+  const last = pending.at(-1);
+  if (last?.stream === stream) last.text += text;
+  else pending.push({ stream, text });
+  const now = performance.now();
+  left = Math.min(SINGLY, left + (now - counted) / GATHER_MS);
+  counted = now;
+  if (left < 1) return;
+  left--;
+  flush();
+};
+/** What is printed before it is sent first. */
+const send = (said: Said) => {
+  flush();
+  scope.postMessage(said);
+};
 
 const failure = (): Failure => {
   end.failure ??= { message: "", calls: [] };
@@ -70,18 +109,18 @@ const TOLD: Record<string, (text: string) => void> = {
     printed = false;
   },
   value: (text) => {
-    flush();
     const lines = text.split("\0").map((value) =>
       // A string's own lines stay as they are.
       value.startsWith('"') ? `=> ${value}\n` : `=> ${value.replaceAll("\n", "\n   ")}\n`,
     );
-    send([{ kind: "text/plain", data: lines.join("") }]);
+    send({ items: [{ kind: "text/plain", data: lines.join("") }] });
   },
   // `nil', or what a function printed: no news after something was printed.
   echo: (text) => {
     if (!printed) TOLD["value"]?.(text);
   },
-  code: (text) => send([{ kind: "application/vnd.playground.code+json", data: { text } }]),
+  code: (text) =>
+    send({ items: [{ kind: "application/vnd.playground.code+json", data: { text } }] }),
   message: (text) => {
     failure().message = text;
   },
@@ -115,8 +154,7 @@ scope.addEventListener("message", async (event) => {
       told: (what, text) => TOLD[what]?.(text),
       waiting: flush,
       input: () => {
-        flush();
-        scope.postMessage({ asks: true });
+        send({ asks: true });
         return new Promise((resolve) => {
           answer = resolve;
         });
@@ -129,6 +167,5 @@ scope.addEventListener("message", async (event) => {
     return;
   }
   const ending = await (await ecl)?.call(order.call, order.request);
-  flush();
-  scope.postMessage({ end: { ...end, ...(ending ? { ending } : {}) } });
+  send({ end: { ...end, ...(ending ? { ending } : {}) } });
 });

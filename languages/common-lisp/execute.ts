@@ -3,7 +3,7 @@
  * never ends is stopped with its worker, and the next run finds ECL as it always starts. The
  * worker of the next run is started when a run has ended.
  */
-import type { Item } from "@paidia/protocol";
+import type { ProduceContext } from "@paidia/worker";
 import { nested } from "../nested.ts";
 import type { Files } from "./ecl.ts";
 import { fetchLibraries } from "./libraries.ts";
@@ -12,7 +12,7 @@ import type { End, Order, Said } from "./program.ts";
 export type Execute = (
   call: string,
   request: string,
-  emit: (items: Item[]) => void,
+  shown: Pick<ProduceContext, "emit" | "print">,
   signal: AbortSignal,
   /** The next line of the input, for a program that was given no text. */
   input?: () => Promise<string | null>,
@@ -36,7 +36,7 @@ export async function loadExecute(): Promise<Execute> {
   };
   let spare: ReturnType<typeof ready> | undefined = ready();
 
-  return async (call, request, emit, signal, input = async () => null) => {
+  return async (call, request, { emit, print }, signal, input = async () => null) => {
     const worker = spare ?? ready();
     spare = undefined;
     try {
@@ -49,7 +49,9 @@ export async function loadExecute(): Promise<Execute> {
             if ("end" in said) resolve(said.end);
             else if ("asks" in said)
               input().then((line) => worker.send({ line } satisfies Order), reject);
-            else if (!signal.aborted) emit(said.items);
+            else if ("printed" in said)
+              for (const { stream, text } of said.printed) print(stream, text);
+            else emit(said.items);
           },
           (message) =>
             resolve({

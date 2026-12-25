@@ -14,9 +14,12 @@ export type Status = "ok" | "error";
 /** As many runs are kept; past them, those that ended go, the oldest first. */
 const MAX_KEPT = 16;
 
-/** Who shows a part: gets its items and the name of what is being done. */
+type Stream = "stdout" | "stderr";
+
+/** Who shows a part: the context of a request (`ProduceContext`), as far as a run uses it. */
 export interface Reader {
   emit(items: Item[]): void;
+  print(stream: Stream, text: string): void;
   step(name: string): void;
 }
 
@@ -24,6 +27,8 @@ export interface Reader {
 export interface Sink<P extends string> {
   /** Shows items; one with `op: "replace"` takes the place of the one with its `id`. */
   emit(part: P, items: Item[]): void;
+  /** Shows what the program prints, at each write. */
+  print(part: P, stream: Stream, text: string): void;
   /** Names what is being done. The host counts its limit from the last step it heard of. */
   step(name: string): void;
   /** Ends the run; what is emitted later is dropped. */
@@ -52,6 +57,8 @@ class SharedRun<P extends string> {
   readonly #taken = new Set<P>();
   #stopped = false;
   readonly #items = new Map<P, Item[]>();
+  /** Of a part whose last item is what the program printed: that text, which the next write goes on. */
+  readonly #printed = new Map<P, { stream: Stream; text: string }>();
   readonly #readers = new Map<Reader, P>();
   readonly #status: Promise<Status>;
   #end: (status: Status) => void = () => {};
@@ -70,7 +77,19 @@ class SharedRun<P extends string> {
       emit: (part, items) => {
         if (this.#ended || items.length === 0) return;
         this.#items.set(part, add(this.#items.get(part) ?? [], items));
+        this.#printed.delete(part);
         for (const [reader, own] of this.#readers) if (own === part) reader.emit(items);
+      },
+      print: (part, stream, text) => {
+        if (this.#ended || text === "") return;
+        const last = this.#printed.get(part);
+        if (last?.stream === stream) last.text += text;
+        else {
+          const data = { stream, text };
+          this.#items.set(part, add(this.#items.get(part) ?? [], [{ kind: "text/x-ansi", data }]));
+          this.#printed.set(part, data);
+        }
+        for (const [reader, own] of this.#readers) if (own === part) reader.print(stream, text);
       },
       step: (name) => {
         if (this.#ended) return;
@@ -113,6 +132,8 @@ class SharedRun<P extends string> {
     if (this.#step !== "" && !this.#ended) reader.step(this.#step);
     const items = this.#items.get(part);
     if (items) reader.emit([...items]);
+    // The reader has that text: a later write is another item.
+    this.#printed.delete(part);
     this.#readers.set(reader, part);
     let cancelled = false;
     const aborted = new Promise<Status>((resolve) => {

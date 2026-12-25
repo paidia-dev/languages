@@ -262,7 +262,6 @@ in
         jq-workers = config.npmTask {
           name = "jq-workers";
           files = [
-            ../../languages/print.ts
           ]
           ++ map (f: root + "/${f}") [
             "build.ts"

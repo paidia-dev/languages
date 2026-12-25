@@ -47,7 +47,11 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect
     .poll(() => editor.getAttribute("data-ran"), { timeout: 60_000 })
-    .toMatch(/\["top",1,"\$1"\],\["1",2,"\$2"\],\["2",1,"\$1"\].*\["top",1.5\].*"144 "/);
+    .toMatch(/\["top",1,"\$1"\],\["1",2,"\$2"\],\["2",1,"\$1"\].*\["top",1.5\]/);
+  const { streamed } = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as {
+    streamed: { data: { text: string } }[];
+  };
+  expect(streamed.map((i) => i.data.text).join("")).toBe("144 ");
 
   // Gforth's errors, also the ones that stand in for memory protection. Playwright's headless
   // Chromium lacks V8's handler of memory faults, so a real one ends its page there; the check

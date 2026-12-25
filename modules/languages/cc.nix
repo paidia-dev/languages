@@ -400,7 +400,6 @@ in
           name = "cc-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
-            ../../languages/print.ts
             ../../languages/program-module.ts
             ../../languages/native-server.ts
           ];

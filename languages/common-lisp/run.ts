@@ -149,7 +149,8 @@ async function start(): Promise<Server> {
       const end = await execute(
         call,
         `(:definitions (${sources(text, top.start).join(" ")}) :form ${source(text, start, form)})`,
-        (some) => items.push(...some),
+        // Only the code is shown, not what the definitions print.
+        { emit: (some) => items.push(...some) > 0, print: () => true },
         signal,
       );
       const failed = report(end, document).filter((i) => i.kind !== DIAGNOSTICS);
@@ -191,7 +192,7 @@ async function start(): Promise<Server> {
     sideBySide: ["run", "expand", "bytecode"],
     produce: {
       async run(given) {
-        const { document, stdin, argv, emit, input, signal } = given;
+        const { document, stdin, argv, emit, print, input, signal } = given;
         const { text, codeStart } = document;
         // The values of what the reader does not see are not shown.
         const shown = [...text.slice(0, codeStart)].length;
@@ -199,7 +200,7 @@ async function start(): Promise<Server> {
           "run",
           // The page's text goes in whole; without one each line that the program reads is asked for.
           `(:parts ((${lisp(MAIN)} ${lisp(text)} ${shown})) :input ${stdin ? lisp(stdin) : "nil"} :arguments (${(argv ?? []).map(lisp).join(" ")}))`,
-          emit,
+          { emit, print },
           signal,
           input,
         );

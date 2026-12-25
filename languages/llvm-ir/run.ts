@@ -13,7 +13,6 @@ import type { Item, Range } from "@paidia/protocol";
 import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { wasmText } from "../cc/listing.ts";
 import { runProgram } from "../cc/program.ts";
-import { printer, type Stream } from "../print.ts";
 import { linkerErrors } from "./linker.ts";
 import { type Finding, findings, untouched } from "./messages.ts";
 import { type Asked, asked, type Pass } from "./passes.ts";
@@ -43,7 +42,7 @@ const RED = "\x1b[31m";
 const MAGENTA = "\x1b[35m";
 const PLAIN = "\x1b[0m";
 
-const ansi = (stream: Stream, text: string): Item => ({
+const ansi = (stream: "stdout" | "stderr", text: string): Item => ({
   kind: "text/x-ansi",
   data: { stream, text },
 });
@@ -119,7 +118,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
   };
 
   const run = async (context: ProduceContext): Promise<Produced> => {
-    const { emit, step, stdin = "", argv = [], signal, options } = context;
+    const { emit, print, step, stdin = "", argv = [], signal, options } = context;
     const { source, found, refused } = read(context);
     if (refused.length > 0) return { status: "error", items: refused };
     const { text, wide, noStart } = reader.prepare("run", source.text, small(options["optimize"]));
@@ -139,7 +138,6 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     if (errors.length > 0 || !program) return "error";
     signal.throwIfAborted();
     step("the program");
-    const { print, flush } = printer(emit);
     const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
     let explained = false;
     const ended = await runProgram(program, {
@@ -149,18 +147,17 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
         const stream = fd === 1 ? "stdout" : "stderr";
         print(stream, decoders[stream].decode(bytes, { stream: true }));
       },
-      beforeSleep: flush,
+      // Sends what was printed.
+      beforeSleep: () => emit([]),
       wide,
       onUndefined: (text, _file, line, column) => {
         explained = true;
-        flush();
         const at = line > 0 ? source.at(line - 1, column - 1) : undefined;
         const range = at && source.word(at);
         const place = line > 0 ? source.place(line - 1, range) : "";
         emit([ending(message(place, "runtime error", text, range))]);
       },
     });
-    flush();
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (explained) return "error";

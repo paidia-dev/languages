@@ -347,7 +347,6 @@ in
         wat-workers = config.npmTask {
           name = "wat-workers";
           files = [
-            ../../languages/print.ts
           ]
           ++ map (f: root + "/${f}") [
             "build.ts"

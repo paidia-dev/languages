@@ -29,6 +29,8 @@ async function shown(what: typeof act, of: "values" | "parsed" = "values") {
       emit: (part: string, all: Item[]) => {
         items[part] = [...(items[part] ?? []), ...all];
       },
+      print: (part: string, stream: string, text: string) =>
+        sink.emit(part, [{ kind: "text/x-ansi", data: { stream, text } }]),
       step: () => {},
       end: resolve,
     };

@@ -5,7 +5,6 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type Job, launchWithin, type Said } from "../command.ts";
-import { printer } from "../print.ts";
 import type { Sink, Start } from "../shared-run.ts";
 import { code, ending, grouped, kept, note, printed, Room } from "../show.ts";
 import { countLines, DIRECTORY, marks, PROGRAM, type Report } from "./messages.ts";
@@ -84,22 +83,13 @@ function shown(language: string, text: string): Item[] {
 
 export function evaluate(engine: Engine, input: Input): Start<Part> {
   return (sink) => {
-    const { print, flush } = printer((items) => sink.emit("run", items));
     const room = new Room();
     const reports: Report[] = [];
     let messages = "";
-    let pending: ReturnType<typeof setTimeout> | undefined;
-    const settle = () => {
-      clearTimeout(pending);
-      pending = undefined;
-      flush();
-    };
     const say = (stream: "stdout" | "stderr", text: string) => {
       const { text: fits, full } = room.take(text);
-      if (fits !== "") print(stream, fits);
-      if (full) print("stderr", full);
-      // What the printer keeps for the next line goes out if none comes.
-      pending ??= setTimeout(settle, 50);
+      sink.print("run", stream, fits);
+      if (full) sink.print("run", "stderr", full);
     };
     /** Gives the two other outputs what was reported for them, and `why` there is no more. */
     const finish = (why: Item[]) => {
@@ -117,7 +107,7 @@ export function evaluate(engine: Engine, input: Input): Start<Part> {
         ]);
       }
     };
-    const stop = start(engine, input, [], sink, {
+    return start(engine, input, [], sink, {
       said: (said) => {
         if ("event" in said) {
           reports.push(said.event as Report);
@@ -128,23 +118,16 @@ export function evaluate(engine: Engine, input: Input): Start<Part> {
         say(said.stream, text);
       },
       ended: (status) => {
-        settle();
         sink.emit("run", marks(reports, input.text));
         finish(status === 0 ? [] : [printed(messages)]);
         sink.end(status === 0 ? "ok" : "error");
       },
       broke: (why) => {
-        settle();
         sink.emit("run", [ending(`${why}\n`)]);
         finish([ending(`${why}\n`)]);
         sink.end("error");
       },
     });
-    // Who still reads a run that another takes the place of is shown what there is.
-    return () => {
-      stop();
-      settle();
-    };
   };
 }
 

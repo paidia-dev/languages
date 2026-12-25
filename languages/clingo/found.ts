@@ -80,7 +80,7 @@ function cut(atoms: string[]): string {
 }
 
 export class Found {
-  readonly #sink: Sink<"answers" | "optimization" | "statistics">;
+  readonly #sink: Pick<Sink<"answers" | "optimization" | "statistics">, "emit">;
   readonly #maximises: boolean;
   /** Whether the program has something to optimize. */
   readonly #optimizes: boolean;
@@ -99,7 +99,10 @@ export class Found {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   /** `program`: its text, with the reader's input. */
-  constructor(sink: Sink<"answers" | "optimization" | "statistics">, program: string) {
+  constructor(
+    sink: Pick<Sink<"answers" | "optimization" | "statistics">, "emit">,
+    program: string,
+  ) {
     this.#sink = sink;
     this.#maximises = /#maximi[sz]e/.test(program);
     this.#optimizes = /#(min|max)imi[sz]e|:~/.test(program);

@@ -34,6 +34,7 @@ function reader() {
     items,
     steps,
     emit: (more: Item[]) => void items.push(...more),
+    print: (stream: string, text: string) => void items.push(plain(`${stream}: ${text}`)),
     step: (name: string) => void steps.push(name),
   };
 }
@@ -57,6 +58,28 @@ describe("a run that several outputs show", () => {
     expect(runs).toHaveLength(1);
     expect(text).toMatchObject({ items: [{ data: "words" }], steps: ["solving"] });
     expect(table.items).toMatchObject([{ data: "two" }]);
+  });
+
+  test("what it prints goes on at each write; an output that asks later gets one text", async () => {
+    const { runs, all } = held();
+    const [text, table] = [reader(), reader()];
+    const first = all.read("a", ONE, "text", text, never);
+    const sink = runs[0]?.sink;
+    for (const part of ["text", "table"] as const) {
+      sink?.print(part, "stdout", "o");
+      sink?.print(part, "stdout", "ne\n");
+      sink?.print(part, "stderr", "two");
+    }
+    const second = all.read("a", ONE, "table", table, never);
+    sink?.print("table", "stderr", "!");
+    sink?.end("ok");
+    expect(await Promise.all([first, second])).toEqual(["ok", "ok"]);
+    expect(text.items.map((i) => i.data)).toEqual(["stdout: o", "stdout: ne\n", "stderr: two"]);
+    expect(table.items.map((i) => i.data)).toEqual([
+      { stream: "stdout", text: "one\n" },
+      { stream: "stderr", text: "two" },
+      "stderr: !",
+    ]);
   });
 
   test.each([

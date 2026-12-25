@@ -378,7 +378,6 @@ in
         forth-workers = config.npmTask {
           name = "forth-workers";
           files = [
-            ../../languages/print.ts
           ]
           ++ map (f: root + "/${f}") [
             "build.ts"

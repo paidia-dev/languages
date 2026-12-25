@@ -357,7 +357,12 @@ if (id === "cpp") {
       TIMEOUT,
     );
     run.notify("textDocument/didClose", { textDocument: { uri } });
-    all.push(items.map((i) => (i.data as { text: string }).text.trim()).join());
+    all.push(
+      items
+        .map((i) => (i.data as { text: string }).text)
+        .join("")
+        .trim(),
+    );
   }
   expect("texts with more heads than are kept", all.join(), [[...heads, ...heads].join()]);
 }

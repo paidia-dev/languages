@@ -29,10 +29,10 @@ async function start(): Promise<Server> {
     return Object.fromEntries(
       parts.map((part) => [
         part,
-        async ({ document, stdin = "", argv = [], emit, step, signal }: ProduceContext) => {
+        async ({ document, stdin = "", argv = [], emit, print, step, signal }: ProduceContext) => {
           const { uri, text, firstLine } = document;
           const input = { text, firstLine, stdin, argv: [...argv] };
-          return runs.read(uri, input, part, { emit, step }, signal);
+          return runs.read(uri, input, part, { emit, print, step }, signal);
         },
       ]),
     );

@@ -10,7 +10,6 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type FollowWithin, type Job, launchWithin, type Said } from "../command.ts";
-import { printer } from "../print.ts";
 import type { Start } from "../shared-run.ts";
 import { code, count, ending, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
 import { Found, type Report } from "./found.ts";
@@ -110,23 +109,11 @@ function marks(messages: string, source: string): Item[] {
 
 export function solve(engine: Engine, input: Input): Start<Part> {
   return (sink) => {
-    const { print, flush } = printer((items) => sink.emit("run", items));
-    let pending: ReturnType<typeof setTimeout> | undefined;
     const room = new Room();
     const say = (stream: "stdout" | "stderr", text: string) => {
       const { text: fits, full } = room.take(text);
-      if (fits !== "") print(stream, fits);
-      if (full) print("stderr", full);
-      // What the printer keeps for the next line goes out if none comes.
-      pending ??= setTimeout(() => {
-        pending = undefined;
-        flush();
-      }, 50);
-    };
-    const settle = () => {
-      clearTimeout(pending);
-      pending = undefined;
-      flush();
+      sink.print("run", stream, fits);
+      if (full) sink.print("run", "stderr", full);
     };
     const found = new Found(sink, `${input.text}\n${input.stdin}`);
     let messages = "";
@@ -158,7 +145,6 @@ export function solve(engine: Engine, input: Input): Start<Part> {
       },
       alive: () => sink.step("solving"),
       ended: (status) => {
-        settle();
         const failed = failure(status, found.ended);
         sink.emit("run", marks(messages, input.text));
         if (failed && !known(status))
@@ -170,13 +156,11 @@ export function solve(engine: Engine, input: Input): Start<Part> {
         sink.end(failed ? "error" : "ok");
       },
       failed: (why) => {
-        settle();
         sink.emit("run", [ending(`clingo broke down: ${why}.\n`)]);
         found.finish(`clingo broke down: ${why}`, true);
         sink.end("error");
       },
       late: (limit) => {
-        settle();
         const why = `stopped after ${seconds(limit)}`;
         sink.emit("run", [ending(found.late(why))]);
         found.finish(why);
@@ -186,7 +170,6 @@ export function solve(engine: Engine, input: Input): Start<Part> {
     // Who still reads a run that another takes the place of is shown what there is.
     return () => {
       stop();
-      settle();
       found.finish("the run was stopped");
     };
   };

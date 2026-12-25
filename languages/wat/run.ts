@@ -21,10 +21,9 @@ import type { Item, Position, Range } from "@paidia/protocol";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { type Call, plan } from "./calls.ts";
 import { type Import, loadCompiler, type ModuleInfo, type Problem } from "./compiler.ts";
-import { printer, type Stream } from "../print.ts";
 import { type Frame, frames, holds, show, showResults, trapMessage } from "./values.ts";
 
-type Print = (stream: Stream, text: string) => void;
+type Print = (stream: "stdout" | "stderr", text: string) => void;
 
 const CODE = "application/vnd.playground.code+json";
 const TABLE = "application/vnd.playground.table+json";
@@ -264,12 +263,11 @@ async function start(): Promise<Server> {
   return {
     name: "wat",
     produce: {
-      run: ({ document, argv, emit }) => {
+      run: ({ document, argv, print }) => {
         const { diagnostics: problems, module } = compiler.analyse(document.text);
         if (!module) return { status: "error", items: [diagnostics(problems)] };
 
-        const { print, flush } = printer(emit);
-        const result = execute(
+        return execute(
           document.text,
           document.firstLine,
           compiler.binary(),
@@ -277,8 +275,6 @@ async function start(): Promise<Server> {
           argv ?? [],
           print,
         );
-        flush();
-        return result;
       },
 
       binary: ({ document }) => {

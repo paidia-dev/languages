@@ -15,7 +15,6 @@
  */
 import { type Item, parseAnsi } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { printer } from "../print.ts";
 import { run } from "./engine.ts";
 import { asArgument, countLines, readMessages } from "./messages.ts";
 
@@ -62,10 +61,9 @@ async function start(): Promise<Server> {
   return {
     name: "jq",
     produce: {
-      run: ({ document, stdin = "", argv = [], emit }) => {
+      run: ({ document, stdin = "", argv = [], print }) => {
         const filter = document.text;
         const onNull = stdin.trim() === "" && !saysHowToRead(argv);
-        const { print, flush } = printer(emit);
         let printed = "";
         let silent = true;
         const { status, messages } = run(
@@ -88,7 +86,6 @@ async function start(): Promise<Server> {
         );
         const problems = messages.map((message) => `${message}\n`).join("");
         if (problems) print("stderr", countLines(problems, document.firstLine));
-        flush();
 
         const items: Item[] = [];
         if (problems)
