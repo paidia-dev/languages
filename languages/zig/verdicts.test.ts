@@ -30,7 +30,7 @@ test("each test has its verdict, and a message if it failed", () => {
       message:
         "expected 3, found 4\nerror.TestExpectedEqual\nmain.zig:9:5: in main.decltest.f\n    try expectEqual(3, 4);\n    ^",
     },
-    { name: "test_0", ok: true, message: "skipped" },
+    { name: "test_0", ok: false, message: "skipped" },
     {
       name: "shapes: leaks",
       ok: false,

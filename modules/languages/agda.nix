@@ -28,6 +28,8 @@
 #          context, as the goals kind: each name a tag, whose detail
 #          `playground/inspect` gives, the framework's D95) and `normalise`
 #          (the selection's normal form). Agda checks a module whole: no steps.
+#          Each may take 120 s: the example that imports from the
+#          standard library takes about 8 s on a laptop, and a phone is slower.
 #   lsp    diagnostics, hover (the type of the name, or a goal's context) and
 #          completion. It is a small server of our own around Agda, because the
 #          Agda Language Server needs a blocking stdin (see below).

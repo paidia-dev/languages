@@ -34,7 +34,8 @@
 # nixpkgs builds with it: all from nixpkgs, none of them patched but Chez's kernel. A module that
 # nixpkgs' Idris compiled is one the page's compiler reads.
 #
-# The compiler needs no thread, no network and no `eval': the policy is `wasm'.
+# The compiler needs no thread, no network and no `eval': the policy is `wasm'. An output may take 60 s,
+# as the compiler runs in each before the program.
 {
   lib,
   self,

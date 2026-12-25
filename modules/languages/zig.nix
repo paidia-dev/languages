@@ -52,6 +52,7 @@ let
   root = ../../languages/zig;
   toolchainFor = pkgs: import ./_zig/toolchain.nix { inherit pkgs lib; };
   rustVersion = "1.100.1";
+  tests = import ./_tests.nix;
 
   program = {
     triggers = [ "run" ];
@@ -79,12 +80,10 @@ let
         kinds = [ "text/x-ansi" ];
       }
     )
+    # Its verdicts, and as text the compiler's errors and what the tests print.
     (
-      program
+      tests.output program.timeoutMs
       // {
-        id = "check";
-        title = "Tests";
-        tests = true;
         kinds = [
           "application/vnd.playground.verdicts+json"
           "text/x-ansi"
@@ -346,6 +345,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            tests.shared
             ../../languages/ended.ts
             ../../languages/cc/commands.ts
             ../../languages/cc/tar.ts

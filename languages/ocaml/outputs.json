@@ -10,16 +10,5 @@
       "application/vnd.playground.diagnostics+json"
     ],
     "timeoutMs": 5000
-  },
-  {
-    "id": "check",
-    "title": "Checks",
-    "tests": true,
-    "triggers": ["run"],
-    "kinds": [
-      "application/vnd.playground.verdicts+json",
-      "application/vnd.playground.diagnostics+json"
-    ],
-    "timeoutMs": 10000
   }
 ]

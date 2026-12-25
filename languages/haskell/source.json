@@ -50,17 +50,6 @@
       "timeoutMs": 120000
     },
     {
-      "id": "check",
-      "title": "Checks",
-      "tests": true,
-      "triggers": ["run"],
-      "kinds": [
-        "application/vnd.playground.verdicts+json",
-        "application/vnd.playground.diagnostics+json"
-      ],
-      "timeoutMs": 120000
-    },
-    {
       "id": "compile",
       "title": "Compile",
       "triggers": ["demand"],

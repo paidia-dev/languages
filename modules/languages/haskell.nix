@@ -76,6 +76,7 @@
 }:
 let
   tests = import ./_tests.nix;
+  manifest = lib.importJSON ../../languages/haskell/source.json;
 
   mkHaskellEngine =
     pkgs:
@@ -180,7 +181,14 @@ let
     (cp.mkLanguage pkgs {
       id = "haskell";
       inherit src;
-      source = lib.importJSON ../../languages/haskell/source.json;
+      source = manifest // {
+        # The page's tests stand beside what the program prints.
+        outputs = [
+          (lib.head manifest.outputs)
+          (tests.output 120000)
+        ]
+        ++ lib.tail manifest.outputs;
+      };
     }).overrideAttrs
       (old: {
         # What a site's native check needs to match the page: the nearest

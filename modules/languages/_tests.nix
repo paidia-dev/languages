@@ -1,6 +1,7 @@
 # A page's tests in a language (docs/plan.md L67), for the modules of the languages that have them:
 #
-#   output timeoutMs    the output `check'; the limit is that of one test
+#   output timeoutMs    the output `check'; the limit is that of one test, and of the compiler before
+#                       the first: 20 s, or more where a slow compiler comes first
 #   example extension   the example "Tests": examples/tests.<extension>, what it prints, its tests and
 #                       their verdicts
 #   shared              the files of languages/ that a worker with `check' imports
@@ -9,7 +10,7 @@
 {
   output = timeoutMs: {
     id = "check";
-    title = "Checks";
+    title = "Tests";
     tests = true;
     triggers = [ "run" ];
     kinds = [

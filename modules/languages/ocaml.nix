@@ -85,6 +85,7 @@
   ...
 }:
 let
+  tests = import ./_tests.nix;
   root = ../../languages/ocaml;
 
   # The checks of the toplevel's behaviour and what they import (harness.ts is
@@ -279,7 +280,7 @@ let
             ];
           }
         ];
-        outputs = lib.importJSON (root + "/outputs.json");
+        outputs = lib.importJSON (root + "/outputs.json") ++ [ (tests.output 20000) ];
         examples = [
           {
             name = "Hello, world";

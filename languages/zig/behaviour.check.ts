@@ -291,7 +291,7 @@ test "skips" {
           ["fails", false],
           ["add", true],
           ["leaks", false],
-          ["skips", true],
+          ["skips", false],
         ],
         JSON.stringify(found),
       );

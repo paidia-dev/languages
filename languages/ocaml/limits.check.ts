@@ -54,7 +54,7 @@ for (let i = 0; i < count; i++) {
       assert.equal(run?.id, "run");
       assert.equal(run?.timeoutMs, 5000);
       assert.equal(checks?.id, "check");
-      assert.ok((checks?.timeoutMs ?? 0) >= 10_000);
+      assert.equal(checks?.timeoutMs, 20_000);
       return Promise.resolve();
     });
 
@@ -101,8 +101,8 @@ for (let i = 0; i < count; i++) {
     );
 
     await check(`${label}: a check of slow properties is timed per check`, async () => {
-      // Three checks of 4 s: 12 s in all, over the check's limit of 10 s for one.
-      const tests = `${spin}${[1, 2, 3].map((n) => `let () = Check.holds "slow ${n}" (fun () -> spin 4.0; true)\n`).join("")}`;
+      // Three checks of 7 s: 21 s in all, over the check's limit of 20 s for one.
+      const tests = `${spin}${[1, 2, 3].map((n) => `let () = Check.holds "slow ${n}" (fun () -> spin 7.0; true)\n`).join("")}`;
       const result = await produce("check", "let add a b = a + b\n", tests);
       assert.equal(result.status, "ok");
       const verdicts = result.items.find(
@@ -119,10 +119,10 @@ for (let i = 0; i < count; i++) {
     });
 
     await check(`${label}: a check that spins is a timeout that names it`, async () => {
-      const tests = `${spin}let () = Check.equal "ready" ~expected:1 (fun () -> 1)\nlet () = Check.holds "stuck" (fun () -> spin 12.0; true)\n`;
+      const tests = `${spin}let () = Check.equal "ready" ~expected:1 (fun () -> 1)\nlet () = Check.holds "stuck" (fun () -> spin 22.0; true)\n`;
       await assert.rejects(
         produce("check", "let add a b = a + b\n", tests),
-        timeout(/the check "stuck" took longer than 10000 ms/),
+        timeout(/the check "stuck" took longer than 20000 ms/),
       );
     });
   } finally {

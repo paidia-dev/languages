@@ -64,6 +64,7 @@
   ...
 }:
 let
+  tests = import ./_tests.nix;
   root = ../../languages/oxcaml;
   ocamlRoot = ../../languages/ocaml;
 
@@ -250,7 +251,7 @@ let
             ];
           }
         ];
-        outputs = lib.importJSON (ocamlRoot + "/outputs.json");
+        outputs = lib.importJSON (ocamlRoot + "/outputs.json") ++ [ (tests.output 20000) ];
         examples = [
           {
             name = "Hello, world";
