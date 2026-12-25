@@ -11,25 +11,25 @@
 +use flate2::read::MultiGzDecoder as GzDecoder;
  use flate2::write::GzEncoder;
  use std::collections::HashSet;
-@@ -345,7 +345,5 @@
+@@ -346,7 +346,5 @@
                      | "preserve-permissions"
                      | "numeric-owner"
 -                    | "overwrite"
 -                    | "keep-old-files"
 -                    | "skip-old-files" => {}
 +                    | "overwrite" => {}
-                     _ => {
-                         return Ok(ExecResult::err(
+                     _ => return Ok(tar_unknown_option(&format!("--{name}"), &name)),
+                 }
 --- a/src/builtins/checksum.rs
 +++ b/src/builtins/checksum.rs
-@@ -103,5 +103,5 @@
+@@ -106,5 +106,5 @@
              "--quiet" => opts.quiet = true,
              "--status" => opts.status = true,
 -            "--binary" | "--text" | "--warn" | "--strict" | "--ignore-missing" => {}
 +            "--binary" | "--text" => {}
              long if long.starts_with("--") => {
                  return Ok(ExecResult::err(
-@@ -114,5 +114,5 @@
+@@ -117,5 +117,5 @@
                      match c {
                          'c' => opts.check = true,
 -                        'b' | 't' | 'w' => {}
@@ -61,20 +61,20 @@
 +                        'Z' => {}
                          _ => return Ok(super::invalid_option("mkdir", &format!("-{c}"), 1)),
                      }
-@@ -166,5 +166,5 @@
+@@ -171,5 +171,5 @@
                      "preserve-root" => preserve_root = true,
                      "dir" => remove_dirs = true,
 -                    "interactive" | "verbose" | "one-file-system" => {}
 +                    "one-file-system" => {}
                      _ => return Ok(super::invalid_option("rm", arg, 1)),
                  }
-@@ -175,5 +175,4 @@
+@@ -180,5 +180,4 @@
                          'f' => force = true,
                          'd' => remove_dirs = true,
 -                        'i' | 'I' | 'v' => {}
                          _ => return Ok(super::invalid_option("rm", &format!("-{c}"), 1)),
                      }
-@@ -314,15 +313,10 @@
+@@ -319,15 +318,10 @@
                  match name {
                      "archive"
 -                    | "attributes-only"
@@ -90,7 +90,7 @@
 -                    | "parents"
                      | "preserve"
                      | "no-preserve"
-@@ -332,9 +326,5 @@
+@@ -337,9 +331,5 @@
                      | "sparse"
                      | "strip-trailing-slashes"
 -                    | "symbolic-link"
@@ -100,7 +100,7 @@
 -                    | "verbose"
                      | "context" => {}
                      _ => return Ok(super::invalid_option("cp", arg, 1)),
-@@ -345,6 +335,5 @@
+@@ -350,6 +340,5 @@
                          'a' | 'r' | 'R' => recursive = true,
                          'n' => no_clobber = true,
 -                        'd' | 'f' | 'H' | 'i' | 'l' | 'L' | 'P' | 'p' | 's' | 't' | 'T' | 'u'
@@ -108,7 +108,7 @@
 +                        'd' | 'f' | 'H' | 'L' | 'P' | 'p' | 'x' | 'Z' => {}
                          _ => return Ok(super::invalid_option("cp", &format!("-{c}"), 1)),
                      }
-@@ -605,14 +594,6 @@
+@@ -610,14 +599,6 @@
              } else if let Some(long) = arg.strip_prefix("--") {
                  match long.split('=').next().unwrap_or("") {
 -                    "backup"
@@ -124,52 +124,37 @@
 -                    | "verbose"
                      | "context" => {}
                      _ => return Ok(super::invalid_option("mv", arg, 1)),
-@@ -621,5 +602,5 @@
+@@ -626,5 +607,5 @@
                  for c in arg[1..].chars() {
                      match c {
 -                        'b' | 'f' | 'i' | 'n' | 'T' | 't' | 'u' | 'v' | 'Z' => {}
 +                        'f' | 'Z' => {}
                          _ => return Ok(super::invalid_option("mv", &format!("-{c}"), 1)),
                      }
-@@ -1197,4 +1178,8 @@
+@@ -1226,4 +1207,7 @@
          }
  
-+        let symbolic = |a: &String| a == "--symbolic" || (!a.starts_with("--") && a.starts_with('-') && a.contains('s'));
-+        if !ctx.args.iter().any(symbolic) {
++        if !symbolic {
 +            return Ok(ExecResult::err("ln: only symbolic links are supported: ln -s\n".to_string(), 1));
 +        }
          let (targets, dest) = files.split_at(files.len() - 1);
          let dest = dest[0];
 --- a/src/builtins/limits.rs
 +++ b/src/builtins/limits.rs
-@@ -25,5 +25,5 @@
- pub(crate) const AWK_MAX_CALL_DEPTH: usize = 64;
- /// awk: total output byte cap per invocation.
--pub(crate) const AWK_MAX_OUTPUT_BYTES: usize = 10_000_000;
-+pub(crate) const AWK_MAX_OUTPUT_BYTES: usize = 128 * 1_048_576;
- /// awk: max distinct output redirection targets per invocation.
- pub(crate) const AWK_MAX_OUTPUT_TARGETS: usize = 1_024;
-@@ -87,5 +87,5 @@
+@@ -98,5 +98,5 @@
  /// sed: max instructions executed for one input line, bounding `b`/`t` loops.
  /// THREAT[TM-DOS]: sed scripts are untrusted text and `:a;ba` never terminates.
 -pub(crate) const SED_MAX_CYCLE_STEPS: usize = 1_000;
 +pub(crate) const SED_MAX_CYCLE_STEPS: usize = 100_000_000;
  
- /// sleep: max sleep duration.
-@@ -99,11 +99,11 @@
+ /// sleep: max sleep duration when `exec` has no deadline to end it.
+@@ -110,6 +110,6 @@
  
  /// yes: max lines and total output bytes per invocation.
 -pub(crate) const YES_MAX_LINES: usize = 10_000;
 -pub(crate) const YES_MAX_OUTPUT_BYTES: usize = 1_048_576;
 +pub(crate) const YES_MAX_LINES: usize = 4 * 1_048_576;
 +pub(crate) const YES_MAX_OUTPUT_BYTES: usize = 8 * 1_048_576;
- 
- /// seq: max lines per invocation.
--pub(crate) const SEQ_MAX_LINES: usize = 100_000;
-+pub(crate) const SEQ_MAX_LINES: usize = 10_000_000;
- /// seq: max output bytes per invocation.
--pub(crate) const SEQ_MAX_OUTPUT_BYTES: usize = 1_048_576;
-+pub(crate) const SEQ_MAX_OUTPUT_BYTES: usize = 128 * 1_048_576;
  
  /// dd: max bytes one invocation moves (THREAT[TM-DOS-003]: `/dev/zero`
 --- a/src/builtins/numfmt.rs
@@ -195,12 +180,6 @@
 +                }
                  _ => {
                      if self.status == 0 {
-@@ -719,5 +723,4 @@
-                 return Ok(None);
-             }
--            return Ok(Some(ExecutionPlan::Batch { commands }));
-         }
-         Ok(Some(ExecutionPlan::Driver(Box::new(XargsRun {
 --- a/src/builtins/seq.rs
 +++ b/src/builtins/seq.rs
 @@ -48,5 +48,6 @@
@@ -211,7 +190,7 @@
 +    if value.is_nan() || (value.is_finite() && value.abs() >= 9007199254740992.0) {
          return None;
      }
-@@ -288,4 +289,7 @@
+@@ -290,4 +291,7 @@
          loop {
              let x = first.value + (i as f64) * step.value;
 +            // As the decimal it stands for: 3 * 0.1 is not past 0.3 (and 0.3 - 3 * 0.1 is not -0).
@@ -478,94 +457,95 @@
 +
  /// Case change for `${v^}`, `${v,}` and `${v~}`.
  #[derive(Clone, Copy)]
-@@ -356,4 +358,5 @@
+@@ -351,4 +353,5 @@
      /// quoted expansions from `append_expansion_for_word`.
      pub(super) async fn expand_pattern_word(&mut self, word: &Word) -> Result<String> {
 +        self.operand_pattern = !word.quoted;
          let expanded = Box::pin(self.expand_word_inner(word, None)).await?;
          if word.quoted && !word.has_unquoted_glob {
-@@ -396,4 +399,5 @@
+@@ -391,4 +394,5 @@
              )?);
          }
 +        let pattern = std::mem::take(&mut self.operand_pattern);
          let mut result = BudgetedString::new(leased.then_some(&self.execution_budget))?;
          // Unleased words retain substitution charges until consumed. Leased
-@@ -493,5 +497,5 @@
+@@ -488,5 +492,5 @@
                  }
                  WordPart::ArithmeticExpansion(expr) => {
 -                    let expanded_expr = if expr.contains("$(") || expr.contains('`') {
 +                    let expanded_expr = if Self::nested(expr) {
                          // Boxed: keeps expand_word's frame small (TM-DOS-089).
                          Box::pin(self.expand_command_subs_in_arithmetic(expr)).await?
-@@ -510,4 +514,5 @@
+@@ -505,4 +509,5 @@
                  }
                  WordPart::Length(name) => {
 +                    let name = &*Box::pin(self.read_key(name)).await?;
                      let value = if let Some(bracket_pos) = name.find('[') {
                          let arr_name = &name[..bracket_pos];
-@@ -558,4 +563,5 @@
+@@ -567,4 +572,5 @@
                      );
  
 +                    let name = &*Box::pin(self.read_key(name)).await?;
                      let (is_set, value) = self.resolve_param_expansion_name(name);
  
-@@ -592,4 +598,5 @@
+@@ -603,4 +609,5 @@
                      // depth 32 in debug builds — see stack_overflow_regression_tests).
                      self.operand_outer_unquoted = !part_quoted;
 +                    self.operand_pattern = pattern;
                      let colon_variant = self.star_colon_variant(
                          name,
-@@ -607,4 +614,5 @@
+@@ -618,4 +625,5 @@
                      );
                      self.operand_outer_unquoted = false;
 +                    self.operand_pattern = false;
                      Self::append_expansion_for_word(&mut result, word, part_quoted, &expanded)?;
                  }
-@@ -613,5 +621,5 @@
+@@ -624,5 +632,5 @@
                      // first (source text, not data: L-ARITH-001 is about
                      // values read into arithmetic).
 -                    let value = if index.contains("$(") && !self.is_assoc_array(name) {
 +                    let value = if Self::nested(index) {
                          self.array_access_after_subst(name, index).await?
                      } else if arith_has_side_effect(index)
-@@ -647,4 +655,5 @@
+@@ -667,4 +675,5 @@
                      length,
                  } => {
 +                    let name = &*Box::pin(self.read_key(name)).await?;
                      self.nounset_check_plain(name);
                      let value = self
-@@ -754,4 +763,5 @@
+@@ -774,4 +783,5 @@
                  }
                  WordPart::Transformation { name, operator } => {
 +                    let name = &*Box::pin(self.read_key(name)).await?;
                      let value = match prompts.as_mut().and_then(Vec::pop) {
                          Some(decoded) if *operator == 'P' => decoded,
-@@ -839,4 +849,9 @@
-     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String>> + Send + 'a>> {
+@@ -860,4 +870,10 @@
+     {
          Box::pin(async move {
 +            if self.is_assoc_array(self.resolve_nameref(name)) {
 +                let name = format!("{name}[{index}]");
 +                let name = self.read_key(&name).await?;
-+                return Ok(self.resolve_param_expansion_name(&name).1);
++                let (is_set, value) = self.resolve_param_expansion_name(&name);
++                return Ok(is_set.then_some(value));
 +            }
              let index = self.expand_command_subs_in_arithmetic(index).await?;
-             Ok(self.expand_array_access_part(name, &index))
-@@ -872,4 +887,7 @@
-             self.nounset_error = Some(self.unbound_variable_diag(name));
-         }
+             Ok(self.array_element(name, &index))
+@@ -906,4 +922,7 @@
+         };
+         self.nounset_check_plain(name);
 +        if !(if Self::is_multi_substring(name) { "aELPQuU" } else { "aAEkKLPQuU" }).contains(operator) {
 +            return self.unread(&format!("@{operator}"));
 +        }
          self.apply_transformation(name, operator)
      }
-@@ -1781,5 +1799,5 @@
+@@ -1815,5 +1834,5 @@
          (operand.contains("$@")
              || operand.contains("${@")
 -            || operand.contains("[@]}")
 +            || operand.contains("[@]")
              || operand.contains("${!"))
          .then_some((
-@@ -2280,5 +2298,6 @@
+@@ -2314,5 +2333,6 @@
      }
  
 -    fn expand_operand_inner(&mut self, operand: &str, tilde: bool, repl: bool) -> String {
@@ -573,7 +553,7 @@
 +        let repl = replacement || !self.operand_pattern;
          // Strip quotes from operand before parsing.
          // For pattern-removal operators, quoted glob chars must stay literal.
-@@ -2323,5 +2342,7 @@
+@@ -2357,5 +2377,7 @@
                      };
                      let text = tilde_expanded.as_deref().unwrap_or(s);
 -                    if repl {
@@ -582,7 +562,7 @@
 +                    } else if repl {
                          Self::push_replacement_literal(
                              &mut result,
-@@ -2342,5 +2363,6 @@
+@@ -2376,5 +2398,6 @@
                  }
                  WordPart::Variable(name) => {
 -                    let expanded = self.expand_variable(name);
@@ -590,7 +570,7 @@
 +                    let expanded = self.expand_variable(name).replace(from, MATCHED);
                      Self::push_operand_expansion(
                          &mut result,
-@@ -2364,14 +2386,4 @@
+@@ -2398,14 +2421,4 @@
                  } => {
                      let (is_set, value) = self.resolve_param_expansion_name(name);
 -                    // The nested operand still holds this level's quote
@@ -605,14 +585,14 @@
 -                    };
                      let expanded = self.apply_parameter_op(
                          &value,
-@@ -2405,4 +2417,6 @@
+@@ -2439,4 +2452,6 @@
                              !repl && (in_marked || force_quoted),
                          );
 +                    } else {
 +                        self.unread("$(...)");
                      }
                  }
-@@ -2412,6 +2426,17 @@
+@@ -2446,6 +2461,17 @@
                      self.record_arith_error(format!("{text}: bad substitution"));
                  }
 -                // TODO: process substitution in sync operand expansion
@@ -632,7 +612,7 @@
 +                }
              }
          }
-@@ -2451,4 +2476,10 @@
+@@ -2485,4 +2511,10 @@
                  result.push(chars[i + 1]);
                  i += 2;
 +            } else if chars[i..].starts_with(&['$', '{']) {
@@ -643,14 +623,14 @@
 +                i += nested.chars().count() + 3;
              } else if chars[i] == '"' {
                  // Unescaped double quote: skip it (strip the quote character).
-@@ -2561,5 +2592,5 @@
+@@ -2595,5 +2627,5 @@
                  continue;
              }
 -            out.push(ch);
 +            if ch == '&' && !*in_marked && !force_quoted { out.push_str(MATCHED) } else { out.push(ch) }
          }
      }
-@@ -3018,4 +3049,20 @@
+@@ -3052,4 +3084,20 @@
      }
  
 +    /// Gives up the line at what a `${…}` does not read.
@@ -671,14 +651,14 @@
 +
      /// `[start, end)` of `${v:offset:length}` over `count` items. A negative
      /// offset counts back from the end; one reaching before the start, or an
-@@ -3272,5 +3319,5 @@
+@@ -3309,5 +3357,5 @@
      /// THREAT[TM-DOS]: Maximum expansion result size (10MB) to prevent memory
      /// amplification in global pattern replacement.
 -    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 10 * 1024 * 1024;
 +    pub(crate) const MAX_EXPANSION_RESULT_BYTES: usize = 512 * 1024 * 1024;
  
      /// Expand a `#`/`%` pattern operand. Bash removes quotes there even in a
-@@ -3279,5 +3326,12 @@
+@@ -3316,5 +3364,12 @@
          // A pattern tilde-expands even inside double quotes (`"${x#~}"`).
          self.operand_tilde = true;
 -        self.expand_operand(&Self::single_quotes_as_quoted(operand))
@@ -692,21 +672,21 @@
 +        text
      }
  
-@@ -3300,5 +3354,5 @@
+@@ -3337,5 +3392,5 @@
          // After a `#`/`%` anchor the `~` is not at the pattern's start.
          let expanded = if anchor.is_some() {
 -            self.expand_operand(&Self::single_quotes_as_quoted(raw))
 +            self.pattern_text(raw)
          } else {
              self.expand_pattern_operand(raw)
-@@ -3384,4 +3438,6 @@
+@@ -3421,4 +3476,6 @@
              return value.to_string();
          }
 +        let off = self.scoped.variables.get("SHOPT_patsub_replacement").is_some_and(|v| v == "0");
 +        let filled = |matched: &str| replacement.replace(MATCHED, if off { "&" } else { matched });
          let (anchor, pat) = if let Some(rest) = pattern.strip_prefix('#') {
              (PatternAnchor::Start, rest)
-@@ -3410,6 +3466,6 @@
+@@ -3447,6 +3504,6 @@
              // ${var/#/rep} prepends, ${var/%/rep} appends.
              let joined = match anchor {
 -                PatternAnchor::Start => concat_or_original(&[replacement, value]),
@@ -715,7 +695,7 @@
 +                PatternAnchor::End => concat_or_original(&[value, &filled("")]),
                  PatternAnchor::None => None,
              };
-@@ -3424,5 +3480,5 @@
+@@ -3461,5 +3518,5 @@
          for (start, end) in ranges {
              out.push_str(&value[last..start]);
 -            out.push_str(replacement);
@@ -724,7 +704,7 @@
              if out.len() > Self::MAX_EXPANSION_RESULT_BYTES {
 --- a/src/interpreter/mod.rs
 +++ b/src/interpreter/mod.rs
-@@ -901,52 +901,4 @@
+@@ -1287,52 +1287,4 @@
  }
  
 -/// Levenshtein edit distance between two strings.
@@ -777,7 +757,7 @@
 -
  /// Build a "command not found" error with optional suggestions.
  ///
-@@ -954,39 +906,7 @@
+@@ -1340,39 +1292,7 @@
  /// bash ends every diagnostic with a newline. Without it consecutive failures
  /// run together on one line (`...command not foundbash: next: ...`).
 -fn command_not_found_message(prefix: &str, name: &str, known_commands: &[&str]) -> String {
@@ -818,45 +798,26 @@
 -
      msg.push('\n');
      msg
-@@ -1838,4 +1758,6 @@
-     /// Each read operation consumes one line, advancing through the data.
-     pipeline_stdin: Option<crate::StreamData>,
-+    /// What a function, `eval` or child shell left of the stdin it was given.
-+    stdin_left: Option<crate::StreamData>,
-     /// Streaming stdin from a concurrent pipeline stage; read into
-     /// `pipeline_stdin` on demand (see `fill_stdin_from_pipe`).
-@@ -2041,4 +1963,6 @@
+@@ -2546,4 +2466,6 @@
      /// (literal text, not a pattern; consumed by it).
      operand_replacement: bool,
 +    /// The text an operand makes is a pattern, or part of one: quoted characters are escaped in it.
 +    operand_pattern: bool,
      /// Active function calls and `source`s: `return` is valid only when > 0.
      return_depth: usize,
-@@ -2585,4 +2509,5 @@
-             ssh_client: None,
-             pipeline_stdin: None,
-+            stdin_left: None,
-             pipe_in: None,
-             pipe_out: None,
-@@ -2657,4 +2582,5 @@
+@@ -3165,4 +3087,5 @@
              operand_outer_unquoted: false,
              operand_replacement: false,
 +            operand_pattern: false,
              return_depth: 0,
              cond_regex_error: false,
-@@ -2808,4 +2734,5 @@
-             ssh_client: self.ssh_client.clone(),
-             pipeline_stdin: None,
-+            stdin_left: None,
-             pipe_in: None,
-             pipe_out: None,
-@@ -2888,4 +2815,5 @@
+@@ -3409,4 +3332,5 @@
              operand_outer_unquoted: false,
              operand_replacement: false,
 +            operand_pattern: false,
              return_depth: self.return_depth,
              cond_regex_error: false,
-@@ -3350,4 +3278,7 @@
+@@ -3872,4 +3796,7 @@
          positional: Vec<String>,
      ) {
 +        // `$0` is a script file, as for `bash NAME`.
@@ -864,85 +825,21 @@
 +        self.update_bash_source();
          self.call_stack.push(CallFrame {
              name: name.unwrap_or_else(|| Self::DEFAULT_ARG0.to_string()),
-@@ -5941,5 +5872,5 @@
+@@ -6464,5 +6391,5 @@
  
      async fn execute_arithmetic_command(&mut self, expr: &str, raw: &str) -> Result<ExecResult> {
 -        let expr = if expr.contains("$(") || expr.contains('`') {
 +        let expr = if Self::nested(expr) {
              Box::pin(self.expand_command_subs_in_arithmetic(expr)).await?
          } else {
-@@ -5975,5 +5906,5 @@
+@@ -6498,5 +6425,5 @@
      /// time it is evaluated, as `((...))` does.
      async fn arith_for_expr<'e>(&mut self, expr: &'e str) -> Result<std::borrow::Cow<'e, str>> {
 -        if expr.contains("$(") || expr.contains('`') {
 +        if Self::nested(expr) {
              Ok(Box::pin(self.expand_command_subs_in_arithmetic(expr))
                  .await?
-@@ -6791,5 +6722,5 @@
- 
-         // Restore stdin
--        self.pipeline_stdin = saved_stdin;
-+        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, saved_stdin);
-         self.leave_output_region(region);
- 
-@@ -7827,6 +7758,6 @@
-         drop(read_end);
-         self.pipe_in = saved_pipe_in;
--        self.pipeline_stdin = saved_stdin;
-         drop(stages);
-+        self.pipeline_stdin = saved_stdin;
- 
-         let mut results = Vec::with_capacity(done.len() + 1);
-@@ -9121,4 +9052,5 @@
-             }
- 
-+            let inherits = stdin.is_none();
-             // If no explicit stdin, inherit from pipeline_stdin (for compound cmds in pipes).
-             // For `read`, consume one line; for other commands, provide all remaining data.
-@@ -9155,4 +9087,8 @@
- 
-             let result = self.dispatch_command(name, command, args, stdin).await;
-+            // What a function, `eval` or child shell left of the stdin is for the next command.
-+            if let Some(left) = self.stdin_left.take().filter(|_| inherits) {
-+                self.pipeline_stdin = Some(left);
-+            }
- 
-             // TRACE: Record command exit event for all dispatch paths
-@@ -10550,7 +10486,4 @@
-         // Forward pipeline stdin so commands inside the script (cat, read, etc.) can consume it
-         let prev_pipeline_stdin = self.pipeline_stdin.take();
--        // Stdin shared with the caller (no pipe or redirect of its own): what
--        // the child's `read` consumes is gone for the caller too.
--        let shares_caller_stdin = stdin.is_some() && stdin == prev_pipeline_stdin;
-         self.pipeline_stdin = stdin;
- 
-@@ -10595,9 +10528,6 @@
-         self.bash_source_stack = saved_source_stack;
-         self.cwd = saved_cwd;
--        self.pipeline_stdin = if shares_caller_stdin {
--            child_stdin_left
--        } else {
--            prev_pipeline_stdin
--        };
-+        self.stdin_left = child_stdin_left;
-+        self.pipeline_stdin = prev_pipeline_stdin;
- 
-         match result {
-@@ -10944,5 +10874,5 @@
-         Self::end_abort_at_boundary(&mut result);
- 
--        self.pipeline_stdin = prev_pipeline_stdin;
-+        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, prev_pipeline_stdin);
- 
-         result = self.apply_redirections(result, redirects).await?;
-@@ -11153,5 +11083,5 @@
- 
-         // Restore previous pipeline stdin
--        self.pipeline_stdin = prev_pipeline_stdin;
-+        self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, prev_pipeline_stdin);
- 
-         // Interpreter metadata entries are never charged, but a script may
-@@ -12922,4 +12852,7 @@
+@@ -13768,4 +13695,7 @@
      /// variable `$key`. (Issue #861)
      fn expand_variable_or_literal(&self, s: &str) -> String {
 +        if Self::nested(s) {
@@ -950,13 +847,13 @@
 +        }
          // Handle $var and ${var} references in assoc array keys
          let trimmed = s.trim();
-@@ -12927,4 +12860,5 @@
+@@ -13773,4 +13703,5 @@
              && trimmed.matches('$').count() <= 1
              && let Some(var_name) = trimmed.strip_prefix('$')
 +            && Self::is_parameter(var_name.trim_start_matches('{').trim_end_matches('}'))
          {
              let var_name = var_name.trim_start_matches('{').trim_end_matches('}');
-@@ -12938,4 +12872,14 @@
+@@ -13784,4 +13715,14 @@
      }
  
 +    /// Whether `${s}` is a parameter alone: a name, a number, or a sign as `#`.
@@ -971,7 +868,7 @@
 +
      /// An assoc key with several references or quotes (`"$i$i"`, `'k'`,
      /// `a$b`): quotes are removed and `$name`/`${name}` expand. `$(...)`
-@@ -14026,5 +13970,8 @@
+@@ -14872,5 +14813,8 @@
                  continue;
              }
 -            if ch == '$' && chars.peek() == Some(&'(') {
@@ -983,14 +880,14 @@
                  let remaining: String = chars.clone().collect();
 --- a/src/interpreter/redirection.rs
 +++ b/src/interpreter/redirection.rs
-@@ -1196,5 +1196,5 @@
+@@ -1296,5 +1296,5 @@
                  1 => Some(fd1.clone()),
                  2 => Some(fd2.clone()),
 -                _ => None,
 +                n => self.pending_fd_targets.iter().rfind(|(fd, _)| *fd == n).map(|(_, target)| target.clone()),
              };
              if let Some(target) = resolved {
-@@ -1282,4 +1282,5 @@
+@@ -1382,4 +1382,5 @@
                  | RedirectKind::Append
                  | RedirectKind::ReadWrite
 +                | RedirectKind::DupOutput
@@ -998,10 +895,10 @@
      })
 --- a/src/limits.rs
 +++ b/src/limits.rs
-@@ -35,5 +35,5 @@
- // stack before the configurable counter fires. Keep a hard ceiling even when
- // embedders request a higher logical recursion limit.
--const HARD_MAX_FUNCTION_DEPTH: usize = 16;
+@@ -43,5 +43,5 @@
+ const HARD_MAX_FUNCTION_DEPTH: usize = 100;
+ #[cfg(target_family = "wasm")]
+-const HARD_MAX_FUNCTION_DEPTH: usize = DEFAULT_MAX_FUNCTION_DEPTH;
 +const HARD_MAX_FUNCTION_DEPTH: usize = 4096;
  
  // Self-delivered trap handlers re-enter the interpreter synchronously, so a
@@ -1096,7 +993,7 @@
 +                "unterminated expansion" => Some('}'),
                  _ => None,
              };
-@@ -2887,5 +2888,11 @@
+@@ -2893,5 +2894,11 @@
                      self.advance();
                  }
 -                None => break,
@@ -1109,14 +1006,14 @@
 +                }
                  // bash: `a=(1 & 2)` is a syntax error at the operator.
                  Some(
-@@ -3257,5 +3264,5 @@
+@@ -3267,5 +3274,5 @@
          // bracket, so the name is read from the parts joined rather than from
          // a single one.
 -        let joined = words.last().and_then(|last| {
 +        let joined = words.last().filter(|last| !last.quoted).and_then(|last| {
              last.parts
                  .iter()
-@@ -4532,4 +4539,7 @@
+@@ -4553,4 +4560,7 @@
                          let mut in_dq = false;
                          while let Some(&ch) = chars.peek() {
 +                            if self.nested_expansion(chars, &mut pattern) {
@@ -1124,7 +1021,7 @@
 +                            }
                              if ch == '\x00' {
                                  pattern.push(chars.next().unwrap());
-@@ -4565,4 +4575,7 @@
+@@ -4586,4 +4596,7 @@
                              let mut in_dq = false;
                              while let Some(&ch) = chars.peek() {
 +                                if self.nested_expansion(chars, &mut repl) {
@@ -1132,7 +1029,7 @@
 +                                }
                                  if ch == '\x00' {
                                      repl.push(chars.next().unwrap());
-@@ -4930,6 +4943,15 @@
+@@ -4951,6 +4964,15 @@
      }
  
 +    /// Moves a `${…}` in a pattern or a replacement whole: a `/` or `}` in it is its own.

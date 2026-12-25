@@ -13,7 +13,7 @@ crate-type = ["cdylib"]
 [dependencies]
 # The features its own browser build takes (crates/bashkit-wasm there): `wasm_js`, random numbers
 # from the browser, and `jq`, the command; and `tzdata`, time zones for `date`.
-bashkit = { version = "=0.24.0", default-features = false, features = ["jq", "tzdata", "wasm_js"] }
+bashkit = { version = "=0.25.0", default-features = false, features = ["jq", "tzdata", "wasm_js"] }
 js-sys = "0.3"
 send_wrapper = "0.6"
 serde_json = "1"

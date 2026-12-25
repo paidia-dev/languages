@@ -5,9 +5,9 @@
      pub(super) env: Vec<(String, String)>,
 -    pub(super) stdin: Option<String>,
 +    pub(super) stdin: Option<crate::StreamData>,
-     pub(super) budget: Option<crate::limits::ExecutionBudget>,
-     pub(super) clock: Date,
-@@ -260,5 +260,5 @@
+     /// `stdin` lost bytes when it was decoded.
+     pub(super) stdin_lossy: bool,
+@@ -265,5 +265,5 @@
          }
          self.stdin_taken = true;
 -        self.host.stdin.take().unwrap_or_default()
@@ -16,20 +16,22 @@
  
 --- a/src/builtins/awk/mod.rs
 +++ b/src/builtins/awk/mod.rs
-@@ -387,5 +387,5 @@
+@@ -367,6 +367,6 @@
              cwd: ctx.cwd.clone(),
              env,
 -            stdin: ctx.stdin.map(|s| s.text_lossy().into_owned()),
+-            stdin_lossy: ctx.stdin.is_some_and(|s| s.text().is_err()),
 +            stdin: ctx.stdin.cloned(),
++            stdin_lossy: ctx.stdin.is_some_and(|s| !s.is_utf8()),
              budget: ctx
                  .execution_budget()
 --- a/src/builtins/join.rs
 +++ b/src/builtins/join.rs
-@@ -161,5 +161,5 @@
-             .transpose()?;
-         let budget = budget.as_ref();
--        let content1 = read_input(&ctx, files[0], ctx.stdin.map(|stdin| &**stdin), budget).await?;
-+        let content1 = read_input(&ctx, files[0], ctx.stdin.filter(|_| files[0] == "-").map(|s| &**s), budget).await?;
+@@ -173,5 +173,5 @@
+             }
+         }
+-        let content1 = read_input(&ctx, files[0], ctx.stdin_bytes(), budget).await?;
++        let content1 = read_input(&ctx, files[0], (files[0] == "-").then(|| ctx.stdin_bytes()).flatten(), budget).await?;
          let content2 = read_input(&ctx, files[1], None, budget).await?;
  
 --- a/src/builtins/jq/mod.rs
@@ -44,7 +46,7 @@
          for file_arg in &parsed.file_args {
 --- a/src/builtins/mod.rs
 +++ b/src/builtins/mod.rs
-@@ -1109,9 +1109,13 @@
+@@ -1247,9 +1247,13 @@
      /// Stdin of this builtin: `ctx.stdin`, then the streaming pipe if any.
      pub(crate) fn stdin(ctx: &Context<'c>) -> Result<Self> {
 +        Self::new(ctx, ctx.stdin.map(|s| std::borrow::Cow::Borrowed(s.as_bytes())))
@@ -59,7 +61,7 @@
 +            buffered,
              buffered_pos: 0,
              budget,
-@@ -1123,6 +1127,5 @@
+@@ -1261,6 +1265,5 @@
      /// Input that is already all in memory (a file's contents).
      pub(crate) fn bytes(ctx: &Context<'c>, bytes: Vec<u8>) -> Result<Self> {
 -        let mut input = Self::stdin(ctx)?;
@@ -69,11 +71,11 @@
          Ok(input)
 --- a/src/builtins/paste.rs
 +++ b/src/builtins/paste.rs
-@@ -146,5 +146,5 @@
-         let mut inputs = Inputs {
-             sources: Vec::new(),
--            stdin: records(ctx.stdin.map(|s| &**s).unwrap_or(""), sep),
-+            stdin: records(ctx.stdin.filter(|_| files.iter().any(|f| f == "-")).map(|s| &**s).unwrap_or(""), sep),
+@@ -153,5 +153,5 @@
+                 })
+                 .collect(),
+-            stdin: records(ctx.stdin_bytes().unwrap_or_default(), sep).collect(),
++            stdin: records(ctx.stdin.filter(|_| texts.contains(&None)).map_or(&[][..], |s| s.as_bytes()), sep).collect(),
              stdin_pos: 0,
          };
 --- a/src/builtins/rg/mod.rs
@@ -96,12 +98,13 @@
                          .unwrap_or_else(|e| ExecResult::err(format!("{e}\n"), 1)),
 --- a/src/interpreter/mod.rs
 +++ b/src/interpreter/mod.rs
-@@ -829,8 +829,23 @@
+@@ -987,4 +987,5 @@
          }
          "head" => head_demand(args),
 +        "mapfile" | "readarray" => mapfile_demand(args),
-         _ => StdinDemand::All,
-     }
+         "od" => dump_demand(
+             args,
+@@ -1129,4 +1130,18 @@
  }
  
 +/// The lines `mapfile` takes: those `-s` skips and `-n` keeps, however they are written (`-tn 2`).
@@ -119,148 +122,174 @@
 +}
 +
  /// `head [-n N | -c N | -N]` with no file operands; anything else reads all.
- fn head_demand(args: &[String]) -> StdinDemand {
-@@ -7617,4 +7632,5 @@
+ /// `od -N N -j S`, `xxd -l N -s S`, `hexdump -n N -s S` on stdin read
+@@ -8137,4 +8152,6 @@
              ))?;
          let mut input: Option<Arc<pipe::Pipe>> = None;
++        // What the first stage leaves of this shell's stdin.
 +        let left = Arc::new(StdMutex::new(None));
          let mut stages =
              crate::limits::BudgetedVec::<(
-@@ -7641,4 +7657,5 @@
+@@ -8161,4 +8178,5 @@
                  child.pipe_in = input.clone();
              }
 +            let left = (k == 0 && stdin.is_none()).then(|| Arc::clone(&left));
              let sink = Arc::clone(&pipe);
              child.output_callback = Some(Box::new(move |out, _err| {
-@@ -7670,4 +7687,5 @@
+@@ -8190,4 +8208,5 @@
                  let jobs = Arc::clone(&child.jobs);
-                 let result = jobs::with_jobs(&jobs, child.execute_command(command)).await;
+                 let mut result = jobs::with_jobs(&jobs, child.execute_command(command)).await;
 +                left.map(|left| *left.lock().unwrap() = child.pipeline_stdin.take());
-                 jobs.finish_all().await;
-                 let (out, err) = jobs.lock().take_finished_output(&child.execution_budget)?;
-@@ -7759,5 +7777,5 @@
-         self.pipe_in = saved_pipe_in;
-         drop(stages);
+                 if forked_command_runs_exit_trap(command)
+                     && let Err(e) = child
+@@ -8292,5 +8311,5 @@
+         }
+         drop(read_end);
 -        self.pipeline_stdin = saved_stdin;
 +        self.pipeline_stdin = left.lock().unwrap().take().or(saved_stdin);
+         drop(stages);
  
-         let mut results = Vec::with_capacity(done.len() + 1);
-@@ -7823,4 +7841,16 @@
-     }
- 
-+    /// Takes from the shared stdin what a builtin that looked at it uses up: `want`, or all.
-+    fn use_up_stdin(&mut self, want: StdinDemand) {
-+        if let Some(all) = &self.pipeline_stdin {
-+            let bytes = all.as_bytes();
-+            self.pipeline_stdin = Some(all.suffix_from(match want {
-+                StdinDemand::Lines(n) => bytes.split_inclusive(|b| *b == b'\n').take(n).map(<[u8]>::len).sum(),
-+                StdinDemand::Bytes(n) => n,
-+                _ => bytes.len(),
-+            }));
-+        }
-+    }
-+
-     /// Start a pipeline stage: with `subshell`, snapshot state so changes
-     /// (variables, cwd, options, fds) roll back in `exit_pipeline_stage` and
-@@ -9053,4 +9083,6 @@
- 
-             let inherits = stdin.is_none();
-+            let want = stdin_demand(name, &args);
-+            let mut used: Option<Arc<AtomicBool>> = None;
-             // If no explicit stdin, inherit from pipeline_stdin (for compound cmds in pipes).
-             // For `read`, consume one line; for other commands, provide all remaining data.
-@@ -9070,5 +9102,8 @@
-                         Some(bytes[..used].into())
-                     } else {
--                        Some(ps.clone())
-+                        used = Some(Arc::default());
-+                        let mut data = ps.clone();
-+                        data.used = used.clone();
-+                        Some(data)
-                     }
+@@ -8345,7 +8364,8 @@
+     /// its count; for builtins the shell knows which read all of their
+     /// input (`cat`, `wc`, `sort` without file operands, `tr`, `tee`) or a
+-    /// counted prefix (`head -n N`). Any other command leaves stdin as it
+-    /// was: a command that does not read must not eat the loop's input.
+-    fn consume_inherited_stdin(&mut self, reader: &str, args: &[String], reported: usize) {
++    /// counted prefix (`head -n N`), and any other that looked at it (`used`)
++    /// takes what it demands. One that did not leaves stdin as it was: a
++    /// command that does not read must not eat the loop's input.
++    fn consume_inherited_stdin(&mut self, reader: &str, args: &[String], reported: usize, used: bool) {
+         let Some(ps) = self.pipeline_stdin.as_mut() else {
+             return;
+@@ -8355,6 +8375,6 @@
+         } else if consumes_all_stdin(reader, args) {
+             ps.len()
+-        } else if reader == "head" {
+-            match head_demand(args) {
++        } else if reader == "head" || used {
++            match stdin_demand(reader, args) {
+                 StdinDemand::Bytes(n) => n,
+                 StdinDemand::Lines(n) => {
+@@ -8373,5 +8393,5 @@
                  }
-@@ -9090,4 +9125,6 @@
-             if let Some(left) = self.stdin_left.take().filter(|_| inherits) {
-                 self.pipeline_stdin = Some(left);
-+            } else if used.is_some_and(|used| used.load(Ordering::Relaxed)) {
-+                self.use_up_stdin(want);
+                 // File operands: head reads them, not stdin.
+-                _ => 0,
++                _ => if used { ps.len() } else { 0 },
              }
- 
-@@ -9903,5 +9940,5 @@
+         } else {
+@@ -9754,4 +9774,5 @@
+             // they read.
+             let inherited = stdin.is_none() && self.pipeline_stdin.is_some();
++            let used = Arc::new(AtomicBool::new(false));
+             let stdin = if stdin.is_some() {
+                 stdin
+@@ -9767,5 +9788,7 @@
+                     Some(record)
+                 } else {
+-                    Some(ps.clone())
++                    let mut all = ps.clone();
++                    all.used = Some(Arc::clone(&used));
++                    Some(all)
+                 }
+             } else {
+@@ -9840,4 +9863,5 @@
+                     &reader_args,
+                     slot.load(std::sync::atomic::Ordering::Acquire),
++                    used.load(Ordering::Relaxed),
+                 );
+             }
+@@ -10677,5 +10701,5 @@
              ),
              "bash" | "sh" => Some(self.execute_shell(name, args, stdin, redirects).await),
 -            "source" | "." => Some(Box::pin(self.execute_source(name, args, redirects)).await),
 +            "source" | "." => Some(Box::pin(self.execute_source(name, args, stdin, redirects)).await),
              "eval" => Some(Box::pin(self.execute_eval(args, stdin, redirects)).await),
              "command" => Some(Box::pin(self.execute_command_builtin(args, stdin, redirects)).await),
-@@ -10555,4 +10592,5 @@
+@@ -11305,4 +11329,5 @@
          name: &str,
          args: &[String],
 +        stdin: Option<crate::StreamData>,
          redirects: &[Redirect],
      ) -> Result<ExecResult> {
-@@ -10724,8 +10762,12 @@
+@@ -11474,8 +11499,12 @@
          let tempenv_pushed = self.push_pending_tempenv(false);
          let region = self.enter_output_region(redirects);
-+        let caller_stdin = stdin.map(|own| self.pipeline_stdin.replace(own));
++        let stdin_scope = stdin.map(|own| self.enter_stdin(Some(own)));
          // THREAT[TM-DOS-020]: Box the sourced-body execution so a source /
          // trap recursion cycle cannot grow the parent future with each
          // nesting level; the shared depth charge above then trips first.
          let mut exec_result = Box::pin(self.execute_script_body(&script, false, true)).await;
-+        if let Some(saved) = caller_stdin {
-+            self.stdin_left = std::mem::replace(&mut self.pipeline_stdin, saved);
++        if let Some(scope) = stdin_scope {
++            self.leave_stdin(scope);
 +        }
          self.leave_output_region(region);
          if tempenv_pushed {
 --- a/src/stream.rs
 +++ b/src/stream.rs
-@@ -6,4 +6,5 @@
+@@ -19,5 +19,5 @@
  use std::borrow::Cow;
  use std::fmt;
-+use std::sync::{Arc, atomic::AtomicBool};
+-use std::sync::Arc;
++use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
  
  /// Leases for a materialized stream's byte storage and cached text storage.
-@@ -17,4 +18,6 @@
+@@ -53,4 +53,6 @@
      storage: Option<Box<StreamStorage>>,
      truncated: bool,
-+    /// Set once the text is looked at (see `Interpreter::use_up_stdin`).
++    /// Set once the content is looked at (see `Interpreter::consume_inherited_stdin`).
 +    pub(crate) used: Option<Arc<AtomicBool>>,
  }
  
-@@ -28,4 +31,5 @@
+@@ -65,4 +67,5 @@
              truncated: self.truncated,
              storage: None,
 +            used: self.used.clone(),
          }
      }
-@@ -84,4 +88,5 @@
-                 bytes,
-                 text,
-+                used: self.used.clone(),
-                 ..Self::new()
-             },
-@@ -145,7 +150,12 @@
+@@ -184,5 +187,5 @@
+ 
+     /// Whether the live bytes are stored as valid UTF-8 (their own view).
+-    fn is_utf8(&self) -> bool {
++    pub(crate) fn is_utf8(&self) -> bool {
+         self.buffer
+             .as_deref()
+@@ -237,7 +240,15 @@
              storage: None,
              truncated: false,
 +            used: None,
          }
      }
 +    fn mark(&self) {
-+        self.used.iter().for_each(|used| used.store(true, std::sync::atomic::Ordering::Relaxed));
++        self.used.iter().for_each(|used| used.store(true, Ordering::Relaxed));
 +    }
      pub fn as_bytes(&self) -> &[u8] {
 +        self.mark();
-         &self.bytes
-     }
-@@ -157,4 +167,5 @@
++        self.view()
++    }
++    fn view(&self) -> &[u8] {
+         self.buffer
+             .as_deref()
+@@ -251,8 +262,9 @@
      }
      pub fn text_lossy(&self) -> Cow<'_, str> {
 +        self.mark();
-         Cow::Borrowed(&self.text)
+         Cow::Borrowed(self.text_view())
      }
-@@ -394,4 +405,5 @@
+     pub fn len(&self) -> usize {
+-        self.as_bytes().len()
++        self.view().len()
+     }
+ 
+@@ -263,5 +275,5 @@
+     }
+     pub fn is_empty(&self) -> bool {
+-        self.as_bytes().is_empty()
++        self.view().is_empty()
+     }
+     pub(crate) fn was_truncated(&self) -> bool {
+@@ -611,4 +623,5 @@
      type Target = str;
      fn deref(&self) -> &Self::Target {
 +        self.mark();
-         &self.text
+         self.text_view()
      }

@@ -35,14 +35,13 @@
 #   run   `run' (a fresh shell per run) and `check' (ShellCheck's findings as an output).
 #
 # What is pinned and why:
-#   - Bashkit 0.24.0, the crate of that release on crates.io, with the features its project's own
+#   - Bashkit 0.25.0, the crate of that release on crates.io, with the features its project's own
 #     browser build takes (its crates/bashkit-wasm), time zones added. Its npm package was not
 #     taken: it gives no way to raise the shell's limits or to take commands out.
 #   - _shell/bashkit.patch, on that crate. The limits meant for a host of many tenants are raised
 #     (calls 16 deep, `{1..10000}', 100,000 lines of `seq'), as here the host ends a long run and
 #     a worker is one reader's, and a brace expansion past them is an error. What gave a wrong
-#     result in silence gives Bash's or is refused aloud: `read' in a function took its line from
-#     the caller too, `BASH_SOURCE' was empty in the script itself, `a=(1' and `${x' were taken as
+#     result in silence gives Bash's or is refused aloud: `BASH_SOURCE' was empty in the script itself, `a=(1' and `${x' were taken as
 #     closed, `cp -i' and other options were ignored, `date' counted a month as 30 days, `seq 0
 #     0.1 0.3' stopped at 0.2, `xargs' told only of its last command's failure, an array made from
 #     another (`b=("${a[@]%.txt}")') had one element, `"${v//a/\\}"' doubled the backslash,
@@ -51,7 +50,7 @@
 #     which names features of the crate; and no text of BusyBox's (GPL-2.0-only) is left, the help
 #     of `busybox', a command the engine leaves out.
 #   - _shell/bashkit-input.patch, on top: a command that reads the shell's input uses it up, so that
-#     `{ head -n 1; sort; } < f' and `sort' in a `while read' loop work, and `source lib < f' reads
+#     `{ sed 1d; cat; } < f' and a pipeline in a `while read' loop work, and `source lib < f' reads
 #     `f'. It stands alone so that a Bashkit it does not fit can go without it: docs/plan.md L39
 #     says what is lost.
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target, as the other Rust

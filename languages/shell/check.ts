@@ -142,6 +142,8 @@ const CASES: [stdin: string, text: string, want: string][] = [
     `echo 'read -r x; echo "$x"' > lib; . ./lib < lib; source lib <<< here; . ./lib; cat`,
     `read -r x; echo "$x"\nhere\na\nb\n`,
   ],
+  // A tool takes the input it looks at, and one that is given a file does not.
+  ["a\nb\n", "sed 1d f 2> /dev/null; sed 1d; cat; echo end", "b\nend\n"],
   // `mapfile` takes the lines it is asked for, however its options are written.
   [
     "a\nb\nc\nd\ne\nf\n",
@@ -202,7 +204,7 @@ const REFUSED: [text: string, message: string, status: number][] = [
   ["echo a > a; cp -v a b", "cp: invalid option -- 'v'", 1],
   ["echo a > a; rm -i a", "rm: invalid option -- 'i'", 1],
   ["mkdir -v d", "mkdir: invalid option -- 'v'", 1],
-  ["tar --skip-old-files -xf a.tar", "tar: unrecognized option '--skip-old-files'", 2],
+  ["tar --skip-old-files -xf a.tar", "tar: --skip-old-files: option not supported by bashkit", 2],
   ["md5sum --strict -c a.md5", "md5sum: unrecognized option '--strict'", 1],
   ["numfmt --to=si --format=%.2f 1500", "numfmt: --format with --to is not supported", 2],
   ["echo a > a; ln a b", "ln: only symbolic links are supported: ln -s", 1],
