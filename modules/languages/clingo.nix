@@ -13,8 +13,6 @@
 #   checks.clingo-conformance the conformance kit: an unsafe variable, hover,
 #                             completion and definition, every example,
 #                             cancellation
-#   checks.clingo-examples    the examples again, as the kit does not count them
-#                             separately
 #   checks.clingo-native      the first output prints what the native command
 #                             prints, for the examples and for the programs of
 #                             clingo's own tests (languages/clingo/native.check.ts)
@@ -348,7 +346,6 @@ in
             label = "#minimize";
           };
         };
-        clingo-examples = cp.checkLanguage pkgs package { };
 
         clingo-native = config.npmTask {
           name = "clingo-native";

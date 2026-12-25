@@ -9,7 +9,6 @@
 #   packages.abella-worker    worker.js, bundled
 #   checks.abella-conformance the conformance kit: a diagnostic, hover,
 #                             completion, every example, cancellation
-#   checks.abella-examples    the examples in both variants
 #   checks.abella-native      what the package says of Abella's own examples and
 #                             of faulty files is what the native command says
 #                             (languages/abella/native.check.ts)
@@ -251,7 +250,6 @@ in
             ];
           };
         };
-        abella-examples = cp.checkLanguage pkgs abella { };
         abella-native = check "abella-native" "${(engine pkgs).native}";
         abella-steps = check "abella-steps" "";
       };

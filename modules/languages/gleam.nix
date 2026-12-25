@@ -38,8 +38,6 @@
 #   checks.gleam-conformance
 #       The conformance kit: a type error, hover, completion, signature help,
 #       a definition, every example.
-#   checks.gleam-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.gleam-behaviour
 #       What the kit does not ask (languages/gleam/check.ts): how a run prints
 #       and fails, that every library module links, where an error is
@@ -612,8 +610,6 @@ in
             };
           };
         };
-
-        gleam-examples = cp.checkLanguage pkgs gleam { };
 
         gleam-tests = tests.check config {
           id = "gleam";

@@ -10,7 +10,6 @@
 #   packages.elpi-workers    lsp.js and run.js, bundled
 #   checks.elpi-conformance  the conformance kit: a diagnostic, hover,
 #                            completion, every example, cancellation
-#   checks.elpi-examples     the examples in both variants
 #   checks.elpi-native       what the package says of the programs of Elpi's
 #                            own test suite, and of ours with long lists, is
 #                            what the native command says
@@ -273,7 +272,6 @@ in
             label = "std.append";
           };
         };
-        elpi-examples = cp.checkLanguage pkgs elpi { };
         elpi-native = check "elpi-native" "${(engine pkgs).native}";
         elpi-behaviour = check "elpi-behaviour" "";
       };

@@ -20,8 +20,6 @@
 #                             its licence
 #   checks.scala-conformance  the conformance kit: a type error, every example,
 #                             cancellation
-#   checks.scala-examples     the examples again, as the kit does not count them
-#                             separately
 #   checks.scala-libraries    `fansi' and a package of the site's own in the run and
 #                             the editor, a missing import's message, and what
 #                             stops the build (./_libraries-check.nix)
@@ -525,7 +523,6 @@ in
         "${id}-conformance" = cp.checkLanguage pkgs package {
           diagnostic.text = "@main def main(): Unit =\n  val n: Int = \"one\"\n  println(n)\n";
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = id;
           package = withLibraries;

@@ -13,8 +13,6 @@
 #       lsp.js and run.js, the two workers of both packages, bundled.
 #   checks.<id>-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
-#   checks.<id>-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.<id>-behaviour
 #       What the kit does not ask (languages/mars/check.ts): the four outputs, input, every
 #       system call, each way a program ends, runs at the same time and one after the other, the
@@ -344,7 +342,6 @@ in
             };
           }
         );
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-behaviour" = check id "behaviour" "check" [ ];
         "${id}-reference" = check id "reference" "reference" [
           "reference-items.ts"

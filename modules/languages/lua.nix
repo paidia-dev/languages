@@ -9,8 +9,6 @@
 #   packages.lua-workers    lsp.js and run.js, the two workers bundled
 #   checks.lua-conformance  the conformance kit: a diagnostic, hover and
 #                           completion, every example, cancellation
-#   checks.lua-examples     the examples again, as the kit does not count
-#                           them separately
 #   checks.lua-input        a stdin line and an argument reach the program
 #                           (languages/lua/input.check.ts)
 #   checks.lua-libraries    `inspect' from nixpkgs and a module of the site's own
@@ -346,7 +344,6 @@ in
             label = "rep";
           };
         };
-        lua-examples = cp.checkLanguage pkgs lua { };
 
         lua-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = "lua";

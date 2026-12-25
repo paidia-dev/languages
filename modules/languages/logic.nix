@@ -21,7 +21,6 @@
 #   packages.deduxit-web      deduxit's WebAssembly build, from its flake
 #   packages.logic-font       font.css, the font of the drawings
 #   checks.<id>-conformance   the conformance kit on each package
-#   checks.<id>-examples      the examples again
 #   checks.logic-default-fragment
 #                             an engine's default fragment reaches its config.json
 #
@@ -605,7 +604,6 @@ in
         }
         // lib.concatMapAttrs (id: _: {
           "${id}-conformance" = cp.checkLanguage pkgs packages.${id} probes.${id};
-          "${id}-examples" = cp.checkLanguage pkgs packages.${id} { };
         }) packages;
       };
   };

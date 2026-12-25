@@ -20,12 +20,10 @@
 #       for a site's native OCaml: the same Check API its exercises' tests
 #       use in the reader's toplevel (the framework's docs/plan.md D60).
 #   checks.ocaml-conformance
-#       The conformance kit on it, with a diagnostic, a hover and a completion.
+#       The conformance kit on it, in both toplevel variants: a diagnostic, a hover,
+#       a completion, and every example against its `.expected' file.
 #   checks.ocaml-remote-conformance
 #       The same, with the workers hosted under Node by a loopback remote (D71).
-#   checks.ocaml-examples
-#       Every example in both toplevel variants, under Node, against its
-#       `.expected' file (the kit's output step).
 #   checks.ocaml-exercises
 #       The exercise harness (the framework's packages/conformance/exercises.ts) on a fixture:
 #       a cell, and an exercise whose template fails and solution passes.
@@ -411,8 +409,6 @@ in
         ocaml-conformance = cp.checkLanguage pkgs ocaml conformanceOptions;
 
         ocaml-remote-conformance = cp.checkLanguageRemote pkgs ocaml conformanceOptions;
-
-        ocaml-examples = cp.checkLanguage pkgs ocaml { };
 
         ocaml-exercises = cp.checkExercises pkgs {
           package = ocaml;

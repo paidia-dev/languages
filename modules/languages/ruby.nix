@@ -9,7 +9,6 @@
 #   packages.ruby-workers    lsp.js and run.js, the two workers bundled, and the grammar
 #   checks.ruby-conformance  the conformance kit: diagnostics, hover, completion, every example,
 #                            cancellation
-#   checks.ruby-examples     the examples again, as the kit does not count them separately
 #   checks.ruby-input        `gets`, ARGF and ARGV (languages/ruby/input.check.ts)
 #   checks.ruby-tests        a page's tests: their verdicts, an exception, a loop
 #                            (languages/ruby/tests.check.ts)
@@ -373,7 +372,6 @@ in
             label = "upcase";
           };
         };
-        ruby-examples = cp.checkLanguage pkgs ruby { };
 
         ruby-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = "ruby";

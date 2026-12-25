@@ -18,7 +18,6 @@
 #   packages.go-grammar   Shiki's Go grammar with its licence
 #   checks.go-conformance the conformance kit: a type error, hover, completion, an inlay hint,
 #                         formatting, every example, cancellation
-#   checks.go-examples    the examples again, as the kit does not count them separately
 #   checks.go-behaviour   input and arguments, a panic, a deadlock, exit codes, files, time zones,
 #                         each pack of the library, programs that run at once
 #                         (languages/go/behaviour.check.ts)
@@ -551,7 +550,6 @@ in
             contains = "[]int";
           };
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-tests" = tests.check config { inherit id package; };
         "${id}-behaviour" = config.npmTask {
           name = "go-behaviour";

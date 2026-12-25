@@ -20,8 +20,6 @@
 #                             travel with the package
 #   checks.python-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
-#   checks.python-examples    the examples again, as the kit does not count
-#                             them separately
 #   checks.python-input       a stdin line and an argument reach the program; one
 #                             without input asks for each line, and other
 #                             programs run meanwhile
@@ -591,7 +589,6 @@ in
             print("two")
           '';
         };
-        python-examples = cp.checkLanguage pkgs python { };
 
         python-input = config.npmTask {
           name = "python-input";

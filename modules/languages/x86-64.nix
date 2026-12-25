@@ -18,8 +18,6 @@
 #       lsp.js and run.js, the two workers bundled.
 #   checks.<id>-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
-#   checks.<id>-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.x86-64-behaviour
 #       What the kit does not ask, of both packages (languages/x86-64/check.ts): the four
 #       outputs, input and arguments, each way a program stops, runs at the same time, the
@@ -413,7 +411,6 @@ in
       checks =
         lib.concatMapAttrs (id: package: {
           "${id}-conformance" = cp.checkLanguage pkgs package languages.${id}.checks;
-          "${id}-examples" = cp.checkLanguage pkgs package { };
         }) packages
         // {
           x86-64-behaviour = config.npmTask {

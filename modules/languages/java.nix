@@ -15,8 +15,6 @@
 #   packages.java-grammar    Shiki's Java grammar with its licence
 #   checks.java-conformance  the conformance kit: a type error, every example,
 #                            cancellation
-#   checks.java-examples     the examples again, as the kit does not count them
-#                            separately
 #   checks.java-input        stdin, typed lines and arguments reach the program
 #                            (languages/java/input.check.ts)
 #   checks.java-tests        a page's tests: their verdicts, an exception, a loop
@@ -384,7 +382,6 @@ in
         "${id}-conformance" = cp.checkLanguage pkgs package {
           diagnostic.text = "void main() {\n    int n = \"one\";\n}\n";
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-input" = config.npmTask {
           name = "java-input";
           full = true;

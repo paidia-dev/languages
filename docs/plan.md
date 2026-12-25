@@ -193,7 +193,7 @@ adds `packages.npm-workers` (only `paidia/protocol` and `/worker`) and
 - **Two `node_modules` from one lock.** `packages.node-modules` installs the whole package
   (checks, tests, the site, the dev shell); `packages.node-modules-workers` installs the
   workers' part. `config.npmTask` uses the second unless given `full = true`, which every
-  check does (`-examples`, `-sources`, `-behaviour`, `-limits`, `-messages`, `-structure`,
+  check does (`-sources`, `-behaviour`, `-limits`, `-messages`, `-structure`,
   `-engines`, the exercises, `unit`, `typecheck`, `e2e`): they import `paidia/conformance`
   or `/core`, or run `paidia`. The default is the narrow one so that a build that forgets
   nothing keeps the cache entry; a check that forgets `full` fails to find its module.
@@ -1107,8 +1107,8 @@ as before, its run's download 20 kB smaller (the lock below).
 
 Checked by `python-packages` (numpy, Pillow and matplotlib imported twice; a figure an image
 between two lines; no figure left for the next run; an unnamed package an import error; ty
-resolves numpy and matplotlib and gives an array's type), `python-conformance`,
-`python-examples` and `python-input` on the package without packages, and the spec in three
+resolves numpy and matplotlib and gives an array's type), `python-conformance`
+and `python-input` on the package without packages, and the spec in three
 browsers (a figure drawn in a playground; ty's error on `n: int = np.zeros(3)` alone).
 
 ### L30. Scala 3 on its own compiler, built to WebAssembly by Scala.js (2026-12-19)
@@ -1215,7 +1215,7 @@ Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
   measured.
 
 Checked by `scala-conformance` (a type error at its place, every example with its output, a
-cancelled run), `scala-examples`, the unit tests of `sources.ts` and `classpath.ts` and the spec
+cancelled run), the unit tests of `sources.ts` and `classpath.ts` and the spec
 in Chromium and Firefox.
 
 ### L31. The lock moves to framework 9954a6c; long prints whole (2026-12-18)
@@ -1374,7 +1374,7 @@ The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembl
   worker answers a run in between. A run asked for at that moment took 6.3 s at most, in WebKit on half a
   core, where one alone takes 1.6 s. In one piece the load would hold it beyond its limit of 20 s.
 
-Checked by `ruby-conformance`, `ruby-examples`, `ruby-input`, `ruby-behaviour` (the library, what
+Checked by `ruby-conformance`, `ruby-input`, `ruby-behaviour` (the library, what
 cannot work, deep recursion, fibers, the editor's answers), the unit tests of `messages.ts` and the spec in
 three browsers.
 
@@ -1515,7 +1515,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   - A Markdown fence cannot say `c++`: the framework's names take no `+`, so it is `cpp`, `cxx` or
     `cplusplus`.
 
-Checked by `<id>-conformance`, `<id>-examples`, `<id>-input` and `<id>-behaviour` (how a failing
+Checked by `<id>-conformance`, `<id>-input` and `<id>-behaviour` (how a failing
 program says why, each output, `import std`, and the editor with each variant), the unit tests
 beside the code, and a spec for each language in three browsers.
 
@@ -1954,7 +1954,7 @@ maintains and tests, and runs on the release's own glue, `lib/wasm/wasm_exec.js`
   BSD-3-Clause, MIT and Apache-2.0, listed in `gopls.LICENSES.txt`: gopls's own list, and three
   notices it leaves out. The patch is under Go's licence (`REUSE.toml`).
 
-Checked by `go-conformance`, `go-examples`, `go-behaviour`, the unit tests of `library.ts` and
+Checked by `go-conformance`, `go-behaviour`, the unit tests of `library.ts` and
 `messages.ts` and the spec in three browsers.
 
 ### L38. Java on OpenJDK's javac and TeaVM, in one WebAssembly module (2026-12-21)
@@ -2169,7 +2169,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   and neither a stack nor a diagnostic.
 
 Checked by `java-conformance` (a type error at its place, every example with its output, a
-cancelled run), `java-examples`, `java-input`, `java-bytecode`, `java-results`, the unit tests of
+cancelled run), `java-input`, `java-bytecode`, `java-results`, the unit tests of
 `sources.ts` and the spec in three browsers. Two scripts, for the next version of TeaVM, write
 programs that `results.check.ts` compares with the JDK's `java`; no check runs them:
 
@@ -2425,7 +2425,7 @@ has `declare-type-var`.
   steps, so a tree repeats them many times over).
 
 Checked by the unit tests (reader, places, models, cores, the shared solve), `smtlib-conformance`
-(a sort error, hover, completion, a definition), `smtlib-examples` (each example's outputs),
+(a sort error, hover, completion, a definition, each example's outputs),
 `smtlib-limits` (time and memory limits, a fresh run after them, several scripts at once, a core
 after a `pop`) and the spec in three browsers.
 
@@ -2795,7 +2795,7 @@ own compiler, and runs it there. The editor is ZLS 0.17.1, Zig's language server
 - **To watch.** Zig changes its library and its compiler with each release, and its ZLS follows: the patches
   apply without fuzz or stop the build, and the comparisons above are run again.
 
-Checked by `zig-conformance`, `zig-examples`, `zig-behaviour`, `zig-libraries`, the unit tests of
+Checked by `zig-conformance`, `zig-behaviour`, `zig-libraries`, the unit tests of
 `languages/zig` and the spec in three browsers.
 
 **Amended 2026-12-24 (L72).** The manifest did not declare `input`, so a page never asked. The `run`
@@ -3227,7 +3227,7 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
 - **Missing.** Exceptions (`invoke` with `landingpad` compiles, C++'s library to throw them is not
   there), threads, a debugger, the control flow after passes.
 
-Checked by `llvm-ir-conformance`, `-examples`, `-input`, `-behaviour` (how a failing program says
+Checked by `llvm-ir-conformance`, `-input`, `-behaviour` (how a failing program says
 why, each output, every pass, the editor) and `-native`, the unit tests beside the code, and a
 spec in three browsers.
 
@@ -3521,7 +3521,7 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   outputs of a run is 45 s, over twice the 20 s after which the worker stops a program; the
   listing's is 10 s.
 
-Checked by `x86-64-conformance`, `x86-64-examples`, the same two of `x86-64-gas`,
+Checked by `x86-64-conformance`, the same of `x86-64-gas`,
 `x86-64-behaviour`, `x86-64-reference`, the unit tests of `scan.ts`, `lines.ts`, `nasm.ts` and
 `execute.ts`, and the spec in three browsers.
 
@@ -3964,7 +3964,7 @@ WebAssembly in the browser, with LLVM's own Fortran compiler, Flang 23.1.8, and 
 - **To watch.** Flang does not support machines of 32 bits and tests none: a new release may bring new
   faults there, so the version moves with both sets of programs run again.
 
-Checked by `fortran-conformance`, `fortran-examples`, `fortran-behaviour`, `fortran-libraries`, the
+Checked by `fortran-conformance`, `fortran-behaviour`, `fortran-libraries`, the
 unit tests of `languages/fortran` and the spec in three browsers.
 
 **Amended 2026-12-24 (L72).** The manifest did not declare `input`, so a page never asked. The `run`
@@ -4347,7 +4347,7 @@ together. In the WebAssembly variant:
 In the JavaScript variant a run of Elpi after the first takes 0.6 to 1.6 s, and 1.9 to 4.8 s at half a
 core. `timeoutMs` is 20 s for Elpi and 60 s for Abella: the rest is for the program and the proof.
 
-Checked by `<id>-conformance`, `<id>-examples` and the specs in three browsers; `abella-native`
+Checked by `<id>-conformance` and the specs in three browsers; `abella-native`
 (every example of Abella's source, the goals of its proofs, files with a fault and the names it
 makes up, against the command); `elpi-native` (the programs of Elpi's test suite, lists of 100 000
 elements, queries, warnings and inputs, against the command and its REPL); `abella-steps` and

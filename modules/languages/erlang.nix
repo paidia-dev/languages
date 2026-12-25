@@ -17,7 +17,6 @@
 #   checks.erlang-conformance  the conformance kit on each virtual machine: a diagnostic,
 #                              hover and completion, every example, cancellation; the
 #                              second must answer as the first
-#   checks.erlang-examples     the examples again
 #   checks.erlang-input        on each: a line of stdin and arguments reach the program, a run
 #                              leaves nothing to the next, OTP's behaviours work, what it lacks is
 #                              an error, lines count from the reader's own first, two runs at once
@@ -377,7 +376,6 @@ in
             main() -> io:format("one~n"), timer:sleep(100), io:format("two~n").
           '';
         };
-        erlang-examples = cp.checkLanguage pkgs erlang { };
 
         erlang-input = config.npmTask {
           name = "erlang-input";

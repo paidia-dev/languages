@@ -24,7 +24,6 @@
 #                                lsp.js, run.js and evaluator.js; Shiki's grammar
 #   checks.nix-conformance       the conformance kit: diagnostics, hover, completion, definition,
 #                                rename, every example, cancellation
-#   checks.nix-examples          the examples again, as the kit does not count them separately
 #   checks.nix-native            against the native Nix of the same version (languages/nix/native.check.ts):
 #                                Nix's own tests of the language, the tests of nixpkgs' `lib',
 #                                derivations and packages of nixpkgs, the examples in every form
@@ -555,7 +554,6 @@ in
             };
           };
         };
-        nix-examples = cp.checkLanguage pkgs package { };
 
         nix-native = config.npmTask {
           name = "nix-native";

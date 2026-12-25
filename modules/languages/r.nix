@@ -17,7 +17,6 @@
 #   packages.r-workers      lsp.js and run.js, the two workers bundled
 #   checks.r-conformance    the conformance kit: a diagnostic, hover and completion, every example,
 #                           cancellation
-#   checks.r-examples       the examples alone
 #   checks.r-input          a line of input and an argument reach the program, and nothing of a run
 #                           reaches the next (languages/r/input.check.ts)
 #   checks.r-behaviour      warnings, errors and their lines, the page's hidden code, plots, and what a
@@ -419,7 +418,6 @@ in
             label = "median";
           };
         };
-        r-examples = cp.checkLanguage pkgs package { };
         r-input = check "input" "${package}";
         r-behaviour = check "behaviour" "${package}";
 

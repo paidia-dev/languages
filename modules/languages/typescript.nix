@@ -18,9 +18,6 @@
 #                            language worker: a type error, hover,
 #                            completion and an inlay hint, every example,
 #                            cancellation
-#   checks.typescript-examples
-#                            the examples again, as the kit does not count
-#                            them separately
 #   checks.typescript-tests  what `check' says of a page's tests
 #                            (languages/javascript/tests.check.ts, L67)
 #   checks.typescript-libraries
@@ -326,7 +323,6 @@ in
             console.log("two");
           '';
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-tests" = tests.check config {
           inherit id package;
           directory = "javascript";

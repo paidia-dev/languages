@@ -17,8 +17,6 @@
 #       lsp.js and run.js, the two workers bundled.
 #   checks.arm64-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
-#   checks.arm64-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.arm64-behaviour
 #       What the kit does not ask (languages/arm64/check.ts): the four outputs, input, the
 #       calls of Linux, each way a program stops, runs at the same time, the messages, the
@@ -348,8 +346,6 @@ in
             };
           };
         };
-
-        arm64-examples = cp.checkLanguage pkgs arm64 { };
 
         arm64-behaviour = config.npmTask {
           name = "arm64-behaviour";

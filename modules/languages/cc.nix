@@ -13,8 +13,6 @@
 #   packages.cc-grammars      Shiki's C and C++ grammars with their licence
 #   checks.<id>-conformance   the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
-#   checks.<id>-examples      the examples again, as the kit does not count
-#                             them separately
 #   checks.<id>-input         a stdin line and an argument reach the program
 #                             (languages/cc/input.check.ts)
 #   checks.<id>-behaviour     how a failing program says why, every output,
@@ -410,7 +408,6 @@ in
 
       checks = lib.concatMapAttrs (id: package: {
         "${id}-conformance" = cp.checkLanguage pkgs package checks.${id};
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-input" = config.npmTask {
           name = "${id}-input";
           full = true;

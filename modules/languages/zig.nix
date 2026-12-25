@@ -17,7 +17,6 @@
 #   packages.zig-grammar      Shiki's grammar with its licence
 #   checks.zig-conformance    the conformance kit: a type error, hover, completion, a definition, the
 #                             files beside the code, input, every example, cancellation
-#   checks.zig-examples       the examples again, as the kit does not count them separately
 #   checks.zig-behaviour      input and arguments, how a failing program says where, the tests' verdicts,
 #                             every output, hidden lines, programs that run at once and one after the
 #                             other, the editor (languages/zig/behaviour.check.ts)
@@ -397,7 +396,6 @@ in
           };
           waits.text = "const std = @import(\"std\");\n\npub fn main(init: std.process.Init) !void {\n    std.debug.print(\"one\\n\", .{});\n    try init.io.sleep(.fromMilliseconds(300), .awake);\n    std.debug.print(\"two\\n\", .{});\n}\n";
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-behaviour" = config.npmTask {
           name = "zig-behaviour";
           full = true;

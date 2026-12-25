@@ -208,7 +208,6 @@ in
               label = "sum";
             };
           };
-          fsharp-examples = cp.checkLanguage pkgs fsharp { };
         };
     };
 }

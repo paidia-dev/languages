@@ -15,7 +15,6 @@
 #   checks.fortran-conformance
 #                             the conformance kit: a type error, hover, completion, every example,
 #                             cancellation
-#   checks.fortran-examples   the examples again, as the kit does not count them separately
 #   checks.fortran-behaviour  input and arguments, how a failing program says why, every output, hidden
 #                             lines, what Flang has not got, programs that run at once and one after
 #                             the other, the editor (languages/fortran/behaviour.check.ts)
@@ -329,7 +328,6 @@ in
             label = "total";
           };
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-behaviour" = config.npmTask {
           name = "fortran-behaviour";
           full = true;

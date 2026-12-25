@@ -12,7 +12,6 @@
 #                              the workers, bundled; Shiki's Elixir grammar
 #   checks.elixir-conformance  the conformance kit: a diagnostic, hover and completion, every
 #                              example, cancellation
-#   checks.elixir-examples     the examples again
 #   checks.elixir-input        a line of stdin and arguments reach the program, a run leaves
 #                              nothing to the next, lines count from the reader's own first, two
 #                              runs at once do not mix (languages/elixir/input.check.ts)
@@ -310,7 +309,6 @@ in
             IO.puts("two")
           '';
         };
-        elixir-examples = cp.checkLanguage pkgs package { };
 
         elixir-tests = tests.check config {
           id = "elixir";

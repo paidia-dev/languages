@@ -10,8 +10,6 @@
 #   packages.sql-workers   lsp.js and run.js bundled, and sqlite3.js minified
 #   checks.sql-conformance the conformance kit: a diagnostic, hover and
 #                          completion, every example, cancellation
-#   checks.sql-examples    the examples again, as the kit does not count them
-#                          separately
 #   checks.sql-libraries   a script and a database file of the site's own, in the
 #                          run and the editor; one with a mistake stops the build
 #
@@ -322,7 +320,6 @@ in
           label = "SELECT";
         };
       };
-      checks.sql-examples = cp.checkLanguage pkgs package { };
       checks.sql-libraries = import ./_libraries-check.nix { inherit config lib pkgs; } {
         language = "sql";
         package = self.engines.sql pkgs {

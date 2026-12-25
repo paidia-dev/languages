@@ -119,7 +119,7 @@ them.
 | `nix fmt` | format everything (a hook formats each edited file) |
 | `paidia check <dir>` | the framework's command, from its npm package: check a built language package |
 | `e2e [file]` | Playwright in three browsers on the built playgrounds directory (with the specs' own packages, `.#e2e-playgrounds`) and the framework's harness |
-| `nix build .#<id>` | one built package (checks: `<id>-conformance`, `<id>-examples`, and the language's own) |
+| `nix build .#<id>` | one built package (checks: `<id>-conformance`, and the language's own) |
 | `nix build .#site` | the demo site |
 | `cache-push` | push the packages, and the parts that one with libraries is built from (`checks.cache-parts`, L65), to the Cachix cache (L7): the author's to run; it asks. `--list` prints the paths and sizes, and uploads nothing |
 | `nix build .#npm-<id>`, `.#npm-packages`, `.#npm-tarballs` | one npm package, all of them, their archives (`checks.npm`) |

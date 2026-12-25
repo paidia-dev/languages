@@ -9,8 +9,6 @@
 #                                miniKanren as one file
 #   checks.scheme-conformance    the conformance kit: a diagnostic, hover and
 #                                completion, every example, cancellation
-#   checks.scheme-examples       the examples again, as the kit does not count
-#                                them separately
 #   checks.scheme-input          a stdin line and an argument reach the program, no run shares
 #                                an interpreter, and an error's line is the reader's
 #                                (languages/scheme/input.check.ts)
@@ -323,7 +321,6 @@ in
             label = "display";
           };
         };
-        scheme-examples = cp.checkLanguage pkgs scheme { };
 
         scheme-tests = tests.check config {
           id = "scheme";

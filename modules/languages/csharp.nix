@@ -13,7 +13,6 @@
 #   packages.dotnet-tools      the shell functions the builds use
 #   packages.dotnet-native     the same with `native`, which runs a program with the SDK
 #   checks.csharp-conformance  the conformance kit: diagnostics, hover, completion, every example
-#   checks.csharp-examples     the examples again, as the kit does not count them separately
 #   checks.csharp-input        `Console.ReadLine`, `args`, and one run after another
 #                              (languages/_dotnet/input.check.ts)
 #   checks.csharp-behaviour    what a page's program may expect beyond the examples
@@ -221,7 +220,6 @@ in
               label = "Add";
             };
           };
-          csharp-examples = cp.checkLanguage pkgs csharp { };
         };
     };
 }

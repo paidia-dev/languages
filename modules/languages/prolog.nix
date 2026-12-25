@@ -11,7 +11,6 @@
 #   packages.prolog-grammar   the grammar, from Shiki
 #   checks.prolog-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
-#   checks.prolog-examples    the examples alone
 #   checks.prolog-input       a stdin line and an argument reach the program
 #                             (languages/prolog/input.check.ts)
 #   checks.prolog-tests       a page's tests: their verdicts, an error, a loop
@@ -329,7 +328,6 @@ in
             label = "parent";
           };
         };
-        prolog-examples = cp.checkLanguage pkgs prolog { };
 
         prolog-tests = tests.check config {
           id = "prolog";

@@ -18,8 +18,6 @@
 #                             the conformance kit: a type error, hover,
 #                             completion and definition, every example,
 #                             cancellation
-#   checks.minizinc-examples  the examples again, as the kit does not count them
-#                             separately
 #   checks.minizinc-upstream  MiniZinc's own tests give what they call right, each
 #                             with one of its solvers
 #                             (languages/minizinc/upstream.check.ts)
@@ -381,7 +379,6 @@ in
             };
           };
         };
-        minizinc-examples = cp.checkLanguage pkgs package { };
 
         minizinc-upstream = config.npmTask {
           name = "minizinc-upstream";

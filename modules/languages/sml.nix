@@ -7,8 +7,6 @@
 #                          the @sosml/interpreter npm package, unpacked
 #   checks.sml-conformance the conformance kit: a diagnostic, hover and
 #                          completion, every example, cancellation
-#   checks.sml-examples    the examples again, as the kit does not count
-#                          them separately
 #
 # Two workers (the framework's docs/protocol.md §3), both loading SOSML as a script:
 #   lsp   diagnostics, hover and completion: SOSML elaborates the program
@@ -251,7 +249,6 @@ in
             label = "length";
           };
         };
-        sml-examples = cp.checkLanguage pkgs package { };
       };
     };
 }

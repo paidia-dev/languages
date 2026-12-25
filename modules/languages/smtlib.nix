@@ -12,8 +12,6 @@
 #   packages.smtlib-workers   lsp.js and run.js, the two workers bundled
 #   checks.smtlib-conformance the conformance kit: a sort error, hover and
 #                             completion, every example, cancellation
-#   checks.smtlib-examples    the examples again, as the kit does not count
-#                             them separately
 #   checks.smtlib-limits      a hard problem ends as `unknown` with its reason,
 #                             at the time limit and at a memory limit; scripts
 #                             that run at once do not touch each other and
@@ -314,7 +312,6 @@ in
             label = ":produce-unsat-cores";
           };
         };
-        smtlib-examples = cp.checkLanguage pkgs package { };
 
         smtlib-limits = config.npmTask {
           name = "smtlib-limits";

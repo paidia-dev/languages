@@ -20,8 +20,6 @@
 #       Shiki's shell grammar with its licence.
 #   checks.shell-conformance
 #       The conformance kit: a finding, hover, completion, every example, cancellation.
-#   checks.shell-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.shell-input
 #       Standard input, arguments and the files beside the code reach the script
 #       (languages/shell/input.check.ts).
@@ -458,8 +456,6 @@ in
             echo two
           '';
         };
-
-        shell-examples = cp.checkLanguage pkgs shell { };
 
         shell-input = config.npmTask {
           name = "shell-input";

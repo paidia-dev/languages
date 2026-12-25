@@ -21,10 +21,8 @@
 #       A package with a local dune library (fixtures/greeting): a program
 #       that calls it runs, and Merlin knows its types (sources.check.ts).
 #   checks.oxcaml-conformance
-#       The conformance kit on it, in both toplevel variants, with a
-#       diagnostic, a hover and a completion.
-#   checks.oxcaml-examples
-#       Every example in both variants under Node, against its `.expected' file.
+#       The conformance kit on it, in both toplevel variants: a diagnostic, a hover,
+#       a completion, and every example against its `.expected' file.
 #   checks.oxcaml-session
 #       What the runs of one session share and what is kept from the others
 #       (languages/ocaml/session.check.ts, L66).
@@ -381,8 +379,6 @@ in
             label = "map";
           };
         };
-
-        oxcaml-examples = cp.checkLanguage pkgs oxcaml { };
 
         # A document runs as the structures of a compiled file: modes that
         # follow from a later use, directives, a final expression, errors.

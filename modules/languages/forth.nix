@@ -18,8 +18,6 @@
 #   checks.forth-conformance
 #       The conformance kit: an undefined word, hover, completion, a definition, every
 #       example.
-#   checks.forth-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.forth-behaviour
 #       What the kit does not ask (languages/forth/check.ts): the stacks after a run, input,
 #       files, each kind of error and its place, and a colour for every word.
@@ -418,8 +416,6 @@ in
             };
           };
         };
-
-        forth-examples = cp.checkLanguage pkgs forth { };
 
         forth-behaviour = config.npmTask {
           name = "forth-behaviour";

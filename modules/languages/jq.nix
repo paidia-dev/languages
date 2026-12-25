@@ -17,8 +17,6 @@
 #   checks.jq-conformance
 #       The conformance kit: an undefined name, hover, completion, a definition, every
 #       example.
-#   checks.jq-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.jq-behaviour
 #       What the kit does not ask (languages/jq/check.ts): input, options and variables from
 #       the arguments, the examples on their default input, errors and their places.
@@ -304,8 +302,6 @@ in
             };
           };
         };
-
-        jq-examples = cp.checkLanguage pkgs jq { };
 
         jq-behaviour = config.npmTask {
           name = "jq-behaviour";

@@ -23,9 +23,6 @@
 #   checks.javascript-conformance
 #                            the conformance kit: a syntax error, hover and
 #                            completion, every example, cancellation
-#   checks.javascript-examples
-#                            the examples again, as the kit does not count
-#                            them separately
 #   checks.javascript-tests  what `check' says of a page's tests that pass, fail,
 #                            throw, never end or do not compile
 #                            (languages/javascript/tests.check.ts, L67)
@@ -329,7 +326,6 @@ in
             console.log("two");
           '';
         };
-        "${id}-examples" = cp.checkLanguage pkgs package { };
         "${id}-tests" = tests.check config { inherit id package; };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } withLibraries;
       };

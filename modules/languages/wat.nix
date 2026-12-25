@@ -21,8 +21,6 @@
 #       lsp.js and run.js: the glue and a worker each, one classic script.
 #   checks.wat-conformance
 #       The conformance kit: a type error, hover, completion, a definition, every example.
-#   checks.wat-examples
-#       The examples again, as the kit does not count them separately.
 #   checks.wat-behaviour
 #       What the kit does not ask (languages/wat/check.ts): what a run calls and shows, its
 #       imports, traps and their places, the listing, and the editor's answers.
@@ -393,8 +391,6 @@ in
             };
           };
         };
-
-        wat-examples = cp.checkLanguage pkgs wat { };
 
         wat-behaviour = config.npmTask {
           name = "wat-behaviour";

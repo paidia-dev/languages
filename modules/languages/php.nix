@@ -16,7 +16,6 @@
 #   packages.php-workers    lsp.js and run.js, the two workers bundled
 #   checks.php-conformance  the conformance kit: a diagnostic, hover and
 #                           completion, every example, cancellation
-#   checks.php-examples     the examples alone
 #   checks.php-input        a stdin line and an argument reach the program, and
 #                           what PHP itself says of messages and exits
 #                           (languages/php/input.check.ts)
@@ -327,7 +326,6 @@ in
             label = "str_repeat";
           };
         };
-        php-examples = cp.checkLanguage pkgs package { };
 
         php-input = config.npmTask {
           name = "php-input";

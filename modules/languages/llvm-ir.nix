@@ -17,7 +17,6 @@
 #   packages.llvm-ir-workers  the workers bundled: lsp.js for the editor, run.js
 #   checks.llvm-ir-conformance   the conformance kit: a diagnostic, hover and completion, every
 #                             example, cancellation
-#   checks.llvm-ir-examples   the examples again, as the kit does not count them separately
 #   checks.llvm-ir-input      the standard input and an argument reach the program
 #                             (languages/llvm-ir/input.check.ts)
 #   checks.llvm-ir-behaviour  programs beside the examples, each output, what a program that fails
@@ -496,7 +495,6 @@ in
             label = "getelementptr";
           };
         };
-        llvm-ir-examples = cp.checkLanguage pkgs package { };
         llvm-ir-input = check "input" "${package}";
         llvm-ir-behaviour = check "behaviour" "${package}";
         llvm-ir-native = check "native" "${package} ${natively}";

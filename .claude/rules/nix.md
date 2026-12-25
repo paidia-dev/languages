@@ -34,9 +34,7 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
 - **A language package** is one module, `modules/languages/<id>.nix`: it builds the package
   with `lib.mkLanguage`, offers `packages.<id>` and `flake.engines.<id>` (`pkgs: args:
   package`, which takes `id`, `name` and `aliases`: `lib.mkEngine` does that for a package
-  without arguments of its own; the old `lib.mk<Lang>Engine` names are forwarded by
-  `modules/flake-module.nix`), and adds `<id>-conformance` and `<id>-examples`
-  (`lib.checkLanguage`). The other files it touches are listed in `docs/guide.md`, "In this
+  without arguments of its own), and adds `<id>-conformance` (`lib.checkLanguage`). The other files it touches are listed in `docs/guide.md`, "In this
   repository"; among them `packages.playgrounds` (`modules/dev/playgrounds.nix`), so that the
   browser tests see it.
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).
