@@ -34,9 +34,12 @@
 #
 # One Agda run per request, not a server (D7). Agda's `--interaction-json`
 # reads its commands from stdin and blocks for more, which in a browser needs
-# SharedArrayBuffer. A run here writes every command to stdin first, so Agda
-# reads to the end of its input and exits, and a fresh instance (a fraction of
-# a second) answers each request. Nothing stays in memory between requests.
+# SharedArrayBuffer. A run here has its commands before it starts, or makes
+# them from the answers before: stdin gives the next when Agda has nothing else
+# to do, and ends after the last, or after a load that failed. Agda exits, and a
+# fresh instance (a fraction of a second) answers the next request. The language
+# server asks a check for all that the editor may want of its text, and keeps
+# the answers (docs/plan.md L81).
 #
 # Pinned: Agda 2.9.0 (MIT), the release's tarball from Hackage, built by GHC
 # 9.10's WebAssembly backend (ghc-wasm-meta, the input of that name) as Agda's

@@ -36,6 +36,7 @@ declare module "@bjorn3/browser_wasi_shim" {
     file: File;
     constructor(file: File);
     fd_fdstat_get(): { ret: number; fdstat: Fdstat };
+    fd_read(size: number): { ret: number; data: Uint8Array };
     fd_write(data: Uint8Array): { ret: number; nwritten: number };
     fd_pwrite(data: Uint8Array, offset: bigint): { ret: number; nwritten: number };
     fd_filestat_set_size(size: bigint): number;

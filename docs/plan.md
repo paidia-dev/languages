@@ -20,7 +20,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | JavaScript, TypeScript | D27 |
 | Python | D28, Pyodide's packages L28 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
-| Agda | D30, Agda 2.9.0 built from its release L27 |
+| Agda | D30, Agda 2.9.0 built from its release L27, answers from the last check L81 |
 | Abella, Elpi (after the split) | L56 |
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
@@ -960,6 +960,9 @@ Checked by `agda-examples` (every example twice, the goals and a name's detail, 
 the unused-import warning, the library imported, and the same without the library),
 `agda-conformance` (the kit on every example, "Qualified do" among them), the unit tests and
 the spec in three browsers. `Cmd_why_in_scope` answers as L21 relies on.
+
+**Amended 2026-12-25 (L81).** The language server still runs a fresh Agda for each check, but asks in that
+run for all the editor may want, and answers hover and completion from it.
 
 ### L29. Gleam's own language server, in WebAssembly (2026-12-18)
 
@@ -5453,6 +5456,23 @@ with a library whose notice was missing, and most of those with a `license` that
   published. The Compile output equals native 9.14.2's byte for byte, and `packages.haskell-ghc` is that one.
   It has an input of its own (`ghc-wasm-meta-haskell`): Koka, Agda, Rzk, ShellCheck, nixfmt, Ruby and Twelf
   build with the older one and would gain nothing from building again.
+- **Agda's editor answers from the last check.** A check asks in its one run for what the opened modules and
+  the text's own hold, with the types, and for the goals' contexts. Agda does not list what a `private` block
+  defines, so a hover on such a name says nothing. Before, a hover asked Agda anew and took seconds
+  each time; now it waits for the check of its text at most. Completion offers the
+  names in scope at the last load that worked, with `using`, `hiding` and `renaming` as the text has them, and
+  after `Nat.` that module's; before, it knew keywords and the words of the text.
+  - The worker gives Agda the next command once it has answered the last: Agda then polls its stdin with no
+    time limit, and until then hears that there is nothing yet. So the questions follow from the load's
+    answer, and a load that failed gets none: Agda would load the text anew for each.
+  - The diagnostics wait for the questions, so these are cheap. Types are as they are written, not computed:
+    the type `n ≡ n` of a computed `n` = 10,000 kept Agda busy for over 90 s. Nothing is asked about
+    variables, for which Agda looks for names like theirs. The questions end after a quarter of the time that
+    the load took, or half a second. For 150 lemmas of two variables each, over three modules of the library, a
+    check took 7.9 s, of which 1.1 s for the questions (0.6 s of it for the names of `Data.Nat.Properties`).
+  - An Agda that stays between requests is left for later (L27): it needs JSPI or a build as a reactor.
+- **Agda's messages** name the reader's file without the package's directory. For a module that is not there
+  they say what the playground holds in place of the directories where Agda looked.
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

@@ -5,7 +5,8 @@
  * `fetch` (the framework's docs/protocol.md §3.1).
  */
 import { unpack } from "../pack.ts";
-import { type Files, runAgda } from "./engine.ts";
+import { type Commands, type Files, runAgda } from "./engine.ts";
+import { withoutComments } from "./names.ts";
 
 export interface Agda {
   module: WebAssembly.Module;
@@ -18,23 +19,22 @@ export async function loadAgda(): Promise<Agda> {
   return { module: await WebAssembly.compileStreaming(fetch("agda.wasm")), std: new Map() };
 }
 
-/**
- * A module the text imports that Agda does not have built in. Comments are left out: `{- -}` (not
- * nested) and `--` to the line's end.
- */
+/** Whether the text imports a module that Agda does not have built in. */
 const needsLibrary = (text: string) =>
-  [
-    ...text
-      .replace(/\{-[\s\S]*?-\}/g, "")
-      .replace(/(?:^|\s)--(?:\s.*|$)/gm, "")
-      .matchAll(/\bimport\s+([^\s;(){}]+)/g),
-  ].some(([, name]) => !/^Agda\.(?:Builtin|Primitive)\b/.test(name ?? ""));
+  [...withoutComments(text).matchAll(/\bimport\s+([^\s;(){}]+)/g)].some(
+    ([, name]) => !/^Agda\.(?:Builtin|Primitive)\b/.test(name ?? ""),
+  );
 
 /**
  * Runs Agda on a text. The standard library (stdlib.bin, 16.6 MB by default) is fetched when the text
  * first imports from it (the framework's D189), and again by the next run if it did not come.
  */
-export async function run(agda: Agda, text: string, make: Parameters<typeof runAgda>[3]) {
+export async function run(
+  agda: Agda,
+  text: string,
+  commands: Commands,
+  limit?: (load: number) => number,
+) {
   if (agda.std.size === 0 && needsLibrary(text)) {
     agda.loading ??= fetch("stdlib.bin")
       .then((r) => r.arrayBuffer())
@@ -47,5 +47,5 @@ export async function run(agda: Agda, text: string, make: Parameters<typeof runA
     });
     await loading;
   }
-  return runAgda(agda.module, agda.std, text, make);
+  return runAgda(agda.module, agda.std, text, commands, limit);
 }

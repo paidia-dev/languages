@@ -5,6 +5,8 @@
  */
 
 export const HOME = "/home/playground";
+/** Where the standard library is. */
+export const STD = "/std";
 
 /** Where a document goes: Agda wants a module `A.B` in `A/B.agda`. */
 export function documentPath(text: string): { module: string; path: string } {
@@ -28,18 +30,27 @@ export function haskellString(text: string): string {
   return JSON.stringify(text);
 }
 
+/**
+ * How Agda gives a type: computed, or as it is written. A computed one may be of any size: that of
+ * `p : 100 * 100 ≡ x` holds ten thousand constructors where the numbers are the text's own.
+ */
+export type Form = "Normalised" | "AsIs";
+
 export const commands = {
   load: (file: string) => command(file, `Cmd_load ${haskellString(file)} []`),
-  goalContext: (file: string, id: number) =>
-    command(file, `Cmd_goal_type_context Normalised ${id} noRange ""`),
+  goalContext: (file: string, id: number, form: Form = "Normalised") =>
+    command(file, `Cmd_goal_type_context ${form} ${id} noRange ""`),
   /** The type of an expression in a goal's context. */
   inferIn: (file: string, id: number, expression: string) =>
     command(file, `Cmd_infer Normalised ${id} noRange ${haskellString(expression)}`),
   /** Why a name is in scope in a goal, and where it is bound. */
   whyInScope: (file: string, id: number, name: string) =>
     command(file, `Cmd_why_in_scope ${id} noRange ${haskellString(name)}`),
-  infer: (file: string, expression: string) =>
-    command(file, `Cmd_infer_toplevel Normalised ${haskellString(expression)}`),
+  infer: (file: string, expression: string, form: Form = "Normalised") =>
+    command(file, `Cmd_infer_toplevel ${form} ${haskellString(expression)}`),
+  /** What a module holds that the document names, or with "" the document's own. */
+  contents: (file: string, module: string) =>
+    command(file, `Cmd_show_module_contents_toplevel AsIs ${haskellString(module)}`),
   compute: (file: string, expression: string) =>
     command(file, `Cmd_compute_toplevel DefaultCompute ${haskellString(expression)}`),
 };

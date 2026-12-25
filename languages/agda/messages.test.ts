@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { documentPath, haskellString } from "./commands.ts";
-import { parseMessage, parseResponses, toPosition } from "./messages.ts";
-import { nameAt, nameSpans, namesIn } from "./names.ts";
+import { parseMessage, parseResponse, toPosition } from "./messages.ts";
+import { nameAt, nameOpened, nameSpans, namesIn, openings } from "./names.ts";
 
 const FILE = "/home/playground/T.agda";
 
@@ -16,8 +16,25 @@ describe("parseMessage", () => {
       code: "NotInScope",
       range: { line: 6, column: 7, endLine: 6, endColumn: 8 },
     });
-    expect(m.text.startsWith("Not in scope:")).toBe(true);
+    // The document's file as the page names it.
+    expect(m.text).toBe("Not in scope:\n  y at T.agda:6.7-8\nwhen scope checking y");
   });
+
+  test.each([
+    ["  /home/playground/IO.AGDA\n  /std/src/IO.AGDA\n", "a part of the standard library"],
+    ["  /home/playground/IO.AGDA\n", "Agda's built-in modules alone"],
+  ])(
+    "a module that is not there: what the playground holds, not where Agda looked",
+    (places, holds) => {
+      const m = parseMessage(
+        `${FILE}:2.1-15: error: [FileNotFound]\nFailed to find source of module IO in any of the following\nlocations:\n${places}  /share/2.9.0/lib/prim/IO.AGDA\nwhere .AGDA denotes a legal extension for an Agda file\n(i.e., one of .agda .lagda .lagda.rst .lagda.tex .lagda.md\n .lagda.org .lagda.tree .lagda.typ)\nwhen scope checking the declaration\n  open import IO`,
+        FILE,
+      );
+      expect(m.text).toBe(
+        `Failed to find source of module IO: this playground holds ${holds}\nwhen scope checking the declaration\n  open import IO`,
+      );
+    },
+  );
 
   test("a message over several lines", () => {
     const m = parseMessage(`${FILE}:3.1-5.4: error: [ParseError]\nbad`, FILE);
@@ -45,11 +62,11 @@ describe("parseMessage", () => {
   });
 });
 
-describe("parseResponses", () => {
+describe("parseResponse", () => {
   const line = (v: unknown) => JSON.stringify(v);
-  test("one response per prompt, with its goal and answer", () => {
+  test("a load: what it checked, and its goals", () => {
     const goal = { id: 0, range: [{ start: { line: 7, col: 11 }, end: { line: 7, col: 12 } }] };
-    const responses = parseResponses(
+    const response = parseResponse(
       [
         `JSON> ${line({ kind: "Status", status: {} })}`,
         line({ kind: "RunningInfo", message: "Checking T (/home/playground/T.agda).\n" }),
@@ -63,23 +80,26 @@ describe("parseResponses", () => {
             visibleGoals: [{ kind: "OfType", constraintObj: goal, type: "N" }],
           },
         }),
-        `JSON> ${line({ kind: "DisplayInfo", info: { kind: "InferredType", expr: "N → N" } })}`,
-        `JSON> ${line({ kind: "DisplayInfo", info: { kind: "Error", error: { message: "error: [X]\nnope" }, warnings: [] } })}`,
       ],
       FILE,
     );
-    expect(responses).toHaveLength(3);
-    expect(responses[0]?.checked).toEqual(["T"]);
-    expect(responses[0]?.goals).toEqual([
+    expect(response).toMatchObject({ loaded: true, checked: ["T"] });
+    expect(response.goals).toEqual([
       { id: 0, type: "N", range: { line: 7, column: 11, endLine: 7, endColumn: 12 } },
     ]);
-    expect(responses[1]?.inferred).toBe("N → N");
-    expect(responses[2]?.messages[0]).toMatchObject({ severity: "error", code: "X" });
+  });
+
+  test("a question's answer, and an error", () => {
+    const answer = (info: unknown) =>
+      parseResponse([`JSON> ${line({ kind: "DisplayInfo", info })}`], FILE);
+    expect(answer({ kind: "InferredType", expr: "N → N" }).inferred).toBe("N → N");
+    const failed = answer({ kind: "Error", error: { message: "error: [X]\nnope" }, warnings: [] });
+    expect(failed.loaded).toBe(false);
+    expect(failed.messages[0]).toMatchObject({ severity: "error", code: "X" });
   });
 
   test("a line that is no JSON is kept apart", () => {
-    const [r] = parseResponses(["JSON> not json"], FILE);
-    expect(r?.other).toEqual(["not json"]);
+    expect(parseResponse(["JSON> not json"], FILE).other).toEqual(["not json"]);
   });
 });
 
@@ -145,12 +165,48 @@ describe("a goal's names", () => {
   });
 
   test("why a name is in scope", () => {
-    const [r] = parseResponses(
+    const r = parseResponse(
       [
         `JSON> {"info":{"kind":"WhyInScope","message":"n is in scope as\\n  * a variable bound at ${FILE}:16.18-19","thing":"n"},"kind":"DisplayInfo"}`,
       ],
       FILE,
     );
-    expect(r?.whyInScope).toContain("a variable bound at");
+    expect(r.whyInScope).toContain("a variable bound at");
+  });
+});
+
+describe("openings", () => {
+  const text = [
+    "import Data.List as L",
+    "open import Data.Nat hiding (_*_; pred) renaming (suc to s; _+_ to infixl 6 _⊕_) public",
+    "open import Data.Product using (_×_; module Σ)",
+    "-- open import Data.Bool",
+    "module Inner (A : Set) where",
+    "open Inner ℕ",
+    "x : ℕ",
+  ].join("\n");
+  test("the modules, by the names the document gives them", () => {
+    expect(openings(text).map(({ module, open }) => [module, open])).toEqual([
+      ["L", false],
+      ["Data.Nat", true],
+      ["Data.Product", true],
+      ["Inner", true],
+    ]);
+  });
+
+  test("a name as the document has it in scope", () => {
+    const [, nat, product] = openings(text);
+    if (!nat || !product) throw new Error("two modules are opened");
+    expect(["suc", "_+_", "_*_", "zero"].map((name) => nameOpened(nat, name))).toEqual([
+      "s",
+      "_⊕_",
+      undefined,
+      "zero",
+    ]);
+    expect(["_×_", "Σ", "_,_"].map((name) => nameOpened(product, name))).toEqual([
+      "_×_",
+      "Σ",
+      undefined,
+    ]);
   });
 });

@@ -2,13 +2,15 @@
  * What Agda prints in `--interaction-json` mode, as the workers need it. Agda
  * reads one command per line and answers each with a batch of JSON values, one
  * per line, the first line of a batch after a `JSON> ` prompt. Most of a
- * batch is highlighting and progress that nothing here uses; `parseResponses`
+ * batch is highlighting and progress that nothing here uses; `parseResponse`
  * keeps the errors, warnings, goals and answers.
  *
  * Agda's positions are 1-based lines and 1-based columns counted in Unicode
  * code points. `toPosition` turns one into the UTF-16 position that LSP and the
  * editor count.
  */
+
+import { HOME, STD } from "./commands.ts";
 
 /** A range in Agda's terms: 1-based line and column, in code points; the end is exclusive. */
 export interface SourceRange {
@@ -45,6 +47,8 @@ export interface GoalContext {
 
 /** Agda's answer to one command. */
 export interface Response {
+  /** After a load: whether Agda holds the module, perhaps with errors in it. */
+  loaded: boolean;
   /** Errors and warnings. */
   messages: Message[];
   /** The goals (`?` and `{! !}`) after a load. */
@@ -60,6 +64,8 @@ export interface Response {
   normal?: string;
   /** The answer of `Cmd_why_in_scope*`: why a name is in scope, or that it is not. */
   whyInScope?: string;
+  /** The answer of `Cmd_show_module_contents*`: the names a module holds, and the modules in it. */
+  contents?: { names: { name: string; type: string }[]; modules: string[] };
   /** Lines that were no JSON: a crash, a failure to start. */
   other: string[];
 }
@@ -85,9 +91,30 @@ const HEADER_BARE = /^(?<severity>error|warning)(?:: (?:\[(?<code>[^\]\n]+)\]|(?
 /**
  * An Agda message as text, split into its location and the rest. `file` is the
  * path Agda knows the document by: a message about another file (a module
- * that failed to load) gets no range, and names the file in its text.
+ * that failed to load) gets no range, and names the file in its text. The text
+ * names the document's file as the page does, without the directory it is in.
  */
 export function parseMessage(raw: string, file: string): Message {
+  const message = split(raw, file);
+  return { ...message, text: withoutPlaces(message.text.replaceAll(`${HOME}/`, "")) };
+}
+
+/**
+ * Where Agda looked for a module are directories of this package. A reader learns instead what the
+ * playground holds.
+ */
+const PLACES =
+  /^(Failed to find source of module (?:(?! in any )[\s\S])+) in any of the\s+following\s+locations:\n((?: {2}.*\n)+)where \.AGDA denotes [\s\S]*?\.typ\)/;
+function withoutPlaces(text: string): string {
+  const found = PLACES.exec(text);
+  if (!found) return text;
+  const holds = found[2]?.includes(`  ${STD}/`)
+    ? "a part of the standard library"
+    : "Agda's built-in modules alone";
+  return `${found[1]}: this playground holds ${holds}${text.slice(found[0].length)}`;
+}
+
+function split(raw: string, file: string): Message {
   const newline = raw.indexOf("\n");
   const first = newline < 0 ? raw : raw.slice(0, newline);
   const rest = newline < 0 ? "" : raw.slice(newline + 1);
@@ -162,6 +189,7 @@ function display(info: Json, file: string, into: Response): void {
       break;
     }
     case "AllGoalsWarnings": {
+      into.loaded = true;
       for (const e of list(info["errors"])) into.messages.push(parseMessage(text(e), file));
       for (const w of list(info["warnings"])) into.messages.push(parseMessage(text(w), file));
       for (const g of list(info["visibleGoals"])) {
@@ -186,6 +214,14 @@ function display(info: Json, file: string, into: Response): void {
       break;
     case "NormalForm":
       into.normal = str(info["expr"]);
+      break;
+    case "ModuleContents":
+      into.contents = {
+        names: list(info["contents"]).flatMap((e) =>
+          isObject(e) ? [{ name: str(e["name"]), type: str(e["term"]) }] : [],
+        ),
+        modules: list(info["names"]).map(str),
+      };
       break;
     case "WhyInScope":
       into.whyInScope = str(info["message"]);
@@ -219,45 +255,37 @@ function display(info: Json, file: string, into: Response): void {
 }
 
 /**
- * Agda's output lines as one response per command, in the order the commands
- * were sent. `file` is the document's path, as Agda names it.
+ * Agda's answer to one command, from the lines it printed for it. `file` is the document's path, as
+ * Agda names it.
  */
-export function parseResponses(lines: string[], file: string): Response[] {
-  const responses: Response[] = [];
-  const fresh = (): Response => ({
+export function parseResponse(lines: readonly string[], file: string): Response {
+  const response: Response = {
+    loaded: false,
     messages: [],
     goals: [],
     invisibleGoals: [],
     checked: [],
     other: [],
-  });
-  let current: Response | undefined;
+  };
   for (const raw of lines) {
-    let line = raw;
-    if (line.startsWith("JSON> ")) {
-      current = fresh();
-      responses.push(current);
-      line = line.slice("JSON> ".length);
-    }
-    line = line.trim();
+    const line = raw.replace(/^(?:JSON> )+/, "").trim();
     if (line === "") continue;
-    current ??= responses[responses.push(fresh()) - 1] as Response;
     let value: unknown;
     try {
       value = JSON.parse(line);
     } catch {
-      current.other.push(line);
+      response.other.push(line);
       continue;
     }
     if (!isObject(value)) continue;
     if (value["kind"] === "RunningInfo") {
       const m = /^\s*Checking (\S+) \(/.exec(str(value["message"]));
-      if (m?.[1] !== undefined) current.checked.push(m[1]);
+      if (m?.[1] !== undefined) response.checked.push(m[1]);
     } else if (value["kind"] === "DisplayInfo" && isObject(value["info"])) {
-      display(value["info"], file, current);
+      display(value["info"], file, response);
     }
   }
-  return responses;
+  return response;
 }
 
 /** A position in the document from Agda's line and column (1-based, code points). */

@@ -14,7 +14,10 @@
  * programs after that cover `goals` and a name's detail in them
  * (`playground/inspect`), `normalise`, a syntax error, an unsolved meta
  * variable, a program whose module is named by a path, and a warning a program
- * turns on (Agda 2.9.0's unused imports). With
+ * turns on (Agda 2.9.0's unused imports); then the language server: how soon a second
+ * hover answers, the names in scope that it completes, and that what it asks for them
+ * delays no diagnostics (a text that does not load, one with a type that computes to
+ * ten thousand constructors, one with hundreds of variables). With
  * `--without-library` the package is one built with `libraries = [ ]`: a
  * program that imports the standard library fails there, and the manifest's
  * description does not name the library.
@@ -218,6 +221,114 @@ for (const name of names.sort()) {
       : got.status === "ok",
     () => JSON.stringify(got),
   );
+}
+
+// The language server answers from its last check of the text: a hover loads nothing again.
+if (!withoutLibrary) {
+  const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+  const code = await readFile(join(examples, "stdlib.agda"), "utf8");
+  const uri = lsp.open(code, { uri: "playground:///check/lsp.agda" });
+  const hover = (needle: string) =>
+    lsp.request("textDocument/hover", {
+      textDocument: { uri },
+      position: select(code, needle).start,
+    });
+  const labels = async (text: string, position: Range["start"]) => {
+    lsp.open(text, { uri });
+    const answer = (await lsp.request("textDocument/completion", {
+      textDocument: { uri },
+      position,
+    })) as { items: { label: string }[] } | { label: string }[] | null;
+    return (Array.isArray(answer) ? answer : (answer?.items ?? [])).map(({ label }) => label);
+  };
+  await lsp.diagnostics(uri, { timeoutMs: 120_000 });
+  const started = performance.now();
+  const shown = JSON.stringify(await hover("ℕ"));
+  const took = performance.now() - started;
+  expect("a hover after the check, in under 0.3 s", shown.includes("ℕ : Set") && took < 300, () =>
+    JSON.stringify({ shown, took }),
+  );
+  // While a line is being written, which does not load.
+  const text = `${code}\n`;
+  const line = text.split("\n").length - 1;
+  const names = await labels(`${text}x = `, { line, character: 4 });
+  const module = await labels(`${text}x = Data.Nat.`, { line, character: 13 });
+  expect(
+    "completion: the names in scope at the last load that worked, and after a module's name its own",
+    names.includes("_+_") &&
+      names.includes("swap") &&
+      !names.includes("suc") &&
+      module.includes("suc") &&
+      !module.includes("swap"),
+    () => JSON.stringify({ names, module }),
+  );
+
+  // The diagnostics wait for no question: against the example alone, on the same machine.
+  let texts = 0;
+  const check = async (text: string) => {
+    const uri = lsp.open(text, { uri: `playground:///check/lsp${++texts}.agda` });
+    const started = performance.now();
+    const diagnostics = await lsp.diagnostics(uri, { timeoutMs: 120_000 });
+    return { uri, diagnostics, took: performance.now() - started };
+  };
+  const alone = (await check(code)).took;
+  const soon = (name: string, took: number, right: boolean, got: unknown) =>
+    expect(`diagnostics as soon as the example's: ${name}`, right && took < 2 * alone, () =>
+      JSON.stringify({ took, alone, got }),
+    );
+  const mistake = await check(`${code}\nbad = nosuch\n`);
+  soon(
+    "a name that is not in scope",
+    mistake.took,
+    mistake.diagnostics.length === 1 && /nosuch/.test(JSON.stringify(mistake.diagnostics)),
+    mistake.diagnostics,
+  );
+  const lemmas = Array.from(
+    { length: 150 },
+    (_, i) =>
+      `lem${i} : (a${i} b${i} : ℕ) → a${i} + b${i} ≡ a${i} + b${i}\nlem${i} a${i} b${i} = refl`,
+  );
+  const long = await check(
+    `${code.replace("using (_≡_)", "using (_≡_; refl)")}\n${lemmas.join("\n")}\n`,
+  );
+  soon("three hundred variables", long.took, long.diagnostics.length === 0, long.diagnostics);
+  const numbers = `module Numbers where
+data N : Set where
+  z : N
+  s : N → N
+_+_ : N → N → N
+z + b = b
+s a + b = s (a + b)
+_*_ : N → N → N
+z * b = z
+s a * b = b + (a * b)
+data _≡_ {A : Set} (x : A) : A → Set where
+  refl : x ≡ x
+ten = s (s z) * s (s (s (s (s z))))
+large = (ten * ten) * (ten * ten)
+proof : large ≡ large
+proof = refl
+hole : large ≡ large
+hole = ?
+`;
+  const large = await check(numbers);
+  const type = async (needle: string) =>
+    JSON.stringify(
+      await lsp.request("textDocument/hover", {
+        textDocument: { uri: large.uri },
+        position: select(numbers, needle).start,
+      }),
+    );
+  const [proof, goal] = [await type("proof ="), await type("?")];
+  soon(
+    "a type that computes to ten thousand constructors, which hover shows as it is written",
+    large.took,
+    large.diagnostics.length === 1 &&
+      proof.includes("proof : large ≡ large") &&
+      goal.includes("?0 : large ≡ large"),
+    { diagnostics: large.diagnostics, proof, goal },
+  );
+  await lsp.close();
 }
 
 {
