@@ -13,6 +13,8 @@ export const MOST_RUN = 512 * 1024;
 
 /** How often the host hears a document's diagnostics while it is checked (ms). */
 export const DIAGNOSTICS_EVERY = 400;
+/** How often a page hears what is still checked: it takes thirty of these messages in a second. */
+export const CHECKING = { burst: 10, every: 60 };
 
 /** The `code` of the diagnostic in place of a list that was too long to read (child.ts). */
 export const TOO_LONG = "too-long";
@@ -133,8 +135,16 @@ function cut<D extends Message>(command: readonly D[], most: number): D[] {
 /** A text within `most` bytes of JSON: cut at the end of a line, with how much is left out. */
 export function clip(text: string, most: number): string {
   if (textBytes(text) <= most) return text;
-  // How many characters fit: each is a byte or more. None is cut in two, since a half of one takes
-  // 6 bytes and the whole 4.
+  const start = text.slice(0, fitting(text, most));
+  const shown = start.slice(0, start.lastIndexOf("\n") + 1 || undefined);
+  return `${shown}[${count(text.length - shown.length, "character", "characters")} not shown]`;
+}
+
+/**
+ * How many characters of `text` fit into `most` bytes of JSON: each is a byte or more. None is cut in
+ * two, since a half of one takes 6 bytes and the whole 4.
+ */
+function fitting(text: string, most: number): number {
   let fit = 0;
   let over = Math.max(0, Math.min(Math.floor(most), text.length)) + 1;
   while (over - fit > 1) {
@@ -142,9 +152,28 @@ export function clip(text: string, most: number): string {
     if (textBytes(text.slice(0, middle)) <= most) fit = middle;
     else over = middle;
   }
-  const start = text.slice(0, fit);
-  const shown = start.slice(0, start.lastIndexOf("\n") + 1 || undefined);
-  return `${shown}[${count(text.length - shown.length, "character", "characters")} not shown]`;
+  return fit;
+}
+
+/**
+ * Hands on what a program prints as it comes, until it is `most` bytes of JSON. `end` says how much
+ * more there was.
+ */
+export function bounded(most: number, hand: (stream: "stdout" | "stderr", text: string) => void) {
+  let left = most;
+  let more = 0;
+  return {
+    print(stream: "stdout" | "stderr", text: string): void {
+      const fit = more > 0 ? 0 : textBytes(text) <= left ? text.length : fitting(text, left);
+      more += text.length - fit;
+      if (fit === 0) return;
+      left -= textBytes(text.slice(0, fit));
+      hand(stream, text.slice(0, fit));
+    },
+    end(): void {
+      if (more > 0) hand("stdout", `\n[${count(more, "character", "characters")} not shown]\n`);
+    },
+  };
 }
 
 export interface Newest<T> {
@@ -154,6 +183,50 @@ export interface Newest<T> {
   flush(): void;
   /** Forgets what waits. */
   stop(): void;
+}
+
+/**
+ * Hands on the newest value of each key, so many a second over all of them: at most `burst` at once, and
+ * then one in `every` milliseconds, the key that waited longest first. One that is `urgent` waits for
+ * nothing, and the others wait longer for it.
+ */
+export function newestOfEach<K, T>(
+  { burst, every }: { burst: number; every: number },
+  hand: (key: K, value: T) => void,
+) {
+  const waiting = new Map<K, T>();
+  let left = burst;
+  let since = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const next = () => {
+    timer = undefined;
+    const now = Date.now();
+    const more = Math.floor((now - since) / every);
+    left = Math.min(burst, left + more);
+    since = left === burst ? now : since + more * every;
+    for (const [key, value] of waiting) {
+      if (left <= 0) {
+        timer = setTimeout(next, since + every - now);
+        return;
+      }
+      left--;
+      waiting.delete(key);
+      hand(key, value);
+    }
+  };
+  return {
+    push(key: K, value: T, urgent = false): void {
+      if (urgent) {
+        waiting.delete(key);
+        left--;
+        hand(key, value);
+        return;
+      }
+      waiting.set(key, value);
+      if (timer === undefined) next();
+    },
+    forget: (key: K): void => void waiting.delete(key),
+  };
 }
 
 /** Hands on the newest of the values it is given, one in `every` milliseconds. */

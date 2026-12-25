@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { clip, type Message, newest, within } from "./messages.ts";
+import { bounded, clip, type Message, newest, newestOfEach, within } from "./messages.ts";
 
 /** A message of the sentence on `line`. */
 const said = (line: number, message: string, severity = 3): Message => ({
@@ -117,5 +117,39 @@ describe("newest", () => {
     expect(got).toEqual([1, 3, 4]);
     it.push(6);
     expect(got).toEqual([1, 3, 4, 6]);
+  });
+});
+
+test("the newest of each key, some at once and the others in turn", () => {
+  vi.useFakeTimers();
+  const handed: string[] = [];
+  const paced = newestOfEach<string, number>({ burst: 2, every: 100 }, (key, value) =>
+    handed.push(key + value),
+  );
+  for (const n of [1, 2]) for (const key of ["a", "b", "c"]) paced.push(key, n);
+  expect(handed).toEqual(["a1", "b1"]);
+  vi.advanceTimersByTime(100);
+  expect(handed).toEqual(["a1", "b1", "c2"]);
+  paced.push("d", 1, true);
+  expect(handed.pop()).toBe("d1");
+  paced.forget("a");
+  vi.advanceTimersByTime(1000);
+  expect(handed).toEqual(["a1", "b1", "c2", "b2"]);
+  vi.useRealTimers();
+});
+
+describe("bounded", () => {
+  test("hands on what fits as it comes, and says how much more there was", () => {
+    let said = "";
+    const output = bounded(10, (_, text) => {
+      said += text;
+    });
+    output.print("stdout", "12345");
+    expect(said).toBe("12345");
+    // A line break is two bytes of JSON.
+    output.print("stderr", "\n67890");
+    output.print("stdout", "abc");
+    output.end();
+    expect(said).toBe("12345\n678\n[5 more characters not shown]\n");
   });
 });

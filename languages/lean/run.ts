@@ -1,12 +1,11 @@
 /**
  * What the Lean package's Run shows, from Lean's messages: each command's output (`#eval`,
  * `#check`, `#print`, what a program printed) as text, in the document's order, and its
- * problems as diagnostics. A document that defines `main` is run too: in a hidden copy with
- * an `#eval` after it that gives `main` the reader's input and arguments, as `lean --run`
- * would. Pure, so that unit tests import it.
+ * problems as diagnostics. A document that defines `main` is run too, as `lean --run` does
+ * (program.ts), with the reader's input and arguments. Pure, so that unit tests import it.
  */
 import { MOST_RUN, within } from "../_remote/messages.ts";
-import { endedWith } from "../ended.ts";
+import { upTo } from "../_remote/stopped.ts";
 
 export interface Position {
   line: number;
@@ -33,7 +32,7 @@ export interface Rendered {
   items: { kind: string; data: unknown }[];
 }
 
-const INFORMATION = 3;
+export const INFORMATION = 3;
 
 /**
  * The output and the problems of a checked document. Lean gives a command's output as
@@ -85,71 +84,137 @@ export function renderRun(
   return { status: failed ? "error" : "ok", items };
 }
 
-/**
- * A Lean string literal of `text`: JSON's escapes, which are Lean's (`\n`, `\"`, `\\`,
- * `\uXXXX`) except `\b` and `\f`, which Lean writes `\x08` and `\x0c`.
- */
-export const leanString = (text: string): string =>
-  JSON.stringify(text).replace(/\\(.)/g, (sequence, c: string) =>
-    c === "b" ? "\\x08" : c === "f" ? "\\x0c" : sequence,
-  );
-
-/**
- * What follows a document that defines `main`: `main` run with `stdin` as its standard input
- * and `argv` as its arguments, whichever of Lean's four types of `main` it has, its output an
- * `#eval`'s message. An exit code other than 0 is an error, as `lean --run` exits with it.
- * The names live in a namespace a program does not use.
- */
-export function runner(stdin: string, argv: readonly string[]): string {
-  return [
-    "",
-    "namespace «paidia».run",
-    "class Main (α : Type) where",
-    "  run : α → List String → IO UInt32",
-    "instance : Main (IO Unit) := ⟨fun m _ => do m; pure 0⟩",
-    "instance : Main (IO UInt32) := ⟨fun m _ => m⟩",
-    "instance : Main (List String → IO Unit) := ⟨fun m a => do m a; pure 0⟩",
-    "instance : Main (List String → IO UInt32) := ⟨fun m a => m a⟩",
-    "end «paidia».run",
-    "",
-    "#eval show IO Unit from do",
-    `  let input ← IO.mkRef ({ data := ${leanString(stdin)}.toUTF8 } : IO.FS.Stream.Buffer)`,
-    "  let _ ← IO.setStdin (IO.FS.Stream.ofBuffer input)",
-    `  let code ← «paidia».run.Main.run _root_.main [${argv.map(leanString).join(", ")}]`,
-    `  if code ≠ 0 then throw (IO.userError s!"${endedWith("{code}")}")`,
-    "",
-  ].join("\n");
-}
-
-/** A document symbol, as Lean's `textDocument/documentSymbol` gives it (hierarchical). */
-interface DocumentSymbol {
+/** A program to run. */
+export interface Program {
+  text: string;
+  /** Its file's name, which Lean's messages about a panic have. */
   name: string;
-  kind?: number;
-  children?: DocumentSymbol[];
+  stdin: string;
+  argv: readonly string[];
 }
 
-/** LSP's `SymbolKind.Namespace`: Lean's `namespace`; a `section` is another kind. */
-const NAMESPACE = 3;
+/**
+ * Runs a program, hands on what it prints, and gives the sentence on how it ended, if that was not well.
+ * It rejects once `signal` is aborted, and then nothing of the program computes any more.
+ */
+export type RunProgram = (
+  program: Program,
+  print: (stream: "stdout" | "stderr", text: string) => void,
+  signal: AbortSignal,
+) => Promise<string | undefined>;
+
+/** What a program is told to have done whose stack was too small for it. */
+export const OVERFLOWED = "Stack overflow: the program calls itself too deeply.";
+
+/** The line between what `lean --run` prints of the check, first, and what the program prints. */
+const MARK = "«paidia» the program begins";
+
+/** `text` with a command at its end that prints the mark. */
+export const withMark = (text: string): string => `${text}\n#eval _root_.IO.println "${MARK}"\n`;
 
 /**
- * Whether the document defines `main` at the top level, from its symbols: a `def main` in a
- * section counts, one in a namespace is that namespace's.
+ * Hands on what `lean --run` prints after the mark: the messages before it are known from Lean's
+ * server. If there is no mark, Lean did not come to run the program, and all it said is handed on.
  */
-export function definesMain(symbols: unknown): boolean {
-  if (!Array.isArray(symbols)) return false;
-  return (symbols as DocumentSymbol[]).some(
-    (s) =>
-      s.name === "main" ||
-      (s.kind !== NAMESPACE && s.children !== undefined && definesMain(s.children)),
+export function afterMessages(hand: (text: string) => void) {
+  let begun = false;
+  let before = "";
+  return {
+    read(text: string): void {
+      if (begun) {
+        hand(text);
+        return;
+      }
+      before += text;
+      const at = before.indexOf(`${MARK}\n`);
+      if (at < 0) {
+        // The mark may be cut in two; of messages without it their end is enough.
+        before = before.slice(-MOST_RUN);
+        return;
+      }
+      begun = true;
+      const rest = before.slice(at + MARK.length + 1);
+      if (rest !== "") hand(rest);
+    },
+    end(): void {
+      if (!begun && before !== "") hand(before);
+    },
+  };
+}
+
+/** How Lean says, on its standard error, that the stack overflowed: in C++'s words in some threads. */
+const DYING =
+  /^(?:terminate called after throwing|deep recursion was detected at|\s*Stack overflow detected)/m;
+const OVERFLOW = /deep recursion was detected at|Stack overflow detected/;
+
+/**
+ * Hands on what a program writes to its standard error, without what Lean writes there at a stack overflow: its
+ * advice on Lean's command line and a line for each call. `stop` is called at an overflow.
+ */
+export function withoutTrace(hand: (text: string) => void, stop: () => void) {
+  let last: string | undefined;
+  let overflowed = false;
+  return {
+    read(text: string): void {
+      if (overflowed) return;
+      if (last === undefined) {
+        const at = DYING.exec(text)?.index;
+        if (at === undefined) {
+          hand(text);
+          return;
+        }
+        if (at > 0) hand(text.slice(0, at));
+        last = "";
+        text = text.slice(at);
+      }
+      last = (last + text).slice(0, 4096);
+      if (!OVERFLOW.test(last)) return;
+      overflowed = true;
+      stop();
+    },
+    overflowed: () => overflowed,
+  };
+}
+
+/** Calls `then` each time that what Lean's server writes to its standard error says so. */
+export function overflows(then: () => void): (text: string) => void {
+  let last = "";
+  return (text) => {
+    last += text;
+    const found = OVERFLOW.exec(last);
+    last = found ? last.slice(found.index + found[0].length) : last;
+    last = last.slice(-100);
+    if (found) then();
+  };
+}
+
+/** What Lean warns of at an `#exit`, where it stops reading. */
+const EXIT = "using 'exit' to interrupt Lean";
+
+/** The part of a checked document that Lean reads: what is after an `#exit` would not print the mark. */
+export function untilExit(text: string, messages: readonly Diagnostic[]): string {
+  const exit = messages.find((d) => d.message === EXIT);
+  return exit ? upTo(text, exit.range.start) : text;
+}
+
+/** Where a text may define `main`: each `main` that follows a word that defines a program. */
+export function mains(text: string): Position[] {
+  return [...text.matchAll(/(?<=\b(?:def|abbrev|opaque)\s+(?:_root_\.)?«?)main\b/g)].map(
+    ({ index }) => {
+      const before = text.slice(0, index).split("\n");
+      return { line: before.length - 1, character: before.at(-1)?.length ?? 0 };
+    },
   );
 }
 
-/** A run's text: the document, the page's tests after it and, for a program, its run. */
-export const compose = (document: string, tests: string, run: string): string =>
-  document +
-  (tests === ""
-    ? ""
-    : `
-${tests}
-`) +
-  run;
+/**
+ * Whether Lean's answer to a hover on such a name says that it is `main` itself, not that of a namespace. Lean's
+ * list of symbols cannot say it: it leaves out what is behind `… in` or in a `mutual` block.
+ */
+export function isMain(hover: unknown): boolean {
+  const { contents } = (hover ?? {}) as { contents?: { value?: unknown } };
+  return /^```lean\nmain\s/.test(String(contents?.value));
+}
+
+/** The document with the page's tests after it. */
+export const withTests = (document: string, tests: string): string => `${document}\n${tests}\n`;

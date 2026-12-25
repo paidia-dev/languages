@@ -14,6 +14,7 @@
 import { spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { signRemoteTicket } from "@paidia/protocol";
 
 export interface LoopbackRemote {
@@ -21,6 +22,8 @@ export interface LoopbackRemote {
   remote: { url: string; ticket: () => Promise<string> };
   /** The processes and threads of its workers now, as a jail's limit `pids` counts them. */
   threads(): Promise<number>;
+  /** How much of one processor its workers use, measured over a second. */
+  load(): Promise<number>;
   /** Ends the program, and every worker with it. */
   close(): Promise<void>;
 }
@@ -68,28 +71,52 @@ export async function startRemote(origins: readonly string[] = []): Promise<Loop
     throw error;
   }
   const url = said.get("listening") as string;
+  const pid = child.pid as number;
   const secret = new Uint8Array(Buffer.from(said.get("secret") as string, "hex"));
   return {
     remote: { url, ticket: () => signRemoteTicket(secret, { ttlSeconds: 60, audience: url }) },
-    threads: () => threadsBelow(child.pid as number),
+    threads: async () =>
+      [...(await processesBelow(pid)).values()].reduce((sum, { threads }) => sum + threads, 0),
+    load: async () => {
+      const before = await processesBelow(pid);
+      await sleep(1000);
+      return [...(await processesBelow(pid))].reduce(
+        (sum, [id, { ticks }]) => sum + (ticks - (before.get(id)?.ticks ?? 0)) / 100,
+        0,
+      );
+    },
     close,
   };
 }
 
-/** The threads of all processes that `pid` started, and of those they started. */
-async function threadsBelow(pid: number): Promise<number> {
-  const processes = new Map<number, { parent: number; threads: number }>();
+interface Process {
+  threads: number;
+  /** The processor time it has used, in hundredths of a second. */
+  ticks: number;
+}
+
+/** All processes that `pid` started, and those they started. */
+async function processesBelow(pid: number): Promise<Map<number, Process>> {
+  const processes = new Map<number, Process & { parent: number }>();
   for (const name of await readdir("/proc")) {
     if (!/^\d+$/.test(name)) continue;
     // One that has ended meanwhile counts for nothing.
-    const status = await readFile(`/proc/${name}/status`, "utf8").catch(() => "");
-    const field = (key: string) =>
-      Number(new RegExp(`^${key}:\\s*(\\d+)`, "m").exec(status)?.[1] ?? 0);
-    processes.set(Number(name), { parent: field("PPid"), threads: field("Threads") });
+    const stat = await readFile(`/proc/${name}/stat`, "utf8").catch(() => "");
+    // Its second field is the program's name, which may hold spaces and brackets.
+    const fields = stat
+      .slice(stat.lastIndexOf(")") + 2)
+      .split(" ")
+      .map(Number);
+    const field = (number: number) => fields[number - 3] ?? 0;
+    processes.set(Number(name), {
+      parent: field(4),
+      threads: field(20),
+      ticks: field(14) + field(15),
+    });
   }
-  const below = (parent: number): number =>
+  const below = (parent: number): [number, Process][] =>
     [...processes]
       .filter(([, process]) => process.parent === parent)
-      .reduce((sum, [id, { threads }]) => sum + threads + below(id), 0);
-  return below(pid);
+      .flatMap(([id, process]): [number, Process][] => [[id, process], ...below(id)]);
+  return new Map(below(pid));
 }

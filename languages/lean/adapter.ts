@@ -29,9 +29,13 @@
  *   `getGoToLocation` for where the document defines it. A tag whose session Lean forgot is
  *   found by asking for the goals again where the item says.
  * - **Run** (`run`): the document's messages once Lean has checked it
- *   (`textDocument/waitForDiagnostics`). A document that defines `main`, and a run with tests,
- *   is checked again as a hidden copy with what follows it (run.ts), so that the host never
- *   hears of it.
+ *   (`textDocument/waitForDiagnostics`). With tests it is checked again as a hidden copy with
+ *   them after it, so that the host never hears of it. One that defines `main` is then run in a
+ *   process of its own (`program`).
+ * - **A command without an end** (`_remote/stopped.ts`): Lean hears no cancel while it runs a
+ *   program, so after Stop its document is closed, which ends its file worker, and opened again
+ *   up to that command; so it is where a command ended the file worker, by a stack overflow. An edit
+ *   of a command that runs a program (`RUNS`) opens the document anew too.
  * - Lean's own requests to its client (watching files) are answered here, with nothing.
  */
 import {
@@ -55,14 +59,38 @@ import {
   rpcRefs,
 } from "./goals.ts";
 import {
+  bounded,
+  CHECKING,
   DIAGNOSTICS_EVERY,
   MOST_DIAGNOSTICS,
+  MOST_RUN,
   type Newest,
   newest,
+  newestOfEach,
   within,
 } from "../_remote/messages.ts";
-import { joinRanges, type Processing, type Range, sameRanges, stillChecking } from "./progress.ts";
-import { compose, type Diagnostic, definesMain, renderRun, runner } from "./run.ts";
+import { gatherPrints } from "../gather.ts";
+import { commandAt, from, NOT_CHECKED, reaches, STOP_GRACE, upTo } from "../_remote/stopped.ts";
+import {
+  before,
+  joinRanges,
+  type Position,
+  type Processing,
+  type Range,
+  sameRanges,
+  stillChecking,
+} from "./progress.ts";
+import {
+  type Diagnostic,
+  INFORMATION,
+  isMain,
+  mains,
+  type Rendered,
+  renderRun,
+  type RunProgram,
+  untilExit,
+  withTests,
+} from "./run.ts";
 
 /** Lean's error for a call in a session its file worker no longer has (`RpcNeedsReconnect`). */
 const RPC_NEEDS_RECONNECT = -32900;
@@ -84,6 +112,10 @@ export interface AdapterOptions {
   server: Endpoint;
   /** The directory Lean's documents are named in, as a `file:` URI ending in `/`. */
   root: string;
+  /** Calls the handler when a stack overflow ends the check of some document. */
+  onOverflow?: (handler: () => void) => void;
+  /** Runs a document that defines `main`. */
+  program: RunProgram;
   /** What the site added (docs/plan.md L62). */
   libraries?: readonly Library[];
 }
@@ -132,25 +164,50 @@ export function moduleName(uri: string): string {
 const MISSING =
   /unknown module prefix '(.*?)'[\s\S]*|object file '.*?' of module (\S+) does not exist[\s\S]*/;
 
-/** Lean's message; for a module that is not there, with what there is, if the site added any. */
+/** Lean's message; for a module that is not there, with what there is and not where Lean looked. */
 export function explain(message: string, libraries: readonly Library[]): string {
-  if (libraries.length === 0) return message;
+  const there =
+    libraries.length === 0
+      ? "Lean's own Init, Std and Lean, and no other library"
+      : `${available(libraries)}, besides Lean's own Init, Std and Lean`;
   return message.replace(
     MISSING,
     (_, prefix?: string, module?: string) =>
-      `unknown module ${module ?? prefix}. This playground has ${available(libraries)}, besides Lean's own Init, Std and Lean.`,
+      `unknown module ${module ?? prefix}. This playground has ${there}.`,
   );
 }
 
+/** Lean's errors for a request whose file worker ended by itself (`workerExited`, `workerCrashed`). */
+const WORKER_ENDED = [-32901, -32902];
+/**
+ * Where one command of Lean's ends and the next begins: a line that starts at the margin, but not after
+ * `… in`, a comment or an attribute.
+ */
+const NEXT_COMMAND = /(?<!(?:\bin(?:\s*--.*)?|-\/|^--.*|^@\[.*\])\s*)\n(?=\S)/m;
+/** What runs a program within a command, which does not hear that its check was given up. */
+const RUNS =
+  /#eval|#guard\b|\brun_(?:cmd|elab|meta|tac)\b|\bnative_decide\b|\+native\b|\bby_elab\b/;
+
+const STOPPED = "Stopped here. Lean checks the text from here on once it changes or runs again.";
+const ENDED =
+  "This command ended Lean's process, most likely by a stack overflow. Lean has not checked the text after it.";
+
 /** Starts the adapter between the host and Lean's server; it runs until either side ends. */
-export function adapt({ host, server, root, libraries = [] }: AdapterOptions): void {
+export function adapt({
+  host,
+  server,
+  root,
+  onOverflow = () => {},
+  program,
+  libraries = [],
+}: AdapterOptions): void {
   const documents = new Map<string, Open>();
   /** The line where the reader's code starts in each, after the page's own (`documentContext`). */
   const firstLines = new Map<string, number>();
   const toServer = new Map<string, string>();
   const toHost = new Map<string, string>();
-  /** Lean's names of the hidden copies open now: Lean's messages about them stay here. */
-  const hidden = new Set<string>();
+  /** The hidden copies open now, by Lean's name, with their text: Lean's messages about them stay here. */
+  const copyTexts = new Map<string, string>();
   /** The latest diagnostics Lean published for each of its documents, with their version. */
   const diagnostics = new Map<string, { version: number; list: Diagnostic[] }>();
   /**
@@ -169,6 +226,10 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   const held = new Map<string, { version: number; params: Json }>();
   const done = new Map<string, number>();
   const ending = new Map<string, number>();
+  /** The host's documents of which Lean has only the start (`cut`), each with what is said there. */
+  const cuts = new Map<string, Diagnostic>();
+  /** The messages of a document whose file worker a command ended, with one that says so. */
+  const crashed = new Map<string, Diagnostic[]>();
   /** Lean's RPC session of each document, connecting or connected, and the connected ids. */
   const sessions = new Map<string, Promise<string>>();
   const alive = new Map<string, string>();
@@ -277,8 +338,11 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
       const version = (params["version"] as number | undefined) ?? 0;
       diagnostics.set(uri, { version, list });
       notify();
-      if (!toHost.has(uri)) return;
-      const shown = { ...params, diagnostics: list.filter((d) => !d.isSilent) };
+      const hostUri = toHost.get(uri);
+      if (hostUri === undefined) return;
+      const note = cuts.get(hostUri);
+      const diagnosed = [...list.filter((d) => !d.isSilent), ...(note ? [note] : [])];
+      const shown = { ...params, diagnostics: diagnosed };
       // Lean reports as it goes, and first reports nothing. A host that named `checking` (the
       // manifest's `remote.features`) hears what Lean still checks, so it gets the list at once;
       // for any other, an empty list waits for the end of that version's check, so that it sees
@@ -297,7 +361,14 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
       }
     } else if (method === "$/lean/fileProgress") {
       const document = params["textDocument"] as { uri: string; version?: number };
-      const ranges = stillChecking((params["processing"] as Processing[] | undefined) ?? []);
+      const processing = (params["processing"] as Processing[] | undefined) ?? [];
+      const ranges = stillChecking(processing);
+      const [at] = progress.get(document.uri) ?? [];
+      // Lean says a fatal error of a failed import too, but then it has said that nothing is left.
+      if (at && ranges.length === 0 && processing.length > 0) {
+        crash(document.uri, at.start);
+        return;
+      }
       progress.set(document.uri, ranges);
       notify();
       if (ranges.length === 0) ended(document.uri, document.version);
@@ -351,19 +422,91 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   function checking(server: string, version: number | undefined, ranges: Range[]): void {
     const uri = toHost.get(server);
     if (!hostFeatures.includes("checking") || uri === undefined || !documents.has(uri)) return;
-    const joined = joinRanges(ranges);
-    const last = told.get(uri);
-    if (last && sameRanges(last, joined)) return;
-    if (!last && joined.length === 0) return;
-    told.set(uri, joined);
-    sendHost({
-      method: METHOD.checking.name,
-      params: {
-        textDocument: { uri, ...(version === undefined ? {} : { version }) },
-        ranges: joined,
-      },
-    });
+    // The host hears that a check begins before it hears what the check finds.
+    const begins = ranges.length > 0 && (told.get(uri)?.length ?? 0) === 0;
+    tellings.push(uri, { version, ranges: joinRanges(ranges) }, begins);
   }
+
+  const tellings = newestOfEach<string, { version: number | undefined; ranges: Range[] }>(
+    CHECKING,
+    (uri, { version, ranges }) => {
+      const last = told.get(uri);
+      if (last ? sameRanges(last, ranges) : ranges.length === 0) return;
+      told.set(uri, ranges);
+      sendHost({
+        method: METHOD.checking.name,
+        params: {
+          textDocument: { uri, ...(version === undefined ? {} : { version }) },
+          ranges,
+        },
+      });
+    },
+  );
+
+  // --- A command without an end ---------------------------------------------
+
+  /** Gives Lean a document anew, with `text`: what its file worker computed ends with it. */
+  function again(doc: Open, text: string): void {
+    const { server, version } = doc;
+    sendServer({ method: "textDocument/didClose", params: { textDocument: { uri: server } } });
+    letGo(server);
+    const textDocument = { uri: server, languageId: "lean4", version, text };
+    sendServer({ method: "textDocument/didOpen", params: { textDocument } });
+  }
+
+  /** Forgets what Lean said of a document that is closed; its file worker's sessions end with it. */
+  function letGo(server: string): void {
+    diagnostics.delete(server);
+    progress.delete(server);
+    held.delete(server);
+    done.delete(server);
+    ending.delete(server);
+    crashed.delete(server);
+    forget(server);
+  }
+
+  /** Leaves Lean a document up to the command it is at, and says `message` there. */
+  function cut(doc: Open, place: Position, severity: number, message: string): void {
+    cuts.set(doc.uri, { range: commandAt(doc.text, place), severity, message });
+    again(doc, upTo(doc.text, place));
+  }
+
+  /** Lean has all of `doc` again. */
+  function whole(doc: Open): void {
+    if (cuts.delete(doc.uri)) again(doc, doc.text);
+  }
+
+  /** The reader stopped a run about `uri`: unless its check ends now or another run asks for it. */
+  function stopped(uri: string): void {
+    const version = documents.get(uri)?.version;
+    setTimeout(() => {
+      const doc = documents.get(uri);
+      const [at] = progress.get(doc?.server ?? "") ?? [];
+      if (!doc || !at || doc.version !== version || cuts.has(uri)) return;
+      if ([...running.values()].some((run) => run.output === "run" && run.uri === uri)) return;
+      cut(doc, at.start, INFORMATION, STOPPED);
+    }, STOP_GRACE);
+  }
+
+  /** The command at `place` ended the file worker of a document, which may be a hidden copy. */
+  function crash(server: string, place: Position): void {
+    const doc = documents.get(toHost.get(server) ?? "");
+    const text = doc?.text ?? copyTexts.get(server) ?? "";
+    const message = { range: commandAt(text, place), severity: 1, message: ENDED };
+    const list = [...(diagnostics.get(server)?.list ?? []), message];
+    // What is before the command did not end it: if Lean ends there too, it stays closed until an edit.
+    if (doc && !cuts.has(doc.uri)) cut(doc, place, 1, ENDED);
+    crashed.set(server, list);
+    notify();
+  }
+
+  // Lean says so only once the process has ended, which takes ten seconds and more where the machine
+  // keeps an image of it. If two documents are being checked, it is not known here which one it was.
+  onOverflow(() => {
+    const checked = [...progress].filter(([, ranges]) => ranges.length > 0);
+    const [[uri, [at]] = ["", []]] = checked;
+    if (checked.length === 1 && at) crash(uri, at.start);
+  });
 
   // --- The host's messages -------------------------------------------------
 
@@ -418,8 +561,21 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
         const change = p.contentChanges.at(-1);
         outdated(p.textDocument.uri, "the document changed");
         if (doc && change && change.range === undefined) {
+          const old = doc.text;
           doc.version = p.textDocument.version;
           doc.text = change.text;
+          const [at] = progress.get(doc.server) ?? [];
+          const isCut = cuts.delete(doc.uri);
+          crashed.delete(doc.server);
+          if (
+            at &&
+            !isCut &&
+            RUNS.test(from(old, at.start).split(NEXT_COMMAND, 1)[0] ?? "") &&
+            reaches(old, doc.text, at.start, NEXT_COMMAND)
+          ) {
+            again(doc, doc.text);
+            return;
+          }
         }
         break;
       }
@@ -430,16 +586,12 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
         documents.delete(uri);
         firstLines.delete(uri);
         told.delete(uri);
+        tellings.forget(uri);
+        cuts.delete(uri);
         if (doc) {
-          diagnostics.delete(doc.server);
           news.get(doc.server)?.stop();
           news.delete(doc.server);
-          progress.delete(doc.server);
-          held.delete(doc.server);
-          done.delete(doc.server);
-          ending.delete(doc.server);
-          // Lean ends the document's sessions with its file worker.
-          forget(doc.server);
+          letGo(doc.server);
         }
         break;
       }
@@ -447,6 +599,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
         const target = running.get((params as { id: Id }).id);
         if (target) {
           target.end(new Cancelled());
+          if (target.output === "run" && target.uri !== undefined) stopped(target.uri);
           return;
         }
         break;
@@ -465,8 +618,9 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   // --- Asking Lean -----------------------------------------------------------
 
   interface Running {
-    /** The host's document it is about. */
+    /** The host's document it is about, and the output it asks for. */
     uri?: string | undefined;
+    output?: unknown;
     /** Ends it with `reason`, and the requests it made of Lean. */
     end(reason: Error): void;
     /** Lean's requests made for it, cancelled with it. */
@@ -640,16 +794,30 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     run: Running,
     signal: AbortSignal,
   ): Promise<Diagnostic[]> {
-    await ask("textDocument/waitForDiagnostics", { uri: server, version }, run, signal);
+    let isAnswered = false;
+    let failure: unknown;
+    ask("textDocument/waitForDiagnostics", { uri: server, version }, run, signal)
+      .catch((error: unknown) => {
+        // A command may end the file worker, which Lean says to who waits, and then of the document.
+        if (!(error instanceof Rpc && WORKER_ENDED.includes(error.code))) failure = error;
+      })
+      .finally(() => {
+        isAnswered = true;
+        notify();
+      });
     await until(() => {
       const published = diagnostics.get(server);
       return (
-        published !== undefined &&
-        published.version >= version &&
-        (progress.get(server)?.length ?? 0) === 0
+        crashed.has(server) ||
+        failure !== undefined ||
+        (isAnswered &&
+          published !== undefined &&
+          published.version >= version &&
+          (progress.get(server)?.length ?? 0) === 0)
       );
     }, signal);
-    return diagnostics.get(server)?.list ?? [];
+    if (failure !== undefined && !crashed.has(server)) throw failure;
+    return crashed.get(server) ?? diagnostics.get(server)?.list ?? [];
   }
 
   // --- playground/* ----------------------------------------------------------
@@ -668,6 +836,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     const controller = new AbortController();
     const run: Running = {
       uri: (params["textDocument"] as { uri?: string } | undefined)?.uri,
+      output: params["output"],
       asked: new Set(),
       copies: new Set(),
       end: (reason) => {
@@ -678,10 +847,13 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     };
     running.set(id, run);
     // Lean checks each document in a process of its own, so no other one holds this up: the run begins.
-    if (method === METHOD.produce.name)
-      sendHost({ method: METHOD.items.name, params: { request: id, items: [] } });
+    const show = (items: Rendered["items"]) => {
+      if (!controller.signal.aborted)
+        sendHost({ method: METHOD.items.name, params: { request: id, items } });
+    };
+    if (method === METHOD.produce.name) show([]);
     try {
-      sendHost({ id, result: await answer(method, params, run, controller.signal) });
+      sendHost({ id, result: await answer(method, params, show, run, controller.signal) });
     } catch (thrown) {
       const error = controller.signal.aborted ? controller.signal.reason : thrown;
       const code =
@@ -701,6 +873,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   async function answer(
     method: string,
     params: Json,
+    show: (items: Rendered["items"]) => void,
     run: Running,
     signal: AbortSignal,
   ): Promise<unknown> {
@@ -717,14 +890,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
       return goals(doc, range?.start ?? { line: 0, character: 0 }, run, signal);
     }
     if (output === "run")
-      return runDocument(
-        doc,
-        params as unknown as ProduceParams,
-        typeof params["stdin"] === "string" ? params["stdin"] : "",
-        Array.isArray(params["argv"]) ? params["argv"].map(String) : [],
-        run,
-        signal,
-      );
+      return runDocument(doc, params as unknown as ProduceParams, show, run, signal);
     throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
   }
 
@@ -734,6 +900,8 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
     run: Running,
     signal: AbortSignal,
   ) {
+    const end = cuts.get(doc.uri)?.range.start;
+    if (end && before(end, position)) throw new Rpc(ErrorCodes.RequestFailed, NOT_CHECKED);
     const textDocument = { uri: doc.server };
     if (!hostKinds.includes(GOALS_KIND)) {
       const [plain, term] = await Promise.all([
@@ -855,7 +1023,7 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
   function open(text: string, run: Running): Open {
     // Beside the host's documents, never one of them: theirs are directly in `root`.
     const server = `${root}hidden/Run${++copies}.lean`;
-    hidden.add(server);
+    copyTexts.set(server, text);
     run.copies.add(server);
     sendServer({
       method: "textDocument/didOpen",
@@ -866,40 +1034,61 @@ export function adapt({ host, server, root, libraries = [] }: AdapterOptions): v
 
   function close(server: string): void {
     sendServer({ method: "textDocument/didClose", params: { textDocument: { uri: server } } });
-    hidden.delete(server);
-    diagnostics.delete(server);
-    progress.delete(server);
+    copyTexts.delete(server);
+    letGo(server);
   }
 
   /**
-   * Checks the text to run and gives its messages; one that defines `main`, or has tests, is
-   * checked again as a hidden copy with them after it. A text that is not the document's is
-   * a hidden copy too.
+   * Checks the text to run and gives its messages. With tests, a hidden copy that has them after
+   * it is checked again; a text that is not the document's is a hidden copy too. One that defines
+   * `main` is then run.
    */
   async function runDocument(
     doc: Open,
-    { textDocument, tests = "" }: ProduceParams,
-    stdin: string,
-    argv: string[],
+    { textDocument, tests = "", stdin = "", argv = [] }: ProduceParams,
+    show: (items: Rendered["items"]) => void,
     run: Running,
     signal: AbortSignal,
-  ) {
+  ): Promise<Rendered> {
     const { text = doc.text } = textDocument;
     const firstLine =
       textDocument.text === undefined
         ? (firstLines.get(doc.uri) ?? 0)
         : (textDocument.firstLine ?? 0);
     const lines = text.split("\n").length;
+    if (text === doc.text) whole(doc);
     const asked = text === doc.text ? doc : open(text, run);
-    const own = await checked(asked.server, asked.version, run, signal);
-    const symbols = await result(
-      ask("textDocument/documentSymbol", { textDocument: { uri: asked.server } }, run, signal),
-    );
-    const program = definesMain(symbols) ? runner(stdin, argv) : "";
-    if (program === "" && tests === "") return renderRun(own, firstLine, lines);
+    let messages = await checked(asked.server, asked.version, run, signal);
+    const isWrong = (d: Diagnostic) => (d.severity ?? 1) === 1;
     // A document Lean rejects is not run: its messages are the answer, as a compiler's would be.
-    if (own.some((d) => (d.severity ?? 1) === 1)) return renderRun(own, firstLine, lines);
-    const copy = open(compose(text, tests, program), run);
-    return renderRun(await checked(copy.server, copy.version, run, signal), firstLine, lines);
+    if (messages.some(isWrong)) return renderRun(messages, firstLine, lines);
+    let hasMain = false;
+    for (const position of mains(text)) {
+      const about = { textDocument: { uri: asked.server }, position };
+      hasMain = isMain(await result(ask("textDocument/hover", about, run, signal)));
+      if (hasMain) break;
+    }
+    if (tests !== "") {
+      const copy = open(withTests(text, tests), run);
+      messages = await checked(copy.server, copy.version, run, signal);
+    }
+    if (!hasMain) return renderRun(messages, firstLine, lines);
+
+    // The messages' output, then the program's as it prints it, then all problems.
+    const isOutput = (d: Diagnostic) => d.severity === INFORMATION;
+    show(renderRun(messages.filter(isOutput), firstLine, lines).items);
+    const output = gatherPrints((all) => show(all.map((data) => ({ kind: "text/x-ansi", data }))));
+    const { print, end } = bounded(MOST_RUN, output.print);
+    const name = doc.server.slice(root.length);
+    const read = untilExit(text, messages);
+    const failure = await program({ text: read, name, stdin, argv }, print, signal);
+    end();
+    output.flush();
+    const problems = messages.filter((d) => !isOutput(d));
+    if (failure !== undefined) {
+      const after = { line: lines, character: 0 };
+      problems.push({ range: { start: after, end: after }, severity: 1, message: failure });
+    }
+    return renderRun(problems, firstLine, lines);
   }
 }

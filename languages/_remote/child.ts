@@ -5,6 +5,7 @@
  * server does. Lean's and Rocq's workers start theirs with it.
  */
 import { spawn } from "node:child_process";
+import type { Readable } from "node:stream";
 import { encodeFrame, ErrorCodes } from "@paidia/protocol";
 import { TOO_LONG } from "./messages.ts";
 
@@ -25,6 +26,27 @@ const KEPT_BYTES = 4096;
 export interface ChildServer {
   post(message: string): void;
   listen(handler: (message: string) => void): void;
+}
+
+/** How much of what the server writes to its standard error in a minute goes to the log. */
+const LOGGED_BYTES = 64 * 1024;
+
+/**
+ * Copies the server's standard error to the log, a bounded part of it: when its stack overflows, Lean
+ * writes a line for each call, seven megabytes.
+ */
+function log(stream: Readable, heard: (text: string) => void): void {
+  let left = LOGGED_BYTES;
+  setInterval(() => {
+    left = LOGGED_BYTES;
+  }, 60_000).unref();
+  stream.on("data", (chunk: Buffer) => {
+    heard(chunk.toString("latin1"));
+    process.stderr.write(chunk.subarray(0, left));
+    if (left > 0 && chunk.length > left)
+      console.error("\n[what the server writes further in this minute is not logged]");
+    left = Math.max(0, left - chunk.length);
+  });
 }
 
 /**
@@ -100,9 +122,20 @@ function standIn(ends: string, size: number, most: number): string | undefined {
   });
 }
 
-/** Starts `program` in `cwd`, and ties the lives of the two processes together. */
-export function startServer(program: string, args: readonly string[], cwd: string): ChildServer {
-  const child = spawn(program, args, { cwd, stdio: ["pipe", "pipe", "inherit"] });
+/**
+ * Starts `program` in `cwd`, and ties the lives of the two processes together. `heard` is given what the
+ * server writes to its standard error, all of it.
+ */
+export function startServer(
+  program: string,
+  args: readonly string[],
+  cwd: string,
+  heard: (text: string) => void = () => {},
+): ChildServer {
+  const child = spawn(program, args, { cwd });
+  log(child.stderr, heard);
+  // What is written to a server that has just ended is lost with it.
+  child.stdin.on("error", () => {});
   // It ends with 0 after the host's `shutdown` and `exit`; anything else is a failure.
   child.on("exit", (code, signal) => {
     if (code !== 0) console.error(`${program} ended (${signal ?? code})`);

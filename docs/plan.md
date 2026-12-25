@@ -684,7 +684,8 @@ through a remote (L46).
   warnings as diagnostics. A document that defines `main` (outside a namespace), or a run with
   tests, is checked again as a hidden copy with a `#eval` after it. That `#eval` sets
   `IO.setStdin` to the input, calls `main` with the arguments, and fails on a non-zero exit
-  code. A document with errors is not run.
+  code. A document with errors is not run. **Amended 2026-12-25 (L85):** a copy is checked only for the
+  tests, and `main` runs in a process of its own.
 - **The jail.** The limits are 2048 MiB of memory and 1200 CPU seconds, with
   `LEAN_NUM_THREADS=2`. Measured with three documents open: about 11 threads and 100 to 180 MiB
   (PSS) per document, over a base of 14 threads and 470 MiB. The session may have 330 processes and
@@ -5495,6 +5496,43 @@ with a library whose notice was missing, and most of those with a `license` that
 - **A Haskell module may have any name**, and its `main` runs; `module Foo where` ended in "Could not find
   module `Main'". GHC compiles the reader's file from its own directory, so no message, backtrace or compile
   output has a path to take out.
+
+### L85. The proof assistants: what stops, what goes on, and what each lacks (2026-12-25)
+
+**A run that is stopped computes nothing more,** on either server. A cancel ends the request, not the check.
+
+- **Lean** hears nothing while a command runs a program. After Stop the adapter closes the document, which
+  ends its file worker, and opens it again up to the command that Lean was at. The page marks that command:
+  the text from there on is checked once it changes or runs again. An edit of a command that still runs a
+  program (`#eval`, `run_cmd`, `native_decide`, also behind `open … in`), or of something above it, also opens the
+  document anew. A check that ends within 250 ms is left alone. An elaborator that the text itself defines and
+  that never ends is left only after Stop: nothing says that it hears no edit.
+
+Goals after the place of a Stop are answered with an error that says so, on both.
+
+**Lean's `main` runs as `lean --run` runs it,** in a process of its own (`languages/lean/program.ts`), after the
+document is checked. Why: within the server's `#eval`, `IO.Process.exit` ended the file worker and with it
+the server, a stack overflow lost what was printed, and the time of a long print grew with its square.
+
+- Where it stands does not matter: behind `… in`, in a section or a `mutual` block, or as `_root_.main`. The adapter
+  finds each `def main` in the text and asks Lean, by a hover, whether that is its name.
+- It is a process group of its own: what it starts ends with it, with Stop and with the session.
+- What it prints comes as it prints it, standard error apart. 512 KiB of it are shown, then how much more there was.
+- The file of the run ends with one more command, which prints a mark: `lean --run` first prints the messages
+  of the check, which the page has from the server.
+- **A stack overflow** is one sentence, in `main` and in an `#eval`; what was printed stays. Lean's own account is
+  a line for each call, 7 MB. A program is ended when it begins. The server's log takes 64 KiB of it a
+  minute, and the document is opened again up to the command. If two documents are being checked, that
+  waits until Lean names the one, for ten seconds and more where the machine keeps an image of the process.
+- **Left to Lean:** `#eval IO.Process.exit 0` in a document still waits until Stop.
+
+**Lean, besides:**
+
+- It reports what it finds at once (`-Dserver.reportDelayMs=0`; its default is 200 ms after an edit). A short `#eval`
+  answers in 5 ms. A page hears what is still checked ten times at once at most, then once in 60 ms.
+- A module that is not there is named with the libraries there are, not with the places where Lean looked. The
+  description says that there is no Mathlib.
+- A panic is told without a trace (`LEAN_BACKTRACE=0`).
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

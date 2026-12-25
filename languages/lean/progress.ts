@@ -20,7 +20,8 @@ export interface Processing {
   kind?: number;
 }
 
-const before = (a: Position, b: Position): boolean =>
+/** Whether `a` comes before `b`; the same position is not before itself. */
+export const before = (a: Position, b: Position): boolean =>
   a.line < b.line || (a.line === b.line && a.character < b.character);
 
 /** The ranges Lean is still checking: those of kind 1 (or none named); a fatal error's are not. */

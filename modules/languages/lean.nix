@@ -29,9 +29,10 @@
 # (languages/lean/adapter.ts) that speaks the package protocol: LSP passes through,
 # `$/lean/fileProgress` is what is still checked, the goals come from Lean's RPC with each
 # subexpression a tag, in one RPC session per document. One worker serves `lsp` and
-# `outputs`: the server holds the environment. The adapter imports nothing of Node, so a
-# browser build of Lean (the framework's threaded variants) will serve it unchanged; only
-# remote.ts, the transport, is Node's.
+# `outputs`: the server holds the environment. A document that defines `main` is run by `lean --run`,
+# a process of its own (program.ts). The adapter imports nothing of Node, so a browser build of Lean
+# (the framework's threaded variants) will serve it unchanged; only remote.ts and program.ts are
+# Node's.
 #
 # The libraries are Lean's own: Init, Std and Lean. `engines.lean pkgs { libraries = [ "Cli" ];
 # sources = { Mine = ./Mine; }; }' adds others (./_libraries.nix, docs/plan.md L62): names in
@@ -113,13 +114,16 @@ let
       id = "lean";
       inherit src source;
       remote.lean = {
-        # `lake serve` in the workspace, as Lean's editors start the server.
+        # `lake serve` in the workspace, as Lean's editors start the server. It reports what it finds at
+        # once, not 200 ms after an edit: the adapter bounds how often the page hears of it.
         command = [
           "${remote.nodejs}/bin/node"
           "${lean-remote}/remote.js"
           "${workspace}"
           "${toolchain}/bin/lake"
           "serve"
+          "--"
+          "-Dserver.reportDelayMs=0"
         ];
         closure = [
           lean-remote
@@ -133,6 +137,8 @@ let
           inherit LEAN_PATH;
           PAIDIA_LIBRARIES = "${added.built}/libraries.json";
           LEAN_NUM_THREADS = "2";
+          # A panic is told without a trace of the server's own files.
+          LEAN_BACKTRACE = "0";
           # The server's log stamps local time; a jail has no /etc/localtime.
           TZ = ":${pkgs.tzdata}/share/zoneinfo/UTC";
         };
@@ -219,7 +225,9 @@ in
             ../../languages/ended.ts
             ../../languages/_remote/child.ts
             ../../languages/_remote/messages.ts
+            ../../languages/_remote/stopped.ts
             ../../languages/_remote/build.ts
+            ../../languages/gather.ts
             ../../languages/libraries.ts
           ];
           script = "node languages/_remote/build.ts languages/lean/remote.ts $TMPDIR/worker";

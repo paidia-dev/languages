@@ -35,7 +35,7 @@ function harness(lean: (message: Json) => Json | undefined = listed) {
       fromServer = h;
     },
   };
-  adapt({ host, server, root: "file:///work/" });
+  adapt({ host, server, root: "file:///work/", program: async () => undefined });
   return {
     toHost,
     toServer,
@@ -365,11 +365,11 @@ describe("the adapter", () => {
       const hidden = "tests" in given;
       const about = (m: Json) => ((m["params"] as Json)["uri"] as string) ?? "";
       // Lean checked the document already if the run goes on to its hidden copy, which waits.
-      const t = harness((m) => {
-        if (m["method"] === "textDocument/waitForDiagnostics" && hidden && about(m) === lean)
-          return { result: {} };
-        return m["method"] === "textDocument/documentSymbol" ? { result: [] } : undefined;
-      });
+      const t = harness((m) =>
+        m["method"] === "textDocument/waitForDiagnostics" && hidden && about(m) === lean
+          ? { result: {} }
+          : undefined,
+      );
       const document = { uri, languageId: "lean", version: 1, text: "#eval 1" };
       t.host({ method: "textDocument/didOpen", params: { textDocument: document } });
       const publish = (version: number, message: string) => {
@@ -511,8 +511,15 @@ describe("explain", () => {
     ).toBe("unknown module Cli.B. This playground has Cli, besides Lean's own Init, Std and Lean.");
   });
 
-  it("leaves every other message, and all where the site added nothing", () => {
+  it("leaves every other message", () => {
     expect(explain("type mismatch", libraries)).toBe("type mismatch");
-    expect(explain("unknown module prefix 'Clo'", [])).toBe("unknown module prefix 'Clo'");
+  });
+
+  it("shows no place where Lean looked, also where the site added nothing", () => {
+    expect(
+      explain("unknown module prefix 'Mathlib'\n\nNo directory … entries:\n/nix/store/x", []),
+    ).toBe(
+      "unknown module Mathlib. This playground has Lean's own Init, Std and Lean, and no other library.",
+    );
   });
 });

@@ -8,9 +8,11 @@
  * The first form runs every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's), the goals of a proof with
  * a tag in each and a tag's detail, the diagnostics of a document Lean checks in parts, an output
- * longer than a remote's largest message, many outputs, a run whose document changes, and a program
- * that reads its input and arguments; and that a page's ten documents and a run take three quarters
- * at most of the processes and threads that the package's jail allows. The second is the oracle
+ * longer than a remote's largest message, many outputs, a run whose document changes, a program
+ * that reads its input and arguments, whose `main` stands behind or in something, that prints much, ends by
+ * itself or overflows its stack, a run that is
+ * stopped, a missing library, and how long an answer takes; and that a page's ten documents and a run
+ * take three quarters at most of the processes and threads that the package's jail allows. The second is the oracle
  * every build of Lean the package runs must match: each example's messages from `lean --json`, and
  * `main`'s output from `lean --run`, equal the package's.
  */
@@ -78,8 +80,11 @@ const pkg = await startPackage(dir, {
 });
 
 type Extra = Partial<Pick<ProduceParams, "stdin" | "argv" | "tests">>;
-const produceRun = (uri: string, extra: Extra = {}) =>
-  pkg.produce({ output: "run", textDocument: { uri }, trigger: "run", ...extra }, PATIENCE);
+const produceRun = (uri: string, extra: Extra = {}, signal?: AbortSignal) =>
+  pkg.produce(
+    { output: "run", textDocument: { uri }, trigger: "run", ...extra },
+    { ...PATIENCE, ...(signal ? { signal } : {}) },
+  );
 const produceGoals = (uri: string, position: Position) =>
   pkg.produce(
     {
@@ -294,6 +299,160 @@ async function checkBehaviour(): Promise<void> {
       itemsToText(exited.items) === "bye\n4:1 error: The program ended with exit status 3.\n",
     () => JSON.stringify(exited),
   );
+
+  await checkMain();
+  await checkEnds();
+  await checkStop();
+
+  // --- What there is not. ----------------------------------------------------
+  const mathlib = await produceRun(pkg.open("import Mathlib\n"));
+  expect(
+    "a missing library: what there is, and no place where Lean looked",
+    problems(mathlib.items).join() ===
+      "1:0 error: unknown module Mathlib. This playground has Lean's own Init, Std and Lean, and no other library.",
+    () => JSON.stringify(mathlib),
+  );
+
+  // --- How long an answer takes, of a document that is there. -------------------
+  const hello = pkg.open("");
+  const times: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    pkg.open(`#eval "hello ${i}"\n`, { uri: hello });
+    const started = performance.now();
+    await produceRun(hello);
+    times.push(performance.now() - started);
+  }
+  const median = times.sort((a, b) => a - b)[20] ?? 0;
+  expect("an answer comes in 30 ms, most often", median < 30, () => `${median} ms`);
+}
+
+/** Where a `main` stands does not matter, as for `lean --run`; that of a namespace is none. */
+async function checkMain(): Promise<void> {
+  const MAIN = 'main : IO Unit := IO.println "ran"\n';
+  for (const [name, code, said] of [
+    ["behind `in`", `set_option maxHeartbeats 0 in\nopen Nat in\ndef ${MAIN}`, "ran\n"],
+    ["in a mutual block", `mutual\ndef f : IO Unit := pure ()\ndef ${MAIN}end\n`, "ran\n"],
+    ["from a namespace", `namespace N\ndef _root_.${MAIN}end N\n`, "ran\n"],
+    ["in a section", `noncomputable section\ndef ${MAIN}end\n`, "ran\n"],
+    ["of a namespace", `namespace N\nopen Nat in\ndef ${MAIN}end N\n#eval N.main\n`, "ran\n"],
+    ["in a comment", `/- def ${MAIN}-/\n#eval 1\n`, "1\n"],
+  ] as const) {
+    const ran = await produceRun(pkg.open(code));
+    expect(`a main ${name}`, ran.status === "ok" && itemsToText(ran.items) === said, () =>
+      JSON.stringify(ran),
+    );
+  }
+}
+
+/** Programs that end by themselves: what they printed stays, and Lean's server goes on. */
+async function checkEnds(): Promise<void> {
+  const PRINTS = 'def main : IO Unit := do\n  IO.println "start"\n  ';
+  const DEEP = "partial def deep (n : Nat) : Nat := 1 + deep (n + 1)\n";
+  for (const [name, code, status, said] of [
+    ["exit 0", `${PRINTS}IO.Process.exit 0\n`, "ok", "start\n"],
+    [
+      "exit 3",
+      `${PRINTS}IO.Process.exit 3\n`,
+      "error",
+      "start\n4:1 error: The program ended with exit status 3.\n",
+    ],
+    [
+      "an error that is not caught",
+      `${PRINTS}throw (IO.userError "bad")\n`,
+      "error",
+      "start\nuncaught exception: bad\n4:1 error: The program ended with exit status 1.\n",
+    ],
+    [
+      "main calls itself for ever",
+      `${DEEP}${PRINTS}IO.println s!"{deep 0}"\n`,
+      "error",
+      "start\n5:1 error: Stack overflow: the program calls itself too deeply.\n",
+    ],
+    [
+      "an #eval calls itself for ever",
+      `${DEEP}#eval "start"\n#eval deep 0\n#eval "after"\n`,
+      "error",
+      '"start"\n3:1 error: This command ended Lean\'s process, most likely by a stack overflow. Lean has not checked the text after it.\n',
+    ],
+    ["a panic", `${PRINTS}IO.println (#[1][7]!)\n`, "ok", "Error: index out of bounds\nstart\n0\n"],
+  ] as const) {
+    const ended = await produceRun(pkg.open(code));
+    const text = itemsToText(ended.items);
+    expect(
+      `a program that ends: ${name}`,
+      ended.status === status && text === said,
+      () => `${ended.status} ${JSON.stringify(text.slice(0, 600))}`,
+    );
+    const next = itemsToText((await produceRun(pkg.open("#eval 1 + 1\n"))).items);
+    expect(`a run after it: ${name}`, next === "2\n", () => next);
+  }
+  const lines = await produceRun(
+    pkg.open("def main : IO Unit := do\n  for i in [0:100000] do IO.println i\n"),
+  );
+  const printed = itemsToText(lines.items);
+  expect(
+    "a program that prints much: its start, and how much more there was",
+    lines.status === "ok" && /^0\n1\n[\s\S]*\n\[\d+ more characters not shown\]\n$/.test(printed),
+    () => `${lines.status} ${printed.slice(-200)}`,
+  );
+}
+
+/** Nothing of a run goes on once it is stopped or its command is edited, whatever Lean is at. */
+async function checkStop(): Promise<void> {
+  const SPIN = "partial def spin (n : Nat) : IO Unit := spin (n + 1)\n";
+  const PROOF = "theorem t (p : Prop) (h : p) : p := by\n  exact h\n";
+  const EVAL = `#eval "before"\n${SPIN}open Nat in\n#eval spin 0\n#eval "after"\n${PROOF}`;
+  const CHILD = [
+    "def spin (_ : Nat) : IO Unit := do",
+    '  let child ← IO.Process.spawn { cmd := "/bin/sh", args := #["-c", "while :; do :; done"] }',
+    "  discard child.wait",
+    "",
+  ].join("\n");
+  for (const [name, code, how] of [
+    ["main", `${SPIN}def main : IO Unit := spin 0\n`, "stopped"],
+    ["a program that main starts", `${CHILD}def main : IO Unit := spin 0\n`, "stopped"],
+    ["an #eval", EVAL, "stopped"],
+    ["an #eval", EVAL, "edited"],
+  ] as const) {
+    const mended = code.replace(/spin 0\n/, "pure ()\n");
+    const uri = pkg.open(code);
+    const stop = new AbortController();
+    const run = produceRun(uri, {}, stop.signal).then(
+      () => "answered",
+      (error: unknown) => (error as Error).name,
+    );
+    await new Promise((r) => setTimeout(r, 3000));
+    const during = await loopback.load();
+    if (how === "stopped") stop.abort();
+    else pkg.open(mended, { uri });
+    const why = await run;
+    await new Promise((r) => setTimeout(r, 1500));
+    const after = await loopback.load();
+    expect(
+      `${name} without an end, ${how}: nothing goes on`,
+      why !== "answered" && during > 0.5 && after < 0.2,
+      () => `${why}, ${during} of a processor before, ${after} after`,
+    );
+    if (code === EVAL && how === "stopped") {
+      const goals = await produceGoals(uri, at(code, "exact h")).then(
+        ({ items }) => itemsToText(items),
+        (error: unknown) => (error as Error).message,
+      );
+      expect(
+        "goals after the place of a Stop: the check did not come there",
+        goals.includes("The check was stopped before this place."),
+        () => goals,
+      );
+    }
+    pkg.open(mended, { uri });
+    const next = await produceRun(uri);
+    expect(
+      `${name}, ${how} and mended: it runs`,
+      next.status === "ok" &&
+        itemsToText(next.items) === (code === EVAL ? '"before"\n"after"\n' : ""),
+      () => JSON.stringify(next),
+    );
+  }
 }
 
 /** Native Lean's messages and output, by the program `lean`, equal the package's. */

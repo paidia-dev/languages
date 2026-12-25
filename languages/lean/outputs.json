@@ -14,6 +14,6 @@
     "triggers": ["run"],
     "timeoutMs": 120000,
     "takes": ["stdin", "argv"],
-    "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"]
+    "kinds": ["text/plain", "text/x-ansi", "application/vnd.playground.diagnostics+json"]
   }
 ]
