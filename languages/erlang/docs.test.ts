@@ -15,6 +15,8 @@ const docs: Docs = {
       functions: {
         "length/1": ["length(List)", "-spec length(List) -> integer().", "Its length."],
         "halt/0": ["halt()", "", "Ends."],
+        "exit/1": ["exit(R)", "", "Equivalent to `exit(self(), R)`.\n\nRaises it.\n\nMore."],
+        "node/0": ["node()", "", "Equivalent to `node(self())`."],
       },
     },
   },
@@ -72,4 +74,14 @@ test("completion after a module, a `#`, a `-`, a capital and a letter", () => {
   expect(all).toEqual(expect.arrayContaining(["area", "main", "length", "lists", "receive"]));
   expect(all).not.toContain("halt");
   expect(labels("    % l")).toEqual([]);
+});
+
+test("completion shows what a function does, and which call it stands for where that is all", () => {
+  const shown = completion(docs, "erlang:", { line: 0, character: 7 });
+  expect(shown.map((i) => [i.label, i.documentation])).toEqual(
+    expect.arrayContaining([
+      ["exit", { kind: "markdown", value: "Raises it." }],
+      ["node", { kind: "markdown", value: "Equivalent to `node(self())`." }],
+    ]),
+  );
 });

@@ -152,6 +152,12 @@ function about(docs: Docs, module: string): string | null {
   return found ? `${fence(module)}\n${found.doc}` : null;
 }
 
+/** The first paragraph that says more than which call a function stands for (./beam/docs.erl). */
+const summary = (text: string): string => {
+  const paragraphs = text.split("\n\n");
+  return paragraphs.find((p) => !p.startsWith("Equivalent to `")) ?? paragraphs[0] ?? "";
+};
+
 export function completion(docs: Docs, text: string, position: Position): CompletionItem[] {
   const line = (lines(text)[position.line] ?? "").slice(0, position.character);
   if (/^[^"]*%/.test(line)) return [];
@@ -166,7 +172,7 @@ export function completion(docs: Docs, text: string, position: Position): Comple
       label,
       kind: KIND.function,
       detail: forms.map((f) => f[0]).join("  "),
-      documentation: { kind: "markdown", value: (forms[0]?.[2] ?? "").split("\n\n")[0] ?? "" },
+      documentation: { kind: "markdown", value: summary(forms[0]?.[2] ?? "") },
     }));
   };
   const remote = new RegExp(String.raw`(${ATOM}):[\p{L}\p{N}_@]*$`, "u").exec(line);
