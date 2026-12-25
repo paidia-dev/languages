@@ -40,7 +40,7 @@ site, and a site of examples.
 | Fortran | Flang, LLVM 23.1.8's own Fortran compiler, built to WebAssembly as the C package's clang is: a program in free form (Fortran 2018 and some of 2023) compiled to WebAssembly and run, with its files in memory; an index outside an array, shapes that do not match, an array that is not allocated or a pointer without a target ends it with a message, but not a variable without a value or an integer that overflows; no coarrays and no derived types with length parameters, which Flang does not compile yet; the syntax tree, Flang's own intermediate code, LLVM's IR and the WebAssembly, each an output | Flang: errors and warnings as you type (a syntax error hides those after it), hover with declarations, completion, definitions, highlights | built (`nix build .#fortran`: 12.8 MB, the compiler nearly all of it) |
 | LLVM IR | LLVM 23.1.8, the same build as C's: the text compiled to WebAssembly with pointers as wide as its own, linked with a C library and run (a text for 64 bits needs Chrome 133, Firefox 134 or Safari 27.3); step by step by LLVM's own interpreter, which stops at most undefined behaviour; after passes of the reader's choice (`opt`), after a whole optimization, the control flow of each function, and the WebAssembly, each an output | LLVM's own reader, verifier and lint: errors and warnings with quick fixes; hover from LLVM's language reference, completion, definitions, references | built (`nix build .#llvm-ir`: 15.3 MB, 13.9 MB of it the C package's compiler and library, 0.9 MB for the editor) |
 | Rust | none: check only (every browser rustc needs threads) | rust-analyzer built to WebAssembly, over the standard library's sources; a macro expanded at the cursor | built (`nix build .#rust`: 4.5 MB) |
-| Go | Go 1.27.5's own compiler and linker, built for its js port, with the whole standard library; goroutines on one thread, where one that computes gives way to no other until it waits; input and arguments; the compiler's assembly and its optimizer's decisions; one file, no network and no modules from it; about 1 GB of memory, perhaps too much for a phone | gopls 0.25.0, Go's language server: errors, `go vet`'s and staticcheck's checks, hover with documentation, completion with imports, signature help, inlay hints, definitions, references, rename, formatting, code actions | built (`nix build .#go`: 53 MB: the editor 16 MB, the run 37 MB, the library's archives most of it) |
+| Go | Go 1.27.5's own compiler and linker, built for its js port, with the whole standard library; goroutines on one thread, where one that computes gives way to no other until it waits; input and arguments; the compiler's assembly and its optimizer's decisions; one file, no network and no modules from it; about 1 GB of memory, perhaps too much for a phone | gopls 0.25.0, Go's language server: errors, `go vet`'s and staticcheck's checks, hover with documentation, completion with imports, signature help, inlay hints, definitions, references, rename, formatting, code actions | built (`nix build .#go`: 53 MB: the editor 16 MB, the run 37 MB, the library's archives most of it; its npm package is 161 MB, which jsDelivr does not serve: a site serves it itself) |
 | Zig | Zig 0.17.1's own compiler, built for WASI by Zig's own build: it makes WebAssembly itself, without LLVM. A program in Debug mode with the whole standard library, input and arguments, and files in memory; a panic, and an error that leaves `main`, with the places they came through; `test` blocks as verdicts; the WebAssembly beside the code, and Zig's own forms of a program, ZIR and AIR, each an output; no threads, no network and no C code | ZLS 0.17.1, Zig's language server: errors as you type, those of types from the compiler; hover, completion, signature help, inlay hints, semantic colours, definitions, references, rename, formatting | built (`nix build .#zig`: 5.4 MB, the library 3.4 MB of it) |
 | Standard ML | SOSML 1.6.11, an interpreter in JavaScript: each declaration's bindings as a toplevel prints them | SOSML's elaboration: errors, types on hover, completion of the Basis library and the program's names | built (`nix build .#sml`: 0.08 MB) |
 | ARM assembly (A64) | LLVM's assembler, compiled to WebAssembly, and ASim, a simulator made for teaching, in JavaScript: the integer instructions, loads, stores and branches of A64, a console for text and keys, and Linux's calls `read`, `write` and `exit`; after a run the registers and flags, and the memory the program wrote | LLVM's assembler: errors with their places, the machine code beside its lines; hover and completion for instructions, directives, registers and the program's names, definitions | built (`nix build .#arm64`: 1.0 MB) |
@@ -180,6 +180,42 @@ The runs of these languages keep one; `/notebook/` on the demo site shows it (`d
 
 ## Using it on a site
 
+Two roads lead to the same playgrounds. npm needs Node.js and any web server. Nix also builds a package with a
+site's own libraries, or several of one language.
+
+### With npm
+
+Each language that runs in the browser is an npm package, `@paidia/lang-<id>`: `@paidia/lang-python`,
+`@paidia/lang-lua`. They come out with Paidia 1.0.0. **Until then nothing is on npm, and the road is Nix.**
+
+1. In the site's project, install the framework and a language, and write the directory that the site
+   serves:
+
+   ```bash
+   npm install @paidia/core @paidia/lang-python
+   npx paidia site public/paidia --base /paidia/ node_modules/@paidia/lang-python
+   ```
+
+   `public/` stands for what the web server serves, here at `/`. Name every language in the one command.
+2. Put a playground on a page:
+
+   ```html
+   <script type="module" src="/paidia/element/define.js"></script>
+   <paidia-playground language="python">
+   print("hello")
+   </paidia-playground>
+   ```
+
+3. Have the web server send the headers in `public/paidia/headers/`, which has them for nginx, Caddy,
+   Apache, Cloudflare and Netlify. The framework's `docs/hosts.md` says how, also for a host that sends
+   none.
+
+The framework's `docs/sites.md` goes on from there, and also says how a page takes the packages from a CDN
+with no build. jsDelivr serves all of them but Go, which is over its 150 MiB for a package.
+[docs/npm.md](docs/npm.md) has the packages' sizes and versions.
+
+### With Nix
+
 In a flake built with flake-parts, import this flake's module (it imports the framework's) and
 choose languages:
 
@@ -306,6 +342,10 @@ The flake has two locks: `flake.lock` (nixpkgs, flake-parts and the framework) a
 WebAssembly backend). `nix flake update --flake ./nix/inputs` moves the second; `up` updates
 both.
 
+`nix build .#npm-packages` builds the npm packages, and `npm-release` writes their versions for a release
+([docs/npm.md](docs/npm.md)). A tag of the author's stages them on npm, and `npm-staged` compares what is
+staged with the archives built here, before the author approves it.
+
 `nix build .#site` builds the site of examples (`site/`). `cache-push` pushes what a site
 fetches to the binary cache, after `main` moves: the packages, and the parts that a package with
 libraries is built from (`docs/plan.md` L7, L65). It then checks that each path is there and names any
@@ -320,4 +360,5 @@ for coding agents.
 MIT OR Apache-2.0, at your option: `LICENSE-MIT`, `LICENSE-APACHE`. A file derived from another
 project (the patches of a toolchain, a vendored file) keeps that project's licence, noted in
 `REUSE.toml` or beside it. Each language's bundled toolchain keeps its own licences, listed in the
-package's `license` (a bundle's own code is `MIT OR Apache-2.0`).
+package's `license` (a bundle's own code is `MIT OR Apache-2.0`). The texts lie beside its files, and where
+a licence asks for the source, `<name>.SOURCE.txt` says where it is.

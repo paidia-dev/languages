@@ -132,9 +132,10 @@ A language touches these files, besides its own:
 | File | What it gets |
 |---|---|
 | `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are its npm packages' (`@paidia/worker` and `/protocol` in a worker; `@paidia/core/conformance` and `/highlight` in checks) |
-| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
+| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` and `checks.<id>-examples` (`lib.checkLanguage`) and any other check; the licence texts of the toolchain in the package, and `<name>.SOURCE.txt` where one asks for the source (`_source.nix`); `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `languages/titles.json` | each title that no other package has yet (below, "Titles in other languages") |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
+| `npm/sizes.json` | the size of its npm package ([npm.md](npm.md), "A new language"); a language whose directory has another name than its id, also a line in `modules/dev/npm.nix` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
 | `modules/dev/site.nix`, `site/` | the site's languages, the page's examples, and the list `checks.site` looks for |
 | `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`), each page opened with `openPage` of `@paidia/core/testing`, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |

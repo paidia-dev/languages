@@ -5159,3 +5159,56 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 - **Remotes.** The checks start `paidia-remote`, which the framework builds for Linux alone: elsewhere they
   are not there, and the browser tests skip Lean and `rocq-server`. `rocq-server` may compute 130 s without a word
   (`busySeconds`), and Lean may have 330 processes and threads (L23).
+
+### L74. Each language as an npm package (2026-12-25)
+
+For a site with a web server and Node.js, and no Nix. The framework's D88 and D104 have the form of such a
+package and how a page takes it from a CDN; here is what a language's own adds.
+
+- **What.** `@paidia/lang-<id>` for each language with a browser build, 65 of them (`packages.npm-<id>`,
+  `modules/dev/npm.nix`), by the framework's `lib.mkLanguageNpm`. `rocq-server` and `lean` run on a remote
+  and have none. No dependency and no script. `@paidia/core` is an optional peer: npm installs none for it,
+  as a page may have the framework from a CDN, and refuses to install a language beside a version outside
+  the range. When a site that has both moves `@paidia/core` alone, npm only warns (`docs/npm.md` has the
+  table), so each README says to move both in one command.
+- **The version is the package's own**, from 1.0.0. A toolchain's own is often no version for npm ("LLVM
+  23.1.6, ASim 2026-06-10"), leaves no number for a mend here, and says nothing of what a page may name. A
+  site cares for three things. Major: a name that a page can write is gone, or the package needs the
+  framework's next major version. Minor: another toolchain, whose messages and results may differ, one
+  more name, or a newer minor version of the framework. Patch: the rest. `~1.2.0` then keeps a toolchain,
+  and `^1.2.0` a page's words.
+- **A patch installs wherever the version before it did.** The peer's range starts at the minor version of
+  the framework that the package was built with, `^1.4.0` for 1.4.2: a patch of the framework adds nothing
+  that a package could need. A package that needs a newer minor version moves by a minor step at least.
+  With the floor at the exact version and a patch for it, a site on `~1.0.0` of both could no longer
+  install once such a patch was out: npm does not go back to the version before (`ERESOLVE`).
+- **When it moves.** When the package's own files change, by the hash in `cdn/packages/<id>.<hash>/`, or
+  when it needs the framework's next major version. The frame documents beside them are the framework's, and
+  `paidia site` writes a site's own: a change to them alone moves nothing. A page that takes the package
+  from a CDN has the frames of the package, so a security fix in them is a release of all packages, named by
+  hand.
+- **`npm/releases.json`** says what was published. `npm-release` compares the packages with it and writes
+  the next versions (`npm/release.ts`). A release is a tag `npm-<date>`: many versions go out under one, and
+  a tag for each package would be 65. The workflow follows the framework's (its D102): staged with npm's
+  trusted publishing, approved by the maintainer. It refuses a package whose files differ from its row: Go's
+  cache, Haskell's packages and Effekt's compiler differ in each build, so the workflow has to take the
+  build that was tested, from the binary cache.
+- **Before approving**, `npm-staged` downloads each staged archive and compares it with the one built on the
+  maintainer's computer; it also names a staged version that the tag does not publish. npm shows a SHA-1
+  for a staged version, and nobody compares 65 by eye. With 65 names one may be refused, so a run after one
+  that failed stages what is missing, and leaves alone what is published with the same archive;
+  `npm-staged` takes that for right too.
+- **Sizes.** jsDelivr's limit of 150 MiB is on a package's files unpacked, measured on 2026-12-25: it serves
+  one of 154.7 million bytes unpacked, and answers 403 to one of 159.2 whose archive is 80.8, and to one of
+  246 whose archive is 23.7. Go has 161 MB and is the only one over it. Its README says that a site serves
+  it itself; the language is not cut for a CDN. C++ is next, at 122 MB. `npm/sizes.json` holds every size.
+- **Licences.** An npm package is passed on by whoever serves it, so all it must say is in it. The check
+  found what was missing, and the language packages have it now, for every site. OCaml, OxCaml, Effekt,
+  Koka, Agda and Haskell lacked the texts of libraries that their compilers link: Koka's `license` named
+  neither GMP (LGPL-3.0-or-later) nor co-log-core (MPL-2.0). 25 packages under the GPL, LGPL, MPL, EPL or
+  EUPL had no `<name>.SOURCE.txt`, which says where the source is, as MiniZinc's and Forth's had
+  (`modules/languages/_source.nix`). Python's is still to come, for Pyodide (MPL-2.0). GPL-3.0, section 6 d,
+  takes an address of another's server for it.
+- **Checked** (`checks.npm`). npm alone, without a network, installs all archives into an empty project.
+  Lua's README is then followed as it stands, command and page, with every language named in the command,
+  to a program that runs in Chromium. Each address of a source is one that a browser opens.

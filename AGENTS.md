@@ -40,8 +40,10 @@ fetches, and for most languages what a package with libraries is built from (L65
 it with `cache-push` (L7). README's table of input says which take stdin and argv. A file that a
 manifest marks `lazy` comes when a worker first asks for it (the framework's D189): Go's packs after
 the first, Agda's standard library, C++'s `std`, Scala's compiler IR, LLVM IR's 64-bit library, and
-a site's Python wheels and R packages (L69). There is no CI. Next: nothing planned; fix-ups as
-consuming sites report them.
+a site's Python wheels and R packages (L69). Each language in the browser is also an npm package,
+`@paidia/lang-<id>` (L74, `docs/npm.md`): built and checked, none published; the first release is the
+author's, with the framework's 1.0.0. The one workflow is that release's, never run. Next: nothing planned;
+fix-ups as consuming sites report them.
 
 ## Hard rules
 
@@ -95,10 +97,12 @@ a language missing from README or the guide.
 | `flake.nix`, `modules/` | the Nix flake, one concern per module (dendritic). The files directly in `modules/` need only nixpkgs, flake-parts and the framework (`flake-module.nix`: `flakeModules.default`, `lib`, the id list; `node-modules.nix`, `ocaml-check.nix`); `modules/languages/` (each language package and its engine) and `modules/dev/` (dev shell, formatter, checks, site, e2e) are the partition `full` |
 | `nix/inputs/` | the partition's inputs (`flake.nix`) and their lock; everything but nixpkgs, flake-parts and the framework |
 | `languages/<id>/` | one language package's sources: workers, grammar source, examples, checks; `languages/logic/` holds the five logic packages; `languages/_remote/`, no language, is what the workers on a remote share (L46); the files beside the directories are what every language shares for a site's own libraries (`libraries*.ts`, `licences.ts`, `pack.ts`, L61); `checks.ts`, the verdicts of a page's tests, and `tests.check.ts`, which checks them in each language (L67); `titles.json`, the titles of tabs, options and groups in 27 languages (L70); `library-text.ts`, the text of a definition in a language's standard library, for the page (L69), `cache-parts.ts`, which finds what `cache-push` pushes (L65), and `native-server.ts`, for the adapters in front of a native language server (L72) |
-| `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/`; `_remote.nix`, what the packages on a remote share; `_titles.nix`, each package's titles in other languages (L70); `_libraries.nix` and `_libraries-check.nix`, a site's own libraries (L61) |
+| `modules/languages/` | each language's Nix module (`<id>.nix`), with helpers under `_<id>/`; `_remote.nix`, what the packages on a remote share; `_source.nix`, where the source of a bundled toolchain is (L74), and `_ocaml-licences.nix` and `_haskell-licences.nix`, the texts of what OCaml and GHC link; `_titles.nix`, each package's titles in other languages (L70); `_libraries.nix` and `_libraries-check.nix`, a site's own libraries (L61) |
 | `site/` | the demo site, an Astro site on the framework's npm package |
 | `tests/` | the Playwright specs of each language (`<id>.spec.ts`), `prepare.ts` (the built directory and the framework's harness page), `serve.ts` (the three servers, the framework's `startTestServer`; the site's with Trusted Types enforced), `harness.d.ts`, `remote.ts` (the framework's engine server on loopback, for the packages that run on a remote, L46; `remote-page.ts` opens a playground of one in a spec), `libraries.spec.ts` (packages with a site's own libraries, L61), `side-by-side.spec.ts` (a program runs while another waits for a line, L72), `long-print.ts` (a print longer than one message, a step of each runner's spec), `check-tests.ts` (a page's tests, a step of the spec of each language that has them, L67), `module-sources/` |
-| `docs/` | `plan.md`, `guide.md`, `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
+| `npm/` | the npm packages (L74, `modules/dev/npm.nix`): `package.ts` (what a package gets beside the framework's `lib.mkLanguageNpm`), `check.ts` (`checks.npm`), `release.ts` (versions, and what is staged against what was built), `releases.json` (what was published, written by `npm-release`), `sizes.json` |
+| `.github/workflows/release.yml` | publishes the npm packages on a tag `npm-<date>` that the author pushes; never run |
+| `docs/` | `plan.md`, `guide.md`, `npm.md` (the npm packages, for the maintainer), `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
 | `.paidia-core`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm-core --out-link .paidia-core`; `npm-protocol`, `npm-worker`; `site/` also `npm-astro`): the lock only |
 
 ## Commands
@@ -118,6 +122,9 @@ them.
 | `nix build .#<id>` | one built package (checks: `<id>-conformance`, `<id>-examples`, and the language's own) |
 | `nix build .#site` | the demo site |
 | `cache-push` | push the packages, and the parts that one with libraries is built from (`checks.cache-parts`, L65), to the Cachix cache (L7): the author's to run; it asks. `--list` prints the paths and sizes, and uploads nothing |
+| `nix build .#npm-<id>`, `.#npm-packages`, `.#npm-tarballs` | one npm package, all of them, their archives (`checks.npm`) |
+| `npm-release npm-<date> [<id>[=patch\|minor\|major]…]` | write `npm/releases.json` for a release (`docs/npm.md`); it publishes nothing |
+| `npm-staged npm-<date>` | compare the versions staged on npm for a release with the archives built here, before approving them: the author's, logged in to npm |
 | `python3 .claude/hooks/test_hooks.py` | test this repo's agent hooks |
 
 ## Conventions

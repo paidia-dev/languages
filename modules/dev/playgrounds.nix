@@ -224,6 +224,9 @@ in
               "flake-module"
               "site"
               "playgrounds-site"
+              "npm"
+              "npm-packages"
+              "npm-tarballs"
             ];
           systems = lib.attrNames self.packages;
           paths = lib.concatMap (

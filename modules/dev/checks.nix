@@ -2,7 +2,7 @@
 # on its own and `playwright-version' (playwright.nix). Each check is also a
 # target of its own: `nix build --no-link .#checks.x86_64-linux.<name>'.
 #
-#   unit        vitest: the logic under languages/ (*.test.ts)
+#   unit        vitest: the logic under languages/ and npm/ (*.test.ts)
 #   typecheck   tsc --noEmit: strict TypeScript over the repository
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
@@ -18,8 +18,8 @@
 #   remote-sources   no language name in the framework's remote, wire, hosted
 #               world or engine writer (its D1)
 #
-# Elsewhere: cache-parts (cache.nix), claude-hooks (claude-hooks.nix), e2e (e2e.nix), site (site.nix),
-# playgrounds, flake-module, flake-module-names, flake-module-merge and
+# Elsewhere: cache-parts (cache.nix), claude-hooks (claude-hooks.nix), e2e (e2e.nix), npm (npm.nix),
+# site (site.nix), playgrounds, flake-module, flake-module-names, flake-module-merge and
 # partition-pins (playgrounds.nix), module-sources (engine-arguments.nix), and
 # each language's own (modules/languages/<id>.nix).
 {
@@ -78,6 +78,8 @@
         (lib.fileset.fileFilter (f: f.hasExt "ts" || f.hasExt "json") ../../languages)
         # Text that a worker imports (`?raw`).
         ../../languages/java/junit
+        ../../npm
+        ../../.github/workflows/release.yml
         ../../tests
         ../../vitest.config.ts
         ../../playwright.config.ts

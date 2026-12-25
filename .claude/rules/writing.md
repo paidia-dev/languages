@@ -31,11 +31,12 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 
 | What changed | Where it is listed |
 |---|---|
-| A language added, renamed or dropped | README's table of languages, and its table of input where the run takes some; `docs/guide.md`'s list of routes (the first and the last are checked by `checks.docs-languages`); `docs/plan.md` §1; `modules/flake-module.nix`'s id list. No other text lists them |
+| A language added, renamed or dropped | README's table of languages, and its table of input where the run takes some; `docs/guide.md`'s list of routes (the first and the last are checked by `checks.docs-languages`); `docs/plan.md` §1; `modules/flake-module.nix`'s id list; `npm/sizes.json` (`checks.npm`). No other text lists them |
 | A title of an output, option, value, part or group, added or changed | `languages/titles.json` (`checks.titles`), by `docs/guide.md` ("Titles in other languages") |
 | What the repository takes from the framework | `docs/plan.md` L1, `AGENTS.md`, README ("Development"), the framework's D72 |
 | How a language is built or wired in | `docs/guide.md` ("In this repository"), `.claude/rules/nix.md` |
 | A flake input, or where one is declared | `flake.nix` or `nix/inputs/flake.nix` (the header comments), README ("Development"), AGENTS.md (layout), `.claude/rules/nix.md` |
+| The npm packages, their versions or how they are published | `docs/npm.md`, README ("With npm"), the README each package gets (`npm/package.ts`), the head of `.github/workflows/release.yml` |
 | Commands, layout, tools | AGENTS.md's tables, README ("Development"), `modules/dev/devshell.nix`'s menu |
 - **Public.** This repository is public. A file or commit message may name the author's other
   projects only if they are public repositories meant for anyone to use (a public library

@@ -20,7 +20,7 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["languages", "tests", "*.ts"],
+  "include": ["languages", "npm", "tests", "*.ts"],
   "exclude": [
     "node_modules",
     "dist",

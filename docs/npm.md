@@ -1,0 +1,127 @@
+# The npm packages
+
+Each language with a browser build is an npm package, `@paidia/lang-<id>`, for a site without Nix. This is
+for the maintainer: what the packages are, their versions, and how a release goes. How a site uses one is in
+the [README](../README.md#with-npm). The reasons are in [plan.md](plan.md), L74.
+
+Nothing is published yet: the first release comes with Paidia 1.0.0.
+
+## What there is
+
+| Output | What |
+|---|---|
+| `nix build .#npm-<id>` | one package's directory: `package.json`, `README.md`, the licences, and `cdn/`, a built directory with the one language in it |
+| `nix build .#npm-packages` | all of them, a directory each |
+| `nix build .#npm-tarballs` | their archives, and `INTEGRITY`, the sha512 of each as npm shows it for a published version (`npm view <name>@<version> dist.integrity`) |
+| `nix build .#checks.x86_64-linux.npm` | installs every archive into an empty project, gives them all to `paidia site`, and opens one in a browser |
+
+`rocq-server` and `lean` run on a site's own server and have no package.
+
+**Size.** jsDelivr serves no package over 150 MiB (157 MB). What counts is the size of its files unpacked,
+not that of its archive. Go is over it, at 161 MB: its README says that a site serves it itself. npm takes
+larger packages, and unpkg serves them. `npm/sizes.json` holds the size of each package, and the check fails
+when one grows by more than a tenth. After a growth that is meant:
+
+```bash
+packages=$(nix build --no-link --print-out-paths .#npm-packages)
+node npm/check.ts "$packages" - --write
+```
+
+## Versions
+
+Each package has a version of its own. It is not the toolchain's, which often is no version that npm takes;
+the README and the release's text name that one.
+
+| Step | When |
+|---|---|
+| major | something that a page may name is gone (the language, an alias, an output, an option or its value), or the package needs the next major version of Paidia |
+| minor | the package holds another version of its toolchain, has something new to name, or needs a newer minor version of Paidia |
+| patch | anything else: a mend here, or a patch of Paidia that changes the package's files |
+
+A version moves only when the package's own files change. `npm-release` finds that out, writes the versions
+to `npm/releases.json`, and takes a larger step by hand where the rule cannot see the reason. It refuses a
+smaller one.
+
+**The Paidia it needs.** `@paidia/core` is a peer of each package, and optional, as a page may take the
+framework from a CDN. Its range goes from the minor version that the package was built with to the next
+major one: `^1.4.0` for a package built with 1.4.2. A patch never raises it, so a patch installs wherever
+the version before it did. What npm does with it (seen with npm 11.19 and a registry on loopback):
+
+| A site | npm |
+|---|---|
+| installs a language beside a `@paidia/core` outside the range | refuses, `ERESOLVE` |
+| has both, and moves `@paidia/core` alone out of the range | warns, and keeps the language as it is |
+| installs a language and no `@paidia/core` | installs the language alone |
+
+So a site moves both in one command, which each package's README says.
+
+## A release
+
+1. `npm-release npm-2027-01-31` builds all packages and writes a row for each that changed, with the tag
+   that publishes it. The tag is `npm-` and the date; a second one that day ends in `.2`. A package can be
+   named, with a step or without: `npm-release npm-2027-01-31 lua=major rust`. A security fix in Paidia's
+   frame documents changes no language's files: name every package then.
+2. Read the diff of `npm/releases.json`, run `check`, commit, and push `main`. Run `cache-push`, as the
+   workflow takes the engines from the cache.
+3. Push the tag at that commit. `.github/workflows/release.yml` builds the packages again, compares them
+   with their rows, and stages them on npm. Nobody can install a staged version yet.
+4. At the tag's commit, logged in to npm, run `npm-staged npm-2027-01-31`. It downloads each staged
+   archive and compares it with the one built here. It ends with 0 only when every version of the tag is
+   staged, or published already, with the archive built here, and no other version of a language waits.
+   npmjs.com shows a SHA-1 for a staged version, and no sha512 to compare with `INTEGRITY`.
+5. Approve them on npmjs.com, which asks for the second factor. It takes up to 100 versions at once.
+
+`npm-staged` reads `npm stage list --json` and what `npm stage download` writes, by the code of npm 11.19.
+It has run against a stand-in for npm only. The versions staged by hand before the first release (below)
+are the first real ones: look at its output for them with care.
+
+**If npm refuses a package**, the job stages the others and fails at its end. Its log names the ones left
+out, and there is no release on GitHub yet. A staged version cannot be staged again, so first do the
+steps 4 and 5 for the ones that were staged; `npm-staged` names the ones that are missing, and ends with
+1 for them. Then mend the cause, such as a name without its trusted publisher, and run the failed jobs
+again on GitHub. The job leaves alone each version that is published with the same archive, stages the
+rest, and the release on GitHub follows. Then do the steps 4 and 5 for the rest: `npm-staged` ends with 0
+now. The workflow keeps its archives for 7 days; after that run all its jobs again, not the failed ones
+alone.
+
+## Before the first release
+
+npm lets a workflow publish a package only once its name exists. The names are made once, from the
+maintainer's computer, with npm 11.15 or newer:
+
+1. On npmjs.com, the organization `paidia` exists, and the account has two-factor authentication.
+2. Do the first two steps of a release (above): they give the archives their versions. Then stage each
+   archive by hand. That makes the name, with a placeholder version `0.0.0-stage` that anybody can see:
+
+   ```bash
+   tarballs=$(nix build --no-link --print-out-paths .#npm-tarballs)
+   for file in "$tarballs"/*.tgz; do npm stage publish "$file" --access=public; done
+   ```
+
+   Run `npm-staged` with the tag here too: it has to end with 0.
+
+3. Trust the workflow for each name. npm asks for the second factor once, and "skip for the next 5 minutes"
+   covers the rest:
+
+   ```bash
+   for id in $(node npm/release.ts list npm-2027-01-31); do
+     npm trust github "@paidia/lang-$id" --file release.yml --repo paidia-dev/languages --env npm \
+       --allow-stage-publish --yes
+     sleep 2
+   done
+   ```
+
+4. Reject the versions staged by hand, on npmjs.com. The workflow stages the same versions again, with npm's
+   provenance.
+5. On GitHub, make the environment `npm` with the maintainer as required reviewer and the tags `npm-*`
+   alone, and a tag ruleset on `npm-*`. The head of the workflow lists these settings.
+6. Push the tag and approve the versions, the steps 3 to 5 of a release, within two days of step 3 here.
+   npm drops a trusted publisher whose first publish does not succeed within two days, and its page does
+   not say that staging alone counts.
+
+## A new language
+
+It gets its package from the list of ids. Add its size to `npm/sizes.json` (above). If its toolchain is
+under a licence that asks for the source (GPL, LGPL, MPL, EPL, EUPL), the language's module writes
+`<name>.SOURCE.txt` with `modules/languages/_source.nix`; the check says so when it is missing. A new name
+on npm also takes the steps 2 to 4 of the first release, for its own archive alone.
