@@ -83,7 +83,8 @@ load(Mode, Files, Json) :-
     retractall(note(_)),
     retractall(errors(_)),
     assertz(active(Mode)),
-    ( Mode == check -> guard ; true ),
+    % What is only read stays as it is written: a constraint is not taken apart for speed.
+    ( Mode == check -> guard, create_prolog_flag(optimise_clpfd, false, []) ; true ),
     forall(member(File, Files), load_file(File)),
     ( Mode == check -> retractall(active(_)) ; true ),
     flush,
@@ -248,6 +249,12 @@ on_message(_, singletons(Directive, _), _, _) :-
     nonvar(Directive),
     ( Directive = (?- _) ; Directive = (:- _) ),
     !.
+on_message(Mode, Term0, Kind, _) :-
+    own_frames(Term0, Term),
+    Term \== Term0,
+    !,
+    message_lines(Term, Lines),
+    on_message(Mode, Term, Kind, Lines).
 on_message(Mode, Term, Kind, Lines0) :-
     ( Kind == error -> count_error ; true ),
     what_there_is(Term, Lines0, Lines),
@@ -264,6 +271,43 @@ what_there_is(error(existence_error(source_sink, library(_)), _), Lines0, Lines)
     !,
     append(Lines0, [nl, 'Beside SWI-Prolog\'s own, this playground has ~w'-[Names]], Lines).
 what_there_is(_, Lines, Lines).
+
+% The stack that an overflow tells of, up to the reader's outermost goal: what called that is
+% this file and SWI-Prolog's loader.
+own_frames(initialization_error(Goal, Error0, Place), initialization_error(Goal, Error, Place)) :-
+    own_frames(Error0, Error).
+own_frames(error(resource_error(What), Context0), error(resource_error(What), Context)) :-
+    is_dict(Context0),
+    get_dict(stack, Context0, Frames0),
+    reverse(Frames0, Outer0),
+    without_callers(Outer0, Outer),
+    Outer = [_|_],
+    reverse(Outer, Frames),
+    put_dict(stack, Context0, Frames, Context).
+
+without_callers(Frames0, Frames) :-
+    append(_, [frame(_, pg_playground:_, _)|Frames1], Frames0),
+    \+ memberchk(frame(_, pg_playground:_, _), Frames1),
+    !,
+    without_system(Frames1, Frames).
+without_callers(Frames0, Frames) :-
+    without_system(Frames0, Frames).
+
+without_system([frame(_, Module:Goal, _)|Frames0], Frames) :-
+    callable(Goal),
+    functor(Goal, Name, _),
+    (   memberchk(Module, [solution_sequences, '$syspreds'])
+    ;   Module == system,
+        (   memberchk(Name, [catch, catch_with_backtrace, setup_call_cleanup])
+        ;   sub_atom(Name, 0, _, _, '$')
+        )
+    ),
+    !,
+    without_system(Frames0, Frames).
+without_system(Frames, Frames).
+
+message_lines(Term, Lines) :-
+    phrase('$messages':translate_message(Term), Lines).
 
 count_error :-
     ( retract(errors(N)) -> true ; N = 0 ),
@@ -489,18 +533,63 @@ row_parts(row(Values, Residual), Values, Residual).
 
 % One answer as text. Variables still unbound are named `_A`, `_B`, … (`_`
 % when they occur once), the same names in every cell; constraints
-% attached to them are listed as goals.
+% attached to them are listed as goals, and so is a part that contains itself
+% and is no variable of the query (`_S1 = f(_S1)`).
 row(Names, Vars, row(Values, Residual)) :-
-    copy_term(Vars, Copy, Goals0),
-    maplist(unqualified, Goals0, Goals),
+    copy_term(Vars, Copy0, Goals0),
+    maplist(unqualified, Goals0, Goals1),
     findall(Texts-Joined,
-            ( maplist(name_query_variable, Names, Copy),
+            ( finite(Names, Copy0-Goals1, Copy, Goals),
+              maplist(name_query_variable, Names, Copy),
               name_variables(Copy-Goals),
               maplist(show, Copy, Texts),
               maplist(show, Goals, GoalTexts),
               atomic_list_concat(GoalTexts, ', ', Joined)
             ),
             [Values-Residual]).
+
+% A term that contains itself has no end: as in SWI-Prolog's toplevel, the
+% place where it starts again has a name.
+finite(_, Values-Goals, Values, Goals) :-
+    acyclic_term(Values-Goals),
+    !.
+finite(Names, Term, Values, Goals) :-
+    '$factorize_term'(Term, Skeletons-Goals0, Parts0),
+    cycles(Parts0, Parts),
+    maplist(named_cycle(Parts), Names, Skeletons, Values),
+    foldl(name_part, Parts, 1, _),
+    exclude(of_the_query, Parts, Rest),
+    append(Goals0, Rest, Goals).
+
+% Parts that only occur twice are written twice.
+cycles([], []).
+cycles([Var=Value|Parts0], Parts) :-
+    (   Var = Value,
+        acyclic_term(Value)
+    ->  cycles(Parts0, Parts)
+    ;   Parts = [Var=Value|Parts1],
+        cycles(Parts0, Parts1)
+    ).
+
+named_cycle(Parts, Name, Skeleton, Value) :-
+    (   var(Skeleton),
+        member(Var=Value0, Parts),
+        Var == Skeleton
+    ->  Var = '$VAR'(Name),
+        Value = Value0
+    ;   Value = Skeleton
+    ).
+
+name_part(Var=_, I0, I) :-
+    (   var(Var)
+    ->  format(atom(Name), '_S~d', [I0]),
+        Var = '$VAR'(Name),
+        I is I0 + 1
+    ;   I = I0
+    ).
+
+of_the_query('$VAR'(Name)=_) :-
+    \+ sub_atom(Name, 0, _, _, '_S').
 
 unqualified(_:Goal, Goal) :- !.
 unqualified(Goal, Goal).
@@ -510,7 +599,7 @@ name_query_variable(Name, Var) :-
     (   var(Var) -> Var = '$VAR'(Name) ; true ).
 
 name_variables(Term) :-
-    term_singletons(Term, Singles),
+    ( acyclic_term(Term) -> term_singletons(Term, Singles) ; Singles = [] ),
     bind_all(Singles, '_'),
     term_variables(Term, Shared),
     name_shared(Shared, 0).
@@ -640,7 +729,10 @@ clause_line(_, -1).
 
 tree_dict(node(Goal, Kind, Line, Kids),
           _{label: Label, kind: Kind, line: Line, children: Children}) :-
-    show(Goal, Label),
+    finite([], []-[Goal], _, Goals),
+    maplist(show, Goals, Texts),
+    atomic_list_concat(Texts, ', ', Label0),
+    atom_string(Label0, Label),
     maplist(tree_dict, Kids, Children).
 
                 /*******************************

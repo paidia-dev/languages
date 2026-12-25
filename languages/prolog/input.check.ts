@@ -1,12 +1,13 @@
 /**
- * Checks that the reader's input reaches a Prolog program: the `run` output
+ * Checks what a run and a proof say beside the answers (a cyclic term, a stack overflow, `halt`),
+ * and that the reader's input reaches a Prolog program: the `run` output
  * takes `stdin` and `argv`, and the program reads the first with `read/1`,
  * the second from the flag `argv`. Run by the `prolog-input`
  * check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/prolog/input.check.ts <package-dir>
  */
-import { startPackage } from "@paidia/core/conformance";
+import { itemsToText, startPackage } from "@paidia/core/conformance";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -72,6 +73,59 @@ await expect(
   () => stdout(":- read(T), write(T), nl.\n", {}),
   "end_of_file\n",
 );
+
+/** All that an output shows of `text`, as text. */
+async function shown(output: string, text: string, trigger: "run" | "demand") {
+  const uri = pkg.open(text, { uri: "playground:///check/shown.pl" });
+  const result = await pkg.produce(
+    { output, textDocument: { uri }, trigger },
+    { timeoutMs: 60_000 },
+  );
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  return { status: result.status, printed: itemsToText(result.items) };
+}
+
+await expect(
+  "a term that contains itself is written once",
+  () =>
+    shown(
+      "run",
+      "?- X = f(X).\n?- L = [a|L], Y = g(Z, Z).\nl(f(L)) :- L = [b|L].\n?- l(X).\n",
+      "run",
+    ),
+  "?- X = f(X).\nX\nf(X)\n?- L = [a|L], Y = g(Z, Z).\nL\tY\n[a|L]\tg(Z, Z)\n?- l(X).\nX\tconstraints\nf(_S1)\t_S1=[b|_S1]\n",
+);
+await expect(
+  "halt ends the run, and a line says so",
+  () => shown("run", "?- halt.\n?- true.\n", "run"),
+  "?- halt.\nhalt ended the run.\n",
+);
+await expect(
+  "a proof has the goals as they are written, not as a library compiles them",
+  () =>
+    shown(
+      "proof",
+      ":- use_module(library(clpfd)).\nnext(X, Y) :- X #= Y + 1.\n?- next(X, 2).\n",
+      "demand",
+    ),
+  "?- next(X, 2).\n  next(3, 2)\n    3#=2+1\n",
+);
+await expect(
+  "a proof names a term that contains itself",
+  () => shown("proof", "?- X = f(X).\n", "demand"),
+  "?- X=f(X).\n  _S1=_S1, _S1=f(_S1)\n",
+);
+for (const [start, text] of [
+  ["a query", "p(X) :- p(s(X)).\n?- p(0).\n"],
+  ["initialization", ":- initialization(main).\nmain :- p(0).\np(X) :- p(s(X)).\n"],
+] as const) {
+  const { printed } = await shown("run", text, "run");
+  const name = `the trace of a full stack ends at the reader's goal, started by ${start}`;
+  const ok =
+    printed.includes("user:p(") && !/pg_playground|inference_limit|init_goal|catch/.test(printed);
+  if (!ok) failed++;
+  console.log(ok ? `ok   ${name}` : `FAIL ${name}: ${printed}`);
+}
 
 await pkg.close();
 if (failed > 0) {

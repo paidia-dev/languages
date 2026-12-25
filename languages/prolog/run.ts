@@ -8,7 +8,7 @@
  * `false.`.
  *
  * The status is `error` if loading or a query raised an error, or the program
- * called `halt` with a status other than 0. A query is stopped after 300
+ * called `halt` with a status other than 0; a line says that `halt` ended the run. A query is stopped after 300
  * million inferences, and after the first 100 answers.
  *
  * `check` consults the document and runs the page's tests, by library(plunit) (docs/plan.md L67).
@@ -249,10 +249,10 @@ function start(): Server {
           }
         } catch (error) {
           if (!(error instanceof Halted)) throw error;
-          if (error.status !== 0) {
-            failed = true;
-            print("stderr", `% halt(${error.status})\n`);
-          }
+          const { status } = error;
+          if (status !== 0) failed = true;
+          const call = status === 0 ? "halt" : `halt(${status})`;
+          emit([{ kind: "text/plain", data: `${call} ended the run.\n` }]);
         }
         return failed ? "error" : "ok";
       },
