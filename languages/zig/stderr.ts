@@ -15,13 +15,13 @@ const COLOUR = /\x1b\[[\d;]*m/g;
 const BEGUN = /\x1b(?:\[[\d;]*)?$/;
 /** How a panic starts. */
 const PANIC = /^(?:thread \d+ )?panic: /;
-/** A recursion without end has as many calls as the browser tells. */
+/** So many different calls are shown. */
 const MOST = 16;
 
 /** The calls in Zig's own form, and the reader's line that is the last of them. */
 export function trace(calls: Place[], source: Source): { text: string; range?: Range } {
   let range: Range | undefined;
-  const lines = calls.slice(0, MOST).map(({ name, at }) => {
+  const shown = calls.map(({ name, at }) => {
     if (!at) return `in ${name}\n`;
     const { file, line, column } = at;
     if (file !== MAIN) return `${shownPath(file)}:${line}:${column}: in ${name}\n`;
@@ -38,7 +38,19 @@ export function trace(calls: Place[], source: Source): { text: string; range?: R
     const mark = " ".repeat(Math.max(own.character - indent, 0));
     return `${place.file}:${place.line}:${column}: in ${name}\n    ${code.trim()}\n    ${mark}^\n`;
   });
-  const more = calls.length - MOST;
+  // A recursion without end has as many calls as the browser tells, most of them the same.
+  const runs: { text: string; times: number }[] = [];
+  for (const text of shown) {
+    const last = runs.at(-1);
+    if (last?.text === text) last.times++;
+    else runs.push({ text, times: 1 });
+  }
+  const lines = runs
+    .slice(0, MOST)
+    .map(({ text, times }) =>
+      times === 1 ? text : `${text}    the same call ${times - 1} more times\n`,
+    );
+  const more = runs.slice(MOST).reduce((sum, { times }) => sum + times, 0);
   if (more > 0) lines.push(`and ${more} more calls\n`);
   return { text: lines.join(""), ...(range ? { range } : {}) };
 }

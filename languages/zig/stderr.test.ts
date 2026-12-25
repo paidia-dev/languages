@@ -71,10 +71,17 @@ test("an error's trace is the numbers' places, and one before a panic's is kept"
 });
 
 test("a text without an end is shown at once, and a long recursion in part", () => {
-  const { printed, last } = written(
-    ["How many? ", "2\n", `panic: x\n${SAYS}\n\n`],
-    Array(40).fill(inner(3)),
+  const recursion = (calls: Place[]) => {
+    const { printed, last } = written(["How many? ", "2\n", `panic: x\n${SAYS}\n\n`], calls);
+    expect(printed).toBe("How many? 2\npanic: x\n");
+    return (last[0]?.data as { text: string } | undefined)?.text;
+  };
+  const one = "main.zig:2:14: in main.inner\n    return n + 1;\n             ^\n";
+  expect(recursion([...Array(40).fill(inner(3)), { name: "main.main" }])).toBe(
+    `${one}    the same call 39 more times\nin main.main\n`,
   );
-  expect(printed).toBe("How many? 2\npanic: x\n");
-  expect(JSON.stringify(last)).toContain("and 24 more calls");
+  const two = Array(20)
+    .fill([inner(3), inner(2)])
+    .flat();
+  expect(recursion(two)).toMatch(/^(?:main[\s\S]*?\^\n){16}and 24 more calls\n$/);
 });
