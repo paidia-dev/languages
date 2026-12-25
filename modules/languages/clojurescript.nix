@@ -68,7 +68,7 @@ let
       ];
       source = {
         name = "ClojureScript";
-        description = "ClojureScript ${clojurescript-engine.version} in your browser, compiled by its own compiler. Not Clojure on the JVM: numbers are JavaScript's, with no ratios and no integers beyond 2^53, a character is a string, and there are no Java classes, threads, agents or refs (clojurescript.org/about/differences).";
+        description = "ClojureScript ${clojurescript-engine.version} in your browser, compiled by its own compiler. Not Clojure on the JVM: numbers are JavaScript's, with no ratios and no integers beyond 2^53, a character is a string, and there are no Java classes, threads, agents or refs (clojurescript.org/about/differences). A site cannot add libraries.";
         aliases = [ "cljs" ];
         extensions = [
           ".cljs"

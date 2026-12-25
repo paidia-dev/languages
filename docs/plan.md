@@ -755,9 +755,9 @@ JavaScript keeps TypeScript 6.0.3.
   hover (`quickinfo.ts`) and inlay hints (`inlay.ts`) are built from its checker and AST as
   TypeScript's services build them. They stay in this variant only: the conformance kit asks
   every variant for hover and an inlay hint, and a reader whose browser lacks JSPI keeps both.
-  They go with the variant, or when the API has its own. The run worker keeps the API's
-  `transpileModule`, which needs no JSPI.
-- **The options**, the same in both (`tsconfig.ts`, `tsc.ts`). Strict, the newest ECMAScript's declarations (`es2026`),
+  They go with the variant, or when the API has its own. The run worker keeps the API, which needs no
+  JSPI: `transpileModule`, and the type errors that Check counts (L79).
+- **The options**, the same in both (`tsconfig.ts`, `tsc.ts`). Strict, the newest ECMAScript's declarations (`esnext`, L79),
   `ESNext` modules, `moduleDetection: force` (each document a module: top-level `await`, no
   shared scope), no DOM: the run's environment (`environment.ts`, console, timers, workers)
   is a file of the program. The `js` output and the run take `transpileModule`'s JavaScript.
@@ -4878,7 +4878,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 | Go | `func TestX(t *testing.T)` of `testing`, with `t.Run`, `t.Error`, `t.Skip`; the tests' file is `main_test.go`, of the program's package | `TestMain`, examples, benchmarks and fuzz tests; an external package `main_test` |
 | Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
 | Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
-| JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip` of each; `node:assert` and `node:assert/strict` | hooks (`beforeEach`), mocks, subtests (`t.test`); the types in the tests are not checked |
+| JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip`, `todo` and `only` of each; `node:assert` and `node:assert/strict`, also as `t.assert` | hooks (`beforeEach`), mocks, subtests (`t.test`), `t.plan`, each of which says so by name; the types in the tests are not checked, those of the program are (L79) |
 | Prolog | plunit: `test(Name, Options) :- Body` in a unit, with its options (`==`, `all`, `fail`, `throws`, `forall`, `setup`) and `assertion/1`; the import of plunit may be left out | the `timeout` option, tests side by side; a place in the code for an error |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 | Ruby | Minitest: the methods `test_…` of a `Minitest::Test`, `describe` and `it`, `setup`, `skip` | RSpec; Minitest's plugins, benchmarks and parallel tests |
@@ -5370,7 +5370,8 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   toolchain at a commit it compares with the branch. GHC is asked at its mirror: its own host answers
   no program.
 - **The manifest's `version`** is the language's (Rocq's 9.1.0, not coq-lsp's 0.2.4) or names the tool
-  (`Chibi-Scheme 0.12`), since the npm package's README shows it. JavaScript's is the edition that its editor knows.
+  (`Chibi-Scheme 0.12`), since the npm package's README shows it. JavaScript's names
+  TypeScript, its editor's tool: the edition is the reader's browser's.
 - **An example runs once**, in the conformance kit. `<id>-examples` is left where a script does more.
 - **Brackets** stand in a manifest's source only where they are not the default.
 - **No stand-in for the kit's world.** The worker of the framework's kit has a location and compiles from the
@@ -5408,3 +5409,36 @@ with a library whose notice was missing, and most of those with a `license` that
   `rocq-server`, which is no npm package, gives the address of its source alone, without its one patch.
 - **PHP** is under the BSD-3-Clause since 8.6, and no package names the PHP-3.01 any more (L20).
 - **`reuse lint` is a check** (`checks.reuse`), and `LICENSES/` has the texts, as in the framework (its D73).
+
+### L79. JavaScript, TypeScript, ClojureScript and Gleam say what went wrong, and where (2026-12-25)
+
+- **An uncaught error** of JavaScript and TypeScript prints as Node.js prints it: its class, its message, up to ten
+  calls of the reader's own functions (`at divide (main.js:2:22)`), its own properties, its cause and the errors
+  of an `AggregateError`. A mark in the editor stands at the innermost call in the reader's lines, so an error
+  inside hidden code marks the line that called it. For that an error keeps 200 calls, not Chromium's ten
+  (`Error.stackTraceLimit`). The calls are read from `error.stack`, in the forms of
+  Chromium and of Firefox and Safari (`languages/javascript/stack.ts`). The hidden lines before and after the
+  reader's are named `setup.js` and `after.js`.
+- **`console.log(error)`** has all but the calls. They differ between browsers, and what a program prints is
+  what an example expects.
+- **`console.table`** gives the framework's table, with Node.js's columns. It has at most 10,000 rows, 100
+  columns, 1000 characters in a cell and a million in all, since the host ends a run that sends more than a
+  message holds; a line after it says what is left out (`... 490000 more rows`). A program that prints more than
+  200 at once gets the later ones as text.
+- **ClojureScript's `js/console`** prints a ClojureScript value as `prn` does, in each of its methods. Such a value
+  is no table: a program gives `console.table` what `clj->js` makes of it.
+- **ClojureScript** tells the chain of `ex-cause`, each with its place and data.
+- **Gleam's Run** has the words that its tests have ("expected 3, got 2"), from one function, with the mark. The
+  code of a failed `assert` is told only where it is the reader's or the tests', not a package's. A
+  warning goes with the run, on stderr, as `gleam run` prints it, and as a mark; those of hidden lines do not.
+- **The editor knows `esnext`.** Chromium, Firefox and WebKit, as Playwright has them, run all that TypeScript
+  declares there, `Temporal` included; Safari does from 27.3 on (2026-12-14), and an older one says of `Temporal`
+  that it is not defined. Decorators, which none runs yet, are compiled.
+- **Check counts type errors; Run does not.** A program with a type error gets a failed verdict `main.ts`,
+  with each error's place, and its tests run all the same: Node.js runs such a program too, and the reader
+  sees both. The page's hidden lines count too: an error in them fails every reader's check, and the verdict
+  names it (`setup.ts:1:7`). The types that it needs, also of a site's own libraries, load with the first check.
+- **A test marked `todo`** runs, and its failure does not count, as in Node.js. It has no verdict, as a skipped one
+  has none.
+- **No libraries in ClojureScript.** A site cannot add any, and the description says so. One would have to be
+  compiled by ClojureScript's JVM compiler with the runtime, for each site.
