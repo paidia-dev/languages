@@ -5280,10 +5280,9 @@ package and how a page takes it from a CDN; here is what a language's own adds.
 - **Licences.** An npm package is passed on by whoever serves it, so all it must say is in it. The check
   found what was missing, and the language packages have it now, for every site. OCaml, OxCaml, Effekt,
   Koka, Agda and Haskell lacked the texts of libraries that their compilers link: Koka's `license` named
-  neither GMP (LGPL-3.0-or-later) nor co-log-core (MPL-2.0). 25 packages under the GPL, LGPL, MPL, EPL or
+  neither GMP (LGPL-3.0-or-later) nor co-log-core (MPL-2.0). 26 packages under the GPL, LGPL, MPL, EPL or
   EUPL had no `<name>.SOURCE.txt`, which says where the source is, as MiniZinc's and Forth's had
-  (`modules/languages/_source.nix`). Python's is still to come, for Pyodide (MPL-2.0). GPL-3.0, section 6 d,
-  takes an address of another's server for it.
+  (`modules/languages/_source.nix`). GPL-3.0, section 6 d, takes an address of another's server for it.
 - **Checked** (`checks.npm`). npm alone, without a network, installs all archives into an empty project.
   Lua's README is then followed as it stands, command and page, with every language named in the command,
   to a program that runs in Chromium. Each address of a source is one that a browser opens.

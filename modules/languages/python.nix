@@ -422,6 +422,18 @@ let
         cp ${python-ty-glue}/{ty_wasm.js,ty_wasm_bg.wasm} $out/
         cp ${python-grammar}/python.tmLanguage.json ${python-grammar}/LICENSE.grammar $out/
         cp ${python-licenses}/* $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/python.nix";
+            parts = [
+              {
+                name = "Pyodide ${pyodideVersion}";
+                licence = "MPL-2.0";
+                url = "https://github.com/pyodide/pyodide/archive/refs/tags/${pyodideVersion}.tar.gz";
+              }
+            ];
+          }
+        } $out/python.SOURCE.txt
         cp ${pkgs.writeText "config.json" (builtins.toJSON config)} $out/config.json
         cp ${root}/examples/* $out/examples/
         ${lib.optionalString (chosen != [ ]) ''

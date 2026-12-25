@@ -39,9 +39,6 @@ const SPARE = 1.1;
 const SIZES = join(import.meta.dirname, "sizes.json");
 const MODULES = join(import.meta.dirname, "..", "node_modules");
 
-/** Those without the file: Python, whose Pyodide (MPL-2.0) is https://github.com/pyodide/pyodide. */
-const WITHOUT_SOURCE = new Set(["python"]);
-
 const problems: string[] = [];
 const [packages = "", archives = "", write] = process.argv.slice(2);
 const ids = readdirSync(packages).sort();
@@ -81,7 +78,7 @@ function contents(id: string, built: Built): string[] {
       "it bundles a toolchain and holds no licence text",
     ],
     [
-      asksForSource(license) && !built.files.some(isSource) && !WITHOUT_SOURCE.has(id),
+      asksForSource(license) && !built.files.some(isSource),
       `it is under ${license} and has no <name>.SOURCE.txt (modules/languages/_source.nix)`,
     ],
     [
