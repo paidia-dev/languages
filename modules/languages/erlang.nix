@@ -213,6 +213,22 @@ let
               ">>"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
+          indentAfter = [
+            "->"
+            "of"
+            "if"
+            "begin"
+            "receive"
+            "after"
+            "try"
+            "catch"
+            "maybe"
+            "else"
+          ];
           indentUnit = "    ";
         };
         workers = [

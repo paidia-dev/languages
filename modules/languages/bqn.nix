@@ -96,6 +96,10 @@ let
               "⟩"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
           indentUnit = "  ";
         };
         workers = [

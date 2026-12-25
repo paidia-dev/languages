@@ -307,6 +307,7 @@ let
               ")"
             ]
           ];
+          indentAfter = [ ":" ];
           indentUnit = "  ";
         };
         workers = [

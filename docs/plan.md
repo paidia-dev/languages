@@ -5287,3 +5287,21 @@ package and how a page takes it from a CDN; here is what a language's own adds.
 - **Checked** (`checks.npm`). npm alone, without a network, installs all archives into an empty project.
   Lua's README is then followed as it stands, command and page, with every language named in the command,
   to a program that runs in Chromium. Each address of a source is one that a browser opens.
+
+### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
+
+- **Lock.** `paidia` moves to the framework's `41bdb99`, and both npm locks are written again: the command
+  `paidia-test-server` is gone. Its `docs/migrating.md` lists what changed; of that, only the manifests'
+  `editor`, below, the browser tests, and the code that a crashed worker's run ends with (`worker-failed`, its
+  D226), which a check of Python's expects, touched this repository.
+- **`quotes`.** The editor now reads the whole `editor` of a manifest (its D227), and without `quotes` only
+  `"` closes itself. A language names `'` too where, before a blank or a closing bracket, it can only begin a
+  string or a character; JavaScript, TypeScript and Go also name the backtick. Not named: a type variable
+  (OCaml, Standard ML, F#), a lifetime (Rust), a quoted list or name (the Lisps, Haskell's `'[]`), a
+  part of a name (Agda, Lean, Rocq), Nix's `''`, and Elixir's charlists, which are written `~c"…"`. Forth and
+  Logo name none: Forth's strings begin with a word such as `."`, and Logo's `"word` has no end.
+- **`indentAfter`** has the texts after which the formatter of the language, or its usual style, puts the
+  next line further in: Python's `:`, Ruby's `do` and the `|` after its parameters, OCaml's `=`, a label's `:` in
+  assembly. A language whose brackets hold every block names none. Left out: a word that also ends a block's end
+  (Fortran's `do`, for `end do`), and one after which the lines stay where they are (`with` of F# and OCaml, Nix's `in`).
+  Haskell's `->` is there for its alternatives and functions, though it also ends the lines of a long type.

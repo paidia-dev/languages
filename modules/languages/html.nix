@@ -176,6 +176,10 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
           indentUnit = "  ";
           # `font-size', `aria-label'
           wordChars = "-";

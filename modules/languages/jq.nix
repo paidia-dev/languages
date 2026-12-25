@@ -84,6 +84,11 @@ let
           "}"
         ]
       ];
+      indentAfter = [
+        ":"
+        "then"
+        "else"
+      ];
       indentUnit = "  ";
       wordChars = "$@";
     };

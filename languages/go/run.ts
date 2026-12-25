@@ -158,7 +158,6 @@ function start(toolchain: Toolchain): Server {
   return {
     name: "go",
     version: toolchain.version,
-    features: ["input"],
     sideBySide: ["run", "check", "assembly", "optimizer"],
     produce: {
       run: async (context) => {

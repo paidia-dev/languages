@@ -26,6 +26,13 @@
         ")"
       ]
     ];
+    indentAfter = [
+      ":="
+      "=>"
+      "then"
+      "else"
+      "Proof."
+    ];
     indentUnit = "  ";
     wordChars = "'";
   };

@@ -212,6 +212,11 @@ let
             ")"
           ]
         ];
+        quotes = [
+          "\""
+          "'"
+        ];
+        indentAfter = [ ":" ];
         indentUnit = "        ";
         inherit (language) wordChars;
       };

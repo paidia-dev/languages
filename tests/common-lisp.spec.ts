@@ -186,6 +186,8 @@ test("a Common Lisp program that never ends holds neither the playground beside 
   await expect(beside).toContainText("=> 42", { timeout: 30_000 });
   await endless.locator(".pg-run").click();
   await expect(endless.locator(".pg-stop")).toBeEnabled();
+  // Not what the stopped run printed.
+  await expect(endless).not.toContainText("earlier run", { timeout: 60_000 });
   await expect(endless).toContainText("forty");
   await endless.locator(".pg-stop").click();
   await expect(endless.locator(".pg-run")).toBeEnabled();

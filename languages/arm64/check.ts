@@ -838,9 +838,12 @@ console: .ascii "msr console, x0"
     () => late,
   );
   const notes = assembler.assemble(
-    [".GCC.command.line", ".gnu.warning.gets", ".gnu.lto_.opts", ".llvm.lto", ".comment"]
-      .map((name) => `.section ${name}\n.asciz "x"\n`)
-      .join("") + ".text\nhlt #0\n",
+    [
+      ...[".GCC.command.line", ".gnu.warning.gets", ".gnu.lto_.opts", ".llvm.lto", ".comment"].map(
+        (name) => `.section ${name}\n.asciz "x"\n`,
+      ),
+      ".text\nhlt #0\n",
+    ].join(""),
   );
   expect("notes for tools are left out", notes.program?.image.length === 4, () => notes);
   for (const [name, text] of [

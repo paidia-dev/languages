@@ -281,6 +281,12 @@ let
               ")"
             ]
           ];
+          indentAfter = [
+            "="
+            "let"
+            "then"
+            "else"
+          ];
           indentUnit = "  ";
           wordChars = "-'";
         };

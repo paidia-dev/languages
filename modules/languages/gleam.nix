@@ -132,6 +132,10 @@ let
           ")"
         ]
       ];
+      indentAfter = [
+        "->"
+        "="
+      ];
       indentUnit = "  ";
     };
     workers = [

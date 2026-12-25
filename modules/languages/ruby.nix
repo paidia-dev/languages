@@ -195,6 +195,19 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
+          indentAfter = [
+            "then"
+            "do"
+            "|"
+            "else"
+            "begin"
+            "rescue"
+            "ensure"
+          ];
           indentUnit = "  ";
           wordChars = "@$";
         };

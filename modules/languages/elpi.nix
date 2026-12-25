@@ -90,6 +90,7 @@ let
               ")"
             ]
           ];
+          indentAfter = [ ":-" ];
           indentUnit = "  ";
           wordChars = ".-'!?>";
         };

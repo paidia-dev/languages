@@ -218,6 +218,24 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
+          indentAfter = [
+            ":"
+            "="
+            "=>"
+            "then"
+            "else"
+            "do"
+            "try"
+            "catch"
+            "finally"
+            "match"
+            "yield"
+            "with"
+          ];
           indentUnit = "  ";
         };
         workers = [

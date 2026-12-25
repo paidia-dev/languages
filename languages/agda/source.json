@@ -8,6 +8,7 @@
   "editor": {
     "comments": { "line": "--", "block": ["{-", "-}"] },
     "brackets": [["{", "}"], ["(", ")"]],
+    "indentAfter": ["where", "=", "let", "do", "field", "private", "postulate", "mutual"],
     "indentUnit": "  ",
     "wordChars": "-'+*!?<>=^≡∘"
   },

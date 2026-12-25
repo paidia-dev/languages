@@ -80,6 +80,7 @@ let
               ")"
             ]
           ];
+          indentAfter = [ "by" ];
           indentUnit = "  ";
           wordChars = "'";
         };

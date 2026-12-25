@@ -86,6 +86,8 @@ let
               "}"
             ]
           ];
+          # A word begins with `"' and nothing closes it.
+          quotes = [ ];
           indentUnit = "  ";
           # `member?', `do.while', `:size'
           wordChars = "?.:";

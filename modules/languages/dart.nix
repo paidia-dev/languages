@@ -136,6 +136,10 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
           indentUnit = "  ";
           wordChars = "$";
         };

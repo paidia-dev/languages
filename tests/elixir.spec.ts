@@ -58,7 +58,9 @@ test("Elixir runs a program, formats it, explains it, and marks what is wrong", 
   // An error of the compiler's, found by the run: its text, and its place.
   await write("defmodule A do\n  def f(x), do: y + 1\nend\n");
   await program.locator(".pg-run").click();
-  await expect(output).toContainText('2:17 Error: undefined variable "y"', { timeout: 60_000 });
+  await expect(output).toContainText('undefined variable "y"', { timeout: 60_000 });
+  await expect(output).toContainText("main.exs:2:17");
+  await expect(output.getByText("Go to line 2").first()).toBeVisible();
 
   // Hover, and an error of syntax as the text changes.
   await write("Enum.reverse([1, 2])\n");

@@ -74,6 +74,15 @@ let
               ")"
             ]
           ];
+          indentAfter = [
+            "="
+            "->"
+            "then"
+            "else"
+            "do"
+            "try"
+            "finally"
+          ];
           indentUnit = "    ";
         };
         outputs = [

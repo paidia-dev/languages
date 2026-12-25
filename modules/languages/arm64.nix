@@ -139,6 +139,11 @@ let
           ")"
         ]
       ];
+      quotes = [
+        "\""
+        "'"
+      ];
+      indentAfter = [ ":" ];
       indentUnit = "        ";
       wordChars = ".$";
     };

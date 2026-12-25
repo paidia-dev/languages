@@ -191,6 +191,19 @@ let
               "}"
             ]
           ];
+          indentAfter = [
+            "="
+            "->"
+            "begin"
+            "struct"
+            "sig"
+            "object"
+            "function"
+            "do"
+            "then"
+            "else"
+            "try"
+          ];
           indentUnit = "  ";
           wordChars = "'";
         };

@@ -168,6 +168,10 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
           indentUnit = "    ";
         };
         workers = [

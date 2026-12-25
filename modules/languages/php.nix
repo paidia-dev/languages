@@ -131,6 +131,10 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
           indentUnit = "    ";
         };
         workers = [

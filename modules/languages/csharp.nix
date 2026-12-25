@@ -84,6 +84,10 @@ let
             ")"
           ]
         ];
+        quotes = [
+          "\""
+          "'"
+        ];
         indentUnit = "    ";
       };
       outputs = [

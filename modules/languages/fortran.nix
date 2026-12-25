@@ -191,6 +191,14 @@ let
               "]"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
+          indentAfter = [
+            "then"
+            "else"
+          ];
           indentUnit = "  ";
         };
         workers = [

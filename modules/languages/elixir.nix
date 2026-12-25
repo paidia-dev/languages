@@ -171,6 +171,15 @@ let
               ">>"
             ]
           ];
+          # Only `"' closes itself: a charlist is written `~c"…"'.
+          indentAfter = [
+            "do"
+            "->"
+            "else"
+            "after"
+            "rescue"
+            "catch"
+          ];
           indentUnit = "  ";
         };
         workers = [

@@ -118,6 +118,18 @@ let
               ")"
             ]
           ];
+          indentAfter = [
+            "="
+            "=>"
+            "let"
+            "in"
+            "of"
+            "struct"
+            "sig"
+            "then"
+            "else"
+            "local"
+          ];
           indentUnit = "  ";
           wordChars = "'";
         };

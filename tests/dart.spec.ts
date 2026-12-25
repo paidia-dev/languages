@@ -194,12 +194,14 @@ test("Stop ends a Dart program that waits and one that is compiled, and the next
   await next();
   expect(await output.textContent()).toBe(shown);
 
-  // Now the compiler is there, and a run begins with a compile of a second or so.
+  // Now the compiler is there, and a run begins with a compile of a second or so. One that is stopped
+  // there has printed nothing, so what the run before it printed stays, and says so.
   await loop.locator(".pg-run").click();
   await stop();
   await next();
-  await expect(output).not.toContainText("turn");
+  await expect(output).toContainText("This output is from an earlier run.");
   await loop.locator(".pg-run").click();
+  await expect(output).not.toContainText("earlier run", { timeout: 60_000 });
   await expect(output).toContainText("turn 5", { timeout: 60_000 });
   await stop();
   expect((await output.textContent())?.match(/turn 0\n/g)).toHaveLength(1);

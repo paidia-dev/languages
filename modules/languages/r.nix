@@ -196,6 +196,10 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
           indentUnit = "  ";
         };
         workers = [

@@ -405,7 +405,12 @@ await level("a program", undefined, `${HOLDS}print(len(f().big))\n`, /^100000\n$
 // What ends the worker ends its sessions.
 for (const [name, code, status, timeoutMs] of [
   ["a cell past its time limit", "while True: pass\n", "timeout", 1500],
-  ["a crash of the interpreter", "import ctypes\nctypes.string_at(2**32 - 16)\n", "Error", 60_000],
+  [
+    "a crash of the interpreter",
+    "import ctypes\nctypes.string_at(2**32 - 16)\n",
+    "worker-failed",
+    60_000,
+  ],
 ] as const) {
   const { restarts } = pkg;
   await run("lost", "r = 1\n");

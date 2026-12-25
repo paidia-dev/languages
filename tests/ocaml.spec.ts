@@ -131,7 +131,7 @@ for (const [mode, site] of Object.entries(SITES)) {
       expect(download).toMatchObject({ variant: 0, runtime: "js+wasm" });
       const state = await page.evaluate(() => window.harness.activate("ocaml"));
       expect(state).toMatchObject({ kind: "ready", variant: 1 });
-      expect(state).toHaveProperty("fallback");
+      expect(state).toHaveProperty("fallbackInfo");
 
       await page.evaluate(
         ([uri, text]) => window.harness.open("ocaml", uri as string, text as string),

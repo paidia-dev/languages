@@ -264,6 +264,11 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+            "`"
+          ];
           indentUnit = "\t";
         };
         workers = [

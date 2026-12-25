@@ -238,6 +238,12 @@ titles in the 27 other languages of the framework, and each package's build take
   problems, "Check" and "Checks" are built on the word of its Check button.
 - **In English everywhere**: the names of examples, and the package's name and description.
 
+**How the language is typed** (the framework's D227; L75) is the manifest's `editor`. Two of its fields need
+a decision for each language. `quotes`: name `'` or the backtick only where it always begins a string or a
+character; without the field `"` alone closes itself. `indentAfter`: the texts after which the language's
+formatter puts the next line further in; none that also ends another line, such as Fortran's `do` in
+`end do`.
+
 **Stepping** (the framework's D95). A proof assistant that checks a document in steps of its
 own declares the features `steps`, `checking`, `inspect` and `viewRange` on its worker's variant
 and serves the methods: `rocq` steps a sentence at a time, says what coq-lsp is still checking,

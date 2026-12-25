@@ -201,6 +201,7 @@ let
               "]"
             ]
           ];
+          indentAfter = [ ":-" ];
           indentUnit = "    ";
           wordChars = "#'";
         };

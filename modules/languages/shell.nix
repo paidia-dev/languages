@@ -174,6 +174,16 @@ let
               ")"
             ]
           ];
+          quotes = [
+            "\""
+            "'"
+          ];
+          indentAfter = [
+            "then"
+            "do"
+            "else"
+            "in"
+          ];
           indentUnit = "  ";
         };
         workers = [

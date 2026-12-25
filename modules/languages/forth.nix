@@ -91,6 +91,8 @@ let
           ")"
         ]
       ];
+      # A string begins with a word such as `."', never with a quote alone.
+      quotes = [ ];
       indentUnit = "  ";
       # 16 at most: without `$();[\]', which few words have.
       wordChars = "!\"#'*+,-./:<=>?@";
