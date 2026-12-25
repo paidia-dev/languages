@@ -19,7 +19,7 @@
 #       example.
 #   checks.jq-behaviour
 #       What the kit does not ask (languages/jq/check.ts): input, options and variables from
-#       the arguments, the examples on their default input, errors and their places.
+#       the arguments, how each example ends, errors and their places.
 #
 # The source is `pkgs.jq.src', the release's own tarball with its configure script, so the
 # flake lock pins it: jq 1.8.2, the current release. The recipe is that of jq-wasm (MIT),
@@ -32,6 +32,7 @@
 # and Emscripten's runtime MIT. Their notices travel with the module. The manual
 # (CC-BY-3.0) is not used: the lines on the functions are this package's.
 {
+  lib,
   self,
   cp,
   ...
@@ -119,7 +120,11 @@ let
             path = "examples/${e.file}.jq";
             expected = "examples/${e.file}.expected";
           }
-          // (if e ? status then { inherit (e) status; } else { })
+          // builtins.intersectAttrs {
+            status = null;
+            stdin = null;
+            argv = null;
+          } e
         )
         [
           {
@@ -139,6 +144,8 @@ let
             # The site shows the input fields on `input.*', with input.stdin and input.argv
             # in them (docs/plan.md L15, L35).
             file = "input";
+            stdin = "examples/input.stdin";
+            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
           }
           {
             name = "A type error, caught and not";

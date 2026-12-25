@@ -7,7 +7,7 @@
  *
  * With no input there is nothing to run the filter on, and jq would print
  * nothing. A filter that holds its data, or needs none, should still run, so
- * the input is then `null`; a note says so where no other result came of it.
+ * the input is then `null`; a note says so where the run ended well with no other result.
  *
  * Nothing can interrupt jq from outside, so a filter that never ends is the
  * host's timeout, which restarts this worker (the framework's
@@ -32,9 +32,6 @@ const TAKES: Record<string, number> = {
   "-L": 1,
 };
 const NOTE = "There was no input, so the filter ran on null.\n";
-
-/** jq's exit status for a file it cannot read. */
-const NO_FILE = 2;
 
 function saysHowToRead(argv: string[]): boolean {
   for (let i = 0; i < argv.length; i += 1 + (TAKES[argv[i] ?? ""] ?? 0)) {
@@ -99,7 +96,7 @@ async function start(): Promise<Server> {
               message,
             })),
           });
-        else if (onNull && status !== NO_FILE && nothingBut("null", printed))
+        else if (onNull && status === 0 && nothingBut("null", printed))
           items.push(text("stderr", NOTE));
         if (status !== 0 && silent && !problems)
           items.push(text("stderr", `${endedWith(status, "jq")}\n`));

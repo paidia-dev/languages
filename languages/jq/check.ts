@@ -6,8 +6,7 @@
  *   node languages/jq/check.ts <package-dir>
  *
  * The kit proves the workers answer; this proves what they answer: the
- * reader's input and arguments reach the filter (and an example on the input
- * the site gives it), long numbers keep their digits, errors have their
+ * reader's input and arguments reach the filter, long numbers keep their digits, errors have their
  * places, and what the editor says of a filter.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -158,13 +157,14 @@ await prints(
 );
 
 {
-  const p = await produce(".users[].name");
+  const empty = await produce(".name");
+  const wrong = await produce('error("boom")');
   expect(
-    "no input, and an error for it: a note says why",
-    p.status === "error" &&
-      p.stderr ===
-        "jq: error (at <stdin>:0): Cannot iterate over null (null)\nThere was no input, so the filter ran on null.\n",
-    () => show(p),
+    "a note says that there was no input, but not after an error",
+    empty.stderr === "There was no input, so the filter ran on null.\n" &&
+      wrong.status === "error" &&
+      wrong.stderr === "jq: error (at <stdin>:0): boom\n",
+    () => show([empty, wrong]),
   );
 }
 {
@@ -212,25 +212,16 @@ await prints(
 }
 
 // The examples: the kit compares their text, and their status only beside `expected`,
-// which would hold the colours. Then the one that comes with an input, on that.
-const examples = join(dir, "examples");
+// which would hold the colours.
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as {
-  examples: { name: string; path: string; status?: string }[];
+  examples: { name: string; path: string; status?: string; stdin?: string; argv?: string[] }[];
 };
-for (const { name, path, status = "ok" } of manifest.examples) {
-  const p = await produce(readFileSync(join(dir, path), "utf8"));
-  expect(`the example "${name}" ends with ${status}`, p.status === status, () => show(p));
-}
-{
-  const p = await produce(readFileSync(join(examples, "input.jq"), "utf8"), {
-    stdin: readFileSync(join(examples, "input.stdin"), "utf8"),
-    argv: readFileSync(join(examples, "input.argv"), "utf8").trim().split(" "),
+for (const { name, path, status = "ok", stdin, argv } of manifest.examples) {
+  const p = await produce(readFileSync(join(dir, path), "utf8"), {
+    ...(stdin && { stdin: readFileSync(join(dir, stdin), "utf8") }),
+    ...(argv && { argv }),
   });
-  expect(
-    "the input example on its input and arguments",
-    p.status === "ok" && p.stdout === "Ada: 120\nGrace: 80\n",
-    () => show(p),
-  );
+  expect(`the example "${name}" ends with ${status}`, p.status === status, () => show(p));
 }
 
 // What is wrong with a filter, in the editor and after a run.
