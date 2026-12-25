@@ -1,7 +1,8 @@
 # The files the BEAM finds, for the Erlang package and the Elixir package: `otp.tar', with
 # Popcorn's boot script, the applications without what only a debugger or a documentation tool
-# reads, and the playground's own modules (languages/erlang/beam). The modules in it are plain,
-# not compressed one by one: the archive compresses better whole.
+# reads, and the playground's own modules (languages/erlang/beam). The chunk `ExCk' stays: the types
+# that Elixir's compiler inferred for a module, by which it checks the calls into it. The modules are
+# plain, not compressed one by one: the archive compresses better whole.
 {
   pkgs,
   name,
@@ -39,7 +40,7 @@ pkgs.runCommand name { nativeBuildInputs = [ erlang ] ++ tools; } ''
     Plain = fun(<<31, 139, _/binary>> = Packed) -> zlib:gunzip(Packed); (Bytes) -> Bytes end,
     [begin
         {ok, Whole} = file:read_file(File),
-        {ok, {_, Bytes}} = beam_lib:strip(Whole),
+        {ok, {_, Bytes}} = beam_lib:strip(Whole, ["ExCk"]),
         ok = file:write_file(File, Plain(Bytes))
      end || File <- filelib:wildcard("tree/lib/*/ebin/*.beam")],
     halt().'

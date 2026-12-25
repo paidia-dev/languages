@@ -130,6 +130,19 @@ IO.puts(File.read!(Path.expand("~/notes.txt")))
     prints: '["two", "three"]\n:eof\n',
   },
   {
+    name: "100000 lines are read in a time that grows with them",
+    text: "IO.write(Enum.count(IO.stream()))\n",
+    stdin: Array.from({ length: 100_000 }, (_, i) => `${i}\n`).join(""),
+    prints: "100000",
+    withinMs: 6000,
+  },
+  {
+    name: "a wrong call of the library is warned of, by the types its compiler inferred",
+    text: "defmodule A do\n  def a, do: String.upcase(1)\nend\n",
+    prints: /incompatible types given to String\.upcase\/1/,
+    says: /^incompatible types given to String\.upcase\/1/,
+  },
+  {
     name: "with no input the program sees an empty stdin and no arguments",
     text: 'IO.inspect({IO.gets("> "), System.argv()})\n',
     prints: "> {:eof, []}\n",
