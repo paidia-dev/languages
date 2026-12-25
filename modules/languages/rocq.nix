@@ -30,9 +30,9 @@
 # the hash of the .vsix. It is the newest release with a web build there: the 0.2.5
 # release on GitHub is source only. LGPL-2.1-or-later (GPL-3.0-or-later too, per file),
 # which covers the worker, ocamlrun and the library; the grammar is vscoq's (MIT). The
-# bundled worker also holds fflate (MIT), whose notice its bundler dropped, and wasi-kernel
-# (ISC, as npm says of it: it has no notice). Rocq's micromega plugin holds `sos' from HOL Light, under a licence of its own
-# that the .vsix leaves out: it comes from the source of Rocq 9.1.
+# extension has none of the notices of what is linked and bundled into them: `licences' below.
+# Rocq's micromega plugin holds `sos' from HOL Light, under a licence of its own that the .vsix
+# leaves out: it comes from the source of Rocq 9.1.
 #
 # `engines.rocq pkgs { libraries = [ "coq-record-update" ]; sources = { Mine = ./Mine; }; }' adds
 # libraries (./_libraries.nix): names in nixpkgs' `rocqPackages_9_1', packages or source trees, and
@@ -151,19 +151,45 @@ let
             ];
           }
         ];
-        # The package's own code, coq-lsp, HOL Light's code in Rocq's micromega plugin, and the
-        # grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LicenseRef-HOL-Light AND MIT AND ISC";
+        # The package's own code; coq-lsp and Rocq, OCaml's runtime, Zarith and Tyxml, GMP,
+        # memprof-limits (LGPL); HOL Light's code in Rocq's micromega plugin; the other OCaml and npm
+        # packages in the worker, and the grammar (MIT, ISC, BSD-3-Clause); musl.
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND LGPL-2.1-only AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND LGPL-3.0-only WITH LGPL-3.0-linking-exception AND LGPL-3.0-or-later AND LicenseRef-HOL-Light AND MIT AND ISC AND BSD-3-Clause AND SunPro";
       };
-      src = pkgs.runCommand "playground-rocq-files" { } ''
-        mkdir -p $out/examples
-        cp ${rocq-worker}/worker.js $out/
-        cp -r ${rocq-coq-lsp}/wasm-bin $out/
-        cp ${rocq-coq-lsp}/{coq-lsp,fflate,sos}.LICENSE.txt ${rocq-coq-lsp}/rocq.tmLanguage.json \
-          ${rocq-coq-lsp}/rocq.tmLanguage.LICENSE.txt $out/
-        cp ${
-          (import ./_source.nix { inherit pkgs; }).file {
+      # What coq-lsp's extension leaves out: the packages linked into `wacoq_worker.bc', by the names of its
+      # modules, and into the libraries beside it, by their npm packages' repositories.
+      licences = pkgs.symlinkJoin {
+        name = "rocq-licences";
+        paths = [
+          (import ./_ocaml-licences.nix {
+            inherit pkgs;
+            id = "rocq";
             module = "modules/languages/rocq.nix";
+            bundled = true;
+            packages = [
+              "angstrom"
+              "base"
+              "bigstringaf"
+              "cmdliner"
+              "dune-build-info"
+              "findlib"
+              "memprof-limits"
+              "num"
+              "parsexp"
+              "ppx_compare"
+              "ppx_deriving"
+              "ppx_deriving_yojson"
+              "ppx_hash"
+              "ppx_sexp_conv"
+              "sexplib"
+              "sexplib0"
+              "stringext"
+              "tyxml"
+              "uri"
+              "uutf"
+              "yojson"
+              "zarith"
+            ];
             parts = [
               {
                 name = "coq-lsp ${version}, its web worker";
@@ -175,14 +201,70 @@ let
                 licence = "LGPL-2.1-only";
                 url = "https://github.com/rocq-prover/rocq/archive/refs/tags/V${rocqVersion}.tar.gz";
               }
+              # The C parts, `dll*.wasm' and ocamlrun: by the npm packages that hold the same files
+              # (ocaml-wasm 4.12.0-0, @ocaml-wasm/4.12--num 1.4.0-0, @ocaml-wasm/4.12--zarith
+              # 1.13.0-0), and the commits that they were published from.
               {
-                name = "OCaml 4.12's bytecode runtime";
-                licence = "LGPL-2.1-only with OCaml's linking exception";
-                url = "https://github.com/ocaml/ocaml/archive/refs/tags/4.12.0.tar.gz";
+                name = "OCaml 4.12.0's bytecode runtime for WebAssembly";
+                licence = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception";
+                url = "https://github.com/corwin-of-amber/ocaml-wasm/tree/93fefe84ff048f1587824b96d0adfd82cfa64381";
+              }
+              {
+                name = "num 1.4";
+                licence = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception";
+                url = "https://github.com/corwin-of-amber/ocaml-wasm--num/tree/43059f4a3ddeff5fd7d68897d6a9667843544043";
+              }
+              {
+                name = "Zarith 1.13, its part in C";
+                licence = "LGPL-2.0-only WITH OCaml-LGPL-linking-exception";
+                url = "https://github.com/corwin-of-amber/ocaml-wasm--zarith/tree/aeb81ee8f6dae240349da74c7fc8a4e899d098ec";
+              }
+              {
+                name = "GMP 6, in Zarith's part in C, which does not say which release of it";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/";
+              }
+              # The parts in OCaml, linked into `wacoq_worker.bc': by the META files in core-fs.zip.
+              {
+                name = "Zarith 1.14, its part in OCaml";
+                licence = "LGPL-2.0-only WITH OCaml-LGPL-linking-exception";
+                url = "https://github.com/ocaml/Zarith/tree/release-1.14";
+              }
+              {
+                name = "memprof-limits 0.2.1";
+                licence = "LGPL-3.0-only WITH LGPL-3.0-linking-exception";
+                url = "https://gitlab.com/gadmm/memprof-limits/-/tree/v0.2.1";
+              }
+              # It has no META there. The worker knows `fill-rule', new in 4.6.0, and 5.0.0 is younger
+              # than the extension.
+              {
+                name = "Tyxml 4.6.0";
+                licence = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception";
+                url = "https://github.com/ocsigen/tyxml/tree/4.6.0";
               }
             ];
-          }
-        } $out/rocq.SOURCE.txt
+          })
+          (pkgs.runCommand "rocq-notices" { } ''
+            mkdir $out
+            cp ${./_rocq/worker.NOTICES.txt} $out/worker.NOTICES.txt
+            cp ${
+              pkgs.fetchurl {
+                url = "https://raw.githubusercontent.com/ocaml/ocaml/4.12.0/LICENSE";
+                hash = "sha256-ZfR9O/WpIQEax/ow8j1U+d/752g5Ie6xFtXOjcJv8ME=";
+              }
+            } $out/ocaml.LICENSE
+            cp ${import ./_gmp.nix { inherit pkgs; }} $out/gmp.LICENSE
+            cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
+          '')
+        ];
+      };
+      src = pkgs.runCommand "playground-rocq-files" { } ''
+        mkdir -p $out/examples
+        cp ${rocq-worker}/worker.js $out/
+        cp -r ${rocq-coq-lsp}/wasm-bin $out/
+        cp ${rocq-coq-lsp}/{coq-lsp,fflate,sos}.LICENSE.txt ${rocq-coq-lsp}/rocq.tmLanguage.json \
+          ${rocq-coq-lsp}/rocq.tmLanguage.LICENSE.txt $out/
+        cp ${licences}/* $out/
         cp ${root + "/examples"}/* $out/examples/
         cp -r ${added.built}/. $out/
       '';
