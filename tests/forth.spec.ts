@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///forth/main.fth";
 const PROGRAM = `: SQUARE ( n -- n*n ) DUP * ;
 12 SQUARE .
@@ -22,18 +20,7 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   page,
 }) => {
   test.setTimeout(120_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("forth"));
   await page.evaluate(({ uri, text }) => window.harness.editor("forth", uri, text), {
     uri: URI,
@@ -87,6 +74,4 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   });
   await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

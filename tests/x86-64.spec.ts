@@ -1,9 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import type { Page } from "@playwright/test";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const EXIT = "        mov eax, 60\n        xor edi, edi\n        syscall\n";
 const NASM = `        global _start
 _start: mov eax, 1
@@ -44,20 +43,9 @@ ${EXIT}        section .bss
 block:  resb ${BLOCK}
 `;
 
-/** The page with the package loaded and `text` in its editor; what the policy refused. */
+/** The page with the package loaded and `text` in its editor. */
 async function start(page: Page, id: string, uri: string, text: string) {
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const said = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(said) &&
-      !/Ignoring .x-frame-options./i.test(said)
-    )
-      violations.push(said);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate((id) => window.harness.load(id), id);
   await page.evaluate(({ id, uri, text }) => window.harness.editor(id, uri, text), {
     id,
@@ -77,7 +65,7 @@ async function start(page: Page, id: string, uri: string, text: string) {
       },
       { id, output, text, name },
     );
-  return { editor, items, violations };
+  return { editor, items };
 }
 
 test("x86-64 assembly runs, shows its registers, memory and bytes, stops at a fault, and is checked as it is typed", async ({
@@ -86,7 +74,7 @@ test("x86-64 assembly runs, shows its registers, memory and bytes, stops at a fa
   test.skip(!hasPackage("x86-64"), "the package is not in the e2e directory (PLAYGROUND_PACKAGES)");
   test.setTimeout(240_000);
   const uri = "playground:///x86-64/main.asm";
-  const { editor, items, violations } = await start(page, "x86-64", uri, NASM);
+  const { editor, items } = await start(page, "x86-64", uri, NASM);
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => editor.getAttribute("data-ran"), { timeout: 60_000 }).toContain("hello");
@@ -127,7 +115,6 @@ test("x86-64 assembly runs, shows its registers, memory and bytes, stops at a fa
   await page.keyboard.press("Escape");
   await page.keyboard.insertText(" 1");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("x86-64 assembly in the GNU syntax: `main`, both orders of the operands, an error as it is typed", async ({
@@ -139,7 +126,7 @@ test("x86-64 assembly in the GNU syntax: `main`, both orders of the operands, an
   );
   test.setTimeout(120_000);
   const uri = "playground:///x86-64-gas/main.s";
-  const { editor, items, violations } = await start(page, "x86-64-gas", uri, GNU);
+  const { editor, items } = await start(page, "x86-64-gas", uri, GNU);
   expect(await items("run", GNU)).toMatch(/^error .*The program exited with status 42\./);
   expect(await items("listing", GNU)).toContain("48 6b c3 07     imulq $7, %rbx, %rax");
   expect(
@@ -152,5 +139,4 @@ test("x86-64 assembly in the GNU syntax: `main`, both orders of the operands, an
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("        movx $1, %eax");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-  expect(violations, violations.join("\n")).toEqual([]);
 });

@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///php/main.php";
 const PROGRAM = [
   "<p>Total</p>",
@@ -22,18 +20,7 @@ test("PHP runs a program with HTML and input, answers hover and completion, and 
   page,
 }) => {
   test.setTimeout(180_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("php"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("php", uri, text), {
@@ -129,6 +116,4 @@ test("PHP runs a program with HTML and input, answers hover and completion, and 
 
   // A syntax error: PHP's own message, under the text.
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

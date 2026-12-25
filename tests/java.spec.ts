@@ -1,10 +1,9 @@
-import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
 import { expectVerdicts } from "./check-tests.ts";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///java/Main.java";
 const PROGRAM = [
   "enum Color { RED, GREEN }",
@@ -25,18 +24,7 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
   browserName,
 }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   const download = await page.evaluate(() => window.harness.load("java"));
   expect(download).toMatchObject({ runtime: "wasm+wasm" });
 
@@ -123,13 +111,11 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
     ],
     places: ["2 java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0"],
   });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("a Java program that reads its input asks for each line while it runs", async ({ page }) => {
   test.setTimeout(300_000);
-  await openPage(page, `${SITE}/java.html`);
+  await openPage(page, `${FULL}/java.html`);
   const playground = page.locator("#ask");
   await playground.getByRole("button", { name: /^Run(:|$)/ }).click();
   const line = playground.locator(".pg-ask input");

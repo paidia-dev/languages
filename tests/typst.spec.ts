@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///typst/main.typ";
 const DOCUMENT = [
   "#set page(width: 10cm, height: auto, margin: 1cm)",
@@ -22,18 +20,7 @@ test("Typst draws pages, underlines an error, answers hover and completion, outl
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("typst"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("typst", uri, text), {
@@ -121,6 +108,4 @@ test("Typst draws pages, underlines an error, answers hover and completion, outl
   await page.waitForTimeout(1000);
   await page.clock.runFor(31_000);
   expect((await other).result.status).toBe("ok");
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

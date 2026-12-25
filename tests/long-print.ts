@@ -3,7 +3,8 @@
  * characters), a step of each runner's spec: the worker library cuts the text into pieces, so
  * the host gets all of it, in several items (the framework's D163). The package is loaded.
  */
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixture.ts";
 
 /** How many `x` the program prints, 17 Mi: more than one message holds. */
 export const LONG = 17 * 1024 * 1024;

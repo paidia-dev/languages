@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///minizinc/main.mzn";
 const MODEL = [
   "% Which things go into the bag?",
@@ -38,18 +36,7 @@ test("MiniZinc optimizes, shows its solutions and a type error, stops an endless
   page,
 }) => {
   test.setTimeout(240_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("minizinc"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("minizinc", uri, text), {
@@ -141,6 +128,4 @@ test("MiniZinc optimizes, shows its solutions and a type error, stops an endless
   // A type error: MiniZinc's own, at its place, without a run.
   await page.keyboard.type('ity = "forty";\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeVisible({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

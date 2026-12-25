@@ -1,8 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///abella/main.thm";
 const PROGRAM = `Kind nat type.
 Type z nat.
@@ -24,18 +23,7 @@ test("Abella checks a file, lists its theorems, answers hover, and underlines a 
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("abella"));
   await page.evaluate(({ uri, text }) => window.harness.editor("abella", uri, text), {
     uri: URI,
@@ -73,15 +61,13 @@ test("Abella checks a file, lists its theorems, answers hover, and underlines a 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("Theorem wrong : plus z z (s z).\nsearch.\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Abella steps through a proof: the checked code, and the goals after each command", async ({
   page,
 }) => {
   test.setTimeout(300_000);
-  await openPage(page, `${SITE}/abella.html`);
+  await openPage(page, `${FULL}/abella.html`);
   const proof = page.locator("#proof");
   await expect(proof.locator(".cm-content")).toBeVisible();
   const stepButton = proof.getByRole("button", { name: "Step", exact: true });

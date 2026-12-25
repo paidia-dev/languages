@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
 import { expectVerdicts } from "./check-tests.ts";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///gleam/main.gleam";
 const PROGRAM = [
   "import gleam/int",
@@ -25,18 +23,7 @@ test.skip(
 
 test("Gleam runs a program, answers hover, and shows a type error", async ({ page }) => {
   test.setTimeout(180_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("gleam"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("gleam", uri, text), {
@@ -119,14 +106,11 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
     "playground:///gleam/long.gleam",
     `import gleam/io\nimport gleam/string\n\npub fn main() {\n  io.println(string.repeat("x", ${LONG}))\n}\n`,
   );
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Gleam's own language server: signature help and formatting", async ({ page }) => {
   test.setTimeout(120_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("gleam"));
   await page.evaluate(({ uri, text }) => window.harness.editor("gleam", uri, text), {
     uri: "playground:///gleam/server.gleam",
@@ -154,6 +138,8 @@ test("Gleam's own language server: signature help and formatting", async ({ page
   // Formatting, as `gleam format` writes the text, by its key.
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+a");
+  // Text put in the place of coloured text would take an inline style from Chromium.
+  await page.keyboard.press("Backspace");
   await page.keyboard.insertText("pub fn main(){\nlet x=1\nx}\n");
   await expect(async () => {
     await page.keyboard.press("Shift+Alt+f");

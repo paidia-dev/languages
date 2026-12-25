@@ -1,9 +1,9 @@
 import { openPage } from "@paidia/core/testing";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///idris2/Main.idr";
 const PROGRAM = `module Main
 
@@ -21,21 +21,6 @@ test.skip(
   !hasPackage("idris2"),
   "the Idris 2 package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
-
-/** The policy's refusals the page reports. */
-function violationsOf(page: Page): string[] {
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  return violations;
-}
 
 /** Runs a text and gives its status and what it said: what it printed, and each placed message. */
 const run = (page: Page, name: string, text: string) =>
@@ -59,9 +44,7 @@ test("Idris 2 checks, runs, shows a hole, answers hover and completion, and show
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations = violationsOf(page);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("idris2"));
   await page.evaluate(({ uri, text }) => window.harness.editor("idris2", uri, text), {
     uri: URI,
@@ -173,17 +156,14 @@ test("Idris 2 checks, runs, shows a hole, answers hover and completion, and show
   });
   await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("two playgrounds share the worker: one runs while the other loops and is stopped", async ({
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations = violationsOf(page);
   // A page that defines the elements; its own playgrounds make way for these two.
-  await openPage(page, `${SITE}/scope.html`);
+  await openPage(page, `${FULL}/scope.html`);
   await page.evaluate(() => {
     const program = (body: string) => `<pre><code>${body}</code></pre>`;
     const main = document.querySelector("main") as HTMLElement;
@@ -218,6 +198,4 @@ test("two playgrounds share the worker: one runs while the other loops and is st
   await expect(endless.locator(".pg-output")).toContainText("started", { timeout: 120_000 });
   await expect(endless.locator(".pg-output")).not.toContainText("the other");
   await press(endless, "Stop");
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

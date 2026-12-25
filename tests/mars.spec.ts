@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
 /** One spec for both packages of languages/mars: their workers differ only in the dialect. */
 const LANGUAGES = [
@@ -120,19 +119,8 @@ for (const { id, name, program, registers, ...of } of LANGUAGES)
       page,
     }) => {
       test.setTimeout(180_000);
-      const violations: string[] = [];
-      page.on("console", (m) => {
-        // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-        const text = m.text();
-        if (
-          /Content.Security.Policy|Refused to/i.test(text) &&
-          !/Ignoring .x-frame-options./i.test(text)
-        )
-          violations.push(text);
-      });
       const uri = `playground:///${id}/main.s`;
-      await openPage(page, `${FULL}/`);
-      await expect(page.locator("html[data-ready=true]")).toBeAttached();
+      await openHarness(page);
       await page.evaluate((id) => window.harness.load(id), id);
       await page.evaluate(({ id, uri, text }) => window.harness.editor(id, uri, text), {
         id,
@@ -201,7 +189,5 @@ for (const { id, name, program, registers, ...of } of LANGUAGES)
       });
       await page.keyboard.press("Escape");
       await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-
-      expect(violations, violations.join("\n")).toEqual([]);
     });
   });

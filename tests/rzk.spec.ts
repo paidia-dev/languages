@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///rzk/main.rzk";
 const PROGRAM = `#lang rzk-1
 
@@ -29,18 +27,7 @@ test("Rzk checks a file, shows a hole's goal and a diagram, answers hover and co
   page,
 }) => {
   test.setTimeout(180_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("rzk"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("rzk", uri, text), {
@@ -115,6 +102,4 @@ test("Rzk checks a file, shows a hole's goal and a diagram, answers hover and co
   await expect(editor.locator(".cm-lintRange-error").first()).toHaveText("double", {
     timeout: 30_000,
   });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

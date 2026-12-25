@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///sml/main.sml";
 const PROGRAM = [
   "fun double n = n * 2",
@@ -21,18 +19,7 @@ test("Standard ML runs a program, answers hover and completion, and shows a type
   page,
 }) => {
   test.setTimeout(120_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("sml"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("sml", uri, text), {
@@ -110,6 +97,4 @@ test("Standard ML runs a program, answers hover and completion, and shows a type
     "playground:///sml/long.sml",
     `fun double (s, 0) = s\n  | double (s, n) = double (s ^ s, n - 1)\n(* 16 Mi and 1 Mi: SOSML interprets, and a doubling is fast there. *)\nval () = let val mi = double ("x", 20) in print (double (mi, 4) ^ mi) end\n`,
   );
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

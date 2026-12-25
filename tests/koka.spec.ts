@@ -1,9 +1,7 @@
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///koka/main.kk";
 const PROGRAM = [
   "import std/async",
@@ -25,18 +23,7 @@ test.skip(
 
 test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   const download = await page.evaluate(() => window.harness.load("koka"));
   expect(download).toMatchObject({ runtime: "wasm+wasm" });
 
@@ -80,6 +67,4 @@ test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page
     "playground:///koka/long.kk",
     `fun main()\n  println("x".repeat(${LONG}))\n`,
   );
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

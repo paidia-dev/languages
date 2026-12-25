@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///sql/main.sql";
 const PROGRAM = [
   "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);",
@@ -17,18 +15,7 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
   page,
 }) => {
   test.setTimeout(120_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("sql"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("sql", uri, text), {
@@ -104,6 +91,4 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
   // A syntax error: SQLite's own message, underlined in the editor.
   await page.keyboard.type(" WHERE;\nSELECT name FORM users;\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

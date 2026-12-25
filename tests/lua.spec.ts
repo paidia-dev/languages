@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///lua/main.lua";
 const PROGRAM = [
   'local greeting = string.rep("Lua ", 2)',
@@ -18,18 +16,7 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
   page,
 }) => {
   test.setTimeout(120_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("lua"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("lua", uri, text), {
@@ -130,13 +117,10 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 
   // A page in German shows the package's titles in German (languages/titles.json).
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(async () => {
     document.documentElement.lang = "de";
     await window.harness.playground("lua", "german");
   });
   await expect(page.locator("#german").getByRole("tab").first()).toHaveText("Ausgabe");
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

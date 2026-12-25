@@ -9,48 +9,26 @@
  * `packageIds`; a language that runs only on a remote, Lean, is not among them), which the `e2e`
  * check and command set.
  */
-import { expect, type Page, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expect, test } from "./fixture.ts";
 import { DOCS } from "./sites.ts";
 
 test.skip(!process.env["E2E_DOCS"], "no site (E2E_DOCS)");
 
 const LANGUAGES = (process.env["E2E_LANGUAGES"] ?? "").split(" ").filter(Boolean);
 
-const violations = (page: Page) => {
-  const found: string[] = [];
-  // A violation of the page's policy, Trusted Types included, in a browser that only reports it as an event.
-  void page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (e) => {
-      console.error(`Content-Security-Policy: ${e.violatedDirective} ${e.blockedURI}`);
-    });
-  });
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to|Trusted.?(Types|HTML|Script)/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      found.push(text);
-  });
-  return found;
-};
-
 test("the home page's JavaScript playground runs", async ({ page }) => {
-  const found = violations(page);
   await openPage(page, `${DOCS}/`);
   const js = page.locator('paidia-playground[language="javascript"]');
   await expect(js.locator(".pg-run")).toHaveText(/^Run \([\d.]+ (kB|MB)\)$/);
   await js.locator(".pg-run").click();
   await expect(js.locator(".pg-output")).toContainText("Hello, playgrounds!", { timeout: 60_000 });
-  expect(found, found.join("\n")).toEqual([]);
 });
 
 test("every language has a page of examples, and no page reports a policy violation", async ({
   page,
+  policy,
 }) => {
-  const found = violations(page);
   await openPage(page, `${DOCS}/languages/`);
   const links = page.locator(".languages a");
   // Every package of the repository's list (E2E_LANGUAGES), and no template or test package.
@@ -62,8 +40,8 @@ test("every language has a page of examples, and no page reports a policy violat
     await openPage(page, `${DOCS}${href}`);
     await expect(page.locator("paidia-playground .pg-run").first()).toBeVisible();
   }
-  expect(found, found.join("\n")).toEqual([]);
   // The server enforces Trusted Types: a plain string into a sink is refused here.
+  policy.provokes(/TrustedHTML|trusted-types/);
   const refused = await page.evaluate(() => {
     try {
       document.createElement("div").innerHTML = "<b>x</b>";
@@ -79,7 +57,6 @@ test("the input example of each language that reads input has fields, and the ot
   tag: "@cross-browser",
 }, async ({ page }) => {
   test.setTimeout(180_000);
-  const violations_ = violations(page);
   await openPage(page, `${DOCS}/languages/python/`);
   const input = page.locator('paidia-playground[label="Input and arguments"]');
   await input.scrollIntoViewIfNeeded();
@@ -91,7 +68,6 @@ test("the input example of each language that reads input has fields, and the ot
   await input.locator(".pg-run").click();
   await expect(input.locator(".pg-output")).toContainText("Hello, Ada!", { timeout: 120_000 });
   await expect(input.locator(".pg-output")).toContainText("['two words', 'three']");
-  expect(violations_, violations_.join("\n")).toEqual([]);
 });
 
 test("a language page names the requests its server answers, and no other", async ({ page }) => {
@@ -125,7 +101,6 @@ test("a notebook shows the results the build computed, and Run gives the same (L
   page,
 }) => {
   test.setTimeout(300_000);
-  const found = violations(page);
   await openPage(page, `${DOCS}/notebook/`);
   for (const [session, last] of [
     ["python", "19.9 °C"],
@@ -143,7 +118,6 @@ test("a notebook shows the results the build computed, and Run gives the same (L
     await expect(cells.last().locator(".pg-session")).toContainText("3 runs", { timeout: 180_000 });
     await expect.poll(() => outputs.allInnerTexts()).toEqual(computed);
   }
-  expect(found, found.join("\n")).toEqual([]);
 });
 
 test.describe("on a phone", () => {

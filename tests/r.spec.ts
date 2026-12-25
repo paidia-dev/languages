@@ -1,8 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///r/main.R";
 const PROGRAM = [
   "scores <- data.frame(name = c('Ada', 'Grace'), points = c(91, 85))",
@@ -14,23 +14,6 @@ const PROGRAM = [
 ].join("\n");
 
 test.skip(!hasPackage("r"), "the R package is not in the e2e directory (PLAYGROUND_PACKAGES)");
-
-/** Opens the harness, and collects what the page's policy refuses. */
-async function open(page: Page) {
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await page.goto(`${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
-  return violations;
-}
 
 /** Runs a program; what it printed, and how many pictures it drew. */
 function run(page: Page, id: string, name: string, program: string) {
@@ -59,7 +42,7 @@ test("R runs a program and draws, answers hover and completion, and shows errors
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations = await open(page);
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("r"));
   await page.evaluate(({ uri, text }) => window.harness.editor("r", uri, text), {
     uri: URI,
@@ -135,8 +118,6 @@ test("R runs a program and draws, answers hover and completion, and shows errors
 
   // A syntax error: R's own message, under the text.
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("R with packages: ggplot2 and dplyr, one of the site's own, and one it asks for late", async ({
@@ -144,7 +125,7 @@ test("R with packages: ggplot2 and dplyr, one of the site's own, and one it asks
 }) => {
   test.skip(!hasPackage("r-packages"), "no r-packages in the e2e directory");
   test.setTimeout(300_000);
-  const violations = await open(page);
+  await openHarness(page);
   await page.evaluate(async () => {
     await window.harness.load("r-packages");
     await window.harness.activate("r-packages");
@@ -177,6 +158,4 @@ test("R with packages: ggplot2 and dplyr, one of the site's own, and one it asks
   );
   expect(late.status).toBe("ok");
   expect(late.text).toContain("[1] 3/4");
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

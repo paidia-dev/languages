@@ -3,9 +3,9 @@
  * waits for the reader, and the second runs meanwhile (`sideBySide`, docs/plan.md L72). Both run the
  * package's example of input. That runs share nothing else is the conformance kit's to prove.
  */
-import { expect, type Locator, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import type { Locator } from "@playwright/test";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
 /** What a reader answers, whether the program reads to the end of the input, and what it then prints. */
 const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
@@ -36,8 +36,7 @@ for (const [id, { lines, ends, prints }] of Object.entries(LANGUAGES))
   }, async ({ page }) => {
     test.skip(!hasPackage(id), "the package is not in the e2e directory");
     test.setTimeout(180_000);
-    await openPage(page, `${FULL}/`);
-    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    await openHarness(page);
     await page.evaluate(async (id) => {
       const index = await (await fetch("index.json")).json();
       const { path } = index.packages.find((p: { id: string }) => p.id === id);

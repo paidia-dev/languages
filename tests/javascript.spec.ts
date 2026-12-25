@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
 import { expectVerdicts } from "./check-tests.ts";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage, NONE } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///javascript/main.js";
 const PROGRAM = [
   "const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));",
@@ -21,18 +19,7 @@ test.skip(
 
 test("JavaScript runs a program, answers hover, and shows a syntax error", async ({ page }) => {
   test.setTimeout(120_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("javascript"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("javascript", uri, text), {
@@ -120,16 +107,13 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
     browsers: ["chromium", "firefox", "webkit"],
     places: ["3 RangeError: no numbers"],
   });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("JavaScript programs start workers: their console is the run's, the run waits for them", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(async () => {
     await window.harness.load("javascript");
     await window.harness.activate("javascript");
@@ -194,7 +178,7 @@ test("JavaScript programs start workers: their console is the run's, the run wai
 // program starts, and one that worker starts, reach no network. `importScripts` of the site's
 // own script failing shows the frame's policy is inherited; a blob script still loads.
 const PROBE = `
-const site = SITE;
+const site = FULL;
 const out = [];
 const attempt = async (name, f) => {
   try { await f(); out.push(name + ": open"); } catch { out.push(name + ": blocked"); }
@@ -223,12 +207,12 @@ for (const [headers, site] of [
   ["full headers", FULL],
   ["no headers", NONE],
 ] as const) {
-  test(`A program's workers reach no network (${headers})`, async ({ page }) => {
+  test(`A program's workers reach no network (${headers})`, async ({ page, policy }) => {
     test.setTimeout(120_000);
-    await openPage(page, `${site}/`);
-    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    policy.provokes(/connect-src/, /script-src-elem.*\/harness\.js/);
+    await openHarness(page, site);
     const text = [
-      `const source = ${JSON.stringify(PROBE.replace("SITE", JSON.stringify(site)))};`,
+      `const source = ${JSON.stringify(PROBE.replace("FULL", JSON.stringify(site)))};`,
       "new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));",
       "",
     ].join("\n");

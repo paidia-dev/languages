@@ -4,8 +4,8 @@
  * and whose buttons act through the playground. The same page and elements as `tests/chat.spec.ts`, which uses
  * the echo fixture alone.
  */
-import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expect, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 test.skip(

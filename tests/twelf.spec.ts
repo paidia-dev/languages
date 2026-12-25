@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///twelf/main.elf";
 const PROGRAM = `nat : type.
 z : nat.
@@ -28,18 +26,7 @@ test("Twelf checks a signature, shows answers and theorems apart, answers hover 
   page,
 }) => {
   test.setTimeout(180_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("twelf"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("twelf", uri, text), {
@@ -86,16 +73,13 @@ test("Twelf checks a signature, shows answers and theorems apart, answers hover 
   await expect(editor.locator(".cm-lintRange-error").first()).toHaveText("nothing", {
     timeout: 30_000,
   });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Twelf's search without end holds up no other playground, and Stop ends it", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   // Two ways at each of 40 steps, none to an end, and an answer before them.
   const code = `nat : type.\nz : nat.\ns : nat -> nat.\np : nat -> type.\npl : p (s N) <- p N.\npr : p (s N) <- p N.\na : type.\na1 : a.\na2 : a <- p ${"(s ".repeat(40)}z${")".repeat(40)}.\n%query 2 * a.\n`;
   await page.evaluate(async (code) => {

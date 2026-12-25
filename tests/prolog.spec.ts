@@ -1,10 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
 import { expectVerdicts } from "./check-tests.ts";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///prolog/main.pl";
 const PROGRAM = [
   "parent(tom, bob).",
@@ -33,18 +31,7 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("prolog"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("prolog", uri, text), {
@@ -174,14 +161,11 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   // A singleton variable: SWI-Prolog's warning under the variable, while typing.
   await page.keyboard.insertText("lonely(X, Y) :- parent(X, _).\n");
   await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 60_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Prolog does not run the program while it is only being checked", async ({ page }) => {
   test.setTimeout(300_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("prolog"));
   // Each hook and condition would raise an error if it ran; the singleton
   // warning shows that the check has finished.

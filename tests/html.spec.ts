@@ -3,8 +3,9 @@
  * what the reader types, a mistake is marked, the tree says what the browser added, and rules
  * style the markup in the file beside them. PHP's printed page is drawn the same way.
  */
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expect, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 test.skip(
@@ -25,24 +26,9 @@ async function start(page: Page, id: string) {
   await page.keyboard.press("ControlOrMeta+End");
 }
 
-const violations = (page: Page) => {
-  const found: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      found.push(text);
-  });
-  return found;
-};
-
 test("a page follows its text in place, a mistake is marked, a completion goes on, and the tree says what was added", async ({
   page,
 }) => {
-  const found = violations(page);
   await openPage(page, `${FULL}/html.html`);
   await start(page, "page");
   const button = drawn(page, "page").locator(".save");
@@ -74,13 +60,11 @@ test("a page follows its text in place, a mistake is marked, a completion goes o
 
   await page.locator("#page").getByRole("tab", { name: "Tree" }).click();
   await expect(page.locator("#page .pg-item-tree")).toContainText("<tbody>, added by the browser");
-  expect(found, found.join("\n")).toEqual([]);
 });
 
 test("rules style the markup in the file beside them, whose classes are offered", async ({
   page,
 }) => {
-  const found = violations(page);
   await openPage(page, `${FULL}/html.html`);
   await start(page, "rules");
   const note = drawn(page, "rules").locator("p.note");
@@ -98,7 +82,6 @@ test("rules style the markup in the file beside them, whose classes are offered"
   }).toPass({ timeout: 30_000 });
   await page.keyboard.type("te { color: rgb(4, 5, 6) }");
   await expect(note).toHaveCSS("color", "rgb(4, 5, 6)");
-  expect(found, found.join("\n")).toEqual([]);
 });
 
 test("the page that a PHP program prints is shown without its text", async ({ page }) => {

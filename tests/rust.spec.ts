@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///rust/main.rs";
 const PROGRAM = [
   "use std::collections::HashMap;",
@@ -30,18 +28,7 @@ test("Rust shows a type error, answers hover, expands a macro, and completes a c
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("rust"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("rust", uri, text), {
@@ -88,16 +75,13 @@ test("Rust shows a type error, answers hover, expands a macro, and completes a c
   await page.keyboard.press("Tab");
   await page.keyboard.type("4");
   await expect(editor.locator(".cm-content")).toContainText("fn six() -> i32 { add(2, 4)");
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Rust has nothing to run: Activate, then Refresh expands the macro at the cursor", async ({
   page,
 }) => {
   test.setTimeout(300_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate((code) => window.harness.playground("rust", "macro", { code }), PROGRAM);
   const rust = page.locator("#macro");
   const toolbar = rust.locator(".pg-toolbar");

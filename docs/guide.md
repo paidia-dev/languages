@@ -138,7 +138,7 @@ A language touches these files, besides its own:
 | `npm/sizes.json` | the size of its npm package ([npm.md](npm.md), "A new language"); a language whose directory has another name than its id, also a line in `modules/dev/npm.nix` |
 | `modules/dev/playgrounds.nix` | the package in `packages.playgrounds` and `<id>.enable` in `checks.flake-module` |
 | `modules/dev/site.nix`, `site/` | the site's languages, the page's examples, and the list `checks.site` looks for |
-| `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`), each page opened with `openPage` of `@paidia/core/testing`, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
+| `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`). `test` comes from `tests/fixture.ts` and fails when the page breaks its policy; `openHarness` there opens the harness page, and `openPage` of `@paidia/core/testing` any other, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
 | `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |
 | `docs/guide.md` | a line in the list of routes above |

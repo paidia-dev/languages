@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///csharp/Program.cs";
 const PROGRAM = [
   'string[] words = ["C#", "in", "the", "page"];',
@@ -18,18 +16,7 @@ test.skip(
 
 test("C# runs programs, each in a runtime of its own, and answers the editor", async ({ page }) => {
   test.setTimeout(420_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("csharp"));
   await page.evaluate(({ uri, text }) => window.harness.editor("csharp", uri, text), {
     uri: URI,
@@ -118,16 +105,13 @@ test("C# runs programs, each in a runtime of its own, and answers the editor", a
 
   // A type error: Roslyn's own message, under the text.
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Stop ends a C# program without end, and the page's other playground runs on", async ({
   page,
 }) => {
   test.setTimeout(240_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(async () => {
     const code = 'Console.WriteLine("begun");\nwhile (true) { }\n';
     await window.harness.playground("csharp", "endless", { code });

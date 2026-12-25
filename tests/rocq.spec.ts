@@ -1,8 +1,7 @@
+import { expect, openHarness, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
-import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
 
-const SITE = FULL;
 const URI = "playground:///rocq/main.v";
 const PROGRAM = "Definition double (n : nat) : nat := n + n.\n\nCompute double 21.\n";
 
@@ -13,18 +12,7 @@ test.skip(
 
 test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ page }) => {
   test.setTimeout(600_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   // The sandbox cannot give a worker SharedArrayBuffer (D7), and Rocq needs none.
   expect(await page.evaluate(() => typeof SharedArrayBuffer)).toBe("undefined");
   const download = await page.evaluate(() => window.harness.load("rocq"));
@@ -67,8 +55,6 @@ test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ p
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("Definition bad : nat := true.\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Rocq steps through a proof: the checked code, what is still checked, goals with tags", {
@@ -90,7 +76,7 @@ test("Rocq steps through a proof: the checked code, what is still checked, goals
     };
     requestAnimationFrame(tick);
   });
-  await openPage(page, `${SITE}/rocq.html`);
+  await openPage(page, `${FULL}/rocq.html`);
   const proof = page.locator("#proof");
   await expect(proof.locator(".cm-content")).toBeVisible();
   const stepButton = proof.getByRole("button", { name: "Step", exact: true });

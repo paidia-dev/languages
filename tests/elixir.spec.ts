@@ -1,5 +1,5 @@
 import { openPage } from "@paidia/core/testing";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixture.ts";
 import { LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 import { isolatedSite, variant } from "./variant.ts";
@@ -16,10 +16,6 @@ test("Elixir runs a program, formats it, explains it, and marks what is wrong", 
 }) => {
   test.skip(browserName !== "chromium", "only Chromium isolates the frame");
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    if (/Content.Security.Policy|Refused to/i.test(m.text())) violations.push(m.text());
-  });
   await openPage(page, `${FULL}/elixir.html`);
   const program = page.locator("#program");
   const code = program.locator(".cm-content");
@@ -89,8 +85,6 @@ test("Elixir runs a program, formats it, explains it, and marks what is wrong", 
       { timeout: 120_000 },
     )
     .toBe(`ok ${LONG}`);
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Elixir says that it cannot run where the frame has no threads, and runs on an isolated page", {

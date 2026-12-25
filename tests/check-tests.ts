@@ -5,7 +5,8 @@
  * package is loaded.
  */
 import { itemsToText } from "@paidia/core/conformance";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixture.ts";
 
 interface Checked {
   code: string;

@@ -1,11 +1,10 @@
-import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
 import { expectVerdicts } from "./check-tests.ts";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { testNotebook } from "./notebook.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///python/main.py";
 const PROGRAM = [
   "import asyncio",
@@ -26,18 +25,7 @@ test.skip(
 
 test("Python runs a program, answers hover, and shows a type error", async ({ page }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("python"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("python", uri, text), {
@@ -100,8 +88,6 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
       "def test_one():\n    assert total([1]) == 1\n\ndef test_two():\n    assert total([1, 2]) == 3\n",
     verdicts: ["ok test_one", "FAIL test_two: expected 3, got 1"],
   });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 testNotebook("python", "Python");
@@ -109,19 +95,10 @@ testNotebook("python", "Python");
 test("Python with packages imports numpy, shows a figure, and ty knows them", async ({ page }) => {
   test.skip(!hasPackage("python-packages"), "no python-packages in the e2e directory");
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
 
   // The page's playground: a run installs numpy and matplotlib from the package, and the
   // figure is an image in the output.
-  await openPage(page, `${SITE}/python-packages.html`);
+  await openPage(page, `${FULL}/python-packages.html`);
   const plot = page.locator("#plot");
   // Before the first download the button also names its size ("Run: downloads …").
   await plot.getByRole("button", { name: /^Run(:|$)/ }).click();
@@ -133,8 +110,7 @@ test("Python with packages imports numpy, shows a figure, and ty knows them", as
     .toBeGreaterThan(0);
 
   // ty resolves numpy: the import is no error, and an array is not an int.
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("python-packages"));
   await page.evaluate(({ uri, text }) => window.harness.editor("python-packages", uri, text), {
     uri: "playground:///python-packages/main.py",
@@ -144,6 +120,4 @@ test("Python with packages imports numpy, shows a figure, and ty knows them", as
   await expect(errors.first()).toBeAttached({ timeout: 120_000 });
   // The colouring splits the mark, if it is there first.
   await expect.poll(async () => (await errors.allTextContents()).join("")).toBe("np.zeros(3)");
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

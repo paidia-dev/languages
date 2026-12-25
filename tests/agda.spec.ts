@@ -1,8 +1,6 @@
-import { FULL, hasPackage } from "./sites.ts";
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///agda/Main.agda";
 const PROGRAM = "module Main where\n\ndata N : Set where\n  z : N\n  s : N → N\n";
 
@@ -15,18 +13,7 @@ test("Agda checks a module, shows a hole's goal with tags, answers hover, and sh
   page,
 }) => {
   test.setTimeout(300_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   const download = await page.evaluate(() => window.harness.load("agda"));
   expect(download).toMatchObject({ runtime: "wasm+wasm" });
 
@@ -74,6 +61,4 @@ test("Agda checks a module, shows a hole's goal with tags, answers hover, and sh
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\nbad : N\nbad = nothing\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

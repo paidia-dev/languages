@@ -3,8 +3,8 @@
  * its language in its scope, and keeps what that code leaves; playgrounds in
  * another scope have an engine of their own.
  */
-import { expect, test } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expect, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 test.skip(!hasPackage("javascript"), "the javascript package is not in the e2e directory");

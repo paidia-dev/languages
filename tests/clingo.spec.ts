@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///clingo/main.lp";
 const PROGRAM = [
   "% A round trip through four towns.",
@@ -40,18 +38,7 @@ test("clingo optimizes, shows its answer sets and an unsafe variable, stops an e
   page,
 }) => {
   test.setTimeout(180_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("clingo"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("clingo", uri, text), {
@@ -143,6 +130,4 @@ test("clingo optimizes, shows its answer sets and an unsafe variable, stops an e
   // An unsafe variable: clingo's own error, under the rule, without a run.
   await page.keyboard.type("ckens, not go(X,1).\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeVisible({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });

@@ -4,7 +4,7 @@
  * cursor, and an error under the text. The worker is the browser package's adapter, whose steps
  * and tags tests/rocq.spec.ts drives.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixture.ts";
 import { onRemote } from "./remote-page.ts";
 
 const open = onRemote("rocq-server");

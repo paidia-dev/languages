@@ -4,9 +4,8 @@
  * language, under Node.js. Here are a compiled language (Go), an interpreted one (Lua), and those
  * whose programs and libraries are `blob:` URLs only in a browser: JavaScript, Gleam and Scala.
  */
-import { expect, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
-import { FULL, hasPackage } from "./sites.ts";
+import { expect, openHarness, test } from "./fixture.ts";
+import { hasPackage } from "./sites.ts";
 
 interface Case {
   id: string;
@@ -104,8 +103,7 @@ for (const { id, file, program, prints, hover } of CASES)
     );
     test.skip(!hasPackage(id), `${id} is not in the e2e directory (PLAYGROUND_PACKAGES)`);
     test.setTimeout(240_000);
-    await openPage(page, `${FULL}/`);
-    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    await openHarness(page);
     await page.evaluate((id) => window.harness.load(id), id);
     const uri = `playground:///${id}/${file}`;
     await page.evaluate(({ id, uri, program }) => window.harness.editor(id, uri, program), {

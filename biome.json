@@ -53,6 +53,34 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["tests/**/*.ts", "!tests/fixture.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["react", "react/**", "react-dom", "react-dom/**"],
+                    "message": "Never React here: Solid, if a site needs a framework."
+                  }
+                ],
+                "paths": {
+                  "@playwright/test": {
+                    "importNames": ["test", "expect"],
+                    "message": "From ./fixture.ts, whose test fails when a page breaks its policy."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "assist": {
     "actions": {
       "source": {

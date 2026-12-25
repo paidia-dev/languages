@@ -5,8 +5,8 @@
  * with the WebAssembly probes forced to fail, or a module that does not
  * compile, the JavaScript toplevel does the same. Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
-import { expect, type Page, test } from "@playwright/test";
-import { openPage } from "@paidia/core/testing";
+import type { Page } from "@playwright/test";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { testNotebook } from "./notebook.ts";
 import { FULL, NONE } from "./sites.ts";
@@ -41,8 +41,7 @@ const printed = (items: { kind: string; data: unknown }[]) =>
 async function open(page: Page, site: string) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await openPage(page, `${site}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page, site);
   return errors;
 }
 
@@ -61,15 +60,6 @@ for (const [mode, site] of Object.entries(SITES)) {
     test("WebAssembly: the editor colours modes and underlines a mode error, and a program runs", async ({
       page,
     }) => {
-      const violations: string[] = [];
-      page.on("console", (m) => {
-        const text = m.text();
-        if (
-          /Content.Security.Policy|Refused to/i.test(text) &&
-          !/Ignoring .x-frame-options./i.test(text)
-        )
-          violations.push(text);
-      });
       const errors = await open(page, site);
       const download = await page.evaluate(() => window.harness.load("oxcaml"));
       expect(download).toMatchObject({ variant: 0, runtime: "js+wasm" });
@@ -117,7 +107,6 @@ for (const [mode, site] of Object.entries(SITES)) {
       );
 
       expect(errors).toEqual([]);
-      expect(violations, violations.join("\n")).toEqual([]);
     });
 
     test("JavaScript fallback: a module that does not compile makes the variant unavailable", async ({

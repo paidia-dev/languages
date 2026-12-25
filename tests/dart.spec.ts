@@ -1,9 +1,7 @@
-import { openPage } from "@paidia/core/testing";
-import { expect, test } from "@playwright/test";
+import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
-import { FULL, hasPackage } from "./sites.ts";
+import { hasPackage } from "./sites.ts";
 
-const SITE = FULL;
 const URI = "playground:///dart/main.dart";
 const PROGRAM = [
   "/// The square of a number.",
@@ -27,18 +25,7 @@ test("Dart runs programs apart, shows an error with its calls, and helps in the 
   browserName,
 }) => {
   test.setTimeout(240_000);
-  const violations: string[] = [];
-  page.on("console", (m) => {
-    // Firefox notes that X-Frame-Options yields to frame-ancestors (D18): by design.
-    const text = m.text();
-    if (
-      /Content.Security.Policy|Refused to/i.test(text) &&
-      !/Ignoring .x-frame-options./i.test(text)
-    )
-      violations.push(text);
-  });
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(() => window.harness.load("dart"));
 
   await page.evaluate(({ uri, text }) => window.harness.editor("dart", uri, text), {
@@ -154,16 +141,13 @@ test("Dart runs programs apart, shows an error with its calls, and helps in the 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\nfinal int wrong = 'text';\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
-
-  expect(violations, violations.join("\n")).toEqual([]);
 });
 
 test("Stop ends a Dart program that waits and one that is compiled, and the next runs are right", async ({
   page,
 }) => {
   test.setTimeout(180_000);
-  await openPage(page, `${SITE}/`);
-  await expect(page.locator("html[data-ready=true]")).toBeAttached();
+  await openHarness(page);
   await page.evaluate(async () => {
     await window.harness.playground("dart", "loop", {
       code: "void main() async {\n  for (var i = 0; ; i++) {\n    print('turn $i');\n    await Future.delayed(const Duration(milliseconds: 10));\n  }\n}\n",

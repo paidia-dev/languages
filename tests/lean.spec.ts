@@ -3,7 +3,7 @@
  * before the reader agrees; then a run, a proof's goals at the cursor, and an error under the
  * text.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixture.ts";
 import { onRemote } from "./remote-page.ts";
 
 const open = onRemote("lean");

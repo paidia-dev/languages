@@ -4,8 +4,9 @@
  * file, and the package's playground on the harness page, run by the reader's press. The file is
  * skipped without the package or a remote.
  */
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openPage, startTestServer } from "@paidia/core/testing";
+import type { Locator, Page } from "@playwright/test";
+import { startTestServer } from "@paidia/core/testing";
+import { expect, openHarness, test } from "./fixture.ts";
 import { hasRemote, type LoopbackRemote, startRemote } from "./remote.ts";
 import { hasPackage, PORTS } from "./sites.ts";
 
@@ -36,8 +37,7 @@ export function onRemote(id: string): (page: Page, code: string) => Promise<Loca
   return async (page, code) => {
     const sockets: string[] = [];
     page.on("websocket", (socket) => sockets.push(socket.url()));
-    await openPage(page, `${server.url}/`);
-    await expect(page.locator("html[data-ready=true]")).toBeAttached();
+    await openHarness(page, server.url);
     await page.evaluate(
       ({ id, code }) => window.harness.playground(id, "remote", { code, remote: true }),
       { id, code },

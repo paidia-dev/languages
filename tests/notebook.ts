@@ -5,8 +5,9 @@
  * is there, and a playground beside them sees nothing. A fourth cell of the session that names
  * no other knows their names in the editor all the same.
  */
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { openPage } from "@paidia/core/testing";
+import { expect, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 interface Notebook {
