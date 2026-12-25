@@ -169,6 +169,28 @@ let
         cp ${clojurescript-workers}/{lsp,run,program}.js $out/
         cp ${clojurescript-engine}/{runtime.js,compiler.js,libraries.json,clojurescript.LICENSES.txt} $out/
         cp ${clojurescript-grammar}/{clojure.tmLanguage.json,LICENSE.grammar} $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_clojurescript/engine.nix";
+            parts = [
+              {
+                name = "ClojureScript ${clojurescript-engine.version}";
+                licence = "EPL-1.0";
+                url = "https://github.com/clojure/clojurescript/tree/r${clojurescript-engine.version}";
+              }
+              {
+                name = "tools.reader ${clojurescript-engine.toolsReader}";
+                licence = "EPL-1.0";
+                url = "https://github.com/clojure/tools.reader/tree/v${clojurescript-engine.toolsReader}";
+              }
+              {
+                name = "Clojure ${clojurescript-engine.clojureVersion}, the macros of clojure.template";
+                licence = "EPL-1.0";
+                url = "https://github.com/clojure/clojure/tree/clojure-${clojurescript-engine.clojureVersion}";
+              }
+            ];
+          }
+        } $out/clojurescript.SOURCE.txt
         cp ${root}/examples/* $out/examples/
       '';
     in

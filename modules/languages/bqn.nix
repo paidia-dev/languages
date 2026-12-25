@@ -165,6 +165,18 @@ let
         cp ${bqn-wasm}/cbqn.{js,wasm} $out/
         cp ${root}/bqn.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_bqn/cbqn.nix";
+            parts = [
+              {
+                name = "CBQN ${bqn-wasm.version}";
+                licence = "MPL-2.0";
+                url = "https://github.com/dzaima/CBQN/tree/v${bqn-wasm.version}";
+              }
+            ];
+          }
+        } $out/cbqn.SOURCE.txt
         {
           cat ${pkgs.writeText "notice" ''
             cbqn.js and cbqn.wasm are CBQN ${bqn-wasm.version} (https://github.com/dzaima/CBQN, tag

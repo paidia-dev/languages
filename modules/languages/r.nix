@@ -108,6 +108,7 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) r-grammar r-wasm r-workers;
       built = r-wasm.r;
+      sources' = import ./_source.nix { inherit pkgs; };
       chosen = built.resolve packages sources;
       names = map (p: p.name) chosen;
       shown = lib.filter (p: p.asked) chosen;
@@ -289,6 +290,32 @@ let
         cp ${r-grammar}/* $out/
         cp -r ${built.licences chosen} $out/licenses
         cp ${configured} $out/config.json
+        cp ${
+          sources'.file {
+            module = "modules/languages/r.nix";
+            parts = [
+              {
+                name = "R ${built.version}, with LGPL-2.1-or-later parts";
+                licence = "GPL-3.0-only";
+                url = "https://cran.r-project.org/src/base/R-4/R-${built.version}.tar.gz";
+              }
+              {
+                package = pkgs.libiconvReal;
+                licence = "LGPL-2.1-or-later";
+              }
+              {
+                package = pkgs.cairo;
+                licence = "LGPL-2.1-only";
+              }
+            ]
+            # What a site adds; R's own packages are in R's source.
+            ++ map (p: {
+              name = "${p.name} ${p.version}";
+              inherit (p) licence;
+              url = sources'.urlOf p;
+            }) (lib.filter (p: p.src ? urls) chosen);
+          }
+        } $out/r.SOURCE.txt
         cp ${root + "/examples"}/* $out/examples/
       '';
     in

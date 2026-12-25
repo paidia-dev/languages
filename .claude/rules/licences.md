@@ -35,3 +35,8 @@ sample code, `LicenseRef-RFC-3492`, `MIT-Wu` (Dart's `BigInt`), `Xfig` (R's X-sp
 `LicenseRef-Unlimited`, Olin Shivers' notice on the vector sort in Chez Scheme,
 `LicenseRef-Olin-Shivers`, `CC-BY-3.0` (the division of large integers in Chez Scheme), and code
 its author put in the public domain, `LicenseRef-Public-Domain` (the author, 2026-12-22).
+
+A package carries the text of each licence of what it bundles, as a file beside its own. Under the GPL,
+LGPL, MPL, EPL and EUPL it also says where the source is: `<name>.SOURCE.txt`, written by
+`modules/languages/_source.nix`. `_ocaml-licences.nix` and `_haskell-licences.nix` gather the texts of what OCaml
+and GHC link. `checks.npm` fails without them.

@@ -10,15 +10,7 @@
 let
   inherit (pkgs) lib;
 
-  # Where a package's source is. `mirror://' is nixpkgs' own.
-  mirrors = import (pkgs.path + "/pkgs/build-support/fetchurl/mirrors.nix");
-  source =
-    part:
-    let
-      url = lib.head (part.src.urls or [ part.meta.homepage ]);
-      mirrored = builtins.match "mirror://([^/]*)/(.*)" url;
-    in
-    if mirrored == null then url else lib.head mirrors.${lib.head mirrored} + lib.last mirrored;
+  source = (import ./_source.nix { inherit pkgs; }).urlOf;
 
   # What Node needs of nixpkgs' that its own list of licences leaves out.
   system = [

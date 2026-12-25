@@ -276,6 +276,22 @@ let
         cp -r ${scala-workers}/. $out/
         cp ${scala-grammar}/scala.tmLanguage.json $out/
         cp ${scala-grammar}/LICENSE.grammar $out/scala.tmLanguage.LICENSE
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/scala.nix";
+            parts = [
+              {
+                package = pkgs.jdk21_headless;
+                licence = "GPL-2.0-only WITH Classpath-exception-2.0";
+              }
+              {
+                name = "Scala ${fork.version}, its fork that runs on WebAssembly";
+                licence = "Apache-2.0";
+                url = "https://github.com/univalence-xyz/scala3-on-wasm/tree/${fork.rev}";
+              }
+            ];
+          }
+        } $out/scala.SOURCE.txt
         cp ${root}/examples/* $out/examples/
         cp -r ${added.built}/. $out/
       '';
@@ -334,14 +350,7 @@ in
       # (BSD-3-Clause, in the compiler), pako (MIT, its zlib port Zlib; the
       # version JSZip 3.10.1 bundles).
       notices = {
-        scalajsLicense = pkgs.fetchurl {
-          url = "https://raw.githubusercontent.com/scala-js/scala-js/v1.22.0/LICENSE";
-          hash = "sha256-VoCDwOU7GMsnkngAY/rMTDxQwE2yM0cVVXmkjLFRncc=";
-        };
-        scalajsNotice = pkgs.fetchurl {
-          url = "https://raw.githubusercontent.com/scala-js/scala-js/v1.22.0/NOTICE";
-          hash = "sha256-zATEPe9bbr1pvS0I1MHKO8Q9EwnYzsnDFMCemhEkf+A=";
-        };
+        scalajs = import ./_scala/scalajs-notices.nix { inherit pkgs; };
         asm = pkgs.fetchurl {
           url = "https://raw.githubusercontent.com/scala/scala-asm/v9.9.0-scala-1/LICENSE.txt";
           hash = "sha256-KTtq83Hu4osP8W8DNOoZ4go9VSIUP6pLlbNGhVUHh5o=";
@@ -476,8 +485,8 @@ in
             cp -r $TMPDIR/workers $out
             cp ${fetched}/LICENSE $out/scala.LICENSE
             cp ${fetched}/NOTICE.md $out/scala.NOTICE.md
-            cp ${notices.scalajsLicense} $out/scalajs.LICENSE
-            cp ${notices.scalajsNotice} $out/scalajs.NOTICE
+            cp ${notices.scalajs.license} $out/scalajs.LICENSE
+            cp ${notices.scalajs.notice} $out/scalajs.NOTICE
             cp ${notices.asm} $out/asm.LICENSE
             mkdir $out/rt.jar.legal
             cp ${jdk}/lib/openjdk/legal/java.base/* $out/rt.jar.legal/

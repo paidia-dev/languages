@@ -275,10 +275,26 @@ let
             status = "error";
           }
         ];
-        # The package's own code, OCaml's runtime (LGPL with its linking
-        # exception), js_of_ocaml's runtime (LGPL with the same exception),
-        # Merlin (MIT), QCheck (BSD-2-Clause) and the grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause";
+        # As OCaml's (ocaml.nix).
+        license = "(MIT OR Apache-2.0) AND LGPL-2.1-only WITH OCaml-LGPL-linking-exception AND LGPL-2.0-only WITH OCaml-LGPL-linking-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause";
+      };
+
+      licences = import ./_ocaml-licences.nix {
+        inherit pkgs scope;
+        id = "oxcaml";
+        module = "modules/languages/oxcaml.nix";
+        # Merlin's needs, then those of js_of_ocaml's compiler, which the toplevel holds.
+        packages = [
+          "merlin-lib"
+          "qcheck-core"
+          "csexp"
+          "menhirLib"
+          "sedlex"
+          "yojson"
+        ];
+        compiler = "oxcaml-compiler";
+        # Merlin comes in the compiler's repository.
+        directories.merlin-lib = "external/merlin";
       };
 
       src = pkgs.runCommand "playground-oxcaml-files" { } ''
@@ -287,6 +303,7 @@ let
         cp ${self.packages.${pkgs.stdenv.hostPlatform.system}.oxcaml-glue}/{toplevel,lsp}.js $out/
         cp ${root}/oxcaml.tmLanguage.json $out/
         cp ${ocamlRoot}/LICENSE $out/LICENSE.grammar
+        cp ${licences}/* $out/
         cp -r ${root}/examples $out/
       '';
     in

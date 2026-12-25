@@ -359,6 +359,27 @@ let
         cp ${inputs.nixpkgs}/COPYING $out/nixpkgs-lib.LICENSE
         cp ${library} $out/library.json
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/nix.nix";
+            parts = [
+              {
+                name = "Nix ${version}";
+                licence = "LGPL-2.1-or-later";
+                url = "https://github.com/NixOS/nix/tree/${version}";
+              }
+              {
+                package = pkgs.nixfmt;
+                licence = "MPL-2.0";
+              }
+              {
+                name = "GMP 6.3.0";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
+              }
+            ];
+          }
+        } $out/nix.SOURCE.txt
         cp ${root}/examples/* $out/examples/
       '';
     in

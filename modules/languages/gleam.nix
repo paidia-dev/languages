@@ -351,6 +351,23 @@ let
         cp ${gleam-compiler}/crates.NOTICE.txt $out/gleam.THIRD-PARTY-NOTICES.txt
         cp ${gleam-grammar}/gleam.tmLanguage.json $out/
         cp ${gleam-grammar}/gleam.tmLanguage.LICENSE $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/gleam.nix";
+            parts = [
+              {
+                name = "Each crate of gleam.crates.txt";
+                licence = "its licence there, the MPL-2.0 for imbl, imbl-sized-chunks, priority-queue, pubgrub and version-ranges";
+                url = "https://crates.io/crates/<name>/<version>";
+              }
+              {
+                name = "Gleam ${gleamVersion}";
+                licence = "Apache-2.0";
+                url = "https://github.com/gleam-lang/gleam/archive/refs/tags/v${gleamVersion}.tar.gz";
+              }
+            ];
+          }
+        } $out/gleam.SOURCE.txt
         cp ${root}/examples/* $out/examples/
         cp -r ${added.built}/. $out/
       '';

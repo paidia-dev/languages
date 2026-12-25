@@ -161,6 +161,18 @@ let
         cp ${root}/egglog.tmLanguage.json $out/
         cp ${egglog-wasm}/crates.txt $out/egglog.crates.txt
         cp ${egglog-wasm}/crates.NOTICE.txt $out/egglog.THIRD-PARTY-NOTICES.txt
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/egglog.nix";
+            parts = [
+              {
+                name = "Each crate of egglog.crates.txt";
+                licence = "its licence there, the MPL-2.0 for bitmaps, im-rc, sized-chunks and colored";
+                url = "https://crates.io/crates/<name>/<version>";
+              }
+            ];
+          }
+        } $out/egglog.SOURCE.txt
         cp ${root}/examples/* $out/examples/
       '';
     in

@@ -45,6 +45,21 @@ let
         mkdir -p $out/examples
         cp ${twelf-workers}/{check,signature,lsp}.js ${twelf-wasm}/twelf.wasm $out/
         cp ${twelf-wasm}/{twelf.LICENSE,gmp.LICENSE,twelf.THIRD-PARTY-NOTICES.txt} $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_twelf/wasm.nix";
+            parts = [
+              {
+                package = twelf-wasm;
+                licence = "BSD-2-Clause";
+              }
+              {
+                package = pkgs.gmp;
+                licence = "LGPL-3.0-or-later";
+              }
+            ];
+          }
+        } $out/twelf.SOURCE.txt
         cp ${../../languages/twelf/twelf.tmLanguage.json} $out/twelf.tmLanguage.json
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${../../languages/twelf/examples}/*.{elf,expected} $out/examples/

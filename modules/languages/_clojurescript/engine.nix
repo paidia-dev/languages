@@ -135,4 +135,5 @@ stdenvNoCC.mkDerivation {
     } > $out/clojurescript.LICENSES.txt
     runHook postInstall
   '';
+  passthru = { inherit clojureVersion toolsReader; };
 }

@@ -2,7 +2,8 @@
 
 The package ships GHC 9.14 for WebAssembly (ghc-wasm-meta's binary distribution of
 the compiler) and, when a site asks for them, Hackage packages: each one's licence
-file is in `licenses/<package>/`. The parts and their licences:
+file is in `licenses/<package>/`. The texts for the libraries that the compiler comes with, in C and
+in Haskell, are in `haskell.THIRD-PARTY-NOTICES.txt`. The parts and their licences:
 
 | Part | Licence (SPDX) |
 |---|---|

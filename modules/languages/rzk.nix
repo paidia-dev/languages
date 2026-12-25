@@ -56,6 +56,27 @@ let
           printf '\n==== simdutf, in text ====\n\n'
           cat ${pkgs.simdutf.src}/LICENSE-MIT
         } > $out/rzk.THIRD-PARTY-NOTICES.txt
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_rzk/wasm.nix";
+            parts = [
+              {
+                package = rzk-wasm;
+                licence = "BSD-3-Clause";
+              }
+              {
+                name = "Each package of Hackage that THIRD-PARTY-NOTICES names";
+                licence = "its licence there, and co-log-core the MPL-2.0";
+                url = "https://hackage.haskell.org/package/<name>-<version>";
+              }
+              {
+                name = "GMP 6.3.0";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
+              }
+            ];
+          }
+        } $out/rzk.SOURCE.txt
         cp ${rzk-grammar}/* $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${../../languages/rzk/examples}/*.{rzk,expected} $out/examples/

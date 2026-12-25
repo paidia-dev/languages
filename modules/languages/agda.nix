@@ -8,6 +8,7 @@
 #                            with its licence, and the examples.
 #                            `engines.agda pkgs { }` with the default list.
 #   packages.agda-wasm       agda.wasm, built from Agda's release (_agda/wasm.nix)
+#   packages.agda-licences   the licence texts of what it links (_haskell-licences.nix)
 #   packages.agda-stdlib-source  the standard library's release
 #   packages.agda-workers    check.js and lsp.js, the two workers bundled
 #   engines.agda pkgs { id ? ; name ? ; aliases ? ; libraries ? defaultModules; }
@@ -117,7 +118,12 @@ let
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) agda-wasm agda-workers agda-grammar;
+      inherit (self.packages.${system})
+        agda-grammar
+        agda-licences
+        agda-wasm
+        agda-workers
+        ;
       withStdlib = libraries != [ ];
       stdlib = pkgs.runCommand "agda-stdlib-bundle" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
         cp -r ${stdlibSources} work
@@ -140,6 +146,29 @@ let
         cp ${agda-grammar}/agda.tmLanguage.LICENSE $out/
         cp ${agda-wasm}/LICENSE.agda $out/
         cp ${self.packages.${system}.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_agda/wasm.nix";
+            parts = [
+              {
+                name = "Agda ${agda-wasm.version}";
+                licence = "MIT";
+                url = "https://hackage.haskell.org/package/Agda-${agda-wasm.version}";
+              }
+              {
+                name = "Each package of Hackage that THIRD-PARTY-NOTICES names";
+                licence = "its licence there";
+                url = "https://hackage.haskell.org/package/<name>-<version>";
+              }
+              {
+                name = "GMP 6.3.0";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
+              }
+            ];
+          }
+        } $out/agda.SOURCE.txt
+        cp ${agda-licences}/* $out/
         cp ${../../languages/agda/examples}/*.{agda,expected} $out/examples/
         ${
           if withStdlib then
@@ -192,6 +221,13 @@ in
         inherit agda;
 
         agda-wasm = import ./_agda/wasm.nix { inherit inputs lib pkgs; };
+
+        agda-licences = import ./_haskell-licences.nix {
+          inherit pkgs;
+          inherit (config.packages.agda-wasm) ghcWasm;
+          name = "agda";
+          hackage = import ./_agda/hackage.nix;
+        };
 
         agda-stdlib-source = pkgs.fetchzip {
           url = "https://github.com/agda/agda-stdlib/archive/refs/tags/v2.4.1.tar.gz";

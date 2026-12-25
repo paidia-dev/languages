@@ -50,6 +50,15 @@ in
   # Of the libraries `web' links.
   licences = import ../_ocaml-licences.nix {
     inherit pkgs;
+    id = "abella";
+    module = "modules/languages/_abella/engine.nix";
+    parts = [
+      {
+        name = "Abella ${version}";
+        licence = "GPL-3.0-only";
+        url = "https://github.com/abella-prover/abella/archive/refs/tags/v${version}.tar.gz";
+      }
+    ];
     packages = [
       "base64"
       "re"

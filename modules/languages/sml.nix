@@ -170,6 +170,18 @@ let
         cp ${sml-workers}/{lsp,run}.js $out/
         cp ${sml-interpreter}/build/interpreter.min.js $out/sosml.js
         cp ${sml-interpreter}/LICENSE $out/sosml.LICENSE.txt
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/sml.nix";
+            parts = [
+              {
+                name = "SOSML ${version}, commit 5097638";
+                licence = "GPL-3.0-only";
+                url = "https://github.com/SOSML/SOSML/tree/5097638";
+              }
+            ];
+          }
+        } $out/sosml.SOURCE.txt
         cp ${root}/sml.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/
       '';

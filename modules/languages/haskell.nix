@@ -134,6 +134,16 @@ let
         // hackage
       );
 
+      licences = import ./_haskell-licences.nix {
+        inherit pkgs;
+        inherit (toolchain) ghcWasm;
+        name = "haskell";
+        # A site's own have theirs in `licenses/'.
+        hackage = { };
+        sources."libc++" = "${pkgs.emscripten}/share/emscripten/system/lib/libcxx";
+        gmp = false;
+      };
+
       src = pkgs.runCommand "haskell-package-src" { } ''
         mkdir -p $out/examples
         cp -r ${rootfs}/. $out/
@@ -142,6 +152,7 @@ let
         cp ${../../languages/haskell/haskell.tmLanguage.json} $out/haskell.tmLanguage.json
         cp ${../../languages/haskell/haskell.tmLanguage.LICENSE.md} $out/haskell.tmLanguage.LICENSE.md
         cp ${../../languages/haskell/LICENSES.md} $out/LICENSES.md
+        cp ${licences}/* $out/
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
         cp ${../../languages/haskell/examples}/*.{hs,expected} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}

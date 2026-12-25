@@ -95,4 +95,5 @@ pkgs.stdenvNoCC.mkDerivation {
     cp agda.wasm $out/agda.wasm
     cp LICENSE $out/LICENSE.agda
   '';
+  passthru = { inherit ghcWasm; };
 }

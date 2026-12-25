@@ -96,4 +96,5 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out
     cp koka-lsp.wasm jsffi.mjs $out/
   '';
+  passthru.lsp = "${lspFork}/lsp";
 }

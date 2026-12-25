@@ -80,6 +80,26 @@ let
     };
   };
 
+  pin =
+    compilers.${version}
+      or (throw "modules/languages/effekt.nix: no compiler for JavaScript is pinned for Effekt ${version}; the header says how to add one");
+  releaseOf =
+    pkgs:
+    pkgs.fetchFromGitHub {
+      owner = "effekt-lang";
+      repo = "effekt";
+      tag = "v${version}";
+      fetchSubmodules = true;
+      inherit (pin) hash;
+    };
+  # Of Scala's library, at the version that Effekt's build.sbt names. Its licence is Scala.js's too.
+  scalaNotice =
+    pkgs:
+    pkgs.fetchurl {
+      url = "https://raw.githubusercontent.com/scala/scala3/3.9.0/NOTICE.md";
+      hash = "sha256-nIQE+v846u3uq1g5/ZisTYg+sBF6jdU7h4M29M+gbXA=";
+    };
+
   source = lib.importJSON ../../languages/effekt/source.json // {
     inherit version;
   };
@@ -97,12 +117,31 @@ let
           lib.mapAttrs (_: builtins.readFile) (import ./_module-sources.nix { inherit lib; } "effekt" sources)
         )
       );
+      scalajs = import ./_scala/scalajs-notices.nix { inherit pkgs; };
+      release = releaseOf pkgs;
       src = pkgs.runCommand "effekt-package-src" { } ''
         mkdir -p $out/examples
         cp ${effekt-workers}/{compiler,lsp,effekt-compiler}.js $out/
         cp ${modulesJson} $out/modules.json
         cp ${../../languages/effekt/effekt.tmLanguage.json} $out/effekt.tmLanguage.json
         cp ${../../languages/effekt/effekt.tmLanguage.LICENSE.md} $out/effekt.tmLanguage.LICENSE.md
+        cp ${release}/LICENSE $out/effekt.LICENSE
+        cp ${release}/kiama/LICENSE $out/kiama.LICENSE
+        cp ${scalajs.license} $out/scalajs.LICENSE
+        cp ${scalajs.notice} $out/scalajs.NOTICE
+        cp ${scalaNotice pkgs} $out/scala.NOTICE.md
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/effekt.nix";
+            parts = [
+              {
+                name = "Effekt ${version}, with Kiama (MPL-2.0) as its submodule kiama";
+                licence = "MIT";
+                url = "https://github.com/effekt-lang/effekt/tree/v${version}";
+              }
+            ];
+          }
+        } $out/effekt.SOURCE.txt
         cp ${../../languages/effekt/examples}/*.{effekt,expected} $out/examples/
       '';
     in
@@ -122,19 +161,10 @@ in
       ...
     }:
     let
-      pin =
-        compilers.${version}
-          or (throw "modules/languages/effekt.nix: no compiler for JavaScript is pinned for Effekt ${version}; the header says how to add one");
       compilerBuild = import inputs.sbt-derivation {
         inherit pkgs version;
         pname = "effekt-compiler-js";
-        src = pkgs.fetchFromGitHub {
-          owner = "effekt-lang";
-          repo = "effekt";
-          tag = "v${version}";
-          fetchSubmodules = true;
-          inherit (pin) hash;
-        };
+        src = releaseOf pkgs;
         depsSha256 = pin.depsHash;
         depsArchivalStrategy = "copy";
         # The compiler bridge, the libraries, and the Scala.js linker that `fullOptJS' loads.

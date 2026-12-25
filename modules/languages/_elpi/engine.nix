@@ -66,6 +66,15 @@ in
   # Of the libraries `web' links.
   licences = import ../_ocaml-licences.nix {
     inherit pkgs;
+    id = "elpi";
+    module = "modules/languages/_elpi/engine.nix";
+    parts = [
+      {
+        name = "Elpi ${version}";
+        licence = "LGPL-2.1-or-later";
+        url = "https://github.com/LPCIC/elpi/releases/download/v${version}/elpi-${version}.tbz";
+      }
+    ];
     packages = [
       "atdgen-runtime"
       "findlib"

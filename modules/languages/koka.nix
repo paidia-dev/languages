@@ -9,6 +9,7 @@
 #                            compiler (_koka/compiler.nix)
 #   packages.koka-lsp        koka-lsp.wasm and jsffi.mjs, the language server as
 #                            a reactor (_koka/lsp.nix)
+#   packages.koka-licences   the licence texts of what the two link (_haskell-licences.nix)
 #   packages.koka-workers    compiler.js and lsp.js, the two workers bundled
 #   engines.koka pkgs { id ? ; name ? ; aliases ? ; sources ? { }; onReject ? "fail"; }
 #                            the package with Koka modules of your own to
@@ -118,7 +119,12 @@ let
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) koka-compiler koka-lsp koka-workers;
+      inherit (self.packages.${system})
+        koka-compiler
+        koka-licences
+        koka-lsp
+        koka-workers
+        ;
       modulesDir = pkgs.linkFarm "koka-modules" (
         lib.mapAttrsToList (name: path: {
           name = "${name}.kk";
@@ -152,6 +158,29 @@ let
         cp ${kokaSupport}/syntaxes/koka.json $out/koka.tmLanguage.json
         cp ${kokaSupport}/LICENSE.md $out/koka.tmLanguage.LICENSE.md
         cp ${self.packages.${system}.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_koka/lsp.nix";
+            parts = [
+              {
+                name = "Koka ${source.version}";
+                licence = "Apache-2.0";
+                url = "https://github.com/koka-lang/koka/tree/${inputs.koka-dev.rev}";
+              }
+              {
+                name = "Each package of Hackage that THIRD-PARTY-NOTICES names";
+                licence = "its licence there, and co-log-core the MPL-2.0";
+                url = "https://hackage.haskell.org/package/<name>-<version>";
+              }
+              {
+                name = "GMP 6.3.0";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
+              }
+            ];
+          }
+        } $out/koka.SOURCE.txt
+        cp ${koka-licences}/* $out/
         cp ${../../languages/koka/examples}/*.{kk,expected} $out/examples/
       '';
     in
@@ -194,6 +223,15 @@ in
         koka-compiler = import ./_koka/compiler.nix {
           inherit inputs pkgs toolchain;
         };
+        # Beside the packages of Hackage, the fork of haskell/lsp that the language server is built with.
+        koka-licences = import ./_haskell-licences.nix {
+          inherit pkgs;
+          inherit (toolchain) ghcWasm;
+          name = "koka";
+          hackage = import ./_koka/hackage.nix;
+          sources = { inherit (config.packages.koka-lsp) lsp; };
+        };
+
         koka-lsp = import ./_koka/lsp.nix {
           inherit inputs pkgs toolchain;
         };

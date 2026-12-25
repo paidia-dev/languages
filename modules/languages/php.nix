@@ -236,6 +236,22 @@ let
         cp ${php-wasm}/* $out/
         cp ${php-stubs} $out/library.json
         cp ${php-grammar}/* $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_php/php.nix";
+            parts = [
+              {
+                name = "PHP ${source.version}, whose libmbfl and libbcmath are under the LGPL-2.1-or-later";
+                licence = "PHP-3.01";
+                url = "https://www.php.net/distributions/php-${source.version}.tar.xz";
+              }
+              {
+                package = pkgs.libiconvReal;
+                licence = "LGPL-2.1-or-later";
+              }
+            ];
+          }
+        } $out/php.SOURCE.txt
         cp ${root}/examples/* $out/examples/
       '';
     in

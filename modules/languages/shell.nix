@@ -67,10 +67,10 @@
 # Licences: Bashkit is MIT, but the help of many of its commands repeats the GNU tools' own, so
 # the module and help.json count as GPL-3.0-or-later (_shell/texts.NOTICE, shipped as
 # shell.TEXTS.txt; it names jq's and uutils' texts too). Its codec of bzip2 is under
-# bzip2-1.0.6. ShellCheck is GPL-3.0-or-later (a bundled toolchain;
-# shellcheck.SOURCE.txt says where its source and this build are), its Hackage packages and GHC's
-# runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later, wasi-libc with musl MIT
-# (one of the licences it offers), libffi-wasm MIT. The grammar is Shiki's (MIT). The WASI
+# bzip2-1.0.6. ShellCheck is GPL-3.0-or-later (a bundled toolchain; shellcheck.SOURCE.txt says
+# where its source, that of what it links and this build are, _source.nix), its Hackage packages and
+# GHC's runtime BSD-3-Clause, BSD-2-Clause, MIT and ISC, GMP LGPL-3.0-or-later, wasi-libc with musl
+# MIT (one of the licences it offers), libffi-wasm MIT. The grammar is Shiki's (MIT). The WASI
 # implementation is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
 # modules/languages/koka.nix.
 {
@@ -244,11 +244,28 @@ let
         cp ${./_shell/bashkit.LICENSE} $out/bashkit.LICENSE
         cp ${./_shell/bashkit.NOTICE} $out/bashkit.NOTICE
         substitute ${./_shell/texts.NOTICE} $out/shell.TEXTS.txt --subst-var-by version ${bashkitVersion}
-        cat > $out/shellcheck.SOURCE.txt <<'EOF'
-        shellcheck.wasm is ShellCheck ${shell-shellcheck.version}, unmodified, built for WebAssembly by GHC.
-        Its source: https://hackage.haskell.org/package/ShellCheck-${shell-shellcheck.version}
-        This build (modules/languages/_shell/): https://github.com/paidia-dev/languages
-        EOF
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/_shell/shellcheck.nix";
+            parts = [
+              {
+                name = "ShellCheck ${shell-shellcheck.version}";
+                licence = "GPL-3.0-or-later";
+                url = "https://hackage.haskell.org/package/ShellCheck-${shell-shellcheck.version}";
+              }
+              {
+                name = "Each package of Hackage that shellcheck.THIRD-PARTY-NOTICES names";
+                licence = "its licence there";
+                url = "https://hackage.haskell.org/package/<name>-<version>";
+              }
+              {
+                name = "GMP 6.3.0";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
+              }
+            ];
+          }
+        } $out/shellcheck.SOURCE.txt
         cp ${shell-engine}/crates.txt $out/shell.crates.txt
         cp ${shell-engine}/crates.NOTICE.txt $out/shell.THIRD-PARTY-NOTICES.txt
         cp ${shell-grammar}/* $out/

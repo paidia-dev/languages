@@ -441,6 +441,18 @@ let
         cp ${web}/LICENSE $out/deduxit.LICENSE
         cp ${web}/THIRD-PARTY-NOTICES.txt $out/deduxit.THIRD-PARTY-NOTICES.txt
         cp ${inputs.deduxit}/cli/fonts/OFL.txt $out/Euler-Math.LICENSE
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/logic.nix";
+            parts = [
+              {
+                name = "deduxit ${web.version}";
+                licence = "EUPL-1.2";
+                url = "https://github.com/deduxit/deduxit/tree/v${web.version}";
+              }
+            ];
+          }
+        } $out/deduxit.SOURCE.txt
         cp ${root}/${id}.tmLanguage.json $out/
         cp ${root}/examples/${id}/* $out/examples/
       '';

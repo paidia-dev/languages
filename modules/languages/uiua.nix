@@ -157,6 +157,18 @@ let
         cp ${root}/engine/uiua.tmLanguage.json $out/
         cp ${uiua-wasm}/crates.txt $out/uiua.crates.txt
         cp ${uiua-wasm}/crates.NOTICE.txt $out/uiua.THIRD-PARTY-NOTICES.txt
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/uiua.nix";
+            parts = [
+              {
+                name = "Each crate of uiua.crates.txt";
+                licence = "its licence there, the MPL-2.0 for colored";
+                url = "https://crates.io/crates/<name>/<version>";
+              }
+            ];
+          }
+        } $out/uiua.SOURCE.txt
         cp ${root}/examples/* $out/examples/
       '';
     in
