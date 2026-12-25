@@ -20,7 +20,6 @@ test.skip(
 
 test("Forth runs, shows its stack, says what is wrong and is checked as it is typed", async ({
   page,
-  browserName,
 }) => {
   test.setTimeout(120_000);
   const violations: string[] = [];
@@ -53,16 +52,14 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   };
   expect(streamed.map((i) => i.data.text).join("")).toBe("144 ");
 
-  // Gforth's errors, also the ones that stand in for memory protection. Playwright's headless
-  // Chromium lacks V8's handler of memory faults, so a real one ends its page there; the check
-  // under Node.js has it.
+  // Gforth's errors, also the ones that stand in for memory protection.
   for (const [message, program] of [
     ["Undefined word: foo", "1 foo"],
     ["Division by zero", "1 0 MOD"],
     ["Stack underflow", "DROP"],
     ["Return stack overflow", ": F RECURSE 1 ; F"],
     ["Invalid memory address", "0 @"],
-    ...(browserName === "chromium" ? [] : [["Invalid memory address", "-1 @"]]),
+    ["Invalid memory address", "-1 @"],
     ["Control structure mismatch", ": F IF 1 ;"],
   ]) {
     const shown = await page.evaluate(

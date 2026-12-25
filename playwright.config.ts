@@ -21,7 +21,9 @@ export default defineConfig({
   reporter: process.env["CI"] ? "line" : "list",
   timeout: 60_000,
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    // The browser that readers have. Without `channel` it is `chrome-headless-shell`, another build, which
+    // loses its page where WebAssembly breaks its memory's bounds or an engine crashes.
+    { name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],

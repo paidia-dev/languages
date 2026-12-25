@@ -1557,6 +1557,7 @@ browser's own engine.
   and of a number out of range. WebKit's stack gives no offset, so there it is at the function.
   Playwright's headless Chromium has no handler for memory faults: a memory trap ends its page
   (Chromium itself reports it), so the browser spec leaves that one to the check under Node.js.
+  **Amended 2026-12-25 (L76).** The specs run in Chromium itself, and that trap is among them.
 - **The binary** is a second output, made as the text changes: a code item of bytes, eight a
   line, with each section, item and instruction in words, each linked to its text.
 - **Hover and completion** read the standard's own table of instructions
@@ -1670,7 +1671,8 @@ and an image with every word that Gforth writes in Forth, compiled.
 - **Errors** are Gforth's, with the word and the calls that led there, each with its line, counted
   from the reader's code; a line of a hidden setup or prelude is named as such. An error empties
   the stacks, so then there is no table. Playwright's headless Chromium has no handler for memory
-  faults, so the browser spec leaves `-1 @` to the check under Node.js.
+  faults, so the browser spec leaves `-1 @` to the check under Node.js. **Amended 2026-12-25 (L76).**
+  The specs run in Chromium itself, `-1 @` too.
 - **Input.** `KEY` and `ACCEPT` read the reader's input. After its end `ACCEPT` gets nothing,
   and `KEY` ends the program with a message.
 - **Diagnostics as you type** are warnings from a scan of the text (`scan.ts`): Forth compiles by
@@ -5347,3 +5349,5 @@ package and how a page takes it from a CDN; here is what a language's own adds.
 - **Seen by a reader:** a part of a line may come before its end, and lines after a long burst come at once.
   After more than 500 writes by `print()`, the last of the burst wait for the next write or the end.
 - **Checked** by a case in each language's behaviour or input check (`languages/late-lines.check.ts`).
+- **The browser tests' Chromium** is the full browser (`channel: "chromium"`), as readers have it, not
+  Playwright's `chrome-headless-shell`, which loses its page when an engine crashes.

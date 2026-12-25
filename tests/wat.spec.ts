@@ -93,8 +93,7 @@ test("WebAssembly text runs, traps at its line, lists its binary and is checked 
   );
   expect(types.text).toBe("0.1\n0.10000000149011612\n");
 
-  // Each engine's own words for the other traps. Playwright's headless Chromium lacks V8's
-  // handler of memory faults, so that one trap ends its page; the check under Node.js has it.
+  // Each engine's own words for the other traps.
   for (const [name, fields, body] of [
     ["unreachable", "", "(unreachable)"],
     ["integer overflow", "", "(drop (i32.div_s (i32.const 0x80000000) (i32.const -1)))"],
@@ -105,9 +104,7 @@ test("WebAssembly text runs, traps at its line, lists its binary and is checked 
       "",
       "(drop (i32.trunc_f64_s (f64.const nan)))",
     ],
-    ...(browserName === "chromium"
-      ? []
-      : [["out of bounds memory access", "(memory 1)", "(drop (i32.load (i32.const 65536)))"]]),
+    ["out of bounds memory access", "(memory 1)", "(drop (i32.load (i32.const 65536)))"],
     ["out of bounds table access", "(table 1 funcref)", "(drop (table.get 0 (i32.const 9)))"],
     ["undefined element", "(table 1 funcref)", "(call_indirect (i32.const 9))"],
     ["null function reference", "(type $t (func))", "(call_ref $t (ref.null $t))"],
