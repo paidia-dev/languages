@@ -194,6 +194,18 @@ const DRAWN = "Δ¹\nΔ²\nhom\nhom2\nid-hom\ncomp-id-witness\n";
     [...hom2.matchAll(/<text[^>]*>([^<]*)</g)].map(([, label]) => label),
     ["f", "h", "g", "x", "y", "z"],
   );
+  expect(
+    "diagrams: each says what it shows",
+    images.map((svg) => /<svg [^>]*><title>([^<]*)</.exec(svg)?.[1]),
+    [
+      "Δ¹",
+      "Δ²",
+      "hom: points x, y",
+      "hom2: points x, y, z; edges f, h, g",
+      "id-hom: points x, x; edges x",
+      "comp-id-witness: points x, y; edges f",
+    ],
+  );
   const wrong = await produce("diagrams", await example("error.rzk"));
   expect("diagrams: a file with an error", [wrong.status, wrong.found.length], ["error", 1]);
   const off = `${await example("segal.rzk")}`.replace("\n", '\n#set-option "render" = "none"\n');

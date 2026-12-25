@@ -19,10 +19,26 @@ const colour = (name: string) => COLOURS[name] ?? name;
 const escaped = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-/** The image of a diagram that Rzk wrote. */
-export function image(written: string): string {
+/**
+ * What the image of the definition `name` shows, for a reader who does not see it: the labels of its
+ * points and its edges. Rzk outlines those of edges, which lie on them; a point without a name is a dot.
+ */
+function title(name: string, drawn: string): string {
+  const labels = [...drawn.matchAll(/<text([^>]*)>([^<]*)</g)].map(([, tag = "", label = ""]) => ({
+    of: tag.includes(" stroke=") ? "edges" : "points",
+    label,
+  }));
+  const said = ["points", "edges"].flatMap((of) => {
+    const own = labels.filter((l) => l.of === of && l.label !== "•").map((l) => l.label);
+    return own.length > 0 ? [`${of} ${own.join(", ")}`] : [];
+  });
+  return escaped(name) + (said.length > 0 ? `: ${said.join("; ")}` : "");
+}
+
+/** The image of a diagram that Rzk wrote for the definition `name`. */
+export function image(name: string, written: string): string {
   const drawn = written
-    // Nothing shows an image's titles. Rzk writes labels as they are, also one with a `<` in it.
+    // Nothing shows the titles within an image. Rzk writes labels as they are, also one with a `<` in it.
     .replace(/<title>.*?<\/title>(?=<\/(?:path|polyline)>)/gs, "")
     .replace(/(<text[^>]*>)(.*?)<\/text>/gs, (_, tag: string, label: string) =>
       label === "" ? "" : `${tag}${escaped(label)}</text>`,
@@ -45,7 +61,7 @@ export function image(written: string): string {
   return drawn
     .replace(
       /^<svg [^>]*>/,
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-175 -200 350 375" width="224" height="240" font-family="serif" font-size="28" text-anchor="middle" dominant-baseline="middle"><defs>${heads.join("")}</defs>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-175 -200 350 375" width="224" height="240" font-family="serif" font-size="28" text-anchor="middle" dominant-baseline="middle"><title>${title(name, drawn)}</title><defs>${heads.join("")}</defs>`,
     )
     .trim();
 }
@@ -67,7 +83,7 @@ export function drawings(
     if (open !== undefined) {
       open.push(line);
       if (line !== "</svg>") return;
-      if (command > hidden) on.draw(name, image(open.join("\n")));
+      if (command > hidden) on.draw(name, image(name, open.join("\n")));
       open = undefined;
       return;
     }

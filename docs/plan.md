@@ -5538,6 +5538,9 @@ the server, a stack overflow lost what was printed, and the time of a long print
 proof is a case of `rzk-examples`. A syntax error now has the editor's words in Check too: `incomplete command
 after`, on the last word there is.
 
+- **Each diagram says what it shows,** in the SVG's `<title>`: the definition, its points and its edges ("hom2:
+  points x, y, z; edges f, h, g"). The page takes it for the image's text alternative.
+
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 
 - **A natural deduction proof is built by its buttons alone.** deduxit's rules leave a formula of an elimination

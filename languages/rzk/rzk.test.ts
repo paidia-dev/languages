@@ -173,13 +173,16 @@ test("of a Markdown document only the blocks of Rzk are read", () => {
 
 test("a diagram stands alone, in the page's colours", () => {
   const drawn = image(
+    "a<b",
     '<svg class="rzk-render" viewBox="0 0 1 1">\n<path d="M0 0" stroke="red" stroke-width="3" marker-end="url(#arrow)"><title>f x</title></path>\n<text x="0" y="0" fill="red">f <a></text>\n<text x="1"></text>\n</svg>',
   );
   expect(drawn).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" /);
   expect(drawn).toContain('<marker id="red"');
   expect(drawn).toContain('stroke="var(--pg-ansi-1, #c62828)"');
   expect(drawn).toContain(">f &lt;a&gt;</text>");
-  expect(drawn).not.toContain("<title>");
+  expect(drawn.match(/<title>.*?<\/title>/g)).toEqual([
+    "<title>a&lt;b: points f &lt;a&gt;</title>",
+  ]);
 
   const found: string[] = [];
   const line = drawings({ step: () => {}, draw: (name) => found.push(name) });
