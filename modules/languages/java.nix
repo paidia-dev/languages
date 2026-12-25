@@ -366,6 +366,23 @@ in
             cp -r $TMPDIR/workers $out
             cp ${javacSource}/* $out/
             cp ${sources} $out/compiler.NOTICE
+            cp ${
+              (import ./_source.nix { inherit pkgs; }).file {
+                module = "modules/languages/_java/compiler.nix";
+                parts = [
+                  {
+                    name = "OpenJDK's javac and the classes of its library that compiler.NOTICE lists, whose source, with the recipe and its patches, is in javac-source.tar.xz beside this file";
+                    licence = "GPL-2.0-only WITH Classpath-exception-2.0";
+                    inherit (compiler.jdkSource) url;
+                  }
+                  {
+                    name = "Rhino 1.9.1, whose packages TeaVM renames to org.teavm.rhino";
+                    licence = "MPL-2.0";
+                    url = "https://github.com/mozilla/rhino/archive/refs/tags/Rhino1_9_1_Release.tar.gz";
+                  }
+                ];
+              }
+            } $out/java.SOURCE.txt
             ${lib.concatLines (lib.mapAttrsToList (name: file: "cp ${file} $out/${name}") notices)}
           '';
         };
