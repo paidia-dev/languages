@@ -219,7 +219,7 @@ let
         ) examples;
         # The package's own code; SQLite and its JavaScript API (public
         # domain, the blessing); Emscripten's runtime and musl (MIT).
-        license = "(MIT OR Apache-2.0) AND blessing AND MIT";
+        license = "(MIT OR Apache-2.0) AND blessing AND MIT AND SunPro";
       };
       src = pkgs.runCommand "playground-sql-files" { } ''
         mkdir -p $out/examples
@@ -292,7 +292,7 @@ in
             mkdir -p $out
             cp ext/wasm/jswasm/sqlite3.{js,wasm} $out/
             cp LICENSE.md $out/sqlite.LICENSE
-            cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
+            cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
             cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
             runHook postInstall
           '';

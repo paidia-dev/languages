@@ -113,6 +113,7 @@ let
               toString (distributed ++ map (l: "${l}/lib") (others ++ lib.optional withSources ownModules))
             }
             cp ${idris2-chez}/* ${idris2-workers}/{lsp,run,program}.js $out/
+            cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/LICENSE.musl
             cp ${root + "/idris2.tmLanguage.json"} $out/idris2.tmLanguage.json
             cp ${root + "/LICENSES.md"} $out/LICENSES.md
             cp ${root + "/examples"}/*.{idr,expected,stdin,argv} $out/examples/

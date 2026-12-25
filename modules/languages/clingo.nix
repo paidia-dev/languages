@@ -235,7 +235,7 @@ let
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
-        license = "(MIT OR Apache-2.0) AND MIT AND BSL-1.0 AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND MIT AND BSL-1.0 AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND SunPro";
       };
       src = pkgs.runCommand "playground-clingo-files" { } ''
         mkdir -p $out/examples
@@ -289,7 +289,7 @@ in
               -sSTACK_SIZE=16777216 -sINITIAL_MEMORY=33554432 \
               -o $out/clingo.js
             cp ${library}/licences/* $out/
-            cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
+            cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
             cp ${pkgs.emscripten}/share/emscripten/system/lib/libcxx/LICENSE.TXT $out/libcxx.LICENSE
             cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
           '';

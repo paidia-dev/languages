@@ -134,7 +134,7 @@ let
     cp ${../../../LICENSE-APACHE} $out/blink-apache.LICENSE.txt
     emscripten=${pkgs.emscripten}/share/emscripten
     cp $emscripten/LICENSE $out/emscripten.LICENSE.txt
-    cp $emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE.txt
+    cp ${(import ../_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE.txt
     cp $emscripten/system/lib/compiler-rt/LICENSE.TXT $out/compiler-rt.LICENSE.txt
   '';
 in

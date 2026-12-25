@@ -161,7 +161,7 @@ let
             status = "error";
           }
         ];
-        license = "(MIT OR Apache-2.0) AND MPL-2.0 AND MIT AND (Apache-2.0 OR BSL-1.0) AND ISC";
+        license = "(MIT OR Apache-2.0) AND MPL-2.0 AND MIT AND (Apache-2.0 OR BSL-1.0) AND ISC AND SunPro";
       };
       src = pkgs.runCommand "playground-bqn-files" { } ''
         mkdir -p $out/examples
@@ -179,13 +179,14 @@ let
                 url = "https://github.com/dzaima/CBQN/tree/v${bqn-wasm.version}";
               }
             ];
+            changes = [ ./_bqn/entries.patch ];
           }
         } $out/cbqn.SOURCE.txt
         {
           cat ${pkgs.writeText "notice" ''
             cbqn.js and cbqn.wasm are CBQN ${bqn-wasm.version} (https://github.com/dzaima/CBQN, tag
             v${bqn-wasm.version}), used here under the Mozilla Public License 2.0, with the patch
-            modules/languages/_bqn/entries.patch of https://github.com/paidia-dev/languages.
+            at the end of cbqn.SOURCE.txt.
             Parts of it have their own licences: the sort MIT, the number printing (Ryu) the
             Boost Software License 1.0. The compiler and runtime inside it, and the texts of
             reference.json, are BQN's (https://github.com/mlochbaum/BQN), under the ISC licence, as
@@ -194,7 +195,9 @@ let
           ''}
           for text in \
             ${bqn-wasm}/licenses/LICENSE-{MPL2,MIT-sort,Boost} ${pkgs.mbqn.src}/LICENSE \
-            ${bqn-wasm}/licenses/LICENSE-{Singeli,Emscripten,musl}; do
+            ${bqn-wasm}/licenses/LICENSE-{Singeli,Emscripten} ${
+              (import ./_musl.nix { inherit pkgs; }).emscripten
+            }; do
             printf '\n%s\n\n' "--------------------------------"
             cat $text
           done

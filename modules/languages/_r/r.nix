@@ -436,7 +436,7 @@ let
         done
         cp ${fortran.src}/flang-rt/LICENSE.TXT $out/llvm.txt
         cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.txt
-        cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.txt
+        cp ${(import ../_musl.nix { inherit pkgs; }).emscripten} $out/musl.txt
         cp ${pkgs.liberation_ttf.src}/LICENSE $out/liberation.txt
         # The font names its licence itself.
         ttx -q -t name -o dejavu.ttx ${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans.ttf

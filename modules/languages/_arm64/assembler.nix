@@ -176,7 +176,9 @@ let
     cp ${wasi-libc}/LICENSE $out/wasi-libc.LICENSE.txt
     cp ${wasi-libc}/LICENSE-MIT $out/wasi-libc-mit.LICENSE.txt
     cp ${wasi-libc}/LICENSE-APACHE-LLVM $out/wasi-libc-apache.LICENSE.txt
-    cp ${wasi-libc}/libc-top-half/musl/COPYRIGHT $out/musl.LICENSE.txt
+    cp ${
+      (import ../_musl.nix { inherit pkgs; }).from "${wasi-libc}/libc-top-half/musl"
+    } $out/musl.LICENSE.txt
     cp ${wasi-libc}/libc-bottom-half/cloudlibc/LICENSE $out/cloudlibc.LICENSE.txt
   '';
 in

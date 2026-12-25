@@ -241,12 +241,13 @@ let
         ];
         # The package's own code (MIT OR Apache-2.0), Chibi-Scheme (BSD-3-Clause), and
         # Emscripten's runtime and C library in the module (MIT), and faster-miniKanren (MIT).
-        license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND MIT";
+        license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND MIT AND SunPro";
       };
       src = pkgs.runCommand "playground-scheme-files" { } ''
         mkdir -p $out/examples
         cp ${scheme-workers}/{lsp,run}.js $out/
         cp ${scheme-chibi-wasm}/{chibi.js,chibi.wasm,*.LICENSE} $out/
+        cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
         cp ${scheme-library}/{lib.json,faster-minikanren.LICENSE} $out/
         cp ${root}/scheme.tmLanguage.json $out/
         cp ${root}/examples/* $out/examples/

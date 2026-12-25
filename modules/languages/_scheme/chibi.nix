@@ -109,9 +109,8 @@ in
       mkdir $out
       cp chibi.js chibi.wasm $out/
       cp COPYING $out/chibi-scheme.LICENSE
-      # The runtime and the C library (musl) in the module.
+      # The runtime in the module; scheme.nix adds the C library's.
       cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
-      cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
     '';
   };
 

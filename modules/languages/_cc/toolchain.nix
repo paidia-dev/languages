@@ -333,7 +333,9 @@ let
     cp ${wasi-libc}/LICENSE $out/wasi-libc.LICENSE
     cp ${wasi-libc}/LICENSE-MIT $out/wasi-libc-mit.LICENSE
     cp ${wasi-libc}/LICENSE-APACHE-LLVM $out/wasi-libc-apache.LICENSE
-    cp ${wasi-libc}/libc-top-half/musl/COPYRIGHT $out/musl.LICENSE
+    cp ${
+      (import ../_musl.nix { inherit pkgs; }).from "${wasi-libc}/libc-top-half/musl"
+    } $out/musl.LICENSE
     cp ${wasi-libc}/libc-bottom-half/cloudlibc/LICENSE $out/cloudlibc.LICENSE
     cp ${wasi-libc}/fts/musl-fts/COPYING $out/musl-fts.LICENSE
     # What only the sources say.
@@ -341,8 +343,6 @@ let
       llvm/lib/Support/{ConvertUTF,MD5,SHA1,UnicodeNameToCodepointGenerated,xxhash}.cpp \
       llvm/lib/Support/regstrlcpy.c libcxx/include/__format libcxx/src/{include,ryu} \
       > $out/llvm-sources.LICENSE
-    python3 ${./notices.py} ${wasi-libc}/libc-top-half/musl \
-      src/{complex,math,regex} src/stdlib/qsort.c > $out/musl-sources.LICENSE
   '';
 in
 {

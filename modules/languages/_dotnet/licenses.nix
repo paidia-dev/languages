@@ -7,6 +7,7 @@
 #                                                RFC 3492
 #   emscripten.LICENSE, compiler-rt.LICENSE      what Emscripten put into the runtime: its own library,
 #                                                and LLVM's (libc++, libc++abi, compiler-rt)
+#   musl.LICENSE                                 its C library (_musl.nix)
 #   roslyn.LICENSE, roslyn.THIRD-PARTY-NOTICES,
 #   humanizer.LICENSE                            the C# compiler and its services
 #   fsharp.LICENSE, python.LICENSE               the F# compiler and its library, one function of
@@ -56,6 +57,7 @@ pkgs.runCommand "${language}-licenses" { } ''
   grep -q 'License notice for RFC 3492' $out/dotnet.THIRD-PARTY-NOTICES
   cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
   cp ${pkgs.emscripten}/share/emscripten/system/lib/compiler-rt/LICENSE.TXT $out/compiler-rt.LICENSE
+  cp ${(import ../_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
   cp ${
     fetch "ilspy.LICENSE"
       "https://raw.githubusercontent.com/icsharpcode/ILSpy/v${pkgs.ilspycmd.version}/LICENSE"

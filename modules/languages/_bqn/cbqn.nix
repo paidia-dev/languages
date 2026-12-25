@@ -75,7 +75,6 @@ stdenv.mkDerivation {
     cp built/BQN.wasm $out/cbqn.wasm
     cp licenses/* $out/licenses/
     cp ${sources.singeli.src}/LICENSE $out/licenses/LICENSE-Singeli
-    cp ${emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/licenses/LICENSE-musl
     cp ${emscripten}/share/emscripten/LICENSE $out/licenses/LICENSE-Emscripten
     runHook postInstall
   '';

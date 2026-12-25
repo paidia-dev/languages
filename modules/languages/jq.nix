@@ -151,7 +151,7 @@ let
             status = "error";
           }
         ];
-    license = "(MIT OR Apache-2.0) AND MIT AND dtoa AND ICU AND BSD-2-Clause";
+    license = "(MIT OR Apache-2.0) AND MIT AND dtoa AND ICU AND BSD-2-Clause AND SunPro";
   };
 
   mkJqEngine =
@@ -233,7 +233,7 @@ in
               # jq's notice holds those of dtoa, decNumber, strptime and Heimdal.
               cp COPYING $out/jq.LICENSE.txt
               cp vendor/oniguruma/COPYING $out/oniguruma.LICENSE.txt
-              cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE.txt
+              cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE.txt
               cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE.txt
             '';
 

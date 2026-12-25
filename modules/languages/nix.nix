@@ -342,6 +342,7 @@ let
         mkdir -p $out/examples
         cp ${nix-workers}/{lsp,run,evaluator}.js $out/
         cp ${nix-evaluator}/{nix.wasm,*.LICENSE} $out/
+        cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
         cp ${nix-language-server}/{nil.wasm,*.LICENSE,*.txt} $out/
         cp ${nix-formatter}/{nixfmt.wasm,*.LICENSE,*.txt} $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE
@@ -438,7 +439,6 @@ in
                 -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=67108864 \
                 -sINITIAL_MEMORY=134217728 -o $out/nix.js
               cp ${library}/licences/* $out/
-              cp ${system}/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
               cp ${system}/system/lib/libcxx/LICENSE.TXT $out/libcxx.LICENSE
               cp ${system}/LICENSE $out/emscripten.LICENSE
             '';

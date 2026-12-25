@@ -138,5 +138,5 @@
     },
     { "name": "A type error", "path": "examples/error.idr", "status": "error" }
   ],
-  "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND Apache-2.0 AND MIT AND Zlib AND Unicode-3.0 AND LicenseRef-Olin-Shivers AND CC-BY-3.0"
+  "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND Apache-2.0 AND MIT AND Zlib AND Unicode-3.0 AND LicenseRef-Olin-Shivers AND CC-BY-3.0 AND SunPro"
 }

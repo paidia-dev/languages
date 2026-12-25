@@ -177,7 +177,6 @@ let
     cp ${pkgs.chez.src}/nanopass/Copyright $out/LICENSE.nanopass
     cp ${libffi}/LICENSE $out/LICENSE.libffi
     cp ${emscripten}/share/emscripten/LICENSE $out/LICENSE.emscripten
-    cp ${emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/LICENSE.musl
     cp ${idris}/LICENSE $out/LICENSE.idris2
     cp ${server.src}/LICENSE $out/LICENSE.idris2-lsp
     cp ${lspLib.src}/LICENSE $out/LICENSE.lsp-lib

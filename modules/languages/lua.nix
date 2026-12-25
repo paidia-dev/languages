@@ -209,7 +209,7 @@ let
             expected = "examples/input.expected";
           }
         ];
-        license = "(MIT OR Apache-2.0) AND MIT";
+        license = "(MIT OR Apache-2.0) AND MIT AND SunPro";
       };
       src = pkgs.runCommand "playground-lua-files" { } ''
         mkdir -p $out/examples
@@ -296,7 +296,7 @@ in
           tar xzf ${pkgs.lua5_5.src} --strip-components=2 --wildcards '*/src/lua.h'
           sed -n '/^\/\*\*\*\*\*\*\*\*\*\*/,/^\*\*\*\*\*\*\*\*\*\*/p' lua.h \
             | sed -e '1d;$d' -e 's/^\* \{0,1\}//' > $out/lua.LICENSE
-          cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
+          cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
           cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
         '';
 

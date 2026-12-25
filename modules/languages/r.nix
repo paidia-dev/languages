@@ -95,6 +95,7 @@ let
     "HPND-sell-variant"
     "Xfig"
     "LicenseRef-ATT-Loess"
+    "SunPro"
     "OFL-1.1"
     "Bitstream-Vera"
     "APAFML"
@@ -304,6 +305,11 @@ let
               inherit (p) licence;
               url = sources'.urlOf p;
             }) (lib.filter (p: p.src ? urls) chosen);
+            changes = [
+              ./_r/r-configure.patch
+              ./_r/r-page.patch
+              ./_r/r-wasm.patch
+            ];
           }
         } $out/r.SOURCE.txt
         cp ${root + "/examples"}/* $out/examples/

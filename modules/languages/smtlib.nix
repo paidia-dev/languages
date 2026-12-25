@@ -212,7 +212,7 @@ let
           }
           // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
-        license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 WITH LLVM-exception";
+        license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 WITH LLVM-exception AND SunPro";
       };
       src = pkgs.runCommand "playground-smtlib-files" { } ''
         mkdir -p $out/examples
@@ -269,7 +269,7 @@ in
               -sEXPORTED_FUNCTIONS=_malloc,_free \
               -o $out/z3.wasm
             cp ${z3}/LICENSE.txt $out/z3.LICENSE
-            cp ${pkgs.emscripten}/share/emscripten/system/lib/libc/musl/COPYRIGHT $out/musl.LICENSE
+            cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/musl.LICENSE
             cp ${pkgs.emscripten}/share/emscripten/system/lib/libcxx/LICENSE.TXT $out/libcxx.LICENSE
             cp ${pkgs.emscripten}/share/emscripten/LICENSE $out/emscripten.LICENSE
           '';
