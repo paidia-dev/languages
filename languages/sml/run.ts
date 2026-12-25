@@ -5,8 +5,9 @@
  * (sosml.js, loaded as a script) interprets in plain JavaScript, so the
  * package needs policy `wasm`, not `eval`.
  *
- * `run` streams one `text/x-ansi` item per declaration: what the program
- * printed, then what the declaration bound as the toplevel prints it
+ * `run` streams one `text/x-ansi` item per declaration, more if the program
+ * wrote to `stdErr`: what the program printed, then what the declaration bound
+ * as the toplevel prints it
  * (`val x = 1 : int`); its `source` is the declaration. A syntax or type
  * error ends the run with status `error` and a diagnostics item, an uncaught
  * exception with `uncaught exception Name` on stderr; the declarations before
@@ -41,10 +42,13 @@ function start(): Server {
           evaluate: true,
           onStep: (step) => {
             if (step.end <= codeStart) return;
-            const out = step.stdout + step.bindings.map((b) => `${b}\n`).join("");
-            if (out === "") return;
-            const data = { stream: "stdout", text: out };
-            emit([{ kind: "text/x-ansi", data, source: range(step) }]);
+            const shown = [...step.printed];
+            const bound = step.bindings.map((b) => `${b}\n`).join("");
+            const before = shown.at(-1)?.stream === "stdout" ? shown.pop()?.text : "";
+            if (before + bound) shown.push({ stream: "stdout", text: before + bound });
+            if (shown.length === 0) return;
+            const source = range(step);
+            emit(shown.map((data) => ({ kind: "text/x-ansi", data, source })));
           },
         });
         const { failure } = analysis;

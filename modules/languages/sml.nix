@@ -7,6 +7,9 @@
 #                          the @sosml/interpreter npm package, unpacked
 #   checks.sml-conformance the conformance kit: a diagnostic, hover and
 #                          completion, every example, cancellation
+#   checks.sml-behaviour   what the kit does not ask (languages/sml/
+#                          behaviour.check.ts): the Basis library, reals, the
+#                          places and words of errors, a runaway recursion
 #
 # Two workers (the framework's docs/protocol.md §3), both loading SOSML as a script:
 #   lsp   diagnostics, hover and completion: SOSML elaborates the program
@@ -20,7 +23,10 @@
 # Pinned: @sosml/interpreter 1.6.11, the release tarball by its npm integrity
 # hash (the upstream's last release, August 2023), GPL-3.0, with its licence
 # beside it. It is fetched here and not added to package.json: the workers load
-# the built script, no npm script imports it. The grammar is this repository's
+# the built script, no npm script imports it. Its file is as released: what
+# this package does otherwise replaces methods of its classes when a worker
+# loads it (languages/sml/engine.ts), and languages/sml/basis.ts adds to its
+# Basis library. The grammar is this repository's
 # own (languages/sml/sml.tmLanguage.json): Shiki has no Standard ML grammar.
 {
   lib,
@@ -86,7 +92,7 @@ let
       inherit (self.packages.${system}) sml-interpreter sml-workers;
       source = {
         name = "Standard ML";
-        description = "Standard ML, interpreted by SOSML in your browser: each declaration's bindings and types as a toplevel prints them, with errors, hover (types) and completion.";
+        description = "Standard ML, interpreted by SOSML in your browser: each declaration's bindings and types as a toplevel prints them, with errors, hover (types) and completion. An int has 31 bits (13! raises Overflow), and of the Basis library there are Array, Bool, Char, Int, List, ListPair, Math, Option, Real, String, StringCvt, TextIO (without files), Vector and Word, each without its rarer functions.";
         inherit outputs;
         version = "SOSML ${version}";
         aliases = [ "standard-ml" ];
@@ -218,7 +224,9 @@ in
         sml-workers = config.npmTask {
           name = "sml-workers";
           files = [
-            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            (lib.fileset.fileFilter (
+              f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
+            ) root)
           ];
           script = "node languages/sml/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -226,6 +234,15 @@ in
       };
 
       checks = {
+        sml-behaviour = config.npmTask {
+          name = "sml-behaviour";
+          full = true;
+          files = [
+            (root + "/behaviour.check.ts")
+            ../../languages/_dotnet/check.ts
+          ];
+          script = "node languages/sml/behaviour.check.ts ${package}";
+        };
         sml-conformance = cp.checkLanguage pkgs package {
           invalid.text = "val x = ;\n";
           diagnostic.text = ''val x : int = "one";'' + "\n";

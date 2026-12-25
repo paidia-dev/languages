@@ -13,6 +13,19 @@ export interface Value {
   toString(state?: State): string;
 }
 
+/** How many characters a printed value may still take. */
+export interface Counter {
+  charactersLeft: number;
+}
+
+/** A number of SML: an int, a word or a real. */
+export interface NumberValue extends Value {
+  value: number;
+  pcToString(state: State | undefined, counter: Counter): string;
+  /** Below 0, 0 or above 0, as `this` is less than `other`, equal or greater; `NaN`: none of them. */
+  compareTo(other: NumberValue): number;
+}
+
 export interface TypeInformation {
   type: Type;
   constructors: string[];
@@ -32,10 +45,26 @@ export interface StaticBasis {
   signatureEnvironment: Record<string, StaticBasis>;
   functorEnvironment: Record<string, unknown>;
   getStructure(name: string): StaticBasis | undefined;
+  setValue(name: string, type: Type, status: number): void;
 }
 
+/** The values of the names a state or a structure binds. */
+export interface DynamicBasis {
+  structureEnvironment: Record<string, DynamicBasis>;
+  setValue(name: string, value: Value, status: number): void;
+}
+
+/** A function SOSML calls: its value, whether that is an exception it raised, and warnings. */
+export interface PredefinedFunction extends Value {
+  apply(argument: Value): [Value, boolean, Warning[]];
+}
+
+/** The types of a `Warning` that is none: what `print` wrote; what basis.ts writes to `stdErr`. */
+export const STDOUT = -2;
+export const STDERR = -3;
+
 export interface Warning {
-  /** -2: what `print` wrote; -1 and up: a warning. */
+  /** STDOUT, STDERR; -1 and up: a warning. */
   type: number;
   message: string;
 }
@@ -44,6 +73,10 @@ export interface State {
   id: number;
   parent: State | undefined;
   staticBasis: StaticBasis;
+  dynamicBasis: DynamicBasis;
+  getWarnings(): Warning[];
+  setStaticStructure(name: string, structure: StaticBasis): void;
+  setDynamicStructure(name: string, structure: DynamicBasis): void;
   getNestedState(): State;
   getStaticChanges(stopId: number): StaticBasis;
   getStaticValue(name: string): [Type, number] | undefined;
@@ -91,4 +124,26 @@ export interface Interpreter {
     Parser: new (tokens: Token[], state: State, id: number, options: Options) => ParserInstance;
   };
   Declarations: { EmptyDeclaration: abstract new () => object };
+  StaticBasis: new (...environments: [object, object, object, object, object]) => StaticBasis;
+  DynamicBasis: new (...environments: [object, object, object, object, object]) => DynamicBasis;
+  Types: {
+    CustomType: new (name: string) => Type;
+    FunctionType: new (parameter: Type, result: Type) => Type;
+    TupleType: new (parts: Type[]) => Type & { simplify(): Type };
+  };
+  Values: {
+    Integer: new (value: number) => NumberValue;
+    Word: new (value: number) => NumberValue;
+    Real: new (value: number) => NumberValue;
+    BoolValue: new (value: boolean) => Value;
+    StringValue: new (value: string) => Value;
+    RecordValue: new () => Value & { getValue(label: string): Value };
+    PredefinedFunction: new (
+      name: string,
+      apply: PredefinedFunction["apply"],
+    ) => PredefinedFunction;
+    FunctionValue: {
+      prototype: { compute(stack: unknown[], argument: Value, state: State): void };
+    };
+  };
 }

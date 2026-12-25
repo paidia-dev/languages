@@ -10,15 +10,26 @@
  *    token index before and after each declaration, matched to lex.ts's
  *    tokens (which have offsets), gives its range;
  *  - a syntax error is at the token the parser stopped on;
- *  - a type error is at the identifier its message names, if it names one
- *    that the declaration contains, else at the declaration's first line.
+ *  - a type error or a warning is at the innermost expression it was found in
+ *    (engine.ts), and there at the identifier its message names, if it names
+ *    one; else at the whole declaration.
  *
  * The first error stops the reading: what follows would only report what the
  * failed declaration left unbound. The declarations before it still count.
  */
+import { firstState } from "./basis.ts";
+import { mend, placeOf, StackOverflow } from "./engine.ts";
 import { type Lexed, lex, type Token } from "./lex.ts";
+import { plainMessage, wordTooLarge } from "./messages.ts";
 import { bindingsSince } from "./print.ts";
-import type { Interpreter, Options, State } from "./sosml.ts";
+import {
+  type Interpreter,
+  type Options,
+  type State,
+  STDERR,
+  STDOUT,
+  type Warning,
+} from "./sosml.ts";
 
 /** SOSML's own defaults for `interpret`, with Basis vectors. */
 const OPTIONS: Options = {
@@ -38,12 +49,18 @@ export interface Note extends Span {
   message: string;
 }
 
+/** What the program printed on one stream, before it printed on the other. */
+export interface Printed {
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
 /** One top-level declaration that was read. */
 export interface Step extends Span {
   before: State;
   after: State;
-  /** What the program printed while it ran. */
-  stdout: string;
+  /** What the program printed while it ran, in order. */
+  printed: Printed[];
   warnings: Note[];
   /** What it bound, printed with values when evaluated. */
   bindings: string[];
@@ -69,18 +86,12 @@ export interface Request {
   onStep?(step: Step): void;
 }
 
-/** The first line of a range: where an error with no position of its own is marked. */
-function firstLine(text: string, span: Span): Span {
-  const newline = text.indexOf("\n", span.start);
-  return { start: span.start, end: newline < 0 || newline > span.end ? span.end : newline };
-}
-
 /** Messages that name the identifier at fault in quotes. */
 const NAMES_THE_CULPRIT = /^(Unbound|Undefined|Duplicate|Unknown|Identifier)/i;
 
-/** Where in the tokens `from..to` the error `message` belongs. */
-function locate(text: string, message: string, tokens: Token[], from: number, to: number): Span {
-  const declaration = tokens.slice(from, to);
+/** Where in a declaration's tokens the error or warning `found`, which says `message`, belongs. */
+function locate(found: unknown, message: string, declared: Token[]): Span {
+  const declaration = declared.slice(...(placeOf(found) ?? []));
   const first = declaration[0];
   const last = declaration.at(-1);
   if (!first || !last) return { start: 0, end: 0 };
@@ -90,7 +101,7 @@ function locate(text: string, message: string, tokens: Token[], from: number, to
       if (token) return { start: token.start, end: token.end };
     }
   }
-  return firstLine(text, { start: first.start, end: last.end });
+  return { start: first.start, end: last.end };
 }
 
 let base: State | undefined;
@@ -99,7 +110,8 @@ let baseFor: Interpreter | undefined;
 /** The state with the Basis library loaded, made once. */
 function initialState(I: Interpreter): State {
   if (!base || baseFor !== I) {
-    base = I.getFirstState(undefined, OPTIONS);
+    mend(I);
+    base = firstState(I, OPTIONS);
     baseFor = I;
   }
   return base;
@@ -107,10 +119,21 @@ function initialState(I: Interpreter): State {
 
 /** The message of an error SOSML threw (its `name` says the phase, which the diagnostic's source does). */
 function messageOf(error: unknown): string {
-  const text = (error instanceof Error ? error.message : String(error)).trim();
-  return /starving/.test(text)
-    ? "The declaration is incomplete: more input is expected."
-    : text.replaceAll(" → ", " -> ");
+  if (!(error instanceof Error)) return plainMessage(String(error), true);
+  return plainMessage(error.message, /Third Impact/.test(error.name));
+}
+
+/** What the program printed: SOSML keeps it among the warnings. */
+function printedIn(warnings: Warning[]): Printed[] {
+  const printed: Printed[] = [];
+  for (const { type, message } of warnings) {
+    if (type !== STDOUT && type !== STDERR) continue;
+    const stream = type === STDOUT ? "stdout" : "stderr";
+    const last = printed.at(-1);
+    if (last?.stream === stream) last.text += message;
+    else printed.push({ stream, text: message });
+  }
+  return printed;
 }
 
 /** The token ranges of the top-level declarations in `tokens`, and where parsing failed, if it did. */
@@ -188,7 +211,7 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
     const culprit = tokens[low];
     analysis.failure = {
       kind: "syntax",
-      message: messageOf(error),
+      message: culprit?.text.startsWith("0w") ? wordTooLarge(culprit.text) : messageOf(error),
       start: culprit?.start ?? 0,
       end: culprit?.end ?? 0,
     };
@@ -212,12 +235,11 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
     const last = tokens[to - 1];
     if (!first || !last) continue;
     const span = { start: first.start, end: last.end };
+    const place = (found: unknown, message: string): Span =>
+      aligned ? locate(found, message, tokens.slice(from, to)) : span;
     try {
       const result = I.interpret(`${text.slice(span.start, span.end)};`, state, options);
-      const stdout = result.warnings
-        .filter((w) => w.type === -2)
-        .map((w) => w.message)
-        .join("");
+      const printed = printedIn(result.warnings);
       if (result.evaluationErrored) {
         // Whatever the declaration printed before it failed still counts.
         const error = result.error?.toString(result.state) ?? "unknown";
@@ -225,7 +247,7 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
           ...span,
           before: state,
           after: state,
-          stdout,
+          printed,
           warnings: [],
           bindings: [],
         });
@@ -238,10 +260,13 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
         ...span,
         before: state,
         after: result.state,
-        stdout,
+        printed,
         warnings: result.warnings
-          .filter((w) => w.type !== -2)
-          .map((w) => ({ message: w.message.trim(), ...firstLine(text, span) })),
+          .filter((w) => w.type !== STDOUT && w.type !== STDERR)
+          .map((w) => {
+            const message = plainMessage(w.message, false);
+            return { message, ...place(w, message) };
+          }),
         bindings: bindingsSince(result.state, state.id + 1, request.evaluate),
       };
       analysis.steps.push(step);
@@ -249,8 +274,12 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
       state = result.state;
       request.onStep?.(step);
     } catch (error) {
-      if (error instanceof RangeError) {
-        // The engine's own stack ran out, as a deep non-tail recursion can make it.
+      // SOSML's stack (engine.ts), or the browser's, ran out.
+      if (error instanceof StackOverflow || error instanceof RangeError) {
+        const printed = error instanceof StackOverflow ? printedIn(error.warnings) : [];
+        const step = { ...span, before: state, after: state, printed, warnings: [], bindings: [] };
+        analysis.steps.push(step);
+        request.onStep?.(step);
         analysis.failure = {
           kind: "exception",
           message: "uncaught exception: stack overflow",
@@ -262,7 +291,7 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
       analysis.failure = {
         kind: "type",
         message,
-        ...(aligned ? locate(text, message, tokens, from, to) : firstLine(text, span)),
+        ...place(error, message),
       };
       return analysis;
     }
@@ -280,7 +309,7 @@ export function analyse(I: Interpreter, text: string, request: Request): Analysi
     analysis.failure = {
       kind: "syntax",
       message:
-        failure.index >= tokens.length
+        failure.index >= tokens.length && /^(Expected|The declaration is)/.test(failure.message)
           ? `Unexpected end of the program (${failure.message.replace(/\.$/, "")}).`
           : failure.message,
       start: token?.start ?? end,

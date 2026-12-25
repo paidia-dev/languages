@@ -1,2 +1,2 @@
 val double = fn : int -> int
-4:1 error: Type clash. Functions of type "string * string -> string" cannot take an argument of type "string * int": Cannot merge "int" and "string".
+4:15 error: Type clash. Functions of type "string * string -> string" cannot take an argument of type "string * int": Cannot merge "int" and "string".

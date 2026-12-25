@@ -150,6 +150,7 @@ export function describeType(state: State, name: string): string | undefined {
     signatureEnvironment: {},
     functorEnvironment: {},
     getStructure: () => undefined,
+    setValue: () => undefined,
   };
   return typeText(basis, name, information);
 }
