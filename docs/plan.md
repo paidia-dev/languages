@@ -1683,7 +1683,7 @@ and an image with every word that Gforth writes in Forth, compiled.
   that Gforth lacks; for 800 more they are what Gforth's source says of them (`docs.ts`).
 - **Licence.** Gforth is GPL-3.0-or-later, which rule 7 allows for a bundled toolchain. The patch,
   `playground.c` and `page.fs`, which are linked with it, are under it too. The package's notice
-  (`gforth.SOURCE.txt`) says where Gforth's source is, and has these three beside it.
+  (`gforth.SOURCE.txt`) says where Gforth's source is, and ends with these three.
 
 483 kB to download, of which the image is 309, and 532 kB on disk. Load, start and first run in
 Chromium, Firefox and WebKit: 0.3, 0.6 and 0.3 s (16 cores, load 41), 0.3, 0.4 and 0.5 s at half a
@@ -5379,3 +5379,32 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   so none is compiled a second time.
 - **Left as it is:** `languages/_remote/child.ts` reads LSP's frames itself. The framework's `FrameDecoder`
   throws at a message over its limit, and an answer that is too large must become an error of that answer.
+
+### L78. A package names what is in its files, and shows its notices (2026-12-25)
+
+L74's check held each package to what its own module said. A review of what the files hold found 44 packages
+with a library whose notice was missing, and most of those with a `license` that did not name it.
+
+- **The check looks into the files** (`npm/licences.ts`, in `checks.npm`). A row is a well-known library, by
+  words or numbers that its compiled form keeps, the words its notice has, and its licence. A second table has
+  the words of each licence: a `license` may name none whose text is not there, and one that asks for the
+  source must stand in `<name>.SOURCE.txt`. Each crate that a notice lists must be allowed by `license` too.
+  It cannot see a library that nobody made a row for: `docs/npm.md` says how one is added.
+- **One helper for each origin**, so that what is found once holds for every language. musl's `COPYRIGHT` does
+  not repeat the notices of Sun and TRE, which are in its files (`_musl.nix`). GMP's licence does not name GMP
+  (`_gmp.nix`), and Emscripten's does not name the MiniLZ4 that it adds to some programs (`_mini-lz4.nix`). A
+  Rust program's file lists what cargo links, and Rust's standard library with the crates in it
+  (`_crates/notices.nix`). A Shiki grammar has the notice of the project it comes from, where it had Shiki's
+  alone (`_grammar-notice.nix`). They are derivations of their own: a mended notice compiles nothing.
+- **`license` names the identifiers of the list** in `.claude/rules/licences.md` and no other
+  (`checks.licence-names`), and what is allowed for one part is allowed in its package only. The table there
+  has those parts, all allowed by the author on 2026-12-25: data in Typst (citation styles, hyphenation patterns, a
+  syntax definition), the declarations of the DOM in TypeScript's compiler, memprof-limits in Rocq, and the names
+  `BSD-3-Clause-Open-MPI` (R) and `W3C-20150513` (WebAssembly).
+- **Slovak is not hyphenated in Typst.** The patterns for it in the crate `hypher` are under the
+  GPL-2.0-or-later, which the crate does not say, and the list has no such licence. The build leaves them out.
+- **The changes come with the source.** For a part under the LGPL, GPL or MPL that is patched here,
+  `<name>.SOURCE.txt` ends with the patches, so that who holds an old package has the ones it was built with.
+  `rocq-server`, which is no npm package, gives the address of its source alone, without its one patch.
+- **PHP** is under the BSD-3-Clause since 8.6, and no package names the PHP-3.01 any more (L20).
+- **`reuse lint` is a check** (`checks.reuse`), and `LICENSES/` has the texts, as in the framework (its D73).

@@ -12,6 +12,9 @@
 #               a page's tests has a row for each package with an output that takes them
 #   titles      languages/titles.json has every title of every package's outputs, options, values,
 #               parts and groups, and no other (docs/plan.md L70): evaluation, no package is built
+#   licence-names   every licence that a package names is in the list of .claude/rules/licences.md:
+#               evaluation, no package is built
+#   reuse       `reuse lint': each tracked file has a licence, and each licence its text in LICENSES/
 #   compiled-grammars   the grammars with rules written another way (languages/grammar-rules.ts,
 #               docs/plan.md L73) are compiled in their packages: a package whose grammar
 #               the framework cannot compile ships its source alone, and says so in the log only
@@ -156,6 +159,70 @@
               done
               touch $out
             '';
+
+        # A manifest's `license' has only what the rule's list names, by its SPDX identifier.
+        licence-names =
+          let
+            list = builtins.readFile ../../.claude/rules/licences.md;
+            # The list's table: these are for one part of a package.
+            only = {
+              "BSD-3-Clause-Open-MPI" = [ "r" ];
+              "CC-BY-4.0" = [
+                "javascript"
+                "typescript"
+              ];
+              "CC-BY-SA-3.0" = [ "typst" ];
+              FSFAP = [ "typst" ];
+              LicenseRef-Yves-Codet = [ "typst" ];
+              WTFPL = [ "typst" ];
+              hyphen-bulgarian = [ "typst" ];
+              "LGPL-3.0-only WITH LGPL-3.0-linking-exception" = [ "rocq" ];
+              "LPPL-1.3c" = [ "typst" ];
+              "W3C-20150513" = [
+                "javascript"
+                "typescript"
+                "wat"
+              ];
+            };
+            licenceOf =
+              id:
+              (builtins.fromJSON (builtins.unsafeDiscardStringContext config.packages.${id}.sourceJson)).license;
+            namesOf =
+              licence:
+              lib.filter (name: name != "") (
+                map (part: if lib.isString part then lib.trim part else "") (
+                  builtins.split " AND | OR |[()]" licence
+                )
+              );
+            unknown = lib.concatMap (
+              id:
+              map (name: "${id}: ${name}") (
+                lib.filter (name: !lib.hasInfix "`${name}`" list || !lib.elem id (only.${name} or [ id ])) (
+                  lib.unique (namesOf (licenceOf id))
+                )
+              )
+            ) languageIds;
+          in
+          pkgs.runCommand "check-licence-names" { problems = lib.concatStringsSep "\n" unknown; } ''
+            if [ -n "$problems" ]; then
+              echo "not in the list of .claude/rules/licences.md, so ask first (AGENTS.md, rule 7):" >&2
+              echo "$problems" >&2
+              exit 1
+            fi
+            touch $out
+          '';
+
+        # REUSE 3.3: each tracked file has its licence (REUSE.toml), and each licence its text (LICENSES/).
+        reuse = pkgs.runCommand "check-reuse" { nativeBuildInputs = [ pkgs.reuse ]; } ''
+          cd ${
+            lib.fileset.toSource {
+              root = ../../.;
+              fileset = ../../.;
+            }
+          }
+          reuse lint
+          touch $out
+        '';
 
         titles =
           let

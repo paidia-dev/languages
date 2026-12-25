@@ -217,7 +217,11 @@ in
             || lib.elem name [
               "e2e"
               "language-inputs"
+              "docs-languages"
+              "licence-names"
+              "outdated"
               "titles"
+              "toolchains"
               "cache-parts"
               "playgrounds"
               "e2e-playgrounds"
