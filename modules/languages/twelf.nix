@@ -44,7 +44,7 @@ let
       src = pkgs.runCommand "twelf-package-src" { } ''
         mkdir -p $out/examples
         cp ${twelf-workers}/{check,signature,lsp}.js ${twelf-wasm}/twelf.wasm $out/
-        cp ${twelf-wasm}/{twelf.LICENSE,gmp.LICENSE,twelf.THIRD-PARTY-NOTICES.txt} $out/
+        cp ${twelf-wasm.licences}/* $out/
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/_twelf/wasm.nix";

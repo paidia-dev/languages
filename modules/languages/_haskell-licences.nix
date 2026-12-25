@@ -16,8 +16,6 @@
   hackage,
   # Libraries from elsewhere, by name: a directory each.
   sources ? { },
-  # Whether it holds GMP: GHC 9.14's libraries for WebAssembly do without.
-  gmp ? true,
 }:
 let
   inherit (pkgs) lib;
@@ -58,13 +56,13 @@ pkgs.runCommand "${name}-licences" { } ''
       notice "$(for f in $files; do basename "$(dirname $f)"; done | paste -sd ' ')" \
         "$(cat "$(echo "$files" | head -n 1)")"
     done
-    for f in LICENSE{,-APACHE-LLVM,-MIT} libc-top-half/musl/COPYRIGHT \
-      libc-bottom-half/cloudlibc/LICENSE fts/musl-fts/COPYING; do
+    notice "wasi-libc: musl" "$(cat ${(import ./_musl.nix { inherit pkgs; }).wasi-libc})"
+    for f in LICENSE{,-APACHE-LLVM,-MIT} libc-bottom-half/cloudlibc/LICENSE fts/musl-fts/COPYING; do
       [ -s ${pkgs.wasilibc.src}/$f ] || { echo "wasi-libc has no $f" >&2; exit 1; }
       notice "wasi-libc/$f" "$(cat ${pkgs.wasilibc.src}/$f)"
     done
     notice libffi-wasm "$(sed 's/<year> <copyright holders>/2022-2026 Cheng Shao/' \
       ${pkgs.spdx-license-list-data.text}/text/MIT.txt)"
   } > $out/${name}.THIRD-PARTY-NOTICES.txt
-  ${lib.optionalString gmp "cp ${pkgs.spdx-license-list-data.text}/text/LGPL-3.0-or-later.txt $out/gmp.LICENSE"}
+  cp ${import ./_gmp.nix { inherit pkgs; }} $out/gmp.LICENSE
 ''

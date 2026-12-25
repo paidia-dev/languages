@@ -10,7 +10,8 @@ in Haskell, are in `haskell.THIRD-PARTY-NOTICES.txt`. The parts and their licenc
 | GHC 9.14 (the GHC API, `libHSghc`, the driver's dependencies) | BSD-3-Clause |
 | The boot libraries (`base`, `containers`, `text`, `bytestring`, `time`, `transformers`, `mtl`, `stm`, `template-haskell`, …) | BSD-3-Clause |
 | `ghc-internal`, `ghc-prim`, `ghc-bignum` and the runtime system (`rts`) | BSD-3-Clause |
-| `libc.so`, `libdl.so` (wasi-libc) | Apache-2.0 WITH LLVM-exception AND Apache-2.0 AND MIT |
+| GMP, in `ghc-internal`, for large integers (`gmp.LICENSE`; `haskell.SOURCE.txt` says where its source is) | LGPL-3.0-or-later |
+| `libc.so`, `libdl.so` (wasi-libc, which holds musl) | Apache-2.0 WITH LLVM-exception AND Apache-2.0 AND MIT AND BSD-2-Clause AND ISC AND SunPro |
 | `libc++.so`, `libc++abi.so` (LLVM) | Apache-2.0 WITH LLVM-exception |
 | `libffi.so` | MIT |
 | `libplayground.so` (the driver module) | BSD-3-Clause (from GHC's `playground001` test, built with the same toolchain) |

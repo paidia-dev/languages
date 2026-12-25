@@ -83,28 +83,11 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir $out
     cp shellcheck.wasm $out/
     cp LICENSE $out/shellcheck.LICENSE
-    cp ${pkgs.spdx-license-list-data.text}/text/LGPL-3.0-or-later.txt $out/gmp.LICENSE
-    # The licences of what it links: Hackage's packages, GHC's own libraries and runtime, whose texts
-    # are nearly all the same, and the C libraries of its sysroot: wasi-libc, which holds musl (its
-    # texts are the same from version to version), and libffi-wasm.
-    for dir in deps/*; do
-      f=$(find $dir -maxdepth 1 -iname 'licen[cs]e*' | sort | head -n 1)
-      [ -n "$f" ] || { echo "no licence text for $dir" >&2; exit 1; }
-      printf '==== %s ====\n\n%s\n\n' "$(basename $dir)" "$(cat "$f")"
-    done > $out/shellcheck.THIRD-PARTY-NOTICES.txt
-    for hash in $(sha256sum ${ghcWasm}/lib/doc/*/*/LICENSE | cut -d ' ' -f 1 | sort -u); do
-      files=$(sha256sum ${ghcWasm}/lib/doc/*/*/LICENSE | grep "^$hash" | cut -d ' ' -f 3)
-      printf '==== %s ====\n\n%s\n\n' \
-        "$(for f in $files; do basename "$(dirname $f)"; done | paste -sd ' ')" \
-        "$(cat "$(echo "$files" | head -n 1)")"
-    done >> $out/shellcheck.THIRD-PARTY-NOTICES.txt
-    for f in LICENSE{,-APACHE-LLVM,-MIT} libc-top-half/musl/COPYRIGHT \
-      libc-bottom-half/cloudlibc/LICENSE fts/musl-fts/COPYING; do
-      [ -s ${pkgs.wasilibc.src}/$f ] || { echo "wasi-libc has no $f" >&2; exit 1; }
-      printf '==== wasi-libc/%s ====\n\n%s\n\n' $f "$(cat ${pkgs.wasilibc.src}/$f)"
-    done >> $out/shellcheck.THIRD-PARTY-NOTICES.txt
-    printf '==== libffi-wasm ====\n\n%s\n' "$(sed 's/<year> <copyright holders>/2022-2026 Cheng Shao/' \
-      ${pkgs.spdx-license-list-data.text}/text/MIT.txt)" >> $out/shellcheck.THIRD-PARTY-NOTICES.txt
   '';
-  passthru = { inherit version; };
+  # The texts of what it holds, apart from the build.
+  passthru.licences = import ../_haskell-licences.nix {
+    inherit pkgs ghcWasm;
+    name = "shellcheck";
+    hackage = import ./hackage.nix;
+  };
 }

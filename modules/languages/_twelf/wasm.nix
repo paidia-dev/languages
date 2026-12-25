@@ -17,16 +17,39 @@ let
   mltonWasi = import ./mlton-wasi.nix { inherit inputs lib pkgs; };
   target = "${mltonWasi}/lib/mlton/targets/wasm32-wasi";
   rev = "4224d07cf7a32f69321fd0878043e84539163ee0";
-in
-pkgs.stdenvNoCC.mkDerivation {
-  pname = "twelf-wasm";
-  version = "1.7.1-unstable-2026-09-08";
   src = pkgs.fetchFromGitHub {
     owner = "standardml";
     repo = "twelf";
     inherit rev;
     hash = "sha256-BYLcRkASDiqw06b8jNrNN1l0igAz8kKiYFJ1tjdLk5Y=";
   };
+
+  # Twelf's licence and those of what is linked in: MLton's runtime and Basis Library, with the parts of
+  # it that come from SML/NJ and the ML Kit; gdtoa; GMP; and wasi-libc, which holds musl (its texts are
+  # the same from version to version).
+  licences = pkgs.runCommand "twelf-licences" { } ''
+    mkdir $out
+    cp ${src}/LICENSE $out/twelf.LICENSE
+    cp ${import ../_gmp.nix { inherit pkgs; }} $out/gmp.LICENSE
+    notice() {
+      [ -s "$2" ] || { echo "no $2" >&2; exit 1; }
+      printf '==== %s ====\n\n%s\n\n' "$1" "$(cat "$2")"
+    }
+    {
+      for name in MLton NEC NJ MLKit gdtoa; do
+        notice "MLton: $name-LICENSE" ${mltonWasi.src}/doc/license/$name-LICENSE
+      done
+      notice "wasi-libc: musl" ${(import ../_musl.nix { inherit pkgs; }).wasi-libc}
+      for file in LICENSE{,-APACHE-LLVM,-MIT} libc-bottom-half/cloudlibc/LICENSE; do
+        notice "wasi-libc/$file" ${pkgs.wasilibc.src}/$file
+      done
+    } > $out/twelf.THIRD-PARTY-NOTICES.txt
+  '';
+in
+pkgs.stdenvNoCC.mkDerivation {
+  pname = "twelf-wasm";
+  version = "1.7.1-unstable-2026-09-08";
+  inherit src;
   nativeBuildInputs = [
     mltonWasi
     mltonWasi.cross
@@ -68,21 +91,7 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     mkdir $out
     cp twelf.wasm $out/
-    cp LICENSE $out/twelf.LICENSE
-    cp ${pkgs.spdx-license-list-data.text}/text/LGPL-3.0-or-later.txt $out/gmp.LICENSE
-    # The licences of what is linked in: MLton's runtime and Basis Library, with the parts of it that
-    # come from SML/NJ and the ML Kit; gdtoa; and wasi-libc, which holds musl (its texts are the same
-    # from version to version).
-    for f in ${mltonWasi.src}/doc/license/{MLton,NEC,NJ,MLKit,gdtoa}-LICENSE; do
-      [ -s "$f" ] || { echo "MLton has no $f" >&2; exit 1; }
-      printf '==== MLton: %s ====\n\n%s\n\n' "$(basename $f)" "$(cat $f)"
-    done > $out/twelf.THIRD-PARTY-NOTICES.txt
-    for f in LICENSE{,-APACHE-LLVM,-MIT} libc-top-half/musl/COPYRIGHT \
-      libc-bottom-half/cloudlibc/LICENSE; do
-      [ -s ${pkgs.wasilibc.src}/$f ] || { echo "wasi-libc has no $f" >&2; exit 1; }
-      printf '==== wasi-libc/%s ====\n\n%s\n\n' $f "$(cat ${pkgs.wasilibc.src}/$f)"
-    done >> $out/twelf.THIRD-PARTY-NOTICES.txt
   '';
   dontFixup = true;
-  passthru = { inherit mltonWasi; };
+  passthru = { inherit licences mltonWasi; };
 }

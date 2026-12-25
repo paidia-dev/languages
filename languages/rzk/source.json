@@ -75,5 +75,5 @@
     { "name": "A hole", "path": "examples/hole.rzk", "expected": "examples/hole.expected" },
     { "name": "A type error", "path": "examples/error.rzk", "status": "error" }
   ],
-  "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND MIT AND ISC AND MPL-2.0 AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception"
+  "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND MIT AND ISC AND MPL-2.0 AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception AND SunPro"
 }

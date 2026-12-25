@@ -141,7 +141,6 @@ let
         # A site's own have theirs in `licenses/'.
         hackage = { };
         sources."libc++" = "${pkgs.emscripten}/share/emscripten/system/lib/libcxx";
-        gmp = false;
       };
 
       src = pkgs.runCommand "haskell-package-src" { } ''
@@ -153,6 +152,18 @@ let
         cp ${../../languages/haskell/haskell.tmLanguage.LICENSE.md} $out/haskell.tmLanguage.LICENSE.md
         cp ${../../languages/haskell/LICENSES.md} $out/LICENSES.md
         cp ${licences}/* $out/
+        cp ${
+          (import ./_source.nix { inherit pkgs; }).file {
+            module = "modules/languages/haskell.nix";
+            parts = [
+              {
+                name = "GMP 6.3.0";
+                licence = "LGPL-3.0-or-later";
+                url = "https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz";
+              }
+            ];
+          }
+        } $out/haskell.SOURCE.txt
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
         cp ${../../languages/haskell/examples}/*.{hs,expected} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
