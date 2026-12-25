@@ -311,7 +311,8 @@ let
                   name: "${lock.packages.${name}.name} ${lock.packages.${name}.version}"
                 ) (lib.unique (map normalize packages))
               } and their dependencies."
-          );
+          )
+          + " Threads, processes, the network and tkinter do not exist there; files are in memory, and gone after the run.";
         aliases = [
           "py"
           "python3"

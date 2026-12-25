@@ -109,7 +109,7 @@ let
       };
       source = {
         name = "Lua";
-        description = "Lua 5.5 in your browser: run by Lua itself on WebAssembly, parsed by it for the editor, with the bytecode listing.";
+        description = "Lua 5.5 in your browser: run by Lua itself on WebAssembly, parsed by it for the editor, with the bytecode listing. Files, other programs, the network and libraries in C do not exist there.";
         aliases = [ ];
         extensions = [ ".lua" ];
         version = pkgs.lua5_5.version;

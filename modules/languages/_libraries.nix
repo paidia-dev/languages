@@ -200,7 +200,7 @@ else
             ${lib.optionalString (nodeModules != null) "ln -s ${nodeModules}/node_modules node_modules"}
             node languages/${folder}/libraries.ts $givenPath $out ${lib.escapeShellArgs arguments}
           '';
-    # Every file of a worker loads when it starts. Once the framework loads a `lazy' file when the
-    # worker first asks for it (its D69), the entries after the first say so here, for every language.
+    # These load when the worker starts. Python's wheels and R's packages are large, and `lazy' in
+    # those modules' own lists: each comes when a program needs it (docs/plan.md L69).
     files = ends: [ "libraries.json" ] ++ lib.optionals (!none) (map (end: "libraries/*${end}") ends);
   }

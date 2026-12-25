@@ -391,7 +391,8 @@ What holds for the rows down to Lean's:
   with the name of a source, is an evaluation error.
 - **Nothing is fetched** when a page runs. A package that asks a server for data builds, as the
   build cannot see that; its request fails in the page.
-- **Every file loads with the engine**, whether the program imports the library or not.
+- **Every file loads with the engine**, whether the program imports the library or not. Python's wheels and
+  R's packages do not: each comes when a program first needs it.
 - **The licences are the site's to decide on.** The build refuses none. Its log names each library's
   licence and size: `lua: inspect 3.1.3-0: licence MIT: 9.3 kB, 2.7 kB to download, 1 module`. The
   package's `libraries.json` lists the same (`license`), and the text lies beside the library's files
@@ -471,9 +472,8 @@ lock's sha256, and the lock cut to them. A run installs what the program imports
 Pyodide's `loadPackagesFromImports`, from the package's own files: no index, no network. An
 import of a package not named is `ModuleNotFoundError`. `plt.show()` shows each figure as an SVG
 image in the output. ty sees the packages that carry types (PEP 561), so the editor checks and
-completes `np.` too. Every file loads with the engine (the framework does not fetch a file on
-demand yet): numpy, Pillow and matplotlib add 13 MB to a run's download and 0.9 MB to the
-editor's. The licence texts the wheels do not carry (FreeType's, Qhull's, Agg's and the fonts')
+completes `np.` too. A wheel is downloaded when a program first imports it, not with the engine: numpy,
+Pillow and matplotlib are 13 MB together. What ty needs of them adds 0.9 MB to the editor's download. The licence texts the wheels do not carry (FreeType's, Qhull's, Agg's and the fonts')
 ship in `licenses/`, with `licenses/index.json` naming the text of each licence. A name whose
 licence `modules/languages/python.nix` has not checked (`licences`) is an evaluation error; the table holds numpy, Pillow, matplotlib and their dependencies, sympy
 and mpmath.
@@ -493,8 +493,7 @@ there, or that calls a C function which Emscripten does not have, stops the buil
 reason. One that opens a connection or starts a process builds, and gives R's error when a program uses that.
 
 A program takes a package with `library()`; the editor completes and explains its functions, from its help
-pages. A package loads when a program names it, but its files are downloaded with the engine: the framework
-does not fetch a file on demand yet.
+pages. A package is downloaded when a program first names it, with those it needs, and not with the engine.
 
 R's recommended packages (`MASS`, `Matrix`, `lattice`, `nlme`, `survival` and the others) are named the
 same way: without them `library(MASS)` is R's own error.

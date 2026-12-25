@@ -127,7 +127,7 @@ let
           };
       source = {
         name = "TypeScript";
-        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own.";
+        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "ts" ];
         extensions = [
           ".ts"

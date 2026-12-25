@@ -8,7 +8,8 @@
 #   deadnix     no unused nix bindings or arguments
 #   docs-languages   every package of `packageIds', and those of a remote, is in README.md's
 #               table (`nix build .#<id>`) and in docs/guide.md's list of routes,
-#               the two lists that drift when a language is added
+#               the two lists that drift when a language is added; and README's table of
+#               a page's tests has a row for each package with an output that takes them
 #   titles      languages/titles.json has every title of every package's outputs, options, values,
 #               parts and groups, and no other (docs/plan.md L70): evaluation, no package is built
 #   compiled-grammars   the grammars with rules written another way (languages/grammar-rules.ts,
@@ -49,6 +50,16 @@
         "lean"
         "rocq-server"
       ];
+
+      # `sourceJson': what the framework's `mkLanguage' writes the manifest from.
+      sourceOf =
+        id: builtins.fromJSON (builtins.unsafeDiscardStringContext config.packages.${id}.sourceJson);
+      # The names of the languages that run a page's tests.
+      tested = lib.concatStringsSep "\n" (
+        map (id: (sourceOf id).name) (
+          lib.filter (id: lib.any (output: output.tests or false) (sourceOf id).outputs) languageIds
+        )
+      );
 
       nixSources = lib.fileset.toSource {
         root = ../../.;
@@ -116,21 +127,16 @@
           touch $out
         '';
 
-        docs-languages = pkgs.runCommand "check-docs-languages" { } ''
+        docs-languages = pkgs.runCommand "check-docs-languages" { inherit tested; } ''
           fail=0
-          # `cc' is two packages' directory.
-          for id in ${
-            lib.escapeShellArgs (
-              lib.remove "cc" languageIds
-              ++ [
-                "c"
-                "cpp"
-              ]
-            )
-          }; do
+          for id in ${lib.escapeShellArgs languageIds}; do
             grep -qE "\.#$id\b" ${../../README.md} || { echo "README.md: no row for $id (nix build .#$id)"; fail=1; }
             grep -qF "\`$id\`" ${../../docs/guide.md} || { echo "docs/guide.md: $id not in the list of routes"; fail=1; }
           done
+          rows=$(sed -n "/^### A page's tests/,/^### /p" ${../../README.md} |
+            sed -n '/^|---/,$s/^| \([^|]*[^ |]\) *|.*/\1/p' | sed 's/, /\n/g' | sort)
+          diff <(echo "$tested" | sort) <(echo "$rows") > differences ||
+            { echo "README.md, \"A page's tests\": < has tests and no row, > has a row and no tests"; cat differences; fail=1; }
           [ $fail = 0 ] && touch $out
         '';
 
@@ -153,9 +159,6 @@
 
         titles =
           let
-            # `sourceJson': what the framework's `mkLanguage' writes the manifest from.
-            sourceOf =
-              id: builtins.fromJSON (builtins.unsafeDiscardStringContext config.packages.${id}.sourceJson);
             used = lib.concatMap (
               id: map (title: title // { at = "${id}, ${title.at}"; }) (titles.titlesOf (sourceOf id))
             ) languageIds;

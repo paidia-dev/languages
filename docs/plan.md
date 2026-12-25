@@ -4870,7 +4870,7 @@ what one defines, the next one sees. The output `run` of these three packages no
 ### L67. A page's tests in more languages (2026-12-23)
 
 `check` answers the tests of an exercise (the framework's D193) in the languages below, besides OCaml,
-OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in all of them.
+OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in all of them.
 
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
@@ -4892,7 +4892,7 @@ OxCaml, Koka and Zig. `docs/guide.md` ("A page's tests") has the rules that hold
   there. Nor does Java's or Haskell's. Elixir's program runs whole, but for what it asks to run at its end
   (`System.at_exit`, so the tests of an `ExUnit.start()` of its own).
 - **What the program prints in a check is not shown.** Run shows it, and a list of verdicts between a
-  program's lines is hard to read. OCaml and Koka had it so; Zig shows what its tests print, as `zig test` does.
+  program's lines is hard to read. OCaml had it so; Zig shows what its tests print, as `zig test` does.
 - **Each test is a step** (the framework's D57). The limit counts for one test, and the page says which one
   ran out of time.
 - **Python's `assert` says what came.** Python alone says nothing of `assert total([1]) == 2`. The tests'

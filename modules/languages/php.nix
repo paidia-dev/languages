@@ -99,7 +99,7 @@ let
         ;
       source = {
         name = "PHP";
-        description = "PHP 8.6 in your browser: PHP's own command-line interpreter on WebAssembly, which also checks the code as you type. With mbstring, iconv, bcmath, XML, sessions and SQLite; no network, and no fibers. A web page that a program prints is drawn below its text.";
+        description = "PHP 8.6 in your browser: PHP's own command-line interpreter on WebAssembly, which also checks the code as you type. With mbstring, iconv, bcmath, XML, sessions and SQLite. The network, other programs, threads and fibers do not exist there. A web page that a program prints is drawn below its text.";
         aliases = [ ];
         extensions = [ ".php" ];
         inherit (php pkgs) version;

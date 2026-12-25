@@ -116,7 +116,7 @@ let
           };
       source = {
         name = "JavaScript";
-        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own.";
+        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "js" ];
         extensions = [
           ".js"

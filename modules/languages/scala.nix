@@ -182,7 +182,7 @@ let
         ends: added.files (lib.optionals (libraries != [ ]) ends ++ lib.optional (sources != { }) ".json");
       source = {
         name = "Scala";
-        description = "Scala 3, compiled in your browser by the Scala 3 compiler itself (EPFL's WebAssembly build): its errors and warnings as you type. The program is linked by Scala.js and runs there too. Safari cannot run it yet: it is far too slow there.";
+        description = "Scala 3, compiled in your browser by the Scala 3 compiler itself (EPFL's WebAssembly build): its errors and warnings as you type. The program is linked by Scala.js and runs there too. It takes about 1.5 GB of memory, too much for most phones. Safari cannot run it yet: it is far too slow there.";
         aliases = [ ];
         extensions = [
           ".scala"
