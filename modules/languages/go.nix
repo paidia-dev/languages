@@ -11,6 +11,7 @@
 #                         `make.bash' does: a GOROOT
 #   packages.go-wasm      with it, for the js port: `cmd/compile' and `cmd/link', and every archive
 #                         of the standard library
+#   packages.go-notices   the notices of what others wrote in Go's own sources
 #   packages.go-gopls     gopls for the js port, from its release, with _go/gopls.patch
 #   packages.go-library   the library packed for the workers: its archives with the time zones, its
 #                         sources, and gopls's cache of them (languages/go/pack.ts, cache.ts)
@@ -227,6 +228,7 @@ let
         go-gopls
         go-grammar
         go-library
+        go-notices
         go-wasm
         go-workers
         ;
@@ -328,7 +330,7 @@ let
             // lib.optionalAttrs (e ? status) { inherit (e) status; }
           ) examples
           ++ [ (tests.example "go") ];
-        license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND MIT AND Apache-2.0";
+        license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND SunPro";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
@@ -336,6 +338,7 @@ let
         cp ${go-wasm}/{compile,link}.wasm $out/
         cp ${go-wasm}/LICENSE $out/go.LICENSE
         cp ${go-wasm}/PATENTS $out/go.PATENTS
+        cp ${go-notices} $out/go.THIRD-PARTY-NOTICES.txt
         cp ${go-gopls}/gopls.{wasm,LICENSE,LICENSES.txt} $out/
         cp ${go-grammar}/go.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "go" ])} $out/go.tmLanguage.LICENSE
@@ -453,6 +456,28 @@ in
               # What `go list' says of each, which gopls asks (languages/go/go-command.ts).
               go list -json=ImportPath,Name,GoFiles,Imports std builtin | jq -c -s . > $out/list.json
               cp ${go-toolchain}/lib/wasm/wasm_exec.js ${go-toolchain}/{LICENSE,PATENTS} $out/
+            '';
+
+        # What the library, the compiler and the linker take from others: Sun's mathematics, Moshier's
+        # Cephes, Inferno's compilers.
+        go-notices =
+          pkgs.runCommand "go-notices"
+            {
+              nativeBuildInputs = [
+                go-toolchain
+                pkgs.python3
+              ];
+            }
+            ''
+              ${environment}
+              export GOOS=js GOARCH=wasm
+              go list -deps -f '{{$dir := .Dir}}{{range .GoFiles}}{{$dir}}/{{.}}
+              {{end}}{{range .SFiles}}{{$dir}}/{{.}}
+              {{end}}' std cmd/compile cmd/link | sed '/^[[:space:]]*$/d; s/^[[:space:]]*//' | sort -u > files
+              xargs python3 -I ${./_cc/notices.py} --whole ${go-toolchain} < files > $out
+              for holder in 'Sun Microsystems' 'Stephen L. Moshier' 'Lucent Technologies'; do
+                grep -q "$holder" $out || { echo "no notice of $holder" >&2; exit 1; }
+              done
             '';
 
         go-gopls =
