@@ -5,7 +5,7 @@
  * type-checked (`checkJs: false`), so it shows only syntax errors, as an
  * editor does.
  *
- * The host holds the open documents, the declaration files of es2023 and the run's environment
+ * The host holds the open documents, the declaration files of ECMAScript and the run's environment
  * (libs.json: ./environment.ts), and those of what the site added (./declarations.ts), nothing
  * else: no DOM. An import that is none of the site's is marked. Every
  * file is a module (`moduleDetection: force`), so documents never share a
@@ -33,8 +33,8 @@ const ENVIRONMENT = "/environment.d.ts";
 function compilerOptions(): TS.CompilerOptions {
   const { options, errors } = ts.convertCompilerOptionsFromJson(
     {
-      target: "es2023",
-      lib: ["es2023"],
+      target: "esnext",
+      lib: ["esnext"],
       module: "esnext",
       moduleResolution: "bundler",
       moduleDetection: "force",
@@ -142,7 +142,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
       },
       getCurrentDirectory: () => "/",
-      getDefaultLibFileName: () => `${LIB_DIR}lib.es2023.d.ts`,
+      getDefaultLibFileName: () => `${LIB_DIR}lib.esnext.d.ts`,
       fileExists: (name) => read(name) !== undefined,
       readFile: read,
       directoryExists: (dir) => dir === "/" || dir === "/lib" || folders.has(dir),

@@ -25,13 +25,14 @@ export { version } from "typescript-7";
 export const ENVIRONMENT_FILE = "/environment.d.ts";
 
 /**
- * The options a document is checked and transpiled with: the newest ECMAScript edition,
- * every file a module (`moduleDetection: force`, so documents never share a scope and
- * top-level `await` works), strict, no DOM and no `@types`.
+ * The options a document is checked and transpiled with: the newest ECMAScript edition and what
+ * the supported browsers have of the next (`Temporal`), every file a module (`moduleDetection:
+ * force`, so documents never share a scope and top-level `await` works), strict, no DOM and no
+ * `@types`.
  */
 export const COMPILER_OPTIONS = {
   target: ScriptTarget.ES2026,
-  lib: ["lib.es2026.d.ts"],
+  lib: ["lib.esnext.d.ts"],
   module: ModuleKind.ESNext,
   moduleDetection: ModuleDetectionKind.Force,
   strict: true,

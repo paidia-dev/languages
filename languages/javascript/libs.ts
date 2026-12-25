@@ -1,6 +1,6 @@
 /**
  * Writes `libs.json`, the declaration files the language service reads: the
- * closure of TypeScript's `lib.es2023.d.ts` (no DOM) and ./environment.ts.
+ * closure of TypeScript's `lib.esnext.d.ts` (no DOM), what the supported browsers run, and ./environment.ts.
  * Run by modules/languages/javascript.nix on TypeScript 6.0.3:
  *
  *   node languages/javascript/libs.ts <typescript-dir> <out.json>
@@ -20,7 +20,7 @@ const visit = (name: string) => {
   for (const [, lib] of text.matchAll(/^\/\/\/\s*<reference\s+lib="([^"]+)"\s*\/>/gm))
     visit(`lib.${lib?.toLowerCase()}.d.ts`);
 };
-visit("lib.es2023.d.ts");
+visit("lib.esnext.d.ts");
 files["environment.d.ts"] = ENVIRONMENT;
 
 writeFileSync(out, JSON.stringify({ files }));

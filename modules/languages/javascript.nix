@@ -14,7 +14,7 @@
 #                            lsp.js, run.js and worker-prelude.js, bundled
 #   packages.javascript-compiler
 #                            the typescript 6.0.3 npm package, unpacked
-#   packages.javascript-libs libs.json: the es2023 declaration files and the
+#   packages.javascript-libs libs.json: ECMAScript's declaration files and the
 #                            run's environment (console, timers, workers),
 #                            no DOM
 #   packages.javascript-grammar
@@ -125,8 +125,8 @@ let
           ".cjs"
         ];
         inherit outputs;
-        # The edition that the editor knows; a program has what the reader's browser has.
-        version = "ES2023, TypeScript ${typescriptVersion}";
+        # The language's edition is the one of the reader's browser; this is the editor's tool.
+        version = "TypeScript ${typescriptVersion}";
         grammar = {
           scopeName = "source.js";
           path = "javascript.tmLanguage.json";
@@ -305,11 +305,12 @@ in
             character = 2;
             contains = "console";
           };
+          # Of the 2026 edition, as the browsers have it.
           completion = {
-            text = "console.log(1);\n";
+            text = "Array.from\n";
             line = 0;
-            character = 8;
-            label = "log";
+            character = 10;
+            label = "fromAsync";
           };
           # An inferred type.
           inlayHints = {

@@ -9,7 +9,7 @@ import { ENVIRONMENT } from "../javascript/environment.ts";
 export const TSCONFIG = {
   compilerOptions: {
     target: "es2026",
-    lib: ["es2026"],
+    lib: ["esnext"],
     module: "esnext",
     moduleDetection: "force",
     strict: true,
