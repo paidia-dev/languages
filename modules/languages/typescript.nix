@@ -212,12 +212,22 @@ let
             // lib.optionalAttrs (e ? status) { inherit (e) status; }
           ) examples
           ++ [ (tests.example "ts") ];
-        # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
-        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT";
+        # The package's own code; TypeScript (Apache-2.0) with Go's runtime and modules (BSD-3-Clause; xxh3
+        # BSD-2-Clause) and the declarations of the DOM, made from the standards of WHATWG (CC-BY-4.0) and
+        # W3C; the grammar (MIT).
+        license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC-BY-4.0 AND W3C-20150513";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
         cp ${typescript-workers}/* $out/
+        # tsc.NOTICE.txt has the terms of the specification of background synchronization, whose
+        # declarations TypeScript no longer has (.claude/rules/licences.md).
+        if grep -q 'interface SyncManager' $out/tsc.wasm; then
+          echo "the declarations of background synchronization are back" >&2
+          exit 1
+        fi
+        # The compiler is a Go program, and its notices name Go's licence without the text.
+        tar xzOf ${pkgs.go.src} go/LICENSE > $out/go.LICENSE
         cp ${typescript-grammar}/typescript.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "typescript" ])} $out/LICENSE.grammar
         cp ${root + "/examples"}/* $out/examples/

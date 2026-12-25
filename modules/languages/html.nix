@@ -188,7 +188,9 @@ let
             }) e.files;
           }
         ) language.examples;
-        license = "(MIT OR Apache-2.0) AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND CC0-1.0";
+        license =
+          "(MIT OR Apache-2.0) AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0"
+          + lib.optionalString (id == "html") " AND ISC";
       };
       src = pkgs.runCommand "playground-${id}-files" { } ''
         mkdir -p $out/examples
