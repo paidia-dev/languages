@@ -501,7 +501,7 @@ same way: without them `library(MASS)` is R's own error.
 ## Native checks of a Haskell package
 
 The Haskell package's `passthru.native = { ghc; flags; fileName; }` is what a site's own
-check needs to compile as the page does: the native GHC of the page's version, the `-X`
+check needs to compile as the page does: the newest native release of the page's GHC branch, the `-X`
 flags (the default language and extensions) and the name GHC's messages give the document
 (`fileName`, "Main.hs" unless the engine says otherwise).
 

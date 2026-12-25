@@ -5447,6 +5447,12 @@ with a library whose notice was missing, and most of those with a `license` that
 
 - **Effekt 0.90.0**, built as L25 has it, with new hashes and no other change.
   `import args` gives an empty list, where the program ended in a JavaScript `TypeError`.
+- **Haskell's GHC is the newest build of 9.14 for WebAssembly**, of 6 December 2026, and the manifest's
+  `version` is what it calls itself: `GHC 9.14.1.20261206`. The release 9.14.2 has no build for WebAssembly, and
+  one of our own would be a port to maintain (rule 8). So `outdated` names 9.14.2 until a build of it is
+  published. The Compile output equals native 9.14.2's byte for byte, and `packages.haskell-ghc` is that one.
+  It has an input of its own (`ghc-wasm-meta-haskell`): Koka, Agda, Rzk, ShellCheck, nixfmt, Ruby and Twelf
+  build with the older one and would gain nothing from building again.
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

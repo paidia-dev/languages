@@ -281,8 +281,8 @@ where the language has them, `libraries` and `sources`:
 - `engines.ocaml pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }` adds findlib
   libraries and a dune library of the site's own to the toplevel and to Merlin.
 - `engines.haskell pkgs { libraries = hs: [ hs.lens ]; sources = { mine = ./mine; }; }` adds
-  Hackage packages (at nixpkgs' versions) and local cabal packages. Its native compiler of the
-  same version, with the page's flags and file name, is `passthru.native`.
+  Hackage packages (at nixpkgs' versions) and local cabal packages. The nearest native
+  compiler, with the page's flags and file name, is `passthru.native`.
 - `engines.koka pkgs { sources = { my = ./my; }; }` and `engines.effekt` add modules by name, a
   file or a directory each.
 - `engines.dart pkgs { libraries = [ … ]; sources = { mine = ./mine; }; }` adds Dart packages,

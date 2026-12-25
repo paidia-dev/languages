@@ -24,8 +24,8 @@
 #                             `passthru.native = { ghc; flags; fileName; }' is
 #                             what a native check needs to compile as the page
 #                             does: the compiler, `-X' flags and file name.
-#   packages.haskell-ghc      the native GHC of the version the page runs (the
-#                             manifest's `version'), for a site's own checks
+#   packages.haskell-ghc      the native GHC nearest to the one the page runs, the
+#                             newest release of its branch, for a site's own checks
 #   packages.haskell-workers  worker.js and ghc.mjs, bundled
 #   checks.haskell-compile    the Compile output against that native GHC:
 #                             `ghc -c -v0 -Wall', byte for byte
@@ -48,7 +48,8 @@
 # imports into functions with `new Function'.
 #
 # Everything comes from one pinned compiler: GHC's WebAssembly backend at 9.14
-# (ghc-wasm-meta, the input of that name; _haskell/toolchain.nix). Its library
+# (the input ghc-wasm-meta-haskell; _haskell/toolchain.nix), a dated build of
+# the branch: no release has one for WebAssembly. Its library
 # directory holds the boot libraries' shared objects and interface files and
 # the linker's scripts (dyld.mjs, prelude.mjs, post-link.mjs); the same
 # compiler builds the driver (languages/haskell/driver: Playground.hs, GHC's
@@ -63,7 +64,7 @@
 # the boot libraries', wasi-libc's, libc++'s and libffi's
 # (languages/haskell/LICENSES.md).
 #
-# To move to a newer compiler: move ghc-wasm-meta in flake.nix, then run
+# To move to a newer compiler: move ghc-wasm-meta-haskell in nix/inputs/flake.nix, then run
 # `nix flake check': the driver is rebuilt against the new `ghc' package.
 {
   inputs,
@@ -178,11 +179,11 @@ let
       source = lib.importJSON ../../languages/haskell/source.json;
     }).overrideAttrs
       (old: {
-        # What a site's native check needs to match the page: the compiler of
-        # the version the page runs, the flags, and the file's name.
+        # What a site's native check needs to match the page: the nearest
+        # native compiler, the flags, and the file's name.
         passthru = (old.passthru or { }) // {
           native = {
-            ghc = pkgs.haskell.compiler.ghc914;
+            ghc = pkgs.haskell.compiler.ghc9142;
             inherit flags fileName;
           };
         };
@@ -262,9 +263,9 @@ in
 
         haskell = self.engines.haskell pkgs { };
 
-        # The native GHC of the version the page runs (the manifest's `version'):
-        # a site's own checks compile with the compiler its playgrounds use.
-        haskell-ghc = pkgs.haskell.compiler.ghc914;
+        # The native GHC for a site's own checks: the newest release of the branch
+        # that the page's compiler is a build of.
+        haskell-ghc = pkgs.haskell.compiler.ghc9142;
 
         # The package with lens and optics: what `haskell-packages' checks.
         haskell-lens-optics = self.engines.haskell pkgs {
@@ -288,18 +289,12 @@ in
       };
 
       checks = {
-        # The Compile output against the native compiler of the same version
-        # (`haskell-ghc'): `ghc -c -v0 -Wall' on each file of languages/haskell/compile
+        # The manifest names the compiler as it names itself. The Compile output
+        # against the native compiler (`haskell-ghc'): `ghc -c -v0 -Wall' on each file of languages/haskell/compile
         # as `Main.hs', with the package's default language.
         haskell-compile = nodeCheckWith [ native.ghc toolchain.ghcWasm ] "check-haskell-compile" ''
-          # ghc-wasm-meta's compiler is a dated snapshot of the release
-          # (9.14.1.20260731): the same release is the common prefix.
-          case "$(wasm32-wasi-ghc --numeric-version)" in
-            "$(ghc --numeric-version)"*) ;;
-            *) echo "native $(ghc --numeric-version) and WebAssembly $(wasm32-wasi-ghc --numeric-version) GHC differ" >&2; exit 1 ;;
-          esac
-          [ "GHC $(ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
-            echo "the manifest names another GHC" >&2; exit 1; }
+          [ "GHC $(wasm32-wasi-ghc --numeric-version)" = "$(node -p 'require("${config.packages.haskell}/manifest.json").version')" ] || {
+            echo "the manifest does not name GHC $(wasm32-wasi-ghc --numeric-version)" >&2; exit 1; }
           # A UTF-8 locale, as the in-browser GHC has: the quotes and bullets are Unicode.
           export LC_ALL=C.UTF-8
           mkdir expected

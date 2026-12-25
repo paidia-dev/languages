@@ -44,9 +44,17 @@
 
     # The packaging of GHC's WebAssembly backend, at the commit Koka's own
     # workflow pins. Its flake would bring a second nixpkgs, so only its
-    # package files are used, called with ours (Koka and, later, Haskell).
+    # package files are used, called with ours.
     ghc-wasm-meta = {
       url = "gitlab:haskell-wasm/ghc-wasm-meta/8079eb96bbc63823d99ad8acaff0765532625474?host=gitlab.haskell.org";
+      flake = false;
+    };
+
+    # The same at a later commit, for Haskell alone (its GHC 9.14 of 6 December
+    # 2026): the languages whose compiler is built with 9.10 or 9.12 gain
+    # nothing from building again. A mirror: GHC's own host answers no program.
+    ghc-wasm-meta-haskell = {
+      url = "github:haskell-wasm/ghc-wasm-meta/f82e579926cf0933eeaa094787b6a7a6cfc3c369";
       flake = false;
     };
 

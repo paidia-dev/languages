@@ -5,7 +5,7 @@
  *   node languages/haskell/compile.check.ts <package-dir> <expected-dir>
  *
  * `<expected-dir>` holds `<name>.expected` for each `compile/<name>.hs`: what
- * the same GHC version, native, printed for `ghc -c -v0 -Wall` on the file as
+ * the nearest native GHC printed for `ghc -c -v0 -Wall` on the file as
  * `Main.hs` (the check builds it). The Compile output's text must equal it
  * byte for byte.
  */

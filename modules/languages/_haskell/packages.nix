@@ -15,7 +15,8 @@
 # .cabal file first (their dependencies would otherwise have to be solvable:
 # `vector' has benchmarks that need `tasty'), and so are the build tools the
 # toolchain lacks (languages/haskell/cabal.ts). `allow-newer' and `installed'
-# for GHC's boot libraries are ghc-wasm-meta's own (cabal.project.local).
+# for GHC's boot libraries are ghc-wasm-meta's own (its cabal.project.local in
+# the input ghc-wasm-meta-haskell).
 # Template Haskell (lens uses it) runs through GHC's external interpreter in
 # Node.js, so the packages are built shared.
 {
@@ -120,7 +121,7 @@ pkgs.stdenvNoCC.mkDerivation {
       cat <<'EOF'
     ${flagLines}
     EOF
-      cat ${inputs.ghc-wasm-meta}/cabal.project.local
+      cat ${inputs.ghc-wasm-meta-haskell}/cabal.project.local
     } > cabal.project
 
     export HOME=$TMPDIR CABAL_DIR=$TMPDIR/cabal

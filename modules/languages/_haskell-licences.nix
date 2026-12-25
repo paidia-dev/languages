@@ -10,7 +10,7 @@
 {
   pkgs,
   name,
-  # ghc-wasm-meta's compiler.
+  # The compiler, of the input ghc-wasm-meta or, for Haskell, ghc-wasm-meta-haskell.
   ghcWasm,
   # The language's hackage.nix.
   hackage,
