@@ -100,6 +100,19 @@ const checks: [name: string, check: () => Promise<void>][] = [
     },
   ],
   [
+    "a line on the standard error has its end with it, whatever is printed next",
+    async () => {
+      const { items } = await produce(
+        "run",
+        main('  write (0, *) "one"\n  print *, "two"\n  write (0, *) "three"'),
+      );
+      assert.deepEqual(
+        items.map(({ data }) => (data as { text: string }).text),
+        [" one\n", " two\n", " three\n"],
+      );
+    },
+  ],
+  [
     "a program ends with its status, and says so",
     async () => {
       await fails(main("  print *, 1\n  stop 3"), " 1\n", /^Fortran STOP: code 3\n+$/, []);
@@ -421,6 +434,12 @@ const checks: [name: string, check: () => Promise<void>][] = [
   [
     "the editor in a text with errors: each of them, and the names all the same",
     async () => {
+      const misspelt = pkg.open(main("  integer :: i\n  i = 1\n  pirnt *, i"), {
+        uri: "playground:///check/misspelt.f90",
+      });
+      const typo = await pkg.diagnostics(misspelt);
+      assert.equal(typo.length, 1, JSON.stringify(typo));
+      assert.match(typo[0]?.message ?? "", /^expected .*, .* or /);
       const uri = pkg.open(
         main('  integer :: total, n\n  total = "one"\n  n = 1\n  print *, total, tot'),
         { uri: "playground:///check/faulty.f90" },

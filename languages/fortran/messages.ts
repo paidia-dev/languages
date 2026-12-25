@@ -144,15 +144,41 @@ export function said({ ok, stderr: output, stopped }: Ran, source: Source): Mess
 export const items = (messages: Message[]): Item[] =>
   messages.map(({ text, range }) => stderr(text, range));
 
+/** `expected '='`: of what may stand at a place, the parser says each by itself. */
+const EXPECTED = /^expected (.+)$/;
+
+/** Those of one place as one message, `expected '=>', '(' or '='`; the others as they are. */
+function together(messages: Message[]): Message[] {
+  const places = new Map<string, { of: Message; expected: string[] }>();
+  const all: Message[] = [];
+  for (const message of messages) {
+    const expected = EXPECTED.exec(message.message)?.[1];
+    const place = JSON.stringify(message.range);
+    const known = expected === undefined ? undefined : places.get(place);
+    if (expected !== undefined && known) {
+      if (!known.expected.includes(expected)) known.expected.push(expected);
+      const last = known.expected.at(-1);
+      const others = known.expected.slice(0, -1).join(", ");
+      known.of.message = others === "" ? `expected ${last}` : `expected ${others} or ${last}`;
+      continue;
+    }
+    const of = { ...message };
+    all.push(of);
+    if (expected !== undefined && message.range) places.set(place, { of, expected: [expected] });
+  }
+  return all;
+}
+
 const SEVERITY = { error: 1, warning: 2 } as const;
 const TOP = { line: 0, character: 0 };
 
 /**
  * The same for the editor. A note names its line by its text: the editor may count its lines from
- * after hidden ones. A message without a place in the document stands at its start.
+ * after hidden ones. A message without a place in the document stands at its start. What the parser
+ * expects at one place is one problem.
  */
 export const diagnostics = (messages: Message[], source: Source): Diagnostic[] =>
-  messages.map(({ severity, message, code, range, notes }) => ({
+  together(messages).map(({ severity, message, code, range, notes }) => ({
     range: range ?? { start: TOP, end: TOP },
     severity: SEVERITY[severity],
     source: "flang",
@@ -226,11 +252,12 @@ export class Stderr {
     if (this.#failed) return;
     const from = this.#kept.indexOf(ERROR);
     this.#failed = from >= 0;
-    // Before the error the runtime ends the line.
+    // Before the error the runtime ends the line, in the same write. The end of a line alone does not
+    // wait: a program that says more on the other stream would have it a line too late.
     let end = this.#failed ? from : this.#kept.length;
     if (this.#failed && this.#kept[end - 1] === "\n") end--;
     else if (!this.#failed)
-      for (let n = Math.min(ERROR.length, end); n > 0; n--)
+      for (let n = Math.min(ERROR.length, end); n > 1; n--)
         if (`\n${ERROR}`.startsWith(this.#kept.slice(-n))) {
           end -= n;
           break;

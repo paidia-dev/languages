@@ -148,9 +148,27 @@ test("the runtime's error stands after what the program wrote, with its line", (
     source: range(2, 2, 21),
   });
   expect(shown.join("")).toBe("mine\nfar\n");
+  const each = new Stderr((text) => shown.push(text));
+  shown.length = 0;
+  each.write("one\n");
+  expect(shown).toEqual(["one\n"]);
+  shown.length = 0;
   const stop = new Stderr((text) => shown.push(text));
   stop.write("Fortran STOP: code 3\n");
   expect(stop.end(sourceOf(TEXT))).toBeUndefined();
   expect(stop.saysWhy).toBe(true);
-  expect(shown.join("")).toBe("mine\nfar\nFortran STOP: code 3\n");
+  expect(shown.join("")).toBe("Fortran STOP: code 3\n");
+});
+
+test("what the parser expects at one place is one problem in the editor", () => {
+  const source = sourceOf(TEXT);
+  const expected = (what: string, column = 3) =>
+    `/main.f90:3:${column}: error: expected ${what}\n    a(4) = 1; i = 2**31\n    ^\n`;
+  const text = `error: Could not parse /main.f90\n${expected("'=>'")}${expected("'('")}${expected("'='")}${expected("':'", 9)}`;
+  const found = messages(text, source);
+  expect(found).toHaveLength(4);
+  expect(diagnostics(found, source).map(({ message }) => message)).toEqual([
+    "expected '=>', '(' or '='",
+    "expected ':'",
+  ]);
 });
