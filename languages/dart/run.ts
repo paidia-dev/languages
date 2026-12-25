@@ -13,6 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { type Compile, loadCompiler } from "./compiler.ts";
 import { type Ended, type Execute, loadExecute } from "./execute.ts";
 import { hint } from "./hints.ts";
@@ -43,8 +44,7 @@ function mark({ error, trace }: { error: string; trace: string }, text: string, 
 
 /** What is written on standard error of how a program ended. */
 function ending(said: Ended): string {
-  if ("exit" in said)
-    return said.exit === 0 ? "" : `The program ended with exit code ${said.exit}.\n`;
+  if ("exit" in said) return said.exit === 0 ? "" : `${endedWith(said.exit)}\n`;
   const note = hint(said.error);
   return `Unhandled exception:\n${said.error}\n${said.trace}${note ? `${note}\n` : ""}`;
 }

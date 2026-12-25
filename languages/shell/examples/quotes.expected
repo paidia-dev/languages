@@ -3,6 +3,6 @@
 rm: cannot remove 'my': No such file or directory
 rm: cannot remove 'summer': No such file or directory
 rm: cannot remove 'photo.txt': No such file or directory
-The script exited with status 1.
+The script ended with exit status 1.
 Files
   my summer photo.txt (0 bytes)

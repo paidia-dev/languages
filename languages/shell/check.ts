@@ -85,7 +85,10 @@ function gnu(text: string, stdin = "") {
 /** The same here. */
 async function here(text: string, stdin?: string) {
   const { stdout, stderr } = await produce(text, "run", stdin);
-  return { stdout, status: /The script exited with status (\d+)\.\n$/.exec(stderr)?.[1] ?? "0" };
+  return {
+    stdout,
+    status: /The script ended with exit status (\d+)\.\n$/.exec(stderr)?.[1] ?? "0",
+  };
 }
 
 // The scripts of scripts/ print to standard output what GNU Bash prints, and end with its
@@ -208,7 +211,7 @@ for (const [text, message, status] of REFUSED) {
   const { stdout, stderr } = await produce(`${text}\n`);
   expect(
     `refused: ${text}`,
-    [stdout, stderr.split("\n")[0], stderr.includes(`exited with status ${status}.\n`)],
+    [stdout, stderr.split("\n")[0], stderr.includes(`ended with exit status ${status}.\n`)],
     ["", message, true],
   );
 }
@@ -219,7 +222,7 @@ expect(
   [order.status, order.all],
   [
     "error",
-    "a\nb\nc\nmain.sh: line 1: nope: command not found\nd\nThe script exited with status 3.\n",
+    "a\nb\nc\nmain.sh: line 1: nope: command not found\nd\nThe script ended with exit status 3.\n",
   ],
 );
 
@@ -262,7 +265,7 @@ expect(
   "two scripts at once each have their own input, files, messages and status",
   both.map((ran) => [ran.all, ran.kinds.length]),
   ["a", "b"].map((name) => [
-    `${name} ${name}\n${name}2\nmain.sh: line 1: nope: command not found\nThe script exited with status 3.\n`,
+    `${name} ${name}\n${name}2\nmain.sh: line 1: nope: command not found\nThe script ended with exit status 3.\n`,
     2,
   ]),
 );

@@ -242,6 +242,7 @@ in
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
             # A worker inside a worker, a module from a blob, and the messages that the server must not get.
+            (root + "/../ended.ts")
             (root + "/../gather.ts")
             (root + "/../nested.ts")
             (root + "/../javascript/module.ts")

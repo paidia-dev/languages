@@ -13,6 +13,7 @@ import type { Item, Range } from "@paidia/protocol";
 import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { wasmText } from "../cc/listing.ts";
 import { runProgram } from "../cc/program.ts";
+import { endedWith } from "../ended.ts";
 import { linkerErrors } from "./linker.ts";
 import { type Finding, findings, untouched } from "./messages.ts";
 import { type Asked, asked, type Pass } from "./passes.ts";
@@ -161,7 +162,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (explained) return "error";
-    const why = ended.reason ?? `The program ended with status ${ended.status}`;
+    const why = ended.reason ?? endedWith(ended.status);
     return { status: "error", items: [ending(ansi("stderr", `${why}\n`))] };
   };
 
@@ -184,8 +185,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       items.push(ending(message(place, kind, text, range)));
     switch (ran.kind) {
       case "ended":
-        if (ran.status !== 0)
-          items.push(ending(ansi("stderr", `The program ended with status ${ran.status}\n`)));
+        if (ran.status !== 0) items.push(ending(ansi("stderr", `${endedWith(ran.status ?? 0)}\n`)));
         break;
       case "aborted":
         items.push(ending(ansi("stderr", "Aborted\n")));

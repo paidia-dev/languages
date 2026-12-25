@@ -256,6 +256,24 @@ await check("exit, abort and at_exit end a program as in a terminal", async () =
   assert.deepEqual([done.status, done.out], ["ok", "hi\nbye\n"]);
   const failed = await run('abort "no"\n');
   assert.deepEqual([failed.status, failed.err, failed.diagnostics], ["error", "no\n", []]);
+  for (const [code, status] of [
+    ["exit 3", 3],
+    ["exit! 3", 3],
+    ["exit false", 1],
+    ["exit(-1)", 255],
+  ] as const) {
+    const left = await run(`puts 1\n${code}\n`);
+    assert.deepEqual(
+      [left.status, left.out, left.err],
+      ["error", "1\n", `The program ended with exit status ${status}.\n`],
+      code,
+    );
+  }
+  const raised = await run('raise "boom"\n');
+  assert.equal(raised.err, "main.rb:1:in '<main>': boom (RuntimeError)\n");
+  const unread = await run("def\n");
+  assert.equal(unread.status, "error");
+  assert.doesNotMatch(unread.err, /exit status/);
   const signal = await run("begin\n  raise Interrupt\nensure\n  puts :last\nend\n");
   assert.deepEqual([signal.status, signal.out], ["error", "last\n"]);
   assert.equal(signal.err, "main.rb:2:in '<main>': Interrupt (Interrupt)\n");

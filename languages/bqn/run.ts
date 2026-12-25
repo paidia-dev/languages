@@ -13,6 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { FILE, loadEngine } from "./engine.ts";
 import { diagnostic } from "./places.ts";
 import { plain, statements } from "./tokens.ts";
@@ -68,7 +69,7 @@ async function start(): Promise<Server> {
           };
         }
         if (outcome.exit)
-          return { status: "error", items: [stderr(`exit status ${outcome.exit}\n`)] };
+          return { status: "error", items: [stderr(`${endedWith(outcome.exit)}\n`)] };
         return {
           status: "ok",
           items:

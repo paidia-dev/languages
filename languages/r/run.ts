@@ -18,6 +18,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { allowance, type Printed } from "../gather.ts";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
 import { diagnostics, problems, stopped } from "./messages.ts";
@@ -148,7 +149,7 @@ async function start(): Promise<Server> {
           const { status, reports, saved } = outcome;
           const items: Item[] = saved.map((data) => ({ kind: SVG, data }));
           if (status !== 0 && !reports.some((r) => r.kind === "error")) {
-            const text = `The program exited with status ${status}.\n`;
+            const text = `${endedWith(status)}\n`;
             items.push({ kind: "text/x-ansi", data: { stream: "stderr", text } });
           }
           const data = diagnostics(reports, program, { first, last });

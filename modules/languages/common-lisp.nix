@@ -349,6 +349,7 @@ in
         common-lisp-workers = config.npmTask {
           name = "common-lisp-workers";
           files = [
+            ../../languages/ended.ts
             ../../languages/gather.ts
             ../../languages/nested.ts
             ../../languages/scheme/reader.ts

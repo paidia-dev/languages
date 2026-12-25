@@ -3,7 +3,8 @@
  *
  * `run` executes the program as `ruby main.rb …`, in a fresh Ruby with a fresh file system each
  * time, and streams what it prints as `text/x-ansi`. An uncaught exception ends it with Ruby's own
- * message on stderr, status `error`, and a diagnostic at its place. The reader's input text is the
+ * message on stderr, status `error`, and a diagnostic at its place; an exit status that nothing
+ * explains is told in a sentence (../ended.ts). The reader's input text is the
  * standard input (`gets`, `ARGF`, `$stdin`), their arguments are `ARGV`. `require` finds the
  * libraries a site added (./site.ts) beside Ruby's own.
  *
@@ -20,6 +21,7 @@ import { Directory, type Inode } from "@bjorn3/browser_wasi_shim";
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
+import { endedWith } from "../ended.ts";
 import CHECK from "./check.rb?raw";
 import { addFiles, type Bundle, readFile, runProgram, ToldFile, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
@@ -128,7 +130,8 @@ async function start(): Promise<Server> {
   /** Where a program ended with an error of its own: what Ruby `printed`, and the file system it left. */
   const located = (root: Map<string, Inode>, printed: string, { program, before }: Parts) => {
     const report = readFile(root, "playground/error");
-    if (report !== undefined) return [uncaught(report, program)].filter((d) => d !== undefined);
+    // Empty for an exception at no line of the program.
+    if (report) return [uncaught(report, program)].filter((d) => d !== undefined);
     if (!refused(printed)) return [];
     // With the code before it: a name that is a variable there can change how a line reads.
     const lines = before.split("\n").length - 1;
@@ -157,9 +160,10 @@ async function start(): Promise<Server> {
           print(stream, text);
         };
 
-        let code: number;
+        /** The last byte, which is what a system keeps; none if Ruby stopped. */
+        let status: number | undefined;
         try {
-          code = runProgram(
+          const code = runProgram(
             module,
             root,
             [
@@ -175,14 +179,21 @@ async function start(): Promise<Server> {
               idle: () => emit([]),
             },
           );
+          status = code & 0xff;
         } catch (error) {
           if (!(error instanceof Trap)) throw error;
           write("stderr", stopped(printed, error.deep));
-          code = 1;
         }
         for (const stream of ["stdout", "stderr"] as const)
           write(stream, decoders[stream].decode());
-        if (code === 0) return "ok";
+        if (status === 0) return "ok";
+
+        const words = readFile(root, "playground/aborted");
+        const explained =
+          readFile(root, "playground/error") !== undefined ||
+          refused(printed) ||
+          (words !== undefined && printed.includes(words));
+        if (status !== undefined && !explained) write("stderr", `${endedWith(status)}\n`);
 
         return {
           status: "error",

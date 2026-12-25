@@ -107,7 +107,7 @@ IO.puts(File.read!(Path.expand("~/notes.txt")))
   {
     name: "System.stop ends the program with its status",
     text: 'IO.puts("last")\nSystem.stop(3)\n',
-    prints: "last\nThe program ended with status 3.\n",
+    prints: "last\nThe program ended with exit status 3.\n",
     status: "error",
   },
   {

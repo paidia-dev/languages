@@ -442,7 +442,7 @@ for (const [name, text, status, said, line] of [
     "exit with a status, of which Linux keeps the low byte",
     "nop\nmov x0, #259\nmov w8, #94\nsvc #0",
     "error",
-    "The program exited with code 3.\n",
+    "The program ended with exit status 3.\n",
     undefined,
   ],
   [

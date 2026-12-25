@@ -15,6 +15,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { run } from "./engine.ts";
 import { fileTree } from "./files.ts";
 import { located, SCRIPT, scriptLines } from "./messages.ts";
@@ -72,7 +73,7 @@ async function start(config: Config): Promise<Server> {
         if ("stopped" in outcome) {
           items.push(ended(`${SCRIPT}: ${outcome.stopped}\n`));
         } else if (outcome.status !== 0) {
-          items.push(ended(`The script exited with status ${outcome.status}.\n`));
+          items.push(ended(`${endedWith(outcome.status, "The script")}\n`));
         }
         const ok = "status" in outcome && outcome.status === 0;
         const places = located(script, errors, ok ? 2 : 1);

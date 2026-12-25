@@ -295,6 +295,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "scm") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            ../../languages/ended.ts
             tests.shared
             ../../languages/libraries.ts
           ];

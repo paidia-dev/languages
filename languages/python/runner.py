@@ -721,10 +721,11 @@ async def _run(source, emit, stdin, ask, argv, session, tests=None, report=None)
         error = environment.broken or error
         # A program that ends itself has ended well, but before its tests.
         if isinstance(error, SystemExit) and tests is None:
-            if error.code in (None, 0):
-                return None
-            if not isinstance(error.code, int):
-                print(error.code, file=sys.stderr)
+            if error.code is None or isinstance(error.code, int):
+                # A system keeps the last byte.
+                status = (error.code or 0) & 0xFF
+                return json.dumps({"diagnostics": [], "exit": status}) if status else None
+            print(error.code, file=sys.stderr)
             return json.dumps({"diagnostics": []})
         tb = error.__traceback__
         # Frames of this file and of the parser come before the program's own.

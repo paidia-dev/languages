@@ -2,6 +2,7 @@
  * Runs one compiled program in a .NET runtime (./host/Host.cs is the part inside it), and passes on
  * what it prints as it prints it.
  */
+import { endedWith } from "../ended.ts";
 import { gatherPrints, type Printed } from "../gather.ts";
 import { ABORTED, died } from "./messages.ts";
 import { type Files, startRuntime } from "./runtime.ts";
@@ -125,7 +126,7 @@ export async function runProgram(job: Job, say: (said: Said) => void): Promise<E
   if (held !== "") print("stderr", held);
   // As a shell sees it: the last eight bits.
   const ended = (over ?? code) & 0xff;
-  if (ended !== 0 && ended !== ABORTED) note(`Exit code ${ended}.\n`);
+  if (ended !== 0 && ended !== ABORTED) note(`${endedWith(ended)}\n`);
   prints.flush();
   return { code: ended, errors };
 }

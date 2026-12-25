@@ -65,12 +65,12 @@ int main() { printf("before"); return deep(0); }
   {
     name: "an exit status other than 0 is an error",
     text: "int main() { return 3; }\n",
-    want: ["error", "The program ended with status 3"],
+    want: ["error", "The program ended with exit status 3."],
   },
   {
     name: "an exit status is cut to 8 bits, as a shell does",
     text: "int main() { return -1; }\n",
-    want: ["error", "The program ended with status 255"],
+    want: ["error", "The program ended with exit status 255."],
   },
   {
     name: "a function that nothing defines, where it is called",

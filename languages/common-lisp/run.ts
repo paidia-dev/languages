@@ -13,6 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { Lines } from "../scheme/reader.ts";
 import { loadExecute } from "./execute.ts";
 import { definitions } from "./names.ts";
@@ -209,7 +210,7 @@ async function start(): Promise<Server> {
         if (end.ending && "exit" in end.ending && end.ending.exit !== 0)
           return {
             status: "error",
-            items: [ended(`The program ended itself with code ${end.ending.exit}\n`)],
+            items: [ended(`${endedWith(end.ending.exit)}\n`)],
           };
         return "ok";
       },

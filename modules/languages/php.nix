@@ -258,12 +258,15 @@ in
       package = mkPackage pkgs;
       built = php pkgs;
       # The workers' sources, without tests and checks.
-      sources = lib.fileset.fileFilter (
-        f:
-        (f.hasExt "ts" || f.name == "stubs.php")
-        && !lib.hasSuffix ".test.ts" f.name
-        && !lib.hasSuffix ".check.ts" f.name
-      ) root;
+      sources = lib.fileset.unions [
+        (lib.fileset.fileFilter (
+          f:
+          (f.hasExt "ts" || f.name == "stubs.php")
+          && !lib.hasSuffix ".test.ts" f.name
+          && !lib.hasSuffix ".check.ts" f.name
+        ) root)
+        ../../languages/ended.ts
+      ];
     in
     {
       packages = {

@@ -232,7 +232,7 @@ defmodule :playground_elixir do
   defp result({:status, 0}, found, _), do: %{status: :ok, diagnostics: found}
 
   defp result({:status, status}, found, _),
-    do: %{status: :error, text: "The program ended with status #{status}.\n", diagnostics: found}
+    do: %{status: :error, halted: status, diagnostics: found}
 
   defp result({kind, reason, stack}, found, file), do: failed(kind, reason, stack, found, file)
 

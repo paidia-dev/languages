@@ -401,6 +401,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix "check.ts" f.name
             ) root)
+            ../../languages/ended.ts
             (root + "/shellcheck.ts")
           ];
           script = ''

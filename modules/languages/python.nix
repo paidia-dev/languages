@@ -540,6 +540,7 @@ in
           name = "python-workers";
           files = [
             tests.shared
+            ../../languages/ended.ts
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "py") && !lib.hasSuffix ".test.ts" f.name
             ) root)

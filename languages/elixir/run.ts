@@ -10,7 +10,7 @@
 import { serve, type Server } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
 import { type Answer, type Finding, Halted } from "../erlang/machine.ts";
-import { ended, placed, runner, written } from "../erlang/output.ts";
+import { ended, placed, runner, why, written } from "../erlang/output.ts";
 import { program } from "../erlang/places.ts";
 import { FILE, startElixir } from "./machine.ts";
 
@@ -72,12 +72,12 @@ async function serveOutputs(): Promise<Server> {
         }
         if (report.ended)
           return { status: checks.close(TESTS), items: marked([...found.values()]) };
-        const why = answer.text?.trim() || "The program ended here.";
-        if (report.stop(why)) return { status: "error", items: marked([...found.values()]) };
+        const reason = why(answer)?.trim() || "The program ended here.";
+        if (report.stop(reason)) return { status: "error", items: marked([...found.values()]) };
         // It never came to a test.
         const own = marked((answer.diagnostics ?? []).filter((d) => d.severity === 1));
         if (own.length > 0) return { status: "error", items: own };
-        checks.add({ name: TESTS, ok: false, message: answer.tests ?? why });
+        checks.add({ name: TESTS, ok: false, message: answer.tests ?? reason });
         return "error";
       },
       quoted: async ({ document, signal }) => {

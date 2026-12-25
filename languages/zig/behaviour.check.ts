@@ -224,7 +224,11 @@ pub fn main() !void {
       const deep =
         "fn deep(n: u64) u64 {\n    var room: [64]u64 = @splat(n);\n    _ = &room;\n    return deep(n + 1) + room[@intCast(n % 64)];\n}";
       await fails(main('    std.debug.print("{d}", .{deep(0)});', deep), /The stack is full/);
-      await fails(main("    std.process.exit(3);"), /^The program ended with status 3\.\n$/, []);
+      await fails(
+        main("    std.process.exit(3);"),
+        /^The program ended with exit status 3\.\n$/,
+        [],
+      );
       await fails(
         main(
           "    const all = try std.heap.page_allocator.alloc(u8, 3 << 30);\n    @memset(all, 0);",

@@ -4,6 +4,7 @@
  * `playground.write`, what Z3 prints, and the few WASI functions its C library reaches: a clock,
  * its C streams, and an empty environment. Both workers bundle this file.
  */
+import { endedWith } from "../ended.ts";
 
 /** One of Z3's own errors or notes, at a line (from 1) and a column of the text it was given. */
 export interface Message {
@@ -54,8 +55,17 @@ export interface Engine {
   open(purpose: "check" | "run"): Context;
 }
 
-/** Z3 ended: out of memory, or its stack or the browser's is full. The context is gone. */
+/**
+ * Z3 ended: out of memory, or its stack or the browser's is full. The context is gone. The message has
+ * no full stop: it stands inside other sentences.
+ */
 export class Ended extends Error {}
+
+/** What to throw when Z3 ended itself with this exit status. */
+export const endedItself = (status: number): Ended =>
+  new Ended(
+    status === OUT_OF_MEMORY ? "out of memory" : endedWith(status, "Z3").replace(/\.$/, ""),
+  );
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -254,10 +264,7 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
           // A trap leaves the module in no known state: it is not used again.
           const code = instance.exitCode();
           instance = undefined;
-          if (code !== undefined)
-            throw new Ended(
-              code === OUT_OF_MEMORY ? "out of memory" : `Z3 ended with code ${code}`,
-            );
+          if (code !== undefined) throw endedItself(code);
           throw new Ended(
             error instanceof RangeError || /stack|recursion|out of bounds/i.test(String(error))
               ? "the terms are nested too deeply"

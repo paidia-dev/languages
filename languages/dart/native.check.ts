@@ -44,7 +44,7 @@ try {
       encoding: "utf8",
       timeout: 60_000,
     });
-    const code = native.status ? `The program ended with exit code ${native.status}.\n` : "";
+    const code = native.status ? `The program ended with exit status ${native.status}.\n` : "";
     const wanted = {
       stdout: native.stdout,
       // An error that nothing caught ends a program with 255, and says so itself.

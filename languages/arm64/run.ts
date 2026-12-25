@@ -13,6 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { LastRuns } from "../last-run.ts";
 import type { Problem, Program } from "./assembler.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
@@ -106,7 +107,7 @@ function report(
     case "exit":
       return outcome.code === 0
         ? ok()
-        : { status: "error", items: [stderr(`The program exited with code ${outcome.code}.`)] };
+        : { status: "error", items: [stderr(endedWith(outcome.code))] };
     case "itself":
       return ok(`Stopped: the branch on ${line(outcome.at)} goes to itself.`);
     case "input":

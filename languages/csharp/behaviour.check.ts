@@ -52,7 +52,10 @@ await check("what one thread makes different is said", async () => {
 
 await check("how a program ends", async () => {
   const exit = await run('Console.Write("a"); Environment.Exit(300); Console.Write("b");');
-  assert.deepEqual([exit.status, exit.out, exit.err], ["error", "a", "Exit code 44.\n"]);
+  assert.deepEqual(
+    [exit.status, exit.out, exit.err],
+    ["error", "a", "The program ended with exit status 44.\n"],
+  );
   assert.ok(exit.items.at(-1)?.id, "what is said of the end is kept apart");
   assert.equal((await run("Environment.ExitCode = 5; return 0;")).status, "ok");
   assert.equal((await run("return 0;")).status, "ok");

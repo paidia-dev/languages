@@ -10,6 +10,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { available, type Library, listLibraries } from "../libraries.ts";
 import { programModule } from "../program-module.ts";
 import { type Compiler, loadCompiler, type Request } from "./compiler.ts";
@@ -73,7 +74,7 @@ function start(
   /** What the end of a program says beyond what the program has said itself. */
   const why = ({ status, error }: Ended, errors: Stderr, places: Places): Item[] => {
     if (errors.saysWhy || (status === 0 && error === undefined)) return [];
-    if (error === undefined) return [stderr(`The program ended with status ${status}.\n`)];
+    if (error === undefined) return [stderr(`${endedWith(status)}\n`)];
     const { text, range } = errors.trace(
       places.calls(error instanceof Error ? (error.stack ?? "") : ""),
     );

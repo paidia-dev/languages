@@ -246,7 +246,7 @@ for (const [name, text, places] of shapes)
 expect("exit's status is told", await run("<?php echo 'a'; exit(3);"), {
   status: "error",
   stdout: "a",
-  stderr: "The program exited with status 3.\n",
+  stderr: "The program ended with exit status 3.\n",
 });
 expect(
   "exit() is no error",
@@ -284,7 +284,7 @@ expect(
   },
 );
 expect("a status is one byte", await run("<?php exit(-1);"), {
-  stderr: "The program exited with status 255.\n",
+  stderr: "The program ended with exit status 255.\n",
 });
 expect("256 is 0", await run("<?php exit(256);"), { status: "ok", stderr: "" });
 expect(

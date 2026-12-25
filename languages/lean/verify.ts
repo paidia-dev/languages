@@ -291,7 +291,7 @@ async function checkBehaviour(): Promise<void> {
   expect(
     "input: an exit code other than 0 is an error",
     exited.status === "error" &&
-      itemsToText(exited.items) === "bye\n4:1 error: main exited with code 3\n",
+      itemsToText(exited.items) === "bye\n4:1 error: The program ended with exit status 3.\n",
     () => JSON.stringify(exited),
   );
 }

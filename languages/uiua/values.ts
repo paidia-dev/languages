@@ -5,6 +5,7 @@
  */
 import type { Diagnostic, Position } from "@paidia/worker";
 import type { Item } from "@paidia/protocol";
+import { endedWith } from "../ended.ts";
 import type { Outcome } from "./engine.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
@@ -33,7 +34,7 @@ export function valueItems(values: Outcome["values"]): Item[] {
  */
 export function remarkItems({ report, exit, diagnostics }: Outcome, firstLine: number): Item[] {
   const items: Item[] = [];
-  const text = exit ? `exit status ${exit}` : report?.trimEnd();
+  const text = exit ? endedWith(exit) : report?.trimEnd();
   if (text)
     items.push({
       kind: "text/x-ansi",

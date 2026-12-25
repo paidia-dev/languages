@@ -71,7 +71,7 @@ expect(
 expect(
   "•Exit keeps what was printed",
   await produce('•Out "before"\n•Exit 3\n•Out "after"\n'),
-  "error: before\nexit status 3\n",
+  "error: before\nThe program ended with exit status 3.\n",
 );
 expect(
   "the devices behind the two streams are the run's output",

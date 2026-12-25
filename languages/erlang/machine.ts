@@ -2,6 +2,8 @@
  * What a package asks of a virtual machine of Erlang's: one request at a time to
  * `playground.erl`, in JSON, on either of the two (atomvm.ts, popcorn.ts).
  */
+import { endedWith } from "../ended.ts";
+
 export type Stream = "stdout" | "stderr";
 
 export type Request =
@@ -38,6 +40,8 @@ export interface Answer {
   status?: "ok" | "error" | "compile" | "nothing";
   /** What the language says of the failure, or the text asked for. */
   text?: string;
+  /** The program ended itself with this status, which is not 0. */
+  halted?: number;
   /** What the compiler found, or where in the program an exception began. */
   diagnostics?: Finding[];
   /** What is wrong with the page's tests, outside of any test. */
@@ -64,7 +68,7 @@ export interface Machine {
  */
 export class Halted extends Error {
   constructor(how: number | string) {
-    super(typeof how === "number" ? `The program ended with status ${how}.` : how);
+    super(typeof how === "number" ? endedWith(how) : how);
     this.normal = how === 0;
   }
   readonly normal: boolean;

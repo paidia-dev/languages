@@ -72,7 +72,10 @@ it("ends with the program's exit code, and drops what comes after its end", asyn
     write("stdout", "a");
     throw left(300);
   });
-  expect(exit.said).toEqual([printed("stdout", "a"), { note: "Exit code 44.\n" }]);
+  expect(exit.said).toEqual([
+    printed("stdout", "a"),
+    { note: "The program ended with exit status 44.\n" },
+  ]);
   const aborted = await ran((page, write) => {
     write("stderr", "why\n");
     page.over(134);

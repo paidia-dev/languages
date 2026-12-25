@@ -107,6 +107,18 @@ await expect(
   "EOFError: EOF when reading a line\nThe program reads input, and there was none: if the page has a field for it, type it there before Run.\n",
   "error",
 );
+await expect(
+  "a program that ends with another status than 0 says so",
+  () => stdout("import sys\nprint(1)\nsys.exit(3)\n", {}),
+  "1\nThe program ended with exit status 3.\n",
+  "error",
+);
+await expect(
+  "one that ends with words of its own says only them",
+  () => stdout('import sys\nsys.exit("no file")\n', {}),
+  "no file\n",
+  "error",
+);
 await pkg.close();
 
 /** What a program shows that asks a reader who has these lines. */

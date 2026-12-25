@@ -204,7 +204,7 @@ program(Stack) -> [F || F <- lists:takewhile(fun(F) -> element(1, F) =/= ?MODULE
 
 outcome({returned, _}, _) -> #{status => ok};
 outcome({halt, 0}, _) -> #{status => ok};
-outcome({halt, S}, _) -> #{status => error, text => text(io_lib:format("The program ended with status ~w.\n", [S]))};
+outcome({halt, S}, _) -> #{status => error, halted => S};
 outcome({killed, _, Reason}, _) -> #{status => error, text => text(["** ", format(exit, Reason, []), "\n"])};
 outcome({Class, Reason, Stack}, File) ->
     Text = text(format(Class, Reason, Stack)),

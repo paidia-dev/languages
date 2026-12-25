@@ -14,6 +14,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
 import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
@@ -116,7 +117,7 @@ function report(
   if (outcome.by === "exit" && outcome.status !== 0)
     return {
       status: "error",
-      items: [...warned, stderr(`The program exited with status ${outcome.status}.`)],
+      items: [...warned, stderr(endedWith(outcome.status))],
     };
   return {
     status: "ok",

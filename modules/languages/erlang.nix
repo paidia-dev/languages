@@ -341,6 +341,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            ../../languages/ended.ts
           ];
           script = "node languages/erlang/build.ts $TMPDIR/workers languages/erlang/{lsp,run}-{beam,atomvm}.ts";
           installPhase = "cp -r $TMPDIR/workers $out";

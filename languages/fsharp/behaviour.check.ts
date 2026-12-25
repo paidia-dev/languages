@@ -18,7 +18,10 @@ const complete = async (text: string) =>
 
 await check("how a program ends", async () => {
   const exit = await run('printfn "a"\nexit 300\nprintfn "b"\n');
-  assert.deepEqual([exit.status, exit.out, exit.err], ["error", "a\n", "Exit code 44.\n"]);
+  assert.deepEqual(
+    [exit.status, exit.out, exit.err],
+    ["error", "a\n", "The program ended with exit status 44.\n"],
+  );
   const main = await run('[<EntryPoint>]\nlet main args = printfn "%d" args.Length; 0\n', {
     argv: ["x"],
   });

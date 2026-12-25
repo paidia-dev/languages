@@ -6,6 +6,7 @@
  * would. Pure, so that unit tests import it.
  */
 import { MOST_RUN, within } from "../_remote/messages.ts";
+import { endedWith } from "../ended.ts";
 
 export interface Position {
   line: number;
@@ -115,7 +116,7 @@ export function runner(stdin: string, argv: readonly string[]): string {
     `  let input ← IO.mkRef ({ data := ${leanString(stdin)}.toUTF8 } : IO.FS.Stream.Buffer)`,
     "  let _ ← IO.setStdin (IO.FS.Stream.ofBuffer input)",
     `  let code ← «paidia».run.Main.run _root_.main [${argv.map(leanString).join(", ")}]`,
-    '  if code ≠ 0 then throw (IO.userError s!"main exited with code {code}")',
+    `  if code ≠ 0 then throw (IO.userError s!"${endedWith("{code}")}")`,
     "",
   ].join("\n");
 }

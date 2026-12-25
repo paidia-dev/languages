@@ -285,7 +285,7 @@ bottom 601
 [1] "end"
 `,
   );
-  assert.equal(err, "Warning message:\nIn w(n - 1) : low\nThe program exited with status 3.\n");
+  assert.equal(err, "Warning message:\nIn w(n - 1) : low\nThe program ended with exit status 3.\n");
   assert.deepEqual([status, lines(found)], ["error", [[11, "low"]]]);
 });
 
@@ -311,7 +311,7 @@ await check(
 await check("quit() ends the program with its status", async () => {
   assert.equal((await run("cat('a'); quit(); cat('b')\n")).status, "ok");
   const { status, err } = await run("quit(status = 3)\n");
-  assert.deepEqual([status, err], ["error", "The program exited with status 3.\n"]);
+  assert.deepEqual([status, err], ["error", "The program ended with exit status 3.\n"]);
 });
 
 await check("nothing of a run reaches the next, whatever it did", async () => {

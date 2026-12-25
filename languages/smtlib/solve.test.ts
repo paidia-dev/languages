@@ -1,6 +1,6 @@
 import type { Item } from "@paidia/protocol";
 import { expect, test, vi } from "vitest";
-import { type Answer, type Context, Ended, type Engine } from "./engine.ts";
+import { type Answer, type Context, Ended, type Engine, endedItself } from "./engine.ts";
 import { LIMIT_MS } from "./messages.ts";
 import { type Part, Solve } from "./solve.ts";
 
@@ -203,21 +203,22 @@ test("a solve that a new run replaces tells who still reads it, before the next 
   await other;
 });
 
-test("without memory for another Z3, every output says so", async () => {
+test.each([
+  [
+    new Ended("the browser has no memory for another Z3"),
+    "the browser has no memory for another Z3",
+  ],
+  [endedItself(3), "Z3 ended with exit status 3"],
+])("if Z3 cannot go on, every output says why: %s", async (error, why) => {
   const engine: Engine = {
     version: "0",
     open: () => {
-      throw new Ended("the browser has no memory for another Z3");
+      throw error;
     },
   };
   const solve = new Solve(engine, "(check-sat)", 0);
   expect((await part(solve, "run")).shown).toEqual([
-    {
-      stream: "stderr",
-      text: '(error "the browser has no memory for another Z3; the script ends here")\n',
-    },
+    { stream: "stderr", text: `(error "${why}; the script ends here")\n` },
   ]);
-  expect((await part(solve, "core")).shown).toEqual([
-    "No unsat core: the browser has no memory for another Z3.\n",
-  ]);
+  expect((await part(solve, "core")).shown).toEqual([`No unsat core: ${why}.\n`]);
 });

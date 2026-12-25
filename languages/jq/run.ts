@@ -15,6 +15,7 @@
  */
 import { type Item, parseAnsi } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { run } from "./engine.ts";
 import { asArgument, countLines, readMessages } from "./messages.ts";
 
@@ -101,7 +102,7 @@ async function start(): Promise<Server> {
         else if (onNull && status !== NO_FILE && nothingBut("null", printed))
           items.push(text("stderr", NOTE));
         if (status !== 0 && silent && !problems)
-          items.push(text("stderr", `jq ended with exit status ${status}.\n`));
+          items.push(text("stderr", `${endedWith(status, "jq")}\n`));
         return { status: status === 0 ? "ok" : "error", items };
       },
     },

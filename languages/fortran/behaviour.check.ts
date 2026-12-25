@@ -105,7 +105,7 @@ const checks: [name: string, check: () => Promise<void>][] = [
       await fails(main("  print *, 1\n  stop 3"), " 1\n", /^Fortran STOP: code 3\n+$/, []);
       assert.equal((await run(main("  stop"))).status, "ok");
       await fails(main('  error stop "no " // "way"'), "", /^Fortran ERROR STOP: no way\n$/);
-      await fails(main("  call exit(4)"), "", /^The program ended with status 4\.\n$/);
+      await fails(main("  call exit(4)"), "", /^The program ended with exit status 4\.\n$/);
     },
   ],
   [

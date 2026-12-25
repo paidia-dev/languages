@@ -28,6 +28,7 @@
 import type { Item, Range } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
+import { endedWith } from "../ended.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
@@ -171,7 +172,7 @@ async function start(): Promise<Server> {
               ? "ok"
               : {
                   status: "error",
-                  items: [ending(`The program exited with code ${answer.exit}.\n`)],
+                  items: [ending(`${endedWith(answer.exit)}\n`)],
                 };
           }
         }

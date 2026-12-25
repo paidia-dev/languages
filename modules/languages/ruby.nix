@@ -325,6 +325,7 @@ in
               f: (f.hasExt "ts" || f.hasExt "rb") && !lib.hasSuffix ".test.ts" f.name
             ) root)
             tests.shared
+            ../../languages/ended.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];

@@ -5,6 +5,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext, Produced, TextDocument } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import {
   type Answer,
   type Finding,
@@ -52,10 +53,15 @@ export function written(print: (stream: Stream, text: string) => void) {
     print(stream, decoders[stream].decode(bytes, { stream: true }));
 }
 
+/** Why a run failed, in words. */
+export const why = ({ halted, text }: Answer): string | undefined =>
+  halted === undefined ? text : endedWith(halted);
+
 /** What failed, for the output's pane, and what was found at its places in the text. */
 export function ended(answer: Answer, document: TextDocument, source: string): Produced {
   const ok = answer.status === "ok";
-  const items: Item[] = answer.text && !ok ? [failure(answer.text)] : [];
+  const text = why(answer);
+  const items: Item[] = text && !ok ? [failure(text)] : [];
   const found = placed(answer.diagnostics ?? [], document, source);
   if (found.length > 0) items.push({ kind: DIAGNOSTICS, data: found });
   return { status: ok ? "ok" : "error", items };

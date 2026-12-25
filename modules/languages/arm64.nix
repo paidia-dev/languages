@@ -314,7 +314,10 @@ in
               "scan.ts"
               "show.ts"
             ]
-            ++ [ ../../languages/last-run.ts ];
+            ++ [
+              ../../languages/ended.ts
+              ../../languages/last-run.ts
+            ];
           script = "node languages/arm64/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
         };

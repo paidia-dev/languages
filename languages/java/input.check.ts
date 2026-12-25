@@ -255,7 +255,7 @@ await expect(
     pkg.notify("textDocument/didClose", { textDocument: { uri } });
     return `${status}: ${items.map((i) => `${i.id}|${(i.data as { text: string }).text}`).join("; ")}`;
   },
-  "error: undefined|half; end|The program ended with exit code 3.\n",
+  "error: undefined|half; end|The program ended with exit status 3.\n",
 );
 await expect(
   "what javac said of a program is the answer, also when javac then fails",

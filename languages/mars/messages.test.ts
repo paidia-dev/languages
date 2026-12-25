@@ -117,7 +117,7 @@ test.each([
 /** How a program ended by the simulator's word, and what is said of it: no more than that. */
 test.each([
   [{ by: "exit", code: 0 }, "ok", ""],
-  [{ by: "exit", code: 3 }, "error", "The program ended with code 3.\n"],
+  [{ by: "exit", code: 3 }, "error", "The program ended with exit status 3.\n"],
   [
     { by: "end" },
     "ok",

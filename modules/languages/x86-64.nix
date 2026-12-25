@@ -381,7 +381,10 @@ in
       packages = lib.mapAttrs (id: language: mkPackage id language pkgs { }) languages;
 
       # Everything of both packages but their tests.
-      code = lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root;
+      code = lib.fileset.unions [
+        (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+        ../../languages/ended.ts
+      ];
     in
     {
       packages = packages // {

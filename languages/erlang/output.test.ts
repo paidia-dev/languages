@@ -122,7 +122,7 @@ test("a virtual machine that ends by itself fails its run, and another is made",
   const a = ask(request("a"), never);
   await settled();
   made[0]?.fail(new Halted(3));
-  await expect(a).rejects.toThrow("ended with status 3");
+  await expect(a).rejects.toThrow("ended with exit status 3");
   expect(seen()).toEqual(["a ended", ""]);
 });
 

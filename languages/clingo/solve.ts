@@ -10,6 +10,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type FollowWithin, type Job, launchWithin, type Said } from "../command.ts";
+import { endedWith } from "../ended.ts";
 import type { Start } from "../shared-run.ts";
 import { code, count, ending, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
 import { Found, type Report } from "./found.ts";
@@ -148,7 +149,7 @@ export function solve(engine: Engine, input: Input): Start<Part> {
         const failed = failure(status, found.ended);
         sink.emit("run", marks(messages, input.text));
         if (failed && !known(status))
-          sink.emit("run", [ending(`clingo ended with status ${status}.\n`)]);
+          sink.emit("run", [ending(`${endedWith(status, "clingo")}\n`)]);
         found.finish(
           failed ? "clingo found an error, which the first output shows" : undefined,
           failed,

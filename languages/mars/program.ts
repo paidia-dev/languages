@@ -1,5 +1,6 @@
 /** A program that ran: what its outputs show, and what to say of how it ended. */
 import type { Item } from "@paidia/protocol";
+import { endedWith } from "../ended.ts";
 import { assemble, type Problem } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
@@ -126,7 +127,7 @@ export function report(
     case "exit":
       return outcome.code === 0
         ? { status: "ok", items: [] }
-        : { status: "error", items: [stderr(`The program ended with code ${outcome.code}.`)] };
+        : { status: "error", items: [stderr(endedWith(outcome.code))] };
     case "breakpoint":
       return note(`Stopped by \`ebreak\` on ${lineAt(program.programCounter - 4)}.`);
     case "end":

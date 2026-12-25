@@ -71,7 +71,7 @@ test("Shell runs a script, answers hover and completion, and shows ShellCheck's 
   const failed = await run("fail", "echo before\nnope >&1\necho after >&2\nexit 4\n");
   expect(failed.status).toBe("error");
   expect(failed.text).toBe(
-    "before\nmain.sh: line 2: nope: command not found\nafter\nThe script exited with status 4.\n",
+    "before\nmain.sh: line 2: nope: command not found\nafter\nThe script ended with exit status 4.\n",
   );
   expect(failed.others).toContain("application/vnd.playground.diagnostics+json");
 

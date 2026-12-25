@@ -80,7 +80,7 @@ for (const file of readdirSync(texts)
   const [, printed = "", status = ""] = /^(.*)\n(\d+)\n$/s.exec(read(`${name}.out`)) ?? [];
   const compare = async (how: string, output: string, options = {}) => {
     const { ended, stdout, stderr } = await produce(output, text, options);
-    const left = /The program ended with status (\d+)/.exec(stderr)?.[1];
+    const left = /The program ended with exit status (\d+)/.exec(stderr)?.[1];
     same(
       `${name}, ${how}`,
       `${stdout}\n${left ?? (ended === "ok" ? "0" : stderr)}`,

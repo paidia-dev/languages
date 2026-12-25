@@ -158,6 +158,6 @@ end
     name: "a program that ends before the tests has passed none",
     code: "System.halt(0)\n",
     tests: "defmodule XTest do\n  use ExUnit.Case\nend\n",
-    gives: "error\nFAIL tests.exs: The program ended with status 0.",
+    gives: "error\nFAIL tests.exs: The program ended with exit status 0.",
   },
 ]);

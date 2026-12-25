@@ -127,7 +127,7 @@ test("x86-64 assembly in the GNU syntax: `main`, both orders of the operands, an
   test.setTimeout(120_000);
   const uri = "playground:///x86-64-gas/main.s";
   const { editor, items } = await start(page, "x86-64-gas", uri, GNU);
-  expect(await items("run", GNU)).toMatch(/^error .*The program exited with status 42\./);
+  expect(await items("run", GNU)).toMatch(/^error .*The program ended with exit status 42\./);
   expect(await items("listing", GNU)).toContain("48 6b c3 07     imulq $7, %rbx, %rax");
   expect(
     await items("run", ".intel_syntax noprefix\n.globl main\nmain: xor eax, eax\n div eax\n"),

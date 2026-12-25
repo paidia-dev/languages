@@ -375,6 +375,7 @@ in
           name = "r-workers";
           files = [
             workers
+            (root + "/../ended.ts")
             (root + "/../gather.ts")
           ];
           script = "node languages/r/build.ts $TMPDIR/workers";

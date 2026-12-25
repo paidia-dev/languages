@@ -188,7 +188,7 @@ ran() -> io:format("ran ~n").
   {
     name: "init:stop ends the program with its status",
     text: 'main(_) -> io:format("last"), init:stop(3).\n',
-    prints: "lastThe program ended with status 3.\n",
+    prints: "lastThe program ended with exit status 3.\n",
     status: "error",
   },
   {
@@ -248,7 +248,7 @@ count() ->
     exit(whereis(playground), kill),
     receive never -> ok end.
 `,
-    prints: "extraThe program ended with status 1.\n",
+    prints: "extraThe program ended with exit status 1.\n",
     status: "error",
   },
   {

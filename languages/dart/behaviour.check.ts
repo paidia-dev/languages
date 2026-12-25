@@ -160,7 +160,7 @@ expect(
   await run(
     "import 'dart:io';\nimport 'dart:async';\nvoid main() {\n  Timer(Duration(seconds: 50), () => print('never'));\n  stdout.write('end');\n  try {\n    exit(259);\n  } catch (e) {\n    print(e);\n  } finally {\n    print('finally');\n  }\n}\n",
   ),
-  "error\nend\n! The program ended with exit code 3.\n",
+  "error\nend\n! The program ended with exit status 3.\n",
 );
 expect(
   "a text in pieces of a character is whole",

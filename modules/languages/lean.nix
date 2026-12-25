@@ -214,6 +214,7 @@ in
           name = "lean-remote";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/ended.ts
             ../../languages/_remote/child.ts
             ../../languages/_remote/messages.ts
             ../../languages/_remote/build.ts

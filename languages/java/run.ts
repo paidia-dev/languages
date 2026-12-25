@@ -17,6 +17,7 @@
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
+import { endedWith } from "../ended.ts";
 import { listClass } from "./bytecode.ts";
 import { composed, mistakes, TESTS, testLauncher, testsIn, withMain } from "./check.ts";
 import { type Compiled, type Java, loadCompiler, type TeaVMProblem } from "./compiler.ts";
@@ -111,7 +112,7 @@ function ending(
   if (outcome.ended === "exit")
     return {
       status: "error" as const,
-      items: [printed(`The program ended with exit code ${outcome.code}.`)],
+      items: [printed(endedWith(outcome.code))],
     };
   if (outcome.ended === "stopped")
     return { status: "error" as const, items: [printed(stopped(outcome.error))] };

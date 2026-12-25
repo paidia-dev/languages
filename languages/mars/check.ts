@@ -533,7 +533,7 @@ b: .space 8
   same(
     "what it writes to 2, and the code it ends with",
     [errors.status, errors.stdout, errors.stderr],
-    ["error", "", "textThe program ended with code 3.\n"],
+    ["error", "", "textThe program ended with exit status 3.\n"],
   );
 }
 if (riscv) {

@@ -2,6 +2,7 @@
  * A run of the reader's program: Chez Scheme (./chez.ts) compiles what the Idris compiler wrote
  * and runs it, once, on files in memory of its own. What it prints is handed on as it prints.
  */
+import { endedWith } from "../ended.ts";
 import { isFull, startChez } from "./chez.ts";
 import type { Parts } from "./parts.ts";
 
@@ -41,8 +42,7 @@ function refusal(why: string): string {
 }
 
 /** What an exit status says, of which a system keeps the last eight bits. */
-const ended = (status: number): string =>
-  (status & 255) === 0 ? "" : `The program ended with exit status ${status & 255}.`;
+const ended = (status: number): string => ((status & 255) === 0 ? "" : endedWith(status & 255));
 
 /** Why the program ended without a word of Chez Scheme, in words for a reader of Idris. */
 function broken(error: unknown): string {

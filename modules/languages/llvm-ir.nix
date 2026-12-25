@@ -447,6 +447,7 @@ in
           name = "llvm-ir-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/ended.ts
             (lib.fileset.unions (
               map (name: ../../languages/cc + "/${name}.ts") [
                 "commands"

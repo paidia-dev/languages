@@ -71,7 +71,7 @@ test("Erlang runs a program, answers hover and completion, and shows a compile e
     status: "error",
     streamed: expect.stringContaining("last words"),
   });
-  expect(halted.result).toContain("ended with status 3");
+  expect(halted.result).toContain("ended with exit status 3");
 
   await expectLongPrint(
     page,

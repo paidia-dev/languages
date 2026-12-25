@@ -24,7 +24,7 @@ for (const file of readdirSync(programs).sort()) {
   const wanted = (of: string) => readFileSync(join(results, `${name}.${of}`), "utf8");
   const code = Number(wanted("code"));
   const got = await run(readFileSync(join(programs, file), "utf8"), given);
-  const err = wanted("err") + (code === 0 || code === 134 ? "" : `Exit code ${code}.\n`);
+  const err = wanted("err") + (code === 0 || code === 134 ? "" : `The program ended with exit status ${code}.\n`);
   const differences = [
     ...compared("standard output", got.out, wanted("out")),
     ...compared("standard error", got.err, err),

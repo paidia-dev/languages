@@ -147,6 +147,7 @@ in
           name = "idris2-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            ../../languages/ended.ts
             (root + "/source.json")
             ../../languages/answers.ts
             ../../languages/nested.ts

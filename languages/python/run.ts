@@ -37,6 +37,7 @@
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Checks } from "../checks.ts";
+import { endedWith } from "../ended.ts";
 import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
 import RUNNER from "./runner.py?raw";
@@ -152,18 +153,21 @@ async function loadLoader(): Promise<{ loadPyodide: LoadPyodide }> {
 /** The answer of `run` in ./runner.py, or none of a program that ended without a failure. */
 interface Answer {
   diagnostics: unknown[];
+  /** The exit status of a program that ended itself with one, and did not say why. */
+  exit?: number;
   /** Of a check: whether every test ran. */
   ended?: boolean;
 }
 
-/** The status of an answer, and an item for the lines the program failed at. */
+/** The status of an answer, and items for the lines the program failed at and for its exit status. */
 function produced(answer: unknown) {
   if (answer === null || answer === undefined) return "ok";
-  const { diagnostics, ended } = JSON.parse(String(answer)) as Answer;
-  const items: Item[] =
-    diagnostics.length === 0
-      ? []
-      : [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }];
+  const { diagnostics, ended, exit } = JSON.parse(String(answer)) as Answer;
+  const items: Item[] = [];
+  if (exit !== undefined)
+    items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: `${endedWith(exit)}\n` } });
+  if (diagnostics.length > 0)
+    items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
   return { status: ended ? ("ok" as const) : ("error" as const), items };
 }
 

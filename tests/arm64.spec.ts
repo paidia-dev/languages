@@ -78,7 +78,7 @@ test("ARM assembly runs, shows its registers, calls Linux, stops at a fault and 
 
   // Linux's `write` to both streams, and `exit`.
   expect(await items("run", LINUX)).toMatch(
-    /^error .*"stdout","text":"hi!\\n".*"stderr","text":"hi!\\n".*The program exited with code 3\./,
+    /^error .*"stdout","text":"hi!\\n".*"stderr","text":"hi!\\n".*The program ended with exit status 3\./,
   );
 
   // An endless loop ends by the package's own limit, with its registers.

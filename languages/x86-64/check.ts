@@ -631,7 +631,7 @@ for (const [name, body, status, said, line] of [
     "exit with a status",
     "mov edi, 259\nmov eax, 231\nsyscall",
     "error",
-    "The program exited with status 3.\n",
+    "The program ended with exit status 3.\n",
     undefined,
   ],
   ["int3", "nop\nint3", "ok", "Stopped at the breakpoint on line 4.\n", undefined],
@@ -809,7 +809,7 @@ for (const [name, body, status, said, line] of [
   const main = await program("gnu", ".globl main\nmain: movl $6, %eax\nret\n")("run");
   expect(
     "`main` returns the status",
-    main.stderr === "The program exited with status 6.\n",
+    main.stderr === "The program ended with exit status 6.\n",
     () => main,
   );
 }

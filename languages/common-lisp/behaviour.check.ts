@@ -237,7 +237,7 @@ expect(
 expect(
   "a program can end itself, with a code",
   `${await run("(print 1)\n(ext:quit)\n(print 2)")}\n${await run("(unwind-protect (ext:quit 3) (print 1))")}`,
-  "ok\nstdout \n1 \nerror\nstdout \n1 \nstderr The program ended itself with code 3\n",
+  "ok\nstdout \n1 \nerror\nstdout \n1 \nstderr The program ended with exit status 3.\n",
 );
 
 // What is full.
@@ -265,7 +265,7 @@ expect(
       "(down 1000 (lambda () (ext:quit 4)))",
     ].join("\n"),
   ),
-  'error\n=> 40504500\n=> 9000\n=> :THROWN\n=> "deep"\n=> 14\n=> 30000\n=> 40504500\nstderr The program ended itself with code 4\n',
+  'error\n=> 40504500\n=> 9000\n=> :THROWN\n=> "deep"\n=> 14\n=> 30000\n=> 40504500\nstderr The program ended with exit status 4.\n',
 );
 expect(
   "the function named is the program's, not a form that `eval' was given",

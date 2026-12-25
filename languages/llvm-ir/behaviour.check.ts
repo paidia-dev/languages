@@ -118,7 +118,7 @@ const cases: Produces[] = [
   {
     name: "a status other than 0",
     text: main("ret i32 3"),
-    want: ["error", "The program ended with status 3"],
+    want: ["error", "The program ended with exit status 3."],
   },
   {
     name: "a function that nothing defines, where it is declared",
@@ -292,7 +292,7 @@ ${main("%n = call i32 (ptr, ...) @printf(ptr @f, double 3.14159, i32 5, i32 4, i
   {
     name: "LLVM's own instruction for the values of `...`",
     text: `target triple = "arm64-apple-macosx11.0.0"\n${LIST}  %first = va_arg ptr %list, i32\n  ret i32 %first\n}\n${main("%x = call i32 (i32, ...) @last(i32 1, i32 7)", "ret i32 %x")}`,
-    want: ["error", "ended with status 7"],
+    want: ["error", "ended with exit status 7."],
   },
   {
     name: "values passed on to the library as AArch64's Linux has them",

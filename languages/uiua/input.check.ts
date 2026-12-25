@@ -99,7 +99,7 @@ await expect(
 await expect(
   "&exit ends the run with its status",
   () => stdout("&p 1\n&exit 3\n&p 2\n"),
-  "1\nexit status 3\n",
+  "1\nThe program ended with exit status 3.\n",
   "error",
 );
 await expect("and the next run works", () => stdout("&p 1\n&exit 0\n&p 2\n"), "1\n");

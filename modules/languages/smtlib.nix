@@ -46,7 +46,10 @@
 }:
 let
   root = ../../languages/smtlib;
-  sources = lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root;
+  sources = lib.fileset.unions [
+    (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+    ../../languages/ended.ts
+  ];
 
   # What the wasm module's version must be: Z3's own headers say it.
   version = lib.head (builtins.match ".*/z3-([0-9.]+)\\.tar\\.gz" z3Url);

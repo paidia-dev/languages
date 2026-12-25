@@ -360,15 +360,17 @@ in
 
         forth-words = config.npmTask {
           name = "forth-words";
-          files = map (f: root + "/${f}") [
-            "docs.ts"
-            "engine.ts"
-            "read.ts"
-            "table.ts"
-            "word.ts"
-            "words-json.ts"
-            "words.ts"
-          ];
+          files =
+            map (f: root + "/${f}") [
+              "docs.ts"
+              "engine.ts"
+              "read.ts"
+              "table.ts"
+              "word.ts"
+              "words-json.ts"
+              "words.ts"
+            ]
+            ++ [ ../../languages/ended.ts ];
           script = "node languages/forth/words-json.ts ${config.packages.forth-gforth} ${gforth} $TMPDIR/words.json";
           installPhase = "cp $TMPDIR/words.json $out";
         };
@@ -376,6 +378,7 @@ in
         forth-workers = config.npmTask {
           name = "forth-workers";
           files = [
+            ../../languages/ended.ts
           ]
           ++ map (f: root + "/${f}") [
             "build.ts"
@@ -420,11 +423,13 @@ in
         forth-behaviour = config.npmTask {
           name = "forth-behaviour";
           full = true;
-          files = map (f: root + "/${f}") [
-            "check.ts"
-            "engine.ts"
-            "read.ts"
-          ];
+          files =
+            map (f: root + "/${f}") [
+              "check.ts"
+              "engine.ts"
+              "read.ts"
+            ]
+            ++ [ ../../languages/ended.ts ];
           script = "node languages/forth/check.ts ${forth}";
         };
 

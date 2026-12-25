@@ -301,7 +301,7 @@ in
         config.npmTask {
           name = "${id}-${name}";
           full = true;
-          files = files (parts ++ [ "${script}.ts" ] ++ more);
+          files = files (parts ++ [ "${script}.ts" ] ++ more) ++ [ ../../languages/ended.ts ];
           script = "node languages/mars/${script}.ts ${packages.${id}}";
         };
     in
@@ -320,7 +320,10 @@ in
                 "run.ts"
               ]
             )
-            ++ [ ../../languages/last-run.ts ];
+            ++ [
+              ../../languages/ended.ts
+              ../../languages/last-run.ts
+            ];
           script = "node languages/mars/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
         };

@@ -10,6 +10,7 @@
  */
 import type { Item, Range } from "@paidia/protocol";
 import { type Produced, type ProduceContext, serve } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import type { Ran } from "./commands.ts";
 import { pieces, READABLE } from "./diagnostics.ts";
 import { linkerErrors } from "./linker.ts";
@@ -109,7 +110,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (undefinedBehaviour) return "error";
-    const why = ended.reason ?? `The program ended with status ${ended.status}`;
+    const why = ended.reason ?? endedWith(ended.status);
     return { status: "error", items: [ending(ansi("stderr", `${why}\n`))] };
   };
 

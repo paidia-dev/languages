@@ -5,6 +5,7 @@
  * its files; what it reads (`KEY`, `ACCEPT`) is the reader's input. Gforth
  * says itself what went wrong and where, in the report read here (`failureOf`).
  */
+import { endedWith } from "../ended.ts";
 
 export interface Gforth {
   module: WebAssembly.Module;
@@ -213,8 +214,7 @@ export function interpret(
     const message = "the definition has no `;`";
     return failed({ message, at: wholeLine(source, last < 0 ? line : last), calls: [] });
   }
-  if (how === 0 && !report)
-    return failed({ message: `the program ended itself with the number ${ended}`, calls: [] });
+  if (how === 0 && !report) return failed({ message: endedWith(ended), calls: [] });
   if (how !== AT_THE_END) {
     const failure = failureOf(report ?? "", source);
     // Gforth takes the end of the input for an error whose number is 0.

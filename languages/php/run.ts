@@ -15,6 +15,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 import { ahead, loadPhp, MAIN, type Outcome, SETUP } from "./engine.ts";
 import { runFiles } from "./files.ts";
 import { diagnostics, isError, stopped } from "./messages.ts";
@@ -62,8 +63,7 @@ async function start(): Promise<Server> {
         const items: Item[] = [];
         if (page.text !== undefined) items.push({ kind: "text/html", data: page.text });
         const { status, reports } = outcome;
-        if (status !== 0 && !reports.some(isError))
-          items.push(stderr(`The program exited with status ${status}.\n`));
+        if (status !== 0 && !reports.some(isError)) items.push(stderr(`${endedWith(status)}\n`));
         const data = [
           ...(hidden === undefined ? [] : diagnostics(hidden, SETUP, reports)),
           ...diagnostics(code, MAIN, reports),

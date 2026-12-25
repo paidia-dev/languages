@@ -1,17 +1,22 @@
 # frozen_string_literal: true
 
 # Loaded before the program (`ruby -r`). Output goes out as it is written, uncaught exceptions get
-# Ruby's own hints ("Did you mean?" and the underlined code), the place of the one that ends the
-# program is left in a file for the editor (./run.ts, ./messages.ts), and what a page has not says so.
+# Ruby's own hints ("Did you mean?" and the underlined code), and what a page has not says so. For
+# ./run.ts two files tell of how the program ended: `error` holds the place of an uncaught exception
+# (./messages.ts), or nothing if that is not in the program, and `aborted` the words of `abort`.
 $stdout.sync = true
 
 place = eval(File.read("/playground/place.rb"))
 finish = lambda do |error|
-  next if error.nil? || error.is_a?(SystemExit)
+  next if error.nil?
+  if error.is_a?(SystemExit)
+    # The words of `abort`, which has printed them; `exit` gives its own name.
+    File.write("/playground/aborted", error.message) unless error.message == "exit"
+    next
+  end
   # Ruby names the file before a syntax error's message by its trace, which is empty here.
   error.set_backtrace(["main.rb"]) if error.is_a?(SyntaxError) && error.backtrace&.empty?
-  at = place.call(error)
-  File.write("/playground/error", at) if at
+  File.write("/playground/error", place.call(error).to_s)
   # To end by a signal, as Ruby does for these, would stop the module.
   if error.is_a?(SignalException)
     $stderr.write(error.full_message(highlight: false))
