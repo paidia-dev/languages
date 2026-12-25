@@ -12,6 +12,16 @@ test.skip(
 
 test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ page }) => {
   test.setTimeout(600_000);
+  // What the packages' files take, without the harness page's own and the frame's copies (`blob:`).
+  let bytes = 0;
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.startsWith("/blobs/"))
+      bytes += Number(response.headers()["content-length"] ?? 0);
+  });
+  const said: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "log") said.push(message.text());
+  });
   await openHarness(page);
   // The sandbox cannot give a worker SharedArrayBuffer (D7), and Rocq needs none.
   expect(await page.evaluate(() => typeof SharedArrayBuffer)).toBe("undefined");
@@ -46,6 +56,19 @@ test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ p
   });
   expect(failed.status).toBe("error");
   expect(failed.text).toContain("diagnostics+json");
+
+  // Neither needed the Standard Library (24.7 MB), and all went well.
+  const before = bytes;
+  expect(before).toBeGreaterThan(14_000_000);
+  expect(before).toBeLessThan(17_000_000);
+  expect(said).toEqual([]);
+  const required = await page.evaluate(async () => {
+    const uri = "playground:///rocq/stdlib.v";
+    window.harness.open("rocq", uri, "From Stdlib Require Import Arith.\nCheck Nat.add_comm.\n");
+    return JSON.stringify((await window.harness.run("rocq", uri)).result);
+  });
+  expect(required).toContain("n + m = m + n");
+  expect(bytes - before).toBeGreaterThan(24_000_000);
 
   // Hover: the server's answer for `double`.
   const hover = await page.evaluate((uri) => window.harness.hover("rocq", uri, 2, 10), URI);

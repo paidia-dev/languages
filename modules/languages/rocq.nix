@@ -41,8 +41,10 @@
 # OCaml plugin cannot be there, and MathComp 2 needs one (Elpi's): that is `rocq-server''s.
 #
 # core-fs.zip is repacked (languages/rocq/repack.py): without the library's sources and
-# cross-reference tables, which checking never reads, and stored, so that the host's
-# brotli compresses across the archive.
+# cross-reference tables, which checking never reads, stored, so that the host's brotli
+# compresses across the archive, and with the Standard Library in a file of its own, which the
+# worker fetches at the first `Require'. OCaml's `Unix.getitimer' gets an answer
+# (languages/rocq/timer.py): `Timeout' then runs its command without a limit, not into an anomaly.
 {
   lib,
   self,
@@ -62,6 +64,7 @@ let
     "wacoq_worker.js"
     "wacoq_worker.bc"
     "core-fs.zip"
+    "stdlib.pack"
     "dllbigstringaf_stubs.wasm"
     "dllcoqperf_stubs.wasm"
     "dllcoqrun_stubs.wasm"
@@ -121,7 +124,7 @@ let
       source = shared // {
         name = "Rocq";
         version = "${rocqVersion}, coq-lsp ${version}";
-        description = "Rocq ${rocqVersion} (formerly Coq), checked in your browser by coq-lsp's WebAssembly build: step through a proof and see its goals, the messages of Compute, Check and Print, and errors.";
+        description = "Rocq ${rocqVersion} (formerly Coq), checked in your browser by coq-lsp's WebAssembly build: step through a proof and see its goals, the messages of Compute, Check and Print, and errors. It has the Standard Library, without MathComp, and Timeout sets no limit.";
         aliases = [
           "coq"
           "v"
@@ -137,7 +140,21 @@ let
               {
                 runtime = "wasm";
                 entry = "worker.js";
-                files = [ "worker.js" ] ++ map (f: "wasm-bin/${f}") wasmFiles ++ added.files [ ".pack" ];
+                files = [
+                  "worker.js"
+                ]
+                ++ map (
+                  f:
+                  # Marked lazy: the page fetches it at the first `Require' (D189).
+                  if f == "stdlib.pack" then
+                    {
+                      path = "wasm-bin/${f}";
+                      lazy = true;
+                    }
+                  else
+                    "wasm-bin/${f}"
+                ) wasmFiles
+                ++ added.files [ ".pack" ];
                 policy = "wasm";
                 # Stepping, what is still checked, the lines in view and a name's detail
                 # (the framework's D95).
@@ -271,7 +288,7 @@ let
     in
     cp.mkLanguage pkgs {
       id = "rocq";
-      # core-fs.zip (coq-lsp's file system, Stdlib) is 67 MiB: assemble stores it in parts
+      # stdlib.pack is 41 MiB: assemble stores it in parts
       # (the framework's packages/build/assemble.ts), which the host joins.
       inherit src source;
     }
@@ -317,15 +334,20 @@ in
               nativeBuildInputs = [
                 pkgs.unzip
                 pkgs.python3
+                pkgs.wasm-tools
               ];
             }
             ''
+              set -o pipefail
               unzip -q ${vsix} 'extension/*' -d vsix
               ext=vsix/extension
               mkdir -p $out/wasm-bin
               cp -r $ext/wasm-bin/. $out/wasm-bin/
               chmod -R u+w $out
-              python3 -I ${root + "/repack.py"} $ext/wasm-bin/core-fs.zip $out/wasm-bin/core-fs.zip
+              python3 -I ${root + "/repack.py"} $ext/wasm-bin/core-fs.zip $out/wasm-bin
+              unix=wasm-bin/node_modules/ocaml-wasm/bin/dllunix.wasm
+              wasm-tools print $ext/$unix | python3 -I ${root + "/timer.py"} |
+                wasm-tools parse -o $out/$unix
               cp $ext/LICENSE.txt $out/coq-lsp.LICENSE.txt
               cp ${fflate} $out/fflate.LICENSE.txt
               cp ${pkgs.rocqPackages_9_1.rocq-core.src}/plugins/micromega/LICENSE.sos $out/sos.LICENSE.txt

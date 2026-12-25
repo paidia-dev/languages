@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { runInThisContext } from "node:vm";
-import { SITE, type SiteFs } from "./site.ts";
+import { placeStdlib, SITE, type SiteFs, STDLIB } from "./site.ts";
 
 const [bin, dir, ...files] = process.argv.slice(2);
 if (!bin || !dir) throw new Error("usage: compile.ts <wasm-bin> <dir> <file.v>…");
@@ -91,6 +91,7 @@ while (!scope.icoq?.core?.callbacks?.wacoq_post)
   await new Promise((resolve) => setTimeout(resolve, 20));
 const { fs } = scope.icoq;
 
+placeStdlib(fs, readFileSync(join(bin, STDLIB)));
 fs.mkdirSync(SITE, { recursive: true });
 fs.writeFileSync(`${SITE}/_CoqProject`, readFileSync(join(dir, "_CoqProject")));
 await ask("initialize", {

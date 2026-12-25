@@ -26,6 +26,18 @@ export interface SiteTheories {
   modules: string[];
 }
 
+/** What a text has that needs the Standard Library, or a site's library that may need it. */
+export const REQUIRES = /\bRequire\b/;
+
+/** The Standard Library among coq-lsp's files, a pack (./repack.py). */
+export const STDLIB = "stdlib.pack";
+
+/** Puts the Standard Library, as it was packed, where Rocq looks for it. */
+export function placeStdlib(fs: SiteFs, packed: Uint8Array): void {
+  // Its directories are there from the start.
+  for (const [path, data] of unpack(packed)) fs.writeFileSync(`/${path}`, data);
+}
+
 /** Reads what the site added: the files, by their paths under `SITE`, and their names. */
 export async function siteTheories(): Promise<SiteTheories & { files: Map<string, Uint8Array> }> {
   const libraries = await listLibraries();

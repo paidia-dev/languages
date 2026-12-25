@@ -38,7 +38,15 @@ import {
   TOO_LONG,
   within,
 } from "../_remote/messages.ts";
-import { commandAt, NOT_CHECKED, reaches, SILENCE, STOP_GRACE, upTo } from "../_remote/stopped.ts";
+import {
+  commandAt,
+  NOT_CHECKED,
+  position,
+  reaches,
+  SILENCE,
+  STOP_GRACE,
+  upTo,
+} from "../_remote/stopped.ts";
 import {
   type Diagnostic,
   definitionIn,
@@ -52,7 +60,7 @@ import {
   renderGoals,
   renderRun,
 } from "./render.ts";
-import { requirable, type SiteTheories, thereIs } from "./site.ts";
+import { REQUIRES, requirable, type SiteTheories, thereIs } from "./site.ts";
 import { before, joinRanges, type Position, type Range, stepTarget } from "./steps.ts";
 
 type Json = Record<string, unknown>;
@@ -71,6 +79,8 @@ export interface AdapterOptions {
   root: string;
   /** What a document can require. */
   theories: SiteTheories;
+  /** What the package says of a document besides Rocq. */
+  notes?: (text: string) => Diagnostic[];
 }
 
 const HOST = "playground:///";
@@ -207,10 +217,13 @@ const aboutDocument = (diagnostic: Json) =>
 
 /**
  * Starts the adapter between the host and coq-lsp; it runs until either side ends. `idle` says
- * whether the server has nothing left to check.
+ * whether the server has nothing left to check. `failed` is called when the server cannot be told of the
+ * documents `uris` (its names), and says why: what waits for them ends with that, and each says it
+ * at its `Require`.
  */
-export function adapt({ host, server, root, theories }: AdapterOptions): {
+export function adapt({ host, server, root, theories, notes }: AdapterOptions): {
   idle(): boolean;
+  failed(uris: Iterable<string>, message: string): void;
 } {
   // A document is `playground:///<id>/<name>.v` for the host. coq-lsp takes the file's
   // name for the module's, which must be an identifier (a document that is not one
@@ -427,6 +440,8 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
         list.some((d) => d["code"] === TOO_LONG)
       )
         sayEagerly(false);
+      const about = documents.get(uri) ?? copies.get(uri);
+      if (notes && about) list.push(...(notes(about.text) as unknown as Json[]));
       if (uri !== OUTSIDE) diagnostics.set(uri, { version, list });
       // The host hears of its own documents, never of a hidden copy.
       const note = cuts.get(uri);
@@ -1143,5 +1158,20 @@ export function adapt({ host, server, root, theories }: AdapterOptions): {
     });
   }
 
-  return { idle: () => idle };
+  return {
+    idle: () => idle,
+    failed: (uris, message) => {
+      const reason = new Rpc(ErrorCodes.RequestFailed, message);
+      const about = new Set([...uris].map(uriToHost));
+      for (const entry of running.values())
+        if (about.has(entry.copy ?? "") || about.has(entry.uri ?? "")) entry.end(reason);
+      for (const { uri, version, text } of documents.values()) {
+        if (!about.has(uri)) continue;
+        const start = position(text, Math.max(0, text.search(REQUIRES)));
+        const end = { ...start, character: start.character + "Require".length };
+        const list = [{ range: { start, end }, severity: 1, message }];
+        newsOf(uri).diagnostics.push({ uri, version, diagnostics: list });
+      }
+    },
+  };
 }

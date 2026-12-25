@@ -9,16 +9,17 @@
  * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
  * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
  * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
- * errors; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
- * sent. On the remote also MathComp's `all_ssreflect`, and goals while it is loaded; a run and goals whose
- * document changed; a sentence without an end whose run is stopped or which is edited, also while another document is checked; and `psatz` with
+ * errors; a time limit; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
+ * sent. In the browser's also a Standard Library that cannot be downloaded, and then can. On the remote also
+ * MathComp's `all_ssreflect`, and goals while it is loaded; a run and goals whose document changed; a sentence
+ * without an end whose run is stopped or which is edited, also while another document is checked; and `psatz` with
  * a goal that it proves and one that takes too long. With `--native`, each example's messages are also those
  * that `rocq compile` prints.
  */
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { itemsToText, startPackage } from "@paidia/core/conformance";
 import {
   type Diagnostic,
@@ -341,6 +342,61 @@ try {
       () => `${isLoading} ${meanwhile}`,
     );
   }
+
+  // --- The Standard Library does not come: the text that requires it says so, and others go on. Then it
+  // is there, for a `Require` that begins a line of the first text that has one. ---------------------
+  if (!loopback) {
+    const copy = await mkdtemp(join(tmpdir(), "rocq-package-"));
+    await mkdir(join(copy, "wasm-bin"));
+    const link = (path: string) => symlink(resolve(dir, path), join(copy, path));
+    const wasm = (await readdir(join(dir, "wasm-bin"))).map((name) => `wasm-bin/${name}`);
+    const files = [...(await readdir(dir)).filter((name) => name !== "wasm-bin"), ...wasm];
+    const isStdlib = (path: string) => path.startsWith("wasm-bin/stdlib.pack");
+    for (const path of files.filter((path) => !isStdlib(path))) await link(path);
+    const other = await startPackage(copy, {
+      roles: ["lsp", "outputs"],
+      features: { checking: true },
+      ...PATIENCE,
+    });
+    try {
+      const plain = other.open("Check 1.\n");
+      const needs = other.open("(* c *)\nRequire Import Arith.\nCheck Nat.add_comm.\n");
+      const says = (uri: string) =>
+        other
+          .produce({ output: "run", textDocument: { uri }, trigger: "run" }, PATIENCE)
+          .then(({ items }) => itemsToText(items), String);
+      const lost = await says(needs);
+      const meanwhile = await says(plain);
+      for (const path of files.filter(isStdlib)) await link(path);
+      const found = await says(needs);
+      expect(
+        "the Standard Library: a run says that it did not come, others go on, and the next one asks again",
+        lost.includes("The Standard Library could not be downloaded.") &&
+          meanwhile === "1\n     : nat\n" &&
+          found.startsWith("Nat.add_comm\n     : forall n m : nat, n + m = m + n\n"),
+        () => JSON.stringify([lost, meanwhile, found]),
+      );
+    } finally {
+      await other.close();
+      await rm(copy, { recursive: true, force: true });
+    }
+  }
+
+  // --- A time limit, which the browser's Rocq cannot keep: the command runs, with a warning. ------
+  const limited = await produce(
+    pkg.open("Timeout 5 Check 7.\nGoal True.\nProof. timeout 5 trivial. Qed.\n"),
+    "run",
+  );
+  const warned = limited.items
+    .filter((i) => i.kind === DIAGNOSTICS_KIND)
+    .flatMap((i) => i.data as Diagnostic[]);
+  expect(
+    loopback ? "a time limit" : "a time limit: the command runs, and a warning says without it",
+    itemsToText(limited.items).startsWith("7\n     : nat\n") &&
+      warned.length === (loopback ? 0 : 2) &&
+      warned.every((d) => d.severity === 2 && /imeout 5` sets no limit here/.test(d.message)),
+    () => JSON.stringify(limited),
+  );
 
   // --- `psatz` starts a solver, which only the remote's Rocq has; the check goes on without. ---
   const psatz = async (variables: string, goal: string, degree: number) => {

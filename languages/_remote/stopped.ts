@@ -18,7 +18,7 @@ export const NOT_CHECKED = "The check was stopped before this place. Run checks 
 const offset = (text: string, { line, character }: Position): number =>
   text.split("\n", line).reduce((sum, one) => sum + one.length + 1, 0) + character;
 
-function position(text: string, at: number): Position {
+export function position(text: string, at: number): Position {
   const lines = text.slice(0, at).split("\n");
   return { line: lines.length - 1, character: (lines.at(-1) ?? "").length };
 }

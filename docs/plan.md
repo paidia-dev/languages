@@ -5538,6 +5538,19 @@ the server, a stack overflow lost what was printed, and the time of a long print
 **Rocq on a remote** has `all_ssreflect`, by which most books require MathComp. MathComp deprecates it since 2.5,
 and Rocq says so, so the example keeps `boot`.
 
+**Rocq in the browser**
+
+- **The Standard Library comes at the first `Require`:** a `lazy` file (the framework's D189) of 24.7 MB. The first
+  run downloads 14.2 MB, before 39. Any text with the word `Require` asks for it, so a site's own library
+  that needs it has it too. Its directories are there from the start, as Rocq lists them only then.
+  If the download fails, the run says so and the next one asks again; Rocq hears nothing of that text until then, as
+  it remembers what it did not find. A text without a `Require` waits for none of this.
+- **`Timeout`, the tactic `timeout` and `Set Default Timeout`** ended in an anomaly, since OCaml's WebAssembly build
+  has no timer. They now run without their limit, and a warning at each says so. Why no limit:
+  nothing there interrupts a computation but the page, which starts the worker anew. `Unix.getitimer`
+  answers that a timer runs out in a moment, on which Rocq counts (`languages/rocq/timer.py`).
+- **The console is quiet** when nothing is wrong: coq-lsp wrote how it starts.
+
 **Lean, besides:**
 
 - It reports what it finds at once (`-Dserver.reportDelayMs=0`; its default is 200 ms after an edit). A short `#eval`
@@ -5552,6 +5565,11 @@ after`, on the last word there is.
 
 - **Each diagram says what it shows,** in the SVG's `<title>`: the definition, its points and its edges ("hom2:
   points x, y, z; edges f, h, g"). The page takes it for the image's text alternative.
+
+Checked by a case for each: `lean-examples` (what ends by itself, what is stopped or edited, the processor at rest
+after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` (`languages/rocq/verify.ts`),
+`rzk-examples`, `rzk-upstream` (398 cases of its suite, whose expectations now give each place), and
+`tests/rocq.spec.ts` (the bytes before the first `Require`, a quiet console).
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 
