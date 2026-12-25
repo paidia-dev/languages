@@ -12,17 +12,19 @@
  * `io.print_error` and `echo` to the console; the worker puts a `process` with
  * `stdout` and `stderr` in place for the run, and replaces the console's methods.
  * `stdout` and `stderr` stream as `text/x-ansi`. A run calls `main` of a freshly
- * imported module, and waits for the promise that it may give back. A panic, a failed `let assert` or `todo` ends with status
- * `error` and a line naming it; a program with a compile error does not run: the
+ * imported module, and waits for the promise that it may give back. A panic, a failed `assert` or `todo` ends with status
+ * `error`, the words that `check` has for it, its place, and a mark there. The compiler's warnings come first,
+ * on stderr, and as marks; a program with a compile error does not run: the
  * status is `error`, with the diagnostics. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
-import { type Analysis, createCompiler } from "./compiler.ts";
+import { type Analysis, createCompiler, type Problem } from "./compiler.ts";
 import { createLinker, exportName, type Made, type Namespace } from "./link.ts";
 import { loadSite, type Site } from "./packages.ts";
-import { check } from "./verdicts.ts";
+import { words } from "../checks.ts";
+import { check, explain, lineIn, markOf, reason } from "./verdicts.ts";
 
 type Stream = "stdout" | "stderr";
 type Print = (stream: Stream, text: string) => void;
@@ -100,48 +102,21 @@ function capture(print: Print): () => void {
   };
 }
 
-interface GleamError {
-  gleam_error?: string;
-  message?: string;
-  module?: string;
-  function?: string;
-  file?: string;
-  line?: number;
-}
-
-/** How the program's failure reads: Gleam's own errors name their kind and place. */
-function explain(failure: unknown): string {
-  if (typeof failure === "object" && failure !== null) {
-    const e = failure as GleamError & { name?: string };
-    if (e.gleam_error)
-      return `error: ${e.gleam_error}\n${e.message ?? ""}${
-        e.module
-          ? `\n  at ${e.module}.${e.function ?? "?"} (${e.file ?? "?"}:${e.line ?? "?"})`
-          : ""
-      }\n`;
-    return `error: ${e.name ?? "Error"}\n${e.message ?? String(failure)}\n`;
-  }
-  return `error: ${String(failure)}\n`;
-}
-
 type Link = ReturnType<typeof createLinker>;
 
-/** Runs the compiled program; whether `main` returned. */
-async function execute(js: string, link: Link, print: Print): Promise<boolean> {
+/** Runs the compiled program; what it threw, if it did. */
+async function execute(js: string, link: Link, print: Print): Promise<{ error: unknown } | null> {
   let program: Awaited<ReturnType<Link>> | undefined;
   const restore = capture(print);
   try {
     program = await link(js);
     const module = await program.module;
-    if (typeof module["main"] !== "function") {
-      print("stderr", "error: the program has no `pub fn main()` to run.\n");
-      return false;
-    }
+    if (typeof module["main"] !== "function")
+      return { error: "the program has no `pub fn main()` to run." };
     await (module["main"] as () => unknown)();
-    return true;
-  } catch (failure) {
-    print("stderr", explain(failure));
-    return false;
+    return null;
+  } catch (error) {
+    return { error };
   } finally {
     restore();
     program?.dispose();
@@ -172,6 +147,12 @@ serve(
     await node?.load("data:text/javascript,");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    /** Gleam's own `string.inspect`. */
+    const inspector = async () => {
+      const strings = (await importUrl(standard))[exportName("gleam/string.mjs")];
+      return (strings as { inspect(value: unknown): string }).inspect;
+    };
+
     const generated =
       (target: "javascript" | "erlang") =>
       ({ document }: { document: { text: string } }) =>
@@ -188,15 +169,38 @@ serve(
     return {
       name: "gleam",
       produce: {
-        run: async ({ document, print }) => {
+        run: async ({ document, print, signal }) => {
           const analysis = await compiler.use((c) => c.analyse(document.text, "javascript"));
           if (!analysis.ok || analysis.code === undefined)
             return { status: "error", items: [diagnosticsItem(analysis, site)] };
 
-          return (await execute(analysis.code, link, print)) ? "ok" : "error";
+          // As `gleam run` prints them first; those of the hidden lines are the page's.
+          const warnings = analysis.diagnostics.filter(
+            ({ range: { start } }) =>
+              start.line >= document.firstLine &&
+              start.line < document.text.slice(0, document.codeEnd).split("\n").length,
+          );
+          for (const { range, message } of warnings)
+            print(
+              "stderr",
+              `${lineIn(range.start.line + 1, document)}:${range.start.character + 1}: warning: ${site.explain(message)}\n`,
+            );
+          const failure = await execute(analysis.code, link, print);
+          const marks: Problem[] = [...warnings];
+          if (failure && !signal.aborted) {
+            const { error } = failure;
+            const why = words(reason(error, new Map([["main", document.text]]), await inspector()));
+            print("stderr", explain(error, document, why));
+            const mark = markOf(error, document, why);
+            if (mark) marks.push(mark as Problem);
+          }
+          return {
+            status: failure ? "error" : "ok",
+            items: marks.length > 0 ? [diagnosticsItem({ diagnostics: marks }, site)] : [],
+          };
         },
         check: async (ctx) => {
-          const strings = (await importUrl(standard))[exportName("gleam/string.mjs")];
+          const show = await inspector();
           return check(ctx, {
             analyse: (program, tests) =>
               compiler.use((c) => c.analyse(program, "javascript", tests)),
@@ -213,7 +217,7 @@ serve(
                 linked?.dispose();
               }
             },
-            show: (strings as { inspect(value: unknown): string }).inspect,
+            show,
           });
         },
         javascript: generated("javascript"),

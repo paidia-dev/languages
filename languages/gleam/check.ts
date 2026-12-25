@@ -43,11 +43,28 @@ interface Produced {
   items: Item[];
 }
 
-/** Produces `output` for `text` in the run worker. */
-async function produce(text: string, output = "run"): Promise<Produced> {
-  const uri = open(run, text);
+/** Produces `output` for `code` in the run worker, with hidden lines around it. */
+async function produce(
+  code: string,
+  output = "run",
+  { setup = "", after = "" } = {},
+): Promise<Produced> {
+  const context = {
+    firstLine: setup.split("\n").length - 1,
+    codeStart: setup.length,
+    afterLength: after.length,
+    files: [],
+  };
+  const uri = run.open(`${setup}${code}${after}`, {
+    uri: `playground:///check/p${++count}.gleam`,
+    context,
+  });
   const { status, items } = await run.produce(
-    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "change" },
+    {
+      output,
+      textDocument: { uri },
+      trigger: output === "run" ? "run" : "change",
+    },
     { timeoutMs: 60_000 },
   );
   const text_ = (stream: string) =>
@@ -68,6 +85,13 @@ function expect(name: string, condition: boolean, detail: () => string) {
     console.log(`FAIL ${name}\n${detail()}`);
   }
 }
+/** What a run marks: the line, from 1, the severity and the first line of the message. */
+const marks = (p: Produced) =>
+  p.items
+    .filter((i) => i.kind.includes("diagnostics"))
+    .flatMap((i) => i.data as Diagnostic[])
+    .map((d) => `${d.range.start.line + 1} ${d.severity} ${d.message.split("\n")[0]}`)
+    .join("; ");
 const show = (p: Produced) =>
   JSON.stringify({ ...p, items: p.status === "error" ? p.items : undefined });
 const main = (body: string, imports = "import gleam/io\n") =>
@@ -99,19 +123,39 @@ const main = (body: string, imports = "import gleam/io\n") =>
 {
   const p = await produce(main('  io.println("before")\n  panic as "boom"'));
   expect(
-    "a panic: status error, its kind, message and place",
+    "a panic: status error, its kind, message and place, and a mark there",
     p.status === "error" &&
       p.stdout === "before\n" &&
-      /error: panic\nboom\n {2}at main\.main \(src\/main\.gleam:\d+\)/.test(p.stderr),
+      p.stderr === "error: panic: boom\n  at main.main (src/main.gleam:5)\n" &&
+      marks(p) === "5 1 panic: boom",
     () => show(p),
   );
 }
 {
-  const p = await produce(main("  let assert Ok(x) = Error(1)\n  io.println(x)"));
+  const p = await produce(
+    `fn find() { Error(1) }\n${main("  let assert Ok(x) = find()\n  io.println(x)")}`,
+  );
   expect(
-    "a failed `let assert`",
-    p.status === "error" && p.stderr.includes("error: let_assert"),
+    "a failed `let assert` says the value that did not match",
+    p.status === "error" &&
+      p.stderr ===
+        "error: Pattern match failed, no pattern matched the value.\nvalue: Error(1)\n  at main.main (src/main.gleam:5)\n",
     () => show(p),
+  );
+}
+{
+  // The setup's line comes first, and the reader counts from theirs.
+  const p = await produce("pub fn main() {\n  assert next(1) == 3\n}\n", "run", {
+    setup: "fn next(n: Int) { n + 1 }\n",
+  });
+  const less = await produce("pub fn main() {\n  let n = 1\n  assert n + 1 > 5\n}\n");
+  expect(
+    "a failed `assert` says both sides, as a page's test does, and counts the reader's lines",
+    p.stderr === "error: expected 3, got 2\n  at main.main (src/main.gleam:2)\n" &&
+      marks(p) === "3 1 expected 3, got 2" &&
+      less.stderr ===
+        "error: assertion failed: n + 1 > 5\nleft: 2\n  at main.main (src/main.gleam:3)\n",
+    () => show(p) + show(less),
   );
 }
 {
@@ -151,8 +195,27 @@ const main = (body: string, imports = "import gleam/io\n") =>
 }
 {
   const p = await produce(main('  let unused = 1\n  io.println("runs")'));
-  expect("a warning does not stop the run", p.status === "ok" && p.stdout === "runs\n", () =>
-    show(p),
+  expect(
+    "a warning does not stop the run, and is told and marked with it",
+    p.status === "ok" &&
+      p.stdout === "runs\n" &&
+      p.stderr.startsWith("src/main.gleam:4:7: warning: Unused variable\n") &&
+      marks(p) === "4 2 Unused variable",
+    () => JSON.stringify(p),
+  );
+  const hidden = await produce(main('  io.println("runs")'), "run", {
+    setup: "fn helper() { 1 }\n",
+  });
+  expect("but not one of the hidden lines", hidden.stderr === "" && marks(hidden) === "", () =>
+    JSON.stringify(hidden),
+  );
+  const after = await produce(main('  io.println("go")\n  end()'), "run", {
+    after: '\nfn end() { panic as "over" }\n',
+  });
+  expect(
+    "a failure in hidden lines is told by a name of theirs, and marks nothing",
+    after.stderr === "error: panic: over\n  at main.end (after.gleam:1)\n" && marks(after) === "",
+    () => JSON.stringify(after),
   );
 }
 

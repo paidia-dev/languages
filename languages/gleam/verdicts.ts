@@ -5,7 +5,7 @@
  * it panics. The compiler gives a failed `assert` its operands, and each panic its module and line.
  */
 import type { Item } from "@paidia/protocol";
-import type { Diagnostic, ProduceContext } from "@paidia/worker";
+import type { Diagnostic, ProduceContext, TextDocument } from "@paidia/worker";
 import { Checks, type Why, words } from "../checks.ts";
 import type { Analysis, Problem } from "./compiler.ts";
 import type { Namespace } from "./link.ts";
@@ -24,6 +24,8 @@ export interface Panic {
   gleam_error: string;
   message: string;
   module: string;
+  function: string;
+  file: string;
   line: number;
   /** An `assert`: `binary_operator`, `function_call` or `expression`. */
   kind?: string;
@@ -41,8 +43,15 @@ export interface Panic {
 const isPanic = (error: unknown): error is Panic =>
   typeof error === "object" && error !== null && "gleam_error" in error;
 
-/** Why a test failed: `error` is what it threw, `source` the text it is about, `show` Gleam's own `inspect`. */
-export function reason(error: unknown, source: string, show: (value: unknown) => string): Why {
+/**
+ * Why a run or a test failed: `error` is what it threw, `show` Gleam's own `inspect`. `texts` are the
+ * modules by name: the code of an assertion is told where the module that failed is one of them.
+ */
+export function reason(
+  error: unknown,
+  texts: ReadonlyMap<string, string>,
+  show: (value: unknown) => string,
+): Why {
   if (!isPanic(error))
     return { message: error instanceof Error ? `${error.name}: ${error.message}` : `${error}` };
   const { gleam_error: kind, message, left, right } = error;
@@ -59,7 +68,11 @@ export function reason(error: unknown, source: string, show: (value: unknown) =>
       got: show(got.value),
     };
   }
-  const bytes = new TextEncoder().encode(source).subarray(error.expression_start, error.end);
+  const source = texts.get(error.module);
+  const code =
+    source === undefined
+      ? ""
+      : `: ${new TextDecoder().decode(new TextEncoder().encode(source).subarray(error.expression_start, error.end))}`;
   const values: [string, Operand | undefined][] = error.arguments?.map((a, at) => [
     `argument ${at + 1}`,
     a,
@@ -69,12 +82,45 @@ export function reason(error: unknown, source: string, show: (value: unknown) =>
   ];
   const lines = [
     ...(own === undefined ? [] : [own]),
-    `assertion failed: ${new TextDecoder().decode(bytes)}`,
+    `assertion failed${code}`,
     ...values.flatMap(([name, a]) =>
       a === undefined || a.kind === "literal" ? [] : [`${name}: ${show(a.value)}`],
     ),
   ];
   return { message: lines.join("\n") };
+}
+
+export type Mark = Pick<Diagnostic, "range" | "severity" | "message">;
+
+/** Marks the line of the reader's text where `error` was thrown; nothing if it was elsewhere. */
+export function markOf(error: unknown, document: TextDocument, message: string): Mark | undefined {
+  if (!isPanic(error) || error.module !== "main") return undefined;
+  const line = error.line - 1;
+  const { text, firstLine, codeEnd } = document;
+  if (line < firstLine || line >= text.slice(0, codeEnd).split("\n").length) return undefined;
+  const code = text.split("\n")[line] ?? "";
+  const character = code.length - code.trimStart().length;
+  return {
+    range: { start: { line, character }, end: { line, character: code.trimEnd().length } },
+    severity: 1,
+    message,
+  };
+}
+
+/** A line of the document as the reader counts: the hidden ones around theirs have a name of their own. */
+export function lineIn(line: number, document: TextDocument, file = "src/main.gleam"): string {
+  const { text, firstLine, codeEnd } = document;
+  const last = text.slice(0, codeEnd).split("\n").length;
+  if (line <= firstLine) return `setup.gleam:${line}`;
+  return line > last ? `after.gleam:${line - last}` : `${file}:${line - firstLine}`;
+}
+
+/** What a run says of the error that ended it, with the words of a verdict and Gleam's place. */
+export function explain(error: unknown, document: TextDocument, message: string): string {
+  if (!isPanic(error)) return `error: ${message}\n`;
+  const { module, file, line } = error;
+  const place = module === "main" ? lineIn(line, document, file) : `${file}:${line}`;
+  return `error: ${message}\n  at ${module}.${error.function} (${place})\n`;
 }
 
 /** The tests in the code generated for them, by name. */
@@ -116,8 +162,11 @@ export async function check(ctx: ProduceContext, host: Host) {
     return "error";
   }
 
-  const places: Pick<Diagnostic, "range" | "severity" | "message">[] = [];
-  const lines = program.split("\n");
+  const texts = new Map([
+    ["main", program],
+    ["main_test", tests],
+  ]);
+  const places: Mark[] = [];
   await host.load(code, compiled, async (module) => {
     for (const name of testsIn(compiled)) {
       if (signal.aborted) return;
@@ -126,18 +175,10 @@ export async function check(ctx: ProduceContext, host: Host) {
         await (module[name] as () => unknown)();
         checks.add({ name, ok: true });
       } catch (error) {
-        const inProgram = isPanic(error) && error.module === "main";
-        const why = reason(error, inProgram ? program : tests, host.show);
+        const why = reason(error, texts, host.show);
         checks.add({ name, ok: false, ...why });
-        if (!inProgram) continue;
-        const line = error.line - 1;
-        const text = lines[line] ?? "";
-        const character = text.length - text.trimStart().length;
-        places.push({
-          range: { start: { line, character }, end: { line, character: text.trimEnd().length } },
-          severity: 1,
-          message: words(why),
-        });
+        const mark = markOf(error, document, words(why));
+        if (mark) places.push(mark);
       }
     }
   });

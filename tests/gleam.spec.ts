@@ -54,8 +54,7 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
   });
   expect(boom.status).toBe("error");
   expect(boom.text).toContain("before");
-  expect(boom.text).toContain("error: panic");
-  expect(boom.text).toContain("boom");
+  expect(boom.text).toContain("error: panic: boom");
 
   // A compile error: no run, the diagnostics, status error.
   const bad = await page.evaluate(async () => {
