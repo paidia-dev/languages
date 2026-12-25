@@ -16,8 +16,8 @@
 #                             ty built to WebAssembly (_python/ty.nix)
 #   packages.python-grammar   the grammar, from Shiki, with a few rules in a form
 #                             that the framework compiles (L73)
-#   packages.python-licenses  the licences of Pyodide, CPython and ty, which
-#                             travel with the package
+#   packages.python-licenses  the licences of Pyodide, CPython, ty and what
+#                             they link, which travel with the package
 #   checks.python-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
 #   checks.python-input       a stdin line and an argument reach the program; one
@@ -152,14 +152,28 @@ let
     mpmath.ids = [ "BSD-3-Clause" ];
   };
 
-  # What the package's own files are under: its code (MIT OR Apache-2.0), Pyodide (MPL-2.0) and
-  # CPython (PSF-2.0), ty and its crates (MIT, Apache-2.0 and the like), the grammar (MIT).
+  # What the package's own files are under: its code (MIT OR Apache-2.0), Pyodide and hiwire (MPL-2.0),
+  # CPython (PSF-2.0) and what it links (_python/interpreter.nix), ty and its crates (MIT, Apache-2.0,
+  # MPL-2.0 and the like), the grammar (MIT).
   baseLicences = [
     "(MIT OR Apache-2.0)"
     "MPL-2.0"
     "PSF-2.0"
     "MIT"
     "Apache-2.0"
+    "Apache-2.0 WITH LLVM-exception"
+    "BSD-2-Clause"
+    "BSD-3-Clause"
+    "bzip2-1.0.6"
+    "CC0-1.0"
+    "dtoa"
+    "HPND"
+    "SunPro"
+    "Unicode-3.0"
+    "Unicode-DFS-2016"
+    "Zlib"
+    "blessing"
+    "LicenseRef-Public-Domain"
   ];
 
   # A package's name as the lock file holds it (PEP 503: `Pillow' is `pillow').
@@ -295,6 +309,7 @@ let
         python-workers
         python-pyodide
         python-ty-glue
+        python-ty-notices
         python-grammar
         python-licenses
         ;
@@ -417,7 +432,13 @@ let
                 licence = "MPL-2.0";
                 url = "https://github.com/pyodide/pyodide/archive/refs/tags/${pyodideVersion}.tar.gz";
               }
+              {
+                name = "hiwire, in Pyodide";
+                licence = "MPL-2.0";
+                url = "https://github.com/pyodide/hiwire/archive/6a1e67280a15d929ebeceee54a6358c9c8d5f697.tar.gz";
+              }
             ];
+            crates = python-ty-notices;
           }
         } $out/python.SOURCE.txt
         cp ${pkgs.writeText "config.json" (builtins.toJSON config)} $out/config.json
@@ -497,6 +518,7 @@ in
       packages = {
         python-ty-wasm = ty.ty-wasm;
         python-ty-glue = ty.ty-glue;
+        python-ty-notices = ty.ty-notices;
 
         # The files of the core release that Pyodide loads in a browser, and its lock file
         # (`lock'), which the package ships cut to the site's packages.
@@ -538,6 +560,9 @@ in
             }
           } $out/cpython.LICENSE
           cp ${ty.src}/LICENSE $out/ty.LICENSE
+          cp ${ty.src}/crates/ty_vendored/vendor/typeshed/LICENSE $out/typeshed.LICENSE
+          cp ${ty.ty-notices}/* $out/
+          cp ${import ./_python/interpreter.nix { inherit pkgs pythonVersion; }}/* $out/
         '';
 
         python-grammar = config.npmTask {

@@ -7,6 +7,7 @@
 #   ty-wasm   ty_wasm.wasm, the compiler's output
 #   ty-glue   ty_wasm.js and ty_wasm_bg.wasm for a classic worker
 #             (`--target no-modules`: a script that defines `wasm_bindgen`)
+#   ty-notices   the licences of its crates (_crates/notices.nix)
 #
 # Cargo.lock has no git dependency, so crane vendors every crate from
 # crates.io by the checksum the lock file records and nothing else is pinned
@@ -75,10 +76,18 @@ let
       --remove-name-section --remove-producers-section \
       --out-dir $out ${ty-wasm}/ty_wasm.wasm
   '';
+
+  ty-notices = import ../_crates/notices.nix { inherit pkgs; } {
+    name = "ty";
+    inherit toolchain;
+    program = ty-wasm;
+    package = "ty_wasm";
+  };
 in
 {
   inherit
     src
+    ty-notices
     ty-wasm
     ty-glue
     wasm-bindgen-cli
