@@ -1,0 +1,492 @@
+--- a/compiler/src-sjs/dotty/tools/browseride/BrowserIDEWorker.scala
++++ b/compiler/src-sjs/dotty/tools/browseride/BrowserIDEWorker.scala
+@@ -17,7 +17,8 @@
+   private val SourceRoot = "/workspace/src"
+   private val RunnerSourcePath = s"$SourceRoot/BrowserIDERunner.scala"
+   private val OutputDir = "/workspace/out"
+-  private val RunnerExportName = "runBrowserIDEProgram"
++  private val RunnerHostName = "scala3BrowserIDEHost"
++  private val RunnerObjectName = "BrowserIDERunner"
+   private val UserMacroArtifactId = "browser-editor-macros"
+   private val ImportedMacroRoot = "/imported-macro-artifacts"
+   private val CompilerDiagnosticsArgs = Seq("-verbose", "-Vprofile", "-Vprofile-details", "5")
+@@ -26,6 +27,56 @@
+     "Scala.js macro entry points are not linked:",
+   )
+ 
++  // Compiled beside each program, and started before it: the streams of `java.lang.System`, which
++  // `scala.Console` takes for its own. Every name is in full, as the program may define any of them.
++  private val RunnerSource = s"""object $RunnerObjectName:
++  private val host = _root_.scala.scalajs.js.Dynamic.global.$RunnerHostName
++
++  private final class Terminal(stream: _root_.java.lang.String) extends _root_.java.io.OutputStream:
++    private val decoder = _root_.scala.scalajs.js.Dynamic.newInstance(_root_.scala.scalajs.js.Dynamic.global.TextDecoder)()
++    private val more = _root_.scala.scalajs.js.Dynamic.literal(stream = true)
++
++    override def write(byte: _root_.scala.Int): _root_.scala.Unit =
++      write(_root_.scala.Array[_root_.scala.Byte](byte.toByte), 0, 1)
++
++    override def write(bytes: _root_.scala.Array[_root_.scala.Byte], from: _root_.scala.Int, length: _root_.scala.Int): _root_.scala.Unit =
++      val view = _root_.scala.scalajs.js.typedarray.byteArray2Int8Array(bytes).subarray(from, from + length)
++      host.write(stream, decoder.decode(view, more))
++
++  private final class AwaitingInput extends _root_.java.lang.RuntimeException(null, null, false, false)
++
++  // What the reader typed so far, shown where the program reads it, then the wait for more.
++  private object Input extends _root_.java.io.InputStream:
++    private val typed = host.input.toString.getBytes("UTF-8")
++    private var at = 0
++
++    override def read(): _root_.scala.Int =
++      val one = new _root_.scala.Array[_root_.scala.Byte](1)
++      read(one, 0, 1)
++      one(0) & 0xff
++
++    override def read(into: _root_.scala.Array[_root_.scala.Byte], from: _root_.scala.Int, length: _root_.scala.Int): _root_.scala.Int =
++      if length == 0 then 0
++      else if at >= typed.length then
++        host.awaiting = true
++        throw new AwaitingInput
++      else
++        val count = _root_.java.lang.Math.min(length, typed.length - at)
++        _root_.java.lang.System.arraycopy(typed, at, into, from, count)
++        _root_.java.lang.System.out.write(typed, at, count)
++        at += count
++        count
++
++  def install(): _root_.scala.Unit =
++    _root_.java.lang.System.setOut(new _root_.java.io.PrintStream(new Terminal("stdout"), true))
++    _root_.java.lang.System.setErr(new _root_.java.io.PrintStream(new Terminal("stderr"), true))
++    _root_.java.lang.System.setIn(Input)
++    // Scala.js's Console reads nothing of its own, and its method for that is protected.
++    val reader = new _root_.java.io.BufferedReader(new _root_.java.io.InputStreamReader(Input))
++    _root_.scala.reflect.Selectable.reflectiveSelectable(_root_.scala.Console)
++      .applyDynamic("setInDirect", _root_.scala.Predef.classOf[_root_.java.io.BufferedReader])(reader)
++"""
++
+   @js.native
+   @JSImport("jszip", JSImport.Default)
+   private object JSZip extends js.Object:
+@@ -69,7 +120,7 @@
+   )
+ 
+   private enum RunStatus:
+-    case AwaitingInput, Completed
++    case AwaitingInput, Completed, Failed
+ 
+   private final case class SourceFile(path: String, sourcePath: String, content: String)
+   private final case class Entrypoint(key: String, qualifiedName: String, kind: String)
+@@ -90,6 +141,7 @@
+       hints: Seq[String],
+       diagnostics: Seq[js.Dynamic],
+       timings: mutable.Map[String, Double],
++      mainClass: String = "",
+   )
+   // Result of a compile-only operation (no entrypoint discovery / linking / execution).
+   private final case class CompileOnlyResult(
+@@ -101,16 +153,17 @@
+       timings: mutable.Map[String, Double],
+   )
+   private final case class LinkedSession(
+-      moduleURL: String,
+-      runner: js.Function1[String, js.Dynamic],
++      code: String,
++      sourceMap: String,
+       diagnostics: Seq[js.Dynamic] = Nil,
+       input: String = "",
+   )
+   private enum LinkedSessionResult:
+-    case Failed(output: String, diagnostics: Seq[js.Dynamic])
++    case Failed(output: String, diagnostics: Seq[js.Dynamic], linkErrors: Seq[String] = Nil)
+     case Ready(session: LinkedSession)
+ 
+-  private final case class SessionResult(status: RunStatus, output: String)
++  // What ended the program, for `Failed`: its exception's text, the JavaScript stack, and its module there.
++  private final case class SessionResult(status: RunStatus, exception: String = "", stack: String = "", module: String = "")
+   private final case class Captured[A](result: A, lines: Seq[String])
+ 
+   @JSExportTopLevel("startScala3BrowserIDEWorker")
+@@ -139,6 +192,7 @@
+             val files = data.selectDynamic("files")
+             startRun(
+               if js.Array.isArray(files) then files.asInstanceOf[js.Array[js.Dynamic]] else js.Array(),
++              stringsOf(data.selectDynamic("args")),
+               scalacOptionsOf(data.selectDynamic("scalacOptions")),
+               booleanOrFalse(data.selectDynamic("diagnostics")),
+             )
+@@ -354,29 +408,16 @@
+         def timedRunCompiler(paths: Seq[String]): CompilerRun =
+           js.await(runCompiler(runtime, paths, macroArtifacts, timings, scalacOptions, diagnostics))
+ 
+-        selectSourceEntrypoint(sourceFiles) match
+-          case Some(Selection(Some(entrypoint), _)) =>
+-            ensureParentDirectories(runtime.fs, RunnerSourcePath)
+-            runtime.fs.writeText(RunnerSourcePath, createRunnerSource(entrypoint))
+-            val compile = timedRunCompiler(sourcePaths :+ RunnerSourcePath)
+-            compileResult(compile, runtime, timings)
+-          case _ =>
+-            val discoveryCompile = timedRunCompiler(sourcePaths)
+-            if discoveryCompile.exitCode != 0 then
+-              compileResult(discoveryCompile, runtime, timings)
+-            else
+-              selectEntrypoint(discoveryCompile.emittedFiles, sourceFiles) match
+-                case Selection(Some(entrypoint), _) =>
+-                  runtime.fs.removeTree(OutputDir)
+-                  runtime.fs.mkdir(OutputDir)
+-                  ensureParentDirectories(runtime.fs, RunnerSourcePath)
+-                  runtime.fs.writeText(RunnerSourcePath, createRunnerSource(entrypoint))
+-                  val finalCompile = timedRunCompiler(sourcePaths :+ RunnerSourcePath)
+-                  compileResult(finalCompile, runtime, timings)
+-                case Selection(_, Some(error)) =>
+-                  CompileResult(false, 0, Seq(error), discoveryCompile.emittedFiles, Nil, runtime, Nil, discoveryCompile.diagnostics, timings)
+-                case _ =>
+-                  CompileResult(false, 0, Seq("No runnable entry point was found."), Nil, Nil, runtime, Nil, discoveryCompile.diagnostics, timings)
++        ensureParentDirectories(runtime.fs, RunnerSourcePath)
++        runtime.fs.writeText(RunnerSourcePath, RunnerSource)
++        val compile = timedRunCompiler(sourcePaths :+ RunnerSourcePath)
++        val compiled = compileResult(compile, runtime, timings)
++        if !compiled.ok then compiled
++        else
++          selectEntrypoint(compile.emittedFiles, sourceFiles) match
++            case Selection(Some(entrypoint), _) => compiled.copy(mainClass = entrypoint.qualifiedName)
++            case Selection(_, error) =>
++              compiled.copy(ok = false, lines = Seq(error.getOrElse("No runnable entry point was found.")), hints = Nil)
+       }
+ 
+     private def compileSources(sourceOrFiles: js.Any, scalacOptions: Seq[String], diagnostics: Boolean): js.Promise[CompileOnlyResult] =
+@@ -407,7 +448,7 @@
+         )
+       }
+ 
+-    private def createLinkedSession(sourceOrFiles: js.Any, scalacOptions: Seq[String], diagnostics: Boolean): js.Promise[LinkedSessionResult] =
++    private def createLinkedSession(sourceOrFiles: js.Any, args: Seq[String], scalacOptions: Seq[String], diagnostics: Boolean): js.Promise[LinkedSessionResult] =
+       js.async {
+         val startedAt = nowMs()
+         val compileResult = js.await(compileToIR(sourceOrFiles, scalacOptions, diagnostics))
+@@ -418,15 +459,19 @@
+           post("status", "text" -> "Linking...")
+           val runtimeIR = js.await(measureTiming(compileResult.timings, "runtime IR")(ensureExecutionRuntime(compileResult.runtime)))
+           val linkResult = js.await(measureTiming(compileResult.timings, "program link")(
+-            BrowserLinkerBridge.linkModuleAsync((runtimeIR ++ compileResult.irFiles).toJSArray)
++            BrowserLinkerBridge.linkProgramAsync(
++              (runtimeIR ++ compileResult.irFiles).toJSArray, RunnerObjectName, compileResult.mainClass, args)
+           )).asInstanceOf[js.Dynamic]
+-          val linkedRunner = js.await(measureTiming(compileResult.timings, "program import")(loadLinkedRunner(linkResult.selectDynamic("code").toString)))
+           postCompileDuration(startedAt, compileResult)
+-          LinkedSessionResult.Ready(LinkedSession(
+-            linkedRunner.selectDynamic("moduleURL").toString,
+-            linkedRunner.selectDynamic("runner").asInstanceOf[js.Function1[String, js.Dynamic]],
+-            diagnostics = compileResult.diagnostics,
+-          ))
++          val linkErrors = stringsOf(linkResult.selectDynamic("errors"))
++          if linkErrors.nonEmpty then
++            LinkedSessionResult.Failed(linkErrors.mkString("\n"), compileResult.diagnostics, linkErrors)
++          else
++            LinkedSessionResult.Ready(LinkedSession(
++              linkResult.selectDynamic("code").toString,
++              linkResult.selectDynamic("sourceMap").toString,
++              diagnostics = compileResult.diagnostics,
++            ))
+       }
+ 
+     private def postCompileDuration(startedAt: Double, compileResult: CompileResult): Unit =
+@@ -469,17 +514,17 @@
+           ),
+       )
+ 
+-    private def startRun(sourceOrFiles: js.Any, scalacOptions: Seq[String], diagnostics: Boolean): Unit =
++    private def startRun(sourceOrFiles: js.Any, args: Seq[String], scalacOptions: Seq[String], diagnostics: Boolean): Unit =
+       onComplete(js.async {
+         disposeActiveSession()
+-        val sessionResult = js.await(createLinkedSession(sourceOrFiles, scalacOptions, diagnostics))
++        val sessionResult = js.await(createLinkedSession(sourceOrFiles, args, scalacOptions, diagnostics))
+         sessionResult match
+-          case LinkedSessionResult.Failed(output, failureDiagnostics) =>
+-            post("run-result", "ok" -> false, "output" -> output, "diagnostics" -> failureDiagnostics.toJSArray)
++          case LinkedSessionResult.Failed(output, failureDiagnostics, linkErrors) =>
++            post("run-result", "ok" -> false, "output" -> output, "diagnostics" -> failureDiagnostics.toJSArray, "linkErrors" -> linkErrors.toJSArray)
+           case LinkedSessionResult.Ready(session) =>
+             activeSession = Some(session)
+             post("status", "text" -> "Running...")
+-            postSessionResult(executeSession(session), session.diagnostics)
++            postSessionResult(js.await(executeSession(session)), session)
+       })(
+         _ => (),
+         error =>
+@@ -496,7 +541,7 @@
+           activeSession = Some(nextSession)
+           onComplete(js.async {
+             post("status", "text" -> "Running...")
+-            postSessionResult(executeSession(nextSession), nextSession.diagnostics)
++            postSessionResult(js.await(executeSession(nextSession)), nextSession)
+           })(
+             _ => (),
+             error =>
+@@ -504,41 +549,54 @@
+               post("run-result", "ok" -> false, "output" -> formatErrorForUser(error), "diagnostics" -> js.Array[js.Dynamic]()),
+           )
+ 
+-    private def executeSession(session: LinkedSession): SessionResult =
+-      val result = session.runner(session.input)
+-      val runnerOutput = stringOr(result.selectDynamic("output"), "")
+-      SessionResult(
+-        status =
+-          if stringOr(result.selectDynamic("status"), "") == "awaiting-input" then RunStatus.AwaitingInput
+-          else RunStatus.Completed,
+-        output = runnerOutput,
+-      )
++    // The program runs as its module is imported. It finds its input, and where to write, in one object of
++    // its run, so what it writes later, from a timer, reaches no other run.
++    private def executeSession(session: LinkedSession): js.Promise[SessionResult] =
++      js.async {
++        val host = js.Dynamic.literal(input = session.input, awaiting = false, ended = false)
++        val write: js.Function2[String, String, Unit] = (stream, text) =>
++          if !booleanOrFalse(host.ended) then post("run-output", "stream" -> stream, "text" -> text)
++        host.updateDynamic("write")(write)
++        global.updateDynamic(RunnerHostName)(host)
++        val moduleURL = BrowserJS.createModuleBlobURL(session.code)
++        // What it throws comes as a value: V8 lets no WebAssembly catch the error of a stack that ran over.
++        val completed: js.Function1[js.Any, SessionResult] = _ => SessionResult(RunStatus.Completed)
++        val failed: js.Function1[Any, SessionResult] = error =>
++          val stack = if error == null then "" else stringOr(error.asInstanceOf[js.Dynamic].stack, "")
++          SessionResult(RunStatus.Failed, global.String(error.asInstanceOf[js.Any]).toString, stack, moduleURL)
++        try
++          val result = js.await(js.`import`[js.Any](moduleURL).`then`[SessionResult](completed, failed))
++          // The futures that its end left ready run before the next turn.
++          js.await(nextTurn())
++          if booleanOrFalse(host.awaiting) then SessionResult(RunStatus.AwaitingInput) else result
++        finally
++          host.ended = true
++          BrowserJS.revokeObjectURL(moduleURL)
++      }
++
++    private def nextTurn(): js.Promise[Unit] =
++      new js.Promise[Unit]((resolve, _) => global.setTimeout(() => resolve(()), 0))
+ 
+-    private def postSessionResult(sessionResult: SessionResult, diagnostics: Seq[js.Dynamic]): Unit =
++    private def postSessionResult(sessionResult: SessionResult, session: LinkedSession): Unit =
+       sessionResult.status match
+         case RunStatus.AwaitingInput =>
+-          post("awaiting-input", "output" -> sessionResult.output)
++          post("awaiting-input")
+         case RunStatus.Completed =>
+           disposeActiveSession()
+-          post("run-result", "ok" -> true, "output" -> sessionResult.output, "diagnostics" -> diagnostics.toJSArray)
+-
+-    private def loadLinkedRunner(jsCode: String): js.Promise[js.Dynamic] =
+-      js.async {
+-        val moduleURL = BrowserJS.createModuleBlobURL(jsCode)
+-        try
+-          val module = js.await(js.`import`[js.Dynamic](moduleURL))
+-          val runner = module.selectDynamic(RunnerExportName)
+-          if js.typeOf(runner) != "function" then
+-            throw js.JavaScriptException(s"Linked program did not export $RunnerExportName().")
+-          js.Dynamic.literal(moduleURL = moduleURL, runner = runner)
+-        catch
+-          case NonFatal(t) =>
+-            BrowserJS.revokeObjectURL(moduleURL)
+-            throw t
+-      }
++          post("run-result", "ok" -> true, "diagnostics" -> session.diagnostics.toJSArray)
++        case RunStatus.Failed =>
++          disposeActiveSession()
++          post(
++            "run-result",
++            "ok" -> false,
++            "exception" -> sessionResult.exception,
++            "stack" -> sessionResult.stack,
++            "module" -> sessionResult.module,
++            "sourceMap" -> session.sourceMap,
++            "diagnostics" -> session.diagnostics.toJSArray,
++          )
+ 
+     private def disposeActiveSession(): Unit =
+-      activeSession.foreach(session => BrowserJS.revokeObjectURL(session.moduleURL))
+       activeSession = None
+ 
+     private def compileResult(compile: CompilerRun, runtime: Runtime, timings: mutable.Map[String, Double]): CompileResult =
+@@ -736,7 +794,7 @@
+     private def createEntryCandidates(emittedFiles: Seq[String]): Seq[Entrypoint] =
+       val irFiles = emittedFiles.filter(_.endsWith(".sjsir")).map(outputRelativePath)
+       val emittedSet = irFiles.toSet
+-      irFiles.map(_.stripSuffix(".sjsir")).filterNot(_.contains("$")).distinct.map { key =>
++      irFiles.map(_.stripSuffix(".sjsir")).filterNot(key => key.contains("$") || key == RunnerObjectName).distinct.map { key =>
+         Entrypoint(key, key.replace('/', '.'), if emittedSet(s"$key$$.sjsir") then "objectMain" else "topLevelMain")
+       }.sortBy(candidate => (!isMain(candidate.qualifiedName), candidate.qualifiedName))
+ 
+@@ -780,59 +838,6 @@
+       def part(value: String): String = s"${value.length}:$value"
+       sourceFiles.sortBy(_.path).map(file => part(file.path) + part(file.content)).mkString
+ 
+-    private def createRunnerSource(entrypoint: Entrypoint): String =
+-      val invocation = if entrypoint.kind == "objectMain" then s"${entrypoint.qualifiedName}.main(Array.empty)" else s"${entrypoint.qualifiedName}()"
+-      s"""import java.io.{ByteArrayOutputStream, PrintStream, Reader}
+-import scala.scalajs.js
+-import scala.scalajs.js.annotation.JSExportTopLevel
+-
+-object BrowserIDERunner:
+-  private final class AwaitingInput extends RuntimeException(null, null, false, false)
+-  private val awaitingInput = new AwaitingInput
+-
+-  private final class TerminalReader(input: String) extends Reader:
+-    private val data =
+-      if input == null then ""
+-      else input
+-    private var index = 0
+-
+-    override def read(buffer: Array[Char], offset: Int, length: Int): Int =
+-      if length == 0 then 0
+-      else if index >= data.length then throw awaitingInput
+-      else
+-        val count = math.min(length, data.length - index)
+-        var i = 0
+-        while i < count do
+-          buffer(offset + i) = data.charAt(index + i)
+-          i += 1
+-        val chunk = data.substring(index, index + count)
+-        index += count
+-        scala.Console.print(chunk)
+-        count
+-
+-    override def close(): Unit = ()
+-
+-  @JSExportTopLevel("$RunnerExportName")
+-  def run(input: String): js.Object =
+-    val output = new ByteArrayOutputStream()
+-    val terminal = new PrintStream(output, true)
+-    def result(status: String): js.Object =
+-      terminal.flush()
+-      js.Dynamic.literal(status = status, output = output.toString("UTF-8"))
+-    try
+-      scala.Console.withOut(terminal) {
+-        scala.Console.withErr(terminal) {
+-          scala.Console.withIn(new TerminalReader(input)) {
+-            $invocation
+-          }
+-        }
+-      }
+-      result("completed")
+-    catch
+-      case _: AwaitingInput =>
+-        result("awaiting-input")
+-"""
+-
+     private def compileHints(lines: Seq[String]): Seq[String] =
+       if joinOutput(lines).contains("Not found: readLine") then
+         Seq("Hint: in Scala 3, use `import scala.io.StdIn.readLine` or call `scala.io.StdIn.readLine()`.")
+@@ -851,6 +856,9 @@
+         }
+       else Nil
+ 
++    private def stringsOf(value: js.Any): Seq[String] =
++      if js.Array.isArray(value) then value.asInstanceOf[js.Array[js.Any]].toSeq.map(_.toString) else Nil
++
+     private def exitCodeOf(result: js.Dynamic): Int =
+       val code = result.selectDynamic("exitCode")
+       if js.typeOf(code) == "number" then code.asInstanceOf[Double].toInt
+--- a/compiler/src-sjs/dotty/tools/browseride/BrowserLinkerBridge.scala
++++ b/compiler/src-sjs/dotty/tools/browseride/BrowserLinkerBridge.scala
+@@ -14,10 +14,10 @@
+ import org.scalajs.ir.{SHA1, Version}
+ import org.scalajs.linker.MemOutputDirectory
+ import org.scalajs.linker.StandardImpl
+-import org.scalajs.linker.interface.{ESVersion, IRFile, ModuleInitializer, ModuleKind, Report, StandardConfig}
++import org.scalajs.linker.interface.{CheckedBehavior, ESVersion, IRFile, LinkingException, ModuleInitializer, ModuleKind, Report, Semantics, StandardConfig}
+ import org.scalajs.linker.interface.unstable.IRContainerImpl
+ import org.scalajs.linker.standard.MemIRFileImpl
+-import org.scalajs.logging.NullLogger
++import org.scalajs.logging.{Level, Logger, NullLogger}
+ 
+ object BrowserLinkerBridge:
+   private given ExecutionContext = JSExecutionContext.queue
+@@ -32,7 +32,22 @@
+     // the js.await-based archive handling) became opt-in.
+     .withESFeatures(_.withUseWebAssembly(true).withESVersion(ESVersion.ES2022))
+     .withWasmFeatures(_.withUseJSPI(true))
+-  private val moduleLinker = new LinkerSession(baseConfig)
++  // The program's own linker gives the places of its JavaScript in the source, which the optimizer
++  // loses where it inlines, and an exception wherever the JVM has one.
++  private val moduleLinker = new LinkerSession(
++    baseConfig
++      .withSourceMap(true)
++      .withOptimizer(false)
++      .withSemantics(
++        Semantics.Defaults
++          .withAsInstanceOfs(CheckedBehavior.Compliant)
++          .withArrayIndexOutOfBounds(CheckedBehavior.Compliant)
++          .withArrayStores(CheckedBehavior.Compliant)
++          .withNegativeArraySizes(CheckedBehavior.Compliant)
++          .withNullPointers(CheckedBehavior.Compliant)
++          .withStringIndexOutOfBounds(CheckedBehavior.Compliant)
++      )
++  )
+   private val compilerModuleLinker = new LinkerSession(compilerModuleConfig)
+ 
+   trait IRInput extends js.Object:
+@@ -48,35 +63,48 @@
+       versionHash = versionHash,
+     ).asInstanceOf[IRInput]
+ 
+-  def linkAsync(irFiles: js.Array[IRInput], mainClassName: String): js.Promise[js.Object] =
++  // The program: `runner.install()`, then `mainClass.main(args)`, as its module is imported. What the
++  // linker misses is its `errors`.
++  def linkProgramAsync(irFiles: js.Array[IRInput], runner: String, mainClass: String, args: Seq[String]): js.Promise[js.Object] =
++    val errors = js.Array[String]()
++    val logger = new Logger:
++      def log(level: Level, message: => String): Unit = if level == Level.Error then errors.push(message)
++      def trace(t: => Throwable): Unit = ()
++    // Each program is linked from nothing, so that none depends on those before it. What a linker keeps of
++    // the last link saves no time here.
++    moduleLinker.clear()
+     moduleLinker.link(
+       irFiles,
+-      Seq(ModuleInitializer.mainMethodWithArgs(mainClassName, "main", Nil)),
+-    )
+-
+-  def linkModuleAsync(irFiles: js.Array[IRInput]): js.Promise[js.Object] =
+-    moduleLinker.link(irFiles, Nil)
++      Seq(
++        ModuleInitializer.mainMethod(runner, "install"),
++        ModuleInitializer.mainMethodWithArgs(mainClass, "main", args.toList),
++      ),
++      logger,
++    ).recover[js.Object] {
++      case _: LinkingException if errors.nonEmpty => js.Dynamic.literal(errors = errors)
++    }.toJSPromise
+ 
+   def linkCompilerModuleAsync(irFiles: js.Array[IRInput]): js.Promise[js.Object] =
+-    compilerModuleLinker.link(irFiles, Nil)
++    compilerModuleLinker.link(irFiles, Nil).toJSPromise
+ 
+   private final class LinkerSession(config: StandardConfig):
+     private val irFileCache = StandardImpl.irFileCache()
+     private var cache = irFileCache.newCache
+     private val linker = StandardImpl.clearableLinker(config)
+ 
+-    def link(irFiles: js.Array[IRInput], moduleInitializers: Seq[ModuleInitializer]): js.Promise[js.Object] =
++    def clear(): Unit = linker.clear()
++
++    def link(irFiles: js.Array[IRInput], moduleInitializers: Seq[ModuleInitializer], logger: Logger = NullLogger): Future[js.Object] =
+       val outputDir = MemOutputDirectory()
+       val containers = irFiles.toSeq.map(input => new InputIRContainer(input))
+       cache.cached(containers)
+-        .flatMap(linker.link(_, moduleInitializers, outputDir, NullLogger))
++        .flatMap(linker.link(_, moduleInitializers, outputDir, logger))
+         .map(report => linkResult(report, outputDir))
+         .recoverWith {
+           case NonFatal(t) =>
+             reset()
+             Future.failed(t)
+         }
+-        .toJSPromise
+ 
+     private def reset(): Unit =
+       cache.free()
+@@ -124,6 +152,7 @@
+     }
+ 
+     js.Dynamic.literal(
++      sourceMap = publicModule.sourceMapName.flatMap(outputDir.content).fold("")(new String(_, StandardCharsets.UTF_8)),
+       jsFileName = publicModule.jsFileName,
+       code = new String(jsCodeBytes, StandardCharsets.UTF_8),
+       files = outputFiles(outputDir).toJSArray,

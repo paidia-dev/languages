@@ -43,7 +43,21 @@ test("Scala runs a program, and shows a type error", async ({ page, browserName 
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // An uncaught exception: status error, with the exception's text.
+  // One program after another, whatever the last one printed.
+  const printed = await page.evaluate(async () => {
+    const hello = '@main def hello(): Unit = println("hi")\n';
+    const all: string[] = [];
+    for (const [i, text] of ["@main def quiet(): Unit = ()\n", hello, hello].entries()) {
+      const uri = `playground:///scala/Turn${i}.scala`;
+      window.harness.open("scala", uri, text);
+      const ran = await window.harness.run("scala", uri);
+      all.push(`${ran.result.status} ${/"hi/.test(JSON.stringify(ran))}`);
+    }
+    return all;
+  });
+  expect(printed).toEqual(["ok false", "ok true", "ok true"]);
+
+  // An uncaught exception: status error, with the exception's text and its line.
   const boom = await page.evaluate(async () => {
     const uri = "playground:///scala/Boom.scala";
     window.harness.open(
@@ -55,7 +69,8 @@ test("Scala runs a program, and shows a type error", async ({ page, browserName 
     return { status: result.status, text: JSON.stringify(result) };
   });
   expect(boom.status).toBe("error");
-  expect(boom.text).toContain("IllegalStateException");
+  expect(boom.text).toContain("java.lang.IllegalStateException: boom");
+  expect(boom.text).toContain('"start":{"line":1,');
 
   // A type error: the compiler's diagnostic under the text, as the reader types.
   await page.keyboard.press("ControlOrMeta+End");

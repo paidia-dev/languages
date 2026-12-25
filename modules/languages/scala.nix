@@ -20,6 +20,9 @@
 #                             its licence
 #   checks.scala-conformance  the conformance kit: a type error, every example,
 #                             cancellation
+#   checks.scala-run          programs one after the other: their streams, arguments,
+#                             exceptions, and what of Java is not here
+#                             (languages/scala/run.check.ts)
 #   checks.scala-libraries    `fansi' and a package of the site's own in the run and
 #                             the editor, a missing import's message, and what
 #                             stops the build (./_libraries-check.nix)
@@ -43,7 +46,8 @@
 #         fork offers no hover and no completion, so neither is served.
 #   run   `run': compile, find the entry point, link with Scala.js to an ES
 #         module, import it from a blob: URL; what it prints, or the
-#         diagnostics, or the exception. No standard input.
+#         diagnostics, or the exception with its line. The arguments are `main's; there is no
+#         standard input.
 # Both need WebAssembly 3.0 (GC, exnref, tail calls), JSPI and the `js-string' builtins (the
 # fork's loader has no fallback), the variant's probes; a browser without one gets the
 # framework's notice. The policy is `wasm'.
@@ -57,8 +61,11 @@
 # link to WebAssembly with the full optimizer: about 5 minutes, with 12 GB of
 # heap (`SBT_OPTS'). `RELEASEBUILD' makes the version 3.9.0-RC3, not a
 # snapshot. `rt.jar' is java.base of the JDK the build runs on (OpenJDK 21), the
-# class path's Java part. One patch (_scala/run-exception.patch): the run keeps
-# what a program printed before its uncaught exception.
+# class path's Java part. One patch (_scala/run.patch), of how the fork's worker runs a
+# program: what it prints comes on its own stream as it is printed, also through
+# `System.out'; the program gets arguments; an exception comes with its stack and the
+# source map; what the linker misses comes by name. A program is linked from nothing, without
+# Scala.js's optimizer and with all of Java's checks (docs/plan.md L83).
 #
 # To move to a newer branch or release of the fork: change `fork' with both
 # hashes as `lib.fakeHash', build `.#scala-compiler.dependencies' and then
@@ -95,6 +102,7 @@ let
       id = "run";
       title = "Output";
       triggers = [ "run" ];
+      takes = [ "argv" ];
       kinds = [
         "text/x-ansi"
         "application/vnd.playground.diagnostics+json"
@@ -182,7 +190,7 @@ let
         ends: added.files (lib.optionals (libraries != [ ]) ends ++ lib.optional (sources != { }) ".json");
       source = {
         name = "Scala";
-        description = "Scala 3, compiled in your browser by the Scala 3 compiler itself (EPFL's WebAssembly build): its errors and warnings as you type. The program is linked by Scala.js and runs there too. It takes about 1.5 GB of memory, too much for most phones. Safari cannot run it yet: it is far too slow there.";
+        description = "Scala 3, compiled in your browser by the Scala 3 compiler itself (EPFL's WebAssembly build): its errors and warnings as you type. The program is linked by Scala.js and runs there too, without standard input and with the part of Java's library that Scala.js has: java.time is missing, for one. It takes about 1.5 GB of memory, too much for most phones. Safari cannot run it yet: it is far too slow there.";
         aliases = [ ];
         extensions = [
           ".scala"
@@ -335,7 +343,7 @@ in
         cp -r ${fetched} $out
         chmod -R u+w $out
         cd $out
-        patch -p1 < ${./_scala/run-exception.patch}
+        patch -p1 < ${./_scala/run.patch}
         export HOME=$TMPDIR GIT_AUTHOR_DATE=2026-07-17T10:34:29Z GIT_COMMITTER_DATE=2026-07-17T10:34:29Z
         git init -q -b main
         git add -A
@@ -456,7 +464,9 @@ in
         scala-workers = config.npmTask {
           name = "scala-workers";
           files = [
-            (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            (lib.fileset.fileFilter (
+              f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
+            ) root)
             ../../languages/libraries.ts
           ];
           # The class path's jars repacked without compression (the transfer is
@@ -514,6 +524,12 @@ in
         # The kit's probe: a type error. The fork offers no hover and no completion.
         "${id}-conformance" = cp.checkLanguage pkgs package {
           diagnostic.text = "@main def main(): Unit =\n  val n: Int = \"one\"\n  println(n)\n";
+        };
+        "${id}-run" = config.npmTask {
+          name = "scala-run";
+          full = true;
+          files = [ (root + "/run.check.ts") ];
+          script = "node languages/scala/run.check.ts ${package}";
         };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } {
           language = id;
