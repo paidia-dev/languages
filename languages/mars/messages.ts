@@ -67,6 +67,9 @@ const PLAIN: [said: RegExp, plain: string][] = [
   [/^MARS currently ignores the \.set directive\.$/, "MARS does nothing with this `.set`"],
 ];
 
+/** A register of MIPS without its `$`, as RISC-V writes them. */
+const REGISTER = /^(?:zero|at|v[01]|a[0-3]|t\d|s[0-7]|k[01]|[gsf]p|ra|f(?:[12]?\d|3[01]))$/;
+
 /** The instruction or directive of a line. */
 const nameOf = (statement: string): string =>
   /^\s*(?:[\w.$]+\s*:\s*)?([\w.]+)/.exec(statement)?.[1] ?? "";
@@ -99,8 +102,11 @@ export function explain(said: string, statement: string, dialect: Dialect): stri
   }
   const type = /^"(.+)": operand is of incorrect type$/.exec(said)?.[1];
   if (type !== undefined) {
-    const own = /^c[ft]c1$/.test(name) && /^\$\d+$/.exec(type);
-    return `\`${type}\` cannot stand here${name ? `, as an operand of \`${name}\`` : ""}${own ? `: write \`$f${type.slice(1)}\`` : ""}`;
+    let instead = "";
+    if (/^c[ft]c1$/.test(name) && /^\$\d+$/.test(type)) instead = `: write \`$f${type.slice(1)}\``;
+    else if (dialect.id === "mips" && REGISTER.test(type))
+      instead = `: a register is written \`$${type}\``;
+    return `\`${type}\` cannot stand here${name ? `, as an operand of \`${name}\`` : ""}${instead}`;
   }
   for (const [pattern, plain] of PLAIN) if (pattern.test(said)) return said.replace(pattern, plain);
   const rest = said.replace(/"("[^"]*"|[^"]+)"/g, "`$1`").replace(/\.\s*$/, "");

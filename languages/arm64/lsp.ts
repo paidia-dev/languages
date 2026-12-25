@@ -5,7 +5,7 @@
  * text defines (scan.ts). It never runs the program.
  */
 import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
-import { CONDITIONS, condition, DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
+import { change, CONDITIONS, condition, DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
 import type { Assembler } from "./assembler.ts";
 import { loadAssembler } from "./load.ts";
 import { definitionOf, definitions, wordAt } from "./scan.ts";
@@ -26,6 +26,10 @@ function hover(text: string, position: Position): string | null {
     return `${fence(own.source)}\n${{ label: "A label", constant: "A constant", macro: "A macro" }[own.kind]}, defined on line ${own.line + 1}.`;
   const when = !word.first && CONDITIONAL.test(word.of ?? "") ? condition(word.text) : undefined;
   if (when) return `${fence(word.text)}\nAfter \`cmp a, b\`: ${when}.`;
+  const line = text.split("\n")[position.line]?.slice(0, word.range.start.character) ?? "";
+  const before = /([^\s,[]+)\s*,\s*$/.exec(line)?.[1] ?? "";
+  const changed = word.first ? undefined : change(word.text, before);
+  if (changed) return `${fence(changed.form)}\n${changed.summary}`;
   const known = help(word.text);
   return known ? `${fence(known.forms.join("\n"))}\n${known.summary}` : null;
 }

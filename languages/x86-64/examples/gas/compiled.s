@@ -5,7 +5,9 @@
 #       for (; n != 1; steps++) n = n % 2 ? 3 * n + 1 : n / 2;
 #       return steps;
 #     }
-#     int main(void) { return collatz(27) != 111; }
+#     int main(void) { return collatz(27); }
+#
+# The program ends with that number as its status: 111 steps.
         .intel_syntax noprefix
         .text
         .globl  collatz
@@ -37,8 +39,5 @@ collatz:
 main:
         mov     edi, 27
         call    collatz
-        cmp     eax, 111
-        setne   al
-        movzx   eax, al
         ret
         .size   main, .-main

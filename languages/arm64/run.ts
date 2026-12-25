@@ -13,7 +13,8 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { lineName, warnings } from "../assembled.ts";
+import { endedWith, NO_INSTRUCTION } from "../ended.ts";
 import { LastRuns } from "../last-run.ts";
 import type { Problem, Program } from "./assembler.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
@@ -29,7 +30,7 @@ const MAX_VERDICTS = 256;
 interface Ran {
   program: Program;
   machine: Machine;
-  outcome: Outcome;
+  outcome: Outcome | { by: "nothing" };
 }
 
 /** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
@@ -38,10 +39,6 @@ const stderr = (text: string): Item => ({
   id: "end",
   data: { stream: "stderr", text: `${text}\n` },
 });
-
-/** A line of the document by its number in the reader's code, which starts at `firstLine`. */
-const lineName = (line: number, firstLine: number) =>
-  line < firstLine ? `line ${line + 1} of the page's setup` : `line ${line - firstLine + 1}`;
 
 /** The errors of a program that did not assemble, as text. */
 const errors = (problems: Problem[], firstLine: number): Item[] => [
@@ -108,6 +105,8 @@ function report(
       return outcome.code === 0
         ? ok()
         : { status: "error", items: [stderr(endedWith(outcome.code))] };
+    case "nothing":
+      return ok(NO_INSTRUCTION);
     case "itself":
       return ok(`Stopped: the branch on ${line(outcome.at)} goes to itself.`);
     case "input":
@@ -155,6 +154,8 @@ async function start(): Promise<Server> {
   async function run(
     { document: { text, firstLine }, signal }: ProduceContext,
     io: Omit<Console, "signal">,
+    /** Gets the warnings before the program runs. */
+    warn: (items: Item[]) => void = () => {},
   ): Promise<{ answer: { status: Status; items: Item[] }; left?: Left }> {
     const { problems, program } = assembler.assemble(text);
     if (!program) {
@@ -171,7 +172,9 @@ async function start(): Promise<Server> {
       };
     }
     const machine = machineOf(program);
-    const outcome = await execute(machine, { ...io, signal });
+    warn(warnings(problems, "llvm", firstLine));
+    const outcome: Ran["outcome"] =
+      program.code.size === 0 ? { by: "nothing" } : await execute(machine, { ...io, signal });
     const ran = { program, machine, outcome };
     const told = report(ran, firstLine);
     const status: Status =
@@ -207,11 +210,15 @@ async function start(): Promise<Server> {
     produce: {
       run: (context) =>
         runs.run(context, (_, read) =>
-          run(context, {
-            read,
-            write: (printed) =>
-              context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
-          }),
+          run(
+            context,
+            {
+              read,
+              write: (printed) =>
+                context.emit(printed.map((data) => ({ kind: "text/x-ansi", data }))),
+            },
+            context.emit,
+          ),
         ),
       registers: (context) =>
         after("registers", context, ({ machine }) => registers(machine, context.document.text)),

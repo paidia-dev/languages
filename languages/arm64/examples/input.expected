@@ -2,10 +2,11 @@ What is your name?
 Hello, stranger!
 Register	Hexadecimal	Signed
 x0	0x0	0
-x1	0x9b	155
-x3	0x9b	155
-x4	0x9b	155
-x30	0x54	84
+x1	0xa7	167
+x3	0xa7	167
+x4	0xa7	167
+x5	0x1a6	422
+x30	0x60	96
 N	Z	C	V	pc	Instructions
-0	1	1	0	0x54	166
+0	1	1	0	0x60	167
 The program wrote nothing to the memory.

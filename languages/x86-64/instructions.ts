@@ -46,6 +46,9 @@ const LOGIC = "Sets SF, ZF and PF by the result, and CF and OF to 0.";
 const SHIFTED = "CF gets the last bit moved out; SF, ZF and PF are set by the result.";
 const LETTERS: Record<string, string> = { b: "1 byte", w: "2 bytes", d: "4 bytes", q: "8 bytes" };
 
+/** The address that the help of `lea` shows, in both syntaxes. */
+const ADDRESS = { intel: "[rdi + rsi*4 + 8]", att: "8(%rdi,%rsi,4)" };
+
 /** `name operands: what it does`, one a line. */
 const TABLE = `
 mov a, b: a = b. One of the two may be in memory, not both. A 32-bit register as \`a\` sets the upper half of the 64-bit one to 0.
@@ -54,7 +57,7 @@ movzx a, b: a = b, which is smaller; the upper bits of a become 0.
 movsx a, b: a = b, which is smaller; the upper bits of a become b's sign.
 movsxd a, b: a = b, from 32 bits to 64; the upper half becomes b's sign.
 movbe a, b: a = b with its bytes in the other order. One of the two is in memory.
-lea a, [b]: a = the address \`b\`, which is computed and not read: \`[rdi + rsi*4 + 8]\` is arithmetic too. Sets no flags.
+lea a, [b]: a = the address \`b\`, which is computed and not read: \`${ADDRESS.intel}\` is arithmetic too. Sets no flags.
 xchg a, b: a and b change places. With memory it is one step for all processors.
 push a: rsp = rsp - 8, then stores the 8 bytes of a at rsp.
 pop a: Loads 8 bytes from rsp into a, then rsp = rsp + 8.
@@ -748,7 +751,16 @@ export function help(written: string, syntax: Syntax, att = syntax === "gnu"): H
   const found = known === undefined ? undefined : all.get(known);
   if (!found || known === undefined) return undefined;
   const form = found.form.replace(known, name);
-  return { form: att ? turned(form) : form, summary: found.summary };
+  // Of 8 bytes as `movl` is of 4, and the vectors' instruction of that name.
+  if (syntax === "gnu" && name === "movq")
+    return {
+      form: att ? turned(form) : form,
+      summary:
+        "a = b, 64 bits: registers, vectors, memory or a number. One of the two may be in memory, not both; the rest of a vector becomes 0.",
+    };
+  return att
+    ? { form: turned(form), summary: found.summary.replace(ADDRESS.intel, ADDRESS.att) }
+    : { form, summary: found.summary };
 }
 
 /** What each general register is for by the convention of Linux's functions. */
@@ -780,7 +792,7 @@ export const PARTS: Record<string, string[]> = Object.fromEntries(
 );
 
 /** A register, if `name` is one. */
-export function register(written: string): string | undefined {
+export function register(written: string, att = false): string | undefined {
   const name = written.toLowerCase();
   for (const [whole, parts] of Object.entries(PARTS)) {
     const at = parts.indexOf(name);
@@ -800,7 +812,7 @@ export function register(written: string): string | undefined {
   if (/^st\d?$/.test(name))
     return "A register of the old floating-point unit, whose eight registers of 80 bits are a stack; `st0` is its top.";
   if (name === "rip")
-    return "The address of the next instruction. `[rip + name]` finds a label from there.";
+    return `The address of the next instruction. \`${att ? "name(%rip)" : "[rip + name]"}\` finds a label from there.`;
   return undefined;
 }
 

@@ -4,10 +4,13 @@
         bl      print
         adr     x3, name
         mov     x4, x3
+        add     x5, x3, #255        // the last byte stays 0
 read:   mrs     x0, console         // the next key, 0 when there is none
         cbz     x0, end
         cmp     x0, #'\n'
         b.eq    end
+        cmp     x4, x5
+        b.eq    read                // no room for more
         strb    w0, [x4], #1
         b       read
 end:    cmp     x4, x3

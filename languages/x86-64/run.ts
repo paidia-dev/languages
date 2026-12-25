@@ -4,7 +4,7 @@
  * worker and run at once: each run has a machine of its own.
  *
  * - `run` streams what the program prints and gives it the reader's input; where
- *   it stopped by a fault is a diagnostic.
+ *   it stopped by a fault is a diagnostic, and so is a warning of the assembler.
  * - `registers` and `memory` show the machine as the document's last run left it. The host asks
  *   for them after `run`, unless the reader stopped that, of which nothing is kept; asked again, or
  *   alone, they run the program themselves, with the input and the arguments of its last run.
@@ -14,7 +14,8 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { lineName, warnings } from "../assembled.ts";
+import { endedWith, NO_INSTRUCTION } from "../ended.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
 import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
@@ -41,10 +42,6 @@ const diagnostics = (data: (Problem & { source: string })[]): Item => ({
   kind: "application/vnd.playground.diagnostics+json",
   data,
 });
-
-/** A line of the document by its number in the reader's code, which starts at `firstLine`. */
-const lineName = (line: number, firstLine: number) =>
-  line < firstLine ? `line ${line + 1} of the page's setup` : `line ${line - firstLine + 1}`;
 
 /** The errors of a program that did not assemble, as text. */
 const errors = (problems: Problem[], firstLine: number): Item[] => [
@@ -152,6 +149,8 @@ async function start({ syntax }: Config): Promise<Server> {
     { uri, text, firstLine }: TextDocument,
     args: string[],
     io: Console,
+    /** Gets the warnings before the program runs. */
+    warn: (items: Item[]) => void = () => {},
   ): Promise<Result> {
     const me = Symbol();
     newest.set(uri, me);
@@ -172,6 +171,12 @@ async function start({ syntax }: Config): Promise<Server> {
         status: "error",
         items: [...failed.items, diagnostics(problems.map((p) => ({ ...p, source })))],
       };
+    }
+    warn(warnings(problems, source, firstLine));
+    if (!program.sections.some((s) => s.code)) {
+      const nothing: Result = { status: "ok", items: [stderr(NO_INSTRUCTION)] };
+      keep({ registers: nothing, memory: nothing });
+      return nothing;
     }
     const machine = await make(program, args);
     const outcome = await execute(machine, {
@@ -220,11 +225,12 @@ async function start({ syntax }: Config): Promise<Server> {
     sideBySide: ["run", "registers", "memory", "listing"],
     produce: {
       run: (context) =>
-        run(context.document, context.argv ?? [], {
-          read: () => context.input(),
-          print: context.print,
-          signal: context.signal,
-        }),
+        run(
+          context.document,
+          context.argv ?? [],
+          { read: () => context.input(), print: context.print, signal: context.signal },
+          context.emit,
+        ),
       registers: (context) => after("registers", context),
       memory: (context) => after("memory", context),
       listing: async ({ document }) => {

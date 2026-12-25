@@ -368,6 +368,9 @@ line: .space 256
 // Each way to stop: the status, what is said, and where.
 for (const [name, text, status, said, line] of [
   ["hlt", "hlt #0", "ok", "", undefined],
+  ["no instruction", "// nothing yet\n", "ok", "There is no instruction to start at.\n", undefined],
+  ["only data", ".data\n.word 1\n", "ok", "There is no instruction to start at.\n", undefined],
+  ["a warning of the assembler", '.warning "mine"\nhlt #0', "ok", "line 1: warning: Mine\n", 0],
   ["hlt with a number", "nop\nhlt #3", "ok", "Stopped by `hlt #3` on line 2.\n", undefined],
   ["brk", "brk #1", "ok", "Stopped by `brk #1` on line 1.\n", undefined],
   ["a branch to itself", "b .", "ok", "Stopped: the branch on line 1 goes to itself.\n", undefined],
@@ -481,6 +484,35 @@ for (const [name, text, status, said, line] of [
       (name === "an error of the text" || registers.tables.length > 0),
     () => ({ p, registers }),
   );
+}
+
+// The words that change an operand are explained as that, and as instructions where they are one.
+{
+  const editor = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+  const uri = editor.open(
+    "add x0, x1, w2, sxtw #2\nsxtw x0, w1\nadd x0, x1, x2, lsl #3\nmovk x0, #1, lsl #16\nadd x0, x1, #1, lsl #12\n",
+  );
+  const hover = async (line: number, character: number) =>
+    JSON.stringify(
+      await editor.request("textDocument/hover", {
+        textDocument: { uri },
+        position: { line, character },
+      }),
+    );
+  const [operand, instruction] = [await hover(0, 18), await hover(1, 2)];
+  expect(
+    "hover on `sxtw`",
+    operand.includes("Wm, sxtw {#n}") && instruction.includes("sxtw Xd, Wn"),
+    () => [operand, instruction],
+  );
+  const [register, ...numbers] = [await hover(2, 17), await hover(3, 13), await hover(4, 17)];
+  expect(
+    "hover on `lsl` behind a register and behind a number",
+    register?.includes("The register before it") === true &&
+      numbers.every((n) => n.includes("The number before it")),
+    () => [register, ...numbers],
+  );
+  await editor.close();
 }
 
 // A loop without an end stops by the package's own limit, and the registers stay.

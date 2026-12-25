@@ -332,6 +332,7 @@ in
               "show.ts"
             ]
             ++ [
+              ../../languages/assembled.ts
               ../../languages/ended.ts
               ../../languages/last-run.ts
             ];

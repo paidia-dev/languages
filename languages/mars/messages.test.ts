@@ -110,6 +110,11 @@ test.each([
     "add.s $f0, $31, $f1",
     "`$31` cannot stand here, as an operand of `add.s`",
   ],
+  [
+    '"t0": operand is of incorrect type',
+    "add t0, t1, t2",
+    "`t0` cannot stand here, as an operand of `add`: a register is written `$t0`",
+  ],
 ])("a text: %s", (message, statement, said) => {
   expect(explain(message, statement, mips)).toBe(said);
 });

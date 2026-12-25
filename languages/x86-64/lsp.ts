@@ -43,7 +43,7 @@ function words(syntax: Syntax, language: string) {
       return `${fence(own.source)}\n${{ label: "A label", constant: "A constant", macro: "A macro" }[own.kind]} of this text.`;
     const [form, summary] = directive(name) ?? [];
     if (form) return `${fence(form)}\n${summary}`;
-    const of = register(name);
+    const of = register(name, isAtt(text, syntax, position.line));
     if (of) return `${fence(word.text)}\n${of}`;
     const line = text.split("\n")[position.line]?.slice(0, word.range.start.character) ?? "";
     const call = /^\d+$/.test(name) && NUMBER[syntax].test(line) && callName(Number(name));
@@ -87,7 +87,7 @@ function words(syntax: Syntax, language: string) {
         .filter((d) => d.kind !== "macro")
         .map((d) => item(d.name, d.kind === "label" ? KIND.variable : KIND.constant, d.source)),
       ...REGISTERS.map((name) =>
-        item(att ? `%${name}` : name, KIND.variable, undefined, register(name)),
+        item(att ? `%${name}` : name, KIND.variable, undefined, register(name, att)),
       ),
       ...(syntax === "nasm" ? directives : []),
     ];

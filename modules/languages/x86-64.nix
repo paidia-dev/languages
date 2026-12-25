@@ -216,6 +216,8 @@ let
         {
           name = "A function compiled from C";
           file = "compiled";
+          # Its result is the status.
+          status = "error";
         }
         {
           name = "Macros and floating point";
@@ -383,6 +385,7 @@ in
       # Everything of both packages but their tests.
       code = lib.fileset.unions [
         (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+        ../../languages/assembled.ts
         ../../languages/ended.ts
       ];
     in

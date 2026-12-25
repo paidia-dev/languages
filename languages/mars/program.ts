@@ -1,6 +1,6 @@
 /** A program that ran: what its outputs show, and what to say of how it ended. */
 import type { Item } from "@paidia/protocol";
-import { endedWith } from "../ended.ts";
+import { endedWith, NO_INSTRUCTION } from "../ended.ts";
 import { assemble, type Problem } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
@@ -133,7 +133,7 @@ export function report(
     case "end":
       return note(`The program ran past its last instruction: ${dialect.exit} end one.`);
     case "nothing":
-      return note("There is no instruction to start at.");
+      return note(NO_INSTRUCTION);
     case "stopped":
       return { status: "error", items: [] };
   }

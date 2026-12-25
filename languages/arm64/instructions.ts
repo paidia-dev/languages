@@ -408,6 +408,51 @@ export function help(word: string): { forms: string[]; summary: string } | undef
   };
 }
 
+/** The words that change the last register of an instruction before it is used. */
+const CHANGES: Record<string, string> = {
+  ...Object.fromEntries(
+    [
+      ["b", "low byte", "Wm"],
+      ["h", "low 16 bits", "Wm"],
+      ["w", "low 32 bits", "Wm"],
+      ["x", "64 bits", "Xm"],
+    ].flatMap(([size, bits, m]) =>
+      [
+        ["sxt", "a signed"],
+        ["uxt", "an unsigned"],
+      ].map(([way, kind]) => [
+        `${way}${size}`,
+        `${m}, ${way}${size} {#n}|The ${bits} of the register before it as ${kind} number of 64 bits, then n bits up: times 2^n.`,
+      ]),
+    ),
+  ),
+  lsl: "Xm, lsl #n|The register before it, moved n bits up: times 2^n.",
+  lsr: "Xm, lsr #n|The register before it, moved n bits down; zeros come in.",
+  asr: "Xm, asr #n|The register before it, moved n bits down; its sign comes in.",
+  ror: "Xm, ror #n|The register before it, turned n bits down.",
+};
+
+const NUMBER = {
+  form: "#i, lsl #n",
+  summary:
+    "The number before it, moved n bits up: by 0, 16, 32 or 48 in `movz`, `movk` and `movn`, by 0 or 12 elsewhere.",
+};
+
+/**
+ * What such a word does where it is no instruction, as in `add x0, x1, w2, sxtw #2`. `before` is the
+ * operand before it: `lsl` moves a number too, as in `movk x0, #1, lsl #16`.
+ */
+export function change(
+  word: string,
+  before: string,
+): { form: string; summary: string } | undefined {
+  const name = word.toLowerCase();
+  if (!/^(?:[xw](?:\d+|zr)|fp|lr)$/i.test(before)) return name === "lsl" ? NUMBER : undefined;
+  if (!Object.hasOwn(CHANGES, name)) return undefined;
+  const [form = "", summary = ""] = CHANGES[name]?.split("|") ?? [];
+  return { form, summary };
+}
+
 /** What the operand `word` of an instruction means: a condition there, not a name. */
 export function condition(word: string): string | undefined {
   const name = word.toLowerCase();

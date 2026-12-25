@@ -4,15 +4,15 @@
 factorial:                      # a0! in a0
         li t0, 2
         blt a0, t0, one
-        addi sp, sp, -8
-        sw ra, 4(sp)
-        sw a0, 0(sp)
+        addi sp, sp, -16        # a multiple of 16
+        sw ra, 12(sp)
+        sw a0, 8(sp)
         addi a0, a0, -1
         call factorial
-        lw t1, 0(sp)
+        lw t1, 8(sp)
         mul a0, a0, t1
-        lw ra, 4(sp)
-        addi sp, sp, 8
+        lw ra, 12(sp)
+        addi sp, sp, 16
         ret
 one:    li a0, 1
         ret

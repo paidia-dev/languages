@@ -120,15 +120,15 @@ const FIRST = 2;
     "nasm",
     nasm(
       `mov rbx, -2
-mov [there], rbx
-mov byte [there+8], 'h'
-mov byte [there+9], 'i'
+mov [rel there], rbx
+mov byte [rel there+8], 'h'
+mov byte [rel there+9], 'i'
 push 7
 pop rcx
-movsd xmm1, [half]
-movaps xmm2, [ones]
+movsd xmm1, [rel half]
+movaps xmm2, [rel ones]
 vaddps ymm3, ymm2, ymm2
-fld qword [half]
+fld qword [rel half]
 cmp rbx, 1`,
       "section .rodata\nalign 16\nones: times 4 dd 1.0\nhalf: dq 0.5\nsection .bss\nthere: resb 16\n",
     ),
@@ -787,7 +787,8 @@ for (const [name, body, status, said, line] of [
     name,
     p.status === status &&
       (said === "" ? p.stderr === "" : p.stderr.includes(said)) &&
-      (line === undefined || p.problems[0]?.range.start.line === FIRST + line) &&
+      // The assembler's warnings stand before what the run says.
+      (line === undefined || p.problems.at(-1)?.range.start.line === FIRST + line) &&
       registers.status === status &&
       registers.tables.length > 0,
     () => ({ p, registers }),
@@ -811,6 +812,48 @@ for (const [name, body, status, said, line] of [
     "`main` returns the status",
     main.stderr === "The program ended with exit status 6.\n",
     () => main,
+  );
+}
+
+// A program without an instruction ends with a sentence, and leaves no machine to show.
+for (const syntax of ["nasm", "gnu"] as const) {
+  const comment = syntax === "nasm" ? "; nothing yet\n" : "# nothing yet\n";
+  const section = syntax === "nasm" ? "section " : "";
+  const texts = [
+    "",
+    comment,
+    `${section}.text\n`,
+    syntax === "nasm" ? "global _start\n_start:" : ".globl _start\n_start:",
+    `${section}.data\n${syntax === "nasm" ? "db" : ".byte"} 1\n`,
+  ];
+  const ran: Produced[] = [];
+  for (const text of texts) {
+    const of = program(syntax, text);
+    for (const output of ["run", "registers", "memory"]) ran.push(await of(output));
+  }
+  expect(
+    `no instruction (${syntax})`,
+    ran.every((p) => p.status === "ok" && p.stderr === "There is no instruction to start at.\n"),
+    () => ran,
+  );
+}
+
+// What the assembler warns of is said before the program's own output, and marked.
+for (const [syntax, text, said] of [
+  ["nasm", nasm("mov al, 300"), /^line 3: warning: The number does not fit in a byte/],
+  [
+    "gnu",
+    ".globl _start\n_start:\nmovb $300, %al\nmovl $60, %eax\nxorl %edi, %edi\nsyscall\n",
+    /^line 3: warning: 0x12c does not fit in 8 bits/,
+  ],
+] as [Syntax, string, RegExp][]) {
+  const p = await program(syntax, text)("run");
+  expect(
+    `a warning goes with the run (${syntax})`,
+    p.status === "ok" &&
+      said.test(p.stderr) &&
+      p.problems.map((q) => `${q.severity} ${q.range.start.line}`).join() === "2 2",
+    () => p,
   );
 }
 
@@ -912,7 +955,7 @@ const MUCH_DATA = 'section .data\nname: db "/much", 0\nsection .bss\nmuch: resb 
   const p = await program(
     "nasm",
     nasm(
-      "mov eax, 1\nmov edi, 2\nmov esi, open\nmov edx, 4\nsyscall\nstmxcsr [open]\nxor ebx, ebx\ndiv ebx",
+      "mov eax, 1\nmov edi, 2\nmov esi, open\nmov edx, 4\nsyscall\nstmxcsr [rel open]\nxor ebx, ebx\ndiv ebx",
       'section .data\nopen: db "open"\n',
     ),
   )("run");
@@ -1299,6 +1342,22 @@ for (const syntax of ["nasm", "gnu"] as const) {
   ].filter(Boolean);
   expect(`and has its form, and words that end (${syntax})`, wrong.length === 0, () => wrong);
 }
+
+expect(
+  "an address in the help is in the syntax of the text",
+  /`8\(%rdi,%rsi,4\)`/.test(help("leaq", "gnu")?.summary ?? "") &&
+    /`\[rdi \+ rsi\*4 \+ 8\]`/.test(help("lea", "gnu", false)?.summary ?? "") &&
+    /`name\(%rip\)`/.test(register("rip", true) ?? "") &&
+    /`\[rip \+ name\]`/.test(register("rip") ?? ""),
+  () => [help("leaq", "gnu"), help("lea", "gnu", false), register("rip", true)],
+);
+expect(
+  "`movq` in GNU's syntax is the move of 8 bytes too",
+  /or a number/.test(help("movq", "gnu")?.summary ?? "") &&
+    /^movq b, a$/.test(help("movq", "gnu")?.form ?? "") &&
+    /general register/.test(help("movq", "nasm")?.summary ?? ""),
+  () => [help("movq", "gnu"), help("movq", "nasm")],
+);
 
 for (const worker of [workers.nasm, workers.gnu, asking]) worker.close();
 // Emscripten's script sets it to NASM's status.
