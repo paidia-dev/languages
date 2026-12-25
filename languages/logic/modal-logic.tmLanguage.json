@@ -21,7 +21,7 @@
       }
     },
     "comment": {
-      "match": "^[ \\t]*%.*$",
+      "match": "%.*$",
       "name": "comment.line.percentage.deduxit"
     },
     "turnstile": {

@@ -1,8 +1,8 @@
 /**
  * A cell's text: comments, the fragment pragma, and offsets.
  *
- * A line whose first character other than a space is `%` is a comment. The
- * pragma is a comment of the form `% fragment: intuitionistic first-order`: the
+ * A comment goes from `%` to the end of the line. The
+ * pragma is a comment on a line of its own, of the form `% fragment: intuitionistic first-order`: the
  * words name the fragment of the logic this cell is in, over the package's
  * default (the framework's docs/plan.md D37). deduxit reads no comments, so the text it is
  * given has every comment replaced by spaces of the same length: its
@@ -37,7 +37,7 @@ export interface Doc {
   empty: boolean;
 }
 
-const COMMENT = /^[ \t]*%/;
+const COMMENT = /%[^\r\n]*/;
 const PRAGMA = /^([ \t]*%[ \t]*fragment[ \t]*:)(.*)$/i;
 const WORD = /[^\s,;]+/g;
 
@@ -47,21 +47,19 @@ export function parseDocument(source: string): Doc {
   let offset = 0;
   for (const line of source.split(/(?<=\n)/)) {
     const content = line.replace(/\r?\n$/, "");
-    if (COMMENT.test(content)) {
-      body += line.replace(/[^\r\n]/g, " ");
-      const match = PRAGMA.exec(content);
-      if (match && !pragma) {
-        const from = offset + (match[1] ?? "").length;
-        const words: Word[] = [];
-        for (const w of (match[2] ?? "").matchAll(WORD))
-          words.push({
-            text: w[0],
-            start: from + w.index,
-            end: from + w.index + w[0].length,
-          });
-        pragma = { words, from, to: offset + content.length };
-      }
-    } else body += line;
+    body += line.replace(COMMENT, (comment) => " ".repeat(comment.length));
+    const match = pragma ? null : PRAGMA.exec(content);
+    if (match) {
+      const from = offset + (match[1] ?? "").length;
+      const words: Word[] = [];
+      for (const w of (match[2] ?? "").matchAll(WORD))
+        words.push({
+          text: w[0],
+          start: from + w.index,
+          end: from + w.index + w[0].length,
+        });
+      pragma = { words, from, to: offset + content.length };
+    }
     offset += line.length;
   }
   return { source, body, pragma, empty: body.trim() === "" };

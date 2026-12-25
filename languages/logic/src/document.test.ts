@@ -10,8 +10,10 @@ describe("a cell's text", () => {
     expect(doc.empty).toBe(false);
   });
 
-  test("a `%` inside a line is no comment", () => {
-    expect(parseDocument("a % b").body).toBe("a % b");
+  test("a comment may follow the text of a line, and is no pragma there", () => {
+    const doc = parseDocument("a % fragment: K\nb");
+    expect(doc.body).toBe(`a ${" ".repeat(13)}\nb`);
+    expect(doc.pragma).toBeUndefined();
   });
 
   test("the pragma names its words, with offsets in the document", () => {
