@@ -161,8 +161,7 @@ export function solve(engine: Engine, input: Input): Start<Part> {
     function hear(said: Said): void {
       if ("stream" in said) {
         if (said.stream === "stderr") complained = true;
-        found.hear(said.text);
-        say(said.stream, countLines(said.text, firstLine));
+        say(said.stream, countLines(found.hear(said.text), firstLine));
         return;
       }
       const message = said.event as Message;

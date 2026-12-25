@@ -237,6 +237,48 @@ describe("what is said of the solutions claims no more than the solver reported"
   });
 });
 
+describe("a variable without bounds that nothing reaches", () => {
+  const flat = [
+    "array [1..1] of var int: xs:: output_array([1..1]) = [idle];",
+    "array [1..1] of var int: ys = [reached];",
+    "var int: idle;",
+    "var int: reached;",
+    "constraint int_lin_le([1],ys,3);",
+    "solve  satisfy;",
+    "",
+  ].join("\n");
+  const said = (name: string, argv: string[] = []) =>
+    shown(
+      [
+        SATISFY,
+        { type: "unbounded", name },
+        { type: "flat", text: flat },
+        solution(1),
+        ...(argv.length > 0 ? [status("ALL_SOLUTIONS")] : []),
+        SOON,
+      ],
+      { argv: ["--solver", "chuffed", ...argv] },
+    ).solution.text;
+
+  test("is no reason to doubt a solution, but one to doubt their number", () => {
+    expect(said("idle")).not.toContain("incorrect");
+    expect(said("reached")).toContain("may be incorrect");
+    expect(said("idle", ["-a"])).toContain("may be incorrect");
+  });
+
+  test("is not warned of in the first output, where Gecode says it", () => {
+    const found = new Found({ emit: () => {} }, [], LIMIT);
+    found.add({ type: "flat", text: flat });
+    const line = (name: string) =>
+      `% Warning: Unbounded variable ${name} given maximum integer bounds, this may be incorrect: \n`;
+    expect(found.hear(`${line("idle")}${line("reached")}`)).toBe(line("reached"));
+    // As a number of solutions, 0 asks for all.
+    const all = new Found({ emit: () => {} }, ["-n", "0"], LIMIT);
+    all.add({ type: "flat", text: flat });
+    expect(all.hear(line("idle"))).toBe(line("idle"));
+  });
+});
+
 describe("a table with too many solutions", () => {
   const all = Array.from({ length: 1500 }, (_, i) => solution(i + 1));
 

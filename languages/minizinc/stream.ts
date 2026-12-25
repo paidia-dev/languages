@@ -103,7 +103,13 @@ export function solverOf(argv: string[]): string {
 }
 
 /** The options that ask for all solutions. */
-export const ALL_SOLUTIONS = ["-a", "--all", "--all-solns", "--all-solutions"];
+const ALL_SOLUTIONS = ["-a", "--all", "--all-solns", "--all-solutions"];
+const NUMBER = ["-n", "--num-solutions"];
+/** Whether the reader's arguments ask for all solutions; as a number of them, 0 does. */
+export const asksForAll = (argv: string[]): boolean =>
+  argv.some(
+    (arg, i) => ALL_SOLUTIONS.includes(arg) || (NUMBER.includes(arg) && argv[i + 1] === "0"),
+  );
 /** The options that only shape the text, with what they stand for. */
 const SEPARATOR = ["--soln-sep", "--soln-separator", "--solution-separator"];
 const COMMA = ["--soln-comma", "--solution-comma"];

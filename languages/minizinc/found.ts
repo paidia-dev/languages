@@ -22,14 +22,7 @@ import {
   table,
 } from "../show.ts";
 import { jsonEntries, readJson, readValues, type Variable } from "./dzn.ts";
-import {
-  ALL_SOLUTIONS,
-  isCompiler,
-  MAX_FLAT,
-  MAX_NAMED,
-  type Message,
-  solverOf,
-} from "./stream.ts";
+import { asksForAll, isCompiler, MAX_FLAT, MAX_NAMED, type Message, solverOf } from "./stream.ts";
 
 /** How often a table that grows is drawn again. */
 const REDRAW_MS = 500;
@@ -80,6 +73,8 @@ export class Found {
   #flat = "";
   /** The variables that Gecode or Chuffed gave bounds, as they have none. */
   readonly #unbounded = new Set<string>();
+  /** The names that a constraint or the objective of the flat model reaches, once it is whole. */
+  #reached: Set<string> | undefined;
   /** By whose they are and their name. A solver counts on with each solution: the last one stays. */
   readonly #statistics = new Map<string, Cell[]>();
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +87,7 @@ export class Found {
   ) {
     this.#sink = sink;
     this.#keepObjective = argv.includes("--output-objective");
-    this.#all = argv.some((arg) => ALL_SOLUTIONS.includes(arg));
+    this.#all = asksForAll(argv);
     this.#gap = allowsGap(argv);
     this.#chuffed = solverOf(argv).includes("chuffed");
     this.#limit = limit;
@@ -103,10 +98,30 @@ export class Found {
     return this.#method !== undefined && this.#method !== "satisfy";
   }
 
-  /** Takes text of the command in: a warning that only Gecode gives, as text. */
-  hear(text: string): void {
-    for (const [, name = ""] of text.matchAll(/Unbounded variable (\S+) given maximum/g))
-      if (this.#unbounded.size <= MAX_NAMED) this.#unbounded.add(name);
+  /**
+   * Takes text of the command in, and gives back what is to be printed: a warning that only Gecode
+   * gives, as text, is left out where the bounds change nothing.
+   */
+  hear(text: string): string {
+    return text.replace(
+      /^.*Unbounded variable (\S+) given maximum.*\n?/gm,
+      (line, name: string) => {
+        if (this.#idle(name)) return "";
+        if (this.#unbounded.size <= MAX_NAMED) this.#unbounded.add(name);
+        return line;
+      },
+    );
+  }
+
+  /**
+   * Whether the bounds that a solver gave a variable change nothing: no constraint and no objective
+   * reaches it, so that any value does. How many solutions there are depends on them all the same.
+   */
+  #idle(name: string): boolean {
+    if (this.#all || this.#status === "ALL_SOLUTIONS") return false;
+    if (this.#flat === "" || this.#flat.length > MAX_FLAT) return false;
+    this.#reached ??= reachedIn(this.#flat);
+    return !this.#reached.has(name);
   }
 
   /** Takes a message in, and gives it back as the reader asked for it. */
@@ -259,10 +274,14 @@ export class Found {
   get #warning(): string {
     if (this.#unbounded.size === 0) return "";
     if (this.#total === 0 && !(this.#status in NONE)) return "";
+    // Of more than this many, not all are known.
+    const all = this.#unbounded.size > MAX_NAMED;
+    const reached = [...this.#unbounded].filter((name) => !this.#idle(name));
+    if (reached.length === 0 && !all) return "";
     // The compiler's names, as those of an array's elements, say nothing to the reader.
-    const own = [...this.#unbounded].filter((name) => !name.startsWith("X_INTRODUCED_"));
+    const own = reached.filter((name) => !name.startsWith("X_INTRODUCED_"));
     const named = own.slice(0, MAX_NAMED);
-    const more = this.#unbounded.size > named.length ? " and others" : "";
+    const more = all || reached.length > named.length ? " and others" : "";
     const which = named.length > 0 ? `${named.join(", ")}${more}` : "some variables";
     return this.#chuffed
       ? ` This may be incorrect: Chuffed looked only from -500,000,000 to 500,000,000 for ${which}, as the model gives no bounds.`
@@ -317,6 +336,26 @@ export class Found {
       note(`The flat model is longer than ${grouped(MAX_FLAT)} characters: this is its start.`),
     ];
   }
+}
+
+/** What the constraints and the objective of a flat model name, also by way of a declaration. */
+function reachedIn(flat: string): Set<string> {
+  const reached = new Set<string>();
+  const declared = new Map<string, string[]>();
+  const next: string[] = [];
+  const namesIn = (text: string) => text.replace(/"[^"]*"/g, "").match(/[A-Za-z]\w*/g) ?? [];
+  for (const line of flat.split("\n")) {
+    if (/^(constraint|solve)\b/.test(line)) next.push(...namesIn(line));
+    // array [1..2] of var int: xs:: output_array([1..2]) = [x,y];
+    const [, name, value] = /^(?:var|array)\b.*?: *([A-Za-z]\w*)(?:.*?\s=(.*))?/.exec(line) ?? [];
+    if (name && value) declared.set(name, namesIn(value));
+  }
+  for (let name = next.pop(); name !== undefined; name = next.pop()) {
+    if (reached.has(name)) continue;
+    reached.add(name);
+    next.push(...(declared.get(name) ?? []));
+  }
+  return reached;
 }
 
 export const stoppedAfter = (ms: number) =>
