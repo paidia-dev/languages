@@ -7,15 +7,18 @@
  * library (stdlib.json) in the background, and the messages that arrive
  * meanwhile wait for its listener (the framework's docs/protocol.md §3.1).
  *
- * Each run starts a fresh compiler instance and evaluates the program's
- * modules afresh, so runs affect each other not at all and one worker serves
- * every document. A run lasts until no timer of the program is left
+ * The compiler stays for the next run, with the library's modules it has
+ * loaded, and so do those of them that ran, each set back to its first state,
+ * while the program's and the site's own modules are evaluated anew; a run
+ * finds nothing of the one before, and one worker serves every document.
+ * The start compiles a program of its own, so that the reader's first run
+ * finds the compiler warm. A run lasts until no timer of the program is left
  * (../timers.ts). A compile cannot be interrupted; the host's timeout
  * restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Diagnostic, Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
-import { type Bundle, compile, filesOf, MAIN_FILE, run } from "./engine.ts";
+import { type Bundle, Compiler, filesOf, MAIN_FILE, Modules, run } from "./engine.ts";
 import { type Message, toMessage, withoutModule } from "./messages.ts";
 
 /** The end of the token (a string or a word) at a position, so that a diagnostic marks something visible. */
@@ -49,6 +52,19 @@ function toDiagnostic(m: Message, text: string): Diagnostic {
     };
   const lines = text.split("\n");
   const line = Math.max(0, m.line - 1);
+  // A line with no column: all of it that is written.
+  if (m.column === 0) {
+    const written = lines[line] ?? "";
+    return {
+      range: {
+        start: { line, character: written.length - written.trimStart().length },
+        end: { line, character: written.trimEnd().length },
+      },
+      severity,
+      source: "koka",
+      message: m.message,
+    };
+  }
   const character = utf16(lines[line] ?? "", Math.max(0, m.column - 1));
   const endLine = m.endLine === undefined ? line : Math.max(0, m.endLine - 1);
   const endCharacter =
@@ -65,6 +81,9 @@ function toDiagnostic(m: Message, text: string): Diagnostic {
 
 function start(module: WebAssembly.Module, bundle: Bundle) {
   const files = filesOf(bundle);
+  const compiler = new Compiler(module, files);
+  const modules = new Modules(files);
+  compiler.compile("main", "fun main()\n  ()\n");
   serve({
     name: "koka",
     version: bundle.version,
@@ -72,7 +91,7 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
       // The compiler's own words, as `koka` prints them compiling a file: its
       // messages in order, a blank line after each. Nothing runs.
       compile: async ({ document }) => {
-        const compiled = compile(module, files, "main", withoutModule(document.text));
+        const compiled = compiler.compile("main", withoutModule(document.text));
         const diagnostics = compiled.errors
           .map((e) => toMessage(e, MAIN_FILE))
           .filter((m) => m.line > 0)
@@ -89,14 +108,7 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
         return { status: compiled.success ? "ok" : "error", items };
       },
       run: async ({ document, print, signal }) => {
-        const outcome = await run(
-          module,
-          files,
-          document.text,
-          (text) => print("stdout", text),
-          signal,
-        );
-
+        const outcome = await run(compiler, modules, document.text, print, signal);
         const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text));
         const items: Item[] =
           diagnostics.length === 0

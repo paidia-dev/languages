@@ -1,11 +1,114 @@
+--- a/koka.cabal
++++ b/koka.cabal
+@@ -315,7 +315,7 @@
+       Paths_koka
+   hs-source-dirs:
+       src/Main/playground
+-  ghc-options: -O2
++  ghc-options: -O2 -no-hs-main -optl-mexec-model=reactor "-optl-Wl,--export=hs_init,--export=compile"
+   build-depends:
+       FloatingHex >=0.5
+     , array
+--- a/src/Compile/BuildContext.hs
++++ b/src/Compile/BuildContext.hs
+@@ -19,7 +19,7 @@
+                             , buildcAddRootModules
+                             , buildcRoots
+                             , buildcClearRoots, buildcRemoveRootModule, buildcRemoveRootSource
+-                            , buildcFocus
++                            , buildcFocus, buildcForgetVirtual
+                             , buildcFlushErrors, buildcLiftErrors
+ 
+                             , buildcLookupModuleName
+@@ -126,6 +126,13 @@
+ buildcRemoveRootModule mname buildc
+   = buildc{ buildcRoots = seqqList $ filter (/=mname) (buildcRoots buildc) }
+ 
++-- Forget the modules of virtual files, so that a file of the same name is another module.
++buildcForgetVirtual :: BuildContext -> BuildContext
++buildcForgetVirtual buildc
++  = let modules = filter (not . isPrefixOf (virtualMount ++ "/") . modSourcePath) (buildcModules buildc)
++    in buildc{ buildcRoots   = seqqList $ filter (`elem` map modName modules) (buildcRoots buildc)
++             , buildcModules = seqqList modules }
++
+ -- Lookup the module name for a module source previously added.
+ buildcLookupModuleName :: FilePath -> BuildContext -> Maybe ModuleName
+ buildcLookupModuleName fpath0 buildc
 --- a/src/Main/playground/Main.hs
 +++ b/src/Main/playground/Main.hs
-@@ -68,10 +68,11 @@
-          let entryStr = if null (mainEntryName flags) then "main" else mainEntryName flags
-          (buildc2, entryInfo) <- buildcCompileEntry False (qualify root (newName entryStr)) buildc1
-          buildcThrowOnError buildc2
-+         buildcFlushErrors buildc2  -- warnings: ThrowOnError flushes only when there is an error
-          return (buildc2, ())
+@@ -8,7 +8,10 @@
+ -----------------------------------------------------------------------------
+ {-
+     Main entry point for the WASM playground compiler.
+-    Compiles from stdin, writes JSON result to stdout.
++    A reactor: the host initialises it once (`_initialize`, `hs_init`), then
++    calls `compile` for each program, with the command line in `/request/args`, an
++    argument a line, and the program in `/request/source`. It writes a line of JSON
++    to stdout. The modules that a program imported stay loaded for the next.
+ -}
+ -----------------------------------------------------------------------------
+ module Main where
+@@ -16,8 +19,10 @@
+ #ifdef KOKA_WASM
+ 
+ import Control.Monad          ( when )
+-import Data.IORef             ( IORef, newIORef, readIORef, modifyIORef )
++import Data.IORef             ( IORef, newIORef, readIORef, modifyIORef, writeIORef )
++import System.Environment     ( withArgs )
+ import System.IO              ( hPutStr, hPutStrLn, stderr, hFlush, stdout )
++import System.IO.Unsafe       ( unsafePerformIO )
+ 
+ import Lib.PPrint
+ import Lib.Printer
+@@ -33,12 +38,23 @@
+ import Compile.Build          ( virtualMount )
+ 
+ main :: IO ()
+-main = do
+-  (flags0, mode) <- getOptions ""
++main = return ()
++
++foreign export ccall "compile" compileRequest :: IO ()
++
++-- | What the programs before have loaded.
++{-# NOINLINE loaded #-}
++loaded :: IORef (Maybe BuildContext)
++loaded = unsafePerformIO (newIORef Nothing)
++
++compileRequest :: IO ()
++compileRequest = do
++  args <- lines <$> readFile "/request/args"
++  (flags0, mode) <- withArgs args (getOptions "")
+   let moduleName = case mode of
+         ModeCompiler (f:_) -> f
+         _                  -> "main"
+-  sourceText <- getContents
++  sourceText <- readFile "/request/source"
+   result <- compileToJS flags0 moduleName sourceText
+   putStrLn result
+   hFlush stdout
+@@ -61,17 +77,20 @@
+                        (\doc -> do s <- docToAnsi doc; hPutStr stderr s >> hFlush stderr)
+       sourcePath = virtualMount ++ "/" ++ moduleName ++ ".kk"
+       content    = stringToBString sourceText
++  buildc0 <- maybe (buildcEmpty flags) id <$> readIORef loaded
+   (mbResult, _) <- runBuildIO term flags False $ do
+-    let buildc0 = buildcEmpty flags
+-    withVirtualModule sourcePath content buildc0 $ \mainModName buildc1 ->
+-      do let [root] = buildcRoots buildc1
+-         let entryStr = if null (mainEntryName flags) then "main" else mainEntryName flags
+-         (buildc2, entryInfo) <- buildcCompileEntry False (qualify root (newName entryStr)) buildc1
+-         buildcThrowOnError buildc2
+-         return (buildc2, ())
++    (buildc, built) <- withVirtualModule sourcePath content buildc0 $ \mainModName buildc1 ->
++      -- The focus drops no module that this program does not import.
++      buildcFocus [mainModName] buildc1 $ \_ buildc2 ->
++        do let entryStr = if null (mainEntryName flags) then "main" else mainEntryName flags
++           (buildc3, entryInfo) <- buildcCompileEntry False (qualify mainModName (newName entryStr)) buildc2
++           return (buildc3, buildc3)
++    buildLiftIO $ writeIORef loaded $! Just $! buildcForgetVirtual buildc
++    buildcThrowOnError built
++    buildcFlushErrors built  -- warnings: ThrowOnError flushes only when there is an error
    errs <- readIORef errRef
    case mbResult of
 -    Just _  -> return "{\"success\": true}"

@@ -31,7 +31,7 @@ describe("parseResult", () => {
 });
 
 describe("toMessage", () => {
-  const file = "/@virtual/main.kk";
+  const file = "main.kk";
 
   it("reads a position and its text", () => {
     expect(toMessage(`${file}(2,15): type error: types do not match`, file)).toEqual({
@@ -54,7 +54,10 @@ describe("toMessage", () => {
   });
 
   it("tells a warning from an error", () => {
-    expect(toMessage(`${file}(1,1): warning: unused`, file).severity).toBe("warning");
+    expect(toMessage(`${file}(1,1): warning: unused`, file)).toMatchObject({
+      severity: "warning",
+      message: "unused",
+    });
   });
 
   it("gives line 0 to a message about another file", () => {

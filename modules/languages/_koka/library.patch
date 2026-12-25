@@ -1,0 +1,80 @@
+--- a/lib/std/core/inline/console.js
++++ b/lib/std/core/inline/console.js
+@@ -23,11 +23,11 @@
+ 
+ export var _trace = function(s) { };
+ export var _trace_any = function(s,x) { _trace("" + s + x); };
+-export var _print = function(s) { _trace(s); };
++export var _print = function(s) { console.log(s); };
+ 
+ if (typeof console !== undefined && typeof console.log === "function") {
+   _trace = function(s) {
+-    console.log(s);
++    console.error(s);
+   };
+ }
+ 
+--- a/lib/std/core/inline/exn.js
++++ b/lib/std/core/inline/exn.js
+@@ -33,12 +33,7 @@
+ }
+ 
+ function exn_stacktrace( exn ) {
+-  if (exn instanceof Error && typeof exn.stack === "string") {
+-    return exn.stack;
+-  }
+-  else {
+-    return "";
+-  }
++  return ""; // the frames are of generated files
+ }
+ 
+ function exn_info( exn ) {
+--- a/lib/std/num/random-inline.js
++++ b/lib/std/num/random-inline.js
+@@ -20,13 +20,13 @@
+     random_strong = true;
+     crypto.randomFillSync(random_out);
+   }
+-  else if (window && window.crypto && window.crypto.getRandomValues) {
++  else if (globalThis && globalThis.crypto && globalThis.crypto.getRandomValues) {
+     random_strong = true;
+-    window.crypto.getRandomValues(random_out);
++    globalThis.crypto.getRandomValues(random_out);
+   }
+-  else if (window && window.msCrypto && window.msCrypto.getRandomValues) {
++  else if (globalThis && globalThis.msCrypto && globalThis.msCrypto.getRandomValues) {
+     random_strong = true;
+-    window.msCrypto.getRandomValues(random_out);
++    globalThis.msCrypto.getRandomValues(random_out);
+   }
+   else {
+     random_strong = false;
+--- a/lib/std/os/file-inline.js
++++ b/lib/std/os/file-inline.js
+@@ -35,12 +35,7 @@
+ 
+ }
+ else {
+-  // TODO: write to local storage on the browser?
+-  _read_text_file_error = function( path ) {
+-    return $std_core.Ok( "" );
++  _read_text_file_error = _write_text_file_error = function() {
++    return $std_core_exn._error_from_exception(new Error("a playground has no files"));
+   };
+-
+-  _write_text_file_error = function( path, content ) {
+-    return $std_core.Ok( $std_core_types._Unit_ );
+-  }
+ }
+--- a/lib/std/os/readline-inline.js
++++ b/lib/std/os/readline-inline.js
+@@ -7,7 +7,7 @@
+ ---------------------------------------------------------------------------*/
+ 
+ var sync_readline_err = function(){ 
+-  return $std_core_exn._error_from_exception(new Error("readline is not supported")); 
++  return $std_core_exn._error_from_exception(new Error("a playground has no standard input")); 
+ }
+ 
+ if ($std_core.host()=="node")

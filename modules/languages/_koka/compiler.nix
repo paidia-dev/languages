@@ -1,10 +1,12 @@
 # Koka's compiler for WebAssembly: `koka.wasm', the `koka-playground'
-# executable of Koka's `dev' branch. It reads a program from stdin, compiles
-# it and the modules it imports to JavaScript, and prints one JSON line
-# (`{"success": true}', or the errors). Built as Koka's own workflow builds it
+# executable of Koka's `dev' branch. It compiles a program and the modules it
+# imports to JavaScript, and prints one JSON line (`"success": true' or false,
+# and the messages). Built as Koka's own workflow builds it
 # (.github/workflows/playground.yml) and optimised by wasm-opt -O4, as
-# util/playground.kk does, with one change (playground.patch): it prints the
-# compiler's warnings on success too, which it dropped (the framework's docs/plan.md D59).
+# util/playground.kk does, with two changes (playground.patch): it is a reactor
+# that compiles program after program, and keeps the library modules it has
+# loaded (docs/plan.md L81); and it prints the compiler's warnings on success
+# too, which it dropped (the framework's docs/plan.md D59).
 #
 # koka-playground needs only GHC's own libraries and four packages from
 # Hackage, fetched by hash and built as local packages with no package index

@@ -5473,6 +5473,18 @@ with a library whose notice was missing, and most of those with a `license` that
   - An Agda that stays between requests is left for later (L27): it needs JSPI or a build as a reactor.
 - **Agda's messages** name the reader's file without the package's directory. For a module that is not there
   they say what the playground holds in place of the directories where Agda looked.
+- **Koka's compiler stays between runs**, built as a reactor as its language server is
+  (`_koka/playground.patch`, about 60 lines). A run started a compiler anew and loaded the core library, in
+  over a second; now it takes 0.05 to 0.2 s (`std/time`: 3.2 s before). The standard library's modules are
+  evaluated once in a worker and set back to their first state before each run: a browser keeps every module it
+  evaluated, so a fresh set for each run grew the worker without end. A site's own modules (`sources`) are
+  evaluated anew with the program, since they may keep state in any form; the worker grows by them with each
+  run. Without them it holds after 200 runs what it held after 100 (`koka-examples`). The precompiled modules have a later time than any other file: without times
+  the compiler took them for outdated once it had copied them, and checked the core library from its source.
+- **What a Koka program says of itself.** `trace` prints a line to stderr. An assertion names its line there
+  and as a diagnostic. Files, stdin and a recursion too deep each get a sentence, and no message holds
+  frames of generated files or the package's directories. `std/num/random` works: it looked for `window`,
+  which a worker lacks (`_koka/library.patch`, about 30 lines).
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

@@ -1,6 +1,6 @@
 // `fip` asks the compiler to prove that a function reuses the memory of its
 // argument and allocates nothing else: the compiler checks it, and says why
-// when a function does not qualify (see fip-warning.kk).
+// when a function does not qualify (as in the example "A function that is not fip").
 type shape
   Circle(radius : int)
   Square(side : int)

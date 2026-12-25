@@ -103,8 +103,10 @@ export function parseResult(line: string): { success: boolean; errors: string[] 
 const POSITION = /^(.*?)\((\d+),\s*(\d+)(?:-(\d+))?\)(?:-\((\d+),\s*(\d+)\))?:\s*/;
 export function toMessage(text: string, file: string): Message {
   const match = POSITION.exec(text);
-  const body = match ? text.slice(match[0].length) : text;
-  const severity = /^[\w ]*warning\b/.test(body) ? "warning" : "error";
+  const words = match ? text.slice(match[0].length) : text;
+  const severity = /^[\w ]*warning\b/.test(words) ? "warning" : "error";
+  // The diagnostic says itself that it is a warning.
+  const body = words.replace(/^warning: /, "");
   if (!match || match[1] !== file) return { line: 0, column: 0, severity, message: text };
   const [, , line, column, sameLineEnd, endLine, endColumn] = match;
   const message: Message = { line: Number(line), column: Number(column), severity, message: body };
@@ -117,6 +119,9 @@ export function toMessage(text: string, file: string): Message {
   }
   return message;
 }
+
+/** Where the compiler looked for a module that is not there: the package's own directories. */
+export const SEARCH_PATH = /\n *search path:[\s\S]*$/;
 
 /**
  * The program with its `module` declaration, if any, blanked out: the

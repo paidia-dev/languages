@@ -3,7 +3,7 @@
  * in the world the sandbox frame gives it (the conformance kit's host), and
  * compares each with its `.expected` file. Run by the `koka-examples` check:
  *
- *   node languages/koka/check.ts <package-dir> <examples-dir>
+ *   node languages/koka/check.ts <package-dir> <examples-dir> [<verdicts-dir> <package-with-sources>]
  *
  * Every `<name>.kk` of the examples directory runs twice (a second run shows
  * that runs do not affect each other). A program that compiles prints its
@@ -15,22 +15,29 @@
  * severity, same format) compared, and one with a `<name>.compile` file has the
  * `compile` output's text compared (the compiler's own rendering of its messages).
  * The fixed programs after that cover warnings, an exception the program does
- * not handle, a program that waits, and one without `main`, and the language
- * server's diagnostics for a `fip` function that is not one.
+ * not handle, a program that waits, one without `main`, `trace`, what a
+ * playground lacks (files, stdin), how a failure at run time reads, that a
+ * program finds nothing of the one before, the memory of 200 runs, and the
+ * language server's diagnostics for a `fip` function that is not one.
  *
  * With a third argument, the verdicts directory: every `<name>.kk` in it runs
  * and is compared with `<name>.native`, what native Koka 3.2.9 made of it
  * (`ok` or `error` on the first line, then the program's output). A name in
  * KNOWN_DIFFERENCES differs on purpose: it must still differ from native, so
- * that a fix is noticed, and equal `<name>.expected`.
+ * that a fix is noticed, and equal `<name>.expected`. The fourth is a package
+ * with a module of a site's own (fixtures/state.kk), which must find its state
+ * new in each run.
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { itemsToText, startPackage } from "@paidia/core/conformance";
+import { startSessions } from "../sessions.ts";
 
-const [dir, examples, verdicts] = process.argv.slice(2);
+const [dir, examples, verdicts, withSources] = process.argv.slice(2);
 if (!dir || !examples)
-  throw new Error("usage: check.ts <package-dir> <examples-dir> [<verdicts-dir>]");
+  throw new Error(
+    "usage: check.ts <package-dir> <examples-dir> [<verdicts-dir> <package-with-sources>]",
+  );
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 
@@ -39,6 +46,7 @@ interface Run {
   text: string;
   /** What the program printed, in the pieces it was sent in. */
   prints: string[];
+  stderr: string;
   diagnostics: string[];
 }
 
@@ -74,6 +82,12 @@ async function run(code: string, output = "run"): Promise<Run> {
     status,
     text: output === "run" ? itemsToText(items) : plain.join(""),
     prints: items.filter((i) => i.kind === "text/x-ansi").map((i) => itemsToText([i])),
+    stderr: items
+      .filter((i) => i.kind === "text/x-ansi")
+      .map((i) => i.data as { stream?: string; text: string })
+      .filter((d) => d.stream === "stderr")
+      .map((d) => d.text)
+      .join(""),
     diagnostics,
   };
 }
@@ -135,7 +149,7 @@ for (const name of names.sort()) {
   const got = await run('fun main()\n  println("before")\n  throw("boom")\n  println("after")\n');
   expect(
     "an exception the program does not handle",
-    got.text.startsWith("before\n") && got.text.includes("boom") && !got.text.includes("after"),
+    got.text === "before\nuncaught exception: boom\n",
     () => JSON.stringify(got),
   );
 }
@@ -149,9 +163,107 @@ for (const name of names.sort()) {
     () => JSON.stringify(got),
   );
 }
+/** The programs whose words are the runtime's, or ours: the status, all they print, and the diagnostics. */
+const RUNTIME: [
+  name: string,
+  code: string,
+  status: string,
+  text: string,
+  diagnostics?: string[],
+][] = [
+  [
+    "an assertion names its line",
+    'fun main()\n  println("before")\n  assert("small", 2 < 1)\n',
+    "error",
+    "before\nfatal error: main.kk(3): assertion failed: small\n",
+    ["3:3 error: fatal error: main.kk(3): assertion failed: small"],
+  ],
+  [
+    "a file is read",
+    'import std/os/file\nimport std/os/path\n\nfun main()\n  println(read-text-file("a.txt".path))\n',
+    "ok",
+    "uncaught exception: unable to read text file a.txt: a playground has no files\n",
+  ],
+  [
+    "a file is written",
+    'import std/os/file\nimport std/os/path\n\nfun main()\n  write-text-file("a.txt".path, "x")\n',
+    "error",
+    "Koka's JavaScript backend has no `ensure-dir-err`: a playground has no files, processes or threads.\n",
+  ],
+  [
+    "an external of the reader's own without JavaScript",
+    'extern foo() : int\n  c inline "1"\n\nfun main()\n  println(foo())\n',
+    "error",
+    "`foo` cannot run here: its `extern` declaration has no `js` line.\n",
+    ["1:8 warning: parse warning: warning (line 2, column 14): unsupported external: foo"],
+  ],
+  [
+    "a value that no pattern matches",
+    "fun f(x : int) : exn int\n  match x\n    1 -> 2\n\nfun main()\n  println(f(3))\n",
+    "ok",
+    "uncaught exception: main(2, 3): f: pattern match failure\n",
+    ["2:3 error: f: pattern match failure"],
+  ],
+  [
+    "stdin is read",
+    "import std/os/readline\n\nfun main()\n  println(readline())\n",
+    "ok",
+    "uncaught exception: unable to read from stdin: a playground has no standard input\n",
+  ],
+  [
+    "a recursion deeper than the stack",
+    "fun sum(n : int) : div int\n  if n <= 0 then 0 else n + sum(n - 1)\n\nfun main()\n  println(sum(1000000))\n",
+    "error",
+    "The stack is exhausted: the recursion is deeper than the browser allows.\n",
+  ],
+  [
+    "random numbers",
+    "import std/num/random\n\nfun main()\n  println(random-int().show.count > 0)\n",
+    "ok",
+    "True\n",
+  ],
+  [
+    "a mistake after a program with an import: nothing of that program",
+    "fun main()\n  nosuch()\n",
+    "error",
+    "",
+    ["2:3 error: type error: identifier nosuch cannot be found"],
+  ],
+  [
+    "a program without main",
+    'fun hello()\n  println("hi")\n',
+    "error",
+    "",
+    ["1:1 error: the program has no `main` function"],
+  ],
+  [
+    "a module that is not there",
+    "import nope\nfun main()\n  ()\n",
+    "error",
+    "",
+    ["1:8 error: build error: could not find module: nope (imported from main)"],
+  ],
+  // The first ends within a handler and with tracing off; the second finds neither.
+  [
+    "a program that turns tracing off",
+    'fun main()\n  notrace()\n  trace("unseen")\n  throw("out")\n',
+    "ok",
+    "uncaught exception: out\n",
+  ],
+];
+for (const [name, code, status, text, diagnostics = []] of RUNTIME) {
+  const got = await run(code);
+  expect(
+    name,
+    got.status === status &&
+      got.prints.join("") === text &&
+      JSON.stringify(got.diagnostics) === JSON.stringify(diagnostics),
+    () => JSON.stringify(got),
+  );
+}
 {
-  const got = await run('fun hello()\n  println("hi")\n');
-  expect("a program without main", got.status === "error" && got.diagnostics.length > 0, () =>
+  const got = await run('fun main()\n  trace("a")\n  println("b")\n');
+  expect("trace, a line of its own on stderr", got.text === "a\nb\n" && got.stderr === "a\n", () =>
     JSON.stringify(got),
   );
 }
@@ -168,7 +280,49 @@ for (const name of names.sort()) {
     fip.length === 2 && fip.every((d) => d.severity === 2),
     () => JSON.stringify(got),
   );
+  const missing = await lsp.diagnostics(
+    lsp.open("import nope\nfun main()\n  ()\n", { uri: "playground:///check/missing.kk" }),
+    { timeoutMs: 120_000 },
+  );
+  expect(
+    "the language server names a module that is not there, once",
+    missing.map((d) => d.message).join() === "could not find module: nope (imported from missing)",
+    () => JSON.stringify(missing),
+  );
   await lsp.close();
+}
+
+// A run adds only the program's own modules to what the worker holds.
+{
+  const sessions = await startSessions(dir);
+  await sessions.level(
+    "memory",
+    undefined,
+    'import std/time\n\nfun main()\n  println("level")\n',
+    /^level$/m,
+    1,
+  );
+  if (!(await sessions.close())) failed++;
+}
+
+// A site's own module that keeps state, in the form the library's documents recommend and in others.
+if (withSources) {
+  const { produce, open, close } = await startPackage(withSources, {
+    roles: ["outputs"],
+    variant: 0,
+  });
+  for (const round of [1, 2]) {
+    const uri = open("import state\n\nfun main()\n  println(bump())\n", {
+      uri: `playground:///check/state${round}.kk`,
+    });
+    const { items } = await produce({ output: "run", textDocument: { uri }, trigger: "run" });
+    expect(
+      `a site's module finds its state new (run ${round})`,
+      itemsToText(items) === "1 1 1\n",
+      () => JSON.stringify(items),
+    );
+  }
+  await close();
 }
 
 // Verdicts against native Koka's.

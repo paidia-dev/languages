@@ -20,6 +20,7 @@
  */
 import { ConsoleStdout, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
 import { type Bundle, FLAGS, filesOf, tree } from "./engine.ts";
+import { SEARCH_PATH } from "./messages.ts";
 
 const scope = globalThis as unknown as {
   setImmediate?: (callback: () => void) => void;
@@ -42,6 +43,14 @@ if (scope.setImmediate === undefined) {
     queue.push(callback);
     channel.port2.postMessage(0);
   };
+}
+
+/** The diagnostics each once, for the server repeats some, and without the package's directories. */
+function shown(diagnostics: { message: string }[]): unknown[] {
+  const each = new Set(
+    diagnostics.map((d) => JSON.stringify({ ...d, message: d.message.replace(SEARCH_PATH, "") })),
+  );
+  return [...each].map((d) => JSON.parse(d));
 }
 
 /** Rewrite every string of a JSON value that starts with `from`, to start with `to`. */
@@ -98,13 +107,13 @@ async function main(): Promise<void> {
       warming.answered(parsed);
       return;
     }
-    if (
-      warming &&
-      parsed["method"] === "textDocument/publishDiagnostics" &&
-      (parsed["params"] as { uri?: string } | undefined)?.uri === warm
-    ) {
-      warming.published();
-      return;
+    if (parsed["method"] === "textDocument/publishDiagnostics") {
+      const params = parsed["params"] as { uri: string; diagnostics: { message: string }[] };
+      if (warming && params.uri === warm) {
+        warming.published();
+        return;
+      }
+      parsed["params"] = { ...params, diagnostics: shown(params.diagnostics) };
     }
     scope.postMessage(JSON.stringify(rewrite(parsed, SERVER, HOST)));
   };

@@ -35,7 +35,8 @@
 #                            programs the kit cannot take, the `compile` output,
 #                            the language server's warnings, and the programs of
 #                            languages/koka/verdicts against native Koka's
-#                            verdicts (languages/koka/check.ts)
+#                            verdicts, and a package with a module of its own
+#                            that keeps state (languages/koka/check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   compiler  serves `run` and `compile`. `run` compiles the document to
@@ -68,8 +69,12 @@
 # `trees' program that escapes the handler that should catch it is not
 # reproduced. The examples avoid such programs.
 #
-# The compiler is patched (_koka/playground.patch) to print its warnings when
-# the build succeeds, which it dropped.
+# The compiler is patched (_koka/playground.patch) to stay for the next program,
+# as a reactor, and to print its warnings when the build succeeds, which it
+# dropped. The library is patched (_koka/library.patch) so that `trace' writes to
+# stderr, a line of its own, that no message holds the frames of generated files,
+# that a file and stdin say that a playground has none, and that std/num/random
+# finds the browser's random numbers in a worker too.
 #
 # To move to a newer commit of Koka: change koka-dev's rev in flake.nix and
 # `nix flake lock', adjust _koka/hackage.nix to what its koka.cabal needs (the
@@ -141,7 +146,10 @@ let
         ln -s ${
           self.packages.${system}.koka-shim
         } work/languages/koka/node_modules/@bjorn3/browser_wasi_shim
-        node work/languages/koka/stdlib.ts ${koka-compiler}/koka.wasm ${inputs.koka-dev}/lib \
+        cp -r ${inputs.koka-dev}/lib lib
+        chmod -R u+w lib
+        patch -p1 < ${./_koka/library.patch}
+        node work/languages/koka/stdlib.ts ${koka-compiler}/koka.wasm lib \
           ${modulesDir} ${lib.escapeShellArg engineVersion} $out ${onReject}
       '';
 
@@ -217,6 +225,8 @@ in
       '';
 
       koka = self.engines.koka pkgs { };
+      # A package with a module that keeps state.
+      withState = self.engines.koka pkgs { sources.state = ../../languages/koka/fixtures/state.kk; };
     in
     {
       toolchains.koka = {
@@ -315,10 +325,12 @@ in
           full = true;
           files = [
             (../../languages/koka + "/check.ts")
+            ../../languages/sessions.ts
             (../../languages/koka + "/examples")
             (../../languages/koka + "/verdicts")
           ];
-          script = "node languages/koka/check.ts ${koka} languages/koka/examples languages/koka/verdicts";
+          script = "node languages/koka/check.ts ${koka} languages/koka/examples languages/koka/verdicts ${withState}";
+          passthru.sites = [ withState ];
         };
       };
     };

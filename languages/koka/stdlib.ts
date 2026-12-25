@@ -15,12 +15,12 @@
  * module of MODULES_DIR. Its build directory then holds each module's
  * interface (.kki) and JavaScript (.mjs), which go to lib/js-debug/, where
  * the compiler loads them instead of compiling them again, so that a run
- * in a browser compiles only the program (about a second). The sources stay
+ * in a browser compiles only the program. The sources stay
  * too: the compiler finds a module by its source first.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { compile } from "./engine.ts";
+import { type Compiled, Compiler, fileName } from "./engine.ts";
 import { namedModules } from "./reject.ts";
 
 const [wasmPath, kokaLib, modulesDir, version, out, onReject = "fail"] = process.argv.slice(2);
@@ -67,15 +67,14 @@ const started = performance.now();
 // in the log, and the rest compiled again until none is rejected: a module
 // that imported a rejected one is rejected in its turn.
 const skipped: string[] = [];
-let result: ReturnType<typeof compile>;
+let result: Compiled;
 for (;;) {
   const program = `${[...stdModules, ...ownModules].map((m) => `import ${m}\n`).join("")}\npub fun main()\n  ()\n`;
-  result = compile(
+  const compiler = new Compiler(
     module,
     new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])),
-    "main",
-    program,
   );
+  result = compiler.compile("main", program);
   if (result.success) break;
   const log = `${result.log.slice(-40).join("\n")}\n${result.errors.join("\n")}`;
   const rejected = namedModules(log, ownModules);
@@ -99,11 +98,11 @@ if (skipped.length > 0) console.error(`left out, rejected by the compiler: ${ski
 let count = 0;
 for (const [name, text] of result.output) {
   if (!/\.(kki|mjs)$/.test(name) || /^main(_at_main)?\./.test(name)) continue;
-  files.set(`lib/js-debug/${name}`, text);
+  files.set(`lib/js-debug/${name}`, new TextDecoder().decode(text));
   count++;
 }
 for (const m of ownModules) {
-  const name = `${m.replaceAll("-", "_dash_").replaceAll("/", "_")}.kki`;
+  const name = `${fileName(m)}.kki`;
   if (!files.has(`lib/js-debug/${name}`)) throw new Error(`no precompiled interface ${name}`);
 }
 console.error(

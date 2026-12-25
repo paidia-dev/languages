@@ -1,5 +1,5 @@
 [1,1,2,2]
-5:9 warning: warning: fip fun stutter: not all branches use the same variables:
+5:9 warning: fip fun stutter: not all branches use the same variables:
   (Cons(x, xx)) -> (ys/1)
   (Nil) -> ()
-5:9 warning: warning: fip fun stutter: function allocates unlimited but was declared as allocating nothing
+5:9 warning: fip fun stutter: function allocates unlimited but was declared as allocating nothing

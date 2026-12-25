@@ -447,7 +447,7 @@ it; `"skip"` leaves the module out, names it in the build log, and compiles the 
 (a module that imports a skipped one is skipped too). Koka's compiler on this build differs
 from a native one: it targets JavaScript only, so a module that needs a C or JVM library
 (`std/os/*`) fails, and a run refuses a program whose generated JavaScript has the compiler's
-known self tail call bug (the framework's D59).
+known self tail call bug (the framework's D59). Such a module starts anew with each run, its state too.
 
 Nix's `libraries` lists published libraries as sources: `fetchFromGitHub { repo = "flake-utils"; … }` is
 found as `<flake-utils>`, or by its `pname`. Every `.nix` file must parse and the library itself must
