@@ -400,6 +400,11 @@ in
       cargoVendorDir = craneLib.vendorCargoDeps { cargoLock = root + "/server/Cargo.lock"; };
     in
     {
+      toolchains.nix = {
+        source = "https://github.com/NixOS/nix";
+        tag = "*";
+      };
+
       packages = {
         nix-evaluator-library = import ./_nix/library.nix {
           inherit pkgs;

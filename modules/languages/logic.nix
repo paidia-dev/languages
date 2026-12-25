@@ -552,6 +552,17 @@ in
         packages = lib.genAttrs ids (id: mkPackage pkgs id { });
       in
       {
+        toolchains.deduxit = {
+          source = "https://github.com/deduxit/deduxit";
+          languages = [
+            "logic"
+            "linear-logic"
+            "modal-logic"
+            "lambda"
+            "calculus"
+          ];
+        };
+
         packages = {
           deduxit-web = inputs.deduxit.packages.${system}.deduxit-web;
           logic-font =

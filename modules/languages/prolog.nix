@@ -256,6 +256,12 @@ in
       prolog = mkPackage pkgs { };
     in
     {
+      toolchains.swi-prolog = {
+        source = "https://www.swi-prolog.org/download/stable/src/";
+        languages = [ "prolog" ];
+        tag = "swipl-*.tar.gz";
+      };
+
       packages = {
         # The files the workers load: the system image and its libraries
         # (`.data`), the runtime (`.wasm`) and its Emscripten loader, with

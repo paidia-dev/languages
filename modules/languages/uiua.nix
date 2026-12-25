@@ -202,6 +202,11 @@ in
       wasm-bindgen = pkgs.wasm-bindgen-cli_0_2_108;
     in
     {
+      toolchains.uiua = {
+        source = "crate:uiua";
+        tag = "*";
+      };
+
       packages = {
         inherit uiua;
 

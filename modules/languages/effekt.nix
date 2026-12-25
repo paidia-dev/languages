@@ -190,6 +190,8 @@ in
       effekt = self.engines.effekt pkgs { };
     in
     {
+      toolchains.effekt.source = "https://github.com/effekt-lang/effekt";
+
       packages = {
         effekt-workers = config.npmTask {
           name = "effekt-workers";

@@ -167,6 +167,12 @@ in
       notices.parts = server.parts ++ [ pkgs.ncurses ];
     in
     {
+      toolchains.rocq = {
+        source = "https://github.com/rocq-prover/rocq";
+        languages = [ "rocq-server" ];
+        tag = "V*";
+      };
+
       # No page of a site here (its host runs no server); a browser spec, through a remote.
       remotePackages = [ rocq-server ];
 

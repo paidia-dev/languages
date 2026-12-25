@@ -332,6 +332,13 @@ in
       ];
     in
     {
+      # OxCaml is released as this repository of packages.
+      toolchains.oxcaml = {
+        source = "https://github.com/oxcaml/opam-repository";
+        version = inputs.oxcaml-opam-repository.rev;
+        branch = "main";
+      };
+
       packages = {
         inherit oxcaml;
         oxcaml-glue = config.npmTask {

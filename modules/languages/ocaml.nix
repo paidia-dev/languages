@@ -371,6 +371,11 @@ in
       };
     in
     {
+      toolchains.ocaml = {
+        source = "https://github.com/ocaml/ocaml";
+        tag = "*";
+      };
+
       packages = {
         inherit ocaml;
 

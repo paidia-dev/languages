@@ -461,6 +461,8 @@ in
         (lib.findFirst (p: p.name == "wasm-bindgen") null lock.package).version;
     in
     {
+      toolchains.gleam.source = "https://github.com/gleam-lang/gleam";
+
       e2ePackages = [ gleam-libraries ];
 
       packages = {

@@ -331,6 +331,13 @@ in
       '';
     in
     {
+      toolchains.teavm-javac = {
+        source = "https://github.com/konsoletyper/teavm-javac";
+        languages = [ "java" ];
+        version = config.packages.java-compiler.rev;
+        branch = "master";
+      };
+
       packages = {
         ${id} = package;
         java-compiler = compiler;

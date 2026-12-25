@@ -217,6 +217,8 @@ in
       grammarRev = "ba5005841ff9bdc5186af68befd58ed456fc7a8c";
     in
     {
+      toolchains.agda.source = "https://github.com/agda/agda";
+
       packages = {
         inherit agda;
 

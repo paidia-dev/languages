@@ -87,7 +87,7 @@ let
       {
         nativeBuildInputs = [ jdk25_headless ];
         CLASSPATH = lib.concatStringsSep ":" jars;
-        passthru = { inherit src; };
+        passthru = { inherit src rev; };
       }
       ''
         mkdir classes $out

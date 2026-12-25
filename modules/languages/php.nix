@@ -269,6 +269,11 @@ in
       ];
     in
     {
+      toolchains.php = {
+        source = "https://github.com/php/php-src";
+        tag = "php-*";
+      };
+
       packages = {
         php-wasm = built.wasm;
         php-lib = built.libphp;

@@ -315,6 +315,17 @@ in
       };
     in
     {
+      toolchains.bashkit = {
+        source = "crate:bashkit";
+        languages = [ "shell" ];
+        tag = "*";
+      };
+      toolchains.shellcheck = {
+        source = "https://github.com/koalaman/shellcheck";
+        languages = [ "shell" ];
+        version = config.packages.shell-shellcheck.version;
+      };
+
       packages = {
         inherit shell;
 

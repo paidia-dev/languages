@@ -228,6 +228,11 @@ in
       built = engine pkgs;
     in
     {
+      toolchains.dart = {
+        source = "https://github.com/dart-lang/sdk";
+        tag = "*";
+      };
+
       packages = {
         inherit dart;
         dart-compiler = built.compiler;

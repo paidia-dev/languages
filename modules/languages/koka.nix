@@ -219,6 +219,12 @@ in
       koka = self.engines.koka pkgs { };
     in
     {
+      toolchains.koka = {
+        source = "https://github.com/koka-lang/koka";
+        version = inputs.koka-dev.rev;
+        branch = "dev";
+      };
+
       packages = {
         koka-compiler = import ./_koka/compiler.nix {
           inherit inputs pkgs toolchain;

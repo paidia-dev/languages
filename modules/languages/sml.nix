@@ -200,6 +200,12 @@ in
       package = mkPackage pkgs;
     in
     {
+      toolchains.sosml = {
+        source = "npm:@sosml/interpreter";
+        languages = [ "sml" ];
+        tag = "*";
+      };
+
       packages = {
         sml = package;
         sml-interpreter = pkgs.runCommand "sosml-${version}" {

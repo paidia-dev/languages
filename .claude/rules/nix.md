@@ -39,6 +39,8 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   browser tests see it.
 - **A manifest's source names no default:** `editor.brackets` only where they are not `()`, `[]`
   and `{}`, and the like (the framework's `docs/protocol.md` says what an absent field means).
+- **A toolchain names its source** in `toolchains`, beside its version (`modules/dev/outdated.nix`): `outdated`
+  reads it. The version itself is written once.
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).
   Every check runs in `nix flake check`.
 - **Nix sees only what jj has snapshotted.** A hook snapshots before each `nix` command; if

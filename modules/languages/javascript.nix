@@ -249,6 +249,13 @@ in
       package = mkPackage pkgs { };
     in
     {
+      # The last line of TypeScript that is written in JavaScript.
+      toolchains.typescript-js = {
+        source = "npm:typescript";
+        languages = [ "javascript" ];
+        tag = "6.*";
+      };
+
       e2ePackages = [ withLibraries.package ];
 
       packages = {

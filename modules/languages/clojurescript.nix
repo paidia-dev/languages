@@ -194,6 +194,11 @@ in
       clojurescript = mkPackage pkgs;
     in
     {
+      toolchains.clojurescript = {
+        source = "https://github.com/clojure/clojurescript";
+        tag = "r*";
+      };
+
       packages = {
         inherit clojurescript;
 

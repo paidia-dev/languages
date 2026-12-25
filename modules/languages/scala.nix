@@ -433,6 +433,12 @@ in
       );
     in
     {
+      # The fork has a branch for each release of Scala that it takes, and no tags of its own.
+      toolchains.scala = {
+        source = "https://github.com/univalence-xyz/scala3-on-wasm";
+        tag = "refs/heads/js-*";
+      };
+
       e2ePackages = [ withLibraries ];
 
       packages = {

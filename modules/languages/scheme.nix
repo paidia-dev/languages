@@ -285,6 +285,12 @@ in
       scheme = mkPackage pkgs { };
     in
     {
+      toolchains.chibi-scheme = {
+        source = "https://github.com/ashinn/chibi-scheme";
+        languages = [ "scheme" ];
+        tag = "*";
+      };
+
       packages = {
         scheme-chibi-wasm = chibi.wasm;
         scheme-library = chibi.library;

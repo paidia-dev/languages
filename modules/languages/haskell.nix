@@ -219,6 +219,13 @@ in
       '';
     in
     {
+      # A mirror: GHC's own host answers no program.
+      toolchains.ghc = {
+        source = "https://github.com/ghc/ghc";
+        languages = [ "haskell" ];
+        tag = "ghc-*-release";
+      };
+
       packages = {
         haskell-shim = pkgs.fetchFromGitHub {
           owner = "haskell-wasm";

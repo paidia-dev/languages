@@ -295,6 +295,11 @@ in
       } "python3 ${./_minizinc/tests.py} ${inputs.minizinc}/tests/spec > $out";
     in
     {
+      toolchains.minizinc = {
+        source = "https://github.com/MiniZinc/libminizinc";
+        tag = "*";
+      };
+
       packages = lib.mapAttrs' (name: lib.nameValuePair "minizinc-${name}") solvers // {
         minizinc-library = import ./_minizinc/library.nix {
           inherit pkgs version solvers;

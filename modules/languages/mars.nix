@@ -306,6 +306,19 @@ in
         };
     in
     {
+      toolchains.rars = {
+        source = "https://github.com/Specy/rars";
+        languages = [ "riscv" ];
+        version = simulators.rars.rev;
+        branch = "master";
+      };
+      toolchains.mars = {
+        source = "https://github.com/Specy/mars";
+        languages = [ "mips" ];
+        version = simulators.mars.rev;
+        branch = "main";
+      };
+
       packages = packages // {
         rars-simulator = simulators.rars;
         mars-simulator = simulators.mars;

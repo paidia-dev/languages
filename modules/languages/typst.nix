@@ -249,6 +249,8 @@ in
         (lib.findFirst (p: p.name == "wasm-bindgen") null lock.package).version;
     in
     {
+      toolchains.typst.source = "https://github.com/typst/typst";
+
       packages = {
         inherit typst;
 

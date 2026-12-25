@@ -139,6 +139,8 @@ in
       idris2 = self.engines.idris2 pkgs { };
     in
     {
+      toolchains.idris2.source = "https://github.com/idris-lang/Idris2";
+
       packages = {
         inherit idris2;
         idris2-chez = import ./_idris2/chez.nix { inherit pkgs root; };

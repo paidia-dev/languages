@@ -93,6 +93,12 @@ in
       };
     in
     {
+      toolchains.twelf = {
+        source = "https://github.com/standardml/twelf";
+        version = config.packages.twelf-wasm.src.rev;
+        branch = "main";
+      };
+
       packages = {
         inherit twelf;
         twelf-wasm = import ./_twelf/wasm.nix { inherit inputs lib pkgs; };

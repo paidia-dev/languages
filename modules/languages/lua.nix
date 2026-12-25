@@ -250,6 +250,8 @@ in
       };
     in
     {
+      toolchains.lua.source = "https://github.com/lua/lua";
+
       e2ePackages = [ lua-libraries ];
 
       packages = {

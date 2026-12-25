@@ -126,6 +126,14 @@ in
       csharp = mkPackage pkgs { };
     in
     {
+      toolchains.dotnet = {
+        source = "https://github.com/dotnet/runtime";
+        languages = [
+          "csharp"
+          "fsharp"
+        ];
+      };
+
       packages = {
         dotnet-tools = dotnet.tools;
         dotnet-native = dotnet.native;

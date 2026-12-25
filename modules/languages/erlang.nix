@@ -278,6 +278,33 @@ in
       otp = erlangFor pkgs;
     in
     {
+      toolchains.otp = {
+        source = "https://github.com/erlang/otp";
+        languages = [
+          "erlang"
+          "elixir"
+        ];
+        tag = "OTP-*";
+        version = config.packages.erlang-beam.version;
+      };
+      toolchains.popcorn = {
+        source = "https://github.com/software-mansion/popcorn";
+        languages = [
+          "erlang"
+          "elixir"
+        ];
+        version = (lib.importJSON ../../nix/inputs/flake.lock).nodes.popcorn.original.ref;
+      };
+      toolchains.atomvm = {
+        source = "https://github.com/atomvm/AtomVM";
+        languages = [
+          "erlang"
+          "elixir"
+        ];
+        version = inputs.atomvm.rev;
+        branch = "release-0.7";
+      };
+
       packages = {
         erlang-beam = import ./_erlang/beam.nix {
           inherit pkgs;

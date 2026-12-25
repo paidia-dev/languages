@@ -215,6 +215,8 @@ in
       bqn = mkPackage pkgs;
     in
     {
+      toolchains.bqn.source = "https://github.com/dzaima/CBQN";
+
       packages = {
         inherit bqn;
         bqn-wasm = pkgs.callPackage ./_bqn/cbqn.nix { };

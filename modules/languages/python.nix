@@ -478,6 +478,20 @@ in
       };
     in
     {
+      toolchains.pyodide = {
+        source = "https://github.com/pyodide/pyodide";
+        languages = [ "python" ];
+        version = pyodideVersion;
+        tag = "*";
+      };
+      # The type checker ty is built from the repository of Ruff.
+      toolchains.ruff = {
+        source = "https://github.com/astral-sh/ruff";
+        languages = [ "python" ];
+        version = ruffVersion;
+        tag = "*";
+      };
+
       packages = {
         python-ty-wasm = ty.ty-wasm;
         python-ty-glue = ty.ty-glue;

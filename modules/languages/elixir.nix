@@ -234,6 +234,8 @@ in
       erlang = pkgs.beamMinimal29Packages.erlang;
     in
     {
+      toolchains.elixir.source = "https://github.com/elixir-lang/elixir";
+
       packages = {
         elixir-otp = import ./_erlang/archive.nix {
           inherit pkgs erlang;

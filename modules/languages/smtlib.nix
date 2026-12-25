@@ -235,6 +235,12 @@ in
       package = mkPackage pkgs;
     in
     {
+      toolchains.z3 = {
+        source = "https://github.com/Z3Prover/z3";
+        languages = [ "smtlib" ];
+        tag = "z3-*";
+      };
+
       packages = {
         smtlib-z3 = import ./_smtlib/z3.nix {
           inherit pkgs;

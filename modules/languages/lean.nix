@@ -202,6 +202,8 @@ in
       };
     in
     {
+      toolchains.lean.source = "https://github.com/leanprover/lean4";
+
       # No page of a site here (its host runs no server); a browser spec, through a remote.
       remotePackages = [ lean ];
 

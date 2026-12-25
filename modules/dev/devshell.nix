@@ -14,7 +14,8 @@
 # git index, which only a jj command writes, so `check' snapshots the working
 # copy first. Command names avoid shell builtins (`test'), hence `tests'.
 #
-#   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix
+#   tests, lint, check   the verify commands; `e2e' is defined in e2e.nix, `outdated' in
+#                        outdated.nix
 #   up                   update flake.lock and nix/inputs/flake.lock and commit them with jj
 #   cache-push           push what a site fetches to the binary cache (docs/plan.md L7,
 #                        L65); `cache-push --list' prints it with the sizes

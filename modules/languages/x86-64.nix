@@ -387,6 +387,22 @@ in
       ];
     in
     {
+      toolchains.nasm = {
+        source = "https://github.com/netwide-assembler/nasm";
+        languages = [ "x86-64" ];
+        version = parts.nasm.version;
+        tag = "nasm-*";
+      };
+      toolchains.blink = {
+        source = "https://github.com/jart/blink";
+        languages = [
+          "x86-64"
+          "x86-64-gas"
+        ];
+        version = parts.blink.version;
+        branch = "master";
+      };
+
       packages = packages // {
         x86-64-assembler = parts.llvm.assembler;
         x86-64-blink = parts.blink.module;

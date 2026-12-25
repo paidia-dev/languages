@@ -224,6 +224,8 @@ in
         };
     in
     {
+      toolchains.elpi.source = "https://github.com/LPCIC/elpi";
+
       packages = {
         inherit elpi;
         elpi-engine = (engine pkgs).web;

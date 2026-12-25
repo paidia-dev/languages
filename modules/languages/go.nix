@@ -388,6 +388,17 @@ in
         }).goModules;
     in
     {
+      toolchains.go = {
+        source = "https://github.com/golang/go";
+        tag = "go*";
+      };
+      toolchains.gopls = {
+        source = "https://github.com/golang/tools";
+        languages = [ "go" ];
+        version = goplsRelease.version;
+        tag = "gopls/v*";
+      };
+
       e2ePackages = [ go-libraries ];
 
       packages = {

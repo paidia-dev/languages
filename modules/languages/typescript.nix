@@ -239,6 +239,11 @@ in
       tsFiles = dir: lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) dir;
     in
     {
+      toolchains.typescript = {
+        source = "npm:typescript";
+        tag = "*";
+      };
+
       packages = {
         ${id} = package;
         typescript-grammar = config.npmTask {

@@ -132,7 +132,7 @@ A language touches these files, besides its own:
 | File | What it gets |
 |---|---|
 | `languages/<id>/` | workers, grammar, examples, `source.json`, unit tests beside the code; a vendored file's licence beside it. Imports of the framework are its npm packages' (`@paidia/worker` and `/protocol` in a worker; `@paidia/core/conformance` and `/highlight` in checks) |
-| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` (`lib.checkLanguage`: the conformance kit, every example too) and any other check; the licence texts of the toolchain in the package, and `<name>.SOURCE.txt` where one asks for the source (`_source.nix`); `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
+| `modules/languages/<id>.nix` | a header comment; `packages.<id>`, `checks.<id>-conformance` (`lib.checkLanguage`: the conformance kit, every example too) and any other check; the licence texts of the toolchain in the package, and `<name>.SOURCE.txt` where one asks for the source (`_source.nix`); in `toolchains`, where the newest version of what it is built from is to be asked, for the command `outdated`; `engines.<id>` (`pkgs: args: package`, with `id`, `name` and `aliases`: `lib.mkEngine`); the framework's library is `cp` in the module's arguments |
 | `languages/titles.json` | each title that no other package has yet (below, "Titles in other languages") |
 | `modules/flake-module.nix` | `<id>` in `packageIds` |
 | `npm/sizes.json` | the size of its npm package ([npm.md](npm.md), "A new language"); a language whose directory has another name than its id, also a line in `modules/dev/npm.nix` |
@@ -152,7 +152,7 @@ names it, as `tests/lean.spec.ts` does. The site has no page for it.
 
 `check` builds and tests all of it; `e2e tests/<id>.spec.ts` runs the browsers.
 `checks.docs-languages` fails when a language is missing from README's table or from the
-list of routes above.
+list of routes above, `checks.outdated` when nothing in `toolchains` is for it.
 
 **Runs at the same time.** The playgrounds of a page share one worker, and the host may ask for a second
 run before the first has ended. `sideBySide` of `serve()` says which may start at once:

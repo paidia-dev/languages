@@ -340,7 +340,8 @@ change to its UI leaves every package, and its binary-cache entry, as it was (`d
 The flake has two locks: `flake.lock` (nixpkgs, flake-parts and the framework) and
 `nix/inputs/flake.lock` (every other input: OxCaml's opam repositories, Rust's toolchains, GHC's
 WebAssembly backend). `nix flake update --flake ./nix/inputs` moves the second; `up` updates
-both.
+both. Most toolchains are pinned in their language's module. `outdated` prints for each the version
+here, the newest one and where it asked, and changes nothing; `outdated ruby php` asks for these only.
 
 `nix build .#npm-packages` builds the npm packages, and `npm-release` writes their versions for a release
 ([docs/npm.md](docs/npm.md)). A tag of the author's stages them on npm, and `npm-staged` compares what is

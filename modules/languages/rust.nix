@@ -265,6 +265,11 @@ in
       };
     in
     {
+      toolchains.rust = {
+        source = "https://github.com/rust-lang/rust";
+        tag = "*";
+      };
+
       packages = {
         inherit rust;
 

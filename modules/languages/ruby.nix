@@ -298,6 +298,8 @@ in
       ruby = mkPackage pkgs { };
     in
     {
+      toolchains.ruby.source = "https://github.com/ruby/ruby";
+
       packages = {
         ruby-wasm = import ./_ruby/wasm.nix {
           inherit

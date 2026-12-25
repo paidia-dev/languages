@@ -365,6 +365,17 @@ in
       };
     in
     {
+      toolchains.llvm = {
+        source = "https://github.com/llvm/llvm-project";
+        languages = [
+          "c"
+          "cpp"
+          "fortran"
+          "llvm-ir"
+        ];
+        tag = "llvmorg-*";
+      };
+
       packages = packages // {
         cc-clangd = toolchain.clangd;
         cc-files = toolchain.files;

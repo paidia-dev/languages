@@ -190,6 +190,8 @@ in
         };
     in
     {
+      toolchains.abella.source = "https://github.com/abella-prover/abella";
+
       packages = {
         inherit abella;
         abella-engine = (engine pkgs).web;

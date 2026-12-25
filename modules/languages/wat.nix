@@ -287,6 +287,12 @@ in
       '';
     in
     {
+      toolchains.wasm-tools = {
+        source = "https://github.com/bytecodealliance/wasm-tools";
+        languages = [ "wat" ];
+        version = toolsVersion;
+      };
+
       packages = {
         inherit wat;
 

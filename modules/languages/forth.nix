@@ -258,6 +258,12 @@ in
       ];
     in
     {
+      toolchains.gforth = {
+        source = "https://net2o.de/gforth-dist/Snapshots/";
+        languages = [ "forth" ];
+        tag = "*/";
+      };
+
       packages = {
         inherit forth;
 

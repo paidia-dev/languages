@@ -261,6 +261,8 @@ in
       package = mkPackage pkgs;
     in
     {
+      toolchains.clingo.source = "https://github.com/potassco/clingo";
+
       packages = {
         clingo-library = import ./_clingo/library.nix { inherit pkgs; };
 

@@ -248,6 +248,12 @@ in
       package = mkPackage pkgs { };
     in
     {
+      toolchains.sqlite = {
+        source = "https://github.com/sqlite/sqlite";
+        languages = [ "sql" ];
+        tag = "version-*";
+      };
+
       packages = {
         sql-wasm = pkgs.stdenv.mkDerivation {
           pname = "sql-wasm";

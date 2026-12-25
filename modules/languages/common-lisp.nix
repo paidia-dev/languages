@@ -326,6 +326,12 @@ in
       ];
     in
     {
+      toolchains.ecl = {
+        source = "https://gitlab.com/embeddable-common-lisp/ecl";
+        languages = [ "common-lisp" ];
+        tag = "*";
+      };
+
       packages = {
         inherit common-lisp;
         common-lisp-library = (ecl pkgs).library;

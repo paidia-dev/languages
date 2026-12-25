@@ -94,6 +94,8 @@ in
       grammarRev = "10a267b871dfac77f206563fc5141b4098561ad3";
     in
     {
+      toolchains.rzk.source = "https://github.com/rzk-lang/rzk";
+
       packages = {
         inherit rzk;
         rzk-wasm = import ./_rzk/wasm.nix { inherit inputs lib pkgs; };

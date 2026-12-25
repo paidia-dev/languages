@@ -286,6 +286,11 @@ in
       '';
     in
     {
+      toolchains.zig = {
+        source = "https://codeberg.org/ziglang/zig";
+        tag = "*";
+      };
+
       packages = {
         ${id} = package;
         zig-compiler = toolchain.compiler;

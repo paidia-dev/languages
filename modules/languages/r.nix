@@ -358,6 +358,11 @@ in
         };
     in
     {
+      toolchains.r = {
+        source = "https://cran.r-project.org/src/base/R-4/";
+        tag = "R-*.tar.gz";
+      };
+
       packages = {
         r-flang = built.fortran.flang;
         r-host = built.native;

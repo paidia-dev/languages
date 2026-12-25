@@ -281,6 +281,23 @@ in
       ];
     in
     {
+      toolchains.asim = {
+        source = "https://github.com/computation-structures/asim";
+        languages = [ "arm64" ];
+        version = revision;
+        branch = "main";
+      };
+      # The LLVM of nixpkgs, whose assembler this package and `x86-64-gas' have.
+      toolchains.llvm-assembler = {
+        source = "https://github.com/llvm/llvm-project";
+        languages = [
+          "arm64"
+          "x86-64-gas"
+        ];
+        version = (toolchainFor pkgs).version;
+        tag = "llvmorg-*";
+      };
+
       packages = {
         inherit arm64;
         arm64-assembler = (toolchainFor pkgs).assembler;

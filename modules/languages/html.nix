@@ -221,6 +221,18 @@ in
       };
     in
     {
+      toolchains.parse5 = {
+        source = "npm:parse5";
+        languages = [ "html" ];
+        version = locked "parse5";
+        tag = "*";
+      };
+      toolchains.css = {
+        source = "npm:vscode-css-languageservice";
+        version = locked "vscode-css-languageservice";
+        tag = "*";
+      };
+
       packages = packages // {
         html-workers = config.npmTask {
           name = "html-workers";

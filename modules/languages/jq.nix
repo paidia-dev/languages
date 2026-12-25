@@ -184,6 +184,11 @@ in
       jq = mkJqEngine pkgs { };
     in
     {
+      toolchains.jq = {
+        source = "https://github.com/jqlang/jq";
+        tag = "jq-*";
+      };
+
       packages = {
         inherit jq;
 

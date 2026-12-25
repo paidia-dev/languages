@@ -165,6 +165,13 @@ in
       logo = mkPackage pkgs;
     in
     {
+      toolchains.jslogo = {
+        source = "https://github.com/inexorabletash/jslogo";
+        languages = [ "logo" ];
+        version = config.packages.logo-jslogo.src.rev;
+        branch = "main";
+      };
+
       packages = {
         inherit logo;
 

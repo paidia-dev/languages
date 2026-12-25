@@ -219,6 +219,13 @@ in
       };
     in
     {
+      toolchains.coq-lsp = {
+        source = "https://github.com/ejgallego/coq-lsp";
+        languages = [ "rocq" ];
+        version = version;
+        tag = "*+9.1";
+      };
+
       packages = {
         inherit rocq;
 

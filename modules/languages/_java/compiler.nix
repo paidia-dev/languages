@@ -159,7 +159,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   '';
 
   passthru = {
-    inherit jdkSource jdkRevision;
+    inherit jdkSource jdkRevision rev;
     # TeaVM's reader of a program's debug information, which gives an exception
     # its places: in TeaVM's published jar, not in the distribution.
     deobfuscator = fetchurl {

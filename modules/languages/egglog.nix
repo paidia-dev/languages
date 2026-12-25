@@ -228,6 +228,11 @@ in
       wasm-bindgen = pkgs.wasm-bindgen-cli_0_2_130;
     in
     {
+      toolchains.egglog = {
+        source = "crate:egglog";
+        tag = "*";
+      };
+
       packages = {
         inherit egglog;
 
