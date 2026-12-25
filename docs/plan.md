@@ -5356,6 +5356,7 @@ package and how a page takes it from a CDN; here is what a language's own adds.
 - **How a program ended** is one sentence, `languages/ended.ts`: "The program ended with exit status 3." Six
   wordings said it before, and Python and Ruby said nothing. Erlang's and Elixir's nodes answer the status
   alone. The protocol has no word for it. Go keeps `exit status 3`, which `go run` prints, and Prolog `% halt(3)`.
+  **Amended** by L86: Prolog says `halt(3) ended the run.`
 - **A test in a browser fails if its page breaks the policy.** `tests/fixture.ts` listens in every test, not
   only where a spec asks, and Biome refuses Playwright's own `test` in the specs. A test that provokes a
   violation names it. The framework's `/testing` stays without it: a site's tests may break their policy on
@@ -5442,3 +5443,27 @@ with a library whose notice was missing, and most of those with a `license` that
   has none.
 - **No libraries in ClojureScript.** A site cannot add any, and the description says so. One would have to be
   compiled by ClojureScript's JVM compiler with the runtime, for each site.
+
+### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
+
+- **A natural deduction proof is built by its buttons alone.** deduxit's rules leave a formula of an elimination
+  to the reader, whom a button cannot ask. So `languages/logic/src/natural.ts` offers an elimination once for each
+  formula that is a part of an assumption in force, or an instance of an axiom such as LEM. An assumption has
+  a button of its own, and each goal lists those in force. A rule that needs a formula that none has says so.
+- **A proof without the classical rule is shown without it.** deduxit's search for NK begins with RAA whether it is
+  needed or not. The search in NJ comes first, and NK's only where NJ has no proof. A hint is asked for in NJ
+  with the steps above the goal: deduxit follows one proof down them, and one goal alone may lead back to another.
+- **No button where there is no search.** LK, LJ, LM, LL and the tableau calculus offer neither a hint nor a
+  search: deduxit has none for them.
+- **The truth table and the tableau stay for the other logics,** and say first that they judge classically and what
+  Run judges. A teacher compares the two, as in `a ∨ ¬a`; a refusal would take that away.
+- **An exported file is whole**, with its imports, under a line that names it. A Rocq file that needs a library beside
+  Rocq's own names it. `checks.logic-rocq` compiles them in the Rocq package, with NanoYalla and rocq-deduxit
+  added for the check only: neither is shipped.
+- **`halt` is an end, not an error**, in Prolog and in Elpi, and one line says that it ended the run; the queries
+  after it do not run. A status other than 0 still fails Prolog's run: `halt(3) ended the run.` takes the place
+  of `% halt(3)`. In Elpi `halt` with terms stays an error, as `std.fatal-error` is defined by it.
+- **Prolog's proof reads constraints as they are written.** `library(clpfd)` takes them apart as it compiles a clause;
+  its own flag `optimise_clpfd` turns that off where a program is only read.
+- **MiniZinc warns of a variable without bounds** only if a constraint or the objective reaches it, or if all
+  solutions are asked for, whose number depends on the bounds that the solver chose.
