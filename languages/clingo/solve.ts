@@ -64,6 +64,15 @@ const known = (status: number) =>
 export const failure = (status: number, ended: boolean) =>
   status !== 0 && (!ended || (status !== 1 && known(status)));
 
+/** What a run says that needed more memory than there is: clasp's status 33, or the worker's word. */
+const TOO_LARGE =
+  "the program needs more memory than there is here (1 GB): its ground program is too large, or has no end";
+const isFull = (status: number, messages: string) =>
+  status === 33 || /^\*\*\* ERROR: \(\w+\): std::bad_alloc$/m.test(messages);
+/** Why a run broke down, as the end of a sentence. */
+const broken = (why: string) => (why === "out of memory" ? TOO_LARGE : `clingo broke down: ${why}`);
+const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.\n`;
+
 /** Starts clingo and follows it, with its limit in time, which a report of its own confirms. */
 function command(
   { module, script }: Engine,
@@ -147,18 +156,24 @@ export function solve(engine: Engine, input: Input): Start<Part> {
       alive: () => sink.step("solving"),
       ended: (status) => {
         const failed = failure(status, found.ended);
+        const full = failed && isFull(status, messages);
         sink.emit("run", marks(messages, input.text));
-        if (failed && !known(status))
+        if (full) sink.emit("run", [ending(sentence(TOO_LARGE))]);
+        else if (failed && !known(status))
           sink.emit("run", [ending(`${endedWith(status, "clingo")}\n`)]);
         found.finish(
-          failed ? "clingo found an error, which the first output shows" : undefined,
+          full
+            ? TOO_LARGE
+            : failed
+              ? "clingo found an error, which the first output shows"
+              : undefined,
           failed,
         );
         sink.end(failed ? "error" : "ok");
       },
       failed: (why) => {
-        sink.emit("run", [ending(`clingo broke down: ${why}.\n`)]);
-        found.finish(`clingo broke down: ${why}`, true);
+        sink.emit("run", [ending(sentence(broken(why)))]);
+        found.finish(broken(why), true);
         sink.end("error");
       },
       late: (limit) => {
@@ -220,8 +235,12 @@ export function ground(engine: Engine, input: Input): Start<"ground"> {
         }
       },
       alive: () => sink.step("grounding"),
-      ended: (status) => show([], failure(status, false) ? "error" : "ok"),
-      failed: (why) => show([ending(`clingo broke down: ${why}.\n`)], "error"),
+      ended: (status) => {
+        const failed = failure(status, false);
+        const full = failed && isFull(status, messages);
+        show(full ? [ending(sentence(TOO_LARGE))] : [], failed ? "error" : "ok");
+      },
+      failed: (why) => show([ending(sentence(broken(why)))], "error"),
       late: (limit) =>
         show(
           [

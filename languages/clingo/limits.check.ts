@@ -117,9 +117,19 @@ await expect(
 await expect(
   "a full memory ends the run and is said",
   "n(1..3000). p(X,Y,Z) :- n(X), n(Y), n(Z).\n",
+  ["run", "answers"],
+  {},
+  (run, answers) =>
+    run.status === "error" &&
+    run.printed.includes("he program needs more memory than there is here (1 GB)") &&
+    answers.plain.includes("needs more memory than there is here (1 GB)"),
+);
+await expect(
+  "a script's own error with those words is no full memory",
+  '#script (lua)\nfunction main(prg)\n  error("std::bad_alloc")\nend\n#end.\n',
   ["run"],
   {},
-  (run) => run.status === "error" && /out of memory|bad_alloc/i.test(run.printed),
+  (run) => run.status === "error" && !run.printed.includes("needs more memory"),
 );
 await expect(
   "the run after it is a fresh one",
