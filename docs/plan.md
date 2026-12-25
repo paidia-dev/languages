@@ -358,7 +358,7 @@ none of the old ones is kept. What changed here:
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
   | Haskell | none | `Playground.hs`, the driver, must give `Main.main` a stdin and `getArgs`; the GHC WebAssembly driver rebuilds |
   | Standard ML | none | SOSML has no `TextIO.stdIn` |
-  | Scala | none | the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal; arguments are not passed to `main` (L30) |
+  | Scala | `argv` | the parameters of a `@main` method, or `main`'s `Array[String]` (L83). Standard input: the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |
   | Idris 2 | `stdin`, `argv` | `getLine`, `getChar`, `fRead stdin`; `getArgs`, after the program's name (L58) |
@@ -1221,6 +1221,9 @@ Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
 Checked by `scala-conformance` (a type error at its place, every example with its output, a
 cancelled run), the unit tests of `sources.ts` and `classpath.ts` and the spec
 in Chromium and Firefox.
+
+**Amended 2026-12-26 (L83).** The patch is `_scala/run.patch`, and does more: streams, arguments,
+places of exceptions, names of what is missing. A program takes arguments; it still has no standard input.
 
 ### L31. The lock moves to framework 9954a6c; long prints whole (2026-12-18)
 
@@ -2186,6 +2189,10 @@ programs that `results.check.ts` compares with the JDK's `java`; no check runs t
   1,569 programs and 2,783 methods, 17 did, each for something above or in a call as odd (`new
   String(bytes, -1, 16, null)`). The library lacks 466 of the methods.
 
+**Amended 2026-12-26 (L83).** `messages.patch` also gives javac's messages their short names, as `javac` prints
+them. A program whose threads all wait for each other no longer ends without a word: the run says so, as an
+error. What Java has and the class library lacks is said to be missing here.
+
 ### L39. Shell on Bashkit, with ShellCheck (2026-12-21)
 
 The Shell package (`shell`, aliases `bash` and `sh`) runs scripts in Bash's language in Bashkit
@@ -2952,6 +2959,9 @@ Seconds from the press of Run, the virtual machine's start included, on 16 cores
 55; "pressed at once" is as the last run ends. At half a core a first run takes 2.3 to 12.8 s, one
 pressed at once 0.5 to 2.7 s. Two hundred runs in a row of each, in each browser, end well, take no
 longer at the end and leave the browser's memory level. The limit of a run is 60 s (`timeoutMs`).
+
+**Amended 2026-12-26 (L83).** The patch of AtomVM has 197 lines: 53 more, so that a receive and a literal cost
+their own size. `logger` writes to the standard error, as on the BEAM.
 
 ### L46. The packages on a remote: checked as a page runs them, and Rocq 9.3 with MathComp (2026-12-21)
 
@@ -4951,6 +4961,10 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 **Amended 2026-12-24 (L72).** A failed comparison gives its two values as the verdict's `expected` and
 `got`, and the page writes the words around them. The tests come to a run as `ctx.tests`.
 
+**Amended 2026-12-26 (L83).** Java also has `@Nested`, `@BeforeAll`, `@AfterEach`, `@AfterAll`, `assertAll`,
+`assertInstanceOf` and messages from a supplier. Parameterized tests and timeouts are still missing, and a test
+that names a missing part of JUnit fails alone.
+
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 
 Two packages of one source, `languages/html/`. `html` is a page or a part of one, with the CSS in it;
@@ -5496,6 +5510,57 @@ with a library whose notice was missing, and most of those with a `license` that
 - **A Haskell module may have any name**, and its `main` runs; `module Foo where` ended in "Could not find
   module `Main'". GHC compiles the reader's file from its own directory, so no message, backtrace or compile
   output has a path to take out.
+
+### L83. Scala, Java, Erlang and Elixir: what a run shows (2026-12-26)
+
+- **Each Scala program is linked from nothing.** Scala.js 1.22.0's optimizer keeps the classes of the last link,
+  and fails on the next one if a class came with its parent: a program that prints after one that does not
+  crashed the worker. The optimizer is off now (below), which alone avoids that. Nothing else is kept either, so
+  that no program depends on the one before; it costs no time that shows. The fault is the linker's, and not
+  reported yet: the author's to send.
+- **Scala's program linker has no optimizer, and all of Java's checks.** The optimizer loses the line of a call
+  that it inlines (`List().head` had the library's), and the fork linked without checks, so an index outside an
+  array gave `undefined`. Measured in Node.js, before and after: recursion, a `while` loop, a map and a list
+  take the same time; a sort of 2,000,000 numbers 0.77 s for 0.12, a sieve of 5,000,000 0.28 s for 0.11,
+  100,000 lines printed 2.3 s for 0.4. A run after the first takes 0.3 s, as before.
+- **What a Scala program prints comes at once and on its own stream,** also through `System.out`,
+  `System.err` and `Console.err`. The runner is an object of ours, started before the program, that sets the
+  streams of `java.lang.System`. It gets the program's arguments to `main`, so `@main` methods with
+  parameters work, and one may be called `run`. What a timer prints after the program's end is not shown. A stack
+  that runs over ends the program, also inside a `try`: V8 lets no WebAssembly catch that error.
+- **What of Java is missing in Scala is said where the program names it.** Scala.js has a part of Java's
+  library, but the compiler reads the whole. The linker finds the rest, and its words are for people who know it.
+  Where a part of the library needs what is missing, the sentence names both, at the one that the program names.
+- **Java's missing parts.** The public classes of `java.base` that the class library lacks, 833 of 1391, are a
+  list (`missing.ts`), checked against the JDK and the built module. A program that names one is told so, if Java
+  would have found it: by its full name, by an import, or in a compact source file, which imports them all. For
+  any member that javac does not find in a class of Java's, the answer keeps javac's words and adds that
+  this playground may lack it. An overload that is missing has only javac's words.
+- **A deadlock in Java** ends the run as an error with a sentence. The JVM would wait for ever.
+- **JUnit's part grew** by what a course's tests use (L67). The names that are still missing are said by the test
+  that uses one, as is a form of an assertion that is missing. That test fails alone: the methods whose text the
+  compiler refuses are taken out, and the rest is compiled again. Classes may be nested to any depth. What a test
+  throws first is its verdict, whatever the methods after it throw.
+- **AtomVM's heap.** AtomVM reads a message and a literal into a fragment beside the heap, and the next
+  allocation copied the whole heap to join them. A small message is copied into the heap when there is room;
+  fragments are joined once they are 32, or a quarter of the heap. The patch grew by 36 lines for the literals and 17 for
+  the messages: accepted, as nothing outside the virtual machine can mend it.
+
+| Lines, in ms | 5,000 before | after | 20,000 before | after |
+|---|---|---|---|---|
+| Erlang on the BEAM reads | 178 | 96 | 1331 | 300 |
+| Erlang on AtomVM reads | 1063 | 132 | 17542 | 374 |
+| Elixir reads | 147 | 158 | 1771 | 303 |
+| Erlang on the BEAM prints | 243 | 398 | 796 | 455 |
+| Erlang on AtomVM prints | 604 | 292 | 8265 | 1297 |
+
+In Node.js on 16 cores, at a load of 20 to 40, which moves a time by half.
+
+- **Elixir's types.** Elixir infers the types of its library when it compiles it, and keeps them in a chunk
+  of each module (`ExCk`) that the archive left out. With it, a call such as `String.upcase(1)` has its warning.
+  The archive is 3.85 MB compressed, for 3.72.
+- **Erlang's documentation** has 1858 functions, for 1580: also those that OTP documents as another name of one, with
+  that one's text. It is 368 KB compressed, for 342.
 
 ### L85. The proof assistants: what stops, what goes on, and what each lacks (2026-12-25)
 
