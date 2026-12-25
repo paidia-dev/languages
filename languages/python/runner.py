@@ -618,6 +618,10 @@ def _cancel(task):
 
 _loop = asyncio.get_event_loop()
 _loop_call_later, _loop.call_later = _loop.call_later, _call_later
+# `sys.exit()` in a task leaves the task's step too. The program hears of it where it awaits the
+# task; without these the event loop hands it to JavaScript, where Pyodide ends the interpreter.
+_loop._system_exit_handler = lambda _: None
+_loop._keyboard_interrupt_handler = lambda: None
 for _module in _pyodide_core, pyodide.ffi, pyodide.webloop:
     _module.run_sync = _suspend
 _stdout, _stderr = _Stream("stdout"), _Stream("stderr")

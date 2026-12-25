@@ -5194,6 +5194,9 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
     and what the tasks of the run are suspended in, which would not hear of it from a program that awaits
     them. A cell that awaits a task of an earlier cell which sleeps is not ended so: the worker restarts.
     A program's own `cancel` reaches a task that is suspended so at its next `await`, as in Pyodide.
+  - `sys.exit()` and a `KeyboardInterrupt` in a task end the program where it awaits the task. Pyodide would
+    end the interpreter, and with it every program of the page (in Chromium the page itself). Where nobody
+    awaits the task it is an error like any other, and the program goes on; CPython ends the program.
   - A program's files are moved to a place of their own under `/home/sessions` when another's turn comes,
     a new one each time, and back for its own. So what a program leaves in its directory fails no other:
     a directory without permissions or a link is moved like any other, and removed with the program.

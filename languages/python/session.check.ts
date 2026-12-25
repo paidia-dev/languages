@@ -365,6 +365,37 @@ for (const [name, forget] of [
   );
 }
 
+for (const [name, body, text] of [
+  ["`sys.exit()` in asyncio.run ends its program", "asyncio.run(leave())", /^$/],
+  ["`sys.exit()` in a task of a group does", "asyncio.run(group())", /^$/],
+  [
+    "in a task that nobody awaits it is an error",
+    "asyncio.run(alone())",
+    /SystemExit: 0\n+went on\n$/,
+  ],
+] as const) {
+  const { restarts } = pkg;
+  await run("stays-on", "r = 1\n");
+  const beside = run(
+    undefined,
+    "import asyncio\nfor _ in range(6): await asyncio.sleep(0.02)\nprint('beside')\n",
+  );
+  const left = await run(
+    undefined,
+    `import asyncio, sys\nasync def leave(): sys.exit(0)\nasync def group():\n    async with asyncio.TaskGroup() as g: g.create_task(leave())\n    print('not here')\nasync def alone():\n    t = asyncio.create_task(leave())\n    await asyncio.sleep(0.02)\n    print('went on')\ndef main(): ${body}\nmain()\n`,
+  );
+  const [other, cell] = [await beside, await run("stays-on", "print(r)\n")];
+  expect(
+    `${name}, and no other program hears of it`,
+    left.status === "ok" &&
+      text.test(left.text) &&
+      other.text === "beside\n" &&
+      cell.text === "1\n" &&
+      pkg.restarts === restarts,
+    [left, other, cell, pkg.restarts],
+  );
+}
+
 // Four megabytes each, held by a function and by an object that holds itself.
 const HOLDS =
   "class Node: pass\nnode = Node()\nnode.me, node.big = node, list(range(100_000))\ndef f(): return node\n";
