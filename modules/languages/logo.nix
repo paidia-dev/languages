@@ -72,20 +72,6 @@ let
         };
         editor = {
           comments.line = ";";
-          brackets = [
-            [
-              "["
-              "]"
-            ]
-            [
-              "("
-              ")"
-            ]
-            [
-              "{"
-              "}"
-            ]
-          ];
           # A word begins with `"' and nothing closes it.
           quotes = [ ];
           indentUnit = "  ";

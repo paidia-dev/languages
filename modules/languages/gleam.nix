@@ -116,20 +116,6 @@ let
     };
     editor = {
       comments.line = "//";
-      brackets = [
-        [
-          "{"
-          "}"
-        ]
-        [
-          "["
-          "]"
-        ]
-        [
-          "("
-          ")"
-        ]
-      ];
       indentAfter = [
         "->"
         "="

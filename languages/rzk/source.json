@@ -7,7 +7,6 @@
   "grammar": { "scopeName": "source.rzk", "path": "rzk.tmLanguage.json" },
   "editor": {
     "comments": { "line": "--", "block": ["{-", "-}"] },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "indentAfter": [":="],
     "indentUnit": "  ",
     "wordChars": "-'#?₀₁₂ᵢ∂"

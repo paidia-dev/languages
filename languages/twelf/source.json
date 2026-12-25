@@ -7,7 +7,6 @@
   "grammar": { "scopeName": "source.twelf", "path": "twelf.tmLanguage.json" },
   "editor": {
     "comments": { "line": "%", "block": ["%{", "}%"] },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "indentUnit": "  ",
     "wordChars": "-'%+*/<=>#&^!?|~"
   },

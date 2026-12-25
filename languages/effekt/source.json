@@ -7,7 +7,6 @@
   "grammar": { "scopeName": "source.effekt", "path": "effekt.tmLanguage.json" },
   "editor": {
     "comments": { "line": "//", "block": ["/*", "*/"] },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "quotes": ["\"", "'"],
     "indentAfter": ["=", "=>"],
     "indentUnit": "  "

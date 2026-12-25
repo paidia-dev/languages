@@ -80,20 +80,6 @@ let
         };
         editor = {
           comments.line = ";";
-          brackets = [
-            [
-              "("
-              ")"
-            ]
-            [
-              "["
-              "]"
-            ]
-            [
-              "{"
-              "}"
-            ]
-          ];
           indentUnit = "  ";
           # `swap!', `str/join', `->>', `*in*', `odd?', `inc'', `:key'
           wordChars = "-!*/><=?+.:'&%$";

@@ -158,20 +158,6 @@ let
         };
         editor = {
           comments.line = "#";
-          brackets = [
-            [
-              "{"
-              "}"
-            ]
-            [
-              "["
-              "]"
-            ]
-            [
-              "("
-              ")"
-            ]
-          ];
           quotes = [
             "\""
             "'"

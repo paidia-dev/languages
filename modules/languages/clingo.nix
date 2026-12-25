@@ -184,20 +184,6 @@ let
               "*%"
             ];
           };
-          brackets = [
-            [
-              "("
-              ")"
-            ]
-            [
-              "{"
-              "}"
-            ]
-            [
-              "["
-              "]"
-            ]
-          ];
           indentAfter = [ ":-" ];
           indentUnit = "    ";
           wordChars = "#'";

@@ -78,20 +78,6 @@ let
         };
         editor = {
           comments.line = "#";
-          brackets = [
-            [
-              "{"
-              "}"
-            ]
-            [
-              "["
-              "]"
-            ]
-            [
-              "("
-              ")"
-            ]
-          ];
           indentUnit = "  ";
         };
         workers = [

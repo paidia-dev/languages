@@ -37,6 +37,8 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   without arguments of its own), and adds `<id>-conformance` (`lib.checkLanguage`). The other files it touches are listed in `docs/guide.md`, "In this
   repository"; among them `packages.playgrounds` (`modules/dev/playgrounds.nix`), so that the
   browser tests see it.
+- **A manifest's source names no default:** `editor.brackets` only where they are not `()`, `[]`
+  and `{}`, and the like (the framework's `docs/protocol.md` says what an absent field means).
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).
   Every check runs in `nix flake check`.
 - **Nix sees only what jj has snapshotted.** A hook snapshots before each `nix` command; if

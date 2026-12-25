@@ -162,20 +162,6 @@ let
         };
         editor = {
           inherit (language) comments;
-          brackets = [
-            [
-              "{"
-              "}"
-            ]
-            [
-              "["
-              "]"
-            ]
-            [
-              "("
-              ")"
-            ]
-          ];
           quotes = [
             "\""
             "'"

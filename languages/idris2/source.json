@@ -7,7 +7,6 @@
   "grammar": { "scopeName": "source.idris2", "path": "idris2.tmLanguage.json" },
   "editor": {
     "comments": { "line": "--", "block": ["{-", "-}"] },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "indentAfter": ["where", "do", "of", "let", "then", "else", "=", "=>", "mutual"],
     "indentUnit": "  ",
     "wordChars": "'?"

@@ -7,7 +7,6 @@
   "grammar": { "scopeName": "source.koka", "path": "koka.tmLanguage.json" },
   "editor": {
     "comments": { "line": "//", "block": ["/*", "*/"] },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "quotes": ["\"", "'"],
     "indentAfter": ["->", "=", "then", "else"],
     "indentUnit": "  ",

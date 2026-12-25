@@ -65,20 +65,6 @@ let
               "*/"
             ];
           };
-          brackets = [
-            [
-              "{"
-              "}"
-            ]
-            [
-              "["
-              "]"
-            ]
-            [
-              "("
-              ")"
-            ]
-          ];
           indentAfter = [ "by" ];
           indentUnit = "  ";
           wordChars = "'";

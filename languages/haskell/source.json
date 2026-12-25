@@ -13,7 +13,6 @@
       "line": "--",
       "block": ["{-", "-}"]
     },
-    "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
     "indentAfter": ["where", "do", "of", "->", "\\case", "let", "then", "else", "="],
     "indentUnit": "  ",
     "wordChars": "'"
