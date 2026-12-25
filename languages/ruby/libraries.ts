@@ -101,11 +101,11 @@ function readGem(library: Given["libraries"][number], spec: Spec | null): Librar
       : { signatures: signatures.map((s) => readFileSync(join(root, s), "utf8")).join("\n") }),
     extension: extensions[0],
     neededBy: library.neededBy,
-    // A gem's own word: RubyGems has a list, and does not say whether all hold or one can be chosen.
+    // A gem's own word.
     licence: licenceOf({
       ...library,
       source: root,
-      ...(spec.licenses.length === 0 ? {} : { license: spec.licenses.join(", ") }),
+      ...(spec.licenses.length === 0 ? {} : { license: spec.licenses }),
     }),
   };
 }

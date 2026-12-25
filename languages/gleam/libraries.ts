@@ -156,7 +156,7 @@ await buildLibraries(async (given: Given, [glue, wasm, stdlib]: string[]) => {
       ...read,
       ...(checksum === undefined ? {} : { checksum }),
       licence: licenceOf({
-        ...(read.licences.length > 0 ? { license: read.licences.join(" AND ") } : {}),
+        ...(read.licences.length > 0 ? { license: read.licences } : {}),
         ...library,
       }),
     };

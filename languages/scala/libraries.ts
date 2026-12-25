@@ -20,7 +20,7 @@ import {
   readText,
   Refused,
 } from "../libraries-build.ts";
-import { type Licence, licenceIn } from "../licences.ts";
+import { type Licence, licenceIn, word } from "../licences.ts";
 import type { SourceFile } from "./compiler.ts";
 import { packagesOf, readZip, split, tastyVersion, writeZip } from "./jar.ts";
 
@@ -58,21 +58,20 @@ function jarsOf(library: Given["libraries"][number]): Jar[] {
     }
     const pom = join(root, path.replace(/\.jar$/, ".pom"));
     const said = globSync(pom).length > 0 ? readFileSync(pom, "utf8") : "";
-    const licences = [...said.matchAll(/<license>\s*<name>\s*(.*?)\s*<\/name>/gs)].map((m) => m[1]);
+    const licences = [...said.matchAll(/<license>\s*<name>\s*(.*?)\s*<\/name>/gs)].map(
+      ([, name = ""]) => name,
+    );
     const texts = [...files].filter(([file]) => /^(META-INF\/)?LICEN[CS]E[^/]*$/i.test(file));
     const text = texts.map(([, data]) => new TextDecoder().decode(data).trim()).join("\n\n");
-    const at = alone ? {} : licenceIn(root, library.license);
-    const known = licences.length > 0 ? licences.join(" AND ") : at.name;
+    const names = licences.length > 0 ? licences : library.license;
+    // Beside a jar alone are no files of its own.
+    const at = alone ? word(names) : licenceIn(root, names);
     return {
       id: group === undefined ? own : `${group}:${artifact}`,
       name,
       ...(version === undefined ? {} : { version }),
       files,
-      licence: {
-        ...at,
-        ...(known === undefined ? {} : { name: known }),
-        ...(text === "" ? {} : { text }),
-      },
+      licence: { ...at, ...(text === "" ? {} : { text }) },
       ...(name === library.name ? {} : { neededBy: library.name }),
     };
   });

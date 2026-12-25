@@ -78,7 +78,7 @@ let
       name = l: if builtins.isString l then l else lib.licenses.toSPDX l;
     in
     lib.optionalAttrs (licenses != [ ]) {
-      license = lib.concatMapStringsSep " AND " name licenses;
+      license = map name licenses;
     }
     // lib.optionalAttrs (lib.isDerivation library && library ? src) {
       source = "${pkgs.runCommand "licences-of-${language}-library" { inherit (library) src; } ''

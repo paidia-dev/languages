@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
+import { licenceOf } from "./libraries-build.ts";
 import { licenceIn, recognised, together } from "./licences.ts";
 
 const MIT = `Copyright (c) 2026 Ada
@@ -38,6 +39,17 @@ test("a library's own word goes before its text, and one unknown text leaves no 
   expect(licenceIn(dir, "MIT OR Apache-2.0").name).toBe("MIT OR Apache-2.0");
   writeFileSync(join(dir, "COPYING"), "Ask Ada.");
   expect(licenceIn(dir).name).toBeUndefined();
+});
+
+test("several licences of a package are a list that promises nothing more", () => {
+  const said = "MIT, ISC (its package does not say whether all hold or one can be chosen)";
+  const bare = mkdtempSync(join(dir, "bare-"));
+  expect(licenceIn(bare, ["MIT", "ISC", "MIT"])).toEqual({ name: said });
+  expect(licenceOf({ name: "a", path: bare, source: dir, license: ["MIT", "ISC"] }).name).toBe(
+    said,
+  );
+  expect(licenceIn(bare, ["MIT"])).toEqual({ name: "MIT" });
+  expect(licenceIn(bare, [])).toEqual({});
 });
 
 test("what is bundled together has every licence", () => {

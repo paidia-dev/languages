@@ -31,7 +31,7 @@ export interface Given {
     path: string;
     neededBy?: string;
     /** What its package says of its licence, and its source, where that is not at `path`. */
-    license?: string;
+    license?: string | string[];
     source?: string;
   }[];
   /** The site's own code: the modules of a file or a directory, or its place alone. */

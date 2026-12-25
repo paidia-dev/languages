@@ -66,16 +66,27 @@ const all = (names: readonly string[]) => {
   return each.map((n) => (each.length > 1 && / OR /.test(n) ? `(${n})` : n)).join(" AND ");
 };
 
-/** The licence of what is in `directory`, which its package calls `name`. */
-export function licenceIn(directory: string, name?: string): Licence {
+/**
+ * A package's own word for its licence. Where it is a list, as in nixpkgs, RubyGems, Hex and Maven, it
+ * does not say whether all hold or one can be chosen, and this says so.
+ */
+export function word(names: string | readonly string[] = []): Licence {
+  const each = [...new Set([names].flat())];
+  if (each.length === 0) return {};
+  const unclear = " (its package does not say whether all hold or one can be chosen)";
+  return { name: each.join(", ") + (each.length > 1 ? unclear : "") };
+}
+
+/** The licence of what is in `directory`, for which its package has `names`: one, or a list of them. */
+export function licenceIn(directory: string, names?: string | readonly string[]): Licence {
   const files = readdirSync(directory)
     .filter((file) => LICENCE.test(file) || NOTICE.test(file))
     .filter((file) => statSync(join(directory, file)).isFile())
     .sort()
     .map((file) => ({ file, text: readFileSync(join(directory, file), "utf8").trim() }));
-  const names = files.filter(({ file }) => LICENCE.test(file)).map((f) => recognised(f.text));
-  const found = names.length > 0 && names.every((n) => n !== undefined) ? all(names) : undefined;
-  const known = name ?? found;
+  const texts = files.filter(({ file }) => LICENCE.test(file)).map((f) => recognised(f.text));
+  const found = texts.length > 0 && texts.every((n) => n !== undefined) ? all(texts) : undefined;
+  const known = word(names).name ?? found;
   return {
     ...(known === undefined ? {} : { name: known }),
     ...(files.length > 0 ? { text: `${files.map((f) => f.text).join("\n\n")}\n` } : {}),
