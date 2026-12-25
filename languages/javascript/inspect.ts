@@ -2,14 +2,17 @@
  * How `console.log` prints its arguments: the format directives of Node.js's
  * `util.format` and a compact `util.inspect`, with the same look for the usual
  * values (objects, arrays, Maps, Sets, errors, classes) and none of its
- * options. An error prints as its name and message, with no stack: stacks
- * differ between engines, and the text is part of what an example expects.
- * Lines break at 72 columns, as Node does, but arrays of numbers are never
+ * options. An error prints with its class, its message, its own properties, its
+ * cause and an AggregateError's errors, but with no stack: stacks differ between
+ * engines, and the text is part of what an example expects. An error that ends
+ * the program is told with its calls (./stack.ts).
+ * Lines break where Node breaks them, but arrays of numbers are never
  * laid out in columns.
  */
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-const WIDTH = 72;
+/** The sum that Node.js holds a line to: the texts, two for each, and ten. */
+const WIDTH = 80;
 const MAX_ITEMS = 100;
 const MAX_DEPTH = 2;
 
@@ -31,7 +34,7 @@ function quote(text: string): string {
 }
 
 const keyOf = (key: string | symbol): string =>
-  typeof key === "symbol" ? `[${String(key)}]` : IDENTIFIER.test(key) ? key : quote(key);
+  typeof key === "symbol" ? String(key) : IDENTIFIER.test(key) ? key : quote(key);
 
 function constructorName(value: object): string | null {
   for (let o: object | null = value; o !== null; o = Object.getPrototypeOf(o) as object | null) {
@@ -75,17 +78,29 @@ function primitive(value: unknown): string | undefined {
   }
 }
 
+/** The calls that an error came through, a line each. */
+export type Stack = (error: Error) => string[];
+
 function join(open: string, close: string, parts: string[], prefix: string, indent: number) {
   const head = prefix === "" ? "" : `${prefix} `;
   if (parts.length === 0) return `${head}${open}${close}`;
-  const length = parts.reduce((sum, p) => sum + p.length, 0) + parts.length;
-  if (length + indent + head.length + open.length <= WIDTH && !parts.some((p) => p.includes("\n")))
+  const length = parts.reduce((sum, part) => sum + part.length + 2, 10);
+  if (
+    length + indent + head.length + open.length <= WIDTH &&
+    ![prefix, ...parts].some((p) => p.includes("\n"))
+  )
     return `${head}${open} ${parts.join(", ")} ${close}`;
   const pad = " ".repeat(indent);
   return `${head}${open}\n${pad}  ${parts.join(`,\n${pad}  `)}\n${pad}${close}`;
 }
 
-function show(value: unknown, depth: number, seen: object[], indent: number): string {
+function show(
+  value: unknown,
+  depth: number,
+  seen: object[],
+  indent: number,
+  stack?: Stack,
+): string {
   const flat = primitive(value);
   if (flat !== undefined) return flat;
   if (typeof value === "function") {
@@ -94,7 +109,7 @@ function show(value: unknown, depth: number, seen: object[], indent: number): st
   }
   const object = value as object;
   if (seen.includes(object)) return "[Circular]";
-  if (object instanceof Error) return depth === 0 ? errorText(object) : `[${errorText(object)}]`;
+  if (object instanceof Error) return showError(object, depth, seen, indent, stack);
   if (object instanceof Date)
     return Number.isNaN(object.getTime()) ? "Invalid Date" : object.toISOString();
   if (object instanceof RegExp) return object.toString();
@@ -117,7 +132,7 @@ function show(value: unknown, depth: number, seen: object[], indent: number): st
   if (depth > MAX_DEPTH) return isArray ? "[Array]" : `[${name ?? "Object"}]`;
 
   const inner = [...seen, object];
-  const child = (v: unknown) => show(v, depth + 1, inner, indent + 2);
+  const child = (v: unknown) => show(v, depth + 1, inner, indent + 2, stack);
   const parts: string[] = [];
   let open = "{";
   let close = "}";
@@ -175,15 +190,7 @@ function show(value: unknown, depth: number, seen: object[], indent: number): st
     parts.push(`byteLength: ${object.byteLength}`);
   }
 
-  for (const key of [...Object.keys(object), ...Object.getOwnPropertySymbols(object)]) {
-    if (skip.has(key) || !Object.prototype.propertyIsEnumerable.call(object, key)) continue;
-    const descriptor = Object.getOwnPropertyDescriptor(object, key);
-    let shown: string;
-    if (descriptor?.get || descriptor?.set)
-      shown = descriptor.get ? (descriptor.set ? "[Getter/Setter]" : "[Getter]") : "[Setter]";
-    else shown = child(descriptor?.value);
-    parts.push(`${keyOf(key)}: ${shown}`);
-  }
+  parts.push(...properties(object, skip, child));
   if (
     typeof (object as { [Symbol.toStringTag]?: unknown })[Symbol.toStringTag] === "string" &&
     prefix === "" &&
@@ -194,14 +201,59 @@ function show(value: unknown, depth: number, seen: object[], indent: number): st
   return join(open, close, parts, prefix, indent);
 }
 
-function errorText(error: Error): string {
-  const name = error.name || "Error";
-  return error.message === "" ? name : `${name}: ${error.message}`;
+/** The enumerable properties an object has itself, but for those in `skip`: `key: value`. */
+function properties(
+  object: object,
+  skip: ReadonlySet<string | symbol>,
+  child: (value: unknown) => string,
+): string[] {
+  return [...Object.keys(object), ...Object.getOwnPropertySymbols(object)].flatMap((key) => {
+    if (skip.has(key) || !Object.prototype.propertyIsEnumerable.call(object, key)) return [];
+    const { get, set, value } = Object.getOwnPropertyDescriptor(object, key) ?? {};
+    const shown = get ? (set ? "[Getter/Setter]" : "[Getter]") : set ? "[Setter]" : child(value);
+    return [`${keyOf(key)}: ${shown}`];
+  });
 }
 
-/** A value as `console.log` shows it inside a message, strings quoted. */
-export function inspect(value: unknown): string {
-  return show(value, 0, [], 0);
+/**
+ * An error's class and message. A class whose errors have another's name has both, as in Node.js:
+ * `class NotFound extends Error {}` gives `NotFound [Error]: gone`.
+ */
+export function errorText(error: Error): string {
+  const name = String(error.name) || "Error";
+  const own = constructorName(error) ?? name;
+  const known = name.endsWith("Error") && own !== name;
+  const title = known ? (own.includes(name) ? own : `${own} [${name}]`) : name;
+  return error.message === "" ? title : `${title}: ${error.message}`;
+}
+
+/** What the text of an error says already. */
+const SAID = new Set(["name", "message", "stack"]);
+
+function showError(error: Error, depth: number, seen: object[], indent: number, stack?: Stack) {
+  const text = errorText(error).replace(/\n/g, `\n${" ".repeat(indent)}`);
+  const calls = stack?.(error) ?? [];
+  const title =
+    calls.length > 0
+      ? [text, ...calls].join(`\n${" ".repeat(indent + 4)}`)
+      : depth === 0
+        ? text
+        : `[${text}]`;
+  // The causes of causes: beyond this depth each is its message alone.
+  if (depth > MAX_DEPTH) return title;
+  const child = (v: unknown) => show(v, depth + 1, [...seen, error], indent + 2, stack);
+  const parts = properties(error, SAID, child);
+  // Not enumerable where the constructor set them, which the brackets say.
+  for (const key of ["cause", "errors"]) {
+    const { value, enumerable = true } = Object.getOwnPropertyDescriptor(error, key) ?? {};
+    if (!enumerable) parts.push(`[${key}]: ${child(value)}`);
+  }
+  return parts.length === 0 ? title : join("{", "}", parts, title, indent);
+}
+
+/** A value as `console.log` shows it inside a message, strings quoted; its errors with their `stack`. */
+export function inspect(value: unknown, stack?: Stack): string {
+  return show(value, 0, [], 0, stack);
 }
 
 /** A top-level argument of `console.log`: a string is printed as it is. */

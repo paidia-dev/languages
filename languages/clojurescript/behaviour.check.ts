@@ -104,6 +104,73 @@ expect(
   /^error\nstderr main\.cljs:2:26: odd\n\{:x 3\}\n {2}at cljs\.user\/half \(main\.cljs:2:26\)\n {2}at main\.cljs:4:2\n\n\[\{"range":\{"start":\{"line":1,"character":25\}/,
 );
 expect(
+  "and its causes, of ex-info and of JavaScript, each with its place",
+  await run(
+    '(defn inner [] (throw (ex-info "inner" {:b 2} (js/Error. "first"))))\n(try (inner)\n  (catch :default e\n    (throw (ex-info "outer" {:a 1} e))))\n',
+  ),
+  /^error\nstderr main\.cljs:4:13: outer\n\{:a 1\}\n(?: {2}at .*\n)*caused by main\.cljs:1:24: inner\n\{:b 2\}\ncaused by main\.cljs:1:47: first\n\n/,
+);
+expect(
+  "the browser's console prints ClojureScript's values as prn does, and JavaScript's as Node.js",
+  await run(
+    '(js/console.log "a" {:n [1 "%s"]} #js {:b 1})\n(js/console.log {:s "%d"} 7)\n(js/console.error (ex-info "no" {:k 1}))\nnil',
+  ),
+  /^ok\nstdout a \{:n \[1 "%s"\]\} \{ b: 1 \}\n\{:s "%d"\} 7\n\nstderr #error \{:message "no", :data \{:k 1\}\}/,
+);
+expect(
+  "in each of its methods",
+  await run(
+    `(def v {:a 1})
+(js/console.dir v)
+(js/console.dir "s")
+(js/console.group v)
+(js/console.info v)
+(js/console.groupEnd)
+(js/console.table [v])
+(js/console.table #js [v #js {:b v}])
+(js/console.trace v)
+(js/console.assert false v)
+nil`,
+  ),
+  [
+    "ok",
+    "stdout {:a 1}",
+    "'s'",
+    "{:a 1}",
+    "  {:a 1}",
+    "[{:a 1}]",
+    "",
+    '{"columns":["(index)","b","Values"],"rows":[[0,null,"{:a 1}"],[1,"{:a 1}",null]]}',
+    "stderr Trace: {:a 1}",
+    "Assertion failed: {:a 1}",
+    "",
+  ].join("\n"),
+);
+expect(
+  "and as a macro runs",
+  await run("(defmacro m [] (js/console.log {:a 1}) 1)\n(println (m))"),
+  "ok\nstderr {:a 1}\n\nstdout 1\n",
+);
+expect(
+  "causes in a circle are told once",
+  await run(
+    '(def e (js/Error. "a"))\n(set! (.-cause e) (js/Error. "b" #js {:cause e}))\n(throw e)',
+  ),
+  /^error\nstderr [^\n]*: a\n(?: {2}at .*\n)*caused by [^\n]*: b\ncaused by \[Circular\]\n\n/,
+);
+expect(
+  "a table larger than a message is cut, and the program goes on",
+  await run(
+    `(js/console.table (to-array (repeat 300000 "${"text ".repeat(11)}")))\n(println "after")`,
+  ),
+  /\nstdout \.\.\. \d+ more rows\nafter\n$/,
+);
+expect(
+  "console.table draws a table",
+  await run('(js/console.table (clj->js [{:name "a" :n 1}]))\nnil'),
+  'ok\n{"columns":["(index)","name","n"],"rows":[[0,"a",1]]}',
+);
+expect(
   "a program with an error does not run",
   await run("(println 1)\n(let [x] x)"),
   /^error\nstderr main\.cljs:2:1: .*even number.*\n\n\[\{"range":\{"start":\{"line":1,"character":0\}/,

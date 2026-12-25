@@ -10,33 +10,16 @@
  * What fails in the program is a diagnostic at its line, found through the source map; what keeps the
  * tests from running is a verdict under the name of their file.
  */
-import type { Item, Position } from "@paidia/protocol";
+import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
 import { Checks, type Why, words } from "../checks.ts";
 import { AssertionError, assert, strict } from "./assert.ts";
 import { type Failure, perform, type Running } from "./execute.ts";
 import { inspect } from "./inspect.ts";
+import { isError, type Language } from "./language.ts";
 import type { Import, SiteModules } from "./library.ts";
 import { positionIn } from "./positions.ts";
-
-/** A text as JavaScript, its syntax errors, and where each of its places came from. */
-export interface Transpiled {
-  js: string;
-  diagnostics: Diagnostic[];
-  /** The source map, as JSON. */
-  map: string | undefined;
-}
-
-/** What a compiler wrote, without its last line: the name of a map that is no file here. */
-export const withoutMap = (js: string): string => js.replace(/\/\/# sourceMappingURL=.*\n?$/, "");
-
-/** What the two packages do differently. */
-export interface Language {
-  /** The name of the tests' file, for what keeps them from running. */
-  tests: string;
-  transpile(code: string): Transpiled;
-  importsOf(js: string): Import[];
-}
+import { callsIn, Source } from "./stack.ts";
 
 /** What the modules of a check find under this name in the global scope. */
 const HOST = 'globalThis["paidia:check"]';
@@ -171,36 +154,28 @@ function said(failure: Failure): Why {
   return { message: typeof error === "string" ? error : inspect(error) };
 }
 
-/** Where `error` came from in the module `url`: the innermost of its lines from `first` up to `last`. */
-function placeOf(error: unknown, url: string, first: number, last: number): Position | undefined {
-  const stack = String((error as { stack?: unknown } | null | undefined)?.stack ?? "");
-  for (const after of stack.split(`${url}:`).slice(1)) {
-    const [, line, column] = /^(\d+):(\d+)/.exec(after) ?? [];
-    if (line !== undefined && Number(line) > first && Number(line) <= last)
-      return { line: Number(line) - 1, character: Number(column) - 1 };
-  }
-  return undefined;
-}
-
 const diagnostics = (data: Diagnostic[]): Item[] =>
   data.length === 0 ? [] : [{ kind: "application/vnd.playground.diagnostics+json", data }];
 
 /** Runs the program and then its tests, a verdict each. */
 export async function check(
   { document, tests: given, emit, step, signal }: ProduceContext,
-  { tests: file, transpile, importsOf }: Language,
+  language: Language,
   prelude: string,
   site: SiteModules,
 ) {
   if (given === undefined) return "ok" as const;
+  const { extension, transpile, importsOf } = language;
+  const file = `tests${extension}`;
   const program = transpile(document.text);
-  if (program.diagnostics.some((d) => d.severity === 1))
+  if (program.diagnostics.some(isError))
     return { status: "error" as const, items: diagnostics(program.diagnostics) };
+  const source = new Source(document, language, program.map);
 
   const checks = new Checks({ emit, step });
   const kept = (message: string) => checks.add({ name: file, ok: false, message });
   const tests = transpile(given);
-  const [wrong] = tests.diagnostics.filter((d) => d.severity === 1);
+  const [wrong] = tests.diagnostics.filter(isError);
   if (wrong !== undefined) {
     kept(`line ${wrong.range.start.line + 1}: ${wrong.message}`);
     return "error" as const;
@@ -214,23 +189,24 @@ export async function check(
   const places: Diagnostic[] = [];
   let begun = false;
   let url = "";
+  /** The calls a failure came through, those from the line `from` of the module up to `to`. */
+  const calls = (failure: Failure, from: number, to: number) =>
+    callsIn(errorOf(failure), url).filter(({ at }) => at.line >= from && at.line < to);
   /** Marks where the reader's code failed, if it did. */
   const mark = (failure: Failure): boolean => {
-    const at = placeOf(errorOf(failure), url, 0, lines);
-    const start = at && positionIn(program.map, at);
-    if (start === undefined || start.line < document.firstLine) return false;
-    const message = words(said(failure));
-    const known = places.some((p) => p.message === message && p.range.start.line === start.line);
-    const range = { start, end: start };
-    if (!known) places.push({ range, severity: 1, source: "javascript", message });
+    const found = source.markCall(calls(failure, 0, lines), words(said(failure)));
+    if (found === undefined) return false;
+    const { message, range } = found;
+    if (!places.some((p) => p.message === message && p.range.start.line === range.start.line))
+      places.push(found);
     return true;
   };
   /** The line of the tests that a failure outside a test came from. */
   const testsLine = (failure: Failure): string => {
     // The tests begin on the line of the block's brace, the second after the program.
     const before = lines + 1;
-    const at = placeOf(errorOf(failure), url, before, Number.POSITIVE_INFINITY);
-    const place = at && positionIn(tests.map, { ...at, line: at.line - before });
+    const [call] = calls(failure, before, Number.POSITIVE_INFINITY);
+    const place = call && positionIn(tests.map, { ...call.at, line: call.at.line - before });
     return place === undefined ? "" : `line ${place.line + 1}: `;
   };
 
@@ -268,7 +244,7 @@ export async function check(
   const left = await perform(
     { js, imports: importsOf(js) },
     // Nothing is shown; `false` ends a program that prints without end after a Stop.
-    () => !signal.aborted,
+    { print: () => !signal.aborted, table: () => !signal.aborted },
     prelude,
     withModules(site, host),
     act,

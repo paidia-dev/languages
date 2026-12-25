@@ -39,6 +39,12 @@
               *print-level* (or *print-level* 20)]
       (pr-str value))))
 
+(defn ^:export printed
+  "What `js/console.log` prints of a value: one of ClojureScript's, an `ex-info` too, as `prn` does and
+  not as the object that JavaScript sees; any other as it is."
+  [value]
+  (if (implements? IPrintWithWriter value) (show value) value))
+
 (defn ^:export describe
   "What an error that ended the program says: its message, and the data given to `ex-info`."
   [error]
@@ -54,3 +60,8 @@
                    (binding [*print-length* 20] (show data))
                    ;; A lazy sequence in it may fail in turn.
                    (catch :default _ "The error's data cannot be printed.")))}))
+
+(defn ^:export cause
+  "What an error was made with as its cause, by `ex-info` or by JavaScript; nothing for none."
+  [error]
+  (when (instance? js/Error error) (.-cause error)))

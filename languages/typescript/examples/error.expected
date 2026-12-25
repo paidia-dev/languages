@@ -1,2 +1,5 @@
 2
 Uncaught RangeError: division by zero
+    at divide (main.ts:2:22)
+    at main.ts:7:13
+2:22 error: RangeError: division by zero

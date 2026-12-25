@@ -3,6 +3,7 @@
  * `compiler.js` and `libraries.json`, compiled from ClojureScript's own sources.
  */
 import { consoleOf } from "../javascript/console.ts";
+import { textOf } from "../javascript/table.ts";
 import { type Made, newInstance, putBack, type Unit } from "./instance.ts";
 
 /** The program's name in messages, and that of what a page runs before it. */
@@ -90,7 +91,16 @@ export async function loadEngine(): Promise<Engine> {
   const make = () => {
     putBack();
     const tell = (text: string) => told(text);
-    const instance = newInstance({ console: consoleOf((_, text) => tell(text)) });
+    const instance: ReturnType<typeof newInstance> = newInstance({
+      console: consoleOf(
+        {
+          print: (_, text) => tell(text),
+          table: (table) => tell(`${textOf(table)}\n`),
+        },
+        // Nothing prints before the instance is there.
+        (value) => instance.runtime.printed(value),
+      ),
+    });
     instance.runtime.prepare(tell, tell, []);
     const { compiler, macros } = scope.cljsCompiler.call(instance.global, instance.made);
     compiler.start(libraries, macros);

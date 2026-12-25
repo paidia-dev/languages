@@ -24,7 +24,7 @@ async function start(): Promise<Server> {
     version: __CLOJURESCRIPT_VERSION__,
     sideBySide: ["run"],
     produce: {
-      run: async ({ document, print, stdin, argv, signal }) => {
+      run: async ({ document, print, emit, stdin, argv, signal }) => {
         const { firstLine } = document;
         const failed = (text: string, problems: Problem[]) => {
           const marks = problems.flatMap((p) => diagnostic(p, document.text, firstLine) ?? []);
@@ -55,7 +55,10 @@ async function start(): Promise<Server> {
         const { value, error } = await execute(program, {
           argv: argv ?? [],
           input: stdin ?? "",
-          print,
+          out: {
+            print,
+            table: (data) => emit([{ kind: "application/vnd.playground.table+json", data }]),
+          },
           signal,
         }).finally(renew);
         if (error)

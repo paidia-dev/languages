@@ -4,7 +4,12 @@ import { loadExecute } from "./execute.ts";
 afterEach(() => vi.unstubAllGlobals());
 
 const program = { units: [], problems: [], place: () => null };
-const given = { argv: [], input: "", print: () => {}, signal: new AbortController().signal };
+const given = {
+  argv: [],
+  input: "",
+  out: { print: () => {}, table: () => {} },
+  signal: new AbortController().signal,
+};
 
 /** What a run answers whose worker is one of `Worker`, in the browser's terms. */
 async function answer(Worker: unknown) {

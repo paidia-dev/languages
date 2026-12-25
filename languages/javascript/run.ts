@@ -8,8 +8,9 @@
 import { positionAt } from "@paidia/protocol";
 import type * as TS from "typescript";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
-import { check, type Language, type Transpiled, withoutMap } from "./check.ts";
-import { execute } from "./execute.ts";
+import { check } from "./check.ts";
+import { run } from "./execute.ts";
+import { type Language, type Transpiled, withoutMap } from "./language.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
 import { warmUp } from "./module.ts";
 
@@ -21,7 +22,8 @@ function transpile(code: string): Transpiled {
     fileName: "main.js",
     reportDiagnostics: true,
     compilerOptions: {
-      target: ts.ScriptTarget.ES2023,
+      // The newest with a date: `ESNext` leaves decorators, which no browser runs yet.
+      target: ts.ScriptTarget.ES2025,
       module: ts.ModuleKind.ESNext,
       allowJs: true,
       sourceMap: true,
@@ -51,7 +53,7 @@ const importsOf = (js: string): Import[] =>
     end: end + 2,
   }));
 
-const language: Language = { tests: "tests.js", transpile, importsOf };
+const language: Language = { id: "javascript", extension: ".js", transpile, importsOf };
 
 async function start(prelude: string, site: SiteModules): Promise<Server> {
   await warmUp();
@@ -59,17 +61,7 @@ async function start(prelude: string, site: SiteModules): Promise<Server> {
     name: "javascript",
     version: ts.version,
     produce: {
-      run: async ({ document, print, signal }) => {
-        const { js, diagnostics } = transpile(document.text);
-        if (diagnostics.some((d) => d.severity === 1))
-          return {
-            status: "error",
-            items: [{ kind: "application/vnd.playground.diagnostics+json", data: diagnostics }],
-          };
-        const program = { js, imports: importsOf(js) };
-        const ok = await execute(program, print, signal, prelude, site);
-        return ok ? "ok" : "error";
-      },
+      run: (ctx) => run(ctx, language, prelude, site),
       check: (ctx) => check(ctx, language, prelude, site),
     },
   };

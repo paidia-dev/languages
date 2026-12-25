@@ -2,12 +2,20 @@
  * What a program has of the browser that is the run's: a console and timers that print and fail
  * into it, and `prompt`, which reads its input.
  */
-import { consoleOf, type Print } from "../javascript/console.ts";
+import { consoleOf, type Out } from "../javascript/console.ts";
 
 type Handler = (...args: unknown[]) => unknown;
 
-/** `lines` are those of the input that the program has not read. */
-export function newWorld(print: Print, lines: string[], failed: (error: unknown) => void) {
+export interface Run {
+  out: Out;
+  /** The lines of the input that the program has not read. */
+  lines: string[];
+  /** The text of one of ClojureScript's own values; any other as it is. */
+  printed(value: unknown): unknown;
+  failed(error: unknown): void;
+}
+
+export function newWorld({ out, lines, printed, failed }: Run) {
   const timeouts = new Set<unknown>();
   const intervals = new Set<unknown>();
   const call = (handler: Handler, args: unknown[]) => {
@@ -19,7 +27,7 @@ export function newWorld(print: Print, lines: string[], failed: (error: unknown)
   };
   return {
     given: {
-      console: consoleOf(print),
+      console: consoleOf(out, printed),
       setTimeout: (handler: Handler, ms?: number, ...args: unknown[]) => {
         const id = setTimeout(() => {
           timeouts.delete(id);
@@ -44,7 +52,7 @@ export function newWorld(print: Print, lines: string[], failed: (error: unknown)
       queueMicrotask: (handler: Handler) => queueMicrotask(() => call(handler, [])),
       /** The browser's `prompt`: asks, and answers the next line of the input, null after the last. */
       prompt: (message?: unknown) => {
-        if (message !== undefined) print("stdout", `${message}\n`);
+        if (message !== undefined) out.print("stdout", `${message}\n`);
         return lines.shift() ?? null;
       },
     },

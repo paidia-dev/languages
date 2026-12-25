@@ -37,15 +37,39 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // An uncaught exception: status error, and its message.
+  // An uncaught exception: its message, class, properties and calls, and a mark at its line. Each
+  // browser writes a stack in its own way.
   const boom = await page.evaluate(async () => {
     const uri = "playground:///javascript/boom.js";
-    window.harness.open("javascript", uri, 'console.log("before");\nthrow new Error("boom");\n');
+    const text = [
+      'console.table([{ name: "a" }]);',
+      "class Wrong extends Error {",
+      "  code = 5;",
+      "}",
+      'const boom = () => { throw new Wrong("boom", { cause: new Error("why") }); };',
+      "await 0;",
+      "boom();",
+      "",
+    ].join("\n");
+    window.harness.open("javascript", uri, text);
     const { streamed, result } = await window.harness.run("javascript", uri);
-    return { status: result.status, text: JSON.stringify(streamed) };
+    const items = [...streamed, ...(result.items ?? [])];
+    const of = (kind: string) => items.filter((i) => i.kind.includes(kind)).map((i) => i.data);
+    return {
+      status: result.status,
+      text: (of("ansi") as { text: string }[]).map((d) => d.text).join(""),
+      tables: of("table"),
+      marks: (of("diagnostics") as { range: { start: { line: number } }; message: string }[][])
+        .flat()
+        .map((d) => `${d.range.start.line + 1} ${d.message}`),
+    };
   });
   expect(boom.status).toBe("error");
-  expect(boom.text).toContain("Uncaught Error: boom");
+  expect(boom.text).toMatch(
+    /^Uncaught Wrong \[Error\]: boom\n {4}at boom \(main\.js:5:\d+\)\n {4}at main\.js:7:\d+ \{\n {2}code: 5,\n {2}\[cause\]: Error: why\n/,
+  );
+  expect(boom.tables).toEqual([{ columns: ["(index)", "name"], rows: [[0, "a"]] }]);
+  expect(boom.marks).toEqual(["5 Wrong [Error]: boom"]);
 
   // Two programs started at once wait for each other: each prints to its own run, and what it
   // printed before a wait is shown before it goes on.

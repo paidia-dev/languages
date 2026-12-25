@@ -1,3 +1,4 @@
+import { inspect as nodes } from "node:util";
 import { describe, expect, test } from "vitest";
 import { format, inspect } from "./inspect.ts";
 
@@ -5,7 +6,7 @@ describe("inspect", () => {
   test("primitives", () => {
     expect(inspect("it's")).toBe('"it\'s"');
     expect(inspect("a\nb")).toBe("'a\\nb'");
-    expect([1, -0, 1n, true, undefined, null, Symbol("s")].map(inspect)).toEqual([
+    expect([1, -0, 1n, true, undefined, null, Symbol("s")].map((value) => inspect(value))).toEqual([
       "1",
       "-0",
       "1n",
@@ -39,9 +40,64 @@ describe("inspect", () => {
     expect(inspect(new Uint8Array([1, 2]))).toBe("Uint8Array(2) [ 1, 2 ]");
   });
 
-  test("errors print as name and message", () => {
-    expect(inspect(new RangeError("too far"))).toBe("RangeError: too far");
-    expect(inspect({ e: new Error("x") })).toBe("{ e: [Error: x] }");
+  class NotFound extends Error {}
+  class ValidationError extends Error {}
+  class Named extends Error {
+    override name = "CustomError";
+  }
+  const cause = (message: string, cause: unknown) => new Error(message, { cause });
+  const assigned = Object.assign(new Error("assigned"), { cause: "why", stack: "" });
+  test.each<[string, () => Error]>([
+    ["a name and a message", () => new RangeError("too far")],
+    ["no message", () => new Error()],
+    ["a class that has no name of its own", () => new NotFound("gone")],
+    ["a class whose name holds its parent's", () => new ValidationError("bad")],
+    ["a class that sets the name", () => new Named("n")],
+    ["one of the browser's", () => new DOMException("no", "NotSupportedError")],
+    ["properties", () => Object.assign(new Error("x"), { code: "E1", [Symbol("s")]: [1] })],
+    [
+      "long properties",
+      () => Object.assign(new Error("x"), { a: "y".repeat(40), b: "z".repeat(40) }),
+    ],
+    ["a cause", () => cause("outer", cause("mid", new TypeError("in")))],
+    ["a cause that is no error", () => cause("outer", null)],
+    ["a cause that was assigned", () => assigned],
+    ["several errors", () => new AggregateError([new Error("a"), new TypeError("b")], "all")],
+  ])("an error as Node.js prints one without a stack: %s", (_, make) => {
+    const error = make();
+    const flat = (one: unknown) => {
+      if (!(one instanceof Error)) return;
+      const value = one.message === "" ? one.name : `${one.name}: ${one.message}`;
+      Object.defineProperty(one, "stack", { value, enumerable: false });
+      flat(one.cause);
+      if (one instanceof AggregateError) one.errors.forEach(flat);
+    };
+    flat(error);
+    expect(inspect([error])).toBe(nodes([error]));
+    // The whole argument is not in brackets.
+    expect(inspect(error)).toBe(nodes(error).replace(/^\[(.*?)\](?= \{|$)/, "$1"));
+  });
+
+  test("a long chain of causes keeps its messages, one in a circle ends", () => {
+    const chain = cause("0", cause("1", cause("2", cause("3", cause("4", null)))));
+    expect(inspect(chain)).toContain("[cause]: [Error: 3]");
+    const circle = new Error("round");
+    circle.cause = circle;
+    expect(inspect(circle)).toBe("Error: round { cause: [Circular] }");
+  });
+
+  test("with their calls, errors break their lines as Node.js does", () => {
+    const error = Object.assign(cause("outer", new Error("inner")), { code: 1 });
+    expect(inspect(error, (e) => [`at ${e.message} (main.js:1:2)`])).toBe(
+      [
+        "Error: outer",
+        "    at outer (main.js:1:2) {",
+        "  code: 1,",
+        "  [cause]: Error: inner",
+        "      at inner (main.js:1:2)",
+        "}",
+      ].join("\n"),
+    );
   });
 
   test("depth, cycles and long output", () => {

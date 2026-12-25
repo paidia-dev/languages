@@ -3,13 +3,15 @@
  * TypeScript packages, by importing it from a blob: URL (policy `wasm`, not `eval`).
  *
  * - **Output.** What the program prints through `console` (./console.ts) is streamed as
- *   `text/x-ansi`, stdout and stderr apart.
+ *   `text/x-ansi`, stdout and stderr apart, and `console.table` as a table.
  * - **The end of a run.** The run ends when the module has run (top-level `await` included),
  *   the timeouts it set have fired and the workers it started have ended, and at the latest
  *   `SETTLE_MS` after the module ran; intervals are then cleared and workers ended.
  * - **Failures.** An exception that nothing caught (in the program or in one of its workers),
- *   an unhandled rejection and a failed import end it with an `Uncaught …` line on stderr and
- *   status `error`.
+ *   an unhandled rejection and a failed import end it with `Uncaught …` on stderr and status `error`.
+ *   An error is told as Node.js tells it, with the calls it came through in the reader's text
+ *   (./stack.ts), and marked at the innermost. One that names no place has no mark: a value that is no
+ *   error, a syntax error that only the engine finds, an exception in one of the program's workers.
  * - **Workers.** `new Worker(url)` starts a classic worker from a blob: URL the program made
  *   (the frame's policy allows no other, and Chromium starts no module worker from one in the
  *   frame's opaque origin). Its script is the blob's after ./worker-prelude.ts, as one blob, so
@@ -20,15 +22,24 @@
  *   track, which lives as long as the run worker: no more than the frame allowed before.
  * - **Isolation.** Every run imports afresh and removes the globals the program added, so runs
  *   affect each other as little as possible in a worker that lives on; what a site added
- *   (./library.ts) is imported afresh too, while the run lasts. `execute` replaces the worker's
+ *   (./library.ts) is imported afresh too, while the run lasts. `perform` replaces the worker's
  *   `console` and timers, so one ends before the next begins, as `serve()` has them. A program that never
  *   ends is the host's timeout, which restarts the worker (the framework's
  *   docs/protocol.md §4.4).
  */
-import { captureConsole, isEnvelope, type Print } from "./console.ts";
-import { inspect } from "./inspect.ts";
+import type { Diagnostic, ProduceContext } from "@paidia/worker";
+import { captureConsole, isEnvelope, type Out } from "./console.ts";
+import { errorText, inspect } from "./inspect.ts";
+import { isError, type Language } from "./language.ts";
 import { type Import, link, type SiteModules, thereIs } from "./library.ts";
 import { loadUrl, moduleSpace } from "./module.ts";
+import { callsIn, Source } from "./stack.ts";
+
+/**
+ * As many calls does an error keep, where Chromium keeps ten and Safari a hundred: those in hidden code or a
+ * library come before the reader's own line.
+ */
+const CALLS = 200;
 
 /** How long the run waits for the timeouts and workers the program left once its module has run. */
 export const SETTLE_MS = 15_000;
@@ -92,7 +103,7 @@ function trackTimers() {
  * answers how many are live and the function that ends them. Without a `Worker` (the
  * conformance kit's Node world) the program has none.
  */
-function trackWorkers(prelude: string | undefined, print: Print) {
+function trackWorkers(prelude: string | undefined, out: Out) {
   const scope = globalThis as unknown as { Worker?: typeof Worker; URL: typeof URL };
   const Native = scope.Worker;
   if (Native === undefined || prelude === undefined) return { live: () => 0, stop: () => {} };
@@ -138,7 +149,8 @@ function trackWorkers(prelude: string | undefined, print: Print) {
         event.stopImmediatePropagation();
         const message = data["paidia:worker"];
         if ("closed" in message) live.delete(this);
-        else print(message.stream, message.text);
+        else if ("table" in message) out.table(message.table);
+        else out.print(message.stream, message.text);
       });
     }
     override terminate() {
@@ -163,10 +175,13 @@ function trackWorkers(prelude: string | undefined, print: Print) {
 /** What nothing caught: an error event of a worker carries its message alone. */
 export type Failure = { error: unknown } | { message: string };
 
-/** The line a failure prints. */
-function uncaught(failure: Failure): string {
-  if ("error" in failure) return `Uncaught ${inspect(failure.error)}\n`;
-  return `Uncaught ${failure.message.replace(/^Uncaught /, "")}\n`;
+/** What reading an object of the program's gives, which can fail in turn. */
+function tried(read: () => string): string {
+  try {
+    return read();
+  } catch {
+    return "an error that cannot be printed";
+  }
 }
 
 /** A program: an ES module in text, and where it names the modules it imports. */
@@ -196,7 +211,7 @@ export interface Running {
  */
 export async function perform(
   { js, imports }: Program,
-  print: Print,
+  out: Out,
   prelude: string | undefined,
   site: SiteModules,
   act: (running: Running) => Promise<void>,
@@ -213,9 +228,11 @@ export async function perform(
     failures.push({ error: (event as PromiseRejectionEvent).reason });
   };
   const before = new Set(Object.getOwnPropertyNames(globalThis));
-  const restoreConsole = captureConsole(print);
+  // The program before may have set another.
+  Reflect.set(Error, "stackTraceLimit", CALLS);
+  const restoreConsole = captureConsole(out);
   const timers = trackTimers();
-  const workers = trackWorkers(prelude, print);
+  const workers = trackWorkers(prelude, out);
   scope.addEventListener("error", onError);
   scope.addEventListener("unhandledrejection", onRejection);
   const { real } = timers;
@@ -244,46 +261,64 @@ export async function perform(
   return failures;
 }
 
-/** Runs the program, printing through `print`; whether it ended without an uncaught failure. */
-export async function execute(
-  program: Program,
-  print: Print,
-  signal: AbortSignal,
+const answer = (status: "ok" | "error", data: Diagnostic[]) => ({
+  status,
+  items: data.length === 0 ? [] : [{ kind: "application/vnd.playground.diagnostics+json", data }],
+});
+
+/** The `run` output: runs the document, unless it has a syntax error. */
+export async function run(
+  { document, print, emit, signal }: ProduceContext,
+  language: Language,
   prelude: string | undefined,
   site: SiteModules,
-): Promise<boolean> {
-  const failures = await perform(
-    program,
+) {
+  const { js, map, diagnostics } = language.transpile(document.text);
+  if (diagnostics.some(isError)) return answer("error", diagnostics);
+  const imports = language.importsOf(js);
+  const out: Out = {
     print,
-    prelude,
-    site,
-    async ({ load, failures, tick, pending }) => {
-      await load();
-      // Promise jobs, timeouts and workers the module left behind.
-      const deadline = performance.now() + SETTLE_MS;
-      await tick(0);
-      const left = () => pending().timeouts + pending().workers;
-      while (left() > 0 && performance.now() < deadline && !signal.aborted && failures.length === 0)
-        await tick(5);
-      await tick(0);
-      const { workers } = pending();
-      if (workers > 0 && !signal.aborted && failures.length === 0)
-        print(
-          "stderr",
-          `The run ended ${workers === 1 ? "a worker" : `${workers} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
-        );
-    },
-  );
-  for (const failure of failures) {
-    print("stderr", uncaught(failure));
+    table: (data) => emit([{ kind: "application/vnd.playground.table+json", data }]),
+  };
+  let url = "";
+  const failures = await perform({ js, imports }, out, prelude, site, async (running) => {
+    const { load, failures, tick, pending } = running;
+    url = running.url;
+    await load();
+    // Promise jobs, timeouts and workers the module left behind.
+    const deadline = performance.now() + SETTLE_MS;
+    await tick(0);
+    const left = () => pending().timeouts + pending().workers;
+    while (left() > 0 && performance.now() < deadline && !signal.aborted && failures.length === 0)
+      await tick(5);
+    await tick(0);
+    const { workers } = pending();
+    if (workers > 0 && !signal.aborted && failures.length === 0)
+      print(
+        "stderr",
+        `The run ended ${workers === 1 ? "a worker" : `${workers} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
+      );
+  });
+
+  const source = new Source(document, language, map);
+  const marks = failures.flatMap((failure) => {
+    if (!("error" in failure)) {
+      print("stderr", `Uncaught ${failure.message.replace(/^Uncaught /, "")}\n`);
+      return [];
+    }
+    const { error } = failure;
+    print("stderr", `Uncaught ${tried(() => source.report(error, url))}\n`);
+    const message = tried(() => inspect(error));
     // The engine names a module it did not find; the reader also gets what there is.
-    const said = "error" in failure ? String(failure.error) : failure.message;
     if (
-      program.imports.some(
-        (i) => !Object.hasOwn(site.entries, i.specifier) && said.includes(i.specifier),
+      imports.some(
+        (i) => !Object.hasOwn(site.entries, i.specifier) && message.includes(i.specifier),
       )
     )
       print("stderr", `${thereIs(site.available)}\n`);
-  }
-  return failures.length === 0;
+    // Its class and message: the page shows a message that the text above it has as a link to the line alone.
+    const headline = tried(() => (error instanceof Error ? errorText(error) : inspect(error)));
+    return source.markCall(callsIn(error, url), headline) ?? [];
+  });
+  return answer(failures.length === 0 ? "ok" : "error", marks);
 }

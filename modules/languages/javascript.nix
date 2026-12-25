@@ -68,6 +68,7 @@ let
     triggers = [ "run" ];
     kinds = [
       "text/x-ansi"
+      "application/vnd.playground.table+json"
       "application/vnd.playground.diagnostics+json"
     ];
     timeoutMs = 20000;
@@ -283,6 +284,7 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             tests.shared
+            ../../languages/gather.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];

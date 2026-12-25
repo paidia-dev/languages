@@ -7,8 +7,9 @@
  */
 import { isStringLiteralLikeNode } from "typescript-7/ast/is";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
-import { check, type Language, type Transpiled, withoutMap } from "../javascript/check.ts";
-import { execute } from "../javascript/execute.ts";
+import { check } from "../javascript/check.ts";
+import { run } from "../javascript/execute.ts";
+import { isError, type Language, type Transpiled, withoutMap } from "../javascript/language.ts";
 import { type Import, type SiteModules, siteModules } from "../javascript/library.ts";
 import { warmUp } from "../javascript/module.ts";
 import { COMPILER_OPTIONS, type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
@@ -59,7 +60,8 @@ const failed = (diagnostics: Diagnostic[]) => ({
 async function start(prelude: string, compiler: Compiler, site: SiteModules): Promise<Server> {
   await warmUp();
   const language: Language = {
-    tests: "tests.ts",
+    id: "typescript",
+    extension: ".ts",
     transpile: (code) => transpile(compiler, code),
     importsOf: (js) => importsOf(compiler, js),
   };
@@ -67,17 +69,11 @@ async function start(prelude: string, compiler: Compiler, site: SiteModules): Pr
     name: "typescript",
     version,
     produce: {
-      run: async ({ document, print, signal }) => {
-        const { js, diagnostics } = transpile(compiler, document.text);
-        if (diagnostics.some((d) => d.severity === 1)) return failed(diagnostics);
-        const program = { js, imports: importsOf(compiler, js) };
-        const ok = await execute(program, print, signal, prelude, site);
-        return ok ? "ok" : "error";
-      },
+      run: (ctx) => run(ctx, language, prelude, site),
       check: (ctx) => check(ctx, language, prelude, site),
       js: ({ document }) => {
         const { js, diagnostics } = transpile(compiler, document.text);
-        if (diagnostics.some((d) => d.severity === 1)) return failed(diagnostics);
+        if (diagnostics.some(isError)) return failed(diagnostics);
         return {
           status: "ok",
           items: [

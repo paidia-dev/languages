@@ -28,7 +28,9 @@ export interface Unit {
 export interface Runtime {
   prepare(out: (text: string) => void, err: (text: string) => void, argv: string[]): void;
   show(value: unknown): string | null;
+  printed(value: unknown): unknown;
   describe(error: unknown): { message: string; data?: string | null };
+  cause(error: unknown): unknown;
 }
 
 /** What reaches nothing of the worker. */

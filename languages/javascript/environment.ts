@@ -14,7 +14,8 @@ interface Console {
   error(...data: any[]): void;
   trace(...data: any[]): void;
   dir(item?: any): void;
-  table(data?: any): void;
+  /** Shows a table: a row for each element or property. \`columns\` names those to show. */
+  table(data?: any, columns?: readonly string[]): void;
   assert(condition?: boolean, ...data: any[]): void;
   group(...label: any[]): void;
   groupCollapsed(...label: any[]): void;

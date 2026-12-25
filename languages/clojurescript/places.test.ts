@@ -35,7 +35,7 @@ test("a problem marks the name it is about", () => {
   expect(diagnostic({ ...mark, file: "setup.cljs", line: 9, column: 9 }, "a")).toBeNull();
 });
 
-test("a report has the place, the data and the calls, a deep recursion shortened", () => {
+test("a report has the place, the data, the calls, a deep recursion shortened, and the causes", () => {
   const call = (line: number, name: string | null = null) => ({
     name,
     file: "main.cljs",
@@ -47,6 +47,14 @@ test("a report has the place, the data and the calls, a deep recursion shortened
   expect(report({ ...error, calls: [call(1)] }, 0)).toBe("main.cljs:1:2: bad\n{:a 1}\n");
   expect(report({ ...error, calls: [call(1, "a/f"), call(4)] }, 0)).toBe(
     "main.cljs:1:2: bad\n{:a 1}\n  at a/f (main.cljs:1:1)\n  at main.cljs:4:1\n",
+  );
+  // A chain of causes, each with its place and its data.
+  const causes = [
+    { message: "inner", file: "main.cljs", line: 3, column: 1, data: "{:b 2}" },
+    { message: "TypeError: first" },
+  ];
+  expect(report({ ...error, calls: [call(1)], causes }, 0)).toBe(
+    "main.cljs:1:2: bad\n{:a 1}\ncaused by main.cljs:3:1: inner\n{:b 2}\ncaused by TypeError: first\n",
   );
   const calls = Array.from({ length: 40 }, (_, i) => call(i + 1, "a/f"));
   const lines = report({ ...error, calls }, 0)

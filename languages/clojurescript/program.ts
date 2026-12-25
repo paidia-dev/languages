@@ -9,6 +9,7 @@
  * form's, a timer's, or that of a promise nothing handles.
  */
 import { gatherPrints, type Printed } from "../gather.ts";
+import type { Table } from "../javascript/table.ts";
 import { type Loaded, newInstance, type Unit } from "./instance.ts";
 import { newWorld } from "./world.ts";
 
@@ -26,19 +27,32 @@ export interface Call {
   column: number;
 }
 
-/** An error that ended a program. */
-export interface Stop {
+/** An error, as it is told. */
+export interface Told {
   message: string;
   /** The data of an `ex-info`, printed. */
   data?: string | null;
   /** The calls it came through, the innermost first. */
   calls: Call[];
+}
+
+/** The error that ended a program. */
+export interface Stop extends Told {
+  /** Its cause, and that one's, as far as they go. */
+  causes?: Told[];
   /** The unit that ran last, for an error that says nothing of its place. */
   last?: number;
 }
 
-/** What it sends: what the program prints, then how it ended. */
-export type Said = { printed: Printed[] } | { value: string | null } | { stop: Stop };
+/** What it sends: what the program prints, and the tables of `console.table`, then how it ended. */
+export type Said =
+  | { printed: Printed[] }
+  | { table: Table }
+  | { value: string | null }
+  | { stop: Stop };
+
+/** As many causes are told. */
+const MOST_CAUSES = 10;
 
 /** How long a run goes on for what the program left waiting, as in the JavaScript package. */
 const SETTLE_MS = 15_000;
@@ -80,16 +94,35 @@ async function run({ units, argv, input }: Job): Promise<Said> {
   let loaded: Loaded | undefined;
   let current: Unit | undefined;
   // The error is the program's own value, so reading its message or its stack can fail in turn.
-  const stopped = (error: unknown): Said => ({
-    stop: {
-      ...(tried(() => runtime.describe(error)) ?? { message: "An error that cannot be printed" }),
-      calls: (tried(() => loaded?.trace(error)) ?? []).map((c) => ({
-        ...c,
-        unit: units.indexOf(c.unit),
-      })),
-      ...(current ? { last: units.indexOf(current) } : {}),
-    },
+  const tell = (error: unknown): Told => ({
+    ...(tried(() => runtime.describe(error)) ?? { message: "An error that cannot be printed" }),
+    calls: (tried(() => loaded?.trace(error)) ?? []).map((c) => ({
+      ...c,
+      unit: units.indexOf(c.unit),
+    })),
   });
+  const stopped = (error: unknown): Said => {
+    const causes: Told[] = [];
+    const seen = new Set([error]);
+    let cause = tried(() => runtime.cause(error));
+    while (cause != null && causes.length < MOST_CAUSES) {
+      if (seen.has(cause)) {
+        causes.push({ message: "[Circular]", calls: [] });
+        break;
+      }
+      seen.add(cause);
+      causes.push(tell(cause));
+      const last = cause;
+      cause = tried(() => runtime.cause(last));
+    }
+    return {
+      stop: {
+        ...tell(error),
+        ...(causes.length > 0 ? { causes } : {}),
+        ...(current ? { last: units.indexOf(current) } : {}),
+      },
+    };
+  };
   try {
     loaded = await instance.load(units);
     let value: unknown;
@@ -139,7 +172,17 @@ async function run({ units, argv, input }: Job): Promise<Said> {
 (Error as { stackTraceLimit?: number }).stackTraceLimit = 200;
 // Ready before the program comes: the worker is started ahead of it.
 const lines: string[] = [];
-const world = newWorld(print, lines, failed);
+const table = (table: Table) => {
+  flush();
+  scope.postMessage({ table });
+};
+const world = newWorld({
+  out: { print, table },
+  lines,
+  // Nothing prints before the instance is there.
+  printed: (value) => runtime.printed(value),
+  failed,
+});
 const { runtime, ...instance } = newInstance(world.given);
 
 scope.addEventListener(

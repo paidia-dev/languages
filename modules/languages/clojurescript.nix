@@ -45,6 +45,7 @@ let
       kinds = [
         "text/x-ansi"
         "text/plain"
+        "application/vnd.playground.table+json"
         "application/vnd.playground.diagnostics+json"
       ];
       timeoutMs = 30000;
@@ -222,6 +223,7 @@ in
             (root + "/../javascript/module.ts")
             (root + "/../javascript/console.ts")
             (root + "/../javascript/inspect.ts")
+            (root + "/../javascript/table.ts")
           ];
           script = "node languages/clojurescript/build.ts ${config.packages.clojurescript-engine.version} $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

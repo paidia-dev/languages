@@ -67,7 +67,7 @@ export function told(problem: Problem, hidden: number): string {
   return `${place === "" ? "" : `${place}: `}${what}${problem.message}\n`;
 }
 
-/** An error as text: its place and message, the data of an `ex-info`, the calls it came through. */
+/** An error as text: its place and message, the data of an `ex-info`, the calls it came through, its causes. */
 export function report(failure: Failure, hidden: number): string {
   const lines = [told({ severity: "error", ...failure }, hidden).trimEnd()];
   if (failure.data) lines.push(failure.data);
@@ -78,6 +78,10 @@ export function report(failure: Failure, hidden: number): string {
   // One call is the place itself. Of a deep recursion the ends say most.
   if (calls.length > 12) calls.splice(8, calls.length - 11, "  …");
   if (calls.length > 1) lines.push(...calls);
+  for (const cause of failure.causes ?? []) {
+    lines.push(`caused by ${told({ severity: "error", ...cause }, hidden).trimEnd()}`);
+    if (cause.data) lines.push(cause.data);
+  }
   return `${lines.join("\n")}\n`;
 }
 

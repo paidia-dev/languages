@@ -1,2 +1,5 @@
 2
 Uncaught RangeError: division by zero
+    at divide (main.js:2:22)
+    at main.js:7:13
+2:22 error: RangeError: division by zero

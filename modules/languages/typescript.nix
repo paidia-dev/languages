@@ -77,6 +77,7 @@ let
       triggers = [ "run" ];
       kinds = [
         "text/x-ansi"
+        "application/vnd.playground.table+json"
         "application/vnd.playground.diagnostics+json"
       ];
       timeoutMs = 20000;
@@ -272,6 +273,7 @@ in
             (tsFiles root)
             (tsFiles javascript)
             tests.shared
+            ../../languages/gather.ts
             ../../languages/libraries.ts
             ../../languages/native-server.ts
             ../../languages/pack.ts

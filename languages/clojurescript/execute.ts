@@ -3,11 +3,11 @@
  * one that never ends is stopped with its worker, and the compiler stays warm. The next run's
  * worker is started once a run has ended, while the reader looks at the output.
  */
-import type { Print } from "../javascript/console.ts";
+import type { Out } from "../javascript/console.ts";
 import type { Program } from "./engine.ts";
 import { nested } from "../nested.ts";
 import type { Unit } from "./instance.ts";
-import type { Call, Job, Said, Stop } from "./program.ts";
+import type { Call, Job, Said, Stop, Told } from "./program.ts";
 
 /** A place of the program. Lines and columns count from 1, hidden lines from 0 down. */
 export interface Place {
@@ -23,12 +23,17 @@ export interface Failure extends Partial<Place> {
   data?: string | null;
   /** The program's calls it came through, the innermost first, each with the definition it is in. */
   calls: (Place & { name: string | null })[];
+  /** Its cause, and that one's. */
+  causes?: Cause[];
 }
+
+/** An error that another was made of, at the innermost of its calls. */
+export type Cause = Pick<Failure, "message" | "data"> & Partial<Place>;
 
 export interface Given {
   argv: string[];
   input: string;
-  print: Print;
+  out: Out;
   signal: AbortSignal;
 }
 
@@ -42,33 +47,37 @@ export async function loadExecute(): Promise<Execute> {
   const start = await nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
   let spare: ReturnType<typeof start> | undefined = start();
 
-  return async (program, { argv, input, print, signal }) => {
+  return async (program, { argv, input, out, signal }) => {
     const worker = spare ?? start();
     spare = undefined;
     // What the compiler knows of the places stays here.
     const units = program.units.map((unit): Unit => ({ ...unit, places: undefined }));
     try {
-      const said = await new Promise<Exclude<Said, { printed: unknown }>>((resolve, reject) => {
-        const stop = () => reject(new Error("The run was stopped"));
-        if (signal.aborted) stop();
-        signal.addEventListener("abort", stop, { once: true });
-        worker.listen(
-          (said: Said) => {
-            if ("printed" in said) for (const { stream, text } of said.printed) print(stream, text);
-            else resolve(said);
-          },
-          (message) =>
-            resolve({
-              stop: {
-                message: message
-                  ? `The program's worker failed: ${message}`
-                  : "The browser started no worker for the program",
-                calls: [],
-              },
-            }),
-        );
-        worker.send({ units, argv, input } satisfies Job);
-      });
+      const said = await new Promise<Exclude<Said, { printed: unknown } | { table: unknown }>>(
+        (resolve, reject) => {
+          const stop = () => reject(new Error("The run was stopped"));
+          if (signal.aborted) stop();
+          signal.addEventListener("abort", stop, { once: true });
+          worker.listen(
+            (said: Said) => {
+              if ("printed" in said)
+                for (const { stream, text } of said.printed) out.print(stream, text);
+              else if ("table" in said) out.table(said.table);
+              else resolve(said);
+            },
+            (message) =>
+              resolve({
+                stop: {
+                  message: message
+                    ? `The program's worker failed: ${message}`
+                    : "The browser started no worker for the program",
+                  calls: [],
+                },
+              }),
+          );
+          worker.send({ units, argv, input } satisfies Job);
+        },
+      );
       return "stop" in said ? { error: failure(program, said.stop) } : said;
     } finally {
       worker.end();
@@ -77,20 +86,27 @@ export async function loadExecute(): Promise<Execute> {
   };
 }
 
-function failure({ units, place }: Program, { message, data, calls, last }: Stop): Failure {
-  const placed = calls.flatMap(({ unit: number, line, column }: Call) => {
-    const unit = units[number];
-    if (!unit) return [];
-    const at = place(unit, line, column) ?? unit;
-    return at.line && at.column && unit.file
-      ? [{ name: unit.name ?? null, file: unit.file, line: at.line, column: at.column }]
-      : [];
-  });
+function failure({ units, place }: Program, { message, data, calls, causes, last }: Stop): Failure {
+  const placedOf = (calls: Call[]) =>
+    calls.flatMap(({ unit: number, line, column }: Call) => {
+      const unit = units[number];
+      if (!unit) return [];
+      const at = place(unit, line, column) ?? unit;
+      return at.line && at.column && unit.file
+        ? [{ name: unit.name ?? null, file: unit.file, line: at.line, column: at.column }]
+        : [];
+    });
+  const placed = placedOf(calls);
   const { file, line, column } = placed[0] ?? units[last ?? -1] ?? {};
+  const cause = ({ message, data = null, calls }: Told): Cause => {
+    const { name: _, ...at } = placedOf(calls)[0] ?? { name: null };
+    return { message, data, ...at };
+  };
   return {
     message,
     ...(data ? { data } : {}),
     ...(file && line && column ? { file, line, column } : {}),
     calls: placed,
+    ...(causes ? { causes: causes.map(cause) } : {}),
   };
 }

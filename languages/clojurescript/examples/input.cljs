@@ -1,5 +1,5 @@
-;; What a page's reader types: js/prompt gives the next line of their input, as in a browser, and
-;; nil after the last. *command-line-args* holds their arguments.
+;; Type numbers into the input, one on each line: js/prompt gives the next line, as in a browser, and
+;; nil after the last. *command-line-args* holds the arguments you give.
 (ns totals
   (:require [clojure.string :as str]))
 
