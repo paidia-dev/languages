@@ -129,6 +129,12 @@ for (const name of names.sort()) {
   );
 }
 {
+  const got = await run("import args\n\ndef main() = println(commandLineArgs().size)\n");
+  expect("a program's arguments: none", got.status === "ok" && got.text === "0\n", () =>
+    JSON.stringify(got),
+  );
+}
+{
   const got = await run('def hello() = println("hi")\n');
   expect(
     "a program without main, the phase that found it as the source",

@@ -5446,6 +5446,7 @@ with a library whose notice was missing, and most of those with a `license` that
 ### L81. Haskell, Koka, Agda and Effekt: what a reader meets (2026-12-25)
 
 - **Effekt 0.90.0**, built as L25 has it, with new hashes and no other change.
+  `import args` gives an empty list, where the program ended in a JavaScript `TypeError`.
 
 ### L86. The logic packages, Prolog, Elpi, clingo and MiniZinc say what they do (2026-12-25)
 

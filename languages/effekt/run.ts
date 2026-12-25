@@ -2,11 +2,12 @@
  * Running the JavaScript Effekt's compiler writes for its `js-web` backend.
  * The program is a CommonJS script that assigns `module.exports = { main }`
  * and prints through `console.log`. It becomes an ES module that exports a
- * function of `(module, exports, console, load, setTimeout, clearTimeout)`,
+ * function of `(module, exports, console, load, setTimeout, clearTimeout, process)`,
  * imported from a `blob:` URL, which the frame's `script-src` allows without
  * `'unsafe-eval'`. The function gets a console of its own, which is where the
  * standard library's `println` writes, and timers of its own (../timers.ts),
- * which `sleep` and `spawn` of `io` set. Node.js (the conformance kit) cannot import a `blob:`
+ * which `sleep` and `spawn` of `io` set. Its `process` holds no arguments: the module
+ * `args` reads `process.argv` on the web too. Node.js (the conformance kit) cannot import a `blob:`
  * URL, nor `import()` from the script it runs a worker in, so there the
  * module is written to a temporary directory and imported from it through
  * the main context's loader.
@@ -35,7 +36,7 @@ export async function evaluate(
   const os = node?.getBuiltinModule("node:os") as typeof import("node:os") | undefined;
   const dir = fs?.mkdtempSync(`${os?.tmpdir() ?? "/tmp"}/effekt-`);
 
-  const text = `export default function (module, exports, console, load, setTimeout, clearTimeout) {\n${program}\n}\n//# sourceURL=effekt:///program.js`;
+  const text = `export default function (module, exports, console, load, setTimeout, clearTimeout, process) {\n${program}\n}\n//# sourceURL=effekt:///program.js`;
   let url: string;
   if (fs && dir) {
     fs.writeFileSync(`${dir}/program.mjs`, text);
@@ -60,7 +61,9 @@ export async function evaluate(
     };
     const module = { exports: {} as { main?: () => unknown } };
     const { setTimeout, clearTimeout } = timers;
-    imported.default(module, module.exports, console, load, setTimeout, clearTimeout);
+    // `commandLineArgs()` leaves out the first, the program's name.
+    const process = { argv: ["program"] };
+    imported.default(module, module.exports, console, load, setTimeout, clearTimeout, process);
     if (typeof module.exports.main !== "function") throw new Error("the program has no `main'");
     module.exports.main();
     await timers.over();
