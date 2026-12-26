@@ -7,7 +7,6 @@
  */
 import type { Page } from "@playwright/test";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { testNotebook } from "./notebook.ts";
 import { FULL, NONE } from "./sites.ts";
 
@@ -88,23 +87,6 @@ for (const [mode, site] of Object.entries(SITES)) {
       );
       expect(result.status).toBe("ok");
       expect(printed(streamed)).toContain("sum = 10\n");
-
-      const bad = await page.evaluate(
-        async ([uri, text]) => {
-          window.harness.open("oxcaml", uri as string, text as string);
-          return window.harness.run("oxcaml", uri as string);
-        },
-        ["playground:///oxcaml/escape-run.ml", ESCAPES],
-      );
-      expect(bad.result.status).toBe("error");
-      expect(JSON.stringify(bad.result.items)).toContain("local");
-
-      await expectLongPrint(
-        page,
-        "oxcaml",
-        "playground:///oxcaml/long.ml",
-        `let () = print_string (String.make ${LONG} 'x')\n`,
-      );
 
       expect(errors).toEqual([]);
     });

@@ -1,7 +1,5 @@
 import { itemsToText } from "@paidia/core/conformance";
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///go/main.go";
@@ -20,9 +18,7 @@ const PROGRAM = [
 
 test.skip(!hasPackage("go"), "the Go package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("Go runs a program, shows its assembly, answers hover and completion, and shows a type error", async ({
-  page,
-}) => {
+test("Go runs a program, and shows a type error", async ({ page }) => {
   test.setTimeout(240_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("go"));
@@ -67,56 +63,8 @@ test("Go runs a program, shows its assembly, answers hover and completion, and s
   });
   expect(itemsToText(deep)).toMatch(/stack overflow|stack exceeds/);
 
-  await expectLongPrint(
-    page,
-    "go",
-    "playground:///go/long.go",
-    `package main\n\nimport (\n\t"fmt"\n\t"strings"\n)\n\nfunc main() { fmt.Print(strings.Repeat("x", ${LONG})) }\n`,
-  );
-
-  await expectVerdicts(page, "go", "playground:///go/check.go", {
-    code: "package main\n\nfunc total(xs []int) int { return xs[0] }\n",
-    tests: [
-      "package main",
-      "",
-      'import "testing"',
-      "",
-      "func TestOne(t *testing.T) { if total([]int{1}) != 1 { t.Fail() } }",
-      "func TestNone(t *testing.T) { total(nil) }",
-      'func TestTwo(t *testing.T) { t.Errorf("total = %d, want 3", total([]int{1, 2})) }',
-      "",
-    ].join("\n"),
-    verdicts: [
-      "ok TestOne",
-      "FAIL TestNone: panic: runtime error: index out of range [0] with length 0",
-      "FAIL TestTwo: total = 1, want 3",
-    ],
-  });
-
-  // The other outputs: the generated code, linked to its lines, and the optimizer's decisions.
-  const output = (id: string) =>
-    page.evaluate(
-      async ({ uri, id }) => JSON.stringify((await window.harness.run("go", uri, id)).result),
-      { uri: URI, id },
-    );
-  expect(await output("assembly")).toMatch(/TEXT\\tmain\.main.*mappings/);
-  expect(await output("optimizer")).toContain("inlining call to fmt.Println");
-
-  // Hover: the signature of `fmt.Println` with its documentation.
-  const hover = () => page.evaluate((uri) => window.harness.hover("go", uri, 7, 7), URI);
-  await expect
-    .poll(async () => JSON.stringify(await hover()), { timeout: 60_000 })
-    .toMatch(/func fmt\.Println\(a \.\.\.any\).*Println formats using the default formats/);
-
-  // Completion, with the import it needs.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("var upper = strings.ToUp");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("ToUpper", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.type("\nvar n int = true\n");
-
   // A type error: gopls's diagnostic, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("var n int = true\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

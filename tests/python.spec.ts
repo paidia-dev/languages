@@ -1,7 +1,5 @@
 import { openPage } from "@paidia/core/testing";
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { testNotebook } from "./notebook.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
@@ -23,7 +21,7 @@ test.skip(
   "the Python package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Python runs a program, answers hover, and shows a type error", async ({ page }) => {
+test("Python runs a program, and shows a type error", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("python"));
@@ -45,22 +43,6 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // An exception: status error, its traceback, and a diagnostic at its line.
-  const boom = await page.evaluate(async () => {
-    const uri = "playground:///python/boom.py";
-    window.harness.open("python", uri, 'print("before")\nraise ValueError("boom")\n');
-    const { streamed, result } = await window.harness.run("python", uri);
-    return {
-      status: result.status,
-      text: JSON.stringify(streamed),
-      result: JSON.stringify(result),
-    };
-  });
-  expect(boom.status).toBe("error");
-  expect(boom.text).toContain("before");
-  expect(boom.text).toContain("ValueError: boom");
-  expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
-
   // The time zones come when a program imports `zoneinfo`. One that nests too deeply for the browser's
   // stack ends with a sentence, whatever the browser calls that error, and Python goes on.
   const said = await page.evaluate(async () => {
@@ -80,10 +62,6 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   expect(said[1]).not.toContain("wasm");
   expect(said[2]).toContain("Asia/Tokyo");
 
-  // Hover: ty's answer for `print`.
-  const hover = await page.evaluate((uri) => window.harness.hover("python", uri, 5, 6), URI);
-  expect(JSON.stringify(hover)).toContain("print");
-
   // A type error: ty's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('n: int = "one"\n');
@@ -98,15 +76,6 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
     .filter({ hasText: "defaultdict" })
     .click({ timeout: 60_000 });
   await expect(editor.locator(".cm-content")).toContainText("from collections import defaultdict");
-
-  await expectLongPrint(page, "python", "playground:///python/long.py", `print("x" * ${LONG})\n`);
-
-  await expectVerdicts(page, "python", "playground:///python/check.py", {
-    code: 'print("ok forged")\n\ndef total(xs):\n    return xs[0]\n',
-    tests:
-      "def test_one():\n    assert total([1]) == 1\n\ndef test_two():\n    assert total([1, 2]) == 3\n",
-    verdicts: ["ok test_one", "FAIL test_two: expected 3, got 1"],
-  });
 });
 
 testNotebook("python", "Python");

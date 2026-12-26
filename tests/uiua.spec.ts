@@ -1,6 +1,4 @@
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///uiua/main.ua";
@@ -11,9 +9,7 @@ test.skip(
   "the Uiua package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Uiua runs a program, draws a picture, completes names to glyphs and shows an error", async ({
-  page,
-}) => {
+test("Uiua runs a program, draws a picture, and shows an error", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("uiua"));
@@ -84,38 +80,9 @@ test("Uiua runs a program, draws a picture, completes names to glyphs and shows 
   expect(again.text).toContain("Unknown identifier `F`");
   expect(again.kinds).toContain("application/vnd.playground.diagnostics+json");
 
-  await expectVerdicts(page, "uiua", "playground:///uiua/check.ua", {
-    code: "Total ← /×\n",
-    tests: '┌─╴test\n  ⍤⤙≍ 1 Total [1] # one\n  ⍤⤙≍ 3 Total 1_2\n  ⍤⤙≍ 1 Total "ab"\n└─╴\n',
-    verdicts: [
-      "ok one",
-      "FAIL ⍤⤙≍ 3 Total 1_2: got 2",
-      'FAIL ⍤⤙≍ 1 Total "ab": Cannot multiply character and character',
-    ],
-    places: ["1 Cannot multiply character and character"],
-  });
-
-  await expectLongPrint(page, "uiua", "playground:///uiua/long.ua", `&p ↯${LONG}@x\n`);
-
-  // Hover: Uiua's documentation of a glyph.
-  const hover = await page.evaluate((uri) => window.harness.hover("uiua", uri, 1, 0), URI);
-  expect(JSON.stringify(hover)).toContain("↯ reshape");
-
-  // Completion: a glyph for its name.
+  // An error as you type, from Uiua's compiler.
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("revers");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("reverse ⇌", {
-    timeout: 30_000,
-  });
-  // CodeMirror takes no key for a popup younger than 75 ms.
-  await page.waitForTimeout(200);
-  await page.keyboard.press("Enter");
-  await expect(editor.locator(".cm-content")).toContainText("⇌");
-
-  // An error as you type, from Uiua's compiler.
-  await page.keyboard.insertText(" nothing\n");
+  await page.keyboard.insertText("nothing\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

@@ -22,9 +22,7 @@ test.skip(
 );
 
 // Twelf checks and runs no program, so no step prints more than a message holds.
-test("Twelf checks a signature, shows answers and theorems apart, answers hover and completion, and marks an error", async ({
-  page,
-}) => {
+test("Twelf checks a signature, and marks an error", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("twelf"));
@@ -44,32 +42,9 @@ test("Twelf checks a signature, shows answers and theorems apart, answers hover 
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // The other outputs, each alone: the answers of the query, and what was proved.
-  const parts = await page.evaluate(async (uri) => {
-    const text = async (output: string) =>
-      (await window.harness.run("twelf", uri, output)).streamed
-        .map((i) => (i.data as { text: string }).text)
-        .join("");
-    return [await text("answers"), await text("theorems")];
-  }, URI);
-  expect(parts[0]).toContain("Solution 1 ----------\nK = s (s z).\n");
-  expect(parts[0]).not.toContain("nat : type.");
-  expect(parts[1]).toContain("%total M (plus M _ _).\n");
-  expect(parts[1]).not.toContain("Solution");
-
-  // Hover: a constant with its declaration.
-  const hover = await page.evaluate((uri) => window.harness.hover("twelf", uri, 7, 2), URI);
-  expect(JSON.stringify(hover)).toContain("plus-s : {M:nat} {N:nat} {K:nat}");
-
-  // Completion: a constant of the signature.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("two : pl");
-  const options = page.locator(".cm-tooltip-autocomplete");
-  await expect(options).toContainText("plus-s", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-
   // An error: Twelf's own, under the term, without a run.
-  await page.keyboard.type("us z z nothing.\n");
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("two : plus z z nothing.\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toHaveText("nothing", {
     timeout: 30_000,
   });

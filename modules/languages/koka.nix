@@ -284,6 +284,12 @@ in
             character = 9;
             label = "println";
           };
+          wordCompletion = {
+            text = "fun fst-lens(x : int) : int\n  x\n\nfun main()\n  println(fst-lens(1))\n";
+            line = 4;
+            character = 15;
+            label = "fst-lens";
+          };
           waits.text = ''
             import std/async
             import std/time/duration

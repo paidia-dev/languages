@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///smtlib/main.smt2";
@@ -12,20 +11,12 @@ const PROGRAM = [
   "",
 ].join("\n");
 
-/** Prints 2^24 + 2^20 characters: each `s<n>` is twice the one before. */
-const LONG_PROGRAM = [
-  '(define-fun s0 () String "x")',
-  ...Array.from({ length: 24 }, (_, i) => `(define-fun s${i + 1} () String (str.++ s${i} s${i}))`),
-  "(simplify (str.++ s24 s20))",
-  "",
-].join("\n");
-
 test.skip(
   !hasPackage("smtlib"),
   "the SMT-LIB package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("SMT-LIB decides a script, shows its model and a sort error, answers hover and completion", async ({
+test("SMT-LIB decides a script, gives up a hard search, and shows a sort error", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -54,53 +45,6 @@ test("SMT-LIB decides a script, shows its model and a sort error, answers hover 
     source: { start: { line: 3 } },
   });
 
-  // The other outputs, each alone: the model as a table, a core with its assertion, a proof.
-  const parts = await page.evaluate(async () => {
-    const uri = "playground:///smtlib/parts.smt2";
-    window.harness.open(
-      "smtlib",
-      uri,
-      `(set-option :produce-unsat-cores true)
-(set-option :produce-proofs true)
-(declare-const x Int)
-(assert (! (= x 6) :named six))
-(check-sat)
-(assert (! (< x 5) :named small))
-(check-sat)
-`,
-    );
-    const shown: Record<string, unknown[]> = {};
-    for (const output of ["model", "core", "proof"])
-      shown[output] = (await window.harness.run("smtlib", uri, output)).streamed;
-    return shown;
-  });
-  expect(parts["model"]).toMatchObject([
-    { data: "check-sat at line 5: sat\n" },
-    {
-      data: {
-        rows: [
-          ["x", "Int", "6"],
-          ["six", "Bool", "true"],
-        ],
-      },
-      source: { start: { line: 4 } },
-    },
-    { data: "check-sat at line 7: unsat, no model\n" },
-  ]);
-  expect(parts["core"]).toMatchObject([
-    { data: "check-sat at line 5: sat, no unsat core\n" },
-    { data: "check-sat at line 7: unsat\n" },
-    {
-      data: { rows: expect.arrayContaining([["small", "(< x 5)"]]) },
-      source: { start: { line: 6 } },
-    },
-  ]);
-  expect(parts["proof"]).toMatchObject([
-    { data: "check-sat at line 5: sat, no proof\n" },
-    { data: "check-sat at line 7: unsat\n" },
-    { data: { language: "smtlib", text: expect.stringContaining("proof") } },
-  ]);
-
   // A search that takes too long ends as `unknown`, with the reason; the script goes on.
   // Nobody knows whether 114 is a sum of three cubes.
   const hard = await page.evaluate(async () => {
@@ -126,26 +70,9 @@ test("SMT-LIB decides a script, shows its model and a sort error, answers hover 
     text: "unknown\n; stopped at a limit the script sets\nafter\n",
   });
 
-  await expectLongPrint(page, "smtlib", "playground:///smtlib/long.smt2", LONG_PROGRAM);
-
-  // Hover: a declared function with its sorts, and a command.
-  const declared = await page.evaluate((uri) => window.harness.hover("smtlib", uri, 2, 34), URI);
-  expect(JSON.stringify(declared)).toContain("(declare-fun f (Int) Int)");
-  const command = await page.evaluate((uri) => window.harness.hover("smtlib", uri, 3, 4), URI);
-  expect(JSON.stringify(command)).toContain("unsat");
-
-  // Completion: a command, then a name the script declares.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("(get-un");
-  const options = page.locator(".cm-tooltip-autocomplete");
-  await expect(options).toContainText("get-unsat-core", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-  await page.keyboard.type("sat-core)\n(declare-const chickens Int)\n(assert (> chi");
-  await expect(options).toContainText("chickens", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-
   // A sort error: Z3's own, under the term, without a run.
-  await page.keyboard.type('ckens "a"))\n');
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type('(declare-const chickens Int)\n(assert (> chickens "a"))\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toHaveText('(> chickens "a")', {
     timeout: 30_000,
   });

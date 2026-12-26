@@ -107,7 +107,7 @@ gets. A check says `full = true` (L9).
 
 `tests/prepare.ts` builds the directory the specs serve: `packages.playgrounds` (every
 language, the frames, the element), the framework's `packages.test-harness` (the harness page
-and its script) and two small pages (scopes, a chat's items with the logics). The specs call
+and its script) and two small pages (scopes, a chat's items with the logics; the second until L94). The specs call
 `window.harness` (typed in `tests/harness.d.ts`); `tests/serve.ts` starts the full and the
 no-header servers with `startTestServer` of `paidia/testing`. Why: the harness changes with the framework and one
 copy is tested there; the specs here test packages.
@@ -317,7 +317,7 @@ none of the old ones is kept. What changed here:
 - **Fixed in the framework, found here.** `paidia-items` ran the first action of an item with
   the button's id, so every rule button of the logic package (all `apply`, differing in `args`)
   applied the first: a button now sends its own `args`, by its index in the item
-  (`tests/logic-chat.spec.ts` passes). The kit's compiled-grammar check read up to 5 MB of a
+  (`tests/logic-chat.spec.ts` passed; since L94 the framework's `tests/chat.spec.ts` alone asks it). The kit's compiled-grammar check read up to 5 MB of a
   package's files and failed once under load; it now holds its sample limit and sets no
   tokenizer time limit.
 - **Koka's grammar** has `[^]` in a pattern, invalid in Oniguruma too (`]` first in a class is
@@ -1255,7 +1255,8 @@ places of exceptions, names of what is missing. A program takes arguments; it st
 - **A print longer than a message arrives whole.** Each runner's spec (Lua, Prolog, Python,
   JavaScript, TypeScript, OCaml, OxCaml, Koka, Effekt, Haskell, Scheme, Gleam, Scala, Standard
   ML) runs a program that prints 17 Mi `x` and expects all of them, in several items
-  (`tests/long-print.ts`). Two packages fell short:
+  (`tests/long-print.ts`). **Amended** by L94: `checks.long-print` asks it of 49 languages under Node.js, and
+  JavaScript's spec in the browsers. Two packages fell short:
   - OCaml's and OxCaml's toplevel cut what a phrase printed at 20 000 bytes, with a notice,
     from before the worker library cut items to fit messages: the cut is gone.
   - Scheme's driver escaped its output for JSON in Scheme, at about 3 s a megabyte in
@@ -6184,3 +6185,27 @@ reader saw the files, and an `import` of one failed.
   - ASim's `.mverify`, a check in the ARM program itself, stays as it is, a verdict of Run.
 - **Not there still:** C#, F#, PHP, Lua, R, Standard ML and Shell. None brings a test tool with it: its people take a library
   (xUnit, PHPUnit, busted, testthat, bats), each one more thing to bundle and keep, as L67 says for its own list.
+
+### L94. A fault is looked for once, where it shows (2026-12-26)
+
+The browser specs asked each language again for what its checks under Node.js had asked: the words of a hover, a
+completion, each output, the verdicts of a page's tests. The worker answers these the same everywhere, so three
+browsers found no fault that the checks did not. Each test has one place now:
+
+- **The framework** holds what the page does with an answer: marks, tabs, buttons, steps, goals, a chat's items, input
+  and Stop.
+- **The conformance kit** (`<id>-conformance`) holds a diagnostic, a hover, a completion and what else its options
+  name, each example with every output, sessions and cancellation.
+- **A language's own check** (`<id>-behaviour`, `-input`, `-tests` and others) holds what the kit does not ask.
+- **One check for all** holds what the languages share and each could break: `no-input`, and now `long-print`
+  (`languages/long-print.check.ts`), which was a step of 47 specs.
+- **A spec** (`tests/<id>.spec.ts`) holds what a browser decides: the engine starts, runs a program and underlines an
+  error, and, where the language has it, a recursion that ends at the browser's stack, memory, threads, exceptions,
+  a wait for input, an endless program beside another, and a picture that the browser draws. Three browsers have
+  given three answers there.
+
+JavaScript's spec keeps its long print and its tests' verdicts: its programs run in the browser's own engine. Rocq's
+steps are asked by `languages/rocq/verify.ts`, and Abella's spec steps through a proof on a page. The logics' outputs,
+hints and Undo went from their spec to `logic-behaviour`.
+
+To prove it, each answer that a spec no longer asks for was broken in a built package, and a check failed each time.

@@ -1,6 +1,4 @@
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///prolog/main.pl";
@@ -27,9 +25,7 @@ interface Streamed {
   data: unknown;
 }
 
-test("Prolog answers queries as tables, answers hover and completion, and underlines a warning", async ({
-  page,
-}) => {
+test("Prolog answers queries as tables, and underlines a warning", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("prolog"));
@@ -64,33 +60,6 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   // What the goal printed comes before its answers.
   expect(printed.indexOf("hello")).toBeLessThan(printed.indexOf('"columns":["N"]'));
 
-  await expectVerdicts(page, "prolog", "playground:///prolog/check.pl", {
-    code: "total([], 0).\ntotal([X|Xs], S) :- total(Xs, S0), S is X * S0.\n",
-    tests: [
-      ":- begin_tests(total).",
-      "test(none, S == 0) :- total([], S).",
-      "test(two, S == 3) :- total([1, 2], S).",
-      ":- end_tests(total).",
-      "",
-    ].join("\n"),
-    verdicts: [
-      "ok total:none",
-      "FAIL total:two: wrong answer for S (compared using ==)\n    Expected: 3\n    Got:      0",
-    ],
-  });
-
-  // A syntax error: status error, with SWI-Prolog's message, and the rest still answers.
-  const broken = await page.evaluate(async () => {
-    const uri = "playground:///prolog/broken.pl";
-    window.harness.open("prolog", uri, "p(1).\np(2) :- .\n?- p(X).\n");
-    const { streamed, result } = await window.harness.run("prolog", uri);
-    return { status: result.status, text: JSON.stringify(streamed) };
-  });
-  expect(broken.status).toBe("error");
-  expect(broken.text).toContain("Syntax error");
-  expect(broken.text).toContain("main.pl:2");
-  expect(broken.text).toContain('"rows":[["1"]]');
-
   // A query that never ends is stopped with an error and no answers.
   const loop = await page.evaluate(async () => {
     const uri = "playground:///prolog/loop.pl";
@@ -100,14 +69,6 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
   });
   expect(loop.status).toBe("error");
   expect(loop.text).toContain("inferences");
-
-  await expectLongPrint(
-    page,
-    "prolog",
-    "playground:///prolog/long.pl",
-    // SWI-Prolog refuses a repeat count this large: 1024 writes.
-    `?- forall(between(1, 1024, _), format("~*c", [${LONG / 1024}, 0'x])).\n`,
-  );
 
   // A query's range is in characters of the document, whatever its tabs, line
   // ends and astral characters: the code item links to it.
@@ -124,41 +85,8 @@ test("Prolog answers queries as tables, answers hover and completion, and underl
     { start: { line: 2, character: 1 }, end: { line: 2, character: 10 } },
   ]);
 
-  // The proof of the query at the cursor: the clauses that prove its first answer.
-  const proof = await page.evaluate(
-    ({ uri, line }) =>
-      window.harness.run("prolog", uri, "proof", { line, character: 3 }).then((r) => ({
-        status: r.result.status,
-        text: JSON.stringify([...r.streamed, ...(r.result.items ?? [])]),
-      })),
-    { uri: URI, line: 7 },
-  );
-  expect(proof.status).toBe("ok");
-  expect(proof.text).toContain("grandparent(tom, ann)");
-  expect(proof.text).toContain("parent(bob, ann)");
-
-  // Hover: the program's predicate with its clauses, and a built-in.
-  const own = await page.evaluate((uri) => window.harness.hover("prolog", uri, 4, 4), URI);
-  expect(JSON.stringify(own)).toContain("grandparent/2");
-  const parent = await page.evaluate((uri) => window.harness.hover("prolog", uri, 4, 22), URI);
-  expect(JSON.stringify(parent)).toContain("parent/2");
-  expect(JSON.stringify(parent)).toContain("parent(tom, bob).");
-  const builtin = await page.evaluate((uri) => window.harness.hover("prolog", uri, 8, 30), URI);
-  expect(JSON.stringify(builtin)).toContain("atom_length/2");
-
-  // Completion: the program's own predicate first.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("gran");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("grandparent", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Backspace");
-  await page.keyboard.press("Backspace");
-  await page.keyboard.press("Backspace");
-  await page.keyboard.press("Backspace");
-
   // A singleton variable: SWI-Prolog's warning under the variable, while typing.
+  await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("lonely(X, Y) :- parent(X, _).\n");
   await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 60_000 });
 });

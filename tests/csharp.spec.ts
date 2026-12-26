@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///csharp/Program.cs";
@@ -31,30 +30,18 @@ test("C# runs programs, each in a runtime of its own, and answers the editor", a
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  const run = (name: string, text: string, output = "run") =>
+  const run = (name: string, text: string) =>
     page.evaluate(
-      async ({ uri, text, output }) => {
+      async ({ uri, text }) => {
         window.harness.open("csharp", uri, text);
-        const { streamed, result } = await window.harness.run("csharp", uri, output);
+        const { streamed, result } = await window.harness.run("csharp", uri);
         return {
           status: result.status,
           streamed: JSON.stringify(streamed),
-          result: JSON.stringify(result),
         };
       },
-      { uri: `playground:///csharp/${name}.cs`, text, output },
+      { uri: `playground:///csharp/${name}.cs`, text },
     );
-
-  // An exception that nothing catches: what was printed, .NET's trace, a diagnostic at the line.
-  const boom = await run(
-    "boom",
-    'Console.WriteLine("before");\nthrow new InvalidOperationException("boom");\n',
-  );
-  expect(boom.status).toBe("error");
-  expect(boom.streamed).toContain("before");
-  expect(boom.streamed).toContain("Unhandled exception. System.InvalidOperationException: boom");
-  expect(boom.streamed).toContain("in Program.cs:line 2");
-  expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
 
   // Tasks and timers on the page's one thread, and waits that a browser's thread may not make.
   const waits = await run(
@@ -73,37 +60,9 @@ test("C# runs programs, each in a runtime of its own, and answers the editor", a
   expect(deep.streamed).toContain("Stack overflow.");
   expect((await run("after", "Console.WriteLine(6 * 7);\n")).streamed).toContain("42");
 
-  await expectLongPrint(
-    page,
-    "csharp",
-    "playground:///csharp/long.cs",
-    `Console.Write(new string('x', ${LONG}));\n`,
-  );
-
-  // What the compiler made, which runs nothing.
-  expect((await run("il", "Console.WriteLine(1);\n", "il")).result).toContain(
-    "System.Console::WriteLine(int32)",
-  );
-
-  // Hover: a member's signature and .NET's documentation.
-  const hover = () => page.evaluate((uri) => window.harness.hover("csharp", uri, 1, 11), URI);
-  await expect
-    .poll(async () => JSON.stringify(await hover()), { timeout: 60_000 })
-    .toContain("standard output stream");
-
-  // Completion: the members of an array.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("words.Leng");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("Length", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
-  // Typed: WebKit loses a line of several inserted at once right after the popup.
-  await page.keyboard.type('\nint one = "one";\n');
-
   // A type error: Roslyn's own message, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText('int one = "one";\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 });
 

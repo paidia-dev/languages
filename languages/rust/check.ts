@@ -27,6 +27,12 @@ interface Diagnostic {
   message: string;
 }
 
+interface Completion {
+  insertTextFormat?: number;
+  textEdit?: { newText: string };
+}
+type Completions = Completion[] | { items: Completion[] } | null;
+
 let count = 0;
 /** Opens a document; resolves to its uri and the diagnostics the worker publishes. */
 async function open(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
@@ -145,6 +151,27 @@ for (const [name, text] of Object.entries({
   )) as { contents: { value: string } } | null;
   const shown = JSON.stringify(hover?.contents ?? null);
   expect("hover on `Box`", shown.includes("Box"), () => shown);
+}
+
+// A call is completed with a place to go on at for each argument (docs/plan.md L71): the editor needs both
+// the places and the number that says that the text has them.
+{
+  const text = "fn add(left: i32, right: i32) -> i32 { left + right }\nfn six() -> i32 { ad";
+  const { uri } = await open(text);
+  const position = { line: 1, character: (text.split("\n")[1] ?? "").length };
+  const answer = (await pkg.request(
+    "textDocument/completion",
+    { textDocument: { uri }, position },
+    { timeoutMs: 60_000 },
+  )) as Completions;
+  const items = Array.isArray(answer) ? answer : (answer?.items ?? []);
+  const call = items.find((i) => i.textEdit?.newText.startsWith("add("));
+  expect(
+    "a call is completed with a place for each argument",
+    call?.insertTextFormat === 2 &&
+      /^add\(\$\{1:left\}, \$\{2:right\}\)/.test(call.textEdit?.newText ?? ""),
+    () => JSON.stringify(call ?? items.slice(0, 5)),
+  );
 }
 
 // Macro expansion at the cursor.

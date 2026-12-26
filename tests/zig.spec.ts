@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///zig/main.zig";
@@ -20,9 +19,7 @@ test "squares" {
 
 test.skip(!hasPackage("zig"), "the Zig package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("Zig runs a program and its tests, shows what it becomes, answers hover, and shows errors", async ({
-  page,
-}) => {
+test("Zig runs a program, and shows errors", async ({ page }) => {
   test.setTimeout(240_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("zig"));
@@ -81,29 +78,6 @@ test("Zig runs a program and its tests, shows what it becomes, answers hover, an
     `${STD}pub fn main() void {\n    std.debug.print("42", .{});\n}\n`,
   );
   expect(next.text).toContain("42");
-
-  await expectLongPrint(
-    page,
-    "zig",
-    "playground:///zig-long/main.zig",
-    `${STD}pub fn main(init: std.process.Init) !void {\n    const all = try init.gpa.alloc(u8, ${LONG});\n    defer init.gpa.free(all);\n    @memset(all, 'x');\n    try std.Io.File.stdout().writeStreamingAll(init.io, all);\n}\n`,
-  );
-
-  const output = (id: string) =>
-    page.evaluate(async ({ uri, id }) => JSON.stringify(await window.harness.run("zig", uri, id)), {
-      uri: URI,
-      id,
-    });
-  expect(await output("check")).toMatch(/"name":"squares","ok":true/);
-  expect(await output("zir")).toContain("extended(struct_decl");
-  expect(await output("air")).toContain("main.square:");
-  expect(await output("wasm")).toContain("(func $main.square");
-
-  // Hover: the declaration.
-  const hover = () => page.evaluate((uri) => window.harness.hover("zig", uri, 7, 46), URI);
-  await expect
-    .poll(async () => JSON.stringify(await hover()), { timeout: 60_000 })
-    .toMatch(/fn square\(n: u32\) u32/);
 
   // A type error: Zig's message, under the text.
   await page.evaluate(({ uri, text }) => window.harness.editor("zig", uri, text), {

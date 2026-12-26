@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///elpi/main.elpi";
@@ -29,9 +28,7 @@ interface Streamed {
   data: unknown;
 }
 
-test("Elpi runs main, answers queries as tables, answers hover and completion, and underlines an error", async ({
-  page,
-}) => {
+test("Elpi runs main, and underlines an error", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("elpi"));
@@ -57,44 +54,8 @@ test("Elpi runs main, answers queries as tables, answers hover and completion, a
   expect(printed).toContain('{"columns":["Child"],"rows":[["bob"],["liz"]]}');
   expect(printed).toContain('{"columns":["Who"],"rows":[["tom"]]}');
 
-  // A type error: status error, with Elpi's message at its place.
-  const broken = await page.evaluate(async () => {
-    const uri = "playground:///elpi/broken.elpi";
-    window.harness.open("elpi", uri, 'pred p o:int.\np "a".\n');
-    const { result } = await window.harness.run("elpi", uri);
-    return { status: result.status, text: JSON.stringify(result.items) };
-  });
-  expect(broken.status).toBe("error");
-  expect(broken.text).toContain("has type string but p expects an argument of type int");
-  expect(broken.text).toContain('"start":{"line":1,"character":2}');
-
-  await expectLongPrint(
-    page,
-    "elpi",
-    "playground:///elpi/long.elpi",
-    [
-      "pred twice i:int, i:string, o:string.",
-      "twice 0 S S :- !.",
-      "twice N S R :- M is N - 1, T is S ^ S, twice M T R.",
-      `main :- twice 20 "${"x".repeat(LONG / 2 ** 20)}" S, print S.`,
-      "",
-    ].join("\n"),
-  );
-
-  // Hover: a predicate of the program, with its types.
-  const hover = await page.evaluate((uri) => window.harness.hover("elpi", uri, 7, 22), URI);
-  expect(JSON.stringify(hover)).toContain("parent");
-
-  // Completion: the program's own predicate, and Elpi's.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("gran");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("grandparent", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
-  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
-
   // A type error under the text, while typing.
+  await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("parent 1 2.\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 });

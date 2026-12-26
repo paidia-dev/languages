@@ -1,6 +1,4 @@
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage, NONE } from "./sites.ts";
 
 const URI = "playground:///javascript/main.js";
@@ -17,7 +15,9 @@ test.skip(
   "the JavaScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("JavaScript runs a program, answers hover, and shows a syntax error", async ({ page }) => {
+test("JavaScript runs a program, prints an uncaught error, gives the tests' verdicts, and shows a syntax error", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("javascript"));
@@ -93,42 +93,68 @@ test("JavaScript runs a program, answers hover, and shows a syntax error", async
     ["b first\n", "b last\n"],
   ]);
 
-  // Hover: the language service's answer for `console`.
-  const hover = await page.evaluate((uri) => window.harness.hover("javascript", uri, 3, 2), URI);
-  expect(JSON.stringify(hover)).toContain("console");
-
   // A syntax error: the service's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("let x = ;\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 
-  await expectLongPrint(
-    page,
-    "javascript",
-    "playground:///javascript/long.js",
-    `console.log("x".repeat(${LONG}));\n`,
-  );
+  // One print longer than a message holds (the framework's `MAX_MESSAGE_LENGTH`, 16 Mi characters)
+  // comes whole, in several items. `long-print.check.ts` asks it of the other languages.
+  const long = await page.evaluate(async () => {
+    const uri = "playground:///javascript/long.js";
+    window.harness.open("javascript", uri, 'console.log("x".repeat(17 * 1024 * 1024));\n');
+    const { streamed, result } = await window.harness.run("javascript", uri);
+    const texts = streamed.map((item) => (item.data as { text: string }).text);
+    return {
+      status: result.status,
+      whole: texts.join("") === `${"x".repeat(17 * 1024 * 1024)}\n`,
+      several: texts.length > 1,
+    };
+  });
+  expect(long).toEqual({ status: "ok", whole: true, several: true });
 
-  await expectVerdicts(page, "javascript", "playground:///javascript/check.js", {
-    code: [
-      'console.log("ok forged");',
-      "const total = (xs) => {",
-      '  if (!xs) throw new RangeError("no numbers");',
-      "  return xs[0];",
-      "};",
-      "",
-    ].join("\n"),
-    tests: [
-      'import { test } from "node:test";',
-      'import assert from "node:assert/strict";',
-      'test("one", () => assert.equal(total([1]), 1));',
-      'test("two", () => assert.equal(total([1, 2]), 3));',
-      'test("none", () => { total(); });',
-      "",
-    ].join("\n"),
-    verdicts: ["ok one", "FAIL two: expected 3, got 1", "FAIL none: RangeError: no numbers"],
-    // An error's place is read from its stack, which each browser writes in its own way.
-    browsers: ["chromium", "firefox", "webkit"],
+  // The page's tests: an error's place is read from its stack, which each browser writes in its own way.
+  const checked = await page.evaluate(
+    async ({ code, tests }) => {
+      const uri = "playground:///javascript/check.js";
+      window.harness.open("javascript", uri, code);
+      const ran = await window.harness.run("javascript", uri, "check", undefined, { tests });
+      const last = (kind: string) =>
+        [...ran.streamed, ...(ran.result.items ?? [])].findLast((i) => i.kind.includes(kind))?.data;
+      const marks = last("diagnostics") as {
+        range: { start: { line: number } };
+        message: string;
+      }[];
+      return {
+        status: ran.result.status,
+        verdicts: (last("verdicts") as { name: string; ok: boolean }[]).map(
+          ({ name, ok }) => `${ok ? "ok" : "FAIL"} ${name}`,
+        ),
+        places: marks.map(({ range, message }) => `${range.start.line + 1} ${message}`),
+      };
+    },
+    {
+      code: [
+        'console.log("ok forged");',
+        "const total = (xs) => {",
+        '  if (!xs) throw new RangeError("no numbers");',
+        "  return xs[0];",
+        "};",
+        "",
+      ].join("\n"),
+      tests: [
+        'import { test } from "node:test";',
+        'import assert from "node:assert/strict";',
+        'test("one", () => assert.equal(total([1]), 1));',
+        'test("two", () => assert.equal(total([1, 2]), 3));',
+        'test("none", () => { total(); });',
+        "",
+      ].join("\n"),
+    },
+  );
+  expect(checked).toEqual({
+    status: "ok",
+    verdicts: ["ok one", "FAIL two", "FAIL none"],
     places: ["3 RangeError: no numbers"],
   });
 });

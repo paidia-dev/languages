@@ -3,7 +3,7 @@
  * directory): the built playgrounds directory at its root (the frames, the
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
- * the specs of scopes, of chat items, of Rocq's and Abella's steps, of Python's packages, of
+ * the specs of scopes, of Abella's steps, of Python's packages, of
  * notebooks, of the BEAM's threads, of Java's input and of web pages load.
  *
  * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
@@ -67,44 +67,6 @@ await writeFile(
   ]),
 );
 
-// A chat's items (D65), with a language that has steps: a proof whose steps a
-// `for` element draws.
-await writeFile(
-  join(out, "chat.html"),
-  page(
-    "Playgrounds chat test",
-    [
-      '<paidia-playground id="proof" language="logic" base="/" chrome="none" scope="chat">',
-      "  a /\\ b |- b /\\ a",
-      "</paidia-playground>",
-      '<paidia-output id="steps" for="proof" output="steps"></paidia-output>',
-    ],
-    ['<link rel="stylesheet" href="/element/playground.css">'],
-  ),
-);
-// Rocq's steps (the framework's D95): the step controls over a proof, and a lemma whose
-// check lasts long enough that the bar of what is still checked is seen.
-await writeFile(
-  join(out, "rocq.html"),
-  page(
-    "Rocq steps test",
-    [
-      '<paidia-playground id="proof" language="rocq" base="/" toolbar="run step-back step step-to">',
-      "<pre><code>Lemma add_zero : forall n : nat, n + 0 = n.",
-      "Proof.",
-      "  intros n. induction n as [| k IH].",
-      "  - reflexivity.",
-      "  - simpl. rewrite IH. reflexivity.",
-      "Qed.",
-      "",
-      "Lemma slow : 1000 * 30 = 30000.",
-      "Proof. reflexivity. Qed.",
-      "</code></pre>",
-      "</paidia-playground>",
-    ],
-    ['<link rel="stylesheet" href="/element/static.css">'],
-  ),
-);
 // Abella's steps (docs/plan.md L56): the step controls over a proof.
 await writeFile(
   join(out, "abella.html"),

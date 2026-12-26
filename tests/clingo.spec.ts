@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///clingo/main.lp";
@@ -16,13 +15,6 @@ const PROGRAM = [
   "",
 ].join("\n");
 
-/** One atom with 17 Mi characters. */
-const LONG_PROGRAM = `#script (lua)
-function long() return string.rep("x", 17 * 1024 * 1024) end
-#end.
-p(@long()).
-`;
-
 /** More pigeons than holes: no search ends in the time a reader waits. */
 const PIGEONS = `pigeon(1..12). hole(1..11).
 { in(P,H) : hole(H) } = 1 :- pigeon(P).
@@ -34,7 +26,7 @@ test.skip(
   "the clingo package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("clingo optimizes, shows its answer sets and an unsafe variable, stops an endless search, answers hover and completion", async ({
+test("clingo optimizes, stops an endless search, and shows an unsafe variable", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -54,43 +46,6 @@ test("clingo optimizes, shows its answer sets and an unsafe variable, stops an e
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(editor).toHaveAttribute("data-ran", /OPTIMUM FOUND/, { timeout: 90_000 });
 
-  // The other outputs, each alone: the answer sets, the optimization, the ground program.
-  const parts = await page.evaluate(async (text) => {
-    const uri = "playground:///clingo/parts.lp";
-    window.harness.open("clingo", uri, text);
-    const shown: Record<string, unknown[]> = {};
-    for (const output of ["answers", "optimization", "ground"]) {
-      const { streamed } = await window.harness.run("clingo", uri, output);
-      // A later table takes the place of an earlier one.
-      shown[output] = streamed.filter(
-        ({ id }, i) => !id || !streamed.slice(i + 1).some((other) => other.id === id),
-      );
-    }
-    return shown;
-  }, PROGRAM);
-  // One table for the answer set, a column for each argument.
-  const best = {
-    columns: ["go 1", "go 2"],
-    rows: [
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 1],
-    ],
-  };
-  expect(parts["answers"]).toMatchObject([
-    { data: { columns: ["Answer", "Cost", "go/2"] } },
-    { data: "The last answer set is optimal.\n" },
-    {},
-    { data: best },
-  ]);
-  expect(JSON.stringify(parts["optimization"])).toContain(
-    "The last cost is proven to be the best.",
-  );
-  expect(parts["ground"]).toMatchObject([
-    { data: { language: "clingo", text: expect.stringContaining(":~go(1,2).[3@0,1,2]\n") } },
-  ]);
-
   // An endless search ends with its worker when the document runs again.
   const stopped = await page.evaluate(async (pigeons) => {
     const uri = "playground:///clingo/endless.lp";
@@ -109,25 +64,8 @@ test("clingo optimizes, shows its answer sets and an unsafe variable, stops an e
   expect(stopped.text).toContain("\ndone\nSATISFIABLE\n");
   expect(stopped.ms).toBeLessThan(30_000);
 
-  await expectLongPrint(page, "clingo", "playground:///clingo/long.lp", LONG_PROGRAM);
-
-  // Hover: a predicate of the program, and a directive.
-  const predicate = await page.evaluate((uri) => window.harness.hover("clingo", uri, 4, 1), URI);
-  expect(JSON.stringify(predicate)).toContain("seen/1");
-  const directive = await page.evaluate((uri) => window.harness.hover("clingo", uri, 7, 4), URI);
-  expect(JSON.stringify(directive)).toContain("#minimize");
-
-  // Completion: a directive, then a predicate of the program.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("#ext");
-  const options = page.locator(".cm-tooltip-autocomplete");
-  await expect(options).toContainText("#external", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-  await page.keyboard.type("ernal chickens.\nbird :- chi");
-  await expect(options).toContainText("chickens", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-
   // An unsafe variable: clingo's own error, under the rule, without a run.
-  await page.keyboard.type("ckens, not go(X,1).\n");
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("#external chickens.\nbird :- chickens, not go(X,1).\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeVisible({ timeout: 30_000 });
 });

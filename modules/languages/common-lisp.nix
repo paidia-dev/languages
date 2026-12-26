@@ -405,6 +405,12 @@ in
             character = 10;
             label = "string-upcase";
           };
+          wordCompletion = {
+            text = "(string-upc\n";
+            line = 0;
+            character = 11;
+            label = "string-upcase";
+          };
           definition = {
             text = "(defun area (w h) \"The area.\" (* w h))\n(area 2 3)\n";
             line = 1;

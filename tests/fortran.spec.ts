@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///fortran/main.f90";
@@ -19,9 +18,7 @@ test.skip(
   "the Fortran package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Fortran runs a program, shows what it becomes, answers hover, and shows errors", async ({
-  page,
-}) => {
+test("Fortran runs a program, and shows errors", async ({ page }) => {
   test.setTimeout(240_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("fortran"));
@@ -51,14 +48,6 @@ test("Fortran runs a program, shows what it becomes, answers hover, and shows er
       { uri: `playground:///fortran/${name}.f90`, text },
     );
 
-  // An error at run time: what came before it, its words and its line.
-  const bounds = await run(
-    "bounds",
-    "program p\n  integer :: a(2), i\n  i = 3\n  print *, 'before'\n  a(i) = 1\nend program p\n",
-  );
-  expect(bounds.status).toBe("error");
-  expect(bounds.text).toMatch(/before.*index 3 is outside dimension 1 of `a`, 1:2.*"line":4/);
-
   // Recursion without end, which each engine stops at a depth of its own, and the next run.
   const deep = await run(
     "deep",
@@ -66,29 +55,6 @@ test("Fortran runs a program, shows what it becomes, answers hover, and shows er
   );
   expect(deep.text).toContain("The stack is full");
   expect((await run("next", "print *, 42\nend\n")).text).toContain(" 42");
-
-  await expectLongPrint(
-    page,
-    "fortran",
-    "playground:///fortran/long.f90",
-    `program p\n  print '(a)', repeat("x", ${LONG})\nend program p\n`,
-  );
-
-  const output = (id: string) =>
-    page.evaluate(
-      async ({ uri, id }) => JSON.stringify((await window.harness.run("fortran", uri, id)).result),
-      { uri: URI, id },
-    );
-  expect(await output("tree")).toContain("MainProgram");
-  expect(await output("hlfir")).toContain("hlfir.declare");
-  expect(await output("llvm-ir")).toContain("@_QQmain");
-  expect(await output("wasm")).toContain("end_function");
-
-  // Hover: the declaration.
-  const hover = () => page.evaluate((uri) => window.harness.hover("fortran", uri, 5, 20), URI);
-  await expect
-    .poll(async () => JSON.stringify(await hover()), { timeout: 60_000 })
-    .toMatch(/integer.*squares/);
 
   // A type error: Flang's message, under the text.
   await page.evaluate(({ uri, text }) => window.harness.editor("fortran", uri, text), {

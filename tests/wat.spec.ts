@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///wat/main.wat";
@@ -9,21 +8,10 @@ const PROGRAM = `(module
   (func (export "main") (result i32)
     (call $half (i32.const 84))))
 `;
-/** A mebibyte of `x`, printed until `LONG` are out. */
-const LONG_PROGRAM = `(module
-  (import "console" "write" (func $write (param i32 i32)))
-  (memory (export "memory") 16)
-  (func (export "main") (local $left i32)
-    (memory.fill (i32.const 0) (i32.const 0x78) (i32.const 0x100000))
-    (local.set $left (i32.const ${LONG / (1024 * 1024)}))
-    (loop $again
-      (call $write (i32.const 0) (i32.const 0x100000))
-      (br_if $again (local.tee $left (i32.sub (local.get $left) (i32.const 1)))))))
-`;
 
 test.skip(!hasPackage("wat"), "the wat package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("WebAssembly text runs, traps at its line, lists its binary and is checked as it is typed", async ({
+test("WebAssembly text runs, traps at its line, and is checked as it is typed", async ({
   page,
   browserName,
 }) => {
@@ -116,21 +104,8 @@ test("WebAssembly text runs, traps at its line, lists its binary and is checked 
     expect.soft(text.split("\n")[0], `${name}: ${text}`).toBe(`trap: ${name}`);
   }
 
-  await expectLongPrint(page, "wat", "playground:///wat/long.wat", LONG_PROGRAM);
-
-  const listing = await run("main", PROGRAM, "binary");
-  expect(listing.text).toContain("i32.div_u");
-
-  // Hover: the type of `i32.div_u`.
-  const hover = await page.evaluate((uri) => window.harness.hover("wat", uri, 2, 9), URI);
-  expect(JSON.stringify(hover)).toContain("[i32 i32] -> [i32]");
-
-  // Completion of an instruction, whose name holds a dot; then an error under the text.
+  // An error under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("(func i32.clz");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("i32.clz", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///php/main.php";
@@ -16,9 +15,7 @@ const PROGRAM = [
 
 test.skip(!hasPackage("php"), "the PHP package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("PHP runs a program with HTML and input, answers hover and completion, and shows errors", async ({
-  page,
-}) => {
+test("PHP runs a program with HTML, and shows errors", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("php"));
@@ -51,22 +48,6 @@ test("PHP runs a program with HTML and input, answers hover and completion, and 
     .toBe("<p>Total</p>\n=====\nAda is 3 long\nGrace is 5 long\n");
   expect((await ran()).status).toBe("ok");
 
-  // An uncaught exception: what was printed before it, PHP's message, a diagnostic at its line.
-  const boom = await page.evaluate(async () => {
-    const uri = "playground:///php/boom.php";
-    window.harness.open("php", uri, "<?php\necho 'before';\nthrow new LogicException('no');\n");
-    const { streamed, result } = await window.harness.run("php", uri);
-    return {
-      status: result.status,
-      text: JSON.stringify(streamed),
-      result: JSON.stringify(result.items),
-    };
-  });
-  expect(boom.status).toBe("error");
-  expect(boom.text).toContain("before");
-  expect(boom.text).toContain("Uncaught LogicException: no in /app/main.php:3");
-  expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
-
   // The browser's stack runs out in PHP's C code: each browser has its own error for it, and the
   // reader one message.
   const deep = await page.evaluate(async () => {
@@ -78,42 +59,8 @@ test("PHP runs a program with HTML and input, answers hover and completion, and 
   expect(deep.status).toBe("error");
   expect(deep.text).toContain("nested too deep for the browser's stack");
 
-  // A database lives in the run's memory, and each run starts fresh.
-  const fresh = await page.evaluate(async () => {
-    const uri = "playground:///php/fresh.php";
-    window.harness.open(
-      "php",
-      uri,
-      "<?php $db = new PDO('sqlite:left.db'); echo count($db->query('SELECT * FROM sqlite_schema')->fetchAll()); $db->exec('CREATE TABLE t (x)');",
-    );
-    await window.harness.run("php", uri);
-    const { streamed } = await window.harness.run("php", uri);
-    return streamed.map((i) => (i.data as { text: string }).text).join("");
-  });
-  expect(fresh).toBe("0");
-
-  await expectLongPrint(
-    page,
-    "php",
-    "playground:///php/long.php",
-    `<?php echo str_repeat("x", ${LONG}), "\\n";\n`,
-  );
-
-  // Hover: the declaration of `str_repeat`, from PHP's own stubs.
-  const hover = await page.evaluate((uri) => window.harness.hover("php", uri, 3, 7), URI);
-  expect(JSON.stringify(hover)).toContain("str_repeat(string $string, int $times): string");
-
-  // Completion: PHP's functions.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("array_fl");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("array_flip", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.insertText("ip($words);\n$x = = 1;\n");
-
   // A syntax error: PHP's own message, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("$x = = 1;\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

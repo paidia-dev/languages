@@ -1,6 +1,5 @@
 import type { Item } from "@paidia/protocol";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///shell/main.sh";
@@ -24,9 +23,7 @@ test.skip(
   "the Shell package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Shell runs a script, answers hover and completion, and shows ShellCheck's findings", async ({
-  page,
-}) => {
+test("Shell runs a script, reaches no network, and shows ShellCheck's error", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("shell"));
@@ -51,14 +48,14 @@ test("Shell runs a script, answers hover and completion, and shows ShellCheck's 
   await expect.poll(ran, { timeout: 60_000 }).toBe("hello, Ada\nhello, Alan\nhello, Grace\n");
 
   /** What a script writes, its status and its other items, as text. */
-  const run = async (name: string, text: string, output?: string) => {
+  const run = async (name: string, text: string) => {
     const { items, status } = await page.evaluate(
-      async ({ uri, text, output }) => {
+      async ({ uri, text }) => {
         window.harness.open("shell", uri, text);
-        const { streamed, result } = await window.harness.run("shell", uri, output);
+        const { streamed, result } = await window.harness.run("shell", uri);
         return { status: result.status, items: [...streamed, ...(result.items ?? [])] };
       },
-      { uri: `playground:///shell/${name}.sh`, text, output },
+      { uri: `playground:///shell/${name}.sh`, text },
     );
     return {
       status,
@@ -66,14 +63,6 @@ test("Shell runs a script, answers hover and completion, and shows ShellCheck's 
       others: JSON.stringify(items.filter((i) => i.kind !== "text/x-ansi")),
     };
   };
-
-  // A script that fails: both streams in order, the status, and the line in the editor.
-  const failed = await run("fail", "echo before\nnope >&1\necho after >&2\nexit 4\n");
-  expect(failed.status).toBe("error");
-  expect(failed.text).toBe(
-    "before\nmain.sh: line 2: nope: command not found\nafter\nThe script ended with exit status 4.\n",
-  );
-  expect(failed.others).toContain("application/vnd.playground.diagnostics+json");
 
   // The files a script leaves are shown, and none is there at the next run.
   const files = await run("files", "ls; mkdir d; echo kept > d/note.txt\n");
@@ -93,35 +82,8 @@ test("Shell runs a script, answers hover and completion, and shows ShellCheck's 
     "curl: command not found",
   );
 
-  // ShellCheck's findings, as an output of their own.
-  const checked = await run("check", "echo $1\n", "check");
-  expect(checked.others).toContain("SC2086");
-
-  await expectLongPrint(
-    page,
-    "shell",
-    "playground:///shell/long.sh",
-    // 17 `x`, doubled 20 times.
-    `x=${"x".repeat(LONG / 2 ** 20)}; for ((i = 0; i < 20; i++)); do x=$x$x; done; echo "$x"\n`,
-  );
-
-  // Hover: the usage of `sort`, from its own help.
-  const hover = await page.evaluate((uri) => window.harness.hover("shell", uri, 2, 33), URI);
-  expect(JSON.stringify(hover)).toContain("sort [OPTION]");
-
-  // Completion: the script's own function.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("gre");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("greet", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
-  // Enter by itself: WebKit can drop the text of an insert that starts with a line break.
-  await page.keyboard.press("Enter");
-  await page.keyboard.insertText("if true; then");
-
   // A script that does not parse: ShellCheck's error, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("if true; then");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

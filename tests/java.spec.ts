@@ -1,7 +1,5 @@
 import { openPage } from "@paidia/core/testing";
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const URI = "playground:///java/Main.java";
@@ -19,10 +17,7 @@ test.skip(
   "the Java package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Java runs a program, lists its bytecode, and shows a type error", async ({
-  page,
-  browserName,
-}) => {
+test("Java runs a program, and shows a type error", async ({ page, browserName }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   const download = await page.evaluate(() => window.harness.load("java"));
@@ -65,52 +60,10 @@ test("Java runs a program, lists its bytecode, and shows a type error", async ({
   // WebKit gives no places in WebAssembly.
   if (browserName !== "webkit") expect(boom.text).toContain("at Main.main(Main.java:2)");
 
-  // A class TeaVM's library lacks: refused before the program runs, and named.
-  const missing = await run(
-    "Missing",
-    "import java.util.concurrent.Executors;\nvoid main() {\n    Executors.newCachedThreadPool();\n}\n",
-  );
-  expect(missing.status).toBe("error");
-  expect(missing.text).toContain("does not have java.util.concurrent.Executors");
-
-  // The class file's instructions, each linked to its line.
-  const bytecode = await page.evaluate(async (text) => {
-    const uri = "playground:///java/Bytecode.java";
-    window.harness.open("java", uri, text);
-    return (await window.harness.run("java", uri, "bytecode")).result;
-  }, PROGRAM);
-  expect(bytecode.status).toBe("ok");
-  expect(JSON.stringify(bytecode.items)).toContain("invokestatic");
-
   // A type error: javac's diagnostic under the text, as the reader types.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('int bad = "one";\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
-
-  await expectLongPrint(
-    page,
-    "java",
-    "playground:///java/Long.java",
-    `void main() {\n    IO.println("x".repeat(${LONG}));\n}\n`,
-  );
-
-  await expectVerdicts(page, "java", "playground:///java/Check.java", {
-    code: "int total(int... xs) {\n    return xs[0];\n}\n",
-    tests: [
-      "import static org.junit.jupiter.api.Assertions.*;",
-      "import org.junit.jupiter.api.Test;",
-      "@Test void one() { assertEquals(1, total(1)); }",
-      "@Test void none() { total(); }",
-      "@Test void two() { assertEquals(3, total(1, 2)); }",
-      "",
-    ].join("\n"),
-    verdicts: [
-      "ok one",
-      "FAIL none: java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0",
-      "FAIL two: expected 3, got 1",
-    ],
-    places: ["2 java.lang.ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0"],
-  });
 });
 
 test("a Java program that reads its input asks for each line while it runs", async ({ page }) => {

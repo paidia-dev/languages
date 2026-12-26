@@ -11,9 +11,7 @@ const PROGRAM = [
 
 test.skip(!hasPackage("sql"), "the SQL package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("SQL runs a script, shows an error, answers hover and completion, and lists the schema", async ({
-  page,
-}) => {
+test("SQL runs a script, keeps its values exact, and shows an error", async ({ page }) => {
   test.setTimeout(120_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("sql"));
@@ -46,16 +44,6 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
   });
   expect(table?.source).toBeTruthy();
 
-  // SQLite's message for a failing statement: status error, linked to the code.
-  const failed = await page.evaluate(async () => {
-    const uri = "playground:///sql/failed.sql";
-    window.harness.open("sql", uri, "CREATE TABLE t (a);\nINSERT INTO t VALUES (1, 2);\n");
-    const { streamed, result } = await window.harness.run("sql", uri);
-    return { status: result.status, text: JSON.stringify(streamed) };
-  });
-  expect(failed.status).toBe("error");
-  expect(failed.text).toContain("table t has 1 columns but 2 values were supplied");
-
   // A 64-bit integer stays exact beyond 2^53.
   const big = await page.evaluate(async () => {
     const uri = "playground:///sql/big.sql";
@@ -74,31 +62,8 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
   });
   expect(nulls).toEqual({ columns: ["a", "b", "c"], rows: [[null, "", "NULL"]], null: "NULL" });
 
-  // Hover: a table lists its columns, a column shows its declared type.
-  const table_ = await page.evaluate((uri) => window.harness.hover("sql", uri, 2, 23), URI);
-  expect(JSON.stringify(table_)).toContain("name");
-  const column = await page.evaluate((uri) => window.harness.hover("sql", uri, 2, 8), URI);
-  expect(JSON.stringify(column)).toContain("INTEGER");
-
-  // The schema output: the table, its columns, and the statement that made it.
-  const schema = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("sql", uri, "schema");
-    return JSON.stringify(result);
-  }, URI);
-  expect(schema).toContain("users");
-  expect(schema).toContain("name TEXT NOT NULL");
-
-  // Completion: typing offers keywords and the script's tables.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("SEL");
-  const options = page.locator(".cm-tooltip-autocomplete");
-  await expect(options).toContainText("SELECT", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-  await page.keyboard.type("ECT * FROM us");
-  await expect(options).toContainText("users", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-
   // A syntax error: SQLite's own message, underlined in the editor.
-  await page.keyboard.type(" WHERE;\nSELECT name FORM users;\n");
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("SELECT name FORM users;\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

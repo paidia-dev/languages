@@ -295,6 +295,12 @@ in
             character = 8;
             label = "set-insert";
           };
+          wordCompletion = {
+            text = "(let $sum (+ 1 2))\n(extract $s\n";
+            line = 1;
+            character = 11;
+            label = "$sum";
+          };
           definition = {
             text = "(relation edge (i64 i64))\n(edge 1 2)\n";
             line = 1;

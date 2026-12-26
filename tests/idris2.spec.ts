@@ -1,7 +1,6 @@
 import { openPage } from "@paidia/core/testing";
 import type { Page } from "@playwright/test";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
 
 const URI = "playground:///idris2/Main.idr";
@@ -40,9 +39,7 @@ const run = (page: Page, name: string, text: string) =>
     { uri: `playground:///idris2/${name}.idr`, text },
   );
 
-test("Idris 2 checks, runs, shows a hole, answers hover and completion, and shows an error", async ({
-  page,
-}) => {
+test("Idris 2 checks, runs, and shows an error", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("idris2"));
@@ -57,34 +54,6 @@ test("Idris 2 checks, runs, shows a hole, answers hover and completion, and show
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(editor).toHaveAttribute("data-ran", /27021597764222979/, { timeout: 120_000 });
-
-  // The hole's goal and context, each name in them a tag.
-  const goals = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("idris2", uri, "holes", { line: 6, character: 24 });
-    return result.items?.find((i) => i.kind === "application/vnd.playground.goals+json");
-  }, URI);
-  expect(goals?.data).toMatchObject({
-    goals: [
-      {
-        name: "?rest at line 7",
-        conclusion: {
-          text: "Vect (S (plus len m)) a",
-          tags: [{ from: 0, to: 4 }, {}, {}, {}, {}, {}],
-        },
-      },
-    ],
-  });
-
-  // Hover, once the editor's worker has started too.
-  await expect
-    .poll(
-      async () =>
-        JSON.stringify(
-          await page.evaluate((uri) => window.harness.hover("idris2", uri, 9, 9), URI),
-        ),
-      { timeout: 120_000 },
-    )
-    .toContain("printLn : ");
 
   // A crash; and recursion without end, which fills the memory of its run alone.
   const main = (body: string) => `module Main\n\n${body}\n`;
@@ -138,23 +107,10 @@ test("Idris 2 checks, runs, shows a hole, answers hover and completion, and show
     )
     .toEqual({ status: "ok", text: "Just [8, 9]\n50000\n100000\n5000050000\n" });
 
-  await expectLongPrint(
-    page,
-    "idris2",
-    "playground:///idris2/long.idr",
-    main(
-      'double : Nat -> String -> String\ndouble Z s = s\ndouble (S k) s = double k (s ++ s)\n\nmain : IO ()\nmain = putStrLn (double 20 "xxxxxxxxxxxxxxxxx")',
-    ),
-  );
-
-  // Completion of a library's name, then the error the unfinished line is.
+  // The error that an unfinished line is, under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\nother : IO ()\nother = ");
   await page.keyboard.type("putStrL");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("putStrLn", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 });
 

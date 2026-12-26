@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///scala/Main.scala";
@@ -76,11 +75,4 @@ test("Scala runs a program, and shows a type error", async ({ page, browserName 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('def bad: Int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
-
-  await expectLongPrint(
-    page,
-    "scala",
-    "playground:///scala/Long.scala",
-    `@main def long(): Unit =\n  println("x" * ${LONG})\n`,
-  );
 });

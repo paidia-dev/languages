@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///bqn/main.bqn";
@@ -7,9 +6,7 @@ const PROGRAM = ["# Two rows of three", '•Out "printed"', "2‿3⥊↕6", ""].
 
 test.skip(!hasPackage("bqn"), "the BQN package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("BQN runs a program, explains it, completes keys to glyphs and shows an error", async ({
-  page,
-}) => {
+test("BQN runs a program, and shows an error", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("bqn"));
@@ -58,36 +55,9 @@ test("BQN runs a program, explains it, completes keys to glyphs and shows an err
   expect(each.status).toBe("error");
   expect(each.text).toMatch(/^Error: Stack overflow\nmain\.bqn:1:/);
 
-  // How a statement is parsed, without running it.
-  const explained = await page.evaluate(async (uri) => {
-    window.harness.open("bqn", uri, '•Out "x"\n');
-    const { result } = await window.harness.run("bqn", uri, "explain");
-    return result.items?.map((i) => i.data);
-  }, "playground:///bqn/explain.bqn");
-  expect(explained?.[0]).toContain('•Out─"x"');
-
-  await expectLongPrint(page, "bqn", "playground:///bqn/long.bqn", `•Out ${LONG}⥊"x"\n`);
-
-  // Hover: the help of BQN's own project, and the key that types the glyph.
-  const hover = await page.evaluate((uri) => window.harness.hover("bqn", uri, 2, 3), URI);
-  expect(JSON.stringify(hover)).toContain("Deshape");
-  expect(JSON.stringify(hover)).toContain("\\\\z");
-
-  // Completion: a glyph for `\\` and its key.
+  // An error as you type, from CBQN's compiler.
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("\\r");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("r ↑", {
-    timeout: 30_000,
-  });
-  // CodeMirror takes no key for a popup younger than 75 ms.
-  await page.waitForTimeout(200);
-  await page.keyboard.press("Enter");
-  await expect(editor.locator(".cm-content")).toContainText("↑");
-
-  // An error as you type, from CBQN's compiler.
-  await page.keyboard.insertText(" nothing\n");
+  await page.keyboard.insertText("nothing\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

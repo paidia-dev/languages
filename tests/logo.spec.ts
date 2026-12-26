@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///logo/main.logo";
@@ -93,32 +92,9 @@ test("Logo draws, fills, reads input, stops an endless program and shows an erro
   expect(deep.drawings).toHaveLength(1);
   expect(deep.kinds).toContain("application/vnd.playground.diagnostics+json");
 
-  await expectLongPrint(
-    page,
-    "logo",
-    "playground:///logo/long.logo",
-    `make "x "${"x".repeat(64)}\nrepeat 14 [make "x word :x :x]\nrepeat ${LONG / 2 ** 20} [type :x]\n`,
-  );
-
-  // Hover: jslogo's own guide.
-  const hover = await page.evaluate((uri) => window.harness.hover("logo", uri, 2, 14), URI);
-  expect(JSON.stringify(hover)).toContain("Move turtle forward");
-
-  // Completion: a procedure of the program.
+  // An error as you type: a name that nothing defines.
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("squ");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("to square :side", {
-    timeout: 30_000,
-  });
-  // CodeMirror takes no key for a popup younger than 75 ms.
-  await page.waitForTimeout(200);
-  await page.keyboard.press("Enter");
-  await expect(editor.locator(".cm-content")).toContainText("square");
-
-  // An error as you type: a name that nothing defines.
-  await page.keyboard.insertText(" 5\nforwrd 10\n");
+  await page.keyboard.insertText("square 5\nforwrd 10\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

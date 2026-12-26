@@ -19,9 +19,7 @@ test.skip(
   "the Abella package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Abella checks a file, lists its theorems, answers hover, and underlines a failing command", async ({
-  page,
-}) => {
+test("Abella checks a file, and underlines a failing command", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("abella"));
@@ -43,19 +41,6 @@ test("Abella checks a file, lists its theorems, answers hover, and underlines a 
   };
   expect(ran.status).toBe("ok");
   expect(JSON.stringify(ran.streamed)).toContain("M = s z\\nN = z");
-
-  const theorems = await page.evaluate(
-    (uri) =>
-      window.harness
-        .run("abella", uri, "theorems")
-        .then((r) => JSON.stringify([...r.streamed, ...(r.result.items ?? [])])),
-    URI,
-  );
-  expect(theorems).toContain("plus_z");
-  expect(theorems).toContain("forall N, plus z N N");
-
-  const hover = await page.evaluate((uri) => window.harness.hover("abella", uri, 6, 7), URI);
-  expect(JSON.stringify(hover)).toContain("nat -> nat -> nat -> prop");
 
   // A command that fails: Abella's message under it, while typing.
   await page.keyboard.press("ControlOrMeta+End");

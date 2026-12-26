@@ -1,14 +1,10 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///forth/main.fth";
 const PROGRAM = `: SQUARE ( n -- n*n ) DUP * ;
 12 SQUARE .
 1 2 OVER 1.5e
-`;
-const LONG_PROGRAM = `: LONG ${LONG / 64} 0 DO ." ${"x".repeat(64)}" LOOP ;
-LONG
 `;
 
 test.skip(
@@ -39,17 +35,11 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   };
   expect(streamed.map((i) => i.data.text).join("")).toBe("144 ");
 
-  // Gforth's errors, also the ones that stand in for memory protection.
+  // An error found only once the library file is fetched and read, and one that stands in for memory
+  // protection.
   for (const [message, program] of [
-    ["Undefined word: foo", "1 foo"],
-    // Found only once the library file is fetched and read.
     ["Undefined word: foo", "REQUIRE ttester.fs foo"],
-    ["Division by zero", "1 0 MOD"],
-    ["Stack underflow", "DROP"],
     ["Return stack overflow", ": F RECURSE 1 ; F"],
-    ["Invalid memory address", "0 @"],
-    ["Invalid memory address", "-1 @"],
-    ["Control structure mismatch", ": F IF 1 ;"],
   ]) {
     const shown = await page.evaluate(
       async ({ uri, text }) => {
@@ -63,17 +53,8 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
     expect.soft(shown, program).toBe(`line 1: ${message}\n`);
   }
 
-  await expectLongPrint(page, "forth", "playground:///forth/long.fth", LONG_PROGRAM);
-
-  const hover = await page.evaluate((uri) => window.harness.hover("forth", uri, 0, 23), URI);
-  expect(JSON.stringify(hover)).toContain("x -- x x");
-
-  // Completion of a word, in small letters as it is typed; then a warning under the text.
+  // A warning under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("swa");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("swap", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-warning").first()).toBeAttached({ timeout: 30_000 });
 });

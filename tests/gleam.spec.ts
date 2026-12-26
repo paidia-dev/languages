@@ -1,6 +1,4 @@
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///gleam/main.gleam";
@@ -21,7 +19,7 @@ test.skip(
   "the Gleam package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Gleam runs a program, answers hover, and shows a type error", async ({ page }) => {
+test("Gleam runs a program, and shows a type error", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("gleam"));
@@ -56,55 +54,10 @@ test("Gleam runs a program, answers hover, and shows a type error", async ({ pag
   expect(boom.text).toContain("before");
   expect(boom.text).toContain("error: panic: boom");
 
-  // A compile error: no run, the diagnostics, status error.
-  const bad = await page.evaluate(async () => {
-    const uri = "playground:///gleam/bad.gleam";
-    window.harness.open("gleam", uri, 'pub fn main() {\n  let n: Int = "one"\n  n\n}\n');
-    const { result } = await window.harness.run("gleam", uri);
-    return { status: result.status, text: JSON.stringify(result) };
-  });
-  expect(bad.status).toBe("error");
-  expect(bad.text).toContain("Type mismatch");
-
-  // The `javascript` and `erlang` outputs: what the compiler generated.
-  const js = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("gleam", uri, "javascript");
-    return JSON.stringify(result);
-  }, URI);
-  expect(js).toContain("export function main()");
-  const erlang = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("gleam", uri, "erlang");
-    return JSON.stringify(result);
-  }, URI);
-  expect(erlang).toContain("-module(main).");
-
-  // Hover: the type and the documentation of `io.println`.
-  const hover = await page.evaluate((uri) => window.harness.hover("gleam", uri, 6, 5), URI);
-  expect(JSON.stringify(hover)).toContain("fn(String) -> Nil");
-  expect(JSON.stringify(hover)).toContain("Writes a string to standard output");
-
-  await expectVerdicts(page, "gleam", "playground:///gleam/check.gleam", {
-    code: "pub fn total(a: Int, b: Int) -> Int {\n  a * b\n}\n",
-    tests: [
-      "import main",
-      "pub fn nothing_test() { assert main.total(0, 0) == 0 }",
-      "pub fn two_test() { assert main.total(1, 2) == 3 }",
-      "",
-    ].join("\n"),
-    verdicts: ["ok nothing_test", "FAIL two_test: expected 3, got 2"],
-  });
-
   // A type error: the compiler's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('pub fn broken() {\n  let n: Int = "one"\n  n\n}\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
-
-  await expectLongPrint(
-    page,
-    "gleam",
-    "playground:///gleam/long.gleam",
-    `import gleam/io\nimport gleam/string\n\npub fn main() {\n  io.println(string.repeat("x", ${LONG}))\n}\n`,
-  );
 });
 
 test("Gleam's own language server: signature help and formatting", async ({ page }) => {

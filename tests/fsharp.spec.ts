@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///fsharp/Program.fs";
@@ -31,27 +30,18 @@ test("F# runs programs, each in a runtime of its own, and answers the editor", a
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  const run = (name: string, text: string, output = "run") =>
+  const run = (name: string, text: string) =>
     page.evaluate(
-      async ({ uri, text, output }) => {
+      async ({ uri, text }) => {
         window.harness.open("fsharp", uri, text);
-        const { streamed, result } = await window.harness.run("fsharp", uri, output);
+        const { streamed, result } = await window.harness.run("fsharp", uri);
         return {
           status: result.status,
           streamed: JSON.stringify(streamed),
-          result: JSON.stringify(result),
         };
       },
-      { uri: `playground:///fsharp/${name}.fs`, text, output },
+      { uri: `playground:///fsharp/${name}.fs`, text },
     );
-
-  // An exception that nothing catches: what was printed, .NET's trace, a diagnostic at the line.
-  const boom = await run("boom", 'printfn "before"\ninvalidOp "boom"\n');
-  expect(boom.status).toBe("error");
-  expect(boom.streamed).toContain("before");
-  expect(boom.streamed).toContain("Unhandled exception. System.InvalidOperationException: boom");
-  expect(boom.streamed).toContain("in Program.fs:line 2");
-  expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
 
   // Async workflows on the page's one thread, and waits that a browser's thread may not make.
   const waits = await run(
@@ -73,39 +63,8 @@ test("F# runs programs, each in a runtime of its own, and answers the editor", a
   expect(deep.streamed).toContain("Stack overflow.");
   expect((await run("after", 'printfn "%d" (6 * 7)\n')).streamed).toContain("42");
 
-  await expectLongPrint(
-    page,
-    "fsharp",
-    "playground:///fsharp/long.fs",
-    `printf "%s" (String.replicate ${LONG} "x")\n`,
-  );
-
-  // What the compiler made, which runs nothing.
-  expect((await run("il", "System.Console.WriteLine 1\n", "il")).result).toContain(
-    "System.Console::WriteLine(int32)",
-  );
-  expect((await run("types", "let twice f x = f (f x)\n", "types")).result).toContain(
-    "val twice: f: ('a -> 'a) -> x: 'a -> 'a",
-  );
-
-  // Hover: a member's signature and .NET's documentation.
-  const hover = () => page.evaluate((uri) => window.harness.hover("fsharp", uri, 1, 16), URI);
-  await expect
-    .poll(async () => JSON.stringify(await hover()), { timeout: 60_000 })
-    .toContain("Builds a new collection");
-
-  // Completion: the members of a module.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("let n = List.leng");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("length", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
-  // Typed: WebKit loses a line of several inserted at once right after the popup.
-  await page.keyboard.type('\nlet one: int = "one"\n');
-
   // A type error: the compiler's own message, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText('let one: int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 });

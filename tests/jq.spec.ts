@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///jq/main.jq";
@@ -26,38 +25,18 @@ test("a jq filter runs, names what is wrong with it at its place, and is complet
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => editor.getAttribute("data-ran"), { timeout: 60_000 }).toContain("Grace");
 
-  // Errors while it compiles and while it runs, and a filter that never ends its calls.
-  for (const [message, filter] of [
-    ["jq: error: nothing/0 is not defined at <top-level>, line 1, column 5:", "1 | nothing"],
-    ['jq: error (at <stdin>:0): string ("a") and number (1) cannot be subtracted', '"a" - 1'],
-    ["jq: error: ", "def f: 1 + f; f"],
-  ]) {
-    const { status, shown } = await page.evaluate(
-      async ({ uri, text }) => {
-        window.harness.open("jq", uri, text);
-        const { streamed, result } = await window.harness.run("jq", uri);
-        const items = [...streamed, ...(result.items ?? [])] as { data: unknown }[];
-        return {
-          status: result.status,
-          shown: items.map((i) => (i.data as { text?: string }).text ?? "").join(""),
-        };
-      },
-      { uri: "playground:///jq/errors.jq", text: `${filter}\n` },
-    );
-    expect.soft(status, filter).toBe("error");
-    expect.soft(shown, filter).toContain(message);
-  }
+  // A filter that never ends its calls.
+  const deep = await page.evaluate(async () => {
+    const uri = "playground:///jq/deep.jq";
+    window.harness.open("jq", uri, "def f: 1 + f; f\n");
+    const { streamed, result } = await window.harness.run("jq", uri);
+    return { status: result.status, items: JSON.stringify([...streamed, ...(result.items ?? [])]) };
+  });
+  expect(deep.status).toBe("error");
+  expect(deep.items).toContain("jq: error: ");
 
-  await expectLongPrint(page, "jq", "playground:///jq/long.jq", `"x" * ${LONG}\n`);
-
-  const hover = await page.evaluate((uri) => window.harness.hover("jq", uri, 1, 7), URI);
-  expect(JSON.stringify(hover)).toContain("select(f)");
-
+  // An error under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("| group_b");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("group_by", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });

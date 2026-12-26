@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///dart/main.dart";
@@ -81,61 +80,6 @@ test("Dart runs programs apart, shows an error with its calls, and helps in the 
   );
   expect(deep.status).toBe("error");
   expect(deep.text).toMatch(/^2000\nUnhandled exception:\nStack Overflow\n[\s\S]*less stack/);
-
-  // Files in memory, a timer that waits, and `exit`.
-  const files = await run(
-    "files",
-    [
-      "import 'dart:async';",
-      "import 'dart:io';",
-      "void main() async {",
-      "  File('a.txt').writeAsStringSync('kept');",
-      "  Timer(const Duration(minutes: 5), () => print('never'));",
-      "  await Future.delayed(const Duration(milliseconds: 5));",
-      "  stdout.writeln(File('a.txt').readAsStringSync());",
-      "  exit(0);",
-      "}",
-    ].join("\n"),
-  );
-  expect(files).toEqual({ status: "ok", text: "kept\n" });
-
-  // Two programs at once, on one compiler, keep apart.
-  const tick = (name: string) =>
-    run(
-      name,
-      `void main() async {\n  for (var i = 0; i < 3; i++) {\n    await Future.delayed(const Duration(milliseconds: 5));\n    print('${name}$i');\n  }\n}\n`,
-    );
-  expect(await Promise.all([tick("a"), tick("b")])).toEqual([
-    { status: "ok", text: "a0\na1\na2\n" },
-    { status: "ok", text: "b0\nb1\nb2\n" },
-  ]);
-
-  await expectLongPrint(
-    page,
-    "dart",
-    "playground:///dart/long.dart",
-    `void main() => print('x' * ${LONG});\n`,
-  );
-
-  // Hover: the program's own documentation, and the library's.
-  const hover = (line: number, character: number) =>
-    page
-      .evaluate(({ uri, line, character }) => window.harness.hover("dart", uri, line, character), {
-        uri: URI,
-        line,
-        character,
-      })
-      .then((h) => JSON.stringify(h));
-  await expect.poll(() => hover(5, 38), { timeout: 60_000 }).toContain("The square of a number.");
-  expect(await hover(5, 3)).toContain("Prints an object to the console");
-
-  // Completion, also of a library that is not imported yet.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("final later = Complet");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("Completer", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
 
   // A type error: the analyzer's diagnostic, under the text.
   await page.keyboard.press("ControlOrMeta+End");

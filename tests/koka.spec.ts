@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///koka/main.kk";
@@ -21,7 +20,7 @@ test.skip(
   "the Koka package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page }) => {
+test("Koka runs a program, and shows a diagnostic", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   const download = await page.evaluate(() => window.harness.load("koka"));
@@ -42,29 +41,8 @@ test("Koka runs a program, answers hover, and shows a diagnostic", async ({ page
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // Hover: the server's answer for `println`.
-  const hover = await page.evaluate((uri) => window.harness.hover("koka", uri, 8, 4), URI);
-  expect(JSON.stringify(hover)).toContain("println");
-
-  // Completion takes `-` as part of a word (the manifest's wordChars).
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.insertText("fun use()\n  fst-l");
-  await page.keyboard.press("Control+Space");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("fst-lens", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.insertText("\n");
-
   // A type error: the server's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('fun bad() : int\n  1 + "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
-
-  await expectLongPrint(
-    page,
-    "koka",
-    "playground:///koka/long.kk",
-    `fun main()\n  println("x".repeat(${LONG}))\n`,
-  );
 });

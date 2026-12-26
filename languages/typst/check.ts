@@ -267,6 +267,24 @@ for (const [name, document, want] of [
     labels.slice(0, 20).join(),
   );
 }
+{
+  // The editor needs both the places to go on at and the number that says that the text has them.
+  const { uri } = await open("#fo\n");
+  const completion = (await pkg.request(
+    "textDocument/completion",
+    { textDocument: { uri }, position: { line: 0, character: 3 } },
+    { timeoutMs: 60_000 },
+  )) as {
+    items: { label: string; insertTextFormat: number; textEdit: { newText: string } }[];
+  } | null;
+  const loop = completion?.items.find((i) => i.label === "for loop");
+  expect(
+    "a loop is completed with its places to go on at",
+    loop?.insertTextFormat === 2 &&
+      /^for \$\{1:value\} in \$\{2:.*\} \{\n\t\$\{3:\}\n/.test(loop.textEdit.newText),
+    () => JSON.stringify(loop),
+  );
+}
 
 // Typst keeps what it computed for the next compile. Without an end to that, these edits take gigabytes.
 {

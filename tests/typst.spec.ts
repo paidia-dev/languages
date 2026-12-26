@@ -16,7 +16,7 @@ test.skip(
   "the Typst package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Typst draws pages, underlines an error, answers hover and completion, outlines, and leaves out a text without an end", async ({
+test("Typst draws pages, underlines an error, and leaves out a text without an end", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -33,42 +33,6 @@ test("Typst draws pages, underlines an error, answers hover and completion, outl
 
   // The error: a string cannot be added to a number, underlined by the compiler.
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 180_000 });
-
-  // Hover on `lorem`: its documentation, from Typst's IDE library.
-  const lorem = DOCUMENT.split("\n").findIndex((l) => l.includes("#lorem"));
-  const character = (DOCUMENT.split("\n")[lorem] ?? "").indexOf("lorem");
-  const hover = await page.evaluate(
-    ({ uri, line, character }) => window.harness.hover("typst", uri, line, character + 2),
-    { uri: URI, line: lorem, character },
-  );
-  expect(JSON.stringify(hover)).toContain("blind text");
-
-  // The outline lists the headings, with ranges.
-  const outline = await page.evaluate((uri) => window.harness.run("typst", uri, "outline"), URI);
-  expect(outline.result.status).toBe("ok");
-  const tree = JSON.stringify(outline.result.items);
-  expect(tree).toContain("Title");
-  expect(tree).toContain("Part");
-
-  // With the error, Run fails and says why; without it, the document is a page of drawn text.
-  const failed = await page.evaluate((uri) => window.harness.run("typst", uri, "run"), URI);
-  expect(failed.result.status).toBe("error");
-
-  // A loop comes with its places: the name, what it goes through, and its body.
-  await editor.locator(".cm-content").click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("#fo");
-  const offered = page.locator(".cm-tooltip-autocomplete li", { hasText: "for loop" }).first();
-  await expect(offered).toBeVisible({ timeout: 60_000 });
-  await page.waitForTimeout(200); // the list ignores a choice for a moment after it opens
-  await offered.click();
-  await page.keyboard.type("n");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("range(2)");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("[#n]");
-  const lines = await editor.locator(".cm-line").allTextContents();
-  expect(lines.join("\n")).toContain("#for n in range(2) {\n  [#n]\n}");
 
   const fixed = DOCUMENT.replace('1 + "two"', "1 + 2");
   await page.evaluate(({ uri, text }) => window.harness.editor("typst", uri, text), {

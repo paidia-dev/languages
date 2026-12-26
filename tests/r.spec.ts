@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///r/main.R";
@@ -38,9 +37,7 @@ function run(page: Page, id: string, name: string, program: string) {
   );
 }
 
-test("R runs a program and draws, answers hover and completion, and shows errors", async ({
-  page,
-}) => {
+test("R runs a program and draws, bounds a recursion, and shows an error", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("r"));
@@ -71,15 +68,6 @@ test("R runs a program and draws, answers hover and completion, and shows errors
   expect(drawn.plots).toHaveLength(2);
   expect(drawn.plots[0]).toMatch(/<g id="glyph-0-0">|<symbol/);
 
-  // An error: what was printed before it, R's words, a diagnostic at its line. Then a new R.
-  const boom = await run(page, "r", "boom", "x <- 1\nprint('before')\nlog(-1)\nstop('no')\nx\n");
-  expect(boom.status).toBe("error");
-  expect(boom.text).toBe(
-    '[1] "before"\n[1] NaN\nWarning message:\nIn log(-1) : NaNs produced\nError: no\nExecution halted\n',
-  );
-  expect(boom.diagnostics.map((d) => d.message)).toEqual(["NaNs produced", "Error: no"]);
-  expect((await run(page, "r", "after", "exists('x')\n")).text).toBe("[1] FALSE\n");
-
   // Calls through C nest as deep as natively in every browser, in several of its stacks. A recursion without
   // end is R's own error, which a program can catch.
   const deep = await run(
@@ -99,24 +87,9 @@ test("R runs a program and draws, answers hover and completion, and shows errors
   expect(deep.status).toBe("error");
   expect(deep.text).toMatch(/^\[1\] 1000\ncaught\nError: evaluation nested too deeply/);
 
-  await expectLongPrint(page, "r", "playground:///r/long.R", `cat(strrep("x", ${LONG}), "\\n")\n`);
-
-  // Hover: `median` in R's help.
-  const hover = await page.evaluate((uri) => window.harness.hover("r", uri, 4, 2), URI);
-  expect(JSON.stringify(hover)).toContain("Compute the sample median");
-
-  // Completion: R's own functions.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("quanti");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("quantile", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.insertText("le(1:3)\na b\n");
-
   // A syntax error: R's own message, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("a b\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });
 

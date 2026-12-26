@@ -1,6 +1,4 @@
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///haskell/main.hs";
@@ -38,46 +36,8 @@ test("Haskell runs a program and shows a diagnostic", async ({ page }) => {
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // Hover: the type of `putStrLn`, from the typechecked module.
-  const hover = await page.evaluate((uri) => window.harness.hover("haskell", uri, 1, 8), URI);
-  expect(JSON.stringify(hover)).toContain("putStrLn :: String -> IO ()");
-
-  // Completion: the names in scope, with their types.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.insertText("use :: IO ()\nuse = putStrL");
-  await page.keyboard.press("Control+Space");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("putStrLn", {
-    timeout: 120_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.insertText('n "x"\n');
-
   // A type error: GHC's diagnostic under the text, while typing.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('bad :: Int\nbad = 1 + "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 300_000 });
-
-  await expectLongPrint(
-    page,
-    "haskell",
-    "playground:///haskell/long.hs",
-    `import qualified Data.ByteString.Char8 as B\n\nmain :: IO ()\nmain = B.putStr (B.replicate ${LONG} 'x')\n`,
-  );
-
-  await expectVerdicts(page, "haskell", "playground:///haskell/check.hs", {
-    code: "total :: [Int] -> Int\ntotal (x : _) = x\n",
-    tests: [
-      "import Test.HUnit",
-      'tests = [ "one" ~: 1 ~=? total [1]',
-      '        , "none" ~: 0 ~=? total []',
-      '        , "two" ~: 3 ~=? total [1, 2] ]',
-      "",
-    ].join("\n"),
-    verdicts: [
-      "ok one",
-      "FAIL none: Non-exhaustive patterns in function total",
-      "FAIL two: expected 3, got 1",
-    ],
-    places: ["2 Non-exhaustive patterns in function total"],
-  });
 });

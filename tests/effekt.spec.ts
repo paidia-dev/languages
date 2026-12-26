@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///effekt/main.effekt";
@@ -18,7 +17,7 @@ test.skip(
   "the Effekt package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Effekt runs a program, answers hover, and shows a diagnostic", async ({ page }) => {
+test("Effekt runs a program, and shows a diagnostic", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   const download = await page.evaluate(() => window.harness.load("effekt"));
@@ -39,19 +38,8 @@ test("Effekt runs a program, answers hover, and shows a diagnostic", async ({ pa
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // Hover: the server's answer for `println`.
-  const hover = await page.evaluate((uri) => window.harness.hover("effekt", uri, 4, 4), URI);
-  expect(JSON.stringify(hover)).toContain("println");
-
   // A type error: the server's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText('def bad(): Int = "one"\n');
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
-
-  await expectLongPrint(
-    page,
-    "effekt",
-    "playground:///effekt/long.effekt",
-    `def main() = println("x".repeat(${LONG}))\n`,
-  );
 });

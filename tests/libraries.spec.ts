@@ -1,8 +1,8 @@
 /**
  * Libraries that a site adds to a language (docs/plan.md L61), in the browser: a published one and
- * one of the site's own, in a run and in the editor. `checks.<id>-libraries` asks more of each
- * language, under Node.js. Here are a compiled language (Go), an interpreted one (Lua), and those
- * whose programs and libraries are `blob:` URLs only in a browser: JavaScript, Gleam and Scala.
+ * one of the site's own, in a run and in the editor, of the languages whose programs and libraries
+ * are `blob:` URLs only in a browser: JavaScript, Gleam and Scala. `checks.<id>-libraries` asks more
+ * of every language that takes libraries, under Node.js.
  */
 import { expect, openHarness, test } from "./fixture.ts";
 import { hasPackage } from "./sites.ts";
@@ -17,32 +17,6 @@ interface Case {
 }
 
 const CASES: Case[] = [
-  {
-    id: "go-libraries",
-    file: "main.go",
-    program: [
-      "package main",
-      "",
-      'import (\n\t"fmt"\n\n\t"example.com/greeting/polite"\n\t"rsc.io/quote"\n)',
-      "",
-      'func main() { fmt.Println(quote.Hello(), polite.Hello("Ada")) }',
-      "",
-    ].join("\n"),
-    prints: "Hello, world. Good day, Ada!",
-    hover: { at: "Hello(),", says: "Hello returns a greeting." },
-  },
-  {
-    id: "lua-libraries",
-    file: "main.lua",
-    program: [
-      'local inspect = require("inspect")',
-      'local greeting = require("greeting.polite")',
-      'print(inspect({ greeting.hello("Ada") }))',
-      "",
-    ].join("\n"),
-    prints: '{ "Good day, Ada!" }',
-    hover: { at: "hello(", says: "Greets someone by name." },
-  },
   {
     id: "javascript-libraries",
     file: "main.js",

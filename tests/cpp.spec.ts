@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///cpp/main.cpp";
@@ -82,31 +81,8 @@ test("C++ runs a program, its exceptions and checks, and shows an error as it is
     /recursive template instantiation (?:exceeded maximum depth of 256|is nested too deeply for clang)/,
   );
 
-  await expectLongPrint(
-    page,
-    "cpp",
-    "playground:///cpp/long.cpp",
-    `#include <iostream>\n#include <string>\nint main() { std::cout << std::string(${LONG}, 'x'); }\n`,
-  );
-
-  // The WebAssembly, on demand: the reader's function, the library's counted.
-  const wasm = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("cpp", uri, "wasm");
-    return { status: result.status, text: JSON.stringify(result.items) };
-  }, URI);
-  expect(wasm.status).toBe("ok");
-  expect(wasm.text).toMatch(/end_function.*of the library not shown/);
-
-  // Hover: the type of a variable.
-  const hover = await page.evaluate((uri) => window.harness.hover("cpp", uri, 5, 17), URI);
-  expect(JSON.stringify(hover)).toContain("std::vector<int> sides");
-
-  // Completion, then an error under the text.
+  // An error under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("int second() { return std::ma");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("max", {
-    timeout: 60_000,
-  });
-  await page.keyboard.press("Escape");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 60_000 });
 });

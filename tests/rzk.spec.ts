@@ -23,9 +23,7 @@ const SHAPES = `#lang rzk-1
 test.skip(!hasPackage("rzk"), "the Rzk package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
 // Rzk checks and runs no program, so no step prints more than a message holds.
-test("Rzk checks a file, shows a hole's goal and a diagram, answers hover and completion, and marks an error", async ({
-  page,
-}) => {
+test("Rzk checks a file, shows a diagram, and marks an error", async ({ page }) => {
   test.setTimeout(180_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("rzk"));
@@ -51,29 +49,13 @@ test("Rzk checks a file, shows a hole's goal and a diagram, answers hover and co
     "Computing NF for double (suc zero)\n  suc (suc zero)\n",
   );
 
-  // A hole's goal with its context, and the diagrams, each an output of its own.
-  const parts = await page.evaluate(async (text) => {
+  // The diagrams, an output of its own.
+  const diagrams = await page.evaluate(async (text) => {
     const uri = "playground:///rzk/shapes.rzk";
     window.harness.open("rzk", uri, text);
-    const goals = await window.harness.run("rzk", uri, "goals", { line: 6, character: 13 });
-    const diagrams = await window.harness.run("rzk", uri, "diagrams");
-    return { goals: goals.result.items, diagrams: diagrams.streamed };
+    return (await window.harness.run("rzk", uri, "diagrams")).streamed;
   }, SHAPES);
-  expect(parts.goals).toMatchObject([
-    {
-      kind: "application/vnd.playground.goals+json",
-      data: {
-        goals: [
-          {
-            name: "?image",
-            hypotheses: expect.arrayContaining([{ names: ["f"], type: { text: "hom A x y" } }]),
-            conclusion: { text: "B [t ≡ 0₂ ↦ F x, t ≡ 1₂ ↦ F y]" },
-          },
-        ],
-      },
-    },
-  ]);
-  expect(parts.diagrams.map((i) => i.kind)).toContain("image/svg+xml");
+  expect(diagrams.map((i) => i.kind)).toContain("image/svg+xml");
   // The browser draws the diagram as an image of its own.
   const size = await page.evaluate(
     async (svg) => {
@@ -82,23 +64,13 @@ test("Rzk checks a file, shows a hole's goal and a diagram, answers hover and co
       await drawn.decode();
       return [drawn.naturalWidth, drawn.naturalHeight];
     },
-    parts.diagrams.find((i) => i.kind === "image/svg+xml")?.data as string,
+    diagrams.find((i) => i.kind === "image/svg+xml")?.data as string,
   );
   expect(size).toEqual([224, 240]);
 
-  // Hover: a definition with its type, from Rzk's language server.
-  const hover = await page.evaluate((uri) => window.harness.hover("rzk", uri, 4, 10), URI);
-  expect(JSON.stringify(hover)).toContain("(n : nat)");
-
-  // Completion: a definition of the file.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("#compute dou");
-  const options = page.locator(".cm-tooltip-autocomplete");
-  await expect(options).toContainText("double", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
-
   // A type error, without a run: Rzk's own, at the term it names.
-  await page.keyboard.type("ble nat\n");
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("#compute double nat\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toHaveText("double", {
     timeout: 30_000,
   });

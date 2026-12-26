@@ -6,7 +6,6 @@
  * Skipped where the package was not built in (PLAYGROUND_PACKAGES).
  */
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { testNotebook } from "./notebook.ts";
 import { FULL, NONE } from "./sites.ts";
 import type { Page } from "@playwright/test";
@@ -99,13 +98,6 @@ for (const [mode, site] of Object.entries(SITES)) {
       );
       expect(effects.result.status).toBe("ok");
       expect(printed(effects.streamed)).toContain("val r : int = 42");
-
-      await expectLongPrint(
-        page,
-        "ocaml",
-        "playground:///ocaml/long.ml",
-        `let () = print_string (String.make ${LONG} 'x')\n`,
-      );
 
       expect(errors).toEqual([]);
     });

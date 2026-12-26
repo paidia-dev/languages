@@ -1,5 +1,4 @@
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///lua/main.lua";
@@ -12,9 +11,7 @@ const PROGRAM = [
 
 test.skip(!hasPackage("lua"), "the Lua package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-test("Lua runs a program, answers hover and completion, and shows a syntax error", async ({
-  page,
-}) => {
+test("Lua runs a program, and shows a syntax error", async ({ page }) => {
   test.setTimeout(120_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("lua"));
@@ -47,73 +44,9 @@ test("Lua runs a program, answers hover and completion, and shows a syntax error
     .toBe("Lua Lua says HELLO\n");
   expect((await ran()).status).toBe("ok");
 
-  // A runtime error: status error, the message with its stack, a diagnostic at its line.
-  const boom = await page.evaluate(async () => {
-    const uri = "playground:///lua/boom.lua";
-    window.harness.open("lua", uri, 'print("before")\nlocal t = nil\nprint(t.x)\n');
-    const { streamed, result } = await window.harness.run("lua", uri);
-    return {
-      status: result.status,
-      text: JSON.stringify(streamed),
-      result: JSON.stringify(result),
-    };
-  });
-  expect(boom.status).toBe("error");
-  expect(boom.text).toContain("before");
-  expect(boom.result).toContain("main.lua:3: attempt to index a nil value");
-  expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
-
-  // Each run starts fresh.
-  const fresh = await page.evaluate(async () => {
-    const uri = "playground:///lua/fresh.lua";
-    window.harness.open("lua", uri, "print(leftover)\nleftover = 1\n");
-    await window.harness.run("lua", uri);
-    const { streamed } = await window.harness.run("lua", uri);
-    return JSON.stringify(streamed);
-  });
-  expect(fresh).toContain("nil");
-
-  // An error in the host's `io.write` names the program's line, and none of the host's frames.
-  const misuse = await page.evaluate(async () => {
-    const uri = "playground:///lua/misuse.lua";
-    window.harness.open("lua", uri, "print(1)\nio.write({})\n");
-    const { result } = await window.harness.run("lua", uri);
-    return JSON.stringify(result);
-  });
-  expect(misuse).toContain("main.lua:2: bad argument #1 to 'write'");
-  expect(misuse).not.toContain("prelude");
-
-  await expectLongPrint(
-    page,
-    "lua",
-    "playground:///lua/long.lua",
-    `io.write(string.rep("x", ${LONG}))\n`,
-  );
-
-  // The bytecode listing, with each instruction linked to its line.
-  const listing = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("lua", uri, "bytecode");
-    return JSON.stringify(result);
-  }, URI);
-  expect(listing).toContain("GETTABUP");
-  expect(listing).toContain("mappings");
-
-  // Hover: the signature of `string.rep`.
-  const hover = await page.evaluate((uri) => window.harness.hover("lua", uri, 0, 25), URI);
-  expect(JSON.stringify(hover)).toContain("string.rep (s, n [, sep])");
-
-  // Completion: the members of `string`.
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("string.rev");
-  // The popup's text, not the label's visibility: in the Nix sandbox WebKit gives a
-  // text-only span an empty box.
-  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("reverse", {
-    timeout: 30_000,
-  });
-  await page.keyboard.press("Escape");
-  await page.keyboard.insertText("\nx = = 1\n");
-
   // A syntax error: Lua's own message, under the text.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("x = = 1\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 
   // A page in German shows the package's titles in German (languages/titles.json).

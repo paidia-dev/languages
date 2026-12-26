@@ -24,9 +24,7 @@ test.skip(
   "the Rust package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("Rust shows a type error, answers hover, expands a macro, and completes a call", async ({
-  page,
-}) => {
+test("Rust shows a type error", async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("rust"));
@@ -41,40 +39,6 @@ test("Rust shows a type error, answers hover, expands a macro, and completes a c
 
   // The type error: `usize` is not `String`, underlined by rust-analyzer.
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 180_000 });
-
-  // Hover on `HashMap` in line 9: the standard library's type.
-  const line = 9;
-  const character = PROGRAM.split("\n")[line]?.indexOf("HashMap") ?? 0;
-  const hover = await page.evaluate(
-    ({ uri, line, character }) => window.harness.hover("rust", uri, line, character + 2),
-    { uri: URI, line, character },
-  );
-  expect(JSON.stringify(hover)).toContain("HashMap");
-
-  // Expand the macro at its call.
-  const call = 10;
-  const at = { line: call, character: (PROGRAM.split("\n")[call]?.indexOf("square!") ?? 0) + 2 };
-  const expanded = await page.evaluate(
-    ({ uri, at }) => window.harness.run("rust", uri, "expand", at),
-    { uri: URI, at },
-  );
-  expect(JSON.stringify(expanded.result)).toMatch(/2\s*\*\s*2/);
-
-  // A function comes with a place for each argument; Tab leads to the next.
-  await editor.locator(".cm-content").click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type(
-    "fn add(left: i32, right: i32) -> i32 { left + right }\nfn six() -> i32 { ad",
-  );
-  await expect(page.locator(".cm-tooltip-autocomplete li[aria-selected]")).toContainText("add", {
-    timeout: 60_000,
-  });
-  await page.waitForTimeout(200); // the list ignores Enter for a moment after it opens
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("2");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("4");
-  await expect(editor.locator(".cm-content")).toContainText("fn six() -> i32 { add(2, 4)");
 });
 
 test("Rust has nothing to run: Activate, then Refresh expands the macro at the cursor", async ({

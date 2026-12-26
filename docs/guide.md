@@ -136,7 +136,7 @@ A language touches these files, besides its own:
 | `languages/titles.json` | each title that no other package has yet (below, "Titles in other languages") |
 | `modules/flake-module.nix` | `<id>` in `packageIds`, from which the playgrounds of the browser tests, the demo site and its page of the language's examples are made |
 | `npm/sizes.json` | the size of its npm package ([npm.md](npm.md), "A new language"); a language whose directory has another name than its id, also a line in `modules/dev/npm.nix` |
-| `tests/<id>.spec.ts` | a spec: run, hover and an error in three browsers, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`). `test` comes from `tests/fixture.ts` and fails when the page breaks its policy; `openHarness` there opens the harness page, and `openPage` of `@paidia/core/testing` any other, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
+| `tests/<id>.spec.ts` | a spec: what a browser decides (L94), so a run, an error under the text, and a recursion without end, input or an endless program where the language has them, against the framework's harness page (`window.harness`, typed in `tests/harness.d.ts`). `test` comes from `tests/fixture.ts` and fails when the page breaks its policy; `openHarness` there opens the harness page, and `openPage` of `@paidia/core/testing` any other, never `page.goto`, which can wait for ever in WebKit; `tests/prepare.ts` serves every package of `packages.playgrounds`, so nothing else needs wiring |
 | `docs/plan.md` | a decision: the route, what works and what does not, sizes, and why |
 | `README.md` | a row of the languages' table (sizes in brotli, `nix build .#<id>`), and one of the input's if its run takes some |
 | `docs/guide.md` | a line in the list of routes above |
@@ -193,6 +193,9 @@ empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` p
 Where a program cannot wait, the worker calls `withoutInput` of `languages/ended.ts` at a read that finds nothing,
 and the language joins the list of `checks.no-input`.
 
+**A long print.** A language that runs programs joins the list of `checks.long-print`, with a program that prints
+17 Mi characters in `languages/long-print.check.ts`.
+
 **Files beside the code** (the framework's D179, D237). A language whose runs read them, and whose editor
 marks no code as wrong for using one, says `readsFiles: true` in its manifest, and has an example with
 `files`. The option `documentContext` of its conformance check is a program that has an error while a file is
@@ -242,8 +245,7 @@ and names it in `sideBySide` beside `run` if two runs can go on at once. Its tes
 - **It proves this** with an example "Tests" (`examples/tests.<ext>`, its `tests`, and the verdicts in
   `expected.check`), from which the kit also makes a check without tests and one without the code;
   `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts` (its `remote` for a package that runs on one),
-  and `checks.<id>-tests`; and
-  `expectVerdicts` of `tests/check-tests.ts` in its spec. Copy `python`'s.
+  and `checks.<id>-tests`. Copy `python`'s.
 
 **Titles in other languages** (the framework's D205; L70). A package's `source.json` or module gives the
 titles of its outputs, options, values, parts and groups in English. `languages/titles.json` has the same
@@ -275,7 +277,7 @@ its goals output follows the cursor (`follow: "cursor"`). `abella` does the same
 time, from states it keeps, and needs no `viewRange`. On the first example the kit checks
 that the manifest's features are the worker's, and the answers of `playground/step`,
 `playground/checking` and `playground/viewRange`; it skips `playground/inspect`, as it lists
-no goals kind. `tests/rocq.spec.ts` and `tests/abella.spec.ts` step in three browsers. The site
+no goals kind. `tests/abella.spec.ts` steps in three browsers. The site
 gives a package with `steps` the step controls. A checker that takes a module whole declares only
 `inspect` and gives the goals kind: `agda` after a check, from Agda's holes; its examples check
 (`verify.ts`) asks a name's detail.

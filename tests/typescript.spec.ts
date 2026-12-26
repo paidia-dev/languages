@@ -1,6 +1,4 @@
-import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
-import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
 
 const URI = "playground:///typescript/main.ts";
@@ -17,9 +15,7 @@ test.skip(
   "the TypeScript package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("TypeScript runs a program, answers hover, and checks strictly without the DOM", async ({
-  page,
-}) => {
+test("TypeScript runs a program, and checks strictly without the DOM", async ({ page }) => {
   test.setTimeout(120_000);
   await openHarness(page);
   await page.evaluate(() => window.harness.load("typescript"));
@@ -72,48 +68,10 @@ test("TypeScript runs a program, answers hover, and checks strictly without the 
   expect(worker.status).toBe("ok");
   expect(worker.text).toContain("got 7");
 
-  // The `js` output: the program without its types.
-  const js = await page.evaluate(async (uri) => {
-    const { result } = await window.harness.run("typescript", uri, "js");
-    return JSON.stringify(result);
-  }, URI);
-  expect(js).toContain("const greeting = ");
-  expect(js).not.toContain(": string");
-
-  // Hover: the language service's answer for `console`.
-  const hover = await page.evaluate((uri) => window.harness.hover("typescript", uri, 3, 2), URI);
-  expect(JSON.stringify(hover)).toContain("console");
-
   // Checked strictly and without the DOM: two errors under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("function f(x) { return document; }\n");
   await expect(editor.locator(".cm-lintRange-error")).toHaveCount(2, { timeout: 60_000 });
-
-  await expectLongPrint(
-    page,
-    "typescript",
-    "playground:///typescript/long.ts",
-    `console.log("x".repeat(${LONG}));\n`,
-  );
-
-  await expectVerdicts(page, "typescript", "playground:///typescript/check.ts", {
-    code: [
-      "const total = (xs?: number[]): number => {",
-      '  if (!xs) throw new RangeError("no numbers");',
-      "  return xs[0] ?? 0;",
-      "};",
-      "",
-    ].join("\n"),
-    tests: [
-      'import { test } from "node:test";',
-      'import assert from "node:assert/strict";',
-      'test("one", () => assert.equal(total([1]), 1));',
-      'test("two", () => assert.equal(total([1, 2]), 3));',
-      'test("none", () => { total(); });',
-      "",
-    ].join("\n"),
-    verdicts: ["ok one", "FAIL two: expected 3, got 1", "FAIL none: RangeError: no numbers"],
-  });
 });
 
 test("TypeScript's own server: inlay hints by default, signature help", async ({ page }) => {
