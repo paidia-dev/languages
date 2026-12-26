@@ -328,6 +328,33 @@ int main() {
 };
 
 const run = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+
+if (id === "cpp") {
+  // The worker's first requests: each comes while the first one waits for the library's module.
+  const outputs = ["run", "compile", "wasm", "llvm-ir", "preprocessed"];
+  const text = 'import std;\n#include "who.h"\nint main() { std::print(WHO); }\n';
+  const who = await Promise.all(
+    outputs.map(async (output) => {
+      const own = `#warning I am ${output}\n#define WHO "I am ${output}"\n`;
+      const files = [{ name: "who.h", text: own }];
+      const context = { firstLine: 0, codeStart: 0, afterLength: 0, files };
+      const uri = run.open(text, { uri: `playground:///who-${output}/main`, context });
+      const { items } = await run.produce(
+        { output, textDocument: { uri }, trigger: "run" },
+        TIMEOUT,
+      );
+      run.notify("textDocument/didClose", { textDocument: { uri } });
+      const said = items.map((i) => JSON.stringify(i.data)).join("");
+      return new Set([...said.matchAll(/I am ([\w-]+)/g)].map(([, name]) => name));
+    }),
+  );
+  expect(
+    "five playgrounds at once, each with its own file of the same name",
+    who.map((names) => [...names].join("+")).join(),
+    [outputs.join()],
+  );
+}
+
 for (const { name, output = "run", options, text, want } of [...both, ...own[id]]) {
   const uri = run.open(text, { uri: "playground:///check/behaviour" });
   const { status, items } = await run.produce(

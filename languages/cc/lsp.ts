@@ -10,6 +10,7 @@
  */
 import type { Position, Range } from "@paidia/protocol";
 import { type TextDocument, serve } from "@paidia/worker";
+import { others } from "../beside.ts";
 import {
   argumentStart,
   candidates,
@@ -36,14 +37,16 @@ function language(toolchain: Toolchain, { id, version }: Config) {
   /** What clang completes at a place of the document. */
   const complete = async (document: TextDocument, at: Position) => {
     const source = new Source(id, document.text);
-    const { stdout } = await toolchain.exclusive(() =>
-      toolchain.compile(source, ["-fsyntax-only"], completeAt(MAIN[id], source.place(at))),
-    );
+    const { stdout } = await toolchain.exclusive(() => {
+      toolchain.place(others(document.files, MAIN[id]));
+      return toolchain.compile(source, ["-fsyntax-only"], completeAt(MAIN[id], source.place(at)));
+    });
     return stdout;
   };
 
   const check = (document: TextDocument, signal: AbortSignal) =>
     toolchain.exclusive(async () => {
+      toolchain.place(others(document.files, MAIN[id]));
       const source = new Source(id, document.text);
       const ran = await toolchain.compile(source, ["-fsyntax-only"], READABLE);
       if (ran.stopped) return [stopped(ran.stopped, document.text)];

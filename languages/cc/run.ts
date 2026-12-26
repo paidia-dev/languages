@@ -1,6 +1,6 @@
 /**
  * The run worker of the C and C++ packages. `run` compiles the document with clang, links it with
- * lld (./toolchain.ts) and runs the program (./program.ts) with the reader's standard input and
+ * lld (./toolchain.ts), the sources beside the code too, and runs the program (./program.ts) with the reader's standard input and
  * arguments; what it writes is shown as it comes, and where a site gives no input text it asks the
  * reader for each line, if the browser can suspend the program (JSPI). The other outputs show what clang
  * says and makes on the way: its messages, and the preprocessed source, LLVM's IR and the WebAssembly
@@ -11,6 +11,7 @@
  */
 import type { Item, Range } from "@paidia/protocol";
 import { type Produced, type ProduceContext, serve } from "@paidia/worker";
+import { others } from "../beside.ts";
 import { endedWith } from "../ended.ts";
 import type { Ran } from "./commands.ts";
 import { pieces, READABLE } from "./diagnostics.ts";
@@ -18,7 +19,7 @@ import { linkerErrors } from "./linker.ts";
 import { llvmIr, preprocessed, wasmText } from "./listing.ts";
 import { runProgram } from "./program.ts";
 import { MAIN, Source } from "./source.ts";
-import { CHECKED, type Toolchain } from "./toolchain.ts";
+import { besideName, CHECKED, type Toolchain } from "./toolchain.ts";
 import { type Config, start } from "./worker.ts";
 
 /**
@@ -50,12 +51,19 @@ const said = ({ stderr }: Ran, source: Source): Item[] =>
   }));
 
 function outputs(toolchain: Toolchain, { id, version }: Config) {
+  /** The code as clang reads it. */
   const sourceOf = ({ document: { text, firstLine } }: ProduceContext) =>
     new Source(id, text, firstLine);
+  /** Runs `task` once the toolchain is free, with the files beside this code in their place. */
+  const inTurn = <T>({ document, signal }: ProduceContext, task: () => Promise<T>): Promise<T> =>
+    toolchain.exclusive(() => {
+      toolchain.place(others(document.files, MAIN[id]));
+      return task();
+    }, signal);
   /** A text that clang wrote. */
-  const text = (path: string) => new TextDecoder().decode(toolchain.output(path));
-  const compile = (source: Source, options: string[]) =>
-    toolchain.compile(source, options, [...READABLE, "-fcolor-diagnostics"]);
+  const text = (path: string) => besideName(new TextDecoder().decode(toolchain.output(path)));
+  const shown = [...READABLE, "-fcolor-diagnostics"];
+  const compile = (source: Source, options: string[]) => toolchain.compile(source, options, shown);
 
   /** An error of ours in clang's style. */
   const error = (place: string, kind: string, message: string, range?: Range): Item => ({
@@ -66,10 +74,10 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     ...(range ? { source: range } : {}),
   });
 
-  /** Why lld made no program of `main.o`. */
-  const unlinked = async (said: string, source: Source): Promise<Item[]> => {
+  /** Why lld made no program of `main.o` and the `objects` beside it. */
+  const unlinked = async (said: string, source: Source, objects: string[]): Promise<Item[]> => {
     // clang's driver would drop the option as `--no-demangle`.
-    const { stderr } = await toolchain.link("main.o", ["-Wl,-no-demangle"]);
+    const { stderr } = await toolchain.link("main.o", [...objects, "-Wl,-no-demangle"]);
     const lines = [OPTIMIZE, "-S", "-emit-llvm", LINES_ONLY, "-o", "listing"];
     const ir = (await compile(source, lines)).ok ? text("listing") : "";
     return linkerErrors(said, stderr, ir, source).map(({ message, place = "", range }) =>
@@ -81,15 +89,24 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     const { emit, print, step, stdin = "", argv = [], signal } = context;
     const source = sourceOf(context);
     step("compiling");
-    const program = await toolchain.exclusive(async () => {
+    const program = await inTurn(context, async () => {
       const compiled = await compile(source, [OPTIMIZE, ...CHECKED, "-c", "-o", "main.o"]);
       emit(said(compiled, source));
       if (!compiled.ok) return undefined;
-      const { program, stderr } = await toolchain.link("main.o");
+      const objects: string[] = [];
+      for (const name of toolchain.sources()) {
+        signal.throwIfAborted();
+        const { ran, object } = await toolchain.compileFile(name, [OPTIMIZE, ...CHECKED], shown);
+        emit(said(ran, source));
+        if (!ran.ok) return undefined;
+        objects.push(object);
+      }
+      const { program, stderr } = await toolchain.link("main.o", objects);
       // A warning of lld's: a function that is not what the code declares.
-      if (stderr !== "") emit(program ? [ansi("stderr", stderr)] : await unlinked(stderr, source));
+      if (stderr !== "")
+        emit(program ? [ansi("stderr", stderr)] : await unlinked(stderr, source, objects));
       return program;
-    }, signal);
+    });
     if (!program) return "error";
     signal.throwIfAborted();
     step("the program");
@@ -99,14 +116,16 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
       args: [MAIN[id].replace(/\..*/, ""), ...argv],
       stdin,
       ask: () => context.input(),
+      files: others(context.document.files, MAIN[id]),
       write: (fd, bytes) => {
         const stream = fd === 1 ? "stdout" : "stderr";
         print(stream, decoders[stream].decode(bytes, { stream: true }));
       },
       // Sends what was printed.
       beforeSleep: () => emit([]),
-      onUndefined: (message, file, line, column) => {
+      onUndefined: (message, path, line, column) => {
         undefinedBehaviour = true;
+        const file = besideName(path);
         const place = file === "" ? "" : `${file}:${line}:${column}`;
         const at = source.position(file, line, column);
         emit([ending(error(place, "runtime error", message, at && source.token(at)))]);
@@ -123,7 +142,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
   /** clang's own text, with its lines of source: what the editor's diagnostics are made of. */
   const messages = async (context: ProduceContext): Promise<Produced> => {
     const source = sourceOf(context);
-    const ran = await toolchain.exclusive(() => compile(source, ["-fsyntax-only"]), context.signal);
+    const ran = await inTurn(context, () => compile(source, ["-fsyntax-only"]));
     return { status: ran.ok ? "ok" : "error", items: said(ran, source) };
   };
 
@@ -134,18 +153,18 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
       const source = sourceOf(context);
       // The choice "o2" is -O2; the preprocessed source has none.
       const optimize = context.options["optimize"]?.replace(/^o/, "-O");
-      return toolchain.exclusive(async () => {
+      return inTurn(context, async () => {
         const ran = await compile(source, [optimize ?? OPTIMIZE, ...action, "-o", "listing"]);
         return ran.ok
           ? { status: "ok", items: [show(text("listing"), source)] }
           : { status: "error", items: said(ran, source) };
-      }, context.signal);
+      });
     };
 
   serve({
     name: id,
     version,
-    // While a program waits for a line, others compile and run: `exclusive` keeps the toolchain's files.
+    // While a program waits for a line, others compile and run: `inTurn` keeps the toolchain's files.
     sideBySide: ["run", "compile", "wasm", "llvm-ir", "preprocessed"],
     produce: {
       run,

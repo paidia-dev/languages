@@ -3,7 +3,7 @@ import { adapt, PAUSE_MS } from "./adapter.ts";
 
 type Json = Record<string, unknown>;
 
-function connected() {
+function connected(place = vi.fn(() => false)) {
   let deliver: (message: string) => void = () => {};
   const received: Json[] = [];
   const close = vi.fn();
@@ -23,6 +23,7 @@ function connected() {
       },
       command: (file, modules) => ["clang++", ...modules, file],
       opened: () => {},
+      place,
       close,
     },
   );
@@ -152,6 +153,95 @@ describe("adapt", () => {
         },
       ],
     ]);
+  });
+
+  it("puts the files beside the code into its directory, and tells an error in one by its name", async () => {
+    const place = vi.fn(() => true);
+    const { say, next, received, answer } = connected(place);
+    const files = [{ name: "dir/a b.h", text: "int x" }];
+    say({ method: "playground/documentContext", params: { textDocument: { uri }, files } });
+    say(open('#include "dir/a b.h"\n'));
+    await next();
+    expect(place).toHaveBeenCalledWith("/a/main", files);
+    await next();
+    say(change(2, '#include "dir/a b.h"\n'));
+    expect((await next()).params["forceRebuild"]).toBe(true);
+    const at = (line: number) => ({ start: { line, character: 0 }, end: { line, character: 1 } });
+    const header = "file:///a/main/dir/a%20b.h";
+    const related = { location: { uri: header, range: at(4) }, message: "Error occurred here" };
+    const diagnostics = [
+      { range: at(0), message: "In included file: expected ';'", relatedInformation: [related] },
+    ];
+    answer({ method: "textDocument/publishDiagnostics", params: { uri: file, diagnostics } });
+    expect(received.at(-1)).toMatchObject({
+      params: { diagnostics: [{ range: at(0), message: "dir/a b.h:5: expected ';'" }] },
+    });
+    answer({ id: 3, result: { uri: header } });
+    expect(received.at(-1)).toMatchObject({
+      result: { uri: "playground:///a/dir/a%20b.h" },
+    });
+  });
+
+  it("opens a document with the files it came with, though others are told since", async () => {
+    const place = vi.fn(() => false);
+    const { say, next } = connected(place);
+    const context = (text: string) => ({
+      method: "playground/documentContext",
+      params: { textDocument: { uri }, files: [{ name: "a.h", text }] },
+    });
+    say(context("one"));
+    say(open("int x;"));
+    say(context("two"));
+    say(change(2, "int x;"));
+    await next();
+    expect(place).toHaveBeenLastCalledWith("/a/main", [{ name: "a.h", text: "one" }]);
+    await next();
+    expect((await next()).params["forceRebuild"]).toBe(true);
+    expect(place).toHaveBeenLastCalledWith("/a/main", [{ name: "a.h", text: "two" }]);
+  });
+
+  it("gives a document that was closed no file until it is told of one, and never its own name", async () => {
+    const place = vi.fn(() => false);
+    const { say, next } = connected(place);
+    const files = [{ name: "a.h", text: "" }];
+    const all = [...files, { name: "main.cpp", text: "" }];
+    say({ method: "playground/documentContext", params: { textDocument: { uri }, files: all } });
+    say(open("int x;"));
+    await next();
+    expect(place).toHaveBeenLastCalledWith("/a/main", files);
+    say({ method: "textDocument/didClose", params: { textDocument: { uri } } });
+    say(open("int x;"));
+    for (let n = 0; n < 4; n++) await next();
+    expect(place).toHaveBeenCalledTimes(3);
+    expect(place).toHaveBeenLastCalledWith("/a/main", []);
+  });
+
+  it("renames a name of a header there too, so that the host refuses it", async () => {
+    const { say, next, received, answer } = connected();
+    const files = [{ name: "a.h", text: "int twice(int);" }];
+    say({ method: "playground/documentContext", params: { textDocument: { uri }, files } });
+    say(open("int y = twice(1);"));
+    await next();
+    await next();
+    const at = (line: number) => ({ start: { line, character: 4 }, end: { line, character: 9 } });
+    const header = "file:///a/main/a.h";
+    const rename = async (id: number, from: string) => {
+      const params = { textDocument: { uri }, position: at(0).start, newName: "dbl" };
+      say({ id, method: "textDocument/rename", params });
+      for (const method of ["textDocument/definition", "textDocument/declaration"]) {
+        const asked = await next();
+        expect(asked.method).toBe(method);
+        answer({ id: asked.id, result: [{ uri: from, range: at(0) }] });
+      }
+      await next();
+      answer({ id, result: { changes: { [file]: [{ range: at(0), newText: "dbl" }] } } });
+      const { result } = received.at(-1) as { result: { changes: object } };
+      return Object.keys(result.changes);
+    };
+    expect(await rename(1, header)).toEqual([uri, "playground:///a/a.h"]);
+    expect(await rename(2, file)).toEqual([uri]);
+    expect(await rename(3, "file:///sysroot/include/stdio.h")).toEqual([uri]);
+    expect(received).toHaveLength(3);
   });
 
   it("answers under the package's name, as the worker without clangd does", () => {

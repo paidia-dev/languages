@@ -42,6 +42,8 @@ export async function runProgram(
     stdin: string;
     /** Asks the reader for a line of input, where there is no `stdin`. */
     ask: () => Promise<string | null>;
+    /** The files that are there when it starts, in its working directory. */
+    files?: readonly { name: string; text: string }[];
     write: (stream: 1 | 2, bytes: Uint8Array) => void;
     beforeSleep: () => void;
     /** The program is one for wasm64 (../wasi.ts). */
@@ -55,13 +57,15 @@ export async function runProgram(
   const flush = () => wasi.run(instance, "flush");
   const clock = timeOfDay();
   const { ask, ...given } = options;
+  const files = new Files(ROOM, clock);
+  for (const { name, text } of options.files ?? []) files.write(name, text);
   const wasi = new Wasi({
     ...given,
     write: (stream, bytes) => {
       if (stream === 2) flush();
       options.write(stream, bytes);
     },
-    files: new Files(ROOM, clock),
+    files,
     timeOfDay: clock,
     stdin: { rest: new TextEncoder().encode(options.stdin) },
     ...(options.stdin === ""

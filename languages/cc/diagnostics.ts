@@ -167,6 +167,10 @@ export function noted(message: string, code = ""): string {
   return `\n${message}: ${shown.length > 80 ? `${shown.slice(0, 80)}…` : shown}`;
 }
 
+/** What is wrong at a line of a file beside the code, for a mark at the `#include` that leads there. */
+export const inHeader = (file: string, line: number, message: string): string =>
+  `${file}:${line}: ${message}`;
+
 /** clang's diagnostics as the editor's: each error or warning, with its notes in its message. */
 export function parse(output: string, source: Source): Found[] {
   const found: Found[] = [];
@@ -197,7 +201,11 @@ export function parse(output: string, source: Source): Found[] {
       range: range ?? includeOf(source, said) ?? { start: TOP, end: TOP },
       severity: SEVERITY[said.severity],
       source: "clang",
-      message,
+      // The library's own files have a path from the root.
+      message:
+        range || !said.included || said.file.startsWith("/")
+          ? message
+          : inHeader(said.file, said.line, message),
       ...(code === undefined ? {} : { code }),
       fixes: fix ? [fix] : [],
     };

@@ -7,6 +7,11 @@
  *   `compilationDatabaseChanges`. LSP's URI fields are rewritten both ways; a place outside the
  *   documents (a header) reaches the host as `playground://outside/`, as the framework's bridges
  *   do (its D99).
+ * - **Files beside the code** are in the document's directory in clangd's memory, where `#include "…"`
+ *   finds them. A place in one has the document's URI with its name (the framework's docs/protocol.md
+ *   §4.2); an error in one is at the `#include`, with the file's name and line. A source beside the code is
+ *   compiled at a run only. clangd renames in the document alone: where a header beside the code has the
+ *   name, the answer gets the edit there too, and the host, which changes the document only, refuses it whole.
  * - **One thing at a time.** clangd runs without threads and does each message to its end before
  *   it asks for the next (`next`), so the messages wait here, where those that came meanwhile can
  *   still be spared: of several changes to a document with nothing between them only the last
@@ -28,8 +33,10 @@
  */
 import { type Range, renameUris } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
+import { others } from "../beside.ts";
 import { staysHere } from "../native-server.ts";
-import { NOTES, noted, stopped } from "./diagnostics.ts";
+import type { BesideFiles } from "./beside.ts";
+import { inHeader, NOTES, noted, stopped } from "./diagnostics.ts";
 
 const HOST = "playground:///";
 const OUTSIDE = "playground://outside/";
@@ -44,6 +51,10 @@ const NONNULL = /(\*(?:(?:__)?restrict)?)(?: _Nonnull)+/g;
 const CANCELLED = -32800;
 /** The id of the `initialize` that a new clangd gets: the host has its answer already. */
 const AGAIN = "again";
+const RENAME = "textDocument/rename";
+/** What clangd is asked before a rename, under ids of the adapter's own: where the name is from. */
+const ORIGINS = ["textDocument/definition", "textDocument/declaration"];
+const isOwn = (id: unknown) => typeof id === "string" && ORIGINS.includes(id);
 
 type Json = Record<string, unknown>;
 
@@ -67,6 +78,16 @@ interface Document {
   refused?: boolean;
 }
 
+interface Place {
+  uri: string;
+  range: Range;
+}
+
+interface WorkspaceEdit {
+  changes?: Record<string, object[]>;
+  documentChanges?: object[];
+}
+
 interface Item {
   label: string;
   labelDetails?: { detail?: string };
@@ -85,6 +106,8 @@ export interface Program {
   command(file: string, modules: string[]): string[];
   /** Called with the path of a document's text when it opens: its directory has to exist. */
   opened(path: string): void;
+  /** Puts the files beside a document into its directory; whether something changed there. */
+  place(directory: string, files: BesideFiles): boolean;
   close(): void;
 }
 
@@ -100,9 +123,23 @@ function complete({ labelDetails, ...item }: Item): Item {
   return { ...item, detail: `${type} ${item.label}${parameters}`.trim() };
 }
 
+/** What clangd puts before an error of a header, at the `#include` that leads to it. */
+const IN_HEADER = /^In included file: /;
+
+const directoryOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+const encoded = (name: string) => name.split("/").map(encodeURIComponent).join("/");
+
 /** A diagnostic of the document `uri` with its notes in its message. */
 function withNotes({ relatedInformation, ...of }: Published, uri: string, text: string): Published {
   const lines = text.split(/\r\n|\r|\n/);
+  const directory = `${directoryOf(uri)}/`;
+  const [first] = relatedInformation ?? [];
+  if (first && IN_HEADER.test(of.message) && first.location.uri.startsWith(directory)) {
+    const { uri: header, range } = first.location;
+    const name = decodeURIComponent(header.slice(directory.length));
+    const message = of.message.replace(IN_HEADER, "");
+    return { ...of, message: inHeader(name, range.start.line + 1, message) };
+  }
   const notes = (relatedInformation ?? []).map(({ location, message }) => {
     const { line } = location.range.start;
     return noted(message, location.uri === uri && line !== of.range.start.line ? lines[line] : "");
@@ -125,7 +162,7 @@ export interface Server {
 /** Connects `host` to clangd. */
 export function adapt(
   host: Endpoint,
-  { serverInfo, main, modules, command, opened, close }: Program,
+  { serverInfo, main, modules, command, opened, place, close }: Program,
 ): Server {
   const queue: Json[] = [];
   /** The host's `initialize`, as clangd got it. */
@@ -134,13 +171,27 @@ export function adapt(
   let current: Json | undefined;
   /** The host's open documents by clangd's URI. */
   const documents = new Map<string, Document>();
+  /** The files beside them, by the host's URI, and those of each message with a text, which waits its turn. */
+  const beside = new Map<string, BesideFiles>();
+  const told = new Map<string, BesideFiles>();
+  const filesWith = new WeakMap<Json, BesideFiles>();
+  /** Where the name is from that is about to change, as clangd answered `ORIGINS`. */
+  let origins: Place[] = [];
   /** The changed documents whose diagnostics are not asked for yet. */
   const unchecked = new Set<string>();
   let arrived = () => {};
 
   const path = (uri: string) => `/${uri.slice(HOST.length).replace(/\.\w+$/, "")}/${main}`;
   const toServer = (uri: string) => (uri.startsWith(HOST) ? `file://${path(uri)}` : uri);
-  const toHost = (uri: string) => documents.get(uri)?.uri ?? OUTSIDE;
+  const toHost = (uri: string) => {
+    const own = documents.get(uri);
+    if (own) return own.uri;
+    for (const [server, document] of documents)
+      for (const { name } of beside.get(document.uri) ?? [])
+        if (uri === `${directoryOf(server)}/${encoded(name)}`)
+          return `${directoryOf(document.uri)}/${encoded(name)}`;
+    return OUTSIDE;
+  };
   const documentOf = (message: Json) =>
     (message["params"] as { textDocument?: { uri: string } & Partial<Document> } | undefined)
       ?.textDocument;
@@ -149,6 +200,11 @@ export function adapt(
   host.listen((text) => {
     const message = JSON.parse(text) as Json;
     if (message["method"] === "exit") return close();
+    if (message["method"] === "playground/documentContext") {
+      const about = message["params"] as { textDocument: { uri: string }; files: BesideFiles };
+      told.set(about.textDocument.uri, others(about.files, main));
+      return;
+    }
     if (staysHere(message, post)) return;
     if (message["method"] === "$/cancelRequest") {
       const { id } = message["params"] as { id: unknown };
@@ -157,6 +213,9 @@ export function adapt(
       queue.splice(at, 1);
       return post({ id, error: { code: CANCELLED, message: "cancelled" } });
     }
+    // What is told of a document holds until it closes.
+    if (message["method"] === "textDocument/didClose") told.delete(documentOf(message)?.uri ?? "");
+    filesWith.set(message, told.get(documentOf(message)?.uri ?? "") ?? []);
     queue.push(message);
     arrived();
   });
@@ -236,6 +295,8 @@ export function adapt(
     if (method === "textDocument/didClose" && uri !== undefined) {
       documents.delete(uri);
       unchecked.delete(uri);
+      beside.delete(about?.uri ?? "");
+      place(directoryOf(path(about?.uri ?? "")), []);
       if (before?.open) ready.push(changed);
       return;
     }
@@ -251,6 +312,12 @@ export function adapt(
       }
       const isNew = before && !before.open;
       if (isNew) open(before);
+      if (method === RENAME) {
+        origins = [];
+        const { textDocument, position } = changed["params"] as Json;
+        for (const method of ORIGINS)
+          ready.push({ jsonrpc: "2.0", id: method, method, params: { textDocument, position } });
+      }
       // Opening a document checks it.
       if (!isNew || method !== "textDocument/didChange") ready.push(changed);
       return;
@@ -272,6 +339,11 @@ export function adapt(
       checked: before?.checked,
     };
     documents.set(uri, document);
+    const files = filesWith.get(message) ?? [];
+    beside.set(about.uri, files);
+    const moved = place(directoryOf(path(about.uri)), files);
+    // Else clangd takes a header that was missing for one that stays so, and is silent about a text it knows.
+    if (moved || before?.text === text) params["forceRebuild"] = true;
     if (!isChange || !before?.open) return open(document);
     params["wantDiagnostics"] = false;
     if (before.modules.join() !== imported.join()) ready.push(commandFor(document));
@@ -299,6 +371,18 @@ export function adapt(
     });
   };
 
+  /** Adds to the edits of a rename those in the files beside the code that the name is from. */
+  const renamed = (rename: Json, edit: WorkspaceEdit | null | undefined) => {
+    const { textDocument, newName: newText } = rename["params"] as Json & { textDocument: Place };
+    for (const { uri, range } of origins) {
+      if (!edit || uri === textDocument.uri || toHost(uri) === OUTSIDE) continue;
+      const edits = [{ range, newText }];
+      if (edit.documentChanges)
+        edit.documentChanges.push({ textDocument: { uri, version: null }, edits });
+      else edit.changes = { ...edit.changes, [uri]: edits };
+    }
+  };
+
   /** clangd has done its last message to the end. */
   const done = () => {
     const uri = current && documentOf(current)?.uri;
@@ -321,7 +405,8 @@ export function adapt(
       const uri = lost.map((message) => documentOf(message)?.uri).find((uri) => uri !== undefined);
       const document = documents.get(uri ?? "");
       if (!started || uri === undefined || !document) return false;
-      for (const { id, method } of lost) if (id !== undefined && method) post({ id, result: null });
+      for (const { id, method } of lost)
+        if (id !== undefined && method && !isOwn(id)) post({ id, result: null });
       for (const each of documents.values()) each.open = false;
       document.refused = true;
       unchecked.delete(uri);
@@ -338,6 +423,12 @@ export function adapt(
     answer: (sent) => {
       const message = JSON.parse(sent.replace(NONNULL, "$1")) as Json;
       if (message["id"] === AGAIN) return;
+      if (isOwn(message["id"])) {
+        if (Array.isArray(message["result"])) origins.push(...(message["result"] as Place[]));
+        return;
+      }
+      if (current?.["method"] === RENAME && message["id"] === current["id"])
+        renamed(current, message["result"] as WorkspaceEdit | null | undefined);
       const result = message["result"] as
         | { capabilities?: Json; serverInfo?: Json; items?: Item[] }
         | undefined;

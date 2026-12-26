@@ -6012,3 +6012,9 @@ reader saw the files, and an `import` of one failed.
   The names are a bundler's, as the editor's settings have them, and Node.js's `./greet.ts`. The calls of an error name
   the files. A `.json` file is its value, with `with { type: "json" }` or without. No other file can be read: there is
   no `fetch`.
+- **C and C++.** The files are in a directory of their own, which `#include "…"` searches first and `<…>` does not. An
+  error in a header is said at the `#include` that leads to it. In C a `.c` file, in C++ a `.cpp`, `.cc` or
+  `.cxx` file is compiled and linked at a run; C++ takes no `.c` file. The editor does not compile it, so what is wrong in
+  one is said by the run alone. `#embed` finds the files too. A rename of a name that a header declares has an edit in the
+  header, so the page refuses it whole: clangd by itself would change the code and not the header. What was
+  compiled is kept while no file changes. A program finds the files in its directory, each run as they were written.

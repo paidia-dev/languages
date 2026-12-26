@@ -311,6 +311,8 @@ let
         inherit root;
         fileset = lib.fileset.unions (
           map (name: root + "/${name}.ts") [
+            "beside"
+            "cc/beside"
             "cc/commands"
             "cc/modules"
             "cc/source"

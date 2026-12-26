@@ -11,7 +11,11 @@
  * then reads the reader's own lines only. The standard library's modules (`import std;`) take several
  * times as long: they are compiled when the package is built (./modules.ts), and loaded when a
  * text first imports them.
+ *
+ * The files beside the code are in a directory of their own, `/beside`, where no name of theirs is one
+ * of the toolchain's; what clang and lld say of them has their names alone.
  */
+import { Beside, type BesideFiles, SOURCES } from "./beside.ts";
 import { Commands, NESTED, type Ran } from "./commands.ts";
 import { type LanguageId, MAIN, type Source, splitHead } from "./source.ts";
 import { untar } from "./tar.ts";
@@ -106,6 +110,12 @@ const LINK_CPP = [
   "-Wl,--wrap=_ZNSt3__220__atomic_wait_nativeILm8EEEvPKvS2_",
   "-Wl,--wrap=_ZNSt3__226__atomic_wait_global_tableEPKvx",
 ];
+/** Where the files beside the code are, and what tells clang so. */
+const BESIDE = "/beside";
+const BESIDE_FLAGS = ["-iquote", BESIDE, `--embed-dir=${BESIDE}`, `-fmacro-prefix-map=${BESIDE}/=`];
+/** A text of clang's, lld's or the program's with the names that the reader knows. */
+export const besideName = (text: string): string => text.replaceAll(`${BESIDE}/`, "");
+
 /** The names for precompiled heads: one more than are kept, those of a page's playgrounds. */
 const HEADS = [1, 2, 3, 4, 5].map((n) => `head-${n}`);
 /**
@@ -162,6 +172,9 @@ export class Toolchain extends Commands {
   readonly #heads = new Map<string, string>();
   /** The last head that cannot be used: clang says something about it. */
   #refused = "";
+  readonly #beside = new Beside(this.files, BESIDE);
+  /** What clang said of the files that it compiled, by name, and for which files and options. */
+  readonly #compiled = new Map<string, { key: string; ran: Ran }>();
 
   /** `load` gives a file of the package: a module of the standard library, when it is needed. */
   constructor(
@@ -181,6 +194,33 @@ export class Toolchain extends Commands {
   async version(): Promise<string> {
     const { stdout } = await this.run(["clang", "--version"]);
     return /version (\S+)/.exec(stdout)?.[1] ?? "";
+  }
+
+  /** Puts the files beside the code in their place: for what is compiled from now on. */
+  place(files: BesideFiles): void {
+    this.#beside.place(files);
+  }
+
+  /** Those of them that are compiled by themselves. */
+  sources(): string[] {
+    return this.#beside.names.filter((name) => SOURCES[this.language].test(name));
+  }
+
+  /** Compiles one of them to an object file, unless that is there: what clang said, and the object. */
+  async compileFile(name: string, options: string[], frontend: string[] = []) {
+    const path = `${BESIDE}/${name}`;
+    const object = `${path}.o`;
+    const key = [this.#beside.key, ...options].join("\0");
+    const known = this.#compiled.get(name);
+    if (known?.key === key) return { ran: known.ran, object };
+    const text = new TextDecoder().decode(this.files.read(path));
+    const modules = await modulesOf(this.language, text, this.files, this.#load);
+    const ran = await this.drive(
+      [...modules, ...options, path, "-c", "-o", object],
+      [...(modules.length > 0 ? UNCHECKED : []), ...frontend],
+    );
+    this.#compiled.set(name, { key, ran });
+    return { ran, object };
   }
 
   /**
@@ -230,8 +270,10 @@ export class Toolchain extends Commands {
 
   /** The name of the head's files, precompiled if it is not one of the last; undefined: not used. */
   async #precompiled(head: string): Promise<string | undefined> {
-    if (head === "" || head === this.#refused) return undefined;
-    let name = this.#heads.get(head);
+    // A head that includes a file beside the code is another one when a file has another text.
+    const key = /#\s*include\s*"/.test(head) ? `${head}\0${this.#beside.key}` : head;
+    if (head === "" || key === this.#refused) return undefined;
+    let name = this.#heads.get(key);
     if (!name) {
       const used = [...this.#heads.values()];
       name = HEADS.find((n) => !used.includes(n)) as string;
@@ -241,12 +283,12 @@ export class Toolchain extends Commands {
       const { ok, stderr } = await this.drive(compile);
       // With a warning or an error it is not used: the compiler then says it again, in its place.
       if (!ok || stderr !== "") {
-        this.#refused = head;
+        this.#refused = key;
         return undefined;
       }
     }
-    this.#heads.delete(head);
-    this.#heads.set(head, name);
+    this.#heads.delete(key);
+    this.#heads.set(key, name);
     const [oldest] = this.#heads.keys();
     if (this.#heads.size === HEADS.length) this.#heads.delete(oldest as string);
     return name;
@@ -258,7 +300,7 @@ export class Toolchain extends Commands {
     const key = options.join("\0");
     let commands = this.#commands.get(key);
     if (!commands) {
-      const ran = await this.run([driver, "-###", ...FLAGS, ...flags, ...options]);
+      const ran = await this.run([driver, "-###", ...FLAGS, ...flags, ...BESIDE_FLAGS, ...options]);
       if (!ran.ok) return ran;
       commands = ran.stderr
         .split("\n")
@@ -270,7 +312,7 @@ export class Toolchain extends Commands {
     for (const command of commands) {
       const ran = await this.run([...command, ...(command[1] === "-cc1" ? frontend : [])]);
       all.stdout += ran.stdout;
-      all.stderr += ran.stderr;
+      all.stderr += besideName(ran.stderr);
       all.ok = ran.ok;
       if (ran.stopped) all.stopped = ran.stopped;
       if (!ran.ok) break;

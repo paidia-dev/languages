@@ -13,6 +13,7 @@
 import { encodeFrame, FrameDecoder } from "@paidia/protocol";
 import type { Endpoint } from "@paidia/worker";
 import { adapt } from "./adapter.ts";
+import { Beside } from "./beside.ts";
 import { whyStopped } from "./commands.ts";
 import { MAIN } from "./source.ts";
 import { untar } from "./tar.ts";
@@ -72,12 +73,22 @@ configured(async ({ id, version }) => {
   files.write(".clangd", SETTINGS);
 
   const { driver, flags } = LANGUAGE[id];
+  const places = new Map<string, Beside>();
   const server = adapt(host, {
     serverInfo: { name: id, version },
     main: MAIN[id],
     modules: (text) => modulesOf(id, text, files, load),
-    command: (file, modules) => [driver, ...FLAGS, ...flags, ...modules, file],
+    // `#embed "…"` looks beside the code by itself, `#embed <…>` as at a run.
+    command: (file, modules) => {
+      const beside = `--embed-dir=${file.slice(0, file.lastIndexOf("/"))}`;
+      return [driver, ...FLAGS, ...flags, beside, ...modules, file];
+    },
     opened: (path) => files.write(path, ""),
+    place: (directory, beside) => {
+      const placed = places.get(directory) ?? new Beside(files, directory);
+      places.set(directory, placed);
+      return placed.place(beside);
+    },
     close: () => scope.close(),
   });
 
