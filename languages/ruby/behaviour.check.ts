@@ -196,11 +196,13 @@ await check("files have times, rights and locks", async () => {
       'FileUtils.touch("w", mtime: Time.at(1000)); puts File.mtime("w").to_i',
       'File.write("w", "2", mode: "a"); puts File.read("w"), File.mtime("w").to_i > 1000',
       'Dir.mkdir("d"); puts((Dir.mkdir("d") rescue $!.class))',
+      'File.link("w", "h"); File.write("h", "3"); puts File.read("w"), File.stat("w").nlink',
+      'puts((File.link("w", "h") rescue $!.class))',
       "",
     ].join("\n"),
   );
   assert.equal(err, "");
-  assert.equal(out, "hi\nb\n1\ntrue\ntrue\n1000\n12\ntrue\nErrno::EEXIST\n");
+  assert.equal(out, "hi\nb\n1\ntrue\ntrue\n1000\n12\ntrue\nErrno::EEXIST\n3\n2\nErrno::EEXIST\n");
 });
 
 await check("an exception is at its place, with the columns Ruby knows", async () => {

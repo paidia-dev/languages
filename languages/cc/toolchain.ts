@@ -15,7 +15,7 @@
 import { Commands, NESTED, type Ran } from "./commands.ts";
 import { type LanguageId, MAIN, type Source, splitHead } from "./source.ts";
 import { untar } from "./tar.ts";
-import type { Files } from "./wasi.ts";
+import type { Files } from "../wasi.ts";
 
 /**
  * How deep a C++ template may use itself, and a `constexpr` function call itself. clang allows 1024

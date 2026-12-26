@@ -1,8 +1,8 @@
 /**
- * Runs the reader's program, a WebAssembly module that Flang and lld made, on the WASI host of the C
- * package (../cc/wasi.ts) with files of its own, and puts what ended it into words.
+ * Runs the reader's program, a WebAssembly module that Flang and lld made, on the languages'
+ * WASI host (../wasi.ts) with files of its own, and puts what ended it into words.
  */
-import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../cc/wasi.ts";
+import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
 import { programModule } from "../program-module.ts";
 import { MAIN } from "./source.ts";
 
@@ -53,19 +53,19 @@ export async function runProgram(
   // Where a scratch file goes, and `/dev/null`, a file like another here.
   for (const name of ["tmp", "dev"]) files.root.entries.set(name, files.directory());
   const { ask, ...given } = options;
-  const waits = canWait && options.stdin === "";
   const wasi = new Wasi({
     ...given,
     args: [MAIN.replace(/\..*/, ""), ...options.args],
     files,
     timeOfDay: clock,
     stdin: { rest: new TextEncoder().encode(options.stdin) },
-    ...(waits ? { ask } : {}),
+    ...(options.stdin === "" ? { ask } : {}),
   });
   const instance = await WebAssembly.instantiate(programModule(program), {
     wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
   });
-  const ended = waits ? await wasi.runWaiting(instance) : wasi.run(instance);
+  // Also with an input text: in Chromium a program that can wait has a larger stack.
+  const ended = canWait ? await wasi.runWaiting(instance) : wasi.run(instance);
   // A parent process sees 8 bits of it.
   if ("status" in ended) return { status: ended.status & 0xff };
   // The stack lies below everything else: one that is full leaves the memory.

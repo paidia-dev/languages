@@ -133,7 +133,7 @@ let
           ../../languages/cc/commands.ts
           ../../languages/cc/source.ts
           ../../languages/cc/tar.ts
-          ../../languages/cc/wasi.ts
+          ../../languages/wasi.ts
           (root + "/compiler.ts")
           (root + "/libraries.ts")
           (root + "/order.ts")
@@ -301,7 +301,7 @@ in
             ../../languages/cc/listing.ts
             ../../languages/cc/source.ts
             ../../languages/cc/tar.ts
-            ../../languages/cc/wasi.ts
+            ../../languages/wasi.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
             ../../languages/program-module.ts

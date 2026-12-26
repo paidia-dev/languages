@@ -1,8 +1,8 @@
 /**
- * Runs the reader's program, a WebAssembly module that Zig made, on the WASI host of the C package
- * (../cc/wasi.ts) with files of its own, and puts what ended it into words.
+ * Runs the reader's program, a WebAssembly module that Zig made, on the languages' WASI host
+ * (../wasi.ts) with files of its own, and puts what ended it into words.
  */
-import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../cc/wasi.ts";
+import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
 import type { Beside } from "./source.ts";
 
 /** What a program may keep in files: they are in the worker's memory. */

@@ -11,7 +11,6 @@
 import { execFileSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Directory, type Inode } from "@bjorn3/browser_wasi_shim";
 import {
   buildLibraries,
   type Given,
@@ -21,7 +20,7 @@ import {
   Refused,
 } from "../libraries-build.ts";
 import { pack } from "../pack.ts";
-import { addFiles, type Bundle, readFile, runProgram, Trap } from "./engine.ts";
+import { addFiles, type Bundle, newFiles, readFile, runProgram, Trap } from "./engine.ts";
 import { startServer } from "./server.ts";
 import { SIGNATURES, type SiteLibrary, siteOf } from "./site.ts";
 
@@ -128,7 +127,7 @@ await buildLibraries(async ({ libraries, sources }, [wasm, bundles, ruby]) => {
 
   /** What Ruby says against `require`, run as a page runs a program; nothing if it can. */
   const wrong = (feature: string, from: readonly Library[]): string | undefined => {
-    const root = new Map<string, Inode>([["tmp", new Directory(new Map())]]);
+    const root = newFiles();
     addFiles(root, own);
     for (const { files } of from) addFiles(root, Object.fromEntries(files));
     addFiles(root, {

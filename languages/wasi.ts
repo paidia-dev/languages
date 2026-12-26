@@ -1,6 +1,6 @@
 /**
- * A WASI host (preview 1) for the C and C++ packages: for clang and lld, and for the reader's
- * program, each a module that imports `wasi_snapshot_preview1`.
+ * The WASI host (preview 1) of the languages: for a compiler, an interpreter or the reader's program,
+ * each a module that imports `wasi_snapshot_preview1`.
  *
  * The file system is a tree in memory, `Files`; a module sees it whole, at `/`, its working
  * directory, unless `preopens` says what it sees. There is no other: nothing reaches a disk or a
@@ -25,6 +25,7 @@ const E = {
   notdir: 54,
   notempty: 55,
   notsup: 58,
+  perm: 63,
   spipe: 70,
 } as const;
 
@@ -42,6 +43,7 @@ const LINUX: Record<number, number> = {
   [E.notdir]: 20,
   [E.notempty]: 39,
   [E.notsup]: 95,
+  [E.perm]: 1,
   [E.spipe]: 29,
 };
 
@@ -60,6 +62,10 @@ export interface File extends Times {
   /** The content is the first `size` bytes; the rest is room to grow. */
   data: Uint8Array;
   size: number;
+  /** How many names it has. */
+  links: number;
+  /** Takes each piece that a module writes, which the file then does not keep; valid during the call. */
+  told?: (bytes: Uint8Array) => void;
 }
 export interface Directory extends Times {
   type: "directory";
@@ -95,7 +101,7 @@ export class Files {
     return { type: "directory", id: ++this.#ids, entries: new Map(), ...this.#times() };
   }
   file(data: Uint8Array): File {
-    return { type: "file", id: ++this.#ids, data, size: data.length, ...this.#times() };
+    return { type: "file", id: ++this.#ids, data, size: data.length, links: 1, ...this.#times() };
   }
 
   /**
@@ -180,6 +186,8 @@ export interface Options {
   files: Files;
   /** The program's name, then its arguments. */
   args: string[];
+  /** The environment: the variables by their names. None unless given. */
+  env?: Record<string, string>;
   /** The time of day, if the files have the same clock. */
   timeOfDay?: () => bigint;
   /** The directories the module sees, by its names for them and their paths in `files`. */
@@ -189,10 +197,10 @@ export interface Options {
   /** The standard input: what is not read of it. */
   stdin?: { rest: Uint8Array };
   /**
-   * Gives the next line, without its end, once `stdin` is read; null if there is none. The module
+   * Gives more input once `stdin` is read: a line, without its end, or bytes; null at the end. The module
    * waits for it (`canWait`): `runWaiting` starts such a one.
    */
-  ask?: () => Promise<string | null>;
+  ask?: () => Promise<string | Uint8Array | null>;
   /** What the module writes to its standard output (1) and error (2); valid during the call. */
   write: (stream: 1 | 2, bytes: Uint8Array) => void;
   /**
@@ -224,13 +232,14 @@ interface Descriptor {
 
 /** JSPI: a module that waits for a promise. */
 const { Suspending, promising } = WebAssembly as unknown as {
-  Suspending?: new (call: (...args: never[]) => Promise<number>) => () => number;
+  Suspending?: new (call: (...args: never[]) => number | Promise<number>) => () => number;
   promising(call: unknown): () => Promise<void>;
 };
 /** Whether a module can wait in this browser. */
 export const canWait = Suspending !== undefined;
 
 type Functions = Record<string, (...args: never[]) => number>;
+type Waiting = Record<string, (...args: never[]) => number | Promise<number>>;
 
 export class Wasi {
   /** The status the module gave to `proc_exit`; undefined if it did not call it. */
@@ -244,6 +253,8 @@ export class Wasi {
   readonly #preopened: Uint8Array[] = [];
   #memory!: WebAssembly.Memory;
   #inputEnded = false;
+  /** Ends `runWaiting` with an error. */
+  #end: (error: unknown) => void = () => {};
 
   constructor(options: Options) {
     this.#options = options;
@@ -257,36 +268,21 @@ export class Wasi {
       open(directory);
       this.#preopened.push(new TextEncoder().encode(name));
     }
+    // Pointers and sizes of wasm64 come as `bigint`. No number is larger than a `number` can be but the
+    // time of a file, which no function of that library sets.
+    const numbers = (args: (number | bigint)[]) => args.map(Number) as never[];
+    const linux = (error: number) => LINUX[error] ?? error;
     this.imports = this.#functions();
-    if (options.ask && Suspending)
-      this.imports["fd_read"] = new Suspending(
-        async (fd: number, list: number, count: number, out: number) => {
-          if (this.#descriptors.get(fd)?.target === 0) await this.#fill();
-          return this.#read(fd, list, count, undefined, out);
-        },
+    if (options.wide)
+      for (const [name, call] of Object.entries(this.imports))
+        this.imports[name] = (...args: (number | bigint)[]) => linux(call(...numbers(args)));
+    if (!Suspending) return;
+    for (const [name, call] of Object.entries(this.#waiting()))
+      this.imports[name] = new Suspending(
+        options.wide
+          ? async (...args: (number | bigint)[]) => linux(await call(...numbers(args)))
+          : call,
       );
-    const { sleep } = options;
-    if (sleep && Suspending)
-      this.imports["poll_oneoff"] = new Suspending(
-        async (list: number, events: number, count: number, out: number) => {
-          if (count === 0) return E.inval;
-          const first = this.#soonest(list, count);
-          const wait = Number(first.until - this.#now(1)) / 1e6;
-          if (wait > 0) {
-            options.beforeSleep?.();
-            await sleep(wait);
-          }
-          return this.#wake(first, events, out);
-        },
-      );
-    if (!options.wide) return;
-    // Pointers and sizes come as `bigint`. No number is larger than a `number` can be but the time
-    // of a file, which no function of that library sets.
-    for (const [name, call] of Object.entries(this.imports))
-      this.imports[name] = (...args: (number | bigint)[]) => {
-        const error = call(...(args.map(Number) as never[]));
-        return LINUX[error] ?? error;
-      };
   }
 
   /**
@@ -303,24 +299,58 @@ export class Wasi {
     return { status: this.exitCode ?? 0 };
   }
 
-  /** The same for a module that waits for its input. */
-  async runWaiting(instance: WebAssembly.Instance): Promise<ReturnType<Wasi["run"]>> {
+  /**
+   * The same for a module that waits (`ask`, `sleep`). Where what it waits for fails, as at a Stop, the run
+   * ends with that error and the module never goes on: the destructors of a C++ program would run.
+   */
+  async runWaiting(
+    instance: WebAssembly.Instance,
+    entry = "_start",
+  ): Promise<ReturnType<Wasi["run"]>> {
     this.attach(instance);
+    const failed = new Promise<never>((_, reject) => {
+      this.#end = reject;
+    });
     try {
-      await promising(instance.exports["_start"])();
+      await Promise.race([promising(instance.exports[entry])(), failed]);
     } catch (error) {
       if (this.exitCode === undefined) return { error };
     }
     return { status: this.exitCode ?? 0 };
   }
 
-  /** Asks for a line of the standard input if all of it is read; not after its end. */
-  async #fill(): Promise<void> {
-    const { stdin, ask } = this.#options;
-    if (!stdin || !ask || stdin.rest.length > 0 || this.#inputEnded) return;
-    const line = await ask();
-    if (line === null) this.#inputEnded = true;
-    else stdin.rest = new TextEncoder().encode(`${line}\n`);
+  /** The functions that wait for a promise, in the place of those that do not. */
+  #waiting(): Waiting {
+    const { ask, sleep, stdin, beforeSleep } = this.#options;
+    /** What the module waits for, and gets only if it does not fail. */
+    const waitFor = <T>(given: Promise<T>): Promise<T> =>
+      given.catch((error) => {
+        this.#end(error);
+        return new Promise<never>(() => {});
+      });
+    const waiting: Waiting = {};
+    if (ask && stdin)
+      waiting["fd_read"] = (fd: number, list: number, count: number, out: number) => {
+        const read = () => this.#read(fd, list, count, undefined, out);
+        const asks =
+          this.#descriptors.get(fd)?.target === 0 && stdin.rest.length === 0 && !this.#inputEnded;
+        if (!asks) return read();
+        return waitFor(ask()).then((more) => {
+          if (more === null) this.#inputEnded = true;
+          else stdin.rest = typeof more === "string" ? new TextEncoder().encode(`${more}\n`) : more;
+          return read();
+        });
+      };
+    if (sleep)
+      waiting["poll_oneoff"] = (list: number, events: number, count: number, out: number) => {
+        if (count === 0) return E.inval;
+        const first = this.#soonest(list, count);
+        const wait = Number(first.until - this.#now(1)) / 1e6;
+        if (wait <= 0) return this.#wake(first, events, out);
+        beforeSleep?.();
+        return waitFor(sleep(wait)).then(() => this.#wake(first, events, out));
+      };
+    return waiting;
   }
 
   /** Gives the imports the instance's memory: `run` does, for whoever else calls an entry. */
@@ -412,6 +442,14 @@ export class Wasi {
     } else {
       const file = this.#file(fd);
       if (!descriptor || !file) return E.badf;
+      if (file.told) {
+        for (const buffer of this.#buffers(list, count)) {
+          file.told(buffer);
+          written += buffer.length;
+        }
+        this.#setSize(out, 0, written);
+        return E.ok;
+      }
       let position = at ?? (descriptor.append ? file.size : descriptor.position);
       for (const buffer of this.#buffers(list, count)) {
         const end = position + buffer.length;
@@ -437,9 +475,9 @@ export class Wasi {
     this.#bytes(out, 64).fill(0);
     view.setBigUint64(out + 8, BigInt(typeof target === "object" ? target.id : 0), true);
     view.setUint8(out + 16, this.#type(target));
-    view.setBigUint64(out + 24, 1n, true);
-    const size = typeof target === "object" && target.type === "file" ? target.size : 0;
-    view.setBigUint64(out + 32, BigInt(size), true);
+    const file = typeof target === "object" && target.type === "file" ? target : undefined;
+    view.setBigUint64(out + 24, BigInt(file?.links ?? 1), true);
+    view.setBigUint64(out + 32, BigInt(file?.size ?? 0), true);
     if (typeof target === "object") {
       view.setBigUint64(out + 40, target.read, true);
       // The last is the time of a change to what is said of the file, which has none of its own.
@@ -528,7 +566,9 @@ export class Wasi {
   #functions(): Functions {
     const { files } = this.#options;
     const args = this.#strings(this.#options.args);
-    const environment = this.#strings([]);
+    const environment = this.#strings(
+      Object.entries(this.#options.env ?? {}).map(([name, value]) => `${name}=${value}`),
+    );
     const known = (fd: number) => (this.#descriptors.has(fd) ? E.ok : E.badf);
     const unsupported = () => E.notsup;
     /** Gives a name in a directory to a file or directory, or to none. */
@@ -536,6 +576,15 @@ export class Wasi {
       if (node) parent.entries.set(name, node);
       else parent.entries.delete(name);
       parent.changed = files.now();
+    };
+    /** Whether `parent` is `node`, or lies in it. */
+    const within = (node: Node, parent: Directory): boolean =>
+      node === parent ||
+      (node.type === "directory" &&
+        [...node.entries.values()].some((entry) => within(entry, parent)));
+    /** Takes a name from a file; with the last one goes its room. */
+    const unlink = (file: File) => {
+      if (--file.links === 0) files.room += file.size;
     };
     return {
       args_sizes_get: args.sizes,
@@ -744,7 +793,7 @@ export class Wasi {
         const path = this.#path(fd, at, length);
         if (!path?.node) return E.noent;
         if (path.node.type === "directory") return E.isdir;
-        files.room += path.node.size;
+        unlink(path.node);
         link(path.parent, path.name);
         return E.ok;
       },
@@ -760,20 +809,37 @@ export class Wasi {
         const to = this.#path(toFd, toAt, toLength);
         if (!from?.node || !to) return E.noent;
         if (from.node === to.node) return E.ok;
-        if (from.name === "" || to.name === "") return E.inval;
+        if (from.name === "" || to.name === "" || within(from.node, to.parent)) return E.inval;
         if (to.node?.type === "directory") {
           if (from.node.type !== "directory") return E.isdir;
           if (to.node.entries.size > 0) return E.notempty;
         } else if (to.node) {
           if (from.node.type === "directory") return E.notdir;
-          files.room += to.node.size;
+          unlink(to.node);
         }
         link(from.parent, from.name);
         link(to.parent, to.name, from.node);
         return E.ok;
       },
-      // There are no links: none can be made, and nothing is one.
-      path_link: unsupported,
+      path_link: (
+        fromFd: number,
+        _lookup: number,
+        fromAt: number,
+        fromLength: number,
+        toFd: number,
+        toAt: number,
+        toLength: number,
+      ) => {
+        const from = this.#path(fromFd, fromAt, fromLength);
+        const to = this.#path(toFd, toAt, toLength);
+        if (!from?.node || !to) return E.noent;
+        if (from.node.type === "directory") return E.perm;
+        if (to.node) return E.exist;
+        from.node.links++;
+        link(to.parent, to.name, from.node);
+        return E.ok;
+      },
+      // There are no symbolic links: none can be made, and nothing is one.
       path_symlink: unsupported,
       path_readlink: () => E.inval,
       sock_accept: unsupported,

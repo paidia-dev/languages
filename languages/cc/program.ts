@@ -1,9 +1,9 @@
 /**
  * Runs the reader's program, a WebAssembly module that clang and lld made, on the WASI host
- * (./wasi.ts) with files of its own, and puts what ended it into words.
+ * (../wasi.ts) with files of its own, and puts what ended it into words.
  */
 import { programModule } from "../program-module.ts";
-import { Files, STACK_FULL, timeOfDay, Wasi } from "./wasi.ts";
+import { Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
 
 /** What a program may keep in files: they are in the worker's memory. */
 const ROOM = 64 * 1024 * 1024;
@@ -42,7 +42,7 @@ export async function runProgram(
     stdin: string;
     write: (stream: 1 | 2, bytes: Uint8Array) => void;
     beforeSleep: () => void;
-    /** The program is one for wasm64 (./wasi.ts). */
+    /** The program is one for wasm64 (../wasi.ts). */
     wide?: boolean;
     /** The program ends because its behaviour is undefined: how, and where; `file` may be "". */
     onUndefined: (message: string, file: string, line: number, column: number) => void;

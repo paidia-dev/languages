@@ -17,13 +17,13 @@
  * Nothing can interrupt Ruby from outside, so a program that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import { Directory, type Inode } from "@bjorn3/browser_wasi_shim";
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
 import { endedWith } from "../ended.ts";
+import type { Files } from "../wasi.ts";
 import CHECK from "./check.rb?raw";
-import { addFiles, type Bundle, readFile, runProgram, ToldFile, Trap } from "./engine.ts";
+import { addFiles, type Bundle, newFiles, readFile, runProgram, Trap } from "./engine.ts";
 import HIDDEN from "./hidden.rb?raw";
 import {
   countFrom,
@@ -96,10 +96,9 @@ async function start(): Promise<Server> {
 
   /** A file system built anew, library and all: whatever a program writes ends with its run. */
   const files = ({ program, before }: Parts) => {
-    const root = new Map<string, Inode>();
+    const root = newFiles();
     addFiles(root, bundle);
     addFiles(root, site.files);
-    root.set("tmp", new Directory(new Map()));
     addFiles(root, {
       "main.rb": program,
       "playground/run.rb": RUN,
@@ -128,7 +127,7 @@ async function start(): Promise<Server> {
     return data.length > 0 ? [{ kind: DIAGNOSTICS, data }] : [];
   };
   /** Where a program ended with an error of its own: what Ruby `printed`, and the file system it left. */
-  const located = (root: Map<string, Inode>, printed: string, { program, before }: Parts) => {
+  const located = (root: Files, printed: string, { program, before }: Parts) => {
     const report = readFile(root, "playground/error");
     // Empty for an exception at no line of the program.
     if (report) return [uncaught(report, program)].filter((d) => d !== undefined);
@@ -217,8 +216,12 @@ async function start(): Promise<Server> {
           const first = report.begun;
           const root = files(text);
           addFiles(root, { "playground/check.rb": CHECK, "playground/tests.rb": tests });
-          const told = new ToldFile((said) => report.write(said));
-          (root.get("playground") as Directory).contents.set("report", told);
+          const said = new TextDecoder();
+          const place = root.place("playground/report");
+          place?.parent.entries.set("report", {
+            ...root.file(new Uint8Array()),
+            told: (bytes) => report.write(said.decode(bytes, { stream: true })),
+          });
           let printed = "";
           const decoder = new TextDecoder();
           let why: string;

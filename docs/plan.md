@@ -1349,11 +1349,9 @@ TypeProf 0.33.3, RBS 4.4.0, repl_type_completor 0.1.18, minitest 6.1.0 and Prism
   A run that stops for another reason ends with "Ruby stopped: it ran out of memory or stack, or
   has a fault of its own". A program that ends by a signal (`raise Interrupt`) shows Ruby's message;
   if a handler of `at_exit` raises after it, the module stops too, and the reason names the signal as well.
-- **Files** are in memory and new for each run. `languages/ruby/files.ts` adds to the WASI shim what
-  `Tempfile`, `Dir.mktmpdir`, `File.writable?`, `File.mtime`, `FileUtils.touch` and `Dir.mkdir` ask
-  for: rights, times and `EEXIST`. `flock` always succeeds. Missing are symbolic links and
-  `File.chmod`, which raise, and the times of directories, which stay those of their creation (1970
-  for the one a program starts in).
+- **Files** are in memory and new for each run, on the languages' own WASI host (`languages/wasi.ts`, L90),
+  which has the rights, times and errors that `Tempfile`, `File.mtime` and `Dir.mkdir` ask for. `flock`
+  always succeeds. Missing are symbolic links and `File.chmod`, which raise.
 - **Output** goes out at once for the first 100 writes, then in batches of 40 ms. Of a program that
   writes more and then never ends, the writes of the last 40 ms are lost. **Amended 2026-12-25 (L76).** The framework's
   `print()` counts them: 500 at once, and one more earned for each 40 ms.
@@ -1419,7 +1417,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 - **Two workers.** `run` has clang and lld. `lsp` has clangd, a module of its own, so a page whose
   reader never presses Run never loads the compiler. WebAssembly has no processes, so clang's driver
   prints its commands (`-###`) and the worker runs each as an instance of its own over a file system
-  in memory (`toolchain.ts`, `wasi.ts`).
+  in memory (`toolchain.ts`, `languages/wasi.ts`).
 - **Speed.** libc++'s headers take seconds to read. The `#include`s at the top of a text are
   precompiled the first time and read back after that: a later check takes about a fifteenth of the
   first. The last four such heads are kept (some 14 MB of memory each), for a page of several
@@ -3138,7 +3136,7 @@ interpreted and optimized by LLVM 23.1.8, all in the browser. A code fence names
   in memory there, as one with an `i64` does on i386, is found by its layout, and the text refused.
 - **The C library for 64 bits** is Emscripten's (6.0.9, nixpkgs'; musl and dlmalloc): wasi-libc has
   no build with 8-byte pointers. In its form for programs outside a page it asks the host only for
-  functions of WASI, so the C package's host serves it (`cc/wasi.ts`, `wide`). It is built with
+  functions of WASI, so the languages' WASI host serves it (`languages/wasi.ts`, `wide`). It is built with
   Linux's error numbers. A patch (`library64.patch`) gives `clock_t`, `suseconds_t` and `sigset_t`
   Linux's sizes, lets `raise` do what `sigaction` was asked, and adds a check of the heap that says
   what is wrong. A text of 64 bits takes a `long` and a `size_t` as `i64`, as on Linux. Small

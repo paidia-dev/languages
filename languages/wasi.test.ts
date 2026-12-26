@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Files, Wasi } from "./wasi.ts";
+import { Files, type Options, Wasi } from "./wasi.ts";
 
 /** A module's memory, and the calls it makes of `wasi`. */
-function connected(files: Files) {
-  const wasi = new Wasi({ files, args: [], write: () => {} });
+function connected(files: Files, options: Partial<Options> = {}) {
+  const wasi = new Wasi({ files, args: [], write: () => {}, ...options });
   const memory = new WebAssembly.Memory({ initial: 1 });
   wasi.attach({ exports: { memory } } as unknown as WebAssembly.Instance);
   const view = new DataView(memory.buffer);
@@ -24,7 +24,7 @@ function connected(files: Files) {
     expect(call("clock_time_get", id, 0n, 256)).toBe(0);
     return view.getBigUint64(256, true);
   };
-  return { call, path, times, clock };
+  return { call, path, times, clock, memory };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -57,6 +57,55 @@ describe("Wasi", () => {
     const files = new Files();
     files.write("a", new Uint8Array());
     expect(connected(files).times("a")).toEqual([0n, 0n]);
+  });
+
+  it("gives a file a second name, and its room back with the last", () => {
+    const files = new Files(100);
+    files.write("a", new Uint8Array([1, 2]));
+    const { call, path, memory } = connected(files);
+    const link = (from: string, to: string) => {
+      new Uint8Array(memory.buffer).set(new TextEncoder().encode(to), 128);
+      return call("path_link", 3, 0, ...path(from), 3, 128, to.length);
+    };
+    const named = (name: string) => {
+      expect(call("path_filestat_get", 3, 0, ...path(name), 256)).toBe(0);
+      return new DataView(memory.buffer).getBigUint64(256 + 24, true);
+    };
+    expect(link("a", "b")).toBe(0);
+    expect([named("a"), named("b")]).toEqual([2n, 2n]);
+    expect(files.find("b")).toBe(files.find("a"));
+    // A name that is taken, a file that is not there, a directory.
+    expect([link("a", "b"), link("none", "c"), link("/", "c")]).toEqual([20, 44, 63]);
+    expect(call("path_unlink_file", 3, ...path("a"))).toBe(0);
+    expect([files.room, named("b")]).toEqual([100, 1n]);
+    expect(files.read("b")).toEqual(new Uint8Array([1, 2]));
+    expect(call("path_unlink_file", 3, ...path("b"))).toBe(0);
+    expect(files.room).toBe(102);
+  });
+
+  it("moves no directory into itself", () => {
+    const files = new Files();
+    files.write("d/s/a", new Uint8Array([1]));
+    const { call, path, memory } = connected(files);
+    const rename = (from: string, to: string) => {
+      new Uint8Array(memory.buffer).set(new TextEncoder().encode(to), 128);
+      return call("path_rename", 3, ...path(from), 3, 128, to.length);
+    };
+    expect([rename("d", "d/t"), rename("d", "d/s"), rename("d", "d/s/t")]).toEqual([28, 28, 28]);
+    expect(files.read("d/s/a")).toEqual(new Uint8Array([1]));
+    expect(rename("d/s", "t")).toBe(0);
+    expect(files.read("t/a")).toEqual(new Uint8Array([1]));
+  });
+
+  it("gives the environment, its sizes in bytes", () => {
+    const { call, memory } = connected(new Files(), { env: { A: "é", B: "" } });
+    const view = new DataView(memory.buffer);
+    expect(call("environ_sizes_get", 0, 4)).toBe(0);
+    expect([view.getUint32(0, true), view.getUint32(4, true)]).toEqual([2, 5 + 3]);
+    expect(call("environ_get", 0, 16)).toBe(0);
+    const text = new TextDecoder().decode(new Uint8Array(memory.buffer, 16, 8));
+    expect(text).toBe("A=é\0B=\0");
+    expect(view.getUint32(4, true)).toBe(16 + 5);
   });
 });
 

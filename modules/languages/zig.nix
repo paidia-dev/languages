@@ -153,7 +153,7 @@ let
         scripts = [
           ../../languages/cc/commands.ts
           ../../languages/cc/tar.ts
-          ../../languages/cc/wasi.ts
+          ../../languages/wasi.ts
           (root + "/compiler/modules.zig")
           (root + "/compiler.ts")
           (root + "/libraries.ts")
@@ -349,7 +349,7 @@ in
             ../../languages/ended.ts
             ../../languages/cc/commands.ts
             ../../languages/cc/tar.ts
-            ../../languages/cc/wasi.ts
+            ../../languages/wasi.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
             ../../languages/program-module.ts

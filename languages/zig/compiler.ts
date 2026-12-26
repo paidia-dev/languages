@@ -5,7 +5,7 @@
  */
 import { Commands, type Ran } from "../cc/commands.ts";
 import { untar } from "../cc/tar.ts";
-import type { Files } from "../cc/wasi.ts";
+import type { Files } from "../wasi.ts";
 import { unpack } from "../pack.ts";
 import type { Module } from "./libraries.ts";
 import { MAIN, type Source } from "./source.ts";

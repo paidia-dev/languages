@@ -3,7 +3,7 @@
  * lives. It reads and answers one message at a time (compiler/zls.zig), over the files that the
  * compiler has.
  */
-import { type Files, Wasi } from "../cc/wasi.ts";
+import { type Files, Wasi } from "../wasi.ts";
 
 export type Json = Record<string, unknown>;
 

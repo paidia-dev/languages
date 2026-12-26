@@ -155,7 +155,7 @@ let
       ../../../languages/cc/commands.ts
       ../../../languages/cc/source.ts
       ../../../languages/cc/tar.ts
-      ../../../languages/cc/wasi.ts
+      ../../../languages/wasi.ts
       ../../../languages/fortran/compiler.ts
       ../../../languages/fortran/modules.ts
       ../../../languages/fortran/source.ts

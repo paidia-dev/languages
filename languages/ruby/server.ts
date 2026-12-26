@@ -1,6 +1,5 @@
 /** The Ruby that stays and answers about a program without running it (./server.rb). */
-import { Directory, type Inode } from "@bjorn3/browser_wasi_shim";
-import { addFiles, type Bundle, serveScript, Trap } from "./engine.ts";
+import { addFiles, type Bundle, newFiles, serveScript, Trap } from "./engine.ts";
 import type { Site } from "./site.ts";
 
 export interface Server {
@@ -31,18 +30,18 @@ export interface Start {
  */
 export function startServer({ module, script, library, site, types }: Start): Server {
   const boot = () => {
-    const root = new Map<string, Inode>([["tmp", new Directory(new Map())]]);
-    addFiles(root, library);
-    addFiles(root, site.files);
-    addFiles(root, { "playground/server.rb": script });
+    const files = newFiles();
+    addFiles(files, library);
+    addFiles(files, site.files);
+    addFiles(files, { "playground/server.rb": script });
     const decoder = new TextDecoder();
     const ask = serveScript(
       module,
-      root,
+      files,
       ["--disable=gems", "-I/types/lib", ...site.options, "/playground/server.rb"],
       { write: (_, chunk) => console.warn(decoder.decode(chunk, { stream: true })) },
     );
-    return { root, ask, loaded: undefined as Promise<void> | undefined, ready: false };
+    return { files, ask, loaded: undefined as Promise<void> | undefined, ready: false };
   };
   let ruby = boot();
 
@@ -60,8 +59,8 @@ export function startServer({ module, script, library, site, types }: Start): Se
     return value;
   };
   const load = async (it: typeof ruby) => {
-    for (const bundle of await types()) addFiles(it.root, bundle);
-    addFiles(it.root, site.signatures);
+    for (const bundle of await types()) addFiles(it.files, bundle);
+    addFiles(it.files, site.signatures);
     while (it === ruby && call("load")) await new Promise((done) => setTimeout(done));
     it.ready = true;
   };

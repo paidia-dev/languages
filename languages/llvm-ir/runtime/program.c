@@ -69,7 +69,7 @@ _Noreturn void abort(void) {
 
 /*
  * Emscripten's library for programs outside a page opens no file. The host has files in memory
- * (../../cc/wasi.ts), of which the descriptor 3 is the root, and the current directory.
+ * (../../wasi.ts), of which the descriptor 3 is the root, and the current directory.
  */
 static const char *from_root(const char *path) {
   while (*path == '/')

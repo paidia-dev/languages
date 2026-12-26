@@ -306,23 +306,23 @@ let
 
   modules =
     let
-      root = ../../../languages/cc;
+      root = ../../../languages;
       scripts = lib.fileset.toSource {
         inherit root;
         fileset = lib.fileset.unions (
           map (name: root + "/${name}.ts") [
-            "commands"
-            "modules"
-            "source"
-            "tar"
-            "toolchain"
+            "cc/commands"
+            "cc/modules"
+            "cc/source"
+            "cc/tar"
+            "cc/toolchain"
             "wasi"
           ]
         );
       };
     in
     pkgs.runCommand "cc-modules-${version}" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
-      node ${scripts}/modules.ts $out ${llvm}/bin/llvm.wasm ${files}/{c,cpp,modules}.tar
+      node ${scripts}/cc/modules.ts $out ${llvm}/bin/llvm.wasm ${files}/{c,cpp,modules}.tar
     '';
 
   licenses = pkgs.runCommand "cc-licenses" { nativeBuildInputs = [ pkgs.python3 ]; } ''

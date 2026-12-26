@@ -400,6 +400,7 @@ in
             ../../languages/ended.ts
             ../../languages/program-module.ts
             ../../languages/native-server.ts
+            ../../languages/wasi.ts
           ];
           script = "node languages/cc/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

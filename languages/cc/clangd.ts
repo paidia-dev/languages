@@ -5,8 +5,8 @@
  * completion, signatures, inlay hints, definitions, references, rename, formatting, folding,
  * semantic colours. Without JSPI there is ./lsp.ts, on clang alone.
  *
- * clangd reads its messages from standard input and waits there: `fd_read` suspends it
- * (`WebAssembly.Suspending`) until the adapter has one, and the worker is free meanwhile. It
+ * clangd reads its messages from standard input and waits there (`ask` of ../wasi.ts) until the
+ * adapter has one, and the worker is free meanwhile. It
  * runs without threads (`-sync`), over the headers in memory. One that ends is followed by another,
  * in the same worker: the host would restart the language's other worker too, and end its runs.
  */
@@ -17,7 +17,7 @@ import { whyStopped } from "./commands.ts";
 import { MAIN } from "./source.ts";
 import { untar } from "./tar.ts";
 import { FLAGS, LANGUAGE, load, loadProgram, modulesOf } from "./toolchain.ts";
-import { Files, Wasi } from "./wasi.ts";
+import { Files, Wasi } from "../wasi.ts";
 import { configured } from "./worker.ts";
 
 /** The largest message clangd may send: the host's own cap. */
@@ -51,11 +51,6 @@ Diagnostics:
   UnusedIncludes: None
 `;
 
-interface Jspi {
-  Suspending: new (f: (...args: never[]) => unknown) => (...args: never[]) => number;
-  promising: (f: unknown) => () => Promise<void>;
-}
-
 const scope = globalThis as unknown as {
   postMessage(message: string): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
@@ -88,15 +83,14 @@ configured(async ({ id, version }) => {
 
   /** Runs a clangd until it ends, which none does by itself: gives why. */
   const run = async (): Promise<unknown> => {
-    const jspi = WebAssembly as unknown as Jspi;
-    const stdin: { rest: Uint8Array } = { rest: new Uint8Array() };
     const said = new FrameDecoder(MAX_BYTES);
     const decoder = new TextDecoder();
     let errors = "";
     const wasi = new Wasi({
       files,
       args: ARGS,
-      stdin,
+      stdin: { rest: new Uint8Array() },
+      ask: async () => encodeFrame(await server.next()),
       piped: true,
       write: (stream, bytes) => {
         if (stream === 1) for (const message of said.push(bytes.slice())) server.answer(message);
@@ -107,22 +101,11 @@ configured(async ({ id, version }) => {
         }
       },
     });
-    const read = wasi.imports["fd_read"] as (...args: number[]) => number;
-    wasi.imports["fd_read"] = new jspi.Suspending((...args: number[]) => {
-      if (args[0] !== 0 || stdin.rest.length > 0) return read(...args);
-      return server.next().then((message) => {
-        stdin.rest = encodeFrame(message);
-        return read(...args);
-      });
-    });
     const instance = await WebAssembly.instantiate(module, {
       wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
     });
-    wasi.attach(instance);
-    const ended = () => new Error(`status ${wasi.exitCode ?? 0}`);
-    return jspi
-      .promising(instance.exports["_start"])()
-      .then(ended, (error: unknown) => error);
+    const ended = await wasi.runWaiting(instance);
+    return "error" in ended ? ended.error : new Error(`status ${ended.status}`);
   };
   const serve = async () => {
     for (;;) {

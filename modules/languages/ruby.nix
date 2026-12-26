@@ -36,11 +36,10 @@
 # Licences: Ruby and its gems are Ruby's licence or BSD-2-Clause (taken as the latter); TypeProf,
 # repl_type_completor, Prism, minitest, libyaml and the grammar MIT, with xxHash (BSD-2-Clause) in
 # Prism; wasi-libc Apache-2.0 WITH LLVM-exception and MIT, with musl (MIT), cloudlibc (BSD-2-Clause)
-# and dlmalloc (CC0-1.0) in it; browser_wasi_shim MIT OR Apache-2.0. Parts of Ruby's source carry
-# other terms (its LEGAL file): BSD-3-Clause, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and
-# Unicode's data, and GPL-3.0-or-later WITH Bison-exception-2.2 for parse.c, Ruby's older parser,
-# which Bison made: the exception lets a program that is no parser generator carry it under its own
-# terms.
+# and dlmalloc (CC0-1.0) in it. Parts of Ruby's source carry other terms (its LEGAL file):
+# BSD-3-Clause, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and Unicode's data, and
+# GPL-3.0-or-later WITH Bison-exception-2.2 for parse.c, Ruby's older parser, which Bison made: the
+# exception lets a program that is no parser generator carry it under its own terms.
 {
   inputs,
   lib,
@@ -114,7 +113,6 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       ruby = import ./_ruby/ruby.nix { inherit pkgs; };
       inherit (self.packages.${system})
-        koka-shim
         ruby-licenses
         ruby-libraries
         ruby-wasm
@@ -135,10 +133,12 @@ let
           // lib.optionalAttrs (library ? version) { inherit (library) version; };
         needs = library: lib.filter (needed: needed ? gemName) (library.propagatedBuildInputs or [ ]);
         modules = "rb";
-        scripts = map (name: root + "/${name}") [
+        scripts = [
+          ../../languages/wasi.ts
+        ]
+        ++ map (name: root + "/${name}") [
           "libraries.ts"
           "engine.ts"
-          "files.ts"
           "server.ts"
           "site.ts"
           "run.rb"
@@ -152,10 +152,6 @@ let
           "${ruby-libraries}"
           "${ruby}/bin/ruby"
         ];
-        nodeModules = pkgs.runCommand "ruby-libraries-node-modules" { } ''
-          mkdir -p $out/node_modules/@bjorn3
-          ln -s ${koka-shim} $out/node_modules/@bjorn3/browser_wasi_shim
-        '';
       };
       # nixpkgs' version of Ruby is a set that prints as one.
       version = toString ruby-wasm.version;
@@ -271,8 +267,6 @@ let
         cp ${ruby-wasm}/ruby.wasm $out/
         cp ${ruby-licenses}/* $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "ruby" ])} $out/LICENSE.grammar
-        cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
-        cp ${koka-shim}/LICENSE-APACHE $out/browser_wasi_shim.LICENSE-APACHE
         cp ${
           pkgs.writeText "config.json" (
             builtins.toJSON {
@@ -333,10 +327,9 @@ in
             ../../languages/ended.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
+            ../../languages/wasi.ts
           ];
           script = ''
-            mkdir -p languages/ruby/node_modules/@bjorn3
-            ln -s ${config.packages.koka-shim} languages/ruby/node_modules/@bjorn3/browser_wasi_shim
             node languages/ruby/build.ts $TMPDIR/workers
             node languages/ruby/grammar.ts $TMPDIR/workers
           '';

@@ -2,7 +2,7 @@
  * Runs LLVM's tools, one WebAssembly program (`llvm.wasm`), over a file system in memory: each
  * command is an instance of its own, and its files stay for the next one.
  */
-import { Files, type Options, STACK_FULL, Wasi } from "./wasi.ts";
+import { Files, type Options, STACK_FULL, Wasi } from "../wasi.ts";
 
 /** What a run of clang or lld came to. */
 export interface Ran {

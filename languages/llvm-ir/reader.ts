@@ -2,7 +2,7 @@
  * LLVM's reader, verifier, lint and interpreter (ir.cpp, built to ir.wasm): a text in, what they
  * say of it out. Lines and columns count from 0, columns in bytes (text.ts turns them round).
  */
-import { Files, Wasi } from "../cc/wasi.ts";
+import { Files, Wasi } from "../wasi.ts";
 
 /** From line and column to line and column. */
 export type Place = [line: number, column: number, endLine: number, endColumn: number];
