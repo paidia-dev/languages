@@ -71,6 +71,94 @@ for (let i = 0; i < count; i++) {
       });
     });
 
+    await check(`${label}: exit ends the run, with a word on a status that is not 0`, async () => {
+      const fine = await s.produce("run", 'let () = print_string "a"; exit 0\nlet x = 1\n');
+      assert.deepEqual([fine.status, s.text(fine.items)], ["ok", "a"]);
+      const three = await s.produce(
+        "run",
+        'let () = at_exit (fun () -> print_string "bye")\nlet () = exit 3\nlet x = 1\n',
+      );
+      assert.deepEqual([three.status, s.text(three.items)], ["error", "bye"]);
+      const d = s.diagnosticsItem(three.items) ?? [];
+      assert.equal(d.length, 1);
+      assert.match(d[0]?.message ?? "", /ended with exit status 3/);
+      assert.equal(d[0]?.range.start.line, 1);
+      const quit = await s.produce("run", "let x = 1;;\n#quit;;\nlet y = 2\n");
+      assert.deepEqual([quit.status, s.text(quit.items)], ["ok", "val x : int = 1"]);
+    });
+
+    await check(`${label}: a directive that cannot work says so, and the run goes on`, async () => {
+      for (const [directive, says] of [
+        ['#use "none.ml"', /Cannot find file none\.ml/],
+        ['#mod_use "none.ml"', /Cannot find file none\.ml/],
+        ['#load "none.cma"', /Cannot find file none\.cma/],
+      ] as const) {
+        const run = await s.produce("run", `${directive};;\nlet x = 1\n`);
+        assert.equal(run.status, "error", directive);
+        assert.match(s.text(run.items), says);
+        assert.match(s.text(run.items), /val x : int = 1/);
+      }
+    });
+
+    await check(`${label}: files are in memory, and the input is at its end`, async () => {
+      const run = await s.produce(
+        "run",
+        'let () = Out_channel.with_open_text "a.txt" (fun c -> output_string c "one\\ntwo\\n")\n' +
+          'let s = In_channel.with_open_text "a.txt" In_channel.input_all\n' +
+          "let l = Sys.readdir (Sys.getcwd ())\n" +
+          'let e = try read_line () with End_of_file -> "end"\n',
+      );
+      assert.equal(run.status, "ok");
+      assert.equal(
+        s.text(run.items),
+        'val s : string = "one\\ntwo\\n"val l : string array = [|"a.txt"|]val e : string = "end"',
+      );
+      const places = await s.produce(
+        "run",
+        'let f = Filename.temp_file "a" ".txt"\nlet () = Out_channel.with_open_bin f (fun c -> output_string c "0123")\n' +
+          "let c = open_in_bin f\nlet all = input_line c;;\nseek_in c 2;;\nlet rest = input_line c\n" +
+          "let () = seek_in c 0\nlet again = input_line c\n",
+      );
+      assert.equal(
+        s.text(places.items).replace(/^.*?(?=val all)/s, ""),
+        'val all : string = "0123"- : unit = ()val rest : string = "23"val again : string = "0123"',
+      );
+      // Each run has files of its own.
+      const missing = await s.produce("run", 'let c = open_in "a.txt"\n');
+      assert.match(s.text(missing.items), /Sys_error "a\.txt: No such file or directory"/);
+    });
+
+    await check(
+      `${label}: what fails on a file or a command is told in the same words`,
+      async () => {
+        for (const [program, says] of [
+          ['open_in ""', ": No such file or directory"],
+          ['open_in "./none/../a.txt"', "a.txt: No such file or directory"],
+          ['Sys.mkdir "." 0', ".: File exists"],
+          ['input_line (open_in ".")', ".: Is a directory"],
+          ['let c = open_out "a" in close_out c; output_string c "x"', "Bad file descriptor"],
+        ] as const) {
+          const run = await s.produce("run", `let _ = ${program}\n`);
+          assert.equal(s.text(run.items), `Exception: Sys_error "${says}".`);
+        }
+        const command = await s.produce("run", 'let status = Sys.command "ls"\n');
+        assert.equal(s.text(command.items), "val status : int = 127");
+      },
+    );
+
+    await check(`${label}: an int has ${i === 0 ? 31 : 32} bits`, async () => {
+      const run = await s.produce("run", "let n = Sys.int_size\nlet m = Int64.max_int\n");
+      assert.match(s.text(run.items), new RegExp(`^val n : int = ${i === 0 ? 31 : 32}val m`));
+    });
+
+    await check(`${label}: a recursion without an end is a Stack_overflow`, async () => {
+      const start = performance.now();
+      const run = await s.produce("run", "let rec f n = 1 + f n\nlet r = f 1\nlet x = 1\n");
+      assert.equal(run.status, "error");
+      assert.match(s.text(run.items), /Stack overflow during evaluation.*val x : int = 1/s);
+      assert.ok(performance.now() - start < 15_000);
+    });
+
     await check(`${label}: a warning is a diagnostic, and the run is ok`, async () => {
       const run = await s.produce("run", "let f (Some x) = x\n");
       assert.equal(run.status, "ok");
@@ -278,6 +366,15 @@ for (let i = 0; i < count; i++) {
         some.map((h) => h.label),
         [": int -> int"],
       );
+    });
+
+    await check(`${label}: Merlin knows no module the run does not`, async () => {
+      // QCheck needs unix, which the toplevel does not give a program.
+      const text = "let t = Unix.gettimeofday ()\n";
+      const published = await s.published(s.open(text));
+      assert.match(published[0]?.message ?? "", /Unbound module Unix/);
+      const run = await s.produce("run", text);
+      assert.match(s.diagnosticsItem(run.items)?.[0]?.message ?? "", /Unbound module Unix/);
     });
 
     await check(`${label}: Merlin knows QCheck and Check`, async () => {

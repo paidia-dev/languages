@@ -8,17 +8,20 @@
 
    [code] runs, and [tests] (or null) after it, for the checks. [options] is
    { session?: string, structure: boolean, firstLine: number,
-     onStart: function }: the session whose environment the run shares (without
+     onStart: function, exited: function, stopped: function }: the session whose environment the run shares (without
    one, it starts from a fresh environment); whether each part runs as the
    structures of a compiled file, not phrase by phrase (Session.run); how many
    lines of [code] come before the reader's, so that the compiler's line
    numbers count from the reader's first line; and a function called as each
    phrase (or, in the tests, each check) begins, with
    { part, line, column, endLine, endColumn } or { part: "check", name }.
+   [exited] is a function whose result is the status of the first `exit` since
+   its last call, or undefined; [stopped] says whether there was one, and does
+   not count as such a call.
    [onPhrase] is called as each phrase ends, with an object
 
      { part, line, column, endLine, endColumn, printed, stdout, stderr, ok,
-       diagnostics: [{ kind, message, line?, column?, endLine?, endColumn? }] }
+       exited?, diagnostics: [{ kind, message, line?, column?, endLine?, endColumn? }] }
 
    [part] is "code" or "tests"; lines count from 1, columns from 0 in
    bytes of UTF-8, as the compiler does. [verdicts] is null without [tests],
@@ -39,6 +42,11 @@ let _ = Effect.perform
 (* What a phrase writes, kept for its answer. *)
 let out = Buffer.create 256
 let err = Buffer.create 256
+
+(* Whether the program has called `exit`. It gets an exception for it, and what
+   it prints when it handles that one is no output of its own. *)
+let stopped = ref (fun () -> false)
+let keep b s = if not (!stopped ()) then Buffer.add_string b s
 
 let output () =
   Format.pp_print_flush Format.std_formatter ();
@@ -93,6 +101,7 @@ let phrase (part : Program.part) (p : Session.phrase) =
        ("diagnostics", arr (List.map diagnostic p.diagnostics));
        ("ok", bool p.ok);
      ]
+    @ Option.fold ~none:[] ~some:(fun status -> [ ("exited", num status) ]) p.exited
     @ place p.place)
 
 let verdict (v : Check.verdict) =
@@ -119,10 +128,17 @@ let run code tests (on_phrase : Js.Unsafe.any) options =
     if Js.typeof started = Js.string "function" then
       ignore (Js.Unsafe.fun_call started [| Js.Unsafe.inject (obj fields) |])
   in
+  let exited () =
+    Option.map
+      (fun status -> int_of_float (Js.float_of_number status))
+      (Js.Optdef.to_option
+         (Js.Unsafe.fun_call (Js.Unsafe.get options "exited") [||]))
+  in
+  stopped := (fun () -> Js.to_bool (Js.Unsafe.fun_call (Js.Unsafe.get options "stopped") [||]));
   Check.on_start :=
     (fun name -> on_start [ ("part", str "check"); ("name", str name) ]);
   let verdicts =
-    Program.run ~session ~structure ~first_line ~output
+    Program.run ~session ~structure ~first_line ~output ~exited
       ~on_start:(fun part p ->
         on_start (("part", str (part_name part)) :: place p))
       ~on_phrase:(fun part p ->
@@ -144,15 +160,13 @@ let run code tests (on_phrase : Js.Unsafe.any) options =
 let language = "" (* @language@ *)
 
 let () =
-  (* Init is init.common.ml or init.jsoo.ml, by the js_of_ocaml in use
-     (dune). *)
-  Init.initialize ();
+  Js_of_ocaml_toplevel_common.Direct.initialize ();
   Sys.interactive := false;
   Session.start ();
   (* Eta-expanded: OxCaml reads a partial application as local, and a
      flusher must be global. *)
-  Sys_js.set_channel_flusher stdout (fun s -> Buffer.add_string out s);
-  Sys_js.set_channel_flusher stderr (fun s -> Buffer.add_string err s);
+  Sys_js.set_channel_flusher stdout (fun s -> keep out s);
+  Sys_js.set_channel_flusher stderr (fun s -> keep err s);
   Js.Unsafe.set Js.Unsafe.global "playgroundOcaml"
     (obj
        (("run", Js.Unsafe.inject (Js.wrap_callback run))

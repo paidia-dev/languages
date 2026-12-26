@@ -37,6 +37,11 @@ val on_start : (string -> unit) ref
 (** Called with a check's name as it begins, so that the host can time each
     check on its own. Does nothing until set. *)
 
+val exited : (unit -> int option) ref
+(** The status, if the function of a check that raised had called [exit]: where
+    the host makes [exit] an exception, that is why the check failed. [None]
+    until set. *)
+
 val reset : unit -> unit
 (** Forget the verdicts so far. *)
 

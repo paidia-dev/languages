@@ -1,0 +1,16 @@
+--- a/runtime/wasm/runtime.js
++++ b/runtime/wasm/runtime.js
+@@ -939,9 +939,11 @@
+     const url = fetchBase ? new URL(src, fetchBase) : src;
+     return fetch(url);
+   }
+-  const loadCode = isNode ? loadRelative : fetchRelative;
++  // A page may stand in for Node.js, with files in memory: its modules are fetched.
++  const readsModules = isNode && !globalThis.process.browser;
++  const loadCode = readsModules ? loadRelative : fetchRelative;
+   async function instantiateModule(code) {
+-    return isNode
++    return readsModules
+       ? WebAssembly.instantiate(await code, imports, options)
+       : WebAssembly.instantiateStreaming(code, imports, options);
+   }

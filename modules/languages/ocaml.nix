@@ -36,6 +36,7 @@
 #   checks.ocaml-behaviour
 #       What the kit does not ask (languages/ocaml/behaviour.check.ts): fresh
 #       environments, context files, errors with their places, exceptions,
+#       how a run ends, files, the width of an int, a recursion without an end,
 #       Check and QCheck, what Merlin answers.
 #   checks.ocaml-session
 #       What the runs of one session share and what is kept from the others,
@@ -60,10 +61,13 @@
 #   - the toplevel twice: wasm_of_ocaml (`--effects=cps': effects without JSPI)
 #     and js_of_ocaml, whole-program, with QCheck, Check and the extra
 #     libraries linked in. `--toplevel' embeds the interfaces of the units
-#     `--export' names, so the toplevel fetches nothing;
+#     `--export' names, so the toplevel fetches nothing. Two patches of their
+#     compiler and runtime (_ocaml/compilers.nix) count the depth of a
+#     recursion, and let the glue give the page the files of Node
+#     (languages/ocaml/files.ts), in memory;
 #   - the language server: nixpkgs' merlin-lib compiled by js_of_ocaml
 #     (merlin.js), with the interfaces of the standard library, QCheck, Check
-#     and the extra libraries (and what those need) in packs, `cmis/*.bin`
+#     and the extra libraries, the units the toplevel exports, in packs, `cmis/*.bin`
 #     (lsp/pack.ts). Embedded in the script they would take 2.5 times their
 #     size, and Cloudflare Workers static assets refuse a file over 25 MiB
 #     (the framework's packages/build/assemble.ts). The worker's entry, lsp.js, loads the packs
@@ -116,7 +120,7 @@ let
       sources ? { },
     }:
     let
-      inherit (pkgs) ocamlPackages;
+      ocamlPackages = pkgs.ocamlPackages.overrideScope (import ./_ocaml/compilers.nix);
       names = lib.concatMap findlibNames libraries;
       local = import ./_ocaml/local-sources.nix { inherit lib pkgs; } sources;
 
@@ -197,7 +201,7 @@ let
       source = {
         inherit id name aliases;
         version = ocamlPackages.ocaml.version;
-        description = "OCaml in the page: a toplevel with effect handlers, Check and QCheck, and Merlin's types, errors and completion.";
+        description = "OCaml in the page: a toplevel with effect handlers, files in memory, Check and QCheck, and Merlin's types, errors and completion. An int has 31 bits (32 in a browser without WebAssembly's garbage collector), so use Int64 for larger numbers.";
         extensions = [ ".ml" ];
         grammar = {
           scopeName = "source.ocaml";
@@ -325,6 +329,7 @@ let
           "yojson"
         ];
         fzstd = true;
+        changes = import ./_ocaml/patches.nix;
       };
 
       src = pkgs.runCommand "playground-ocaml-files" { } ''
@@ -388,6 +393,8 @@ in
             (root + "/build.ts")
             (root + "/toplevel.ts")
             (root + "/glue.ts")
+            (root + "/files.ts")
+            ../../languages/ended.ts
             (root + "/lsp.ts")
             (root + "/lsp/pack.ts")
             (root + "/run.ts")

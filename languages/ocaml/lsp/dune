@@ -3,7 +3,7 @@
 ; in packs (cmis/cmis-N.bin; pack.ts), which the worker's loader (../lsp.ts)
 ; puts into the pseudo file system under /static/cmis (embed.sh lists them:
 ; the standard library, QCheck, Check and the extra libraries in
-; ../libraries.txt, with what those need). lsp_stubs.js gives the C primitives
+; ../libraries.txt, of them the units the toplevel exports). lsp_stubs.js gives the C primitives
 ; merlin-lib declares and js_of_ocaml lacks. No --effects: Merlin performs none.
 
 (executable
@@ -28,6 +28,7 @@
   lsp_stubs.js
   lsp.bc
   ../libraries.txt
+  ../toplevel/export.txt
   (glob_files ../check/.check.objs/byte/*.{cmi,cmti}))
  (action
   (run
@@ -38,6 +39,7 @@
    %{ocaml_where}
    ../check/.check.objs/byte
    ../libraries.txt
+   ../toplevel/export.txt
    lsp.bc
    lsp_stubs.js
    merlin.js

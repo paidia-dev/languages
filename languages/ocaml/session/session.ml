@@ -9,6 +9,7 @@ type phrase = {
   stderr : string;
   diagnostics : diagnostic list;
   ok : bool;
+  exited : int option;
 }
 
 let place_of (loc : Location.t) =
@@ -118,6 +119,7 @@ type environment = {
   flags : bool list;
   limits : int list;
   weak_names : (string, int) Hashtbl.t;
+  directory : string;
 }
 
 (* What the directives #labels, #principal and #rectypes, #print_depth and
@@ -162,7 +164,9 @@ let enter e =
   Warnings.restore e.warnings;
   List.iter2 ( := ) flags e.flags;
   List.iter2 ( := ) limits e.limits;
-  weak := e.weak_names
+  weak := e.weak_names;
+  (* The program may have removed it. *)
+  try Sys.chdir e.directory with Sys_error _ -> ()
 
 let current ~values =
   {
@@ -173,6 +177,7 @@ let current ~values =
     flags = List.map ( ! ) flags;
     limits = List.map ( ! ) limits;
     weak_names = !weak;
+    directory = Sys.getcwd ();
   }
 
 let initial = ref None
@@ -300,60 +305,102 @@ let structures phrases =
   in
   go [] [] phrases
 
-let run ~print ~structure ~first_line ~output ~on_start ~on_phrase code =
-  let answer loc f =
+let run ~print ~structure ~first_line ~ends ~output ~exited ~on_start ~on_phrase
+    code =
+  (* The status the program ended itself with, if it did. *)
+  let ended = ref None and left = ref false in
+  let last = ref Location.none in
+  let answer ?(quiet = false) loc f =
+    last := loc;
     reports := [];
     Location.reset ();
-    on_start
-      (Option.value (place_of loc)
-         ~default:{ line = 1; column = 0; end_line = 1; end_column = 0 });
+    if not quiet then
+      on_start
+        (Option.value (place_of loc)
+           ~default:{ line = 1; column = 0; end_line = 1; end_column = 0 });
     let buffer = Buffer.create 80 in
     let ppf = Format.formatter_of_buffer buffer in
+    let environment = !Toploop.toplevel_env in
     let ok =
-      try f ppf
-      with exn ->
-        Location.report_exception ppf exn;
-        false
+      match f ppf with
+      | ok -> ok
+      (* A directive that failed, which has said why, or #quit. *)
+      | exception Compenv.Exit_with_status 125 -> false
+      | exception Compenv.Exit_with_status status ->
+          ended := Some status;
+          true
+      | exception exn ->
+          Location.report_exception ppf exn;
+          false
     in
     Format.pp_print_flush ppf ();
     let stdout, stderr = output () in
+    let status = exited () in
+    if status <> None then begin
+      ended := status;
+      left := true;
+      (* Nor what the exception that stopped the program would print. *)
+      Buffer.clear buffer;
+      Toploop.toplevel_env := environment
+    end;
     let place =
       Option.value (place_of loc)
         ~default:{ line = 1; column = 0; end_line = 1; end_column = 0 }
     in
-    let ok = ok && not (List.exists (fun d -> d.kind = Error) !reports) in
-    on_phrase
-      {
-        place;
-        printed = renumber (Buffer.contents buffer);
-        stdout;
-        stderr;
-        diagnostics = List.rev !reports;
-        ok;
-      };
+    let ok =
+      match !ended with
+      | Some status -> status = 0
+      | None -> ok && not (List.exists (fun d -> d.kind = Error) !reports)
+    in
+    let printed = renumber (Buffer.contents buffer) in
+    if not (quiet && ok && printed ^ stdout ^ stderr = "") then
+      on_phrase
+        {
+          place;
+          printed;
+          stdout;
+          stderr;
+          diagnostics = List.rev !reports;
+          ok;
+          exited = !ended;
+        };
     ok
   in
   (* Whether the structure just run did, for the expression that ends it. *)
   let ran = ref true in
   List.iter
     (fun (phrase, tail) ->
-      if not (tail && not !ran) then
+      if not ((ends && !ended <> None) || (tail && not !ran)) then
         match phrase with
         | Ok phrase ->
             ran := true;
             List.iter
               (fun (loc, item) ->
-                let ok =
-                  answer loc (fun ppf ->
-                      Toploop.execute_phrase print ppf
-                        (Toploop.preprocess_phrase ppf item))
-                in
-                if ok then note item;
-                ran := !ran && ok)
+                if not (ends && !ended <> None) then begin
+                  ended := None;
+                  let ok =
+                    answer loc (fun ppf ->
+                        Toploop.execute_phrase print ppf
+                          (Toploop.preprocess_phrase ppf item))
+                  in
+                  if ok then note item;
+                  ran := !ran && ok
+                end)
               (items ~structure phrase)
         | Stdlib.Error (exn, (at : Lexing.position)) ->
             let loc = { Location.none with loc_start = at; loc_end = at } in
             ignore (answer loc (fun _ -> raise exn) : bool))
     (let phrases = parse ~first_line code in
      if structure then structures phrases
-     else List.map (fun phrase -> (phrase, false)) phrases)
+     else List.map (fun phrase -> (phrase, false)) phrases);
+  (* What the program gave [at_exit], each function once: an [exit] has called
+     them already. *)
+  if not !left then
+    ignore
+      (answer ~quiet:true !last (fun ppf ->
+           match Stdlib.do_at_exit () with
+           | () -> true
+           | exception exn ->
+               Toploop.print_exception_outcome ppf exn;
+               false)
+        : bool)

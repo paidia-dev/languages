@@ -6,6 +6,7 @@
  */
 import type { Item, Range } from "@paidia/protocol";
 import type { TextDocument } from "@paidia/worker";
+import { endedWith } from "../ended.ts";
 
 /** A phrase as toplevel.ml reports it. Lines count from 1, columns from 0 in UTF-8 bytes. */
 export interface PhraseReport {
@@ -15,6 +16,8 @@ export interface PhraseReport {
   stderr: string;
   /** It compiled and ran without an exception. */
   ok: boolean;
+  /** The status, if the program ended itself in this phrase. */
+  exited?: number;
   line: number;
   column: number;
   endLine: number;
@@ -62,6 +65,10 @@ export interface Toplevel {
       structure: boolean;
       firstLine: number;
       onStart: (start: StartReport) => void;
+      /** The status of the first `exit` since the last call. */
+      exited: () => number | undefined;
+      /** Whether there was one. */
+      stopped: () => boolean;
     },
   ): { verdicts: Verdict[] | null };
   /** Drops the environment of a session, or of every one. */
@@ -134,6 +141,10 @@ export interface ExecuteOptions {
   onItems?: (items: Item[]) => void;
   /** Hears each phrase, and each check, as it begins. */
   onStep?: (name: string) => void;
+  /** The status of the first `exit` since the last call. */
+  exited?: () => number | undefined;
+  /** Whether there was one. */
+  stopped?: () => boolean;
 }
 
 /**
@@ -150,6 +161,8 @@ export function execute(
     structure = false,
     onItems = () => {},
     onStep = () => {},
+    exited = () => undefined,
+    stopped = () => false,
   }: ExecuteOptions = {},
 ): Executed {
   const lines = text.split("\n");
@@ -185,7 +198,10 @@ export function execute(
             range,
             severity: 1,
             source: language,
-            message: phrase.printed.trim() || "the phrase failed",
+            message:
+              phrase.exited === undefined
+                ? phrase.printed.trim() || phrase.stderr.trim() || "the phrase failed"
+                : endedWith(phrase.exited),
           });
       }
       if (tests !== undefined) return;
@@ -212,6 +228,8 @@ export function execute(
       structure,
       firstLine,
       onStart: (start) => onStep(stepName(start)),
+      exited,
+      stopped,
     },
   );
   return { status: failed ? "error" : "ok", items: all, diagnostics, verdicts };

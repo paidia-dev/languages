@@ -22,6 +22,7 @@ type phrase = {
   stderr : string;  (** And to stderr. *)
   diagnostics : diagnostic list;
   ok : bool;  (** It compiled, and ran without an exception. *)
+  exited : int option;  (** The status, if the program ended itself here. *)
 }
 
 val start : unit -> unit
@@ -31,7 +32,8 @@ val start : unit -> unit
 
 val within : string option -> (unit -> 'a) -> 'a
 (** [within session f] is [f ()], whose {!run}s share an environment: the
-    definitions, the printers, and the settings that directives change. It is
+    definitions, the printers, the settings that directives change, and the
+    directory the program is in. It is
     the one that [f] of the last [within] of the same [session] left. The first
     begins with the one {!start} saw, as does every [within None], whose
     environment is dropped at the end. Weak type variables are named from
@@ -44,13 +46,15 @@ val run :
   print:bool ->
   structure:bool ->
   first_line:int ->
+  ends:bool ->
   output:(unit -> string * string) ->
+  exited:(unit -> int option) ->
   on_start:(place -> unit) ->
   on_phrase:(phrase -> unit) ->
   string ->
   unit
-(** [run ~print ~structure ~first_line ~output ~on_start ~on_phrase code],
-    in {!within}, parses [code] and runs it, calling [on_start] with a phrase's
+(** [run ~print ~structure ~first_line ~ends ~output ~exited ~on_start
+     ~on_phrase code], in {!within}, parses [code] and runs it, calling [on_start] with a phrase's
     place before it runs and [on_phrase] after it. The compiler's own line
     numbers (in an [Assert_failure], and in places) count from the line after
     [first_line] lines of [code]: the reader's code follows hidden code of that
@@ -58,6 +62,12 @@ val run :
     prints values and types. [output ()] returns the stdout and the stderr
     written since its last call. A syntax error ends the run, after the phrases
     before it.
+
+    [exited ()] is the status of the first [exit] since its last call. The
+    phrase that called it ends there, as does one with [#quit], and with [ends]
+    the run does. A run that reaches its end calls what the program gave
+    [at_exit]; if that prints or fails, it is a phrase of its own, at the place
+    of the last one.
 
     A phrase is one structure item: each definition has its own answer, an
     error stops only its item, and the modes of an item are settled before

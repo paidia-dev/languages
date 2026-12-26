@@ -12,8 +12,9 @@
  * calls `playgroundReady`; a module that does not compile or start rejects
  * that, and the host takes the JavaScript variant.
  */
-import { serve } from "@paidia/worker";
-import { execute, type Toplevel } from "./run.ts";
+import { serve, type TextDocument } from "@paidia/worker";
+import { Files, install, stopped, takeExit, use } from "./files.ts";
+import { type ExecuteOptions, execute, type Toplevel } from "./run.ts";
 
 const scope = globalThis as unknown as {
   importScripts(...urls: string[]): void;
@@ -28,20 +29,47 @@ export function start(language: string, structure = false): void {
       scope.playgroundReady = ready;
     }),
   );
+  install();
   scope.importScripts(
     self.playground.files.includes("ocaml-wasm.js") ? "ocaml-wasm.js" : "ocaml-js.js",
   );
   const toplevel = () => scope.playgroundOcaml as Toplevel;
   // A package with an id of its own (`engines.ocaml pkgs { id = …; }`, D62) names it in the toplevel.
   const languageOf = () => toplevel().language || language;
+  // The files of each session.
+  const written = new Map<string, Files>();
+  const forget = (session?: string) => {
+    toplevel().forget(session);
+    for (const [name, files] of written)
+      if (session === undefined || session === name) {
+        files.close();
+        written.delete(name);
+      }
+  };
+  const run = (document: TextDocument, options: ExecuteOptions = {}) => {
+    const { session } = options;
+    const files = (session !== undefined && written.get(session)) || new Files();
+    if (session !== undefined) written.set(session, files);
+    use(files);
+    takeExit();
+    try {
+      return execute(toplevel(), document, {
+        ...options,
+        language: languageOf(),
+        structure,
+        exited: takeExit,
+        stopped,
+      });
+    } finally {
+      if (session === undefined) files.close();
+    }
+  };
 
   serve({
     name: `${language}-toplevel`,
     produce: {
       run: ({ document, emit, step, session }) => {
-        const { status, diagnostics } = execute(toplevel(), document, {
-          language: languageOf(),
-          structure,
+        const { status, diagnostics } = run(document, {
           onItems: emit,
           onStep: step,
           ...(session === undefined ? {} : { session }),
@@ -56,10 +84,8 @@ export function start(language: string, structure = false): void {
       },
       // Its verdict is on the document alone, so it declares no session.
       check: ({ document, tests = "", step }) => {
-        const { status, diagnostics, verdicts } = execute(toplevel(), document, {
+        const { status, diagnostics, verdicts } = run(document, {
           tests,
-          language: languageOf(),
-          structure,
           onStep: step,
         });
         return {
@@ -81,9 +107,9 @@ export function start(language: string, structure = false): void {
       },
     },
     // The environment that a session's runs share (docs/plan.md L66).
-    reset: (session) => toplevel().forget(session),
+    reset: forget,
     release: (_refs, sessions) => {
-      for (const session of sessions) toplevel().forget(session);
+      for (const session of sessions) forget(session);
     },
   });
 }

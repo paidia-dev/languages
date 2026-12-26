@@ -1,0 +1,100 @@
+--- a/compiler/lib/effects.ml
++++ b/compiler/lib/effects.ml
+@@ -667,8 +667,13 @@
+                 x
+                 cont
+             in
+-            let instrs, branch = f ~k:k' in
+-            body_prefix, constr_cont @ instrs, branch)
++            (* The frame of a call that is no tail call: it knows how deep it is. *)
++            let frame = Var.fresh_n "frame" in
++            let deeper =
++              Let (frame, Prim (Extern ("caml_deeper", None), [ Pv k'; Pv k ]))
++            in
++            let instrs, branch = f ~k:frame in
++            body_prefix, constr_cont @ (deeper :: instrs), branch)
+     | Some (_, (Event _ | Set_field _ | Offset_ref _ | Array_set _ | Assign _)), _
+     | Some _, (Raise _ | Stop | Cond _ | Switch _ | Pushtrap _ | Poptrap _)
+     | None, _ -> None
+--- a/runtime/js/effect.js
++++ b/runtime/js/effect.js
+@@ -54,6 +54,20 @@
+ // - e is the fiber stack of the parent fiber.
+ var caml_current_stack = { k: 0, x: 0, h: 0, e: 0 };
+ 
++//Provides: caml_deeper
++//Requires: caml_raise_constant, caml_global_data
++//If: effects
++// [k] is what follows a call that is no tail call, [parent] what follows the
++// function that makes it. In CPS the stack is on the heap, where a recursion
++// without end would take all of the memory: past this depth it is an overflow.
++function caml_deeper(k, parent) {
++  var depth = (parent.depth | 0) + 1;
++  if (depth > 4000000)
++    caml_raise_constant(caml_global_data["predef:Stack_overflow"]);
++  k.depth = depth;
++  return k;
++}
++
+ //Provides: caml_push_trap
+ //Requires: caml_current_stack
+ //If: effects
+--- a/runtime/wasm/effect.wat
++++ b/runtime/wasm/effect.wat
+@@ -16,6 +16,8 @@
+ ;; Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ 
+ (module
++   (import "stdlib" "caml_global_data"
++      (global $caml_global_data (mut (ref $block))))
+    (import "fail" "caml_raise_constant"
+       (func $caml_raise_constant (param (ref eq))))
+    (import "fail" "caml_raise_with_arg"
+@@ -617,6 +619,47 @@
+          (ref.null $exn_stack)
+          (ref.null $cps_fiber)))
+ 
++   ;; What follows a call that is no tail call ($k), and how many such calls
++   ;; are open. In CPS the stack is on the heap, where a recursion without end
++   ;; would take all of the memory: past $MAX_DEPTH it is an overflow.
++   (type $frame
++      (sub final $closure
++         (struct
++            (field $func (ref $function_1))
++            (field $k (ref $closure))
++            (field $depth i32))))
++
++   (global $MAX_DEPTH i32 (i32.const 4000000))
++   ;; The place of Stack_overflow in caml_global_data (see fail.wat).
++   (global $STACK_OVERFLOW_EXN i32 (i32.const 9))
++
++   (func $return_to_frame
++      (param $x (ref eq)) (param $frame (ref eq)) (result (ref eq))
++      (local $k (ref $closure))
++      (local.set $k
++         (struct.get $frame $k (ref.cast (ref $frame) (local.get $frame))))
++      (return_call_ref $function_1 (local.get $x) (local.get $k)
++         (struct.get $closure 0 (local.get $k))))
++
++   (func (export "caml_deeper")
++      (param $k (ref eq)) (param $parent (ref eq)) (result (ref eq))
++      (local $depth i32)
++      (drop (block $outermost (result (ref eq))
++         (local.set $depth
++            (struct.get $frame $depth
++               (br_on_cast_fail $outermost (ref eq) (ref $frame)
++                  (local.get $parent))))
++         (ref.i31 (i32.const 0))))
++      (if (i32.ge_s (local.get $depth) (global.get $MAX_DEPTH))
++         (then
++            (call $caml_raise_constant
++               (array.get $block (global.get $caml_global_data)
++                  (global.get $STACK_OVERFLOW_EXN)))))
++      (struct.new $frame
++         (ref.func $return_to_frame)
++         (ref.cast (ref $closure) (local.get $k))
++         (i32.add (local.get $depth) (i32.const 1))))
++
+    (func (export "caml_push_trap") (param $h (ref eq)) (result (ref eq))
+       (struct.set $cps_fiber $exn_stack
+          (global.get $cps_fiber_stack)

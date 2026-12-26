@@ -72,6 +72,29 @@ for (let variant = 0; variant < count; variant++) {
     "- : '_weak1 list ref * '_weak2 list ref = ({contents = []}, {contents = []})",
   );
 
+  // What fails in `at_exit` leaves text in the channel, which the end of the other session's cell
+  // writes.
+  const OPEN = 'let oc = open_out "log.txt"\n';
+  await cells(
+    "a channel stays open from cell to cell, and writes to its own session's file",
+    [
+      ["files", OPEN],
+      ["others", OPEN],
+      ["files", 'let () = output_string oc "one,"; flush oc\n'],
+      ["files", 'let () = at_exit (fun () -> failwith "late"); output_string oc "two"\n'],
+      ["others", 'let () = output_string oc "other"\n'],
+      [undefined, OPEN],
+      ["others", 'In_channel.with_open_bin "log.txt" In_channel.input_all\n'],
+      ["files", 'In_channel.with_open_bin "log.txt" In_channel.input_all\n'],
+    ],
+    '- : string = "one,two"',
+  );
+  await cells(
+    "and the other session's file has only what it wrote",
+    [["others", 'In_channel.with_open_bin "log.txt" In_channel.input_all\n']],
+    '- : string = "other"',
+  );
+
   // A directive ends a structure, which OxCaml runs whole or not at all.
   const failing = await run("a", 'let kept = 5;;\n#labels true;;\nlet lost : int = "x"\n');
   await run("a", 'let () = r := 7; failwith "boom"\n');

@@ -6,11 +6,12 @@
 ; --effects=cps makes effect handlers work, in the phrases it compiles too.
 ; --enable use-js-string is js_of_ocaml's default; OxCaml's build turns it off,
 ; and its toplevel then fails as it starts (the runtime hands the toplevel the
-; name of each unit it links as a JavaScript string).
+; name of each unit it links as a JavaScript string). primitives.js replaces four
+; of the runtime's primitives.
 
 (executable
  (name toplevel)
- (modules toplevel init)
+ (modules toplevel)
  (modes byte)
  (link_flags
   (:standard -linkall))
@@ -22,17 +23,6 @@
   qcheck-core
   ; @libraries@
   ))
-
-; Init, the toplevel's initialisation, is init.common.ml where the installed
-; js_of_ocaml-toplevel.common has the backend-neutral Direct (js_of_ocaml
-; 6.5.0 and later), else init.jsoo.ml (OxCaml's 6.3.x, which has JsooTop).
-
-(rule
- (target init.ml)
- (deps init.common.ml init.jsoo.ml)
- (action
-  (system
-   "if ls \"$(%{bin:ocamlfind} query js_of_ocaml-toplevel.common)\"/*Direct.cmi >/dev/null 2>&1; then cp init.common.ml init.ml; else cp init.jsoo.ml init.ml; fi")))
 
 ; What a document can use: the standard library, QCheck, the extra libraries
 ; and Check. The worker's own modules and the compiler stay out of reach.
@@ -69,6 +59,7 @@
    use-js-string
    --export=%{dep:export.txt}
    --no-sourcemap
+   %{dep:primitives.js}
    %{dep:toplevel.bc}
    -o
    %{target})))

@@ -14,9 +14,14 @@ let on_start = ref (fun (_ : string) -> ())
 let record ?values name passed detail =
   recorded := { name; passed; detail; values } :: !recorded
 
-let raised = function
-  | Failure message when message = "not implemented" -> "not implemented yet"
-  | exn -> "raised " ^ Printexc.to_string exn
+let exited = ref (fun () : int option -> None)
+
+let raised exn =
+  match (!exited (), exn) with
+  | Some status, _ -> Printf.sprintf "ended with exit status %d" status
+  | None, Failure message when message = "not implemented" ->
+      "not implemented yet"
+  | None, exn -> "raised " ^ Printexc.to_string exn
 
 let equal ?print ?(eq = ( = )) name ~expected f =
   !on_start name;

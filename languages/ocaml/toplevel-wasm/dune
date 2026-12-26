@@ -7,20 +7,11 @@
 ; WebAssembly in the worker, so its frame needs 'wasm-unsafe-eval', not
 ; 'unsafe-eval'.
 
-(copy_files# ../toplevel/{toplevel.ml,init.common.ml,init.jsoo.ml})
-
-; Init, as in ../toplevel/dune.
-
-(rule
- (target init.ml)
- (deps init.common.ml init.jsoo.ml)
- (action
-  (system
-   "if ls \"$(%{bin:ocamlfind} query js_of_ocaml-toplevel.common)\"/*Direct.cmi >/dev/null 2>&1; then cp init.common.ml init.ml; else cp init.jsoo.ml init.ml; fi")))
+(copy_files# ../toplevel/toplevel.ml)
 
 (executable
  (name toplevel)
- (modules toplevel init)
+ (modules toplevel)
  (modes byte)
  (link_flags
   (:standard -linkall))

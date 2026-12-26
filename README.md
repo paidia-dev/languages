@@ -19,7 +19,7 @@ site, and a site of examples.
 
 | Language | Runs on | Editor | State |
 |---|---|---|---|
-| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with Check and QCheck | Merlin | built (`nix build .#ocaml`: toplevel 1.9 MB (1.0 MB for the fallback) and Merlin 3.0 MB, 4.9 MB in all, 4.0 MB for the fallback) |
+| OCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), with files in memory, Check and QCheck; an `int` has 31 bits (32 in the fallback), so `Int64` for larger numbers | Merlin | built (`nix build .#ocaml`: toplevel 2.0 MB (1.1 MB for the fallback) and Merlin 2.6 MB, 4.6 MB in all, 3.7 MB for the fallback) |
 | OxCaml | wasm_of_ocaml toplevel (js_of_ocaml fallback), from OxCaml's opam repository | Merlin, with modes | built (`nix build .#oxcaml`: 6.7 MB, 5.4 MB for the fallback) |
 | Koka | Koka 3.3.0 (`dev` commit `2d0d6f4`; the compiler on GHC's WebAssembly backend, which stays between runs, run as JavaScript; a `compile` output with the compiler's own messages; `fip`/`fbip` warnings; Run refuses programs the JavaScript backend miscompiles, D59) | Koka's language server, rebuilt to need no SharedArrayBuffer | built (`nix build .#koka`: 5.6 MB) |
 | Java | OpenJDK 25's own `javac` and TeaVM 0.17.0, in one WebAssembly module (`teavm-javac`, by TeaVM's author): the class files compiled to WebAssembly and run on TeaVM's class library with OpenJDK's collections, without thread pools, virtual threads, the network, `ScopedValue` and stream gatherers; their bytecode | the same `javac`: errors and warnings as you type; no hover or completion | built (`nix build .#java`: 4.3 MB) |
@@ -177,7 +177,7 @@ The runs of these languages keep one; `/notebook/` on the demo site shows it (`d
 | Language | What a cell leaves for the next | Shown besides what it prints |
 |---|---|---|
 | Python | names, imports, files in the program's directory, tasks that still run | the value of its last line, and figures |
-| OCaml, OxCaml | definitions, and the toplevel's directives | the toplevel's answers, as in any run |
+| OCaml, OxCaml | definitions, the toplevel's directives, files and the channels open on them | the toplevel's answers, as in any run |
 
 ## Using it on a site
 
