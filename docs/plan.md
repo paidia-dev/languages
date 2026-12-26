@@ -4898,6 +4898,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
 | Elixir | ExUnit: `test` and `describe` in a module with `use ExUnit.Case`, `setup`, `setup_all`, tags | doctests; tests side by side (`async` changes nothing) |
+| Erlang (L92) | EUnit: `…_test()` and `…_test_()` with its macros, titles, fixtures and generators | meck and other libraries; `?capturedOutput` on AtomVM; a test that EUnit cancels has failed, none is skipped |
 | Gleam | `pub fn …_test()` with `assert` or `let assert`, as `gleam test` runs it; the tests' file is `main_test.gleam` and imports `main` | gleeunit's own functions (`should`); a private function of the program |
 | Go | `func TestX(t *testing.T)` of `testing`, with `t.Run`, `t.Error`, `t.Skip`; the tests' file is `main_test.go`, of the program's package | `TestMain`, examples, benchmarks and fuzz tests; an external package `main_test` |
 | Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
@@ -6051,6 +6052,12 @@ reader saw the files, and an `import` of one failed.
     a test out of the count. Zig does not say who returned `error.SkipZigTest`, so there each one has failed.
   - **A `describe.skip`** has one verdict, for the group: its tests are not read.
 - **More languages with a page's tests** (L67), all with the test tool that the package has already:
+  - **Erlang: EUnit**, on both virtual machines. The tests are a module of their own that calls the program's, `main`
+    or the name in its `-module`; also functions that it does not export are visible. `-include_lib("eunit/include/eunit.hrl")`
+    works on AtomVM too, where there are no files: its text is in a module, as is that of `assert.hrl`. A listener of ours
+    (`languages/erlang/beam/playground_eunit.erl`) tells the worker of each test as it ends. Each runs in a process of
+    its own, so one that is killed fails alone. A generator's tests share one: EUnit drops those after a killed one, which its verdict says. A test that stops the virtual machine (`halt`) has
+    failed, and those after it do not run. EUnit's limit of 5 s for a test is a thousandfold here: the page has one.
   - **Nix: `lib.runTests`.** The tests' file gives it a set of `{ expr, expected }`, or gives the set itself, and
     imports the reader's text as `./main.nix`. `runTests` names only the tests that fail, and one
     error ends them all. So the worker compares them, by the same rule and in the file's order, and starts Nix again

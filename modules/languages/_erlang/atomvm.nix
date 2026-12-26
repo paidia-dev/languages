@@ -45,6 +45,9 @@
   erlang,
   # kernel, stdlib and the compiler, as `<name>/ebin', of the release the package is.
   applications,
+  # EUnit of the same release (`ebin' and `include'), and OTP's source, for the headers.
+  eunit,
+  otp,
   # languages/erlang/beam
   beam,
 }:
@@ -132,6 +135,26 @@ rec {
     cp --no-preserve=mode ${applications}/{stdlib,compiler}/ebin/*.beam \
       ${applications}/kernel/ebin/{error_logger,logger_formatter,erl_erts_errors}.beam out/
     rm out/dets*.beam
+    # EUnit, which runs a page's tests, without its listeners for files and the like; and the headers of
+    # its macros, by the paths that `-include_lib' has, without their comments: there are no files.
+    cp --no-preserve=mode ${eunit}/ebin/eunit{,_autoexport,_data,_lib,_listener,_serial,_server,_test,_tty}.beam out/
+    # AtomVM's processes have no priority; the lowest is one that EUnit's group leader takes as it ends.
+    cp --no-preserve=mode ${otp}/lib/eunit/src/eunit_{proc.erl,internal.hrl} .
+    substituteInPlace eunit_proc.erl --replace-fail 'process_flag(priority, ' '('
+    erlc +deterministic -DNOTEST -I ${eunit}/include -o out eunit_proc.erl
+    erl -noshell -eval '
+      Text = fun(File) ->
+          {ok, Bytes} = file:read_file(File),
+          Lines = string:split(unicode:characters_to_list(Bytes), "\n", all),
+          lists:flatten([[case L of "%" ++ _ -> ""; _ -> L end, $\n] || L <- Lines])
+      end,
+      Clauses = [io_lib:format("text(~p) -> ~p;~n", [Name, Text(File)]) || {Name, File} <- [
+          {"eunit/include/eunit.hrl", "${eunit}/include/eunit.hrl"},
+          {"stdlib/include/assert.hrl", "${otp}/lib/stdlib/include/assert.hrl"}]],
+      ok = file:write_file("playground_headers.erl", unicode:characters_to_binary(
+          ["-module(playground_headers).\n-export([text/1]).\n", Clauses, "text(_) -> none.\n"])),
+      halt().'
+    erlc +deterministic -o out playground_headers.erl
     erl -noshell -pa tools -s merge main -extra out \
       ${applications}/{stdlib,kernel}/ebin ${erlang}/lib/erlang/lib/erts-*/ebin -- atomvm -- own
     rm beam/atomvm/{avm_*,merge}.erl

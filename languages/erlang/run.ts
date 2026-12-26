@@ -5,6 +5,7 @@
  *          (with the reader's arguments, as `escript` does) or `start/0`; what it and its
  *          processes print streams as `text/x-ansi`, and an exception ends it as Erlang's
  *          shell prints it, with a diagnostic at its line
+ *   check  runs the page's tests, by EUnit (docs/plan.md L67)
  *   core   the program in Core Erlang, the compiler's intermediate language
  *   beam   the program's BEAM instructions
  *
@@ -21,9 +22,9 @@ interface Config {
 }
 
 async function serveOutputs(startMachine: () => Promise<Machine>): Promise<Server> {
-  const [config, { ask, run }] = await Promise.all([
+  const [config, { ask, run, check }] = await Promise.all([
     fetch("config.json").then((r) => r.json() as Promise<Config>),
-    runner(startMachine, "erlang", FILE),
+    runner(startMachine, "erlang", FILE, "tests.erl"),
   ]);
 
   const list =
@@ -59,8 +60,8 @@ async function serveOutputs(startMachine: () => Promise<Machine>): Promise<Serve
   return {
     name: "erlang",
     version: config.version,
-    sideBySide: ["run", "core", "beam"],
-    produce: { run, core: list("core", coreListing), beam: list("asm", assemblyListing) },
+    sideBySide: ["run", "check", "core", "beam"],
+    produce: { run, check, core: list("core", coreListing), beam: list("asm", assemblyListing) },
   };
 }
 

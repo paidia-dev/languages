@@ -3,7 +3,7 @@
  * run in a built package, and what they gave is compared as text. The conformance kit holds the
  * example "Tests" to the rest: its verdicts, none without tests, and not passed without the code.
  */
-import { itemsToText, startPackage } from "@paidia/core/conformance";
+import { itemsToText, type StartOptions, startPackage } from "@paidia/core/conformance";
 
 export interface Case {
   name: string;
@@ -27,10 +27,27 @@ interface Place {
   message: string;
 }
 
-/** Runs the cases one after the other, and ends the process: 0 if each gave what it says. */
-export async function checkTests(dir: string | undefined, extension: string, cases: Case[]) {
+/**
+ * Runs the cases one after the other on each variant, or on a remote (tests/remote.ts), and ends the process: 0 if each gave what it says.
+ */
+export async function checkTests(
+  dir: string | undefined,
+  extension: string,
+  cases: Case[],
+  { variants = [0], remote }: { variants?: number[]; remote?: StartOptions["remote"] } = {},
+) {
   if (!dir) throw new Error("usage: tests.check.ts <package-dir>");
-  const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+  let failed = 0;
+  for (const variant of variants) {
+    if (variants.length > 1) console.log(`variant ${variant}`);
+    failed += await failing(dir, extension, cases, remote ? { remote } : { variant });
+  }
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+/** How many of the cases did not give what they say. */
+async function failing(dir: string, extension: string, cases: Case[], where: StartOptions) {
+  const pkg = await startPackage(dir, { roles: ["outputs"], ...where });
   let failed = 0;
   for (const [
     index,
@@ -76,5 +93,5 @@ export async function checkTests(dir: string | undefined, extension: string, cas
     pkg.notify("textDocument/didClose", { textDocument: { uri } });
   }
   await pkg.close();
-  process.exit(failed === 0 ? 0 : 1);
+  return failed;
 }

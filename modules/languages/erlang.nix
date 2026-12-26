@@ -9,8 +9,8 @@
 #   packages.erlang-otp        otp.tar: kernel, stdlib, the compiler, eunit, their include
 #                              files and the package's own modules, as files for the BEAM
 #   packages.erlang-atomvm     AtomVM.js and AtomVM.wasm (_erlang/atomvm.nix)
-#   packages.erlang-library    erlang.avm: the same for AtomVM, without eunit and the include
-#                              files
+#   packages.erlang-library    erlang.avm: the same for AtomVM, of the include files only those
+#                              of eunit
 #   packages.erlang-docs       docs.json: what hover and completion know of OTP's library
 #   packages.erlang-workers, packages.erlang-grammar
 #                              the workers, bundled; Shiki's Erlang grammar
@@ -21,12 +21,15 @@
 #                              leaves nothing to the next, OTP's behaviours work, what it lacks is
 #                              an error, lines count from the reader's own first, two runs at once
 #                              do not mix (languages/erlang/input.check.ts)
+#   checks.erlang-tests        a page's tests on each: their verdicts, an exception, a loop
+#                              (languages/erlang/tests.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), each on either virtual machine:
 #   lsp   OTP's preprocessor, parser and compiler, for the errors and warnings as the text
 #         changes; hover and completion from OTP's documentation.
-#   run   `run' compiles the program, loads it and calls its `main'; `core' and `beam' are
-#         the compiler's listings, each line linked to the program's.
+#   run   `run' compiles the program, loads it and calls its `main'; `check' runs a page's
+#         tests by EUnit; `core' and `beam' are the compiler's listings, each line linked to
+#         the program's.
 #
 # Licences: OTP, Popcorn, AtomVM, mbedTLS in it and the grammar are Apache-2.0. In the BEAM
 # also PCRE2 (its own SPDX line), Ryu (Apache-2.0 WITH LLVM-exception, with a part BSL-1.0),
@@ -57,6 +60,7 @@ let
       ];
       timeoutMs = 60000;
     }
+    (tests.output 60000)
     {
       id = "core";
       title = "Core Erlang";
@@ -80,6 +84,8 @@ let
       timeoutMs = 60000;
     }
   ];
+
+  tests = import ./_tests.nix;
 
   examples = [
     {
@@ -114,12 +120,19 @@ let
   # OTP 29 for the machine that builds. What the package runs is the release Popcorn builds.
   erlangFor = pkgs: pkgs.beamMinimal29Packages.erlang;
 
+  # Under a name without its version.
+  eunitFor =
+    pkgs:
+    pkgs.runCommand "eunit" { } "mkdir $out; cp -r ${erlangFor pkgs}/lib/erlang/lib/eunit-* $out/eunit";
+
   atomvmFor =
     pkgs:
     import ./_erlang/atomvm.nix {
       inherit pkgs;
       src = inputs.atomvm;
       erlang = erlangFor pkgs;
+      eunit = "${eunitFor pkgs}/eunit";
+      otp = inputs.popcorn-otp;
       applications = "${self.packages.${pkgs.stdenv.hostPlatform.system}.erlang-beam}/lib";
       beam = root + "/beam";
     };
@@ -155,7 +168,7 @@ let
         "integers of more than 256 bits"
         "regular expressions (re)"
         "ets: ordered tables, traversal, match and select"
-        "files, and so -include and -include_lib"
+        "files, and so -include and -include_lib, except of eunit.hrl"
         "new code for a module that is loaded"
         "lists:keyfind and keymember: 1 does not find 1.0"
         "the fun and its arguments in a badarity error"
@@ -244,18 +257,20 @@ let
             variants = map (v: v // { features = [ "input" ]; }) (variants "run" [ ]);
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.erl";
-            expected = "examples/${e.file}.expected";
-          }
-          // lib.intersectAttrs {
-            status = null;
-            stdin = null;
-          } e
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.erl";
+              expected = "examples/${e.file}.expected";
+            }
+            // lib.intersectAttrs {
+              status = null;
+              stdin = null;
+            } e
+          ) examples
+          ++ [ (tests.example "erl") ];
         license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND (BSD-3-Clause WITH PCRE2-exception) AND (Apache-2.0 WITH LLVM-exception) AND BSL-1.0 AND Unicode-3.0 AND SunPro";
       };
       src = pkgs.runCommand "playground-erlang-files" { } ''
@@ -325,9 +340,8 @@ in
           erlang = otp;
           beam = config.packages.erlang-beam;
           otp = inputs.popcorn-otp;
-          # Under a name without its version.
           applications = [
-            "${pkgs.runCommand "eunit" { } "mkdir $out; cp -r ${otp}/lib/erlang/lib/eunit-* $out/eunit"}/eunit"
+            "${eunitFor pkgs}/eunit"
           ];
           sources = root + "/beam";
         };
@@ -377,6 +391,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            tests.shared
             ../../languages/ended.ts
             ../../languages/own-names.ts
           ];
@@ -422,6 +437,11 @@ in
           waits.text = ''
             main() -> io:format("one~n"), timer:sleep(100), io:format("two~n").
           '';
+        };
+
+        erlang-tests = tests.check config {
+          id = "erlang";
+          package = erlang;
         };
 
         erlang-input = config.npmTask {

@@ -15,7 +15,7 @@ export type Request =
       /** The whole input; null: the reader is asked for each line (`Io.input`). */
       stdin: string | null;
       argv: string[];
-      /** Elixir: a page's tests, which run after the program; each line of their report begins with `mark`. */
+      /** A page's tests, in Elixir after the program has run; each line of their report begins with `mark`. */
       tests?: string;
       mark?: string;
     } & Program);

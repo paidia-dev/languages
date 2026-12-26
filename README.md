@@ -186,6 +186,7 @@ run. What a program prints during a check is not shown, and is never taken for a
 | JavaScript, TypeScript | `test(name, fn)` of `node:test`, with `node:assert` |
 | Ruby | Minitest: `def test_…` in a `Minitest::Test`, or `it` in a `describe` |
 | Elixir | ExUnit: `test "…"` in a module with `use ExUnit.Case` |
+| Erlang | EUnit: a function `…_test()` with `?assertEqual(Expected, main:f(…))`, or `…_test_()` |
 | Prolog | plunit: `test(Name, Answer == Expected) :- …` between `begin_tests` and `end_tests` |
 | Scheme | `(test "name" expected expression)` of `(chibi test)` |
 | Nix | what `lib.runTests` takes: a set with `testX = { expr = …; expected = …; }`, in a file that imports `./main.nix` |

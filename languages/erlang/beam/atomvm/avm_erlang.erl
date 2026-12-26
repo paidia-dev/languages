@@ -5,7 +5,7 @@
 -export([adler32/1, append/2, apply/3, binary_part/2, binary_to_list/3, bump_reductions/1, check_old_code/1, date/0, is_record/1, is_record/3, link/2, make_tuple/3, md5_final/1, md5_init/0, md5_update/2, now/0, ports/0, posixtime_to_universaltime/1, subtract/2, time/0, universaltime_to_posixtime/1, append_element/2, cancel_timer/2, external_size/1, fun_info_mfa/1, get_keys/0, get_keys/1,
     halt/0, halt/1, halt/2, hibernate/0, hibernate/3, iolist_to_iovec/1, list_to_pid/1, localtime_to_universaltime/1, localtime_to_universaltime/2, md5/1, nodes/0, nodes/1,
     phash/2, phash2/1, phash2/2, registered/0, send/3, send_after/4, spawn/2, spawn/4, spawn_link/2,
-    spawn_link/4, spawn_opt/3, spawn_opt/5, start_timer/4, time_offset/0, time_offset/1, universaltime_to_localtime/1, yield/0]).
+    spawn_link/4, spawn_opt/3, spawn_opt/5, start_timer/4, statistics/1, time_offset/0, time_offset/1, universaltime_to_localtime/1, yield/0]).
 -compile({no_auto_import, [binary_part/2, binary_to_list/3, bump_reductions/1, check_old_code/1, date/0, is_record/3, link/2, make_tuple/3, now/0, ports/0, time/0, apply/3, halt/0, halt/1, halt/2, list_to_pid/1, nodes/0, nodes/1,
     registered/0, spawn/2, spawn/4, spawn_link/2, spawn_link/4, spawn_opt/3, spawn_opt/5, get_keys/0, get_keys/1, cancel_timer/2]}).
 
@@ -32,6 +32,13 @@ nodes(T) when T =:= visible; T =:= hidden; T =:= connected -> [].
 external_size(T) -> erlang:byte_size(erlang:term_to_binary(T)).
 fun_info_mfa(F) ->
     {module, M} = erlang:fun_info(F, module), {name, N} = erlang:fun_info(F, name), {arity, A} = erlang:fun_info(F, arity), {M, N, A}.
+%% Counted from the first call, not from the start of the virtual machine.
+statistics(wall_clock) ->
+    Now = erlang:monotonic_time(millisecond),
+    {Start, Last} = persistent_term:get(playground_wall_clock, {Now, Now}),
+    persistent_term:put(playground_wall_clock, {Start, Now}),
+    {Now - Start, Now - Last};
+statistics(What) -> erlang:error({not_supported_by_atomvm, {erlang, statistics, What}}).
 get_keys() -> [K || {K, _} <- erlang:get()].
 get_keys(V) -> [K || {K, W} <- erlang:get(), W =:= V].
 halt() -> playground_host:halt(0).

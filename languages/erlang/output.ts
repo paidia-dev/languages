@@ -1,10 +1,11 @@
 /**
  * A run on a virtual machine of Erlang's, for each language there is on it: what the program
  * and its processes print streams as `text/x-ansi`, and what stops it ends the output, with a
- * diagnostic at its place.
+ * diagnostic at its place; and a page's tests, one verdict each (docs/plan.md L67).
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext, Produced, TextDocument } from "@paidia/worker";
+import { Checks, Report, secret } from "../checks.ts";
 import { endedWith } from "../ended.ts";
 import {
   type Answer,
@@ -206,13 +207,19 @@ export interface Runner {
   ask(request: Request, signal: AbortSignal, io?: Io): Promise<Answer>;
   /** The program, compiled and run. */
   run(context: ProduceContext): Promise<Produced>;
+  /** The page's tests of the program. */
+  check(context: ProduceContext): Promise<Produced>;
 }
 
-/** Programs of `source` (`erlang`), each the file `file`, on a virtual machine that has started. */
+/**
+ * Programs of `source` (`erlang`), each the file `file`, and a page's tests in the file `testsFile`, on a
+ * virtual machine that has started.
+ */
 export async function runner(
   startMachine: () => Promise<Machine>,
   source: string,
   file: string,
+  testsFile: string,
 ): Promise<Runner> {
   const request = machines(startMachine, await startMachine());
 
@@ -248,5 +255,52 @@ export async function runner(
     return ended(answer, document, source);
   };
 
-  return { ask, run };
+  const check = async (asked: ProduceContext): Promise<Produced> => {
+    const { document, tests, signal } = asked;
+    if (tests === undefined) return { status: "ok" };
+    const checks = new Checks(asked);
+    const mark = secret();
+    const found = new Map<string, Finding>();
+    const report = new Report(
+      checks,
+      (message, line) => {
+        const [said = ""] = message.split("\n");
+        if (line !== "")
+          found.set(line + said, { line: Number(line), column: 0, severity: 1, message: said });
+        return message;
+      },
+      mark,
+    );
+    const marked = (list: Finding[]) => {
+      const data = placed(list, document, source);
+      return data.length > 0 ? [{ kind: DIAGNOSTICS, data }] : [];
+    };
+    let answer: Answer;
+    try {
+      answer = await ask(
+        { do: "run", ...program(document), file, stdin: "", argv: [], tests, mark },
+        signal,
+        // What the program prints is not shown.
+        {
+          write: written((stream, text) => {
+            if (stream === "stderr") report.write(text);
+          }),
+        },
+      );
+    } catch (error) {
+      if (!(error instanceof Halted)) throw error;
+      answer = { status: "error", text: error.message };
+    }
+    if (report.ended)
+      return { status: checks.close(testsFile), items: marked([...found.values()]) };
+    const reason = why(answer)?.trim() || "The program ended here.";
+    if (report.stop(reason)) return { status: "error", items: marked([...found.values()]) };
+    // It never came to a test.
+    const own = marked((answer.diagnostics ?? []).filter((d) => d.severity === 1));
+    if (own.length > 0) return { status: "error", items: own };
+    checks.add({ name: testsFile, ok: false, message: answer.tests ?? reason });
+    return { status: "error" };
+  };
+
+  return { ask, run, check };
 }

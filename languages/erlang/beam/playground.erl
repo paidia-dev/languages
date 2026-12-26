@@ -5,7 +5,8 @@
 %% (languages/erlang/machine.ts), which `playground_host' receives and answers.
 %%
 %%   check    the compiler's errors and warnings, without generating code
-%%   run      compiles, loads and calls the program's `main'
+%%   run      compiles, loads and calls the program's `main'; with `tests', runs those of the
+%%            page instead, a module of their own (playground_eunit)
 %%   core     the program in Core Erlang
 %%   asm      the program in BEAM assembly
 %%
@@ -15,7 +16,7 @@
 %% Another language on the BEAM has a module of its own that answers, and shares the
 %% loop and a program's run (`run/2').
 -module(playground).
--export([serve/1, loop/1, start/0, answer/1, run/2]).
+-export([serve/1, loop/1, start/0, answer/1, run/2, said/3]).
 
 %% The file name of the text before the reader's code.
 -define(HIDDEN, "hidden.erl").
@@ -54,9 +55,14 @@ answer(#{<<"do">> := <<"asm">>} = R) ->
     listing(R, [to_asm | playground_host:options(asm)], fun(Code) ->
         playground_io:capture(fun(Io) -> beam_listing:module(Io, Code) end)
     end);
+%% The tests see every function of the program, exported or not.
+answer(#{<<"do">> := <<"run">>, <<"tests">> := Tests, <<"mark">> := Mark} = R) ->
+    load(R, [export_all, nowarn_export_all], fun(Program, _) ->
+        tests(Program, #{<<"text">> => Tests, <<"file">> => <<"tests.erl">>}, Mark)
+    end);
 answer(#{<<"do">> := <<"run">>, <<"stdin">> := Stdin, <<"argv">> := Argv} = R) ->
     Arguments = [unicode:characters_to_list(A) || A <- Argv],
-    load(R, fun(Module, File) ->
+    load(R, [], fun(Module, File) ->
         start(Module, File, Stdin, Arguments)
     end).
 
@@ -110,9 +116,9 @@ compile(Forms, File, Options) ->
         compile:noenv_forms(Forms, [binary, return, no_spawn_compiler_process, {source, File}, {error_location, column} | Options])).
 
 %% Compiles and loads the program, and starts it.
-load(R, Start) ->
+load(R, Options, Start) ->
     {Forms, File} = forms(R),
-    case compile(Forms, File, playground_host:options(run)) of
+    case compile(Forms, File, playground_host:options(run) ++ Options) of
         {error, Es, Ws} ->
             #{status => compile, diagnostics => diagnostics(File, 1, Es) ++ diagnostics(File, 2, Ws), text => messages(Es)};
         {ok, Module, Beam, _} ->
@@ -169,6 +175,30 @@ start(Module, File, Stdin, Argv) ->
             outcome(run(fun() -> apply(Module, Function, Args) end, Stdin), File)
     end.
 
+%% The page's tests, in the order of their file. What is wrong with them is not the reader's.
+tests(Program, R, Mark) ->
+    {Forms, File} = forms(R),
+    case compile(Forms, File, playground_host:options(run) ++ [export_all, nowarn_export_all]) of
+        {error, Es, _} ->
+            [#{line := Line, message := Said} | _] = diagnostics(File, 1, Es),
+            wrong([[io_lib:format("line ~w: ", [Line]) || Line > 0], Said]);
+        {ok, Program, _, _} -> wrong(io_lib:format("the tests' module has the name of the program's, ~ts", [Program]));
+        {ok, Module, Beam, _} ->
+            case playground_host:load(Module, File, Beam) of
+                ok ->
+                    Names = [F || {function, _, F, 0, _} <- Forms, is_test(lists:reverse(atom_to_list(F)))],
+                    outcome(run(fun() -> playground_eunit:run(Module, Names, Mark) end, ""), File);
+                {lacks, What} -> wrong(What);
+                reserved -> wrong(io_lib:format("the module ~ts is one of Erlang's own", [Module]))
+            end
+    end.
+
+wrong(Said) -> #{status => error, tests => text(Said)}.
+
+is_test("tset_" ++ _) -> true;
+is_test("_tset_" ++ _) -> true;
+is_test(_) -> false.
+
 %% A program's run: `Fun' in a process of its own, whose input and output are the page's. `Stdin' is
 %% a text, or `null' where the reader is asked for each line.
 %% The virtual machine ends with it (output.ts), so nothing is put right here.
@@ -210,15 +240,23 @@ outcome({halt, S}, _) -> #{status => error, halted => S};
 outcome({killed, _, Reason}, _) -> #{status => error, text => text(["** ", format(exit, Reason, []), "\n"])};
 outcome({Class, Reason, Stack}, File) ->
     Text = text(format(Class, Reason, Stack)),
-    Lines = [L || {_, _, _, I} <- Stack, proplists:get_value(file, I) =:= File, L <- [proplists:get_value(line, I)], is_integer(L), L > 0],
+    Lines = program_lines(Stack, File),
     #{status => error, text => <<"** ", Text/binary, "\n">>,
         diagnostics => [#{line => L, column => 0, severity => 1, message => message(Text, File)} || L <- lists:sublist(Lines, 1)]}.
+
+program_lines(Stack, File) ->
+    [L || {_, _, _, I} <- Stack, proplists:get_value(file, I) =:= File, L <- [proplists:get_value(line, I)], is_integer(L), L > 0].
 
 %% The exception without its calls, for its place in the text.
 message(Text, File) ->
     [Message | _] = binary:split(Text, <<"\n     in ">>),
     [Said | _] = binary:split(Message, text([" (", File, ":"])),
     Said.
+
+%% The lines of the program among an exception's calls, and its text without them.
+said(Class, Reason, Stack) ->
+    File = "main.erl",
+    {program_lines(Stack, File), message(text(format(Class, Reason, Stack)), File)}.
 
 %% The text of an exception, as Erlang's shell prints it.
 format(Class, Reason, Stack) -> erl_error:format_exception(Class, Reason, Stack, #{column => 4}).

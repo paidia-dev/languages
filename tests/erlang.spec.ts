@@ -1,4 +1,5 @@
 import { openPage } from "@paidia/core/testing";
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { FULL, hasPackage } from "./sites.ts";
@@ -72,6 +73,25 @@ test("Erlang runs a program, answers hover and completion, and shows a compile e
     streamed: expect.stringContaining("last words"),
   });
   expect(halted.result).toContain("ended with exit status 3");
+
+  // AtomVM's own EUnit in each browser; `checks.erlang-tests` has the BEAM's.
+  await expectVerdicts(page, "erlang", "playground:///erlang/check.erl", {
+    code: "total(Xs) -> lists:foldl(fun(X, A) -> X * A end, 1, Xs).\n",
+    tests: [
+      '-include_lib("eunit/include/eunit.hrl").',
+      "one_test() -> ?assertEqual(1, main:total([1])).",
+      "two_test() -> ?assertEqual(3, main:total([1, 2])).",
+      "text_test() -> ?assertEqual(0, main:total([a])).",
+      "",
+    ].join("\n"),
+    verdicts: [
+      "ok one_test",
+      "FAIL two_test: expected 3, got 2",
+      "FAIL text_test: exception error: an error occurred when evaluating an arithmetic expression",
+    ],
+    places: ["1 exception error: an error occurred when evaluating an arithmetic expression"],
+    browsers: ["chromium", "firefox", "webkit"],
+  });
 
   await expectLongPrint(
     page,
