@@ -18,10 +18,10 @@ and in the middle of one, where `run_sync` suspended it (`_suspend`), as `input(
 `asyncio.run` inside a function do.
 
 Without a `session` a program finds nothing of the ones before it: not their names, their modules,
-their tasks, the files in its directory or what they did to the descriptors 1 and 2. The runs of a
-session are the cells of a notebook (docs/plan.md L66): each goes on with what the ones before it left
-(`_Environment`), until `forget(session)`, and shows the value of its last expression. Its caller runs
-them one after the other.
+their tasks, the files in its directory, what they did to the descriptors 1 and 2, or how they set up
+`logging`, `warnings` and `gc.callbacks` (`_take_set_up`). The runs of a session are the cells of a
+notebook (docs/plan.md L66): each goes on with what the ones before it left (`_Environment`), until
+`forget(session)`, and shows the value of its last expression. Its caller runs them one after the other.
 
 At its end a program without a session, which nobody stopped, gets what Python does at its own: its `atexit`
 handlers run, and what its names hold is freed, while its output is still shown (`_Environment.finish`).
@@ -52,6 +52,7 @@ import io
 import itertools
 import json
 import linecache
+import logging
 import os
 import pathlib
 import re
@@ -61,6 +62,7 @@ import sysconfig
 import time
 import traceback
 import types
+import warnings
 import weakref
 
 import _pyodide_core
@@ -169,6 +171,161 @@ def _library():
     """What the library ends with Python, by `id`: the finalizers of `weakref` and the handlers of `logging`."""
     handlers = getattr(sys.modules.get("logging"), "_handlerList", ())
     return {id(one): one for one in (*weakref.finalize._registry, *handlers)}
+
+
+def _copies(state):
+    """`state` with lists and tables of its own."""
+    own = dict, list, weakref.WeakValueDictionary
+    return {name: one.copy() if isinstance(one, own) else one for name, one in state.items()}
+
+
+def _state(logger):
+    """What a logger has now. Its cache holds for the levels of one program."""
+    return {**_copies(vars(logger)), "_cache": {}}
+
+
+def _blank(name):
+    """What a logger has that nobody has set up."""
+    return _state(logging.Logger(name))
+
+
+def _get_logger(name):
+    """`logging.getLogger` for every module. One that a library asks for as it is loaded stays with the library,
+    also if the program made it before, to set it up."""
+    if _inside is None or not _inside.loading:
+        return logging.Manager.getLogger(_manager, name)
+    there = _manager.loggerDict.get(name)
+    logger = logging.Manager.getLogger(_manager, name)
+    if logger not in _KEPT_LOGGERS:
+        _KEPT_LOGGERS[logger] = _blank(name) if there is logger else _state(logger)
+    return logger
+
+
+# What a program sets up in `logging`, `warnings` and `gc` is kept by these modules, once for the interpreter.
+# Here is what each program finds at its start, by the object that has it (`_SET_UP`); the same of the loggers
+# that a library asked for as it was loaded (`_KEPT_LOGGERS`); and the lists that stay the same object (`_LISTS`).
+_manager = logging.root.manager
+_manager.getLogger = _get_logger
+_SET_UP = {
+    logging: _copies(
+        {
+            name: getattr(logging, name)
+            for name in (
+                "_handlers",
+                "_levelToName",
+                "_logRecordFactory",
+                "_loggerClass",
+                "_nameToLevel",
+                "_warnings_showwarning",
+                "lastResort",
+                "raiseExceptions",
+            )
+        }
+    ),
+    warnings: _copies(
+        {
+            name: getattr(warnings, name)
+            for name in (
+                "_showwarnmsg_impl",
+                "defaultaction",
+                "filters",
+                "formatwarning",
+                "onceregistry",
+                "showwarning",
+            )
+        }
+    ),
+    _manager: {**vars(_manager), "loggerDict": {}},
+    logging.root: _state(logging.root),
+}
+_KEPT_LOGGERS = {one: _state(one) for one in _manager.loggerDict.values() if isinstance(one, logging.Logger)}
+_LISTS = [(one, one[:]) for one in (logging._handlerList, gc.callbacks)]
+
+
+def _merged(begin, before, now):
+    """The state `begin` with what changed between `before` and `now`, two states of the same object."""
+    return begin | {
+        name: _merged_value(begin.get(name, one), before[name], one) if name in before else one
+        for name, one in now.items()
+    }
+
+
+def _merged_value(begin, before, now):
+    """The same for one value. What is new in a list stays on its side of what was there."""
+    if isinstance(now, list):
+        old = next((i for i, one in enumerate(now) if one in before), len(now))
+        first, last = ([one for one in part if one not in before and one not in begin] for part in (now[:old], now[old:]))
+        return [*first, *(one for one in begin if one in now or one not in before), *last]
+    if isinstance(now, dict | weakref.WeakValueDictionary):
+        return begin | {key: one for key, one in now.items() if key not in before or before[key] != one}
+    return begin if now == before else now
+
+
+def _place(logger):
+    """Puts a library's logger among those of the program that is in, as `getLogger` does."""
+    there = _manager.loggerDict.get(logger.name)
+    _manager.loggerDict[logger.name] = logger
+    if isinstance(there, logging.PlaceHolder):
+        _manager._fixupChildren(there, logger)
+    elif there is not None:
+        # The program set it up before the library was loaded.
+        vars(logger).update(_merged(_state(logger), _blank(logger.name), _state(there)))
+    _manager._fixupParents(logger)
+
+
+def _take_set_up():
+    """Gives what the program set up, and puts there what one finds at its start."""
+    begins = _SET_UP | _KEPT_LOGGERS
+    taken = {one: {name: vars(one).get(name, state[name]) for name in state} for one, state in begins.items()}
+    lists = [one[:] for one, _ in _LISTS]
+    for one, state in begins.items():
+        vars(one).update(_copies(state))
+    for one, begin in _LISTS:
+        one[:] = begin
+    for logger in _KEPT_LOGGERS:
+        _place(logger)
+    return taken, lists
+
+
+def _put_set_up(taken, lists):
+    """Gives a program what it had set up, and the loggers of the libraries that were loaded meanwhile."""
+    for one, state in taken.items():
+        vars(one).update(state)
+    for (one, _), own in zip(_LISTS, lists, strict=True):
+        one[:] = own
+    for logger in _KEPT_LOGGERS:
+        if logger not in taken:
+            _place(logger)
+
+
+def _forget_shown():
+    """Ends what the modules noted of the warnings they have shown to another program.
+
+    A module looks there before it looks at the filters, until these change, as they do here, to the same ones."""
+    with warnings.catch_warnings(module=warnings):
+        pass
+
+
+def _look():
+    """What is set up now: by the object that has it, and in `_LISTS`."""
+    loggers = [logging.root, *(one for one in _manager.loggerDict.values() if isinstance(one, logging.Logger))]
+    now = {
+        one: _copies({name: vars(one).get(name, value) for name, value in state.items()})
+        for one, state in _SET_UP.items()
+    }
+    return now | {one: _state(one) for one in loggers}, [one[:] for one, _ in _LISTS]
+
+
+def _keep_set_up(before, lists):
+    """A library was loaded, and stays: so does what it set up meanwhile. `_look()` gave the rest before."""
+    now, lists_now = _look()
+    for one, begin in (_SET_UP | _KEPT_LOGGERS).items():
+        if one in now:
+            begin.update(_merged(begin, before.get(one) or _blank(one.name), now[one]))
+    # `_place` fills it, for each program.
+    _SET_UP[_manager]["loggerDict"] = {}
+    for (_, begin), old, new in zip(_LISTS, lists, lists_now, strict=True):
+        begin[:] = _merged_value(begin, old, new)
 
 
 class _Asking(io.RawIOBase):
@@ -482,6 +639,8 @@ class _Environment:
         # The descriptors 1 and 2 that it changed (`_take_outputs`).
         self.outputs = {}
         self.matplotlib = None
+        # What it set up in `logging`, `warnings` and `gc` (`_take_set_up`).
+        self.set_up = None
         # What runs at its end: its `atexit` handlers, and what it made of `_library()`, beside what
         # was there when it was put in.
         self.exits = []
@@ -514,6 +673,9 @@ class _Environment:
             del sys.path_importer_cache[place]
         for name, value in self.system.items():
             setattr(sys, name, value)
+        if self.set_up is not None:
+            _put_set_up(*self.set_up)
+        _forget_shown()
         if self.matplotlib is not None:
             settings, figures = self.matplotlib
             sys.modules["matplotlib"].rcParams.update(settings)
@@ -550,6 +712,7 @@ class _Environment:
         for name, value in _system().items():
             self.system[name] = getattr(sys, name, None)
             setattr(sys, name, value)
+        self.set_up = _take_set_up()
         if "matplotlib.pyplot" in sys.modules:
             matplotlib = sys.modules["matplotlib"]
             figures = sys.modules["matplotlib._pylab_helpers"].Gcf.figs
@@ -627,11 +790,15 @@ class _Environment:
         """While a module is loaded, which `stays` after the program or does not."""
         self.claim()
         loading, self.loading = self.loading, stays
+        # What a library loads in its turn is seen with it.
+        before = _look() if stays and not loading else None
         try:
             yield
         finally:
             self.claim()
             self.loading = loading
+            if before is not None:
+                _keep_set_up(*before)
 
     def write(self):
         """Writes the files that changed into the directory, and removes those that are gone."""
@@ -674,9 +841,12 @@ class _Environment:
         mine = [*self.mine.values()]
         self.mine = {}
         finalizers = [one for one in mine if isinstance(one, weakref.finalize)]
-        while finalizers and not self.stopped:
-            if (finalizer := finalizers.pop()).atexit:
+        for finalizer in reversed(finalizers):
+            if finalizer.atexit and not self.stopped:
                 self.attempt(finalizer, (), {})
+        # One that is not to run at the end does not run as its object is freed either.
+        for finalizer in finalizers:
+            finalizer.detach()
         if handlers := [one for one in mine if isinstance(one, weakref.ref)]:
             self.attempt(sys.modules["logging"].shutdown, (handlers,), {})
         if self.stopped:
@@ -1050,7 +1220,8 @@ def _loads(load):
         if _inside is None:
             return load(self, one)
         spec = getattr(one, "__spec__", one)
-        with _inside.loads((getattr(spec, "origin", None) or "").startswith(_KEPT)):
+        stays = (getattr(spec, "origin", None) or "").startswith(_KEPT)
+        with _inside.loads(stays):
             return load(self, one)
 
     # Python leaves the import system's own frames out of a traceback, by the name of their file.

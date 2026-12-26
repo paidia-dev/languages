@@ -433,6 +433,114 @@ weakref.finalize(kept, state.update, finalizer=False)
   );
 }
 {
+  // What a program sets up in `logging`, `warnings` and `gc`, which all programs share.
+  const own =
+    "import logging\nlog = logging.getLogger('app')\nlog.addHandler(logging.StreamHandler())\nlog.warning('own')\n";
+  const basic = (given: string) =>
+    `import logging\nlogging.basicConfig(${given})\nlogging.debug('low')\nlogging.warning('high')\n`;
+  const captures = "import logging\nlogging.disable()\nlogging.captureWarnings(True)\n";
+  const warns = "import warnings\nwarnings.warn('seen')\n";
+  const runs: [string | undefined, string, string | RegExp][] = [
+    [undefined, own, "own\n"],
+    [undefined, own, "own\n"],
+    [undefined, basic(""), "WARNING:root:high\n"],
+    ["logs", basic("format='CELL %(message)s', level=logging.DEBUG"), "CELL low\nCELL high\n"],
+    [undefined, basic("format='%(message)s!', level=logging.INFO, force=True"), "high!\n"],
+    [undefined, captures, ""],
+    ["others", basic(""), "WARNING:root:high\n"],
+    ["logs", "logging.debug('next')\n", "CELL next\n"],
+    [undefined, "import warnings\nwarnings.simplefilter('ignore')\nwarnings.warn('unseen')\n", ""],
+    [undefined, warns, /UserWarning: seen\n/],
+    ["logs", "import warnings\nwarnings.simplefilter('ignore')\n", ""],
+    [undefined, warns, /UserWarning: seen\n/],
+    ["logs", warns, ""],
+    ["logs", "import gc\ngc.callbacks.append(lambda phase, info: print(phase))\n", /^/],
+    [undefined, "import gc\ngc.collect()\nprint('fine')\n", "fine\n"],
+  ];
+  const seen = [];
+  for (const [session, code, text] of runs) {
+    const it = await run(session, code);
+    if (typeof text === "string" ? it.text !== text : !text.test(it.text)) seen.push([code, it]);
+  }
+  expect(
+    "what a program sets up in logging, warnings and gc is its own, and its session's",
+    seen.length === 0,
+    seen,
+  );
+}
+{
+  // What a library sets up as it is loaded, which happens once. The first program sets its loggers up before
+  // that, as `before` does, which uses it only after others.
+  const file = 'pathlib.Path(sysconfig.get_paths()["purelib"], "logs_loaded.py")';
+  const library = `
+import logging, warnings
+log = logging.getLogger(__name__)
+class Other:
+    log = logging.getLogger("logs_other")
+    log.addHandler(logging.NullHandler())
+logging.addLevelName(5, "TRACE")
+warnings.filterwarnings("ignore", "of the library")
+warnings.filterwarnings("error", "in the end", append=True)
+warnings.filterwarnings("ignore", "in the end", DeprecationWarning, append=True)
+def warn(): warnings.warn("from the library")
+`;
+  await run(
+    undefined,
+    `import pathlib, sysconfig\n${file}.write_text(${JSON.stringify(library)})\n`,
+  );
+  const level =
+    "import logging\nfor name in 'logs_loaded', 'logs_other': logging.getLogger(name).setLevel(logging.ERROR)\n";
+  const uses = `import logging, warnings
+import logs_loaded
+logs_loaded.log.warning('logged')
+logs_loaded.Other.log.critical('for no handler')
+print(logging.getLogger('logs_loaded') is logs_loaded.log, logging.getLogger('logs_other') is logs_loaded.Other.log)
+`;
+  const more = `warnings.warn('of the library')
+print(logging.getLevelName(5), [one[0] for one in warnings.filters if one[1] and one[1].match('in the end')])
+print(warnings.filters[-1][0], warnings.filters[-2][0])
+`;
+  await run("before", level);
+  const seen = [];
+  for (const [session, code] of [
+    [undefined, level + uses + more],
+    [undefined, uses + more],
+    ["before", uses],
+  ] as const)
+    seen.push((await run(session, code)).text);
+  const both = "True True\n";
+  const rest = "TRACE ['error', 'ignore']\nignore error\n";
+  expect(
+    "what a library sets up as it is loaded is there for every program, and nobody else's level",
+    JSON.stringify(seen) === JSON.stringify([both + rest, `logged\n${both}${rest}`, both]),
+    seen,
+  );
+
+  // The library's module notes that it has shown its warning.
+  const warns = "import logs_loaded\nlogs_loaded.warn()\n";
+  const shown = [];
+  for (const [session, code] of [
+    [undefined, warns],
+    [undefined, warns],
+    ["strict", `import warnings\nwarnings.simplefilter('error')\n${warns}`],
+    [undefined, warns],
+    ["strict", warns],
+  ] as const) {
+    const { status, text, diagnostics } = await run(session, code);
+    shown.push(`${status} ${diagnostics.length} ${text.includes("UserWarning: from the library")}`);
+  }
+  const [told, failed] = ["ok 0 true", "error 1 true"];
+  await run(
+    undefined,
+    `import pathlib, sys, sysconfig\ndel sys.modules["logs_loaded"]\n${file}.unlink()\n`,
+  );
+  expect(
+    "a warning of a library is shown to each program as its own filters say",
+    shown.join() === [told, told, failed, told, failed].join(),
+    shown,
+  );
+}
+{
   // The first writes a character in two parts, and the second one of its own between them.
   const [raw, other] = await Promise.all([
     run(
@@ -634,6 +742,7 @@ name = "thing"
 thing = Thing()
 thing.me = thing
 weakref.finalize(thing, print, "finalized")
+weakref.finalize(thing, print, "not at the end").atexit = False
 kept = logging.handlers.MemoryHandler(9, target=logging.StreamHandler(sys.stdout))
 logging.getLogger("ends").addHandler(kept)
 logging.getLogger("ends").warning("logged")

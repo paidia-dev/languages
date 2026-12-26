@@ -4865,6 +4865,15 @@ what one defines, the next one sees. The output `run` of these three packages no
     of directives and the names of weak type variables.
   - Not apart, with or without a session: what a program changes in the standard library itself (a Python
     function it replaces, OCaml's `Random` state), and Python's files outside the current directory.
+  - **Amended 2026-12-27.** What a Python program sets up in `logging` (handlers, levels, formats, loggers,
+    `disable`, names of levels, `captureWarnings`), the filters of `warnings` with a `showwarning` of its own, and
+    `gc.callbacks` is apart now, and is exchanged with the rest. It is in the standard library too, but to set it up is
+    the documented use, and the second Run of a textbook program printed each line twice. A library is
+    loaded once, so what it sets up of these meanwhile is there for every program, as the library left it: also
+    what it adds to a logger that the program had made before. What the program had set up in the same way before
+    is not told apart, and stays the program's. A session that ran before another program loaded the library finds
+    its loggers, but not the rest. A warning that Python shows once for each place is shown once in each run,
+    and again after another program computed meanwhile. That takes 0.04 ms for each exchange, and 0.3 ms with matplotlib loaded.
 - **What a cell shows.** In a session, Python shows the value of a cell's last line, as a notebook does,
   unless it ends with `;`, and the figures that are open at its end. **Amended** by L68: a value with the
   method `_repr_html_` is shown as the web page that it gives. Without a session it shows only
@@ -5279,7 +5288,7 @@ turn at it, and a program that waits for a line no longer holds up the others.
     **Amended 2026-12-26 (L84).** A `__del__` of what a program without a session leaves runs at its end, and is shown.
   - What is written past `sys.stdout` (`os.write(1, …)`, C code) is shown with the program that computes,
     also a character that is written in parts.
-  - Not apart: what a program changes in the standard library itself, as under L66; files outside its
+  - Not apart: what a program changes in the standard library itself, but for what L66 names; files outside its
     directory, such as those in `/tmp`; and a Python function that JavaScript calls by itself
     (`js.setTimeout`), which belongs to no task and runs among the things of the program that computed last,
     its output too, as does a task that is begun in an empty `contextvars.Context`. A program can also end or break the others: a loop without end restarts the
@@ -5724,6 +5733,7 @@ In Node.js on 16 cores, at a load of 20 to 40, which moves a time by half.
     by itself, by an error or by `sys.exit` does what Python does at its end. Its `atexit` handlers run, the last
     one first, then the finalizers of `weakref` and the handlers of `logging` that it made. Then what its names hold
     is freed, also by a `__del__` that prints (L73 dropped that), and its streams are flushed. All of it is shown.
+    A finalizer whose `atexit` is false does not run then, nor as its object is freed.
     An error in a handler is told on stderr and leaves the program's status. Each program has a list of its own,
     since all share one interpreter. What is awaited there, as the `finally` of an unfinished asynchronous
     generator, still runs for nobody (L73). None of it happens after Stop, in a check, whose output nobody sees, or
