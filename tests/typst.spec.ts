@@ -106,6 +106,11 @@ test("Typst draws pages, underlines an error, answers hover and completion, outl
     { slow: `#${loop(loop(loop("")))}\n`, uri: formula },
   );
   await page.waitForTimeout(1000);
-  await page.clock.runFor(31_000);
+  // In steps, with a word from each frame between them: the page asks its frame whether it lives and gives it
+  // six seconds of this clock, and the frame answers in real time (the framework's D231).
+  for (let second = 0; second < 31; second++) {
+    await page.clock.runFor(1000);
+    await Promise.all(page.frames().map((frame) => frame.evaluate(() => 0)));
+  }
   expect((await other).result.status).toBe("ok");
 });
