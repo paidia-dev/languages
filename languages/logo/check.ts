@@ -50,8 +50,7 @@ export async function check(logo: Logo, text: string): Promise<Failure[]> {
   try {
     await logo.run(text);
   } catch (error) {
-    const at = unmatched && { ...unmatched, kind: "word" as const, text: "" };
-    return [{ ...failure(error), ...(at ? { at } : {}) }];
+    return [{ ...failure(error), ...(unmatched ? { at: unmatched } : {}) }];
   }
   logo.execute = execute;
   if (!sameWords(words, tokens)) return [];

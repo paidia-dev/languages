@@ -5784,6 +5784,16 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
 - **MiniZinc warns of a variable without bounds** only if a constraint or the objective reaches it, or if all
   solutions are asked for, whose number depends on the bounds that the solver chose.
 
+### L87. Forth, Scheme, Logo, Uiua, BQN and Common Lisp: what a reader meets (2026-12-26)
+
+- **Logo's errors name what is wrong.** A command without its input is named (`Not enough inputs for FORWARD`), where
+  jslogo says "Unexpected end of instructions"; so is an operator with nothing after it. A run marks a
+  bracket without its other half, as the editor does.
+- **Logo's recursion** ends at 20,000 lists inside each other, always with that message, which names `REPEAT` and
+  `FOREVER` as the way round. A procedure whose first command calls it filled JavaScript's stack before.
+  Now every fiftieth list begins on a stack of its own. A last call takes room as any other:
+  jslogo has no tail calls, and its evaluator is not changed here.
+
 ### L89. Typst, SQL, jq and Shell say what is missing, and Typst's memory stays level (2026-12-25)
 
 - **Typst's memory.** Typst keeps the results of each compile (`comemo`) and drops none by itself: each

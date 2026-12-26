@@ -87,7 +87,9 @@ test("Logo draws, fills, reads input, stops an endless program and shows an erro
   // An endless recursion ends before the worker's memory does, with its place and its drawing.
   const deep = await run("deep", "to walk\n  forward 1 right 1 walk\nend\nwalk\n");
   expect(deep.status).toBe("error");
-  expect(deep.text).toMatch(/^main\.logo:2:21: Too many calls inside each other\n {2}in walk, /);
+  expect(deep.text).toMatch(
+    /^main\.logo:2:21: Too many calls inside each other: .*\n {2}in walk, /,
+  );
   expect(deep.drawings).toHaveLength(1);
   expect(deep.kinds).toContain("application/vnd.playground.diagnostics+json");
 

@@ -127,8 +127,24 @@ const deep = await run("to f :x\n  forward 1 right :x f :x\nend\nf 1\n");
 expect(
   "recursion without an end",
   deep.text,
-  /^main\.logo:2:22: Too many calls inside each other\n/,
+  /^main\.logo:2:22: Too many calls inside each other: .* 20,000 deep\. /,
 );
+const unhandled: unknown[] = [];
+process.on("unhandledRejection", (error) => unhandled.push(error));
+expect(
+  "also where the call comes first",
+  (await run("to f\nf\nend\nf\n")).text,
+  /^main\.logo:2:1: Too many calls inside each other: /,
+);
+await new Promise((resolve) => setTimeout(resolve, 20));
+expect("and nothing is thrown unhandled", unhandled, []);
+for (const [text, message] of [
+  ["forward\n", "1:1: Not enough inputs for FORWARD"],
+  ["to sq :n\noutput :n * :n\nend\nprint sq\n", "4:7: Not enough inputs for SQ"],
+  ["repeat 2 [print 1 +]\n", "1:19: Not enough inputs for +"],
+  ["print 1\nrepeat 4 [fd 10 rt 90\nprint 1\n", "2:10: Expected ']'"],
+] as const)
+  expect(message, (await run(text)).text, `main.logo:${message}\n`);
 expect("its drawing is shown", deep.drawing !== undefined, true);
 
 // Programs without an end, on a copy of the package that lets one run for half a second.

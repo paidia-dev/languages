@@ -59,7 +59,7 @@ let
       inherit (self.packages.${system}) logo-jslogo logo-workers;
       source = {
         name = "Logo";
-        description = "Logo in your browser: a turtle that draws, words and lists, run by jslogo, which follows UCBLogo. The drawing is sharp at any size.";
+        description = "Logo in your browser: a turtle that draws, words and lists, run by jslogo, which follows UCBLogo. The drawing is sharp at any size. Procedures and lists run at most 20,000 deep inside each other, and there are no files.";
         aliases = [ "ucblogo" ];
         extensions = [
           ".logo"
@@ -132,6 +132,7 @@ let
             name = "Steering by input";
             path = "examples/input.logo";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
           }
           {
             name = "An error with its calls";

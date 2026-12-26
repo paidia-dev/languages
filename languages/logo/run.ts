@@ -22,6 +22,7 @@ import {
   stopper,
 } from "./interpreter.ts";
 import { diagnostic, report } from "./places.ts";
+import { tokenize } from "./tokens.ts";
 
 declare const __LOGO_VERSION__: string;
 
@@ -94,7 +95,11 @@ async function start({ limitMs }: Config): Promise<Server> {
           follow(logo, document.text);
           await logo.run(document.text);
         } catch (error) {
-          if (!isStopped(error)) failed = failure(error);
+          if (!isStopped(error)) {
+            // A bracket without its other half: nothing ran, and jslogo does not say where.
+            const { unmatched } = tokenize(document.text);
+            failed = { ...(unmatched ? { at: unmatched } : {}), ...failure(error) };
+          }
         } finally {
           clearTimeout(timer);
           signal.removeEventListener("abort", stop);

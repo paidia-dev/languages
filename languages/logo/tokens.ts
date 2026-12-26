@@ -21,6 +21,9 @@ const WORD_END = `${SPACE}[](){}+-*/%^=<>`;
 const INFIX = ["+", "-", "*", "/", "%", "^", "=", "<", ">", "<=", ">=", "<>"];
 const ARROWS = "←↑→↓";
 
+/** Whether a word stands between its two inputs. */
+export const isInfix = (word: string) => INFIX.includes(word);
+
 const isSpace = (c: string) => c !== "" && SPACE.includes(c);
 const isDigit = (c: string) => c >= "0" && c <= "9";
 
@@ -76,10 +79,8 @@ class Characters {
 }
 
 /** A bracket with no other half: where the parser gives up. */
-export interface Unmatched {
-  start: number;
-  end: number;
-}
+export type Unmatched = Token;
+const lone = (start: number): Unmatched => ({ start, end: start + 1, kind: "word", text: "" });
 
 /** Reads the words from `start` to `end`, up to a bracket that has no other half. */
 export function tokenize(
@@ -120,12 +121,11 @@ export function tokenize(
         const c = from.get();
         if (c === "") {
           const last = open.at(-1)?.at ?? at;
-          return { tokens, unmatched: { start: last, end: last + 1 } };
+          return { tokens, unmatched: lone(last) };
         }
         if (c === "[" || c === "{") open.push({ closes: c === "[" ? "]" : "}", at: here });
         else if (c === "]" || c === "}") {
-          if (open.pop()?.closes !== c)
-            return { tokens, unmatched: { start: here, end: here + 1 } };
+          if (open.pop()?.closes !== c) return { tokens, unmatched: lone(here) };
         }
       } while (open.length > 0);
       if (first === "{") {
@@ -140,7 +140,7 @@ export function tokenize(
         } else from.after = ended;
       }
     } else if (first === "]" || first === "}") {
-      return { tokens, unmatched: { start: at, end: at + 1 } };
+      return { tokens, unmatched: lone(at) };
     } else if (first === '"') {
       word = take(QUOTED_END);
     } else if (ARROWS.includes(first)) {

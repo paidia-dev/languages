@@ -5,7 +5,7 @@
  * words of the text are being run, so an error gets the place of its command, and of the
  * procedure calls it came through.
  */
-import { inside, type Token, tokenize } from "./tokens.ts";
+import { inside, isInfix, type Token, tokenize } from "./tokens.ts";
 
 export type Statements = unknown[];
 
@@ -60,6 +60,17 @@ type Placed = Error & { at?: Token; calls?: Token[] };
  * three. Beyond, a browser runs out of memory long before the program's time is up.
  */
 const DEEPEST = 20_000;
+const TOO_DEEP =
+  "Too many calls inside each other: procedures and lists run at most 20,000 deep. For a loop without such an end, use REPEAT or FOREVER";
+
+/**
+ * How many lists begin inside each other before one lets go of JavaScript's stack: a procedure
+ * whose first command is its own call would fill it long before `DEEPEST`.
+ */
+const AT_ONCE = 50;
+
+/** What jslogo says where a command's input is missing, without the command. */
+const NO_INPUT = "Unexpected end of instructions";
 
 const isError = (error: unknown): error is Placed =>
   error instanceof Error || (error as Error | undefined)?.name === "LogoError";
@@ -96,6 +107,8 @@ export function follow(
   const running: { size: number; tokens: Token[] | undefined }[] = [];
   /** The inputs of the command that runs: a list among them may be what it executes. */
   let inputs: Token[] = [];
+  /** The lists that are on JavaScript's stack now. */
+  let stacked = 0;
 
   const find = (statements: Statements): Token[] | undefined => {
     if (running.length === 0) {
@@ -112,14 +125,22 @@ export function follow(
   };
 
   logo.execute = async (statements, options) => {
-    if (running.length > DEEPEST) throw new Error("Too many calls inside each other");
+    if (running.length > DEEPEST) throw new Error(TOO_DEEP);
+    if (stacked >= AT_ONCE) await undefined;
     const tokens = places.get(statements) ?? find(statements);
     if (tokens) places.set(statements, tokens);
     running.push({ size: statements.length, tokens });
     // The interpreter takes the words it has read off a copy of its own, which this makes for it.
     const rest = statements.slice();
     try {
-      return await execute(Object.assign([], { slice: () => rest }), options);
+      let ran: Promise<unknown>;
+      stacked++;
+      try {
+        ran = execute(Object.assign([], { slice: () => rest }), options);
+      } finally {
+        stacked--;
+      }
+      return await ran;
     } catch (error) {
       // A value that no command takes: the last word read.
       const last = tokens?.[statements.length - rest.length - 1];
@@ -136,11 +157,18 @@ export function follow(
     // An expression read again from its own text, such as an optional input's, is not in the list.
     const word = list?.tokens?.[index];
     const command = word?.text.toUpperCase() === name.toUpperCase() ? word : undefined;
-    const placed = (error: unknown) => {
+    /** `began`: the inputs are read, and the command runs. */
+    const placed = (error: unknown, began: boolean) => {
+      if (isError(error) && error.message === NO_INPUT) {
+        const last = rest.length === 0 ? list?.tokens?.at(-1) : undefined;
+        const lacks = last?.kind === "word" && isInfix(last.text) ? last : command;
+        error.message = `Not enough inputs for ${lacks?.text.toUpperCase() ?? name.toUpperCase()}`;
+        if (lacks) error.at ??= lacks;
+      }
       if (isError(error) && command) {
         error.at ??= command;
         error.calls ??= [];
-        if (logo.routines.get(name)?.block) error.calls.push(command);
+        if (began && logo.routines.get(name)?.block) error.calls.push(command);
       }
       return error;
     };
@@ -148,7 +176,7 @@ export function follow(
     try {
       run = dispatch(name, rest, natural);
     } catch (error) {
-      throw placed(error);
+      throw placed(error, false);
     }
     const own = list?.tokens?.slice(index + 1, list.size - rest.length) ?? [];
     if (name.toUpperCase() === "TO") {
@@ -167,7 +195,7 @@ export function follow(
       try {
         return await run();
       } catch (error) {
-        throw placed(error);
+        throw placed(error, true);
       } finally {
         inputs = before;
       }

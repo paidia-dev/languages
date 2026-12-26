@@ -1,4 +1,4 @@
-; readlist and readword read the lines typed under the program. Here each is a move.
+; readlist and readword read the lines of the input. Here each is a move.
 make "line readlist
 until [emptyp :line] [
   print sentence "> :line

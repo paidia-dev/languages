@@ -1,1 +1,3 @@
-The turtle is at 0 0
+> forward 100
+> right 90 forward 50
+The turtle is at 50 100
