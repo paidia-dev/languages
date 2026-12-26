@@ -21,8 +21,8 @@ import { validate } from "./validator.ts";
 
 const VALIDATOR = "https://html-validate.org/rules/";
 
-/** The rules whose breach changes what the browser makes of the text. */
-const SYNTAX = new Set(["close-order", "void-content", "no-implicit-close"]);
+/** The rules whose breach is broken syntax. */
+const SYNTAX = new Set(["close-order", "void-content"]);
 
 const TAGS = new Map(HTML_FACTS.tags.map((tag) => [tag.name, tag]));
 const GLOBAL = HTML_FACTS.globalAttributes.map(({ name }) => name);

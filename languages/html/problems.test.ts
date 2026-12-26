@@ -45,8 +45,12 @@ test("a mistake is told in plain words where it stands", () => {
     "/b! </b> comes before the end of what is open inside: elements close in the opposite order.",
   ]);
   expect(said("<p>a<div>b</div></p>")).toEqual([
-    "p! This paragraph ends before the <div>: a <p> cannot hold it.",
+    "p This paragraph ends before the <div>: a <p> cannot hold it.",
     "/p! </p> ends nothing: no <p> is open here.",
+  ]);
+  // HTML lets a text leave out this </p>.
+  expect(said("<p>a<p>b<ul><li>a<li>b</ul>")).toEqual([
+    "p This paragraph ends before the <ul>: a <p> cannot hold it.",
   ]);
   expect(said('<img src="data:,">')).toEqual([
     'img <img> needs an alt that says what the picture shows, or alt="" for mere decoration.',
