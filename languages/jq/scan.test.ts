@@ -45,6 +45,20 @@ test("the keys of an object are no functions", () => {
   ]);
 });
 
+test("a name is found at both of its ends", () => {
+  const at = (marked: string) => {
+    const offset = marked.indexOf("¦");
+    return tokenAt(scan(marked.replace("¦", "")), offset)?.text;
+  };
+  expect(at("f¦(1)")).toBe("f");
+  expect(at("{a:$x¦}")).toBe("$x");
+  expect(at("$x¦.a")).toBe("$x");
+  expect(at('"\\($x¦)"')).toBe("$x");
+  expect(at("[¦f]")).toBe("f");
+  expect(at(".a¦|f")).toBe(".a");
+  expect(at("(¦[1])")).toBe("[");
+});
+
 test("what a filter defines, and the newest definition before a use", () => {
   const source =
     "def f(g; $x): g + $x;\n. as [$a, {b: $c}] ?// $a | label $out | def f: 1; f, $c, break $out";

@@ -155,11 +155,14 @@ function definitionsOf(source: string, tokens: Token[]): Definition[] {
   return definitions;
 }
 
-/** The token at `offset`, or the one that ends there. */
+/** What wins where one token ends and another begins: a field has no definition and no card. */
+const WEIGHT = { symbol: 0, text: 0, field: 1, name: 2, variable: 2, format: 2 };
+
+/** The token at `offset`; the one that ends there, if none begins or it weighs more. */
 export function tokenAt({ tokens }: Scan, offset: number): Token | undefined {
-  return (
-    tokens.find((t) => t.from <= offset && offset < t.to) ?? tokens.find((t) => t.to === offset)
-  );
+  const at = tokens.find((t) => t.from <= offset && offset < t.to);
+  const before = tokens.find((t) => t.to === offset);
+  return at && !(before && WEIGHT[before.kind] > WEIGHT[at.kind]) ? at : before;
 }
 
 /** The definition a name at `offset` means: the newest one before it. */
