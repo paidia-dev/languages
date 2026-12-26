@@ -592,26 +592,11 @@ for (const [name, text, status, said, line] of [
   await editor.close();
 }
 
-// A loop without an end stops by the package's own limit, and the registers stay.
+// Two documents run at once, each on its own machine, and the worker hears the host meanwhile. A loop
+// without an end stops by the package's own limit, and the registers stay.
 {
   const of = program("loop: add x0, x0, #1\nb loop\n");
-  const p = await of("run");
-  const registers = await of("registers");
-  const [, , , , , counted] = (registers.tables[1]?.[0] ?? "").split(" ");
-  expect(
-    `an endless loop ends after 20 seconds (${counted} instructions)`,
-    p.status === "error" &&
-      /^The program did not end: stopped after 20 seconds/.test(p.stderr) &&
-      /^x0 0x[0-9a-f]{5,} \d{6,}$/.test(registers.tables[0]?.[0] ?? ""),
-    () => ({ p, registers }),
-  );
-  const next = await program("mov x0, #'k'\nmsr console, x0\nhlt #0")("run");
-  expect("the worker runs the next program", next.stdout === "k", () => next);
-}
-
-// Two documents run at once, each on its own machine, and the worker hears the host meanwhile.
-{
-  const endless = program("mov x1, #1\nloop: add x0, x0, #1\nb loop\n")("run");
+  const endless = of("run");
   const loop = (letter: string) =>
     program(
       `mov x2, #${letter}\nmovz x1, #30, lsl #16\nloop: subs x1, x1, #1\nb.ne loop\nmsr console, x2\nhlt #0\n`,
@@ -632,8 +617,18 @@ for (const [name, text, status, said, line] of [
       y.tables[0]?.join() === "x1 0x0 0,x2 0x62 98",
     () => ({ ended, first, second, x, y }),
   );
-  const third = await endless;
-  expect("which ends by the limit", third.stderr.includes("after 20 seconds"), () => third);
+  const p = await endless;
+  const registers = await of("registers");
+  const [, , , , , counted] = (registers.tables[1]?.[0] ?? "").split(" ");
+  expect(
+    `which ends after 20 seconds (${counted} instructions)`,
+    p.status === "error" &&
+      /^The program did not end: stopped after 20 seconds/.test(p.stderr) &&
+      /^x0 0x[0-9a-f]{5,} \d{6,}$/.test(registers.tables[0]?.[0] ?? ""),
+    () => ({ p, registers }),
+  );
+  const next = await program("mov x0, #'k'\nmsr console, x0\nhlt #0")("run");
+  expect("the worker runs the next program", next.stdout === "k", () => next);
 }
 
 // Stop: a program that computes ends within its slice.

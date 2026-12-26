@@ -1050,32 +1050,11 @@ ${EXIT}`)("registers");
   }
 }
 
-// A loop without an end stops by the package's own limit, and the registers stay.
+// Several documents run at once, each in a simulator of its own, and the worker hears the host. A loop
+// without an end stops by the package's own limit, and the registers stay.
 {
   const of = program(local("nop\nloop: addi t0, t0, 1\nj loop\n"));
-  const start = performance.now();
-  const p = await of("run");
-  const took = Math.round((performance.now() - start) / 1000);
-  const registers = await of("registers");
-  expect(
-    `an endless loop ends after ${took} seconds`,
-    p.status === "error" &&
-      /^The program did not end: stopped after 20 seconds and [\d,]{7,} instructions, at line [23]\.\n$/.test(
-        p.stderr,
-      ) &&
-      /^\$?t0 \(\S+\) 0x[0-9a-f]{8} \d{4,}$/.test(registers.tables[0]?.at(-1) ?? ""),
-    () => ({ p, registers }),
-  );
-  same(
-    "the worker runs the next program",
-    (await program(local(`li a0, 7\nli a7, 1\necall\n${EXIT}`))("run")).stdout,
-    "7",
-  );
-}
-
-// Several documents run at once, each in a simulator of its own, and the worker hears the host.
-{
-  const endless = program(local("loop: addi t0, t0, 1\nj loop\n"))("run");
+  const endless = of("run");
   let ended = false;
   endless.then(() => {
     ended = true;
@@ -1127,8 +1106,22 @@ ${EXIT}`).replace(/^sw (.*), value.*$/m, (line, register) =>
       ],
     ],
   );
-  const last = await endless;
-  expect("which end by the limit", last.stderr.includes("after 20 seconds"), () => last);
+  const p = await endless;
+  const registers = await of("registers");
+  expect(
+    "one without an end is stopped after 20 seconds, and leaves its registers",
+    p.status === "error" &&
+      /^The program did not end: stopped after 20 seconds and [\d,]{7,} instructions, at line [23]\.\n$/.test(
+        p.stderr,
+      ) &&
+      /^\$?t0 \(\S+\) 0x[0-9a-f]{8} \d{4,}$/.test(registers.tables[0]?.at(-1) ?? ""),
+    () => ({ p, registers }),
+  );
+  same(
+    "the worker runs the next program",
+    (await program(local(`li a0, 7\nli a7, 1\necall\n${EXIT}`))("run")).stdout,
+    "7",
+  );
 }
 
 // Stop, at once: while a program computes, sleeps or waits for the reader. It prints nothing more.

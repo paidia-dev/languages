@@ -203,16 +203,8 @@ await checkTogether(dir, 1, {
       "",
     ].join("\n"),
   forever: 'Process.register(self(), :same)\nIO.puts("ready")\nProcess.sleep(:infinity)\n',
-  busy: {
-    prints: "Stream.iterate(0, &(&1 + 1)) |> Enum.each(&IO.puts/1)\n",
-    computes: 'IO.puts("ready")\nStream.iterate(0, &(&1 + 1)) |> Stream.run()\n',
-    "sorts long lists": `IO.puts("ready")
-Stream.repeatedly(fn -> Enum.sort(Enum.map(1..300_000, &rem(&1 * 7919, 300_007))) end) |> Stream.run()
-`,
-    "starts processes": `IO.puts("ready")
-Stream.repeatedly(fn -> spawn(fn -> Process.sleep(:infinity) end) end) |> Stream.run()
-`,
-  },
+  // Stops of busy programs: `erlang-input`, on the same virtual machine and the same worker code.
+  busy: {},
 });
 
 // The conformance kit asks for no formatting.

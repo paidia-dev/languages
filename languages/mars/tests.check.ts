@@ -107,6 +107,7 @@ at 1:9 Nothing is at the address 0x00000000`,
   },
 ];
 
+/** The worker is the same: a program that never ends is asked once, above. */
 const MIPS = [
   {
     name: "a double is in two registers, which its size says",
@@ -190,14 +191,6 @@ at 2:9 \`mov\` is no instruction, and no macro before this line`,
 `,
     gives: `error
 at 1:9 Nothing is at the address 0x00000000`,
-  },
-  {
-    name: "a program that never ends has no verdict",
-    code: `here:   j here
-`,
-    tests: `output = ""
-`,
-    gives: /^error\nFAIL [^\n]*: The program did not end: stopped after 20 seconds/,
   },
 ];
 

@@ -110,6 +110,7 @@ _start: jmp _start
   },
 ];
 
+/** The worker is the same: a program that never ends is asked once, above. */
 const GNU = [
   {
     name: "a size that is only guessed is told where another one holds",
@@ -197,15 +198,6 @@ _start: movl 0, %eax
 `,
     gives: `error
 at 2:9 This reads address 0x0, where the program has no memory. Should a register hold an address here?`,
-  },
-  {
-    name: "a program that never ends has no verdict",
-    code: `        .globl _start
-_start: jmp _start
-`,
-    tests: `rax = 0
-`,
-    gives: /^error\nFAIL [^\n]*: The program did not end: stopped after 20 seconds/,
   },
 ];
 
