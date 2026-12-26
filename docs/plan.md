@@ -5272,6 +5272,7 @@ turn at it, and a program that waits for a line no longer holds up the others.
     loop still does for its task is no step of it. What the collector frees after a program ended, and
     what that begins (the `finally` of an unfinished asynchronous generator, a `__del__`), runs in an
     environment of no program, which keeps no file and shows nothing.
+    **Amended 2026-12-26 (L84).** A `__del__` of what a program without a session leaves runs at its end, and is shown.
   - What is written past `sys.stdout` (`os.write(1, …)`, C code) is shown with the program that computes,
     also a character that is written in parts.
   - Not apart: what a program changes in the standard library itself, as under L66; files outside its
@@ -5714,6 +5715,30 @@ In Node.js on 16 cores, at a load of 20 to 40, which moves a time by half.
   - At a program's end its streams are flushed, as Python does: `io.TextIOWrapper(sys.stdout.buffer)` keeps
     text until then. A traceback that `sys.stderr` cannot take, since the program closed it, is shown all
     the same.
+  - **Amended 2026-12-26.** The flush reached `sys.stdout` and `sys.stderr` alone: a wrapper or an `open(1, "w")`
+    that a program left open lost its text, and no `atexit` handler ran. Now a program without a session that ends
+    by itself, by an error or by `sys.exit` does what Python does at its end. Its `atexit` handlers run, the last
+    one first, then the finalizers of `weakref` and the handlers of `logging` that it made. Then what its names hold
+    is freed, also by a `__del__` that prints (L73 dropped that), and its streams are flushed. All of it is shown.
+    An error in a handler is told on stderr and leaves the program's status. Each program has a list of its own,
+    since all share one interpreter. What is awaited there, as the `finally` of an unfinished asynchronous
+    generator, still runs for nobody (L73). None of it happens after Stop, in a check, whose output nobody sees, or
+    after a cell of a session.
+  - What a module registers as it is loaded is not the program's where the module stays for the next one
+    (a library, Python's own modules): it was loaded once, and a handler that closes what it has would close it for every
+    later program. It does not run. What such a module registers later, in a call of the program's, runs at
+    the program's end.
+  - The collector frees the garbage of all programs at once. So it also runs whenever another program's turn comes, for
+    the one that computed: a `__del__` prints with its own program, and never with the one that ends. An object that a `__del__`
+    makes anew is held until its program computes again. With little in memory that takes 0.1 ms for each exchange,
+    and the collector passes over the libraries that are loaded once no program is there. Neither a run of an empty
+    program nor of one that imports numpy takes longer for it.
+  - The collector looks through all that the programs hold: 300,000 objects take it about a tenth of a second. Where it takes
+    more than 2 ms it runs between two programs for a tenth of the time at most, and always before a program begins and
+    after one has ended. What it finds after several programs computed is nobody's, and what that prints is shown nowhere:
+    whose it was cannot be told. What a `__del__` does meanwhile counts as the collector's time. A collection
+    that Python begins by itself between two of these, or a program with `gc.collect()`, may still free another
+    program's things, and then shows what they print.
 - **Python's time zones** are Pyodide's wheel of `tzdata`, in every package (0.2 MB, lazy). The package's lock
   file says that it gives `zoneinfo` too, so a program that imports that gets it. One that gets `zoneinfo` by
   another way, such as `importlib.import_module`, has no zones.

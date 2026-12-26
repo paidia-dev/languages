@@ -23,6 +23,9 @@ session are the cells of a notebook (docs/plan.md L66): each goes on with what t
 (`_Environment`), until `forget(session)`, and shows the value of its last expression. Its caller runs
 them one after the other.
 
+At its end a program without a session, which nobody stopped, gets what Python does at its own: its `atexit`
+handlers run, and what its names hold is freed, while its output is still shown (`_Environment.finish`).
+
 With `tests`, the text of the page's tests, the program is loaded as a module that tests import: it
 is `main`, not `__main__`. Its tests run after it (checks.py), and `report` hears of each.
 
@@ -36,6 +39,7 @@ cell's value that has HTML of its own (`_repr_html_`, as a table of pandas has).
 
 import ast
 import asyncio
+import atexit
 import builtins
 import contextlib
 import contextvars
@@ -54,6 +58,7 @@ import re
 import shutil
 import sys
 import sysconfig
+import time
 import traceback
 import types
 import weakref
@@ -158,6 +163,12 @@ def _flush():
         # `write` alone.
         with contextlib.suppress(AttributeError, ValueError):
             getattr(sys, name).flush()
+
+
+def _library():
+    """What the library ends with Python, by `id`: the finalizers of `weakref` and the handlers of `logging`."""
+    handlers = getattr(sys.modules.get("logging"), "_handlerList", ())
+    return {id(one): one for one in (*weakref.finalize._registry, *handlers)}
 
 
 class _Asking(io.RawIOBase):
@@ -471,6 +482,16 @@ class _Environment:
         # The descriptors 1 and 2 that it changed (`_take_outputs`).
         self.outputs = {}
         self.matplotlib = None
+        # What runs at its end: its `atexit` handlers, and what it made of `_library()`, beside what
+        # was there when it was put in.
+        self.exits = []
+        self.mine = {}
+        self.others = {}
+        # Whether a module is loaded that stays after the program: what it registers meanwhile is not the
+        # program's. What it registers later, in a call of the program's, is.
+        self.loading = False
+        # What the collector made anew as it freed what this one had left (`_free`).
+        self.again = []
         self.closed = False
 
     def enter(self):
@@ -512,9 +533,11 @@ class _Environment:
         self.write()
         with contextlib.suppress(OSError):
             os.chdir(self.directory)
+        self.others = _library()
 
     def leave(self):
         """Takes the environment out of the interpreter: another program computes next."""
+        self.claim()
         self.outputs = _take_outputs()
         sys.meta_path[:] = [finder for finder in sys.meta_path if finder is not self.installed]
         self.modules = _take(self.before, not self.shadowing().isdisjoint(sys.stdlib_module_names))
@@ -583,8 +606,11 @@ class _Environment:
         """Puts Python's own modules in the place of the program's, and hides its files.
 
         What is loaded meanwhile stays, but where the program has a module of that name."""
+        self.claim()
         own = _take(self.before, True)
         sys.modules.update(self.shadowed)
+        # `logging` may be another one here than the program's.
+        self.others = _library()
         path, sys.path = sys.path, [place for place in _PATH if place]
         finders, sys.meta_path = sys.meta_path, [f for f in sys.meta_path if f is not self.installed]
         try:
@@ -594,6 +620,18 @@ class _Environment:
             self.shadowed = _pop(self.shadowing() | {name.partition(".")[0] for name in own})
             self.before = set(sys.modules)
             sys.modules.update(own)
+            self.others = _library()
+
+    @contextlib.contextmanager
+    def loads(self, stays):
+        """While a module is loaded, which `stays` after the program or does not."""
+        self.claim()
+        loading, self.loading = self.loading, stays
+        try:
+            yield
+        finally:
+            self.claim()
+            self.loading = loading
 
     def write(self):
         """Writes the files that changed into the directory, and removes those that are gone."""
@@ -618,6 +656,53 @@ class _Environment:
         self.stopped = self.unasked = False
         self.broken = None
 
+    def claim(self):
+        """What came to `_library()` since the last look is the program's, but for that of a module that stays."""
+        now = _library()
+        if not self.loading:
+            self.mine |= {key: one for key, one in now.items() if key not in self.others}
+        self.others = now
+
+    def finish(self):
+        """The program has ended by itself: does what Python does then, until a Stop.
+
+        Its `atexit` handlers run, the last one first, then the finalizers and the log handlers that it
+        made. Then all is freed that its names hold: a stream that it left open writes what it has."""
+        while self.exits and not self.stopped:
+            self.attempt(*self.exits.pop())
+        self.claim()
+        mine = [*self.mine.values()]
+        self.mine = {}
+        finalizers = [one for one in mine if isinstance(one, weakref.finalize)]
+        while finalizers and not self.stopped:
+            if (finalizer := finalizers.pop()).atexit:
+                self.attempt(finalizer, (), {})
+        if handlers := [one for one in mine if isinstance(one, weakref.ref)]:
+            self.attempt(sys.modules["logging"].shutdown, (handlers,), {})
+        if self.stopped:
+            return
+        # What others left to be freed goes first, or it would print among this program's things.
+        if _computed != {self}:
+            _free()
+            _exchange(self)
+            _computed.add(self)
+        _take(self.before, False)
+        self.main = types.ModuleType(self.main.__name__)
+        sys.modules[self.main.__name__] = self.main
+        # What the collector begins, such as the end of an unfinished asynchronous generator, is
+        # nobody's: the event loop has no more turn for this program.
+        _for_nobody.copy().run(gc.collect)
+
+    def attempt(self, function, arguments, named):
+        """Calls a handler. Its error is told, and changes nothing of how the program ended."""
+        try:
+            function(*arguments, **named)
+        except BaseException as error:
+            if self.stopped:
+                return
+            lines = traceback.format_exception(type(error), error, error.__traceback__.tb_next)
+            _tell(self, f"Exception ignored in atexit callback {_name(function)}:\n{''.join(lines)}")
+
     def end(self):
         """The run is over. What it leaves is for the next one of its session."""
         # Also what its tasks printed as they were cancelled.
@@ -629,7 +714,8 @@ class _Environment:
         for name in [n for n, codes in self.code.items() if not any(code() for code in codes)]:
             del self.code[name], self.lines[name]
             linecache.cache.pop(name, None)
-        _switch(None)
+        # What it leaves is freed once it is out: nothing of that is shown.
+        _exchange(None)
         self.drop()
         self.emit = None
         self.older = set()
@@ -717,11 +803,58 @@ def _remove(place):
 def _switch(environment):
     """Puts an environment into the interpreter, or none, in the place of the one that is there.
 
+    What the program that computed can no longer reach is freed first, while it is still in: a `__del__`
+    prints in the output of its own program, and the collector finds nothing of it in another's turn.
+    Between two programs that only happens as often as `_is_due` says."""
+    if environment is _inside:
+        return
+    if _computed and (environment is None or environment is _nobody or _is_due()):
+        _free()
+    _exchange(environment)
+    if environment not in (None, _nobody):
+        environment.again.clear()
+
+
+def _is_due():
+    """Whether the collector may run as one program's turn follows another's.
+
+    It looks through all that the programs hold. Where that takes long, it gets a tenth of the time."""
+    return _cost < _SHORT or _clock() - _freed > 9 * _cost
+
+
+def _free():
+    """Runs the collector for the program that is in, if no other computed since it last ran.
+
+    Else it runs for nobody, with none in: whose the things are that it frees cannot be told."""
+    global _cost, _freed
+    environment = _inside or _nobody
+    if _computed != {environment}:
+        environment = _nobody
+        if _inside is not None:
+            _exchange(None)
+    _computed.clear()
+    context = contextvars.Context()
+    context.run(_environment.set, environment)
+    began = _clock()
+    context.run(gc.collect)
+    _freed = _clock()
+    _cost = _freed - began
+    # A `__del__` may make another object with one, which would be freed in the turn of whoever comes next.
+    # It is held until its program computes again: for ever, if that has ended.
+    environment.again += [one for one in gc.get_objects(generation=0) if _is_ended_by_python(one)]
+
+
+def _is_ended_by_python(one):
+    """Whether an object has a `__del__` that is written in Python."""
+    return isinstance(getattr(type(one), "__del__", None), types.FunctionType)
+
+
+def _exchange(environment):
+    """Takes out the environment that is in the interpreter, and puts in another or none.
+
     One that cannot be moved fails its own program. What another left in its directory fails none:
     each has a place of its own (`_aside`)."""
     global _inside
-    if environment is _inside:
-        return
     left, _inside = _inside, environment
     for one, move in (left, _Environment.leave), (environment, _Environment.enter):
         if one is not None:
@@ -735,6 +868,7 @@ def _switch(environment):
 def _resume(environment):
     """Puts in the environment of the program that computes."""
     _switch(environment)
+    _computed.add(environment or _nobody)
     if environment is not None and environment.broken is not None:
         raise environment.broken
 
@@ -752,6 +886,7 @@ class _Step(asyncio.Handle):
                 environment.held.append(self)
                 return
             _switch(environment)
+        _computed.add(_inside or _nobody)
         self._run()
 
 
@@ -824,6 +959,12 @@ _suspended = {}
 # The environment that is in the interpreter: that of the program that computes, or computed last.
 _inside = None
 _turn = None
+# The environments of the programs that computed since the collector last ran.
+_computed = set()
+# How long it took then, and when that was, in seconds. One that takes less than `_SHORT` always runs.
+_cost = _freed = 0
+_SHORT = 0.002
+_clock = time.perf_counter
 # The environment of the program that began the task which computes.
 _environment = contextvars.ContextVar("environment", default=None)
 # The environment of no program: what the collector runs for one that has ended computes in it, and
@@ -839,6 +980,8 @@ def forget(session=None):
     """Forgets a session, or every one. One whose run is under way is closed at its end."""
     # What is freed here may close the descriptors 1 and 2: no program is in then.
     _switch(None)
+    # What it held is nobody's: the collector frees that with none in (`_free`).
+    _computed.add(_nobody)
     for name in list(_sessions) if session is None else [session]:
         environment = _sessions.pop(name, None)
         if environment is not None and environment.task is None:
@@ -853,14 +996,27 @@ def run(*given):
 
 
 def _collect(_):
-    """Frees what a program left, once it has ended.
+    """The first step after a program's last: what the program left was freed before it (`_switch`).
 
-    A function holds the module that holds it, so only the collector does, and by itself it looks
-    for that during a long run alone."""
+    A function holds the module that holds it, so only the collector does that, and by itself it looks
+    for it during a long run alone."""
     # What the programs before left behind had until now to end.
     for task in _nobody.tasks():
         _cancel(task)
-    gc.collect()
+    _computed.clear()
+    if not _sessions and not asyncio.all_tasks(_loop):
+        _keep()
+
+
+def _keep():
+    """The collector passes over what the interpreter holds now, where that has a module more.
+
+    Called while there is no program: a library that one loaded stays, and to look through it at each
+    exchange (`_switch`) takes a millisecond for numpy."""
+    global _kept
+    if len(sys.modules) > _kept:
+        _kept = len(sys.modules)
+        gc.freeze()
 
 
 def stop(task):
@@ -886,6 +1042,74 @@ _NO_INPUT = (
 )
 
 
+def _loads(load):
+    """A loader's method `load`, of a spec or a module, that tells the program what it loads
+    (`_Environment.loads`)."""
+
+    def loading(self, one):
+        if _inside is None:
+            return load(self, one)
+        spec = getattr(one, "__spec__", one)
+        with _inside.loads((getattr(spec, "origin", None) or "").startswith(_KEPT)):
+            return load(self, one)
+
+    # Python leaves the import system's own frames out of a traceback, by the name of their file.
+    loading.__code__ = loading.__code__.replace(co_filename=load.__code__.co_filename)
+    return loading
+
+
+_Extension = importlib.machinery.ExtensionFileLoader
+# The class whose method loads what is written in Python, from a directory or an archive.
+_Python = next(one for one in importlib.machinery.SourceFileLoader.__mro__ if "exec_module" in vars(one))
+_Python.exec_module = _loads(_Python.exec_module)
+_Extension.create_module = _loads(_Extension.create_module)
+_Extension.exec_module = _loads(_Extension.exec_module)
+
+
+def _exits():
+    """The `atexit` handlers of the program that computes."""
+    return [] if _inside is None else _inside.exits
+
+
+def _register(function, /, *arguments, **named):
+    """`atexit.register` of a program."""
+    if _inside is None or _inside.loading:
+        return _atexit_register(function, *arguments, **named)
+    if not callable(function):
+        raise TypeError("the first argument must be callable")
+    _inside.exits.append((function, arguments, named))
+    return function
+
+
+def _unregister(function, /):
+    """`atexit.unregister` of a program."""
+    exits = _exits()
+    exits[:] = [one for one in exits if one[0] != function]
+
+
+def _run_exits():
+    """`atexit._run_exitfuncs` of a program."""
+    while exits := _exits():
+        _inside.attempt(*exits.pop())
+
+
+def _name(function):
+    """`repr` of a handler, and never an exception."""
+    try:
+        return repr(function)
+    except Exception:
+        return object.__repr__(function)
+
+
+# All programs share the interpreter, whose own handlers are in the one list of `atexit`: they are not to
+# run at a program's end.
+_atexit_register = atexit.register
+atexit.register, atexit.unregister, atexit._run_exitfuncs = _register, _unregister, _run_exits
+atexit._clear, atexit._ncallbacks = lambda: _exits().clear(), lambda: len(_exits())
+# It would register once, in the list of one program: `finish` runs the finalizers.
+weakref.finalize._registered_with_atexit = True
+
+
 def _tell(environment, text):
     """Writes what Python says of a program's end to its `sys.stderr`, or past one that takes no text."""
     try:
@@ -897,7 +1121,10 @@ def _tell(environment, text):
 
 async def _run(source, emit, stdin, ask, argv, files, session, tests=None, report=None):
     cell = session is not None
-    # The program that computed last is still in, and one that has ended may have closed 1 or 2.
+    # Whatever it costs, and also where none is in, as after `forget`: nothing that was left before is
+    # freed among this program's things.
+    _free()
+    # The program that computed last may still be in, and one that has ended may have closed 1 or 2.
     _switch(None)
     _drop_outputs(_take_outputs())
     environment = _sessions.get(session) or _Environment("__main__" if tests is None else "main")
@@ -941,6 +1168,8 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         while tb is not None and tb.tb_frame.f_code.co_filename != main:
             tb = tb.tb_next
         _tell(environment, "".join(traceback.format_exception(type(error), error, tb)))
+        # It holds the program's names, which `finish` frees.
+        tb = None
         if environment.unasked:
             _tell(environment, _NO_INPUT)
         diagnostic = _diagnostic(error, main, source)
@@ -957,6 +1186,9 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         with contextlib.suppress(asyncio.CancelledError):
             if left:
                 await asyncio.gather(*left, return_exceptions=True)
+        # Nothing of a check's output is shown.
+        if not cell and tests is None and not environment.stopped and environment.broken is None:
+            environment.finish()
         environment.end()
         if _sessions.get(session) is not environment:
             environment.close()
@@ -965,5 +1197,6 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         _environment.set(None)
 
 
-# What the interpreter holds before the first program stays: the collector passes over it.
-gc.freeze()
+# How many modules the interpreter had when `_keep` last did something.
+_kept = 0
+_keep()

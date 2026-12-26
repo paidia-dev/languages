@@ -34,7 +34,8 @@
 #   checks.python-session     what the runs of one session share, what is kept
 #                             from the others, Stop, a time limit and a crash
 #                             in a session, 200 runs with level memory; what
-#                             `sys.stdout' has, and a time zone
+#                             `sys.stdout' has, what runs at a program's end,
+#                             and a time zone
 #                             (languages/python/session.check.ts, L66)
 #   checks.python-tests       what `check' says of a page's tests that pass,
 #                             fail, raise, never end or do not compile

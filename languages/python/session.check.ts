@@ -318,7 +318,7 @@ for (const [name, forget] of [
   );
 }
 {
-  // What the collector frees, the unfinished generator's `finally` and `__del__`, runs after the program.
+  // `__del__` runs at the program's end, and the unfinished generator's `finally` after it, for nobody.
   const leaves =
     "import asyncio\nclass Held:\n    def __del__(self): self.write('freed')\n    def write(self, text): print(text); open('log.txt', 'w').write(text)\nasync def numbers():\n    try:\n        for i in range(9): yield i\n    finally:\n        await asyncio.sleep(0.03)\n        held.write('closed')\nheld, source = Held(), numbers()\nasync for n in source: break\nprint('ends')\n";
   const keeps =
@@ -330,8 +330,106 @@ for (const [name, forget] of [
   const next = await run("log", "print(open('log.txt').read())\n");
   expect(
     "what a program leaves to be freed prints and writes among no other's things",
-    left.text === "ends\n" && [cell, program, next].every((one) => one?.text === "mine\n"),
+    left.text === "ends\nfreed\n" && [cell, program, next].every((one) => one?.text === "mine\n"),
     [left, cell, program, next],
+  );
+}
+for (const [name, session, leaves] of [
+  ["a program", undefined, "T()\n"],
+  ["a cell", "frees", "t = T()\ndel t\n"],
+  // Each that is freed makes the next.
+  ["one whose objects make others", undefined, "again = T\nT()\n"],
+] as const) {
+  const [left, other] = await Promise.all([
+    run(
+      session,
+      `import time\nagain = None\nclass T:\n    def __init__(self): self.me = self\n    def __del__(self):\n        print('freed')\n        if again: again()\n${leaves}time.sleep(0.6)\n`,
+    ),
+    run(undefined, "import time\ntime.sleep(0.2)\nprint('other')\n"),
+  ]);
+  const next = await run(undefined, "print('next')\n");
+  expect(
+    `what ${name} left to be freed as it waits is not printed by a program that ends meanwhile, nor by the next`,
+    other.text === "other\n" && left.text.startsWith("freed\n") && next.text === "next\n",
+    [left, other, next],
+  );
+}
+{
+  // Much in memory: the collector may not run at each of the turns that these two take. They share a module.
+  const turns = `import gc, time, string
+class T:
+    def __init__(self): self.me = self
+    def __del__(self): print('freed')
+held = [{} for _ in range(200_000)]
+begun = gc.get_stats()[2]["collections"]
+for _ in range(60): time.sleep(0.005)
+print(gc.get_stats()[2]["collections"] - begun)
+T()
+string.left = True
+time.sleep(0.6)
+del string.left
+`;
+  const [many, other] = await Promise.all([
+    run(undefined, turns),
+    run(
+      undefined,
+      "import time, string\nwhile not hasattr(string, 'left'): time.sleep(0.005)\nprint('other')\n",
+    ),
+  ]);
+  expect(
+    "programs that take turns beside much in memory do not wait for the collector each time",
+    Number.parseInt(many.text, 10) < 30,
+    many,
+  );
+  expect("and none prints what the other left to be freed", other.text === "other\n", other);
+}
+{
+  // Much in memory, and a run right after: the collector ran a moment ago, and has to again. Four times, as
+  // Python sometimes collects by itself in between.
+  const seen: string[] = [];
+  for (let n = 0; n < 4; n++) {
+    await run(
+      "large",
+      "class T:\n    def __init__(self): self.me = self\n    def __del__(self): print('forgotten')\nt = T()\nheld = [{} for _ in range(200_000)]\n",
+    );
+    await pkg.request("playground/reset", { session: "large" });
+    const next = await run(
+      undefined,
+      "import gc\nclass T:\n    def __init__(self): self.me = self\n    def __del__(self): print('own')\ngc.collect()\nprint('next')\nT()\n",
+    );
+    seen.push(next.text);
+  }
+  expect(
+    "a program that begins right after a large session was forgotten frees nothing of it, and shows its own",
+    seen.every((text) => text === "next\nown\n"),
+    seen,
+  );
+}
+{
+  // A module that stays loaded: it closes what it has as Python ends, which no program's end is.
+  const stays = `import pathlib, sysconfig
+pathlib.Path(sysconfig.get_paths()["purelib"], "stays_loaded.py").write_text('''
+import atexit, weakref
+state = {"handler": True, "finalizer": True}
+class Kept: pass
+kept = Kept()
+atexit.register(state.update, handler=False)
+weakref.finalize(kept, state.update, finalizer=False)
+''')
+`;
+  await run(undefined, stays);
+  const uses = "import stays_loaded\nprint(stays_loaded.state)\n";
+  const seen = [];
+  // With a file beside the code a module is loaded in another way.
+  for (const files of [[], [{ name: "mine.py", text: "" }]])
+    for (let n = 0; n < 2; n++) seen.push((await pkg.run(uses, { files })).stdout);
+  const removes =
+    'import os, sys, sysconfig\ndel sys.modules["stays_loaded"]\nos.unlink(sysconfig.get_paths()["purelib"] + "/stays_loaded.py")\n';
+  await run(undefined, removes);
+  expect(
+    "what a module that stays loaded has for Python's end does not run at a program's",
+    seen.every((text) => text === "{'handler': True, 'finalizer': True}\n"),
+    seen,
   );
 }
 {
@@ -520,6 +618,68 @@ for (const [name, code, text, status] of [
       [it, next, pkg.restarts],
     );
   }
+}
+{
+  // What Python does at its end: the handlers, the last one first, then what the names hold.
+  const ends = `import atexit, io, logging, logging.handlers, os, sys, weakref
+wrapped = io.TextIOWrapper(sys.stdout.buffer)
+wrapped.write("wrapped\\n")
+atexit.register(print, "first")
+@atexit.register
+def fails(): 1 / 0
+atexit.register(lambda: os.write(1, b"last\\n"))
+class Thing:
+    def __del__(self): print("deleted", name, file=sys.stderr)
+name = "thing"
+thing = Thing()
+thing.me = thing
+weakref.finalize(thing, print, "finalized")
+kept = logging.handlers.MemoryHandler(9, target=logging.StreamHandler(sys.stdout))
+logging.getLogger("ends").addHandler(kept)
+logging.getLogger("ends").warning("logged")
+print("body")
+`;
+  const ended = `body
+last
+Exception ignored in atexit callback <function fails>:
+Traceback (most recent call last):
+  File "main.py", line 6, in fails
+    def fails(): 1 / 0
+                 ~~^~~
+ZeroDivisionError: division by zero
+first
+finalized
+logged
+`;
+  // The collector chooses which of the last two comes first.
+  const last = ["deleted thing\n", "wrapped\n"];
+  // The second program finds `logging` and `weakref` as the first one left them.
+  for (const [how, exit, said] of [
+    ["ends", "", ""],
+    ["exits with 3", "sys.exit(3)\n", "The program ended with exit status 3.\n"],
+  ] as const) {
+    const it = await run(undefined, ends + exit);
+    const text = it.text.replace(/ at 0x\w+/, "");
+    const next = await run(undefined, "");
+    expect(
+      `a program that ${how} runs its handlers and frees its names, and shows what they print`,
+      [last, last.toReversed()].some((l) => text === ended + l.join("") + said) &&
+        it.status === (exit ? "error" : "ok") &&
+        next.text === "",
+      [it, next],
+    );
+  }
+  const cell = await run("ends", `${ends}thing\n`);
+  expect("a cell does not", /^body\n<.*Thing object at \w+>\n$/.test(cell.text), cell);
+  const waits =
+    'import atexit, time\natexit.register(print, "never")\n@atexit.register\ndef f():\n    print("waits")\n    time.sleep(1000)\n';
+  const { restarts } = pkg;
+  const [one, two] = [await stopped(undefined, waits), await run(undefined, "print('on')\n")];
+  expect(
+    "nor does a program that is stopped at its end go on with it",
+    one.status === "AbortError" && two.text === "on\n" && pkg.restarts === restarts,
+    [one, two, pkg.restarts],
+  );
 }
 {
   // Each of the last two changes 1 while the first waits, and waits itself while the first prints.
