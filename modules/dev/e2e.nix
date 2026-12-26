@@ -8,7 +8,11 @@
 #                      adds it there), which a spec loads by its id; and
 #                      those that run only on a remote (`remotePackages',
 #                      remote.nix)
-#   checks.e2e         tests/prepare.ts puts that directory beside the
+#   checks.e2e-<browser>
+#                      the specs, a check per browser, side by side: each has
+#                      its own sandbox and so its own loopback, and the ports
+#                      of tests/sites.ts never meet.
+#                      tests/prepare.ts puts that directory beside the
 #                      framework's harness page (its `packages.test-harness');
 #                      Playwright serves that twice (full headers, none) and
 #                      the site once, and runs each language's specs. A
@@ -37,6 +41,11 @@
     }:
     let
       harness = inputs.paidia.packages.${system}.test-harness;
+      browsers = [
+        "chromium"
+        "firefox"
+        "webkit"
+      ];
     in
     {
       options.e2ePackages = lib.mkOption {
@@ -58,34 +67,41 @@
           inherit (inputs.paidia.packages.${system}) remote;
         };
 
-        checks.e2e = config.npmTask {
-          name = "e2e";
-          full = true;
-          sources = lib.fileset.unions [
-            config.fileSets.npm
-            ../../tests
-            ../../playwright.config.ts
-          ];
-          script = ''
-            export HOME=$TMPDIR
-            node tests/prepare.ts $TMPDIR/e2e
-            E2E_DIR=$TMPDIR/e2e npm run e2e -- --reporter=line || {
-              for f in test-results/*/error-context.md; do
-                [ -e "$f" ] && { echo "== $f"; cat "$f"; }
-              done
-              exit 1
-            }
-          '';
-          env =
-            config.playwrightEnv
-            // config.remoteEnv config.remotePackages
-            // {
-              PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
-              E2E_HARNESS = harness;
-              E2E_DOCS = config.packages.site;
-              E2E_LANGUAGES = toString packageIds;
-            };
-        };
+        checks = lib.listToAttrs (
+          map (
+            browser:
+            lib.nameValuePair "e2e-${browser}" (
+              config.npmTask {
+                name = "e2e-${browser}";
+                full = true;
+                sources = lib.fileset.unions [
+                  config.fileSets.npm
+                  ../../tests
+                  ../../playwright.config.ts
+                ];
+                script = ''
+                  export HOME=$TMPDIR
+                  node tests/prepare.ts $TMPDIR/e2e
+                  E2E_DIR=$TMPDIR/e2e npm run e2e -- --project ${browser} --reporter=line || {
+                    for f in test-results/*/error-context.md; do
+                      [ -e "$f" ] && { echo "== $f"; cat "$f"; }
+                    done
+                    exit 1
+                  }
+                '';
+                env =
+                  config.playwrightEnv
+                  // config.remoteEnv config.remotePackages
+                  // {
+                    PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
+                    E2E_HARNESS = harness;
+                    E2E_DOCS = config.packages.site;
+                    E2E_LANGUAGES = toString packageIds;
+                  };
+              }
+            )
+          ) browsers
+        );
 
         devshells.default.commands = [
           {

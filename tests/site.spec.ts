@@ -6,8 +6,8 @@
  * sideways.
  *
  * Needs E2E_DOCS (the built site) and E2E_LANGUAGES (the ids of modules/flake-module.nix's
- * `packageIds`; a language that runs only on a remote, Lean, is not among them), which the `e2e`
- * check and command set.
+ * `packageIds`; a language that runs only on a remote, Lean, is not among them), which the `e2e-*`
+ * checks and the command `e2e` set.
  */
 import { openPage } from "@paidia/core/testing";
 import { expect, test } from "./fixture.ts";

@@ -29,7 +29,7 @@
 #   remote-sources   no language name in the framework's remote, wire, hosted
 #               world or engine writer (its D1)
 #
-# Elsewhere: cache-parts (cache.nix), claude-hooks (claude-hooks.nix), e2e (e2e.nix), npm (npm.nix),
+# Elsewhere: cache-parts (cache.nix), claude-hooks (claude-hooks.nix), e2e-<browser> (e2e.nix), npm (npm.nix),
 # outdated (outdated.nix),
 # site (site.nix), playgrounds, flake-module, flake-module-names, flake-module-merge and
 # partition-pins (playgrounds.nix), module-sources (engine-arguments.nix), and

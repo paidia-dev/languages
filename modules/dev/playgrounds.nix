@@ -214,8 +214,8 @@ in
           opamBound =
             name:
             lib.hasInfix "oxcaml" name
+            || lib.hasPrefix "e2e-" name
             || lib.elem name [
-              "e2e"
               "language-inputs"
               "docs-languages"
               "licence-names"
@@ -224,7 +224,6 @@ in
               "toolchains"
               "cache-parts"
               "playgrounds"
-              "e2e-playgrounds"
               "flake-module"
               "site"
               "playgrounds-site"
