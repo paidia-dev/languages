@@ -401,6 +401,23 @@ await check("the editor: completion, hover and arguments, of R's and of the text
   assert.equal(await hover("# me|an\n"), undefined);
 });
 
+await check("the editor knows the functions of a file that the text sources", async () => {
+  const text = 'source("names.R")\nhello(1)\nother(2)\n';
+  const files = [
+    { name: "names.R", text: 'source("more/names.R")\nhello <- function(x) x\n' },
+    { name: "more/names.R", text: "other <- function(x) x\n" },
+    { name: "unused.R", text: "third <- function(x) x\n" },
+  ];
+  const marks = async (code: string, beside: typeof files) =>
+    ((await pkg.diagnostics(open(code, beside))) as { message: string }[]).map((d) => d.message);
+  assert.deepEqual(await marks(text, files), []);
+  assert.deepEqual(await marks("third(1)\n", files), ['could not find function "third"']);
+  assert.deepEqual(await marks(text, []), [
+    'could not find function "hello"',
+    'could not find function "other"',
+  ]);
+});
+
 await check("one that printed much and then computes shows each line as it prints it", async () => {
   const text = [
     'for (i in 1:600) cat(i, "\\n")',

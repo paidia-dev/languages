@@ -53,6 +53,7 @@ let
         description = "Abella ${version}, a proof assistant for languages with binders, in your browser: step through a proof and see its goals, the answers of Query and the theorems proved. Checked as you type.";
         aliases = [ "thm" ];
         extensions = [ ".thm" ];
+        readsFiles = true;
         grammar = {
           scopeName = "source.abella";
           path = "abella.tmLanguage.json";

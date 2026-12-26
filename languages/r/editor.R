@@ -21,7 +21,8 @@
 }
 
 # R's own reading of the text: its first syntax error, else the functions it calls and R does not know.
-.check <- function(text) {
+# `beside' has the names, a line each, that the files it sources may define.
+.check <- function(text, beside) {
   file <- .parse(text)
   if (!is.null(file$error)) return(.json(list(error = file$error)))
   data <- getParseData(file, includeText = TRUE)
@@ -33,7 +34,8 @@
   calls <- calls[!before %in% c("'$'", "'@'", "NS_GET", "NS_GET_INT")]
   bare <- function(name) gsub("^[`'\"]|[`'\"]$", "", name)
   # A name that the text uses in any other way may be one that it defines.
-  own <- bare(data$text[data$token %in% c("SYMBOL", "SYMBOL_FORMALS", "STR_CONST")])
+  own <- c(bare(data$text[data$token %in% c("SYMBOL", "SYMBOL_FORMALS", "STR_CONST")]),
+    strsplit(beside, "\n", fixed = TRUE)[[1L]])
   names <- bare(data$text[calls])
   known <- names %in% own | vapply(names, exists, NA, envir = globalenv(), mode = "function")
   .json(list(unknown = lapply(calls[!known], function(i)

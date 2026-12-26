@@ -187,6 +187,7 @@ let
         description = "Zig ${lib.versions.majorMinor toolchain.version}, compiled in your browser by Zig itself, with errors, hover and completion as you type and formatting. The program runs there too, in Debug mode: an overflow, an index outside a slice and a wrong field of a union end it with a message and the place, and an error that leaves `main` shows the way it took. Tests give a list of verdicts. See the WebAssembly beside the code, and Zig's own forms of a program, ZIR and AIR.";
         aliases = [ ];
         extensions = [ ".zig" ];
+        readsFiles = true;
         inherit outputs;
         inherit (toolchain) version;
         grammar = {

@@ -260,6 +260,7 @@ let
         inherit version outputs;
         aliases = [ ];
         extensions = [ ".nix" ];
+        readsFiles = true;
         grammar = {
           scopeName = "source.nix";
           path = "nix.tmLanguage.json";

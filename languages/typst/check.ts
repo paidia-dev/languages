@@ -28,8 +28,14 @@ interface Diagnostic {
 
 let count = 0;
 /** Opens a document; resolves to its uri and the diagnostics the worker publishes. */
-async function open(text: string): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
-  const uri = pkg.open(text, { uri: `playground:///check/p${++count}.typ` });
+async function open(
+  text: string,
+  files: { name: string; text: string }[] = [],
+): Promise<{ uri: string; diagnostics: Diagnostic[] }> {
+  const uri = pkg.open(text, {
+    uri: `playground:///check/p${++count}.typ`,
+    context: { files, firstLine: 0, codeStart: 0, afterLength: 0 },
+  });
   const diagnostics = (await pkg.diagnostics(uri, { timeoutMs: 120_000 })) as Diagnostic[];
   return { uri, diagnostics };
 }
@@ -56,7 +62,11 @@ const drawsText = (svg: string) => /<use [^>]*xlink:href="#g[0-9A-F]+"/.test(svg
 
 // The examples that compile: one page at least, with glyphs, and no error.
 for (const example of manifest.examples.filter((e) => e.status !== "error")) {
-  const { uri, diagnostics } = await open(await read(example.path.replace(/^examples\//, "")));
+  const own = (path: string) => read(path.replace(/^examples\//, ""));
+  const files = await Promise.all(
+    (example.files ?? []).map(async (f) => ({ name: f.path, text: await own(f.source) })),
+  );
+  const { uri, diagnostics } = await open(await own(example.path), files);
   const result = await produce(uri, "run");
   const drawn = pages(result);
   expect(`${example.path}: no errors and no warnings`, diagnostics.length === 0, () =>

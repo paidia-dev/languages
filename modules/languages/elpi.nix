@@ -63,6 +63,7 @@ let
         description = "Elpi ${version}, a λProlog with constraints, in your browser: run a program's main, or ask queries, written as comments (% ?- goal.), and see the answers. Types are checked as you type by its own language server.";
         aliases = [ ];
         extensions = [ ".elpi" ];
+        readsFiles = true;
         grammar = {
           scopeName = "source.elpi";
           path = "elpi.tmLanguage.json";

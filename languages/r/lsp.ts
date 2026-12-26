@@ -14,11 +14,20 @@ import {
   type Position,
   serve,
   type Server,
+  type TextDocument,
 } from "@paidia/worker";
 import { loadR, type R } from "./engine.ts";
 import { Help } from "./help.ts";
 import { type Problem, problems } from "./messages.ts";
-import { callAt, type Declaration, declarationOf, type Scan, scan } from "./scan.ts";
+import {
+  callAt,
+  type Declaration,
+  declarationOf,
+  mentioned,
+  type Scan,
+  scan,
+  sourced,
+} from "./scan.ts";
 
 interface Config {
   /** The packages of the site's (modules/languages/r.nix), each with those it needs. */
@@ -124,9 +133,14 @@ async function start(): Promise<Server> {
     }
   };
 
-  const diagnose = async (text: string): Promise<Diagnostic[]> => {
-    await attach(scan(text).packages);
-    const found = await ask<{ error?: string; unknown?: Problem[] }>(".check", text);
+  const diagnose = async ({ text, files }: TextDocument): Promise<Diagnostic[]> => {
+    const beside = sourced(text, files);
+    await attach([text, ...beside].flatMap((t) => scan(t).packages));
+    const found = await ask<{ error?: string; unknown?: Problem[] }>(
+      ".check",
+      text,
+      beside.flatMap(mentioned).join("\n"),
+    );
     return found === undefined ? [] : problems(found, text);
   };
 
@@ -249,7 +263,7 @@ async function start(): Promise<Server> {
     },
     diagnose: (document) => {
       texts.set(document.uri, document.text);
-      return diagnose(document.text);
+      return diagnose(document);
     },
     hover: (document, position) => hover(document.text, position),
     completion: (document, position) => completion(document.text, position),

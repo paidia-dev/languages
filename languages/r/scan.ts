@@ -191,6 +191,46 @@ export function scan(text: string): Scan {
   return { tokens: all, declarations, packages: [...packages] };
 }
 
+/** The two functions that run another file's code where they stand. */
+const SOURCES = new Set(["source", "sys.source"]);
+
+/**
+ * The texts of the files that a text runs by `source()`, and that these run in their turn. Where the
+ * file is not simply written (`source(path)`, `lapply(paths, source)`), any may be meant.
+ */
+export function sourced(text: string, files: readonly { name: string; text: string }[]): string[] {
+  const taken = new Set<(typeof files)[number]>();
+  const take = (from: string) => {
+    const all = tokens(from).filter((t) => t.kind !== "newline");
+    for (const [i, { kind, text: name }] of all.entries()) {
+      if (kind !== "name" || !SOURCES.has(name)) continue;
+      const [open, file, end] = all.slice(i + 1, i + 4);
+      const path =
+        open?.text === "(" && (end?.text === ")" || end?.text === ",") && file?.kind === "string"
+          ? /^["'](?:\.\/)*([^\\]*)["']$/.exec(file.text)?.[1]
+          : undefined;
+      for (const f of files)
+        if ((path === undefined || f.name === path) && !taken.has(f)) {
+          taken.add(f);
+          take(f.text);
+        }
+    }
+  };
+  take(text);
+  return [...taken].map((f) => f.text);
+}
+
+/** The names that a text uses other than to call them: each may be one that it defines. */
+export function mentioned(text: string): string[] {
+  const all = tokens(text).filter((t) => t.kind !== "newline");
+  const names = all.flatMap(({ kind, text: name }, i) => {
+    if (all[i + 1]?.text === "(") return [];
+    if (kind === "string") return [name.slice(1, -1)];
+    return kind === "name" ? [name] : [];
+  });
+  return [...new Set(names)].filter((name) => !name.includes("\n"));
+}
+
 /** The declaration of `name` that a use at `offset` most likely means: the last one before it, else the first. */
 export function declarationOf(
   declarations: Declaration[],

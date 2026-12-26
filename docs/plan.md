@@ -5157,6 +5157,18 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 
 **Amended 2026-12-24 (L72).** No worker names `documentContext`: each is told the files with the document.
 
+**Amended 2026-12-26.** HTML, CSS, Zig, R, Nix, Shell, Elpi, Abella and Typst say `readsFiles: true` in
+their manifests (the framework's D237). The kit runs the example with files of each. In the editor:
+
+- HTML, Zig, Abella and Typst: code that needs a missing file has an error, which the kit proves.
+- R and Shell: the functions of a file that the text runs by `source()` are known, and ShellCheck follows a
+  script into the files that it sources. Without the file there is a warning, which the kit does not count:
+  `r-behaviour` and `shell-behaviour` prove it, and the kit prints "not proved".
+- CSS, Nix and Elpi: the servers read no file. Those of CSS and Nix say nothing of one; Elpi's says that it is
+  read when the program runs, and checks the syntax until then. They keep the word: their runs read the
+  files, the editor marks no code as wrong for using one, and without the word the page would tell the
+  site's author that the language works on one file.
+
 ### L72. The lock moves to framework 848c563: the wire of 1.0 (2026-12-24)
 
 - **Lock.** `paidia` moves to the framework's `848c563`. Its `docs/migrating.md` lists every name that

@@ -430,6 +430,26 @@ expect(
   actions.map((a) => a.edit.changes[uri]?.map((e) => e.newText)),
   [['"', '"']],
 );
+
+// ShellCheck follows the script into a file that is beside it, and says so of one that is not.
+const uses = '. ./names.sh\nhello\necho "$name"\n. ./lib/more.sh\necho "$more"\n';
+const beside = [
+  { name: "names.sh", text: "name=Ada\nhello() { echo hi; }\n" },
+  { name: "lib/more.sh", text: "more=1\n" },
+];
+const found = async (files: { name: string; text: string }[]) =>
+  (
+    (await lsp.diagnostics(
+      lsp.open(uses, { context: { files, firstLine: 0, codeStart: 0, afterLength: 0 } }),
+    )) as { code: string; range: { start: { line: number } } }[]
+  ).map((d) => [d.range.start.line, d.code]);
+expect("a script that sources files beside it has no finding", await found(beside), []);
+expect("without them it has", await found([]), [
+  [0, "SC1091"],
+  [2, "SC2154"],
+  [3, "SC1091"],
+  [4, "SC2154"],
+]);
 await lsp.close();
 
 if (failed > 0) {

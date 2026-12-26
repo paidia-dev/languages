@@ -156,6 +156,7 @@ let
           extensions
           outputs
           ;
+        readsFiles = true;
         grammar = {
           inherit (language) scopeName;
           path = "${id}.tmLanguage.json";

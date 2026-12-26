@@ -191,6 +191,11 @@ empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` p
 Where a program cannot wait, the worker calls `withoutInput` of `languages/ended.ts` at a read that finds nothing,
 and the language joins the list of `checks.no-input`.
 
+**Files beside the code** (the framework's D179, D237). A language whose runs read them, and whose editor
+marks no code as wrong for using one, says `readsFiles: true` in its manifest, and has an example with
+`files`. The option `documentContext` of its conformance check is a program that has an error while a file is
+missing (`zig`, `typst`). Where the editor only warns, its behaviour check proves it (`r`, `shell`).
+
 **Sessions** (the framework's D98). An interpreter or a toplevel can keep an environment for the
 playgrounds of a page that name one session. It declares `session: true` on the output, and its worker
 takes `session` in `produce` and serves `reset` and `release`. Each session has its own environment, and

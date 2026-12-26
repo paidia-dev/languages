@@ -118,7 +118,7 @@ async function start(): Promise<Server> {
       completionProvider: { triggerCharacters: ["$", "{"] },
     },
     diagnose: (document) => {
-      const found = check(shellcheck, document.text);
+      const found = check(shellcheck, document.text, document.files);
       checked.set(document.uri, found);
       return found.map(({ fix: _, ...diagnostic }) => diagnostic);
     },

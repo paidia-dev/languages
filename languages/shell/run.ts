@@ -83,9 +83,9 @@ async function start(config: Config): Promise<Server> {
         return { status: ok ? "ok" : "error", items };
       },
 
-      check: async ({ document: { text, firstLine } }) => {
+      check: async ({ document: { text, firstLine, files } }) => {
         shellcheck ??= compile("shellcheck.wasm");
-        const found = check(await shellcheck, text)
+        const found = check(await shellcheck, text, files)
           .filter((f) => f.range.start.line >= firstLine)
           .map(({ fix: _, ...diagnostic }) => diagnostic);
         return {

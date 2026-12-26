@@ -157,6 +157,7 @@ let
           ".sh"
           ".bash"
         ];
+        readsFiles = true;
         grammar = {
           scopeName = "source.shell";
           path = "shell.tmLanguage.json";

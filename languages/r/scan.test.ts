@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callAt, declarationOf, scan, tokens } from "./scan.ts";
+import { callAt, declarationOf, scan, sourced, tokens } from "./scan.ts";
 
 const named = (text: string) => scan(text).declarations.map((d) => `${d.kind} ${d.name}`);
 
@@ -71,4 +71,16 @@ describe("callAt", () => {
     expect(at("f(1) + ")).toBeUndefined();
     expect(at("x[1, ")).toBeUndefined();
   });
+});
+
+it("a text runs the files that its `source()` names, and any where it does not name one", () => {
+  const files = [
+    { name: "a.R", text: "source('b.R', local = TRUE)" },
+    { name: "b.R", text: 'source("a.R")' },
+    { name: "c.R", text: "c" },
+  ];
+  const [a, b, c] = files.map((f) => f.text);
+  expect(sourced('source("./a.R") # source(x)', files)).toEqual([a, b]);
+  expect(sourced("lapply(list.files(), source)", files)).toEqual([a, b, c]);
+  expect(sourced('source("d.R")', files)).toEqual([]);
 });

@@ -2,10 +2,12 @@
  * ShellCheck, built for WebAssembly (WASI) by GHC's WebAssembly backend
  * (modules/languages/_shell/shellcheck.nix), run once per request: the script on standard
  * input, its findings as JSON on standard output (`-f json1`). An instance starts in
- * milliseconds and keeps nothing.
+ * milliseconds and keeps nothing. The files beside the code are in its directory, and it follows
+ * the script into those that it sources.
  */
 import {
   ConsoleStdout,
+  Directory,
   File,
   OpenFile,
   PreopenDirectory,
@@ -18,19 +20,46 @@ import { type Finding, findings } from "./findings.ts";
 const saysShell = (text: string) =>
   text.startsWith("#!") || /^\s*#\s*shellcheck\s.*\bshell=/m.test(text);
 
-/** Checks `text`. Throws when ShellCheck itself fails. */
-export function check(module: WebAssembly.Module, text: string): Finding[] {
+interface Named {
+  name: string;
+  text: string;
+}
+
+/** The files as a directory's contents; a name may lead through directories. */
+function contents(files: readonly Named[]): Map<string, File | Directory> {
+  const top = new Map<string, File | Directory>();
+  for (const { name, text } of files) {
+    const path = name.split("/");
+    const last = path.pop() as string;
+    let at = top;
+    for (const part of path) {
+      const known = at.get(part);
+      const next = known instanceof Directory ? known : new Directory(new Map());
+      at.set(part, next);
+      at = next.contents as typeof top;
+    }
+    at.set(last, new File(new TextEncoder().encode(text)));
+  }
+  return top;
+}
+
+/** Checks `text`, which has `files` beside it. Throws when ShellCheck itself fails. */
+export function check(
+  module: WebAssembly.Module,
+  text: string,
+  files: readonly Named[] = [],
+): Finding[] {
   const out: Uint8Array[] = [];
   const log: string[] = [];
   const shell = saysShell(text) ? [] : ["--shell=bash"];
   const wasi = new WASI(
-    ["shellcheck", "--norc", "--format=json1", ...shell, "-"],
+    ["shellcheck", "--norc", "--external-sources", "--format=json1", ...shell, "-"],
     ["LANG=C.UTF-8"],
     [
       new OpenFile(new File(new TextEncoder().encode(text))),
       new ConsoleStdout((bytes) => out.push(bytes.slice())),
       ConsoleStdout.lineBuffered((line) => log.push(line)),
-      new PreopenDirectory("/", new Map()),
+      new PreopenDirectory("/", contents(files)),
     ],
     { debug: false },
   );

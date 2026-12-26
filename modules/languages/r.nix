@@ -175,6 +175,7 @@ let
           ".R"
           ".r"
         ];
+        readsFiles = true;
         inherit (built) version;
         grammar = {
           scopeName = "source.r";

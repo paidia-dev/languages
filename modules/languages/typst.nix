@@ -240,7 +240,9 @@ let
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "typst" ])} $out/typst.tmLanguage.LICENSE
         cp ${fontsJson} $out/fonts.json
         ${lib.concatMapStrings installFont allFonts}
-        ${lib.concatMapStrings (e: "cp ${root + "/${e.path}"} $out/${e.path}\n") examples}
+        ${lib.concatMapStrings (path: "cp ${root + "/${path}"} $out/${path}\n") (
+          lib.concatMap (e: [ e.path ] ++ map (f: f.source) (e.files or [ ])) examples
+        )}
       '';
     in
     cp.mkLanguage pkgs {
@@ -404,6 +406,15 @@ in
             line = 1;
             character = 4;
             label = "value";
+          };
+          documentContext = {
+            text = "#import \"words.typ\": hello\n\n#hello\n";
+            files = [
+              {
+                name = "words.typ";
+                text = "#let hello = [Hello]\n";
+              }
+            ];
           };
         };
 

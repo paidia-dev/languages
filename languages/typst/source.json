@@ -5,6 +5,7 @@
   "description": "Typst, compiled in your browser: the document as pages and as text, errors and warnings with ranges, hover and completion from Typst's own IDE library, and the headings as an outline. Its fonts have the Latin, Greek and Cyrillic scripts; a site adds others when it builds the package, and a character that no font has is a warning. In the text a formula is its letters in a row; an `alt` on it is read instead. Slovak text is not hyphenated. There are no packages of Typst Universe.",
   "aliases": ["typ"],
   "extensions": [".typ"],
+  "readsFiles": true,
   "grammar": {
     "scopeName": "source.typst",
     "path": "typst.tmLanguage.json"
@@ -68,6 +69,11 @@
     {
       "name": "Functions and a table",
       "path": "examples/table.typ"
+    },
+    {
+      "name": "Files beside the code",
+      "path": "examples/files.typ",
+      "files": [{ "path": "template.typ", "source": "examples/template.typ" }]
     },
     {
       "name": "An error",
