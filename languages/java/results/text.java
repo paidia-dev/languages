@@ -1,4 +1,4 @@
-// format, decimal-format, split, characters, text, escapes, locale, time-zone, version
+// format, decimal-format, split, characters, text, escapes, locale, time-zone, version, class-names
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.text.DecimalFormat;
@@ -64,6 +64,9 @@ void main() {
     IO.println("tab\t|\u0001|\177|\u0085|" + "\0 \\ 'é'".length());
     System.out.println(new char[] {'a', 'b'});
     IO.println(new StringBuilder("a🦆b🐢").reverse());
+    for (Object array : new Object[] {new int[0], new long[0], new short[0], new byte[0], new char[0], new boolean[0], new float[0], new double[0]})
+        IO.print(array.getClass().getSimpleName() + " " + array.getClass().getCanonicalName() + " " + array.getClass().getName() + " ");
+    IO.println(new int[0][0].getClass().getSimpleName() + " " + new double[0][0].getClass().getSimpleName() + " " + new char[0][0].getClass().getSimpleName() + " " + new String[0][0].getClass().getSimpleName());
     IO.println(Runtime.version().feature() + " " + System.getProperty("java.version").split("\\.")[0]);
     IO.println(TimeZone.getDefault().getID() + " " + java.time.Instant.EPOCH.atZone(java.time.ZoneId.systemDefault()) + " " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date(0)));
 }

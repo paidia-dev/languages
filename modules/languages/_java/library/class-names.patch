@@ -1,0 +1,18 @@
+Without it the class of an array of int has no simple name unless the program names int.class itself:
+getSimpleName and getCanonicalName throw a NullPointerException, and the next call gives null[].
+--- a/core/src/main/java/org/teavm/backend/wasm/generate/classes/WasmGCClassGenerator.java
++++ b/core/src/main/java/org/teavm/backend/wasm/generate/classes/WasmGCClassGenerator.java
+@@ -484,12 +484,10 @@
+                 default:
+                     throw new IllegalArgumentException();
+             }
+-            var req = metadataRequirements.getInfo(type);
+-            var name = req != null && req.name() ? ReflectionUtil.typeName(type.getKind()) : null;
+             fillPrimitiveClass(
+                     target,
+                     classInfo.pointer,
+-                    name,
++                    ReflectionUtil.typeName(type.getKind()),
+                     kind
+             );
+         };

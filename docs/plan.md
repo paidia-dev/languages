@@ -2007,7 +2007,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     programs one after the other in a page, two stood still.
 
   None is sent upstream yet, nor are those of TeaVM: they are the author's to send.
-- **Patches of TeaVM** (2026-12-22): 31 in `_java/library`, 482 lines of code added. They mend
+- **Patches of TeaVM** (2026-12-22): 32 in `_java/library`, 483 lines of code added. They mend
   what gave an ordinary program a wrong result without a word, the words of the errors a beginner
   meets first, and what a line or two make work; the rest is refused with a plain message, or
   named below. Each says at its top what goes wrong without it, and applies alone, so that it can
