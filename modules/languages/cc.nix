@@ -372,6 +372,8 @@ in
           "cpp"
           "fortran"
           "llvm-ir"
+          "arm64"
+          "x86-64-gas"
         ];
         tag = "llvmorg-*";
       };

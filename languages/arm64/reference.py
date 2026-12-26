@@ -7,7 +7,8 @@ It needs `llvm-mc` and `ld.lld` of the package's LLVM on the PATH, and Unicorn f
 programs and the refused statements are those of `old.jsonl`. The words are of every form LLVM names,
 `words` of each at most, out of a million random ones that ASim or LLVM may know.
 
-After a change of LLVM or of ASim, in this directory:
+After a change of ASim, or of LLVM's first two numbers, in this directory (a later release of the same
+two mends mistakes and brings no instruction; `arm64-reference` still holds the package's LLVM to the file):
 
     python3 reference.py <package-dir> reference.jsonl 300 all.jsonl
     node reference.ts <package-dir> all.jsonl     # prints the forms for forms.ts

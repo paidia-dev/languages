@@ -33,7 +33,7 @@
 #
 # What is pinned and why: ASim at a commit of 2026-06-10, its newest, by its hash; it has no
 # releases. Its documentation of the processor (`docs/', by Arm) is neither copied nor shipped.
-# LLVM is nixpkgs' (_arm64/assembler.nix).
+# LLVM is the C package's release (_cc/toolchain.nix).
 #
 # Licences: ASim is MIT (its LICENSE; the `ISC' of its package.json is npm's default). LLVM is
 # Apache-2.0 with LLVM's exception, BSD in one file and the public domain in another (MD5); the C
@@ -286,16 +286,6 @@ in
         languages = [ "arm64" ];
         version = revision;
         branch = "main";
-      };
-      # The LLVM of nixpkgs, whose assembler this package and `x86-64-gas' have.
-      toolchains.llvm-assembler = {
-        source = "https://github.com/llvm/llvm-project";
-        languages = [
-          "arm64"
-          "x86-64-gas"
-        ];
-        version = (toolchainFor pkgs).version;
-        tag = "llvmorg-*";
       };
 
       packages = {
