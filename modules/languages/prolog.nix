@@ -276,7 +276,11 @@ in
         prolog-grammar = config.npmTask {
           name = "prolog-grammar";
           sources = config.fileSets.npm;
-          files = [ (root + "/grammar.ts") ];
+          files = [
+            ../../languages/grammar-rules.ts
+            (root + "/grammar.ts")
+            (root + "/grammar-rules.ts")
+          ];
           script = "node languages/prolog/grammar.ts $TMPDIR/grammar";
           installPhase = "cp -r $TMPDIR/grammar $out";
         };

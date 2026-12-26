@@ -237,7 +237,11 @@ in
         clojurescript-grammar = config.npmTask {
           name = "clojurescript-grammar";
           sources = config.fileSets.npm;
-          files = [ (root + "/grammar.ts") ];
+          files = [
+            ../../languages/grammar-rules.ts
+            (root + "/grammar.ts")
+            (root + "/grammar-rules.ts")
+          ];
           script = "node languages/clojurescript/grammar.ts $TMPDIR/grammar";
           installPhase = "cp -r $TMPDIR/grammar $out";
         };

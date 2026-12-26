@@ -1,7 +1,8 @@
 /**
- * Writes some rules of a vendored TextMate grammar another way, so that the framework can compile the
- * grammar when the package is built (its D121; docs/plan.md L73). A page then loads expressions, not the
- * translator that makes them. The changes of a grammar are in `languages/<id>/grammar-rules.ts`.
+ * Changes rules of a vendored TextMate grammar. Python's, JavaScript's and TypeScript's are written another
+ * way, so that the framework can compile the grammar when the package is built (its D121; docs/plan.md L73):
+ * a page then loads expressions, not the translator that makes them. ClojureScript's and Prolog's get a rule
+ * for characters. The changes of a grammar are in `languages/<id>/grammar-rules.ts`.
  */
 
 /** A rule of a TextMate grammar, as far as a change names it. */
