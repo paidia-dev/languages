@@ -5682,7 +5682,9 @@ In Node.js on 16 cores, at a load of 20 to 40, which moves a time by half.
   - The tool that writes the parser's tables for a cross build is made with the build's own compiler: Ruby's rule
     took the compiler for WebAssembly.
   - The package is 3.1 MB with brotli, 0.4 MB more: `ruby.wasm` 1.9 MB, the rest the library and the signatures.
-- **The descriptions** of PHP and R name what is not there.
+- **The descriptions** of PHP and R name what is not there. Those of R and Python name a site's own packages as
+  far as 200 characters go, then how many more there are: a description may have 500, and a longer one stops the
+  build.
 
 ### L85. The proof assistants: what stops, what goes on, and what each lacks (2026-12-25)
 
