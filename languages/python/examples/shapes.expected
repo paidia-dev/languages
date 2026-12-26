@@ -1,0 +1,4 @@
+Circle(radius=1) has the area 3.14
+Rectangle(width=3, height=4) has the area 12.00
+Rectangle(width=2, height=2) has the area 4.00
+True

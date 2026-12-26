@@ -405,6 +405,11 @@ let
             expected = "examples/generator.expected";
           }
           {
+            name = "A dataclass and match";
+            path = "examples/shapes.py";
+            expected = "examples/shapes.expected";
+          }
+          {
             name = "An exception";
             path = "examples/error.py";
             expected = "examples/error.expected";
