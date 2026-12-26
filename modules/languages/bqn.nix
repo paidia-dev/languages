@@ -153,6 +153,8 @@ let
             name = "Input and arguments";
             path = "examples/input.bqn";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
           }
           {
             name = "An error with its calls";

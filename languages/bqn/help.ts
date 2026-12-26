@@ -41,7 +41,12 @@ export function helpPage(page: string): { glyphs: string[]; glyph: Glyph } {
       text.push(
         line
           .replace(/^## (.+)$/u, "**$1**\n")
-          .replace(/\[→([^\]]+)\]\(\.\.\/([^)#]+)\.md(#[^)]*)?\)/gu, `[$1](${SITE}/$2.html$3)`),
+          .replaceAll("[→", "[")
+          // To another page of the help, or to one beside its folder.
+          .replace(
+            /\]\((\.\.\/|(?!https?:))([^)#]+)\.md(#[^)]*)?\)/gu,
+            (_, up, path, place = "") => `](${SITE}/${up ? "" : "help/"}${path}.html${place})`,
+          ),
       );
     }
   }

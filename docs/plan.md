@@ -5828,6 +5828,7 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   refused: they would need the encoders of animations.
 - **Uiua's `now`** is the seconds since 1970, as natively, so `datetime now` is today. In a browser the crate counts from
   when the worker began. A name without a comment completes without documentation, not with `null`.
+- **BQN's help** has 38 links to other pages of BQN's site, written relative to that site. They lead there now.
 - **The input examples** of Scheme, Common Lisp, Logo, Forth, BQN and Uiua name their input and arguments in the
   manifest, as jq's does: a page can show the example with them, and the conformance kit runs it so.
 
