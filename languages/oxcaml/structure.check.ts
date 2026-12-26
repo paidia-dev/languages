@@ -150,6 +150,12 @@ for (let i = 0; i < count; i++) {
       assert.match(found[0]?.message ?? "", /has type string but an expression was expected/);
     });
 
+    // The description says it: 31 in WebAssembly, 32 in JavaScript.
+    await check(`${label}: an int has ${31 + i} bits`, async () => {
+      const run = await s.produce("run", "let () = print_int Sys.int_size\n");
+      assert.equal(s.text(run.items), String(31 + i));
+    });
+
     await check(`${label}: an exception stops the rest of its structure`, async () => {
       const run = await s.produce(
         "run",

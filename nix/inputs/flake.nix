@@ -85,12 +85,12 @@
     };
 
     opam-repository = {
-      url = "github:ocaml/opam-repository/1d0a8160d1276eb67821c3c42a91ce8bf4e8476e";
+      url = "github:ocaml/opam-repository/da01f8fcf288d1fb5e87ecc68850f0c4b113f901";
       flake = false;
     };
 
     oxcaml-opam-repository = {
-      url = "github:oxcaml/opam-repository/afddc8337950dbc02863fe30ae58735a1cf2719f";
+      url = "github:oxcaml/opam-repository/5ff118a6d20fc726ca45ec51f8b2d72428c096dd";
       flake = false;
     };
 

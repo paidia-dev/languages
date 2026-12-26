@@ -13,7 +13,7 @@ SPDX-License-Identifier = "MIT OR Apache-2.0"
 # Patches of the OCaml toolchain's runtime sources: js_of_ocaml and wasm_of_ocaml (LGPL-2.1
 # with the linking exception).
 [[annotations]]
-path = "modules/languages/_oxcaml/*.patch"
+path = ["modules/languages/_ocaml/*.patch", "modules/languages/_oxcaml/*.patch"]
 precedence = "override"
 SPDX-FileCopyrightText = "The js_of_ocaml and wasm_of_ocaml authors"
 SPDX-License-Identifier = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"

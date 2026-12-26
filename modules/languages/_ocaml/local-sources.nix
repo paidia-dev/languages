@@ -40,7 +40,8 @@ in
     + lib.optionalString (names != [ ]) ''
       cat ${localUnitsRule} >> toplevel/dune
       substituteInPlace toplevel/dune \
-        --replace-fail '(cat %{dep:units.txt})' '(cat %{dep:units.txt}) (cat %{dep:local-units.txt})'
+        --replace-fail '(cat %{dep:units.txt})' '(cat %{dep:units.txt}) (cat %{dep:local-units.txt})' \
+        --replace-fail '(echo "-I' '(echo "${lib.concatMapStrings (n: "-I\\n${objs n}\\n") names}-I'
       substituteInPlace lsp/dune \
         --replace-fail '(glob_files ../check/.check.objs/byte/*.{cmi,cmti}))' '(glob_files ../check/.check.objs/byte/*.{cmi,cmti}) ${
           lib.concatMapStringsSep " " (n: "(glob_files ${objs n}/*.{cmi,cmti,cmt})") names

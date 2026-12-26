@@ -48,12 +48,31 @@
     (cat %{dep:units.txt})
     (echo "Check\n")))))
 
+; Where the interfaces of those units are, as -I flags. js_of_ocaml looks in the
+; directories that the bytecode names, which OxCaml's leaves out.
+
+(rule
+ (target includes.txt)
+ (action
+  (with-stdout-to
+   %{target}
+   (progn
+    (echo "-I\n../check/.check.objs/byte\n")
+    (run
+     bash
+     %{dep:includes.sh}
+     %{bin:ocamlfind}
+     %{dep:../libraries.txt})))))
+
 (rule
  (target toplevel.js)
+ (deps
+  %{cmi:../check/check})
  (action
   (run
    %{bin:js_of_ocaml}
    --toplevel
+   %{read-lines:includes.txt}
    --effects=cps
    --enable
    use-js-string

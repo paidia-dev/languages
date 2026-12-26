@@ -16,26 +16,12 @@
 # Exact versions. OxCaml builds each tool for one compiler release, and left to
 # choose among versions opam's solver takes minutes over these repositories,
 # past the 60 seconds opam-nix gives it. Asked for exact versions it answers in
-# seconds. The release is 5.2.0minus39 (compiler `5.2.0+ox'), the one
-# js_of_ocaml 6.3.2+ox and Merlin 5.2.1-502+ox2 are built for; OxCaml's newer
-# 5.4 release has no Merlin yet.
+# seconds. The release is 5.4.0-ox9 (compiler `5.4.0+ox'), the one
+# js_of_ocaml 6.4.1+ox and Merlin 5.6.1-504+ox are built for.
 #
-# js_of_ocaml carries one patch (js_of_ocaml-rigid-ids.patch, to its runtime's
-# input_value). OxCaml's type checker gives each rigid variable of a kind's
-# decision diagram an id of 2^(word_size - 3) plus a hash: above 2^61 in the
-# .cmi files the native compiler writes, which a 32-bit runtime cannot read
-# ("input_value: integer too large"), and from 2^29 in the type checker
-# compiled to JavaScript. The patch reads the one as the other, so that the
-# toplevel and Merlin load the .cmi files and agree with the ids they
-# compute. A diagram is ordered by id, and the 29 bits keep a hash's order
-# only where its 30th bit does not decide it: the patch checks each diagram it
-# reads and fails loudly if dropping that bit reordered one.
-#
-# wasm_of_ocaml carries the same repair in its runtime
-# (wasm_of_ocaml-rigid-ids.patch, to marshal.wat's input_value), where OCaml's
-# integers have 31 bits and the ids start at 2^29 too; it does not check the
-# order, which the js_of_ocaml build's check has shown intact for every .cmi
-# read. Without it the WebAssembly toplevel dies reading the first interface.
+# js_of_ocaml and wasm_of_ocaml carry the OCaml package's two patches
+# (_ocaml/compilers.nix), and wasm_of_ocaml one of its own, from a later version of it
+# (wasm_of_ocaml-open-lib.patch): in OxCaml `caml_dynlink_open_lib' has two arguments.
 #
 # wasm_of_ocaml needs binaryen, which opam builds from source with ninja,
 # which opam-nix does not map to a package: nixpkgs' binaryen stands in.
@@ -49,15 +35,15 @@
 let
   opam-nix = inputs.opam-nix.lib.${pkgs.stdenv.hostPlatform.system};
 
-  release = "5.2.0minus39";
+  release = "5.4.0-ox9";
   tools = {
-    js_of_ocaml-compiler = "6.3.2+ox";
-    js_of_ocaml = "6.3.2+ox";
-    js_of_ocaml-toplevel = "6.3.2+ox";
-    merlin-lib = "5.2.1-502+ox2";
+    js_of_ocaml-compiler = "6.4.1+ox";
+    js_of_ocaml = "6.4.1+ox";
+    js_of_ocaml-toplevel = "6.4.1+ox";
+    merlin-lib = "5.6.1-504+ox";
     qcheck-core = "*";
     ocamlfind = "*";
-    wasm_of_ocaml-compiler = "6.3.2+ox";
+    wasm_of_ocaml-compiler = "6.4.1+ox";
   };
   inherit (pkgs) lib;
 
@@ -125,36 +111,64 @@ let
       }
     );
   };
+
+  # Many of OxCaml's packages are directories of one repository (`x-subpath' in the opam file, which
+  # opam-nix does not read). A package's opam file is the one that names its archive: the version in
+  # the file may differ from its directory's.
+  inSubpath =
+    drv:
+    let
+      versions = "${inputs.oxcaml-opam-repository}/packages/${drv.pname}";
+      opam =
+        lib.findFirst (text: lib.any (url: lib.hasInfix url text) (lib.toList (drv.src.urls or [ ]))) ""
+          (
+            map (version: builtins.readFile "${versions}/${version}/opam") (
+              lib.filter (lib.hasPrefix "${drv.pname}.") (lib.attrNames (builtins.readDir versions))
+            )
+          );
+      subpath = builtins.match ".*\nx-subpath: \"([^\"]+)\".*" opam;
+    in
+    if lib.isDerivation drv && drv ? pname && builtins.pathExists versions && subpath != null then
+      drv.overrideAttrs { postUnpack = "sourceRoot+=/${lib.head subpath}"; }
+    else
+      drv;
 in
 (
-  (opam-nix.queryToScope
-    {
-      repos = [
-        inputs.oxcaml-opam-repository
-        inputs.opam-repository
-      ];
-      resolveArgs.dev = true;
-    }
-    (
+  (
+    (opam-nix.queryToScope
       {
-        oxcaml-compiler = release;
+        repos = [
+          inputs.oxcaml-opam-repository
+          inputs.opam-repository
+        ];
+        resolveArgs.dev = true;
       }
-      // tools
-      // libraries
-    )
+      (
+        {
+          oxcaml-compiler = release;
+        }
+        // tools
+        // libraries
+      )
+    ).overrideScope
+      fromOpamCache
   ).overrideScope
-    fromOpamCache
+    (
+      _: prev:
+      lib.mapAttrs (_: inSubpath) prev
+      // {
+        # opam builds binaryen from source (with ninja, which opam-nix does not
+        # map); nixpkgs' is the same program.
+        binaryen-bin = pkgs.binaryen;
+      }
+    )
 ).overrideScope
   (
-    _: prev: {
-      # opam builds binaryen from source (with ninja, which opam-nix does not
-      # map); nixpkgs' is the same program.
-      binaryen-bin = pkgs.binaryen;
-      wasm_of_ocaml-compiler = prev.wasm_of_ocaml-compiler.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./wasm_of_ocaml-rigid-ids.patch ];
-      });
-      js_of_ocaml-compiler = prev.js_of_ocaml-compiler.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./js_of_ocaml-rigid-ids.patch ];
-      });
-    }
+    lib.composeExtensions (import ../_ocaml/compilers.nix) (
+      _: prev: {
+        wasm_of_ocaml-compiler = prev.wasm_of_ocaml-compiler.overrideAttrs (old: {
+          patches = old.patches ++ [ ./wasm_of_ocaml-open-lib.patch ];
+        });
+      }
+    )
   )

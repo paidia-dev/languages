@@ -37,12 +37,12 @@
 #
 # What is built, from languages/ocaml (a dune project) with the one file
 # OxCaml replaces (languages/oxcaml/lsp/lsp_toolchain.ml):
-#   - the toplevel twice, as the OCaml package does: wasm_of_ocaml 6.3.2+ox
-#     (`--effects=cps') and js_of_ocaml 6.3.2+ox, whole-program, with QCheck,
-#     Check and the extra libraries linked in. The worker's glue asks it to
+#   - the toplevel twice, as the OCaml package does: wasm_of_ocaml 6.4.1+ox
+#     (`--effects=cps') and js_of_ocaml 6.4.1+ox, whole-program, with QCheck,
+#     Check and the extra libraries linked in, and the OCaml package's two patches. The worker's glue asks it to
 #     run a document as the structures of a compiled file, as OxCaml infers
 #     modes across a structure;
-#   - the language server: Merlin 5.2.1-502+ox2 compiled by js_of_ocaml, with
+#   - the language server: Merlin 5.6.1-504+ox compiled by js_of_ocaml, with
 #     the interfaces of the standard library, QCheck, Check and the extra
 #     libraries in packs, `cmis/*.bin', which the OCaml package's loader
 #     (lsp.js) puts into Merlin's file system. Hover adds the modes Merlin
@@ -163,7 +163,7 @@ let
         id = "oxcaml";
         name = "OxCaml";
         version = scope.oxcaml-compiler.version;
-        description = "OxCaml in the page: a toplevel with modes, unboxed types and effect handlers, and Merlin's types, modes, errors and completion.";
+        description = "OxCaml in the page: a toplevel with modes, unboxed types, effect handlers and files in memory, and Merlin's types, modes, errors and completion. An int has 31 bits (32 in a browser without WebAssembly's garbage collector), so use Int64 for larger numbers.";
         aliases = [ "ox" ];
         extensions = [ ".ml" ];
         grammar = {
@@ -290,13 +290,13 @@ let
           "yojson"
         ];
         fzstd = true;
-        changes = [
-          ./_oxcaml/js_of_ocaml-rigid-ids.patch
-          ./_oxcaml/wasm_of_ocaml-rigid-ids.patch
-        ];
+        changes = import ./_ocaml/patches.nix ++ [ ./_oxcaml/wasm_of_ocaml-open-lib.patch ];
         compiler = "oxcaml-compiler";
-        # Merlin comes in the compiler's repository.
-        directories.merlin-lib = "external/merlin";
+        # These come in the compiler's repository.
+        directories = {
+          merlin-lib = "external/merlin";
+          js_of_ocaml-compiler = "external/js_of_ocaml";
+        };
       };
 
       src = pkgs.runCommand "playground-oxcaml-files" { } ''
@@ -351,6 +351,8 @@ in
           files = [
             (ocamlRoot + "/build.ts")
             (ocamlRoot + "/glue.ts")
+            (ocamlRoot + "/files.ts")
+            ../../languages/ended.ts
             (ocamlRoot + "/lsp.ts")
             (ocamlRoot + "/lsp/pack.ts")
             (ocamlRoot + "/run.ts")

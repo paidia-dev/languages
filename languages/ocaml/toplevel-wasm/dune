@@ -32,12 +32,14 @@
  (targets
   ocaml-wasm.js
   (dir ocaml-wasm.assets))
+ (deps
+  %{cmi:../check/check})
  (action
   (run
    bash
    %{dep:compile.sh}
    %{bin:wasm_of_ocaml}
    %{dep:../toplevel/export.txt}
-   %{cmi:../check/check}
    %{dep:toplevel.bc}
-   ocaml-wasm.js)))
+   ocaml-wasm.js
+   %{read-lines:../toplevel/includes.txt})))
