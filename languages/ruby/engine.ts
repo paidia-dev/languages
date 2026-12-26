@@ -9,7 +9,7 @@
  * `/playground`, the program in `/`, which is the current directory, and an empty `/tmp`. It has no
  * symbolic links and no modes. The standard streams are not terminals.
  */
-import { Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
+import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
 
 /** The files of a bundle, as the build writes them (./library.ts): path to text. */
 export type Bundle = Record<string, string>;
@@ -41,6 +41,8 @@ export interface Host {
   write(stream: "stdout" | "stderr", bytes: Uint8Array): void;
   /** Called when the program goes to sleep, which holds the whole worker. */
   idle?(): void;
+  /** Gives the reader's next line, or null at the end, where the program was given no input. */
+  ask?(): Promise<string | null>;
 }
 
 /** The module stopped instead of Ruby ending. */
@@ -87,7 +89,7 @@ function load(
   files: Files,
   args: string[],
   stdin: string,
-  host: Host,
+  { write, idle, ask }: Host,
 ): { wasi: Wasi; instance: WebAssembly.Instance } {
   const wasi = new Wasi({
     files,
@@ -97,8 +99,9 @@ function load(
     throwsAtExit: true,
     piped: true,
     stdin: { rest: encoder.encode(stdin) },
-    write: (stream, bytes) => host.write(stream === 1 ? "stdout" : "stderr", bytes),
-    ...(host.idle ? { beforeSleep: host.idle } : {}),
+    write: (stream, bytes) => write(stream === 1 ? "stdout" : "stderr", bytes),
+    ...(idle ? { beforeSleep: idle } : {}),
+    ...(ask ? { ask } : {}),
   });
   const instance = new WebAssembly.Instance(module, {
     wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
@@ -113,17 +116,20 @@ function ended(instance: WebAssembly.Instance, how: ReturnType<Wasi["run"]>): nu
 }
 
 /**
- * Runs `ruby` with `args` to its end and gives its exit code. Throws `Trap` if the module stopped.
+ * Runs `ruby` with `args` to its end and gives its exit code. Without `stdin` the program asks for each
+ * line, if the host has an `ask` and the browser can suspend it (JSPI). Where it can, a program with
+ * `stdin` runs the same way: in Chromium its stack is then larger. Throws `Trap` if the module stopped.
  */
-export function runProgram(
+export async function runProgram(
   module: WebAssembly.Module,
   files: Files,
   args: string[],
   stdin: string,
-  host: Host,
-): number {
-  const { wasi, instance } = load(module, files, args, stdin, host);
-  return ended(instance, wasi.run(instance));
+  { ask, ...host }: Host,
+): Promise<number> {
+  const asks = ask && stdin === "" ? { ...host, ask } : host;
+  const { wasi, instance } = load(module, files, args, stdin, asks);
+  return ended(instance, canWait ? await wasi.runWaiting(instance) : wasi.run(instance));
 }
 
 /**

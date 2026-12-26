@@ -81,6 +81,28 @@ await expect(
 );
 
 await pkg.close();
+
+const asking = await startPackage(dir, {
+  roles: ["outputs"],
+  variant: 0,
+  features: { input: ["Zoë", "", "3"] },
+});
+await expect(
+  "a program without an input text asks the reader for each line, to the end of the input",
+  async () => {
+    const uri = asking.open(
+      'print "Name? "\np gets\nFiber.new { p gets }.resume\np $stdin.read, gets\n',
+      { uri: "playground:///check/asks.rb" },
+    );
+    const { status, items } = await asking.produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      { timeoutMs: 60_000 },
+    );
+    return { status, printed: items.map((i) => (i.data as { text: string }).text).join("") };
+  },
+  'Name? "Zoë\\n"\n"\\n"\n"3\\n"\nnil\n',
+);
+await asking.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

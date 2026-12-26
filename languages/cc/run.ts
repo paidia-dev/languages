@@ -1,8 +1,9 @@
 /**
  * The run worker of the C and C++ packages. `run` compiles the document with clang, links it with
  * lld (./toolchain.ts) and runs the program (./program.ts) with the reader's standard input and
- * arguments; what it writes is shown as it comes. The other outputs show what clang says and makes
- * on the way: its messages, and the preprocessed source, LLVM's IR and the WebAssembly
+ * arguments; what it writes is shown as it comes, and where a site gives no input text it asks the
+ * reader for each line, if the browser can suspend the program (JSPI). The other outputs show what clang
+ * says and makes on the way: its messages, and the preprocessed source, LLVM's IR and the WebAssembly
  * (./listing.ts).
  *
  * Nothing can interrupt a program from outside, so one that never ends is the host's timeout,
@@ -80,12 +81,15 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     const { emit, print, step, stdin = "", argv = [], signal } = context;
     const source = sourceOf(context);
     step("compiling");
-    const compiled = await compile(source, [OPTIMIZE, ...CHECKED, "-c", "-o", "main.o"]);
-    emit(said(compiled, source));
-    if (!compiled.ok) return "error";
-    const { program, stderr } = await toolchain.link("main.o");
-    // A warning of lld's: a function that is not what the code declares.
-    if (stderr !== "") emit(program ? [ansi("stderr", stderr)] : await unlinked(stderr, source));
+    const program = await toolchain.exclusive(async () => {
+      const compiled = await compile(source, [OPTIMIZE, ...CHECKED, "-c", "-o", "main.o"]);
+      emit(said(compiled, source));
+      if (!compiled.ok) return undefined;
+      const { program, stderr } = await toolchain.link("main.o");
+      // A warning of lld's: a function that is not what the code declares.
+      if (stderr !== "") emit(program ? [ansi("stderr", stderr)] : await unlinked(stderr, source));
+      return program;
+    }, signal);
     if (!program) return "error";
     signal.throwIfAborted();
     step("the program");
@@ -94,6 +98,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     const ended = await runProgram(program, {
       args: [MAIN[id].replace(/\..*/, ""), ...argv],
       stdin,
+      ask: () => context.input(),
       write: (fd, bytes) => {
         const stream = fd === 1 ? "stdout" : "stderr";
         print(stream, decoders[stream].decode(bytes, { stream: true }));
@@ -107,6 +112,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
         emit([ending(error(place, "runtime error", message, at && source.token(at)))]);
       },
     });
+    signal.throwIfAborted();
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (undefinedBehaviour) return "error";
@@ -117,7 +123,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
   /** clang's own text, with its lines of source: what the editor's diagnostics are made of. */
   const messages = async (context: ProduceContext): Promise<Produced> => {
     const source = sourceOf(context);
-    const ran = await compile(source, ["-fsyntax-only"]);
+    const ran = await toolchain.exclusive(() => compile(source, ["-fsyntax-only"]), context.signal);
     return { status: ran.ok ? "ok" : "error", items: said(ran, source) };
   };
 
@@ -128,17 +134,19 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
       const source = sourceOf(context);
       // The choice "o2" is -O2; the preprocessed source has none.
       const optimize = context.options["optimize"]?.replace(/^o/, "-O");
-      const ran = await compile(source, [optimize ?? OPTIMIZE, ...action, "-o", "listing"]);
-      return ran.ok
-        ? { status: "ok", items: [show(text("listing"), source)] }
-        : { status: "error", items: said(ran, source) };
+      return toolchain.exclusive(async () => {
+        const ran = await compile(source, [optimize ?? OPTIMIZE, ...action, "-o", "listing"]);
+        return ran.ok
+          ? { status: "ok", items: [show(text("listing"), source)] }
+          : { status: "error", items: said(ran, source) };
+      }, context.signal);
     };
 
   serve({
     name: id,
     version,
-    // They share the toolchain's files, and no program can wait for anything.
-    sideBySide: [],
+    // While a program waits for a line, others compile and run: `exclusive` keeps the toolchain's files.
+    sideBySide: ["run", "compile", "wasm", "llvm-ir", "preprocessed"],
     produce: {
       run,
       compile: messages,

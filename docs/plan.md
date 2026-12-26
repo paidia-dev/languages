@@ -344,7 +344,7 @@ none of the old ones is kept. What changed here:
   | RISC-V assembly, MIPS assembly | `stdin`, `argv` | system calls that read a line, a number, a character or bytes, which ask while the program runs; the number of arguments in `a0` (`$a0`) and the address of the list of them in `a1` (`$a1`) (L49) |
   | Python | `stdin`, `argv` | `sys.stdin` (`input()`), which asks while the program runs where the browser has JSPI (L73); `sys.argv` after `main.py` |
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (`...` of the chunk stays empty) |
-  | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
+  | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`, which ask while the program runs where the browser has JSPI (L90); `ARGV` |
   | PHP (L36) | `stdin`, `argv` | `STDIN` and `php://stdin` (`fgets`, `fscanf`, `readline`); `$argv[1]` on |
   | Erlang | `stdin`, `argv` | `io:get_line`, `io:fread` and `io:read`, which ask while the program runs (L90); the argument of `main/1`, as `escript` gives it (L45) |
   | Elixir | `stdin`, `argv` | `IO.gets`, `IO.stream`, which ask while the program runs (L90); `System.argv/0`, as for `elixir main.exs` (L45) |
@@ -5193,6 +5193,9 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
   are not there, and the browser tests skip Lean and `rocq-server`. `rocq-server` may compute 130 s without a word
   (`busySeconds`), and Lean may have 330 processes and threads (L23).
 
+**Amended 2026-12-26 (L90).** C, C++ and LLVM IR name every output now: what needs the one compiler takes its
+turn at it, and a program that waits for a line no longer holds up the others.
+
 ### L73. Python asks for input, and its grammar is compiled (2026-12-25)
 
 - **`input()` waits for the reader.** Pyodide's `run_sync` suspends a program (JSPI), and it works in every
@@ -5885,3 +5888,16 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   commands whether they use up the input (`sed 1d; cat` read it twice). `[ $x = 1]` names its line, and so do an open
   `[[` and `((`. `read -z` and four others name the option that they do not know.
   An error of a program such as `ls` has no line, as in Bash.
+
+### L90. One WASI host, and a program that reads its input asks for it (2026-12-26)
+
+- **One host.** `languages/wasi.ts` is the WASI of C, C++, Zig, Fortran, LLVM IR and now Ruby, whose
+  `browser_wasi_shim` needed four mends of ours. It knows an environment and an input that comes while the program
+  waits (JSPI). A question that fails, as at Stop, ends the run from outside: the module does not go
+  on, so no destructor or `catch (...)` of a C++ program runs.
+  - Koka, TypeScript, Twelf, Rzk, Shell and Nix still have the published shim or their own, and move when they are
+    touched. Lua, SMT-LIB, ARM and x86-64 stay: they need a few empty functions, not a file system.
+  - Agda moves last. The shim answers `path_readlink` with "not supported", and this host with "not a link";
+    after that answer Agda checks its whole library again. The shim's answer has to be an option first.
+- **Asking.** C, C++, LLVM IR and Ruby ask where the browser has JSPI, as Python does (L73). LLVM IR's interpreter
+  cannot wait. Erlang and Elixir ask everywhere: a read is a message to a process, which waits while the others run.

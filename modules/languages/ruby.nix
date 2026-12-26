@@ -220,24 +220,37 @@ let
           {
             id = "run";
             serves = [ "outputs" ];
-            variants = [
-              {
-                runtime = "wasm";
-                entry = "run.js";
-                files = [
-                  "run.js"
-                  "ruby.wasm"
-                  "ruby-lib.json"
-                  "ruby-types.json"
-                  "config.json"
-                ]
-                ++ added.files [
-                  ".json"
-                  ".pack"
-                ];
-                policy = "wasm";
-              }
-            ];
+            # The same worker twice: where the browser can suspend a program (JSPI), it asks the
+            # reader for a line; elsewhere the page says that it cannot.
+            variants =
+              let
+                variant = {
+                  runtime = "wasm";
+                  entry = "run.js";
+                  files = [
+                    "run.js"
+                    "ruby.wasm"
+                    "ruby-lib.json"
+                    "ruby-types.json"
+                    "config.json"
+                  ]
+                  ++ added.files [
+                    ".json"
+                    ".pack"
+                  ];
+                  policy = "wasm";
+                };
+              in
+              [
+                (
+                  variant
+                  // {
+                    probes = [ "jspi" ];
+                    features = [ "input" ];
+                  }
+                )
+                variant
+              ];
           }
         ];
         inherit outputs;

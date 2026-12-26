@@ -101,7 +101,7 @@ wheels and R's packages. Sizes are the kit's, as stored.
 A run that takes standard input or arguments (`takes`) reads what the page or the reader gives: a page
 that sets `inputs` on the playground (or the fence flag `inputs`) shows the fields below the code.
 A language that asks takes a line from the reader while the program runs, if the page set no input.
-Fortran, Python and Zig need a browser that can suspend a program for it (JSPI); in another a page
+C, C++, Fortran, LLVM IR, Python, Ruby and Zig need a browser that can suspend a program for it (JSPI); in another a page
 that shows the input field says that the input must be typed before Run, and one without it says that the
 program runs without input.
 The run of a language that is not here takes neither yet; `docs/plan.md` L15 says what each needs.
@@ -112,7 +112,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Lua | `io.read` | `arg` | |
 | PHP | `STDIN`, `php://stdin` | `$argv` | |
 | R | `file("stdin")`, `readline()` | `commandArgs(TRUE)` | |
-| Ruby | `gets` | `ARGV` | |
+| Ruby | `gets` | `ARGV` | yes, with JSPI |
 | Prolog | `read/1` | the flag `argv` | |
 | Elpi | `std_in` | the list of strings `main` takes | |
 | Go | `os.Stdin` | `os.Args` | yes |
@@ -140,12 +140,12 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Shell | `read` | `$1`, `$@` | |
 | ARM assembly | Linux's `read`, a line; `mrs x0, console`, a key | | yes |
 | RISC-V and MIPS assembly | system calls: a number, a character, a line or bytes | their number in `a0`, the address of the list of them in `a1` (`$a0`, `$a1`) | yes |
-| C | `scanf`, `fgets` | the `argv` of `main` | |
-| C++ | `std::cin` | the `argv` of `main` | |
+| C | `scanf`, `fgets` | the `argv` of `main` | yes, with JSPI |
+| C++ | `std::cin` | the `argv` of `main` | yes, with JSPI |
 | Fortran | `read (*, *)` | `get_command_argument` | yes, with JSPI |
 | Zig | `std.Io.File.stdin()` | `init.minimal.args` of `main` | yes, with JSPI |
 | x86-64 assembly | the system call `read` | on the stack, the first at `[rsp + 16]` | yes |
-| LLVM IR | `@getchar`; compiled also `@scanf` and the others of C | the `argv` of `@main` | |
+| LLVM IR | `@getchar`; compiled also `@scanf` and the others of C | the `argv` of `@main` | yes, with JSPI; the interpreter does not |
 
 ### A page's tests
 

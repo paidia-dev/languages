@@ -272,20 +272,19 @@ let
       toolchain = toolchainFor pkgs;
       ir = irFor pkgs;
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) llvm-ir-texts llvm-ir-workers;
-      worker = id: serves: files: more: {
+      worker = id: serves: files: variants: {
         inherit id;
         serves = [ serves ];
-        variants = [
-          (
-            {
-              runtime = "wasm";
-              entry = "${id}.js";
-              files = [ "${id}.js" ] ++ files;
-              policy = "wasm";
-            }
-            // more
-          )
-        ];
+        variants = map (
+          more:
+          {
+            runtime = "wasm";
+            entry = "${id}.js";
+            files = [ "${id}.js" ] ++ files;
+            policy = "wasm";
+          }
+          // more
+        ) variants;
       };
       source = {
         name = "LLVM IR";
@@ -304,23 +303,40 @@ let
           indentUnit = "  ";
         };
         workers = [
-          (worker "lsp" "lsp" [
-            "ir.wasm"
-            "reference.json"
-          ] { })
-          (worker "run" "outputs" [
-            "llvm.wasm"
-            "ir.wasm"
-            "c.tar"
-            "program.a"
-            # Marked lazy: the page fetches it when the first text for a 64-bit machine runs (D189),
-            # and again at the next run if the download failed.
-            {
-              path = "wide.tar";
-              lazy = true;
-            }
-            "config.json"
-          ] { probes = [ "exnref" ]; })
+          (worker "lsp" "lsp"
+            [
+              "ir.wasm"
+              "reference.json"
+            ]
+            [ { } ]
+          )
+          # The same worker twice: where the browser can suspend a program (JSPI), it asks the reader
+          # for a line; elsewhere the page says that it cannot.
+          (worker "run" "outputs"
+            [
+              "llvm.wasm"
+              "ir.wasm"
+              "c.tar"
+              "program.a"
+              # Marked lazy: the page fetches it when the first text for a 64-bit machine runs (D189),
+              # and again at the next run if the download failed.
+              {
+                path = "wide.tar";
+                lazy = true;
+              }
+              "config.json"
+            ]
+            [
+              {
+                probes = [
+                  "exnref"
+                  "jspi"
+                ];
+                features = [ "input" ];
+              }
+              { probes = [ "exnref" ]; }
+            ]
+          )
         ];
         examples = map (
           e:

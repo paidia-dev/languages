@@ -77,6 +77,29 @@ for (const output of ["run", "interpreter"]) {
 }
 
 await pkg.close();
+
+/** Without an input the compiled program asks the reader, for 32 bits and for 64. */
+for (const head of ["", 'target triple = "x86_64-unknown-linux-gnu"\n']) {
+  const asking = await startPackage(dir, {
+    roles: ["outputs"],
+    variant: 0,
+    features: { input: ["A", "é"] },
+  });
+  const uri = asking.open(head + PROGRAM, { uri: "playground:///check/asks" });
+  const { items } = await asking.produce(
+    { output: "run", textDocument: { uri }, trigger: "run" },
+    { timeoutMs: 120_000 },
+  );
+  await asking.close();
+  const printed = items.map((i) => (i.data as { text?: string }).text ?? "").join("");
+  const name = `run: asks the reader for each line, with ${head === "" ? 32 : 64} bits`;
+  if (printed === "[65][10][195][169][10]main\n") console.log(`ok   ${name}`);
+  else {
+    failed++;
+    console.log(`FAIL ${name}: ${JSON.stringify(printed)}`);
+  }
+}
+
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

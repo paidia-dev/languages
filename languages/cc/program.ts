@@ -3,7 +3,7 @@
  * (../wasi.ts) with files of its own, and puts what ended it into words.
  */
 import { programModule } from "../program-module.ts";
-import { Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
+import { canWait, Files, STACK_FULL, timeOfDay, Wasi } from "../wasi.ts";
 
 /** What a program may keep in files: they are in the worker's memory. */
 const ROOM = 64 * 1024 * 1024;
@@ -40,6 +40,8 @@ export async function runProgram(
   options: {
     args: string[];
     stdin: string;
+    /** Asks the reader for a line of input, where there is no `stdin`. */
+    ask: () => Promise<string | null>;
     write: (stream: 1 | 2, bytes: Uint8Array) => void;
     beforeSleep: () => void;
     /** The program is one for wasm64 (../wasi.ts). */
@@ -48,12 +50,13 @@ export async function runProgram(
     onUndefined: (message: string, file: string, line: number, column: number) => void;
   },
 ): Promise<Ended> {
-  // The C library keeps a line without its end: shown before what the program writes to stderr or
-  // ends with, the order is the program's own (runtime/ubsan.c has `flush`).
+  // The C library keeps a line without its end: shown before the program asks, writes to stderr or
+  // ends, the order is the program's own (runtime/ubsan.c has `flush`).
   const flush = () => wasi.run(instance, "flush");
   const clock = timeOfDay();
+  const { ask, ...given } = options;
   const wasi = new Wasi({
-    ...options,
+    ...given,
     write: (stream, bytes) => {
       if (stream === 2) flush();
       options.write(stream, bytes);
@@ -61,6 +64,14 @@ export async function runProgram(
     files: new Files(ROOM, clock),
     timeOfDay: clock,
     stdin: { rest: new TextEncoder().encode(options.stdin) },
+    ...(options.stdin === ""
+      ? {
+          ask: () => {
+            flush();
+            return ask();
+          },
+        }
+      : {}),
   });
   const instance = await WebAssembly.instantiate(programModule(program), {
     wasi_snapshot_preview1: wasi.imports as WebAssembly.ModuleImports,
@@ -81,7 +92,9 @@ export async function runProgram(
   const stack = instance.exports["__stack_pointer"] as WebAssembly.Global;
   const top = stack.value;
   // A C++ program starts in runtime/start.cpp.
-  const ended = wasi.run(instance, "start" in instance.exports ? "start" : "_start");
+  const entry = "start" in instance.exports ? "start" : "_start";
+  // Also with an input text: in Chromium a program that can wait has a larger stack.
+  const ended = canWait ? await wasi.runWaiting(instance, entry) : wasi.run(instance, entry);
   // A parent process sees 8 bits of it.
   if ("status" in ended) return { status: ended.status & 0xff };
   // The stack lies below everything else: one that is full leaves the memory.

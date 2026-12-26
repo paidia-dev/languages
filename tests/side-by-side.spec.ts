@@ -10,15 +10,19 @@ import { hasPackage } from "./sites.ts";
 /** What a reader answers, whether the program reads to the end of the input, and what it then prints. */
 const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
   arm64: { lines: ["Ada"], prints: "Ada" },
+  c: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
   "common-lisp": { lines: ["ada"], ends: true, prints: "Hello, Ada!" },
+  cpp: { lines: ["Ada"], ends: true, prints: "1 Ada" },
   elixir: { lines: ["Ada"], ends: true, prints: "1 Ada" },
   erlang: { lines: ["Ada"], ends: true, prints: "1 Ada" },
   fortran: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
   go: { lines: ["Ada"], prints: "Hello, Ada!" },
   java: { lines: ["19", "23"], ends: true, prints: "sum: 42" },
+  "llvm-ir": { lines: ["a", "b"], ends: true, prints: "Nobody, that is 2 lines." },
   mips: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
   python: { lines: ["Ada"], prints: "Hello, Ada!" },
   riscv: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
+  ruby: { lines: ["Ada"], prints: "Hello, Ada!" },
   "x86-64": { lines: ["Ada"], prints: "Ada" },
   zig: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
 };

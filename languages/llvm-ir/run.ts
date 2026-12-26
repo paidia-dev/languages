@@ -1,7 +1,8 @@
 /**
  * The run worker of the LLVM IR package. `run` compiles the text for WebAssembly with clang, links
  * it with lld (./toolchain.ts) and runs the program with the reader's standard input and
- * arguments. `interpreter` has LLVM's own interpreter take the program's steps one by one: it
+ * arguments; without input it asks the reader for each line, if the browser can suspend the program
+ * (JSPI). `interpreter`, which cannot wait, has LLVM's own interpreter take the program's steps one by one: it
  * knows poison and undefined behaviour, which a compiled program shows only by chance. The other
  * outputs show what LLVM makes of the text: the IR after passes, the control flow, the WebAssembly.
  *
@@ -150,16 +151,19 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
     emit(said(warnings.slice(0, WARNINGS).map((f) => shown(source, f))));
     step("compiling");
-    const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
-    const words = tidy(compiled.stderr);
-    if (words !== "") emit([ansi("stderr", words)]);
-    if (!compiled.ok) return "error";
-    const { program, stderr } = await toolchain.link(wide);
-    const errors = linkerErrors(stderr, source, wide);
-    emit(
-      said(errors.map(({ message: text, place, range }) => message(place, "error", text, range))),
-    );
-    if (errors.length > 0 || !program) return "error";
+    const program = await toolchain.exclusive(async () => {
+      const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
+      const words = tidy(compiled.stderr);
+      if (words !== "") emit([ansi("stderr", words)]);
+      if (!compiled.ok) return undefined;
+      const { program, stderr } = await toolchain.link(wide);
+      const errors = linkerErrors(stderr, source, wide);
+      emit(
+        said(errors.map(({ message: text, place, range }) => message(place, "error", text, range))),
+      );
+      return errors.length > 0 ? undefined : program;
+    }, signal);
+    if (!program) return "error";
     signal.throwIfAborted();
     step("the program");
     const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
@@ -167,6 +171,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     const ended = await runProgram(program, {
       args: ["main", ...argv],
       stdin,
+      ask: () => context.input(),
       write: (fd, bytes) => {
         const stream = fd === 1 ? "stdout" : "stderr";
         print(stream, decoders[stream].decode(bytes, { stream: true }));
@@ -182,6 +187,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
         emit(ending(said([message(place, "runtime error", text, range)])));
       },
     });
+    signal.throwIfAborted();
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (explained) return "error";
@@ -257,13 +263,16 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       const { pipelines, notes } = askedBy(context);
       const forSize = small(context.options["optimize"]);
       const told: string[] = [];
-      let passed: string | undefined = reader.prepare("opt", source.text, forSize).text;
-      for (const pipeline of pipelines) {
-        const ran = await toolchain.opt(passed, pipeline);
-        told.push(tidy(ran.stderr));
-        passed = ran.ok ? toolchain.listing : undefined;
-        if (passed === undefined) break;
-      }
+      const passed = await toolchain.exclusive(async () => {
+        let { text } = reader.prepare("opt", source.text, forSize);
+        for (const pipeline of pipelines) {
+          const ran = await toolchain.opt(text, pipeline);
+          told.push(tidy(ran.stderr));
+          if (!ran.ok) return undefined;
+          text = toolchain.listing;
+        }
+        return text;
+      }, context.signal);
       // The lines' places are debug information, which a text without any does not show.
       const words = told.join("").replace(/!dbg\b/.test(source.text) ? "" : /, !dbg !\d+/g, "");
       if (passed === undefined)
@@ -341,17 +350,19 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     if (refused.length > 0) return { status: "error", items: said(refused) };
     const { optimize } = context.options;
     const { text, wide } = reader.prepare("listing", source.text, small(optimize));
-    const ran = await toolchain.compile(text, wide, level(optimize, "-O1"), true);
-    return ran.ok
-      ? { status: "ok", items: [wasmText(toolchain.listing, source)] }
-      : { status: "error", items: [ansi("stderr", tidy(ran.stderr))] };
+    return toolchain.exclusive(async () => {
+      const ran = await toolchain.compile(text, wide, level(optimize, "-O1"), true);
+      return ran.ok
+        ? { status: "ok", items: [wasmText(toolchain.listing, source)] }
+        : { status: "error", items: [ansi("stderr", tidy(ran.stderr))] };
+    }, context.signal);
   };
 
   return {
     name: "llvm-ir",
     version,
-    // The others share the toolchain's files, and no program can wait for anything.
-    sideBySide: ["interpreter", "graph"],
+    // While a program waits for a line, others compile and run: `exclusive` keeps the toolchain's files.
+    sideBySide: ["run", "interpreter", "passes", "optimized", "graph", "wasm"],
     produce: {
       run,
       interpreter,

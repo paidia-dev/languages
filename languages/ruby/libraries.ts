@@ -126,7 +126,7 @@ await buildLibraries(async ({ libraries, sources }, [wasm, bundles, ruby]) => {
   const own = bundle("ruby-lib.json");
 
   /** What Ruby says against `require`, run as a page runs a program; nothing if it can. */
-  const wrong = (feature: string, from: readonly Library[]): string | undefined => {
+  const wrong = async (feature: string, from: readonly Library[]): Promise<string | undefined> => {
     const root = newFiles();
     addFiles(root, own);
     for (const { files } of from) addFiles(root, Object.fromEntries(files));
@@ -144,7 +144,7 @@ end
     let said = "";
     const decoder = new TextDecoder();
     try {
-      const code = runProgram(
+      const code = await runProgram(
         module,
         root,
         ["--disable=gems", ...options, "-r/playground/run.rb", "main.rb", feature],
@@ -178,13 +178,14 @@ end
   for (const gem of gems) {
     const { called, modules, extension, neededBy } = gem;
     if (modules.length === 0) throw new Refused(called, "it has no Ruby file that `require` finds");
-    const [there] = modules.filter((feature) => wrong(feature, []) === undefined);
+    let there: string | undefined;
+    for (const feature of modules) if ((await wrong(feature, [])) === undefined) there ??= feature;
     if (there !== undefined) {
       if (neededBy !== undefined) continue;
       throw new Refused(called, `Ruby has ${there} of its own here`);
     }
     for (const feature of modules) {
-      const why = wrong(feature, [...all, gem]);
+      const why = await wrong(feature, [...all, gem]);
       if (why === undefined) continue;
       const reason =
         extension === undefined
@@ -216,7 +217,7 @@ end
   });
   for (const { called, modules } of mine)
     for (const feature of modules) {
-      const why = wrong(feature, [...all, ...mine]);
+      const why = await wrong(feature, [...all, ...mine]);
       if (why !== undefined) throw new Refused(called, `\`require "${feature}"\` fails: ${why}`);
     }
 

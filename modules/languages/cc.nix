@@ -13,7 +13,7 @@
 #   packages.cc-grammars      Shiki's C and C++ grammars with their licence
 #   checks.<id>-conformance   the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
-#   checks.<id>-input         a stdin line and an argument reach the program
+#   checks.<id>-input         a stdin line and an argument reach the program, and Stop ends one that asks
 #                             (languages/cc/input.check.ts)
 #   checks.<id>-behaviour     how a failing program says why, every output,
 #                             `import std;', and the editor with clangd and with
@@ -26,7 +26,8 @@
 #         completion.
 #   run   `run' (compile, link, run), and what clang says and makes on the way:
 #         its messages, the WebAssembly, LLVM's IR and the preprocessed source,
-#         each an output.
+#         each an output. A program that has no input text asks the reader for each
+#         line where the browser can suspend it (JSPI: the first of its two variants).
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics.
 #
@@ -285,7 +286,21 @@ let
           {
             id = "run";
             serves = [ "outputs" ];
-            variants = [ (variant "run" "llvm.wasm" // { probes = [ "exnref" ]; }) ];
+            # The same worker twice: where the browser can suspend a program (JSPI), it asks the
+            # reader for a line; elsewhere the page says that it cannot.
+            variants = [
+              (
+                variant "run" "llvm.wasm"
+                // {
+                  probes = [
+                    "exnref"
+                    "jspi"
+                  ];
+                  features = [ "input" ];
+                }
+              )
+              (variant "run" "llvm.wasm" // { probes = [ "exnref" ]; })
+            ];
           }
         ];
         examples = map (

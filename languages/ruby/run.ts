@@ -5,7 +5,8 @@
  * time, and streams what it prints as `text/x-ansi`. An uncaught exception ends it with Ruby's own
  * message on stderr, status `error`, and a diagnostic at its place; an exit status that nothing
  * explains is told in a sentence (../ended.ts). The reader's input text is the
- * standard input (`gets`, `ARGF`, `$stdin`), their arguments are `ARGV`. `require` finds the
+ * standard input (`gets`, `ARGF`, `$stdin`), their arguments are `ARGV`. A program without input text
+ * asks the reader for each line, if the browser can suspend it (JSPI). `require` finds the
  * libraries a site added (./site.ts) beside Ruby's own.
  *
  * `check` runs the page's tests with Minitest in such a Ruby (./check.rb, docs/plan.md L67). A test that
@@ -146,8 +147,10 @@ async function start(): Promise<Server> {
   return {
     name: "ruby",
     version: config.version,
+    // Each has a Ruby of its own; the others share the one that stays.
+    sideBySide: ["run", "check"],
     produce: {
-      run: (context) => {
+      run: async (context) => {
         const { emit, print, stdin, argv } = context;
         const text = parts(context);
         const root = files(text);
@@ -162,7 +165,7 @@ async function start(): Promise<Server> {
         /** The last byte, which is what a system keeps; none if Ruby stopped. */
         let status: number | undefined;
         try {
-          const code = runProgram(
+          const code = await runProgram(
             module,
             root,
             [
@@ -176,6 +179,7 @@ async function start(): Promise<Server> {
                 write(stream, decoders[stream].decode(chunk, { stream: true })),
               // What was printed before the program sleeps is shown first.
               idle: () => emit([]),
+              ask: () => context.input(),
             },
           );
           status = code & 0xff;
@@ -200,7 +204,7 @@ async function start(): Promise<Server> {
         };
       },
 
-      check: (context) => {
+      check: async (context) => {
         const { tests } = context;
         if (tests === undefined) return "ok";
         const { firstLine } = context.document;
@@ -226,7 +230,7 @@ async function start(): Promise<Server> {
           const decoder = new TextDecoder();
           let why: string;
           try {
-            const code = runProgram(
+            const code = await runProgram(
               module,
               root,
               [...OPTIONS, "/playground/check.rb", `${first}`],
