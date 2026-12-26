@@ -1,6 +1,7 @@
 # The Rust language package (languages/rust, the framework's docs/plan.md D31): rust-analyzer in
-# the browser, for one `main.rs`. Check only: diagnostics, hover, completion, and
-# a macro expansion at the cursor. There is no Run: rustc needs threads in every
+# the browser, for one `main.rs`. Check only: diagnostics, hover, completion,
+# definitions, references, rename, signature help, inlay hints, and a macro
+# expansion at the cursor. There is no Run: rustc needs threads in every
 # browser build there is (D21).
 #
 #   engines.rust pkgs { id ? ; name ? ; aliases ? }
@@ -21,9 +22,11 @@
 #       server.js (the glue and the language server in one classic script) and
 #       Shiki's Rust grammar with its licence.
 #   checks.rust-conformance
-#       The conformance kit: a type error, hover, completion, every example.
+#       The conformance kit: a type error, hover, completion, a signature, a
+#       definition, an inlay hint, every example.
 #   checks.rust-examples
-#       The examples again, with a macro expanded.
+#       The examples again, with a macro expanded, a definition in the standard
+#       library, references and rename.
 #   checks.rust-wasm-bindgen
 #       wasm-bindgen-cli, which writes the glue, is the version Cargo.lock
 #       records for the library the glue talks to.
@@ -87,7 +90,7 @@ let
   source = {
     name = "Rust";
     version = toolchainVersion;
-    description = "Rust, checked by rust-analyzer in your browser: diagnostics, hover, completion and macro expansion, against the standard library's own sources. It shows many mistakes in names, types and traits, but not all. Among what is not checked are ownership, borrows and their lifetimes, variables without a value, private names, operators that a type does not have and most of rustc's warnings, so a program without a mark may still not compile. There is nothing to run.";
+    description = "Rust, checked by rust-analyzer in your browser: diagnostics, hover, completion, definitions, rename, signature help and macro expansion, against the standard library's own sources. It shows many mistakes in names, types and traits, but not all: ownership, borrows, lifetimes, variables without a value, private names, a type's missing operators and most of rustc's warnings are among what is not checked, so a program without a mark may still not compile. There is nothing to run, and no formatter.";
     aliases = [ "rs" ];
     extensions = [ ".rs" ];
     grammar = {
@@ -331,6 +334,7 @@ in
           files = [
             (root + "/build.ts")
             (root + "/server.ts")
+            ../../languages/library-text.ts
           ];
           script = ''
             mkdir -p $TMPDIR/worker
@@ -362,6 +366,25 @@ in
             line = 2;
             character = 9;
             label = "iter()";
+          };
+          signatureHelp = {
+            text = "fn add(a: i32, b: i32) -> i32 { a + b }\nfn main() { add(1, 2); }\n";
+            line = 1;
+            character = 19;
+            contains = "b: i32";
+          };
+          definition = {
+            text = "fn add(a: i32, b: i32) -> i32 { a + b }\nfn main() { add(1, 2); }\n";
+            line = 1;
+            character = 13;
+            target = {
+              line = 0;
+              character = 3;
+            };
+          };
+          inlayHints = {
+            text = "fn main() {\n    let v = vec![1, 2, 3];\n}\n";
+            contains = "Vec<i32>";
           };
         };
 

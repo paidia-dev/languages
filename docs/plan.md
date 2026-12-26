@@ -5926,6 +5926,9 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   A definition in a library opens there: ECMAScript's declaration files, Python's standard library, and
   the types of a site's own packages. A new name that would reach such a file is refused, and so is one that
   the language could not read as a name.
+- **Rust has the same but for formatting** (rust-analyzer's own requests): a definition in the standard
+  library opens in its sources, which the engine holds already. rust-analyzer formats by calling rustfmt,
+  a program of its own that is not in the package, so nothing is offered and the package says so.
 - **A type that ty does not know** (`Unknown`) is left out of its hints and of a function's result.
 - **The reader's own names have a definition** where the worker knew their place already: Erlang,
   Elixir, PHP, Lua, Shell, Scheme, SQL, Prolog, Ruby (TypeProf), Standard ML, Effekt, OCaml and OxCaml

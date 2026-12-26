@@ -183,6 +183,70 @@ for (const [name, text] of Object.entries({
   );
 }
 
+// What else the editor asks: a definition in the standard library with its text, uses and a new name.
+{
+  // Columns count UTF-16 units, also in what the analysis answers.
+  const { uri } = await open(
+    'fn twice(n: i32) -> i32 { n * 2 }\nfn main() {\n    let s = ("😀", twice(1)); let v = vec![twice(s.1)];\n    drop(v.iter());\n}\n',
+  );
+  const ask = (method: string, line: number, character: number, more: object = {}) =>
+    pkg.request(
+      method,
+      { textDocument: { uri }, position: { line, character }, ...more },
+      { timeoutMs: 60_000 },
+    );
+  const show = (value: unknown) => () => JSON.stringify(value);
+  const at = (line: number, start: number) => ({
+    start: { line, character: start },
+    end: { line, character: start + 5 },
+  });
+
+  const [iter] = (await ask("textDocument/definition", 3, 12)) as {
+    uri: string;
+    range: { start: { line: number; character: number } };
+  }[];
+  const content = (await pkg.request(
+    "workspace/textDocumentContent",
+    { uri: iter?.uri },
+    { timeoutMs: 60_000 },
+  )) as { text: string } | null;
+  const { line = 0, character = 0 } = iter?.range.start ?? {};
+  expect(
+    "a definition in the standard library, and its text",
+    iter?.uri === "playground://outside/core/src/slice/mod.rs" &&
+      content?.text.split("\n")[line]?.slice(character, character + 4) === "iter",
+    show(iter),
+  );
+
+  const uses = await ask("textDocument/references", 0, 4, {
+    context: { includeDeclaration: false },
+  });
+  const places = [at(2, 19), at(2, 43)];
+  expect(
+    "the uses of a function",
+    JSON.stringify(uses) === JSON.stringify(places.map((range) => ({ uri, range }))),
+    show(uses),
+  );
+
+  const renamed = await ask("textDocument/rename", 0, 4, { newName: "double" });
+  const edits = [at(0, 3), ...places].map((range) => ({ range, newText: "double" }));
+  expect(
+    "a new name for a function",
+    JSON.stringify(renamed) === JSON.stringify({ changes: { [uri]: edits } }),
+    show(renamed),
+  );
+  const refused = [
+    await ask("textDocument/rename", 0, 4, { newName: "1x" }),
+    await ask("textDocument/prepareRename", 3, 12),
+    await ask("textDocument/rename", 3, 12, { newName: "other" }),
+  ];
+  expect(
+    "no new name for the library's",
+    refused.every((answer) => answer === null),
+    show(refused),
+  );
+}
+
 await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);

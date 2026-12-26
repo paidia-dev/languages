@@ -20,15 +20,18 @@ use ra_ap_base_db::{
 use ra_ap_cfg::CfgOptions;
 use ra_ap_edition::Edition;
 use ra_ap_ide::{
-    AnalysisHost, AssistResolveStrategy, CallableSnippets, CompletionConfig,
-    CompletionFieldsToResolve, DiagnosticsConfig, FileId, FilePosition, FileRange, HoverConfig,
-    HoverDocFormat, LineCol, LineIndex, RaFixtureConfig, Severity, SubstTyLen, TextRange,
-    TextSize,
+    AdjustmentHints, AdjustmentHintsMode, AnalysisHost, AssistResolveStrategy, CallableSnippets,
+    ClosureReturnTypeHints, CompletionConfig, CompletionFieldsToResolve, DiagnosticsConfig,
+    DiscriminantHints, FileId, FilePosition, FileRange, FindAllRefsConfig, GenericParameterHints,
+    GotoDefinitionConfig, HoverConfig, HoverDocFormat, ImplicitDropHints, InlayFieldsToResolve,
+    InlayHintPosition, InlayHintsConfig, InlayKind, LifetimeElisionHints, LineCol, LineIndex,
+    RaFixtureConfig, RenameConfig, Severity, SubstTyLen, TextRange, TextSize, TypeHintsPlacement,
 };
 use ra_ap_ide_db::{
     base_db::FileChange, imports::insert_use::{ImportGranularity, InsertUseConfig},
     ChangeWithProcMacros, SnippetCap,
 };
+use ra_ap_hir::ClosureStyle;
 use ra_ap_intern::Symbol;
 use ra_ap_paths::{AbsPathBuf, Utf8PathBuf};
 use serde::{Deserialize, Serialize};
@@ -177,6 +180,42 @@ struct Expansion {
     expansion: String,
 }
 
+/// A place: `path` is that of a file of the standard library, below `library/`, and empty for one
+/// in the document.
+#[derive(Serialize)]
+struct Place {
+    path: String,
+    range: Range,
+}
+
+#[derive(Serialize)]
+struct Parameter {
+    /// Where it is in the signature's label, in UTF-16 code units.
+    label: (usize, usize),
+}
+
+#[derive(Serialize)]
+struct Signature {
+    label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    documentation: Option<String>,
+    parameters: Vec<Parameter>,
+    #[serde(rename = "activeParameter", skip_serializing_if = "Option::is_none")]
+    active_parameter: Option<usize>,
+}
+
+#[derive(Serialize)]
+struct Hint {
+    position: Pos,
+    label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<u8>,
+    #[serde(rename = "paddingLeft")]
+    padding_left: bool,
+    #[serde(rename = "paddingRight")]
+    padding_right: bool,
+}
+
 /// The analysis of one document: rust-analyzer's database with the standard
 /// library loaded, and the document as its only local file.
 #[wasm_bindgen]
@@ -185,6 +224,8 @@ pub struct Session {
     main: FileId,
     text: String,
     index: Arc<LineIndex>,
+    /// The standard library's files, by their path below `library/`.
+    library: std::collections::HashMap<String, FileId>,
 }
 
 #[wasm_bindgen]
@@ -206,11 +247,13 @@ impl Session {
         let main = FileId::from_raw(0);
         let mut next = 1;
         let mut library = FileSet::default();
+        let mut paths = std::collections::HashMap::new();
         let mut roots_of = std::collections::HashMap::new();
         for SysrootFile(krate, path, text) in files {
             let id = FileId::from_raw(next);
             next += 1;
             let vfs_path = format!("/sysroot/library/{krate}/{path}");
+            paths.insert(format!("{krate}/{path}"), id);
             if path == "src/lib.rs" {
                 roots_of.insert(krate.clone(), id);
             }
@@ -300,7 +343,7 @@ impl Session {
 
         let mut host = AnalysisHost::new(Some(128));
         apply(&mut host, change);
-        Ok(Session { host, main, text: String::new(), index: Arc::new(LineIndex::new("")) })
+        Ok(Session { host, main, text: String::new(), index: Arc::new(LineIndex::new("")), library: paths })
     }
 
     /// Replaces the document's text.
@@ -429,9 +472,172 @@ impl Session {
             Some(m) => json(&Expansion { name: m.name, expansion: m.expansion }),
         }
     }
+
+    /// Where the name at a position is defined: a JSON array of places.
+    pub fn definition(&self, line: u32, character: u32) -> Result<String, JsError> {
+        let Some(offset) = self.offset(line, character) else { return Ok("[]".to_owned()) };
+        let config = GotoDefinitionConfig { ra_fixture: RaFixtureConfig::default() };
+        let found = self
+            .host
+            .analysis()
+            .goto_definition(FilePosition { file_id: self.main, offset }, &config)
+            .map_err(|_| failure("cancelled"))?;
+        let mut places = Vec::new();
+        for target in found.map(|f| f.info).unwrap_or_default() {
+            let range = target.focus_range.unwrap_or(target.full_range);
+            if target.file_id == self.main {
+                places.push(Place { path: String::new(), range: self.range(range) });
+            } else if let Some((path, _)) =
+                self.library.iter().find(|(_, id)| **id == target.file_id)
+            {
+                let text = self.text_of(target.file_id)?;
+                let index = LineIndex::new(&text);
+                places.push(Place { path: path.clone(), range: range_in(&index, &text, range) });
+            }
+        }
+        json(&places)
+    }
+
+    /// The text of a file of the standard library, by its path below `library/`.
+    pub fn library_text(&self, path: &str) -> Result<Option<String>, JsError> {
+        self.library.get(path).map(|id| self.text_of(*id)).transpose()
+    }
+
+    /// The document's uses of the name at a position, and its declaration if asked: a JSON array of
+    /// ranges.
+    pub fn references(&self, line: u32, character: u32, declared: bool) -> Result<String, JsError> {
+        let Some(offset) = self.offset(line, character) else { return Ok("[]".to_owned()) };
+        let config = FindAllRefsConfig {
+            search_scope: None,
+            ra_fixture: RaFixtureConfig::default(),
+            exclude_imports: false,
+            exclude_tests: false,
+        };
+        let found = self
+            .host
+            .analysis()
+            .find_all_refs(FilePosition { file_id: self.main, offset }, &config)
+            .map_err(|_| failure("cancelled"))?
+            .unwrap_or_default();
+        let mut ranges: Vec<TextRange> = Vec::new();
+        for result in &found {
+            if let Some(declaration) = result.declaration.as_ref().filter(|_| declared)
+                && declaration.nav.file_id == self.main
+            {
+                ranges.push(declaration.nav.focus_range.unwrap_or(declaration.nav.full_range));
+            }
+            for (range, _) in result.references.get(&self.main).into_iter().flatten() {
+                ranges.push(*range);
+            }
+        }
+        ranges.sort_by_key(|r| r.start());
+        ranges.dedup();
+        json(&ranges.into_iter().map(|r| self.range(r)).collect::<Vec<_>>())
+    }
+
+    /// The name at a position if it can have another: a JSON range, or an empty string.
+    pub fn prepare_rename(&self, line: u32, character: u32) -> Result<String, JsError> {
+        let Some(offset) = self.offset(line, character) else { return Ok(String::new()) };
+        let position = FilePosition { file_id: self.main, offset };
+        match self.host.analysis().prepare_rename(position).map_err(|_| failure("cancelled"))? {
+            Ok(found) => json(&self.range(found.range)),
+            Err(_) => Ok(String::new()),
+        }
+    }
+
+    /// The document's edits that give the name at a position another: a JSON array, or an empty
+    /// string if it cannot have that one.
+    pub fn rename(&self, line: u32, character: u32, name: &str) -> Result<String, JsError> {
+        let Some(offset) = self.offset(line, character) else { return Ok(String::new()) };
+        let config = RenameConfig {
+            prefer_no_std: false,
+            prefer_prelude: true,
+            prefer_absolute: false,
+            show_conflicts: false,
+        };
+        let position = FilePosition { file_id: self.main, offset };
+        let Ok(change) = self
+            .host
+            .analysis()
+            .rename(position, name, &config)
+            .map_err(|_| failure("cancelled"))?
+        else {
+            return Ok(String::new());
+        };
+        let mut edits = Vec::new();
+        for (file, (edit, _)) in change.source_file_edits {
+            if file != self.main {
+                return Ok(String::new());
+            }
+            for indel in edit.iter() {
+                edits.push(TextEdit {
+                    range: self.range(indel.delete),
+                    new_text: indel.insert.clone(),
+                });
+            }
+        }
+        json(&edits)
+    }
+
+    /// The signature of the call around a position: a JSON object, or an empty string.
+    pub fn signature(&self, line: u32, character: u32) -> Result<String, JsError> {
+        let Some(offset) = self.offset(line, character) else { return Ok(String::new()) };
+        let position = FilePosition { file_id: self.main, offset };
+        let Some(help) =
+            self.host.analysis().signature_help(position).map_err(|_| failure("cancelled"))?
+        else {
+            return Ok(String::new());
+        };
+        let units = |to: TextSize| help.signature[..usize::from(to)].encode_utf16().count();
+        json(&Signature {
+            parameters: help
+                .parameter_ranges()
+                .iter()
+                .map(|r| Parameter { label: (units(r.start()), units(r.end())) })
+                .collect(),
+            documentation: help.doc.as_ref().map(|d| d.as_str().to_owned()),
+            active_parameter: help.active_parameter,
+            label: help.signature,
+        })
+    }
+
+    /// The inlay hints of the document's lines from `first` to `last`: a JSON array in LSP's shape.
+    pub fn hints(&self, first: u32, last: u32) -> Result<String, JsError> {
+        let end = TextSize::of(self.text.as_str());
+        let start = self.index.line(first).map_or(end, |r| r.start());
+        let range = TextRange::new(start, self.index.line(last).map_or(end, |r| r.end()).max(start));
+        let found = self
+            .host
+            .analysis()
+            .inlay_hints(&hints_config(), self.main, Some(range))
+            .map_err(|_| failure("cancelled"))?;
+        let out: Vec<Hint> = found
+            .into_iter()
+            .map(|hint| Hint {
+                position: self.position(match hint.position {
+                    InlayHintPosition::Before => hint.range.start(),
+                    InlayHintPosition::After => hint.range.end(),
+                }),
+                label: hint.label.parts.iter().map(|p| p.text.as_str()).collect(),
+                kind: match hint.kind {
+                    InlayKind::Type | InlayKind::Chaining => Some(1),
+                    InlayKind::Parameter | InlayKind::GenericParameter => Some(2),
+                    _ => None,
+                },
+                padding_left: hint.pad_left,
+                padding_right: hint.pad_right,
+            })
+            .collect();
+        json(&out)
+    }
 }
 
 impl Session {
+    fn text_of(&self, file: FileId) -> Result<String, JsError> {
+        let text = self.host.analysis().file_text(file).map_err(|_| failure("cancelled"))?;
+        Ok(text.to_string())
+    }
+
     fn offset(&self, line: u32, character: u32) -> Option<TextSize> {
         // The column arrives in UTF-16 code units; the line index counts UTF-8 bytes.
         let start = self.index.line(line)?;
@@ -450,14 +656,25 @@ impl Session {
     }
 
     fn position(&self, offset: TextSize) -> Pos {
-        let LineCol { line, col } = self.index.line_col(offset);
-        let start = self.index.line(line).map(|r| usize::from(r.start())).unwrap_or(0);
-        let upto = &self.text[start..(start + col as usize).min(self.text.len())];
-        Pos { line, character: upto.encode_utf16().count() as u32 }
+        position_in(&self.index, &self.text, offset)
     }
 
     fn range(&self, range: TextRange) -> Range {
-        Range { start: self.position(range.start()), end: self.position(range.end()) }
+        range_in(&self.index, &self.text, range)
+    }
+}
+
+fn position_in(index: &LineIndex, text: &str, offset: TextSize) -> Pos {
+    let LineCol { line, col } = index.line_col(offset);
+    let start = index.line(line).map(|r| usize::from(r.start())).unwrap_or(0);
+    let upto = &text[start..(start + col as usize).min(text.len())];
+    Pos { line, character: upto.encode_utf16().count() as u32 }
+}
+
+fn range_in(index: &LineIndex, text: &str, range: TextRange) -> Range {
+    Range {
+        start: position_in(index, text, range.start()),
+        end: position_in(index, text, range.end()),
     }
 }
 
@@ -531,6 +748,46 @@ fn completion_config() -> CompletionConfig<'static> {
         fields_to_resolve: CompletionFieldsToResolve::empty(),
         exclude_flyimport: Vec::new(),
         exclude_traits: &[],
+        ra_fixture: RaFixtureConfig::default(),
+    }
+}
+
+/// The types that a `let`, a closure and a chain of calls leave out, and the names of parameters.
+fn hints_config() -> InlayHintsConfig<'static> {
+    InlayHintsConfig {
+        render_colons: true,
+        type_hints: true,
+        type_hints_placement: TypeHintsPlacement::Inline,
+        sized_bound: false,
+        discriminant_hints: DiscriminantHints::Never,
+        parameter_hints: true,
+        parameter_hints_for_missing_arguments: false,
+        generic_parameter_hints: GenericParameterHints {
+            type_hints: false,
+            lifetime_hints: false,
+            const_hints: true,
+        },
+        chaining_hints: true,
+        adjustment_hints: AdjustmentHints::Never,
+        adjustment_hints_disable_reborrows: true,
+        adjustment_hints_mode: AdjustmentHintsMode::Prefix,
+        adjustment_hints_hide_outside_unsafe: false,
+        closure_return_type_hints: ClosureReturnTypeHints::Never,
+        closure_capture_hints: false,
+        binding_mode_hints: false,
+        implicit_drop_hints: ImplicitDropHints::Never,
+        implied_dyn_trait_hints: false,
+        lifetime_elision_hints: LifetimeElisionHints::Never,
+        param_names_for_lifetime_elision_hints: false,
+        hide_inferred_type_hints: false,
+        hide_named_constructor_hints: false,
+        hide_closure_initialization_hints: false,
+        hide_closure_parameter_hints: false,
+        range_exclusive_hints: false,
+        closure_style: ClosureStyle::ImplFn,
+        max_length: Some(25),
+        closing_brace_hints_min_lines: None,
+        fields_to_resolve: InlayFieldsToResolve::empty(),
         ra_fixture: RaFixtureConfig::default(),
     }
 }
