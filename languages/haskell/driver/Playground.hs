@@ -1,3 +1,4 @@
+{-# LANGUAGE ImportQualifiedPost #-}
 {-# LANGUAGE MagicHash #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE UnliftedFFITypes #-}
@@ -9,7 +10,7 @@
 -- `file', and returns an object of async functions that share it, one call at a
 -- time, but for `stop':
 --
---   run(ghcArgs, source)                   compile the module and run its `main'
+--   run(ghcArgs, source, argv)             compile the module and run its `main'
 --   compile(ghcArgs, source)               compile the module, run nothing
 --   hover(ghcArgs, source, line, column)   the type at a position, as markdown
 --   complete(ghcArgs, source, line, column)
@@ -75,6 +76,7 @@ import GHC.Types.Name.Reader (RdrName (..), globalRdrEnvElts, greName, greRdrNam
 import GHC.Utils.Exception (evaluate)
 import GHC.Wasm.Prim
 import Numeric (showHex)
+import System.Environment qualified as Env
 import System.IO (BufferMode (LineBuffering), hFlush, hSetBuffering, stderr, stdin, stdout)
 import System.Mem (performMajorGC)
 import System.Mem.Weak (Weak, deRefWeak)
@@ -85,6 +87,9 @@ newtype JSFunction t = JSFunction JSVal
 newtype Api = Api JSVal
 
 type RunFunction = JSString -> JSString -> IO ()
+
+-- | GHC's flags, the program, and its arguments, each with a NUL after it.
+type ProgramFunction = JSString -> JSString -> JSString -> IO ()
 
 type QueryFunction = JSString -> JSString -> Int -> Int -> IO JSString
 
@@ -119,7 +124,7 @@ myMain js_libdir js_file =
     -- the session is not reused concurrently, but it's up to the caller
     -- in js to ensure that.
     running <- newIORef Nothing
-    run <- toRun $ runMain running session dflags0 file
+    run <- toProgram $ runMain running session dflags0 file
     hover <- toQuery $ query session dflags0 file "" hoverAt
     complete <- toQuery $ query session dflags0 file "[]" completeAt
     compile <- toRun $ compileMain running session dflags0 file
@@ -289,14 +294,18 @@ withArgs dflags0 args = do
       <$> dynamicFlagWarnings
   pure dflags1
 
--- | Compile the module and run its `main', whatever the module is called.
-runMain :: Running -> Session -> DynFlags -> FilePath -> RunFunction
-runMain running session dflags0 file js_args js_src =
+-- | Compile the module and run its `main', whatever the module is called, with the
+-- arguments that `getArgs' gives.
+runMain :: Running -> Session -> DynFlags -> FilePath -> ProgramFunction
+runMain running session dflags0 file js_args js_src js_argv =
   defaultErrorHandler defaultFatalMessager defaultFlushOut $ job running $ do
     args <- evaluate $ fromJSString js_args
     freeJSVal $ coerce js_args
     writeFile file $ fromJSString js_src
     freeJSVal $ coerce js_src
+    argv <- evaluate $ endedBy '\0' $ fromJSString js_argv
+    _ <- evaluate $ length $ concat argv
+    freeJSVal $ coerce js_argv
     -- it's fine to call withCleanupSession since it just cleans up
     -- tmpfs for now. in the future if it does more cleanup that
     -- makes the session state invalid for reuse, just remove it;
@@ -312,7 +321,13 @@ runMain running session dflags0 file js_args js_src =
       setContext (map IIModule modules)
       fhv <- compileExprRemote $ concatMap ((++ ".") . moduleNameString . moduleName) modules ++ "main"
       hsc_env <- getSession
-      liftIO $ evalIO (hscInterp hsc_env) fhv
+      liftIO $ Env.withProgName file $ Env.withArgs argv $ evalIO (hscInterp hsc_env) fhv
+
+-- | The parts of a text that each end with a character.
+endedBy :: Char -> String -> [String]
+endedBy end text = case break (== end) text of
+  (part, _ : rest) -> part : endedBy end rest
+  _ -> []
 
 -- | Compile the module as `ghc -c' does, running nothing: GHC's messages,
 -- warnings included, leave through stderr.
@@ -482,6 +497,11 @@ jsonString s = "\"" ++ concatMap escape s ++ "\""
       | otherwise = let m = n - 0x10000 in [0xD800 + m `div` 0x400, 0xDC00 + m `mod` 0x400]
 
 foreign import javascript "wrapper"
+  toProgram ::
+    ProgramFunction ->
+    IO (JSFunction ProgramFunction)
+
+foreign import javascript "wrapper"
   toRun ::
     RunFunction ->
     IO (JSFunction RunFunction)
@@ -498,7 +518,7 @@ foreign import javascript "wrapper"
 
 foreign import javascript unsafe "({ run: $1, hover: $2, complete: $3, compile: $4, stop: $5, tidy: $6 })"
   mkApi ::
-    JSFunction RunFunction ->
+    JSFunction ProgramFunction ->
     JSFunction QueryFunction ->
     JSFunction QueryFunction ->
     JSFunction RunFunction ->

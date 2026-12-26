@@ -101,11 +101,12 @@ wheels and R's packages. Sizes are the kit's, as stored.
 A run that takes standard input or arguments (`takes`) reads what the page or the reader gives: a page
 that sets `inputs` on the playground (or the fence flag `inputs`) shows the fields below the code.
 A language that asks takes a line from the reader while the program runs, if the page set no input.
-C, C++, Fortran, LLVM IR, Python, Ruby and Zig need a browser that can suspend a program for it (JSPI); in another a page
-that shows the input field says that the input must be typed before Run, and one without it says that the
-program runs without input.
-In the others a program reads what was given before Run. With nothing given, BQN, ClojureScript, Dart, Elpi,
-Forth, Idris 2, JavaScript, Logo, Lua, PHP, Prolog, R and TypeScript say once in the output that the program runs without input, when it reads.
+C, C++, Fortran, LLVM IR, Python, Ruby and Zig need a browser that can suspend a program for it (JSPI);
+in another a page that shows the input field says that the input must be typed before Run, and one without
+it says that the program runs without input.
+A program in a language that does not ask reads what was given before Run. With nothing given, BQN,
+ClojureScript, Dart, Elpi, Forth, Haskell, Idris 2, JavaScript, Logo, Lua, OCaml, OxCaml, PHP, Prolog, R and
+TypeScript say once in the output, at the first read, that the program runs without input.
 The run of a language that is not here takes neither yet; `docs/plan.md` L15 says what each needs.
 
 | Language | Standard input | Arguments | Asks |
@@ -133,6 +134,8 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Clingo | a second file of facts and rules | its options, such as `0` for all answer sets | |
 | MiniZinc | the model's data | its options, such as `--solver chuffed` or `-a` | |
 | Idris 2 | `getLine` | `getArgs` | |
+| Haskell | `getLine`, `getContents` | `getArgs` | |
+| OCaml, OxCaml | `read_line`, `stdin` | `Sys.argv` | |
 | Lean | `IO.getStdin` | the `List String` argument of `main` | |
 | Scheme | `read-line` | `(command-line)` | |
 | Common Lisp | `read-line` | `ext:*unprocessed-ecl-command-args*` | yes |

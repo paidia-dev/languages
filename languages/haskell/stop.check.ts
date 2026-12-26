@@ -33,6 +33,8 @@ const IMPORTS = [
 /** A program that runs `lines` as its `main`. */
 const program = (...lines: string[]) =>
   `${IMPORTS.join("\n")}\nmain :: IO ()\nmain = do\n${lines.map((l) => `  ${l}\n`).join("")}`;
+/** What a program that reads is told first (../ended.ts). */
+const NO_INPUT = "The program runs without input.\n";
 const prints = (text: string) => program(`putStrLn "${text}"`);
 
 /**
@@ -179,7 +181,7 @@ for (const [name, code] of Object.entries(cases)) {
   );
   expect(
     "what a program leaves ends with it: threads, finalizers, what it did to stdin and stdout",
-    first === "ok: over" && second === "ok: λ\n" && restarts() === 0,
+    first === `ok: ${NO_INPUT}over` && second === `ok: ${NO_INPUT}λ\n` && restarts() === 0,
     { first, second },
   );
 }

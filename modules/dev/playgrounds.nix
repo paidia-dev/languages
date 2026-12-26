@@ -231,6 +231,7 @@ in
               "npm"
               "npm-packages"
               "npm-tarballs"
+              "no-input"
             ];
           systems = lib.attrNames self.packages;
           paths = lib.concatMap (

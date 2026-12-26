@@ -20,7 +20,11 @@ export interface Harness {
    * Compile and run a program; `given` may stop it. A function is asked for them when the run is
    * sent, once the check that opening the code starts is done.
    */
-  run(code: string, given?: ProduceOptions | (() => ProduceOptions)): Promise<Run>;
+  run(
+    code: string,
+    given?: ProduceOptions | (() => ProduceOptions),
+    input?: { stdin?: string; argv?: string[] },
+  ): Promise<Run>;
   /** The Compile output's text (GHC's rendered messages), and its status. */
   compile(code: string): Promise<{ status: string; text: string }>;
   /** The diagnostics GHC gives while typing, as `line:column severity: first line`. */
@@ -54,12 +58,12 @@ export async function openPackage(dir: string): Promise<Harness> {
   const open = (code: string) => pkg.open(code, { uri: `playground:///check/p${++count}.hs` });
 
   return {
-    async run(code, given = {}) {
+    async run(code, given = {}, input = {}) {
       const uri = open(code);
       const later = typeof given === "function";
       if (later) await pkg.diagnostics(uri, { timeoutMs: 120_000 });
       const { status, items } = await pkg.produce(
-        { output: "run", textDocument: { uri }, trigger: "run" },
+        { output: "run", textDocument: { uri }, trigger: "run", ...input },
         { timeoutMs: 120_000, ...(later ? given() : given) },
       );
       const isDiagnostics = (i: Item) => i.kind === "application/vnd.playground.diagnostics+json";

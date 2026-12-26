@@ -353,10 +353,10 @@ none of the old ones is kept. What changed here:
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |
   | Elpi | `stdin`, `argv` | `std_in`; `main` with the arguments as a list of strings (L56) |
   | Java | `stdin`, `argv` | `Scanner`, `IO.readln`, `System.in`, which also ask during the run; `main`'s `String[]` (L38) |
-  | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
+  | OCaml, OxCaml | `stdin`, `argv` | `read_line` and the rest of `stdin`; `Sys.argv` after `main.ml` (L90) |
   | JavaScript, TypeScript | `stdin`, `argv` | `prompt`, which gives the next line; `process.argv` from the third on, as in Node.js (L90) |
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
-  | Haskell | none | `Playground.hs`, the driver, must give `Main.main` a stdin and `getArgs`; the GHC WebAssembly driver rebuilds |
+  | Haskell | `stdin`, `argv` | `getLine`, `getContents`, `interact`; `getArgs` (L90) |
   | Standard ML | none | SOSML has no `TextIO.stdIn` |
   | Scala | `argv` | the parameters of a `@main` method, or `main`'s `Array[String]` (L83). Standard input: the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
@@ -5900,12 +5900,21 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   - Agda moves last. The shim answers `path_readlink` with "not supported", and this host with "not a link";
     after that answer Agda checks its whole library again. The shim's answer has to be an option first.
 - **Asking.** C, C++, LLVM IR and Ruby ask where the browser has JSPI, as Python does (L73). LLVM IR's interpreter
-  cannot wait. Erlang and Elixir ask everywhere: a read is a message to a process, which waits while the others run.
+  cannot wait. With JSPI a program that has an input text starts as one that asks does, since Chromium gives it a
+  larger stack. Erlang and Elixir ask in every browser that runs them: a read is a message to a process, which
+  waits while the others run.
 - **JavaScript and TypeScript** give a program what courses use: `prompt` and `alert`, as a page has them, and
   `process.argv`, as Node.js has it. `process` has nothing else but an empty `env`: a library that looks for Node.js
   finds none. `prompt` answers at once, so it cannot wait for a line.
-- **Those that cannot ask say so.** BQN, ClojureScript, Dart, Elpi, Forth, Idris 2, JavaScript, Logo, Lua, PHP,
-  Prolog, R and TypeScript tell at the first read, once, that the program runs without input (`withoutInput` in `languages/ended.ts`): a program
-  that got the end of its input in silence looked wrong. Their examples carry an input text and arguments, as
-  jq's does. `checks.no-input` runs them with and without. Not in C#, F#, Lean, Scheme, Shell and Uiua, whose
-  engines tell no read; for jq, Clingo, MiniZinc and Nix the input is a file, and no program asks for a line.
+- **OCaml, OxCaml and Haskell** read the input from the handle that every program shares, and what a run leaves of it is
+  dropped before the next, with what `Scanf` keeps of its own. None waits for a line: OCaml's toplevels are built
+  without JSPI (`--effects=cps`), and whether GHC's runtime bears a system call that is suspended was not tried. An
+  OCaml program that calls `close_in stdin` closes it for the later runs of the page too: the runtimes have no way to
+  open it again.
+- **Scala** keeps its arguments alone, and its description says that there is no standard input (L83).
+- **Those that cannot ask say so.** BQN, ClojureScript, Dart, Elpi, Forth, Haskell, Idris 2, JavaScript, Logo, Lua,
+  OCaml, OxCaml, PHP, Prolog, R and TypeScript tell at the first read, once, that the program runs without input
+  (`withoutInput` in `languages/ended.ts`): a program that got the end of its input in silence looked wrong. Their
+  examples name an input text (L15), and `checks.no-input` runs them without. C#, F#, Lean,
+  Scheme, Shell, Uiua and LLVM IR's interpreter do not say it, since their engines tell no read; for jq, Clingo,
+  MiniZinc and Nix the input is a file, and no program asks for a line.

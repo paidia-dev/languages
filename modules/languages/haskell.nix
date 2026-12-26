@@ -171,7 +171,7 @@ let
           }
         } $out/haskell.SOURCE.txt
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
-        cp ${../../languages/haskell/examples}/*.{hs,expected} $out/examples/
+        cp ${../../languages/haskell/examples}/*.{hs,expected,stdin,argv} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
         cp ${
           pkgs.writeText "ghc-options.json" (builtins.toJSON { inherit flags fileName; })
@@ -263,6 +263,7 @@ in
           files = [
             ../../languages/haskell/check
             tests.shared
+            ../../languages/ended.ts
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/haskell)

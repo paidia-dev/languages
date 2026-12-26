@@ -44,9 +44,30 @@ function expect(name: string, condition: boolean, detail: () => string) {
   );
 }
 
-// Not a page's tests, beside the code they are for.
+{
+  const got = await run(
+    "import System.Environment\nmain :: IO ()\nmain = do\n  line <- getLine\n  name <- getProgName\n  args <- getArgs\n  print (line, name, args)\n",
+    {},
+    { stdin: "Zoë\nleft\n", argv: ["two words", "é", ""] },
+  );
+  expect(
+    "a line of the input and the arguments",
+    got.text === '("Zo\\235","Main.hs",["two words","\\233",""])\n',
+    () => JSON.stringify(got),
+  );
+  const next = await run(
+    "import System.Environment\nmain :: IO ()\nmain = do\n  rest <- getContents\n  args <- getArgs\n  print (rest, args)\n",
+  );
+  expect(
+    "the next run sees neither, and says that it has no input",
+    next.text === 'The program runs without input.\n("",[])\n',
+    () => JSON.stringify(next),
+  );
+}
+
+// Not a page's tests, beside the code they are for; nor the example that reads its input, which the kit runs.
 const names = (await readdir(examples))
-  .filter((f) => f.endsWith(".hs") && !f.endsWith(".tests.hs"))
+  .filter((f) => f.endsWith(".hs") && !f.endsWith(".tests.hs") && f !== "input.hs")
   .map((f) => f.slice(0, -3));
 for (const name of names.sort()) {
   const code = await readFile(join(examples, `${name}.hs`), "utf8");

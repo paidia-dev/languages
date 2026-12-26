@@ -40,6 +40,7 @@
 import type { Diagnostic, Item } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
+import { withoutInput } from "../ended.ts";
 import { atCursor, header, without, wordAt } from "./completing.ts";
 import {
   diagnosticsOf,
@@ -90,7 +91,10 @@ interface Ghc extends Shim {
   }): Promise<Linker>;
 }
 interface Wasi {
-  wasiImport: { fd_close(fd: number): number };
+  wasiImport: {
+    fd_close(fd: number): number;
+    fd_read(fd: number, vectors: number, count: number, got: number): number;
+  };
   initialize(instance: unknown): void;
 }
 interface Linker {
@@ -103,7 +107,8 @@ interface Linker {
  * and, but for `stop`, not to be called at once. Lines and columns count from 0.
  */
 interface Driver {
-  run(ghcArgs: string, source: string): Promise<void>;
+  /** `argv` has a NUL after each argument. */
+  run(ghcArgs: string, source: string, argv: string): Promise<void>;
   /** Compile, run nothing. */
   compile(ghcArgs: string, source: string): Promise<void>;
   /** Markdown: the type at a position, or "". */
@@ -151,6 +156,27 @@ interface Sink {
 let sink: Sink | undefined;
 /** Writes a file into the file system that GHC and the programs see. */
 let write: (path: string, data: Uint8Array) => void = () => {};
+/** What the program's standard input still has, and who hears of a read at its end. */
+interface Input {
+  left: Uint8Array;
+  atEnd(): void;
+}
+const NOTHING: Input = { left: new Uint8Array(), atEnd: () => {} };
+let input = NOTHING;
+/** `fd_read` of the standard input. */
+function readInput({ buffer }: WebAssembly.Memory, vectors: number, count: number, got: number) {
+  if (input.left.length === 0) input.atEnd();
+  const view = new DataView(buffer);
+  let read = 0;
+  for (let i = 0; i < count; i++) {
+    const part = input.left.subarray(0, view.getUint32(vectors + 8 * i + 4, true));
+    new Uint8Array(buffer, view.getUint32(vectors + 8 * i, true)).set(part);
+    input.left = input.left.subarray(part.length);
+    read += part.length;
+  }
+  view.setUint32(got, read, true);
+  return 0;
+}
 /** The libraries the linker is loading, if any. */
 let loading: Promise<unknown> | undefined;
 
@@ -219,9 +245,13 @@ async function start(): Promise<Driver> {
   };
   // Every program has the same stdin, stdout and stderr: one that closes its handle, as
   // `getContents` does at the end, leaves the file open for the next (`renewal` in the driver).
+  // And stdin is the run's input.
   const { initialize } = ghc.WASI.prototype;
   ghc.WASI.prototype.initialize = function (instance) {
-    const { fd_close } = this.wasiImport;
+    const { fd_close, fd_read } = this.wasiImport;
+    const { memory } = (instance as { exports: { memory: WebAssembly.Memory } }).exports;
+    this.wasiImport.fd_read = (fd, vectors, count, got) =>
+      fd === 0 ? readInput(memory, vectors, count, got) : fd_read(fd, vectors, count, got);
     this.wasiImport.fd_close = (fd) => (fd <= 2 ? 0 : fd_close(fd));
     initialize.call(this, instance);
   };
@@ -501,7 +531,7 @@ serve({
         (api, flags, text) => {
           for (const [path, file] of Object.entries(files)) write(path, encoder.encode(file));
           untidy = true;
-          return api.run(flags, text);
+          return api.run(flags, text, "");
         },
         signal,
       );
@@ -533,7 +563,8 @@ serve({
       if (!report.ended && !report.stop(why)) return wrong(why);
       return marked(checks.close(TESTS), diagnosticsOf(places, document.text));
     },
-    run: async ({ document, print, signal }) => {
+    run: async (context) => {
+      const { document, print, signal, stdin = "", argv = [] } = context;
       const stderr: string[] = [];
       const outcome = await ghc(
         // As the editor's -Wall: a run that compiles shows its warnings too.
@@ -543,7 +574,11 @@ serve({
         (line) => stderr.push(line),
         (api, flags, text) => {
           untidy = true;
-          return api.run(flags, text);
+          input = { left: new TextEncoder().encode(stdin), atEnd: withoutInput(context) };
+          const ran = api.run(flags, text, argv.map((one) => `${one}\0`).join(""));
+          return ran.finally(() => {
+            input = NOTHING;
+          });
         },
         signal,
       );

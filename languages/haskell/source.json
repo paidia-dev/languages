@@ -46,6 +46,7 @@
       "id": "run",
       "title": "Output",
       "triggers": ["run"],
+      "takes": ["stdin", "argv"],
       "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
       "timeoutMs": 120000
     },
@@ -67,6 +68,13 @@
       "name": "A type class",
       "path": "examples/classes.hs",
       "expected": "examples/classes.expected"
+    },
+    {
+      "name": "Input and arguments",
+      "path": "examples/input.hs",
+      "expected": "examples/input.expected",
+      "stdin": "examples/input.stdin",
+      "argv": ["Total"]
     },
     {
       "name": "Tests",
