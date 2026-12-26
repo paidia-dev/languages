@@ -7,16 +7,19 @@
  *
  * Its file system holds `/tsconfig.json` and the run's environment, `/environment.d.ts`
  * (./tsconfig.ts), and what leads to the types of what the site added, under `/node_modules/`
- * (../javascript/declarations.ts); the documents are the host's, under `/<id>/`. A classic worker
+ * (../javascript/declarations.ts); the documents are the host's, under `/<id>/`, with the files
+ * beside them. A classic worker
  * (a module worker made from a blob: URL does not start in Chromium inside the frame's opaque
  * origin).
  */
 import type { Endpoint } from "@paidia/worker";
 import { siteTypes } from "../javascript/declarations.ts";
-import { thereIs } from "../javascript/library.ts";
+import { unsaid } from "../javascript/files.ts";
+import type { Language } from "../javascript/language.ts";
 import { adapt } from "./adapter.ts";
-import { hinting } from "./hint.ts";
 import { startServer } from "./process.ts";
+import { typescript } from "./transpile.ts";
+import { startCompiler } from "./tsc.ts";
 import { FILES } from "./tsconfig.ts";
 
 const scope = globalThis as unknown as {
@@ -41,12 +44,22 @@ async function start() {
   let deliver: (message: string) => void = () => {};
   const files = [...Object.entries(FILES), ...site.files];
   const server = startServer(module, files, (message) => deliver(message));
-  adapt(hinting(host, thereIs(site.available)), {
-    post: (message) => server.write(message),
-    listen: (handler) => {
-      deliver = handler;
+  // The run's compiler, a second one beside the server's: only if the files look as if it had to be asked.
+  let compiler: Promise<Language> | undefined;
+  const language = () => {
+    compiler ??= startCompiler({ module }).then(typescript);
+    return compiler;
+  };
+  adapt(
+    host,
+    {
+      post: (message) => server.write(message),
+      listen: (handler) => {
+        deliver = handler;
+      },
     },
-  });
+    { available: site.available, unsaid: (document) => unsaid(document, ".ts", language) },
+  );
   // The server ends on `exit`; when it fails, the error is thrown from a task of its own, since
   // the frame reports a worker's uncaught exception as its failure and not a rejection.
   server.ended.then(

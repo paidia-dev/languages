@@ -162,6 +162,7 @@ such a file is said in the code, where it names the file. A playground of a lang
 
 | Language | What a program does with a file |
 |---|---|
+| JavaScript, TypeScript | `import { greet } from "./greet.js"` (in TypeScript also for `greet.ts`), a `.json` file for its value; the name is written out, also in `import(…)`; two files cannot import each other, but for `import(…)` |
 | Python | `import greet` for `greet.py`, `import shapes.round` for `shapes/round.py`; `open("stock.csv")` for any |
 
 ### A page's tests

@@ -17,11 +17,12 @@ import type { Diagnostic, ProduceContext } from "@paidia/worker";
 import { Checks, type Why, words } from "../checks.ts";
 import { AssertionError, assert, strict } from "./assert.ts";
 import { type Failure, perform, type Running } from "./execute.ts";
+import { filesOf } from "./files.ts";
 import { inspect } from "./inspect.ts";
 import { isError, type Language } from "./language.ts";
 import type { Import, SiteModules } from "./library.ts";
 import { positionIn } from "./positions.ts";
-import { callsIn, Source } from "./stack.ts";
+import { Source } from "./stack.ts";
 
 /** What the modules of a check find under this name in the global scope. */
 const HOST = 'globalThis["paidia:check"]';
@@ -223,7 +224,6 @@ export async function check(
   const program = transpile(document.text);
   if (program.diagnostics.some(isError))
     return { status: "error" as const, items: diagnostics(program.diagnostics) };
-  const source = new Source(document, language, program.map);
 
   const checks = new Checks({ emit, step });
   const kept = (message: string) => checks.add({ name: file, ok: false, message });
@@ -238,9 +238,13 @@ export async function check(
   const before = `await ${HOST}.begin();\n{`;
   const js = `${head}${before}${inBlock(tests.js, importsOf(tests.js))}\n}\n`;
   const lines = head.split("\n").length - 1;
+  const imports = importsOf(js);
+  const files = filesOf(document, { js, imports }, language);
+  if (files.wrong.length > 0) return { status: "error" as const, items: diagnostics(files.wrong) };
+  const source = new Source(document, language, program.map, files.ran);
 
   const places: Diagnostic[] = [];
-  const mistyped = (await typeErrors?.(document.text)) ?? [];
+  const mistyped = (await typeErrors?.(document)) ?? [];
   if (mistyped.length > 0) {
     // The editor shows no hidden line; the verdict names it.
     places.push(...mistyped.filter((d) => source.mark(d.range.start, d.message)));
@@ -249,9 +253,11 @@ export async function check(
   }
   let begun = false;
   let url = "";
-  /** The calls a failure came through, those from the line `from` of the module up to `to`. */
+  /** The calls a failure came through: those in the files, and from the line `from` of the module up to `to`. */
   const calls = (failure: Failure, from: number, to: number) =>
-    callsIn(errorOf(failure), url).filter(({ at }) => at.line >= from && at.line < to);
+    source
+      .calls(errorOf(failure), url)
+      .filter((call) => call.url !== url || (call.at.line >= from && call.at.line < to));
   /** Marks where the reader's code failed, if it did. */
   const mark = (failure: Failure): boolean => {
     const found = source.markCall(calls(failure, 0, lines), words(said(failure)));
@@ -265,7 +271,7 @@ export async function check(
   const testsLine = (failure: Failure): string => {
     // The tests begin on the line of the block's brace, the second after the program.
     const before = lines + 1;
-    const [call] = calls(failure, before, Number.POSITIVE_INFINITY);
+    const call = calls(failure, before, Number.POSITIVE_INFINITY).find((c) => c.url === url);
     const place = call && positionIn(tests.map, { ...call.at, line: call.at.line - before });
     return place === undefined ? "" : `line ${place.line + 1}: `;
   };
@@ -302,7 +308,7 @@ export async function check(
   const host = { test: runner.test, assert, strict, begin: async () => {} };
   Object.assign(globalThis, { "paidia:check": host });
   const left = await perform(
-    { js, imports: importsOf(js) },
+    { js, imports, files },
     // Nothing is shown; `false` ends a program that prints without end after a Stop.
     { print: () => !signal.aborted, table: () => !signal.aborted },
     prelude,

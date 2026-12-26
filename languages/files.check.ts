@@ -31,10 +31,25 @@ const placesOf = (places: readonly Place[]) =>
     ({ range: { start }, message }) => `at ${start.line + 1}:${start.character + 1} ${message}`,
   );
 
-/** Runs the cases one after the other, and ends the process: 0 if each gave what it says. */
-export async function checkFiles(dir: string | undefined, extension: string, cases: Case[]) {
+/**
+ * Runs the cases one after the other, and ends the process: 0 if each gave what it says. A package with
+ * another language server for other browsers has `variants` of it, and each is asked for its marks.
+ */
+export async function checkFiles(
+  dir: string | undefined,
+  extension: string,
+  cases: Case[],
+  variants = 1,
+) {
   if (!dir) throw new Error("usage: files.check.ts <package-dir>");
-  const pkg = await startPackage(dir, { variant: 0 });
+  let failed = await checkVariant(dir, extension, cases, 0);
+  const marks = cases.map(({ runs: _, leads: __, ...one }) => one);
+  for (let v = 1; v < variants; v++) failed += await checkVariant(dir, extension, marks, v);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+async function checkVariant(dir: string, extension: string, cases: Case[], variant: number) {
+  const pkg = await startPackage(dir, { variant, ...(variant > 0 ? { roles: ["lsp"] } : {}) });
   let failed = 0;
   const expect = (name: string, got: string, right: string | RegExp) => {
     const ok = typeof right === "string" ? got === right : right.test(got);
@@ -86,5 +101,5 @@ export async function checkFiles(dir: string | undefined, extension: string, cas
     }
   }
   await pkg.close();
-  process.exit(failed === 0 ? 0 : 1);
+  return failed;
 }

@@ -1,11 +1,12 @@
 /**
  * What the JavaScript editor asks TypeScript's language service beside diagnostics, hover and
- * completion: definitions (also in the declaration files, whose text the page then asks for),
+ * completion: definitions (also in the files beside the code, and in the declaration files, whose text the page then asks for),
  * references, rename, signature help, inlay hints and formatting.
  */
 import { offsetAt, positionAt } from "@paidia/protocol";
 import type { Requests, TextDocument } from "@paidia/worker";
 import type * as TS from "typescript";
+import { fileAt } from "../beside.ts";
 import { CONTENT, libraryPath, libraryUri } from "../library-text.ts";
 
 /**
@@ -84,6 +85,8 @@ export function requests({ ts, service, sync, library }: Service): Requests {
       return found.flatMap(({ fileName, textSpan }) => {
         if (fileName === name)
           return [{ uri: document.uri, range: rangeIn(document.text, textSpan) }];
+        const file = fileAt(document, name, fileName);
+        if (file) return [{ uri: file.uri, range: rangeIn(file.text, textSpan) }];
         const uri = libraryUri(ROOT + fileName.slice(1), ROOT);
         const text = library(fileName);
         return uri === undefined || text === undefined

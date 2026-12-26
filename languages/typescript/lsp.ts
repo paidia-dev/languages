@@ -19,17 +19,19 @@ import {
   type TextDocument,
 } from "@paidia/worker";
 import { type SiteTypes, siteTypes } from "../javascript/declarations.ts";
-import { thereIs } from "../javascript/library.ts";
+import { unsaid } from "../javascript/files.ts";
 import { withHint } from "./hint.ts";
 import { inlayHints } from "./inlay.ts";
 import { quickInfo } from "./quickinfo.ts";
+import { typescript } from "./transpile.ts";
 import { type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
 import { fileName, Workspace } from "./workspace.ts";
 
 function start(compiler: Compiler, site: SiteTypes): Server {
   const workspace = new Workspace(compiler);
+  const language = typescript(compiler);
   const at = (document: TextDocument, position: Position) => {
-    const name = workspace.open(document.uri, document.text);
+    const name = workspace.open(document);
     return { name, offset: offsetAt(document.text, position) };
   };
 
@@ -39,13 +41,17 @@ function start(compiler: Compiler, site: SiteTypes): Server {
     capabilities: {
       completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
     },
-    diagnose: (document) => {
-      const name = workspace.open(document.uri, document.text);
+    diagnose: async (document) => {
+      const name = workspace.open(document);
       const { program } = workspace.project();
-      return [...program.getSyntacticDiagnostics(name), ...program.getSemanticDiagnostics(name)]
-        .filter((d) => d.startPosition !== undefined)
-        .map(toDiagnostic)
-        .map((d) => withHint(d, thereIs(site.available)));
+      return [
+        ...[...program.getSyntacticDiagnostics(name), ...program.getSemanticDiagnostics(name)]
+          .filter((d) => d.startPosition !== undefined)
+          .map(toDiagnostic)
+          .map((d) => withHint(d, site.available, document.files)),
+        ...workspace.inFiles(document),
+        ...(await unsaid(document, ".ts", () => language)),
+      ];
     },
     hover: (document, position) => {
       const { name, offset } = at(document, position);

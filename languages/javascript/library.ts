@@ -8,6 +8,7 @@
  * program.
  */
 import { available, type Library, listLibraries } from "../libraries.ts";
+import type { Files } from "./files.ts";
 import type { ModuleSpace } from "./module.ts";
 
 /** `libraries/<name>.run.json`. */
@@ -23,6 +24,8 @@ const STATIC = /(["'`])\.\/(paidia-[\w.-]+\.js)\1/g;
 export const DYNAMIC = /\bimport\((["'`])\.\/(paidia-[\w.-]+\.js)\1/g;
 /** What `import(…)` of a chunk is in another: two chunks may ask for each other. */
 export const IMPORT = 'globalThis["paidia:import"]';
+/** What gives the URL of a file to an `import(…)` of it. */
+const FILE = 'globalThis["paidia:file"]';
 
 /** Where a program names a module: the literal with its quotes. */
 export interface Import {
@@ -30,6 +33,14 @@ export interface Import {
   start: number;
   end: number;
 }
+
+/** Whether an import of `js` is an `import(…)`, which leads to its module when it runs. */
+export const isLater = (js: string, { start }: Import): boolean =>
+  /\bimport\s*\(\s*$/.test(js.slice(Math.max(0, start - 40), start));
+
+/** What may follow the name of a JSON file, which is a module here: `with { type: "json" }`, or the same in `import(…)`. */
+const WITH = /^\s*with\s*\{[^{}]*\}/;
+const WITH_LATER = /^\s*,\s*\{\s*with\s*:\s*\{[^{}]*\}\s*,?\s*\}/;
 
 /** What the site added, for the runs. */
 export interface SiteModules extends Code {
@@ -60,12 +71,16 @@ export const filesOf = (libraries: readonly Library[], end: string): string[] =>
 export const thereIs = (names: string): string =>
   `This playground has ${names === "" ? "no library to import" : names}.`;
 
-/** The program with each library it imports as a URL of `space`. */
+/**
+ * The program with each library and each file that it imports as a URL of `space`; for an `import(…)` of
+ * a file a call that gives the URL. The caller adds the program's own URL to those of the files.
+ */
 export function link(
   program: string,
   imports: readonly Import[],
   { entries, chunks }: Code,
   space: ModuleSpace,
+  files?: Files,
 ): string {
   const urls = new Map<string, string>();
   const url = (chunk: string): string => {
@@ -74,15 +89,40 @@ export function link(
     const text = (chunks[chunk] ?? "").replace(STATIC, (_, _quote, name: string) =>
       JSON.stringify(url(name)),
     );
-    const made = space.add(text);
+    const made = space.add(chunk, text);
     urls.set(chunk, made);
     return made;
   };
-  Object.assign(globalThis, { "paidia:import": (chunk: string) => space.load(url(chunk)) });
-  let linked = program;
-  for (const { specifier, start, end } of [...imports].sort((a, b) => b.start - a.start))
-    if (Object.hasOwn(entries, specifier))
+  const fileUrl = (name: string): string => {
+    const known = files?.urls.get(name);
+    if (known !== undefined) return known;
+    const { js = "", imports = [], map } = files?.modules.get(name) ?? {};
+    const made = space.add(name, withUrls(js, imports, name));
+    files?.urls.set(name, made);
+    files?.ran.set(made, { name, map });
+    return made;
+  };
+  const withUrls = (js: string, imports: readonly Import[], from: string): string => {
+    let linked = js;
+    for (const one of [...imports].sort((a, b) => b.start - a.start)) {
+      const { specifier, start, end } = one;
+      const file = files?.find(from, specifier);
+      const later = isLater(js, one);
+      let to: string;
+      if (Object.hasOwn(entries, specifier)) to = JSON.stringify(url(entries[specifier] ?? ""));
+      else if (file === undefined) continue;
+      else to = later ? `${FILE}(${JSON.stringify(file)})` : JSON.stringify(fileUrl(file));
+      const rest = linked.slice(end);
       linked =
-        linked.slice(0, start) + JSON.stringify(url(entries[specifier] ?? "")) + linked.slice(end);
-  return linked;
+        linked.slice(0, start) +
+        to +
+        (file?.endsWith(".json") ? rest.replace(later ? WITH_LATER : WITH, "") : rest);
+    }
+    return linked;
+  };
+  Object.assign(globalThis, {
+    "paidia:import": (chunk: string) => space.load(url(chunk)),
+    "paidia:file": fileUrl,
+  });
+  return withUrls(program, imports, files?.main ?? "main");
 }

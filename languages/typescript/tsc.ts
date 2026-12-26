@@ -36,6 +36,12 @@ export const COMPILER_OPTIONS = {
   module: ModuleKind.ESNext,
   moduleDetection: ModuleDetectionKind.Force,
   strict: true,
+  // For the files beside the code: `import "./greet.ts"`, as Node.js has it, and JavaScript's and JSON's.
+  allowImportingTsExtensions: true,
+  allowJs: true,
+  resolveJsonModule: true,
+  // The run compiles each file alone: what it cannot leave out so is marked, as `export { AType } from`.
+  isolatedModules: true,
   types: [],
   noEmit: true,
   skipLibCheck: true,

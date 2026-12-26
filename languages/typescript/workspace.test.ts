@@ -19,7 +19,7 @@ beforeAll(async () => {
 /** A workspace holding `text` as one document; its file name. */
 function open(text: string) {
   const workspace = new Workspace(compiler);
-  const name = workspace.open("playground:///typescript/main.ts", text);
+  const name = workspace.open({ uri: "playground:///typescript/main.ts", text, files: [] });
   return { workspace, name };
 }
 
@@ -32,11 +32,40 @@ describe("diagnostics", () => {
         .program.getSemanticDiagnostics(name)
         .map((d) => d.text);
     expect(texts()).toEqual(["Type 'string' is not assignable to type 'number'."]);
-    workspace.open("playground:///typescript/main.ts", "const n: number = 1;\n");
+    workspace.open({
+      uri: "playground:///typescript/main.ts",
+      text: "const n: number = 1;\n",
+      files: [],
+    });
     expect(texts()).toEqual([]);
-    const other = workspace.open("playground:///typescript/other", "let s: string = 2;\n");
+    const other = workspace.open({
+      uri: "playground:///typescript/other",
+      text: "let s: string = 2;\n",
+      files: [],
+    });
     expect(other).toBe("/typescript/other.ts");
     expect(workspace.project().program.getSemanticDiagnostics(other)).toHaveLength(1);
+  });
+
+  test("the files beside a document come, change and go", () => {
+    const uri = "playground:///typescript/main.ts";
+    const text = 'import { a } from "./dir/a.js";\nconst n: number = a;\n';
+    const { workspace, name } = open(text);
+    const texts = (value?: string) => {
+      const files =
+        value === undefined ? [] : [{ name: "dir/a.ts", text: `export const a = ${value};\n` }];
+      workspace.open({ uri, text, files });
+      return workspace
+        .project()
+        .program.getSemanticDiagnostics(name)
+        .map((d) => d.code);
+    };
+    const [NO_MODULE, WRONG_TYPE] = [2307, 2322];
+    expect(texts()).toEqual([NO_MODULE]);
+    expect(texts("1")).toEqual([]);
+    expect(texts('"one"')).toEqual([WRONG_TYPE]);
+    expect(texts()).toEqual([NO_MODULE]);
+    expect(texts("2")).toEqual([]);
   });
 
   test("the environment is known, the DOM is not", () => {

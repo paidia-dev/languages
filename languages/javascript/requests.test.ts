@@ -9,12 +9,18 @@ const library =
   "interface Array<T> { /** Its length. */ length: number }\ndeclare function add(first: number, ...more: number[]): number;\n";
 
 /** The answer about `text`, where `|` marks the place. */
-function ask<M extends keyof Requests>(method: M, marked: string, more: object = {}) {
+function ask<M extends keyof Requests>(
+  method: M,
+  marked: string,
+  more: object = {},
+  beside: { name: string; text: string }[] = [],
+) {
   const offset = marked.indexOf("|");
   const text = marked.replace("|", "");
   const files = new Map([
     ["/main.js", text],
     [LIBRARY, library],
+    ...beside.map(({ name, text }) => [`/${name}`, text] as const),
   ]);
   const service = ts.createLanguageService({
     getCompilationSettings: () => ({ allowJs: true, noLib: true, types: [] }),
@@ -37,7 +43,7 @@ function ask<M extends keyof Requests>(method: M, marked: string, more: object =
   });
   const before = text.slice(0, offset).split("\n");
   const position = { line: before.length - 1, character: before.at(-1)?.length ?? 0 };
-  const document = { uri: URI, text };
+  const document = { uri: URI, text, files: beside };
   const handler = all[method] as (params: object, signal: AbortSignal, about: object) => unknown;
   return handler(
     { textDocument: { uri: URI }, position, ...more },
@@ -49,6 +55,14 @@ function ask<M extends keyof Requests>(method: M, marked: string, more: object =
 const at = (line: number, start: number, end: number) => ({
   start: { line, character: start },
   end: { line, character: end },
+});
+
+test("a name from a file beside the code leads into that file, by the page's address of it", () => {
+  const beside = [{ name: "lib/a b.js", text: "\nexport const two = 2;\n" }];
+  const code = 'import { two } from "./lib/a b.js";\ntw|o;';
+  expect(ask("textDocument/definition", code, {}, beside)).toEqual([
+    { uri: "playground:///a/lib/a%20b.js", range: at(1, 13, 16) },
+  ]);
 });
 
 test("a name leads to its declaration, one of a library to its file, whose text is given", () => {

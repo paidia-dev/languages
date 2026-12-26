@@ -20,6 +20,8 @@
 #                            cancellation
 #   checks.typescript-tests  what `check' says of a page's tests
 #                            (languages/javascript/tests.check.ts, L67)
+#   checks.typescript-files  the files beside the code in a run, a page's tests and the
+#                            editor (languages/javascript/files.check.ts, L91)
 #   checks.typescript-libraries
 #                            npm packages and a module of the site's own in a
 #                            run and in the editor; a package that needs
@@ -69,6 +71,7 @@ let
   javascript = ../../languages/javascript;
 
   tests = import ./_tests.nix;
+  files = import ./_files.nix;
 
   outputs = [
     {
@@ -145,7 +148,7 @@ let
           };
       source = {
         name = "TypeScript";
-        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own, and as in Node.js also when it has type errors; prompt reads its input, and process.argv has its arguments. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own, and as in Node.js also when it has type errors; prompt reads its input, and process.argv has its arguments. It imports the files beside the code, as `./greet.ts`. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "ts" ];
         extensions = [
           ".ts"
@@ -153,6 +156,7 @@ let
           ".cts"
         ];
         inherit outputs;
+        readsFiles = true;
         version = "7.1.2";
         grammar = {
           scopeName = "source.ts";
@@ -237,7 +241,24 @@ let
               stdin = null;
             } e
           ) examples
-          ++ [ (tests.example "ts") ];
+          ++ [
+            {
+              name = "Files beside the code";
+              path = "examples/files.ts";
+              expected = "examples/files.expected";
+              files = [
+                {
+                  path = "inventory.ts";
+                  source = "examples/inventory.ts";
+                }
+                {
+                  path = "stock.json";
+                  source = "examples/stock.json";
+                }
+              ];
+            }
+            (tests.example "ts")
+          ];
         # The package's own code; TypeScript (Apache-2.0) with Go's runtime and modules (BSD-3-Clause; xxh3
         # BSD-2-Clause) and the declarations of the DOM, made from the standards of WHATWG (CC-BY-4.0) and
         # W3C; the grammar (MIT).
@@ -299,6 +320,7 @@ in
             (tsFiles javascript)
             tests.shared
             ../../languages/ended.ts
+            files.shared
             ../../languages/gather.ts
             ../../languages/libraries.ts
             ../../languages/native-server.ts
@@ -335,6 +357,15 @@ in
             character = 2;
             contains = "console";
           };
+          documentContext = {
+            text = "import { area } from \"./shapes/round.js\";\n\nconsole.log(area(2));\n";
+            files = [
+              {
+                name = "shapes/round.ts";
+                text = "export const area = (r: number) => Math.PI * r ** 2;\n";
+              }
+            ];
+          };
           completion = {
             text = "console.log(1);\n";
             line = 0;
@@ -351,6 +382,11 @@ in
             await new Promise((done) => setTimeout(done, 100));
             console.log("two");
           '';
+        };
+        "${id}-files" = files.check config {
+          inherit id package;
+          directory = "javascript";
+          arguments = ".ts";
         };
         "${id}-tests" = tests.check config {
           inherit id package;

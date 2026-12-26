@@ -29,7 +29,7 @@ function connect(answer: (message: Message) => Message[]) {
     },
     listen: (handler) => (fromServer = handler),
   };
-  adapt(host, server);
+  adapt(host, server, { available: "", unsaid: async () => [] });
   return {
     toHost,
     toServer,
@@ -74,7 +74,10 @@ test("initialize: the server's capabilities, less pull diagnostics and its exten
   });
 });
 
-test("diagnostics are pulled after each change and pushed at that version only", () => {
+/** Lets the adapter publish: it waits for the answers of the files too. */
+const published = () => new Promise((resolve) => setTimeout(resolve));
+
+test("diagnostics are pulled after each change and pushed at that version only", async () => {
   const pulls: Message[] = [];
   const c = connect((m) => {
     if (m.method === "textDocument/diagnostic") pulls.push(m);
@@ -94,6 +97,7 @@ test("diagnostics are pulled after each change and pushed at that version only",
   // The answer for version 1 comes after version 2 was sent: it is not shown.
   c.server({ id: pulls[0]?.id, result: { kind: "full", items: [item("old")] } });
   c.server({ id: pulls[1]?.id, result: { kind: "full", items: [item("new")] } });
+  await published();
   expect(c.toHost).toEqual([
     {
       jsonrpc: "2.0",
@@ -103,7 +107,7 @@ test("diagnostics are pulled after each change and pushed at that version only",
   ]);
 });
 
-test("a change pulls every open document, the changed one first; an older pull is dropped", () => {
+test("a change pulls every open document, the changed one first; an older pull is dropped", async () => {
   const pulls: Message[] = [];
   const c = connect((m) => {
     if (m.method === "textDocument/diagnostic") pulls.push(m);
@@ -137,6 +141,7 @@ test("a change pulls every open document, the changed one first; an older pull i
   const old = pulls.slice(0, before).filter((m) => uriOf(m) === "file:///typescript/b.ts");
   for (const m of old) c.server({ id: m.id, result: { kind: "full", items: [] } });
   c.server({ id: after[1]?.id, result: { kind: "full", items: [item("string is not number")] } });
+  await published();
   expect(c.toHost).toEqual([
     {
       jsonrpc: "2.0",
@@ -170,5 +175,47 @@ test("the server's requests are answered here; a place outside the documents is 
   });
   expect(c.toHost.filter((m) => m.id === 2)).toEqual([
     { jsonrpc: "2.0", id: 2, result: [{ uri: "playground://outside/" }, { uri: URI }] },
+  ]);
+});
+
+test("the files beside the code are open for the server, and an error in one is told at its import", async () => {
+  const wrong = { range: { start: { line: 2, character: 0 } }, severity: 1, message: "no" };
+  const c = connect(({ id, method, params }) => {
+    const { uri } = (params?.["textDocument"] ?? {}) as { uri?: string };
+    if (method === "textDocument/definition")
+      return [{ id, result: { uri: `${uri}`.replace("main", "greet") } }];
+    if (method !== "textDocument/diagnostic") return [];
+    return [{ id, result: { kind: "full", items: uri?.endsWith("greet.ts") ? [wrong] : [] } }];
+  });
+  const tell = (files: object[]) => {
+    const about = { textDocument: { uri: URI, version: 1 }, firstLine: 0, codeStart: 0 };
+    c.host({ method: "playground/documentContext", params: { ...about, afterLength: 0, files } });
+  };
+  tell([
+    { name: "greet.ts", text: "" },
+    { name: "notes.txt", text: "" },
+  ]);
+  const text = 'import "./greet.js";\n';
+  const open = { uri: URI, languageId: "typescript", version: 1, text };
+  c.host({ method: "textDocument/didOpen", params: { textDocument: open } });
+  await published();
+  expect(c.toHost.at(-1)?.params?.["diagnostics"]).toMatchObject([
+    { range: { start: { line: 0, character: 7 } }, message: "greet.ts:3: no" },
+  ]);
+  c.host({ id: 7, method: "textDocument/definition", params: { textDocument: { uri: URI } } });
+  expect(c.toHost.at(-1)?.result).toEqual({ uri: "playground:///typescript/greet.ts" });
+  tell([]);
+  c.host({
+    method: "textDocument/didChange",
+    params: { textDocument: { uri: URI, version: 2 }, contentChanges: [{ text }] },
+  });
+  await published();
+  expect(c.toHost.at(-1)?.params?.["diagnostics"]).toEqual([]);
+  expect(
+    c.toServer.filter((m) => /didOpen|didClose/.test(m.method ?? "")).map((m) => m.params),
+  ).toMatchObject([
+    { textDocument: { uri: "file:///typescript/greet.ts" } },
+    { textDocument: { uri: SERVER_URI } },
+    { textDocument: { uri: "file:///typescript/greet.ts" } },
   ]);
 });

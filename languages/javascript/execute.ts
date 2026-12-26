@@ -14,6 +14,7 @@
  *   error, a syntax error that only the engine finds, an exception in one of the program's workers.
  * - **Input.** `prompt` answers the next line of the input text, and `process.argv` has the arguments. No
  *   line can be waited for: `prompt` is a function that answers at once, and a worker cannot stop in it.
+ * - **Files.** The files beside the code that it imports are modules of their own (./files.ts).
  * - **Workers.** `new Worker(url)` starts a classic worker from a blob: URL the program made
  *   (the frame's policy allows no other, and Chromium starts no module worker from one in the
  *   frame's opaque origin). Its script is the blob's after ./worker-prelude.ts, as one blob, so
@@ -34,9 +35,10 @@ import { withoutInput } from "../ended.ts";
 import { captureConsole, isEnvelope, type Out } from "./console.ts";
 import { errorText, inspect } from "./inspect.ts";
 import { isError, type Language } from "./language.ts";
-import { type Import, link, type SiteModules, thereIs } from "./library.ts";
-import { loadUrl, moduleSpace } from "./module.ts";
-import { callsIn, Source } from "./stack.ts";
+import { type Files, filesOf, nothingAt } from "./files.ts";
+import { type Import, link, type SiteModules } from "./library.ts";
+import { loadUrl, moduleSpace, named } from "./module.ts";
+import { Source } from "./stack.ts";
 
 /**
  * As many calls does an error keep, where Chromium keeps ten and Safari a hundred: those in hidden code or a
@@ -190,6 +192,7 @@ function tried(read: () => string): string {
 export interface Program {
   js: string;
   imports: readonly Import[];
+  files: Files;
   /** Without it there is no input and no argument. */
   given?: Given;
 }
@@ -258,7 +261,7 @@ export interface Running {
  * workers run first; without it the program has no `Worker`. It imports what the site added.
  */
 export async function perform(
-  { js, imports, given = { name: "main", lines: [], argv: [] } }: Program,
+  { js, imports, files, given = { name: "main", lines: [], argv: [] } }: Program,
   out: Out,
   prelude: string | undefined,
   site: SiteModules,
@@ -287,7 +290,8 @@ export async function perform(
   const { real } = timers;
   const space = moduleSpace();
   try {
-    const url = space.add(link(js, imports, site, space));
+    const url = space.add("main", link(js, imports, site, space, files));
+    files.urls.set(files.main, url);
     await act({
       url,
       load: () => loadUrl(space, url),
@@ -298,6 +302,7 @@ export async function perform(
   } catch (error) {
     failures.unshift({ error });
   } finally {
+    for (const failure of failures) if ("error" in failure) named(failure.error, space);
     space.close();
     workers.stop();
     timers.stop();
@@ -327,6 +332,8 @@ export async function run(
   const { js, map, diagnostics } = language.transpile(document.text);
   if (diagnostics.some(isError)) return answer("error", diagnostics);
   const imports = language.importsOf(js);
+  const files = filesOf(document, { js, imports }, language);
+  if (files.wrong.length > 0) return answer("error", files.wrong);
   const out: Out = {
     print,
     table: (data) => emit([{ kind: "application/vnd.playground.table+json", data }]),
@@ -338,26 +345,41 @@ export async function run(
     argv,
     atEnd: withoutInput(context),
   };
-  const failures = await perform({ js, imports, given }, out, prelude, site, async (running) => {
-    const { load, failures, tick, pending } = running;
-    url = running.url;
-    await load();
-    // Promise jobs, timeouts and workers the module left behind.
-    const deadline = performance.now() + SETTLE_MS;
-    await tick(0);
-    const left = () => pending().timeouts + pending().workers;
-    while (left() > 0 && performance.now() < deadline && !signal.aborted && failures.length === 0)
-      await tick(5);
-    await tick(0);
-    const { workers } = pending();
-    if (workers > 0 && !signal.aborted && failures.length === 0)
-      print(
-        "stderr",
-        `The run ended ${workers === 1 ? "a worker" : `${workers} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
-      );
-  });
+  const failures = await perform(
+    { js, imports, files, given },
+    out,
+    prelude,
+    site,
+    async (running) => {
+      const { load, failures, tick, pending } = running;
+      url = running.url;
+      await load();
+      // Promise jobs, timeouts and workers the module left behind.
+      const deadline = performance.now() + SETTLE_MS;
+      await tick(0);
+      const left = () => pending().timeouts + pending().workers;
+      while (left() > 0 && performance.now() < deadline && !signal.aborted && failures.length === 0)
+        await tick(5);
+      await tick(0);
+      const { workers } = pending();
+      if (workers > 0 && !signal.aborted && failures.length === 0)
+        print(
+          "stderr",
+          `The run ended ${workers === 1 ? "a worker" : `${workers} workers`} still running after ${SETTLE_MS / 1000} s: end each with terminate() or close().\n`,
+        );
+    },
+  );
 
-  const source = new Source(document, language, map);
+  const source = new Source(document, language, map, files.ran);
+  /** What the program and its files import that is not there. */
+  const all = [...files.modules].map(([name, module]) => ({ name, imports: module.imports }));
+  const strangers = [{ name: files.main, imports }, ...all].flatMap(({ name: from, imports }) =>
+    imports
+      .map(({ specifier }) => ({ specifier, from }))
+      .filter(
+        ({ specifier: s }) => !Object.hasOwn(site.entries, s) && files.find(from, s) === undefined,
+      ),
+  );
   const marks = failures.flatMap((failure) => {
     if (!("error" in failure)) {
       print("stderr", `Uncaught ${failure.message.replace(/^Uncaught /, "")}\n`);
@@ -367,15 +389,15 @@ export async function run(
     print("stderr", `Uncaught ${tried(() => source.report(error, url))}\n`);
     const message = tried(() => inspect(error));
     // The engine names a module it did not find; the reader also gets what there is.
-    if (
-      imports.some(
-        (i) => !Object.hasOwn(site.entries, i.specifier) && message.includes(i.specifier),
-      )
-    )
-      print("stderr", `${thereIs(site.available)}\n`);
+    const absent = strangers.find(({ specifier }) => message.includes(specifier));
+    if (absent !== undefined) {
+      const { specifier, from } = absent;
+      const why = nothingAt(specifier, site.available, document.files, language.extension, from);
+      print("stderr", `${why}\n`);
+    }
     // Its class and message: the page shows a message that the text above it has as a link to the line alone.
     const headline = tried(() => (error instanceof Error ? errorText(error) : inspect(error)));
-    return source.markCall(callsIn(error, url), headline) ?? [];
+    return source.markCall(source.calls(error, url), headline) ?? [];
   });
   return answer(failures.length === 0 ? "ok" : "error", marks);
 }

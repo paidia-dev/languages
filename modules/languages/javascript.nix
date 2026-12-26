@@ -26,6 +26,9 @@
 #   checks.javascript-tests  what `check' says of a page's tests that pass, fail,
 #                            throw, never end or do not compile
 #                            (languages/javascript/tests.check.ts, L67)
+#   checks.javascript-files  the files beside the code in a run, a page's tests and the
+#                            editor: modules, JSON, `import(…)', an error in one, two
+#                            that import each other (languages/javascript/files.check.ts, L91)
 #   checks.javascript-libraries
 #                            npm packages and a module of the site's own in a
 #                            run and in the editor; a package that needs
@@ -78,6 +81,7 @@ let
     timeoutMs = 20000;
   };
   tests = import ./_tests.nix;
+  files = import ./_files.nix;
   outputs = [
     runOutput
     (tests.output 20000)
@@ -127,7 +131,7 @@ let
           };
       source = {
         name = "JavaScript";
-        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion, definitions, references, rename, signature help, inlay hints and formatting. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion, definitions, references, rename, signature help, inlay hints and formatting. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. It imports the files beside the code, as `./greet.js`. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "js" ];
         extensions = [
           ".js"
@@ -135,6 +139,7 @@ let
           ".cjs"
         ];
         inherit outputs;
+        readsFiles = true;
         # The language's edition is the one of the reader's browser; this is the editor's tool.
         version = "TypeScript ${typescriptVersion}";
         grammar = {
@@ -205,7 +210,24 @@ let
               stdin = null;
             } e
           ) examples
-          ++ [ (tests.example "js") ];
+          ++ [
+            {
+              name = "Files beside the code";
+              path = "examples/files.js";
+              expected = "examples/files.expected";
+              files = [
+                {
+                  path = "inventory.js";
+                  source = "examples/inventory.js";
+                }
+                {
+                  path = "stock.json";
+                  source = "examples/stock.json";
+                }
+              ];
+            }
+            (tests.example "js")
+          ];
         # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
         license = "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT";
       };
@@ -297,6 +319,7 @@ in
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             tests.shared
             ../../languages/ended.ts
+            files.shared
             ../../languages/gather.ts
             ../../languages/libraries.ts
             ../../languages/library-text.ts
@@ -322,6 +345,15 @@ in
             contains = "console";
           };
           # Of the 2026 edition, as the browsers have it.
+          documentContext = {
+            text = "import { area } from \"./shapes/round.js\";\n\nconsole.log(area(2));\n";
+            files = [
+              {
+                name = "shapes/round.js";
+                text = "export const area = (r) => Math.PI * r ** 2;\n";
+              }
+            ];
+          };
           completion = {
             text = "Array.from\n";
             line = 0;
@@ -355,6 +387,7 @@ in
           '';
         };
         "${id}-tests" = tests.check config { inherit id package; };
+        "${id}-files" = files.check config { inherit id package; };
         "${id}-libraries" = import ./_libraries-check.nix { inherit config lib pkgs; } withLibraries;
       };
     };

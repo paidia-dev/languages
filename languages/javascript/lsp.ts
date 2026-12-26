@@ -7,7 +7,8 @@
  *
  * The host holds the open documents, the declaration files of ECMAScript and the run's environment
  * (libs.json: ./environment.ts), and those of what the site added (./declarations.ts), nothing
- * else: no DOM. An import that is none of the site's is marked. Every
+ * else: no DOM. The files beside the code are in the document's directory; a syntax error in one is told
+ * where the code imports it, as what else keeps it from running (./files.ts). An import that is neither a file nor the site's is marked. Every
  * file is a module (`moduleDetection: force`), so documents never share a
  * scope. A classic worker (a module worker made from a blob: URL does not
  * start in Chromium inside the frame's opaque origin).
@@ -21,8 +22,10 @@ import {
   type TextDocument,
 } from "@paidia/worker";
 import type * as TS from "typescript";
+import { inFile } from "../beside.ts";
 import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
-import { thereIs } from "./library.ts";
+import { find, importing, nothingAt, unsaid } from "./files.ts";
+import { javascript } from "./transpile.ts";
 import { requests } from "./requests.ts";
 
 importScripts("typescript.js");
@@ -56,6 +59,11 @@ function fileName(uri: string): string {
   const path = decodeURIComponent(new URL(uri).pathname);
   return /\.[cm]?jsx?$/.test(path) ? path : `${path}.js`;
 }
+
+/** The files that a program imports, and those of them that are JavaScript. */
+const IMPORTED = /\.(?:m?js|json)$/;
+const SCRIPT = /\.m?js$/;
+const MAIN = "main.js";
 
 const SEVERITY = {
   [1 /* Error */]: 1,
@@ -102,10 +110,14 @@ const COMPLETION_KIND: Record<string, number> = {
   string: 12,
 };
 
+const language = javascript(ts);
+
 function start(libs: Record<string, string>, site: SiteTypes): Server {
   const options = compilerOptions();
   const documents = new Map<string, { text: string; version: number }>();
   const folders = directories(site.files.keys());
+  /** The files beside each document, by the document's name: the paths and the names. */
+  const beside = new Map<string, Map<string, string>>();
 
   const read = (name: string): string | undefined =>
     documents.get(name)?.text ??
@@ -118,7 +130,10 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
   const service = ts.createLanguageService(
     {
       getCompilationSettings: () => options,
-      getScriptFileNames: () => [ENVIRONMENT, ...documents.keys()],
+      getScriptFileNames: () => [
+        ENVIRONMENT,
+        ...[...documents.keys()].filter((name) => !name.endsWith(".json")),
+      ],
       getScriptVersion: (name) => String(documents.get(name)?.version ?? 0),
       getScriptSnapshot: (name) => {
         const text = read(name);
@@ -128,22 +143,31 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
       getDefaultLibFileName: () => `${LIB_DIR}lib.esnext.d.ts`,
       fileExists: (name) => read(name) !== undefined,
       readFile: read,
-      directoryExists: (dir) => dir === "/" || dir === "/lib" || folders.has(dir),
+      directoryExists: (dir) =>
+        dir === "/" || dir === "/lib" || folders.has(dir) || directories(documents.keys()).has(dir),
       getDirectories: () => [],
       useCaseSensitiveFileNames: () => true,
     },
     ts.createDocumentRegistry(true, "/"),
   );
 
-  /** Makes the language service see the document's current text; its file name. */
-  const sync = (document: TextDocument): string => {
-    const name = fileName(document.uri);
-    const known = documents.get(name);
-    if (known === undefined) documents.set(name, { text: document.text, version: 1 });
-    else if (known.text !== document.text) {
-      known.text = document.text;
-      known.version++;
-    }
+  /** The version of a text that a file has: one that came back is not the one that went. */
+  let versions = 0;
+  const put = (name: string, text: string) => {
+    if (documents.get(name)?.text !== text) documents.set(name, { text, version: ++versions });
+  };
+
+  /** Makes the language service see the document's current text and the files beside it; its file name. */
+  const sync = ({ uri, text, files }: TextDocument): string => {
+    const name = fileName(uri);
+    const directory = name.slice(0, name.lastIndexOf("/") + 1);
+    const now = new Map(files.map((file) => [`${directory}${file.name}`, file.name]));
+    now.delete(name);
+    for (const path of beside.get(name)?.keys() ?? []) if (!now.has(path)) documents.delete(path);
+    beside.set(name, now);
+    for (const file of files)
+      if (now.has(`${directory}${file.name}`)) put(`${directory}${file.name}`, file.text);
+    put(name, text);
     return name;
   };
 
@@ -173,9 +197,12 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
       signatureHelpProvider: { triggerCharacters: ["(", ",", "<"], retriggerCharacters: [")"] },
       workspace: { textDocumentContent: { schemes: ["playground"] } },
     },
-    diagnose: (document) => {
+    diagnose: async (document) => {
       const name = sync(document);
-      const strangers = imported(name).filter((node) => !site.modules.has(node.text));
+      const names = new Set([MAIN, ...document.files.map((file) => file.name)]);
+      const strangers = imported(name).filter(
+        ({ text }) => !site.modules.has(text) && find(names, ".js", MAIN, text) === undefined,
+      );
       const missing = strangers.map((node) => ({
         range: {
           start: positionAt(document.text, node.getStart()),
@@ -185,7 +212,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         severity: ts.isCallExpression(node.parent) ? (2 as const) : (1 as const),
         source: "ts",
         code: 2307,
-        message: `Cannot find module '${node.text}'.\n${thereIs(site.available)}`,
+        message: `Cannot find module '${node.text}'.\n${nothingAt(node.text, site.available, document.files, ".js")}`,
       }));
       const found = [
         ...service.getSyntacticDiagnostics(name),
@@ -205,7 +232,19 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
             message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
           };
         });
-      return [...found, ...missing];
+      const inFiles = [...(beside.get(name) ?? [])].flatMap(([path, file]) => {
+        if (!SCRIPT.test(file)) return [];
+        const wrong = service.getSyntacticDiagnostics(path).map((d) => ({
+          line:
+            d.start === undefined
+              ? undefined
+              : (d.file?.getLineAndCharacterOfPosition(d.start).line ?? 0) + 1,
+          message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
+        }));
+        return wrong.length === 0 ? [] : [inFile(document, file, importing(file), wrong, "ts")];
+      });
+      const more = await unsaid(document, ".js", () => language);
+      return [...found, ...missing, ...inFiles, ...more];
     },
     hover: (document, position: Position) => {
       const name = sync(document);
@@ -229,7 +268,10 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         (n) => n.getStart() < offset && offset < n.end + (n.isUnterminated ? 1 : 0),
       );
       if (inside)
-        return [...site.modules].map((module) => ({
+        return [
+          ...document.files.map((file) => `./${file.name}`).filter((file) => IMPORTED.test(file)),
+          ...site.modules,
+        ].map((module) => ({
           label: module,
           kind: COMPLETION_KIND["module"] ?? 1,
           // The name's slashes are part of it.

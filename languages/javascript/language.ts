@@ -1,5 +1,5 @@
 /** What the workers of the JavaScript and TypeScript packages do differently (./execute.ts, ./check.ts). */
-import type { Diagnostic } from "@paidia/worker";
+import type { Diagnostic, TextDocument } from "@paidia/worker";
 import type { Import } from "./library.ts";
 
 /** A text as JavaScript, its syntax errors, and where each of its places came from. */
@@ -15,10 +15,11 @@ export interface Language {
   id: "javascript" | "typescript";
   /** What the names of its files end with: `main.js`, `setup.js`, `tests.js`. */
   extension: ".js" | ".ts";
-  transpile(code: string): Transpiled;
+  /** `file` is the name of a file beside the program, or nothing for the program. */
+  transpile(code: string, file?: string): Transpiled;
   importsOf(js: string): Import[];
-  /** The type errors of a program without syntax errors. */
-  typeErrors?(code: string): Promise<Diagnostic[]>;
+  /** The type errors of a program without syntax errors, with those of the files beside it. */
+  typeErrors?(document: TextDocument): Promise<Diagnostic[]>;
 }
 
 /** What a compiler wrote, without its last line: the name of a map that is no file here. */

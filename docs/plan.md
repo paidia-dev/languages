@@ -6003,3 +6003,12 @@ reader saw the files, and an `import` of one failed.
   changed is written again and the program's modules are imported anew. One that did not change stays as the program
   left it. Wheels that a file imports are installed too. For ty the document's directory is the project's
   root while it has files.
+- **JavaScript and TypeScript.** Each file that a program imports is a module of its own, with a blob: URL that is put where
+  it is imported. The URL of a module is made from its text, so two files cannot import each other: the run and
+  the editor say so and name the circle. `import(…)` asks for the URL as it runs, and may close a circle. It finds a file
+  by a name that is written out, not by one that it computes. The editor asks the run's own compiler about circles and
+  JSON, once a look at the texts finds one: TypeScript's server says neither, and what is imported as a type alone closes
+  no circle. TypeScript checks with `isolatedModules`, as each file is compiled alone.
+  The names are a bundler's, as the editor's settings have them, and Node.js's `./greet.ts`. The calls of an error name
+  the files. A `.json` file is its value, with `with { type: "json" }` or without. No other file can be read: there is
+  no `fetch`.
