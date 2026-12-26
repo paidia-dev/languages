@@ -15,7 +15,8 @@
  *   ruby-docs.json    the signatures again with their comments, Ruby's documentation: only the
  *                     editor needs it
  *
- * The files are Ruby's, unchanged but for comments and for one line after Minitest's assertions.
+ * The files are Ruby's, unchanged but for comments and for one line after Minitest's assertions. One is
+ * not: `prism.rb` gives Ruby's own parser the name of the gem, which would be a second copy of it.
  */
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,12 +24,12 @@ import { join } from "node:path";
 const [ruby, out] = process.argv.slice(2);
 if (!ruby || !out) throw new Error("usage: library.ts <ruby-dir> <out-dir>");
 
-const LIBRARY = "usr/lib/ruby/4.0.0";
+const LIBRARY = "usr/lib/ruby/4.1.0";
 
 /** What has no use here: it installs gems, builds extensions, or needs a network or processes. */
 const LEFT_OUT = [
-  /^(bundler|rubygems|syntax_suggest|net|ripper|prism\/translation)\//,
-  /^(bundler|rubygems|bundled_gems|syntax_suggest|mkmf|un|ripper|prism\/translation)\.rb$/,
+  /^(bundler|rubygems|syntax_suggest|net|ripper|ruby\/prism\/translation)\//,
+  /^(bundler|rubygems|bundled_gems|syntax_suggest|mkmf|un|ripper|ruby\/prism\/translation)\.rb$/,
   /^(open3|open-uri|resolv|ipaddr|expect|socket|pty|win32ole)(\.rb$|\/)/,
 ];
 
@@ -46,6 +47,7 @@ const GEMS = [
   "ostruct",
   "prime",
   "pstore",
+  "tsort",
 ];
 
 /**
@@ -70,6 +72,7 @@ const SIGNATURES = [
   "prettyprint",
   "pstore",
   "psych",
+  "random-formatter",
   "securerandom",
   "shellwords",
   "singleton",
@@ -77,6 +80,7 @@ const SIGNATURES = [
   "strscan",
   "tempfile",
   "time",
+  "tmpdir",
   "tsort",
   "yaml",
 ];
@@ -105,6 +109,8 @@ for (const gem of GEMS) {
 const ASSERTIONS = `${LIBRARY}/minitest/assertions.rb`;
 if (!library[ASSERTIONS]?.includes("def self.diff=")) throw new Error("Minitest has no `diff=`");
 library[ASSERTIONS] += "\nMinitest::Assertions.diff = nil\n";
+// TypeProf, repl_type_completor and a program ask for the gem; its extension in C is Ruby's own here.
+library[`${LIBRARY}/prism.rb`] = 'require "ruby/prism"\nPrism = Ruby::Prism\n';
 write("ruby-lib.json", library);
 
 /** What RubyGems makes of `require`, which it gives for Ruby's own: RubyGems is not here. */

@@ -199,7 +199,7 @@ module Playground
       # What `RBS::Environment.from_loader` does, with a pause after each file.
       $raw_rbs_env = RBS::Environment.new
       loader.each_signature do |_, _, buffer, decls, directives|
-        $raw_rbs_env.add_signature(buffer:, directives:, decls:)
+        $raw_rbs_env.add_source(RBS::Source::RBS.new(buffer, directives, decls))
         pause
       end
       pausing(
@@ -496,7 +496,7 @@ module Playground
       when Prism::IntegerNode, Prism::FloatNode then value.value
       when Prism::StringNode, Prism::SymbolNode then value.unescaped.inspect
       end
-      kind = value.class.name.delete_prefix("Prism::").delete_suffix("Node")
+      kind = value.class.name.delete_prefix("Ruby::Prism::").delete_suffix("Node")
       children = value.compact_child_nodes.map { node(_1) }
       {
         label: [kind, detail].compact.join(" "),

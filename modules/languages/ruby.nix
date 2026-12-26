@@ -2,7 +2,7 @@
 #
 #   packages.ruby            the package directory: manifest.json, the two workers, ruby.wasm, the
 #                            library bundles, the grammar and the examples, with their licences
-#   packages.ruby-wasm       CRuby 4.0 for WASI with its library (_ruby/wasm.nix)
+#   packages.ruby-wasm       CRuby 4.1 for WASI with its library (_ruby/wasm.nix)
 #   packages.ruby-licenses   the notices of all that is in the package (_ruby/licenses.nix)
 #   packages.ruby-libraries  the library bundles: ruby-lib.json, ruby-types.json and
 #                            ruby-docs.json (languages/ruby/library.ts)
@@ -21,7 +21,7 @@
 #
 # `engines.ruby pkgs { libraries = [ "rainbow" ]; sources = { mine = ./mine; }; }' adds libraries
 # (./_libraries.nix, docs/plan.md L61, L62), which `require' finds: names in nixpkgs'
-# `rubyPackages_4_0', gems like them (`pkgs.buildRubyGem'), or sources with a gemspec; and files or
+# `rubyPackages_4_1', gems like them (`pkgs.buildRubyGem'), or sources with a gemspec; and files or
 # directories of Ruby. Each is two files of the package's, `libraries/<name>.pack' with what a
 # program loads and the signatures the editor knows it from, and `libraries/<name>.json'
 # (languages/ruby/site.ts). nixpkgs' Ruby of the same release writes the signatures.
@@ -34,12 +34,13 @@
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
 # Licences: Ruby and its gems are Ruby's licence or BSD-2-Clause (taken as the latter); TypeProf,
-# repl_type_completor, Prism, minitest, libyaml and the grammar MIT; wasi-libc Apache-2.0 WITH
-# LLVM-exception and MIT, with musl (MIT), cloudlibc (BSD-2-Clause) and dlmalloc (CC0-1.0) in it;
-# browser_wasi_shim MIT OR Apache-2.0. Parts of Ruby's source carry other terms (its LEGAL file):
-# BSD-3-Clause, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and Unicode's data, and
-# GPL-3.0-or-later WITH Bison-exception-2.2 for parse.c, Ruby's older parser, which Bison made: the
-# exception lets a program that is no parser generator carry it under its own terms.
+# repl_type_completor, Prism, minitest, libyaml and the grammar MIT, with xxHash (BSD-2-Clause) in
+# Prism; wasi-libc Apache-2.0 WITH LLVM-exception and MIT, with musl (MIT), cloudlibc (BSD-2-Clause)
+# and dlmalloc (CC0-1.0) in it; browser_wasi_shim MIT OR Apache-2.0. Parts of Ruby's source carry
+# other terms (its LEGAL file): BSD-3-Clause, dtoa, Zlib (MD5), BSL-1.0 (JSON's numbers) and
+# Unicode's data, and GPL-3.0-or-later WITH Bison-exception-2.2 for parse.c, Ruby's older parser,
+# which Bison made: the exception lets a program that is no parser generator carry it under its own
+# terms.
 {
   inputs,
   lib,
@@ -111,6 +112,7 @@ let
     }:
     let
       system = pkgs.stdenv.hostPlatform.system;
+      ruby = import ./_ruby/ruby.nix { inherit pkgs; };
       inherit (self.packages.${system})
         koka-shim
         ruby-licenses
@@ -121,8 +123,8 @@ let
       added = import ./_libraries.nix { inherit lib pkgs; } {
         language = "ruby";
         inherit libraries sources;
-        set = pkgs.rubyPackages_4_0;
-        setName = "pkgs.rubyPackages_4_0";
+        set = ruby.gems;
+        setName = "pkgs.rubyPackages_4_1";
         # nixpkgs' name of a gem starts with that of its Ruby.
         describe =
           library:
@@ -148,7 +150,7 @@ let
         arguments = [
           "${ruby-wasm}/ruby.wasm"
           "${ruby-libraries}"
-          "${pkgs.ruby_4_0}/bin/ruby"
+          "${ruby}/bin/ruby"
         ];
         nodeModules = pkgs.runCommand "ruby-libraries-node-modules" { } ''
           mkdir -p $out/node_modules/@bjorn3

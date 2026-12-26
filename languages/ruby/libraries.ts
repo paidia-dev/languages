@@ -28,8 +28,8 @@ import { SIGNATURES, type SiteLibrary, siteOf } from "./site.ts";
 const here = (name: string) => join(import.meta.dirname, name);
 
 /** Where RubyGems installs a gem, and where Ruby looks for what is this machine's own. */
-const GEMS = "usr/lib/ruby/gems/4.0.0/gems";
-const SITE_RUBY = "usr/lib/ruby/site_ruby/4.0.0";
+const GEMS = "usr/lib/ruby/gems/4.1.0/gems";
+const SITE_RUBY = "usr/lib/ruby/site_ruby/4.1.0";
 
 /** What ./gemspec.rb tells of a gem. */
 type Spec =

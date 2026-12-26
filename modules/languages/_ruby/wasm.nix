@@ -1,7 +1,7 @@
 # Ruby for WASI (modules/languages/ruby.nix), as a directory:
 #
 #   ruby.wasm   CRuby with its extensions linked in and languages/ruby/playground.c as its main
-#   lib/        the standard library as Ruby installs it (`lib/ruby/4.0.0`)
+#   lib/        the standard library as Ruby installs it (`lib/ruby/4.1.0`)
 #   gems/<n>/   gems of Ruby's own distribution, as they are in its source, by name
 #   licenses/   the licences of Ruby, TypeProf, minitest, libyaml and wasi-libc; licenses.nix adds
 #               the other notices
@@ -27,7 +27,7 @@
 #                            between UTF-8, UTF-16, UTF-32 and the single-byte encodings
 #
 # The compiler is wasi-sdk's, from ghc-wasm-meta (Koka's and Haskell's input), with this flake's
-# nixpkgs. The source is `ruby_4_0`'s, so the flake lock pins it.
+# nixpkgs. The release is ./ruby.nix's.
 {
   inputs,
   lib,
@@ -35,7 +35,7 @@
   root,
 }:
 let
-  ruby = pkgs.ruby_4_0;
+  ruby = import ./ruby.nix { inherit pkgs; };
   wasi-sdk = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasi-sdk.nix" { };
   target = "--target=wasm32-wasi";
   # For its licences: the C library linked in is wasi-sdk's build of it.
@@ -78,6 +78,7 @@ let
     "pstore"
     "rbs"
     "repl_type_completor"
+    "tsort"
     "typeprof"
   ];
 in
@@ -107,8 +108,6 @@ pkgs.stdenvNoCC.mkDerivation {
 
   postPatch = ''
     cp ${root + "/playground.c"} main.c
-
-    rm enc/trans/{big5,chinese,emoji*,gb18030,gbk,iso2022,japanese*,korean,utf8_mac}.{trans,c}
 
     # Two gems' extensions, moved to where Ruby builds its own.
     gem() { echo .bundle/gems/$1-[0-9]*; }
@@ -142,10 +141,14 @@ pkgs.stdenvNoCC.mkDerivation {
       $sdk/bin/llvm-ar rcs ../lib/libyaml.a *.o
     )
 
+    # Ruby's parser as a tool of the build, which Ruby's own rule makes with the compiler of this one.
+    cc -O1 -I. -Iprism -o build-dump-ast tool/dump_ast.c $(ls prism/*.c | grep -v '/api_node\|/extension')
+
     ./configure \
       --host wasm32-unknown-wasi --build x86_64-pc-linux-gnu --prefix=/usr \
       --disable-install-doc \
       --with-baseruby=${ruby}/bin/ruby \
+      --with-dump-ast=./build-dump-ast \
       --with-static-linked-ext \
       --with-ext=${lib.concatStringsSep "," extensions} \
       --with-libyaml-dir=$PWD/yaml \
@@ -156,6 +159,8 @@ pkgs.stdenvNoCC.mkDerivation {
       LDFLAGS="-Wl,-z,stack-size=16777216,--max-memory=1073741824" \
       XCFLAGS="-DWASM_SETJMP_STACK_BUFFER_SIZE=262144 -DWASM_FIBER_STACK_BUFFER_SIZE=65536 -DWASM_SCAN_STACK_BUFFER_SIZE=4194304" \
       optflags=-O2 debugflags=-g0 wasmoptflags=-O3
+    # Not before: the configuration reads which files each of the list depends on.
+    rm enc/trans/{big5,chinese,emoji*,gb18030,gbk,iso2022,japanese*,korean,utf8_mac}.{trans,c}
     runHook postConfigure
   '';
 
@@ -170,7 +175,7 @@ pkgs.stdenvNoCC.mkDerivation {
     make install DESTDIR=$PWD/installed
     mkdir -p $out/{gems,licenses}
     cp installed/usr/bin/ruby $out/ruby.wasm
-    cp -r installed/usr/lib/ruby/4.0.0 $out/lib
+    cp -r installed/usr/lib/ruby/${ruby.version.libDir} $out/lib
     # `RbConfig`, from the directory of the platform.
     cp $out/lib/wasm32-wasi/rbconfig.rb $out/lib/
     # It records the build's tools: their names stay, their store paths go.

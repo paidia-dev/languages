@@ -5,17 +5,18 @@
 #                       repl_type_completor and others
 #   bigdecimal.LICENSE  the one gem of wasm.nix that is built into the module
 #   prism.LICENSE       Ruby's parser: Ruby's source holds it without its licence
+#   xxhash.LICENSE      Prism's hash is written after xxHash's specification and says so only in its source
 #   utf8-decoder.LICENSE, ccan.LICENSE
 #                       C code in Prism, RBS and Ruby that LEGAL does not name or quotes in part
 #   musl.COPYRIGHT, cloudlibc.LICENSE, wasi-libc.LICENSE
 #                       what wasi-libc is made of
 { pkgs, ruby-wasm }:
 let
-  # Of the version in Ruby's source (lib/prism/prism.gemspec).
+  # Of the version in Ruby's source (prism/version.h).
   prism = pkgs.fetchurl {
     name = "prism.LICENSE";
-    url = "https://raw.githubusercontent.com/ruby/prism/v1.8.2/LICENSE.md";
-    hash = "sha256-tHECCTn/qOwoEl5OMcKe9W3uQKpUA2QPgxE3TMW0E/w=";
+    url = "https://raw.githubusercontent.com/ruby/prism/v2.3.0/LICENSE.md";
+    hash = "sha256-rW0r8QpmHLpM+pysvg/JtUvvOu3Iu03wRSSQdT9wIcs=";
   };
   wasi-libc = pkgs.pkgsCross.wasi32.wasilibc.src;
 in
@@ -24,10 +25,11 @@ pkgs.runCommand "ruby-licenses" { } ''
   cp --no-preserve=mode ${ruby-wasm}/licenses/* $out/
 
   tar -xf ${ruby-wasm.src} -C src --strip-components=1 --wildcards \
-    '*/ccan/licenses/BSD-MIT' '*/prism/encoding.c' '*/lib/prism/prism.gemspec' \
+    '*/ccan/licenses/BSD-MIT' '*/prism/encoding.c' '*/prism/version.h' \
     '*/.bundle/gems/bigdecimal-*/LICENSE'
-  grep -q '"1.8.2"' src/lib/prism/prism.gemspec || { echo "another Prism: move its licence" >&2; exit 1; }
+  grep -q '"2.3.0"' src/prism/version.h || { echo "another Prism: move its licence" >&2; exit 1; }
   cp ${prism} $out/prism.LICENSE
+  cp ${pkgs.xxHash.src}/LICENSE $out/xxhash.LICENSE
   cp src/ccan/licenses/BSD-MIT $out/ccan.LICENSE
   cp src/.bundle/gems/bigdecimal-*/LICENSE $out/bigdecimal.LICENSE
   sed -n '/^ \* Copyright (c) .* Bjoern Hoehrmann/,/\*\//p' src/prism/encoding.c \

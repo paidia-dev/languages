@@ -1286,6 +1286,10 @@ places of exceptions, names of what is missing. A program takes arguments; it st
 
 The Ruby package runs CRuby 4.0.10, the newest stable release, as one WebAssembly module (`ruby.wasm`).
 
+**Amended 2026-12-26 (L84).** CRuby 4.1.0, of 25 December 2026. nixpkgs has no Ruby 4.1 yet, so
+`_ruby/ruby.nix` makes it with nixpkgs' own function, and takes nixpkgs' once there is one. With it come
+TypeProf 0.33.3, RBS 4.4.0, repl_type_completor 0.1.18, minitest 6.1.0 and Prism 2.3.0.
+
 - **Whose build it is.** WASI is a platform of CRuby itself: `wasm/` in Ruby's source holds
   setjmp, fibers and the garbage collector's stack scan, all on Binaryen's Asyncify.
   [ruby.wasm](https://github.com/ruby/ruby.wasm), the Ruby project's own distribution of that
@@ -4646,7 +4650,7 @@ Six more languages take `libraries` and `sources` in L61's shape; `docs/guide.md
   Each Hex package is fetched by the manifest's checksum, and compiled at build time by the package's
   own compiler. Each run gets fresh copies of the modules, so a counter in one starts anew; the
   standard library is loaded once. Of 20 packages tried, 16 build, lustre among them.
-- **Ruby** takes the names of nixpkgs' `rubyPackages_4_0`, gems made as those are, and sources with a
+- **Ruby** takes the names of nixpkgs' `rubyPackages_4_1`, gems made as those are, and sources with a
   gemspec. The build writes signatures of a library from its source, from which TypeProf answers hover
   and completion. A gem with a C part is refused, as Ruby in a page loads no C.
 - **Scheme** takes the names of nixpkgs' `akkuPackages`, the packages of Akku and Snow, where they
@@ -5634,6 +5638,15 @@ In Node.js on 16 cores, at a load of 20 to 40, which moves a time by half.
   them is several megabytes; the description says it.
 - **Ruby's Minitest shows both values of a failed comparison,** however long. For values of more than a line it
   asked the program `diff`, which a page lacks, and the reader got that error in place of the values.
+- **Ruby is 4.1.0,** a day after its release (`modules/languages/_ruby/ruby.nix`). What it changed here:
+  - Prism is Ruby's own library now, `Ruby::Prism`, and the gem `prism` a second copy of it. `require "prism"`
+    gives the library under the gem's name.
+  - `tsort` is a gem of Ruby's distribution, so the package takes it from there.
+  - Prism's own hash is written after xxHash's specification, which only its source says. xxHash's notice is in the
+    package.
+  - The tool that writes the parser's tables for a cross build is made with the build's own compiler: Ruby's rule
+    took the compiler for WebAssembly.
+  - The package is 3.1 MB with brotli, 0.4 MB more: `ruby.wasm` 1.9 MB, the rest the library and the signatures.
 - **The descriptions** of PHP and R name what is not there.
 
 ### L85. The proof assistants: what stops, what goes on, and what each lacks (2026-12-25)

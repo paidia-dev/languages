@@ -70,7 +70,7 @@ await expect(
   "the next run does not see the last run's input or files",
   async () => {
     await stdout(
-      "File.write('left', gets); File.write('/usr/lib/ruby/4.0.0/abbrev.rb', 'p :left')\n",
+      "File.write('left', gets); File.write('/usr/lib/ruby/4.1.0/abbrev.rb', 'p :left')\n",
       {
         stdin: "over\n",
       },

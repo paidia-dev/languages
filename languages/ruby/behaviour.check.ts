@@ -235,7 +235,8 @@ await check("an exception is at its place, with the columns Ruby knows", async (
   assert.equal(full.out, own);
   assert.match(
     full.err.slice(own.length),
-    /^main\.rb: failed to allocate memory \(NoMemoryError\)\n/,
+    // Without memory for the words, Ruby gives the name alone.
+    /^main\.rb: (?:failed to allocate memory \()?NoMemoryError\)?\n/,
   );
   assert.equal(full.err.split("/playground/").length, 2);
   // Frames of an enumerator have no file.
@@ -342,7 +343,7 @@ await check("a fault of Ruby itself ends the run and says so", async () => {
   const { status, err } = await run(
     [
       'code = RubyVM::InstructionSequence.compile("puts 1").to_binary',
-      'code[40..] = "\\x7f".b * (code.bytesize - 40)',
+      'code[48, 4] = "\\x7f".b * 4',
       "RubyVM::InstructionSequence.load_from_binary(code).eval",
       "",
     ].join("\n"),
@@ -533,11 +534,7 @@ await check("hover gives signatures, documentation and types", async () => {
   for (const [text, signature, documentation] of [
     ["[3, 1].sort|_by { |n| -n }", "Array#sort_by: ", /With a block given/],
     ["%w[a b].ma|p(&:upcase)", "Array#map: ", /With a block given/],
-    [
-      "{ a: 1 }.transf|orm_values(&:to_s)",
-      "Hash[:a, Integer]#transform_values: ",
-      /With a block given/,
-    ],
+    ["{ a: 1 }.transf|orm_values(&:to_s)", "Hash#transform_values: ", /With a block given/],
     [":a.to_pr|oc", "Symbol#to_proc: ", /Proc/],
   ] as const) {
     const shown = (await hover(text)) ?? "";

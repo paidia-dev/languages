@@ -1,4 +1,4 @@
-CRuby 4.0.10 on WASI: the garbage collector and a fiber that is not running (an Enumerator read with
+CRuby 4.1.0 on WASI: the garbage collector and a fiber that is not running (an Enumerator read with
 `next` runs in one). Two parts, both in cont.c:
 
 1. Mark its C locals. A fiber that waits has its C stack in two places: the part in linear memory,
@@ -12,44 +12,36 @@ CRuby 4.0.10 on WASI: the garbage collector and a fiber that is not running (an 
 
 --- a/cont.c
 +++ b/cont.c
-@@ -1091,6 +1091,20 @@
+@@ -1267,6 +1267,20 @@
      rb_execution_context_update(&cont->saved_ec);
  }
  
 +/* The C locals of a fiber that is not running are only where Asyncify saved them, up to `top`:
 + * words of 4 bytes, so each VALUE is at an aligned place. */
 +static void
-+fiber_mark_saved_locals(const rb_fiber_t *fiber)
++fiber_mark_saved_locals(const struct rb_gc_mark_ctx *ctx, const rb_fiber_t *fiber)
 +{
 +#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
 +    const rb_execution_context_t *ec = &fiber->cont.saved_ec;
 +    if (ec != GET_EC() && ec->machine.stack_end) {
-+        rb_gc_mark_locations((const VALUE *)fiber->context.fc.asyncify_buf.buffer,
-+                             (const VALUE *)fiber->context.fc.asyncify_buf.top);
++        rb_gc_mark_locations_ctx(ctx, (const VALUE *)fiber->context.fc.asyncify_buf.buffer,
++                                 (const VALUE *)fiber->context.fc.asyncify_buf.top);
 +    }
 +#endif
 +}
 +
  static void
- cont_mark(void *ptr)
+ cont_mark_ctx(const struct rb_gc_mark_ctx *ctx, rb_context_t *cont)
  {
-@@ -1103,6 +1117,7 @@
-     rb_gc_mark_movable(cont->value);
+@@ -1277,6 +1291,7 @@
+     rb_gc_mark_movable_ctx(ctx, cont->value);
  
-     rb_execution_context_mark(&cont->saved_ec);
-+    if (cont->type == FIBER_CONTEXT) fiber_mark_saved_locals((rb_fiber_t *)cont);
-     rb_gc_mark(cont_thread_value(cont));
+     rb_execution_context_mark_ctx(ctx, &cont->saved_ec);
++    if (cont->type == FIBER_CONTEXT) fiber_mark_saved_locals(ctx, (rb_fiber_t *)cont);
+     rb_gc_mark_ctx(ctx, cont_thread_value(cont));
  
      if (cont->saved_vm_stack.ptr) {
-@@ -1208,6 +1223,7 @@
-     }
-     else {
-         rb_execution_context_mark(&fiber->cont.saved_ec);
-+        fiber_mark_saved_locals(fiber);
-     }
- }
- 
-@@ -1247,6 +1263,13 @@
+@@ -1446,6 +1461,13 @@
          rb_id_table_free(fiber->cont.saved_ec.local_storage);
      }
  
