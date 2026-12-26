@@ -364,7 +364,7 @@ in
       package = mkPackage pkgs { };
       inherit (config.packages) go-gopls go-toolchain go-wasm;
 
-      # The browser tests' package with libraries (`e2ePackages'), and go-libraries' subject.
+      # What checks.go-libraries runs.
       go-libraries = self.engines.go pkgs {
         id = "go-libraries";
         name = "Go with rsc.io/quote";
@@ -405,8 +405,6 @@ in
         version = goplsRelease.version;
         tag = "gopls/v*";
       };
-
-      e2ePackages = [ go-libraries ];
 
       packages = {
         ${id} = package;

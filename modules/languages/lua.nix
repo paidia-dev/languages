@@ -239,7 +239,7 @@ in
     let
       lua = mkPackage pkgs { };
 
-      # The browser tests' package with libraries (`e2ePackages'), and lua-libraries' subject.
+      # What checks.lua-libraries runs.
       lua-libraries = self.engines.lua pkgs {
         id = "lua-libraries";
         name = "Lua with inspect";
@@ -253,8 +253,6 @@ in
     in
     {
       toolchains.lua.source = "https://github.com/lua/lua";
-
-      e2ePackages = [ lua-libraries ];
 
       packages = {
         lua-wasm =
