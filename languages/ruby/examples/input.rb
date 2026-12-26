@@ -1,4 +1,4 @@
-# Standard input and the arguments are the fields below the code (`inputs`).
+# The input and the arguments are the two fields below the code.
 name = $stdin.gets&.chomp
 name = "world" if name.nil? || name.empty?
 puts "Hello, #{name}!"
