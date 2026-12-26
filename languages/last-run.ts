@@ -71,6 +71,16 @@ export class LastRuns<L> {
     return answer;
   }
 
+  /** The program run again on what the last run was given, for an output that watches it run. */
+  again<A>(context: ProduceContext, execute: (given: Given, read: Read) => Promise<A>): Promise<A> {
+    const last = this.#given.get(context.document.uri);
+    const given = last?.text === context.document.text ? last : this.#begin(context);
+    return execute(
+      given,
+      reader(given.input, async () => null),
+    );
+  }
+
   /** What the last run left, if `output` has not shown it; else what `execute` leaves. */
   async after(
     output: string,

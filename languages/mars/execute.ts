@@ -120,8 +120,15 @@ const REFUSED: Record<string, string> = {
  */
 const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-/** Runs `program`, which is assembled and at its start. */
-export async function execute(program: Program, io: Console): Promise<Outcome> {
+/**
+ * Runs `program`, which is assembled and at its start. With `step` it runs an instruction at a time,
+ * and is given up, as `stopped`, where that says false.
+ */
+export async function execute(
+  program: Program,
+  io: Console,
+  step?: () => boolean,
+): Promise<Outcome> {
   const { signal } = io;
   // A Stop ends a wait, and the program may go on to print before its slice is over.
   const write: Console["write"] = (stream, printed) => {
@@ -194,12 +201,14 @@ export async function execute(program: Program, io: Console): Promise<Outcome> {
 
   let left = MAX_MS;
   let slice = 20_000;
+  let turned = performance.now();
   for (;;) {
+    if (step && !step()) return { by: "stopped" };
     const start = performance.now();
     waited = 0;
     let reason: number;
     try {
-      reason = await program.simulateWithLimit(slice);
+      reason = await program.simulateWithLimit(step ? 1 : slice);
     } catch (error) {
       flush();
       if (signal.aborted) return { by: "stopped" };
@@ -226,6 +235,9 @@ export async function execute(program: Program, io: Console): Promise<Outcome> {
     }
     // At most four times as long as the last one: it may have been a pause of the engine.
     slice = Math.max(1000, Math.round(slice * Math.min(4, SLICE_MS / Math.max(1, spent))));
+    // A timer may take 4 ms.
+    if (step && performance.now() - turned < SLICE_MS) continue;
     await turn();
+    turned = performance.now();
   }
 }

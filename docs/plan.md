@@ -5947,3 +5947,10 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   of each (`class-names.json`, 19 kB compressed for Java, 59 kB for Scala; it comes with the first
   request). A name that is not there here is not offered. Nothing is offered after a value (`"a".`):
   that needs its type.
+- **ARM, RISC-V and MIPS show the steps of a run** (the output `steps`, the framework's trace, D198): each
+  instruction with its statement, the registers, flags and places in the memory that it changed, before
+  and after, what it printed, and the line it jumps to. The instructions of one macro or
+  pseudo-instruction are told apart, by a number on ARM. The statement is marked in the code. The
+  program runs again for it, an instruction at a time, on the input that the last run was given, and
+  stops after the 1,000 steps that a trace holds. x86-64 has none: Blink cannot stop after an
+  instruction here.

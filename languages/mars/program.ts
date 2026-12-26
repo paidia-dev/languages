@@ -4,7 +4,7 @@ import { endedWith, NO_INSTRUCTION } from "../ended.ts";
 import { assemble, type Problem } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
-import { Written } from "./memory.ts";
+import { type Stored, Written } from "./memory.ts";
 import { explainFault } from "./messages.ts";
 import { definitionOf, entry, mask, statementOn } from "./scan.ts";
 import type { Program, Simulator } from "./simulator.ts";
@@ -43,6 +43,13 @@ export const errors = (problems: Problem[], firstLine: number): Item[] => [
   ),
 ];
 
+/** Watches the steps of a program (steps.ts). */
+export interface Watch {
+  stored: Stored;
+  /** Before each instruction; false: the program is not run further. */
+  step(): boolean;
+}
+
 /** Assembles a text and runs it, in a simulator that no other run is in. */
 export async function run(
   simulator: Simulator,
@@ -50,20 +57,22 @@ export async function run(
   text: string,
   argv: string[],
   io: Console,
+  watching?: (program: Program) => Watch,
 ): Promise<Problem[] | Ran> {
   const { problems, program } = assemble(simulator, dialect, text);
   if (!program) return problems;
   program.setUndoEnabled(false);
   program.setProgramArguments(argv);
   program.initialize(false);
-  const written = new Written(program);
+  const watch = watching?.(program);
+  const written = new Written(program, watch?.stored);
   const before = dialect.bits(program);
   const start = program.programCounter;
   const earlier = program.getInstructionsExecuted();
   const outcome: Outcome = Array.from(program.getCompiledStatements()).some(
     ({ address }) => address === start,
   )
-    ? await execute(program, io)
+    ? await execute(program, io, watch?.step)
     : { by: "nothing" };
   const instructions = program.getInstructionsExecuted() - earlier;
   return { program, outcome, instructions, written, before };
@@ -81,6 +90,14 @@ function where(text: string): string {
     : "";
 }
 
+/** The line of the instruction at an address, in words. */
+export function lineOf(program: Program, address: number, firstLine: number): string {
+  const found = Array.from(program.getCompiledStatements()).find((s) => s.address === address);
+  return found
+    ? lineName(found.sourceLine - 1, firstLine)
+    : `address 0x${(address >>> 0).toString(16).padStart(8, "0")}`;
+}
+
 /** What to say of how a program ended, and whether that is an error. */
 export function report(
   { program, outcome, instructions }: Ran,
@@ -88,13 +105,7 @@ export function report(
   text: string,
   firstLine: number,
 ): { status: Status; items: Item[] } {
-  /** The line of the instruction at an address. */
-  const lineAt = (address: number) => {
-    const found = Array.from(program.getCompiledStatements()).find((s) => s.address === address);
-    return found
-      ? lineName(found.sourceLine - 1, firstLine)
-      : `address 0x${(address >>> 0).toString(16).padStart(8, "0")}`;
-  };
+  const lineAt = (address: number) => lineOf(program, address, firstLine);
   const note = (said: string) => ({ status: "ok" as const, items: [stderr(said)] });
   switch (outcome.by) {
     case "fault": {

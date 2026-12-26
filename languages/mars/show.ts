@@ -20,7 +20,7 @@ const table = (columns: string[], rows: Cell[][]): Item => ({
 });
 
 /** `t0 (x5)` */
-const title = ([name = "", ...others]: Names) =>
+export const title = ([name = "", ...others]: Names) =>
   others.length > 0 ? `${name} (${others.join(", ")})` : name;
 
 /** What to say if a page's hidden setup, the lines above `firstLine`, has instructions. */
@@ -75,7 +75,7 @@ export function registers(
  * An encoded instruction with its numbers in decimal, and a branch with the address it goes to:
  * the simulators write each as 8 hexadecimal digits, and a branch with its distance.
  */
-function readable({ address, assemblyStatement }: Statement, dialect: Dialect): string {
+export function readable({ address, assemblyStatement }: Statement, dialect: Dialect): string {
   const statement = assemblyStatement.trim();
   const name = /^\S+/.exec(statement)?.[0] ?? "";
   const last = statement.lastIndexOf("0x");

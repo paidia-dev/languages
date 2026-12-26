@@ -9,6 +9,7 @@
  *   it is a diagnostic.
  * - `registers` and `memory` show what the document's last run left; asked again, or alone, they run
  *   the program themselves (../last-run.ts), and also say what ended it.
+ * - `steps` runs the program again, an instruction at a time, and shows what each did (steps.ts).
  * - `listing` shows the encoded program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -25,6 +26,7 @@ import { failed } from "./messages.ts";
 import { errors, report, run as runProgram, type Status } from "./program.ts";
 import { included, listing, registers } from "./show.ts";
 import { load, type Simulator } from "./simulator.ts";
+import { steps } from "./steps.ts";
 
 interface Config {
   dialect: Dialect["id"];
@@ -103,12 +105,24 @@ function start(config: Config): Server {
 
   return {
     name: dialect.tool,
-    sideBySide: ["run", "registers", "memory", "listing"],
+    sideBySide: ["run", "registers", "memory", "steps", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, ({ argv }, read) => run(context, argv, { read, write: context.print })),
       registers: (context) => after("registers", context, (left) => left.registers),
       memory: (context) => after("memory", context, (left) => left.memory()),
+      steps: (context) =>
+        runs.again(context, async ({ argv }, read) => {
+          const { document, signal } = context;
+          const simulator = idle ?? fresh();
+          idle = undefined;
+          const { message, ...answer } = await steps(simulator, { dialect, ...document }, argv, {
+            read,
+            signal,
+          });
+          if (message === undefined || !failed(message)) idle = simulator;
+          return answer;
+        }),
       listing: ({ document: { text, firstLine } }) => {
         // It runs nothing, and is done with it at once.
         idle ??= fresh();

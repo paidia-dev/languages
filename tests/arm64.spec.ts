@@ -71,6 +71,7 @@ test("ARM assembly runs, shows its registers, calls Linux, stops at a fault and 
     );
   expect(await items("registers", PROGRAM)).toContain('["x0","0x2a",42]');
   expect(await items("memory", PROGRAM)).toContain('"answer","0x000000000000002a",42]');
+  expect(await items("steps", PROGRAM)).toMatch(/"title":"mul x0, x1, x2".*\["x0",0,42,"0x2a"\]/);
   expect(await items("listing", PROGRAM)).toContain("00000008  9b027c20  mul x0, x1, x2");
   expect(await items("run", "nop\nldur x0, [x0, #-8]\n")).toContain(
     "line 2: a negative address is outside the program's memory",

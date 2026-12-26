@@ -19,7 +19,7 @@ const MAX_TEXT = 16;
 
 /** Set in a mark of `Written` if the store was one of a floating-point number. */
 const FLOAT = 16;
-const SIZE = 15;
+export const SIZE = 15;
 
 /** The instructions whose stores need a look at the instruction: the observer says only 4 bytes. */
 function mark(statement: string): number {
@@ -29,12 +29,15 @@ function mark(statement: string): number {
   return /^(sd|sc\.d|amo\w+\.d)$/.test(name) ? 8 : 0;
 }
 
+/** Hears of a store: its address, and its size with `FLOAT` for a floating-point number. */
+export type Stored = (address: number, mark: number) => void;
+
 /** The places a program writes, each with the size of its last store. */
 export class Written {
   private readonly pages = new Map<number, Uint8Array>();
 
-  /** Call it once `program` is assembled. */
-  constructor(program: Program) {
+  /** Call it once `program` is assembled. `stored` hears of each store. */
+  constructor(program: Program, stored: Stored = () => {}) {
     const marks = new Map<number, number>();
     for (const { address, assemblyStatement } of Array.from(program.getCompiledStatements())) {
       const found = mark(assemblyStatement);
@@ -43,6 +46,7 @@ export class Written {
     let last = -1;
     let page: Uint8Array = new Uint8Array();
     const note = (address: number, size: number) => {
+      stored(address, size);
       const number = Math.floor(address / PAGE);
       if (number !== last) {
         last = number;
@@ -109,8 +113,11 @@ export class Written {
   }
 }
 
+/** Where a program can have written before it starts: its arguments, above the stack's start. */
+export const TOP = TO;
+
 /** Names an address by the label at or before it. */
-function names(program: Program): (address: number) => string {
+export function names(program: Program): (address: number) => string {
   const values = program.getSymbolValues();
   const labels = Array.from(program.getSymbolNames(), (name, i) => ({
     name,
@@ -128,6 +135,22 @@ function names(program: Program): (address: number) => string {
     if (!label) return "";
     return label.address === address ? label.name : `${label.name}+${address - label.address}`;
   };
+}
+
+/** The bytes of a store, as `mark` says: in hexadecimal, and their value. */
+export function cells(bytes: Uint8Array, mark: number): [digits: string, value: Cell] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const size = mark & SIZE;
+  const low = size >= 4 ? view.getInt32(0, true) : 0;
+  const high = size === 8 ? view.getInt32(4, true) : 0;
+  const value =
+    size === 8
+      ? view.getBigInt64(0, true)
+      : BigInt(size === 4 ? low : size === 2 ? view.getInt16(0, true) : view.getInt8(0));
+  return [
+    hex(BigInt.asUintN(8 * size, value), 2 * size),
+    mark & FLOAT ? (size === 8 ? double(high, low) : single(low)) : whole(value),
+  ];
 }
 
 /** What the program wrote, by address, as it is now. Its simulator may then get another program. */
@@ -165,7 +188,6 @@ function table(
   for (const [address, mark] of written.places()) {
     const size = mark & SIZE;
     const now = read(address, size);
-    const view = new DataView(now.buffer);
     const [byte = 0] = now;
     if (size === 1 && ((byte >= 32 && byte < 127) || byte === 10 || byte === 0)) {
       if (!bytes || bytes.address + bytes.values.length !== address) flush();
@@ -175,17 +197,7 @@ function table(
       continue;
     }
     flush();
-    const low = size >= 4 ? view.getInt32(0, true) : 0;
-    const high = size === 8 ? view.getInt32(4, true) : 0;
-    const value =
-      size === 8
-        ? view.getBigInt64(0, true)
-        : BigInt(size === 4 ? low : size === 2 ? view.getInt16(0, true) : view.getInt8(0));
-    add(
-      address,
-      hex(BigInt.asUintN(8 * size, value), 2 * size),
-      mark & FLOAT ? (size === 8 ? double(high, low) : single(low)) : whole(value),
-    );
+    add(address, ...cells(now, mark));
   }
   flush();
   if (rows.length === 0)

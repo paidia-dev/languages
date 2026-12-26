@@ -14,7 +14,7 @@
 #   checks.<id>-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
 #   checks.<id>-behaviour
-#       What the kit does not ask (languages/mars/check.ts): the four outputs, input, every
+#       What the kit does not ask (languages/mars/check.ts): the five outputs, input, every
 #       system call, each way a program ends, runs at the same time and one after the other, the
 #       messages, the help and the colours.
 #   checks.<id>-reference
@@ -75,6 +75,18 @@ let
         "text/x-ansi"
         "text/plain"
         "application/vnd.playground.table+json"
+      ];
+      timeoutMs = runLimit;
+    }
+    {
+      id = "steps";
+      title = "Steps";
+      triggers = [ "demand" ];
+      kinds = [
+        "text/x-ansi"
+        "text/plain"
+        "application/vnd.playground.table+json"
+        "application/vnd.playground.trace+json"
       ];
       timeoutMs = runLimit;
     }
@@ -301,7 +313,10 @@ in
         config.npmTask {
           name = "${id}-${name}";
           full = true;
-          files = files (parts ++ [ "${script}.ts" ] ++ more) ++ [ ../../languages/ended.ts ];
+          files = files (parts ++ [ "${script}.ts" ] ++ more) ++ [
+            ../../languages/ended.ts
+            ../../languages/steps.ts
+          ];
           script = "node languages/mars/${script}.ts ${packages.${id}}";
         };
     in
@@ -331,11 +346,13 @@ in
                 "build.ts"
                 "lsp.ts"
                 "run.ts"
+                "steps.ts"
               ]
             )
             ++ [
               ../../languages/ended.ts
               ../../languages/last-run.ts
+              ../../languages/steps.ts
             ];
           script = "node languages/mars/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

@@ -65,6 +65,11 @@ export interface Dialect {
   /** The columns after the name, and what stands there. */
   floatingColumns: string[];
   floatingCells(program: Program): { zero: boolean; cells: Cell[] }[];
+  /**
+   * What an instruction made of a register for floating-point numbers, of its cells: the value, empty
+   * for the second half of one, and its bits.
+   */
+  floatingValue(cells: Cell[], statement: string): [value: Cell, bits: Cell | null];
   /** The encoded branches that hold a distance, the jumps that hold an address. */
   branches: RegExp;
   jumps: RegExp;

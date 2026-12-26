@@ -27,10 +27,11 @@ const table = (columns: string[], rows: Cell[][]): Item => ({
 });
 const text = (value: string): Item => ({ kind: "text/plain", data: value });
 
-const hex = (value: bigint | number, digits = 1) => `0x${value.toString(16).padStart(digits, "0")}`;
+export const hex = (value: bigint | number, digits = 1) =>
+  `0x${value.toString(16).padStart(digits, "0")}`;
 
 /** A number if JSON carries it whole, else its digits. */
-const whole = (value: bigint): Cell =>
+export const whole = (value: bigint): string | number =>
   BigInt(Number(value)) === value && Number.isSafeInteger(Number(value))
     ? Number(value)
     : String(value);

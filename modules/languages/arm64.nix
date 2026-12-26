@@ -18,7 +18,7 @@
 #   checks.arm64-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
 #   checks.arm64-behaviour
-#       What the kit does not ask (languages/arm64/check.ts): the four outputs, input, the
+#       What the kit does not ask (languages/arm64/check.ts): the five outputs, input, the
 #       calls of Linux, each way a program stops, runs at the same time, the messages, the
 #       help and the colours.
 #   checks.arm64-reference
@@ -84,6 +84,18 @@ let
         "text/x-ansi"
         "text/plain"
         "application/vnd.playground.table+json"
+      ];
+      timeoutMs = runLimit;
+    }
+    {
+      id = "steps";
+      title = "Steps";
+      triggers = [ "demand" ];
+      kinds = [
+        "text/x-ansi"
+        "text/plain"
+        "application/vnd.playground.table+json"
+        "application/vnd.playground.trace+json"
       ];
       timeoutMs = runLimit;
     }
@@ -320,11 +332,13 @@ in
               "run.ts"
               "scan.ts"
               "show.ts"
+              "steps.ts"
             ]
             ++ [
               ../../languages/assembled.ts
               ../../languages/ended.ts
               ../../languages/last-run.ts
+              ../../languages/steps.ts
             ];
           script = "node languages/arm64/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -361,14 +375,16 @@ in
         arm64-behaviour = config.npmTask {
           name = "arm64-behaviour";
           full = true;
-          files = files (
-            machine
-            ++ [
-              "check.ts"
-              "execute.ts"
-              "reference.jsonl"
-            ]
-          );
+          files =
+            files (
+              machine
+              ++ [
+                "check.ts"
+                "execute.ts"
+                "reference.jsonl"
+              ]
+            )
+            ++ [ ../../languages/steps.ts ];
           script = "node languages/arm64/check.ts ${arm64}";
         };
 

@@ -38,6 +38,13 @@ export interface Verified {
   found: number;
 }
 
+/** A store of the program, and the number that stood there before. */
+export interface Store {
+  address: number;
+  size: number;
+  before: bigint;
+}
+
 const STACK = 64 * 1024;
 /** What stands between the data and the stack, at least: nothing may be read or written there. */
 const GAP = 4096;
@@ -108,10 +115,32 @@ export function machineOn(SimTool: SimTool) {
     /** The addresses of the instructions, if some are where the program may write. */
     instructions: ReadonlyMap<number, unknown> | undefined;
 
+    /** Every store since this was last emptied, for one who watches the program's steps. */
+    stores: Store[] | undefined;
+
+    /** The number that stands at an address, with its sign; 0 outside the memory. */
+    #at(address: number, size: number): bigint {
+      const { memory } = this;
+      if (!memory || address + size > memory.byteLength) return 0n;
+      if (size === 8) return memory.getBigInt64(address, true);
+      if (size === 4) return BigInt(memory.getInt32(address, true));
+      return BigInt(size === 2 ? memory.getInt16(address, true) : memory.getInt8(address));
+    }
+
+    /** The stores since the last call, and what stands there now. */
+    stored(): (Store & { after: bigint })[] {
+      const stores = this.stores ?? [];
+      this.stores = [];
+      return stores.map((store) => ({ ...store, after: this.#at(store.address, store.size) }));
+    }
+
     /** Stores what a call read; no cache counts it, as no instruction of the program wrote it. */
     fill(address: number, bytes: Uint8Array) {
       this.#check(address, bytes.length);
-      for (const [i, byte] of bytes.entries()) this.memory?.setUint8(address + i, byte);
+      for (const [i, byte] of bytes.entries()) {
+        this.stores?.push({ address: address + i, size: 1, before: this.#at(address + i, 1) });
+        this.memory?.setUint8(address + i, byte);
+      }
       this.writes.fill(1, address, address + bytes.length);
     }
 
@@ -130,23 +159,31 @@ export function machineOn(SimTool: SimTool) {
 
     override write_bigint8(address: number, value: bigint) {
       this.#check(address, 1);
+      const before = this.stores && this.#at(address, 1);
       super.write_bigint8(address, value);
       this.writes[address] = 1;
+      this.stores?.push({ address, size: 1, before: before ?? 0n });
     }
     override write_bigint16(address: number, value: bigint) {
       this.#check(address, 2);
+      const before = this.stores && this.#at(address, 2);
       super.write_bigint16(address, value);
       this.writes[address] = 2;
+      this.stores?.push({ address, size: 2, before: before ?? 0n });
     }
     override write_bigint32(address: number, value: bigint) {
       this.#check(address, 4);
+      const before = this.stores && this.#at(address, 4);
       super.write_bigint32(address, value);
       this.writes[address] = 4;
+      this.stores?.push({ address, size: 4, before: before ?? 0n });
     }
     override write_bigint64(address: number, value: bigint) {
       this.#check(address, 8);
+      const before = this.stores && this.#at(address, 8);
       super.write_bigint64(address, value);
       this.writes[address] = 8;
+      this.stores?.push({ address, size: 8, before: before ?? 0n });
     }
   }
 
@@ -278,6 +315,16 @@ export function machineOn(SimTool: SimTool) {
       return (this.memory as WatchedMemory).writes;
     }
 
+    /** Runs one instruction, and gives why the program stopped there, as `run` does. */
+    step(): End | "input" | undefined {
+      return this.run(0, 1);
+    }
+
+    /** What the program stored since this was last asked. The first call begins to note it. */
+    stored() {
+      return (this.memory as WatchedMemory).stored();
+    }
+
     /** The label at `address` or the nearest before it in its section, as `name+4`. */
     labelAt(address: number): string {
       const { labels, sections, image } = this.#program;
@@ -314,7 +361,7 @@ export function machineOn(SimTool: SimTool) {
      * the program stopped, `"input"` if it waits for input (`type` or `close`, then run again),
      * or undefined if it still runs.
      */
-    run(deadline: number): End | "input" | undefined {
+    run(deadline: number, batch = BATCH): End | "input" | undefined {
       let at = this.pc;
       let before = BigInt(this.#before);
       try {
@@ -323,9 +370,13 @@ export function machineOn(SimTool: SimTool) {
           this.#waiting = undefined;
           waiting.handler(this, waiting, false);
           before = at;
+          if (batch === 1) {
+            this.#before = Number(before);
+            return undefined;
+          }
         }
         for (;;) {
-          for (let i = 0; i < BATCH; i++) {
+          for (let i = 0; i < batch; i++) {
             at = this.pc;
             this.emulation_step(false);
             before = at;

@@ -5,7 +5,7 @@
  *
  *   node languages/arm64/check.ts <package-dir>
  *
- * The kit proves the workers answer; this proves what they answer: the four
+ * The kit proves the workers answer; this proves what they answer: the five
  * outputs of one run, the reader's input, the calls of Linux, each way a program
  * stops, runs at the same time, what is said of a text that does not assemble, and that the help and
  * the grammar cover every instruction that runs here. Whether the instructions do
@@ -16,12 +16,13 @@ import { join } from "node:path";
 import { runInThisContext } from "node:vm";
 import { startPackage } from "@paidia/core/conformance";
 import { type Grammar, Highlighter } from "@paidia/core/highlight";
-import type { Item, Range } from "@paidia/protocol";
+import { type Item, type Range, TRACE_KIND } from "@paidia/protocol";
 import type { SimTool } from "./asim.ts";
 import { Assembler } from "./assembler.ts";
 import { execute } from "./execute.ts";
 import { DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
 import { machineOn } from "./machine.ts";
+import { stepText, type TraceData } from "../steps.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
@@ -42,6 +43,9 @@ interface Produced {
   verdicts: { name: string; ok: boolean; message?: string }[];
   /** Each table's rows, joined by spaces. */
   tables: string[][];
+  /** Each step as its title, its table's rows and its texts. */
+  steps: string[];
+  more: boolean;
   text: string;
 }
 
@@ -79,6 +83,8 @@ function program(
       tables: of<{ rows: unknown[][] }>("application/vnd.playground.table+json").map((t) =>
         t.rows.map((row) => row.join(" ")),
       ),
+      steps: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepText)),
+      more: of<TraceData>(TRACE_KIND).some((t) => t.more === true),
       text: [
         ...of<string>("text/plain"),
         ...of<{ text: string }>("application/vnd.playground.code+json").map((c) => c.text),
@@ -99,6 +105,77 @@ function expect(name: string, condition: boolean, detail: () => unknown) {
     failed++;
     console.log(`FAIL ${name}\n${JSON.stringify(detail(), null, 1).slice(0, 3000)}`);
   }
+}
+
+// The steps.
+{
+  const of = await program(readFileSync(join(dir, "examples/factorial.s"), "utf8"))("steps");
+  const pushes = of.steps.filter((step) => step.startsWith("stp "));
+  expect(
+    "the factorial's steps: sp moves by 16 at each stp",
+    of.status === "ok" &&
+      pushes.length === 45 &&
+      pushes.every((step) => {
+        const [, from, to] = /\| sp (\d+) (\d+) 0x/.exec(step) ?? [];
+        return Number(from) - Number(to) === 16;
+      }),
+    () => pushes,
+  );
+  const small = await program(`        ldr x1, there
+        subs x1, x1, #5
+        b.eq on
+        nop
+on:     strh w1, [sp, #-16]!
+        mrs x2, console
+        msr console, x2
+        udiv x3, x1, x1
+        hlt #1
+there:  .quad 5
+`)("steps");
+  expect(
+    "a step has its statement, what changed, what it printed, where it goes, and the end",
+    small.steps.join("\n") ===
+      [
+        "ldr x1, there | x1 0 5 0x5",
+        "subs x1, x1, #5 | x1 5 0 0x0 | Z 0 1  | C 0 1 ",
+        "b.eq on | Goes on at line 5.",
+        "strh w1, [sp, #-16]! | sp 69680 69664 0x11020 | 0x11020 (the stack) 0 0 0x0000",
+        "mrs x2, console | Nothing changes.",
+        'msr console, x2 | Prints "\\u0000".',
+        "udiv x3, x1, x1 | Nothing changes.",
+        "hlt #1 | Stopped by `hlt #1` on line 9.\n",
+      ].join("\n"),
+    () => small,
+  );
+  const macro = await program(
+    ".macro two r\nadd \\r, \\r, #1\nadd \\r, \\r, #1\n.endm\ntwo x3\nhlt #0\n",
+  )("steps");
+  expect(
+    "the steps of a macro are told apart",
+    macro.steps[0]?.startsWith("two x3 (1/2) | x3 0 1") === true &&
+      macro.steps[1]?.startsWith("two x3 (2/2) | x3 1 2") === true,
+    () => macro.steps,
+  );
+  const endless = await program("loop: add x0, x0, #1\nb loop\n")("steps");
+  expect(
+    "a program without an end has a thousand steps, and more",
+    endless.steps.length === 1000 && endless.more && endless.status === "ok",
+    () => [endless.steps.length, endless.more, endless.status],
+  );
+  const read = program(
+    `mrs x0, console
+msr console, x0
+hlt #0
+`,
+    "k",
+  );
+  await read("run");
+  const steps = (await read("steps")).steps;
+  expect(
+    "the steps read what the run was given",
+    steps[0] === "mrs x0, console | x0 0 107 0x6b" && steps[1] === 'msr console, x0 | Prints "k".',
+    () => steps,
+  );
 }
 
 // The outputs of one run.

@@ -156,6 +156,7 @@ for (const { id, name, program, registers, ...of } of LANGUAGES)
       const memory = await main("memory");
       expect(memory).toContain('["0x10010000","answer","0x0000002a",42]');
       expect(memory).toContain('"real","0x4045000000000000",42]');
+      expect(await main("steps")).toMatch(/"title":"mul [^"]*".*,0,42,"0x0000002a"\]/);
       expect(await main("listing")).toContain(of.machineCode);
 
       // The harness gives no input.

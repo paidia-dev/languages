@@ -169,6 +169,11 @@ export const mips: Dialect = {
       };
     });
   },
+  // A double is in two registers, and its value with the first.
+  floatingValue: ([bits = "", single = "", double = ""], statement) =>
+    /^\S*(?:\.d\b|dc1\b)/.test(statement) && !/^cvt\.[sw]\.d/.test(statement)
+      ? [double, null]
+      : [single, bits],
   branches: /^b(?!reak)\w+$/,
   jumps: /^j(al)?$/,
   target: (address, distance) => address + 4 + 4 * distance,

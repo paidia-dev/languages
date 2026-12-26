@@ -7,6 +7,7 @@
  *   it stopped by a fault is a diagnostic, and what `.mverify` found a verdict.
  * - `registers` and `memory` show the machine the document's last run left; asked again, or alone,
  *   they run the program themselves (../last-run.ts).
+ * - `steps` runs the program again, an instruction at a time, and shows what each did (steps.ts).
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -21,6 +22,7 @@ import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { loadAssembler, loadMachine } from "./load.ts";
 import type { Machine } from "./machine.ts";
 import { listing, memory, registers } from "./show.ts";
+import { watch } from "./steps.ts";
 
 type Status = "ok" | "error";
 
@@ -50,6 +52,14 @@ const errors = (problems: Problem[], firstLine: number): Item[] => [
   ),
 ];
 
+/** The line of an instruction, in words. */
+function lineAt(program: Program, at: number, firstLine: number): string {
+  const index = program.code.get(at);
+  return index === undefined
+    ? `address 0x${at.toString(16)}`
+    : lineName(program.rangeOf(index).start.line, firstLine);
+}
+
 /** What to say of how a program ended, and whether that is an error. */
 function report(
   { program, machine, outcome }: Ran,
@@ -59,10 +69,7 @@ function report(
     const index = program.code.get(at);
     return index === undefined ? undefined : program.rangeOf(index);
   };
-  const line = (at: number) => {
-    const range = rangeAt(at);
-    return range ? lineName(range.start.line, firstLine) : `address 0x${at.toString(16)}`;
-  };
+  const line = (at: number) => lineAt(program, at, firstLine);
   const ok = (note?: string) => ({
     status: "ok" as const,
     items: note === undefined ? [] : [stderr(note)],
@@ -204,9 +211,32 @@ async function start(): Promise<Server> {
     };
   }
 
+  function steps(context: ProduceContext) {
+    const { document, signal } = context;
+    const { text, firstLine } = document;
+    const { problems, program } = assembler.assemble(text);
+    if (!program) return { status: "error" as const, items: errors(problems, firstLine) };
+    const machine = machineOf(program);
+    return runs.again(context, async (_, read) => {
+      if (program.code.size === 0)
+        return report({ program, machine, outcome: { by: "nothing" } }, firstLine);
+      const line = (at: number) => lineAt(program, at, firstLine);
+      const { steps, outcome } = await watch(
+        { machine, program, text },
+        { read, signal },
+        line,
+        firstLine,
+      );
+      if (!outcome) return { status: "ok" as const, items: steps.items(true) };
+      const { status, items } = report({ program, machine, outcome }, firstLine);
+      steps.end(items);
+      return { status, items: steps.items(false) };
+    });
+  }
+
   return {
     name: "asim",
-    sideBySide: ["run", "registers", "memory", "listing"],
+    sideBySide: ["run", "registers", "memory", "steps", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, (_, read) =>
@@ -223,6 +253,7 @@ async function start(): Promise<Server> {
       registers: (context) =>
         after("registers", context, ({ machine }) => registers(machine, context.document.text)),
       memory: (context) => after("memory", context, ({ machine }) => memory(machine)),
+      steps,
       listing: ({ document: { text, firstLine } }) => {
         const { problems, program } = assembler.assemble(text);
         return program

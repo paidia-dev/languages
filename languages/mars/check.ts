@@ -4,7 +4,7 @@
  *
  *   node languages/mars/check.ts <package-dir>
  *
- * The kit proves the workers answer; this proves what they answer: the four outputs of one run,
+ * The kit proves the workers answer; this proves what they answer: the five outputs of one run,
  * the reader's input, every system call, each way a program ends, runs at the same time and one
  * after the other, what is said of a text that does not assemble, and that the help and the grammar
  * cover every instruction. Whether the instructions do what they should is reference.ts's.
@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { runInThisContext } from "node:vm";
 import { startPackage } from "@paidia/core/conformance";
 import { type Grammar, Highlighter } from "@paidia/core/highlight";
-import type { Item, Range } from "@paidia/protocol";
+import { type Item, type Range, TRACE_KIND } from "@paidia/protocol";
 import { assemble } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
 import { DIALECTS } from "./dialects.ts";
@@ -24,6 +24,7 @@ import { memory } from "./memory.ts";
 import { report, run as runProgram } from "./program.ts";
 import { listing } from "./show.ts";
 import { type Define, modules, STOP } from "./simulator.ts";
+import { stepText, type TraceData } from "../steps.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
@@ -74,6 +75,9 @@ interface Produced {
   problems: { range: Range; message: string }[];
   /** Each table's rows, joined by spaces. */
   tables: string[][];
+  /** Each step as its title, its table's rows and its texts. */
+  steps: string[];
+  more: boolean;
   text: string;
 }
 
@@ -118,6 +122,8 @@ function program(text: string, given: Given = {}) {
       tables: of<{ rows: unknown[][] }>("application/vnd.playground.table+json").map((t) =>
         t.rows.map((row) => row.join(" ")),
       ),
+      steps: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepText)),
+      more: of<TraceData>(TRACE_KIND).some((t) => t.more === true),
       text: [
         ...of<string>("text/plain"),
         ...of<{ text: string }>("application/vnd.playground.code+json").map((c) => c.text),
@@ -143,6 +149,110 @@ function expect(name: string, condition: boolean, detail: () => unknown) {
 }
 const same = (name: string, got: unknown, wanted: unknown) =>
   expect(name, JSON.stringify(got) === JSON.stringify(wanted), () => ({ got, wanted }));
+
+// The steps.
+{
+  const of = await program(readFileSync(join(dir, "examples/factorial.s"), "utf8"))("steps");
+  const moves = of.steps.filter((step) => /^addiu? \$?sp, /.test(step));
+  expect(
+    "the factorial's steps: sp moves where the program says",
+    of.status === "ok" &&
+      moves.length > 4 &&
+      moves.every((step) => {
+        const [, by, from, to] = /sp, (-?\d+) \| \$?sp \S+ (\d+) (\d+) 0x/.exec(step) ?? [];
+        return Number(to) - Number(from) === Number(by);
+      }),
+    () => moves,
+  );
+  const small = await program(
+    either(
+      `        .data
+there:  .word 5
+wide:   .double 1.5
+        .text
+        lw t1, there
+        beq t1, t1, on
+        nop
+on:     sh t1, -4(sp)
+        fld ft0, wide, t0
+        fsd ft0, wide, t0
+        li a7, 1
+        li a0, 3
+        ecall
+        ebreak
+`,
+      `        .data
+there:  .word 5
+wide:   .double 1.5
+        .text
+        lw $t1, there
+        beq $t1, $t1, on
+        nop
+on:     sh $t1, -4($sp)
+        l.d $f0, wide
+        s.d $f0, wide
+        li $v0, 1
+        li $a0, 3
+        syscall
+        mult $a0, $a0
+        li $v0, 10
+        syscall
+`,
+    ),
+  )("steps");
+  same(
+    "a step has its statement, what changed, what it printed, where it goes, and the end",
+    small.steps,
+    either(
+      [
+        "lw t1, there: auipc x6,0xfc10 | t1 (x6) 0 268500992 0x10010000",
+        "lw t1, there: lw x6,0(x6) | t1 (x6) 268500992 5 0x00000005",
+        "beq t1, t1, on | Goes on at line 8.",
+        "sh t1, -4(sp) | 0x7fffeff8 stack 0 5 0x0005",
+        "fld ft0, wide, t0: auipc x5,0xfc10 | t0 (x5) 0 268501012 0x10010014",
+        "fld ft0, wide, t0: fld f0,-12(x5) | ft0 (f0) 0 1.5 0x3ff8000000000000",
+        "fsd ft0, wide, t0: auipc x5,0xfc10 | t0 (x5) 268501012 268501020 0x1001001c",
+        "fsd ft0, wide, t0: fsd f0,-20(x5) | 0x10010008 wide 1.5 1.5 0x3ff8000000000000",
+        "li a7, 1 | a7 (x17) 0 1 0x00000001",
+        "li a0, 3 | a0 (x10) 0 3 0x00000003",
+        'ecall | Prints "3".',
+        "ebreak | Stopped by `ebreak` on line 14.\n",
+      ],
+      [
+        "lw $t1, there: lui $1,0x1001 | $at ($1) 0 268500992 0x10010000",
+        "lw $t1, there: lw $9,0($1) | $t1 ($9) 0 5 0x00000005",
+        "beq $t1, $t1, on | Goes on at line 8.",
+        "sh $t1, -4($sp) | 0x7fffeff8 stack 0 5 0x0005",
+        "l.d $f0, wide: lui $1,0x1001 | Nothing changes.",
+        "l.d $f0, wide: ldc1 $f0,8($1) | $f0 0 1.5 ",
+        "s.d $f0, wide: lui $1,0x1001 | Nothing changes.",
+        "s.d $f0, wide: sdc1 $f0,8($1) | 0x10010008 wide 1.5 1.5 0x3ff8000000000000",
+        "li $v0, 1 | $v0 ($2) 0 1 0x00000001",
+        "li $a0, 3 | $a0 ($4) 0 3 0x00000003",
+        'syscall | Prints "3".',
+        "mult $a0, $a0 | lo 0x00000000 0x00000009 ",
+        "li $v0, 10 | $v0 ($2) 1 10 0x0000000a",
+        "syscall | The program ends.",
+      ],
+    ),
+  );
+  const endless = await program(`loop: ${either("addi t0, t0, 1", "addiu $t0, $t0, 1")}\nj loop\n`)(
+    "steps",
+  );
+  same(
+    "a program without an end has a thousand steps, and more",
+    [endless.steps.length, endless.more, endless.status],
+    [1000, true, "ok"],
+  );
+  const read = program(local(`li a7, 5\necall\n${EXIT}`), { stdin: "42\n" });
+  await read("run");
+  const steps = (await read("steps")).steps;
+  expect(
+    "the steps read what the run was given",
+    / 42 0x0000002a/.test(steps[1] ?? ""),
+    () => steps,
+  );
+}
 
 // The outputs of one run.
 {

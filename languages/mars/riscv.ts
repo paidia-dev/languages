@@ -196,6 +196,7 @@ export const riscv: Dialect = {
       return { zero: high === 0 && low === 0, cells: [`0x${digits}`, ...value] };
     });
   },
+  floatingValue: ([bits = "", value = ""]) => [value, bits],
   branches: /^(b\w+|jal)$/,
   // None.
   jumps: /^$/,
