@@ -9,7 +9,8 @@
  * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
  * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
  * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
- * errors; a time limit; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
+ * errors; texts after one that makes every warning an error, also while that one is checked; a time
+ * limit; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
  * sent. In the browser's also a Standard Library that cannot be downloaded, and then can. On the remote also
  * MathComp's `all_ssreflect`, and goals while it is loaded; a run and goals whose document changed; a sentence
  * without an end whose run is stopped or which is edited, also while another document is checked; and `psatz` with
@@ -209,6 +210,39 @@ try {
     "many errors: a run at once has all of them",
     wrong.status === "error" && errors.length === 200,
     () => `status ${wrong.status}, ${errors.length} errors`,
+  );
+
+  // --- What a text sets does not reach the next ones: with every warning an error, coq-lsp could begin
+  // none. The first is still checked when the others are opened. ------------------------------------
+  const strict = [
+    'Set Warnings "+all".',
+    ...Array.from({ length: 300 }, (_, i) => `Lemma s${i} (n : nat) : n = n. Proof. auto. Qed.`),
+  ].join("\n");
+  const same = "Theorem same : 1 = 1.\nProof. reflexivity. Qed.\nCheck same.\n";
+  const others = [
+    produce(pkg.open(strict), "run"),
+    produce(pkg.open("Theorem wrong : 1 = 2.\nProof. reflexivity. Qed.\n"), "run"),
+    produce(pkg.open(same), "run"),
+    pkg.produce(
+      {
+        output: "check",
+        textDocument: { uri: pkg.open(same) },
+        trigger: "run",
+        tests: "Theorem same : 1 = 1. Admitted.\n",
+      },
+      PATIENCE,
+    ),
+  ];
+  const given = (await Promise.all(others)).map(
+    ({ status, items }) => `${status}: ${itemsToText(items).split("\n", 2).join(" ")}`,
+  );
+  expect(
+    "every warning an error: the next texts have their own results",
+    given[0] === "ok: " &&
+      (given[1]?.startsWith("error: 2:8 error: ") ?? false) &&
+      given[2] === "ok: same      : 1 = 1" &&
+      given[3] === "ok: ok same ",
+    () => JSON.stringify(given),
   );
 
   // --- A run and goals whose document changed meanwhile say so. ---------------

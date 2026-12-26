@@ -23,6 +23,13 @@
  * computations it never leaves: a server that says nothing for a second after Stop, or after an edit
  * of what it computes, is ended, and a new one gets the documents and what waits for an answer
  * (`restart`; not in the browser, where the page starts the worker anew).
+ *
+ * What one text sets does not reach another. coq-lsp begins a document with the warning settings of the
+ * sentence that it ran last, in whatever text, and with `Set Warnings "+all"` it cannot begin one. So once a
+ * text sets them, it runs a sentence of a document of our own (`BLANK`) before it begins another. A document
+ * that it could not begin all the same, as after a library that sets them, gets another name: coq-lsp keeps
+ * the failure with the name. As the file's name is the module's, Rocq then prints `main_2.same` for a name of
+ * the text (`Locate same.`), and a text that says `main.same` itself fails.
  */
 import {
   type DocumentContextParams,
@@ -95,6 +102,11 @@ const OUTSIDE = "playground://outside/";
 /** What this worker names at `initialize`: the methods of stepping it serves (D95). */
 const FEATURES = ["inspect", "steps", "viewRange"];
 const START: Position = { line: 0, character: 0 };
+/** The text of the document that sets nothing: a sentence, for a request to have a place. */
+const BLANK = "Check Set.";
+/** A text that sets warnings, and one that may change what the next document begins with: a library can too. */
+const SETS = /\bWarnings\b/;
+const ALTERS = /\b(?:Warnings|Require)\b/;
 /** LSP's completion item kind. */
 const MODULE = 9;
 
@@ -164,6 +176,16 @@ const checksAll = ({ output }: Running) => output === "run" || output === "check
 const NEXT_SENTENCE = /\.\s/;
 /** What a document says at the sentence where the reader stopped its check. */
 const CUT = "Stopped here. Rocq checks the text from here on once it changes or runs again.";
+/** What coq-lsp says of a document that it could not begin. */
+const NOT_BEGUN = /^(?:Doc\.create, internal error:|Document Creation Interrupted!)/;
+/**
+ * How often it is asked to begin one. While it checks a text that sets warnings, a sentence of that may come
+ * between the two messages of `open`.
+ */
+const MOST_ATTEMPTS = 5;
+/** What the reader is told then. */
+const CANNOT_BEGIN =
+  "Rocq could not begin to check this text. Change it to try again, or load the page again.";
 /** The answer about a place that Rocq does not come to. */
 const STOPPED = "Rocq stopped before this place, at an error that it cannot go on from.";
 
@@ -255,6 +277,9 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     }
     return known;
   }
+  /** The document that sets nothing, by its name for the server; no document of the host's gets that. */
+  const blank = `${root}blank.v`;
+  toHostUri.set(blank, OUTSIDE);
   const uriToServer = (s: string) => (s.startsWith(HOST) ? serverUri(s) : s);
   const uriToHost = (s: string) => (s.startsWith("file:") ? (toHostUri.get(s) ?? OUTSIDE) : s);
 
@@ -269,6 +294,10 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
   let at: { uri: string; place: Position } | undefined;
   /** The host's documents of which the server has only the start, each with what is said there. */
   const cuts = new Map<string, Diagnostic>();
+  /** How often in a row the server could not begin a document, each time under another name. */
+  const attempts = new Map<string, number>();
+  /** The answers that a document's check failed, until what is wrong with it was published. */
+  const failures = new Map<number, Json>();
   /** Those whose run was stopped before the server came to them. */
   const stoppedEarly = new Set<string>();
   /** Whether the server has nothing left to check (`$/coq/serverStatus`). */
@@ -376,9 +405,12 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         for (const [waiting, { about, answer }] of mine) {
           // The ids fall. What was asked after this one may be about another text.
           if (about?.uri !== uri || waiting < id) continue;
+          if (!about.place) {
+            answerFailed(waiting, { about, answer }, reply);
+            continue;
+          }
           mine.delete(waiting);
-          if (!about.place) answer(reply);
-          else if (before(end, about.place)) answer({ error });
+          if (before(end, about.place)) answer({ error });
           else about.again();
         }
       };
@@ -388,6 +420,35 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
       toServer(message);
     }
   }
+
+  /**
+   * Answers a request about a whole document that its check failed (`reply`), once an error of it was
+   * published: of a document that it could not begin, coq-lsp answers first and says why afterwards.
+   */
+  function answerFailed(
+    id: number,
+    { about, answer }: Pick<Asked, "about" | "answer">,
+    reply: Json,
+  ): void {
+    if (!isWrong(about?.uri)) {
+      failures.set(id, reply);
+      return;
+    }
+    failures.delete(id);
+    mine.delete(id);
+    answer(reply);
+  }
+
+  /** Whether an error of a document's text, as it is now, was published. */
+  const isWrong = (uri = "") => {
+    const published = diagnostics.get(uri);
+    const { version = 0 } = documents.get(uri) ?? copies.get(uri) ?? {};
+    return (
+      published !== undefined &&
+      published.version >= version &&
+      published.list.some((d) => (d["severity"] ?? 1) === 1)
+    );
+  };
 
   /**
    * coq-lsp is at the document `uri`, so the runs that ask about it have begun. It checks one
@@ -419,8 +480,13 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     if (typeof method !== "string") {
       // A response. That to a request which ended meanwhile is dropped.
       if (typeof id === "number" && id < 0) {
-        mine.get(id)?.answer(message);
-        mine.delete(id);
+        const asked = mine.get(id);
+        if (asked?.about && completion(message).status === "Failed")
+          answerFailed(id, asked, message);
+        else {
+          mine.delete(id);
+          asked?.answer(message);
+        }
         return;
       }
       if (!passed.delete(id as number | string)) return;
@@ -443,8 +509,19 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
       const version = (params["version"] as number | undefined) ?? 0;
       // A closed copy has no name left: nothing waits for its last word.
       const list = ((params["diagnostics"] as Json[]) ?? []).filter(aboutDocument);
+      const begun = documents.get(uri) ?? copies.get(uri);
+      if (!list.some((d) => NOT_BEGUN.test(String(d["message"])))) attempts.delete(uri);
+      else if (begun) {
+        const attempt = (attempts.get(uri) ?? 0) + 1;
+        attempts.set(uri, attempt);
+        if (attempt < MOST_ATTEMPTS) {
+          again(begun, known(begun), true);
+          return;
+        }
+      }
       for (const d of list) {
-        const text = plain(String(d["message"]));
+        const said = String(d["message"]);
+        const text = NOT_BEGUN.test(said) ? CANNOT_BEGIN : plain(said);
         d["message"] = NOT_FOUND.test(text) ? `${text.trimEnd()}\n${thereIs(theories)}` : text;
       }
       if (
@@ -452,9 +529,13 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         list.some((d) => d["code"] === TOO_LONG)
       )
         sayEagerly(false);
-      const about = documents.get(uri) ?? copies.get(uri);
-      if (notes && about) list.push(...(notes(about.text) as unknown as Json[]));
+      if (notes && begun) list.push(...(notes(begun.text) as unknown as Json[]));
       if (uri !== OUTSIDE) diagnostics.set(uri, { version, list });
+      for (const [id, reply] of failures) {
+        const asked = mine.get(id);
+        if (!asked) failures.delete(id);
+        else if (asked.about?.uri === uri) answerFailed(id, asked, reply);
+      }
       // The host hears of its own documents, never of a hidden copy.
       const note = cuts.get(uri);
       if (documents.has(uri))
@@ -517,23 +598,60 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
 
   // --- What the server does not come to the end of ------------------------------
 
-  const open = ({ uri, version }: Open, text: string) =>
+  /** Whether the server has the blank document, and whether it was given a text that sets warnings. */
+  let hasBlank = false;
+  let isSet = false;
+
+  /** Has the server run a sentence of the blank document, so that it has that one's settings. */
+  const unset = () => {
+    const position = { line: 0, character: BLANK.length };
     toServer({
       jsonrpc: "2.0",
-      method: "textDocument/didOpen",
-      // The host's language is the package's id, which a site may choose; coq-lsp reads a document's
-      // format from it.
-      params: { textDocument: { uri, languageId: "rocq", version, text } },
+      id: -++counter,
+      method: "proof/goals",
+      params: { textDocument: { uri: blank }, position, pp_format: "Str", command: BLANK },
     });
+  };
 
-  /** Gives the server a document anew, with `text`. */
-  function again(doc: Open, text: string): void {
+  const opening = (uri: string, version: number, text: string) => ({
+    jsonrpc: "2.0",
+    method: "textDocument/didOpen",
+    // The host's language is the package's id, which a site may choose; coq-lsp reads a document's
+    // format from it.
+    params: { textDocument: { uri, languageId: "rocq", version, text } },
+  });
+
+  /** Gives the server `message`, which has a document's `text`. */
+  function tell(message: Json, text: string): void {
+    const isFirst = !hasBlank && ALTERS.test(text);
+    if (isFirst) {
+      hasBlank = true;
+      toServer(opening(blank, 1, BLANK));
+    }
+    isSet ||= SETS.test(text);
+    toServer(message);
+    // Asked about, the blank document is checked before the text.
+    if (isFirst) unset();
+  }
+
+  function open({ uri, version }: Open, text: string): void {
+    if (isSet) unset();
+    tell(opening(uri, version, text), text);
+  }
+
+  /** Gives the server a document anew, with `text`, and under another name if `rename`. */
+  function again(doc: Open, text: string, rename = false): void {
     const { uri } = doc;
     toServer({
       jsonrpc: "2.0",
       method: "textDocument/didClose",
       params: { textDocument: { uri } },
     });
+    if (rename) {
+      isSet = true;
+      toHostUri.set(serverUri(uri), OUTSIDE);
+      toServerUri.delete(uri);
+    }
     if (at?.uri === uri) at = undefined;
     diagnostics.delete(uri);
     open(doc, text);
@@ -545,6 +663,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     const end = cuts.get(uri)?.range.start;
     for (const [id, { about, message, answer }] of [...mine]) {
       if (about?.uri !== uri) continue;
+      failures.delete(id);
       if (end && about.place && before(end, about.place)) {
         mine.delete(id);
         answer({ error: { code: ErrorCodes.RequestFailed, message: NOT_CHECKED } });
@@ -606,6 +725,9 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     eager = true;
     toServer({ ...initialize, id: -++counter });
     toServer({ jsonrpc: "2.0", method: "initialized", params: {} });
+    hasBlank = false;
+    isSet = false;
+    attempts.clear();
     for (const doc of [...documents.values(), ...copies.values()]) {
       diagnostics.delete(doc.uri);
       open(doc, known(doc));
@@ -679,7 +801,8 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         documents.set(uri, { uri, version, text });
         cuts.delete(uri);
         stoppedEarly.delete(uri);
-        toServer(message);
+        attempts.delete(uri);
+        tell(message, text);
         if (at?.uri === uri && reaches(old, text, at.place, NEXT_SENTENCE)) {
           at = undefined;
           demandWord();
@@ -698,6 +821,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         news.delete(uri);
         cuts.delete(uri);
         stoppedEarly.delete(uri);
+        attempts.delete(uri);
         toServer(message);
         left(uri);
         return;
@@ -1132,6 +1256,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         params: { textDocument: { uri: copy.uri } },
       });
       copies.delete(copy.uri);
+      attempts.delete(copy.uri);
       left(copy.uri);
       diagnostics.delete(copy.uri);
       // The copy's name for the server is free again.
@@ -1143,12 +1268,16 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
 
   /** Checks `target` to its end and gives the diagnostics the server published for it. */
   async function checked(target: Open, entry: Running, signal: AbortSignal): Promise<Diagnostic[]> {
-    // coq-lsp answers for a whole document once it checked it all, and only after it published
-    // the last of its diagnostics.
+    // coq-lsp answers for a whole document once it checked it all, and after it published the last of its
+    // diagnostics; where the check failed, `answerFailed` sees to that.
     await sentences(target, entry, signal);
     const published = diagnostics.get(target.uri);
-    const list = published && published.version >= target.version ? published.list : [];
-    return list as unknown as Diagnostic[];
+    const list = (published && published.version >= target.version
+      ? published.list
+      : []) as unknown as Diagnostic[];
+    if (list.some(({ message }) => message === CANNOT_BEGIN))
+      throw new Rpc(ErrorCodes.RequestFailed, CANNOT_BEGIN);
+    return list;
   }
 
   /** The text that a request is about, and where the reader's code starts in it. */

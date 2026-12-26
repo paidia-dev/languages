@@ -103,7 +103,23 @@ await ask("initialize", {
 });
 send({ method: "initialized", params: {} });
 
+// Rocq begins a file with the warning settings of the sentence that it ran last, and with
+// `Set Warnings "+all"` it cannot begin one (./adapter.ts). So it runs a sentence of a document that sets
+// nothing before each.
+const BLANK = "Check Set.";
+const blank = `file://${SITE}/paidia_blank.v`;
+send({
+  method: "textDocument/didOpen",
+  params: { textDocument: { uri: blank, languageId: "rocq", version: 1, text: BLANK } },
+});
+
 for (const file of files) {
+  await ask("proof/goals", {
+    textDocument: { uri: blank },
+    position: { line: 0, character: BLANK.length },
+    pp_format: "Str",
+    command: BLANK,
+  });
   const uri = `file://${SITE}/${file}`;
   const text = readFileSync(join(dir, file), "utf8");
   fs.mkdirSync(`${SITE}/${dirname(file)}`, { recursive: true });

@@ -5778,6 +5778,20 @@ the server, a stack overflow lost what was printed, and the time of a long print
   waits until Lean names the one, for ten seconds and more where the machine keeps an image of the process.
 - **Left to Lean:** `#eval IO.Process.exit 0` in a document still waits until Stop.
 
+**Amended 2026-12-26.** What one text sets did not end with it, in both packages of Rocq. coq-lsp begins a document
+with the warning settings of the sentence that it ran last, in whatever text, and after `Set Warnings "+all"` it can
+begin none: "Doc.create, internal error". On the remote such a text was sometimes `ok`, also with a false theorem in it.
+
+- Once a text has the word `Warnings`, the adapter has coq-lsp run a sentence of a document of its own before each new
+  document. That sentence brings the settings back. It takes some tens of milliseconds in the browser, and a page that
+  sets no warnings does without.
+- While a text that sets them is still checked, one of its sentences may come between, and a library may set them.
+  So where a document could not be begun, it is opened again under another name, five times at most: coq-lsp keeps
+  the failure with the name. After that the run says that Rocq could not begin to check the text.
+- coq-lsp says that a check failed before it says why. The adapter answers a run only once it has the reason, so a
+  text whose check failed is never `ok`.
+- Not another server for each such text: MathComp takes seconds to load, and the browser would load Rocq anew.
+
 **Rocq on a remote** has `all_ssreflect`, by which most books require MathComp. MathComp deprecates it since 2.5,
 and Rocq says so, so the example keeps `boot`.
 

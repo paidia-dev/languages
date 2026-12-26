@@ -392,7 +392,13 @@ in
         };
         rocq-tests = tests.check config {
           id = "rocq";
-          package = self.engines.rocq pkgs { sources.Facts = root + "/fixtures/Facts.v"; };
+          package = self.engines.rocq pkgs {
+            sources = {
+              Facts = root + "/fixtures/Facts.v";
+              # Compiled before it, it must not stop the build there (languages/rocq/compile.ts).
+              Alarm = root + "/fixtures/Alarm.v";
+            };
+          };
           task = args: config.npmTask (args // { files = args.files ++ [ ../../tests/remote.ts ]; });
         };
         rocq-examples = config.npmTask {

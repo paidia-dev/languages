@@ -15,6 +15,11 @@ function harness() {
   const toServer: Json[] = [];
   let fromHost: (m: string) => void = () => {};
   let fromServer: (m: unknown) => void = () => {};
+  // What the adapter does with its own document is no part of these tests.
+  const isBlank = (m: Json) =>
+    (m["params"] as { textDocument?: { uri?: string } } | undefined)?.textDocument?.uri ===
+    "file:///work/blank.v";
+  const toBlank: Json[] = [];
   adapt({
     host: {
       post: (m) => toHost.push(JSON.parse(m) as Json),
@@ -23,7 +28,10 @@ function harness() {
       },
     },
     server: {
-      post: (m) => toServer.push(JSON.parse(m) as Json),
+      post: (m) => {
+        const message = JSON.parse(m) as Json;
+        (isBlank(message) ? toBlank : toServer).push(message);
+      },
       listen: (h) => {
         fromServer = h;
       },
@@ -50,11 +58,9 @@ function harness() {
       params: { textDocument: { uri, version: ++version }, contentChanges: [{ text }] },
     });
   const close = () => host({ method: "textDocument/didClose", params: { textDocument: { uri } } });
-  const publish = (...diagnostics: Json[]) =>
-    server({
-      method: "textDocument/publishDiagnostics",
-      params: { uri: file, version, diagnostics },
-    });
+  const publish = (...diagnostics: Json[]) => publishFor(file, ...diagnostics);
+  const publishFor = (uri: string, ...diagnostics: Json[]) =>
+    server({ method: "textDocument/publishDiagnostics", params: { uri, version, diagnostics } });
   /** The document is checked to line `lines[0]`, or to its end. */
   const progress = (...lines: number[]) =>
     server({
@@ -84,12 +90,14 @@ function harness() {
   return {
     toHost,
     toServer,
+    toBlank,
     host,
     server,
     open,
     edit,
     close,
     publish,
+    publishFor,
     progress,
     eager,
     heard,
@@ -392,6 +400,61 @@ describe("the adapter", () => {
       params: { uri: copy?.textDocument.uri, version: 1, diagnostics: [] },
     });
     expect(begun().slice(1)).toEqual([{ request: 3, items: [] }]);
+  });
+
+  describe("a document that coq-lsp could not begin", () => {
+    const failed = {
+      result: { spans: [], completed: { status: ["Failed"], range: { start: at, end: at } } },
+    };
+    const reason = said("Doc.create, internal error: A Rocq plugin was loaded inside a scope", 1);
+    const opened = (t: ReturnType<typeof harness>) =>
+      t.toServer
+        .filter((m) => m["method"] === "textDocument/didOpen")
+        .map((m) => (m["params"] as { textDocument: { uri: string } }).textDocument.uri);
+    const begin = () => {
+      const t = harness();
+      t.open("Theorem g : 1 = 2. Proof. reflexivity. Qed.");
+      const params = { output: "run", textDocument: { uri } };
+      t.host({ id: 2, method: "playground/produce", params });
+      return { t, answerOf: () => t.toHost.find((m) => m["id"] === 2) };
+    };
+
+    it("gets another name, and the run its result", async () => {
+      const { t, answerOf } = begin();
+      // The answer comes before what is wrong.
+      await t.answer(failed);
+      expect(answerOf()).toBeUndefined();
+      t.publish(reason);
+      expect(opened(t)).toEqual([file, "file:///work/main_2.v"]);
+      expect(t.heard("textDocument/publishDiagnostics")).toEqual([]);
+      t.publishFor("file:///work/main_2.v", said("Unable to unify", 1));
+      await t.answer({ result: { spans: [], completed: { status: ["Yes"] } } });
+      expect(answerOf()?.["result"]).toMatchObject({ status: "error" });
+    });
+
+    it("is an error where no name helps", async () => {
+      const { t, answerOf } = begin();
+      for (let n = 1; n < 10 && !answerOf(); n++) {
+        await t.answer(failed);
+        t.publishFor(opened(t).at(-1) ?? "", reason);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(opened(t)).toHaveLength(5);
+      const message = expect.stringMatching(/^Rocq could not begin to check this text\./);
+      expect(answerOf()?.["error"]).toMatchObject({ message });
+    });
+
+    it("cannot come of another text's settings: a sentence of a document without any runs before it", () => {
+      const t = harness();
+      t.open("Check 0.");
+      expect(t.toBlank).toEqual([]);
+      t.edit('Set Warnings "+all".');
+      const methods = () => t.toBlank.map((m) => m["method"]);
+      expect(methods()).toEqual(["textDocument/didOpen", "proof/goals"]);
+      const other = { output: "run", textDocument: { uri, text: "Check 1." } };
+      t.host({ id: 2, method: "playground/produce", params: other });
+      expect(methods()).toHaveLength(3);
+    });
   });
 
   it("answers with an error of coq-lsp's as it is", async () => {
