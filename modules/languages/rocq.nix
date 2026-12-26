@@ -13,6 +13,8 @@
 #   checks.rocq-examples      what the kit does not ask: every example twice, the goals with
 #                             their names, tags and a name's detail, steps, the diagnostics
 #                             of a whole document (languages/rocq/verify.ts)
+#   checks.rocq-tests         the verdicts on a page's proofs: a gap, an axiom, another statement, also
+#                             through an imported file (languages/rocq/tests.check.ts)
 #   checks.rocq-libraries     a published library and a theory of the site's own in a run and
 #                             in the editor; one with an OCaml plugin, and a proof that
 #                             fails, stop the build
@@ -58,6 +60,7 @@ let
 
   # The editor's settings, the outputs and the examples, which rocq-server.nix has too.
   shared = import ./_rocq/source.nix { inherit lib; };
+  tests = import ./_tests.nix;
 
   # coq-lsp's own files, as the extension lays them out under wasm-bin/.
   wasmFiles = [
@@ -363,6 +366,7 @@ in
             ../../languages/_remote/stopped.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
+            tests.shared
           ];
           script = "node languages/rocq/build.ts $TMPDIR/worker";
           installPhase = "cp -r $TMPDIR/worker $out";
@@ -385,6 +389,11 @@ in
             label = "x";
           };
           patienceMs = 120000;
+        };
+        rocq-tests = tests.check config {
+          id = "rocq";
+          package = self.engines.rocq pkgs { sources.Facts = root + "/fixtures/Facts.v"; };
+          task = args: config.npmTask (args // { files = args.files ++ [ ../../tests/remote.ts ]; });
         };
         rocq-examples = config.npmTask {
           name = "rocq-examples";

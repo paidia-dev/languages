@@ -10,6 +10,28 @@ import { expect, openHarness, test } from "./fixture.ts";
 import { hasRemote, type LoopbackRemote, startRemote } from "./remote.ts";
 import { hasPackage, PORTS } from "./sites.ts";
 
+/** Checks `code` with a page's `tests` in the playground that `open` gave, by its button, and expects these verdicts. */
+export async function expectChecked(
+  page: Page,
+  playground: Locator,
+  {
+    code,
+    tests,
+    verdicts,
+  }: { code: string; tests: string; verdicts: { ok: boolean; says: string }[] },
+) {
+  await test.step("the page's tests give a verdict each", async () => {
+    await page.evaluate((changes) => window.harness.update("remote", changes), { code, tests });
+    await playground.getByRole("button", { name: /^Check/ }).click();
+    const list = playground.locator('.pg-output[data-output="check"] li');
+    await expect(list).toContainText(
+      verdicts.map(({ says }) => says),
+      { timeout: 60_000 },
+    );
+    await expect(list).toHaveClass(verdicts.map(({ ok }) => (ok ? /pg-ok/ : /pg-fail/)));
+  });
+}
+
 /**
  * Gives what opens a playground of `id` with `code` and presses Run. Nothing is sent before the
  * press, and after it only to the remote.

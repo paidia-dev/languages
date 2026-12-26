@@ -63,6 +63,15 @@
       "name": "A hash map from Std",
       "path": "examples/hashmap.lean",
       "expected": "examples/hashmap.expected"
+    },
+    {
+      "name": "Tests",
+      "path": "examples/tests.lean",
+      "expected": {
+        "run": "examples/tests.expected",
+        "check": "examples/tests.check.expected"
+      },
+      "tests": "examples/tests.tests.lean"
     }
   ],
   "license": "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND LGPL-3.0-or-later AND LGPL-2.1-or-later AND GPL-3.0-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1 AND GPL-2.0-only WITH Linux-syscall-note AND BSD-3-Clause AND ISC AND Zlib AND Unicode-3.0 AND CC0-1.0 AND BlueOak-1.0.0 AND LicenseRef-Public-Domain"

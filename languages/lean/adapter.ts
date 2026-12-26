@@ -29,9 +29,10 @@
  *   `getGoToLocation` for where the document defines it. A tag whose session Lean forgot is
  *   found by asking for the goals again where the item says.
  * - **Run** (`run`): the document's messages once Lean has checked it
- *   (`textDocument/waitForDiagnostics`). With tests it is checked again as a hidden copy with
- *   them after it, so that the host never hears of it. One that defines `main` is then run in a
- *   process of its own (`program`).
+ *   (`textDocument/waitForDiagnostics`). A text that is not the document's is checked as a hidden copy,
+ *   so that the host never hears of it. One that defines `main` is then run in a process of its own (`program`).
+ * - **A page's proofs** (`check`): the page's tests declare theorems with `sorry`, and each has a verdict once the
+ *   document has no error. Lean judges them in processes of their own (`judge`; judge.lean).
  * - **A command without an end** (`_remote/stopped.ts`): Lean hears no cancel while it runs a
  *   program, so after Stop its document is closed, which ends its file worker, and opened again
  *   up to that command; so it is where a command ended the file worker, by a stack overflow. An edit
@@ -69,6 +70,7 @@ import {
   newestOfEach,
   within,
 } from "../_remote/messages.ts";
+import { Checks, Report } from "../checks.ts";
 import { gatherPrints } from "../gather.ts";
 import { commandAt, from, NOT_CHECKED, reaches, STOP_GRACE, upTo } from "../_remote/stopped.ts";
 import {
@@ -82,14 +84,15 @@ import {
 } from "./progress.ts";
 import {
   type Diagnostic,
+  firstLinesOf,
   INFORMATION,
   isMain,
+  type JudgeProofs,
   mains,
   type Rendered,
   renderRun,
   type RunProgram,
   untilExit,
-  withTests,
 } from "./run.ts";
 
 /** Lean's error for a call in a session its file worker no longer has (`RpcNeedsReconnect`). */
@@ -116,9 +119,14 @@ export interface AdapterOptions {
   onOverflow?: (handler: () => void) => void;
   /** Runs a document that defines `main`. */
   program: RunProgram;
+  /** Judges the proofs that a page asks for. */
+  judge: JudgeProofs;
   /** What the site added (docs/plan.md L62). */
   libraries?: readonly Library[];
 }
+
+/** What the page's tests are called. */
+const TESTS = "tests.lean";
 
 type Json = Record<string, unknown>;
 type Id = number | string;
@@ -184,6 +192,11 @@ const WORKER_ENDED = [-32901, -32902];
  * `… in`, a comment or an attribute.
  */
 const NEXT_COMMAND = /(?<!(?:\bin(?:\s*--.*)?|-\/|^--.*|^@\[.*\])\s*)\n(?=\S)/m;
+/** Whether a run waits for the whole document, so that Stop ends that too. */
+const checksAll = ({ output }: { output?: unknown }) => output === "run" || output === "check";
+
+const isWrong = ({ severity = 1 }: Diagnostic) => severity === 1;
+
 /** What runs a program within a command, which does not hear that its check was given up. */
 const RUNS =
   /#eval|#guard\b|\brun_(?:cmd|elab|meta|tac)\b|\bnative_decide\b|\+native\b|\bby_elab\b/;
@@ -199,6 +212,7 @@ export function adapt({
   root,
   onOverflow = () => {},
   program,
+  judge,
   libraries = [],
 }: AdapterOptions): void {
   const documents = new Map<string, Open>();
@@ -483,7 +497,7 @@ export function adapt({
       const doc = documents.get(uri);
       const [at] = progress.get(doc?.server ?? "") ?? [];
       if (!doc || !at || doc.version !== version || cuts.has(uri)) return;
-      if ([...running.values()].some((run) => run.output === "run" && run.uri === uri)) return;
+      if ([...running.values()].some((run) => checksAll(run) && run.uri === uri)) return;
       cut(doc, at.start, INFORMATION, STOPPED);
     }, STOP_GRACE);
   }
@@ -599,7 +613,7 @@ export function adapt({
         const target = running.get((params as { id: Id }).id);
         if (target) {
           target.end(new Cancelled());
-          if (target.output === "run" && target.uri !== undefined) stopped(target.uri);
+          if (checksAll(target) && target.uri !== undefined) stopped(target.uri);
           return;
         }
         break;
@@ -852,8 +866,11 @@ export function adapt({
         sendHost({ method: METHOD.items.name, params: { request: id, items } });
     };
     if (method === METHOD.produce.name) show([]);
+    const step = (name: string) =>
+      sendHost({ method: METHOD.progress.name, params: { request: id, step: name } });
     try {
-      sendHost({ id, result: await answer(method, params, show, run, controller.signal) });
+      const { signal } = controller;
+      sendHost({ id, result: await answer(method, params, { emit: show, step }, run, signal) });
     } catch (thrown) {
       const error = controller.signal.aborted ? controller.signal.reason : thrown;
       const code =
@@ -873,7 +890,7 @@ export function adapt({
   async function answer(
     method: string,
     params: Json,
-    show: (items: Rendered["items"]) => void,
+    told: { emit(items: Rendered["items"]): void; step(name: string): void },
     run: Running,
     signal: AbortSignal,
   ): Promise<unknown> {
@@ -890,7 +907,9 @@ export function adapt({
       return goals(doc, range?.start ?? { line: 0, character: 0 }, run, signal);
     }
     if (output === "run")
-      return runDocument(doc, params as unknown as ProduceParams, show, run, signal);
+      return runDocument(doc, params as unknown as ProduceParams, told.emit, run, signal);
+    if (output === "check")
+      return judgeDocument(doc, params as unknown as ProduceParams, told, run, signal);
     throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
   }
 
@@ -1038,28 +1057,71 @@ export function adapt({
     letGo(server);
   }
 
-  /**
-   * Checks the text to run and gives its messages. With tests, a hidden copy that has them after
-   * it is checked again; a text that is not the document's is a hidden copy too. One that defines
-   * `main` is then run.
-   */
-  async function runDocument(
+  /** The text that is asked about, where the reader's code starts in it, and Lean's messages on all of it. */
+  async function wholeText(
     doc: Open,
-    { textDocument, tests = "", stdin = "", argv = [] }: ProduceParams,
-    show: (items: Rendered["items"]) => void,
+    textDocument: ProduceParams["textDocument"],
     run: Running,
     signal: AbortSignal,
-  ): Promise<Rendered> {
+  ) {
     const { text = doc.text } = textDocument;
     const firstLine =
       textDocument.text === undefined
         ? (firstLines.get(doc.uri) ?? 0)
         : (textDocument.firstLine ?? 0);
-    const lines = text.split("\n").length;
     if (text === doc.text) whole(doc);
     const asked = text === doc.text ? doc : open(text, run);
-    let messages = await checked(asked.server, asked.version, run, signal);
-    const isWrong = (d: Diagnostic) => (d.severity ?? 1) === 1;
+    const messages = await checked(asked.server, asked.version, run, signal);
+    return { text, firstLine, asked, messages };
+  }
+
+  /** A verdict for each theorem that the page's tests ask for; none where the text has an error. */
+  async function judgeDocument(
+    doc: Open,
+    { textDocument, tests }: ProduceParams,
+    told: ConstructorParameters<typeof Checks>[0],
+    run: Running,
+    signal: AbortSignal,
+  ): Promise<Rendered> {
+    if (tests === undefined) return { status: "ok", items: [] };
+    const { text, firstLine, messages } = await wholeText(doc, textDocument, run, signal);
+    const errors = messages.filter(isWrong);
+    if (errors.length > 0) return renderRun(errors, firstLine, text.split("\n").length);
+    const checks = new Checks(told);
+    const report = new Report(checks);
+    let said = "";
+    const proofs = { text, hidden: firstLinesOf(text, firstLine), tests };
+    const read = (piece: string) => {
+      said = (said + piece).slice(0, MOST_RUN);
+      report.write(piece);
+    };
+    const failure = await judge(proofs, read, signal);
+    const [, event, why] = /^(wrong|refused) (.*)$/m.exec(said) ?? [];
+    if (event === "refused") {
+      const at = { line: text.split("\n").length - 1, character: 0 };
+      const message = (why ?? "").replaceAll("\\n", "\n");
+      return renderRun([{ range: { start: at, end: at }, severity: 1, message }], firstLine);
+    }
+    if (report.ended) return { status: checks.close(TESTS), items: [] };
+    const message = why?.replaceAll("\\n", "\n") ?? failure ?? "Lean ended before the tests did.";
+    if (!report.stop(message)) checks.add({ name: TESTS, ok: false, message });
+    checks.send();
+    return { status: "error", items: [] };
+  }
+
+  /**
+   * Checks the text to run and gives its messages; one that is not the document's is a hidden copy. One
+   * that defines `main` is then run.
+   */
+  async function runDocument(
+    doc: Open,
+    { textDocument, stdin = "", argv = [] }: ProduceParams,
+    show: (items: Rendered["items"]) => void,
+    run: Running,
+    signal: AbortSignal,
+  ): Promise<Rendered> {
+    const { text, firstLine, asked, messages } = await wholeText(doc, textDocument, run, signal);
+    const lines = text.split("\n").length;
     // A document Lean rejects is not run: its messages are the answer, as a compiler's would be.
     if (messages.some(isWrong)) return renderRun(messages, firstLine, lines);
     let hasMain = false;
@@ -1067,10 +1129,6 @@ export function adapt({
       const about = { textDocument: { uri: asked.server }, position };
       hasMain = isMain(await result(ask("textDocument/hover", about, run, signal)));
       if (hasMain) break;
-    }
-    if (tests !== "") {
-      const copy = open(withTests(text, tests), run);
-      messages = await checked(copy.server, copy.version, run, signal);
     }
     if (!hasMain) return renderRun(messages, firstLine, lines);
 

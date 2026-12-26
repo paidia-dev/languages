@@ -195,6 +195,8 @@ run. What a program prints during a check is not shown, and is never taken for a
 | Uiua | a line that asserts, `⍤⤙≍ expected got # its name`, in a `test` block or not |
 | OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |
 | Zig | a `test` block, in the code itself |
+| Rocq, Rocq with MathComp | `Theorem name : statement. Admitted.`: the reader's theorem of that name must be proved, without `Admitted` or an axiom that the page does not allow; its statement must compute to the page's |
+| Lean 4 | `theorem name : statement := sorry`: the reader's theorem of that name must be proved, without `sorry` or an axiom that the page does not allow; a definition that the tests repeat must be written as the reader's is, not only compute to the same |
 
 ### Sessions
 

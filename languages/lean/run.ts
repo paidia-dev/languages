@@ -40,7 +40,7 @@ export const INFORMATION = 3;
  *
  * `firstLine` is where the reader's code starts, after the page's own lines, and `lines` how many
  * the document has: output of the page's lines is not shown, output of what follows the document
- * (tests, the run of `main`) is, and a problem in what follows is placed at the document's end,
+ * (the run of `main`) is, and a problem in what follows is placed at the document's end,
  * since it has no place in the text. Of messages longer than `MOST_RUN` it shows a part of each
  * command's (languages/_remote/messages.ts).
  */
@@ -102,6 +102,31 @@ export type RunProgram = (
   print: (stream: "stdout" | "stderr", text: string) => void,
   signal: AbortSignal,
 ) => Promise<string | undefined>;
+
+/** A text whose proofs are judged: all of it, the page's hidden lines at its start, and the page's tests. */
+export interface Proofs {
+  text: string;
+  hidden: string;
+  tests: string;
+}
+
+/**
+ * Judges the proofs that the page asks for: `report` gets the lines of judge.lean. It answers with why it could
+ * not, and rejects once `signal` is aborted.
+ */
+export type JudgeProofs = (
+  proofs: Proofs,
+  report: (text: string) => void,
+  signal: AbortSignal,
+) => Promise<string | undefined>;
+
+/** The first `count` lines of a text. */
+export const firstLinesOf = (text: string, count: number): string =>
+  text
+    .split("\n")
+    .slice(0, count)
+    .map((line) => `${line}\n`)
+    .join("");
 
 /** What a program is told to have done whose stack was too small for it. */
 export const OVERFLOWED = "Stack overflow: the program calls itself too deeply.";
@@ -215,6 +240,3 @@ export function isMain(hover: unknown): boolean {
   const { contents } = (hover ?? {}) as { contents?: { value?: unknown } };
   return /^```lean\nmain\s/.test(String(contents?.value));
 }
-
-/** The document with the page's tests after it. */
-export const withTests = (document: string, tests: string): string => `${document}\n${tests}\n`;

@@ -79,10 +79,15 @@ const pkg = await startPackage(dir, {
   ...PATIENCE,
 });
 
-type Extra = Partial<Pick<ProduceParams, "stdin" | "argv" | "tests">>;
-const produceRun = (uri: string, extra: Extra = {}, signal?: AbortSignal) =>
+type Extra = Partial<Pick<ProduceParams, "stdin" | "argv">>;
+const produceRun = (uri: string, extra: Extra = {}, signal?: AbortSignal, text?: string) =>
   pkg.produce(
-    { output: "run", textDocument: { uri }, trigger: "run", ...extra },
+    {
+      output: "run",
+      textDocument: { uri, ...(text ? { text, firstLine: 0 } : {}) },
+      trigger: "run",
+      ...extra,
+    },
     { ...PATIENCE, ...(signal ? { signal } : {}) },
   );
 const produceGoals = (uri: string, position: Position) =>
@@ -99,18 +104,20 @@ const goalsOf = (items: readonly Item[]) => items.find((i) => i.kind === GOALS);
 
 const pathOf = (file: string | { path: string }) => (typeof file === "string" ? file : file.path);
 const examples = await Promise.all(
-  pkg.manifest.examples.map(async (e) => ({
-    ...e,
-    text: await readFile(join(dir, e.path), "utf8"),
-    expected:
-      typeof e.expected === "string" ? await readFile(join(dir, e.expected), "utf8") : undefined,
-    given: {
-      ...(e.stdin === undefined
-        ? {}
-        : { stdin: await readFile(join(dir, pathOf(e.stdin)), "utf8") }),
-      ...(e.argv === undefined ? {} : { argv: e.argv }),
-    },
-  })),
+  pkg.manifest.examples.map(async (e) => {
+    const file = typeof e.expected === "string" ? e.expected : e.expected?.["run"];
+    return {
+      ...e,
+      text: await readFile(join(dir, e.path), "utf8"),
+      expected: file ? await readFile(join(dir, file), "utf8") : undefined,
+      given: {
+        ...(e.stdin === undefined
+          ? {}
+          : { stdin: await readFile(join(dir, pathOf(e.stdin)), "utf8") }),
+        ...(e.argv === undefined ? {} : { argv: e.argv }),
+      },
+    };
+  }),
 );
 
 /** What the package does that the kit does not ask. */
@@ -254,14 +261,14 @@ async function checkBehaviour(): Promise<void> {
 
   // --- A run whose document changes meanwhile never answers with the new text's output. ---
   const slow = "#eval show IO Unit from IO.sleep 6000\n";
-  for (const [name, own, given] of [
-    ["a run", `${slow}#eval 1 + 1\n`, {}],
-    ["a run with tests", "#eval 1 + 1\n", { tests: slow }],
+  for (const [name, own, text] of [
+    ["a run", `${slow}#eval 1 + 1\n`, undefined],
+    ["a run of another text", "#eval 1 + 1\n", slow],
   ] as const) {
-    // At once, and when Lean is at the slow command (of the hidden copy, if there is one).
+    // At once, and when Lean is at the slow command.
     for (const wait of [0, 3000]) {
       const changed = pkg.open(own);
-      const answer = produceRun(changed, given).then(
+      const answer = produceRun(changed, {}, undefined, text).then(
         (result) => JSON.stringify(result),
         (error: { code?: unknown }) => error.code,
       );

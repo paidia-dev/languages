@@ -91,8 +91,8 @@ const words = (text: string) => text.split(/\s+/).join(" ").trim();
 try {
   for (const e of pkg.manifest.examples) {
     const text = await readFile(join(dir, e.path), "utf8");
-    const expected =
-      typeof e.expected === "string" ? await readFile(join(dir, e.expected), "utf8") : "";
+    const file = typeof e.expected === "string" ? e.expected : e.expected?.["run"];
+    const expected = file ? await readFile(join(dir, file), "utf8") : "";
     const uri = pkg.open(text);
     let printed = "";
     for (const round of [1, 2]) {

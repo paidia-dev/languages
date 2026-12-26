@@ -4,7 +4,7 @@
  * text.
  */
 import { expect, test } from "./fixture.ts";
-import { onRemote } from "./remote-page.ts";
+import { expectChecked, onRemote } from "./remote-page.ts";
 
 const open = onRemote("lean");
 
@@ -42,5 +42,14 @@ test("Lean runs on the remote once the reader agrees: a run, goals, an error", {
   await page.keyboard.insertText("\nexample : 1 = 2 := rfl\n");
   await expect(playground.locator(".cm-lintRange-error").first()).toBeAttached({
     timeout: 60_000,
+  });
+
+  await expectChecked(page, playground, {
+    code: "theorem right (n : Nat) : 0 + n = n := by omega\ntheorem gap (n : Nat) : n = n := sorry\n",
+    tests: "theorem right (n : Nat) : 0 + n = n := sorry\ntheorem gap (n : Nat) : n = n := sorry\n",
+    verdicts: [
+      { ok: true, says: "right" },
+      { ok: false, says: "Its proof has a gap: it rests on `sorry`." },
+    ],
   });
 });

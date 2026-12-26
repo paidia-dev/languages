@@ -15,6 +15,9 @@
  * as the goal holds it, anything else as Rocq's `About` prints it, checked in a hidden
  * copy of the document up to where the goals were asked.
  *
+ * `check` gives a verdict for each theorem that the page's tests leave open, by Rocq's own word on what
+ * its proof rests on (proofs.ts).
+ *
  * After Stop coq-lsp has a document up to the sentence that it was at, or it would go on or compute
  * it again (`_remote/stopped.ts`); where it was at another document, once it comes to this one. Some
  * computations it never leaves: a server that says nothing for a second after Stop, or after an edit
@@ -40,6 +43,7 @@ import {
 } from "../_remote/messages.ts";
 import {
   commandAt,
+  from,
   NOT_CHECKED,
   position,
   reaches,
@@ -47,6 +51,8 @@ import {
   STOP_GRACE,
   upTo,
 } from "../_remote/stopped.ts";
+import { Checks, secret } from "../checks.ts";
+import { assumptionsOf, firstError, judge } from "./proofs.ts";
 import {
   type Diagnostic,
   definitionIn,
@@ -147,6 +153,12 @@ interface Asked {
     again(): void;
   };
 }
+
+/** What the page's tests are called. */
+const TESTS = "tests.v";
+
+/** Whether a request waits for the whole document, so that Stop ends that too. */
+const checksAll = ({ output }: Running) => output === "run" || output === "check";
 
 /** Where one sentence of Rocq's ends and the next begins. */
 const NEXT_SENTENCE = /\.\s/;
@@ -564,7 +576,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     setTimeout(() => {
       const doc = documents.get(uri);
       if (!doc || doc.version !== version || at?.uri !== uri) return;
-      if ([...running.values()].some((run) => run.output === "run" && run.uri === uri)) return;
+      if ([...running.values()].some((run) => checksAll(run) && run.uri === uri)) return;
       if (!cuts.has(uri)) {
         cut(doc, at.place);
         again(doc, known(doc));
@@ -710,7 +722,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         const target = running.get((params as { id: number | string }).id);
         if (target) {
           target.end(new Cancelled());
-          if (target.output === "run" && target.uri !== undefined) {
+          if (checksAll(target) && target.uri !== undefined) {
             if (at?.uri !== target.uri) stoppedEarly.add(target.uri);
             stopped(target.uri);
           }
@@ -872,7 +884,13 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     if (method === METHOD.produce.name)
       entry.begins = () => send({ method: METHOD.items.name, params: { request: id, items: [] } });
     try {
-      send({ id, result: await answer(method, params, entry, signal) });
+      const told = {
+        emit: (items: unknown[]) =>
+          send({ method: METHOD.items.name, params: { request: id, items } }),
+        step: (step: string) =>
+          send({ method: METHOD.progress.name, params: { request: id, step } }),
+      };
+      send({ id, result: await answer(method, params, told, entry, signal) });
     } catch (error) {
       failed(id, signal.aborted ? signal.reason : error);
     } finally {
@@ -884,6 +902,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
   async function answer(
     method: string,
     params: Json,
+    told: ConstructorParameters<typeof Checks>[0],
     entry: Running,
     signal: AbortSignal,
   ): Promise<unknown> {
@@ -918,6 +937,8 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
       return tagged ? goalsItems(reply, position) : renderGoals(reply);
     }
     if (output === "run") return check(doc, params as unknown as ProduceParams, entry, signal);
+    if (output === "check")
+      return proofs(doc, params as unknown as ProduceParams, told, entry, signal);
     throw new Rpc(ErrorCodes.InvalidParams, `no output ${String(output)}`);
   }
 
@@ -1130,29 +1151,102 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     return list as unknown as Diagnostic[];
   }
 
+  /** The text that a request is about, and where the reader's code starts in it. */
+  function asked(doc: Open, { text, firstLine = 0 }: ProduceParams["textDocument"]) {
+    return text === undefined
+      ? { text: doc.text, firstLine: firstLines.get(doc.uri) ?? 0 }
+      : { text, firstLine };
+  }
+
+  /** What coq-lsp's list of symbols has of a document that it has checked, with their lines. */
+  async function declared(doc: Open, entry: Running, signal: AbortSignal) {
+    const params = { textDocument: { uri: doc.uri } };
+    const reply = await call("textDocument/documentSymbol", params, entry, signal);
+    return ((reply["result"] ?? []) as { name: string; range: Range }[]).map(({ name, range }) => ({
+      name,
+      line: range.start.line,
+    }));
+  }
+
   /**
-   * Checks the whole text to run and gives what its commands printed. With tests, or of a
-   * text that is not the document's, the server checks a copy with the tests at its end.
+   * A verdict for each theorem that the page's tests leave open (proofs.ts); none where the reader's text has
+   * an error. Rocq checks the tests alone first, after the page's hidden lines: its errors there are the page's.
    */
-  async function check(
+  async function proofs(
     doc: Open,
-    { textDocument, tests = "" }: ProduceParams,
+    params: ProduceParams,
+    told: ConstructorParameters<typeof Checks>[0],
     entry: Running,
     signal: AbortSignal,
   ): Promise<{ status: "ok" | "error"; items: unknown[] }> {
-    const { text = doc.text } = textDocument;
-    const firstLine =
-      textDocument.text === undefined
-        ? (firstLines.get(doc.uri) ?? 0)
-        : (textDocument.firstLine ?? 0);
+    const { tests } = params;
+    if (tests === undefined) return { status: "ok", items: [] };
+    const own = await check(doc, params, entry, signal);
+    const isDiagnostics = ({ kind }: { kind?: string }) => kind?.includes("diagnostics") ?? false;
+    if (own.status === "error")
+      return { status: "error", items: (own.items as { kind?: string }[]).filter(isDiagnostics) };
+
+    const checks = new Checks(told);
+    const wrong = (message: string) => {
+      checks.add({ name: TESTS, ok: false, message });
+      return { status: "error" as const, items: [] };
+    };
+    const { text, firstLine } = asked(doc, params.textDocument);
+    const lines = text.split("\n");
+    const before = lines
+      .slice(0, firstLine)
+      .map((line) => `${line}\n`)
+      .join("");
+    const page = `${before}${tests}\n`;
+    const found = await hidden(doc, page, async (copy) => {
+      entry.copy = copy.uri;
+      const messages = await checked(copy, entry, signal);
+      const error = firstError(messages, firstLine, Number.POSITIVE_INFINITY);
+      if (error !== undefined) return { error };
+      const { ranges } = await sentences(copy, entry, signal);
+      const allowed = ranges.flatMap(({ start, end }) =>
+        start.line < firstLine ? [] : (assumptionsOf(from(upTo(page, end), start)) ?? []),
+      );
+      return { allowed, symbols: await declared(copy, entry, signal) };
+    });
+    if (found.error !== undefined) return wrong(found.error);
+    const names = (isGiven: boolean) =>
+      found.symbols.filter(({ line }) => line < firstLine === isGiven).map(({ name }) => name);
+    const judged = judge({
+      hidden: before,
+      given: names(true),
+      tests,
+      stated: names(false),
+      allowed: found.allowed,
+      text: lines.slice(firstLine).join("\n"),
+      secret: secret(),
+    });
+    const verdicts = await hidden(doc, judged.text, async (copy) => {
+      entry.copy = copy.uri;
+      return judged.read(await checked(copy, entry, signal));
+    });
+    if ("wrong" in verdicts) return wrong(verdicts.wrong);
+    for (const verdict of verdicts) checks.add(verdict);
+    return { status: checks.close(TESTS), items: [] };
+  }
+
+  /**
+   * Checks the whole text to run and gives what its commands printed. Of a text that is not the
+   * document's the server checks a copy.
+   */
+  async function check(
+    doc: Open,
+    { textDocument }: ProduceParams,
+    entry: Running,
+    signal: AbortSignal,
+  ): Promise<{ status: "ok" | "error"; items: unknown[] }> {
+    const { text, firstLine } = asked(doc, textDocument);
     const lines = text.split("\n").length;
-    const checkedText = tests === "" ? text : `${text}\n${tests}`;
     stoppedEarly.delete(doc.uri);
     // The server has all of it again.
-    if (checkedText === doc.text && cuts.delete(doc.uri)) again(doc, doc.text);
-    if (checkedText === doc.text)
-      return renderRun(await checked(doc, entry, signal), firstLine, lines);
-    return hidden(doc, checkedText, async (copy) => {
+    if (text === doc.text && cuts.delete(doc.uri)) again(doc, doc.text);
+    if (text === doc.text) return renderRun(await checked(doc, entry, signal), firstLine, lines);
+    return hidden(doc, text, async (copy) => {
       entry.copy = copy.uri;
       return renderRun(await checked(copy, entry, signal), firstLine, lines);
     });

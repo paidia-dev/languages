@@ -14,6 +14,7 @@
 #   checks.rocq-server-examples     the browser package's own check on this one
 #                                   (languages/rocq/verify.ts), and each example's messages
 #                                   equal those of `rocq compile'
+#   checks.rocq-server-tests        the verdicts on a page's proofs, as the browser's (languages/rocq/tests.check.ts)
 #   checks.rocq-server-libraries    a published library and a theory of the site's own in a run and
 #                                   in the editor; a library that is not there, and a proof that
 #                                   fails, stop the build
@@ -43,6 +44,7 @@
 let
   root = ../../languages/rocq-server;
   shared = import ./_rocq/source.nix { inherit lib; };
+  tests = import ./_tests.nix;
 
   mkPackage =
     pkgs:
@@ -160,6 +162,7 @@ in
         ++ [
           ../../languages/libraries.ts
           ../../languages/pack.ts
+          tests.shared
         ]
       );
 
@@ -236,6 +239,16 @@ in
             ];
           }
         );
+
+        rocq-server-tests = tests.check config rec {
+          id = "rocq-server";
+          directory = "rocq";
+          package = self.engines.rocq-server pkgs {
+            sources.Facts = ../../languages/rocq/fixtures/Facts.v;
+          };
+          arguments = "--remote";
+          task = args: config.remoteTask (args // { inherit package; });
+        };
 
         rocq-server-examples = config.remoteTask {
           name = "rocq-server-examples";

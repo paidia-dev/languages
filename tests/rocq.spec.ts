@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { FULL, hasPackage } from "./sites.ts";
 import { openPage } from "@paidia/core/testing";
@@ -57,7 +58,13 @@ test("Rocq checks a document, answers hover, and shows a diagnostic", async ({ p
   expect(failed.status).toBe("error");
   expect(failed.text).toContain("diagnostics+json");
 
-  // Neither needed the Standard Library (24.7 MB), and all went well.
+  await expectVerdicts(page, "rocq", "playground:///rocq/check.v", {
+    code: "Theorem right : forall n, n + 0 = n.\nProof. induction n; simpl; congruence. Qed.\nTheorem gap : 1 = 1.\nProof. Admitted.\n",
+    tests: "Theorem right : forall n, n + 0 = n. Admitted.\nTheorem gap : 1 = 1. Admitted.\n",
+    verdicts: ["ok right", "FAIL gap: It has no proof: it is an axiom, or admitted."],
+  });
+
+  // None needed the Standard Library (24.7 MB), and all went well.
   const before = bytes;
   expect(before).toBeGreaterThan(14_000_000);
   expect(before).toBeLessThan(17_000_000);

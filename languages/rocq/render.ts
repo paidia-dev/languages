@@ -38,7 +38,7 @@ export interface Rendered {
   items: { id?: string; kind: string; data: unknown }[];
 }
 
-const INFORMATION = 3;
+export const INFORMATION = 3;
 
 /**
  * A message of Rocq's in plain words. `psatz` needs a solver, which the browser's Rocq does not have
@@ -60,7 +60,7 @@ export function plain(message: string): string {
  *
  * `firstLine` is where the reader's code starts, after the page's own lines, and `lines` how many
  * the document has: output of the page's lines is not shown, output of what follows the document
- * (tests) is, and a problem in what follows is placed at the document's end, since it has no
+ * is, and a problem in what follows is placed at the document's end, since it has no
  * place in the text. Of messages longer than `MOST_RUN` it shows a part of each command's
  * (languages/_remote/messages.ts).
  */

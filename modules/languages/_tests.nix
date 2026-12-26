@@ -5,7 +5,7 @@
 #   example extension   the example "Tests": examples/tests.<extension>, what it prints, its tests and
 #                       their verdicts
 #   shared              the files of languages/ that a worker with `check' imports
-#   check config { id, package, directory ? id, arguments ? "" }
+#   check config { id, package, directory ? id, arguments ? "", task ? config.npmTask }
 #                       checks.<id>-tests: languages/<directory>/tests.check.ts on the package
 {
   output = timeoutMs: {
@@ -39,8 +39,10 @@
       package,
       directory ? id,
       arguments ? "",
+      # `config.remoteTask', for a package that runs on a remote.
+      task ? config.npmTask,
     }:
-    config.npmTask {
+    task {
       name = "${id}-tests";
       full = true;
       files = [

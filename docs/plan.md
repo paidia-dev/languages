@@ -694,7 +694,8 @@ through a remote (L46).
   tests, is checked again as a hidden copy with a `#eval` after it. That `#eval` sets
   `IO.setStdin` to the input, calls `main` with the arguments, and fails on a non-zero exit
   code. A document with errors is not run. **Amended 2026-12-25 (L85):** a copy is checked only for the
-  tests, and `main` runs in a process of its own.
+  tests, and `main` runs in a process of its own. **Amended 2026-12-26 (L92):** Run takes no tests; the output `check`
+  has them.
 - **The jail.** The limits are 2048 MiB of memory and 1200 CPU seconds, with
   `LEAN_NUM_THREADS=2`. Measured with three documents open: about 11 threads and 100 to 180 MiB
   (PSS) per document, over a base of 14 threads and 470 MiB. The session may have 330 processes and
@@ -4982,7 +4983,8 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 that names a missing part of JUnit fails alone.
 
 **Amended 2026-12-26 (L92).** A test that its author switched off has a verdict in every language, with the
-reason: Ruby, Elixir, Prolog, Python, Java, JavaScript and Scheme left it out before.
+reason: Ruby, Elixir, Prolog, Python, Java, JavaScript and Scheme left it out before. ClojureScript, Erlang,
+Uiua and Nix have a page's tests, and Lean and Rocq a verdict for each theorem that the page names.
 
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 
@@ -6076,3 +6078,38 @@ reader saw the files, and an `import` of one failed.
     error ends them all. So the worker compares them, by the same rule and in the file's order, and starts Nix again
     after an error. `lib.runTests` hands its set on for the tests' file alone. A test that an
     expression throws is `(builtins.tryEval …).success`; there is no `expectedError` of nix-unit.
+- **What a proof rests on.** A tick beside a proof must mean more than that the prover took the text: `sorry` and
+  an axiom of the reader's own are taken too. The page names theorems with their statements, in the prover's own
+  words and with the gap where the reader's proof goes. Each has a verdict. It fails on a gap, an axiom that
+  the page does not allow, or another statement, also through an imported file. The prover says what a proof rests
+  on; the text is not searched, but for one option of Rocq's. The axioms of the page's hidden lines are allowed, and those that its tests ask
+  the prover about.
+  - **Lean.** The tests are `theorem name : statement := sorry`, with the definitions that the statements need; the
+    form is that of `leanprover/comparator`. Lean makes a module of the reader's text, and
+    `languages/lean/judge.lean` looks at it in processes where nothing of the reader's runs. There are two, one after
+    the other, for the page and for the text: a second environment in one process copies Lean's modules, which with
+    `import Lean` takes more than the jail's 2 GiB. The kernel checks each
+    declaration again (`Environment.replay`), so one that a command put past it is refused. The page's
+    text is read on its own, so the reader's notation does not change what it asks. A definition
+    in the tests must be the reader's too, as it is written: one that only computes to the same is refused. The helpers that
+    Lean makes for it may have other names, which depend on what comes before. Lean's three axioms (`propext`,
+    `Classical.choice`, `Quot.sound`) are allowed, and `#print axioms name` in the tests allows those of `name`.
+    `native_decide` adds an axiom for each use, so a proof by it fails. A check takes about 2.5 s, and 4.5 s with `import Lean`.
+  - **Rocq**, in the browser and on a remote. The tests are `Theorem name : statement. Admitted.`, or a `Parameter`.
+    Rocq checks one hidden document: the page's hidden lines, the tests in a module of a name that nobody knows, the
+    reader's text in another, and a `Print Assumptions name` for each (`languages/rocq/proofs.ts`). The page's module comes
+    first and ends with a module type for each theorem, which the reader's module must have. So the kernel compares the
+    statements, and no notation or coercion of the reader's has a part in it.
+    The statement may be another one that Rocq computes to the same. Where the two read alike and are not the same, the
+    verdict says that the same words mean something else: so too for a function that the page has as a `Parameter`,
+    and for a proof under `Set Universe Polymorphism`. A section, module or proof that the reader leaves open
+    is closed before that; a theorem in it is then another one, or missing. An inductive type that
+    a statement names must be in the hidden lines, since two types of one text are two types; a function
+    may be in the tests too. `Print Assumptions name` in the tests allows the axioms of `name`. A proof made while a check of
+    Rocq's was off (`Unset Guard Checking`) fails. The one thing searched for in the text is `Universe … Checking`: Rocq 9.1
+    does not tell of a proof made without it, nor switches it on again. A text that has these words fails. A check takes about three runs.
+  - **Run takes no tests** any more in both: it put them after the reader's text, where they would now collide with it.
+  - **The other provers** (L67 has none of them). Abella, Twelf, Rzk and Agda have no command that prints what a proof
+    rests on, and a search in the text would miss an imported file and what a notation hides.
+- **Not there still:** C#, F#, PHP, Lua, R, Standard ML and Shell. None brings a test tool with it: its people take a library
+  (xUnit, PHPUnit, busted, testthat, bats), each one more thing to bundle and keep, as L67 says for its own list.

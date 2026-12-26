@@ -57,6 +57,8 @@ interface Harness {
     host: string,
     options?: { code?: string; remote?: boolean },
   ): Promise<void>;
+  /** Gives the playground in `#<host>` other code, or a page's tests. */
+  update(host: string, changes: { code?: string; tests?: string }): void;
   /** The server's hover for a position of an open document, as the editor asks. */
   hover(id: string, uri: string, line: number, character: number): Promise<unknown>;
   state(id: string): Engine["state"];

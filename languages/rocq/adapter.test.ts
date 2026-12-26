@@ -212,11 +212,11 @@ describe("the adapter", () => {
     ["was closed", "the document was closed", (t: ReturnType<typeof harness>) => t.close()],
   ])("answers a request whose document %s meanwhile:", (_, message, happen) => {
     const goals = { output: "goals", range: { start: at, end: at } };
-    const files = { output: "run", tests: "Check 1." };
+    const other = { output: "run", textDocument: { uri, text: "Check 1." } };
     const detail = { output: "goals", item: "goals@0:0", tag: "0.0:x" };
     it.each([
       ["a run", "playground/produce", { output: "run" }, "coq/getDocument"],
-      ["a run with tests", "playground/produce", files, "coq/getDocument"],
+      ["a run of another text", "playground/produce", other, "coq/getDocument"],
       ["goals", "playground/produce", goals, "proof/goals"],
       ["a step", "playground/step", { to: "next" }, "coq/getDocument"],
       ["a name's detail", "playground/inspect", detail, "proof/goals"],
@@ -380,7 +380,7 @@ describe("the adapter", () => {
       });
     const begun = () => t.heard("playground/items");
     run(2);
-    run(3, { tests: "Check 2." });
+    run(3, { textDocument: { uri, text: "Check 2." } });
     expect(begun()).toEqual([]);
     t.progress(0);
     t.publish();

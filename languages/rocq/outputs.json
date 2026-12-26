@@ -14,5 +14,16 @@
     "triggers": ["run"],
     "timeoutMs": 120000,
     "kinds": ["text/plain", "application/vnd.playground.diagnostics+json"]
+  },
+  {
+    "id": "check",
+    "title": "Tests",
+    "tests": true,
+    "triggers": ["run"],
+    "timeoutMs": 120000,
+    "kinds": [
+      "application/vnd.playground.verdicts+json",
+      "application/vnd.playground.diagnostics+json"
+    ]
   }
 ]

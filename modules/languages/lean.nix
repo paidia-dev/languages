@@ -21,6 +21,8 @@
 #   checks.lean-examples       what the kit does not ask: every example twice, the goals with
 #                              tags, a tag's detail, what Lean still checks, input and arguments
 #                              (languages/lean/verify.ts, through a loopback remote too)
+#   checks.lean-tests          the verdicts on a page's proofs: a gap, an axiom, another statement, also
+#                              through an imported module (languages/lean/tests.check.ts)
 #   checks.lean-native         the oracle: each example's messages from `lean --json`, and
 #                              `main`'s output from `lean --run`, equal the package's
 #
@@ -30,7 +32,7 @@
 # `$/lean/fileProgress` is what is still checked, the goals come from Lean's RPC with each
 # subexpression a tag, in one RPC session per document. One worker serves `lsp` and
 # `outputs`: the server holds the environment. A document that defines `main` is run by `lean --run`,
-# a process of its own (program.ts). The adapter imports nothing of Node, so a browser build of Lean
+# a process of its own (program.ts). `check` judges a page's proofs, also apart (judge.lean). The adapter imports nothing of Node, so a browser build of Lean
 # (the framework's threaded variants) will serve it unchanged; only remote.ts and program.ts are
 # Node's.
 #
@@ -44,7 +46,7 @@
 #
 # Why on a remote: every browser build of Lean needs threads (SharedArrayBuffer), and Lean's
 # server spawns a process per document (the framework's D21). The jail's limits: 2 GiB of
-# memory (Init and Std are mapped from the store: ~640 MB), 1200 CPU seconds, 330 processes
+# memory (Init and Std are mapped from the store: ~640 MB; the check of a page's proofs with `import Lean`: ~1.5 GB), 1200 CPU seconds, 330 processes
 # and threads (`pids`), and `LEAN_NUM_THREADS` 2, with which a document takes about 11.
 # `TZ` names a zone file: the server's log stamps local time, and a jail has no /etc/localtime.
 {
@@ -58,6 +60,7 @@ let
   # What a session may have of processes and threads, of which `lean-examples' takes three quarters at most.
   pids = 330;
   outputs = lib.importJSON (root + "/outputs.json");
+  tests = import ./_tests.nix;
   source = lib.importJSON (root + "/source.json") // {
     inherit outputs;
   };
@@ -222,6 +225,8 @@ in
           name = "lean-remote";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+            (root + "/judge.lean")
+            tests.shared
             ../../languages/ended.ts
             ../../languages/_remote/child.ts
             ../../languages/_remote/messages.ts
@@ -315,6 +320,12 @@ in
           package = lean;
           files = [ (root + "/verify.ts") ];
           script = "node languages/lean/verify.ts ${lean} --pids ${toString pids}";
+        };
+
+        lean-tests = tests.check config rec {
+          id = "lean";
+          package = self.engines.lean pkgs { sources.Facts = root + "/fixtures/Facts.lean"; };
+          task = args: config.remoteTask (args // { inherit package; });
         };
 
         lean-native = config.remoteTask {

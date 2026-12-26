@@ -40,5 +40,6 @@
       expected = "examples/error.expected";
       status = "error";
     }
+    ((import ../_tests.nix).example "v")
   ];
 }
