@@ -191,7 +191,7 @@ the site in that one command. Then, on a page:
 ${
   built.bytes > CDN_LIMIT
     ? `The package is ${megabytes} MB unpacked, and jsDelivr serves none over 150 MiB. Serve it from your own server, as above.`
-    : `A page [with no build](${FRAMEWORK}/blob/main/docs/sites.md#from-a-cdn-with-no-build) names the package on
+    : `A page [with no build](${FRAMEWORK}/blob/main/docs/cdn.md) names the package on
 the script tag, with the hash of this version's \`cdn/index.json\`:
 
     data-sources="https://cdn.jsdelivr.net/npm/${name}@${version}/cdn/ ${built.integrity}"

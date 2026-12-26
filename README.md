@@ -261,7 +261,7 @@ the road is Nix.**<!-- /unpublished -->
    Apache, Cloudflare and Netlify. The framework's `docs/hosts.md` says how, also for a host that sends
    none.
 
-The framework's `docs/sites.md` goes on from there, and also says how a page takes the packages from a CDN
+The framework's `docs/sites.md` goes on from there, and its `docs/cdn.md` says how a page takes the packages from a CDN
 with no build. jsDelivr serves all of them but Go, which is over its 150 MiB for a package.
 [docs/npm.md](docs/npm.md) has the packages' sizes and versions.
 
