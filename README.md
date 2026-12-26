@@ -348,8 +348,9 @@ both. Most toolchains are pinned in their language's module. `outdated` prints f
 here, the newest one and where it asked, and changes nothing; `outdated ruby php` asks for these only.
 
 `nix build .#npm-packages` builds the npm packages, and `npm-release` writes their versions for a release
-([docs/npm.md](docs/npm.md)). A tag of the author's stages them on npm, and `npm-staged` compares what is
-staged with the archives built here, before the author approves it.
+([docs/npm.md](docs/npm.md)). A tag of the author's stages them on npm and makes a draft of the release on
+GitHub. `npm-staged` compares both with what is built here, before the author approves the versions and
+publishes the draft.
 
 `nix build .#site` builds the site of examples (`site/`). `cache-push` pushes what a site
 fetches to the binary cache, after `main` moves: the packages, and the parts that a package with

@@ -88,25 +88,41 @@ So a site moves both in one command, which each package's README says.
    frame documents changes no language's files: name every package then.
 2. Read the diff of `npm/releases.json`, run `check`, commit, and push `main`. Run `cache-push`, as the
    workflow takes the engines from the cache.
-3. Push the tag at that commit. `.github/workflows/release.yml` builds the packages again, compares them
-   with their rows, and stages them on npm. Nobody can install a staged version yet.
-4. At the tag's commit, logged in to npm, run `npm-staged npm-2027-01-31`. It downloads each staged
-   archive and compares it with the one built here. It ends with 0 only when every version of the tag is
-   staged, or published already, with the archive built here, and no other version of a language waits.
-   npmjs.com shows a SHA-1 for a staged version, and no sha512 to compare with `INTEGRITY`.
-5. Approve them on npmjs.com, which asks for the second factor. It takes up to 100 versions at once.
+3. Push the tag at that commit. `.github/workflows/release.yml` builds the packages again and compares
+   them with their rows. A reviewer lets the job `publish` run, which stages them on npm. Nobody can install a
+   staged version yet. The last job makes a draft of the release on GitHub, which readers do not see.
+4. When all three jobs are done, at the tag's commit, logged in to npm and to GitHub (`gh auth login`), run
+   `npm-staged npm-2027-01-31`. It downloads each staged archive and the draft, and compares them with what
+   is built here. It ends with 0 only when all of this holds:
+   - Every version of the tag is staged under the dist-tag `latest`, or published already, with the archive
+     built here. No other version of a language waits. (npmjs.com shows a SHA-1 for a staged version, and
+     no sha512 to compare with `INTEGRITY`.)
+   - The draft has the text and the `SHA512SUMS` that are made here, and no other file.
+5. Only if it ends with 0: approve on npmjs.com the versions it lists. npm asks for the second factor, and
+   takes up to 100 versions at once.
+6. Then publish the draft, with the button on its page or with this:
 
-`npm-staged` reads `npm stage list --json` and what `npm stage download` writes, by the code of npm 11.19.
-It has run against a stand-in for npm only. The versions staged by hand before the first release (below)
-are the first real ones: look at its output for them with care.
+   ```bash
+   gh release edit npm-2027-01-31 --draft=false --repo paidia-dev/languages
+   ```
+
+`npm-staged` reads `npm stage list --json` and what `npm stage download` writes, by the code of npm 11.19,
+and the draft with `gh release view` and `gh release download`. It has run against stand-ins for both only.
+The versions staged by hand before the first release (below) are the first real ones, and the draft of the
+first tag is the first real one: look at its output for them with care.
 
 **If npm refuses a package**, the job stages the others and fails at its end. Its log names the ones left
-out, and there is no release on GitHub yet. A staged version cannot be staged again, so first do the
-steps 4 and 5 for the ones that were staged; `npm-staged` names the ones that are missing, and ends with
-1 for them. Then mend the cause, such as a name without its trusted publisher, and run the failed jobs
-again on GitHub. The job leaves alone each version that is published with the same archive, stages the
-rest, and the release on GitHub follows. Then do the steps 4 and 5 for the rest: `npm-staged` ends with 0
-now. The workflow keeps its archives for 7 days; after that run all its jobs again, not the failed ones
+out, and there is no draft on GitHub yet. A staged version cannot be staged again, so first approve the ones
+that were staged:
+
+1. Run `npm-staged`. It ends with 1, and names the versions that are missing and the missing draft. If it
+   names anything else, approve nothing. Otherwise approve the versions it lists.
+2. Mend the cause, such as a name without its trusted publisher, and run the failed jobs again on GitHub.
+   The job leaves alone each version that is published with the same archive and stages the rest, and the
+   last job makes the draft.
+3. Do the steps 4 to 6 for the rest: `npm-staged` ends with 0 now.
+
+The workflow keeps its archives for 7 days; after that run all its jobs again, not the failed ones
 alone.
 
 ## Before the first release
@@ -123,7 +139,8 @@ maintainer's computer, with npm 11.15 or newer:
    for file in "$tarballs"/*.tgz; do npm stage publish "$file" --access=public; done
    ```
 
-   Run `npm-staged` with the tag here too: it has to end with 0.
+   Run `npm-staged` with the tag here too. It ends with 1, as no workflow has made a draft yet, and the
+   missing draft has to be the only thing it names.
 
 3. Trust the workflow for each name. npm asks for the second factor once, and "skip for the next 5 minutes"
    covers the rest:
@@ -140,9 +157,9 @@ maintainer's computer, with npm 11.15 or newer:
    provenance.
 5. On GitHub, make the environment `npm` with the maintainer as required reviewer and the tags `npm-*`
    alone, and a tag ruleset on `npm-*`. The head of the workflow lists these settings.
-6. Push the tag and approve the versions, the steps 3 to 5 of a release, within two days of step 3 here.
-   npm drops a trusted publisher whose first publish does not succeed within two days, and its page does
-   not say that staging alone counts.
+6. Push the tag, compare, approve the versions and publish the draft, the steps 3 to 6 of a release, within
+   two days of step 3 here. `npm-staged` has to end with 0 this time. npm drops a trusted publisher whose
+   first publish does not succeed within two days, and its page does not say that staging alone counts.
 
 ## A new language
 
@@ -150,4 +167,6 @@ It gets its package from the list of ids. Add its size to `npm/sizes.json` (abov
 under a licence that asks for the source (GPL, LGPL, MPL, EPL, EUPL), the language's module writes
 `<name>.SOURCE.txt` with `modules/languages/_source.nix`; the check says so when it is missing. Give each
 library that its toolchain links a row in `npm/licences.ts`, if it has none (above). A new name on npm
-also takes the steps 2 to 4 of the first release, for its own archive alone.
+also takes the steps 2 to 4 of the first release, for its own archive alone. In step 2, `npm-staged` goes
+over the whole tag. If the release has other packages too, it also names each of them as not staged, since
+the workflow has yet to stage them. Nothing else may stand there but the missing draft.

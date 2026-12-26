@@ -15,7 +15,8 @@
 # `rocq-server' and `lean' run on a remote only and have none. A package's version is that of its row in
 # npm/releases.json, which the dev shell's `npm-release' writes; before the first release it is 1.0.0.
 # Nothing here publishes: a tag does (.github/workflows/release.yml), and it is the author's to push.
-# `npm-staged' then compares what waits on npm for approval with the archives built here.
+# `npm-staged' then compares what waits on npm for approval, and the draft on GitHub, with what is built
+# here.
 {
   cp,
   inputs,
@@ -133,7 +134,7 @@ in
         {
           category = "maintain";
           name = "npm-staged";
-          help = "compare the versions staged on npm for a release with the archives built here, before approving them: npm-staged npm-<date>";
+          help = "compare the versions staged on npm for a release, and its draft on GitHub, with what is built here, before approving and publishing them: npm-staged npm-<date>";
           command = ''
             cd "$PRJ_ROOT"
             archives=$(nix build --no-link --print-out-paths .#npm-tarballs)

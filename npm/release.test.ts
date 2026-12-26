@@ -7,7 +7,19 @@ import {
   type Manifest,
   readme,
 } from "./package.ts";
-import { differences, integrity, prepare, type Rows, released, staged } from "./release.ts";
+import {
+  differences,
+  integrity,
+  notes,
+  prepare,
+  type Release,
+  type Rows,
+  released,
+  releaseProblems,
+  type Staged,
+  staged,
+  sumsOf,
+} from "./release.ts";
 
 const manifest: Manifest = {
   id: "lua",
@@ -136,8 +148,13 @@ describe("what waits on npm for approval", () => {
     "npm-2027-01-31",
   );
   const bytes = (text: string) => new TextEncoder().encode(text);
-  const lua = { id: "1", packageName: "@paidia/lang-lua", version: "1.0.0" };
-  const compare = (items: (typeof lua)[], download = "built", published?: string) =>
+  const lua: Staged = {
+    id: "1",
+    packageName: "@paidia/lang-lua",
+    version: "1.0.0",
+    tag: "latest",
+  };
+  const compare = (items: Staged[], download = "built", published?: string) =>
     staged(
       rows,
       items,
@@ -152,6 +169,18 @@ describe("what waits on npm for approval", () => {
       "@paidia/lang-lua@1.0.0 1: its archive is not the one built here",
     ]);
     expect(compare([]).wrong).toEqual(["@paidia/lang-lua@1.0.0: not staged"]);
+  });
+
+  it("is under the dist-tag `latest`", () => {
+    const { tag: _, ...untagged } = lua;
+    expect(compare([{ ...lua, tag: "next" }])).toEqual({
+      same: [],
+      done: [],
+      wrong: ["@paidia/lang-lua@1.0.0 1: its dist-tag is next, not latest"],
+    });
+    expect(compare([untagged]).wrong).toEqual([
+      "@paidia/lang-lua@1.0.0 1: its dist-tag is not given, not latest",
+    ]);
   });
 
   it("is right where it is published with the archive built here, and wrong with another", () => {
@@ -174,6 +203,44 @@ describe("what waits on npm for approval", () => {
     expect(compare(more).wrong).toEqual([
       "@paidia/lang-lua@9.0.0 2: staged, and the tag publishes no such version",
     ]);
+  });
+});
+
+describe("the draft on GitHub", () => {
+  const rows = prepare({}, built("a"), "npm-2027-01-31", "1.0.0", new Map());
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const made = {
+    text: notes(released(rows, "npm-2027-01-31")),
+    sums: sumsOf(["paidia-lang-lua-1.0.0.tgz", "paidia-lang-go-1.0.0.tgz"], bytes),
+  };
+  const draft: Release = { body: made.text, assets: ["SHA512SUMS"], sums: made.sums };
+
+  it("has the text and the sums that are made here", () => {
+    expect(releaseProblems(draft, made)).toEqual([]);
+    // As GitHub's editor saves it.
+    const saved = made.text.trimEnd().replaceAll("\n", "\r\n");
+    expect(releaseProblems({ ...draft, body: saved }, made)).toEqual([]);
+    expect(made.sums.split("\n").map((line) => line.slice(128))).toEqual([
+      "  paidia-lang-go-1.0.0.tgz",
+      "  paidia-lang-lua-1.0.0.tgz",
+      "",
+    ]);
+  });
+
+  it("is wrong with another text, other sums, another file, or where there is none", () => {
+    expect(releaseProblems({ ...draft, body: made.text.replace("5.5.1", "5.5.2") }, made)).toEqual([
+      expect.stringMatching(
+        /^the text of the release on GitHub .* from its line 3: .* 5\.5\.2 \|$/,
+      ),
+    ]);
+    expect(releaseProblems({ ...draft, body: `${made.text}more` }, made)).toHaveLength(1);
+    expect(releaseProblems({ ...draft, body: "" }, made)).toHaveLength(1);
+    expect(releaseProblems({ ...draft, sums: made.sums.replace(/^./, "x") }, made)).toEqual([
+      "SHA512SUMS of the release on GitHub is not that of the archives built here",
+    ]);
+    expect(releaseProblems({ ...draft, assets: ["SHA512SUMS", "a.tgz"] }, made)).toHaveLength(1);
+    expect(releaseProblems({ ...draft, assets: [], sums: undefined }, made)).toHaveLength(1);
+    expect(releaseProblems(undefined, made)).toHaveLength(1);
   });
 });
 

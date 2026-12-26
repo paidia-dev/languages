@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const REPOSITORY = "https://github.com/paidia-dev/languages";
+export const REPOSITORY = "https://github.com/paidia-dev/languages";
 const FRAMEWORK = "https://github.com/paidia-dev/paidia";
 
 /**

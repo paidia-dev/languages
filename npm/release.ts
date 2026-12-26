@@ -12,12 +12,17 @@
  *   node npm/release.ts check <packages> <tag>
  *       whether each of them is what its row says, as built from the tag's commit
  *   node npm/release.ts notes <tag>
- *       what the tag publishes, in Markdown, for the release on GitHub
+ *       what the tag publishes, in Markdown: the text of the release on GitHub, which the workflow
+ *       gives its draft
  *   node npm/release.ts staged <archives> <tag>
- *       whether what waits on npm for approval is what was built here: downloads each staged version of
- *       the tag (`npm stage list' and `download', as the maintainer who is logged in) and compares it
- *       with its archive. One that is published already, after a release that failed in part, is compared
- *       by its integrity (`npm view'). The dev shell's `npm-staged' builds the archives and runs it.
+ *       whether what a release would publish is what was built here, before a maintainer approves it:
+ *       the versions that wait on npm, and the draft on GitHub. Runs as the maintainer who is logged in
+ *       to npm and to GitHub (`gh`). It downloads each staged version of the tag (`npm stage list' and
+ *       `download'), compares it with its archive, and holds it to the dist-tag `latest'. One that is
+ *       published already, after a release that failed in part, is compared by its integrity
+ *       (`npm view'). Of the draft it compares the text, and `SHA512SUMS', its one file. It exits 1 for a
+ *       difference or for something that is missing, and it approves and publishes nothing. The dev
+ *       shell's `npm-staged' builds the archives and runs it.
  *
  * `<packages>' is a directory with a package in `<id>/' each (`nix build .#npm-packages'), `<archives>'
  * one with their `.tgz' (`nix build .#npm-tarballs').
@@ -27,7 +32,15 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Built, type Manifest, majorOf, needed, type Row, read } from "./package.ts";
+import {
+  type Built,
+  type Manifest,
+  majorOf,
+  needed,
+  REPOSITORY,
+  type Row,
+  read,
+} from "./package.ts";
 
 export type Rows = Record<string, Row>;
 const LEVELS = ["patch", "minor", "major"] as const;
@@ -129,7 +142,12 @@ export interface Staged {
   id: string;
   packageName: string;
   version: string;
+  /** The dist-tag that it takes when it is approved. */
+  tag?: string;
 }
+
+/** The dist-tag of every version, as the workflow gives it: none here is a prerelease. */
+const DIST_TAG = "latest";
 
 /** The integrity of an archive, as npm shows it for a published version (`dist.integrity`). */
 export const integrity = (bytes: Uint8Array): string =>
@@ -139,7 +157,7 @@ export const integrity = (bytes: Uint8Array): string =>
  * What waits on npm against what was built here. `same` are the versions of the tag whose staged
  * archive is the one built, with the id to approve, and `done` the ones that are published with it
  * already. `wrong` is what must not be approved: a version of the tag that is neither, or whose archive
- * differs, and a staged version of a language that the tag does not publish. `published` gives the
+ * or dist-tag differs, and a staged version of a language that the tag does not publish. `published` gives the
  * integrity of a version on npm, if it is there.
  */
 export function staged(
@@ -166,7 +184,11 @@ export function staged(
       else wrong.push(`${spec}: published, and its archive is not the one built here`);
     } else
       for (const item of found)
-        if (integrity(download(item.id)) === integrity(built)) same.push(`${spec} ${item.id}`);
+        if (item.tag !== DIST_TAG)
+          wrong.push(
+            `${spec} ${item.id}: its dist-tag is ${item.tag ?? "not given"}, not ${DIST_TAG}`,
+          );
+        else if (integrity(download(item.id)) === integrity(built)) same.push(`${spec} ${item.id}`);
         else wrong.push(`${spec} ${item.id}: its archive is not the one built here`);
   }
   for (const item of items)
@@ -177,6 +199,55 @@ export function staged(
   return { same, done, wrong };
 }
 
+/** A release on GitHub: its text, the names of its files, and its `SHA512SUMS` if it has one. */
+export interface Release {
+  body: string;
+  assets: readonly string[];
+  sums: string | undefined;
+}
+
+/**
+ * `SHA512SUMS` of these archives, as the workflow's `sha512sum -- *.tgz` writes it. They are read one
+ * after another: those of all languages have hundreds of megabytes.
+ */
+export const sumsOf = (files: readonly string[], read: (file: string) => Uint8Array): string =>
+  files
+    .toSorted((a, b) => (a < b ? -1 : 1))
+    .map((file) => `${createHash("sha512").update(read(file)).digest("hex")}  ${file}\n`)
+    .join("");
+
+/** What of the release on GitHub is not what is made here: its text, its sums, a file more or less. */
+export function releaseProblems(
+  release: Release | undefined,
+  made: { text: string; sums: string },
+): string[] {
+  if (release === undefined)
+    return ["GitHub has no draft of the release: the workflow makes it last"];
+  // GitHub's editor ends lines with CR LF.
+  const plain = (text: string) => text.replaceAll("\r\n", "\n").trimEnd();
+  const problems: string[] = [];
+  if (release.assets.join() !== "SHA512SUMS")
+    problems.push(
+      `the release on GitHub holds ${release.assets.join(", ") || "no file"}, not SHA512SUMS alone`,
+    );
+  if (release.sums !== undefined && release.sums !== made.sums)
+    problems.push("SHA512SUMS of the release on GitHub is not that of the archives built here");
+  const expected = plain(made.text).split("\n");
+  const lines = plain(release.body).split("\n");
+  const at = Array.from({ length: Math.max(expected.length, lines.length) }).findIndex(
+    (_, i) => expected[i] !== lines[i],
+  );
+  if (at >= 0)
+    problems.push(
+      `the text of the release on GitHub is not the one made here, from its line ${at + 1}: ${lines[at] ?? "(it ends)"}`,
+    );
+  return problems;
+}
+
+/**
+ * The text of a release on GitHub, a row for each package: about 7,000 characters with all 65, of the
+ * 125,000 that GitHub takes.
+ */
 export const notes = (rows: readonly [id: string, row: Row][]) => `| Package | Version | Holds |
 |---|---|---|
 ${rows.map(([id, row]) => `| [\`@paidia/lang-${id}\`](https://www.npmjs.com/package/@paidia/lang-${id}/v/${row.version}) | ${row.version} | ${row.toolchain} |`).join("\n")}
@@ -222,22 +293,59 @@ if (import.meta.main) {
     process.stdout.write(notes(released(rows, given[0] ?? "")));
   } else if (command === "staged") {
     const [archives = "", tag = ""] = given;
+    const going = released(rows, tag);
+    const fileOf = (id: string, version: string) => `paidia-lang-${id}-${version}.tgz`;
+    const archive = (file: string) => readFileSync(join(archives, file));
+    const built = going
+      .map(([id, { version }]) => fileOf(id, version))
+      .filter((file) => existsSync(join(archives, file)));
     const scratch = mkdtempSync(join(tmpdir(), "staged-"));
-    const npm = (cwd: string, ...args: string[]) =>
-      execFileSync("npm", args, {
+    const run = (command: string, cwd: string, ...args: string[]) =>
+      execFileSync(command, args, {
         cwd,
         encoding: "utf8",
         maxBuffer: 1 << 26,
         // npm lists each archive's files on its second stream; an error still carries them.
         stdio: ["ignore", "pipe", "pipe"],
       });
+    const npm = (cwd: string, ...args: string[]) => run("npm", cwd, ...args);
+    const gh = (...args: string[]) => run("gh", scratch, "release", ...args, "--repo", REPOSITORY);
+    /** What `read` gives, or `undefined` where the command says that there is no such thing. */
+    const unless = <T>(missing: string, read: () => T): T | undefined => {
+      try {
+        return read();
+      } catch (error) {
+        if (String((error as { stderr?: unknown }).stderr).includes(missing)) return undefined;
+        throw error;
+      }
+    };
     try {
+      const found = unless(
+        "release not found",
+        () =>
+          JSON.parse(gh("view", tag, "--json", "body,assets,isDraft")) as {
+            body: string;
+            assets: { name: string }[];
+            isDraft: boolean;
+          },
+      );
+      const assets = found?.assets.map(({ name }) => name) ?? [];
+      const problems = releaseProblems(
+        found && {
+          body: found.body,
+          assets,
+          sums: assets.includes("SHA512SUMS")
+            ? gh("download", tag, "--pattern", "SHA512SUMS", "--output", "-")
+            : undefined,
+        },
+        { text: notes(going), sums: sumsOf(built, archive) },
+      );
       const { same, done, wrong } = staged(
-        released(rows, tag),
+        going,
         JSON.parse(npm(scratch, "stage", "list", "--json")) as Staged[],
         (id, version) => {
-          const file = join(archives, `paidia-lang-${id}-${version}.tgz`);
-          return existsSync(file) ? readFileSync(file) : undefined;
+          const file = fileOf(id, version);
+          return built.includes(file) ? archive(file) : undefined;
         },
         // npm writes the archive into the directory it runs in, under a name of its own.
         (stage) => {
@@ -245,28 +353,21 @@ if (import.meta.main) {
           npm(into, "stage", "download", stage);
           const [file, ...others] = readdirSync(into);
           if (file === undefined || others.length > 0)
-            throw new Error(
-              `npm stage download ${stage} wrote ${others.length + (file ? 1 : 0)} files`,
-            );
+            throw new Error(`npm stage download ${stage} did not write one file`);
           return readFileSync(join(into, file));
         },
         // npm says nothing of a version that is not there, and fails for a name that is not (E404).
-        (spec) => {
-          try {
-            return npm(scratch, "view", spec, "dist.integrity").trim() || undefined;
-          } catch (error) {
-            if (String((error as { stderr?: unknown }).stderr).includes("E404")) return undefined;
-            throw error;
-          }
-        },
+        (spec) =>
+          unless("E404", () => npm(scratch, "view", spec, "dist.integrity").trim() || undefined),
       );
       for (const spec of done) console.log(`${spec}: published already`);
       for (const line of same) console.log(line);
+      wrong.push(...problems);
       for (const problem of wrong) console.error(problem);
       if (wrong.length > 0) process.exitCode = 1;
       else
         console.log(
-          `The archives built here: ${same.length} staged versions, ${done.length} published ones`,
+          `What is built here: ${same.length} staged versions, ${done.length} published ones, and the ${found?.isDraft ? "draft" : "published release"} on GitHub`,
         );
     } finally {
       rmSync(scratch, { recursive: true, force: true });

@@ -23,9 +23,11 @@ const workflow = readFileSync(
 );
 const publish = /^ {2}publish:\n([\s\S]*?)^ {2}release:$/m.exec(workflow)?.[1] ?? "";
 
-/** A step of the job, from its name to the next step. */
-function step(name: string): string {
-  const found = publish.split(/^ {6}- /m).find((part) => part.startsWith(`name: ${name}`));
+const release = workflow.slice(workflow.search(/^ {2}release:$/m));
+
+/** A step of a job, from its name to the next step. */
+function step(name: string, job = publish): string {
+  const found = job.split(/^ {6}- /m).find((part) => part.startsWith(`name: ${name}`));
   if (found === undefined) throw new Error(`no step named ${name}`);
   return found;
 }
@@ -174,5 +176,47 @@ describe("the job that holds the OIDC token", () => {
     expect(run((d) => mkdirSync(join(d, "node_modules")))).toBe(1);
     expect(run((d) => symlinkSync("/etc/passwd", join(d, "paidia-lang-x-1.0.0.tgz")))).toBe(1);
     expect(run((d) => rmSync(join(d, "release-notes.md")))).toBe(1);
+  });
+});
+
+describe("the job that makes the release", () => {
+  /** What the job asks of `gh` where these releases are there, a line of tag and `isDraft` each. */
+  function run(...releases: string[]): string[] {
+    const gh = `gh() {
+      if [ "$2" = list ]; then printf '%s\\n' "$RELEASES"; else echo "$*"; fi
+    }`;
+    const lines = script(step("The draft", release)).join("\n");
+    const { status, stdout, stderr } = spawnSync("bash", ["-e", "-c", `${gh}\n${lines}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        GITHUB_REPOSITORY: "o/r",
+        TAG: "npm-2027-01-31",
+        RELEASES: releases.join("\n"),
+      },
+    });
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    return stdout.trimEnd().split("\n");
+  }
+  const draft =
+    "release create npm-2027-01-31 --repo o/r --draft --verify-tag --title npm-2027-01-31 --notes-file release/release-notes.md release/SHA512SUMS";
+
+  it("makes a draft, and never publishes one", () => {
+    expect(run()).toEqual([draft]);
+    // The second release of a day has its own.
+    expect(run("npm-2027-01-31.2 false", "npm-2027-01-30 true")).toEqual([draft]);
+  });
+
+  it("puts it in the place of the one that an earlier run left", () => {
+    const gone = "release delete npm-2027-01-31 --repo o/r --yes";
+    expect(run("npm-2027-01-31 true", "npm-2027-01-30 false")).toEqual([gone, draft]);
+  });
+
+  it("leaves a published release alone", () => {
+    expect(run("npm-2027-01-31 true", "npm-2027-01-31 false")).toEqual([
+      "published already: npm-2027-01-31",
+    ]);
   });
 });

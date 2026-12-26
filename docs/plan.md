@@ -5301,10 +5301,10 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   cache, Haskell's packages and Effekt's compiler differ in each build, so the workflow has to take the
   build that was tested, from the binary cache.
 - **Before approving**, `npm-staged` downloads each staged archive and compares it with the one built on the
-  maintainer's computer; it also names a staged version that the tag does not publish. npm shows a SHA-1
-  for a staged version, and nobody compares 65 by eye. With 65 names one may be refused, so a run after one
-  that failed stages what is missing, and leaves alone what is published with the same archive;
-  `npm-staged` takes that for right too.
+  maintainer's computer; it also names a staged version that the tag does not publish, and compares the draft
+  of the release on GitHub (amended below). npm shows a SHA-1 for a staged version, and nobody compares 65
+  by eye. With 65 names one may be refused, so a run after one that failed stages what is missing, and
+  leaves alone what is published with the same archive; `npm-staged` takes that for right too.
 - **Sizes.** jsDelivr's limit of 150 MiB is on a package's files unpacked, measured on 2026-12-25: it serves
   one of 154.7 million bytes unpacked, and answers 403 to one of 159.2 whose archive is 80.8, and to one of
   246 whose archive is 23.7. Go has 161 MB and is the only one over it. Its README says that a site serves
@@ -5318,6 +5318,16 @@ package and how a page takes it from a CDN; here is what a language's own adds.
 - **Checked** (`checks.npm`). npm alone, without a network, installs all archives into an empty project.
   Lua's README is then followed as it stands, command and page, with every language named in the command,
   to a program that runs in Chromium. Each address of a source is one that a browser opens.
+
+**Amended 2026-12-26: a draft, compared before it is public.** As the framework's D102 of that day. The
+workflow's last job published the release on GitHub as soon as the packages were staged, so its `SHA512SUMS`
+was public before anybody had compared a byte. It makes a draft now: it deletes one that an earlier run left,
+and leaves a published release alone. `npm-staged` compares the draft too: its whole text, its `SHA512SUMS`,
+and that it holds no other file. A missing draft is an error. It also holds each staged version to the
+dist-tag `latest`, which npm applies at the approval. The maintainer publishes the draft last. The workflow
+rests on three settings outside the repository; the fourth, the comparison, is a step of the release.
+`docs/npm.md` has the steps. The framework puts a link in place of a text that is longer than the 125,000
+characters GitHub takes; that of all 65 languages here has about 7,000 (measured), so it needs no such way out.
 
 ### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
 

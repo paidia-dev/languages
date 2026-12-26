@@ -17,24 +17,33 @@
 #             each archive with npm; it checks out nothing and runs no code of the repository. It runs
 #             the npm and Node.js named below by their store paths, called by absolute path and never
 #             put on PATH.
-#   release   `contents: write': the GitHub release from the artifact; no code of the repository
+#   release   `contents: write': the draft of the GitHub release from the artifact; no code of the
+#             repository
 # Every action is pinned to a commit, its version in a comment. The npm and Node.js of `publish' are the
 # dev shell's (flake.lock), written here as store paths (NODE_STORE, NPM_STORE) that Nix fetches from
 # cache.nixos.org; npm/release-workflow.test.ts holds them equal to the dev shell's, so a lock update
 # fails it until the paths here move. A reviewer reads the literal path as a diff.
 #
-# The release rests on four settings outside this file, the author's:
+# The release rests on three settings outside this file, the author's:
 #   1. the trusted publisher of each package may stage only: no direct publish, no dist-tag
 #   2. the environment `npm' has required reviewers and a deployment rule that allows only the
 #      tags `npm-*'
 #   3. a tag ruleset on `npm-*': only the author creates one, none moves or is deleted
-#   4. the approver runs `npm-staged <tag>' at the tag's commit, which downloads each staged archive
-#      and compares it with the one built on the approver's own computer, and only then approves the
-#      versions on npmjs.com
 #
-# A run after one that failed stages what is missing: it leaves alone a version that is published with
-# the same archive, so the maintainer approves what was staged, mends the cause, and runs the failed
-# jobs again.
+# A release, step by step (the commands are in docs/npm.md, "A release"):
+#   1. the commit with the rows of npm/releases.json, checked, on main
+#   2. its tag, pushed; a reviewer lets the job `publish' run
+#   3. when all three jobs are done, on a machine of the maintainer's and at the tag's commit:
+#      `npm-staged <tag>'. It downloads each staged archive and the draft, and compares them with what is
+#      built there (npm shows no sha512 of a staged version)
+#   4. only if it finds no difference: approve on npmjs.com the versions it lists
+#   5. then publish the draft on GitHub. Until then its sums do not stand where a site looks for them
+#      (whoever is signed in to GitHub can read them in the run's artifact, for 7 days)
+#
+# A run after one that failed stages what is missing: it leaves alone a version that is published
+# with the same archive. npm takes no second version of one that waits, so the maintainer first
+# compares what was staged (step 3 names what is missing beside it) and approves it, mends the cause,
+# and runs the failed jobs again. The last job makes the draft anew, and leaves a published release alone.
 name: release
 
 on:
@@ -196,21 +205,31 @@ jobs:
           exit "$failed"
 
   release:
-    name: The GitHub release
+    name: The draft of the GitHub release
     needs: [build, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # the GitHub release
+      contents: write # the draft
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
-      - name: The GitHub release
+      - name: The draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+          releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')
+          if grep -Fqx "$TAG false" <<< "$releases"; then
+            echo "published already: $TAG"
+            exit 0
+          fi
+          # What an earlier run left gives way.
+          grep -Fx "$TAG true" <<< "$releases" | while read -r _; do
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes < /dev/null
+          done
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "$TAG" --notes-file release/release-notes.md release/SHA512SUMS
