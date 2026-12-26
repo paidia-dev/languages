@@ -91,7 +91,15 @@ async function checkVariant(dir: string, extension: string, cases: Case[], varia
         const position = { line: leads.line - 1, character: leads.character - 1 };
         const asked = { textDocument: { uri }, position };
         const answer = await pkg.request("textDocument/definition", asked);
-        const [place] = [answer ?? []].flat() as { uri: string; range: Place["range"] }[];
+        // A place, or a link to one: a page takes both.
+        const [found] = [answer ?? []].flat() as (
+          | { uri: string; range: Place["range"] }
+          | { targetUri: string; targetSelectionRange: Place["range"] }
+        )[];
+        const place =
+          found && "targetUri" in found
+            ? { uri: found.targetUri, range: found.targetSelectionRange }
+            : found;
         const { start } = place?.range ?? { start: { line: -1, character: -1 } };
         const file = place?.uri.replace(uri.replace(/[^/]*$/, ""), "");
         const got = `${file} ${start.line + 1}:${start.character + 1}`;
