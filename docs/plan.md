@@ -486,7 +486,7 @@ as its D148 and D72 list them; no old name is kept.
   compiler, ships none; and `@types/node` 24, the runtime's major.
 - **Crates.** The Cargo locks of Typst, the Rust analysis and Gleam stay: each holds the crates of
   the toolchain release its module pins (Typst 0.15.1, the newest; rust-analyzer's crates 0.0.358,
-  where 0.0.372 is out; Gleam 1.19.2's own lock). A new release is a move of that language, with its
+  where 0.0.372 was out (0.0.373 since L82); Gleam 1.19.2's own lock). A new release is a move of that language, with its
   checks, not of its dependencies.
 - **Checks (the framework's D155).** `@paidia/core/conformance` no longer exports `Client`,
   `Router` or `startNodeWorker`: each language's own check starts its package with
@@ -3402,6 +3402,7 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   3.02 by Emscripten 6.0.9; LLVM 23.1.6's assembler for x86 and JITLink by clang with the WASI
   SDK's libraries, and with YoWASP's patch, which lets LLVM's support library do without signals
   and processes. Blink runs as an interpreter: no JIT, no threads, no `SharedArrayBuffer`.
+  **Amended 2026-12-26 (L82).** LLVM is the C package's, its release, patch and options.
 - **Two assemblers, two packages.** Books, courses and the NASM manual write
   `mov [answer], rbx`; gcc, clang and the kernel write `movq %rbx, answer(%rip)`. Neither assembler
   reads the other's text. LLVM's costs 0.5 MB more, so only a page in that syntax loads it. It has
@@ -4939,6 +4940,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
   if it fails itself. The tests are compiled and linked once. A panic, a deadlock or `os.Exit` ends the
   process, so that test fails and those after it run in a new process. `testing` has a pack of its own
   (0.5 MB, lazy), which was in the pack `net` (9.7 MB).
+  **Amended 2026-12-26 (L82).** Examples and fuzz tests run too, and a skipped test has a verdict.
 - **HUnit's names in Haskell.** GHC comes with no test library, and one more library would be in every
   reader's download. `languages/haskell/check/HUnit.hs` is 90 lines on `base`, compiled with the tests. The
   program and the tests are modules of their own: imports of one do not reach the other, and the tests see
@@ -5104,8 +5106,7 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
   `l10n/<tag>.json` from the manifest's own titles, so no package's module says anything. A word that is
   the English one is left out, and a language with no other word gets no file.
 - **What is translated:** the titles of outputs, options, their values, parts and groups. The words of
-  the framework's Check button and of its list of problems are the base of "Check", "Checks" and
-  "Problems". The name of a compiler's pass (`mem2reg`) and a flag (`-O2`) stay.
+  the framework's Check button and of its list of problems are the base of "Check" and "Problems". The name of a compiler's pass (`mem2reg`) and a flag (`-O2`) stay.
 - **One word for one thing.** The output `optimisation` of clingo and MiniZinc is now `optimization`,
   "Optimization", as the option of the compilers is spelled. Both share an entry; its note names both
   uses.
@@ -5280,7 +5281,7 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   the range. When a site that has both moves `@paidia/core` alone, npm only warns (`docs/npm.md` has the
   table), so each README says to move both in one command.
 - **The version is the package's own**, from 1.0.0. A toolchain's own is often no version for npm ("LLVM
-  23.1.6, ASim 2026-06-10"), leaves no number for a mend here, and says nothing of what a page may name. A
+  23.1.8, ASim 2026-06-10"), leaves no number for a mend here, and says nothing of what a page may name. A
   site cares for three things. Major: a name that a page can write is gone, or the package needs the
   framework's next major version. Minor: another toolchain, whose messages and results may differ, one
   more name, or a newer minor version of the framework. Patch: the rest. `~1.2.0` then keeps a toolchain,
@@ -5550,6 +5551,40 @@ with a library whose notice was missing, and most of those with a `license` that
 - **A Haskell module may have any name**, and its `main` runs; `module Foo where` ended in "Could not find
   module `Main'". GHC compiles the reader's file from its own directory, so no message, backtrace or compile
   output has a path to take out.
+
+### L82. C, C++, Rust, Go, Zig, Fortran and the assembly languages say what is so (2026-12-26)
+
+- **Go: nothing that `go test` fails by running it passes.** An `Example` with `// Output:` is judged by what it
+  prints, a `Fuzz` by the values it adds itself, each kind in a process of its own. Go's `testing` runs the
+  tests and the fuzz tests; the examples are run by our `main`, since `testing` writes what a failed one
+  printed into its report as it is, and a line of that could give another example its verdict. What `go test` refuses before it runs a file (a wrong
+  signature, `Testadd`, an output comment that is not the last) is refused in its words. The rest of `go vet`
+  does not run: its program is 3.1 MB more to download. `languages/go/functions.ts` reads the
+  functions and the comments in them, since the compiler hands out neither.
+- **A skipped test** is a verdict that has not passed, "skipped: " and the reason, in Go and Zig. No verdict
+  left a page with "Nothing to show."; a passed one, as in Zig before, counted a test that nobody ran. The
+  verdict gets a word of its own with the framework's next lock (its D237); `skipped` in `languages/checks.ts` is
+  the one place to change.
+- **"Tests"** is the title of a page's tests in every language that has them, from one row (`modules/languages/_tests.nix`).
+  Thirteen said "Checks", Zig "Tests", and Agda's "Check" is another thing: whether the text is right.
+- **Fortran**: a line that a program writes to its standard error has its end with it. The worker held the end back, as it may begin the
+  runtime's own last words; those come with theirs in one write. What Flang's parser expects at one place (`'=>'`, `'('`,
+  `'='` and `':'` for `pirnt *, i`) is one problem in the editor; the page's text of the errors stays Flang's.
+- **The assembly languages.** A program without an instruction ends with "There is no instruction to start at.", as RISC-V's and
+  MIPS's did (NASM's ended with `[object Object]`, the others with a fault at address 0). What the assembler warns of a program that it builds
+  stands before the program's output, and is a diagnostic of the run: `mov al, 300` cuts the number, and a page
+  without the editor said nothing. RARS and MARS report no warning of a program that they accept. Help on an address is in the syntax of the text.
+- **LLVM IR** marks what it says of a line: each output gives the errors and warnings of the text, what stops the
+  program and what stops the interpreter as diagnostics too, as the assembly languages do. The description says that the
+  interpreter has 17 functions of the C library: `scanf`, `fputs` and `fprintf` would each need C's streams there.
+- **One LLVM.** The assemblers of ARM and of x86-64's GNU syntax are built from the C package's source, compiler and
+  options (`modules/languages/_cc/toolchain.nix`), so C, Fortran, LLVM IR and both assemblers are 23.1.8 and move together.
+- **Rust** is 1.101.0's library and rust-analyzer's crates 0.0.373. The description and README give examples of
+  what it does not check without `cargo check`: ownership, borrows, lifetimes, variables without a value, private names,
+  operators that a type does not have, most of rustc's warnings. They say that it is not all: a type that does not exist in a
+  signature and two functions of one name pass too. `rust-examples` holds what is named, so
+  crates that learn one of them fail it. The analyzer's configuration is written out: its experimental
+  diagnostics stay on, as names and methods that do not exist are among them. Equal diagnostics at one place are given once.
 
 ### L83. Scala, Java, Erlang and Elixir: what a run shows (2026-12-26)
 
