@@ -105,7 +105,7 @@ C, C++, Fortran, LLVM IR, Python, Ruby and Zig need a browser that can suspend a
 that shows the input field says that the input must be typed before Run, and one without it says that the
 program runs without input.
 In the others a program reads what was given before Run. With nothing given, BQN, ClojureScript, Dart, Elpi,
-Forth, Idris 2, Logo, Lua, PHP, Prolog and R say once in the output that the program runs without input, when it reads.
+Forth, Idris 2, JavaScript, Logo, Lua, PHP, Prolog, R and TypeScript say once in the output that the program runs without input, when it reads.
 The run of a language that is not here takes neither yet; `docs/plan.md` L15 says what each needs.
 
 | Language | Standard input | Arguments | Asks |
@@ -125,6 +125,7 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | Scala | | the parameters of a `@main` method, or `main`'s `Array[String]` | |
 | BQN | `•GetLine`, `•term` | `•args` | |
 | Uiua | `&sc`, `&rs`, `&ru` | `&args` | |
+| JavaScript, TypeScript | `prompt()` | `process.argv` | |
 | WebAssembly | | a call of an exported function, such as `fib 10` | |
 | Nix | the argument named by `--arg-from-stdin` | the options of `nix-instantiate --eval`, such as `--argstr name value` | |
 | jq | the JSON it filters | its options | |

@@ -1,6 +1,6 @@
 /**
  * What the language services of the JavaScript and TypeScript packages know of the run
- * worker's global scope besides ECMAScript: the console, timers and workers the `run` output
+ * worker's global scope besides ECMAScript: the console, timers, workers and input the `run` output
  * provides (./execute.ts), and nothing of the DOM. The program does not run in a page.
  */
 export const ENVIRONMENT = `
@@ -29,6 +29,12 @@ declare function clearTimeout(id: number | undefined): void;
 /** Calls \`handler\` every \`timeout\` milliseconds, until the run ends. */
 declare function setInterval(handler: (...args: any[]) => void, timeout?: number, ...args: any[]): number;
 declare function clearInterval(id: number | undefined): void;
+/** Prints \`message\`, and gives the next line of the input: null after the last, \`usual\` for an empty one. */
+declare function prompt(message?: any, usual?: string): string | null;
+/** Prints \`message\`. */
+declare function alert(message?: any): void;
+/** The arguments, from \`process.argv[2]\` on. Nothing else of Node.js's is here. */
+declare var process: { readonly argv: string[]; readonly env: Record<string, string | undefined> };
 declare function queueMicrotask(callback: () => void): void;
 declare function structuredClone<T>(value: T): T;
 declare var performance: { now(): number };

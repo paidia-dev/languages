@@ -354,7 +354,7 @@ none of the old ones is kept. What changed here:
   | Elpi | `stdin`, `argv` | `std_in`; `main` with the arguments as a list of strings (L56) |
   | Java | `stdin`, `argv` | `Scanner`, `IO.readln`, `System.in`, which also ask during the run; `main`'s `String[]` (L38) |
   | OCaml, OxCaml | none | `toplevel.ml` needs `Sys_js.set_channel_filler stdin` and a `Sys.argv`, and both toplevels rebuild |
-  | JavaScript, TypeScript | none | a browser worker has no input stream: the packages need a convention first (a global the program reads), which the protocol does not name |
+  | JavaScript, TypeScript | `stdin`, `argv` | `prompt`, which gives the next line; `process.argv` from the third on, as in Node.js (L90) |
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
   | Haskell | none | `Playground.hs`, the driver, must give `Main.main` a stdin and `getArgs`; the GHC WebAssembly driver rebuilds |
   | Standard ML | none | SOSML has no `TextIO.stdIn` |
@@ -5901,8 +5901,11 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
     after that answer Agda checks its whole library again. The shim's answer has to be an option first.
 - **Asking.** C, C++, LLVM IR and Ruby ask where the browser has JSPI, as Python does (L73). LLVM IR's interpreter
   cannot wait. Erlang and Elixir ask everywhere: a read is a message to a process, which waits while the others run.
-- **Those that cannot ask say so.** BQN, ClojureScript, Dart, Elpi, Forth, Idris 2, Logo, Lua, PHP, Prolog and R tell
-  at the first read, once, that the program runs without input (`withoutInput` in `languages/ended.ts`): a program
+- **JavaScript and TypeScript** give a program what courses use: `prompt` and `alert`, as a page has them, and
+  `process.argv`, as Node.js has it. `process` has nothing else but an empty `env`: a library that looks for Node.js
+  finds none. `prompt` answers at once, so it cannot wait for a line.
+- **Those that cannot ask say so.** BQN, ClojureScript, Dart, Elpi, Forth, Idris 2, JavaScript, Logo, Lua, PHP,
+  Prolog, R and TypeScript tell at the first read, once, that the program runs without input (`withoutInput` in `languages/ended.ts`): a program
   that got the end of its input in silence looked wrong. Their examples carry an input text and arguments, as
   jq's does. `checks.no-input` runs them with and without. Not in C#, F#, Lean, Scheme, Shell and Uiua, whose
   engines tell no read; for jq, Clingo, MiniZinc and Nix the input is a file, and no program asks for a line.

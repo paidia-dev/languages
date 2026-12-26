@@ -75,6 +75,10 @@ let
       id = "run";
       title = "Output";
       triggers = [ "run" ];
+      takes = [
+        "stdin"
+        "argv"
+      ];
       kinds = [
         "text/x-ansi"
         "application/vnd.playground.table+json"
@@ -112,6 +116,12 @@ let
       file = "async";
     }
     {
+      name = "Input and arguments";
+      file = "input";
+      stdin = "examples/input.stdin";
+      argv = [ "Welcome" ];
+    }
+    {
       name = "An error";
       file = "error";
       status = "error";
@@ -136,7 +146,7 @@ let
           };
       source = {
         name = "TypeScript";
-        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own, and as in Node.js also when it has type errors. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "TypeScript 7 and its own language server, in your browser, with the transpiled JavaScript. The program runs there too, with workers of its own, and as in Node.js also when it has type errors; prompt reads its input, and process.argv has its arguments. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "ts" ];
         extensions = [
           ".ts"
@@ -223,7 +233,11 @@ let
               path = "examples/${e.file}.ts";
               expected = "examples/${e.file}.expected";
             }
-            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+            // builtins.intersectAttrs {
+              status = null;
+              stdin = null;
+              argv = null;
+            } e
           ) examples
           ++ [ (tests.example "ts") ];
         # The package's own code; TypeScript (Apache-2.0) with Go's runtime and modules (BSD-3-Clause; xxh3
@@ -286,6 +300,7 @@ in
             (tsFiles root)
             (tsFiles javascript)
             tests.shared
+            ../../languages/ended.ts
             ../../languages/gather.ts
             ../../languages/libraries.ts
             ../../languages/native-server.ts

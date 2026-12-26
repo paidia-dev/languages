@@ -66,6 +66,10 @@ let
     id = "run";
     title = "Output";
     triggers = [ "run" ];
+    takes = [
+      "stdin"
+      "argv"
+    ];
     kinds = [
       "text/x-ansi"
       "application/vnd.playground.table+json"
@@ -87,6 +91,12 @@ let
     {
       name = "An async function";
       file = "async";
+    }
+    {
+      name = "Input and arguments";
+      file = "input";
+      stdin = "examples/input.stdin";
+      argv = [ "Welcome" ];
     }
     {
       name = "An error";
@@ -118,7 +128,7 @@ let
           };
       source = {
         name = "JavaScript";
-        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "js" ];
         extensions = [
           ".js"
@@ -191,7 +201,11 @@ let
               path = "examples/${e.file}.js";
               expected = "examples/${e.file}.expected";
             }
-            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+            // builtins.intersectAttrs {
+              status = null;
+              stdin = null;
+              argv = null;
+            } e
           ) examples
           ++ [ (tests.example "js") ];
         # The package's own code, TypeScript's (Apache-2.0) and the grammar (MIT).
@@ -284,6 +298,7 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             tests.shared
+            ../../languages/ended.ts
             ../../languages/gather.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts

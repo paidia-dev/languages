@@ -164,11 +164,13 @@
                 "elpi"
                 "forth"
                 "idris2"
+                "javascript"
                 "logo"
                 "lua"
                 "php"
                 "prolog"
                 "r"
+                "typescript"
               ]
             )
           }";

@@ -12,6 +12,8 @@
  *   An error is told as Node.js tells it, with the calls it came through in the reader's text
  *   (./stack.ts), and marked at the innermost. One that names no place has no mark: a value that is no
  *   error, a syntax error that only the engine finds, an exception in one of the program's workers.
+ * - **Input.** `prompt` answers the next line of the input text, and `process.argv` has the arguments. No
+ *   line can be waited for: `prompt` is a function that answers at once, and a worker cannot stop in it.
  * - **Workers.** `new Worker(url)` starts a classic worker from a blob: URL the program made
  *   (the frame's policy allows no other, and Chromium starts no module worker from one in the
  *   frame's opaque origin). Its script is the blob's after ./worker-prelude.ts, as one blob, so
@@ -28,6 +30,7 @@
  *   docs/protocol.md §4.4).
  */
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { captureConsole, isEnvelope, type Out } from "./console.ts";
 import { errorText, inspect } from "./inspect.ts";
 import { isError, type Language } from "./language.ts";
@@ -188,6 +191,52 @@ function tried(read: () => string): string {
 export interface Program {
   js: string;
   imports: readonly Import[];
+  /** Without it there is no input and no argument. */
+  given?: Given;
+}
+
+/** What a program is given: its file's name, the lines of the input, and its arguments. */
+export interface Given {
+  name: string;
+  lines: string[];
+  argv: readonly string[];
+  /** Hears of a `prompt` that has no line left. */
+  atEnd?(): void;
+}
+
+/**
+ * What a program of a course asks its reader with, in a browser and in Node.js: `prompt` answers the
+ * next line of the input and null after the last, and `process` has the arguments and nothing else.
+ */
+function globalsOf({ name, lines, argv, atEnd }: Given, out: Out) {
+  const say = (message: unknown) => {
+    if (message !== undefined) out.print("stdout", `${message}\n`);
+  };
+  return {
+    prompt: (message?: unknown, usual?: unknown) => {
+      say(message);
+      if (lines.length === 0) atEnd?.();
+      const line = lines.shift() ?? null;
+      return line === "" && usual !== undefined ? `${usual}` : line;
+    },
+    alert: say,
+    process: { argv: ["node", name, ...argv], env: {} },
+  };
+}
+
+/** Puts `values` on the global scope; answers the function that takes them back. */
+function lend(values: object): () => void {
+  const before = Object.keys(values).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  for (const [name, value] of Object.entries(values))
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  return () => {
+    for (const [name, own] of before) {
+      Reflect.deleteProperty(globalThis, name);
+      if (own) Object.defineProperty(globalThis, name, own);
+    }
+  };
 }
 
 /** A program in the scope of its run, which has not begun. */
@@ -205,12 +254,12 @@ export interface Running {
 }
 
 /**
- * Gives a program its console, timers and workers, and `act` the program; then takes them back. The
- * answer is what nothing caught. `prelude` is the text of ./worker-prelude.ts, which the program's
+ * Gives a program its console, timers, workers, input and arguments, and `act` the program; then takes
+ * them back. The answer is what nothing caught. `prelude` is the text of ./worker-prelude.ts, which the program's
  * workers run first; without it the program has no `Worker`. It imports what the site added.
  */
 export async function perform(
-  { js, imports }: Program,
+  { js, imports, given = { name: "main", lines: [], argv: [] } }: Program,
   out: Out,
   prelude: string | undefined,
   site: SiteModules,
@@ -233,6 +282,7 @@ export async function perform(
   const restoreConsole = captureConsole(out);
   const timers = trackTimers();
   const workers = trackWorkers(prelude, out);
+  const takeBack = lend(globalsOf(given, out));
   scope.addEventListener("error", onError);
   scope.addEventListener("unhandledrejection", onRejection);
   const { real } = timers;
@@ -255,6 +305,7 @@ export async function perform(
     scope.removeEventListener("error", onError);
     scope.removeEventListener("unhandledrejection", onRejection);
     restoreConsole();
+    takeBack();
     for (const name of Object.getOwnPropertyNames(globalThis))
       if (!before.has(name)) Reflect.deleteProperty(globalThis, name);
   }
@@ -268,11 +319,12 @@ const answer = (status: "ok" | "error", data: Diagnostic[]) => ({
 
 /** The `run` output: runs the document, unless it has a syntax error. */
 export async function run(
-  { document, print, emit, signal }: ProduceContext,
+  context: ProduceContext,
   language: Language,
   prelude: string | undefined,
   site: SiteModules,
 ) {
+  const { document, print, emit, signal, stdin = "", argv = [] } = context;
   const { js, map, diagnostics } = language.transpile(document.text);
   if (diagnostics.some(isError)) return answer("error", diagnostics);
   const imports = language.importsOf(js);
@@ -281,7 +333,13 @@ export async function run(
     table: (data) => emit([{ kind: "application/vnd.playground.table+json", data }]),
   };
   let url = "";
-  const failures = await perform({ js, imports }, out, prelude, site, async (running) => {
+  const given = {
+    name: `main${language.extension}`,
+    lines: stdin === "" ? [] : stdin.replace(/\r?\n$/, "").split(/\r?\n/),
+    argv,
+    atEnd: withoutInput(context),
+  };
+  const failures = await perform({ js, imports, given }, out, prelude, site, async (running) => {
     const { load, failures, tick, pending } = running;
     url = running.url;
     await load();
