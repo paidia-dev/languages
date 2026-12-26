@@ -26,7 +26,7 @@
 #   checks.forth-standard-tests
 #       The test suite of the Forth 2012 standard.
 #
-# What is pinned and why: Gforth 1.0.0, the newest release, by its hash, from the project's own
+# What is pinned and why: Gforth, by its version and hash, from the project's own
 # server. languages/forth/gforth.patch is what WebAssembly needs, most of it in the place of
 # guard pages (L35 has a table); languages/forth/playground.c what the worker calls and what
 # Emscripten's C library lacks; languages/forth/page.fs what the image holds for a run.
@@ -42,7 +42,7 @@
 let
   root = ../../languages/forth;
 
-  version = "1.0.0";
+  version = "1.0.2";
   url = "https://net2o.de/gforth-dist/Snapshots/${version}/gforth-${version}.tar.xz";
 
   outputs = [
@@ -207,7 +207,7 @@ in
         name = "gforth-${version}";
         src = pkgs.fetchurl {
           inherit url;
-          hash = "sha256-eciAtopKmqgXtwZ8IbeazVsHFJ+tePP2MDINtBCIb6Y=";
+          hash = "sha256-TnVzhFzfOvcd9hAwQOyeVO3fca27dEpR51vA1kTdvX4=";
         };
         patches = [ (root + "/gforth.patch") ];
         patchFlags = [

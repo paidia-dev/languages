@@ -1619,7 +1619,7 @@ that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
 0.3, 0.6 and 0.3 s (16 cores, load 55), 0.4, 0.5 and 0.5 s at half a core (load 60). `timeoutMs`
 is 10 s, for the filter's own work.
 
-**Forth (`forth`).** Gforth 1.0.0, the GNU project's Forth and its current release: an engine in C,
+**Forth (`forth`).** Gforth 1.0.2, the GNU project's Forth (**amended** by L87: it was 1.0.0): an engine in C,
 and an image with every word that Gforth writes in Forth, compiled.
 
 - **Whose build.** Emscripten's, of Gforth's release. Gforth is made to be ported: for a machine it

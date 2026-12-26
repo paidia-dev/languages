@@ -217,8 +217,8 @@ export function interpret(
   if (how === 0 && !report) return failed({ message: endedWith(ended), calls: [] });
   if (how !== AT_THE_END) {
     const failure = failureOf(report ?? "", source);
-    // Gforth takes the end of the input for an error whose number is 0.
-    if (failure.message === "Success" && pastEnd)
+    // Gforth takes the end of the input for an error of the system with the number 0.
+    if (failure.message === "error #-512" && pastEnd)
       failure.message = "the program reads more than the input holds";
     const { at } = failure;
     const read = at && source.split("\n")[at.line]?.slice(0, at.to);

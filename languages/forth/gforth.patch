@@ -1,4 +1,4 @@
-What Gforth 1.0.0 needs on WebAssembly (docs/plan.md L35). Everything but the constraint in
+What Gforth 1.0.2 needs on WebAssembly (docs/plan.md L35). Everything but the constraint in
 engine.c, the two lines of main.c and the two of startup.fs stands in for memory protection,
 or for what a C library checks when memory is freed. engine/prim.i is generated from prim and
 shipped with the release: the patch changes only the generated file.
@@ -308,70 +308,70 @@ diff -ru a/engine/prim.i b/engine/prim.i
  wior = IOR(a_addr2==NULL);	/* !! Define a return code */
  if(wior)
    a_addr2 = a_addr1; /* in case of an error, keep a_addr1 */
-@@ -14460,7 +14461,7 @@
+@@ -14464,7 +14465,7 @@
  fp += 1;
  {
- #line 2657 "prim"
+ #line 2661 "prim"
 -*f_addr = r;
 +AT(f_addr) = r;
- #line 14465 "prim.i"
+ #line 14469 "prim.i"
  }
  
-@@ -14498,7 +14499,7 @@
+@@ -14502,7 +14503,7 @@
  fp += -1;
  {
- #line 2661 "prim"
+ #line 2665 "prim"
 -r = *f_addr;
 +r = AT(f_addr);
- #line 14503 "prim.i"
+ #line 14507 "prim.i"
  }
  
-@@ -14539,7 +14540,7 @@
+@@ -14543,7 +14544,7 @@
  {
- #line 2665 "prim"
+ #line 2669 "prim"
  #ifdef IEEE_FP
 -r = *df_addr;
 +r = AT(df_addr);
  #else
  !! df@
  #endif
-@@ -14586,7 +14587,7 @@
+@@ -14590,7 +14591,7 @@
  {
- #line 2674 "prim"
+ #line 2678 "prim"
  #ifdef IEEE_FP
 -*df_addr = r;
 +AT(df_addr) = r;
  #else
  !! df!
  #endif
-@@ -14628,7 +14629,7 @@
+@@ -14632,7 +14633,7 @@
  {
- #line 2682 "prim"
+ #line 2686 "prim"
  #ifdef IEEE_FP
 -r = *sf_addr;
 +r = AT(sf_addr);
  #else
  !! sf@
  #endif
-@@ -14675,7 +14676,7 @@
+@@ -14679,7 +14680,7 @@
  {
- #line 2691 "prim"
+ #line 2695 "prim"
  #ifdef IEEE_FP
 -*sf_addr = r;
 +AT(sf_addr) = r;
  #else
  !! sf!
  #endif
-@@ -18444,7 +18445,7 @@
+@@ -18448,7 +18449,7 @@
  sp += 1;
  {
- #line 3188 "prim"
+ #line 3192 "prim"
 -r = fp[u];
 +r = PICKED(fp[u],up->fp0);
- #line 18449 "prim.i"
+ #line 18453 "prim.i"
  }
  
-@@ -18813,7 +18814,7 @@
+@@ -18817,7 +18818,7 @@
  u = *(UWyde*)c_addr;
  #else
  UWyde wy;
@@ -379,17 +379,17 @@ diff -ru a/engine/prim.i b/engine/prim.i
 +memcpy((Char*)&wy, &AT(c_addr), 2);
  u = wy;
  #endif
- #line 18820 "prim.i"
-@@ -18860,7 +18861,7 @@
+ #line 18824 "prim.i"
+@@ -18864,7 +18865,7 @@
  *(UWyde*)c_addr = w;
  #else
  UWyde wy = w;
 -memcpy(c_addr, (Char*)&wy, 2);
 +memcpy(&AT(c_addr), (Char*)&wy, 2);
  #endif
- #line 18866 "prim.i"
+ #line 18870 "prim.i"
  }
-@@ -18901,7 +18902,7 @@
+@@ -18905,7 +18906,7 @@
  u = *(UTetrabyte*)c_addr;
  #else
  UTetrabyte tb;
@@ -397,26 +397,26 @@ diff -ru a/engine/prim.i b/engine/prim.i
 +memcpy((Char*)&tb, &AT(c_addr), 4);
  u = tb;
  #endif
- #line 18908 "prim.i"
-@@ -18948,7 +18949,7 @@
+ #line 18912 "prim.i"
+@@ -18952,7 +18953,7 @@
  *(UTetrabyte*)c_addr = w;
  #else
  UTetrabyte tb = w;
 -memcpy(c_addr, (Char*)&tb, 4);
 +memcpy(&AT(c_addr), (Char*)&tb, 4);
  #endif
- #line 18954 "prim.i"
+ #line 18958 "prim.i"
  }
-@@ -19118,7 +19119,7 @@
+@@ -19122,7 +19123,7 @@
  *(UOctabyte*)c_addr = w;
  #else
  UOctabyte ob = w;
 -memcpy(c_addr, (Char*)&ob, 8);
 +memcpy(&AT(c_addr), (Char*)&ob, 8);
  #endif
- #line 19124 "prim.i"
+ #line 19128 "prim.i"
  }
-@@ -19159,7 +19160,7 @@
+@@ -19163,7 +19164,7 @@
  u = *(UOctabyte*)c_addr;
  #else
  UOctabyte ob;
@@ -424,8 +424,8 @@ diff -ru a/engine/prim.i b/engine/prim.i
 +memcpy((Char*)&ob, &AT(c_addr), 8);
  u = ob;
  #endif
- #line 19166 "prim.i"
-@@ -19230,7 +19231,7 @@
+ #line 19170 "prim.i"
+@@ -19234,7 +19235,7 @@
  UTetrabyte tb[2];
  tb[1]=DHI(ud);
  tb[0]=DLO(ud);
@@ -434,7 +434,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #   endif
  #  else
  UOctabyte ob=DLO(ud);
-@@ -19294,7 +19295,7 @@
+@@ -19298,7 +19299,7 @@
  # if defined(BUGGY_LL_SIZE) || (SIZEOF_CHAR_P == 4)
  #  if (SIZEOF_CHAR_P == 4)
  UTetrabyte tb[2];
@@ -443,7 +443,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #   ifdef WORDS_BIGENDIAN
  D_IS(ud, tb[0], tb[1]);
  #   else
-@@ -19791,7 +19792,7 @@
+@@ -19795,7 +19796,7 @@
  #ifdef HAS_ATOMIC
  w2 = __atomic_exchange_n(a_addr, w1, __ATOMIC_SEQ_CST);
  #elif defined(HAS_SYNC)
@@ -452,7 +452,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  w2 = *a_addr;
  *a_addr = w1;
-@@ -19841,7 +19842,7 @@
+@@ -19845,7 +19846,7 @@
  #ifdef HAS_ATOMIC
  u2 = __atomic_fetch_add(a_addr, u1, __ATOMIC_SEQ_CST);
  #elif defined(HAS_SYNC)
@@ -461,7 +461,7 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  u2 = *a_addr;
  *a_addr += u1;
-@@ -19897,7 +19898,7 @@
+@@ -19901,7 +19902,7 @@
  __atomic_compare_exchange_n(a_addr, &uprev, unew, 0,
  			    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
  #elif defined(HAS_SYNC)
@@ -470,23 +470,23 @@ diff -ru a/engine/prim.i b/engine/prim.i
  #else
  uprev = *a_addr;
  if(*a_addr == uold) *a_addr = unew;
-@@ -19981,7 +19982,7 @@
+@@ -19985,7 +19986,7 @@
  sp += 1;
  {
- #line 3535 "prim"
+ #line 3539 "prim"
 -w2 = *a_addr;
 +w2 = AT(a_addr);
  *a_addr = w1;
- #line 19987 "prim.i"
+ #line 19991 "prim.i"
  }
-@@ -20025,7 +20026,7 @@
+@@ -20029,7 +20030,7 @@
  sp += 1;
  {
- #line 3541 "prim"
+ #line 3545 "prim"
 -u2 = *a_addr;
 +u2 = AT(a_addr);
  *a_addr += u1;
- #line 20031 "prim.i"
+ #line 20035 "prim.i"
  }
 diff -ru a/engine/signals.c b/engine/signals.c
 --- a/engine/signals.c
