@@ -5329,6 +5329,11 @@ rests on three settings outside the repository; the fourth, the comparison, is a
 `docs/npm.md` has the steps. The framework puts a link in place of a text that is longer than the 125,000
 characters GitHub takes; that of all 65 languages here has about 7,000 (measured), so it needs no such way out.
 
+**Amended 2026-12-26: what is true only before the first release** stands in README, `AGENTS.md` and `docs/`
+between `<!-- unpublished -->` and `<!-- /unpublished -->`, as in the framework's documents. `npm-release` takes such
+sentences out with their markers when it writes the rows of a release, and `checks.unit` fails while
+`npm/releases.json` names a release and a marker is left.
+
 ### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
 
 - **Lock.** `paidia` moves to the framework's `41bdb99`, and both npm locks are written again: the command

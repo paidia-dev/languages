@@ -4,7 +4,9 @@ Each language with a browser build is an npm package, `@paidia/lang-<id>`, for a
 for the maintainer: what the packages are, their versions, and how a release goes. How a site uses one is in
 the [README](../README.md#with-npm). The reasons are in [plan.md](plan.md), L74.
 
+<!-- unpublished -->
 Nothing is published yet: the first release comes with Paidia 1.0.0.
+<!-- /unpublished -->
 
 ## What there is
 
@@ -85,8 +87,9 @@ So a site moves both in one command, which each package's README says.
 1. `npm-release npm-2027-01-31` builds all packages and writes a row for each that changed, with the tag
    that publishes it. The tag is `npm-` and the date; a second one that day ends in `.2`. A package can be
    named, with a step or without: `npm-release npm-2027-01-31 lua=major rust`. A security fix in Paidia's
-   frame documents changes no language's files: name every package then.
-2. Read the diff of `npm/releases.json`, run `check`, commit, and push `main`. Run `cache-push`, as the
+   frame documents changes no language's files: name every package then. The first time, it also takes the
+   sentences out of README, `AGENTS.md` and `docs/` that say nothing is published yet.
+2. Read the diff, run `check`, commit, and push `main`. Run `cache-push`, as the
    workflow takes the engines from the cache.
 3. Push the tag at that commit. `.github/workflows/release.yml` builds the packages again and compares
    them with their rows. A reviewer lets the job `publish` run, which stages them on npm. Nobody can install a
@@ -160,6 +163,9 @@ maintainer's computer, with npm 11.15 or newer:
 6. Push the tag, compare, approve the versions and publish the draft, the steps 3 to 6 of a release, within
    two days of step 3 here. `npm-staged` has to end with 0 this time. npm drops a trusted publisher whose
    first publish does not succeed within two days, and its page does not say that staging alone counts.
+7. Two texts say that nothing of this has run, and `npm-release` leaves them, as they are true up to
+   here. Change them by hand: "Not run yet" at the head of `.github/workflows/release.yml`, and above, after the
+   steps of a release, that `npm-staged` has run against stand-ins only.
 
 ## A new language
 

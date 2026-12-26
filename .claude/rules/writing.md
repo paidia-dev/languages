@@ -48,6 +48,15 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 Code comments say what the code does and why, where the code alone does not. They do not
 describe the change that introduced them.
 
+## Until the first release
+
+A sentence that is true only while nothing is published to npm stands between
+`<!-- unpublished -->` and `<!-- /unpublished -->`: a paragraph with each marker on a line of its own,
+or a sentence with the first marker right after the word before it, never at the start of a line. It
+stands only in README, `AGENTS.md` or `docs/`, not in `docs/plan.md`. The text around it is true without it.
+`npm-release` takes them all out, and `npm/release.test.ts` fails with one left once `npm/releases.json`
+names a release.
+
 ## For LLMs
 
 `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, `.claude/skills/`:

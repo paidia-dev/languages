@@ -114,7 +114,13 @@
             export HOME=$TMPDIR
             npm test
           '';
-          sources = typescriptSources;
+          # The documents, for the sentences that are true only until the first release.
+          sources = lib.fileset.unions [
+            typescriptSources
+            ../../README.md
+            ../../AGENTS.md
+            ../../docs
+          ];
         };
 
         typecheck = config.npmTask {

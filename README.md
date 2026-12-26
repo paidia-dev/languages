@@ -188,7 +188,8 @@ site's own libraries, or several of one language.
 ### With npm
 
 Each language that runs in the browser is an npm package, `@paidia/lang-<id>`: `@paidia/lang-python`,
-`@paidia/lang-lua`. They come out with Paidia 1.0.0. **Until then nothing is on npm, and the road is Nix.**
+`@paidia/lang-lua`.<!-- unpublished --> They come out with Paidia 1.0.0. **Until then nothing is on npm, and
+the road is Nix.**<!-- /unpublished -->
 
 1. In the site's project, install the framework and a language, and write the directory that the site
    serves:

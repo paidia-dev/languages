@@ -41,9 +41,10 @@ it with `cache-push` (L7). README's table of input says which take stdin and arg
 manifest marks `lazy` comes when a worker first asks for it (the framework's D189): Go's packs after
 the first, Agda's and Rocq's standard libraries, C++'s `std`, Scala's compiler IR, LLVM IR's 64-bit
 library, and a site's Python wheels and R packages (L69). Each language in the browser is also an
-npm package, `@paidia/lang-<id>` (L74, `docs/npm.md`): built and checked, none published; the first
-release is the author's, with the framework's 1.0.0. The one workflow is that release's, never run.
-Next: nothing planned; fix-ups as consuming sites report them.
+npm package, `@paidia/lang-<id>` (L74, `docs/npm.md`), built and checked. `npm/releases.json` names
+the published ones: none before the first release, the author's, with the framework's 1.0.0. The one
+workflow is that release's<!-- unpublished -->, never run<!-- /unpublished -->. Next: nothing
+planned; fix-ups as consuming sites report them.
 
 ## Hard rules
 

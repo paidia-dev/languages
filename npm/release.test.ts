@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   asksForSource,
@@ -9,6 +10,8 @@ import {
 } from "./package.ts";
 import {
   differences,
+  documents,
+  hasUnpublished,
   integrity,
   notes,
   prepare,
@@ -19,7 +22,10 @@ import {
   type Staged,
   staged,
   sumsOf,
+  withoutUnpublished,
 } from "./release.ts";
+
+import releases from "./releases.json" with { type: "json" };
 
 const manifest: Manifest = {
   id: "lua",
@@ -241,6 +247,29 @@ describe("the draft on GitHub", () => {
     expect(releaseProblems({ ...draft, assets: ["SHA512SUMS", "a.tgz"] }, made)).toHaveLength(1);
     expect(releaseProblems({ ...draft, assets: [], sums: undefined }, made)).toHaveLength(1);
     expect(releaseProblems(undefined, made)).toHaveLength(1);
+  });
+});
+
+describe("a sentence that is true only until the first release", () => {
+  it("goes with its markers, and leaves the text around it whole", () => {
+    expect(
+      withoutUnpublished("A.<!-- unpublished --> Not\nyet.<!-- /unpublished --> B.\n\nC.\n"),
+    ).toBe("A. B.\n\nC.\n");
+    expect(
+      withoutUnpublished("A.\n\n<!-- unpublished -->\nNot\nyet.\n<!-- /unpublished -->\n\nB.\n"),
+    ).toBe("A.\n\nB.\n");
+  });
+
+  it("is in no document once npm/releases.json names a release, and before that between two markers", () => {
+    const marked = documents()
+      .map((path) => [path, readFileSync(path, "utf8")] as const)
+      .filter(([, text]) => hasUnpublished(text));
+    if (Object.keys(releases).length > 0) expect(marked.map(([path]) => path)).toEqual([]);
+    for (const [path, text] of marked) {
+      expect(hasUnpublished(withoutUnpublished(text)), path).toBe(false);
+      // A line that a comment begins is HTML to its end: Markdown in it would stand there as written.
+      expect(text, path).not.toMatch(/^ {0,3}<!-- \/?unpublished -->[^\n]/m);
+    }
   });
 });
 

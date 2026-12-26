@@ -5,8 +5,9 @@
  *
  *   node npm/release.ts prepare <packages> <tag> [<id>[=patch|minor|major]…]
  *       moves each package whose files are not those of its row, or that needs another major version
- *       of the framework, by the rule of `level`, and the ones named. The dev shell's `npm-release'
- *       builds the packages and runs it.
+ *       of the framework, by the rule of `level`, and the ones named. It also takes the sentences that
+ *       are true only until the first release out of the documents (`withoutUnpublished`). The dev
+ *       shell's `npm-release' builds the packages and runs it.
  *   node npm/release.ts list <tag>
  *       the ids that the tag publishes, one on each line
  *   node npm/release.ts check <packages> <tag>
@@ -47,6 +48,7 @@ const LEVELS = ["patch", "minor", "major"] as const;
 export type Level = (typeof LEVELS)[number];
 
 const FILE = join(import.meta.dirname, "releases.json");
+const ROOT = join(import.meta.dirname, "..");
 const TAG = /^npm-\d{4}-\d\d-\d\d(?:\.\d+)?$/;
 
 /**
@@ -253,6 +255,27 @@ export const notes = (rows: readonly [id: string, row: Row][]) => `| Package | V
 ${rows.map(([id, row]) => `| [\`@paidia/lang-${id}\`](https://www.npmjs.com/package/@paidia/lang-${id}/v/${row.version}) | ${row.version} | ${row.toolchain} |`).join("\n")}
 `;
 
+/**
+ * Whether a text has a marker of a sentence that is true only until the first release (that npm has no such
+ * package yet): it stands between `<!-- unpublished -->` and `<!-- /unpublished -->`, as in the framework.
+ */
+export const hasUnpublished = (text: string): boolean => /<!--\s*\/?unpublished\b/.test(text);
+
+/** A document without those sentences: a paragraph goes with its empty line, a sentence with its space. */
+export const withoutUnpublished = (text: string): string =>
+  text
+    .replace(/^<!-- unpublished -->\n[\s\S]*?^<!-- \/unpublished -->\n\n?/gm, "")
+    .replace(/ *<!-- unpublished -->[\s\S]*?<!-- \/unpublished -->/g, "");
+
+/** The documents that may have one: README, AGENTS.md and those of `docs/`, but for the decisions. */
+export const documents = (): string[] => [
+  join(ROOT, "README.md"),
+  join(ROOT, "AGENTS.md"),
+  ...readdirSync(join(ROOT, "docs"))
+    .filter((file) => file.endsWith(".md") && file !== "plan.md")
+    .map((file) => join(ROOT, "docs", file)),
+];
+
 if (import.meta.main) {
   const rows = JSON.parse(readFileSync(FILE, "utf8")) as Rows;
   const [command, ...given] = process.argv.slice(2);
@@ -269,6 +292,10 @@ if (import.meta.main) {
     if (!lock) throw new Error("PAIDIA_VERSION: the framework's version in flake.lock");
     const next = prepare(rows, built, tag, lock, new Map(levels));
     writeFileSync(FILE, `${JSON.stringify(next, null, 2)}\n`);
+    for (const path of documents()) {
+      const text = readFileSync(path, "utf8");
+      if (hasUnpublished(text)) writeFileSync(path, withoutUnpublished(text));
+    }
     for (const [id, row] of Object.entries(next))
       if (row.release === tag) console.log(`${id} ${rows[id]?.version ?? "new"} -> ${row.version}`);
     for (const id of Object.keys(next))
