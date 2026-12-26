@@ -43,7 +43,8 @@
     defpackage defsetf define-compiler-macro define-condition define-method-combination
     define-modify-macro define-setf-expander define-symbol-macro in-package declaim proclaim
     setf setq psetf psetq export unexport import use-package unuse-package shadow
-    shadowing-import make-package delete-package provide require load ext:package-lock)
+    shadowing-import make-package delete-package provide require load ext:package-lock
+    finish-output force-output clear-output clear-input sleep)
   "Operators whose value says nothing: a form that begins with one shows none.")
 
 (defparameter *printing*

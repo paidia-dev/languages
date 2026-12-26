@@ -4504,7 +4504,7 @@ the ANSI standard, with an interpreter and a compiler to bytecode in one WebAsse
   evaluates (`:documentation`, `:lock`), and `in-package`: they say how the names after them are
   read; and the `require` of a library that the site itself gave. A scan with places finds what is
   not closed; then ECL reads each form and compiles it. Marked are the compiler's errors, functions
-  and variables that nothing defines, and calls with a wrong number of arguments (from the constants
+  and variables that nothing defines, and calls of the standard's functions with a wrong number of arguments (from the constants
   and the listing of the bytecode). Read but not compiled is a form that uses a macro of the
   document, or that names `macrolet`, `load-time-value` or `compiler-let`, as ECL itself reads the
   names: to compile these runs what they hold. One with `#.` or `#1=` is not read. After a form that
@@ -5829,8 +5829,10 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
 - **Uiua's `now`** is the seconds since 1970, as natively, so `datetime now` is today. In a browser the crate counts from
   when the worker began. A name without a comment completes without documentation, not with `null`.
 - **BQN's help** has 38 links to other pages of BQN's site, written relative to that site. They lead there now.
-- **The input examples** of Scheme, Common Lisp, Logo, Forth, BQN and Uiua name their input and arguments in the
-  manifest, as jq's does: a page can show the example with them, and the conformance kit runs it so.
+- **Common Lisp** shows no value for `finish-output`, `force-output`, `clear-output`, `clear-input` and `sleep`: a
+  form that only acts. The editor counts the arguments of the standard's functions only, and README says so.
+- **The input examples** of Scheme, Common Lisp, Logo, Forth, BQN and Uiua name their input in the
+  manifest (L15): a page can show the example with it, and the conformance kit runs it so.
 
 ### L89. Typst, SQL, jq and Shell say what is missing, and Typst's memory stays level (2026-12-25)
 

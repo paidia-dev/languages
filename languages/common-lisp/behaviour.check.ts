@@ -444,6 +444,12 @@ expect(
   /^ok\nName: +ADD\n[\s\S]*CALLG +2,\+\n[\s\S]*EXIT$/,
 );
 
+expect(
+  "a form that only acts shows no value",
+  await run("(finish-output)\n(force-output)\n(sleep 0)\n(list 1)"),
+  "ok\n=> (1)",
+);
+
 // The editor.
 expect(
   "every unknown name is marked at its place, and a wrong number of arguments",

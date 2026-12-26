@@ -236,7 +236,11 @@ let
                 path = "examples/${file}.lisp";
                 expected = "examples/${file}.expected";
               }
-              // lib.optionalAttrs (example ? status) { inherit (example) status; }
+              // builtins.intersectAttrs {
+                status = null;
+                stdin = null;
+                argv = null;
+              } example
             )
             [
               {
@@ -259,6 +263,8 @@ let
                 name = "Input and arguments";
                 # The site shows the input field on `input.*' (docs/plan.md L15).
                 file = "input";
+                stdin = "examples/input.stdin";
+                argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
               }
               {
                 name = "An error with its calls";
