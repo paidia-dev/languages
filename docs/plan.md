@@ -5413,9 +5413,10 @@ sentences out with their markers when it writes the rows of a release, and `chec
 - **An example runs once**, in the conformance kit. `<id>-examples` is left where a script does more.
 - **Brackets** stand in a manifest's source only where they are not the default.
 - **No stand-in for the kit's world.** The worker of the framework's kit has a location and compiles from the
-  bytes, so seven engines need no address of their own. A worker that a package starts itself has none
-  under Node.js, and gets one from `nested.ts` or `command.ts`. The frame serves every module as `application/wasm`,
-  so none is compiled a second time.
+  bytes, so seven engines need no address of their own. The frame serves every module as `application/wasm`,
+  so none is compiled a second time. **Amended 2026-12-26.** No package has code for Node.js any more: there a
+  worker imports from `blob:` URLs and starts workers as in a browser (the framework's D234). A worker that a package
+  starts comes from `languages/nested.ts`, those of `command.ts` too.
 - **Left as it is:** `languages/_remote/child.ts` reads LSP's frames itself. The framework's `FrameDecoder`
   throws at a message over its limit, and an answer that is too large must become an error of that answer.
 

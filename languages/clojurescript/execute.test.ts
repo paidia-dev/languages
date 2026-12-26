@@ -23,10 +23,10 @@ async function answer(Worker: unknown) {
 
 test("a worker that the browser does not start is an answer in words", async () => {
   class Dead {
-    onerror?: (event: { message: string }) => void;
+    onerror?: (event: { message: string; preventDefault(): void }) => void;
     message = "";
     constructor() {
-      queueMicrotask(() => this.onerror?.({ message: this.message }));
+      queueMicrotask(() => this.onerror?.({ message: this.message, preventDefault() {} }));
     }
     postMessage() {}
     terminate() {}

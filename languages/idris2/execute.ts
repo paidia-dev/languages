@@ -22,7 +22,7 @@ export type Execute = (
 
 /** `scripts` are the worker's: `chez.js` and `program.js`. */
 export async function loadExecute(scripts: string[]): Promise<Execute> {
-  const start = await nested(new Blob(scripts, { type: "text/javascript" }));
+  const start = nested(new Blob(scripts, { type: "text/javascript" }));
   return async (program, print, signal, atEnd) => {
     const worker = start();
     try {

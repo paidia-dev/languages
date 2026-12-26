@@ -103,13 +103,12 @@ function trackTimers() {
 
 /**
  * Puts a `Worker` in the global scope whose workers run `prelude` first and are counted;
- * answers how many are live and the function that ends them. Without a `Worker` (the
- * conformance kit's Node world) the program has none.
+ * answers how many are live and the function that ends them.
  */
 function trackWorkers(prelude: string | undefined, out: Out) {
-  const scope = globalThis as unknown as { Worker?: typeof Worker; URL: typeof URL };
+  const scope = globalThis as unknown as { Worker: typeof Worker; URL: typeof URL };
   const Native = scope.Worker;
-  if (Native === undefined || prelude === undefined) return { live: () => 0, stop: () => {} };
+  if (prelude === undefined) return { live: () => 0, stop: () => {} };
   const live = new Set<Worker>();
   // The blobs behind the program's blob: URLs, for as long as the program keeps them.
   const blobs = new Map<string, Blob>();
@@ -288,7 +287,7 @@ export async function perform(
   const { real } = timers;
   const space = moduleSpace();
   try {
-    const url = space.add("main", link(js, imports, site, space));
+    const url = space.add(link(js, imports, site, space));
     await act({
       url,
       load: () => loadUrl(space, url),

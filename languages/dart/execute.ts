@@ -18,7 +18,7 @@ export type Execute = (
 ) => Promise<Ended>;
 
 export async function loadExecute(): Promise<Execute> {
-  const start = await nested(await (await fetch("program.js")).blob());
+  const start = nested(await (await fetch("program.js")).blob());
   let spare: ReturnType<typeof start> | undefined = start();
 
   return async (job, print, signal, atEnd) => {

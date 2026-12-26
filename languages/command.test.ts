@@ -1,17 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { type Job, launch, launchWithin, type Said } from "./command.ts";
+import { ThreadWorker } from "./worker.fixture.ts";
 
-const world = globalThis as { playground?: unknown };
-
-beforeAll(() => {
-  // What the conformance kit gives a worker in place of a browser's `Worker`.
-  world.playground = {
-    node: { getBuiltinModule: (name: string) => process.getBuiltinModule(name) },
-  };
-});
-afterAll(() => {
-  delete world.playground;
-});
+beforeAll(() => void vi.stubGlobal("Worker", ThreadWorker));
+afterAll(() => void vi.unstubAllGlobals());
 
 const job = {
   // The smallest module.
@@ -51,7 +43,9 @@ describe("a program in a worker of its own", () => {
   });
 
   test("an error of the script is told once", async () => {
-    expect(await heard('onmessage = () => { throw new Error("no"); };')).toEqual(["failed no"]);
+    expect(await heard('onmessage = () => { throw new Error("no"); };')).toEqual([
+      "failed Uncaught Error: no",
+    ]);
   });
 
   test("one that does not end is ended when its time is over", async () => {

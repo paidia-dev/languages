@@ -55,6 +55,7 @@ let
     (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
     ../../languages/command.ts
     ../../languages/command-worker.ts
+    ../../languages/nested.ts
     ../../languages/ended.ts
     ../../languages/runs.check.ts
     ../../languages/shared-run.ts

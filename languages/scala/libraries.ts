@@ -11,7 +11,7 @@
  */
 import { globSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import process from "node:process";
+import { pathToFileURL } from "node:url";
 import {
   buildLibraries,
   type Given,
@@ -150,7 +150,7 @@ const packageOf = (library: string) => (file: SourceFile) => {
 /** The package's compiler, in the world that a page's worker has: it reads `files` by their paths. */
 async function compilerWith(directory: string, files: ReadonlyMap<string, Uint8Array>) {
   Object.assign(globalThis, {
-    playground: { url: (path: string) => path, node: process },
+    playground: { url: (path: string) => pathToFileURL(join(directory, path)).href },
     addEventListener: () => {},
     postMessage: () => {},
     fetch: async (path: string) =>

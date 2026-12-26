@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Found } from "./found.ts";
 import { argumentsOf, limitOf, notTheModel, solve } from "./solve.ts";
 import { MAX_FLAT, type Message, type Status } from "./stream.ts";
+import { ThreadWorker } from "../worker.fixture.ts";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout"] }));
 afterEach(() => {
@@ -336,9 +337,7 @@ test("the values of --output-mode json make the tables too, and long numbers sta
 });
 
 test("a run that is ended at its limit prints the best solution it had", async () => {
-  vi.stubGlobal("playground", {
-    node: { getBuiltinModule: (name: string) => process.getBuiltinModule(name) },
-  });
+  vi.stubGlobal("Worker", ThreadWorker);
   const said = [MAXIMIZE, solution(1), solution(2)].map((event) => ({ event }));
   const engine = {
     module: new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])),

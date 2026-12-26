@@ -9,12 +9,8 @@
  *
  * Its files are the package's: the manifest the fork reads, `scala-compiler.json`, is
  * ./build.ts's, with the package's paths, which the frame's `fetch` answers (the framework's
- * docs/protocol.md §3.1). Two things the frame's world does not give it are added here, for blobs
- * this worker makes itself:
- *   - `fetch` of a `blob:` URL it created (the fork fetches the module it links for a macro);
- *   - under the conformance kit's Node world, `import()` of the program it links, which Node
- *     cannot import from a `blob:` URL: a `data:` URL there, each its own, or Node would run a
- *     program that comes again only once.
+ * docs/protocol.md §3.1). One thing the frame's world does not give it is added here: `fetch` of a
+ * `blob:` URL that this worker made (the fork fetches the module it links for a macro).
  */
 import { createMemoryFileSystem } from "scala3-compiler-sjs-browser/memory-fs.js";
 import { joinZips } from "./zip.ts";
@@ -85,50 +81,29 @@ export interface Scala {
   ): Promise<Ran>;
 }
 
-interface NodeModules {
-  getBuiltinModule(name: string): unknown;
-}
-
 type ForkMessage = { type: string } & Record<string, unknown>;
 
 const scope = globalThis as unknown as {
   postMessage(message: unknown): void;
   addEventListener(type: string, listener: unknown): void;
   fetch: typeof fetch;
-  Blob: typeof Blob;
   __scala3CompilerSJSHostFS?: unknown;
-  playground: { url(path: string): string; node?: NodeModules };
+  playground: { url(path: string): string };
 };
 
 /** Blobs this worker made, by URL, which `fetch` answers. */
-function answerOwnBlobs(node: NodeModules | undefined): void {
+function answerOwnBlobs(): void {
   const made = new Map<string, Blob>();
   const create = URL.createObjectURL.bind(URL);
-  const texts = new WeakMap<Blob, string>();
-  let count = 0;
-  if (node) {
-    // Node imports `data:` URLs, not `blob:` ones: a script's text is kept beside its blob.
-    const Base = scope.Blob;
-    scope.Blob = class extends Base {
-      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
-        super(parts, options);
-        if (parts?.every((p) => typeof p === "string")) texts.set(this, parts.join(""));
-      }
-    };
-  }
   URL.createObjectURL = (blob: Blob | MediaSource) => {
-    const text = blob instanceof Blob ? texts.get(blob) : undefined;
-    const url =
-      node && text !== undefined && blob instanceof Blob && blob.type === "text/javascript"
-        ? `data:text/javascript,${encodeURIComponent(`${text}\n//${count++}`)}`
-        : create(blob);
+    const url = create(blob);
     if (blob instanceof Blob) made.set(url, blob);
     return url;
   };
   const revoke = URL.revokeObjectURL.bind(URL);
   URL.revokeObjectURL = (url: string) => {
     made.delete(url);
-    if (url.startsWith("blob:")) revoke(url);
+    revoke(url);
   };
   const platformFetch = scope.fetch.bind(scope);
   scope.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -136,25 +111,6 @@ function answerOwnBlobs(node: NodeModules | undefined): void {
     const blob = input instanceof Request ? undefined : made.get(String(input));
     return blob ? Promise.resolve(new Response(blob)) : platformFetch(input, init);
   };
-}
-
-/** Imports the compiler's module: from its `blob:` URL, or under Node from a file. */
-async function importCompiler(node: NodeModules | undefined): Promise<Record<string, unknown>> {
-  if (!node) return import(/* @vite-ignore */ scope.playground.url("scala-compiler.js"));
-  const fs = node.getBuiltinModule("node:fs") as typeof import("node:fs");
-  const os = node.getBuiltinModule("node:os") as typeof import("node:os");
-  const vm = node.getBuiltinModule("node:vm") as typeof import("node:vm");
-  const dir = fs.mkdtempSync(`${os.tmpdir()}/scala-`);
-  try {
-    const text = await (await fetch("scala-compiler.js")).text();
-    fs.writeFileSync(`${dir}/scala-compiler.mjs`, text);
-    const load = vm.runInThisContext("(url) => import(url)", {
-      importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-    }) as (url: string) => Promise<Record<string, unknown>>;
-    return await load(`file://${dir}/scala-compiler.mjs`);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
 }
 
 /**
@@ -165,8 +121,7 @@ export async function load(
   types: readonly string[] = [],
   code: readonly string[] = [],
 ): Promise<Scala> {
-  const node = scope.playground.node;
-  answerOwnBlobs(node);
+  answerOwnBlobs();
   const manifest = (await (await fetch("scala-compiler.json")).json()) as {
     compilerVersion: string;
     classpath: { path: string; url: string }[];
@@ -182,7 +137,9 @@ export async function load(
   // The compiler's file system, which its own I/O finds as a global (the fork's worker.js).
   const fs = createMemoryFileSystem();
   scope.__scala3CompilerSJSHostFS = fs.hostFS;
-  const compiler = await importCompiler(node);
+  const compiler = (await import(
+    /* @vite-ignore */ scope.playground.url("scala-compiler.js")
+  )) as Record<string, unknown>;
   const start = compiler["startScala3BrowserIDEWorker"];
   if (typeof start !== "function")
     throw new Error("scala-compiler.js: no startScala3BrowserIDEWorker");

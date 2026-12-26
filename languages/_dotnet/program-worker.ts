@@ -3,12 +3,7 @@ import { type Job, runProgram, type Said } from "./program.ts";
 
 const scope = globalThis as unknown as EventTarget & {
   postMessage(said: Said): void;
-  importScripts?: unknown;
 };
-
-// The conformance kit starts this worker in Node.js; .NET's loader is to find a browser's worker.
-Reflect.deleteProperty(globalThis, "process");
-scope.importScripts ??= () => undefined;
 
 const say = (said: Said) => scope.postMessage(said);
 scope.addEventListener("message", (event) => {

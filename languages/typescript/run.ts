@@ -13,7 +13,6 @@ import { siteTypes } from "../javascript/declarations.ts";
 import { run } from "../javascript/execute.ts";
 import { isError, type Language, type Transpiled, withoutMap } from "../javascript/language.ts";
 import { type Import, type SiteModules, siteModules, thereIs } from "../javascript/library.ts";
-import { warmUp } from "../javascript/module.ts";
 import { withHint } from "./hint.ts";
 import { COMPILER_OPTIONS, type Compiler, startCompiler, toDiagnostic, version } from "./tsc.ts";
 import { Workspace } from "./workspace.ts";
@@ -62,7 +61,6 @@ const failed = (diagnostics: Diagnostic[]) => ({
 });
 
 async function start(prelude: string, compiler: Compiler, site: SiteModules): Promise<Server> {
-  await warmUp();
   let workspace: Promise<Workspace> | undefined;
   /** The program is checked as in the editor. What that needs is loaded with the first `check`. */
   const typeErrors = async (code: string): Promise<Diagnostic[]> => {

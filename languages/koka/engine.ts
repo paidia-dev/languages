@@ -258,9 +258,7 @@ function afresh(file: string, text: string): string {
  * dependencies first. A browser keeps every module it has evaluated for as long as the worker
  * lives, so a module of the standard library is evaluated once, and its state set back before each
  * program. The program's own modules are new for each run, and so are those that a site adds
- * (`sources`): where they keep state is not known. Node.js (the conformance kit) cannot import a blob: URL, nor
- * `import()` from the script it runs a worker in, so there the modules are written to a temporary
- * directory and imported from it through the main context's loader.
+ * (`sources`): where they keep state is not known.
  */
 export class Modules {
   /** The standard library's modules, by file name. */
@@ -269,8 +267,6 @@ export class Modules {
   /** What sets the state of each library module evaluated so far, by its URL; those to come. */
   readonly #afresh: (() => void)[] = [];
   #stateful: string[] = [];
-  #programs = 0;
-  readonly #node = nodeModules();
 
   constructor(files: Files) {
     this.#library = new Set(
@@ -292,11 +288,8 @@ export class Modules {
 
   /** Evaluates the module `entry` of `modules` (file name to source) and what it imports. */
   async evaluate(modules: Map<string, Uint8Array>, entry: string): Promise<void> {
-    const load =
-      this.#node?.load ??
-      ((url: string) => import(/* @vite-ignore */ url) as Promise<Record<string, unknown>>);
+    const load = (url: string): Promise<Record<string, unknown>> => import(/* @vite-ignore */ url);
     for (const set of this.#afresh) set();
-    const program = ++this.#programs;
     const own = new Map<string, string>();
     const build = (file: string, path: string[]): string => {
       const urls = this.#library.has(file) ? this.#urls : own;
@@ -313,9 +306,7 @@ export class Modules {
       );
       const set = urls === this.#urls ? afresh(file, code) : "";
       const whole = `${text}\n${set}//# sourceURL=koka:///${file}`;
-      const url =
-        this.#node?.write(urls === own ? `${program}-${file}` : file, whole) ??
-        URL.createObjectURL(new Blob([whole], { type: "text/javascript" }));
+      const url = URL.createObjectURL(new Blob([whole], { type: "text/javascript" }));
       urls.set(file, url);
       if (set !== "") this.#stateful.push(url);
       return url;
@@ -323,42 +314,13 @@ export class Modules {
     try {
       await load(build(entry, []));
     } finally {
-      for (const url of own.values()) {
-        if (this.#node) this.#node.remove(url);
-        else URL.revokeObjectURL(url);
-      }
+      for (const url of own.values()) URL.revokeObjectURL(url);
       // Evaluated by now, unless the program's modules did not load.
       const stateful = this.#stateful;
       this.#stateful = [];
       for (const url of stateful) this.#afresh.push((await load(url))["$afresh"] as () => void);
     }
   }
-}
-
-/** Under the conformance kit's Node world (the framework's docs/protocol.md §3.1), modules as files. */
-function nodeModules() {
-  const node = (
-    globalThis as { playground?: { node?: { getBuiltinModule: typeof process.getBuiltinModule } } }
-  ).playground?.node?.getBuiltinModule;
-  if (node === undefined) return undefined;
-  const fs = node("node:fs");
-  const vm = node("node:vm");
-  const dir = fs.mkdtempSync(`${node("node:os").tmpdir()}/koka-`);
-  node("node:process").once("exit", () => {
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
-  return {
-    write(file: string, text: string): string {
-      fs.writeFileSync(`${dir}/${file}`, text);
-      return `file://${dir}/${file}`;
-    },
-    remove(url: string): void {
-      fs.rmSync(url.slice("file://".length), { force: true });
-    },
-    load: vm.runInThisContext("(url) => import(url)", {
-      importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-    }) as (url: string) => Promise<Record<string, unknown>>,
-  };
 }
 
 /** The sentence for an operation that the JavaScript backend lacks, by the runtime's words. */
@@ -431,13 +393,10 @@ export async function run(
     return { ok: false, messages };
   }
 
-  // Koka decides where to print by whether `importScripts' exists.
-  const scope = globalThis as { importScripts?: unknown; console: Console };
-  const hadImportScripts = scope.importScripts !== undefined;
-  if (!hadImportScripts) scope.importScripts = () => {};
-  const { log, info, error } = scope.console;
+  const { console } = globalThis;
+  const { log, info, error } = console;
   let last = "";
-  Object.assign(scope.console, {
+  Object.assign(console, {
     log: (text: unknown) => {
       last = String(text);
       print("stdout", last);
@@ -446,9 +405,8 @@ export async function run(
     error: (text: unknown) => print("stderr", `${String(text)}\n`),
   });
   const { over, stop, ...timers } = programTimers(signal);
-  // Koka takes `setImmediate' where there is one: under Node.js.
-  const { setTimeout, clearTimeout, setImmediate } = globalThis;
-  Object.assign(globalThis, timers, { setImmediate: undefined });
+  const { setTimeout, clearTimeout } = globalThis;
+  Object.assign(globalThis, timers);
   try {
     await evaluated.evaluate(modules, entry);
     await over();
@@ -467,9 +425,8 @@ export async function run(
     return { ok: false, messages };
   } finally {
     stop();
-    Object.assign(globalThis, { setTimeout, clearTimeout, setImmediate });
-    Object.assign(scope.console, { log, info, error });
-    if (!hadImportScripts) delete scope.importScripts;
+    Object.assign(globalThis, { setTimeout, clearTimeout });
+    Object.assign(console, { log, info, error });
   }
 }
 

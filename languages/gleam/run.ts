@@ -32,36 +32,10 @@ type Print = (stream: Stream, text: string) => void;
 const CODE = "application/vnd.playground.code+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-/**
- * Under the conformance kit's Node world (the framework's docs/protocol.md §3.1), never in a
- * browser: Node cannot import a blob: URL, nor `import()` from this script, so
- * a module goes through a file and the main context's loader.
- */
-function findNode() {
-  const getBuiltinModule = self.playground.node?.getBuiltinModule;
-  const fs = getBuiltinModule?.("node:fs") as typeof import("node:fs") | undefined;
-  const vm = getBuiltinModule?.("node:vm") as typeof import("node:vm") | undefined;
-  const os = getBuiltinModule?.("node:os") as typeof import("node:os") | undefined;
-  if (!fs || !vm || !os) return null;
-  const load = vm.runInThisContext("(url) => import(url)", {
-    importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-  }) as (url: string) => Promise<Namespace>;
-  return { fs, load, directory: fs.mkdtempSync(`${os.tmpdir()}/playground-gleam-`) };
-}
-const node = findNode();
+const importUrl = (url: string): Promise<Namespace> => import(/* @vite-ignore */ url);
 
-async function importUrl(url: string): Promise<Namespace> {
-  return node ? node.load(url) : ((await import(/* @vite-ignore */ url)) as Namespace);
-}
-
-let modules = 0;
 /** A module made of `text`: its URL, and what removes it. */
 function makeModule(text: string): Made {
-  if (node) {
-    const path = `${node.directory}/m${++modules}.mjs`;
-    node.fs.writeFileSync(path, text);
-    return { url: `file://${path}`, dispose: () => node.fs.rmSync(path, { force: true }) };
-  }
   const url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
   return { url, dispose: () => URL.revokeObjectURL(url) };
 }
@@ -143,10 +117,6 @@ serve(
       standard,
       bundle: site.javascript,
     });
-    // Node says once that its loader is experimental: before any run.
-    await node?.load("data:text/javascript,");
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
     /** Gleam's own `string.inspect`. */
     const inspector = async () => {
       const strings = (await importUrl(standard))[exportName("gleam/string.mjs")];

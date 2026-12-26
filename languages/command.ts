@@ -6,6 +6,7 @@
  *
  * The worker's script is command-worker.ts, bundled with the program's own glue.
  */
+import { type Nested, nested } from "./nested.ts";
 
 /** What the program is given. */
 export interface Job {
@@ -40,38 +41,21 @@ export interface Follow {
   failed(why: string): void;
 }
 
-/** The part of Node's worker threads that stands for a browser's `Worker` (see `launch`). */
-interface NodeWorker {
-  on(event: "message" | "error" | "exit", listener: (value: unknown) => void): void;
-  postMessage(value: unknown): void;
-  terminate(): Promise<number>;
-}
-
-const world = globalThis as unknown as {
-  Worker?: typeof Worker;
-  playground?: { node?: { getBuiltinModule(name: string): unknown } };
-};
-
-/** Makes a thread of Node's look like a browser's worker to the script. */
-const IN_NODE = `{
-  const { parentPort } = require("node:worker_threads");
-  globalThis.self = globalThis;
-  globalThis.WorkerGlobalScope ??= class {};
-  globalThis.location ??= { href: "" };
-  globalThis.postMessage = (value) => parentPort.postMessage(value);
-  parentPort.on("message", (data) => globalThis.onmessage?.({ data }));
-}
-`;
-
-const urls = new Map<string, string>();
+/** What starts a worker of each script. */
+const starters = new Map<string, () => Nested>();
 
 /** Starts `script` on `job`. The function it gives back ends it at once: nothing is heard after. */
 export function launch(script: string, job: Job, follow: Follow): () => void {
+  let start = starters.get(script);
+  if (!start) {
+    start = nested(new Blob([script], { type: "text/javascript" }));
+    starters.set(script, start);
+  }
+  const worker = start();
   let over = false;
-  let end = () => {};
   const finish = () => {
     over = true;
-    end();
+    worker.end();
   };
   const hear = (message: FromWorker) => {
     if (over) return;
@@ -80,34 +64,8 @@ export function launch(script: string, job: Job, follow: Follow): () => void {
     if ("status" in message) follow.ended(message.status);
     else follow.failed(message.failed);
   };
-  const broke = (error: unknown) =>
-    hear({ failed: error instanceof Error ? error.message : String(error) });
-
-  if (world.Worker) {
-    let url = urls.get(script);
-    if (!url) {
-      url = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
-      urls.set(script, url);
-    }
-    const worker = new world.Worker(url);
-    end = () => worker.terminate();
-    worker.onmessage = ({ data }) => hear(data);
-    worker.onerror = (event) => {
-      event.preventDefault();
-      broke(event.message || "the browser could not start it");
-    };
-    worker.postMessage(job);
-  } else {
-    // The conformance kit's world is Node's, which has no `Worker`.
-    const threads = world.playground?.node?.getBuiltinModule("node:worker_threads") as {
-      Worker: new (script: string, options: { eval: true }) => NodeWorker;
-    };
-    const worker = new threads.Worker(IN_NODE + script, { eval: true });
-    end = () => void worker.terminate();
-    worker.on("message", (data) => hear(data as FromWorker));
-    worker.on("error", broke);
-    worker.postMessage(job);
-  }
+  worker.listen(hear, (why) => hear({ failed: why || "the browser could not start it" }));
+  worker.send(job);
   return finish;
 }
 

@@ -12,7 +12,6 @@ import { check } from "./check.ts";
 import { run } from "./execute.ts";
 import { type Language, type Transpiled, withoutMap } from "./language.ts";
 import { type Import, type SiteModules, siteModules } from "./library.ts";
-import { warmUp } from "./module.ts";
 
 importScripts("typescript.js");
 const ts = (globalThis as unknown as { ts: typeof TS }).ts;
@@ -56,7 +55,6 @@ const importsOf = (js: string): Import[] =>
 const language: Language = { id: "javascript", extension: ".js", transpile, importsOf };
 
 async function start(prelude: string, site: SiteModules): Promise<Server> {
-  await warmUp();
   return {
     name: "javascript",
     version: ts.version,

@@ -40,7 +40,7 @@ async function loadCheck(): Promise<Check> {
     loadTwelf(),
     fetch("signature.js").then((r) => r.text()),
   ]);
-  const start = await nested(new Blob([script], { type: "text/javascript" }));
+  const start = nested(new Blob([script], { type: "text/javascript" }));
   return async (text, hidden, signal, said) => {
     const worker = start();
     try {

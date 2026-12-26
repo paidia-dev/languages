@@ -68,6 +68,7 @@ let
     ../../languages/answers.ts
     ../../languages/command.ts
     ../../languages/command-worker.ts
+    ../../languages/nested.ts
     ../../languages/runs.check.ts
     ../../languages/shared-run.ts
     ../../languages/show.ts

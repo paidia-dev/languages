@@ -74,7 +74,7 @@ export function link(
     const text = (chunks[chunk] ?? "").replace(STATIC, (_, _quote, name: string) =>
       JSON.stringify(url(name)),
     );
-    const made = space.add(chunk, text);
+    const made = space.add(text);
     urls.set(chunk, made);
     return made;
   };

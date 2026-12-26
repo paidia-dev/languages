@@ -86,28 +86,6 @@ type Reported = (
 type LoadPyodide = (options: Record<string, unknown>) => Promise<Pyodide>;
 
 /**
- * `import()` of a package file. In a browser the platform's own; under the
- * conformance kit's Node world (the framework's docs/protocol.md §3.1) a script run by `vm`
- * has no dynamic import, so the main context's loader does it.
- */
-function load(path: string): Promise<unknown> {
-  const url = self.playground.url(path);
-  const vm = self.playground.node?.getBuiltinModule("node:vm") as
-    | {
-        runInThisContext(code: string, options: unknown): (url: string) => Promise<unknown>;
-        constants: { USE_MAIN_CONTEXT_DEFAULT_LOADER: symbol };
-      }
-    | undefined;
-  if (!vm) return import(/* @vite-ignore */ url);
-  // Node has no WorkerGlobalScope, by which Pyodide knows a worker.
-  const scope = globalThis as unknown as Record<string, unknown>;
-  scope["WorkerGlobalScope"] ??= { [Symbol.hasInstance]: () => true };
-  return vm.runInThisContext("(url) => import(url)", {
-    importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-  })(url);
-}
-
-/**
  * The `indexURL` Pyodide builds the addresses of its files from. A worker
  * made from a blob: URL has no directory to resolve a relative `indexURL`
  * against, and the world's `fetch` serves a package path, not a URL, so
@@ -138,7 +116,9 @@ async function loadLoader(): Promise<{ loadPyodide: LoadPyodide }> {
     throw new TypeError("importScripts is not available");
   };
   try {
-    return (await load("pyodide.mjs")) as { loadPyodide: LoadPyodide };
+    return (await import(/* @vite-ignore */ self.playground.url("pyodide.mjs"))) as {
+      loadPyodide: LoadPyodide;
+    };
   } finally {
     scope.importScripts = importScripts;
   }
@@ -169,7 +149,9 @@ async function start(): Promise<Server> {
   // The files are the package's own: Pyodide fetches them through the
   // world's `fetch`, by path.
   const { loadPyodide } = await loadLoader();
-  const { default: createPyodideModule } = (await load("pyodide.asm.mjs")) as {
+  const { default: createPyodideModule } = (await import(
+    /* @vite-ignore */ self.playground.url("pyodide.asm.mjs")
+  )) as {
     default: unknown;
   };
 

@@ -94,9 +94,6 @@ export function boot(
   libraries: Promise<SiteLibraries> = Promise.resolve({ files: new Map(), available: "" }),
 ): Promise<void> {
   compiled ??= (async () => {
-    // The kit's world has no WorkerGlobalScope, by which Emscripten knows a worker.
-    const scope = globalThis as unknown as Record<string, unknown>;
-    scope["WorkerGlobalScope"] ??= function WorkerGlobalScope() {};
     (globalThis as unknown as { importScripts(path: string): void }).importScripts("swipl-web.js");
     const [module, image, site] = await Promise.all([
       fetch("swipl-web.wasm")
@@ -105,7 +102,13 @@ export function boot(
       fetch("swipl-web.data").then((r) => r.arrayBuffer()),
       libraries,
     ]);
-    return { factory: scope["SWIPL"] as Factory, module, image, runner, site };
+    return {
+      factory: (globalThis as unknown as { SWIPL: Factory }).SWIPL,
+      module,
+      image,
+      runner,
+      site,
+    };
   })();
   return compiled.then(() => {});
 }

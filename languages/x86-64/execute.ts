@@ -46,17 +46,14 @@ export interface Console {
 /** Those who wait for their turn: runs of several documents take it one after the other. */
 const waiting: (() => void)[] = [];
 const next = () => waiting.shift()?.();
-// Node.js, where the checks run, would take a port's messages before any other's.
-const { setImmediate } = globalThis as { setImmediate?: (act: () => void) => void };
-const channel = setImmediate ? undefined : new MessageChannel();
-if (channel) channel.port1.onmessage = next;
+const channel = new MessageChannel();
+channel.port1.onmessage = next;
 
 /** Lets the worker take its messages. A timer would wait 4 ms. */
 const turn = () =>
   new Promise<void>((resolve) => {
     waiting.push(resolve);
-    if (channel) channel.port2.postMessage(null);
-    else setImmediate?.(next);
+    channel.port2.postMessage(null);
   });
 
 /** Waits `ms`, or until the reader stops the program. */

@@ -46,7 +46,7 @@ export type Execute = (
 
 export async function loadExecute(): Promise<Execute> {
   const files = ["runtime.js", "program.js"].map(async (file) => (await fetch(file)).blob());
-  const start = await nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
+  const start = nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
   let spare: ReturnType<typeof start> | undefined = start();
 
   return async (program, { argv, input, out, atEnd, signal }) => {

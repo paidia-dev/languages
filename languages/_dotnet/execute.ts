@@ -11,7 +11,7 @@ export type Execute = (job: Job, context: ProduceContext) => Promise<Ended>;
 
 export async function loadExecute(): Promise<Execute> {
   const files = ["program.js", "dotnet.js"].map(async (file) => (await fetch(file)).blob());
-  const start = await nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
+  const start = nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
 
   return async (job, { emit, print, signal }) => {
     signal.throwIfAborted();

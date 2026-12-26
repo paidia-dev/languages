@@ -125,33 +125,6 @@ interface Driver {
   tidy(): Promise<void>;
 }
 
-const scope = globalThis as unknown as {
-  playground: { url(path: string): string };
-};
-
-/** Import an ES module of the package: from a blob: URL in a browser, a file URL under Node. */
-async function importModule(path: string): Promise<Ghc> {
-  // Under the conformance kit's Node world (the framework's docs/protocol.md §3.1); never in a browser.
-  const node = (
-    globalThis as { playground?: { node?: { getBuiltinModule: typeof process.getBuiltinModule } } }
-  ).playground?.node?.getBuiltinModule;
-  const vm = node?.("node:vm");
-  if (vm) {
-    return (
-      vm.runInThisContext("(url) => import(url)", {
-        importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-      }) as (url: string) => Promise<Ghc>
-    )(scope.playground.url(path));
-  }
-  const blob = await (await fetch(path)).blob();
-  const url = URL.createObjectURL(new Blob([blob], { type: "text/javascript" }));
-  try {
-    return (await import(/* @vite-ignore */ url)) as Ghc;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 /** One request's view of GHC's output: text as it is written. */
 interface Sink {
   stdout(text: string): void;
@@ -192,7 +165,7 @@ async function start(): Promise<Driver> {
       fetch(`${name}.pack`).then((r) => r.arrayBuffer()),
     ]);
   const [ghc, [index, pack], [packagesIndex, packagesPack], ghcOptions] = await Promise.all([
-    importModule("ghc.mjs"),
+    import(/* @vite-ignore */ self.playground.url("ghc.mjs")) as Promise<Ghc>,
     part("rootfs"),
     part("packages"),
     fetch("ghc-options.json").then(

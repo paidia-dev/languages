@@ -1360,9 +1360,6 @@ expect(
 );
 
 for (const worker of [workers.nasm, workers.gnu, asking]) worker.close();
-// Emscripten's script sets it to NASM's status.
-process.exitCode = 0;
-if (failed > 0) {
-  console.error(`${failed} failed`);
-  process.exit(1);
-}
+if (failed > 0) console.error(`${failed} failed`);
+// The port in ./execute.ts would keep Node.js waiting.
+process.exit(failed > 0 ? 1 : 0);
