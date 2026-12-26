@@ -2,8 +2,11 @@
  * What the conformance kit does not ask of the logic packages, as a page drives their worker
  * (`startPackage`), under Node.js:
  *
- *   node languages/logic/behaviour.check.ts <logic> <linear-logic> <lambda> <calculus>
+ *   node languages/logic/behaviour.check.ts <logic> <linear-logic> <lambda> <calculus> <modal-logic>
  *
+ * - Each output says what it should in each logic that a pragma names, and a drawing takes the page's
+ *   colours and holds its font.
+ * - A step is taken back, and a goal says which rules do not apply.
  * - Natural deduction: a proof is built by the buttons of its rules and assumptions alone, and no
  *   button or line reads `null`.
  * - The hints, taken one after the other, end in a proof.
@@ -17,12 +20,14 @@ import { itemsToText, type PackageClient, startPackage } from "@paidia/core/conf
 import type { Item } from "@paidia/protocol";
 
 const dirs = process.argv.slice(2);
-if (dirs.length !== 4)
-  throw new Error("usage: behaviour.check.ts <logic> <linear-logic> <lambda> <calculus>");
+if (dirs.length !== 5)
+  throw new Error(
+    "usage: behaviour.check.ts <logic> <linear-logic> <lambda> <calculus> <modal-logic>",
+  );
 const timeoutMs = 120_000;
-const [logic, linear, lambda, calculus] = (await Promise.all(
+const [logic, linear, lambda, calculus, modal] = (await Promise.all(
   dirs.map((dir) => startPackage(dir)),
-)) as [PackageClient, PackageClient, PackageClient, PackageClient];
+)) as [PackageClient, PackageClient, PackageClient, PackageClient, PackageClient];
 
 let failed = 0;
 function expect(name: string, ok: boolean, got: unknown) {
@@ -40,6 +45,95 @@ async function produce(pkg: PackageClient, text: string, output = "run") {
   return { uri, status, items: [...items], text: itemsToText(items) };
 }
 
+const KIND = "application/vnd.playground.";
+const SVG = "image/svg+xml";
+const PEIRCE = "((a -> b) -> a) -> a";
+const FOUR = "[]p -> [][]p";
+const REFUTED = [`${KIND}graph+json`, `${KIND}table+json`];
+
+/** What a text gives: a pragma, the text, the output, then a part of what is shown and the kinds among its items. */
+const OUTPUTS: [PackageClient, string, string, string, string, string[]?][] = [
+  [logic, "", "a -> b, b -> c |- a -> c", "run", "valid in classical logic\n"],
+  [logic, "", "a -> b, b -> c |- a -> c", "countermodel", "no countermodel"],
+  [logic, "", PEIRCE, "run", "valid in classical logic"],
+  [logic, "intuitionistic", PEIRCE, "run", "not valid in intuitionistic logic"],
+  [logic, "intuitionistic", PEIRCE, "countermodel", "", REFUTED],
+  [logic, "intuitionistic", PEIRCE, "proof", "no proof"],
+  [logic, "minimal first-order", PEIRCE, "run", "not valid in minimal logic"],
+  [
+    logic,
+    "",
+    "exists x. P(x) |- forall x. P(x)",
+    "countermodel",
+    "a finite structure of 2 elements",
+  ],
+  [logic, "", "a -> b", "table", "", [`${KIND}table+json`]],
+  [logic, "", "a -> b", "tableau", "", [`${KIND}tree+json`]],
+  [linear, "", "A, A -o B |- B", "run", "provable in classical linear logic"],
+  [linear, "", "A, A -o B |- B", "proof", "", [`${KIND}tree+json`]],
+  // Resources are not copied; an exponential copies.
+  [linear, "", "A |- A * A", "run", "unprovable"],
+  [linear, "", "!A |- A * A", "run", "provable"],
+  [linear, "intuitionistic", "A -o B, A |- B", "run", "provable in intuitionistic linear logic"],
+  // The Lambek calculus keeps the order, and has the divisions \ and /.
+  [linear, "lambek", "c / b, a, a \\ b |- c", "run", "provable in the Lambek"],
+  [linear, "lambek", "a, b |- b * a", "run", "unprovable in the Lambek"],
+  [linear, "intuitionistic", "A -o B, A |- B", "term", "f x"],
+  [linear, "", "A * B |- B * A", "net", "", [SVG]],
+  [modal, "", FOUR, "run", "not valid in K"],
+  [modal, "", FOUR, "countermodel", "", REFUTED],
+  [modal, "S4", FOUR, "run", "valid in S4"],
+  [modal, "S4", FOUR, "proof", "", [`${KIND}tree+json`]],
+  // A system by its axioms.
+  [modal, "KT4", FOUR, "run", "valid in S4"],
+  [lambda, "", "\\x:a. \\y:b. x", "run", "a → (b → a)"],
+  [lambda, "", "a -> b -> a", "run", "λx. λy. x"],
+  [lambda, "", PEIRCE, "run", "empty"],
+  [lambda, "", PEIRCE, "countermodel", "", [`${KIND}graph+json`]],
+  [lambda, "untyped", "(\\x. x) (\\y. y)", "run", "normal form: λy. y"],
+  [lambda, "untyped", "(\\x. \\y. x) (\\z. z) (\\w. w)", "steps", "→ λz. z"],
+  [calculus, "", PEIRCE, "run", "derivable in NK"],
+  [calculus, "", PEIRCE, "proof", "", [`${KIND}tree+json`]],
+  [calculus, "NJ", PEIRCE, "run", "not derivable in NJ"],
+  [calculus, "", PEIRCE, "fitch", "hypothesis", [SVG]],
+];
+for (const [pkg, fragment, text, output, says, kinds = []] of OUTPUTS) {
+  const got = await produce(pkg, `${fragment && `% fragment: ${fragment}\n`}${text}`, output);
+  // Neither "unprovable" is "provable", nor "not valid" "valid".
+  const at = got.text.indexOf(says);
+  const said = at >= 0 && !/(not |\w)$/.test(got.text.slice(0, at));
+  const right = kinds.every((kind) => got.items.some((item) => item.kind === kind));
+  const drawn = got.items
+    .filter((item) => item.kind === SVG)
+    .every(
+      ({ data }) =>
+        !/(fill|stroke)="(black|#)/.test(String(data)) &&
+        /@font-face\{font-family:"Euler Math";src:url\(data:font\/woff2/.test(String(data)),
+    );
+  const ok = got.status === "ok" && said && right && drawn;
+  expect(`${output}: ${fragment} ${text}`, ok, { ok: [said, right, drawn], ...got });
+}
+
+/** What cannot be read or typed: its status is an error, and Run says why. */
+for (const [pkg, text, says] of [
+  [logic, `% fragment: fuzzy\n${PEIRCE}`, "unknown logic"],
+  [logic, "a -> |- b", "expected a formula"],
+  [linear, "% fragment: intuitionistic\n|- ~A, A", ""],
+  [modal, "[]p ->", ""],
+  [lambda, "\\x:a. x x", "not well typed"],
+] as const) {
+  const got = await produce(pkg, text);
+  expect(`refused: ${text}`, got.status === "error" && got.text.includes(says), got);
+}
+{
+  // Beside the verdict, a pane shows the diagnostic only: the verdict says the error.
+  const { status, items } = await produce(logic, "a -> |- b", "proof");
+  const kinds = items.map((item) => item.kind).join();
+  expect("a proof's pane", status === "error" && kinds === `${KIND}diagnostics+json`, items);
+  const [found] = await logic.diagnostics(logic.open("a -> |- b"), { timeoutMs });
+  expect("the error's place", found?.range.start.character === 5, found);
+}
+
 interface Button {
   id: string;
   title: string;
@@ -50,20 +144,22 @@ const ASSUME = "Use the assumption";
 
 /** A derivation being built: what its items show now, by their ids. */
 class Steps {
+  readonly #pkg: PackageClient;
   readonly #uri: string;
   readonly shown = new Map<string, Item>();
   /** All that a reader was ever shown, the buttons' titles too. */
   said = "";
 
-  constructor(uri: string, items: readonly Item[]) {
+  constructor(pkg: PackageClient, uri: string, items: readonly Item[]) {
+    this.#pkg = pkg;
     this.#uri = uri;
     this.#take(items);
   }
 
-  static async of(text: string): Promise<Steps> {
-    const { uri, status, items } = await produce(calculus, text, "steps");
+  static async of(text: string, pkg = calculus): Promise<Steps> {
+    const { uri, status, items } = await produce(pkg, text, "steps");
     if (status !== "ok") throw new Error(`${text}: ${itemsToText(items)}`);
-    return new Steps(uri, items);
+    return new Steps(pkg, uri, items);
   }
 
   #take(items: readonly Item[]) {
@@ -101,7 +197,7 @@ class Steps {
 
   async press(item: Item | undefined, button: Button | undefined): Promise<void> {
     if (!item || !button) throw new Error(`no such button on ${JSON.stringify(item)}`);
-    const { status, items } = await calculus.action(
+    const { status, items } = await this.#pkg.action(
       {
         textDocument: { uri: this.#uri },
         output: "steps",
@@ -113,6 +209,16 @@ class Steps {
     );
     if (status !== "ok") throw new Error(`${button.title}: ${itemsToText(items)}`);
     this.#take(items);
+  }
+
+  /** Presses the first open goal's button that begins so; what the goal says then. */
+  async ask(title: string): Promise<string> {
+    const [goal] = this.goals;
+    await this.press(
+      goal,
+      this.buttons(goal).find((b) => b.title.startsWith(title)),
+    );
+    return String(this.goals[0]?.data);
   }
 
   /** Takes these rules in turn, each on the first open goal that is no assumption. */
@@ -128,6 +234,48 @@ class Steps {
       );
     }
   }
+}
+
+{
+  const steps = await Steps.of("a /\\ b |- b /\\ a", logic);
+  await steps.ask("∧R");
+  const two = steps.goals.length;
+  const derivation = steps.shown.get("derivation");
+  await steps.press(
+    derivation,
+    steps.buttons(derivation).find((b) => b.id === "undo"),
+  );
+  const open = [two, steps.goals.length].join();
+  expect("a rule opens two goals, and Undo leaves the one", open === "2,1", open);
+}
+for (const [pkg, text, why, hint] of [
+  [
+    logic,
+    "forall x. P(x) |- P(c)",
+    /not apply:[\s\S]*ax on .*: the axiom needs/,
+    "∀L on ∀x. P(x), with c",
+  ],
+  [
+    calculus,
+    "% fragment: NJ\na /\\ b -> b /\\ a",
+    /∧E₁: needs a formula \(a ∧ b → b ∧ a\) ∧ B, and no assumption/,
+    "→I",
+  ],
+] as const) {
+  const steps = await Steps.of(text, pkg);
+  const said = await steps.ask("Why not");
+  expect(`${text}: the rules that do not apply say why`, why.test(said), said);
+  const hinted = await steps.ask("Hint");
+  expect(`${text}: the hint`, hinted.includes(`hint: ${hint}`), hinted);
+  await steps.ask("Take the hint");
+  expect(`${text}: the hint is a step`, steps.said.includes("1 step taken"), steps.said);
+}
+{
+  const steps = await Steps.of("% fragment: intuitionistic\na \\/ ~a", logic);
+  const said = await steps.ask("Hint");
+  const offered = steps.buttons(steps.goals[0]).some((b) => b.title.startsWith("Take the hint"));
+  const ok = said.includes("this goal cannot be proved") && !offered;
+  expect("a hint without a proof says so, and offers no step", ok, said);
 }
 
 for (const [fragment, text, rules] of [
@@ -276,7 +424,7 @@ for (const output of ["table", "tableau"]) {
   expect("two sequents in a cell", two.text.includes("a cell holds one sequent"), two.text);
 }
 
-await Promise.all([logic, linear, lambda, calculus].map((pkg) => pkg.close()));
+await Promise.all([logic, linear, lambda, calculus, modal].map((pkg) => pkg.close()));
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

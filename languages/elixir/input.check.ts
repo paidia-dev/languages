@@ -2,10 +2,12 @@
  * Checks that the reader's input reaches an Elixir program: the `run` output takes `stdin` and
  * `argv`, and the program reads the first with `IO.gets` and `IO.stream`, the second as
  * `System.argv()`; that a run leaves nothing to the next, though its modules take the places of
- * Elixir's own; and that two at once do not mix. Run by the `elixir-input` check:
+ * Elixir's own; that two at once do not mix; and that Elixir's formatter answers the editor. Run by
+ * the `elixir-input` check:
  *
  *   node languages/elixir/input.check.ts <package-dir>
  */
+import { startPackage } from "@paidia/core/conformance";
 import { type Case, checkHidden, checkInput, checkTogether } from "../erlang/input-cases.check.ts";
 
 const dir = process.argv[2];
@@ -212,3 +214,17 @@ Stream.repeatedly(fn -> spawn(fn -> Process.sleep(:infinity) end) end) |> Stream
 `,
   },
 });
+
+// The conformance kit asks for no formatting.
+const pkg = await startPackage(dir);
+const uri = pkg.open("defmodule A do\n  def f(x),do: x*2\nend\n");
+const edits = (await pkg.request(
+  "textDocument/formatting",
+  { textDocument: { uri }, options: { tabSize: 2, insertSpaces: true } },
+  { timeoutMs: 120_000 },
+)) as { newText: string }[] | null;
+const formatted = JSON.stringify(edits);
+const good = formatted.includes("def f(x), do: x * 2");
+console.log(good ? "ok   the formatter" : `FAIL the formatter: ${formatted}`);
+await pkg.close();
+if (!good) process.exitCode = 1;

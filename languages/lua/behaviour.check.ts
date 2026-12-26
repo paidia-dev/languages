@@ -176,6 +176,20 @@ for (const [name, text, want] of [
     want,
   );
 await expect(
+  "a run leaves the next no variable",
+  async () => {
+    await outcome("leftover = 1\n", {});
+    return outcome("print(leftover)\n", {});
+  },
+  "nil\n",
+);
+await expect(
+  "a wrong argument is told at the program's line, without the frames of what stands in for `io`",
+  () => outcome("io.write({})\n", {}),
+  "!lua: main.lua:1: bad argument #1 to 'write' (string expected, got table)\nstack traceback:\n\t[C]: in field 'write'\n\tmain.lua:1: in main chunk\n",
+  "error",
+);
+await expect(
   "hover knows a method that comes from the metatable",
   async () => {
     const text = `${DOG}local d = setmetatable({}, Dog)\nd:bark()`;

@@ -22,8 +22,9 @@
 #   packages.logic-font       font.css, the font of the drawings
 #   packages.logic-notices    the notices of the crates and of Rust's standard library
 #   checks.<id>-conformance   the conformance kit on each package
-#   checks.logic-behaviour    proofs built by their buttons, and what each package says of a cell
-#                             that it judges in another logic, or that has no end
+#   checks.logic-behaviour    what each output says in each logic that a pragma names, proofs built by
+#                             their buttons, and what a package says of a cell that it judges in another
+#                             logic, or that has no end
 #                             (languages/logic/behaviour.check.ts)
 #   checks.logic-rocq         the exported Rocq files compile in the Rocq package
 #                             (languages/logic/rocq.check.ts)
@@ -647,7 +648,7 @@ in
             name = "logic-behaviour";
             full = true;
             files = [ (root + "/behaviour.check.ts") ];
-            script = "node languages/logic/behaviour.check.ts ${packages.logic} ${packages.linear-logic} ${packages.lambda} ${packages.calculus}";
+            script = "node languages/logic/behaviour.check.ts ${packages.logic} ${packages.linear-logic} ${packages.lambda} ${packages.calculus} ${packages.modal-logic}";
           };
           logic-rocq = config.npmTask {
             name = "logic-rocq";
