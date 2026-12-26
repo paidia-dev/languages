@@ -4796,7 +4796,7 @@ goes in turn.
   were right in all, with no restart.
 - **Known faults of Scala's runner,** which is the compiler's own: what a `Future` or a timer prints
   after `main` has returned is lost, and a program whose `@main` method is called `run` does not
-  compile.
+  compile. **Amended** by L83: that one compiles.
 - **Run starts no language server** (D178), and a stopped worker has a second to answer, else the host
   restarts it (D180). No worker or spec here relied on the old ways, and one check did: SMT-LIB's
   stopped searches of a second. A program that prints without end may now end at the host's bound on
@@ -6110,7 +6110,8 @@ reader saw the files, and an `import` of one failed.
   error in a header is said at the `#include` that leads to it. In C a `.c` file, in C++ a `.cpp`, `.cc` or
   `.cxx` file is compiled and linked at a run; C++ takes no `.c` file. The editor does not compile it, so what is wrong in
   one is said by the run alone. `#embed` finds the files too. A rename of a name that a header declares has an edit in the
-  header, so the page refuses it whole: clangd by itself would change the code and not the header. What was
+  header, so the page refuses it whole: clangd by itself would change the code and not the header. A name that the code
+  only declares and a `.c` file defines is renamed in the code alone, and the next run says that nothing defines it. What was
   compiled is kept while no file changes. A program finds the files in its directory, each run as they were written.
 - **Java.** javac gets the `.java` files as further sources of the program, so their classes need no import, as in a
   directory. A mistake in one is said where the code names the class that the file is called after. A stack has the last
