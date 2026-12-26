@@ -1,4 +1,6 @@
 // threads; the launcher
+static volatile boolean ready;
+
 void main() throws InterruptedException {
     var named = new Thread(() -> IO.println("in " + Thread.currentThread().getName()));
     IO.println(named.getName() + " " + named.isAlive() + " " + new Thread("mine").getName() + " " + Thread.currentThread().getName());
@@ -14,6 +16,14 @@ void main() throws InterruptedException {
     try { sleeping.start(); } catch (IllegalThreadStateException e) { IO.println("started"); }
     sleeping.interrupt();
     sleeping.join();
+    var waiting = new Thread(() -> {
+        while (!ready) Thread.onSpinWait();
+        IO.println("ready");
+    });
+    waiting.start();
+    Thread.sleep(20);
+    ready = true;
+    waiting.join();
     var own = ThreadLocal.withInitial(() -> 7);
     own.set(8);
     var other = new Thread(() -> IO.println("its own " + own.get()));

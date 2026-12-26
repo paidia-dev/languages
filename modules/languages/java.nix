@@ -143,7 +143,7 @@ let
       inherit (self.packages.${system}) java-grammar java-workers;
       source = {
         name = "Java";
-        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools, virtual threads or network, nor newer parts such as ScopedValue and stream gatherers. A few results differ from Java's. It reads the files beside the code.";
+        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: errors and warnings as you type, and its bytecode. TeaVM makes WebAssembly of the class files, with its class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools, virtual threads, network, ScopedValue or stream gatherers. Threads take turns: a loop that waits for another must call Thread.yield() or sleep. A few results differ from Java's. It reads the files beside the code.";
         aliases = [ ];
         extensions = [ ".java" ];
         inherit outputs;

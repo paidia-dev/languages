@@ -2007,7 +2007,7 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     programs one after the other in a page, two stood still.
 
   None is sent upstream yet, nor are those of TeaVM: they are the author's to send.
-- **Patches of TeaVM** (2026-12-22): 32 in `_java/library`, 483 lines of code added. They mend
+- **Patches of TeaVM** (2026-12-22): 32 in `_java/library`, 486 lines of code added. They mend
   what gave an ordinary program a wrong result without a word, the words of the errors a beginner
   meets first, and what a line or two make work; the rest is refused with a plain message, or
   named below. Each says at its top what goes wrong without it, and applies alone, so that it can
@@ -2129,15 +2129,16 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   compiled to another form and linked, which is a case of its own.
 - **A run** is javac, TeaVM and the program's own WebAssembly module, a new instance each time. It
   ends as in Java, when all threads have ended, also after an exception in `main`. Threads are
-  TeaVM's: they take turns on the worker's event loop. What a program prints goes to the framework's
-  `print()` (D177) line by line, and where a program waits, also what stands on an unfinished line:
-  so one that then computes without end has shown its whole lines, but for the last 40 ms of more
-  than 500. The policy is `eval`: TeaVM's runtime makes its calls with `new Function`. Two
-  playgrounds of a page share the worker, so their runs can overlap: each has its own instance,
-  input, output and answer, the compilers take one program at a time, and Stop ends one run alone
-  (`java-input` checks both), if the program sleeps or reads now and then. A loop that does neither
-  keeps the worker busy: Stop then waits for the run's limit of one minute, and a run that another
-  playground starts meanwhile can reach its own limit first.
+  TeaVM's: they take turns on the worker's event loop, so a loop that waits for another thread never
+  ends unless it yields (`Thread.yield()`, `Thread.onSpinWait()`) or sleeps. What a program prints goes
+  to the framework's `print()` (D177) line by line, and where a program waits, also what stands on
+  an unfinished line: so one that then computes without end has shown its whole lines, but for the
+  last 40 ms of more than 500. The policy is `eval`: TeaVM's runtime makes its calls with
+  `new Function`. Two playgrounds of a page share the worker, so their runs can overlap: each has its
+  own instance, input, output and answer, the compilers take one program at a time, and Stop ends one
+  run alone (`java-input` checks both), if the program sleeps or reads now and then. A loop that
+  does neither keeps the worker busy: Stop then waits for the run's limit of one minute, and a run
+  that another playground starts meanwhile can reach its own limit first.
 - **An uncaught exception** reaches JavaScript without its class or its stack. A small class,
   compiled by the same javac beside the program (`launcher.ts`), calls `main` and prints the
   exception as `java` does, in any thread, with its causes and what they suppressed; the line in

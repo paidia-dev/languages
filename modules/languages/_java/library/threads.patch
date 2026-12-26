@@ -1,6 +1,7 @@
 Without it a thread without a name of its own is called null for Java's Thread-0, one that has not
 started is said to be alive, and join waits for it for ever; one that is started twice runs twice; a
-printed Thread is an address; and setDaemon does nothing: the program waits for that thread too.
+printed Thread is an address; setDaemon does nothing: the program waits for that thread too; and
+onSpinWait is missing.
 --- /dev/null
 +++ b/classlib/src/main/java/org/teavm/classlib/java/lang/TIllegalThreadStateException.java
 @@ -0,0 +1,19 @@
@@ -84,15 +85,26 @@ printed Thread is an address; and setDaemon does nothing: the program waits for 
          this.daemon = daemon;
      }
  
-@@ -189,6 +201,11 @@
+@@ -158,6 +170,10 @@
+         }
+     }
  
-     public boolean isAlive() {
-         return alive;
++    public static void onSpinWait() {
++        TThread.yield();
 +    }
 +
+     @Async
+     static native void switchContext(TThread thread);
+ 
+@@ -191,6 +207,11 @@
+         return alive;
+     }
+ 
 +    @Override
 +    public String toString() {
 +        return "Thread[#" + id + "," + name + "," + priority + ",main]";
-     }
- 
++    }
++
      public static int activeCount() {
+         return activeCount;
+     }
