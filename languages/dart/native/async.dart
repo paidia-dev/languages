@@ -26,8 +26,9 @@ void main() async {
   Future.microtask(() => print('micro 2'));
   Future.value(1).then((_) => print('value'));
   Future.sync(() => print('sync'));
-  Timer(const Duration(milliseconds: 20), () => print('timer 20'));
-  Timer(const Duration(milliseconds: 10), () => print('timer 10'));
+  // Long after the rest, also on a busy machine.
+  Timer(const Duration(milliseconds: 1500), () => print('timer 1500'));
+  Timer(const Duration(milliseconds: 1000), () => print('timer 1000'));
   print(await f(1));
   print(await Future.wait([f(2), f(3)]));
   await for (final x in s()) {
