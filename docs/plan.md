@@ -6170,6 +6170,9 @@ reader saw the files, and an `import` of one failed.
     not. A line that fails only because the size was guessed says which one holds. A text is compared up to its byte 0. Blank space at the end of `output` does not count.
   - A program that does not assemble or that a fault ends has its diagnostic and no verdict. One that runs out of time
     fails the first line. An exit status other than 0 is no fault: `exit` asks for it.
+    **Amended 2026-12-26.** A warning is not such a diagnostic: where no error says why the program did not end by
+    itself, the first line fails with the words that Run ends with, and the warning stands beside it. In LLVM IR a fault
+    that the runtime explains, such as a division by zero, has no verdict either. It was judged as exit status 1.
   - LLVM IR has no register that lasts, so its lines name variables. The program is compiled with an alias for each
     (`playground.place.N`), whose address the module exports; its own names stay internal, apart from the C library's.
   - ASim's `.mverify`, a check in the ARM program itself, stays as it is, a verdict of Run.

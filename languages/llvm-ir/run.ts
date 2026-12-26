@@ -149,8 +149,10 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
 
   const run = async (
     context: Running,
-    /** Gets what a program that ended by itself left; then its variables are exported. */
+    /** For a check: gets what a program that no fault ended left; then its variables are exported. */
     ended?: (exports: WebAssembly.Exports, status: number) => void,
+    /** Gets the warnings before the program runs. */
+    warn: (items: Item[]) => unknown = context.emit,
   ): Promise<Produced> => {
     const { emit, print, step, stdin = "", argv = [], signal, options } = context;
     const { source, found, refused } = read(context);
@@ -161,7 +163,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       return { status: "error", items: said([message("", "error", NO_MEMORY64)]) };
     // What the editor says of the old way to write a type does not matter to the program.
     const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
-    emit(said(warnings.slice(0, WARNINGS).map((f) => shown(source, f))));
+    warn(said(warnings.slice(0, WARNINGS).map((f) => shown(source, f))));
     step("compiling");
     const places = ended ? exported(source.text) : { definitions: "", names: [] };
     const program = await toolchain.exclusive(async () => {
@@ -196,7 +198,9 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       // Sends what was printed.
       beforeSleep: () => emit([]),
       wide,
-      ...(ended ? { left: ended } : {}),
+      left: (exports, status) => {
+        if (!explained) ended?.(exports, status);
+      },
       onUndefined: (text, _file, line, column) => {
         explained = true;
         const at = line > 0 ? source.at(line - 1, column - 1) : undefined;
@@ -406,6 +410,8 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
             (exports, status) => {
               left = state(document.text, exports, output, status);
             },
+            // Their text is not why a test fails.
+            (warnings) => items.push(...warnings.filter(({ kind }) => kind !== "text/x-ansi")),
           );
           if (typeof ran !== "string") items.push(...(ran.items ?? []));
           return { items, ...(left ? { state: left } : {}) };

@@ -13,7 +13,7 @@
  * `#` begins a comment, and the comment behind a line is the test's name. Pure; each worker gives the state of
  * its own machine.
  */
-import type { Item } from "@paidia/protocol";
+import type { Diagnostic, Item } from "@paidia/protocol";
 import { Checks, type Verdict, type Why } from "./checks.ts";
 
 /** What the page's tests are called. */
@@ -228,13 +228,20 @@ interface Ran {
   state?: State;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape of a colour
+const COLOUR = /\x1b\[[\d;]*m/g;
 const isDiagnostics = ({ kind }: Item) => kind.includes("diagnostics");
-const wordsOf = ({ data }: Item) => (data as { text?: string } | undefined)?.text ?? "";
+const isError = ({ data }: Item) =>
+  (data as Diagnostic[]).some(({ severity = 1 }) => severity === 1);
+/** As a verdict's message, which is plain text. */
+const wordsOf = ({ data }: Item) =>
+  ((data as { text?: string } | undefined)?.text ?? "").replaceAll(COLOUR, "");
 
 /**
  * The output `check` of a language whose tests are such lines: `run` runs the program, without input. One that does
- * not assemble or that a fault ends has no verdict but its diagnostic. Where it has none, as when the time is over,
- * its last words are the failure of the first test, and the others do not run.
+ * not assemble or that a fault ends has no verdict but its diagnostic. Where no error has one, as when the time is
+ * over, what is said of the end (the text with the `id` "end", else all) is the failure of the first test, and the
+ * others do not run. A warning stands beside it as a diagnostic.
  */
 export async function check(
   context: { tests?: string | undefined } & ConstructorParameters<typeof Checks>[0],
@@ -252,8 +259,13 @@ export async function check(
   const { items, state } = await run();
   if (state) return { status: judge(lines, state, checks), items: [] };
   const found = items.filter(isDiagnostics);
-  if (found.length === 0)
-    checks.add({ name: first.name, ok: false, message: items.map(wordsOf).join("").trim() });
+  if (!found.some(isError)) {
+    const last = items.filter(({ id }) => id === "end");
+    const words = (last.length > 0 ? last : items.filter((item) => !isDiagnostics(item))).map(
+      wordsOf,
+    );
+    checks.add({ name: first.name, ok: false, message: words.join("").trim() });
+  }
   return { status: "error", items: found };
 }
 

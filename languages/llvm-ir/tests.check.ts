@@ -110,6 +110,36 @@ declare void @llvm.trap()
 FAIL output = "": Aborted`,
   },
   {
+    name: "nor has one that divides by zero, whatever held before",
+    code: `@g = global i32 3
+define i32 @main() {
+  store i32 4, ptr @g
+  %n = load i32, ptr @g
+  %zero = sub i32 %n, 4
+  %x = sdiv i32 1, %zero
+  ret i32 %x
+}
+`,
+    tests: `@g = 4
+exit = 0
+`,
+    gives: `error
+at 6:3 a division by zero`,
+  },
+  {
+    name: "a program that never began says why, and its warning stands beside that",
+    code: `define i32 @main() {
+  %x = call i32 asm "nonsense", "=r"()
+  store i32 1, ptr null
+  ret i32 %x
+}
+`,
+    tests: `exit = 0
+`,
+    gives:
+      /^error\nFAIL exit = 0: <inline asm>:1:2: error: [\s\S]+\nat 2:3 Assembly .+\nat 3:3 Undefined behavior: .+$/,
+  },
+  {
     name: "a line of another form is a mistake of the tests",
     code: `@data = global [4 x i16] [i16 1, i16 2, i16 3, i16 4]
 @text = constant [3 x i8] c"Hi\\00"

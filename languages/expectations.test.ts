@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { itemsToText } from "@paidia/core/conformance";
+import type { Item } from "@paidia/protocol";
 import { Checks } from "./checks.ts";
-import { judge, parse, roomAt } from "./expectations.ts";
+import { check, judge, parse, roomAt } from "./expectations.ts";
 
 const memory = new Uint8Array([6, 0, 0, 0, 0xff, 0xff, 2, 0, 72, 105, 0, 9]);
 const labels: Record<string, number> = { total: 0, table: 4, text: 8 };
@@ -85,5 +86,40 @@ FAIL fa1 = 0.25: If a number here has 8 bytes, write \`fa1:8 = 0.25\`, which hol
     for (const line of ["a0", "a0 = six", "a0 == 6", "a0 = 1, x", 'output = "6'])
       expect(said(`total = 6\n${line}`)).toMatch(/^line 2: a test is a line such as/);
     expect(said("# nothing")).toBe(`error\nFAIL tests.txt: no test ran`);
+  });
+
+  test("a program that did not end by itself says why, and a warning takes the place of nothing", async () => {
+    const text = (id: string, text: string) => ({
+      kind: "text/x-ansi",
+      id,
+      data: { stream: "stderr", text: `${text}\n` },
+    });
+    const marked = (severity: 1 | 2, message: string) => ({
+      kind: "application/vnd.playground.diagnostics+json",
+      data: [
+        {
+          range: { start: { line: 2, character: 0 }, end: { line: 2, character: 4 } },
+          severity,
+          message,
+        },
+      ],
+    });
+    const checked = async (...items: Item[]) => {
+      const sent: Item[] = [];
+      const context = {
+        tests: "a0 = 6\na1 = 7",
+        emit: (some: Item[]) => sent.push(...some),
+        step: () => {},
+      };
+      const answer = await check(context, async () => ({ items }));
+      return [answer.status, itemsToText([...sent, ...answer.items]).trimEnd()].join("\n");
+    };
+    const warning = [text("warning", "line 3: not kept"), marked(2, "not kept")];
+    expect(await checked(...warning, text("end", "\u001b[31mIt did not end.\u001b[0m"))).toBe(
+      "error\nFAIL a0 = 6: It did not end.\n3:1 warning: not kept",
+    );
+    expect(await checked(...warning, text("end", "line 3: a fault"), marked(1, "a fault"))).toBe(
+      "error\n3:1 warning: not kept\n3:1 error: a fault",
+    );
   });
 });
