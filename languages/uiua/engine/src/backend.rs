@@ -7,12 +7,16 @@ use std::{
     sync::Mutex,
 };
 
-use uiua::SysBackend;
+use uiua::{SysBackend, Value};
+
+use crate::image;
 
 type Write = Box<dyn Fn(u32, &str)>;
 
 pub const STDOUT: u32 = 1;
 pub const STDERR: u32 = 2;
+/// A picture, as SVG, among what the program prints.
+pub const PICTURE: u32 = 3;
 
 pub struct Backend {
     write: Write,
@@ -21,6 +25,19 @@ pub struct Backend {
     /// The reader's input, and how much of it is read.
     stdin: Mutex<(Vec<u8>, usize)>,
     enabled: AtomicBool,
+    /// What is added to Uiua's clock, which in a browser counts from when the worker began, for the
+    /// seconds since 1970.
+    epoch: f64,
+}
+
+/// The seconds since 1970.
+#[cfg(target_arch = "wasm32")]
+fn unix_time() -> f64 {
+    js_sys::Date::now() / 1000.0
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn unix_time() -> f64 {
+    uiua::now()
 }
 
 // The module has one thread: nothing else can hold the callback.
@@ -34,6 +51,7 @@ impl Backend {
             partial: Mutex::default(),
             stdin: Mutex::new((stdin.as_bytes().to_vec(), 0)),
             enabled: AtomicBool::new(true),
+            epoch: unix_time() - uiua::now(),
         }
     }
 
@@ -142,6 +160,27 @@ impl SysBackend for Backend {
         let read = bytes[*at..end].to_vec();
         *at = end;
         Ok(read)
+    }
+    fn now(&self) -> f64 {
+        self.epoch + uiua::now()
+    }
+    fn show_array(&self, value: &Value) -> Result<(), String> {
+        if value.shape.contains(&0) {
+            return Err("&ims was given an array without elements, which has no picture".into());
+        }
+        let Some(svg) = image::picture(value) else {
+            return Err(format!(
+                "&ims shows numbers from 0 to 1 of rank 2, or of rank 3 with 1 to 4 channels last, not a rank-{} {} array",
+                value.rank(),
+                value.type_name(),
+            ));
+        };
+        self.print_partial(STDOUT);
+        self.print_partial(STDERR);
+        if self.output_enabled() {
+            (self.write)(PICTURE, &svg);
+        }
+        Ok(())
     }
     fn sleep(&self, seconds: f64) -> Result<(), String> {
         // A worker cannot block without shared memory: it waits by the clock.

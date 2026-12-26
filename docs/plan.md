@@ -2451,7 +2451,7 @@ Each package here wires in what the language's own project already runs in the b
 
 - **Whose build.** The `uiua` crate with its feature `web`, compiled by rustc's own
   `wasm32-unknown-unknown` target and bound by wasm-bindgen: what Uiua's website runs in its
-  editor (`uiua.org/pad`). No patch. `languages/uiua/engine` is a crate on it, since the website's
+  editor (`uiua.org/pad`). One patch, for `&ims` (L87). `languages/uiua/engine` is a crate on it, since the website's
   own is one with its pages.
 - **Run** evaluates the program as `uiua run` does, without its `test` blocks, and streams what it
   prints (`text/x-ansi`). Then come the values left on the stack: each drawn by Uiua
@@ -2461,10 +2461,8 @@ Each package here wires in what the language's own project already runs in the b
   is Uiua's own report, and it and the compiler's remarks each have a diagnostic at their place.
   `&exit` ends the run with its status. A value that a page's hidden lines left is not shown,
   unless the reader's code takes it: the hidden lines are compiled first, on their own.
-- **Pictures the website shows and this does not:** animations, arrays of complex numbers, and what
-  `&ims` and `&gifs` are given, which Uiua refuses in its own words. Leaving an array on the stack
-  is the way to show it. Next, once the protocol has raster images: the crate's features `image` and
-  `apng` give all but `&gifs`, which needs GIF. A report of the `test` blocks could be an output of
+- **Pictures the website shows and this does not:** animations (`&gifs`, `&ap`), which Uiua refuses in
+  its own words, and arrays of complex numbers. **Amended** by L87: `&ims` shows its picture. A report of the `test` blocks could be an output of
   its own.
 - **What a program reaches:** its output, the reader's input (`&sc`, `&rs`, `&ru`), the arguments
   (`&args`), the clock and random numbers. Files, processes, network and sound are refused in
@@ -5824,6 +5822,12 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
     `SET-NEAR`, `REL-NEAR`, `ABS-NEAR`, `#ERRORS`, `TESTING` and `VERBOSE`. It has not `...}T`, the words for a fixed
     number of cells and floats (`X}T`, `RX}T` and the like), `EMPTY-STACK`, `EMPTY-FSTACK`, `ERROR` and `ERROR-XT`.
 - **`SEE` of a word written in C** says so, and the program goes on. Gforth would print its machine code.
+- **Uiua's `&ims`** shows its picture where the program prints it, of any size, drawn as an array left on the stack is.
+  The crate has it only with the feature `image`, whose codecs and example pictures weigh more than the
+  interpreter. So a patch of 15 lines (`_uiua/show-array.patch`) hands the array to the package. `&gifs` and `&ap` stay
+  refused: they would need the encoders of animations.
+- **Uiua's `now`** is the seconds since 1970, as natively, so `datetime now` is today. In a browser the crate counts from
+  when the worker began. A name without a comment completes without documentation, not with `null`.
 - **The input examples** of Scheme, Common Lisp, Logo, Forth, BQN and Uiua name their input and arguments in the
   manifest, as jq's does: a page can show the example with them, and the conformance kit runs it so.
 

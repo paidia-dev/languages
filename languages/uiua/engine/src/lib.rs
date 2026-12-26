@@ -62,7 +62,7 @@ pub fn format(text: &str) -> Option<String> {
 }
 
 /// Runs a program, with the page's `hidden` lines before it. `write(stream, text)` gets what it
-/// prints as it prints it (1 stdout, 2 stderr); the answer is JSON (`run::run`). `&exit` throws its
+/// prints as it prints it (1 stdout, 2 stderr) and the pictures of `&ims` (3, SVG); the answer is JSON (`run::run`). `&exit` throws its
 /// status, a number, and the instance is then spent.
 #[wasm_bindgen]
 pub fn run(

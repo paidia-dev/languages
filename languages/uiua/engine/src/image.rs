@@ -7,7 +7,7 @@ use uiua::Value;
 
 const MIN_SIDE: usize = 30;
 
-/// The SVG for a value that is a picture.
+/// The SVG for a value on the stack that is a picture.
 pub fn svg(value: &Value) -> Option<String> {
     if let Some(text) = value.as_string_opt() {
         let text = text.trim();
@@ -20,12 +20,20 @@ pub fn svg(value: &Value) -> Option<String> {
             text.replacen("<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"", 1)
         });
     }
+    if value.shape.iter().take(2).any(|&side| side < MIN_SIDE) {
+        return None;
+    }
+    picture(value)
+}
+
+/// The SVG for an array as a picture, of whatever size; nothing if it is none.
+pub fn picture(value: &Value) -> Option<String> {
     let (height, width, channels) = match *value.shape {
         [h, w] => (h, w, 1),
         [h, w, c @ 1..=4] => (h, w, c),
         _ => return None,
     };
-    if height < MIN_SIDE || width < MIN_SIDE {
+    if height == 0 || width == 0 {
         return None;
     }
     let bytes: Vec<u8> = match value {

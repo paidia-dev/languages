@@ -170,6 +170,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "dzaima and the CBQN contributors"
 SPDX-License-Identifier = "LGPL-3.0-only OR GPL-3.0-only OR MPL-2.0"
 
+# A patch of Uiua's interpreter (MIT).
+[[annotations]]
+path = "modules/languages/_uiua/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "Kaikalii"
+SPDX-License-Identifier = "MIT"
+
 # A patch of egglog's extensions (MIT).
 [[annotations]]
 path = "modules/languages/_egglog/*.patch"

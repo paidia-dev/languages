@@ -1,0 +1,31 @@
+`&ims` without the crate's feature `image`, whose codecs and pictures weigh more than the
+interpreter: the backend gets the array itself (languages/uiua/engine/src/backend.rs, image.rs).
+
+--- a/src/sys/mod.rs
++++ b/src/sys/mod.rs
+@@ -380,6 +380,11 @@
+     fn show_image(&self, image: DynamicImage, label: Option<&str>) -> Result<(), String> {
+         Err("Showing images is not supported in this environment".into())
+     }
++    /// Show an array as an image, without the crate that encodes images
++    #[cfg(not(feature = "image"))]
++    fn show_array(&self, value: &Value) -> Result<(), String> {
++        Err("Showing images is not supported in this environment".into())
++    }
+     /// Show a GIF
+     fn show_gif(&self, gif_bytes: Vec<u8>, label: Option<&str>) -> Result<(), String> {
+         Err("Showing gifs is not supported in this environment".into())
+@@ -1110,7 +1115,12 @@
+                     .map_err(|e| env.error(e))?;
+             }
+             #[cfg(not(feature = "image"))]
+-            return Err(env.error("Image encoding is not supported in this environment"));
++            {
++                let value = env.pop(1)?;
++                (env.rt.backend)
++                    .show_array(&value)
++                    .map_err(|e| env.error(e))?;
++            }
+         }
+         SysOp::GifShow => {
+             #[cfg(feature = "gif")]

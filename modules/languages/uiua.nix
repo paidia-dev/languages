@@ -26,7 +26,8 @@
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target.
 #
 # Features: `csv', `json5', `compress', `fft' and `ga' (what a program can compute with); not
-# `image', `apng', `gif' or `audio' (codecs: docs/plan.md L41), nor any that need a system.
+# `image', `apng', `gif' or `audio' (codecs: docs/plan.md L41), nor any that need a system. The patch
+# (_uiua/show-array.patch) gives `&ims' the picture that languages/uiua/engine/src/image.rs draws.
 #
 # Licences: Uiua is MIT, its crates MIT, Apache-2.0, BSD, Zlib, Unicode-3.0 and alike
 # (uiua.THIRD-PARTY-NOTICES.txt names every crate the module links, with its licence and its text). The
@@ -127,6 +128,8 @@ let
             name = "Input and arguments";
             path = "examples/input.ua";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
           }
           {
             name = "Shapes that differ";
@@ -173,7 +176,17 @@ in
         root = root + "/engine";
         fileset = root + "/engine";
       };
-      cargoVendorDir = craneLib.vendorCargoDeps { src = crateSource; };
+      cargoVendorDir = craneLib.vendorCargoDeps {
+        src = crateSource;
+        overrideVendorCargoPackage =
+          p: drv:
+          if p.name == "uiua" then
+            drv.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [ ./_uiua/show-array.patch ];
+            })
+          else
+            drv;
+      };
 
       commonArgs = {
         pname = "uiua-playground";

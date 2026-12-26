@@ -117,6 +117,17 @@ await expect(
   "step loss",
 );
 
+await expect("the clock counts from 1970", () => stdout("×<4e9⟜(>1.7e9) now\n"), "1\n");
+await expect(
+  "&ims shows a picture among what is printed, of any size, and refuses what is none",
+  async () => {
+    const { status, printed } = await stdout('&p "a"\n&ims [0_1 1_0]\n&p "b"\n&ims "text"\n');
+    return { status, printed: printed.replace(/<svg.*?<\/svg>/, "<svg>").split("\n  at")[0] ?? "" };
+  },
+  "a\n<svg>b\nError: &ims shows numbers from 0 to 1 of rank 2, or of rank 3 with 1 to 4 channels last, not a rank-1 character array",
+  "error",
+);
+
 await pkg.close();
 if (failed > 0) {
   console.log(`${failed} failed`);

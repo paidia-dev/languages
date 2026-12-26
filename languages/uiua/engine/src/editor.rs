@@ -155,17 +155,21 @@ impl Analysis {
                     end.start = end.end;
                     place::range(&self.text, &end)
                 };
-                items.push(json!({
+                let mut item = json!({
                     "label": completion.text,
                     "kind": match &binding.kind {
                         BindingKind::Const(_) => CONSTANT,
                         BindingKind::Module(_) | BindingKind::Scope(_) => MODULE,
                         _ => FUNCTION,
                     },
-                    "detail": binding.kind.sig().map(|s| s.to_string()),
-                    "documentation": binding.meta.comment.as_ref().map(|c| c.text.to_string()),
+                    "detail": binding.kind.sig().map(|s| s.to_string()).unwrap_or_default(),
                     "textEdit": { "range": range, "newText": completion.text },
-                }));
+                });
+                // Without a comment the member is left out: `null` is no documentation.
+                if let Some(comment) = &binding.meta.comment {
+                    item["documentation"] = json!(comment.text.to_string());
+                }
+                items.push(item);
             }
         }
 
@@ -383,5 +387,8 @@ mod tests {
         assert_eq!(items[0]["textEdit"]["newText"], "⇌");
         let items = Analysis::new("Twice ← ×2\nTwi").completion(1, 3);
         assert_eq!(items[0]["label"], "Twice");
+        assert_eq!(items[0].get("documentation"), None);
+        let items = Analysis::new("# Doubles\nTwice ← ×2\nTwi").completion(2, 3);
+        assert_eq!(items[0]["documentation"], "Doubles");
     }
 }
