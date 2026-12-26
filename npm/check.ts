@@ -5,8 +5,8 @@
  *
  * 1. Each holds what an npm package of a language has to: the licences and notices of what its files
  *    hold (npm/licences.ts), where the source is that they ask for, at an address that a browser opens;
- *    no script and no dependency, and the framework as its one peer, optional; and it is no larger than
- *    npm/sizes.json says, with a tenth to spare. `--write` writes that file and ends.
+ *    no script and no dependency, also none bundled, and the framework as its one peer, optional; and it
+ *    is no larger than npm/sizes.json says, with a tenth to spare. `--write` writes that file and ends.
  * 2. npm installs all archives into an empty project, without the network, and what it unpacks is what
  *    was packed (npm leaves some names out of an archive).
  * 3. The commands and the page of one package's README, as they stand there, give a playground that
@@ -87,8 +87,10 @@ function contents(id: string, built: Built): string[] {
   const found: [wrong: boolean, what: string][] = [
     [given["name"] !== `@paidia/lang-${id}`, `it is named ${given["name"]}`],
     [given["license"] !== license, `its licence is not the manifest's, ${license}`],
-    [given["scripts"] !== undefined, "it has scripts"],
-    [given["dependencies"] !== undefined, "it has dependencies"],
+    // npm reads both spellings of the last.
+    ...["scripts", "dependencies", "bundleDependencies", "bundledDependencies"].map(
+      (field): [boolean, string] => [given[field] !== undefined, `it has ${field}`],
+    ),
     [
       peers.length !== 1 ||
         !peers.every(([name, range]) => name === "@paidia/core" && RANGE.test(range)) ||
