@@ -27,15 +27,15 @@ pub fn analyse(text: &str) -> Json {
     let mut typed: Vec<&str> = Vec::new();
 
     let mut checking = true;
-    // The text up to the form, blank: each form is checked by itself, at its place.
+    // The text up to the form, blank: each form is checked by itself, at its place. A space for
+    // each character, since that is what egglog counts.
     let mut blank = String::with_capacity(text.len());
+    let mut blanked = 0;
     for form in &forms {
         let mut declared = Vec::new();
         syntax::declarations(text, form, &mut declared);
-        blank.extend(text[blank.len()..form.start].bytes().map(|b| match b {
-            b'\n' => '\n',
-            _ => ' ',
-        }));
+        blank.extend(text[blanked..form.start].chars().map(|c| if c == '\n' { c } else { ' ' }));
+        blanked = form.start;
         if checking {
             let source = format!("{blank}{}", form.text(text));
             let runs = match form.head(text) {
@@ -135,6 +135,18 @@ mod tests {
                  warning into an error. Suppressing additional warnings of this type.",
             ],
         );
+    }
+
+    #[test]
+    fn marks_the_same_behind_any_letter() {
+        for letter in ["e", "é", "😀"] {
+            let text = format!("(datatype M (S String))\n(let $a (S \"{letter}\")) (let $b (S zzz))");
+            let found = &analyse(&text)["diagnostics"][0];
+            let start = 27 + letter.encode_utf16().count();
+            assert_eq!(found["range"]["start"]["character"], start, "{letter}");
+            assert_eq!(found["range"]["end"]["character"], start + 3, "{letter}");
+            assert_eq!(found["message"], "Unbound symbol zzz", "{letter}");
+        }
     }
 
     #[test]
