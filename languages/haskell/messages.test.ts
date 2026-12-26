@@ -24,7 +24,7 @@ const ERROR = JSON.stringify({
 
 describe("lineMessage", () => {
   it("reads GHC's JSON diagnostic", () => {
-    expect(lineMessage(ERROR)).toEqual({
+    expect(lineMessage(ERROR, "")).toEqual({
       file: "Main.hs",
       severity: "error",
       code: 39999,
@@ -33,15 +33,27 @@ describe("lineMessage", () => {
     });
   });
 
+  it("reads a character above U+FFFF as the source has it", () => {
+    const quoted = (escaped: string, source: string) =>
+      lineMessage(`{"version":"1.1","severity":"Error","message":["${escaped}"]}`, source)?.message;
+    expect(quoted("\\u00e9\\u1f600 \\u20000\\u10ffff", "é😀 𠀀\u{10ffff}")).toBe(
+      "é😀 𠀀\u{10ffff}",
+    );
+    expect(quoted("\\u103a0a", "\u{103a0}a")).toBe("\u{103a0}a");
+    expect(quoted("\\u1f600", "ὠ0")).toBe("ὠ0");
+    // A backslash of the source, and what follows it.
+    expect(quoted("\\\\u1f600", "\\u1f600 😀")).toBe("\\u1f600");
+  });
+
   it("leaves other lines alone", () => {
-    expect(lineMessage("user error (load returned Failed)")).toBeUndefined();
-    expect(lineMessage('{"version": broken')).toBeUndefined();
+    expect(lineMessage("user error (load returned Failed)", "")).toBeUndefined();
+    expect(lineMessage('{"version": broken', "")).toBeUndefined();
   });
 });
 
 describe("diagnosticsOf", () => {
   it("turns 1-based spans into LSP ranges", () => {
-    const parsed = lineMessage(ERROR);
+    const parsed = lineMessage(ERROR, "");
     if (!parsed) throw new Error("not parsed");
     const [d] = diagnosticsOf([parsed], "a\nb\nmain = putStrLn (1 + 1)\n");
     expect(d?.range).toEqual({
@@ -74,7 +86,7 @@ describe("a diagnostic's message", () => {
   const message = (rendered: string) => {
     const span = { file: "Main.hs", start: { line: 2, column: 1 }, end: { line: 2, column: 2 } };
     const line = JSON.stringify({ version: "1.1", span, severity: "Error", rendered });
-    return diagnosticsOf([lineMessage(line) as GhcDiagnostic], "a\nb\n")[0]?.message;
+    return diagnosticsOf([lineMessage(line, "") as GhcDiagnostic], "a\nb\n")[0]?.message;
   };
 
   it.each([

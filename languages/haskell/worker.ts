@@ -349,8 +349,9 @@ function ghc(
     // stderr arrives in pieces; GHC's messages are whole lines.
     let partial = "";
     const others: string[] = [];
+    const source = [text, ...files.flatMap((file) => [file.name, file.text])].join("\n");
     const line = (l: string) => {
-      const parsed = lineMessage(l);
+      const parsed = lineMessage(l, source);
       if (parsed === undefined) {
         others.push(l);
         onErr(l);

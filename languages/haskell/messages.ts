@@ -100,12 +100,31 @@ export function textMessages(stderr: string): GhcDiagnostic[] {
   return found;
 }
 
-/** The diagnostic a stderr line carries, or undefined for any other line. */
-export function lineMessage(line: string): GhcDiagnostic | undefined {
+/**
+ * GHC's JSON with each character above U+FFFF as itself. GHC writes 😀 (U+1F600) as `\u1f600`,
+ * which JSON reads as `ὠ` and a `0`: it is one character if `source` holds that one.
+ */
+function repaired(json: string, source: string): string {
+  return json.replace(
+    /\\(?:u([1-9a-f][\da-f]{4})([\da-f]?)|.)/g,
+    (written, five?: string, next = "") => {
+      if (five === undefined) return written;
+      // Six digits are one above U+FFFFF, or one of five before a digit or a letter of the text.
+      const six = Number.parseInt(five + next, 16);
+      const long = six <= 0x10ffff ? String.fromCodePoint(six) : "";
+      if (long && source.includes(long)) return long;
+      const short = String.fromCodePoint(Number.parseInt(five, 16));
+      return source.includes(short) ? short + next : written;
+    },
+  );
+}
+
+/** The diagnostic a stderr line carries, or undefined for any other line; `source` is what GHC reads. */
+export function lineMessage(line: string, source: string): GhcDiagnostic | undefined {
   if (!line.startsWith('{"version"')) return undefined;
   let json: unknown;
   try {
-    json = JSON.parse(line);
+    json = JSON.parse(repaired(line, source));
   } catch {
     return undefined;
   }
