@@ -41,8 +41,8 @@ interface Told {
   files: Beside[];
 }
 
-/** Lines of the server's hover that lead to a file of the library. */
-const LINKS = /\n*Go to (?:\[[^\]]*\]\([^)]*\)(?: \| )?)+\s*$/;
+/** A line of the server's hover that leads to files of the library or of the text: one for each declaration it tells of. */
+const LINKS = /\n*^Go to (?:\[[^\]]*\]\(file:[^)]*\)(?: \| )?)+[^\S\n]*$/gm;
 
 const encoded = (name: string) => name.split("/").map(encodeURIComponent).join("/");
 

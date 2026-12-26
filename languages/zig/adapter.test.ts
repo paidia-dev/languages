@@ -48,7 +48,11 @@ function connected(found: (text: string) => Diagnostic[] = () => []) {
             {
               id,
               result: {
-                contents: { kind: "markdown", value: "a\n\nGo to [T](file:///lib/std/a.zig#L1)" },
+                contents: {
+                  kind: "markdown",
+                  value:
+                    "a\n\nGo to [T](file:///lib/std/a.zig#L1)\n\nIts words.\n\nb\n\nGo to [U](file:///p1/main.zig#L2)",
+                },
               },
             },
           ];
@@ -170,6 +174,6 @@ test("answers: the capability, a place in a file beside the code, hover without 
   expect(answers).toMatchObject([
     { result: { capabilities: { experimental: { playground: { version: 1 } } } } },
     { result: { uri: "playground:///x/words.zig" } },
-    { result: { contents: { value: "a" } } },
+    { result: { contents: { value: "a\n\nIts words.\n\nb" } } },
   ]);
 });
