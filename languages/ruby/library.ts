@@ -15,7 +15,7 @@
  *   ruby-docs.json    the signatures again with their comments, Ruby's documentation: only the
  *                     editor needs it
  *
- * The files are Ruby's, unchanged but for comments.
+ * The files are Ruby's, unchanged but for comments and for one line after Minitest's assertions.
  */
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,6 +100,11 @@ for (const gem of GEMS) {
   for (const path of files(directory, "**/*.rb").filter((path) => !path.startsWith("hoe/")))
     library[`${LIBRARY}/${path}`] = readFileSync(join(directory, path), "utf8");
 }
+// Minitest compares longer values with the program `diff`: without one it shows both. Told in the file
+// itself, for a check and for a run that requires it; after its last line, so that no line moves.
+const ASSERTIONS = `${LIBRARY}/minitest/assertions.rb`;
+if (!library[ASSERTIONS]?.includes("def self.diff=")) throw new Error("Minitest has no `diff=`");
+library[ASSERTIONS] += "\nMinitest::Assertions.diff = nil\n";
 write("ruby-lib.json", library);
 
 /** What RubyGems makes of `require`, which it gives for Ruby's own: RubyGems is not here. */

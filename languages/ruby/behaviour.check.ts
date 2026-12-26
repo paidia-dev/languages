@@ -134,6 +134,12 @@ await check("a test case runs with minitest", async () => {
   const bad = await run(test(4));
   assert.equal(bad.status, "error");
   assert.match(bad.out, /1 runs, 1 assertions, 1 failures/);
+  // Minitest would ask the program `diff` for values this long.
+  const long = await run(
+    'require "minitest/autorun"\nclass LongTest < Minitest::Test\n  def test_long = assert_equal((2..21).to_a, (1..20).to_a)\nend\n',
+  );
+  assert.match(long.out, /Expected: \[2, 3, .*, 21\]\n +Actual: \[1, 2, .*, 20\]\n/);
+  assert.match(long.out, /1 failures, 0 errors/);
 });
 
 await check("what a page has not raises an exception that names it", async () => {

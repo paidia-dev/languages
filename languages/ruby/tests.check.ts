@@ -92,6 +92,26 @@ at 2:3 index 1 outside of array bounds: 0...0 (IndexError)
 at 5:1 stack level too deep (SystemStackError)`,
   },
   {
+    name: "a failure shows both values where Minitest would ask the program `diff`",
+    code: 'def greet = puts("hello")\n',
+    tests: `require "minitest/autorun"
+
+class LongTest < Minitest::Test
+  def test_array = assert_equal((2..21).to_a, (1..20).to_a)
+  def test_text = assert_equal("one\\ntwo\\n", "one\\nthree\\n")
+  def test_output = assert_output("bye\\nall\\n") { greet }
+end
+`,
+    gives: `ok
+FAIL test_array: Expected: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+  Actual: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+FAIL test_text: Expected: "one\\ntwo\\n"
+  Actual: "one\\nthree\\n"
+FAIL test_output: In stdout.
+Expected: "bye\\nall\\n"
+  Actual: "hello\\n"`,
+  },
+  {
     name: "a test that never ends is stopped at the limit; those before it are told",
     code: "def total = loop { puts 'ok' }\n",
     tests: `require "minitest/autorun"
