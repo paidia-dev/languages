@@ -141,7 +141,9 @@ for (const [name, code] of Object.entries(cases)) {
 {
   let others: Promise<string[]> | undefined;
   const first = await stopped(cases["in threadDelay"] as string, 60, false, () => {
-    const never = run(prints("never"), { signal: AbortSignal.timeout(20) });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 20);
+    const never = run(prints("never"), { signal: stop.signal });
     others = Promise.all([
       never.then(
         ({ text }) => text,
