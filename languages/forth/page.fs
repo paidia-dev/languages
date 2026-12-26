@@ -18,6 +18,14 @@ get-current  page-words >order definitions
     dp @ tuck +  dup dictionary-end u> -8 and throw  dp ! ;
 ' page-allot ' small-allot replace-word
 
+\ SEE of a word that the engine has in C: Gforth would show its machine code, which no address leads
+\ to here.
+also see-voc
+: page-seecode ( xt -- )
+    s" Primitive" .defname ." \ part of the engine, written in C" cr ;
+' page-seecode ' seecode replace-word
+previous
+
 \ A failed assertion is said on stderr, where the worker counts the lines as the reader does.
 : page-assert ( flag view -- )
     swap IF  drop  ELSE

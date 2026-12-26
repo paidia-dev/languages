@@ -42,6 +42,8 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   // Gforth's errors, also the ones that stand in for memory protection.
   for (const [message, program] of [
     ["Undefined word: foo", "1 foo"],
+    // Found only once the library file is fetched and read.
+    ["Undefined word: foo", "REQUIRE ttester.fs foo"],
     ["Division by zero", "1 0 MOD"],
     ["Stack underflow", "DROP"],
     ["Return stack overflow", ": F RECURSE 1 ; F"],

@@ -140,6 +140,38 @@ await prints(
   "-1 7 8 hello",
 );
 
+await prints(
+  "SEE of a word in C, and on",
+  "SEE DUP 1 .",
+  "\nPrimitive dup  \\ part of the engine, written in C\n1 ",
+);
+await prints(
+  "library files",
+  `REQUIRE string.fs REQUIRE random.fs 10 RANDOM 10 U< .
+REQUIRE struct.fs STRUCT CELL% FIELD P-X CELL% FIELD P-Y END-STRUCT P% P% %SIZE .
+REQUIRE mini-oof2.fs OBJECT CLASS CELL +FIELD X END-CLASS C 5 .`,
+  "-1 8 5 ",
+);
+await prints(
+  "ttester.fs: what a test leaves, on both stacks",
+  `REQUIRE ttester.fs
+TESTING what no word defines
+T{ 1 2 + -> 3 }T T{ -> }T T{ 1e 2e -> 1e 2e }T
+TRUE VERBOSE !
+TESTING floats
+T{ 1 -> 2 }T
+T{ 1 2 -> 1 }T
+T{ 0.1e 0.2e F+ -> 0.3e }T
+SET-NEAR T{ 0.1e 0.2e F+ -> 0.3e }T T{ 1e -> 1.1e }T
+#ERRORS @ . DEPTH .`,
+  `TESTING floats
+INCORRECT RESULT: T{ 1 -> 2 }T
+WRONG NUMBER OF RESULTS: T{ 1 2 -> 1 }T
+INCORRECT RESULT: T{ 0.1e 0.2e F+ -> 0.3e }T
+INCORRECT RESULT: SET-NEAR T{ 0.1e 0.2e F+ -> 0.3e }T T{ 1e -> 1.1e }T
+4 0 `,
+);
+
 // A program can catch an error, and what a memory fault is elsewhere is one here too.
 await prints(
   "a caught error is a number",
@@ -213,12 +245,7 @@ for (const [name, source, message, at] of [
     "Division by zero",
     "EVALUATE",
   ],
-  [
-    "a file of Gforth's own library",
-    "REQUIRE random.fs",
-    "No such file or directory (Gforth's library files are not here)",
-    "random.fs",
-  ],
+  ["a file that is not there", "REQUIRE mine.fs", "No such file or directory", "mine.fs"],
   ["an empty stack", "1 .\nDROP", "Stack underflow", "DROP"],
   ["an empty stack of floats", "FDROP", "Floating-point stack underflow", "FDROP"],
   ["an empty return stack", ": F RP0 @ RP! R> ;\nF", "Return stack underflow", "F"],

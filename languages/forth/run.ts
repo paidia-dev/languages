@@ -8,12 +8,13 @@
  *
  * Nothing can interrupt a word from outside, so a loop that never ends is the
  * host's timeout, which restarts this worker (the framework's
- * docs/protocol.md §4.4). Each run has a new instance, and none awaits
- * anything, so two playgrounds that share the worker never meet.
+ * docs/protocol.md §4.4). Each run has a new instance, and awaits nothing once
+ * it has one, so two playgrounds that share the worker never meet. The first
+ * program that reads a file of source text has `library.json` fetched.
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { type Failure, type Gforth, interpret } from "./engine.ts";
+import { type Failure, type Gforth, includes, interpret } from "./engine.ts";
 
 /** The rows of a stack a table shows. */
 const SHOWN = 200;
@@ -58,11 +59,18 @@ async function start(): Promise<Server> {
     fetch("gforth.fi").then((r) => r.arrayBuffer()),
   ]);
   const gforth: Gforth = { module, image: new Uint8Array(image) };
+  let library: Record<string, string> | undefined;
+  const readLibrary = async () => {
+    const answer = await fetch("library.json");
+    if (!answer.ok) throw new Error("Gforth's library files did not load. Run the program again.");
+    library = (await answer.json()) as Record<string, string>;
+  };
 
   return {
     name: "forth",
     produce: {
-      run: ({ document: { text, firstLine }, stdin, print }) => {
+      run: async ({ document: { text, firstLine }, stdin, print }) => {
+        if (includes(text) && !library) await readLibrary();
         let last = "\n";
         const out = (stream: "stdout" | "stderr", said: string) => {
           last = said;
@@ -84,17 +92,22 @@ async function start(): Promise<Server> {
           notes = notes.slice(length);
           if (said) out("stderr", `${onNewLine()}${said}${said.endsWith("\n") ? "" : "\n"}`);
         };
-        const { failure, stack, floats } = interpret(gforth, text, stdin ?? "", (stream, said) => {
-          if (stream === 2) {
-            notes += said;
-            // Its whole lines at once: the program may never print again.
-            const end = notes.lastIndexOf("\n") + 1;
-            if (end > 1) sayNotes(end);
-            return;
-          }
-          sayNotes();
-          out("stdout", said);
-        });
+        const { failure, stack, floats } = interpret(
+          { ...gforth, ...(library ? { library } : {}) },
+          text,
+          stdin ?? "",
+          (stream, said) => {
+            if (stream === 2) {
+              notes += said;
+              // Its whole lines at once: the program may never print again.
+              const end = notes.lastIndexOf("\n") + 1;
+              if (end > 1) sayNotes(end);
+              return;
+            }
+            sayNotes();
+            out("stdout", said);
+          },
+        );
         sayNotes();
         if (failure) {
           out("stderr", `${onNewLine()}${explain(failure, firstLine)}`);

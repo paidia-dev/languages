@@ -1668,8 +1668,8 @@ and an image with every word that Gforth writes in Forth, compiled.
   `KEY` a byte. Emscripten's reader of the input takes a byte from 128 on for its end;
   `playground.c` has one that does not.
 - **Not there:** the C interface, threads, the library files that are not in the image (such as
-  `objects.fs`), and what needs a terminal, such as `AT-XY`. `SEE` shows a word written in Forth,
-  and ends with an error at one written in C.
+  `objects.fs`), and what needs a terminal, such as `AT-XY`. **Amended** by L87: five library files are there,
+  and `SEE` says of a word written in C that it is one.
 - **What the image holds beside Gforth** (`page.fs`): `ACCEPT` takes a line of the input as it is,
   without the line editor, and `QUIT` ends the run, as nobody types a next line. A warning ends its
   line and shows at once, as what `~~` prints does. The image tells the worker where the reading
@@ -5793,6 +5793,17 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   `FOREVER` as the way round. A procedure whose first command calls it filled JavaScript's stack before.
   Now every fiftieth list begins on a stack of its own. A last call takes room as any other:
   jslogo has no tail calls, and its evaluator is not changed here.
+- **Forth's library files.** `require` finds `string.fs`, `random.fs`, `struct.fs` and `mini-oof2.fs`, as Gforth has them
+  (with `glocals.fs` and `struct-val.fs`, which two of them ask for), and `ttester.fs`. They are in `library.json`,
+  which is fetched for the first program that names `include`, `require`, `needs` or the like. Any other file is only "No
+  such file or directory".
+  - **`ttester.fs` is this package's.** Gforth's stands under a notice of its own (Johns Hopkins University,
+    1995) that the licences allowed here do not name. This one has `T{ … -> … }T` over both stacks, `SET-EXACT`,
+    `SET-NEAR`, `REL-NEAR`, `ABS-NEAR`, `#ERRORS`, `TESTING` and `VERBOSE`. It has not `...}T`, the words for a fixed
+    number of cells and floats (`X}T`, `RX}T` and the like), `EMPTY-STACK`, `EMPTY-FSTACK`, `ERROR` and `ERROR-XT`.
+- **`SEE` of a word written in C** says so, and the program goes on. Gforth would print its machine code.
+- **The input examples** of Scheme, Common Lisp, Logo, Forth, BQN and Uiua name their input and arguments in the
+  manifest, as jq's does: a page can show the example with them, and the conformance kit runs it so.
 
 ### L89. Typst, SQL, jq and Shell say what is missing, and Typst's memory stays level (2026-12-25)
 

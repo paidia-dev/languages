@@ -9,7 +9,8 @@
 #       gforth.wasm (the engine), gforth.fi (the image: every word Gforth writes in Forth,
 #       compiled), and the notices with what the source offer needs. Its output `node' is the
 #       same engine linked for Node.js with the machine's files, which makes the image and
-#       runs the tests.
+#       runs the tests. library.json has the text of the library files that `require' finds:
+#       four of Gforth's with the two that they ask for, and this package's ttester.fs.
 #   packages.forth-words
 #       words.json: the words of that image with their effects and a line on each
 #       (languages/forth/words.ts, docs.ts, table.ts), for the editor.
@@ -64,7 +65,7 @@ let
   source = {
     name = "Forth";
     version = "Gforth ${version}";
-    description = "Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard and Gforth's own words, with files that are gone after the run. A cell has 32 bits, and capitals do not count. Not there are the C interface and threads. A run interprets the program from its first line, shows the stacks it leaves, and names an error with its line and the calls that led there. KEY and ACCEPT read the input.";
+    description = "Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard and Gforth's own words. A cell has 32 bits, and capitals do not count. `require` finds string.fs, random.fs, struct.fs, mini-oof2.fs and ttester.fs only; files are gone after the run; there is no C interface and no threads. A run shows the stacks it leaves, and names an error with its line and the calls that led there. KEY and ACCEPT read the input.";
     aliases = [ "gforth" ];
     extensions = [
       ".fth"
@@ -122,6 +123,10 @@ let
               "run.js"
               "gforth.wasm"
               "gforth.fi"
+              {
+                path = "library.json";
+                lazy = true;
+              }
             ];
             policy = "wasm";
           }
@@ -138,7 +143,10 @@ let
             path = "examples/${e.file}.fth";
             expected = "examples/${e.file}.expected";
           }
-          // (if e ? status then { inherit (e) status; } else { })
+          // builtins.intersectAttrs {
+            status = null;
+            stdin = null;
+          } e
         )
         [
           {
@@ -165,6 +173,7 @@ let
             name = "Input";
             # The site shows the input field on `input.*' (docs/plan.md L15).
             file = "input";
+            stdin = "examples/input.stdin";
           }
           {
             name = "An empty stack";
@@ -341,6 +350,8 @@ in
           installPhase = ''
             mkdir $out $node
             cp gforth.wasm gforth.fi $out/
+            node ${root + "/library.ts"} $out/library.json {string,glocals,random,struct,mini-oof2,struct-val}.fs \
+              ${root + "/ttester.fs"}
             cp gforth-indirect.js gforth-indirect.wasm gforth.fi $node/
 
             cp COPYING $out/gforth.LICENSE.txt

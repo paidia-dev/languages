@@ -1,4 +1,4 @@
-\ ACCEPT reads a line of the input below the code, and says how long it is.
+\ ACCEPT reads a line of the input, and says how long it is.
 CREATE WHO 80 ALLOT
 VARIABLE LENGTH
 

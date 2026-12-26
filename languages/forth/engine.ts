@@ -10,7 +10,12 @@ import { endedWith } from "../ended.ts";
 export interface Gforth {
   module: WebAssembly.Module;
   image: Uint8Array;
+  /** The files that `require` finds, by name; only for a program that asks for one (`includes`). */
+  library?: Record<string, string>;
 }
+
+/** Whether a program may read a file of source text: it names one of the words that do. */
+export const includes = (source: string): boolean => /include|require|needs/i.test(source);
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -42,8 +47,6 @@ const INVALID_ADDRESS = -9;
 const OUT_OF_RANGE = -11;
 /** Gforth reads text as UTF-8 where the locale says so. */
 const LOCALE = "LANG=C.UTF-8\0";
-/** The words that read a file of source text, at the end of a line cut there. */
-const INCLUDES = /(?:^|\s)(?:(?:include|require|needs)\s+\S+|included|required)$/i;
 /** `errno` for a function this system does not have. */
 const NOT_SUPPORTED = 52;
 
@@ -80,7 +83,7 @@ class Exit extends Error {
 }
 
 export function interpret(
-  { module, image }: Gforth,
+  { module, image, library = {} }: Gforth,
   source: string,
   stdin: string,
   write: (stream: 1 | 2, text: string) => void,
@@ -170,6 +173,7 @@ export function interpret(
   const file = (name: string, bytes: Uint8Array) =>
     instance.put_file(put(encoder.encode(name)), put(bytes), bytes.length);
   file("/gforth.fi", image);
+  for (const [name, text] of Object.entries(library)) file(name, encoder.encode(text));
   file("main.fs", encoder.encode(source));
 
   const depth = instance.emscripten_stack_get_current();
@@ -220,10 +224,6 @@ export function interpret(
     // Gforth takes the end of the input for an error of the system with the number 0.
     if (failure.message === "error #-512" && pastEnd)
       failure.message = "the program reads more than the input holds";
-    const { at } = failure;
-    const read = at && source.split("\n")[at.line]?.slice(0, at.to);
-    if (failure.message === "No such file or directory" && read && INCLUDES.test(read))
-      failure.message += " (Gforth's library files are not here)";
     if (!failure.at && how === FAILED && line >= 0) failure.at = wholeLine(source, line);
     return failed(failure);
   }
