@@ -1,5 +1,7 @@
 /**
- * Checks what a page's tests say of an x86-64 program (../expectations.ts). Run by the `<id>-tests` check:
+ * Checks what a page's tests say of an x86-64 program: the names of its registers and memory, and
+ * a program that leaves nothing to judge. What a line may be and what a failure says is
+ * ../expectations.test.ts's. Run by the `<id>-tests` check:
  *
  *   node languages/x86-64/tests.check.ts <package-dir> nasm|gnu
  */
@@ -60,6 +62,7 @@ text = "Hi"
 wide = -1
 output = "Hi"
 exit = 3
+rzx = 1
 `,
     gives: `ok
 ok rbx = 0x1241
@@ -73,55 +76,8 @@ ok data = 1, 7, 3, 4
 ok text = "Hi"
 ok wide = -1
 ok output = "Hi"
-ok exit = 3`,
-  },
-  {
-    name: "what does not hold says what came",
-    setup: `; hidden
-`,
-    code: `        default rel
-        global _start
-        section .text
-_start: mov rax, -2
-        mov ebx, 0x1241
-        mov [data + 2], word 7
-        movsd xmm1, [third]
-        mov eax, 1
-        mov edi, 1
-        lea rsi, [text]
-        mov edx, 2
-        syscall
-        mov eax, 60
-        mov edi, 3
-        syscall
-        section .data
-data:   dw 1, 2, 3, 4
-text:   db "Hi", 0
-wide:   dq -1
-third:  dq 0.3333333333333333
-`,
-    tests: `ebx = 6   # the letter
-bh = 0x13
-xmm1 = 0.34
-rbx = "A"
-data = 1, 2, 3, 4
-data = 1, 2, 3
-text = "Ho"
-rzx = 1
-output = "Ho"
-exit = 0
-`,
-    gives: `ok
-FAIL the letter: expected 6, got 4673
-FAIL bh = 0x13: expected 0x13, got 0x12
-FAIL xmm1 = 0.34: expected 0.34, got 0.3333333333333333
-FAIL rbx = "A": \`rbx\` holds one number.
-FAIL data = 1, 2, 3, 4: expected 1, 2, 3, 4, got 1, 7, 3, 4
-FAIL data = 1, 2, 3: Say how many bytes each number at \`data\` has: \`data:4 = 1, 2, 3\`.
-FAIL text = "Ho": expected "Ho", got "Hi"
-FAIL rzx = 1: The program has no register or label \`rzx\`.
-FAIL output = "Ho": expected "Ho", got "Hi"
-FAIL exit = 0: expected 0, got 3`,
+ok exit = 3
+FAIL rzx = 1: The program has no register or label \`rzx\`.`,
   },
   {
     name: "a program that does not assemble has no verdict",
@@ -142,64 +98,6 @@ _start: mov eax, [0]
 `,
     gives: `error
 at 2:1 This reads address 0x0, where the program has no memory. Should a register hold an address here?`,
-  },
-  {
-    name: "a line of another form is a mistake of the tests",
-    code: `        default rel
-        global _start
-        section .text
-_start: mov rax, -2
-        mov ebx, 0x1241
-        mov [data + 2], word 7
-        movsd xmm1, [third]
-        mov eax, 1
-        mov edi, 1
-        lea rsi, [text]
-        mov edx, 2
-        syscall
-        mov eax, 60
-        mov edi, 3
-        syscall
-        section .data
-data:   dw 1, 2, 3, 4
-text:   db "Hi", 0
-wide:   dq -1
-third:  dq 0.3333333333333333
-`,
-    tests: `# a comment
-output = 6
-output == "6"
-`,
-    gives: `error
-FAIL tests.txt: line 3: a test is a line such as \`a0 = 6\` or \`output = "6"\``,
-  },
-  {
-    name: "tests without a line say so",
-    code: `        default rel
-        global _start
-        section .text
-_start: mov rax, -2
-        mov ebx, 0x1241
-        mov [data + 2], word 7
-        movsd xmm1, [third]
-        mov eax, 1
-        mov edi, 1
-        lea rsi, [text]
-        mov edx, 2
-        syscall
-        mov eax, 60
-        mov edi, 3
-        syscall
-        section .data
-data:   dw 1, 2, 3, 4
-text:   db "Hi", 0
-wide:   dq -1
-third:  dq 0.3333333333333333
-`,
-    tests: `# nothing
-`,
-    gives: `error
-FAIL tests.txt: no test ran`,
   },
   {
     name: "a program that never ends has no verdict",
@@ -263,6 +161,7 @@ text = "Hi"
 wide = -1
 output = "Hi"
 exit = 3
+rzx = 1
 `,
     gives: `ok
 ok rbx = 0x1241
@@ -276,53 +175,8 @@ ok data = 1, 7, 3, 4
 ok text = "Hi"
 ok wide = -1
 ok output = "Hi"
-ok exit = 3`,
-  },
-  {
-    name: "what does not hold says what came",
-    setup: `# hidden
-`,
-    code: `        .globl _start
-_start: movq $-2, %rax
-        movl $0x1241, %ebx
-        movw $7, data+2(%rip)
-        movsd third(%rip), %xmm1
-        movl $1, %eax
-        movl $1, %edi
-        leaq text(%rip), %rsi
-        movl $2, %edx
-        syscall
-        movl $60, %eax
-        movl $3, %edi
-        syscall
-        .data
-data:   .short 1, 2, 3, 4
-text:   .asciz "Hi"
-wide:   .quad -1
-third:  .double 0.3333333333333333
-`,
-    tests: `ebx = 6   # the letter
-bh = 0x13
-xmm1 = 0.34
-rbx = "A"
-data = 1, 2, 3, 4
-data = 1, 2, 3
-text = "Ho"
-rzx = 1
-output = "Ho"
-exit = 0
-`,
-    gives: `ok
-FAIL the letter: expected 6, got 4673
-FAIL bh = 0x13: expected 0x13, got 0x12
-FAIL xmm1 = 0.34: expected 0.34, got 0.3333333333333333
-FAIL rbx = "A": \`rbx\` holds one number.
-FAIL data = 1, 2, 3, 4: expected 1, 2, 3, 4, got 1, 7, 3, 4
-FAIL data = 1, 2, 3: Say how many bytes each number at \`data\` has: \`data:4 = 1, 2, 3\`.
-FAIL text = "Ho": expected "Ho", got "Hi"
-FAIL rzx = 1: The program has no register or label \`rzx\`.
-FAIL output = "Ho": expected "Ho", got "Hi"
-FAIL exit = 0: expected 0, got 3`,
+ok exit = 3
+FAIL rzx = 1: The program has no register or label \`rzx\`.`,
   },
   {
     name: "a program that does not assemble has no verdict",
@@ -343,60 +197,6 @@ _start: movl 0, %eax
 `,
     gives: `error
 at 2:9 This reads address 0x0, where the program has no memory. Should a register hold an address here?`,
-  },
-  {
-    name: "a line of another form is a mistake of the tests",
-    code: `        .globl _start
-_start: movq $-2, %rax
-        movl $0x1241, %ebx
-        movw $7, data+2(%rip)
-        movsd third(%rip), %xmm1
-        movl $1, %eax
-        movl $1, %edi
-        leaq text(%rip), %rsi
-        movl $2, %edx
-        syscall
-        movl $60, %eax
-        movl $3, %edi
-        syscall
-        .data
-data:   .short 1, 2, 3, 4
-text:   .asciz "Hi"
-wide:   .quad -1
-third:  .double 0.3333333333333333
-`,
-    tests: `# a comment
-output = 6
-output == "6"
-`,
-    gives: `error
-FAIL tests.txt: line 3: a test is a line such as \`a0 = 6\` or \`output = "6"\``,
-  },
-  {
-    name: "tests without a line say so",
-    code: `        .globl _start
-_start: movq $-2, %rax
-        movl $0x1241, %ebx
-        movw $7, data+2(%rip)
-        movsd third(%rip), %xmm1
-        movl $1, %eax
-        movl $1, %edi
-        leaq text(%rip), %rsi
-        movl $2, %edx
-        syscall
-        movl $60, %eax
-        movl $3, %edi
-        syscall
-        .data
-data:   .short 1, 2, 3, 4
-text:   .asciz "Hi"
-wide:   .quad -1
-third:  .double 0.3333333333333333
-`,
-    tests: `# nothing
-`,
-    gives: `error
-FAIL tests.txt: no test ran`,
   },
   {
     name: "a program that never ends has no verdict",
