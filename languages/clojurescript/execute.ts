@@ -7,7 +7,7 @@ import type { Out } from "../javascript/console.ts";
 import type { Program } from "./engine.ts";
 import { nested } from "../nested.ts";
 import type { Unit } from "./instance.ts";
-import type { Call, Job, Said, Stop, Told } from "./program.ts";
+import type { Call, Job, Judged, Said, Stop, Told } from "./program.ts";
 
 /** A place of the program. Lines and columns count from 1, hidden lines from 0 down. */
 export interface Place {
@@ -37,7 +37,12 @@ export interface Given {
   /** Hears of a `prompt` that has no line left. */
   atEnd?(): void;
   signal: AbortSignal;
+  /** A page's tests: their file, and who hears of each. */
+  tests?: { file: string; begin(name: string): void; judged(failures: Broken[]): void };
 }
+
+/** Why a test failed. */
+export type Broken = Omit<Judged, "error"> & { error?: Failure };
 
 export type Execute = (
   program: Program,
@@ -49,38 +54,51 @@ export async function loadExecute(): Promise<Execute> {
   const start = nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
   let spare: ReturnType<typeof start> | undefined = start();
 
-  return async (program, { argv, input, out, atEnd, signal }) => {
+  return async (program, { argv, input, out, atEnd, signal, tests }) => {
     const worker = spare ?? start();
     spare = undefined;
     // What the compiler knows of the places stays here.
     const units = program.units.map((unit): Unit => ({ ...unit, places: undefined }));
     try {
-      const said = await new Promise<
-        Exclude<Said, { printed: unknown } | { table: unknown } | "at end">
-      >((resolve, reject) => {
-        const stop = () => reject(new Error("The run was stopped"));
-        if (signal.aborted) stop();
-        signal.addEventListener("abort", stop, { once: true });
-        worker.listen(
-          (said: Said) => {
-            if (said === "at end") atEnd?.();
-            else if ("printed" in said)
-              for (const { stream, text } of said.printed) out.print(stream, text);
-            else if ("table" in said) out.table(said.table);
-            else resolve(said);
-          },
-          (message) =>
-            resolve({
-              stop: {
-                message: message
-                  ? `The program's worker failed: ${message}`
-                  : "The browser started no worker for the program",
-                calls: [],
-              },
-            }),
-        );
-        worker.send({ units, argv, input } satisfies Job);
-      });
+      const said = await new Promise<Extract<Said, { value: unknown } | { stop: unknown }>>(
+        (resolve, reject) => {
+          const stop = () => reject(new Error("The run was stopped"));
+          if (signal.aborted) stop();
+          signal.addEventListener("abort", stop, { once: true });
+          worker.listen(
+            (said: Said) => {
+              if (said === "at end") atEnd?.();
+              else if ("printed" in said)
+                for (const { stream, text } of said.printed) out.print(stream, text);
+              else if ("table" in said) out.table(said.table);
+              else if ("begin" in said) tests?.begin(said.begin);
+              else if ("judged" in said)
+                tests?.judged(
+                  said.judged.map(({ error, ...why }) => ({
+                    ...why,
+                    ...(error ? { error: failure(program, error) } : {}),
+                  })),
+                );
+              else resolve(said);
+            },
+            (message) =>
+              resolve({
+                stop: {
+                  message: message
+                    ? `The program's worker failed: ${message}`
+                    : "The browser started no worker for the program",
+                  calls: [],
+                },
+              }),
+          );
+          worker.send({
+            units,
+            argv,
+            input,
+            ...(tests ? { tests: tests.file } : {}),
+          } satisfies Job);
+        },
+      );
       return "stop" in said ? { error: failure(program, said.stop) } : said;
     } finally {
       worker.end();

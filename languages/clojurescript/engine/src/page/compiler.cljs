@@ -65,6 +65,8 @@
     (answer
      (cond
        (gobject/get @caches full) {:lang :js :cache (known full) :code (gobject/get @codes full)}
+       ;; A namespace of the program's own, which its later texts name: it is there.
+       (contains? (::ana/namespaces @state) (symbol full)) {:lang :js}
        ;; Parts of the Closure library: nothing is known of them but that they are there.
        (and (not macros) (str/starts-with? full "goog.") (find-ns-obj name)) {:lang :js}
        ;; A program may name its own namespace as the source of its macros.
@@ -184,6 +186,16 @@
   (ana/analyze (assoc (ana/empty-env) :ns (ana/get-namespace ns) :context :return) form nil
                {:static-fns true}))
 
+(defn- tests-in
+  "The namespace and the name of each test that a form defines, as JavaScript spells them: a `deftest` may
+  stand in a `let` or a `do`."
+  [ast]
+  (->> (tree-seq map? (fn [node] (mapcat #(let [child (get node %)] (if (map? child) [child] child))
+                                         (:children node)))
+                 ast)
+       (filter #(and (= :def (:op %)) (:test %)))
+       (map (fn [{sym :name}] #js [(munge (namespace sym)) (munge (name sym))]))))
+
 (defn- unit
   "A form as JavaScript, the body of a function that gives its value."
   [form ns ast]
@@ -199,6 +211,7 @@
            :file file
            :line (:line at)
            :column (:column at)
+           :tests (into-array (tests-in ast))
            :name (when name (str ns "/" name))})))
 
 (defn- enter

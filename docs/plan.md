@@ -4897,6 +4897,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
+| ClojureScript (L92) | `cljs.test`: `deftest` with `is`, `are`, `testing`, `async` and `use-fixtures`, in the program's namespace or one that requires it | `test-ns-hook`; a place in the tests for a failure |
 | Elixir | ExUnit: `test` and `describe` in a module with `use ExUnit.Case`, `setup`, `setup_all`, tags | doctests; tests side by side (`async` changes nothing) |
 | Erlang (L92) | EUnit: `…_test()` and `…_test_()` with its macros, titles, fixtures and generators | meck and other libraries; `?capturedOutput` on AtomVM; a test that EUnit cancels has failed, none is skipped |
 | Gleam | `pub fn …_test()` with `assert` or `let assert`, as `gleam test` runs it; the tests' file is `main_test.gleam` and imports `main` | gleeunit's own functions (`should`); a private function of the program |
@@ -6052,6 +6053,12 @@ reader saw the files, and an `import` of one failed.
     a test out of the count. Zig does not say who returned `error.SkipZigTest`, so there each one has failed.
   - **A `describe.skip`** has one verdict, for the group: its tests are not read.
 - **More languages with a page's tests** (L67), all with the test tool that the package has already:
+  - **ClojureScript: `cljs.test`.** The tests are compiled after the program as a second text. Without an `ns` they
+    are in the program's namespace and see all of it, private names too; one with an `ns` requires the
+    program's, which the package's compiler took for a missing library before. `is` goes on after a failure, so a verdict
+    says all that failed in its `deftest`. An error that no assertion hears of, such as a timer's, ends the check. A name that is
+    missing is only a warning of the compiler's: in the tests it is a verdict, once. The compiler tells which tests a form
+    defines, so one inside a `let` or a `do` runs too.
   - **Erlang: EUnit**, on both virtual machines. The tests are a module of their own that calls the program's, `main`
     or the name in its `-module`; also functions that it does not export are visible. `-include_lib("eunit/include/eunit.hrl")`
     works on AtomVM too, where there are no files: its text is in a module, as is that of `assert.hrl`. A listener of ours

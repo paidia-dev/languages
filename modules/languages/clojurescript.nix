@@ -13,6 +13,8 @@
 #   checks.clojurescript-behaviour    input, errors and their places, promises and timers, runs
 #                                     apart, and an editor that runs nothing
 #                                     (languages/clojurescript/behaviour.check.ts)
+#   checks.clojurescript-tests        a page's tests, in `cljs.test'
+#                                     (languages/clojurescript/tests.check.ts, L67)
 #
 # Two workers (the framework's docs/protocol.md §3) on the same files:
 #   lsp   compiles the document and runs nothing of it, its macros neither: errors, warnings,
@@ -33,6 +35,9 @@
 let
   root = ../../languages/clojurescript;
 
+  # A page's tests (L67).
+  tests = import ./_tests.nix;
+
   outputs = [
     {
       id = "run";
@@ -50,6 +55,7 @@ let
       ];
       timeoutMs = 30000;
     }
+    (tests.output 20000)
   ];
 
   mkPackage =
@@ -132,11 +138,7 @@ let
             path = "examples/waiting.cljs";
             expected = "examples/waiting.expected";
           }
-          {
-            name = "Tests";
-            path = "examples/tests.cljs";
-            expected = "examples/tests.expected";
-          }
+          (tests.example "cljs")
           {
             name = "Input and arguments";
             path = "examples/input.cljs";
@@ -222,6 +224,7 @@ in
             (root + "/../ended.ts")
             (root + "/../gather.ts")
             (root + "/../nested.ts")
+            tests.shared
             (root + "/../javascript/module.ts")
             (root + "/../javascript/console.ts")
             (root + "/../javascript/inspect.ts")
@@ -265,6 +268,11 @@ in
               character = 6;
             };
           };
+        };
+
+        clojurescript-tests = tests.check config {
+          id = "clojurescript";
+          package = clojurescript;
         };
 
         clojurescript-behaviour = config.npmTask {

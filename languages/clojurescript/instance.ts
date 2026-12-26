@@ -20,6 +20,8 @@ export interface Unit {
   column?: number;
   /** What the form defines: `cljs.user/area`. */
   name?: string | null;
+  /** The namespace and the name of each `deftest` in it, as JavaScript spells them. */
+  tests?: [namespace: string, name: string][];
   /** The compiler's own, of where the code comes from. */
   places?: unknown;
 }
@@ -31,6 +33,22 @@ export interface Runtime {
   printed(value: unknown): unknown;
   describe(error: unknown): { message: string; data?: string | null };
   cause(error: unknown): unknown;
+  /** Runs tests, what `deftest`s defined. `fixtures` gives what a namespace has under a name. */
+  judge(
+    tests: unknown[],
+    fixtures: (namespace: string, name: string) => unknown,
+    begin: (name: string) => void,
+    judged: (failures: Failed[]) => void,
+    done: () => void,
+  ): void;
+}
+
+/** Why a test failed: an assertion's two values, or the error that something threw. */
+export interface Failed {
+  message: string;
+  expected?: string;
+  got?: string;
+  error?: unknown;
 }
 
 /** What reaches nothing of the worker. */

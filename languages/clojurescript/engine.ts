@@ -9,6 +9,8 @@ import { type Made, newInstance, putBack, type Unit } from "./instance.ts";
 /** The program's name in messages, and that of what a page runs before it. */
 export const FILE = "main.cljs";
 export const SETUP = "setup.cljs";
+/** A page's tests. */
+export const TESTS = "tests.cljs";
 
 /** One text of a program. */
 export interface Source {

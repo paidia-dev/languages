@@ -5,12 +5,15 @@
  * value as the REPL prints it (`text/plain`). An error ends the run with its message, its place and
  * the calls it came through on stderr, and a diagnostic.
  *
+ * `check` runs a page's tests after the program (./check.ts).
+ *
  * A program that never ends is stopped with its worker, on Stop or at the host's limit (the
  * framework's docs/protocol.md §4.4). A macro that never ends is not, for it runs in this one: the
  * host restarts it.
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { check } from "./check.ts";
 import { FILE, loadEngine, type Problem } from "./engine.ts";
 import { withoutInput } from "../ended.ts";
 import { loadExecute } from "./execute.ts";
@@ -23,8 +26,9 @@ async function start(): Promise<Server> {
   return {
     name: "clojurescript",
     version: __CLOJURESCRIPT_VERSION__,
-    sideBySide: ["run"],
+    sideBySide: ["run", "check"],
     produce: {
+      check: (asked) => check(engine, execute, asked),
       run: async (context) => {
         const { document, print, emit, stdin, argv, signal } = context;
         const { firstLine } = document;

@@ -189,6 +189,7 @@ run. What a program prints during a check is not shown, and is never taken for a
 | Erlang | EUnit: a function `…_test()` with `?assertEqual(Expected, main:f(…))`, or `…_test_()` |
 | Prolog | plunit: `test(Name, Answer == Expected) :- …` between `begin_tests` and `end_tests` |
 | Scheme | `(test "name" expected expression)` of `(chibi test)` |
+| ClojureScript | `(deftest name (is (= expected actual)))` of `cljs.test` |
 | Nix | what `lib.runTests` takes: a set with `testX = { expr = …; expected = …; }`, in a file that imports `./main.nix` |
 | Gleam | a public function `…_test`, with `assert`, in a module that imports `main` |
 | OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |

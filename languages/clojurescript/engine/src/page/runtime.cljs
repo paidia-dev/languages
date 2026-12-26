@@ -8,7 +8,7 @@
             [cljs.spec.alpha]
             [cljs.spec.gen.alpha]
             [cljs.spec.test.alpha]
-            [cljs.test]
+            [cljs.test :as test]
             [clojure.core.reducers]
             [clojure.data]
             [clojure.datafy]
@@ -65,3 +65,49 @@
   "What an error was made with as its cause, by `ex-info` or by JavaScript; nothing for none."
   [error]
   (when (instance? js/Error error) (.-cause error)))
+
+;; A page's tests (../../../check.ts)
+
+(defonce ^:private judging (volatile! nil))
+
+(defn- failure
+  "What a failed assertion says: of `(is (= expected actual))` the two values, of any other the form
+  and what came of it; of an exception the exception itself."
+  [{:keys [type message expected actual]}]
+  (let [contexts (test/testing-contexts-str)
+        said (remove empty? [contexts (when-not (= message "Uncaught exception, not in assertion.")
+                                        message)])
+        [_ [_ & values]] (when (and (seq? actual) (= 'not (first actual)) (seq? (second actual)))
+                           actual)
+        compared? (and (seq? expected) (= '= (first expected)) (= 2 (count values)))
+        [expected got] (if compared? values [expected actual])
+        ;; Of `(is nil)` the form is what came.
+        expected (when-not (and (not compared?) (= expected got)) (or (show expected) "nil"))]
+    (if (= :error type)
+      #js {:message (apply str (interpose ": " said)) :error actual}
+      (let [why #js {:message (apply str (interpose ": " said)) :got (or (show got) "nil")}]
+        (when expected (unchecked-set why "expected" expected))
+        why))))
+
+(defmethod test/report [::judged :begin-test-var] [{:keys [var]}]
+  (vswap! judging assoc :failures [])
+  ((:begin @judging) (name (:name (meta var)))))
+(defmethod test/report [::judged :fail] [m] (vswap! judging update :failures conj (failure m)))
+(defmethod test/report [::judged :error] [m] (vswap! judging update :failures conj (failure m)))
+(defmethod test/report [::judged :end-test-var] [_]
+  ((:judged @judging) (into-array (:failures @judging))))
+
+(defn ^:export judge
+  "Runs `tests`, the functions that `deftest`s defined, with the fixtures of their namespaces. `begin` gets the name of
+  each, `judged` its failures, `done` is called after the last. `fixtures` gives what `use-fixtures`
+  left in a namespace under a name."
+  [tests fixtures begin judged done]
+  (vreset! judging {:begin begin :judged judged})
+  (let [vars (map #(unchecked-get % "cljs$lang$var") tests)
+        namespaces (distinct (map (comp :ns meta) vars))
+        of (fn [kind]
+             (into {} (map (fn [ns] [ns (fixtures (munge (str ns)) kind)])) namespaces))]
+    (test/set-env! (assoc (test/empty-env ::judged)
+                          :once-fixtures (of "cljs_test_once_fixtures")
+                          :each-fixtures (of "cljs_test_each_fixtures")))
+    (test/run-block (concat (test/test-vars-block vars) [(fn [] (done))]))))

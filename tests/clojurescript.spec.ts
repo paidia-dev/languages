@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -95,6 +96,19 @@ test("ClojureScript runs a program with input, completes and shows an error", as
   expect((await run("written", written)).values).toEqual(["7\n"]);
   const gone = await run("gone", `${shape}(area (js/Date.))\n`);
   expect(gone.text).toContain("No protocol method Shape.area");
+
+  await expectVerdicts(page, "clojurescript", "playground:///clojurescript/check.cljs", {
+    code: '(defn total [numbers]\n  (if (empty? numbers) (throw (ex-info "none" {})) (reduce * numbers)))\n',
+    tests: [
+      "(require '[cljs.test :refer [deftest is]])",
+      "(deftest one (is (= 1 (total [1]))))",
+      "(deftest two (is (= 3 (total [1 2]))))",
+      "(deftest nothing (is (= 0 (total []))))",
+      "",
+    ].join("\n"),
+    verdicts: ["ok one", "FAIL two: expected 3, got 2", "FAIL nothing: none"],
+    places: ["2 none"],
+  });
 
   await expectLongPrint(
     page,

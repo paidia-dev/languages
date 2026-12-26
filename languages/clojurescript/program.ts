@@ -10,7 +10,7 @@
  */
 import { gatherPrints, type Printed } from "../gather.ts";
 import type { Table } from "../javascript/table.ts";
-import { type Loaded, newInstance, type Unit } from "./instance.ts";
+import { type Failed, type Loaded, newInstance, type Unit } from "./instance.ts";
 import { newWorld } from "./world.ts";
 
 /** What the worker is sent, once. */
@@ -18,6 +18,8 @@ export interface Job {
   units: Unit[];
   argv: string[];
   input: string;
+  /** The file of a page's tests, which run once the forms have. */
+  tests?: string;
 }
 
 /** A place in the code of a unit, which is named by its number. Lines and columns count from 0. */
@@ -44,12 +46,17 @@ export interface Stop extends Told {
   last?: number;
 }
 
-/** What it sends: what the program prints, and the tables of `console.table`, then how it ended. */
+/** Why a test failed. */
+export type Judged = Omit<Failed, "error"> & { error?: Told };
+
+/** What it sends: what the program prints, and the tables of `console.table`, each test's name and why it failed, then how it ended. */
 export type Said =
   | { printed: Printed[] }
   /** It asked for a line, and there is none left. */
   | "at end"
   | { table: Table }
+  | { begin: string }
+  | { judged: Judged[] }
   | { value: string | null }
   | { stop: Stop };
 
@@ -64,8 +71,11 @@ const scope = globalThis as unknown as EventTarget & { postMessage(said: Said): 
 const { print, flush } = gatherPrints((printed) => scope.postMessage({ printed }));
 
 let failure: { error: unknown } | undefined;
+/** Hears of the first failure. */
+let broken = () => {};
 const failed = (error: unknown) => {
   failure ??= { error };
+  broken();
 };
 scope.addEventListener("error", (event) => {
   event.preventDefault();
@@ -84,7 +94,7 @@ function tried<T>(read: () => T): T | undefined {
   }
 }
 
-async function run({ units, argv, input }: Job): Promise<Said> {
+async function run({ units, argv, input, tests }: Job): Promise<Said> {
   if (input !== "") lines.push(...input.replace(/\r?\n$/, "").split(/\r?\n/));
   runtime.prepare(
     (text) => print("stdout", text),
@@ -131,6 +141,32 @@ async function run({ units, argv, input }: Job): Promise<Said> {
     for (const [i, form] of loaded.functions.entries()) {
       current = loaded.units[i];
       value = form();
+    }
+    if (tests !== undefined) {
+      const at = (namespace: string, name: string) =>
+        [...namespace.split("."), name].reduce<unknown>(
+          (object, part) => (object as Record<string, unknown> | undefined)?.[part],
+          instance.global,
+        );
+      const inTests = loaded.units.flatMap((unit) =>
+        unit.file === tests ? (unit.tests ?? []) : [],
+      );
+      // One that is defined twice is the later one, and one in a branch that did not run is none.
+      const defined = [...new Set(inTests.map((names) => at(...names)))].filter(
+        (test) => test !== undefined,
+      );
+      const judged = (failures: Failed[]) =>
+        scope.postMessage({
+          judged: failures.map(({ error, ...failed }) => ({
+            ...failed,
+            ...(error === undefined ? {} : { error: tell(error) }),
+          })),
+        });
+      await new Promise<void>((resolve) => {
+        broken = resolve;
+        runtime.judge(defined, at, (begin) => scope.postMessage({ begin }), judged, resolve);
+      });
+      return failure ? stopped(failure.error) : { value: null };
     }
     const last = loaded.units.at(-1);
     const shown = last?.name || last !== units.at(-1) ? null : runtime.show(value);
