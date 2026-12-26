@@ -1,0 +1,17 @@
+--- a/src/Common/Range.hs
++++ b/src/Common/Range.hs
+@@ -239,7 +239,13 @@
+     case ch of
+       '\t' -> Pos s o1 l (((c+tabSize-1) `div` tabSize)*tabSize+1)
+       '\n' -> Pos s o1 (l+1) 1
+-      _    -> Pos s o1 l (c+1)
++      _    -> Pos s o1 l (c + units)
++  where
++    -- The source is UTF-8, and the protocol counts UTF-16 units: none for a byte that
++    -- continues a character, two for the first byte of four.
++    units | ch >= '\x80' && ch < '\xC0' = 0
++          | ch >= '\xF0'               = 2
++          | otherwise                  = 1
+ 
+ tabSize :: Int
+ tabSize = 2  -- always 2 in Koka

@@ -5608,6 +5608,9 @@ with a library whose notice was missing, and most of those with a `license` that
   and as a diagnostic. Files, stdin and a recursion too deep each get a sentence, and no message holds
   frames of generated files or the package's directories. `std/num/random` works: it looked for `window`,
   which a worker lacks (`_koka/library.patch`, about 30 lines).
+- **Koka's columns are UTF-16 units**, in the compiler and in the language server (`_koka/columns.patch`, one
+  function), where `koka` counts bytes. The layout of a program compares columns, so the two must count alike,
+  and a line that is lined up behind `"é") {` is read as it looks. `koka` refuses such a line.
 - **Haskell's completion works while a line is written.** GHC gives no names for a module that does not parse.
   The worker puts `()` in place of the word at the cursor, then leaves out the declarations where GHC's errors
   are, at last all but the imports (`languages/haskell/completing.ts`). After `M.` it offers what `M` names

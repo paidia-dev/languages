@@ -71,10 +71,11 @@
 #
 # The compiler is patched (_koka/playground.patch) to stay for the next program,
 # as a reactor, and to print its warnings when the build succeeds, which it
-# dropped. The library is patched (_koka/library.patch) so that `trace' writes to
-# stderr, a line of its own, that no message holds the frames of generated files,
-# that a file and stdin say that a playground has none, and that std/num/random
-# finds the browser's random numbers in a worker too.
+# dropped. It and the language server count columns alike (_koka/columns.patch),
+# so that both read the same layout. The library is patched (_koka/library.patch)
+# so that `trace' writes to stderr, a line of its own, that no message holds the
+# frames of generated files, that a file and stdin say that a playground has
+# none, and that std/num/random finds the browser's random numbers in a worker too.
 #
 # To move to a newer commit of Koka: change koka-dev's rev in flake.nix and
 # `nix flake lock', adjust _koka/hackage.nix to what its koka.cabal needs (the

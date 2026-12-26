@@ -3,10 +3,14 @@
 # imports to JavaScript, and prints one JSON line (`"success": true' or false,
 # and the messages). Built as Koka's own workflow builds it
 # (.github/workflows/playground.yml) and optimised by wasm-opt -O4, as
-# util/playground.kk does, with two changes (playground.patch): it is a reactor
+# util/playground.kk does, with three changes. playground.patch: it is a reactor
 # that compiles program after program, and keeps the library modules it has
 # loaded (docs/plan.md L81); and it prints the compiler's warnings on success
-# too, which it dropped (the framework's docs/plan.md D59).
+# too, which it dropped (the framework's docs/plan.md D59). columns.patch, as in
+# the language server (lsp.nix): a column counts UTF-16 units, not bytes. Koka's
+# layout compares columns, so a line below an opening brace is lined up as the
+# reader sees it, also behind letters outside ASCII, where `koka' asks for more
+# spaces.
 #
 # koka-playground needs only GHC's own libraries and four packages from
 # Hackage, fetched by hash and built as local packages with no package index
@@ -23,7 +27,10 @@ pkgs.stdenvNoCC.mkDerivation {
   pname = "koka-playground-wasm";
   inherit (toolchain) version;
   src = inputs.koka-dev;
-  patches = [ ./playground.patch ];
+  patches = [
+    ./playground.patch
+    ./columns.patch
+  ];
   inherit (toolchain) nativeBuildInputs;
   postPatch = ''
     ${toolchain.cut}

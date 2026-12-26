@@ -163,6 +163,14 @@ for (const name of names.sort()) {
     () => JSON.stringify(got),
   );
 }
+/** The layout compares the columns of two lines, so the server and the compiler must count alike. */
+const ALIGNED = `fun twice(s : string, f : () -> console ()) : console ()
+  f()
+
+fun main()
+  twice("é😀") { println("a")
+                 println("b") }
+`;
 /** The programs whose words are the runtime's, or ours: the status, all they print, and the diagnostics. */
 const RUNTIME: [
   name: string,
@@ -230,6 +238,19 @@ const RUNTIME: [
     ["2:3 error: type error: identifier nosuch cannot be found"],
   ],
   [
+    "a mistake behind letters of several bytes",
+    'fun main()\n  println("é😀" ++ zzz)\n',
+    "error",
+    "",
+    ["2:20 error: type error: identifier zzz cannot be found"],
+  ],
+  [
+    "a block set in to where its brace opens, behind letters of several bytes",
+    ALIGNED,
+    "ok",
+    "a\nb\n",
+  ],
+  [
     "a program without main",
     'fun hello()\n  println("hi")\n',
     "error",
@@ -279,6 +300,24 @@ for (const [name, code, status, text, diagnostics = []] of RUNTIME) {
     "the language server reports the fip warnings",
     fip.length === 2 && fip.every((d) => d.severity === 2),
     () => JSON.stringify(got),
+  );
+  const [behind] = await lsp.diagnostics(
+    lsp.open('fun main()\n  println("é😀" ++ zzz)\n', { uri: "playground:///check/behind.kk" }),
+    { timeoutMs: 120_000 },
+  );
+  expect(
+    "the language server's place behind letters of several bytes",
+    behind?.range.start.character === 19 && behind.range.end.character === 22,
+    () => JSON.stringify(behind),
+  );
+  const aligned = await lsp.diagnostics(
+    lsp.open(ALIGNED, { uri: "playground:///check/aligned.kk" }),
+    { timeoutMs: 120_000 },
+  );
+  expect(
+    "the language server reads the layout behind letters of several bytes as a run does",
+    aligned.length === 0,
+    () => JSON.stringify(aligned),
   );
   const missing = await lsp.diagnostics(
     lsp.open("import nope\nfun main()\n  ()\n", { uri: "playground:///check/missing.kk" }),
