@@ -12,7 +12,8 @@
 #   checks.prolog-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
 #   checks.prolog-input       a stdin line and an argument reach the program, a term that
-#                             contains itself, the end by halt, a full stack
+#                             contains itself, the end by halt, a full stack, a file that
+#                             is not there
 #                             (languages/prolog/input.check.ts)
 #   checks.prolog-tests       a page's tests: their verdicts, an error, a loop
 #                             (languages/prolog/tests.check.ts)
@@ -108,11 +109,13 @@ let
         language = "prolog";
         inherit libraries sources;
         modules = "pl";
-        scripts = map (name: root + "/${name}") [
-          "libraries.ts"
-          "swipl.ts"
-          "runner.pl"
-        ];
+        scripts =
+          map (name: root + "/${name}") [
+            "libraries.ts"
+            "swipl.ts"
+            "runner.pl"
+          ]
+          ++ [ ../../languages/ended.ts ];
         arguments = [ "${prolog-swipl}" ];
       };
       source = {

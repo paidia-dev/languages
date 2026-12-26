@@ -6023,3 +6023,6 @@ reader saw the files, and an `import` of one failed.
   part of a file's name alone; of two files with the same one, the package tells which. The other
   files are arguments of the launcher, which writes them into TeaVM's file system before `main`; a file that ends in `.java` is not
   among them.
+- **Prolog** stays one file. A program that consults or includes one that is not there now hears so in SWI-Prolog's words.
+  Its library for the web looked for the file beside the page and failed on the page's address, which a worker does
+  not have. A goal with `:=`, which calls JavaScript in the page, is told that there is none.

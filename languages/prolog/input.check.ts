@@ -1,5 +1,6 @@
 /**
- * Checks what a run and a proof say beside the answers (a cyclic term, a stack overflow, `halt`),
+ * Checks what a run and a proof say beside the answers (a cyclic term, a stack overflow, `halt`, a file
+ * that is not there),
  * and that the reader's input reaches a Prolog program: the `run` output
  * takes `stdin` and `argv`, and the program reads the first with `read/1`,
  * the second from the flag `argv`. Run by the `prolog-input`
@@ -123,6 +124,19 @@ for (const [start, text] of [
   const name = `the trace of a full stack ends at the reader's goal, started by ${start}`;
   const ok =
     printed.includes("user:p(") && !/pg_playground|inference_limit|init_goal|catch/.test(printed);
+  if (!ok) failed++;
+  console.log(ok ? `ok   ${name}` : `FAIL ${name}: ${printed}`);
+}
+
+for (const [text, said] of [
+  [":- consult('helper.pl').\n", "source_sink `'helper.pl'' does not exist"],
+  [":- use_module(helper).\n", "source_sink `helper' does not exist"],
+  [":- include('helper.pl').\n", "source_sink `'helper.pl'' does not exist"],
+  ["?- X := 1 + 1.\n", "calls no JavaScript with :="],
+] as const) {
+  const { status, printed } = await shown("run", text, "run");
+  const name = `of what is not here SWI-Prolog's own words, or ours: ${text.trim()}`;
+  const ok = status === "error" && printed.includes(said) && !printed.includes("window");
   if (!ok) failed++;
   console.log(ok ? `ok   ${name}` : `FAIL ${name}: ${printed}`);
 }

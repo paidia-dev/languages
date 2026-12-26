@@ -63,6 +63,11 @@ setup :-
     set_stream(In, tty(false)),
     set_input(In).
 
+% library(wasm) loads a file that is not there from the web, relative to the page, and asks for the page's
+% address. This is a worker without a network: the file does not exist, as SWI-Prolog itself says.
+:- wasm:redefine_system_predicate(file_url(_, _)).
+wasm:file_url(_, _) :- fail.
+
 site(Dir, Available) :-
     assertz(user:file_search_path(library, Dir)),
     assertz(available(Available)).
@@ -126,6 +131,12 @@ expand(_, (:- initialization(Goal, main)), []) :-
     record_query(Goal),
     aggregate_all(count, found_query(_, _, _, _), Count),
     assertz(main_query(Count)).
+% SWI-Prolog would leave the rest of the program unread, and say no line.
+expand(_, (:- include(File)), []) :-
+    ground(File),
+    \+ exists_source(File),
+    !,
+    print_message(error, error(existence_error(source_sink, File), _)).
 expand(check, (:- Directive), Expansion) :-
     !,
     ( safe_directive(Directive) -> Expansion = (:- Directive) ; Expansion = [] ).
@@ -270,6 +281,10 @@ what_there_is(error(existence_error(source_sink, library(_)), _), Lines0, Lines)
     available(Names),
     !,
     append(Lines0, [nl, 'Beside SWI-Prolog\'s own, this playground has ~w'-[Names]], Lines).
+% `:=` of library(wasm), which evaluates JavaScript in the page.
+what_there_is(error(js_eval_error(_, _), _), _, Lines) :-
+    !,
+    Lines = ['A program here has no web page, and calls no JavaScript with :='-[]].
 what_there_is(_, Lines, Lines).
 
 % The stack that an overflow tells of, up to the reader's outermost goal: what called that is
