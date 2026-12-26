@@ -6,6 +6,7 @@
  */
 import { positionAt } from "@paidia/protocol";
 import type { Position, Requests, TextDocument } from "@paidia/worker";
+import { fileAt } from "../beside.ts";
 import { CONTENT, libraryPath, libraryUri } from "../library-text.ts";
 import type { Handle, TyModule, TyPosition, TyRange, Workspace } from "./ty.ts";
 
@@ -74,7 +75,10 @@ export function requests({ ty, workspace, open, sitePackage }: Project): Request
     "textDocument/definition": (params, _, document) => {
       const { handle, path } = open(document);
       return workspace.gotoDefinition(handle, at(params.position)).flatMap((link) => {
-        const uri = link.path === path ? document.uri : outside(link.path);
+        const uri =
+          link.path === path
+            ? document.uri
+            : (fileAt(document, path, link.path)?.uri ?? outside(link.path));
         const range = rangeOf(link.selection_range ?? link.full_range);
         return uri === undefined ? [] : [{ uri, range }];
       });

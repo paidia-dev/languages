@@ -5,7 +5,9 @@
  * editor asks (./requests.ts). ty's `Workspace` keeps each open document as a file of an
  * in-memory project; its vendored typeshed supplies the standard library. The
  * packages a site chose (Pyodide's wheels, run.ts) come as their Python files,
- * `site-packages.json`, written into the project at start.
+ * `site-packages.json`, written into the project at start. The files beside the
+ * code are in the document's directory, where its imports are looked for first,
+ * as Python does; an error in one is told where the code imports it.
  *
  * The glue (`ty_wasm.js`, `--target no-modules`) is a classic script that
  * defines `wasm_bindgen`; this worker loads it with `importScripts`, and
@@ -19,6 +21,7 @@ import {
   serve,
   type TextDocument,
 } from "@paidia/worker";
+import { escaped, inFile } from "../beside.ts";
 import { rangeOf, requests } from "./requests.ts";
 import type { Handle, TyModule, TyPosition } from "./ty.ts";
 
@@ -52,10 +55,12 @@ const TOKEN_TYPES = [
 /** ty's severities (Info, Warning, Error, Fatal, Hint), as LSP's. */
 const SEVERITY = [3, 2, 1, 1, 4] as const;
 
+const PYTHON = /\.pyi?$/;
+
 /** The path a document has in ty's project: its own, as a Python file. */
 function pathOf(document: TextDocument): string {
   const path = decodeURIComponent(new URL(document.uri).pathname);
-  return /\.pyi?$/.test(path) ? path : `${path}.py`;
+  return PYTHON.test(path) ? path : `${path}.py`;
 }
 
 /**
@@ -64,6 +69,13 @@ function pathOf(document: TextDocument): string {
  * site chose packages (modules/languages/python.nix).
  */
 const SITE_PACKAGES = "/site-packages";
+
+/** Where a program imports the module of a file: `greet.py`, `shapes/__init__.py`, `shapes/round.py`. */
+const importing = (name: string) => {
+  const module = name.replace(PYTHON, "").replace(/\/__init__$/, "");
+  const last = module.split("/").at(-1) ?? "";
+  return new RegExp(`^[ \\t]*(?:from|import)\\b.*?\\b(${escaped(last)})\\b`, "m");
+};
 
 /** The site's packages as ty sees them: each Python file's path in site-packages and its text. */
 async function sitePackages(): Promise<Record<string, string>> {
@@ -80,19 +92,67 @@ async function start(): Promise<Server> {
   const workspace = new wasm_bindgen.Workspace("/", wasm_bindgen.PositionEncoding.Utf16, {
     environment,
   });
+  /** ty's settings: where it looks for a program's modules, by the program's directory. */
+  let paths: Record<string, string[]> = {};
+  const look = (more: typeof paths) => {
+    paths = { ...paths, ...more };
+    workspace.updateOptions({ environment: { ...environment, ...paths } });
+  };
   const packages = await sitePackages();
   if (Object.keys(packages).length > 0) {
     // Written once and never checked: ty reads them when a program imports them. The search
     // path must exist when it is set.
     for (const [path, text] of Object.entries(packages))
       workspace.openFile(`${SITE_PACKAGES}/${path}`, text);
-    workspace.updateOptions({ environment: { ...environment, "extra-paths": [SITE_PACKAGES] } });
+    look({ "extra-paths": [SITE_PACKAGES] });
   }
   const files = new Map<string, { handle: Handle; text: string }>();
+  /** The files beside the documents, by their path in ty's project, and those of each document. */
+  const beside = new Map<string, { handle: Handle; text: string }>();
+  const placed = new Map<string, Map<string, string>>();
   const at = (p: Position): TyPosition => new wasm_bindgen.Position(p.line + 1, p.character + 1);
 
-  /** The document's file in ty's project, with its current text. */
+  /** Puts the files of a document into its directory, and those that are gone out of it. */
+  const place = ({ uri, files }: TextDocument, main: string) => {
+    const directory = main.slice(0, main.lastIndexOf("/"));
+    const now = new Map(
+      files
+        .filter(({ name }) => PYTHON.test(name) && `${directory}/${name}` !== main)
+        .map(({ name }) => [`${directory}/${name}`, name]),
+    );
+    for (const path of placed.get(uri)?.keys() ?? []) {
+      const old = now.has(path) ? undefined : beside.get(path);
+      if (old) workspace.closeFile(old.handle);
+      if (old) beside.delete(path);
+    }
+    placed.set(uri, now);
+    const changed = new Set<string>();
+    for (const { name, text } of files) {
+      const path = `${directory}/${name}`;
+      if (!now.has(path)) continue;
+      const known = beside.get(path);
+      if (known === undefined) {
+        beside.set(path, { handle: workspace.openFile(path, text), text });
+        for (let dir = path; dir !== directory; ) {
+          dir = dir.slice(0, dir.lastIndexOf("/"));
+          changed.add(dir);
+        }
+      } else if (known.text !== text) {
+        workspace.updateFile(known.handle, text);
+        known.text = text;
+      }
+    }
+    // ty learns of a new directory only from a file that comes or goes beside it.
+    for (const dir of changed) workspace.closeFile(workspace.openFile(`${dir}/__beside__.py`, ""));
+    // Before the standard library: a program's own `random.py` is the one it imports. A document without
+    // files sees those of no other.
+    const root = now.size > 0 ? directory : "/";
+    if ((paths["root"]?.[0] ?? "/") !== root) look({ root: [root] });
+  };
+
+  /** The document's file in ty's project, with its current text, the files beside it there too. */
   const sync = (document: TextDocument): Handle => {
+    place(document, pathOf(document));
     const known = files.get(document.uri);
     if (known === undefined) {
       const handle = workspace.openFile(pathOf(document), document.text);
@@ -188,6 +248,18 @@ async function start(): Promise<Server> {
             message: d.message(),
           });
         d.free();
+      }
+      for (const [path, name] of placed.get(document.uri) ?? []) {
+        const file = beside.get(path);
+        if (file === undefined) continue;
+        const wrong = workspace.checkFile(file.handle).flatMap((d) => {
+          const line = d.toRange(workspace)?.start.line;
+          const mistake = { line, message: d.message() };
+          const isError = SEVERITY[d.severity()] === 1;
+          d.free();
+          return isError ? [mistake] : [];
+        });
+        if (wrong.length > 0) found.push(inFile(document, name, importing(name), wrong, "ty"));
       }
       return found;
     },

@@ -1,12 +1,13 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(source, emit, stdin, ask, argv, session, tests, report)` executes the text `source`,
+`run(source, emit, stdin, ask, argv, files, session, tests, report)` executes the text `source`,
 `main.py`, in the module `__main__`, and gives its task. What the program writes to stdout and
 stderr goes to the file descriptors 1 and 2, where run.ts hands it to the program whose turn it is
 (`install`). `stdin` is the text `sys.stdin` reads (`input()` too). Where it is empty and `ask` is
 given, `ask()` promises each line as the program reads it, or None at the end: the program is
 suspended until then (`_Asking`). `argv` (a JSON list) is the arguments after `main.py` in
-`sys.argv`. The answer is None when the program ended normally, else a JSON text:
+`sys.argv`, `files` (a JSON list of names and texts) the files beside the code, which are in the
+program's directory: `import` finds them, and `open`. The answer is None when the program ended normally, else a JSON text:
 {"diagnostics": [...]}, where a diagnostic is the LSP's, at the line the exception came from.
 `stop(task)` ends it.
 
@@ -41,6 +42,7 @@ import contextvars
 import fcntl
 import gc
 import importlib
+import importlib.machinery
 import inspect
 import io
 import itertools
@@ -67,6 +69,11 @@ _FLAGS = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
 # twice, and a module that stays keeps the modules it imported. (sysconfig's paths are no test:
 # Pyodide's begin with `//`, which no module's file does.)
 _KEPT = tuple(f"{path}/" for path in sys.path if path)
+# The part of the standard library that is written in Python: it can be loaded twice.
+_LIBRARY = tuple(path for path in _KEPT if path.endswith(".zip/"))
+# What Python has loaded before it looks at a program: no file of the program takes its place.
+_FIRST = {*sys.builtin_module_names, "abc", "codecs", "encodings", "genericpath", "io", "os"}
+_FIRST |= {"_collections_abc", "posixpath", "site", "stat"}
 # Python and the protocol end a line at \n, \r\n or \r, unlike `str.splitlines`.
 _LINE_END = re.compile(r"(?<=\n)|(?<=\r)(?!\n)")
 
@@ -289,8 +296,26 @@ def _diagnostic(error, name, source):
         "range": _range(frame.lineno, _utf16(line, start), _utf16(line, len(line))),
         "severity": 1,
         "source": "python",
-        "message": message,
+        "message": _beside(error, name) + message,
     }
+
+
+def _beside(error, name):
+    """`greet.py:2: ` for an error that came from a file beside the program, else nothing."""
+    places = [(f.filename, f.lineno) for f in traceback.extract_tb(error.__traceback__)]
+    if isinstance(error, SyntaxError):
+        places.append((error.filename or "", error.lineno))
+    home = f"{_HOME}/"
+    own = [(file, line) for file, line in places if file == name or file.startswith(home)]
+    file, line = own[-1] if own else ("", 0)
+    return f"{file.removeprefix(home)}:{line}: " if file.startswith(home) else ""
+
+
+def _places_of(module):
+    """Where `module` came from: its file, and the directories of a package."""
+    places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
+    # A program may give its module any value for a place.
+    return [place for place in places if isinstance(place, str)]
 
 
 def _own(module):
@@ -298,23 +323,67 @@ def _own(module):
     spec = getattr(module, "__spec__", None)
     if spec is not None and spec.origin in ("built-in", "frozen"):
         return False
-    places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
-    # A program may give its module any value for a place: only text can be the interpreter's.
-    return not any(isinstance(place, str) and place.startswith(_KEPT) for place in places)
+    return not any(place.startswith(_KEPT) for place in _places_of(module))
 
 
-def _take(before):
+def _take(before, shadowed):
     """Removes the modules the program added from `sys.modules`, and gives them by name.
 
-    A submodule goes with the module it is of."""
+    A submodule goes with the module it is of. Where files of the program have `shadowed` modules of the
+    standard library, those that it loaded are its own too: they may have imported these files."""
+
+    def goes(module):
+        return _own(module) or (shadowed and any(p.startswith(_LIBRARY) for p in _places_of(module)))
+
     own = {
         name: module
         for name, module in list(sys.modules.items())
-        if name not in before and _own(sys.modules.get(name.partition(".")[0], module))
+        if name not in before and goes(sys.modules.get(name.partition(".")[0], module))
     }
     for name in own:
         del sys.modules[name]
     return own
+
+
+def _pop(names):
+    """Removes the modules `names`, with their submodules, from `sys.modules`, and gives them by name."""
+    return {name: sys.modules.pop(name) for name in list(sys.modules) if name.partition(".")[0] in names}
+
+
+class _Installed:
+    """Finds what stays loaded after the program, before any other finder does: the installed packages and
+    the extension modules of the standard library. Each is loaded apart from the program
+    (`_Environment.apart`), so no file of the program is in what the next one finds."""
+
+    def __init__(self, environment):
+        self._environment = environment
+
+    def find_spec(self, name, path=None, target=None):
+        if name.partition(".")[0] in self._environment.shadowing():
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(name, path, target)
+        place = (spec and spec.has_location and spec.origin) or ""
+        if not place.startswith(_KEPT) or place.startswith(_LIBRARY):
+            return None
+        spec.loader = _Apart(spec.loader, self._environment)
+        return spec
+
+
+class _Apart:
+    """Loads a module with its own `loader`, apart from the program."""
+
+    def __init__(self, loader, environment):
+        self._loader = loader
+        self._environment = environment
+
+    def create_module(self, spec):
+        with self._environment.apart():
+            return self._loader.create_module(spec)
+
+    def exec_module(self, module):
+        module.__spec__.loader = module.__loader__ = self._loader
+        with self._environment.apart():
+            self._loader.exec_module(module)
 
 
 # What backend.py hands a shown figure to.
@@ -392,6 +461,12 @@ class _Environment:
         self.directory = _HOME
         # Where its files wait: None while they are in `_HOME`, and before it has any.
         self.files = None
+        # The files beside the code that it was given, by name, and those of them to write.
+        self.given = {}
+        self.changed = set()
+        # The modules that these files take the place of while it computes.
+        self.shadowed = {}
+        self.installed = _Installed(self)
         self.system = _system()
         # The descriptors 1 and 2 that it changed (`_take_outputs`).
         self.outputs = {}
@@ -404,13 +479,18 @@ class _Environment:
         _drop_outputs(_take_outputs())
         outputs, self.outputs = self.outputs, {}
         _put_outputs(outputs)
+        names = self.shadowing()
+        self.shadowed = _pop(names)
+        if names:
+            sys.meta_path.insert(0, self.installed)
         self.before = set(sys.modules)
         sys.modules.update(self.modules)
         sys.modules[self.main.__name__] = self.main
         linecache.cache.update(self.lines)
         sys.path = self.path
-        # The import system may know the directory with another program's files.
-        sys.path_importer_cache.pop(_HOME, None)
+        # The import system may know the directory, and those in it, with another program's files.
+        for place in [p for p in sys.path_importer_cache if f"{p}/".startswith(f"{_HOME}/")]:
+            del sys.path_importer_cache[place]
         for name, value in self.system.items():
             setattr(sys, name, value)
         if self.matplotlib is not None:
@@ -429,13 +509,16 @@ class _Environment:
         else:
             os.rename(files, _HOME)
         os.chdir(_HOME)
+        self.write()
         with contextlib.suppress(OSError):
             os.chdir(self.directory)
 
     def leave(self):
         """Takes the environment out of the interpreter: another program computes next."""
         self.outputs = _take_outputs()
-        self.modules = _take(self.before)
+        sys.meta_path[:] = [finder for finder in sys.meta_path if finder is not self.installed]
+        self.modules = _take(self.before, not self.shadowing().isdisjoint(sys.stdlib_module_names))
+        sys.modules.update(self.shadowed)
         sys.modules["__main__"] = _MAIN
         for name in self.lines:
             linecache.cache.pop(name, None)
@@ -474,6 +557,56 @@ class _Environment:
             # The one that computes hears of it from `_resume`.
             if task not in (None, asyncio.current_task()):
                 _cancel(task)
+
+    def give(self, files):
+        """The files beside the code as they are now, for the next `enter`.
+
+        In a session one that did not change stays as the program left it, and with one that did
+        the modules of the directory are imported again."""
+        self.changed |= {n for n in files.keys() | self.given.keys() if files.get(n) != self.given.get(n)}
+        self.given = files
+        if self.changed:
+            self.modules = {
+                name: module
+                for name, module in self.modules.items()
+                if not any(place.startswith(f"{_HOME}/") for place in _places_of(module))
+            }
+
+    def shadowing(self):
+        """The modules that the files beside the code are, but for those that Python loads first."""
+        names = {name.removesuffix("/__init__.py").removesuffix(".py") for name in self.given if name.endswith(".py")}
+        # A directory without `__init__.py` takes no other module's place.
+        return {name for name in names if "/" not in name} - _FIRST
+
+    @contextlib.contextmanager
+    def apart(self):
+        """Puts Python's own modules in the place of the program's, and hides its files.
+
+        What is loaded meanwhile stays, but where the program has a module of that name."""
+        own = _take(self.before, True)
+        sys.modules.update(self.shadowed)
+        path, sys.path = sys.path, [place for place in _PATH if place]
+        finders, sys.meta_path = sys.meta_path, [f for f in sys.meta_path if f is not self.installed]
+        try:
+            yield
+        finally:
+            sys.meta_path, sys.path = finders, path
+            self.shadowed = _pop(self.shadowing() | {name.partition(".")[0] for name in own})
+            self.before = set(sys.modules)
+            sys.modules.update(own)
+
+    def write(self):
+        """Writes the files that changed into the directory, and removes those that are gone."""
+        for name in self.changed:
+            path = pathlib.Path(_HOME, name)
+            if name in self.given:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(self.given[name].encode("utf-8", "surrogatepass"))
+            else:
+                path.unlink(missing_ok=True)
+            # Python takes a file of the same second and size for the one it compiled.
+            shutil.rmtree(path.parent / "__pycache__", ignore_errors=True)
+        self.changed = set()
 
     def begin(self, emit, system):
         """A run begins, whose output `emit` gets."""
@@ -762,7 +895,7 @@ def _tell(environment, text):
         environment.emit("stderr", text)
 
 
-async def _run(source, emit, stdin, ask, argv, session, tests=None, report=None):
+async def _run(source, emit, stdin, ask, argv, files, session, tests=None, report=None):
     cell = session is not None
     # The program that computed last is still in, and one that has ended may have closed 1 or 2.
     _switch(None)
@@ -774,6 +907,7 @@ async def _run(source, emit, stdin, ask, argv, session, tests=None, report=None)
     environment.begin(emit, _system(stdin, ask, json.loads(argv)))
     # A cell has a file name of its own, as at Python's prompt: later ones may call its functions.
     main = f"<run {environment.runs}>" if cell else "main.py"
+    environment.give(dict(json.loads(files)))
     try:
         _resume(environment)
         for code in environment.compile(source, main, cell):

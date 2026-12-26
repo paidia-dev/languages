@@ -198,6 +198,12 @@ marks no code as wrong for using one, says `readsFiles: true` in its manifest, a
 `files`. The option `documentContext` of its conformance check is a program that has an error while a file is
 missing (`zig`, `typst`). Where the editor only warns, its behaviour check proves it (`r`, `shell`).
 
+**Files beside the code** (L91). What a server written with `serve()` finds wrong in a file goes through `inFile` of
+`languages/beside.ts`: one diagnostic at the place that names the file, which begins with the file's
+name and line. `languages/<id>/files.check.ts` on the helper `languages/files.check.ts` is
+`checks.<id>-files` (`modules/languages/_files.nix`): a function from a file, the same program without the
+file, an error in the file, and the next program, which sees none of the last one's files.
+
 **Sessions** (the framework's D98). An interpreter or a toplevel can keep an environment for the
 playgrounds of a page that name one session. It declares `session: true` on the output, and its worker
 takes `session` in `produce` and serves `reset` and `release`. Each session has its own environment, and

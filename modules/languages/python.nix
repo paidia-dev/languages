@@ -39,6 +39,9 @@
 #   checks.python-tests       what `check' says of a page's tests that pass,
 #                             fail, raise, never end or do not compile
 #                             (languages/python/tests.check.ts, L67)
+#   checks.python-files       a program and its editor see the files beside
+#                             the code: modules, texts, errors in one, a session
+#                             (languages/python/files.check.ts, L91)
 #   checks.python-packages    numpy, Pillow and matplotlib in a package that has
 #                             them: a run imports each, a figure is an image, also
 #                             in a session, ty knows them
@@ -235,6 +238,7 @@ let
   };
 
   tests = import ./_tests.nix;
+  files = import ./_files.nix;
 
   outputs = [
     runOutput
@@ -326,6 +330,7 @@ let
         ;
       source = {
         name = "Python";
+        # 490 of the 500 characters it may have, with the longest list of packages.
         description =
           "Python 3.14, run by Pyodide and checked by ty, Astral's type checker, in your browser. "
           + (
@@ -340,7 +345,7 @@ let
                 )
               } and their dependencies."
           )
-          + " Threads, processes, the network and tkinter do not exist there; files are in memory, and gone after the run.";
+          + " Threads, processes, the network and tkinter do not exist there; files are in memory, and gone after the run. It imports and opens the files beside the code.";
         aliases = [
           "py"
           "python3"
@@ -349,6 +354,7 @@ let
           ".py"
           ".pyi"
         ];
+        readsFiles = true;
         version = "${pythonVersion}, Pyodide ${pyodideVersion}, ty (Ruff ${ruffVersion})";
         grammar = {
           scopeName = "source.python";
@@ -426,6 +432,21 @@ let
             path = "examples/input.py";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
+          }
+          {
+            name = "Files beside the code";
+            path = "examples/files.py";
+            expected = "examples/files.expected";
+            files = [
+              {
+                path = "inventory.py";
+                source = "examples/inventory.py";
+              }
+              {
+                path = "stock.csv";
+                source = "examples/stock.csv";
+              }
+            ];
           }
           (tests.example "py")
         ];
@@ -595,6 +616,7 @@ in
           name = "python-workers";
           files = [
             tests.shared
+            files.shared
             ../../languages/ended.ts
             ../../languages/library-text.ts
             (lib.fileset.fileFilter (
@@ -644,6 +666,16 @@ in
             text = "xs = [1, 2]\n";
             contains = "list[int]";
           };
+          documentContext = {
+            prelude = "import math";
+            text = "from shapes.round import area\n\nprint(area(2.0), math.pi)\n";
+            files = [
+              {
+                name = "shapes/round.py";
+                text = "import math\n\n\ndef area(r: float) -> float:\n    return math.pi * r**2\n";
+              }
+            ];
+          };
           waits.text = ''
             import asyncio
             print("one")
@@ -667,6 +699,11 @@ in
         };
 
         python-tests = tests.check config {
+          id = "python";
+          package = python;
+        };
+
+        python-files = files.check config {
           id = "python";
           package = python;
         };

@@ -2,7 +2,8 @@
  * Checks a Python package built with packages (`engines.python pkgs { packages = [ … ]; }`,
  * docs/plan.md L28): numpy, Pillow and matplotlib install when a program imports them, from the
  * package's own wheels; a figure matplotlib shows is an SVG image; ty knows the packages; a
- * package the site did not choose is an import error. Run by the `python-packages` check, under
+ * package the site did not choose is an import error; a file with the name of a module that the packages use
+ * stays the program's. Run by the `python-packages` check, under
  * Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/python/packages.check.ts <package-dir>
@@ -26,8 +27,9 @@ function expect(name: string, ok: boolean, got: unknown) {
 }
 
 /** A run of `text`, in a session or without one: its status, what it printed and its items. */
-async function run(text: string, session?: string) {
-  const uri = pkg.open(text, { uri: `playground:///check/main${++documents}.py` });
+async function run(text: string, session?: string, files: { name: string; text: string }[] = []) {
+  const context = { files, firstLine: 0, codeStart: 0, afterLength: 0 };
+  const uri = pkg.open(text, { uri: `playground:///check/main${++documents}.py`, context });
   const result = await pkg.produce(
     {
       output: "run",
@@ -44,6 +46,37 @@ async function run(text: string, session?: string) {
     .join("");
   return { status: result.status, printed, items: result.items };
 }
+
+// Files with the names of modules that numpy and matplotlib use (docs/plan.md L91), before any program
+// has loaded the two: they are the program's own, and neither the packages nor the next program meet them.
+const generators = `import numpy as np
+def draw():
+    return np.random.default_rng().integers(0, 1 << 60)
+print(draw() != draw())
+`;
+const PLOT = "import matplotlib.pyplot as plt\nplt.plot([1])\nprint('ok')\n";
+const fixed = "class SystemRandom:\n    def getrandbits(self, n):\n        return 5\n";
+const own = await run(
+  `import random, statistics\n${generators}print(random.SystemRandom().getrandbits(1))\n`,
+  undefined,
+  [{ name: "random.py", text: `${fixed}Random = SystemRandom\n` }],
+);
+const plain = await run(
+  `${generators}import random, statistics\nprint(statistics.mean([random.randint(1, 1)]))\n`,
+);
+expect(
+  "a program's random.py is its own, and np.random has Python's, in the next program too",
+  own.printed === "True\n5\n" && plain.printed === "True\n1\n",
+  [own.printed, plain.printed],
+);
+const logging = [{ name: "logging.py", text: "x = 1\n" }];
+const drawn = await run(`import logging\n${PLOT}print(logging.x)\n`, undefined, logging);
+const after = await run(`${PLOT}import logging\nprint(logging.INFO)\n`);
+expect(
+  "matplotlib works beside a logging.py, and in the next program",
+  drawn.printed === "ok\n1\n" && after.printed === "ok\n20\n",
+  [drawn.printed, after.printed],
+);
 
 const numpy = await run("import numpy as np\nprint(np.arange(6).reshape(2, 3).sum(axis=0))\n");
 expect("numpy installs on import and computes", numpy.printed === "[3 5 7]\n", numpy);

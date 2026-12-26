@@ -154,6 +154,16 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 | x86-64 assembly | the system call `read` | on the stack, the first at `[rsp + 16]` | yes |
 | LLVM IR | `@getchar`; compiled also `@scanf` and the others of C | the `argv` of `@main` | yes, with JSPI; the interpreter does not |
 
+### Files beside the code
+
+A page can give a playground files beside the code, which the reader can open there (the framework's
+`docs/playgrounds.md`). The runs of these languages and their editors both read them. What is wrong in
+such a file is said in the code, where it names the file. A playground of a language that is not here is one file.
+
+| Language | What a program does with a file |
+|---|---|
+| Python | `import greet` for `greet.py`, `import shapes.round` for `shapes/round.py`; `open("stock.csv")` for any |
+
 ### A page's tests
 
 An exercise can give tests beside the code (the framework's `docs/playgrounds.md`): Check runs them on what

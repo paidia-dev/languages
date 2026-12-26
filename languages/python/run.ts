@@ -13,6 +13,9 @@
  * files: there is no package index and no network. A figure matplotlib shows
  * is an `image/svg+xml` item (`./backend.py`).
  *
+ * The files beside the code are in the program's directory, which is on `sys.path`: `import greet`
+ * runs `greet.py`, and what these files import is installed too.
+ *
  * `./runner.py` executes the program, in an environment of its own or in that of
  * its session (docs/plan.md L66), and streams what it writes; this file turns that
  * into `text/x-ansi` items and a status. An exception ends the run with its
@@ -36,6 +39,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
+import { others } from "../beside.ts";
 import { Checks } from "../checks.ts";
 import { endedWith } from "../ended.ts";
 import BACKEND from "./backend.py?raw";
@@ -206,6 +210,7 @@ async function start(): Promise<Server> {
     stdin: string,
     ask: (() => Promise<string | undefined>) | undefined,
     argv: string,
+    files: string,
     session: string | undefined,
     tests?: string,
     report?: Reported,
@@ -274,6 +279,15 @@ async function start(): Promise<Server> {
     }
   };
 
+  /** The files beside the code as the runner takes them, and those that are Python. */
+  const besideOf = ({ files }: ProduceContext["document"]) => {
+    const all = others(files, "main.py");
+    return {
+      files: JSON.stringify(all.map(({ name, text }) => [name, text])),
+      modules: all.filter(({ name }) => name.endsWith(".py")).map(({ text }) => text),
+    };
+  };
+
   let knowsTests = false;
   return {
     name: "pyodide",
@@ -282,6 +296,7 @@ async function start(): Promise<Server> {
     produce: {
       run: (ctx) => {
         const { text: source } = ctx.document;
+        const { files, modules } = besideOf(ctx.document);
         const program = () =>
           run(
             source,
@@ -297,9 +312,10 @@ async function start(): Promise<Server> {
               ? async () => (await ctx.input()) ?? undefined
               : undefined,
             JSON.stringify(ctx.argv ?? []),
+            files,
             ctx.session,
           );
-        return inTurn(ctx, () => running(ctx, [source], program));
+        return inTurn(ctx, () => running(ctx, [source, ...modules], program));
       },
       check: async (ctx) => {
         const {
@@ -309,6 +325,7 @@ async function start(): Promise<Server> {
         if (tests === undefined) return "ok";
         if (!knowsTests) pyodide.runPython(CHECKS, { globals: pyodide.globals });
         knowsTests = true;
+        const { files, modules } = besideOf(ctx.document);
         const checks = new Checks(ctx);
         const report: Reported = (name, ok, message, expected, got) => {
           if (ok === undefined) checks.begin(name);
@@ -320,8 +337,8 @@ async function start(): Promise<Server> {
               ...(typeof expected === "string" ? { expected, got: got ?? "" } : {}),
             });
         };
-        const answer = await running(ctx, [source, tests], () =>
-          run(source, () => {}, "", undefined, "[]", undefined, tests, report),
+        const answer = await running(ctx, [source, ...modules, tests], () =>
+          run(source, () => {}, "", undefined, "[]", files, undefined, tests, report),
         );
         checks.send();
         // Without an answer the check was stopped.

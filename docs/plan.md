@@ -5980,3 +5980,26 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   program runs again for it, an instruction at a time, on the input that the last run was given, and
   stops after the 1,000 steps that a trace holds. x86-64 has none: Blink cannot stop after an
   instruction here.
+
+### L91. The files beside the code are read in more languages (2026-12-26)
+
+A page could give a playground of any language files beside the code. In a language whose workers did not read them the
+reader saw the files, and an `import` of one failed.
+
+- **Both, or neither.** A language says `readsFiles` (the framework's D237) once its run and its editor both see
+  the files. Of the rest a playground is one file.
+- **What is wrong in a file** is one mark in the code, where it names the file, else at its first line. Its message begins with
+  the file's name and line (`greet.py:2: …`). The page has no other place for it.
+- **Go to definition** leads into a file beside the code in C, C++, Haskell, JavaScript, Python, TypeScript and Zig.
+- **A file with the code's own name** (`main.py`, `main.c`, `Main.java`) is not read, at a run or in the editor: the code
+  is in its place.
+- **Python.** The files are in the program's directory, so `import` and `open` find them, also in a
+  page's tests. A file may have the name of a module of the standard library, as in Python (`random.py`):
+  the modules of the library loaded while there is one are the program's own, and go with it. What stays loaded, the
+  installed packages and the library's compiled modules, is loaded apart from the program: with Python's own modules, and
+  without the program's files. So matplotlib works beside a `logging.py`, which it would not in Python, and the next
+  program finds it whole. Numpy can be loaded only once, and a new interpreter would end the page's other programs. In a
+  session a file that
+  changed is written again and the program's modules are imported anew. One that did not change stays as the program
+  left it. Wheels that a file imports are installed too. For ty the document's directory is the project's
+  root while it has files.
