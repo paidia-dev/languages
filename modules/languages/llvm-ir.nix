@@ -155,9 +155,12 @@ let
   };
 
   timeoutMs = 60000;
+  # What is wrong in the text is said in each output, with its place.
+  problems = "application/vnd.playground.diagnostics+json";
   code = [
     "application/vnd.playground.code+json"
     "text/x-ansi"
+    problems
   ];
   outputs = [
     {
@@ -168,7 +171,10 @@ let
         "stdin"
         "argv"
       ];
-      kinds = [ "text/x-ansi" ];
+      kinds = [
+        "text/x-ansi"
+        problems
+      ];
       options = [ (optimize "o0") ];
       inherit timeoutMs;
     }
@@ -183,6 +189,7 @@ let
       kinds = [
         "text/x-ansi"
         "application/vnd.playground.table+json"
+        problems
       ];
       inherit timeoutMs;
     }
@@ -216,6 +223,7 @@ let
       kinds = [
         "application/vnd.playground.graph+json"
         "text/x-ansi"
+        problems
       ];
       inherit timeoutMs;
     }
@@ -281,7 +289,7 @@ let
       };
       source = {
         name = "LLVM IR";
-        description = "LLVM's intermediate language, which clang, rustc and others compile to, with LLVM's own errors as you type. The program runs in your browser as WebAssembly, with a C library; LLVM's interpreter takes the same program step by step and stops at most kinds of undefined behaviour. See what passes of your choice and a whole optimization make of the text, the control flow of each function and the WebAssembly.";
+        description = "LLVM's intermediate language, which clang, rustc and others compile to, with LLVM's own errors as you type. The program runs in your browser as WebAssembly, with a C library; LLVM's interpreter takes the same program step by step and stops at most kinds of undefined behaviour; of the C library it has 17 functions, such as printf and malloc, and scanf is not among them. See what passes of your choice and a whole optimization make of the text, the control flow of each function and the WebAssembly.";
         aliases = [ "llvm" ]; # `ll' is linear logic's.
         extensions = [ ".ll" ];
         inherit outputs;

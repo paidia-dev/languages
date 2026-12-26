@@ -48,16 +48,21 @@ const ansi = (stream: "stdout" | "stderr", text: string): Item => ({
   data: { stream, text },
 });
 
-/** How the program ended. The `id` keeps it apart from what the program wrote. */
-const ending = (item: Item): Item => ({ ...item, id: "end" });
+interface Message {
+  place: string;
+  kind: "error" | "warning" | "runtime error" | "undefined behaviour";
+  text: string;
+  range?: Range | undefined;
+}
+const message = (place: string, kind: Message["kind"], text: string, range?: Range): Message => ({
+  place,
+  kind,
+  text,
+  range,
+});
 
 /** As clang writes and colours what it says. */
-function message(
-  place: string,
-  kind: "error" | "warning" | "runtime error" | "undefined behaviour",
-  text: string,
-  range?: Range,
-): Item {
+function printed({ place, kind, text, range }: Message): Item {
   const [first = "", ...more] = text.split("\n");
   const head = `${BOLD}${place && `${place}: `}${kind === "warning" ? MAGENTA : RED}${kind}: ${PLAIN}${BOLD}${first}${PLAIN}`;
   return {
@@ -66,11 +71,26 @@ function message(
   };
 }
 
-const shown = (source: Source, { severity, message: text, line, range }: Finding): Item =>
+/** The messages as text, and as diagnostics those that have a place in the document. */
+function said(messages: Message[]): Item[] {
+  const data = messages.flatMap(({ kind, text, range }) =>
+    range ? [{ range, severity: kind === "warning" ? 2 : 1, source: "llvm", message: text }] : [],
+  );
+  return [
+    ...messages.map(printed),
+    ...(data.length > 0 ? [{ kind: "application/vnd.playground.diagnostics+json", data }] : []),
+  ];
+}
+
+/** How the program ended. The `id` keeps its text apart from what the program wrote. */
+const ending = (items: Item[]): Item[] =>
+  items.map((item) => (item.kind === "text/x-ansi" ? { ...item, id: "end" } : item));
+
+const shown = (source: Source, { severity, message: text, line, range }: Finding): Message =>
   message(source.place(line, range), severity === 1 ? "error" : "warning", text, range);
 
 /** Why there is no program to run. */
-function unstarted(source: Source, why: NoStart): Item {
+function unstarted(source: Source, why: NoStart): Message {
   if (why === "main")
     return message("", "error", "there is no function `@main`, where a program starts");
   const main = definitions(source.lines.join("\n")).find(({ name }) => name === "@main");
@@ -121,21 +141,24 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
   const run = async (context: ProduceContext): Promise<Produced> => {
     const { emit, print, step, stdin = "", argv = [], signal, options } = context;
     const { source, found, refused } = read(context);
-    if (refused.length > 0) return { status: "error", items: refused };
+    if (refused.length > 0) return { status: "error", items: said(refused) };
     const { text, wide, noStart } = reader.prepare("run", source.text, small(options["optimize"]));
-    if (noStart) return { status: "error", items: [unstarted(source, noStart)] };
-    if (wide && !runsWide()) return { status: "error", items: [message("", "error", NO_MEMORY64)] };
+    if (noStart) return { status: "error", items: said([unstarted(source, noStart)]) };
+    if (wide && !runsWide())
+      return { status: "error", items: said([message("", "error", NO_MEMORY64)]) };
     // What the editor says of the old way to write a type does not matter to the program.
     const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
-    emit(warnings.slice(0, WARNINGS).map((f) => shown(source, f)));
+    emit(said(warnings.slice(0, WARNINGS).map((f) => shown(source, f))));
     step("compiling");
     const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
-    const said = tidy(compiled.stderr);
-    if (said !== "") emit([ansi("stderr", said)]);
+    const words = tidy(compiled.stderr);
+    if (words !== "") emit([ansi("stderr", words)]);
     if (!compiled.ok) return "error";
     const { program, stderr } = await toolchain.link(wide);
     const errors = linkerErrors(stderr, source, wide);
-    emit(errors.map(({ message: text, place, range }) => message(place, "error", text, range)));
+    emit(
+      said(errors.map(({ message: text, place, range }) => message(place, "error", text, range))),
+    );
     if (errors.length > 0 || !program) return "error";
     signal.throwIfAborted();
     step("the program");
@@ -156,19 +179,19 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
         const at = line > 0 ? source.at(line - 1, column - 1) : undefined;
         const range = at && source.word(at);
         const place = line > 0 ? source.place(line - 1, range) : "";
-        emit([ending(message(place, "runtime error", text, range))]);
+        emit(ending(said([message(place, "runtime error", text, range)])));
       },
     });
     if (ended.status === 0) return "ok";
     // The error says why already.
     if (explained) return "error";
     const why = ended.reason ?? endedWith(ended.status);
-    return { status: "error", items: [ending(ansi("stderr", `${why}\n`))] };
+    return { status: "error", items: ending([ansi("stderr", `${why}\n`)]) };
   };
 
   const interpreter = async (context: ProduceContext): Promise<Produced> => {
     const { source, errors } = read(context);
-    if (errors.length > 0) return { status: "error", items: errors };
+    if (errors.length > 0) return { status: "error", items: said(errors) };
     const ran = reader.interpret(source.text, {
       ...LIMITS,
       argv: ["main", ...(context.argv ?? [])],
@@ -182,13 +205,14 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     const range = at && source.whole(at.line);
     const place = line >= 0 ? source.place(line, range) : "";
     const say = (kind: "error" | "undefined behaviour", text: string) =>
-      items.push(ending(message(place, kind, text, range)));
+      items.push(...ending(said([message(place, kind, text, range)])));
     switch (ran.kind) {
       case "ended":
-        if (ran.status !== 0) items.push(ending(ansi("stderr", `${endedWith(ran.status ?? 0)}\n`)));
+        if (ran.status !== 0)
+          items.push(...ending([ansi("stderr", `${endedWith(ran.status ?? 0)}\n`)]));
         break;
       case "aborted":
-        items.push(ending(ansi("stderr", "Aborted\n")));
+        items.push(...ending([ansi("stderr", "Aborted\n")]));
         break;
       case "undefined":
         say("undefined behaviour", `${ran.message}`.trim());
@@ -215,7 +239,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
         break;
       case "main":
       case "form":
-        items.push(unstarted(source, ran.kind));
+        items.push(...said([unstarted(source, ran.kind)]));
         break;
       case "error":
         say("error", `the interpreter stopped: ${ran.message}`.trim());
@@ -229,21 +253,24 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     (askedBy: (context: ProduceContext) => Asked, named: (pipeline: string) => string) =>
     async (context: ProduceContext): Promise<Produced> => {
       const { source, checked, errors } = read(context);
-      if (errors.length > 0) return { status: "error", items: errors };
+      if (errors.length > 0) return { status: "error", items: said(errors) };
       const { pipelines, notes } = askedBy(context);
       const forSize = small(context.options["optimize"]);
-      const said: string[] = [];
+      const told: string[] = [];
       let passed: string | undefined = reader.prepare("opt", source.text, forSize).text;
       for (const pipeline of pipelines) {
         const ran = await toolchain.opt(passed, pipeline);
-        said.push(tidy(ran.stderr));
+        told.push(tidy(ran.stderr));
         passed = ran.ok ? toolchain.listing : undefined;
         if (passed === undefined) break;
       }
       // The lines' places are debug information, which a text without any does not show.
-      const words = said.join("").replace(/!dbg\b/.test(source.text) ? "" : /, !dbg !\d+/g, "");
+      const words = told.join("").replace(/!dbg\b/.test(source.text) ? "" : /, !dbg !\d+/g, "");
       if (passed === undefined)
-        return { status: "error", items: [message("", "error", words.trim() || "`opt` failed")] };
+        return {
+          status: "error",
+          items: said([message("", "error", words.trim() || "`opt` failed")]),
+        };
       const listing = reader.finish(passed);
       const alone = untouched(source);
       const [processor = ""] = (checked.triple ?? "").split("-");
@@ -286,7 +313,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
 
   const graph = async (context: ProduceContext): Promise<Produced> => {
     const { source, errors } = read(context);
-    if (errors.length > 0) return { status: "error", items: errors };
+    if (errors.length > 0) return { status: "error", items: said(errors) };
     const items = reader
       .graph(source.text)
       .filter(({ nodes }) => !source.hidden(nodes[0]?.range[0] ?? 0))
@@ -306,12 +333,12 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       ]);
     return items.length > 0
       ? { status: "ok", items }
-      : { status: "error", items: [message("", "error", "the text defines no function")] };
+      : { status: "error", items: said([message("", "error", "the text defines no function")]) };
   };
 
   const wasm = async (context: ProduceContext): Promise<Produced> => {
     const { source, refused } = read(context);
-    if (refused.length > 0) return { status: "error", items: refused };
+    if (refused.length > 0) return { status: "error", items: said(refused) };
     const { optimize } = context.options;
     const { text, wide } = reader.prepare("listing", source.text, small(optimize));
     const ran = await toolchain.compile(text, wide, level(optimize, "-O1"), true);
@@ -356,8 +383,8 @@ const level = (choice: string | undefined, usual: string) =>
  * What a tool says, without what is no news to the reader: that this LLVM knows WebAssembly alone,
  * and which file it writes.
  */
-const tidy = (said: string) =>
-  said.replace(
+const tidy = (text: string) =>
+  text.replace(
     /^.*(?:warning: failed to infer data layout|unable to (?:create|get) target|is not a recognized (?:feature|processor)).*\n|^Writing '[^']*'\.\.\.\n/gm,
     "",
   );

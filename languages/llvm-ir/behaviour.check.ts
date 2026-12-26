@@ -56,6 +56,8 @@ interface Produces {
   /** The status, then texts of the items. */
   want: string[];
   not?: string[];
+  /** The line of its diagnostic, from 0. */
+  line?: number;
 }
 
 const cases: Produces[] = [
@@ -89,6 +91,7 @@ const cases: Produces[] = [
     name: "a division by zero, with its place",
     text: DIVIDE,
     want: ["error", "3:3", "a division by zero"],
+    line: 2,
   },
   {
     name: "a division whose result does not fit",
@@ -141,10 +144,20 @@ const cases: Produces[] = [
     ].map((w) => w.replace("\\u003e", ">")),
   },
   // What cannot run here.
+  ...["run", "interpreter", "optimized", "graph", "wasm"].map(
+    (output): Produces => ({
+      name: "a word that is no instruction",
+      output,
+      text: main("%x = addd i32 1, 2", "ret i32 %x"),
+      want: ["error", "2:8", "expected instruction opcode"],
+      line: 1,
+    }),
+  ),
   {
     name: "a text with an error of the verifier",
     text: main("%x = add i32 %y, 1", "%y = add i32 1, 1", "ret i32 %x"),
     want: ["error", "2:", "Instruction does not dominate all uses", "its definition has run"],
+    line: 1,
   },
   {
     name: "another processor's intrinsic",
@@ -416,6 +429,7 @@ ${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(
     output: "interpreter",
     text: LOOP,
     want: ["error", "4:3", "stopped after 1,000,000 steps"],
+    line: 3,
   },
   {
     name: "a text without main",
@@ -542,7 +556,7 @@ ${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(
 ];
 
 const run = await startPackage(dir, { roles: ["outputs"], variant: 0 });
-for (const { name, output = "run", options, text, want, not } of cases) {
+for (const { name, output = "run", options, text, want, not, line } of cases) {
   const uri = run.open(text, { uri: "playground:///check/behaviour" });
   const trigger = output === "run" || output === "interpreter" ? "run" : "demand";
   const { status, items } = await run.produce(
@@ -553,6 +567,15 @@ for (const { name, output = "run", options, text, want, not } of cases) {
   const got = [status, ...datas(items)].join("\n");
   // Colours, and the code's own quotes.
   expect(`${output}: ${name}`, got.replaceAll(/\\u001b\[\d*m/g, ""), want, not);
+  if (line === undefined) continue;
+  const marked = items
+    .filter(({ kind }) => kind === "application/vnd.playground.diagnostics+json")
+    .flatMap(({ data }) => data as { severity: number; range: { start: { line: number } } }[]);
+  expect(
+    `${output}: ${name}, marked in the text`,
+    marked.map(({ severity, range }) => `${severity} ${range.start.line}`).join(),
+    [`1 ${line}`],
+  );
 }
 
 // Every pass the reader can choose, on a function with a loop and on its own result.
@@ -585,7 +608,8 @@ const texts = async (output: string, uri: string, code: string, hidden: number, 
     TIMEOUT,
   );
   run.notify("textDocument/didClose", { textDocument: { uri } });
-  return datas(items).join("");
+  // Ranges are the document's.
+  return datas(items.filter(({ kind }) => !kind.includes("diagnostics"))).join("");
 };
 const WRONG = `${PRINT}${DIVIDE.replace("%q\n", "%q ; the end\n")}`;
 for (const output of ["run", "interpreter", "wasm", "optimized", "passes"]) {
