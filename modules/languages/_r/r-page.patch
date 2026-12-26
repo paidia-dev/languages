@@ -4,7 +4,7 @@ What a page has not, said in plain words, its input, and the places of errors.
   ask `uname' (after webR's emscripten-system.diff).
 - No network: a download, a URL and a socket say so. The module that has them is not built.
 - `help()' and `example()' say that the pages are not here (as large as R itself).
-- `readline()' takes a line of the page's input, where R that runs a file takes an empty answer.
+- `readline()' takes a line of the page's input. Without any its answer is empty, as in R that runs a file.
 - An error or a warning that nothing handles is told to languages/r/playground.c too, which finds its line.
 
 --- a/src/library/base/R/unix/system.unix.R
@@ -100,14 +100,26 @@ What a page has not, said in plain words, its input, and the places of errors.
      if(!res) return;
 --- a/src/main/scan.c
 +++ b/src/main/scan.c
-@@ -1050,7 +1050,13 @@
+@@ -1029,6 +1029,11 @@
+     return ans;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/* Whether the page gave any input (languages/r/playground.c). */
++int pg_has_input(void);
++#endif
++
+ attribute_hidden SEXP do_readln(SEXP call, SEXP op, SEXP args, SEXP rho)
+ {
+     int c;
+@@ -1049,7 +1054,13 @@
  	}
      }
  
 +#ifdef __EMSCRIPTEN__
-+    /* The answer is a line of the page's input, which is there from the start. */
-+    if(!R_Interactive) Rprintf("%s\n", ConsolePrompt);
-+    if(TRUE) {
++    if(!R_Interactive && pg_has_input()) {
++	/* The answer is a line that is there from the start. */
++	Rprintf("%s\n", ConsolePrompt);
 +#else
      if(R_Interactive) {
 +#endif

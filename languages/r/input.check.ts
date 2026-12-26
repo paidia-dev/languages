@@ -59,6 +59,16 @@ await expect(
   () => printed('readLines(file("stdin"))\ncommandArgs(TRUE)\ninteractive()\n', {}),
   "ok character(0)\ncharacter(0)\n[1] FALSE\n",
 );
+for (const stdin of [undefined, ""])
+  await expect(
+    `readline() without input (${JSON.stringify(stdin)}) answers "" and takes no line of the program`,
+    () =>
+      printed(
+        'name <- readline("Name? ")\ncat("[", name, "]\\n", sep = "")\nf <- function() { n <- readline(); nchar(n) }\nf()\ncat("after\\n")\n',
+        stdin === undefined ? {} : { stdin },
+      ),
+    "ok Name? \n[]\n\n[1] 0\nafter\n",
+  );
 await expect(
   "the next run does not see the last run's input, files, options or packages",
   async () => {

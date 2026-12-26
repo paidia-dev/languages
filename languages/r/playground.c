@@ -49,6 +49,7 @@ static int first_line, last_line;
 static int syntax_error;
 /* Whether the reader's input holds anything. */
 static int has_input;
+int pg_has_input(void) { return has_input; }
 
 /* A line of the report: `error 12 5 The message' with the message's line ends as \n. */
 static void report(const char *kind, int line, int column, const char *text)
@@ -66,8 +67,8 @@ static void report(const char *kind, int line, int column, const char *text)
 }
 
 /* R asks for a line: its loop for one of the program, the program itself (`scan()', `readline()', `stdin()',
-   `browser()') for one of the reader's input. With no input `stdin()' goes on in the program, as in
-   Rscript. */
+   `browser()') for one of the reader's input. With no input `scan()' and `stdin()' go on in the program, as
+   in Rscript; `readline()' then does not ask (r-page.patch). */
 static int read_console(const char *prompt, unsigned char *buf, int len, int history)
 {
     int reads_program = R_GlobalContext == R_ToplevelContext;
