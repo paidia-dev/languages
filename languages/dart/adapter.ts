@@ -39,9 +39,21 @@ const SETTINGS = {
 
 type Json = Record<string, unknown>;
 
-/** A completion that would import another document: `Auto import from '../p2/main.dart'`. */
-const ofAnother = (item: unknown): boolean =>
-  /'(?:\.\.\/|file:\/\/\/play\/)p\d+\//.test(JSON.stringify(item));
+/**
+ * A completion that would import another document. To a page, which asks for the details later, its `data` names the
+ * file to import (`file:///play/p2/main.dart`) beside the document it is for (`file`); to a client that cannot,
+ * its words do: `Auto import from '../p2/main.dart'`.
+ */
+const ofAnother = (item: unknown): boolean => {
+  const text = JSON.stringify(item);
+  const own = /"file":"\/play\/(p\d+)\//.exec(text)?.[1];
+  const named = text.matchAll(/['"](?:\.\.\/|file:\/\/\/play\/)(p\d+)\//g);
+  return [...named].some(([, root]) => root !== own);
+};
+
+/** A quick fix that would import another document, by the path that it writes: `import '../p1/main.dart';`. */
+const importsAnother = (action: unknown): boolean =>
+  /['"]\.\.\/p\d+\//.test(JSON.stringify(action));
 
 /** A type that the server could not tell, which it calls by a name of its own. */
 const isUnknown = (hint: unknown): boolean => /\bInvalidType\b/.test(JSON.stringify(hint));
@@ -52,6 +64,8 @@ const CHANGED: Record<string, (result: Json | unknown[]) => unknown> = {
     Array.isArray(result) || !Array.isArray(result["items"])
       ? result
       : { ...result, items: result["items"].filter((item) => !ofAnother(item)) },
+  "textDocument/codeAction": (result) =>
+    Array.isArray(result) ? result.filter((action) => !importsAnother(action)) : result,
   "textDocument/inlayHint": (result) =>
     Array.isArray(result) ? result.filter((hint) => !isUnknown(hint)) : result,
   // `Declared in *p1/main.dart*`: the directory is the server's alone.

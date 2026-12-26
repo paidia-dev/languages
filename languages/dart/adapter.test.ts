@@ -90,6 +90,10 @@ test("a place in the SDK is a library's file, whose text the worker gives; other
 });
 
 test("completion offers nothing of another document", () => {
+  const imports = (file: string) => ({
+    file: "/play/p1/main.dart",
+    importUris: [`file:///play/${file}`],
+  });
   const { host, server } = between();
   host.say({ id: 7, method: "textDocument/completion", params: { textDocument: { uri: HOST } } });
   server.say({
@@ -98,11 +102,14 @@ test("completion offers nothing of another document", () => {
       items: [
         { label: "print" },
         { label: "mine", detail: "Auto import from '../p2/main.dart'" },
+        { label: "theirs", data: imports("p2/main.dart") },
+        { label: "beside", data: imports("p1/util.dart") },
         { label: "Timer", detail: "Auto import from 'dart:async'" },
       ],
     },
   });
-  expect(host.got).toMatchObject([{ result: { items: [{ label: "print" }, { label: "Timer" }] } }]);
+  const labels = ["print", "beside", "Timer"].map((label) => ({ label }));
+  expect(host.got).toMatchObject([{ result: { items: labels } }]);
 });
 
 test("a hover names the document as the reader knows it", () => {

@@ -342,6 +342,22 @@ const completions = (await editor.request("textDocument/completion", at(2, 23)))
 const labels = completions.items.map(({ label }) => label).filter((label) => /^area/.test(label));
 expect("completion offers nothing of another document", labels.join(" "), /^area\S*$/);
 
+// A name that only another document declares.
+const uses = "playground:///edit/uses.dart";
+editor.open("void main() => print(area(2, 3));\n", { uri: uses });
+await editor.diagnostics(uses);
+const place = { line: 0, character: 22 };
+const fixes = (await editor.request("textDocument/codeAction", {
+  textDocument: { uri: uses },
+  range: { start: place, end: place },
+  context: { diagnostics: [] },
+})) as { title: string }[];
+expect(
+  "a quick fix for a name offers no other document",
+  fixes.map(({ title }) => title).join("\n"),
+  /^(?=.*Create function 'area')(?!.*\bp\d+\/)/s,
+);
+
 // A text that overflows the server's stack, beside one that does not.
 const deep = "playground:///edit/deep.dart";
 editor.open(`int f(int x) => x${" + x".repeat(20_000)};\nvoid main() => f(1);\n`, { uri: deep });
