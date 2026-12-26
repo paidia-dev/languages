@@ -5831,6 +5831,23 @@ begin none: "Doc.create, internal error". On the remote such a text was sometime
   text whose check failed is never `ok`.
 - Not another server for each such text: MathComp takes seconds to load, and the browser would load Rocq anew.
 
+**Amended 2026-12-27.** On a remote that way back failed after a text that loads a plugin (Ltac2, MathComp) before it
+sets the warnings: every other text of the page then ended with "Rocq could not begin to check this text", goals
+with an error, and a hover said nothing. To go back to a state without the plugin is itself a warning of Rocq's,
+which that text had made an error. The browser's build does not have this fault.
+
+- Where a text could not be begun, or a place not be answered about, the adapter now has coq-lsp run
+  `Set Warnings "-all".` in the state of the text that it was at last, which knows the plugin. That changes
+  nothing of the text. Then it asks the same again, for a new document after the sentence of our own. It happens
+  only after a failure, so a page without such a text does without.
+- A text that is closed by then has no state. After five attempts another server takes the place of the first
+  and gets every document: about 0.7 s, and seconds with MathComp. That is the last step, not the first.
+- That warning as an error in a text that has set none before it comes of another text too, whose check went on
+  in between. The text is begun again.
+- What the reader is told if all that fails names only what helps: load the page again.
+- A site's own theories do not have it either: the browser's are compiled by that build, and the remote's
+  each by a `rocq compile` of its own.
+
 **Rocq on a remote** has `all_ssreflect`, by which most books require MathComp. MathComp deprecates it since 2.5,
 and Rocq says so, so the example keeps `boot`.
 

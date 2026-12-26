@@ -432,6 +432,24 @@ describe("the adapter", () => {
       expect(answerOf()?.["result"]).toMatchObject({ status: "error" });
     });
 
+    it("is begun again where another text's settings made an error of its first sentence", () => {
+      const t = harness();
+      const left = said(
+        "A Rocq plugin was loaded inside a local scope.\n[summary-out-of-scope]",
+        1,
+      );
+      t.open("Theorem g : 1 = 1. Proof. reflexivity. Qed.");
+      t.publish(left);
+      expect(opened(t)).toEqual([file, "file:///work/main_2.v"]);
+      // Its own settings may make one of it too.
+      const own = 'Set Warnings "+all".\nSection S.\nFrom Ltac2 Require Import Ltac2.\nEnd S.';
+      t.edit(own);
+      const range = { start: { line: 3, character: 0 }, end: { line: 3, character: 6 } };
+      t.publishFor("file:///work/main_2.v", { ...left, range });
+      expect(opened(t)).toHaveLength(2);
+      expect(JSON.stringify(t.heard("textDocument/publishDiagnostics"))).toContain("local scope");
+    });
+
     it("is an error where no name helps", async () => {
       const { t, answerOf } = begin();
       for (let n = 1; n < 10 && !answerOf(); n++) {
