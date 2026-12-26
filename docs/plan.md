@@ -5461,6 +5461,41 @@ with a library whose notice was missing, and most of those with a `license` that
 - **No libraries in ClojureScript.** A site cannot add any, and the description says so. One would have to be
   compiled by ClojureScript's JVM compiler with the runtime, for each site.
 
+### L80. OCaml, OxCaml, Standard ML and .NET say what a program does (2026-12-26)
+
+- **OCaml's program has files, in memory** (`languages/ocaml/files.ts`). The runtimes of js_of_ocaml and
+  wasm_of_ocaml ask Node.js for files where there is one, and refuse them in a page. The glue stands in for
+  that part of Node.js, so both toplevels read, write, list and `exit` through the same code, with the same words
+  for an operation that fails on a file. (What a closed channel still answers, its length or its position, a seek
+  in a standard one, and `/static`, which WebAssembly lists in the root, are each runtime's own.) A file, and a
+  channel open on it, lasts as long as its session, or one run. The input is at its end: `read_line` raises
+  `End_of_file`. There is no shell: `Sys.command` gives 127.
+- **`exit` ends the run**, and a status that is not 0 is named, as in every other language (L77). `exit` raises an
+  exception here: inside a handler that catches every exception, the rest of that definition still runs, and a
+  loop around such a handler goes on until the time limit.
+- **A recursion without an end is a `Stack_overflow`.** `--effects=cps` keeps the stack on the heap, where
+  such a recursion took all of the memory and ended the worker. `_ocaml/js_of_ocaml-stack-depth.patch` lets
+  each call that is no tail call know its depth, and refuses the one of four million. It costs a program that only
+  calls itself: `fib 32` takes 85 ms, not 42, in WebAssembly, and 160 ms, not 140, in JavaScript. A sort and a loop
+  cost the same as before. JavaScript's own stack can end sooner: a recursion a million deep runs in
+  WebAssembly, and overflows in the JavaScript of Chromium and Firefox. Each effect handler counts anew, so a
+  recursion that installs one at every level still takes all of the memory.
+- **An `int` has 31 bits**, 32 in the JavaScript toplevel: a value of WebAssembly's garbage collector has no
+  more room. The descriptions say so and name `Int64`. Boxing larger ones would be a backend of our own.
+- **Merlin knows what a run can use.** Its interfaces are those of the units that the toplevel exports, so
+  `Unix`, which QCheck needs, is unbound in both.
+- **OxCaml is 5.4.0-ox9**, with Merlin 5.6.1-504+ox and js_of_ocaml 6.4.1+ox. Its type checker keeps the ids of
+  its diagrams in 30 bits by itself, so two patches are gone. Many of its packages are now directories of the
+  compiler's repository (`x-subpath`), which opam-nix does not read: `_oxcaml/toolchain.nix` enters them.
+  `Stdlib_stable` and `Stdlib_upstream_compatible` are linked, for functions on unboxed numbers.
+- **`[@zero_alloc]` gets a warning** in OxCaml. Only the native compiler checks it, and a page runs bytecode.
+  OxCaml's alert on `Effect.perform`, that it may fail on js_of_ocaml, is off: with `--effects=cps` it works.
+- **Standard ML** has more of the Basis library, written in the language itself (`languages/sml/basis.ts`), and
+  SOSML is changed in place as it loads (`languages/sml/engine.ts`): how reals behave, and where an error is. The
+  description names the structures there are; a list of what is missing would never be whole.
+- **C# and F#** print a build's warnings about the reader's lines, in their order, before the program's
+  output. F# no longer names `.fsx`: a script's directives mean nothing to a compiled program.
+
 ### L81. Haskell, Koka, Agda and Effekt: what a reader meets (2026-12-25)
 
 - **Effekt 0.90.0**, built as L25 has it, with new hashes and no other change.

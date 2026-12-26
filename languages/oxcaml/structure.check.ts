@@ -150,6 +150,33 @@ for (let i = 0; i < count; i++) {
       assert.match(found[0]?.message ?? "", /has type string but an expression was expected/);
     });
 
+    await check(`${label}: a [@zero_alloc] is said to be unchecked`, async () => {
+      const run = await s.produce(
+        "run",
+        "let[@zero_alloc] pair x = (x, x)\nlet[@zero_alloc assume] id x = x\n",
+      );
+      assert.equal(run.status, "ok", s.text(run.items));
+      const found = s.diagnosticsItem(run.items) ?? [];
+      assert.deepEqual(
+        found.map((d) => [d.severity, d.range.start.line]),
+        [[2, 0]],
+      );
+      assert.match(found[0]?.message ?? "", /zero_alloc is not checked here/);
+    });
+
+    await check(`${label}: an effect is performed without an alert`, async () => {
+      const text =
+        "type _ Effect.t += Get : int Effect.t\n" +
+        "let r = match Effect.perform Get + 1 with\n" +
+        "  | n -> n\n" +
+        "  | effect Get, k -> Effect.Deep.continue k 41\n";
+      const run = await s.produce("run", text);
+      assert.equal(run.status, "ok", s.text(run.items));
+      assert.match(s.text(run.items), /val r : int = 42/);
+      assert.deepEqual(s.diagnosticsItem(run.items) ?? [], []);
+      assert.deepEqual(await s.published(s.open(text)), []);
+    });
+
     // The description says it: 31 in WebAssembly, 32 in JavaScript.
     await check(`${label}: an int has ${31 + i} bits`, async () => {
       const run = await s.produce("run", "let () = print_int Sys.int_size\n");

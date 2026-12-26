@@ -27,7 +27,8 @@
 #       What the runs of one session share and what is kept from the others
 #       (languages/ocaml/session.check.ts, L66).
 #   checks.oxcaml-structure
-#       A document runs as the structures of a compiled file (structure.check.ts).
+#       A document runs as the structures of a compiled file (structure.check.ts);
+#       a `[@zero_alloc]' gets a warning, as only the native compiler checks it.
 #
 # This is import-from-derivation: the package evaluates opam's solver
 # (_oxcaml/toolchain.nix), and building it compiles OxCaml's compiler and
@@ -39,7 +40,9 @@
 # OxCaml replaces (languages/oxcaml/lsp/lsp_toolchain.ml):
 #   - the toplevel twice, as the OCaml package does: wasm_of_ocaml 6.4.1+ox
 #     (`--effects=cps') and js_of_ocaml 6.4.1+ox, whole-program, with QCheck,
-#     Check and the extra libraries linked in, and the OCaml package's two patches. The worker's glue asks it to
+#     Check, the compiler's own libraries `stdlib_stable' and
+#     `stdlib_upstream_compatible' (functions on unboxed numbers) and the extra
+#     libraries linked in, and the OCaml package's two patches. The worker's glue asks it to
 #     run a document as the structures of a compiled file, as OxCaml infers
 #     modes across a structure;
 #   - the language server: Merlin 5.6.1-504+ox compiled by js_of_ocaml, with
@@ -75,7 +78,12 @@ let
     }:
     let
       scope = toolchain pkgs libraries;
-      names = lib.attrNames libraries;
+      # The first two come with the compiler.
+      names = [
+        "stdlib_stable"
+        "stdlib_upstream_compatible"
+      ]
+      ++ lib.attrNames libraries;
       local = import ./_ocaml/local-sources.nix { inherit lib pkgs; } sources;
       locals = local.names;
 
@@ -124,7 +132,7 @@ let
             qcheck-core
             merlin-lib
           ]
-          ++ map (name: scope.${name}) names;
+          ++ map (name: scope.${name}) (lib.attrNames libraries);
         postPatch = ''
           install -m644 ${
             pkgs.writeText "libraries.txt" (lib.concatMapStrings (n: "${n}\n") names)
@@ -163,7 +171,7 @@ let
         id = "oxcaml";
         name = "OxCaml";
         version = scope.oxcaml-compiler.version;
-        description = "OxCaml in the page: a toplevel with modes, unboxed types, effect handlers and files in memory, and Merlin's types, modes, errors and completion. An int has 31 bits (32 in a browser without WebAssembly's garbage collector), so use Int64 for larger numbers.";
+        description = "OxCaml in the page: a toplevel with modes, unboxed types, effect handlers and files in memory, and Merlin's types, modes, errors and completion. An int has 31 bits (32 in a browser without WebAssembly's garbage collector), so use Int64 for larger numbers; [@zero_alloc] is not checked.";
         aliases = [ "ox" ];
         extensions = [ ".ml" ];
         grammar = {
@@ -253,6 +261,11 @@ let
             name = "A local value";
             path = "examples/local.ml";
             expected = "examples/local.expected";
+          }
+          {
+            name = "Unboxed numbers";
+            path = "examples/unboxed.ml";
+            expected = "examples/unboxed.expected";
           }
           {
             name = "Modes from a later use";

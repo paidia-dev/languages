@@ -185,6 +185,10 @@ let sessions = Hashtbl.create 8
 
 let start () =
   (Location.report_printer := fun () -> recording_printer);
+  (* OxCaml's alert on [Effect.perform] is about js_of_ocaml without
+     [--effects=cps]; with it, effects work here. Nor does Merlin tell it
+     (../lsp/lsp.ml). *)
+  Warnings.parse_alert_option "-unsafe_effects";
   initial := Some (current ~values:[])
 
 let fresh () =
@@ -305,6 +309,43 @@ let structures phrases =
   in
   go [] [] phrases
 
+(* OxCaml's native compiler checks that a function with [@zero_alloc] allocates
+   nothing; its bytecode, which runs here, takes the attribute unchecked. *)
+let warn_unchecked phrase =
+  let claims : Parsetree.payload -> bool = function
+    | PStr
+        [
+          {
+            pstr_desc =
+              Pstr_eval
+                ( {
+                    pexp_desc =
+                      ( Pexp_ident { txt = Lident word; _ }
+                      | Pexp_apply
+                          ({ pexp_desc = Pexp_ident { txt = Lident word; _ }; _ }, _)
+                        );
+                    _;
+                  },
+                  _ );
+            _;
+          };
+        ] ->
+        word <> "assume" && word <> "ignore"
+    | _ -> true
+  in
+  let attribute _ (a : Parsetree.attribute) =
+    if
+      (a.attr_name.txt = "zero_alloc" || a.attr_name.txt = "ocaml.zero_alloc")
+      && claims a.attr_payload
+    then
+      Location.alert ~kind:"unchecked" a.attr_loc
+        "zero_alloc is not checked here: only the native compiler does that."
+  in
+  let iterator = { Ast_iterator.default_iterator with attribute } in
+  match (phrase : Parsetree.toplevel_phrase) with
+  | Ptop_def definitions -> iterator.structure iterator definitions
+  | Ptop_dir _ -> ()
+
 let run ~print ~structure ~first_line ~ends ~output ~exited ~on_start ~on_phrase
     code =
   (* The status the program ended itself with, if it did. *)
@@ -380,6 +421,7 @@ let run ~print ~structure ~first_line ~ends ~output ~exited ~on_start ~on_phrase
                   ended := None;
                   let ok =
                     answer loc (fun ppf ->
+                        if structure then warn_unchecked item;
                         Toploop.execute_phrase print ppf
                           (Toploop.preprocess_phrase ppf item))
                   in

@@ -54,6 +54,16 @@ let config =
   let c = Mconfig.initial in
   {
     c with
+    ocaml =
+      {
+        c.ocaml with
+        warnings =
+          (let open Ocaml_utils in
+           Warnings.restore c.ocaml.warnings;
+           (* OxCaml's, which is not true here (../session/session.ml). *)
+           Warnings.parse_alert_option "-unsafe_effects";
+           Warnings.backup ());
+      };
     merlin =
       {
         c.merlin with
