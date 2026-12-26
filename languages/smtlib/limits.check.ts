@@ -196,31 +196,37 @@ ${CUBES.replace("(check-sat)", "(check-sat)\n".repeat(searches))}
   );
 }
 {
-  // A request reaches the worker between two commands, however many scripts wait for a turn.
-  // The host gives a stopped script a second to answer, so a search must be shorter.
-  const SEARCH_MS = 500;
+  // A request reaches the worker between two commands, however many scripts wait for a turn: the
+  // others answer one command each at most before it. The searches are short, for the host gives a
+  // stopped script a second to answer.
   const stop = new AbortController();
+  let answered = 0;
   const begun = [1, 2, 3].map(
     (x) =>
       new Promise<void>((resolve) => {
-        const uri = pkg.open(long(20, SEARCH_MS, x), { uri: `playground:///check/${x}.smt2` });
-        produce(uri, "run", { signal: stop.signal, onItems: () => resolve() }).catch(() => {});
+        const uri = pkg.open(long(40, 100, x), { uri: `playground:///check/${x}.smt2` });
+        const onItems = () => {
+          answered++;
+          resolve();
+        };
+        produce(uri, "run", { signal: stop.signal, onItems }).catch(() => {});
       }),
   );
   await Promise.all(begun);
   const uri = pkg.open("(check-sat)", { uri: "playground:///check/late.smt2" });
   const began = performance.now();
-  let heard: { step: string; ms: number } | undefined;
+  const before = answered;
+  let heard: { step: string; after: number } | undefined;
   const late = await produce(uri, "run", {
     onStep: (step: string) => {
-      heard ??= { step, ms: performance.now() - began };
+      heard ??= { step, after: answered - before };
       stop.abort();
     },
   });
   report(
-    "a script that starts while three others compute hears of it within one command",
+    "a script that starts while three others compute hears of it within a turn of each",
     heard?.step === "waiting for another script" &&
-      heard.ms < 2 * SEARCH_MS &&
+      heard.after <= 3 &&
       printed(late.items) === "sat\n",
     began,
     [heard, printed(late.items)],
