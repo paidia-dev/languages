@@ -7,6 +7,7 @@
  * with a function whose syntax is young, not with a variable, not a vendor's own.
  */
 import { type CssNode, type Declaration, lexer, parse, type Syntax, walk } from "css-tree";
+import { bare, startOf } from "./ends.ts";
 import { similar } from "./similar.ts";
 
 export interface Finding {
@@ -82,10 +83,27 @@ function meantBy(part: string, words: readonly string[], fits: (word: string) =>
   return undefined;
 }
 
+/**
+ * The text with `&` for the selector of each rule, all places unchanged. In a rule css-tree takes for a
+ * nested one only what begins so, and the rest, up to the next `;`, for a broken declaration.
+ */
+function withNesting(css: string): string {
+  const plain = bare(css);
+  let text = "";
+  for (const { index } of plain.matchAll(/\{/g)) {
+    const from = startOf(plain, index);
+    const head = plain.slice(from, index);
+    // Nor the value of a property of the reader's own, or a brace among a function's arguments.
+    if (head.trim() === "" || /^(?:@|--)|\([^)]*$/.test(head)) continue;
+    text += css.slice(text.length, from) + "&".padEnd(head.length);
+  }
+  return text + css.slice(text.length);
+}
+
 /** What is wrong with the values of a stylesheet. */
 export function checkValues(css: string): Finding[] {
   const found: Finding[] = [];
-  walk(parse(css, { positions: true, onParseError: () => {} }), function (node) {
+  walk(parse(withNesting(css), { positions: true, onParseError: () => {} }), function (node) {
     // Straight in an at-rule stands a descriptor, `src` in `@font-face`, which has a syntax of its own.
     if (!isDeclaration(node) || !this.rule || /^-|[^a-z-]/i.test(node.property)) return;
     const { property, value } = node;

@@ -81,6 +81,16 @@ test("what browsers take, or css-tree cannot judge, is left alone", () => {
   expect(checkValues("@font-face { font-weight: 100 900 } @page { size: A4 }")).toEqual([]);
 });
 
+test("the values in a nested rule, and behind it", () => {
+  const marks = (css: string) => checkValues(css).map(({ from, to }) => css.slice(from, to));
+  for (const selector of [".w", "p", "> p", "#p", "[a]", "a:hover", "& .w", "/* { */ b"])
+    expect([selector, marks(`.z{ ${selector}{ display:flx } }`)]).toEqual([selector, ["flx"]]);
+  expect(marks(".z{ color:red; .w{ width:10 } height:5 }")).toEqual(["10", "5"]);
+  expect(marks(".z{ @media print{ p{ width:10 } height:5 } }")).toEqual(["10", "5"]);
+  // No rules, though they have braces.
+  expect(marks(".z{ --own: { width:10 }; width: --f({1, 2}); height:5 }")).toEqual(["5"]);
+});
+
 test("the end of a rule", () => {
   const marks = (css: string) => checkEnds(css).map(({ from, to }) => css.slice(from, to));
   expect(marks(".a { color: red };\n.b { color: blue }")).toEqual([";"]);
