@@ -61,6 +61,25 @@ test("Python runs a program, answers hover, and shows a type error", async ({ pa
   expect(boom.text).toContain("ValueError: boom");
   expect(boom.result).toContain("application/vnd.playground.diagnostics+json");
 
+  // The time zones come when a program imports `zoneinfo`. One that nests too deeply for the browser's
+  // stack ends with a sentence, whatever the browser calls that error, and Python goes on.
+  const said = await page.evaluate(async () => {
+    const run = async (name: string, text: string) => {
+      const uri = `playground:///python/${name}.py`;
+      window.harness.open("python", uri, text);
+      return window.harness
+        .run("python", uri)
+        .then(({ streamed }) => JSON.stringify(streamed), String);
+    };
+    const zone = 'from zoneinfo import ZoneInfo\nprint(ZoneInfo("Asia/Tokyo"))\n';
+    const deep = "x = []\nfor _ in range(100_000): x = [x]\nrepr(x)\n";
+    return [await run("zone", zone), await run("deep", deep), await run("anew", zone)];
+  });
+  expect(said[0]).toContain("Asia/Tokyo");
+  expect(said[1]).toContain("RecursionError: the program's calls or values are nested deeper");
+  expect(said[1]).not.toContain("wasm");
+  expect(said[2]).toContain("Asia/Tokyo");
+
   // Hover: ty's answer for `print`.
   const hover = await page.evaluate((uri) => window.harness.hover("python", uri, 5, 6), URI);
   expect(JSON.stringify(hover)).toContain("print");

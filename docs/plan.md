@@ -1033,7 +1033,8 @@ Each fails on the package before.
 those packages and of their dependencies. A program installs them by importing them, as in
 Pyodide's own console: before each run the worker calls Pyodide's `loadPackagesFromImports` on
 each file of the run, against the package's lock file. A site that names none gets the package
-as before, its run's download 20 kB smaller (the lock below).
+as before, its run's download 20 kB smaller (the lock below). **Amended 2026-12-26 (L84).** Every
+package has one wheel, `tzdata`.
 
 - **The wheels are Pyodide's, offline.** Each is fetched in Nix from Pyodide's CDN (jsDelivr,
   `pyodide/v314.0.8/full/`) by the sha256 its lock records, and shipped in `packages/` of the

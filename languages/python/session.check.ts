@@ -218,13 +218,18 @@ for (const session of ["a", undefined]) {
   }
 }
 {
-  // The second run waits for its turn when the first is stopped; the third is stopped as it waits.
-  const stop = new AbortController();
+  // The second run waits for its turn when the first is stopped; the third is stopped as it waits,
+  // before the first: each Stop is a message of its own, and the runs between them may be quick.
+  const [stop, waiting] = [new AbortController(), new AbortController()];
+  const onItems = () => {
+    waiting.abort();
+    stop.abort();
+  };
   const both = await Promise.all([
-    run("turn", `n = 1\n${WAITS}`, {}, { signal: stop.signal, onItems: () => stop.abort() }),
+    run("turn", `n = 1\n${WAITS}`, {}, { signal: stop.signal, onItems }),
     // With a signal of its own, or the host sends it before the first.
     run("turn", "print('second', state)\n", {}, { signal: new AbortController().signal }),
-    run("turn", "state = 'never'\n", {}, { signal: stop.signal }),
+    run("turn", "state = 'never'\n", {}, { signal: waiting.signal }),
   ]);
   const last = await run("turn", "print('last', state)\n");
   expect(
@@ -401,6 +406,187 @@ const HOLDS =
   "class Node: pass\nnode = Node()\nnode.me, node.big = node, list(range(100_000))\ndef f(): return node\n";
 await level("a cell", "many", `${HOLDS}len(f().big)\n`, /^100000\n$/, 4);
 await level("a program", undefined, `${HOLDS}print(len(f().big))\n`, /^100000\n$/, 4);
+
+await cells(
+  "sys.stdout and sys.stderr are Python's own",
+  [
+    [
+      undefined,
+      `import faulthandler, io, sys
+print(sys.stdout.fileno(), sys.stderr.fileno(), sys.stdout.line_buffering, sys.stdout.name)
+sys.stdout.buffer.write("é".encode()[:1])
+sys.stdout.buffer.write("é\\n".encode()[1:])
+faulthandler.enable()
+own = io.TextIOWrapper(sys.stdout.buffer, "utf-8")
+print("wrapped", file=own, flush=True)
+sys.stdout = own
+sys.__stdout__.reconfigure(errors="replace")
+print("\\ud800", file=sys.__stdout__)
+sys.stdout.close()
+`,
+    ],
+  ],
+  "1 2 False <stdout>\né\nwrapped\n?\n",
+);
+const strict = await run(undefined, "print('there')\nprint('\\ud800')\n");
+expect(
+  "and new in each program",
+  strict.status === "error" &&
+    strict.text.startsWith("there\n") &&
+    strict.text.includes("UnicodeEncodeError"),
+  strict,
+);
+// What a program does to its streams and to the descriptors below them ends with it.
+const STREAMS =
+  'import sys\nprint("on")\nprint("err", file=sys.stderr)\nprint("own", file=sys.__stdout__)\n';
+const WRAPS =
+  'import io, sys\nsys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")\n';
+for (const [name, code, text, status] of [
+  [
+    "opens sys.stdout.fileno()",
+    'import os, sys\nsys.stdout = os.fdopen(sys.stdout.fileno(), "w", 1)\nprint("x")\n',
+    "x\n",
+  ],
+  ["opens 1", 'import os, sys\nsys.stdout = os.fdopen(1, "w", 1)\nprint("x")\n', "x\n"],
+  ["opens 1 and closes it", 'with open(1, "w") as f: f.write("x\\n")\n', "x\n"],
+  [
+    "holds a file on 1 in a ring",
+    'import os\nclass Ring: pass\nr = Ring()\nr.me, r.file = r, os.fdopen(1, "w")\n',
+    "",
+  ],
+  ["closes 1 and 2", "import os\nos.close(1)\nos.close(2)\n", ""],
+  [
+    "puts a file over 1 and closes 2",
+    'import os\nf = open("out.txt", "w")\nos.close(2)\nos.dup2(f.fileno(), 1)\nprint("x")\nassert open("out.txt").read() == "x\\n"\n',
+    "",
+  ],
+  ["closes sys.__stdout__", "import sys\nsys.__stdout__.close()\n", ""],
+  ["detaches sys.stdout", 'import sys\nsys.stdout.detach().write(b"x");\n', "x"],
+  [
+    "gives sys.stdout a write alone",
+    'import sys\nclass Twice:\n    def write(self, text): sys.__stdout__.write(text * 2)\nsys.stdout = Twice()\nprint("x", end="")\n',
+    "xx",
+  ],
+  ["wraps sys.stdout.buffer", `${WRAPS}print("é")\n`, "é\n"],
+  [
+    "wraps it, and waits",
+    `${WRAPS}import asyncio\nprint("a")\nawait asyncio.sleep(0.01)\nprint("b")\n`,
+    "a\nb\n",
+  ],
+  [
+    "lets sys.stdout keep its text",
+    'import sys\nsys.stdout.reconfigure(write_through=False)\nprint("x")\n',
+    "x\n",
+  ],
+  [
+    "wraps sys.stdout.buffer and fails",
+    `${WRAPS}print("x")\n1 / 0\n`,
+    /^x\nTraceback[\s\S]*\nZeroDivisionError: division by zero\n$/,
+    3,
+  ],
+  [
+    "closes sys.stderr and fails",
+    "import sys\nsys.stderr.close()\n1 / 0\n",
+    /^Traceback[\s\S]*\nZeroDivisionError: division by zero\n$/,
+    2,
+  ],
+  [
+    "has no sys.stderr and fails",
+    "import sys\nsys.stderr = None\n1 / 0\n",
+    /^Traceback[\s\S]*\nZeroDivisionError: division by zero\n$/,
+    2,
+  ],
+  [
+    "closes sys.stderr and exits with words",
+    "import sys\nsys.stderr.close()\nsys.exit('words')\n",
+    "words\n",
+    -1,
+  ],
+] as [string, string, string | RegExp, number?][]) {
+  const { restarts } = pkg;
+  for (const session of [undefined, "streams"]) {
+    const it = await run(session, code);
+    const next = await run(session, STREAMS);
+    expect(
+      `a program that ${name} shows its text, and the next has streams of its own${session ? ", in a session" : ""}`,
+      it.status === (status === undefined ? "ok" : "error") &&
+        (typeof text === "string" ? it.text === text : text.test(it.text)) &&
+        (status === undefined || status < 0
+          ? it.diagnostics.length === 0
+          : it.diagnostics[0]?.range.start.line === status) &&
+        next.status === "ok" &&
+        next.text === "on\nerr\nown\n" &&
+        pkg.restarts === restarts,
+      [it, next, pkg.restarts],
+    );
+  }
+}
+{
+  // Each of the last two changes 1 while the first waits, and waits itself while the first prints.
+  const [waits, over, closes] = await Promise.all([
+    run(
+      undefined,
+      "import asyncio\nfor i in range(8):\n    print(i)\n    await asyncio.sleep(0.03)\n",
+    ),
+    run(
+      undefined,
+      'import asyncio, os\nf = open("out.txt", "w")\nmine = os.dup(1)\nos.dup2(f.fileno(), 1)\nfor i in range(4):\n    print(i)\n    await asyncio.sleep(0.03)\nos.dup2(mine, 1)\nprint(open("out.txt").read().split())\n',
+    ),
+    run(
+      undefined,
+      "import asyncio, os\nos.close(1)\nawait asyncio.sleep(0.05)\ntry: print(1)\nexcept OSError: os.write(2, b'closed')\n",
+    ),
+  ]);
+  expect(
+    "what a program that waits did to the descriptor 1 is its own",
+    waits.text === "0\n1\n2\n3\n4\n5\n6\n7\n" &&
+      over.text === "['0', '1', '2', '3']\n" &&
+      closes.text === "closed",
+    [waits, over, closes],
+  );
+}
+{
+  // The file that the session holds closes 1 as the session is forgotten, which is in the middle of the other.
+  await run("holds", 'import os\nf = os.fdopen(1, "w")\n');
+  const waits = run(undefined, "import asyncio\nawait asyncio.sleep(0.2)\nprint('on')\n");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await pkg.request("playground/reset", { session: "holds" });
+  const on = await waits;
+  expect("nor does a session that is forgotten close it for another", on.text === "on\n", on);
+}
+await cells(
+  "zoneinfo knows the time zones",
+  [
+    [
+      undefined,
+      `from datetime import datetime
+from zoneinfo import ZoneInfo
+print(datetime(2026, 7, 1, 12, tzinfo=ZoneInfo("Asia/Tokyo")))
+`,
+    ],
+  ],
+  "2026-07-01 12:00:00+09:00\n",
+);
+
+// The browser's stack ends before CPython's own count of nested calls does.
+for (const [name, code] of [
+  ["a value", "x = []\nfor _ in range(100_000): x = [x]\nrepr(x)\n"],
+  ["JSON", "import json\njson.loads('[' * 100_000 + ']' * 100_000)\n"],
+] as const) {
+  const uri = pkg.open(code, { uri: "playground:///check/deep.py" });
+  const said = await pkg
+    .produce({ output: "run", textDocument: { uri }, trigger: "run" }, { timeoutMs: 60_000 })
+    .then(() => "", String);
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  const anew = await run(undefined, "print('on')\n");
+  expect(
+    `${name} nested too deeply says so, and Python goes on`,
+    said.includes("RecursionError: the program's calls or values are nested deeper") &&
+      !said.includes("wasm") &&
+      anew.text === "on\n",
+    [said, anew],
+  );
+}
 
 // What ends the worker ends its sessions.
 for (const [name, code, status, timeoutMs] of [

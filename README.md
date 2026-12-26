@@ -92,8 +92,9 @@ language server in a worker of its own comes once they turn to the editor (the f
 a file marked lazy comes when a program first needs it (D189): the rest of Go's standard library
 (22.0 MB of 53.4 MB), Agda's standard library (16.2 MB, when a text imports from it), Rocq's (24.7 MB, at
 the first `Require`), C++'s module `std`
-(22.6 MB), Scala's compiler IR (20.4 MB, for a quoted macro), the 64-bit library of LLVM IR (0.5 MB), and,
-for a site that chose packages, each of Python's wheels and R's packages. Sizes are the kit's, as stored.
+(22.6 MB), Scala's compiler IR (20.4 MB, for a quoted macro), the 64-bit library of LLVM IR (0.5 MB),
+Python's time zones (0.2 MB, at `import zoneinfo`), and, for a site that chose packages, each of Python's
+wheels and R's packages. Sizes are the kit's, as stored.
 
 ### Input
 

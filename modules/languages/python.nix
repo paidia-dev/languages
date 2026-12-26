@@ -29,7 +29,8 @@
 #                             (languages/python/modules.check.ts)
 #   checks.python-session     what the runs of one session share, what is kept
 #                             from the others, Stop, a time limit and a crash
-#                             in a session, 200 runs with level memory
+#                             in a session, 200 runs with level memory; what
+#                             `sys.stdout' has, and a time zone
 #                             (languages/python/session.check.ts, L66)
 #   checks.python-tests       what `check' says of a page's tests that pass,
 #                             fail, raise, never end or do not compile
@@ -39,9 +40,10 @@
 #                             in a session, ty knows them
 #                             (languages/python/packages.check.ts)
 #   checks.python-package-licences
-#                             each licence python-packages' wheels add has its
-#                             text in the package: the wheel's own files, or a
-#                             notice of licenses/ (_python/notices.nix)
+#                             each licence that the wheels of python and
+#                             python-packages add has its text in the package:
+#                             the wheel's own files, or a notice of licenses/
+#                             (_python/notices.nix)
 #   checks.python-pyodide-lock
 #                             languages/python/vendor/pyodide-lock.json is the
 #                             release's own
@@ -57,7 +59,8 @@
 #         that carry types are site-packages.json (_python/site-packages.py).
 #   run   Pyodide 314.0.8 (CPython 3.14.2 on WebAssembly), loaded fully offline
 #         from the package's own files: no package index. The standard library,
-#         and the wheels of `libraries' in packages/, which Pyodide's
+#         and in packages/ the wheels of `libraries' and of tzdata, the time zones
+#         for `zoneinfo', which Pyodide's
 #         `loadPackagesFromImports' installs against the package's lock file
 #         (the release's, cut to those wheels). Its loader is an ES module and
 #         the worker is classic, so it is imported dynamically by its package URL.
@@ -150,6 +153,7 @@ let
     six.ids = [ "MIT" ];
     sympy.ids = [ "BSD-3-Clause" ];
     mpmath.ids = [ "BSD-3-Clause" ];
+    tzdata.ids = [ "Apache-2.0" ];
   };
 
   # What the package's own files are under: its code (MIT OR Apache-2.0), Pyodide and hiwire (MPL-2.0),
@@ -238,7 +242,9 @@ let
     let
       system = pkgs.stdenv.hostPlatform.system;
       chosen = resolve packages;
-      entries = map (name: lock.packages.${name}) chosen;
+      # The time zones are in every package: the standard library's `zoneinfo' reads them from `tzdata'.
+      shipped = lib.unique (chosen ++ [ "tzdata" ]);
+      entries = map (name: lock.packages.${name}) shipped;
       wheels = map (
         entry:
         pkgs.fetchurl {
@@ -252,25 +258,26 @@ let
         path = "packages/${entry.file_name}";
         lazy = true;
       }) entries;
-      # What Pyodide may install: the chosen wheels, nothing it would have to fetch from elsewhere.
+      # What Pyodide may install: these wheels, nothing it would have to fetch from elsewhere. A program
+      # that imports `zoneinfo' gets `tzdata'.
       packageLock = pkgs.writeText "pyodide-lock.json" (
         builtins.toJSON {
           inherit (lock) info;
-          packages = lib.getAttrs chosen lock.packages;
+          packages = lib.getAttrs shipped lock.packages // {
+            tzdata = lock.packages.tzdata // {
+              imports = lock.packages.tzdata.imports ++ [ "zoneinfo" ];
+            };
+          };
         }
       );
       sitePackages = pkgs.runCommand "python-site-packages" { nativeBuildInputs = [ pkgs.python3 ]; } ''
         python3 -I ${./_python/site-packages.py} $out ${lib.escapeShellArgs wheels}
       '';
-      config = {
-        packages = chosen;
-      };
       runVariant = {
         runtime = "wasm";
         entry = "run.js";
         files = [
           "run.js"
-          "config.json"
           "pyodide.mjs"
           "pyodide.asm.mjs"
           "pyodide.asm.wasm"
@@ -286,7 +293,7 @@ let
       expression = lib.concatStringsSep " AND " (
         lib.unique (
           baseLicences
-          ++ lib.concatMap (name: licences.${name}.ids) chosen
+          ++ lib.concatMap (name: licences.${name}.ids) shipped
           ++ lib.concatMap (name: notices.${name}.ids) bundled
         )
       );
@@ -300,7 +307,7 @@ let
             map (name: {
               name = lock.packages.${name}.file_name;
               value = licences.${name}.ids;
-            }) chosen
+            }) shipped
           );
           notices = lib.genAttrs bundled (name: notices.${name}.ids);
         }
@@ -441,21 +448,16 @@ let
             crates = python-ty-notices;
           }
         } $out/python.SOURCE.txt
-        cp ${pkgs.writeText "config.json" (builtins.toJSON config)} $out/config.json
         cp ${root}/examples/* $out/examples/
-        ${lib.optionalString (chosen != [ ]) ''
-          mkdir $out/packages
-          ${lib.concatMapStringsSep "
-" ({ wheel, entry }: "cp ${wheel} $out/packages/${entry.file_name}") (
-            lib.zipListsWith (wheel: entry: { inherit wheel entry; }) wheels entries
-          )}
-          cp ${sitePackages} $out/site-packages.json
-          mkdir $out/licenses
-          ${lib.concatMapStringsSep "\n" (
-            name: "cp ${notices.${name}.text} $out/licenses/${name}.txt"
-          ) bundled}
-          python3 -I ${./_python/licences.py} write ${licenceSpec} $out
-        ''}
+        mkdir $out/packages $out/licenses
+        ${lib.concatMapStringsSep "\n" ({ wheel, entry }: "cp ${wheel} $out/packages/${entry.file_name}") (
+          lib.zipListsWith (wheel: entry: { inherit wheel entry; }) wheels entries
+        )}
+        ${lib.optionalString (chosen != [ ]) "cp ${sitePackages} $out/site-packages.json"}
+        ${lib.concatMapStringsSep "\n" (
+          name: "cp ${notices.${name}.text} $out/licenses/${name}.txt"
+        ) bundled}
+        python3 -I ${./_python/licences.py} write ${licenceSpec} $out
       '';
     in
     cp.mkLanguage pkgs {
@@ -663,6 +665,7 @@ in
         python-package-licences =
           pkgs.runCommand "check-python-package-licences" { nativeBuildInputs = [ pkgs.python3 ]; }
             ''
+              python3 -I ${./_python/licences.py} check ${python}
               python3 -I ${./_python/licences.py} check ${python-packages}
               touch $out
             '';

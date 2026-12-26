@@ -1,13 +1,14 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(source, emit, stdin, ask, argv, session, tests, report)` executes the text `source`, `main.py`, in the
-module `__main__`, and gives its task. `emit(stream, text)` receives everything the
-program writes to stdout and stderr, as it is written. `stdin` is the text `sys.stdin` reads
-(`input()` too). Where it is empty and `ask` is given, `ask()` promises each line as the program reads
-it, or None at the end: the program is suspended until then (`_Asking`). `argv` (a JSON list) is the arguments
-after `main.py` in `sys.argv`. The answer is None when
-the program ended normally, else a JSON text: {"diagnostics": [...]}, where a
-diagnostic is the LSP's, at the line the exception came from. `stop(task)` ends it.
+`run(source, emit, stdin, ask, argv, session, tests, report)` executes the text `source`,
+`main.py`, in the module `__main__`, and gives its task. What the program writes to stdout and
+stderr goes to the file descriptors 1 and 2, where run.ts hands it to the program whose turn it is
+(`install`). `stdin` is the text `sys.stdin` reads (`input()` too). Where it is empty and `ask` is
+given, `ask()` promises each line as the program reads it, or None at the end: the program is
+suspended until then (`_Asking`). `argv` (a JSON list) is the arguments after `main.py` in
+`sys.argv`. The answer is None when the program ended normally, else a JSON text:
+{"diagnostics": [...]}, where a diagnostic is the LSP's, at the line the exception came from.
+`stop(task)` ends it.
 
 Several programs may be under way, and one computes while others wait. There is one interpreter, so what
 a program finds in it (`_Environment`) is put in before the program computes, in the place of another
@@ -16,9 +17,10 @@ and in the middle of one, where `run_sync` suspended it (`_suspend`), as `input(
 `asyncio.run` inside a function do.
 
 Without a `session` a program finds nothing of the ones before it: not their names, their modules,
-their tasks or the files in its directory. The runs of a session are the cells of a notebook
-(docs/plan.md L66): each goes on with what the ones before it left (`_Environment`), until
-`forget(session)`, and shows the value of its last expression. Its caller runs them one after the other.
+their tasks, the files in its directory or what they did to the descriptors 1 and 2. The runs of a
+session are the cells of a notebook (docs/plan.md L66): each goes on with what the ones before it left
+(`_Environment`), until `forget(session)`, and shows the value of its last expression. Its caller runs
+them one after the other.
 
 With `tests`, the text of the page's tests, the program is loaded as a module that tests import: it
 is `main`, not `__main__`. Its tests run after it (checks.py), and `report` hears of each.
@@ -36,6 +38,7 @@ import asyncio
 import builtins
 import contextlib
 import contextvars
+import fcntl
 import gc
 import importlib
 import inspect
@@ -84,35 +87,70 @@ def _emit(kind, data):
         _inside.emit(kind, data)
 
 
-class _Stream(io.TextIOBase):
-    """`sys.stdout` or `sys.stderr`: hands every write, unbuffered, to the program that writes."""
+def _output(number, name, errors):
+    """`sys.stdout` or `sys.stderr` as `python -u` makes them: each write goes out at once, through the
+    file descriptor, to the program that computes (run.ts)."""
+    raw = io.FileIO(number, "w", closefd=False)
+    raw.name = name
+    return io.TextIOWrapper(raw, "utf-8", errors, write_through=True)
 
-    def __init__(self, name):
-        self._name = name
 
-    @property
-    def encoding(self):
-        return "utf-8"
+def _file(number):
+    """Which file a descriptor is open on: None if it is closed."""
+    try:
+        status = os.fstat(number)
+    except OSError:
+        return None
+    return status.st_dev, status.st_ino
 
-    @property
-    def errors(self):
-        return "strict"
 
-    def writable(self):
-        return True
+# The descriptors of the output, which all programs share, and the files they are open on.
+_OUTPUTS = {number: (path, _file(number)) for number, path in ((1, "/dev/stdout"), (2, "/dev/stderr"))}
 
-    def isatty(self):
-        return False
 
-    def write(self, text):
-        if not isinstance(text, str):
-            raise TypeError(f"write() argument must be str, not {type(text).__name__}")
-        if text:
-            _emit(self._name, text)
-        return len(text)
+def _take_outputs():
+    """Opens the descriptors 1 and 2 anew where a program changed them.
 
-    def flush(self):
-        pass
+    Gives what it had there, by number: a copy of the descriptor, or None for a closed one."""
+    taken = {}
+    for number, (path, own) in _OUTPUTS.items():
+        file = _file(number)
+        if file == own:
+            continue
+        # A number above 2: a lower one may be free because the program closed it.
+        taken[number] = None if file is None else fcntl.fcntl(number, fcntl.F_DUPFD, 3)
+        opened = os.open(path, os.O_WRONLY)
+        if opened != number:
+            os.dup2(opened, number)
+            os.close(opened)
+    return taken
+
+
+def _put_outputs(taken):
+    """Gives a program the descriptors 1 and 2 as it left them."""
+    for number, copy in taken.items():
+        if copy is None:
+            os.close(number)
+        else:
+            os.dup2(copy, number)
+            os.close(copy)
+
+
+def _drop_outputs(taken):
+    """Closes the copies of a program that has ended."""
+    for copy in taken.values():
+        if copy is not None:
+            with contextlib.suppress(OSError):
+                os.close(copy)
+
+
+def _flush():
+    """Writes what the program's streams still hold, as Python does when it ends."""
+    for name in "stdout", "stderr":
+        # One that is closed or detached holds nothing, and one that the program made may have
+        # `write` alone.
+        with contextlib.suppress(AttributeError, ValueError):
+            getattr(sys, name).flush()
 
 
 class _Asking(io.RawIOBase):
@@ -151,10 +189,14 @@ class _Asking(io.RawIOBase):
 def _system(stdin="", ask=None, argv=()):
     """What a program finds in `sys`, and may replace: its streams and its arguments."""
     source = io.BytesIO(stdin.encode("utf-8", "surrogatepass")) if stdin else _Asking(ask)
+    stdout = _output(1, "<stdout>", "strict")
+    stderr = _output(2, "<stderr>", "backslashreplace")
     return {
         "stdin": io.TextIOWrapper(io.BufferedReader(source), "utf-8", "surrogatepass"),
-        "stdout": _stdout,
-        "stderr": _stderr,
+        "stdout": stdout,
+        "stderr": stderr,
+        "__stdout__": stdout,
+        "__stderr__": stderr,
         "displayhook": _show,
         "argv": ["main.py", *argv],
     }
@@ -351,11 +393,17 @@ class _Environment:
         # Where its files wait: None while they are in `_HOME`, and before it has any.
         self.files = None
         self.system = _system()
+        # The descriptors 1 and 2 that it changed (`_take_outputs`).
+        self.outputs = {}
         self.matplotlib = None
         self.closed = False
 
     def enter(self):
         """Puts the environment into the interpreter."""
+        # A file that an ended program made of a descriptor closes it when it is freed.
+        _drop_outputs(_take_outputs())
+        outputs, self.outputs = self.outputs, {}
+        _put_outputs(outputs)
         self.before = set(sys.modules)
         sys.modules.update(self.modules)
         sys.modules[self.main.__name__] = self.main
@@ -386,6 +434,7 @@ class _Environment:
 
     def leave(self):
         """Takes the environment out of the interpreter: another program computes next."""
+        self.outputs = _take_outputs()
         self.modules = _take(self.before)
         sys.modules["__main__"] = _MAIN
         for name in self.lines:
@@ -409,8 +458,14 @@ class _Environment:
             # What the tasks of a closed one still write is for nobody.
             _remove(self.files)
             self.files = None
+            self.drop()
         os.mkdir(_HOME)
         os.chdir(_HOME)
+
+    def drop(self):
+        """Forgets what the program did to the descriptors 1 and 2."""
+        outputs, self.outputs = self.outputs, {}
+        _drop_outputs(outputs)
 
     def fail(self, error):
         """The environment could not be put in or taken out: its program ends, with the error."""
@@ -422,8 +477,6 @@ class _Environment:
 
     def begin(self, emit, system):
         """A run begins, whose output `emit` gets."""
-        # A task of the run before may have put the environment in.
-        _switch(None)
         self.emit = emit
         self.system = system
         self.runs += 1
@@ -434,6 +487,9 @@ class _Environment:
 
     def end(self):
         """The run is over. What it leaves is for the next one of its session."""
+        # Also what its tasks printed as they were cancelled.
+        with contextlib.suppress(BaseException):
+            _flush()
         pyplot = sys.modules.get("matplotlib.pyplot")
         if pyplot is not None:
             pyplot.close("all")
@@ -441,6 +497,7 @@ class _Environment:
             del self.code[name], self.lines[name]
             linecache.cache.pop(name, None)
         _switch(None)
+        self.drop()
         self.emit = None
         self.older = set()
         self.system = _system()
@@ -488,6 +545,7 @@ class _Environment:
             _cancel(task)
         _remove(self.files)
         self.files = None
+        self.drop()
 
 
 def _aside():
@@ -624,7 +682,6 @@ _loop._system_exit_handler = lambda _: None
 _loop._keyboard_interrupt_handler = lambda: None
 for _module in _pyodide_core, pyodide.ffi, pyodide.webloop:
     _module.run_sync = _suspend
-_stdout, _stderr = _Stream("stdout"), _Stream("stderr")
 for _name, _value in _system().items():
     setattr(sys, _name, _value)
 # The environments of the sessions, by name.
@@ -647,6 +704,8 @@ _for_nobody.run(_environment.set, _nobody)
 
 def forget(session=None):
     """Forgets a session, or every one. One whose run is under way is closed at its end."""
+    # What is freed here may close the descriptors 1 and 2: no program is in then.
+    _switch(None)
     for name in list(_sessions) if session is None else [session]:
         environment = _sessions.pop(name, None)
         if environment is not None and environment.task is None:
@@ -694,8 +753,20 @@ _NO_INPUT = (
 )
 
 
+def _tell(environment, text):
+    """Writes what Python says of a program's end to its `sys.stderr`, or past one that takes no text."""
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except BaseException:
+        environment.emit("stderr", text)
+
+
 async def _run(source, emit, stdin, ask, argv, session, tests=None, report=None):
     cell = session is not None
+    # The program that computed last is still in, and one that has ended may have closed 1 or 2.
+    _switch(None)
+    _drop_outputs(_take_outputs())
     environment = _sessions.get(session) or _Environment("__main__" if tests is None else "main")
     if cell:
         _sessions[session] = environment
@@ -714,26 +785,30 @@ async def _run(source, emit, stdin, ask, argv, session, tests=None, report=None)
             pyplot.show()
         if tests is not None:
             return json.dumps(await _check(tests, environment, source, report))
+        _flush()
         return None
     except BaseException as error:
         if environment.stopped:
             return None
         error = environment.broken or error
+        # What it printed comes before what is said of its end.
+        with contextlib.suppress(BaseException):
+            _flush()
         # A program that ends itself has ended well, but before its tests.
         if isinstance(error, SystemExit) and tests is None:
             if error.code is None or isinstance(error.code, int):
                 # A system keeps the last byte.
                 status = (error.code or 0) & 0xFF
                 return json.dumps({"diagnostics": [], "exit": status}) if status else None
-            print(error.code, file=sys.stderr)
+            _tell(environment, f"{error.code}\n")
             return json.dumps({"diagnostics": []})
         tb = error.__traceback__
         # Frames of this file and of the parser come before the program's own.
         while tb is not None and tb.tb_frame.f_code.co_filename != main:
             tb = tb.tb_next
-        sys.stderr.write("".join(traceback.format_exception(type(error), error, tb)))
+        _tell(environment, "".join(traceback.format_exception(type(error), error, tb)))
         if environment.unasked:
-            sys.stderr.write(_NO_INPUT)
+            _tell(environment, _NO_INPUT)
         diagnostic = _diagnostic(error, main, source)
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:

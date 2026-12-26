@@ -6,9 +6,9 @@
  * dynamically; the worker itself stays classic (Chromium starts no module
  * worker from the frame's blob: URL).
  *
- * Packages are the site's choice, made when the package is built
- * (modules/languages/python.nix): Pyodide's own wheels in `packages/`, listed in
- * the package's `pyodide-lock.json` and in `config.json`. Before a run, Pyodide's
+ * Packages are Pyodide's own wheels in `packages/`, listed in the package's
+ * `pyodide-lock.json` (modules/languages/python.nix): the site's choice, and `tzdata`,
+ * the time zones, which a program gets that imports `zoneinfo`. Before a run, Pyodide's
  * `loadPackagesFromImports` installs those the program imports, from these
  * files: there is no package index and no network. A figure matplotlib shows
  * is an `image/svg+xml` item (`./backend.py`).
@@ -42,11 +42,6 @@ import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
 import RUNNER from "./runner.py?raw";
 
-interface Config {
-  /** The packages of `packages/`, by their names in the lock file. */
-  packages: string[];
-}
-
 type Stream = "stdout" | "stderr";
 
 /** Takes what a program shows. */
@@ -67,6 +62,8 @@ interface Pyodide {
   ): Promise<unknown>;
   setStdout(writer: Writer): void;
   setStderr(writer: Writer): void;
+  /** Pyodide's own: `on_fatal` hears of an error after which this Python cannot go on. */
+  _api: { on_fatal?: (error: unknown) => void };
   globals: { get(name: string): unknown; set(name: string, value: unknown): void };
   version: string;
 }
@@ -168,7 +165,7 @@ function produced(answer: unknown) {
   return { status: ended ? ("ok" as const) : ("error" as const), items };
 }
 
-async function start(config: Config): Promise<Server> {
+async function start(): Promise<Server> {
   // The files are the package's own: Pyodide fetches them through the
   // world's `fetch`, by path.
   const { loadPyodide } = await loadLoader();
@@ -177,7 +174,8 @@ async function start(config: Config): Promise<Server> {
   };
 
   const lock = await fetch("pyodide-lock.json").then((r) => r.text());
-  // What is written past `sys.stdout`, by `os.write(1, …)` or C, is the program's that computes.
+  // What is written to the descriptors 1 and 2, by `print`, `os.write(1, …)` or C, is the program's
+  // that computes.
   let emit: Emit | undefined;
   // A character may come in parts, with another program's between them: each has its decoders.
   const decoders = new WeakMap<Emit, Record<Stream, TextDecoder>>();
@@ -201,6 +199,15 @@ async function start(config: Config): Promise<Server> {
     stderr: () => {},
     args: ["-I", "-X", "utf8"],
   });
+  pyodide._api.on_fatal = (error) => {
+    // Chromium and WebKit throw a RangeError when the stack is full, Firefox an InternalError.
+    if (!(error instanceof Error) || !/call stack|recursion/i.test(error.message)) return;
+    // Pyodide throws it on, which ends the worker: a run that failed so says this.
+    error.name = "RecursionError";
+    error.message =
+      "the program's calls or values are nested deeper than the browser allows, and Python started again";
+    error.stack = String(error);
+  };
   pyodide.runPython(RUNNER, { globals: pyodide.globals });
   pyodide.setStdout(writer("stdout"));
   pyodide.setStderr(writer("stderr"));
@@ -269,12 +276,10 @@ async function start(config: Config): Promise<Server> {
     const { step, signal } = ctx;
     // The installation and the program each get the run's time limit (D57): the first
     // import of matplotlib takes seconds on a slow machine.
-    if (config.packages.length > 0) {
-      step("installing the packages");
-      await install(texts, ctx);
-      if (signal.aborted) return "ok";
-      step("the program");
-    }
+    step("installing the packages");
+    await install(texts, ctx);
+    if (signal.aborted) return "ok";
+    step("the program");
     const task = program();
     const copy = task.copy();
     const stopped = () => stop(copy);
@@ -349,8 +354,4 @@ async function start(config: Config): Promise<Server> {
   };
 }
 
-serve(
-  fetch("config.json")
-    .then((r) => r.json() as Promise<Config>)
-    .then(start),
-);
+serve(start());
