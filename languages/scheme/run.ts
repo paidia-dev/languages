@@ -29,7 +29,7 @@
 import type { Item, Range } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Answer, type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
@@ -47,8 +47,6 @@ const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
   data: { stream: "stderr", text },
 });
-/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
-const ending = (text: string): Item => ({ ...stderr(text), id: "end" });
 
 /** Errors at places of the program, as an item. */
 const marks = (found: { range: Range; message: string }[]): Item => ({

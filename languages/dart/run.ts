@@ -13,7 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
-import { endedWith, withoutInput } from "../ended.ts";
+import { endedWith, ending, withoutInput } from "../ended.ts";
 import { type Compile, loadCompiler } from "./compiler.ts";
 import { type Ended, type Execute, loadExecute } from "./execute.ts";
 import { hint } from "./hints.ts";
@@ -43,7 +43,7 @@ function mark({ error, trace }: { error: string; trace: string }, text: string, 
 }
 
 /** What is written on standard error of how a program ended. */
-function ending(said: Ended): string {
+function endOf(said: Ended): string {
   if ("exit" in said) return said.exit === 0 ? "" : `${endedWith(said.exit)}\n`;
   const note = hint(said.error);
   return `Unhandled exception:\n${said.error}\n${said.trace}${note ? `${note}\n` : ""}`;
@@ -90,15 +90,12 @@ function start([compile, execute, site, support]: [Compile, Execute, Packages, S
           signal,
           withoutInput(context),
         );
-        const end = ending(said);
+        const end = endOf(said);
         const failed = !("exit" in said) || said.exit !== 0;
         return {
           status: failed ? "error" : "ok",
           items: [
-            // The `id` keeps it apart from a line that the program left open.
-            ...(end === ""
-              ? []
-              : [{ kind: "text/x-ansi", id: "end", data: { stream: "stderr", text: end } }]),
+            ...(end === "" ? [] : [ending(end)]),
             ...listed("error" in said ? [...marks, ...mark(said, text, firstLine)] : marks),
           ],
         };

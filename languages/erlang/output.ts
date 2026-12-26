@@ -6,7 +6,7 @@
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext, Produced, TextDocument } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import {
   type Answer,
   type Finding,
@@ -20,12 +20,8 @@ import { program, range } from "./places.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
-/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
-const failure = (text: string): Item => ({
-  kind: "text/x-ansi",
-  id: "end",
-  data: { stream: "stderr", text: text.replace(/\n?$/, "\n") },
-});
+/** How the program ended, on lines of its own. */
+const failure = (text: string): Item => ending(text.replace(/\n?$/, "\n"));
 
 /**
  * Where in the document each finding is, as LSP has it. A warning about what the page put before

@@ -10,9 +10,9 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type FollowWithin, type Job, launchWithin, type Said } from "../command.ts";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import type { Start } from "../shared-run.ts";
-import { code, count, ending, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
+import { code, count, grouped, kept, MAX_KEPT, note, printed, Room } from "../show.ts";
 import { Found, type Report } from "./found.ts";
 import { countLines, PROGRAM, readMessages } from "./messages.ts";
 

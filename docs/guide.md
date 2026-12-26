@@ -191,7 +191,9 @@ prove.) A program that reads while it runs gets each line from `ctx.input()`, on
 feature `input`, as in `go` and `java`: the lines of the page's input field, or, where that is
 empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` proves both.
 Where a program cannot wait, the worker calls `withoutInput` of `languages/ended.ts` at a read that finds nothing,
-and the language joins the list of `checks.no-input`.
+and the language joins the list of `checks.no-input`. How a run ended, where the language does not say it, is
+``ending(`${endedWith(status)}\n`)`` of the same file, which a line that the program left open does not run into; a row of
+`languages/answers.check.ts` (`checks.answers`) holds it.
 
 **What the kit does not ask.** The kit asks one hover and one completion, and of an output only that it answers. Where a
 name may have other characters than letters, digits and `_`, the option `wordCompletion` asks for such a name, and so for

@@ -21,7 +21,7 @@
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import type { Files } from "../wasi.ts";
 import CHECK from "./check.rb?raw";
 import { addFiles, type Bundle, newFiles, readFile, runProgram, Trap } from "./engine.ts";
@@ -164,6 +164,8 @@ async function start(): Promise<Server> {
 
         /** The last byte, which is what a system keeps; none if Ruby stopped. */
         let status: number | undefined;
+        /** How the program ended, where Ruby does not say so. */
+        let end: string | undefined;
         try {
           const code = await runProgram(
             module,
@@ -185,7 +187,7 @@ async function start(): Promise<Server> {
           status = code & 0xff;
         } catch (error) {
           if (!(error instanceof Trap)) throw error;
-          write("stderr", stopped(printed, error.deep));
+          end = stopped(printed, error.deep);
         }
         for (const stream of ["stdout", "stderr"] as const)
           write(stream, decoders[stream].decode());
@@ -196,12 +198,10 @@ async function start(): Promise<Server> {
           readFile(root, "playground/error") !== undefined ||
           refused(printed) ||
           (words !== undefined && printed.includes(words));
-        if (status !== undefined && !explained) write("stderr", `${endedWith(status)}\n`);
+        if (status !== undefined && !explained) end = `${endedWith(status)}\n`;
 
-        return {
-          status: "error",
-          items: marked(located(root, printed, text), context.document.firstLine),
-        };
+        const marks = marked(located(root, printed, text), context.document.firstLine);
+        return { status: "error", items: end === undefined ? marks : [ending(end), ...marks] };
       },
 
       check: async (context) => {

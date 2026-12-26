@@ -15,7 +15,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import { run } from "./engine.ts";
 import { fileTree } from "./files.ts";
 import { located, SCRIPT, scriptLines } from "./messages.ts";
@@ -27,13 +27,6 @@ interface Config {
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const TREE = "application/vnd.playground.tree+json";
-
-/** How the script ended. The `id` keeps it apart from what the script wrote to stderr. */
-const ended = (text: string): Item => ({
-  kind: "text/x-ansi",
-  id: "end",
-  data: { stream: "stderr", text },
-});
 
 const compile = (file: string) =>
   fetch(file)
@@ -71,9 +64,9 @@ async function start(config: Config): Promise<Server> {
 
         const items: Item[] = [];
         if ("stopped" in outcome) {
-          items.push(ended(`${SCRIPT}: ${outcome.stopped}\n`));
+          items.push(ending(`${SCRIPT}: ${outcome.stopped}\n`));
         } else if (outcome.status !== 0) {
-          items.push(ended(`${endedWith(outcome.status, "The script")}\n`));
+          items.push(ending(`${endedWith(outcome.status, "The script")}\n`));
         }
         const ok = "status" in outcome && outcome.status === 0;
         const places = located(script, errors, ok ? 2 : 1);

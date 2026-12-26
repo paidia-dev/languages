@@ -15,6 +15,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { ending } from "../ended.ts";
 import { load, type Scala } from "./compiler.ts";
 import { frames, lineIn } from "./places.ts";
 import { explain, loadSite, type Site } from "./site.ts";
@@ -35,9 +36,7 @@ function start(scala: Scala, { libraries, own }: Site): Server {
         const { text } = document;
         const ran = await scala.run(sources(text, own), argv ?? [], async () => null, print);
         const items: Item[] = [];
-        // The `id` keeps it apart from what the program wrote to stderr.
-        const say = (text: string) =>
-          items.push({ kind: "text/x-ansi", id: "end", data: { stream: "stderr", text } });
+        const say = (text: string) => items.push(ending(text));
         const diagnostics = explain(documentDiagnostics(ran.diagnostics, own), text, libraries);
         if (ran.thrown) {
           const { stack, module, sourceMap } = ran.thrown;

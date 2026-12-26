@@ -480,6 +480,7 @@ in
             ) root)
             ../../languages/class-names.ts
             ../../languages/class-names-gen.ts
+            ../../languages/ended.ts
             ../../languages/java/bytecode.ts
             ../../languages/libraries.ts
           ];

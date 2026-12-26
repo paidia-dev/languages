@@ -1,8 +1,8 @@
 /**
- * Checks answers that no other check asks for: an output's text or its link to a line, and a hover or a
- * completion from the second of the places a language takes them from (the reader's own names, or the
- * library's documentation; the conformance kit asks for one), with the import it brings. Run by
- * `checks.answers` (docs/plan.md L94):
+ * Checks answers that no other check asks for: an output's text or its link to a line, that the
+ * sentence on an exit status stands apart, and a hover or a completion from the second of the places a
+ * language takes them from (the reader's own names, or the library's documentation; the conformance kit asks
+ * for one), with the import it brings. Run by `checks.answers` (docs/plan.md L94):
  *
  *   node languages/answers.check.ts <package-dir>…
  */
@@ -23,6 +23,13 @@ interface Question {
   at?: string;
   says: string[];
 }
+
+/** A program that leaves a line open on the standard error and ends with status 3: the `id` keeps the two apart. */
+const endsWith3 = (text: string): Question => ({
+  ask: "run",
+  text,
+  says: ['"id":"end","data":{"stream":"stderr","text":"The program ended with exit status 3.\\n"}'],
+});
 
 const QUESTIONS: Record<string, Question[]> = {
   abella: [
@@ -107,6 +114,9 @@ const QUESTIONS: Record<string, Question[]> = {
       text: "program p\n  integer :: a(2), i\n  i = 3\n  a(i) = 1\nend program p\n",
       says: ["index 3 is outside dimension 1 of `a`, 1:2", '"source":{"start":{"line":3'],
     },
+    endsWith3(
+      "program p\n  use iso_fortran_env\n  write (error_unit, '(a)', advance='no') 'open'\n  call exit(3)\nend program p\n",
+    ),
   ],
   fsharp: [
     {
@@ -154,7 +164,10 @@ const QUESTIONS: Record<string, Question[]> = {
       says: ["square"],
     },
   ],
-  lua: [{ ask: "bytecode", text: 'print("a")\n', says: ["GETTABUP", '"mappings"'] }],
+  lua: [
+    { ask: "bytecode", text: 'print("a")\n', says: ["GETTABUP", '"mappings"'] },
+    endsWith3('io.stderr:write("open")\nos.exit(3)\n'),
+  ],
   minizinc: [
     {
       ask: "hover",
@@ -177,6 +190,9 @@ const QUESTIONS: Record<string, Question[]> = {
       says: ["parent/2", "parent(tom, bob)."],
     },
   ],
+  python: [endsWith3('import sys\nsys.stderr.write("open")\nsys.exit(3)\n')],
+  r: [endsWith3('cat("open", file = stderr())\nquit(status = 3)\n')],
+  ruby: [endsWith3('$stderr.print "open"\nexit 3\n')],
   scheme: [
     {
       ask: "hover",
@@ -222,6 +238,11 @@ const QUESTIONS: Record<string, Question[]> = {
   ],
   typescript: [
     { ask: "js", text: 'const greeting: string = "hi";\n', says: ["const greeting = "] },
+  ],
+  zig: [
+    endsWith3(
+      'const std = @import("std");\npub fn main() void {\n    std.debug.print("open", .{});\n    std.process.exit(3);\n}\n',
+    ),
   ],
 };
 

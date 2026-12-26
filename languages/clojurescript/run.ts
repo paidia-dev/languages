@@ -11,11 +11,10 @@
  * framework's docs/protocol.md §4.4). A macro that never ends is not, for it runs in this one: the
  * host restarts it.
  */
-import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { check } from "./check.ts";
 import { FILE, loadEngine, type Problem } from "./engine.ts";
-import { withoutInput } from "../ended.ts";
+import { ending, withoutInput } from "../ended.ts";
 import { loadExecute } from "./execute.ts";
 import { diagnostic, ownLines, report, told } from "./places.ts";
 
@@ -34,10 +33,7 @@ async function start(): Promise<Server> {
         const { firstLine } = document;
         const failed = (text: string, problems: Problem[]) => {
           const marks = problems.flatMap((p) => diagnostic(p, document.text, firstLine) ?? []);
-          // The `id` keeps it apart from what the program wrote to stderr.
-          const items: Item[] = [
-            { kind: "text/x-ansi", id: "end", data: { stream: "stderr", text } },
-          ];
+          const items = [ending(text)];
           if (marks.length > 0)
             items.push({ kind: "application/vnd.playground.diagnostics+json", data: marks });
           return { status: "error" as const, items };

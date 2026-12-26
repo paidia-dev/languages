@@ -74,9 +74,6 @@ export const printed = (text: string): Item => ({
   data: { stream: "stderr", text },
 });
 
-/** What a package says of how a run ended. The `id` keeps it apart from what the program wrote. */
-export const ending = (text: string): Item => ({ ...printed(text), id: "end" });
-
 /** `1,234,567`. */
 export const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 /** `1 row`, `2,000 rows`. */

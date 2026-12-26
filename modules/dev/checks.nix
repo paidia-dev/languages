@@ -213,11 +213,15 @@
                 "minizinc"
                 "nix"
                 "prolog"
+                "python"
+                "r"
+                "ruby"
                 "scheme"
                 "smtlib"
                 "sml"
                 "sql"
                 "typescript"
+                "zig"
               ]
             )
           }";

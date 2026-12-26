@@ -41,7 +41,7 @@ import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { others } from "../beside.ts";
 import { Checks, skipped } from "../checks.ts";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
 import RUNNER from "./runner.py?raw";
@@ -143,8 +143,7 @@ function produced(answer: unknown) {
   if (answer === null || answer === undefined) return "ok";
   const { diagnostics, ended, exit } = JSON.parse(String(answer)) as Answer;
   const items: Item[] = [];
-  if (exit !== undefined)
-    items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: `${endedWith(exit)}\n` } });
+  if (exit !== undefined) items.push(ending(`${endedWith(exit)}\n`));
   if (diagnostics.length > 0)
     items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
   return { status: ended ? ("ok" as const) : ("error" as const), items };

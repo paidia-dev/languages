@@ -18,7 +18,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith, withoutInput } from "../ended.ts";
+import { endedWith, ending, withoutInput } from "../ended.ts";
 import { allowance, type Printed } from "../gather.ts";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
 import { after, diagnostics, problems, stopped } from "./messages.ts";
@@ -144,20 +144,14 @@ async function start(): Promise<Server> {
             flush();
             const why = stopped(error);
             if (why === undefined) throw error;
-            const text = `R stopped: ${why}.\n`;
-            return {
-              status: "error",
-              items: [{ kind: "text/x-ansi", data: { stream: "stderr", text } }],
-            };
+            return { status: "error", items: [ending(`R stopped: ${why}.\n`)] };
           }
           flush();
 
           const { status, reports, saved } = outcome;
           const items: Item[] = saved.map((data) => ({ kind: SVG, data }));
-          if (status !== 0 && !reports.some((r) => r.kind === "error")) {
-            const text = `${endedWith(status)}\n`;
-            items.push({ kind: "text/x-ansi", data: { stream: "stderr", text } });
-          }
+          if (status !== 0 && !reports.some((r) => r.kind === "error"))
+            items.push(ending(`${endedWith(status)}\n`));
           const data = diagnostics(reports, program, { first, last });
           if (data.length > 0) items.push({ kind: DIAGNOSTICS, data });
           return { status: status === 0 ? "ok" : "error", items };

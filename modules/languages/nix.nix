@@ -75,6 +75,7 @@ let
     ../../languages/tests.check.ts
     ../../languages/command.ts
     ../../languages/command-worker.ts
+    ../../languages/ended.ts
     ../../languages/nested.ts
     ../../languages/runs.check.ts
     ../../languages/shared-run.ts

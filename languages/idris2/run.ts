@@ -21,8 +21,7 @@ import {
   type Server,
   type TextDocument,
 } from "@paidia/worker";
-import { withoutInput } from "../ended.ts";
-import { ending } from "../show.ts";
+import { ending, withoutInput } from "../ended.ts";
 import { Compiler, type Hole } from "./compiler.ts";
 import {
   CODE,

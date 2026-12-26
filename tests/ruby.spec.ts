@@ -45,10 +45,7 @@ test("Ruby runs a program, bounds a recursion, and shows a syntax error", async 
       async ({ uri, text }) => {
         window.harness.open("ruby", uri, text);
         const { streamed, result } = await window.harness.run("ruby", uri);
-        return {
-          status: result.status,
-          streamed: JSON.stringify(streamed),
-        };
+        return { status: result.status, items: JSON.stringify([streamed, result.items]) };
       },
       { uri: `playground:///ruby/${name}.rb`, text },
     );
@@ -59,20 +56,20 @@ test("Ruby runs a program, bounds a recursion, and shows a syntax error", async 
     "deep",
     "def f(n) = f(n + 1)\nbegin\n  f(0)\nrescue SystemStackError\n  puts :rescued\nend\n",
   );
-  expect(rescued.streamed).toContain("rescued");
+  expect(rescued.items).toContain("rescued");
   for (const method of ["each", "sort_by"]) {
     const nested = await run(
       `nested-${method}`,
       `def f(n) = [n].${method} { |x| [x].${method} { |y| f(y + 1) } }\nf(0)\n`,
     );
     expect(nested.status).toBe("error");
-    expect(nested.streamed).toContain("stack level too deep");
+    expect(nested.items).toContain("stack level too deep");
   }
   const blocks = await run(
     "blocks",
     "def f(n) = n.zero? ? 0 : [n].sum { |x| 1 + f(x - 1) }\nputs f(200)\n",
   );
-  expect(blocks.streamed).toContain("200");
+  expect(blocks.items).toContain("200");
 
   // A syntax error: Ruby's own message, under the text.
   await page.keyboard.press("ControlOrMeta+End");

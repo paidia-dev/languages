@@ -13,7 +13,7 @@ import type { Item } from "@paidia/protocol";
 import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { llvmIr, wasmText } from "../cc/listing.ts";
 import type { Source } from "../cc/source.ts";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending } from "../ended.ts";
 import { available, type Library, listLibraries } from "../libraries.ts";
 import { CHECKED, type Compiler, loadCompiler } from "./compiler.ts";
 import { hlfir, syntaxTree } from "./listing.ts";
@@ -91,11 +91,11 @@ function start(compiler: Compiler, { version }: Config, libraries: Library[]): S
     const error = errors.end(source);
     if (error) return { status: "error", items: [error] };
     if (ended.reason !== undefined)
-      return { status: "error", items: [stderr(`${ended.reason}.\n`)] };
+      return { status: "error", items: [ending(`${ended.reason}.\n`)] };
     if (ended.status === 0) return "ok";
     return {
       status: "error",
-      items: errors.saysWhy ? [] : [stderr(`${endedWith(ended.status)}\n`)],
+      items: errors.saysWhy ? [] : [ending(`${endedWith(ended.status)}\n`)],
     };
   };
 

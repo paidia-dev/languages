@@ -11,19 +11,11 @@
  * Nothing interrupts CBQN from outside, so a program that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith, withoutInput } from "../ended.ts";
+import { endedWith, ending, withoutInput } from "../ended.ts";
 import { FILE, loadEngine } from "./engine.ts";
 import { diagnostic } from "./places.ts";
 import { plain, statements } from "./tokens.ts";
-
-/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
-const stderr = (text: string): Item => ({
-  kind: "text/x-ansi",
-  id: "end",
-  data: { stream: "stderr", text },
-});
 
 /** Whether the REPL would show the program's value: not an assignment's, nor what `•Show` printed. */
 function shows(text: string): boolean {
@@ -62,7 +54,7 @@ async function start(): Promise<Server> {
           return {
             status: "error",
             items: [
-              stderr(own(outcome.failure.report)),
+              ending(own(outcome.failure.report)),
               ...(mark
                 ? [{ kind: "application/vnd.playground.diagnostics+json", data: [mark] } as const]
                 : []),
@@ -70,7 +62,7 @@ async function start(): Promise<Server> {
           };
         }
         if (outcome.exit)
-          return { status: "error", items: [stderr(`${endedWith(outcome.exit)}\n`)] };
+          return { status: "error", items: [ending(`${endedWith(outcome.exit)}\n`)] };
         return {
           status: "ok",
           items:
@@ -101,7 +93,7 @@ async function start(): Promise<Server> {
                 ...(drawings.length > 0
                   ? [{ kind: "text/plain", data: drawings.join("\n") } as const]
                   : []),
-                stderr(result.failure.report),
+                ending(result.failure.report),
               ],
             };
           drawings.push(tidy(result.drawing));

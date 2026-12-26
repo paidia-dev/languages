@@ -11,7 +11,8 @@
 import type { Item } from "@paidia/protocol";
 import { GAVE_UP, launchWithin, type Said } from "../command.ts";
 import type { Start } from "../shared-run.ts";
-import { count, ending, Room } from "../show.ts";
+import { ending } from "../ended.ts";
+import { count, Room } from "../show.ts";
 import { Found, stoppedAfter } from "./found.ts";
 import {
   countLines,

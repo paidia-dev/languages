@@ -17,7 +17,7 @@ import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { lineName, warnings } from "../assembled.ts";
 import { check } from "../expectations.ts";
-import { endedWith, NO_INSTRUCTION } from "../ended.ts";
+import { endedWith, ending, NO_INSTRUCTION } from "../ended.ts";
 import { LastRuns } from "../last-run.ts";
 import type { Problem, Program } from "./assembler.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
@@ -38,12 +38,8 @@ interface Ran {
   outcome: Outcome | { by: "nothing" };
 }
 
-/** How the program ended. The `id` keeps it apart from what the program wrote to stderr. */
-const stderr = (text: string): Item => ({
-  kind: "text/x-ansi",
-  id: "end",
-  data: { stream: "stderr", text: `${text}\n` },
-});
+/** How the program ended. */
+const stderr = (text: string): Item => ending(`${text}\n`);
 
 /** The errors of a program that did not assemble, as text. */
 const errors = (problems: Problem[], firstLine: number): Item[] => [

@@ -16,7 +16,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith, withoutInput } from "../ended.ts";
+import { endedWith, ending, withoutInput } from "../ended.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { loadEngine, preamble } from "./engine.ts";
 import type { LuaLibrary } from "./library.ts";
@@ -55,22 +55,13 @@ async function start(): Promise<Server> {
           atEnd: withoutInput(context),
           library: files,
         });
-        if (outcome.exit) {
-          print("stderr", `${endedWith(outcome.exit)}\n`);
-          return "error";
-        }
+        if (outcome.exit)
+          return { status: "error", items: [ending(`${endedWith(outcome.exit)}\n`)] };
         if (outcome.status === 0) return "ok";
 
         const message = tidyTraceback(programLines(outcome.text, document.firstLine));
         const located = locate(outcome.text);
-        const items: Item[] = [
-          {
-            kind: "text/x-ansi",
-            // The `id` keeps it apart from what the program wrote to stderr.
-            id: "end",
-            data: { stream: "stderr", text: `lua: ${message}\n` },
-          },
-        ];
+        const items: Item[] = [ending(`lua: ${message}\n`)];
         if (located !== undefined) {
           const range = syntaxRange(document.text, located);
           items.push({

@@ -8,6 +8,13 @@ import type { Item } from "@paidia/protocol";
 export const endedWith = (status: number | string, what = "The program"): string =>
   `${what} ended with exit status ${status}.`;
 
+/** What a package says of how a run ended. The `id` keeps it apart from a line that the program left open. */
+export const ending = (text: string): Item => ({
+  kind: "text/x-ansi",
+  id: "end",
+  data: { stream: "stderr", text },
+});
+
 /** What an assembly language says of a program without one. */
 export const NO_INSTRUCTION = "There is no instruction to start at.";
 

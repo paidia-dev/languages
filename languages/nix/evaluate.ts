@@ -6,7 +6,8 @@
 import type { Item } from "@paidia/protocol";
 import { type Job, launchWithin, type Said } from "../command.ts";
 import type { Sink, Start } from "../shared-run.ts";
-import { code, ending, grouped, kept, note, printed, Room } from "../show.ts";
+import { ending } from "../ended.ts";
+import { code, grouped, kept, note, printed, Room } from "../show.ts";
 import { countLines, DIRECTORY, marks, PROGRAM, type Report } from "./messages.ts";
 
 export const PARTS = ["run", "json", "derivations"] as const;

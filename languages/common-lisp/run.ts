@@ -13,7 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, ending as ended } from "../ended.ts";
 import { Lines } from "../scheme/reader.ts";
 import { loadExecute } from "./execute.ts";
 import { definitions } from "./names.ts";
@@ -25,13 +25,6 @@ const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
 /** A text as a string that Common Lisp reads. */
 const lisp = (text: string) => `"${text.replace(/[\\"]/g, "\\$&")}"`;
-
-/** What the worker says of how a run ended. The `id` keeps it apart from what the program printed. */
-const ended = (text: string): Item => ({
-  kind: "text/x-ansi",
-  id: "end",
-  data: { stream: "stderr", text },
-});
 
 /**
  * A full stack, in words. Fewer than 200 calls (`here`, of the browser's stack that was full) fill
