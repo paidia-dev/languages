@@ -6018,3 +6018,8 @@ reader saw the files, and an `import` of one failed.
   one is said by the run alone. `#embed` finds the files too. A rename of a name that a header declares has an edit in the
   header, so the page refuses it whole: clangd by itself would change the code and not the header. What was
   compiled is kept while no file changes. A program finds the files in its directory, each run as they were written.
+- **Java.** javac gets the `.java` files as further sources of the program, so their classes need no import, as in a
+  directory. A mistake in one is said where the code names the class that the file is called after. A stack has the last
+  part of a file's name alone; of two files with the same one, the package tells which. The other
+  files are arguments of the launcher, which writes them into TeaVM's file system before `main`; a file that ends in `.java` is not
+  among them.

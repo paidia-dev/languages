@@ -17,6 +17,8 @@
 #                            cancellation
 #   checks.java-input        stdin, typed lines and arguments reach the program
 #                            (languages/java/input.check.ts)
+#   checks.java-files        classes and texts beside the code in a run, a page's tests and
+#                            the editor (languages/java/files.check.ts, L91)
 #   checks.java-tests        a page's tests: their verdicts, an exception, a loop
 #                            (languages/java/tests.check.ts)
 #   checks.java-bytecode     the bytecode listing against the JDK's own javap
@@ -68,6 +70,7 @@ let
   id = "java";
   root = ../../languages/java;
 
+  files = import ./_files.nix;
   tests = import ./_tests.nix;
 
   outputs = [
@@ -140,10 +143,11 @@ let
       inherit (self.packages.${system}) java-grammar java-workers;
       source = {
         name = "Java";
-        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools, virtual threads or network, nor newer parts such as ScopedValue and stream gatherers. A few results still differ from Java's, such as the order in which classes are initialized.";
+        description = "Java 25 (LTS), compiled in your browser by OpenJDK's own javac: its errors and warnings as you type, and the bytecode it makes. TeaVM turns the class files into WebAssembly, which runs there too, with TeaVM's class library and OpenJDK's collections: most of java.lang, java.util and java.time, but no thread pools, virtual threads or network, nor newer parts such as ScopedValue and stream gatherers. A few results differ from Java's. It reads the files beside the code.";
         aliases = [ ];
         extensions = [ ".java" ];
         inherit outputs;
+        readsFiles = true;
         version = "25";
         grammar = {
           scopeName = "source.java";
@@ -220,7 +224,24 @@ let
               stdin = null;
             } e
           ) examples
-          ++ [ (tests.example "java") ];
+          ++ [
+            {
+              name = "Files beside the code";
+              path = "examples/files.java";
+              expected = "examples/files.expected";
+              files = [
+                {
+                  path = "Item.java";
+                  source = "examples/Item.java";
+                }
+                {
+                  path = "stock.txt";
+                  source = "examples/stock.txt";
+                }
+              ];
+            }
+            (tests.example "java")
+          ];
         # The package's own code; javac and OpenJDK's classes (GPL-2.0 with the Classpath
         # exception; JOpt Simple in it, MIT); TeaVM, HPPC and Joda-Time's data (Apache-2.0); ASM,
         # jzlib and threeten-bp (BSD-3-Clause); Rhino (MPL-2.0); CLDR's data
@@ -371,6 +392,7 @@ in
             ../../languages/ended.ts
             (root + "/junit")
             tests.shared
+            files.shared
           ];
           script = ''
             ${pkgs.unzip}/bin/unzip -q -j ${compiler.deobfuscator} \
@@ -418,6 +440,15 @@ in
             character = 22;
             label = "max";
           };
+          documentContext = {
+            text = "void main() {\n    IO.println(new Square(3).area());\n}\n";
+            files = [
+              {
+                name = "Square.java";
+                text = "record Square(int side) {\n    int area() { return side * side; }\n}\n";
+              }
+            ];
+          };
         };
         "${id}-input" = config.npmTask {
           name = "java-input";
@@ -425,6 +456,7 @@ in
           files = [ (root + "/input.check.ts") ];
           script = "node languages/java/input.check.ts ${package}";
         };
+        "${id}-files" = files.check config { inherit id package; };
         "${id}-tests" = tests.check config { inherit id package; };
         "${id}-results" = config.npmTask {
           name = "java-results";
@@ -449,8 +481,8 @@ in
             mkdir $TMPDIR/program
             for program in languages/java/{examples,results}/*.java; do
               name=$(basename $program .java)
-              # Not programs: one that does not compile, and a page's tests.
-              case $name in type-error | *.tests) continue ;; esac
+              # Not programs of one file: one that does not compile, a page's tests, and one with a file.
+              case $name in type-error | *.tests | files | Item) continue ;; esac
               mkdir -p $TMPDIR/classes/$name
               cp $program $TMPDIR/program/Main.java
               ${jdk}/bin/javac -nowarn -d $TMPDIR/classes/$name $TMPDIR/program/Main.java

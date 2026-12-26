@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TextDocument } from "@paidia/worker";
 import {
   documentDiagnostics,
   explained,
@@ -8,6 +9,7 @@ import {
   renamed,
   shown,
   sources,
+  stackFile,
   stackLine,
 } from "./sources.ts";
 
@@ -75,17 +77,30 @@ it("a file is compact if a method or a field stands outside of any class", () =>
     expect(isCompact(text), text).toBe(false);
 });
 
+/** A document without hidden lines. */
+const written = (text: string) =>
+  ({ text, firstLine: 0, codeStart: 0, codeEnd: text.length }) as TextDocument;
+
 describe("documentDiagnostics", () => {
-  const files = [...sources("int x = 1\nint y;\n"), { path: "Tests.java", text: "int z" }];
+  const document = written("int x = 1\nint y;\n");
+  const files = [...sources(document.text), { path: "Tests.java", text: "int z" }];
   it("widens an empty place to the character that stands there", () => {
-    const [d] = documentDiagnostics([diagnostic({ startPosition: 8, endPosition: 8 })], files);
+    const [d] = documentDiagnostics(
+      [diagnostic({ startPosition: 8, endPosition: 8 })],
+      files,
+      document,
+    );
     expect(d?.range).toEqual({
       start: { line: 0, character: 8 },
       end: { line: 0, character: 9 },
     });
   });
   it("widens an empty place at the end of a text to the character before it", () => {
-    const [d] = documentDiagnostics([diagnostic({ startPosition: 9, endPosition: 9 })], files);
+    const [d] = documentDiagnostics(
+      [diagnostic({ startPosition: 9, endPosition: 9 })],
+      files,
+      document,
+    );
     expect(d).toEqual({
       range: { start: { line: 0, character: 8 }, end: { line: 0, character: 9 } },
       severity: 1,
@@ -95,7 +110,7 @@ describe("documentDiagnostics", () => {
   });
   it("says of a class or a package of Java's library that it is not here", () => {
     const said = (message: string) =>
-      documentDiagnostics([diagnostic({ message })], files)[0]?.message;
+      documentDiagnostics([diagnostic({ message })], files, document)[0]?.message;
     expect(
       said(
         "cannot find symbol\n  symbol:   class Executors\n  location: package java.util.concurrent",
@@ -152,16 +167,32 @@ describe("documentDiagnostics", () => {
     expect(said("variable z of type int[]", "")).toBe("");
     expect(said("variable t of type T", "")).toBe("");
   });
-  it("names the file of an error beside the document, at the document's start", () => {
-    const [d] = documentDiagnostics(
-      [diagnostic({ fileName: "Tests.java", severity: "warning", startPosition: 5 })],
+  it("tells the errors of a file with a name that no class can have", () => {
+    const document = written("void main() {}\n");
+    const path = "C++ (1).java";
+    const files = [...sources(document.text), { path, text: "int z" }];
+    const wrong = diagnostic({ fileName: path, startPosition: 5 });
+    expect(documentDiagnostics([wrong], files, document)).toMatchObject([
+      { range: { start: { line: 0, character: 0 } }, message: `${path}:1: ';' expected` },
+    ]);
+  });
+  it("tells the errors of a file beside the document where it names the class", () => {
+    const document = written('int y;\n// Item\nItem x = "Item";\n');
+    const files = [...sources(document.text), { path: "shop/Item.java", text: "a\nint z" }];
+    const wrong = { fileName: "shop/Item.java", startPosition: 7 };
+    const found = documentDiagnostics(
+      [diagnostic(wrong), diagnostic({ ...wrong, severity: "warning" })],
       files,
+      document,
     );
-    expect(d).toMatchObject({
-      range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-      severity: 2,
-      message: "Tests.java: ';' expected",
-    });
+    expect(found).toEqual([
+      {
+        range: { start: { line: 2, character: 0 }, end: { line: 2, character: 4 } },
+        severity: 1,
+        source: "javac",
+        message: "shop/Item.java:2: ';' expected",
+      },
+    ]);
   });
 });
 
@@ -178,6 +209,21 @@ describe("stackLine", () => {
   });
   it("counts from the reader's first line, after the page's own", () => {
     expect(stackLine(stack, "Main.java", 2)).toBe(4);
+  });
+});
+
+describe("stackFile", () => {
+  const files = ["a", "b"].map((name) => ({
+    path: `${name}/Item.java`,
+    text: `// package c;\npackage ${name};\npublic class Item {}\n`,
+  }));
+  const from = (frame: string) =>
+    stackFile(`java.lang.Error\n\tat ${frame}\n\tat Main.main(Main.java:3)\n`, "Main.java", files);
+  it("tells two files of the same name apart by the package", () => {
+    expect(from("b.Item.f(Item.java:5)")).toBe("b/Item.java:5: ");
+    expect(from("a.Item$Part.<init>(Item.java:2)")).toBe("a/Item.java:2: ");
+    expect(from("c.Item.f(Item.java:5)")).toBe("Item.java:5: ");
+    expect(from("java.util.Objects.check(Objects.java:20)")).toBe("");
   });
 });
 

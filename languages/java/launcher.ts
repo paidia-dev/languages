@@ -9,6 +9,7 @@
  * files join the program's. It names Java's classes in full: the program may have a `Math` or a
  * `String` of its own.
  */
+import type { TextDocument } from "@paidia/worker";
 import { type ClassMethod, type Listing, listClass } from "./bytecode.ts";
 import type { SourceFile } from "./sources.ts";
 
@@ -21,6 +22,27 @@ export const ABSTRACT = 0x400;
 /** The statement that gives a program the reader's time zone. */
 export const TIME_ZONE = (): string =>
   `java.lang.System.setProperty("user.timezone", ${JSON.stringify(Intl.DateTimeFormat().resolvedOptions().timeZone)});`;
+
+/**
+ * The statements that write the files a program opens into its file system. `args` has them from `at` on:
+ * their number, then the name and the text of each.
+ */
+export const FILES = (at: number): string => `
+    for (int i = 0; i < java.lang.Integer.parseInt(args[${at}]); i++) {
+      var file = new java.io.File(args[${at + 1} + 2 * i]);
+      if (file.getParentFile() != null) file.getParentFile().mkdirs();
+      try (var out = new java.io.FileOutputStream(file)) {
+        out.write(args[${at + 2} + 2 * i].getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      }
+    }`;
+
+/** Those files as arguments; empty without one, and the launcher is then made without `FILES`. */
+export function fileArguments(beside: TextDocument["files"]): string[] {
+  const opened = beside.filter(({ name }) => !name.endsWith(".java"));
+  return opened.length === 0
+    ? []
+    : [`${opened.length}`, ...opened.flatMap(({ name, text }) => [name, text])];
+}
 
 /**
  * The `main` that Java starts of a class that has one (JEP 512: the one with arguments first), or
@@ -42,6 +64,10 @@ function mainOf({ methods, flags }: Pick<Listing, "methods" | "flags">) {
     : "Java starts a `main` that is not static only in a class with a constructor that takes nothing and is not private.";
 }
 
+/** The program's own arguments, after the files. */
+const REST =
+  "java.util.Arrays.copyOfRange(args, 1 + 2 * java.lang.Integer.parseInt(args[0]), args.length)";
+
 export interface Launcher {
   /** What to compile. */
   files: SourceFile[];
@@ -52,14 +78,17 @@ export interface Launcher {
   assertions?: boolean;
 }
 
-/** The launcher of `main` in the class `name` (`pkg.Name`), in the reader's time zone. */
-function launcher(name: string, main: ClassMethod): Launcher {
+/**
+ * The launcher of `main` in the class `name` (`pkg.Name`), in the reader's time zone. With `files` they are
+ * the first of its arguments, and not of the program's.
+ */
+function launcher(name: string, main: ClassMethod, files: boolean): Launcher {
   const dot = name.lastIndexOf(".");
   const [pkg, simple] = [name.slice(0, Math.max(0, dot)), name.slice(dot + 1)];
   const header = pkg === "" ? "" : `package ${pkg};\n`;
   const isStatic = (main.flags & STATIC) !== 0;
   const takes = main.descriptor !== "()V";
-  const call = `${isStatic ? simple : `new ${simple}()`}.main(${takes ? "args" : ""})`;
+  const call = `${isStatic ? simple : `new ${simple}()`}.main(${takes ? (files ? REST : "args") : ""})`;
   return {
     main: pkg === "" ? LAUNCHER : `${pkg}.${LAUNCHER}`,
     path: `${pkg === "" ? "" : `${pkg.replaceAll(".", "/")}/`}${LAUNCHER}.class`,
@@ -79,7 +108,7 @@ function launcher(name: string, main: ClassMethod): Launcher {
       return;
     }
     begun = true;
-    ${TIME_ZONE()}
+    ${TIME_ZONE()}${files ? FILES(0) : ""}
     java.lang.Thread.setDefaultUncaughtExceptionHandler(${LAUNCHER}::uncaught);
     try {
       ${call};
@@ -126,8 +155,12 @@ function launcher(name: string, main: ClassMethod): Launcher {
 }
 
 /** What starts the program whose class `name` has a `main`, or why Java does not start it. */
-export function programLauncher(classes: Map<string, Int8Array>, name: string): Launcher | string {
+export function programLauncher(
+  classes: Map<string, Int8Array>,
+  name: string,
+  files: boolean,
+): Launcher | string {
   const own = classes.get(`${name.replaceAll(".", "/")}.class`) as Int8Array;
   const main = mainOf(listClass(new Uint8Array(own)));
-  return typeof main === "string" ? main : launcher(name, main);
+  return typeof main === "string" ? main : launcher(name, main, files);
 }

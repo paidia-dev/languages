@@ -15,7 +15,7 @@
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
-import { type Diagnostic, serve, type Server } from "@paidia/worker";
+import { type Diagnostic, serve, type Server, type TextDocument } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
 import { endedWith } from "../ended.ts";
 import { listClass } from "./bytecode.ts";
@@ -30,9 +30,19 @@ import {
   withoutRefused,
 } from "./check.ts";
 import { type Compiled, type Java, loadCompiler, type TeaVMProblem } from "./compiler.ts";
-import { programLauncher } from "./launcher.ts";
+import { fileArguments, programLauncher } from "./launcher.ts";
 import { type Outcome, runProgram } from "./program.ts";
-import { documentDiagnostics, explained, positions, shown, sources, stackLine } from "./sources.ts";
+import {
+  documentDiagnostics,
+  explained,
+  inSource,
+  positions,
+  shown,
+  type SourceFile,
+  sources,
+  stackFile,
+  stackLine,
+} from "./sources.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 const ORIGIN = { line: 0, character: 0 };
@@ -48,10 +58,10 @@ const failure = (message: string): Item => ({
 });
 
 /** javac's diagnostics as an output's items, none when there are none. */
-function report({ diagnostics, files }: Compiled): Item[] {
+function report({ diagnostics, files }: Compiled, document: TextDocument): Item[] {
   return diagnostics.length === 0
     ? []
-    : [{ kind: DIAGNOSTICS, data: documentDiagnostics(diagnostics, files) }];
+    : [{ kind: DIAGNOSTICS, data: documentDiagnostics(diagnostics, files, document) }];
 }
 
 /** The range of the text on `line` (from 0), without its indentation. */
@@ -65,23 +75,36 @@ function lineRange(text: string, line: number) {
 }
 
 /** What TeaVM says of a program that javac accepts, at the document's lines. */
-function unlinked(problems: TeaVMProblem[], path: string, text: string): Item {
+function unlinked(
+  problems: TeaVMProblem[],
+  [own, ...files]: SourceFile[],
+  document: TextDocument,
+): Item {
+  const { text } = document;
+  const path = own?.path;
   const last = positions(text)(text.length).line;
   return {
     kind: DIAGNOSTICS,
-    data: problems.map(({ severity, message, file, line }) => ({
-      range:
-        file === path && line > 0
-          ? lineRange(text, Math.min(line - 1, last))
-          : { start: ORIGIN, end: ORIGIN },
-      severity: severity === "error" ? 1 : 2,
-      source: "teavm",
-      // Most often a method that TeaVM's library calls and does not have.
-      message:
-        file === path || file === null
-          ? explained(message)
-          : `${explained(message)} (${file.slice(file.lastIndexOf("/") + 1)}:${line})`,
-    })),
+    data: problems.map(({ severity, message, file, line }) => {
+      const beside = files.find((f) => f.path === file);
+      if (beside) {
+        const mistake = { line: line > 0 ? line : undefined, message: explained(message) };
+        return inSource(document, beside.path, [mistake], "teavm");
+      }
+      return {
+        range:
+          file === path && line > 0
+            ? lineRange(text, Math.min(line - 1, last))
+            : { start: ORIGIN, end: ORIGIN },
+        severity: severity === "error" ? 1 : 2,
+        source: "teavm",
+        // Most often a method that TeaVM's library calls and does not have.
+        message:
+          file === path || file === null
+            ? explained(message)
+            : `${explained(message)} (${file.slice(file.lastIndexOf("/") + 1)}:${line})`,
+      };
+    }),
   };
 }
 
@@ -111,7 +134,8 @@ function ending(
   outcome: Outcome,
   stderr: string,
   text: string,
-  at: (stack: string) => number | undefined,
+  /** The document's line that a stack comes through, and the name and line of the file it comes from. */
+  at: (stack: string) => { line: number | undefined; file: string },
 ) {
   if (outcome.ended === "returned" || (outcome.ended === "exit" && outcome.code === 0))
     return { status: "ok" as const, items: [] };
@@ -129,12 +153,12 @@ function ending(
   if (outcome.ended === "stopped")
     return { status: "error" as const, items: [printed(stopped(outcome.error))] };
   const waits = outcome.ended === "waits" ? [printed(WAITS)] : [];
-  const line = stderr.startsWith(UNCAUGHT) ? at(stderr) : undefined;
+  const { line, file = "" } = stderr.startsWith(UNCAUGHT) ? at(stderr) : {};
   if (line === undefined) return { status: "error" as const, items: waits };
   const [message = ""] = stderr.slice(UNCAUGHT.length).split("\n");
   return {
     status: "error" as const,
-    items: [...waits, { kind: DIAGNOSTICS, data: [thrownAt(text, line, message)] }],
+    items: [...waits, { kind: DIAGNOSTICS, data: [thrownAt(text, line, file + message)] }],
   };
 }
 
@@ -145,8 +169,8 @@ function start(java: Java): Server {
     produce: {
       run: async ({ document, print, stdin, argv, input, signal }) => {
         const { firstLine } = document;
-        const compiled = await java.compile(sources(document.text), signal);
-        const items = report(compiled);
+        const compiled = await java.compile(sources(document.text, document.files), signal);
+        const items = report(compiled, document);
         if (!compiled.ok) return { status: "error", items };
 
         const path = compiled.files[0]?.path ?? "";
@@ -168,19 +192,23 @@ function start(java: Java): Server {
             ],
           };
 
-        const starts = programLauncher(compiled.classes, main);
+        const opened = fileArguments(document.files);
+        const starts = programLauncher(compiled.classes, main, opened.length > 0);
         if (typeof starts === "string")
           return { status: "error", items: [...items, failure(starts)] };
         const { module, problems } = await java.link(compiled, starts, signal);
         if (module === undefined)
-          return { status: "error", items: [...items, unlinked(problems, path, document.text)] };
+          return {
+            status: "error",
+            items: [...items, unlinked(problems, compiled.files, document)],
+          };
 
         let stderr = "";
         const outcome = await runProgram(
           module,
           {
             stdin: stdin ?? "",
-            argv: argv ?? [],
+            argv: [...opened, ...(argv ?? [])],
             ask: input,
             place: (file, line) => shown({ file, line }, path, firstLine),
             signal,
@@ -196,9 +224,10 @@ function start(java: Java): Server {
             if (print(stream, text) === false) throw new Error("The run was stopped");
           },
         );
-        const end = ending(outcome, stderr, document.text, (stack) =>
-          stackLine(stack, path, firstLine),
-        );
+        const end = ending(outcome, stderr, document.text, (stack) => ({
+          line: stackLine(stack, path, firstLine),
+          file: stackFile(stack, path, compiled.files),
+        }));
         return { status: end.status, items: [...items, ...end.items] };
       },
 
@@ -207,12 +236,15 @@ function start(java: Java): Server {
         const { firstLine } = document;
         if (given === undefined) return "ok";
         const checks = new Checks(run);
-        const program = composed(document.text, given);
+        const program = composed(document.text, given, document.files);
         let compiled = await java.compile(program.files, signal);
         const refused: Refused[] = [];
         if (!compiled.ok) {
-          const alone = await java.compile(sources(withMain(document.text)), signal);
-          if (!alone.ok) return { status: "error", items: report(alone) };
+          const alone = await java.compile(
+            sources(withMain(document.text), document.files),
+            signal,
+          );
+          if (!alone.ok) return { status: "error", items: report(alone, document) };
         }
         // A test that is refused is left out, which may show another mistake.
         while (!compiled.ok) {
@@ -231,23 +263,40 @@ function start(java: Java): Server {
         const listings = [...compiled.classes.values()].map((c) => listClass(new Uint8Array(c)));
         const found = testsIn(listings, tests, program.firstLine, refused);
         if (typeof found === "string") return wrong(found);
+        const opened = fileArguments(document.files);
         if (found.length === 0) return checks.close(program.file === 0 ? TESTS : tests);
-        const { module, problems } = await java.link(compiled, testLauncher(found), signal);
+        const { module, problems } = await java.link(
+          compiled,
+          testLauncher(found, opened.length > 0),
+          signal,
+        );
         /** Whether a line of the file (from 1) is one of the document's. */
         const isOwn = (file: string | null, line: number) =>
           file === path && (program.file !== 0 || line <= program.firstLine);
         if (module === undefined) {
-          const own = problems.filter(({ file, line }) => isOwn(file, line));
+          const own = problems.filter(
+            ({ file, line }) => isOwn(file, line) || document.files.some((f) => f.name === file),
+          );
           if (own.length === 0) return wrong(problems.map((p) => explained(p.message)).join("\n"));
-          return { status: "error", items: [unlinked(own, path, document.text)] };
+          return { status: "error", items: [unlinked(own, compiled.files, document)] };
         }
 
+        const isBeside = (file: string) =>
+          document.files.some(({ name }) => name.split("/").at(-1) === file);
         const places = new Map<number, Diagnostic>();
         const mark = secret();
         const failed = (message: string, stack: string) => {
           const line = stackLine(stack, path, firstLine);
           if (line !== undefined && !places.has(line))
-            places.set(line, thrownAt(document.text, line, message.split("\n")[0] ?? ""));
+            places.set(
+              line,
+              thrownAt(
+                document.text,
+                line,
+                stackFile(stack, path, sources("", document.files)) +
+                  (message.split("\n")[0] ?? ""),
+              ),
+            );
           return message;
         };
         const reported = new Report(checks, failed, mark);
@@ -257,10 +306,12 @@ function start(java: Java): Server {
             module,
             {
               stdin: "",
-              argv: [mark, `${first}`],
+              argv: [mark, `${first}`, ...opened],
               ask: async () => null,
               place: (file, line) =>
-                isOwn(file, line) ? shown({ file, line }, path, firstLine) : { file: TESTS, line },
+                isOwn(file, line)
+                  ? shown({ file, line }, path, firstLine)
+                  : { file: isBeside(file) ? file : TESTS, line },
               signal,
             },
             // What the program prints is not shown (docs/plan.md L67).
@@ -283,8 +334,8 @@ function start(java: Java): Server {
       },
 
       bytecode: async ({ document, signal }) => {
-        const compiled = await java.compile(sources(document.text), signal);
-        if (!compiled.ok) return { status: "error", items: report(compiled) };
+        const compiled = await java.compile(sources(document.text, document.files), signal);
+        if (!compiled.ok) return { status: "error", items: report(compiled, document) };
         const path = compiled.files[0]?.path;
         const source = document.text.split(/\r\n|\n|\r/);
         const texts: string[] = [];

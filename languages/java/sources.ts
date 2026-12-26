@@ -8,8 +8,12 @@
  * asks for itself (`renamed`). The document may begin with the page's own lines, hidden from the
  * reader (`document.firstLine`): a line that a text names counts
  * from the reader's first, and is `Hidden.java`'s when it is one of the page's.
+ *
+ * The `.java` files beside the code are further files of the program. What javac says of one is told where
+ * the document names the class that the file is called after.
  */
-import type { Diagnostic } from "@paidia/worker";
+import type { Diagnostic, TextDocument } from "@paidia/worker";
+import { escaped, inFile, type Mistake } from "../beside.ts";
 import type { Visible } from "../class-names.ts";
 import { MISSING } from "./missing.ts";
 
@@ -33,8 +37,27 @@ const ORIGIN = { line: 0, character: 0 };
 /** The kinds the library names, as the protocol numbers them; its "other" is a note. */
 const SEVERITY: Record<string, 1 | 2> = { error: 1, warning: 2 };
 
-/** The files of a program that is the document alone. */
-export const sources = (text: string): SourceFile[] => [{ path: MAIN, text }];
+/** The files of a program: the document, and those beside it that are Java's. */
+export const sources = (text: string, beside: TextDocument["files"] = []): SourceFile[] => [
+  { path: MAIN, text },
+  ...beside
+    .filter(({ name }) => name.endsWith(".java") && name !== MAIN)
+    .map(({ name, text }) => ({ path: name, text })),
+];
+
+/** What javac and the program name a file by. */
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** Errors in the file `path` as one, where the document names its class. */
+export function inSource(
+  document: TextDocument,
+  path: string,
+  mistakes: readonly Mistake[],
+  source: string,
+): Diagnostic {
+  const naming = new RegExp(`\\b${escaped(baseName(path).replace(/\.java$/, ""))}\\b`);
+  return inFile(document, path, naming, mistakes, source, NO_CODE);
+}
 
 /** Comments, and what stands between quotes, also before the second is typed: no code. */
 export const NO_CODE =
@@ -210,24 +233,32 @@ export function explained(message: string, files: SourceFile[] = []): string {
   return `This playground does not have ${missing}: its class library is a part of Java's.`;
 }
 
-/** javac's diagnostics on `files`, whose first is the document `text`. */
+/** javac's diagnostics on `files`, whose first is the `document`; of the others their errors alone. */
 export function documentDiagnostics(
   diagnostics: JavacDiagnostic[],
   files: SourceFile[],
+  document: TextDocument,
 ): Diagnostic[] {
-  const document = files[0] as SourceFile;
-  return diagnostics.map((d) => {
-    const inDocument = d.fileName === document.path;
+  const path = files[0]?.path;
+  const found: Diagnostic[] = [];
+  const mistakes = new Map<string, Mistake[]>();
+  for (const d of diagnostics) {
     const message = explained(d.message, files);
-    return {
-      range: inDocument
-        ? rangeOf(document.text, d.startPosition, d.endPosition)
-        : { start: ORIGIN, end: ORIGIN },
-      severity: SEVERITY[d.severity] ?? 3,
-      source: "javac",
-      message: inDocument || d.fileName === null ? message : `${d.fileName}: ${message}`,
-    };
-  });
+    const file = d.fileName === path ? undefined : files.find((f) => f.path === d.fileName);
+    if (file === undefined)
+      found.push({
+        range: rangeOf(document.text, d.fileName === path ? d.startPosition : -1, d.endPosition),
+        severity: SEVERITY[d.severity] ?? 3,
+        source: "javac",
+        message,
+      });
+    else if (d.severity === "error") {
+      const line = d.startPosition < 0 ? undefined : positions(file.text)(d.startPosition).line + 1;
+      mistakes.set(file.path, [...(mistakes.get(file.path) ?? []), { line, message }]);
+    }
+  }
+  for (const [file, wrong] of mistakes) found.push(inSource(document, file, wrong, "javac"));
+  return found;
 }
 
 /** A line of a file, from 1, as a text shows it. */
@@ -249,4 +280,26 @@ export function stackLine(stack: string, document: string, firstLine: number): n
   for (const [, file, line] of stack.matchAll(/^\s+at .*\(([^():]+):(\d+)\)$/gm))
     if (file === document) return Number(line) - 1 + firstLine;
   return undefined;
+}
+
+/** The package that a file says it is of; empty for the unnamed one. */
+const packageIn = (text: string): string =>
+  /^package\s+([^;]*?)\s*;$/.exec(declarations(text)[0]?.said ?? "")?.[1] ?? "";
+
+/**
+ * `shapes/Round.java:3: ` for a stack that comes from a file beside the document, else nothing. A stack has
+ * the last part of the name alone: of two files with the same one, the package of the class tells which.
+ */
+export function stackFile(stack: string, document: string, files: readonly SourceFile[]): string {
+  for (const [, call = "", file, line] of stack.matchAll(/^\s+at (.*)\(([^():]+):(\d+)\)$/gm)) {
+    if (file === document) return "";
+    const named = files.filter(({ path }) => baseName(path) === file);
+    if (named.length === 0) continue;
+    // Without the class and the method.
+    const inside = call.split(".").slice(0, -2).join(".");
+    const [one, other] =
+      named.length === 1 ? named : named.filter(({ text }) => packageIn(text) === inside);
+    return `${one && !other ? one.path : file}:${line}: `;
+  }
+  return "";
 }

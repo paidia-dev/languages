@@ -6,6 +6,7 @@
  * them (`testLauncher`) calls each on a new object. A test that javac refuses, for an assertion that
  * ./junit does not have for one, fails alone: the others run without it (`withoutRefused`).
  */
+import type { TextDocument } from "@paidia/worker";
 import type { ClassMethod, Listing } from "./bytecode.ts";
 import AFTER_ALL from "./junit/AfterAll.java?raw";
 import AFTER_EACH from "./junit/AfterEach.java?raw";
@@ -18,7 +19,15 @@ import EXECUTABLE from "./junit/Executable.java?raw";
 import NESTED from "./junit/Nested.java?raw";
 import TEST from "./junit/Test.java?raw";
 import THROWING_SUPPLIER from "./junit/ThrowingSupplier.java?raw";
-import { ABSTRACT, LAUNCHER, type Launcher, PRIVATE, STATIC, TIME_ZONE } from "./launcher.ts";
+import {
+  ABSTRACT,
+  FILES,
+  LAUNCHER,
+  type Launcher,
+  PRIVATE,
+  STATIC,
+  TIME_ZONE,
+} from "./launcher.ts";
 import {
   declarations,
   explained,
@@ -69,10 +78,15 @@ export const withMain = (text: string): string =>
     : text;
 
 /** The document and the tests as the files of one program. */
-export function composed(text: string, tests: string): Composed {
+export function composed(
+  text: string,
+  tests: string,
+  beside: TextDocument["files"] = [],
+): Composed {
+  const [main, ...others] = sources(text, beside);
   if (!isCompact(text))
     return {
-      files: [...sources(text), { path: TESTS, text: withMain(tests) }, ...JUNIT],
+      files: [main as SourceFile, { path: TESTS, text: withMain(tests) }, ...JUNIT, ...others],
       file: 1,
       firstLine: 0,
       lineOf: (offset) => positions(tests)(offset).line,
@@ -89,7 +103,7 @@ export function composed(text: string, tests: string): Composed {
   });
   const before = `${first}${text}\n`;
   return {
-    files: [...sources(withMain(before + rest)), ...JUNIT],
+    files: [...sources(withMain(before + rest)), ...JUNIT, ...others],
     file: 0,
     firstLine: before.split("\n").length - 1,
     lineOf: (offset) => {
@@ -349,9 +363,9 @@ public class Assertions {
 /**
  * The class that runs the tests, from the one its second argument counts. What it reports, on the
  * runtime's own standard error, is as `Report` of ../checks.ts reads it, after the mark that its first
- * argument is; what the program prints goes nowhere.
+ * argument is; what the program prints goes nowhere. The files that the program opens follow (`FILES`).
  */
-export function testLauncher(tests: TestMethod[]): Launcher {
+export function testLauncher(tests: TestMethod[], files: boolean): Launcher {
   const pkg = tests.find((test) => test.refused === undefined)?.pkg ?? "";
   const header = pkg === "" ? "" : `package ${pkg};\n`;
   // The classes as the launcher sees them (./launcher.ts): their methods, and the classes in them.
@@ -435,10 +449,10 @@ export function testLauncher(tests: TestMethod[]): Launcher {
       {
         path: `${LAUNCHER}.java`,
         text: `${header}class ${LAUNCHER} {
-  public static void main(java.lang.String[] args) {
+  public static void main(java.lang.String[] args) throws java.io.IOException {
     // Called again when no thread has a turn to come (./program.ts): the test that began waits.
     if (args.length == 0) return;
-    ${TIME_ZONE()}
+    ${TIME_ZONE()}${files ? FILES(2) : ""}
     var report = java.lang.System.err;
     java.lang.String[] names = {${tests.map(({ name }) => JSON.stringify(name)).join(", ")}};
     var nowhere = new java.io.PrintStream(new java.io.OutputStream() {

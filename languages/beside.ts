@@ -16,7 +16,8 @@ const MOST = 5;
 
 /**
  * The errors of the file `name` as one diagnostic of the document: where the reader's code names the
- * file, or at its first line if it does not. `naming` finds the place: its first group if it has one.
+ * file, or at its first line if it does not. `naming` finds the place: its first group if it has one. What
+ * `noCode` finds (comments, texts) names nothing.
  */
 export function inFile(
   { text, firstLine, codeStart, codeEnd }: TextDocument,
@@ -24,8 +25,10 @@ export function inFile(
   naming: RegExp,
   mistakes: readonly Mistake[],
   source: string,
+  noCode?: RegExp,
 ): Diagnostic {
-  const code = text.slice(codeStart, codeEnd);
+  const whole = text.slice(codeStart, codeEnd);
+  const code = noCode ? whole.replace(noCode, (none) => none.replace(/[^\r\n]/g, " ")) : whole;
   const found = new RegExp(naming, `${naming.flags}d`).exec(code);
   const [start, end] = found?.indices?.[1] ?? found?.indices?.[0] ?? [];
   // One mistake may be told more than once for a line.
@@ -42,7 +45,7 @@ export function inFile(
       start === undefined || end === undefined
         ? {
             start: { line: firstLine, character: 0 },
-            end: { line: firstLine, character: (code.split(/\r\n|\r|\n/, 1)[0] ?? "").length },
+            end: { line: firstLine, character: (whole.split(/\r\n|\r|\n/, 1)[0] ?? "").length },
           }
         : { start: positionAt(text, codeStart + start), end: positionAt(text, codeStart + end) },
     severity: 1,

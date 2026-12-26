@@ -20,8 +20,11 @@ function start(java: Java): Server {
     ...completer(VISIBLE),
     diagnoseAfter: 200,
     diagnose: async (document, signal) => {
-      const { files, diagnostics } = await java.compile(sources(document.text), signal);
-      return documentDiagnostics(diagnostics, files);
+      const { files, diagnostics } = await java.compile(
+        sources(document.text, document.files),
+        signal,
+      );
+      return documentDiagnostics(diagnostics, files, document);
     },
   };
 }
