@@ -33,6 +33,21 @@ export function parseReports(text: string): Report[] {
   });
 }
 
+/**
+ * Where R's first `count` columns of a line end, in the UTF-16 units of a document: R counts code points,
+ * and moves a tab on to the next multiple of 8.
+ */
+export function after(line: string | undefined, count: number): number {
+  let column = 0;
+  let at = 0;
+  for (const c of line ?? "") {
+    if (column >= count) break;
+    column = c === "\t" ? (Math.floor(column / 8) + 1) * 8 : column + 1;
+    at += c.length;
+  }
+  return at;
+}
+
 /** The range from `column` (from 0) to the end of a line, without the space around it. */
 function rest(lines: string[], line: number, column: number) {
   const text = lines[line] ?? "";
@@ -58,7 +73,7 @@ export function diagnostics(
     const isHidden = line < first || line > last;
     const at = Math.min(Math.max(line, first), Math.max(first, last)) - 1;
     // Another statement before it on its line: R counted from the statement.
-    const from = column === 0 || (lines[at] ?? "").includes(";") ? 0 : column - 1;
+    const from = column === 0 || (lines[at] ?? "").includes(";") ? 0 : after(lines[at], column - 1);
     const found: Diagnostic = {
       range: isHidden
         ? { start: { line: at, character: 0 }, end: { line: at, character: 0 } }
@@ -105,7 +120,7 @@ export function problems(
     while (at > 0 && (lines[at] ?? "").trim() === "") at--;
     const isEnd = message === "unexpected end of input";
     const range = rest(lines, at, 0);
-    const end = isEnd ? range.end.character : Math.max(column, 1);
+    const end = isEnd ? range.end.character : after(lines[at], Math.max(column, 1));
     const start = isEnd ? Math.max(end - 1, 0) : tokenStart(lines[at] ?? "", end);
     return [
       {
@@ -118,8 +133,8 @@ export function problems(
   }
   return (unknown ?? []).map(({ name, line, column, end }) => ({
     range: {
-      start: { line: line - 1, character: column - 1 },
-      end: { line: line - 1, character: end },
+      start: { line: line - 1, character: after(lines[line - 1], column - 1) },
+      end: { line: line - 1, character: after(lines[line - 1], end) },
     },
     severity: 2,
     source: "R",
@@ -129,8 +144,7 @@ export function problems(
 
 /** Where the word that ends at the column `end` begins; R names the last character of what it did not expect. */
 function tokenStart(line: string, end: number): number {
-  const word = /\\?[\p{L}\p{N}._]+$/u.exec(line.slice(0, end));
-  return word ? word.index : Math.max(end - 1, 0);
+  return /\\?[\p{L}\p{N}._]+$|.$/su.exec(line.slice(0, end))?.index ?? 0;
 }
 
 /** Why the engine gave up without R's own words, if `error` is one of those. */

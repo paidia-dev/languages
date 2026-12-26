@@ -21,7 +21,7 @@ import { serve, type Server } from "@paidia/worker";
 import { endedWith, withoutInput } from "../ended.ts";
 import { allowance, type Printed } from "../gather.ts";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
-import { diagnostics, problems, stopped } from "./messages.ts";
+import { after, diagnostics, problems, stopped } from "./messages.ts";
 import { scan } from "./scan.ts";
 
 interface Config {
@@ -192,11 +192,12 @@ async function start(): Promise<Server> {
           range: { start: Position; end: Position };
           children?: TreeNode[];
         }
+        const lines = document.text.split("\n");
         const node = ({ label, at, children }: Piece): TreeNode => ({
           label,
           range: {
-            start: { line: at[0] - 1, character: at[1] - 1 },
-            end: { line: at[2] - 1, character: at[3] },
+            start: { line: at[0] - 1, character: after(lines[at[0] - 1], at[1] - 1) },
+            end: { line: at[2] - 1, character: after(lines[at[2] - 1], at[3]) },
           },
           ...(children && children.length > 0 ? { children: children.map(node) } : {}),
         });

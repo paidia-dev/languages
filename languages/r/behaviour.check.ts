@@ -378,6 +378,16 @@ await check("the tree has a call's parts, and a syntax error its place", async (
   assert.equal(status, "ok");
   assert.equal(items.length, 1);
   assert.match(JSON.stringify(items), /"label":"<-".*"label":"f\(\)".*"label":"b = 2"/);
+  // As long as two letters in the document, one for R.
+  const plain = await produce("tree", "c('xx', f(1))\n");
+  const wide = await produce("tree", "c('😀', f(1))\n");
+  assert.equal(JSON.stringify(wide.items).replaceAll("😀", "xx"), JSON.stringify(plain.items));
+  // R's tab ends at column 8, and is one character of the document.
+  const tab = await produce("tree", "\tc('xx', f(1))\n");
+  assert.equal(
+    JSON.stringify(tab.items),
+    JSON.stringify(plain.items).replace(/"character":(\d+)/g, (_, n) => `"character":${+n + 1}`),
+  );
   const wrong = await produce("tree", "x <- (\n");
   assert.deepEqual([wrong.status, wrong.diagnostics.length], ["error", 1]);
 });
