@@ -3432,6 +3432,8 @@ object file, LLVM's JITLink makes a program of it, and Blink, an emulator, runs 
   system call too, and a repeated string instruction (`rep stosb`) runs in parts of 4,096; one
   call that fills many megabytes still holds the worker while it does. Nothing is kept of a run
   that the reader stopped.
+  **Amended 2026-12-26.** What a run was given is kept from its start, as for ARM (`languages/last-run.ts`): after a
+  Stop, Registers and Memory run the program on the same input and arguments. They ran it on none.
 - **What a program prints** goes out through the framework's `print()` as one text; the reason why a
   run stopped has an `id`, which keeps it apart (L60).
 - **Limits of a run.** Printing 24 Mi characters stops a program with a sentence, and its registers

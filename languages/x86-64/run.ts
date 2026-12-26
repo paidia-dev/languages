@@ -6,9 +6,8 @@
  * - `run` streams what the program prints and gives it the reader's input; where
  *   it stopped by a fault is a diagnostic, and so is a warning of the assembler.
  * - `check` compares what the program left with the page's tests (../expectations.ts).
- * - `registers` and `memory` show the machine as the document's last run left it. The host asks
- *   for them after `run`, unless the reader stopped that, of which nothing is kept; asked again, or
- *   alone, they run the program themselves, with the input and the arguments of its last run.
+ * - `registers` and `memory` show the machine the document's last run left; asked again, or alone,
+ *   they run the program themselves (../last-run.ts).
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -18,6 +17,7 @@ import { type ProduceContext, serve, type Server, type TextDocument } from "@pai
 import { lineName, warnings } from "../assembled.ts";
 import { check, type State } from "../expectations.ts";
 import { endedWith, NO_INSTRUCTION } from "../ended.ts";
+import { LastRuns } from "../last-run.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
 import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
@@ -31,9 +31,6 @@ interface Result {
   status: Status;
   items: Item[];
 }
-
-/** The documents whose last run is kept. */
-const MAX_KEPT = 8;
 
 /** What this worker says of a run. The `id` keeps it apart from what the program wrote to stderr. */
 const stderr = (text: string, id: "end" | "warning" = "end"): Item => ({
@@ -130,105 +127,66 @@ function report(
   };
 }
 
-/** The last run of a document, and what the machine showed at its end. */
-interface Last {
-  text: string;
-  input: string[];
-  args: string[];
-  shown: Set<string>;
-  results: Record<"registers" | "memory", Result>;
-}
+/** What a run leaves: what each output shows of it. */
+type Left = Record<"registers" | "memory", Result>;
 
 async function start({ syntax }: Config): Promise<Server> {
   const source = syntax === "nasm" ? "nasm" : "llvm";
   const [assembler, make] = await Promise.all([loadAssembler(syntax), loadMachine()]);
 
-  /** By the document's URI, the newest last. */
-  const last = new Map<string, Last>();
-  /** By the document's URI, the run that began last: an older one that ends later is forgotten. */
-  const newest = new Map<string, symbol>();
+  const runs = new LastRuns<Left>();
 
   async function run(
-    { uri, text, firstLine }: TextDocument,
+    { text, firstLine }: TextDocument,
     args: string[],
     io: Console,
     /** Gets the warnings before the program runs. */
     warn: (items: Item[]) => void = () => {},
-    /** For a check, which is no run of the reader's: gets what a program that ended by itself left. */
+    /** For a check: gets what a program that ended by itself left. */
     ended?: (left: (output: string) => State) => void,
-  ): Promise<Result> {
-    const me = Symbol();
-    if (!ended) {
-      newest.set(uri, me);
-      last.delete(uri);
-    }
-    const input: string[] = [];
-    const keep = (results: Last["results"]) => {
-      if (newest.get(uri) !== me) return;
-      last.set(uri, { text, input, args, results, shown: new Set() });
-      const [oldest] = last.keys();
-      if (last.size > MAX_KEPT && oldest !== undefined) last.delete(oldest);
-    };
-
+  ): Promise<{ answer: Result; left?: Left }> {
     const { problems, program } = await assembler.assemble(text);
     if (!program) {
       const failed: Result = { status: "error", items: errors(problems, firstLine) };
-      keep({ registers: failed, memory: failed });
       return {
-        status: "error",
-        items: [...failed.items, diagnostics(problems.map((p) => ({ ...p, source })))],
+        answer: {
+          status: "error",
+          items: [...failed.items, diagnostics(problems.map((p) => ({ ...p, source })))],
+        },
+        left: { registers: failed, memory: failed },
       };
     }
     warn(warnings(problems, source, firstLine));
     if (!program.sections.some((s) => s.code)) {
       const nothing: Result = { status: "ok", items: [stderr(NO_INSTRUCTION)] };
-      keep({ registers: nothing, memory: nothing });
-      return nothing;
+      return { answer: nothing, left: { registers: nothing, memory: nothing } };
     }
     const machine = await make(program, args);
-    const outcome = await execute(machine, {
-      ...io,
-      read: async () => {
-        const line = await io.read();
-        if (line !== null) input.push(line);
-        return line;
-      },
-    });
+    const outcome = await execute(machine, io);
     const { by } = outcome;
     const isCut = by === "time" || by === "output" || by === "stopped";
     if (ended && !isCut && !faultOf(outcome, program, machine, syntax))
       ended((output) => state(program, machine, output, by === "exit" ? outcome.status : 0));
-    const told = report(outcome, program, machine, syntax, firstLine);
-    if (outcome.by !== "stopped") {
-      const { status } = told;
-      const setup = [...program.code.values()].some((r) => r.start.line < firstLine);
-      keep({
+    const answer = report(outcome, program, machine, syntax, firstLine);
+    if (by === "stopped") return { answer };
+    const { status } = answer;
+    const setup = [...program.code.values()].some((r) => r.start.line < firstLine);
+    return {
+      answer,
+      left: {
         registers: { status, items: registers(machine, text, syntax, setup) },
         memory: { status, items: memory(machine, program, setup) },
-      });
-    }
-    return told;
+      },
+    };
   }
 
   /** Shows the machine after a run of the program: the last one, if `output` has not shown it. */
-  async function after(
-    output: keyof Last["results"],
-    { document, signal }: ProduceContext,
-  ): Promise<Result> {
-    let kept = last.get(document.uri);
-    if (kept?.text !== document.text || kept.shown.has(output)) {
-      const same = kept?.text === document.text ? kept : undefined;
-      const again = [...(same?.input ?? [])];
-      await run(document, same?.args ?? [], {
-        read: async () => again.shift() ?? null,
-        print: () => {},
-        signal,
-      });
-      kept = last.get(document.uri);
-    }
-    if (!kept) return { status: "error", items: [] };
-    kept.shown.add(output);
-    return kept.results[output];
+  async function after(output: keyof Left, context: ProduceContext): Promise<Result> {
+    const { document, signal } = context;
+    const left = await runs.after(output, context, ({ argv }, read) =>
+      run(document, argv, { read, print: () => {}, signal }),
+    );
+    return left?.[output] ?? { status: "error", items: [] };
   }
 
   return {
@@ -236,17 +194,19 @@ async function start({ syntax }: Config): Promise<Server> {
     sideBySide: ["run", "check", "registers", "memory", "listing"],
     produce: {
       run: (context) =>
-        run(
-          context.document,
-          context.argv ?? [],
-          { read: () => context.input(), print: context.print, signal: context.signal },
-          context.emit,
+        runs.run(context, ({ argv }, read) =>
+          run(
+            context.document,
+            argv,
+            { read, print: context.print, signal: context.signal },
+            context.emit,
+          ),
         ),
       check: (context) =>
         check(context, async () => {
           let output = "";
           let state: State | undefined;
-          const { items } = await run(
+          const { answer } = await run(
             context.document,
             [],
             {
@@ -261,7 +221,7 @@ async function start({ syntax }: Config): Promise<Server> {
               state = left(output);
             },
           );
-          return { items, ...(state ? { state } : {}) };
+          return { items: answer.items, ...(state ? { state } : {}) };
         }),
       registers: (context) => after("registers", context),
       memory: (context) => after("memory", context),

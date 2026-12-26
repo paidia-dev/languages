@@ -397,6 +397,7 @@ in
         (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
         ../../languages/assembled.ts
         ../../languages/ended.ts
+        ../../languages/last-run.ts
       ];
     in
     {

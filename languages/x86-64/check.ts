@@ -6,7 +6,7 @@
  *   node languages/x86-64/check.ts <x86-64> <x86-64-gas>
  *
  * The kit proves the workers answer; this proves what they answer: the four
- * outputs of one run, input and arguments, the calls of Linux, each way a program
+ * outputs of one run, input and arguments, also of a stopped run, the calls of Linux, each way a program
  * stops, runs at the same time, what is said of a text that does not assemble, and that
  * the help and the grammars cover the instructions. Whether an instruction does
  * what it should is reference.ts's.
@@ -55,14 +55,17 @@ interface Given {
   /** The document, if it is one that is there already. */
   uri?: string;
   host?: Awaited<ReturnType<typeof start>>;
+  /** Stops the program once it has printed. */
+  stopped?: boolean;
 }
 
 let count = 0;
 /** Opens a text and gives what produces its outputs, in the order of a run. */
 function program(syntax: Syntax, text: string, given: Given = {}) {
-  const { stdin, argv, tests, firstLine = 0, host = workers[syntax] } = given;
+  const { stdin, argv, tests, firstLine = 0, host = workers[syntax], stopped } = given;
   const uri = host.open(text, { uri: given.uri ?? `playground:///check/p${++count}` });
   return async (output: string): Promise<Produced> => {
+    const stop = new AbortController();
     const { status, items } = await host.produce(
       {
         output,
@@ -72,7 +75,12 @@ function program(syntax: Syntax, text: string, given: Given = {}) {
         ...(argv === undefined || output !== "run" ? {} : { argv }),
         ...(tests === undefined || output !== "check" ? {} : { tests }),
       },
-      { timeoutMs: 60_000 },
+      {
+        timeoutMs: 60_000,
+        ...(stopped && output === "run"
+          ? { signal: stop.signal, onItems: () => stop.abort() }
+          : {}),
+      },
     );
     const of = <T>(kind: string) =>
       items.filter((i: Item) => i.kind === kind).map((i: Item) => i.data as T);
@@ -369,6 +377,28 @@ const READS = "xor eax, eax\nxor edi, edi\nmov esi, b\nmov edx, 1\nsyscall\nmovz
       (r) => r.tables[0]?.includes("rbx 0x6b 107") && r.tables[0].includes("r12 0x3 3"),
     ),
     () => ({ late, later }),
+  );
+  // It stops while it sleeps, after its input.
+  const cut = program(
+    "nasm",
+    nasm(
+      `mov rbx, [rsp]\nmov rsi, b\nmov edx, 8\nsyscall\nmov r12, rax\nmov eax, 1\nmov edi, 1\nsyscall\nmov eax, 35\nmov edi, nap\nxor esi, esi\nsyscall`,
+      "section .bss\nb: resb 8\nsection .data\nnap: dq 0, 300000000\n",
+    ),
+    { stdin: "hey\n", argv: ["one", "two"], stopped: true },
+  );
+  const { name } = await cut("run").then(
+    () => ({ name: "it ended" }),
+    (error: Error) => error,
+  );
+  const [left, held] = [await cut("registers"), await cut("memory")];
+  expect(
+    "also of one that was stopped",
+    name === "AbortError" &&
+      left.tables[0]?.includes("rbx 0x3 3") === true &&
+      left.tables[0].includes("r12 0x4 4") &&
+      held.tables[0]?.includes("0x402010 b 0x0a796568 175727976") === true,
+    () => ({ name, left, held }),
   );
   const args = await program(
     "nasm",
