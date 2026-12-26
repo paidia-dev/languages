@@ -53,7 +53,7 @@ interface Produces {
   output?: string;
   options?: Record<string, string>;
   text: string;
-  /** The status, then texts of the items. */
+  /** The status, then texts of the items, and the lines that they link to, from 0. */
   want: string[];
   not?: string[];
   /** The line of its diagnostic, from 0. */
@@ -404,7 +404,7 @@ ${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(
       "%c = icmp eq i32 %v, 0",
       "br i1 %c, label %a, label %b",
     ).replace(/\}\n$/, "a:\n  ret i32 0\nb:\n  ret i32 1\n}\n"),
-    want: ["error", "4:", "undefined behaviour", "poison"],
+    want: ["error", "4:", "undefined behaviour", "poison", "from line 3"],
   },
   {
     name: "a null pointer in a function of the library",
@@ -564,7 +564,8 @@ for (const { name, output = "run", options, text, want, not, line } of cases) {
     TIMEOUT,
   );
   run.notify("textDocument/didClose", { textDocument: { uri } });
-  const got = [status, ...datas(items)].join("\n");
+  const links = items.flatMap(({ source }) => (source ? [`from line ${source.start.line}`] : []));
+  const got = [status, ...datas(items), ...links].join("\n");
   // Colours, and the code's own quotes.
   expect(`${output}: ${name}`, got.replaceAll(/\\u001b\[\d*m/g, ""), want, not);
   if (line === undefined) continue;

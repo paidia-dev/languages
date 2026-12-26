@@ -26,8 +26,12 @@ function fake(answers: Record<string, string>, enabled: string[] = []) {
   return { engine, asked };
 }
 
-async function part(solve: Solve, name: Part, signal = new AbortController().signal) {
-  const items: Item[] = [];
+async function part(
+  solve: Solve,
+  name: Part,
+  signal = new AbortController().signal,
+  items: Item[] = [],
+) {
   const steps: string[] = [];
   const status = await solve.read(
     name,
@@ -73,6 +77,10 @@ test("a core with its assertions and a proof, or how to have them", async () => 
   expect((await part(given, "proof")).shown).toEqual([
     { language: "smtlib", text: "((proof false))" },
   ]);
+  // Each links to its check-sat.
+  const linked: Item[] = [];
+  for (const name of ["core", "proof"] as const) await part(given, name, undefined, linked);
+  expect(linked.map(({ source }) => source?.start.line)).toEqual([1, 1]);
   const unset = new Solve(fake(answers).engine, text, 0);
   expect((await part(unset, "core")).shown).toEqual([
     "No unsat core: write (set-option :produce-unsat-cores true) at the start of the script.\n",

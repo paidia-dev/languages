@@ -27,7 +27,7 @@ interface Produces {
   output?: string;
   options?: Record<string, string>;
   text: string;
-  /** The status, then texts of the items. */
+  /** The status, then texts of the items and of the places they link to. */
   want: string[];
 }
 
@@ -60,7 +60,7 @@ int main() { printf("before"); return deep(0); }
   {
     name: "a null pointer is undefined behaviour, with its place",
     text: "int main(int argc, char **argv) {\n  int *p = argc > 5 ? &argc : 0;\n  return *p;\n}\n",
-    want: ["error", "3:10", "null pointer"],
+    want: ["error", "3:10", "null pointer", '"source":{"start":{"line":2,"character":9}'],
   },
   {
     name: "an exit status other than 0 is an error",
@@ -367,7 +367,8 @@ for (const { name, output = "run", options, text, want } of [...both, ...own[id]
     TIMEOUT,
   );
   run.notify("textDocument/didClose", { textDocument: { uri } });
-  expect(name, [status, ...items.map((i) => JSON.stringify(i.data))].join("\n"), want);
+  const said = items.map(({ data, source }) => JSON.stringify({ data, source }));
+  expect(name, [status, ...said].join("\n"), want);
 }
 
 if (id === "cpp") {
@@ -428,7 +429,10 @@ for (const [output, text] of [
   expect(
     `${output}: the texts count the reader's lines, not the hidden ones`,
     await texts(output, "playground:///check/hidden", text, 3),
-    [await texts(output, "playground:///check/shown", text, 0)],
+    [
+      await texts(output, "playground:///check/shown", text, 0),
+      ...(output === "run" ? ["signed integer overflow"] : []),
+    ],
   );
 
 // Two playgrounds of a page have one worker.
