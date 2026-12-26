@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -82,6 +83,17 @@ test("Uiua runs a program, draws a picture, completes names to glyphs and shows 
   const again = await run("again", "F 0\n");
   expect(again.text).toContain("Unknown identifier `F`");
   expect(again.kinds).toContain("application/vnd.playground.diagnostics+json");
+
+  await expectVerdicts(page, "uiua", "playground:///uiua/check.ua", {
+    code: "Total ← /×\n",
+    tests: '┌─╴test\n  ⍤⤙≍ 1 Total [1] # one\n  ⍤⤙≍ 3 Total 1_2\n  ⍤⤙≍ 1 Total "ab"\n└─╴\n',
+    verdicts: [
+      "ok one",
+      "FAIL ⍤⤙≍ 3 Total 1_2: got 2",
+      'FAIL ⍤⤙≍ 1 Total "ab": Cannot multiply character and character',
+    ],
+    places: ["1 Cannot multiply character and character"],
+  });
 
   await expectLongPrint(page, "uiua", "playground:///uiua/long.ua", `&p ↯${LONG}@x\n`);
 

@@ -10,13 +10,16 @@
 #                            name, definition, every example
 #   checks.uiua-input        the reader's input and arguments, an error's place, also after lines the
 #                            reader does not see, `&exit' (languages/uiua/input.check.ts)
-#   checks.uiua-tests        `cargo test', natively: the editor runs nothing, UTF-16 columns, and
+#   checks.uiua-tests        a page's tests: the lines that assert, in test blocks or not
+#                            (languages/uiua/tests.check.ts, L67)
+#   checks.uiua-engine       `cargo test', natively: the editor runs nothing, UTF-16 columns, and
 #                            the checked-in grammar is the one the interpreter's list prints
 #
 # Two workers (the framework's docs/protocol.md §3) on one module:
 #   lsp   compiles the document, never runs it: errors and advice, hover from Uiua's own docs,
 #         completion that puts the glyph for a name, definitions, and its formatter.
-#   run   runs it with no files, sound, network or processes: what it prints, then the stack.
+#   run   runs it with no files, sound, network or processes: what it prints, then the stack; and a
+#         page's tests of it.
 #
 # What is pinned and why:
 #   - uiua is `=0.19.1' (crates.io, MIT), the newest release (0.20 is in development);
@@ -41,6 +44,9 @@
 }:
 let
   root = ../../languages/uiua;
+
+  # A page's tests (L67).
+  tests = import ./_tests.nix;
 
   runOutput = {
     id = "run";
@@ -69,7 +75,7 @@ let
       inherit (self.packages.${system}) uiua-notices uiua-workers;
       source = {
         name = "Uiua";
-        description = "Uiua ${locked "uiua"} in your browser: array programs in glyphs you type by name, run by Uiua's own interpreter on WebAssembly, with arrays drawn and pictures shown. Its test blocks do not run.";
+        description = "Uiua ${locked "uiua"} in your browser: array programs in glyphs you type by name, run by Uiua's own interpreter on WebAssembly, with arrays drawn and pictures shown.";
         aliases = [ "ua" ];
         extensions = [ ".ua" ];
         version = locked "uiua";
@@ -113,7 +119,10 @@ let
             ];
           }
         ];
-        outputs = [ runOutput ];
+        outputs = [
+          runOutput
+          (tests.output 20000)
+        ];
         examples = [
           {
             name = "Glyphs";
@@ -130,6 +139,7 @@ let
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
           }
+          (tests.example "ua")
           {
             name = "Shapes that differ";
             path = "examples/error.ua";
@@ -242,6 +252,7 @@ in
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
             ../../languages/ended.ts
+            tests.shared
           ];
           nativeBuildInputs = [ wasm-bindgen ];
           script = ''
@@ -296,7 +307,12 @@ in
           script = "node languages/uiua/input.check.ts ${uiua}";
         };
 
-        uiua-tests =
+        uiua-tests = tests.check config {
+          id = "uiua";
+          package = uiua;
+        };
+
+        uiua-engine =
           let
             # Unoptimized: the release profile's link-time optimization takes minutes, the tests none.
             testArgs = commonArgs // {

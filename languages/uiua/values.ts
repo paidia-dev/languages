@@ -41,10 +41,15 @@ export function remarkItems({ report, exit, diagnostics }: Outcome, firstLine: n
       id: "end",
       data: { stream: "stderr", text: `${text}\n` },
     });
+  return [...items, ...errorItems(diagnostics, firstLine)];
+}
+
+/** The diagnostics, `firstLine` lines further down in the document. */
+export function errorItems(diagnostics: Diagnostic[], firstLine: number): Item[] {
+  if (diagnostics.length === 0) return [];
   const down = (at: Position) => ({ ...at, line: at.line + firstLine });
   const placed = diagnostics.map(
     (d): Diagnostic => ({ ...d, range: { start: down(d.range.start), end: down(d.range.end) } }),
   );
-  if (placed.length > 0) items.push({ kind: DIAGNOSTICS, data: placed });
-  return items;
+  return [{ kind: DIAGNOSTICS, data: placed }];
 }

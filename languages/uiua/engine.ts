@@ -20,6 +20,19 @@ export interface Outcome {
   diagnostics: Diagnostic[];
 }
 
+/** What a page's tests left (engine/src/check.rs). */
+export interface Checked {
+  /** Whether the tests ran. */
+  ok: boolean;
+  /** The status the program or a test gave to `&exit`, which leaves nothing else. */
+  exit?: number;
+  /** Why they did not, where that is their own mistake, or the program's. */
+  tests?: string;
+  report?: string;
+  /** The errors at places of the text the reader sees. */
+  diagnostics: Diagnostic[];
+}
+
 interface Editor {
   diagnostics(): string;
   hover(line: number, character: number): string | undefined;
@@ -40,6 +53,7 @@ interface Bindings {
     stdin: string,
     write: (stream: number, text: string) => void,
   ): string;
+  check(hidden: string, text: string, tests: string, tell: (line: string) => void): string;
 }
 
 declare const makeGlue: () => Bindings;
@@ -65,6 +79,8 @@ export interface Engine {
     stdin: string,
     write: (stream: number, text: string) => void,
   ): Outcome;
+  /** Runs a page's tests after them. `tell` gets the lines that `Report` reads (../checks.ts). */
+  check(hidden: string, text: string, tests: string, tell: (line: string) => void): Checked;
 }
 
 export async function loadEngine(): Promise<Engine> {
@@ -106,6 +122,14 @@ export async function loadEngine(): Promise<Engine> {
       } catch (error) {
         if (typeof error !== "number") throw error;
         return { ok: error === 0, exit: error, values: [], report: null, diagnostics: [] };
+      }
+    },
+    check(hidden, text, tests, tell) {
+      try {
+        return JSON.parse(guarded((b) => b.check(hidden, text, tests, tell))) as Checked;
+      } catch (error) {
+        if (typeof error !== "number") throw error;
+        return { ok: false, exit: error, diagnostics: [] };
       }
     },
   };

@@ -2469,8 +2469,8 @@ Each package here wires in what the language's own project already runs in the b
   `&exit` ends the run with its status. A value that a page's hidden lines left is not shown,
   unless the reader's code takes it: the hidden lines are compiled first, on their own.
 - **Pictures the website shows and this does not:** animations (`&gifs`, `&ap`), which Uiua refuses in
-  its own words, and arrays of complex numbers. **Amended** by L87: `&ims` shows its picture. A report of the `test` blocks could be an output of
-  its own.
+  its own words, and arrays of complex numbers. **Amended** by L87: `&ims` shows its picture. A report of the tests is an output of
+  its own (L92).
 - **What a program reaches:** its output, the reader's input (`&sc`, `&rs`, `&ru`), the arguments
   (`&args`), the clock and random numbers. Files, processes, network and sound are refused in
   Uiua's own words. `&sl` waits by the clock, as a worker cannot block. Calls nest 100 deep as in
@@ -4910,6 +4910,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 | Ruby | Minitest: the methods `test_…` of a `Minitest::Test`, `describe` and `it`, `setup`, `skip` | RSpec; Minitest's plugins, benchmarks and parallel tests |
 | Scheme | `(chibi test)`: `test`, `test-assert`, `test-not`, `test-error`, `test-values`, in a `test-group` or not | SRFI 64, whose failures lose the error's message; a place in the code for an error |
+| Uiua (L92) | a line whose assertion `⍤` comes last, in a `test` block or not, as `uiua test` takes it; its comment is its name | what was expected: a failure gives the value beside the assertion |
 
 - **What runs before the tests.** Python's top level does, as on import: `__name__` is `main`, so what
   stands under `if __name__ == "__main__":` does not run. Ruby's does, but for `if __FILE__ == $0`.
@@ -6065,6 +6066,11 @@ reader saw the files, and an `import` of one failed.
     (`languages/erlang/beam/playground_eunit.erl`) tells the worker of each test as it ends. Each runs in a process of
     its own, so one that is killed fails alone. A generator's tests share one: EUnit drops those after a killed one, which its verdict says. A test that stops the virtual machine (`halt`) has
     failed, and those after it do not run. EUnit's limit of 5 s for a test is a thousandfold here: the page has one.
+  - **Uiua: assertions.** Uiua's own compiler marks the lines of a file that are tests. The program runs first, and
+    its names and what it left on the stack are there for them. `uiua test` counts the assertions that hold;
+    here each line has a verdict, and one that fails or stops with an error does not end the others. A `⍤⤙≍ expected got`
+    that fails says what came. The program's own `test` blocks do not run, as with `uiua run`. The check of the engine's Rust,
+    `checks.uiua-tests` before, is `checks.uiua-engine`.
   - **Nix: `lib.runTests`.** The tests' file gives it a set of `{ expr, expected }`, or gives the set itself, and
     imports the reader's text as `./main.nix`. `runTests` names only the tests that fail, and one
     error ends them all. So the worker compares them, by the same rule and in the file's order, and starts Nix again

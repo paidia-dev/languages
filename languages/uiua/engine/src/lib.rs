@@ -1,10 +1,12 @@
 //! Uiua as the two workers of its package use it: `Editor` answers what the language worker
-//! asks (diagnostics, hover, completion, definitions, formatting), `run` evaluates a program.
+//! asks (diagnostics, hover, completion, definitions, formatting), `run` evaluates a program, `check` a
+//! page's tests of one.
 //! Values cross as JSON; wasm-bindgen writes the glue (`--target no-modules`).
 
 use wasm_bindgen::prelude::*;
 
 pub mod backend;
+pub mod check;
 pub mod editor;
 pub mod grammar;
 pub mod image;
@@ -75,6 +77,16 @@ pub fn run(
     let write = write.clone();
     run::run(hidden, text, arguments, stdin, move |stream, text| {
         let _ = write.call2(&JsValue::NULL, &JsValue::from(stream), &JsValue::from(text));
+    })
+    .to_string()
+}
+
+/// Runs a page's tests of a program. `tell(line)` gets what becomes of each as it ends; the answer is
+/// JSON (`check::check`). `&exit` throws, as in `run`.
+#[wasm_bindgen]
+pub fn check(hidden: &str, text: &str, tests: &str, tell: &js_sys::Function) -> String {
+    check::check(hidden, text, tests, |line| {
+        let _ = tell.call1(&JsValue::NULL, &JsValue::from(line));
     })
     .to_string()
 }

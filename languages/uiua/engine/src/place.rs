@@ -57,6 +57,45 @@ pub fn diagnostic(text: &str, span: &CodeSpan, severity: u32, message: &str) -> 
 /// What the text is called that holds the lines the reader does not see.
 const SETUP: &str = "setup.ua";
 
+/// What a page's tests are called (check.rs).
+pub const TESTS: &str = "tests.ua";
+
+/// The line of the tests that a span is in, counted from 0: they are the third text compiled.
+pub fn line_of_tests(span: &Span) -> Option<usize> {
+    let Span::Code(span) = span else { return None };
+    match &span.src {
+        InputSrc::Str(2) => Some(span.start.line as usize - 1),
+        InputSrc::Macro(call) => line_of_tests(&Span::Code((**call).clone())),
+        _ => None,
+    }
+}
+
+/// The error's own words, without its place.
+pub fn message(error: &UiuaError) -> String {
+    match &*error.kind {
+        UiuaErrorKind::Parse(errors, _) if !errors.is_empty() => errors[0].value.to_string(),
+        UiuaErrorKind::Run { message, .. } => message.value.clone(),
+        UiuaErrorKind::Throw(value, ..) => value.format(),
+        _ => error.to_string(),
+    }
+}
+
+/// An error in the page's tests: its line there and its words.
+pub fn told(error: &UiuaError) -> String {
+    let span = match &*error.kind {
+        UiuaErrorKind::Parse(errors, _) => errors.first().map(|e| &e.span),
+        UiuaErrorKind::Run { message, .. } => match &message.span {
+            Span::Code(span) => Some(span),
+            Span::Builtin => None,
+        },
+        _ => None,
+    };
+    match span {
+        Some(span) => format!("line {}: {}", span.start.line, message(error)),
+        None => message(error),
+    }
+}
+
 /// The LSP diagnostic of a remark of the compiler's.
 pub fn remark(text: &str, remark: &Diagnostic) -> Option<Json> {
     let Span::Code(span) = &remark.span else {
@@ -189,6 +228,7 @@ impl<'a> Split<'a> {
     fn code(&self, mut span: CodeSpan) -> CodeSpan {
         match &span.src {
             InputSrc::Str(0) => span.src = InputSrc::File(Path::new(SETUP).into()),
+            InputSrc::Str(2) => span.src = InputSrc::File(Path::new(TESTS).into()),
             InputSrc::Str(1) => {
                 span.src = InputSrc::Str(0);
                 span.start = self.loc(span.start);

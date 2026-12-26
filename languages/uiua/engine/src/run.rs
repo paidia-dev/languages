@@ -1,10 +1,11 @@
 //! A run, as `uiua run` does one: the program's output as it comes, then what is left on the stack,
-//! line by line as the program's lines left it. The lines of test blocks do not run.
+//! line by line as the program's lines left it. The lines of test blocks do not run: those are for
+//! a page's tests (check.rs).
 
 use std::{mem::take, sync::Arc};
 
 use serde_json::{Value as Json, json};
-use uiua::{Compiler, RunMode, SysBackend, Uiua};
+use uiua::{Compiler, Node, RunMode, SysBackend, Uiua, UiuaResult};
 
 use crate::{
     backend::{Backend, STDERR},
@@ -14,6 +15,20 @@ use crate::{
 
 /// How deep a program's functions may call each other. Uiua's own limit in a browser is 20.
 const RECURSION_LIMIT: usize = 100;
+
+/// Compiles `text` after what was compiled before it. The answer is what runs it.
+pub fn compile(compiler: &mut Compiler, text: &str) -> UiuaResult<Node> {
+    compiler.load_str(text)?;
+    Ok(take(&mut compiler.assembly_mut().root))
+}
+
+/// What a program runs on.
+pub fn runtime(backend: Arc<dyn SysBackend>, arguments: Vec<String>) -> Uiua {
+    Uiua::with_backend(backend)
+        .with_file_path("main.ua")
+        .with_args(arguments)
+        .with_recursion_limit(RECURSION_LIMIT)
+}
 
 /// Runs `hidden`, the page's lines before the reader's code, and `text`, that code. The answer has
 /// `ok`; `values`, each `{ text }` or `{ svg }`, without those that the hidden lines left and
@@ -31,19 +46,12 @@ pub fn run(
     let shared: Arc<dyn SysBackend> = backend.clone();
     let mut compiler = Compiler::with_backend(shared.clone());
     compiler.mode(RunMode::Normal);
-    let mut runtime = Uiua::with_backend(shared)
-        .with_file_path("main.ua")
-        .with_args(arguments)
-        .with_recursion_limit(RECURSION_LIMIT);
+    let mut runtime = runtime(shared, arguments);
     let split = Split::new(hidden, text);
 
     let mut diagnostics = Vec::new();
-    let compiled = (|| {
-        compiler.load_str(split.first())?;
-        let setup = take(&mut compiler.assembly_mut().root);
-        compiler.load_str(&split.second())?;
-        Ok((setup, take(&mut compiler.assembly_mut().root)))
-    })();
+    let compiled = compile(&mut compiler, split.first())
+        .and_then(|setup| Ok((setup, compile(&mut compiler, &split.second())?)));
     for remark in compiler.take_diagnostics() {
         let remark = split.remark(remark);
         // Of a hidden line, there is nothing for the reader to change.
