@@ -1,9 +1,12 @@
+import type { TextDocument } from "@paidia/worker";
 import { describe, expect, it } from "vitest";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
   lineMessage,
+  ofDocument,
   programError,
+  textMessages,
   toCharacter,
   toColumn,
 } from "./messages.ts";
@@ -98,6 +101,69 @@ describe("a diagnostic's message", () => {
     ["one without a place", "<no location info>: error: [x] is wrong\n", "[x] is wrong"],
   ])("holds GHC's sentence: %s", (_, rendered, expected) => {
     expect(message(rendered)).toBe(expected);
+  });
+});
+
+describe("the files beside the code", () => {
+  const text = "module Main where\nimport qualified Shapes.Square as S\nimport Shapes\n";
+  const document = {
+    text,
+    firstLine: 0,
+    codeStart: 0,
+    codeEnd: text.length,
+    files: [
+      { name: "Shapes.hs", text: "" },
+      { name: "Shapes/Square.hs", text: "" },
+    ],
+  } as unknown as TextDocument;
+  const at = (file: string, severity: "error" | "warning" = "error") => ({
+    severity,
+    file,
+    message: "wrong",
+    span: { startLine: 4, startColumn: 1, endLine: 4, endColumn: 2 },
+  });
+
+  it("have their errors where the document imports them", () => {
+    const found = ofDocument(
+      [at("Shapes.hs"), at("Shapes/Square.hs"), at("Shapes.hs", "warning")],
+      document,
+    );
+    expect(found.map(({ range, message }) => [range.start, message])).toEqual([
+      [{ line: 2, character: 7 }, "Shapes.hs:4: wrong"],
+      [{ line: 1, character: 17 }, "Shapes/Square.hs:4: wrong"],
+    ]);
+  });
+});
+
+describe("textMessages", () => {
+  it("reads the mistakes that GHC says as text", () => {
+    const said = [
+      "",
+      "./Other.hs: error: [GHC-92213]",
+      "    Module graph contains a cycle:",
+      "      module `A' (./A.hs)",
+      "Main.hs:1:8: error: [GHC-58481] parse error on input `3'",
+      "",
+    ].join("\n");
+    expect(textMessages(said)).toEqual([
+      {
+        severity: "error",
+        file: "Other.hs",
+        code: 92213,
+        message: "Module graph contains a cycle:\n  module `A' (A.hs)",
+      },
+      {
+        severity: "error",
+        file: "Main.hs",
+        code: 58481,
+        message: "parse error on input `3'",
+        span: { startLine: 1, startColumn: 8, endLine: 1, endColumn: 8 },
+      },
+    ]);
+  });
+  it("leaves a program's own words", () => {
+    expect(textMessages("Main.hs: no\n  such thing")).toEqual([]);
+    expect(textMessages("")).toEqual([]);
   });
 });
 

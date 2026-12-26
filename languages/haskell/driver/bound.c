@@ -21,5 +21,6 @@ HsInt playground_waits(StgTSO *thread) {
   }
 }
 
-/* The directory a program starts in: the one of the reader's file, whose messages name it without. */
-void playground_home(void) { (void)!chdir("/tmp"); }
+/* The directory a program starts in: the one of the reader's file, whose messages name it without, and of
+   the files beside it (`HOME` in worker.ts). */
+void playground_home(void) { (void)!chdir("/tmp/code"); }

@@ -158,11 +158,13 @@ The run of a language that is not here takes neither yet; `docs/plan.md` L15 say
 
 A page can give a playground files beside the code, which the reader can open there (the framework's
 `docs/playgrounds.md`). The runs of these languages and their editors both read them. What is wrong in
-such a file is said in the code, where it names the file. A playground of a language that is not here is one file.
+such a file is said in the code, where it names the file. A file with the code's own name (`main.py`) is not read. HTML, CSS,
+Zig, R, Nix, Shell, Elpi, Abella and Typst read the files too. A playground of any other language is one file.
 
 | Language | What a program does with a file |
 |---|---|
 | C, C++ | `#include "greet.h"`; in C a `greet.c`, in C++ a `greet.cpp` (`.cc`, `.cxx`) is compiled and linked with the program at a run, and its errors stand in the output; `#embed "stock.txt"` and `fopen("stock.txt")` for any |
+| Haskell | `import Shapes.Round` for `Shapes/Round.hs`; `readFile "stock.txt"` for any |
 | Java | the classes of a `.java` file, in the unnamed package or, from `shapes/Round.java`, in `package shapes`; `Files.readString(Path.of("stock.txt"))` for any other |
 | JavaScript, TypeScript | `import { greet } from "./greet.js"` (in TypeScript also for `greet.ts`), a `.json` file for its value; the name is written out, also in `import(…)`; two files cannot import each other, but for `import(…)` |
 | Python | `import greet` for `greet.py`, `import shapes.round` for `shapes/round.py`; `open("stock.csv")` for any |

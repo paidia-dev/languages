@@ -6026,3 +6026,11 @@ reader saw the files, and an `import` of one failed.
 - **Prolog** stays one file. A program that consults or includes one that is not there now hears so in SWI-Prolog's words.
   Its library for the web looked for the file beside the page and failed on the page's address, which a worker does
   not have. A goal with `:=`, which calls JavaScript in the page, is told that there is none.
+- **Haskell.** Each request makes the program's directory anew with the files, and GHC finds their modules there, for a splice
+  too. Its errors are told at the import of the module, else at the document's start; warnings are left out. A program
+  no longer finds what an earlier one wrote. A literate module (`.lhs`) does not work, as GHC starts a program to read it.
+  A page's tests find the modules after their own `Program`, `Tests` and `Test.HUnit`.
+  A mistake that ends GHC before it compiles a module (`import 3`, an unknown extension, a circle of modules) comes as text,
+  not as JSON, and is marked all the same.
+- **One file.** `cp.mkLanguage` (`modules/flake-module.nix`) ends the description of every package that does not say
+  `readsFiles` with "A playground is one file.", so the two cannot part. A package's source does not write it.

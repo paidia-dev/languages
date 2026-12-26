@@ -1,9 +1,10 @@
 {
   "name": "Haskell",
   "version": "GHC 9.14.1.20261206",
-  "description": "Haskell: GHC 9.14 compiled to WebAssembly runs in your browser. It compiles your program and runs it in its bytecode interpreter. That takes about 1 GB of memory, perhaps too much for a phone.",
+  "description": "Haskell: GHC 9.14 compiled to WebAssembly runs in your browser. It compiles your program, with the modules in files beside the code, and runs it in its bytecode interpreter. That takes about 1 GB of memory, perhaps too much for a phone.",
   "aliases": ["hs"],
   "extensions": [".hs"],
+  "readsFiles": true,
   "grammar": {
     "scopeName": "source.haskell",
     "path": "haskell.tmLanguage.json"
@@ -74,6 +75,15 @@
       "path": "examples/input.hs",
       "expected": "examples/input.expected",
       "stdin": "examples/input.stdin"
+    },
+    {
+      "name": "Files beside the code",
+      "path": "examples/files.hs",
+      "expected": "examples/files.expected",
+      "files": [
+        { "path": "Inventory.hs", "source": "examples/Inventory.hs" },
+        { "path": "stock.txt", "source": "examples/stock.txt" }
+      ]
     },
     {
       "name": "Tests",

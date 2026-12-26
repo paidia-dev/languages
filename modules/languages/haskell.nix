@@ -38,6 +38,8 @@
 #                             programs the kit cannot take (languages/haskell/check.ts)
 #   checks.haskell-packages   a program per library in a package with `lens'
 #                             and `optics' (languages/haskell/packages.check.ts)
+#   checks.haskell-files      modules and texts beside the code in a run, a page's
+#                             tests and the editor (languages/haskell/files.check.ts; L91)
 #   checks.haskell-tests      a page's tests: their verdicts, an exception, a loop
 #                             (languages/haskell/tests.check.ts; L67)
 #   checks.haskell-stop       what a stopped program, or one that ended, leaves
@@ -75,6 +77,7 @@
   ...
 }:
 let
+  files = import ./_files.nix;
   tests = import ./_tests.nix;
   manifest = lib.importJSON ../../languages/haskell/source.json;
 
@@ -171,7 +174,7 @@ let
           }
         } $out/haskell.SOURCE.txt
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
-        cp ${../../languages/haskell/examples}/*.{hs,expected,stdin} $out/examples/
+        cp ${../../languages/haskell/examples}/*.{hs,expected,stdin,txt} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
         cp ${
           pkgs.writeText "ghc-options.json" (builtins.toJSON { inherit flags fileName; })
@@ -265,6 +268,7 @@ in
             ../../languages/own-names.ts
             tests.shared
             ../../languages/ended.ts
+            files.shared
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/haskell)
@@ -348,6 +352,15 @@ in
             character = 14;
             label = "putStrLn";
           };
+          documentContext = {
+            text = "import Square (square)\n\nmain :: IO ()\nmain = print (square 3)\n";
+            files = [
+              {
+                name = "Square.hs";
+                text = "module Square where\n\nsquare :: Int -> Int\nsquare n = n * n\n";
+              }
+            ];
+          };
           waits.text = ''
             import Control.Concurrent (threadDelay)
 
@@ -366,6 +379,11 @@ in
         haskell-packages = nodeCheck "check-haskell-packages" ''
           node languages/haskell/packages.check.ts ${config.packages.haskell-lens-optics}
         '';
+
+        haskell-files = files.check config {
+          id = "haskell";
+          package = config.packages.haskell;
+        };
 
         haskell-tests = tests.check config {
           id = "haskell";

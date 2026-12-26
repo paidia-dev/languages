@@ -13,8 +13,9 @@
 --   run(ghcArgs, source, argv)             compile the module and run its `main'
 --   compile(ghcArgs, source)               compile the module, run nothing
 --   hover(ghcArgs, source, line, column)   the type at a position, as markdown
---   define(ghcArgs, source, line, column)  where the module defines the name at a
---                                          position, as JSON: [name, line, column]
+--   define(ghcArgs, source, line, column)  where the module, or one beside it, defines the
+--                                          name at a position, as JSON:
+--                                          [file, name, line, column]
 --   complete(ghcArgs, source, line, column)
 --                                          the names in scope at a position, as
 --                                          a JSON array of
@@ -377,7 +378,8 @@ query session dflags0 file none k js_args js_src line column = do
       then pure none
       else do
         graph <- getModuleGraph
-        case mgModSummaries graph of
+        -- Not a module of a file beside it.
+        case [ms | ms <- mgModSummaries graph, ml_hs_file (ms_location ms) == Just file] of
           ms : _ -> do
             tm <- typecheckModule =<< parseModule ms
             k line column ms tm
@@ -426,7 +428,7 @@ definedAt line column ms tm = case tm_renamed_source tm of
             Right n <- M.keys (nodeIdentifiers i)
           ]
         place n s =
-          "[" ++ jsonString name ++ "," ++ show (srcSpanStartLine s - 1) ++ "," ++ show at ++ "]"
+          "[" ++ jsonString (unpackFS (srcSpanFile s)) ++ "," ++ jsonString name ++ "," ++ show (srcSpanStartLine s - 1) ++ "," ++ show at ++ "]"
           where
             name = occNameString (nameOccName n)
             alone = srcSpanStartLine s == srcSpanEndLine s && srcSpanEndCol s - srcSpanStartCol s == length name

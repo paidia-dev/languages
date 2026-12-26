@@ -39,7 +39,7 @@ function expect(name: string, condition: boolean, detail: () => string) {
   const got = await run(
     "import System.Directory\nmain :: IO ()\nmain = getCurrentDirectory >>= putStrLn\n",
   );
-  expect("the first import of a library that uses C's", got.text === "/tmp\n", () =>
+  expect("the first import of a library that uses C's", got.text === "/tmp/code\n", () =>
     JSON.stringify(got),
   );
 }
@@ -65,9 +65,9 @@ function expect(name: string, condition: boolean, detail: () => string) {
   );
 }
 
-// Not a page's tests, beside the code they are for; nor the example that reads its input, which the kit runs.
+// Not a page's tests, beside the code they are for; nor the examples with an input or files, which the kit runs.
 const names = (await readdir(examples))
-  .filter((f) => f.endsWith(".hs") && !f.endsWith(".tests.hs") && f !== "input.hs")
+  .filter((f) => /^(?!files\.)[a-z].*\.hs$/.test(f) && !f.endsWith(".tests.hs") && f !== "input.hs")
   .map((f) => f.slice(0, -3));
 for (const name of names.sort()) {
   const code = await readFile(join(examples, `${name}.hs`), "utf8");

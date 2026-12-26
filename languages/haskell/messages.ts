@@ -10,7 +10,8 @@
  * character. GHC counts a column in code points, and advances a tab to the
  * next multiple of 8; LSP counts UTF-16 units (`toCharacter`, `toColumn`).
  */
-import type { Diagnostic } from "@paidia/worker";
+import type { Diagnostic, TextDocument } from "@paidia/worker";
+import { escaped, inFile, type Mistake } from "../beside.ts";
 
 export interface GhcDiagnostic {
   severity: "error" | "warning";
@@ -63,6 +64,42 @@ export function toColumn(line: string, character: number): number {
   return col + Math.max(0, character - at);
 }
 
+/** A file's name as the page has it: GHC finds a module beside the program as `./Answer.hs`. */
+export const plain = (file: string) => file.replace(/^\.\//, "");
+
+const TEXT =
+  /^(\S+?)(?::(\d+):(\d+)(?:-(\d+))?|:\((\d+),(\d+)\)-\((\d+),(\d+)\))?: error: \[GHC-(\d+)\]\s*([\s\S]*)$/;
+
+/**
+ * What GHC says as text, though asked for JSON: the mistakes that end it before it compiles a module, in what
+ * stands before the module's own code or in how the modules import each other. None if the text is another.
+ */
+export function textMessages(stderr: string): GhcDiagnostic[] {
+  const found: GhcDiagnostic[] = [];
+  for (const said of stderr.trim().split(/\n+(?=\S)/)) {
+    const [, file, line, column, end, l1, c1, l2, c2, code, text] = TEXT.exec(said) ?? [];
+    if (file === undefined || text === undefined) return [];
+    const message: GhcDiagnostic = {
+      severity: "error",
+      file: plain(file),
+      code: Number(code),
+      message: text.replace(/^ {4}/gm, "").replaceAll("(./", "(").trim(),
+    };
+    const startLine = Number(line ?? l1);
+    const startColumn = Number(column ?? c1);
+    if (startLine > 0)
+      message.span = {
+        startLine,
+        startColumn,
+        endLine: Number(l2 ?? startLine),
+        // As in JSON, one past the last character; an empty span marks the word.
+        endColumn: Number(end ?? c2 ?? startColumn - 1) + 1,
+      };
+    found.push(message);
+  }
+  return found;
+}
+
 /** The diagnostic a stderr line carries, or undefined for any other line. */
 export function lineMessage(line: string): GhcDiagnostic | undefined {
   if (!line.startsWith('{"version"')) return undefined;
@@ -89,7 +126,7 @@ export function lineMessage(line: string): GhcDiagnostic | undefined {
   if (isRecord(span)) {
     const start = position(span["start"]);
     const end = position(span["end"]);
-    if (typeof span["file"] === "string") result.file = span["file"];
+    if (typeof span["file"] === "string") result.file = plain(span["file"]);
     if (start && end)
       result.span = {
         startLine: start[0],
@@ -149,6 +186,31 @@ export function diagnosticsOf(messages: GhcDiagnostic[], text: string): Diagnost
       ...common,
     };
   });
+}
+
+/**
+ * GHC's diagnostics on a document and the files beside it; of the files their errors alone, each file's as
+ * one, where the document imports its module.
+ */
+export function ofDocument(messages: GhcDiagnostic[], document: TextDocument): Diagnostic[] {
+  const own: GhcDiagnostic[] = [];
+  const mistakes = new Map<string, Mistake[]>();
+  for (const m of messages) {
+    const file = document.files.find(({ name }) => name === m.file)?.name;
+    if (file === undefined) own.push(m);
+    else if (m.severity === "error") {
+      const mistake = { line: m.span?.startLine, message: body(m.message) };
+      mistakes.set(file, [...(mistakes.get(file) ?? []), mistake]);
+    }
+  }
+  return [
+    ...diagnosticsOf(own, document.text),
+    ...[...mistakes].map(([file, wrong]) => {
+      const module = escaped(file.replace(/\.\w+$/, "").replaceAll("/", "."));
+      const naming = new RegExp(`^[ \\t>]*import\\b[^\\n]*?[\\s"](${module})(?![\\w'.])`, "m");
+      return inFile(document, file, naming, wrong, "ghc");
+    }),
+  ];
 }
 
 /**

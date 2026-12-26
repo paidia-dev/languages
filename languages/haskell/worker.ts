@@ -12,7 +12,7 @@
  *
  * The driver (./driver/Playground.hs) is `myMain(libdir, file)`, which answers an
  * object of async functions (`Driver` below). Those that take a program write
- * it to `file` in `/tmp`, load it with GHC's arguments, and run its `main` or
+ * it to `file` in `HOME`, where the files beside the code are (docs/plan.md L91), load it with GHC's arguments, and run its `main` or
  * answer from the typechecked module. GHC's messages come out of its stderr,
  * one JSON object per line under `-fdiagnostics-as-json`. One GHC session serves
  * every request, one at a time (`alone` below): the compiler is not reentrant,
@@ -38,7 +38,8 @@
  * and are compiled straight from it.
  */
 import type { Diagnostic, Item } from "@paidia/protocol";
-import { type CompletionItem, serve } from "@paidia/worker";
+import { type CompletionItem, serve, type TextDocument } from "@paidia/worker";
+import { fileAt } from "../beside.ts";
 import { Checks, Report, secret } from "../checks.ts";
 import { withoutInput } from "../ended.ts";
 import { placeOf } from "../own-names.ts";
@@ -47,13 +48,18 @@ import {
   diagnosticsOf,
   type GhcDiagnostic,
   lineMessage,
+  ofDocument,
+  plain,
   programError,
   toCharacter,
+  textMessages,
   toColumn,
 } from "./messages.ts";
 import { FLAGS as TEST_FLAGS, ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
 
 const LIBDIR = "/tmp/hslib/lib";
+/** The directory of the reader's program (`playground_home` in the driver). */
+const HOME = "/tmp/code";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
 /** The package's language and extensions (the engine's arguments), for every compile. */
 let options: string[] = [];
@@ -115,7 +121,7 @@ interface Driver {
   compile(ghcArgs: string, source: string): Promise<void>;
   /** Markdown: the type at a position, or "". */
   hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
-  /** A JSON array of `[name, line, column]`; the column is -1 where only the line is known. */
+  /** A JSON array of `[file, name, line, column]`; the column is -1 where only the line is known. */
   define(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
   /** A JSON array of `{ label, kind, detail?, after }` (`Named` below). */
   complete(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
@@ -154,6 +160,8 @@ function readInput({ buffer }: WebAssembly.Memory, vectors: number, count: numbe
   view.setUint32(got, read, true);
   return 0;
 }
+/** Makes `HOME` anew, with the files beside the code alone. */
+let furnish: (files: TextDocument["files"]) => void = () => {};
 /** The libraries the linker is loading, if any. */
 let loading: Promise<unknown> | undefined;
 
@@ -195,6 +203,13 @@ async function start(): Promise<Driver> {
     dir.set(parts.at(-1) as string, new ghc.File(data));
   };
   write = put;
+  const encoder = new TextEncoder();
+  furnish = (files) => {
+    const [parent, name] = HOME.split("/").filter(Boolean) as [string, string];
+    const { contents } = root.get(parent) as { contents: Map<string, unknown> };
+    contents.set(name, new ghc.Directory(new Map()));
+    for (const file of files) put(`${HOME}/${file.name}`, encoder.encode(file.text));
+  };
   const libraries = new Map<string, Blob>();
   for (const [part, data] of [
     [index, pack],
@@ -303,13 +318,14 @@ interface Outcome {
 }
 
 /**
- * Call the driver (`call`) on `text` with GHC's flags `args`,
+ * Call the driver (`call`) on `text` with GHC's flags `args`, beside `files`,
  * giving stdout text to `onOut` and stderr lines to `onErr`, which must not throw.
  * Once `signal` is aborted they get nothing more, and the outcome is of no use.
  */
 function ghc(
   args: string[],
   text: string,
+  files: TextDocument["files"],
   onOut: (line: string) => void,
   onErr: (line: string) => void,
   call: (api: Driver, flags: string, text: string) => Promise<unknown>,
@@ -332,10 +348,13 @@ function ghc(
     const diagnostics: GhcDiagnostic[] = [];
     // stderr arrives in pieces; GHC's messages are whole lines.
     let partial = "";
+    const others: string[] = [];
     const line = (l: string) => {
       const parsed = lineMessage(l);
-      if (parsed === undefined) onErr(l);
-      else diagnostics.push(parsed);
+      if (parsed === undefined) {
+        others.push(l);
+        onErr(l);
+      } else diagnostics.push(parsed);
     };
     sink = {
       stdout: (chunk) => {
@@ -351,6 +370,7 @@ function ghc(
     let failure: string | undefined;
     let value: unknown;
     try {
+      furnish(files.filter(({ name }) => name !== fileName));
       value = await call(api, [...FLAGS, ...options, ...args].join(" "), text);
     } catch (error) {
       failure = String(error instanceof Error ? error.message : error);
@@ -362,6 +382,7 @@ function ghc(
       sink = undefined;
       if (partial !== "") line(partial);
     }
+    if (failure !== undefined) diagnostics.push(...textMessages(programError(others.join("\n"))));
     const errors = diagnostics.some((d) => d.severity === "error");
     return { ok: failure === undefined && !errors, diagnostics, failure, value };
   });
@@ -390,14 +411,23 @@ interface Named extends CompletionItem {
   after: string[];
 }
 
+/** For the editor's requests: typecheck. */
+const CHECKED = ["-fno-code"];
+
 /** How often GHC is asked again without what it refused, before the imports alone. */
 const REPAIRS = 5;
 
 /** The names in scope at a place of `text`: none if GHC refuses it, for errors at the lines `at`. */
-async function namesAt(text: string, line: number, character: number) {
+async function namesAt(
+  text: string,
+  files: TextDocument["files"],
+  line: number,
+  character: number,
+) {
   const outcome = await ghc(
-    ["-fno-code"],
+    CHECKED,
     withMain(text),
+    files,
     () => {},
     () => {},
     (api, flags, source) => api.complete(flags, source, line, ghcColumn(text, { line, character })),
@@ -421,8 +451,9 @@ serve({
   diagnose: async (document) => {
     latest.set(document.uri, document.version);
     const outcome = await ghc(
-      ["-fno-code", "-Wall"],
+      [...CHECKED, "-Wall"],
       document.text,
+      document.files,
       () => {},
       () => {},
       // A newer version that arrived while this one waited its turn makes it pointless.
@@ -433,13 +464,14 @@ serve({
           : Promise.resolve(),
     );
     if (latest.get(document.uri) !== document.version) return [];
-    return diagnosticsOf(outcome.diagnostics, document.text);
+    return ofDocument(outcome.diagnostics, document);
   },
   // The type at a position, from the typechecked module's interface-file tree.
   hover: async (document, position) => {
     const outcome = await ghc(
-      ["-fno-code"],
+      CHECKED,
       withMain(document.text),
+      document.files,
       () => {},
       () => {},
       (api, flags, text) =>
@@ -448,27 +480,28 @@ serve({
     return typeof outcome.value === "string" && outcome.value !== "" ? outcome.value : null;
   },
   requests: {
-    // Where the module binds the name; what a library defines has no place here.
+    // Where the module, or one beside it, binds the name; what a library defines has no place here.
     "textDocument/definition": async ({ position }, _, document) => {
       const outcome = await ghc(
-        ["-fno-code"],
+        CHECKED,
         withMain(document.text),
+        document.files,
         () => {},
         () => {},
         (api, flags, text) =>
           api.define(flags, text, position.line, ghcColumn(document.text, position)),
       );
-      const lines = document.text.split("\n");
-      const found = JSON.parse(String(outcome.value ?? "[]")) as [string, number, number][];
-      return found.flatMap(([name, line, column]) => {
-        const text = lines[line];
-        if (text === undefined) return [];
-        if (column < 0) return [placeOf(document, line, name)];
+      const found = JSON.parse(String(outcome.value ?? "[]")) as [string, string, number, number][];
+      return found.flatMap(([path, name, line, column]) => {
+        const file = path === fileName ? document : fileAt(document, fileName, plain(path));
+        const text = file?.text.split("\n")[line];
+        if (file === undefined || text === undefined) return [];
+        if (column < 0) return [placeOf(file, line, name)];
         const character = toCharacter(text, column);
         const start = { line, character };
         return [
           {
-            uri: document.uri,
+            uri: file.uri,
             range: { start, end: { line, character: character + name.length } },
           },
         ];
@@ -482,10 +515,10 @@ serve({
     const { qualifier } = word;
     if (qualifier === undefined) return [];
     let text = atCursor(document.text, word);
-    let { names, at } = await namesAt(text, word.line, word.start);
+    let { names, at } = await namesAt(text, document.files, word.line, word.start);
     for (let i = 1; i <= REPAIRS && names.length === 0; i++) {
       text = (i < REPAIRS && without(text, at)) || header(text);
-      ({ names, at } = await namesAt(text, word.line, word.start));
+      ({ names, at } = await namesAt(text, document.files, word.line, word.start));
     }
     const modules = new Set(names.flatMap(({ after }) => after));
     modules.delete("");
@@ -500,6 +533,7 @@ serve({
       const outcome = await ghc(
         ["-v0", "-Wall"],
         document.text,
+        document.files,
         () => {},
         () => {},
         (api, flags, text) => api.compile(flags, text),
@@ -507,7 +541,7 @@ serve({
       );
       // GHC prints a blank line after each message; `rendered` ends at its last line.
       const text = outcome.diagnostics.map((d) => `${d.rendered ?? `${d.message}\n`}\n`).join("");
-      const diagnostics = diagnosticsOf(outcome.diagnostics, document.text);
+      const diagnostics = ofDocument(outcome.diagnostics, document);
       const items: Item[] = [{ kind: "text/plain", data: text }];
       if (diagnostics.length > 0)
         items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
@@ -530,6 +564,7 @@ serve({
       const outcome = await ghc(
         TEST_FLAGS,
         runner,
+        document.files,
         // What the program prints is not shown (docs/plan.md L67).
         () => {},
         (line) => report.write(`${line}\n`),
@@ -544,8 +579,10 @@ serve({
       if (signal.aborted) return "error";
 
       const errors = outcome.diagnostics.filter((d) => d.severity === "error");
-      const own = errors.filter(ofCode);
-      if (own.length > 0) return marked("error", diagnosticsOf(own, document.text));
+      const own = errors.filter(
+        (d) => ofCode(d) || document.files.some(({ name }) => name === d.file),
+      );
+      if (own.length > 0) return marked("error", ofDocument(own, document));
       /** The tests are at fault, not the reader's code. */
       const wrong = (message: string) => {
         checks.add({ name: TESTS, ok: false, message });
@@ -575,6 +612,7 @@ serve({
         // As the editor's -Wall: a run that compiles shows its warnings too.
         ["-Wall"],
         document.text,
+        document.files,
         (text) => print("stdout", text),
         (line) => stderr.push(line),
         (api, flags, text) => {
@@ -591,8 +629,9 @@ serve({
       // The host takes nothing more from a run it stopped.
       if (signal.aborted) return "error";
       const items: Item[] = [];
-      const diagnostics: Diagnostic[] = diagnosticsOf(outcome.diagnostics, document.text);
+      const diagnostics = ofDocument(outcome.diagnostics, document);
       let said = programError(stderr.join("\n")).trim();
+      if (textMessages(said).length > 0) said = "";
       // The driver asks for the module's `main` after loading; without one, GHC's answer has no position.
       if (/Not in scope: .(?:[A-Z][\w']*\.)+main\b/.test(said)) {
         diagnostics.push(
