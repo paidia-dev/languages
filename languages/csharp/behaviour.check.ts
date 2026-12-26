@@ -47,7 +47,23 @@ await check("what needs a thread or the network of its own says so", async () =>
 await check("what one thread makes different is said", async () => {
   assert.match((await run("_ = Task.Run(() => Console.Write(1));")).err, /^A task was not run/);
   const slept = await run("Task.Run(() => Thread.Sleep(90)); Thread.Sleep(9);");
-  assert.match(slept.err, /^Note: a task goes on longer/);
+  assert.match(slept.err, /^Note: a task goes on longer/m);
+});
+
+await check("the warnings go with the run, in the order of the lines", async () => {
+  const { status, out, err, diagnostics } = await run(
+    'int hidden = 1;\nint unused = 2;\nstring s = null;\nConsole.Write("a" + s);\n',
+    { firstLine: 1 },
+  );
+  assert.deepEqual([status, out], ["ok", "a"]);
+  assert.match(err, /^\(1,5\): warning CS0219: .*'unused'.*\n\(2,12\): warning CS8600: .*\n$/);
+  assert.deepEqual(
+    diagnostics.map((d) => [d.code, d.severity, d.range.start.line]),
+    [
+      ["CS0219", 2, 1],
+      ["CS8600", 2, 2],
+    ],
+  );
 });
 
 await check("how a program ends", async () => {

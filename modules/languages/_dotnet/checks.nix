@@ -23,6 +23,7 @@ let
     ../../../languages/_dotnet/check.ts
     ../../../languages/_dotnet/input.check.ts
     ../../../languages/_dotnet/results.check.ts
+    ../../../languages/_dotnet/messages.ts
     ../../../languages/_dotnet/libraries.check.ts
     (root + "/behaviour.check.ts")
     ../../../languages/late-lines.check.ts

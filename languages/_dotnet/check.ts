@@ -1,6 +1,6 @@
 /** What the .NET packages' checks share: a package started as the sandbox frame starts it, and asked. */
 import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
-import type { Item } from "@paidia/protocol";
+import type { Diagnostic, Item } from "@paidia/protocol";
 
 export interface Range {
   start: { line: number; character: number };
@@ -12,7 +12,7 @@ export interface Answer {
   items: Item[];
   out: string;
   err: string;
-  diagnostics: { range: Range; message: string; severity?: number; code?: string | number }[];
+  diagnostics: Diagnostic[];
 }
 
 export async function started(dir: string, roles?: ("lsp" | "outputs")[]) {

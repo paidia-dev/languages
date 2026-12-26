@@ -36,6 +36,14 @@ await check("how a program ends", async () => {
   assert.match(thread.err, /PlatformNotSupportedException.*thread/i);
 });
 
+await check("a warning goes with the run", async () => {
+  const { status, out, err } = await run(
+    'let f x = match x with Some y -> y\nprintf "%d" (f (Some 1))\n',
+  );
+  assert.deepEqual([status, out], ["ok", "1"]);
+  assert.match(err, /^\(1,17\): warning FS0025: Incomplete pattern matches/);
+});
+
 await check("an exception's line, and the lines a page hides", async () => {
   const text = 'let half n = 10 / n\nprintfn "%d" (half 5)\nprintfn "%d" (half 0)\n';
   const plain = await run(text);

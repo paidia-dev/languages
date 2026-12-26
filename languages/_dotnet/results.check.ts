@@ -1,14 +1,16 @@
 /**
  * Checks that programs give here what the SDK's own runtime gives: each program of a directory runs
  * in the package, and what it prints on both streams, its trace and its exit code are compared with
- * the SDK's (the shell function `native`, modules/languages/_dotnet/default.nix). What differs, and
- * is known to, is in each language's behaviour check instead.
+ * the SDK's (the shell function `native`, modules/languages/_dotnet/default.nix). The compiler's
+ * warnings, which come first here and which the SDK prints when it builds, are left out. What differs,
+ * and is known to, is in each language's behaviour check instead.
  *
  *   node languages/_dotnet/results.check.ts <package-dir> <programs-dir> <results-dir>
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { started } from "./check.ts";
+import { warningLine } from "./messages.ts";
 
 const [dir, programs, results] = process.argv.slice(2);
 if (!dir || !programs || !results)
@@ -25,9 +27,14 @@ for (const file of readdirSync(programs).sort()) {
   const code = Number(wanted("code"));
   const got = await run(readFileSync(join(programs, file), "utf8"), given);
   const err = wanted("err") + (code === 0 || code === 134 ? "" : `The program ended with exit status ${code}.\n`);
+  const warned = got.diagnostics
+    .filter(({ severity }) => severity === 2)
+    .map((one) => warningLine(one, 0))
+    .join("");
+  const ran = got.err.startsWith(warned) ? got.err.slice(warned.length) : got.err;
   const differences = [
     ...compared("standard output", got.out, wanted("out")),
-    ...compared("standard error", got.err, err),
+    ...compared("standard error", ran, err),
   ];
   if (got.status !== (code === 0 ? "ok" : "error"))
     differences.push(`status ${got.status}: ${JSON.stringify(got.diagnostics)}`);

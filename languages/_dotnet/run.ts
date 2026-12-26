@@ -4,7 +4,8 @@
  *
  * `run` compiles the document as `dotnet run` does, in a .NET runtime that stays (./compiler.ts), and
  * starts the program in another, in a worker of its own (./execute.ts). The reader's text is the
- * program's standard input, their arguments its arguments.
+ * program's standard input, their arguments its arguments. The compiler's warnings about the reader's
+ * lines come first, by their place, on standard error, and as diagnostics at the end.
  */
 import {
   type Diagnostic,
@@ -16,7 +17,7 @@ import {
 import { Compiler, Stopped, stoppedAt } from "./compiler.ts";
 import { loadExecute } from "./execute.ts";
 import { type Config, compilerFiles, json, library, references, runtime } from "./files.ts";
-import { uncaught } from "./messages.ts";
+import { uncaught, warningLine } from "./messages.ts";
 
 const CODE = "application/vnd.playground.code+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
@@ -73,6 +74,16 @@ async function start(): Promise<Server> {
         const compiled = await compiler.compile(document.text, document.firstLine);
         if (!compiled.ok) return refused(compiled.diagnostics);
         const { image, symbols } = compiled.program;
+        const warnings = compiled.diagnostics
+          .filter(({ severity, range }) => severity === 2 && range.start.line >= document.firstLine)
+          .sort(
+            ({ range: { start: a } }, { range: { start: b } }) =>
+              a.line - b.line || a.character - b.character,
+          );
+        if (warnings.length > 0) {
+          const text = warnings.map((one) => warningLine(one, document.firstLine)).join("");
+          context.emit([{ kind: "text/x-ansi", data: { stream: "stderr", text } }]);
+        }
         const files = {
           native,
           icu,
@@ -82,10 +93,12 @@ async function start(): Promise<Server> {
           { files, symbols, argv: argv ?? [], input: stdin ?? "" },
           context,
         );
-        if (code === 0) return "ok";
-        const place = uncaught(errors, document.text, document.firstLine);
-        const items = place ? [{ kind: DIAGNOSTICS, data: [{ ...place, source: language }] }] : [];
-        return { status: "error", items };
+        const place = code !== 0 && uncaught(errors, document.text, document.firstLine);
+        const found = [...warnings, ...(place ? [{ ...place, source: language }] : [])];
+        return {
+          status: code === 0 ? "ok" : "error",
+          items: found.length > 0 ? [{ kind: DIAGNOSTICS, data: found }] : [],
+        };
       }),
 
       il: asked(async ({ document: { text: code, firstLine } }) => {

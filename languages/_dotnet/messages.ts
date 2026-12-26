@@ -1,5 +1,6 @@
 /** What is said of a program that failed: .NET's exception as the editor needs it, and the runtime's end. */
 import type { Range } from "@paidia/protocol";
+import type { Diagnostic } from "@paidia/worker";
 
 /** What .NET exits with when it aborts: 128 and SIGABRT's number. */
 export const ABORTED = 134;
@@ -14,6 +15,12 @@ export const TOO_DEEP =
 
 /** The frames shown of a stack that overflowed. */
 const FRAMES = 10;
+
+/** A warning of the compiler on standard error, as `dotnet` prints it: with the reader's lines from 1. */
+export function warningLine({ range, code, message }: Diagnostic, firstLine: number): string {
+  const place = `${range.start.line - firstLine + 1},${range.start.character + 1}`;
+  return `(${place}): warning ${code === undefined ? "" : `${code}: `}${message}\n`;
+}
 
 /** What to say when the runtime itself stopped, with its last words and the bytes of memory it had. */
 export function died(error: unknown, words: string, memory: number): string {

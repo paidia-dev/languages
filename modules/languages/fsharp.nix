@@ -46,10 +46,8 @@ let
           "fs"
           "f-sharp"
         ];
-        extensions = [
-          ".fs"
-          ".fsx"
-        ];
+        # Not `.fsx`: a script's directives (`#r`, `#load`) mean nothing to a compiled program.
+        extensions = [ ".fs" ];
         version = "11";
         grammar.scopeName = "source.fsharp";
         editor = {
