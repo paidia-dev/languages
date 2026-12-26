@@ -40,7 +40,7 @@
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { others } from "../beside.ts";
-import { Checks } from "../checks.ts";
+import { Checks, skipped } from "../checks.ts";
 import { endedWith } from "../ended.ts";
 import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
@@ -85,6 +85,7 @@ type Reported = (
   message?: string,
   expected?: string | null,
   got?: string | null,
+  skipped?: string,
 ) => void;
 
 type LoadPyodide = (options: Record<string, unknown>) => Promise<Pyodide>;
@@ -327,8 +328,9 @@ async function start(): Promise<Server> {
         knowsTests = true;
         const { files, modules } = besideOf(ctx.document);
         const checks = new Checks(ctx);
-        const report: Reported = (name, ok, message, expected, got) => {
+        const report: Reported = (name, ok, message, expected, got, reason) => {
           if (ok === undefined) checks.begin(name);
+          else if (reason !== undefined) checks.add(skipped(name, reason));
           else
             checks.add({
               name,

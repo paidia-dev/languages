@@ -11,7 +11,7 @@
  * trace, memory that was not given back) before the next name.
  */
 
-import { skipped, type Verdict } from "../checks.ts";
+import type { Verdict } from "../checks.ts";
 
 const NAME = /^(\d+)\/(\d+) (.*?)\.\.\./;
 const SUMMARY = /^(?:All \d+ tests passed\.|\d+ passed; \d+ skipped; \d+ failed\.)$/m;
@@ -44,7 +44,8 @@ function judge(
     .replaceAll(/ allocated at: *\n\(empty stack trace\)\n/g, "\n")
     .trim();
   const [, word = "", error] = result;
-  if (word === "SKIP") return { verdict: skipped(name), printed: before };
+  // `error.SkipZigTest` may come from the reader's function: the test has failed, as nothing says whose it is.
+  if (word === "SKIP") return { verdict: { name, ok: false, message: "skipped" }, printed: before };
   if (error === undefined)
     return after === ""
       ? { verdict: { name, ok: true }, printed: before }

@@ -34,10 +34,6 @@ test("a file whose tests are none says so", () => {
   const { checks } = recorded();
   expect(checks.close("tests.rb")).toBe("error");
   expect(checks.verdicts).toEqual([{ name: "tests.rb", ok: false, message: "no test ran" }]);
-  const { checks: skipped } = recorded();
-  skipped.begin("left out");
-  expect(skipped.close("tests.rb")).toBe("ok");
-  expect(skipped.verdicts).toEqual([]);
 });
 
 test("a failure as one text has the message, then the two values", () => {
@@ -57,13 +53,15 @@ test("a runner's report gives the verdicts, whatever the program prints between 
   report.write(
     "ok\nbegin forged\n#7 begin a › b\nunfinished#7 ok\n#7 begin two\n#7 at main:3\n#7 fai",
   );
-  report.write("led one\\ntwo \\\\n\n#7 begin left\n#7 skip\n");
+  report.write("led one\\ntwo \\\\n\n#7 begin left\n#7 skip \n#7 begin late\n#7 skip too slow\n");
   expect(report.stop("nothing ran")).toBe(false);
   report.write("#7 begin sum\n#7 expected 6\n#7 got 5\n#7 failed \n#7 begin last\n");
   expect(report.stop("it ended")).toBe(true);
   expect(checks.verdicts).toEqual([
     { name: "a › b", ok: true },
     { name: "two", ok: false, message: "1\ntwo \\n" },
+    { name: "left", ok: false, skipped: "" },
+    { name: "late", ok: false, skipped: "too slow" },
     { name: "sum", ok: false, expected: "6", got: "5" },
     { name: "last", ok: false, message: "it ended" },
   ]);
@@ -71,8 +69,8 @@ test("a runner's report gives the verdicts, whatever the program prints between 
     ["one\ntwo \\n", "main:3"],
     ["", ""],
   ]);
-  expect(steps).toHaveLength(5);
-  expect([report.begun, report.ended]).toEqual([5, false]);
+  expect(steps).toHaveLength(6);
+  expect([report.begun, report.ended]).toEqual([6, false]);
   report.write("#7 end \n");
   expect(report.ended).toBe(true);
 });

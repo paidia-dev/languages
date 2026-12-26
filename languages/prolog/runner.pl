@@ -43,7 +43,7 @@
 :- use_module(library(solution_sequences)).
 
 :- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1,
-           hook/2, available/1, assertion/1.
+           hook/2, available/1, assertion/1, blocked/3.
 
 % Where the output goes: files that the worker's JavaScript implements.
 setup :-
@@ -406,21 +406,34 @@ tests(File, Json) :-
     findall(Unit,
             ( plunit:current_test_unit(Unit, _), plunit:unit_file(Unit, File) ),
             Units),
+    forall(( member(Unit, Units),
+             plunit:current_unit(Unit, _, _, UnitOptions),
+             \+ memberchk(blocked(_), UnitOptions),
+             plunit:current_test(Unit, Test, Line, _, Options),
+             memberchk(blocked(Reason), Options) ),
+           assertz(blocked(Line, Unit:Test, Reason))),
     ignore(plunit:run_tests(Units)),
+    blocked_before(inf),
     say(end, ''),
     to_json(_{}, Json).
 
 % What plunit says as it goes. A test that leaves a choice point has passed, as
-% for plunit, which warns; a blocked one is not told at all.
-told(begin(Unit:Test, _, _)) =>
+% for plunit, which warns; a blocked one is told in its place among the others.
+told(begin(Unit:Test, _:Line, _)) =>
+    blocked_before(Line),
     retractall(assertion(_)),
     say(begin, Unit:Test).
 told(progress(_, passed, _, _)) =>
     say(ok, '').
 told(nondet(_, _, _)) =>
     say(ok, '').
-told(progress(_, fixme(_), _, _)) =>
-    say(skip, '').
+told(progress(Unit:Test, fixme(_), _, _)) =>
+    plunit:current_test(Unit, Test, _, _, Options),
+    memberchk(fixme(Reason), Options),
+    say(skip, Reason).
+told(blocked(unit(Unit, Reason))) =>
+    say(begin, Unit),
+    say(skip, Reason).
 told(failed_assertion(Unit:_, _, _, _, Reason, Goal)) =>
     phrase(plunit:assertion_reason(Reason), Failed),
     phrase(plunit:assertion_goal(Unit, Goal), Asserted),
@@ -449,6 +462,11 @@ told(error(Where, unit(Unit), _, What0)) =>
     say(failed, Said).
 told(_) =>
     true.
+
+% Tells the blocked tests above this line of the tests' file that were not told yet.
+blocked_before(Line) :-
+    forall(( blocked(At, Name, Reason), At < Line ),
+           ( retract(blocked(At, Name, Reason)), say(begin, Name), say(skip, Reason) )).
 
 % The tests are in a module of their unit's, which the message need not name.
 in_tests(Unit, throw(error(existence_error(procedure, Module:PI), _)),

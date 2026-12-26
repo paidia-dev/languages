@@ -15,6 +15,8 @@ export interface Verdict {
   /** The two values of a comparison, as the language writes them: the page names them. */
   expected?: string;
   got?: string;
+  /** Its author switched it off (the framework's D237): the reason, or an empty text. `ok` is false. */
+  skipped?: string;
 }
 
 /** Why a test failed. */
@@ -47,13 +49,13 @@ export const words = ({ message, expected, got }: Why): string =>
   ].join("\n");
 
 /**
- * A test that its author, or the test itself, left out. A verdict has no word for that yet (the
- * framework's D193): it has not passed, and its message says why.
+ * A test that its author switched off. One that the reader's program can skip while it runs is a failed
+ * one instead: else a program could take the tests out of the count.
  */
 export const skipped = (name: string, reason = ""): Verdict => ({
   name,
   ok: false,
-  message: reason === "" ? "skipped" : `skipped: ${reason}`,
+  skipped: reason,
 });
 
 /** The verdicts of one `check`. */
@@ -120,7 +122,8 @@ export type Failed = (message: string, at: string) => string;
  * Each line is an event, a space and a text, where `\\n` is a line break and `\\\\` a backslash:
  *
  *   begin NAME       a test begins
- *   ok, skip         it has passed; it has no verdict
+ *   ok               it has passed
+ *   skip REASON      its author switched it off; the reason may be missing
  *   at TEXT          before `failed`: where, in the language's own form
  *   expected TEXT, got TEXT
  *                    before `failed`: the two values of a comparison
@@ -180,7 +183,7 @@ export class Report {
       this.#values = {};
       this.#checks.begin(text);
     } else if (event === "ok") this.#end({ ok: true });
-    else if (event === "skip") this.#name = undefined;
+    else if (event === "skip") this.#end(skipped("", text));
     else if (event === "at") this.#at = text;
     else if (event === "expected" || event === "got")
       this.#values = { ...this.#values, [event]: text };
@@ -190,8 +193,8 @@ export class Report {
     } else if (event === "end") this.ended = true;
   }
 
-  #end(result: Omit<Verdict, "name">): void {
-    this.#checks.add({ name: this.#name ?? "", ...result });
+  #end(result: Partial<Verdict> & Pick<Verdict, "ok">): void {
+    this.#checks.add({ ...result, name: this.#name ?? "" });
     this.#name = undefined;
   }
 }

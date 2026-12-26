@@ -148,6 +148,8 @@ export interface Refused {
   /** Its line (from 0) in the tests. */
   line: number;
   why: string;
+  /** The reason of its `@Disabled`: it is skipped. */
+  disabled?: string;
 }
 
 /** The methods with a `@Test`, or another annotation of JUnit's that makes a test, in a class or not. */
@@ -211,8 +213,10 @@ export function withoutRefused(
   for (const { start, end, name, head, errors } of parts) {
     if (errors.length === 0) continue;
     rest = rest.slice(0, start) + rest.slice(start, end).replace(/[^\n]/g, " ") + rest.slice(end);
-    if (name === undefined || /@(?:\w+\.)*Disabled\b/.test(head)) continue;
+    if (name === undefined) continue;
+    const disabled = /@(?:\w+\.)*Disabled\b(?:\s*\(\s*"((?:\\.|[^"\\])*)")?/.exec(head);
     refused.push({
+      ...(disabled && { disabled: disabled[1] ?? "" }),
       name: /@DisplayName\s*\(\s*"((?:\\.|[^"\\])*)"/.exec(head)?.[1] ?? name,
       line: lineOf(start),
       why: mistakes(errors, files, composed),
@@ -231,6 +235,8 @@ export interface TestMethod {
   classes: TestClass[];
   /** Why javac refuses it: it fails without running. */
   refused?: string;
+  /** Why its author switched it off, or an empty text: it does not run. */
+  disabled?: string;
 }
 
 interface TestClass {
@@ -281,12 +287,12 @@ export function testsIn(
     }
     return all;
   };
-  const found: (TestMethod & { line: number })[] = refused.map(({ name, line, why }) => ({
+  const found: (TestMethod & { line: number })[] = refused.map(({ name, line, why, disabled }) => ({
     name,
     method: "",
     pkg: "",
     classes: [],
-    refused: why,
+    ...(disabled === undefined ? { refused: why } : { disabled }),
     line,
   }));
   /** A class behind those around it, or nothing if no other code can make its object. */
@@ -335,12 +341,14 @@ export function testsIn(
         return `${at}${test.name}: a test takes nothing and returns nothing, and is not private or static`;
       if (first < 0 || ways.includes(undefined, first))
         return `${at}${test.name}: the class of a test is not abstract, is not inside a method, and has a constructor that takes nothing`;
-      if (test.annotations.has(`${API}.Disabled`)) continue;
+      const disabled = test.annotations.has(`${API}.Disabled`);
       found.push({
+        ...(disabled && { disabled: test.annotations.get(`${API}.Disabled`) ?? "" }),
         name: test.annotations.get(`${API}.DisplayName`) ?? test.name,
         method: test.name,
         pkg: owner.slice(0, Math.max(0, owner.lastIndexOf("."))),
-        classes,
+        // Nothing of the class runs for it.
+        classes: disabled ? [] : classes,
         line: line(test),
       });
     }
@@ -366,7 +374,7 @@ public class Assertions {
  * argument is; what the program prints goes nowhere. The files that the program opens follow (`FILES`).
  */
 export function testLauncher(tests: TestMethod[], files: boolean): Launcher {
-  const pkg = tests.find((test) => test.refused === undefined)?.pkg ?? "";
+  const pkg = tests.find((test) => test.classes.length > 0)?.pkg ?? "";
   const header = pkg === "" ? "" : `package ${pkg};\n`;
   // The classes as the launcher sees them (./launcher.ts): their methods, and the classes in them.
   interface Stub {
@@ -410,7 +418,8 @@ export function testLauncher(tests: TestMethod[], files: boolean): Launcher {
       const own = [...methods].map((m) => `${m}() throws java.lang.Throwable {}`);
       return `${top || inner ? "" : "static "}class ${name} { ${[...own, ...stubs(inside, false)].join(" ")} }`;
     });
-  const calls = tests.map(({ method, classes, refused }, i) => {
+  const calls = tests.map(({ method, classes, refused, disabled }, i) => {
+    if (disabled !== undefined) return `      case ${i} -> {}`;
     if (refused !== undefined)
       return `      case ${i} -> throw new java.lang.AssertionError(${JSON.stringify(refused)});`;
     const names = classes.map((_, depth) => full(classes, depth));
@@ -455,6 +464,8 @@ export function testLauncher(tests: TestMethod[], files: boolean): Launcher {
     ${TIME_ZONE()}${files ? FILES(2) : ""}
     var report = java.lang.System.err;
     java.lang.String[] names = {${tests.map(({ name }) => JSON.stringify(name)).join(", ")}};
+    // Why a test does not run, where its author switched it off.
+    java.lang.String[] disabled = {${tests.map((test) => JSON.stringify(test.disabled ?? null)).join(", ")}};
     var nowhere = new java.io.PrintStream(new java.io.OutputStream() {
       public void write(int b) {}
     });
@@ -462,6 +473,10 @@ export function testLauncher(tests: TestMethod[], files: boolean): Launcher {
     java.lang.System.setErr(nowhere);
     for (int i = java.lang.Integer.parseInt(args[1]); i < ${tests.length}; i++) {
       report.println(args[0] + "begin " + line(names[i]));
+      if (disabled[i] != null) {
+        report.println(args[0] + "skip " + line(disabled[i]));
+        continue;
+      }
       try {
         run(i);
         report.println(args[0] + "ok");

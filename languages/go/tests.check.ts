@@ -52,7 +52,7 @@ func main() { panic("only a run comes here") }
     gives: `ok
 ok TestTotal/two
 ok TestTotal/none_at_all
-FAIL TestSkipped: skipped: not asked for
+SKIP TestSkipped: not asked for
 ok TestLater
 ok TestParallel`,
   },
@@ -188,8 +188,7 @@ func SayOn(s string) {
       'func TestY(t *testing.T) { t.Parallel(); t.Skip("later") }',
       'func TestZ(t *testing.T) { t.Parallel(); t.Error("p") }',
     ),
-    gives:
-      /^ok\n(FAIL TestZ: p\nFAIL TestY: skipped: later|FAIL TestY: skipped: later\nFAIL TestZ: p)$/,
+    gives: /^ok\n(FAIL TestZ: p\nSKIP TestY: later|SKIP TestY: later\nFAIL TestZ: p)$/,
   },
   {
     name: "a test that fails without a word after its subtests passed has failed",
@@ -205,7 +204,7 @@ func SayOn(s string) {
     name: "a file whose tests are all skipped has not passed",
     code: "package main\n",
     tests: tests('func TestLater(t *testing.T) { t.Skip("not written yet") }'),
-    gives: "ok\nFAIL TestLater: skipped: not written yet",
+    gives: "ok\nSKIP TestLater: not written yet",
   },
   {
     name: "a test that go test would not run is told, beside one that passes",

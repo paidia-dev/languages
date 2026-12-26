@@ -5,7 +5,8 @@ namespace of runner.py, once a document with tests is checked.
 name of the reader's program, and then its tests in the order of the file: functions whose name
 starts with `test`, awaited if they are coroutines, and the test methods of `unittest.TestCase`
 classes, run by `unittest` with their fixtures. `report(name)` says that a test begins,
-`report(name, ok, message, expected, got)` how it ended, the last two for a comparison.
+`report(name, ok, message, expected, got)` how it ended, the last two for a comparison, and
+`report(name, False, None, None, None, reason)` that its author switched it off.
 """
 
 
@@ -121,6 +122,13 @@ def _title(test):
     return lines[0].strip() if lines else test.__name__
 
 
+def _by_program(error):
+    """Whether the reader's program raised it, not the tests."""
+    files = [f.filename for f in traceback.extract_tb(error.__traceback__)] if error else []
+    own = [name for name in files if name in ("main.py", "tests.py")]
+    return own[-1:] == ["main.py"]
+
+
 def _results(unittest, report, failed):
     class Results(unittest.TestResult):
         """A verdict for each test method, with what each of its subtests says."""
@@ -133,13 +141,15 @@ def _results(unittest, report, failed):
         def startTest(self, test):
             super().startTest(test)
             self.messages = []
-            self.skipped_now = False
+            self.reason = None
             report(self.name(test))
 
         def stopTest(self, test):
             super().stopTest(test)
             messages, self.messages = self.messages, None
-            if messages or not self.skipped_now:
+            if self.reason is not None and not messages:
+                report(self.name(test), False, None, None, None, self.reason)
+            else:
                 only = messages[0] if len(messages) == 1 else ("\n".join(map(_text, messages)), None, None)
                 report(self.name(test), not messages, *only)
 
@@ -164,7 +174,15 @@ def _results(unittest, report, failed):
                 self.add(test, err[1], f"{subtest._subDescription()} ")
 
         def addSkip(self, test, reason):
-            self.skipped_now = True
+            # Of a decorator there is no exception. Only the tests may switch a test off.
+            error = sys.exception()
+            if _by_program(error):
+                self.add(test, error)
+            elif self.messages is None:
+                # The fixture of a class or of the file.
+                report(self.name(test), False, None, None, None, reason)
+            else:
+                self.reason = reason
 
         def addUnexpectedSuccess(self, test):
             self.messages.append(("it was expected to fail", None, None))
@@ -223,8 +241,12 @@ async def _check(tests, environment, source, report):
             result = test()
             if inspect.iscoroutine(result):
                 await result
-        except skip:
-            continue
+        except skip as error:
+            if _by_program(error):
+                failed(error)
+                report(_title(test), False, _said(error))
+            else:
+                report(_title(test), False, None, None, None, str(error))
         except BaseException as error:
             if environment.stopped:
                 raise

@@ -30,6 +30,7 @@ await checkTests(process.argv[2], ".scm", [
 ok total › (total '(1 2))
 ok total › floats
 ok total › text
+SKIP total › later
 ok total › of one › itself
 ok total › of one › nothing`,
   },

@@ -43,6 +43,7 @@ test("the program does not see the tests' names", () => {
     gives: `ok
 ok sums
 ok twice › doubles
+SKIP twice › is not asked for
 ok waits
 ok the program does not see the tests' names`,
   },

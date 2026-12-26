@@ -21,8 +21,9 @@ defmodule :playground_ex_unit do
       nil -> say(mark, "ok")
       {:failed, failures} -> failed(mark, test, failures)
       {:invalid, %{state: {:failed, failures}}} -> failed(mark, test, failures)
-      # Skipped, or left out by a tag.
-      _ -> say(mark, "skip")
+      {:skipped, "due to skip tag"} -> say(mark, "skip")
+      # With a reason of its own, or left out by a filter.
+      {_, reason} -> say(mark, "skip", reason)
     end
 
     {:noreply, %{state | test: nil}}

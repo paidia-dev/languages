@@ -4977,6 +4977,9 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 `assertInstanceOf` and messages from a supplier. Parameterized tests and timeouts are still missing, and a test
 that names a missing part of JUnit fails alone.
 
+**Amended 2026-12-26 (L92).** A test that its author switched off has a verdict in every language, with the
+reason: Ruby, Elixir, Prolog, Python, Java, JavaScript and Scheme left it out before.
+
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 
 Two packages of one source, `languages/html/`. `html` is a page or a part of one, with the CSS in it;
@@ -5499,7 +5502,7 @@ with a library whose notice was missing, and most of those with a `license` that
   sees both. The page's hidden lines count too: an error in them fails every reader's check, and the verdict
   names it (`setup.ts:1:7`). The types that it needs, also of a site's own libraries, load with the first check.
 - **A test marked `todo`** runs, and its failure does not count, as in Node.js. It has no verdict, as a skipped one
-  has none.
+  has none. **Amended 2026-12-26 (L92):** both have a verdict, "skipped".
 - **No libraries in ClojureScript.** A site cannot add any, and the description says so. One would have to be
   compiled by ClojureScript's JVM compiler with the runtime, for each site.
 
@@ -5600,7 +5603,8 @@ with a library whose notice was missing, and most of those with a `license` that
 - **A skipped test** is a verdict that has not passed, "skipped: " and the reason, in Go and Zig. No verdict
   left a page with "Nothing to show."; a passed one, as in Zig before, counted a test that nobody ran. The
   verdict gets a word of its own with the framework's next lock (its D237); `skipped` in `languages/checks.ts` is
-  the one place to change.
+  the one place to change. **Amended 2026-12-26 (L92):** it has that word, in every language whose tests can
+  be skipped. Zig's stay failed ones.
 - **"Tests"** is the title of a page's tests in every language that has them, from one row (`modules/languages/_tests.nix`).
   Thirteen said "Checks", Zig "Tests", and Agda's "Check" is another thing: whether the text is right.
 - **Fortran**: a line that a program writes to its standard error has its end with it. The worker held the end back, as it may begin the
@@ -6034,3 +6038,14 @@ reader saw the files, and an `import` of one failed.
   not as JSON, and is marked all the same.
 - **One file.** `cp.mkLanguage` (`modules/flake-module.nix`) ends the description of every package that does not say
   `readsFiles` with "A playground is one file.", so the two cannot part. A package's source does not write it.
+
+### L92. A page's tests in more languages, and what a proof rests on (2026-12-26)
+
+- **A skipped test** has the framework's word for it (its D237): the verdict's `skipped`, with the reason its
+  author gave. It counts neither as passed nor in the total. Go's `t.Skip`, JavaScript's `skip` and `todo`,
+  ExUnit's tag, Minitest's `skip`, `unittest`'s decorators, JUnit's `@Disabled`, plunit's `blocked` and
+  `fixme`, and Chibi's `test-skip` give it. Chibi keeps no reason.
+  - **Only the tests' author skips.** Where the reader's program can do it while a test runs, that test has failed:
+    `skip` in Minitest or `SkipTest` in Python, raised in the program's file. A program could else take
+    a test out of the count. Zig does not say who returned `error.SkipZigTest`, so there each one has failed.
+  - **A `describe.skip`** has one verdict, for the group: its tests are not read.

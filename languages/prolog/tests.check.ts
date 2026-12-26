@@ -30,10 +30,11 @@ test(choice) :- member(X, [1, 2]), total([X], 1).
 test(no, [fail]) :- total([1], 2).
 test(wrong, [throws(error(_, _))]) :- total(a, _).
 test(later, [blocked(not_asked_for)]) :- total([1], 2).
+test(known, [fixme(rounding)]) :- total([1], 2).
 test(each, [forall(member(X, [1, 2])), S =:= X]) :- total([X], S).
 `),
     gives:
-      "ok\nok total:two\nok total:choice\nok total:no\nok total:wrong\nok total:each\nok total:each",
+      "ok\nok total:two\nok total:choice\nok total:no\nok total:wrong\nSKIP total:later: not_asked_for\nSKIP total:known: rounding\nok total:each\nok total:each",
   },
   {
     name: "a failure says what was expected and what came, and the tests after it run",

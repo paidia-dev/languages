@@ -42,6 +42,9 @@ class TotalTest(unittest.TestCase):
     def test_skipped(self):
         pass
 
+def test_function():
+    raise unittest.SkipTest("later")
+
 async def test_later():
     """a coroutine is awaited"""
     assert await later(1) == 1
@@ -50,6 +53,8 @@ async def test_later():
 ok test_total
 ok test_two
 ok the sum of nothing is zero
+SKIP test_skipped: not asked for
+SKIP test_function: later
 ok a coroutine is awaited`,
   },
   {
@@ -104,6 +109,27 @@ FAIL test_all: (xs=[1, 2, 3]) 3 != 6
 FAIL test_missing: NameError: name 'average' is not defined
 ok test_last
 at 5:5 IndexError: list index out of range`,
+  },
+  {
+    name: "a program cannot skip a test",
+    code: `import unittest
+
+def total(xs):
+    raise unittest.SkipTest("no")
+`,
+    tests: `import unittest
+
+def test_function():
+    assert total([1]) == 1
+
+class Cases(unittest.TestCase):
+    def test_method(self):
+        self.assertEqual(total([1]), 1)
+`,
+    gives: `ok
+FAIL test_function: unittest.case.SkipTest: no
+FAIL test_method: unittest.case.SkipTest: no
+at 4:5 unittest.case.SkipTest: no`,
   },
   {
     name: "a test that never ends is stopped at the limit; those before it are told",

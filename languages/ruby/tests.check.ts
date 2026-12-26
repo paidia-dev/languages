@@ -24,6 +24,7 @@ class TotalTest < Minitest::Test
   def test_two = assert_equal(3, total(*@two))
   def test_none = assert_equal(0, total)
   def test_skipped = skip("not asked for")
+  def test_later = skip
 end
 
 describe "total" do
@@ -35,6 +36,8 @@ end
     gives: `ok
 ok test_two
 ok test_none
+SKIP test_skipped: not asked for
+SKIP test_later
 ok total › adds floats`,
   },
   {
@@ -90,6 +93,17 @@ ok test_last
 at 2:3 index 1 outside of array bounds: -1...1 (IndexError)
 at 2:3 index 1 outside of array bounds: 0...0 (IndexError)
 at 5:1 stack level too deep (SystemStackError)`,
+  },
+  {
+    name: "a program cannot skip a test",
+    code: 'def total = raise(Minitest::Skip, "no")\n',
+    tests: `require "minitest/autorun"
+
+class TotalTest < Minitest::Test
+  def test_total = assert_equal(1, total)
+end
+`,
+    gives: "ok\nFAIL test_total: the program skipped the test\nno",
   },
   {
     name: "a failure shows both values where Minitest would ask the program `diff`",

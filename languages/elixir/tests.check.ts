@@ -34,12 +34,15 @@ defmodule TotalTest do
   @tag :skip
   test "not asked for", do: assert(total([1]) == 2)
 
+  @tag skip: "too slow"
+  test "slow", do: assert(total([1]) == 2)
+
   describe "total/1" do
     test "takes floats", do: assert_in_delta(total([0.5, 0.25]), 0.75, 0.001)
   end
 end
 `,
-    gives: "ok\nok two\nok total/1 › takes floats",
+    gives: "ok\nSKIP not asked for\nSKIP slow: too slow\nok two\nok total/1 › takes floats",
   },
   {
     name: "a failure says what was expected and what came, and the tests after it run",

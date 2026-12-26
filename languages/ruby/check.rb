@@ -64,8 +64,17 @@ lambda do |first|
         say.call("failed", error.detailed_message(highlight: false, error_highlight: false))
       elsif failure
         say.call("failed", failure.message)
+      elsif result.skipped?
+        skip = result.failure
+        reason = skip.message.delete_prefix("Skipped, no message given")
+        # Whose `skip` it was: only the tests may switch a test off.
+        if skip.backtrace&.find { _1.match?(/\A(main|tests)\.rb:/) }&.start_with?("main.rb:")
+          say.call("failed", "the program skipped the test\n#{reason}".chomp)
+        else
+          say.call("skip", reason)
+        end
       else
-        say.call(result.skipped? ? "skip" : "ok")
+        say.call("ok")
       end
     rescue SystemExit => error
       say.call("failed", "the program ended here: exit(#{error.status})")

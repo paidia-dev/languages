@@ -81,6 +81,7 @@ class CartTest {
     gives: `ok
 ok zAdds
 ok each test has a cart of its own
+SKIP skipped: not asked for
 ok later
 ok refuses`,
   },
@@ -260,6 +261,7 @@ This playground's JUnit has no such form of it.`,
 @Test void one() { assertEquals(1, x); }
 @Test @DisplayName("in time") void two() { assertTimeout(null, () -> {}); }
 @ParameterizedTest void three(int n) { assertEquals(n, x); }
+@Test @Disabled("later") void none() { assertTimeout(null, () -> {}); }
 @Test void four() { assertEquals(2, x); }
 `,
     gives: `ok
@@ -272,6 +274,7 @@ FAIL three: line 7: cannot find symbol
   symbol:   class ParameterizedTest
   location: class Main
 HERE
+SKIP none: later
 FAIL four: expected 2, got 1`.replaceAll(
       "HERE",
       "Of JUnit 5, this playground has the usual assertions, and `@Test`, `@Nested`, `@DisplayName`, `@Disabled`, `@BeforeEach`, `@AfterEach`, `@BeforeAll` and `@AfterAll`; no parameterized, repeated or dynamic tests.",

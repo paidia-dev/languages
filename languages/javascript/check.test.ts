@@ -52,7 +52,10 @@ async function verdicts(
   register(runner.test);
   await runner.ended();
   checks.close("tests.js");
-  return checks.verdicts.map(({ name, message }) => (message ? `${name}: ${message}` : name));
+  return checks.verdicts.map(({ name, message, skipped }) => {
+    if (skipped !== undefined) return `${name} SKIP ${skipped}`;
+    return message ? `${name}: ${message}` : name;
+  });
 }
 
 test("a todo runs and does not count, in each form of Node.js", async () => {
@@ -71,14 +74,28 @@ test("a todo runs and does not count, in each form of Node.js", async () => {
     test("asserts", (t: { assert: { equal(a: unknown, b: unknown): void } }) =>
       t.assert.equal(1, 1));
     test.skip("skipped", failing("skipped"));
+    test("slow", { skip: "too slow" }, failing("slow"));
+    test.describe
+      .skip("whole", () => test.it("never", failing("never")));
   });
   expect(ran).toEqual(["option", "why", "method", "inner", "counts"]);
-  expect(said).toEqual(["counts: not yet", "asserts"]);
+  expect(said).toEqual([
+    "option SKIP todo",
+    "why SKIP todo: later",
+    "method SKIP todo",
+    "a plan SKIP todo",
+    "group › inner SKIP todo",
+    "counts: not yet",
+    "asserts",
+    "skipped SKIP ",
+    "slow SKIP too slow",
+    "whole SKIP ",
+  ]);
 });
 
 test("a file of todos alone has run", async () => {
   const todo = async () => await verdicts((test) => test.todo("later", () => {}));
-  expect(await todo()).toEqual([]);
+  expect(await todo()).toEqual(["later SKIP todo"]);
   expect(await verdicts(() => {})).toEqual(["tests.js: no test ran"]);
 });
 

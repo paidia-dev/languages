@@ -14,7 +14,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import type { Diagnostic, ProduceContext } from "@paidia/worker";
-import { Checks, type Why, words } from "../checks.ts";
+import { Checks, skipped, type Why, words } from "../checks.ts";
 import { AssertionError, assert, strict } from "./assert.ts";
 import { type Failure, perform, type Running } from "./execute.ts";
 import { filesOf } from "./files.ts";
@@ -118,7 +118,7 @@ const NOT_IN_CONTEXT = [...HOOKS, "plan", "runOnly", "signal", "skip", "test", "
 /** `node:test`: each test runs when those registered before it have ended. */
 export function testRunner(checks: Checks) {
   let last: Promise<void> = Promise.resolve();
-  let group: { names: string[]; todo: boolean } = { names: [], todo: false };
+  let group: { names: string[]; off?: string | undefined } = { names: [] };
   const read = (args: unknown[], more: Options) => {
     const body = args.find((a) => typeof a === "function") as Body | undefined;
     const given = args.find((a) => typeof a === "string") as string | undefined;
@@ -126,23 +126,28 @@ export function testRunner(checks: Checks) {
     const { skip, todo, plan } = { ...said, ...more };
     return {
       name: [...group.names, given || body?.name || "a test"].join(" › "),
-      // One without a body is a plan for a test, as in Node.js.
       body: skip ? undefined : body,
-      // Of `false`, which a program may compute, nothing is left to do.
-      todo: group.todo || (todo !== undefined && todo !== false),
+      // Why it does not count. Of `false`, which a program may compute, nothing is left to do; one
+      // without a body is a plan for a test, as in Node.js.
+      off: skip
+        ? told(skip)
+        : (todo !== undefined && todo !== false) || body === undefined
+          ? ["todo", told(todo)].filter((part) => part !== "").join(": ")
+          : group.off,
       plan,
     };
   };
+  const told = (reason: unknown) => (typeof reason === "string" ? reason : "");
   const testWith =
     (more: Options) =>
     (...args: unknown[]) => {
-      const { name, body, todo, plan } = read(args, more);
-      if (body === undefined) return Promise.resolve();
+      const { name, body, off, plan } = read(args, more);
       last = last.then(async () => {
         checks.begin(name);
-        if (todo) {
-          // It runs, and whether it fails does not count: like a skipped one it has no verdict.
-          await runner.run(body, name);
+        if (off !== undefined || body === undefined) {
+          // A todo runs, and whether it fails does not count.
+          if (body !== undefined) await runner.run(body, name);
+          checks.add(skipped(name, off));
           return;
         }
         const why: Why | undefined =
@@ -156,10 +161,14 @@ export function testRunner(checks: Checks) {
   const describeWith =
     (more: Options) =>
     (...args: unknown[]) => {
-      const { name, body, todo } = read(args, more);
-      if (body === undefined) return;
+      const { name, body, off } = read(args, more);
+      if (body === undefined) {
+        // The tests in it are not known: the group has the verdict.
+        last = last.then(() => checks.add(skipped(name, off)));
+        return;
+      }
       const outer = group;
-      group = { names: [name], todo };
+      group = { names: [name], off };
       try {
         body({ name });
       } finally {

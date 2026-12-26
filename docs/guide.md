@@ -223,8 +223,9 @@ and names it in `sideBySide` beside `run` if two runs can go on at once. Its tes
   more (Gleam), and it sees none of theirs. The program's top level
   runs first if the language runs it on import; its `main` does not run.
 - **Verdicts go through `Checks`** (`languages/checks.ts`), one for each test, in the order in which
-  the language runs them (the file's; Go's examples come last) and as each ends. `begin` names the test, so the limit counts for it alone. A skipped
-  test is one that has not passed, with its reason (`skipped`), as in Go and Zig; the others still leave it out.
+  the language runs them (the file's; Go's examples come last) and as each ends. `begin` names the test, so the limit counts for it alone. A
+  test that its author switched off has a verdict of `skipped`, with the reason. One that the reader's program can
+  skip while it runs has failed.
 - **A comparison gives two values**, `expected` and `got`, as the language writes them. The page puts the words
   around them in its reader's language. `message` is for what the test's author or the runtime says.
 - **Not through stdout.** What the program prints is dropped, so it can neither forge a verdict nor hide one.
