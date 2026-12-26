@@ -10,8 +10,8 @@
  * `infoAt` (the symbol at a position: its kind, its declaration with its
  * type, its doc comment). A check blocks the worker, takes ~1.3 s the first
  * time (the compiler checks the standard library and keeps it), then tens of
- * milliseconds, and more where overloads abound. So a change waits 300 ms for
- * the next, and a check always takes the newest text.
+ * milliseconds, and more where overloads abound. So a check waits for the
+ * end of typing (`diagnoseAfter`).
  *
  * A diagnostic's text carries the compiler's notes and help ("Did you mean
  * count?"), its source the phase that reported it (`effekt [namer]`). Hover
@@ -38,8 +38,6 @@ import {
   wordAt,
 } from "./declarations.ts";
 import { messageOf, type Engine, load, MAIN, ORIGIN, reported, writeMain } from "./engine.ts";
-
-const DEBOUNCE_MS = 300;
 
 function start(engine: Engine): Server {
   const { compiler } = engine;
@@ -108,18 +106,11 @@ function start(engine: Engine): Server {
 
   const paths = [...new Set([...engine.modules, ...engine.stdlib])].sort();
 
-  /** The newest version of each document seen by `diagnose`, to drop a check a later change supersedes. */
-  const newest = new Map<string, number>();
-
   return {
     name: "effekt",
     version: engine.version,
-    diagnose: async (document) => {
-      newest.set(document.uri, document.version);
-      await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
-      if (newest.get(document.uri) !== document.version) return [];
-      return check(document.text).diagnostics;
-    },
+    diagnoseAfter: 300,
+    diagnose: (document) => check(document.text).diagnostics,
     requests: {
       "textDocument/definition": ({ position }, _, document) => {
         check(document.text);

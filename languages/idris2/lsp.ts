@@ -4,8 +4,8 @@
  * search, missing cases, a lemma of a hole). Completion offers the names in scope, asked once
  * for each set of imports, so that it has them while the text is broken.
  *
- * A check is synchronous, and a keystroke sends a change: diagnostics wait a moment and give up
- * when a newer version has arrived by then, so that typing does not queue a check per key.
+ * A check is synchronous, and a keystroke sends a change: diagnostics wait for the end of
+ * typing (`diagnoseAfter`), so that it does not queue a check per key.
  */
 import type { Position, Range } from "@paidia/protocol";
 import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
@@ -56,7 +56,6 @@ function fenced(text: string, language = ""): string {
 }
 
 function start(compiler: Compiler): Server {
-  const documents = new Map<string, TextDocument>();
   /** The names that each set of imports brings: none if one of them is wrong. */
   const scopes = new Map<string, NameInScope[]>();
   /** The names each document had last. */
@@ -118,11 +117,10 @@ function start(compiler: Compiler): Server {
       },
     },
 
-    diagnose: async (document) => {
-      documents.set(document.uri, document);
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      if (documents.get(document.uri)?.version !== document.version) return [];
+    diagnoseAfter: 250,
+    diagnose: async (document, signal) => {
       await compiler.ready();
+      signal.throwIfAborted();
       const found = compiler.check(document.text);
       // The names in scope before the reader waits for them.
       setTimeout(() => {

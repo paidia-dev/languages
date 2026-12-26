@@ -12,9 +12,8 @@
  * last load that worked. A classic worker (a module worker made from a blob:
  * URL does not start in Chromium inside the frame's opaque origin).
  *
- * A check is synchronous, and a keystroke sends a change: diagnostics wait a
- * moment and give up when a newer version has arrived by then, so that typing
- * does not queue a check per key.
+ * A check is synchronous, and a keystroke sends a change: diagnostics wait
+ * for the end of typing (`diagnoseAfter`), so that it queues no check per key.
  */
 import { serve } from "@paidia/worker";
 import type { CompletionItem, Diagnostic, TextDocument } from "@paidia/worker";
@@ -42,7 +41,6 @@ const candidates = (name: string): string[] =>
   /^[\p{L}\p{N}_'-]/u.test(name) ? [name] : [name, `_${name}_`];
 
 function start(agda: Agda) {
-  const latest = new Map<string, number>();
   const checks = new Map<string, { text: string; checked: Promise<Checked> }>();
   const scopes = new Map<string, Scope>();
 
@@ -109,12 +107,8 @@ function start(agda: Agda) {
     name: "agda",
     version: "2.9.0",
     capabilities: { completionProvider: { triggerCharacters: ["."] } },
-    diagnose: async (document) => {
-      latest.set(document.uri, document.version);
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      if (latest.get(document.uri) !== document.version) return [];
-      return (await check(document)).diagnostics;
-    },
+    diagnoseAfter: 250,
+    diagnose: async (document) => (await check(document)).diagnostics,
 
     hover: async (document, position) => {
       const line = document.text.split("\n")[position.line] ?? "";

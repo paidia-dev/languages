@@ -4,11 +4,11 @@
  * procedures and keywords are those of Flang's source (./names.ts).
  *
  * The run worker is a separate one (./run.ts), so that a program that never ends restarts the
- * runner and not the editor. Flang runs to its end and nothing interrupts it, so a change waits for
- * the next one before a check.
+ * runner and not the editor. Flang runs to its end and nothing interrupts it, so a check
+ * waits for the end of typing (`diagnoseAfter`).
  */
 import type { Position } from "@paidia/protocol";
-import { type CompletionItem, serve, type Server, type TextDocument } from "@paidia/worker";
+import { type CompletionItem, serve, type Server } from "@paidia/worker";
 import type { Source } from "../cc/source.ts";
 import { type Library, listLibraries } from "../libraries.ts";
 import { loadCompiler } from "./compiler.ts";
@@ -16,8 +16,6 @@ import { diagnostics, said } from "./messages.ts";
 import type { Names } from "./names.ts";
 import { codeOf, type Kind, pathAt, type Place, Scopes } from "./scope.ts";
 import { sourceOf } from "./source.ts";
-
-const DEBOUNCE_MS = 250;
 
 /** LSP's kinds of completion items. */
 const KIND: Record<Kind | "intrinsic" | "keyword", number> = {
@@ -48,7 +46,6 @@ async function start(): Promise<Server> {
     fetch("names.json").then((r) => r.json() as Promise<Names>),
   ]);
   const compiler = await loadCompiler(libraries.flatMap((l: Library) => l.files));
-  const documents = new Map<string, TextDocument>();
   /** The names of the last text of each document that Flang could read: none, where it could none. */
   const read = new Map<string, Scopes | undefined>();
   /** The last text that was asked where its names are declared. */
@@ -92,15 +89,6 @@ async function start(): Promise<Server> {
     const path = end === undefined ? [] : pathAt(source.line(line), end);
     return { source, path, line, scopes: await scopesOf(uri, text) };
   };
-  /** The same for a request with a position. */
-  const asked = async (params: unknown) => {
-    const { textDocument, position } = params as {
-      textDocument: { uri: string };
-      position: Position;
-    };
-    const { uri } = textDocument;
-    return { uri, ...(await at(uri, documents.get(uri)?.text ?? "", position)) };
-  };
 
   return {
     name: "fortran",
@@ -108,20 +96,15 @@ async function start(): Promise<Server> {
       completionProvider: { triggerCharacters: ["%"] },
     },
 
-    diagnose: async (document) => {
-      const { uri, text } = document;
-      documents.set(uri, document);
-      await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
-      return compiler.exclusive(async () => {
-        // The host has a newer text: that one is checked.
-        if (documents.get(uri) !== document) return [];
+    diagnoseAfter: 250,
+    diagnose: ({ uri, text }, signal) =>
+      compiler.exclusive(async () => {
         const { source, found } = await check(uri, text);
         if (found.some((m) => m.severity === "error")) return diagnostics(found, source);
         // What Flang has not got yet it says only when it makes code.
         const lowered = await compiler.flang(source, ["-emit-hlfir", "-o", "listing"]);
         return diagnostics(said(lowered, source), source);
-      });
-    },
+      }, signal),
 
     hover: async ({ uri, text }, position) => {
       const { path, line, scopes } = await at(uri, text, position);
@@ -169,14 +152,14 @@ async function start(): Promise<Server> {
     },
 
     requests: {
-      "textDocument/definition": async (params) => {
-        const { uri, source, path, line, scopes } = await asked(params);
+      "textDocument/definition": async ({ position }, _signal, { uri, text }) => {
+        const { source, path, line, scopes } = await at(uri, text, position);
         if (path.length === 0 || !scopes) return null;
         const range = scopes.definition(path, line, await placesOf(source));
         return range ? { uri, range } : null;
       },
-      "textDocument/documentHighlight": async (params) => {
-        const { path, line, scopes } = await asked(params);
+      "textDocument/documentHighlight": async ({ position }, _signal, { uri, text }) => {
+        const { path, line, scopes } = await at(uri, text, position);
         return path.length === 0
           ? []
           : (scopes?.uses(path, line) ?? []).map((range) => ({ range }));

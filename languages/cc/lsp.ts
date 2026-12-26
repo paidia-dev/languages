@@ -5,8 +5,8 @@
  * its code completion (./completion.ts) the completions, the signatures of a call and, for a
  * hover, how a name is declared.
  *
- * clang runs to its end and nothing interrupts it, so a change waits for the next before a check,
- * and one request runs at a time.
+ * clang runs to its end and nothing interrupts it, so a check waits for the end of typing
+ * (`diagnoseAfter`), and one request runs at a time.
  */
 import type { Position, Range } from "@paidia/protocol";
 import { type TextDocument, serve } from "@paidia/worker";
@@ -24,8 +24,6 @@ import { MAIN, Source } from "./source.ts";
 import type { Toolchain } from "./toolchain.ts";
 import { type Config, start } from "./worker.ts";
 
-const DEBOUNCE_MS = 250;
-
 const touches = (a: Range, b: Range) => {
   const before = (p: Position, q: Position) =>
     p.line < q.line || (p.line === q.line && p.character < q.character);
@@ -33,7 +31,6 @@ const touches = (a: Range, b: Range) => {
 };
 
 function language(toolchain: Toolchain, { id, version }: Config) {
-  const documents = new Map<string, TextDocument>();
   const checked = new Map<string, { document: TextDocument; found: Found[] }>();
 
   /** What clang completes at a place of the document. */
@@ -45,23 +42,15 @@ function language(toolchain: Toolchain, { id, version }: Config) {
     return stdout;
   };
 
-  const check = async (document: TextDocument) => {
-    documents.set(document.uri, document);
-    await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
-    return toolchain.exclusive(async () => {
-      // The host has a newer text: that one is checked.
-      if (documents.get(document.uri) !== document) return [];
+  const check = (document: TextDocument, signal: AbortSignal) =>
+    toolchain.exclusive(async () => {
       const source = new Source(id, document.text);
       const ran = await toolchain.compile(source, ["-fsyntax-only"], READABLE);
       if (ran.stopped) return [stopped(ran.stopped, document.text)];
       const found = parse(ran.stderr, source);
       checked.set(document.uri, { document, found });
       return found.map(({ fixes: _, ...diagnostic }) => diagnostic);
-    });
-  };
-
-  const documentOf = (params: unknown) =>
-    documents.get((params as { textDocument: { uri: string } }).textDocument.uri);
+    }, signal);
 
   serve({
     name: id,
@@ -72,6 +61,7 @@ function language(toolchain: Toolchain, { id, version }: Config) {
       codeActionProvider: { codeActionKinds: ["quickfix"] },
     },
     diagnose: check,
+    diagnoseAfter: 250,
 
     completion: async (document, position) => {
       const line = document.text.split(/\r\n|\r|\n/)[position.line] ?? "";
@@ -96,21 +86,14 @@ function language(toolchain: Toolchain, { id, version }: Config) {
     },
 
     requests: {
-      "textDocument/signatureHelp": async (params) => {
-        const document = documentOf(params);
-        if (!document) return null;
-        const at = argumentStart(
-          document.text.split(/\r\n|\r|\n/),
-          (params as { position: Position }).position,
-        );
+      "textDocument/signatureHelp": async ({ position }, _signal, document) => {
+        const at = argumentStart(document.text.split(/\r\n|\r|\n/), position);
         return at ? signatures(await complete(document, at)) : null;
       },
 
-      "textDocument/codeAction": (params) => {
-        const { range } = params as { range: Range };
-        const document = documentOf(params);
-        const last = document && checked.get(document.uri);
-        if (!last || last.document !== document) return [];
+      "textDocument/codeAction": ({ range }, _signal, document) => {
+        const last = checked.get(document.uri);
+        if (last?.document !== document) return [];
         return last.found
           .filter((d) => touches(d.range, range))
           .flatMap(({ fixes, ...diagnostic }) =>

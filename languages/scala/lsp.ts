@@ -7,10 +7,10 @@
  * comes with the first request.
  *
  * A compile takes about half a second once the compiler is warm, the first one several seconds
- * (the class path is read): a change waits 300 ms for the next, and a check always takes the
- * newest text. A classic worker (a module worker made from a blob: URL does not start in
- * Chromium inside the frame's opaque origin); the messages that arrive while the compiler loads
- * wait for its listener (the framework's docs/protocol.md §3.1).
+ * (the class path is read), so a check waits for the end of typing (`diagnoseAfter`). A classic
+ * worker (a module worker made from a blob: URL does not start in Chromium inside the frame's opaque
+ * origin); the messages that arrive while the compiler loads wait for its listener (the framework's
+ * docs/protocol.md §3.1).
  */
 import { serve, type Server } from "@paidia/worker";
 import { completer } from "../class-names.ts";
@@ -18,19 +18,14 @@ import { load, type Scala } from "./compiler.ts";
 import { explain, loadSite, type Site } from "./site.ts";
 import { documentDiagnostics, sources, VISIBLE } from "./sources.ts";
 
-const DEBOUNCE_MS = 300;
-
 function start(scala: Scala, { libraries, own }: Site): Server {
-  const newest = new Map<string, number>();
   return {
     name: "scala",
     version: scala.version,
     capabilities: { completionProvider: { triggerCharacters: ["."] } },
     ...completer(VISIBLE),
+    diagnoseAfter: 300,
     diagnose: async (document) => {
-      newest.set(document.uri, document.version);
-      await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
-      if (newest.get(document.uri) !== document.version) return [];
       const compiled = await scala.compile(sources(document.text, own));
       return explain(documentDiagnostics(compiled.diagnostics, own), document.text, libraries);
     },
