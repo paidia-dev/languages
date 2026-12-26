@@ -145,6 +145,10 @@ const open = new Map<number, Open>();
 let files = new Files();
 let descriptor = 2;
 let exited: number | undefined;
+/** The standard input, what is read of it, and who hears of a read at its end. */
+let input = new Uint8Array();
+let taken = 0;
+let atEnd: (() => void) | undefined;
 
 const opened = (fd: number): Open => {
   const found = open.get(fd);
@@ -208,8 +212,13 @@ const fs = {
     length: number,
     at?: number | bigint | null,
   ): number {
-    // A page gives the program no input: it is at its end.
-    if (fd === 0) return 0;
+    if (fd === 0) {
+      if (taken === input.length) atEnd?.();
+      const bytes = input.subarray(taken, taken + length);
+      into.set(bytes, offset);
+      taken += bytes.length;
+      return bytes.length;
+    }
     const from = opened(fd);
     const start = Number(at ?? from.position);
     const bytes = from.file.data.subarray(start, Math.min(start + length, from.file.size));
@@ -316,6 +325,18 @@ export function install(): void {
 /** Gives the program these files. */
 export function use(next: Files): void {
   files = next;
+}
+
+/**
+ * Gives the program its standard input, which without a text is at its end, and its arguments, the
+ * program's name first. wasm_of_ocaml's runtime reads them here each time; `Toploop.override_sys_argv`
+ * changes nothing there, and in js_of_ocaml's it is what counts.
+ */
+export function feed(args: readonly string[], text = "", onEnd?: () => void): void {
+  process.argv = ["", ...args];
+  input = new TextEncoder().encode(text);
+  taken = 0;
+  atEnd = onEnd;
 }
 
 /** Whether the program has called `exit` since the last `takeExit`. */

@@ -26,6 +26,7 @@ const fake = (phrases: PhraseReport[], verdicts: Verdict[] | null) =>
       return { verdicts };
     },
     forget: () => {},
+    written: () => ({ stdout: "", stderr: "" }),
   }) as Toplevel;
 
 describe("positions", () => {
@@ -126,6 +127,7 @@ describe("running", () => {
     const seen: (string | null)[] = [];
     const toplevel: Toplevel = {
       forget: () => {},
+      written: () => ({ stdout: "", stderr: "" }),
       run: (code, tests) => {
         seen.push(code, tests);
         return { verdicts: [{ name: "a", passed: true, detail: "" }] };
@@ -140,6 +142,7 @@ describe("running", () => {
     const seen: boolean[] = [];
     const toplevel: Toplevel = {
       forget: () => {},
+      written: () => ({ stdout: "", stderr: "" }),
       run: (_code, _tests, _on, options) => {
         seen.push(options.structure);
         return { verdicts: null };
@@ -190,6 +193,7 @@ describe("running", () => {
     const names: string[] = [];
     const toplevel: Toplevel = {
       forget: () => {},
+      written: () => ({ stdout: "", stderr: "" }),
       run: (_code, _tests, _on, options) => {
         const at = { column: 0, endLine: 1, endColumn: 0 };
         for (const start of [

@@ -13,8 +13,9 @@
  * that, and the host takes the JavaScript variant.
  */
 import { serve, type TextDocument } from "@paidia/worker";
-import { Files, install, stopped, takeExit, use } from "./files.ts";
-import { type ExecuteOptions, execute, type Toplevel } from "./run.ts";
+import { withoutInput } from "../ended.ts";
+import { feed, Files, install, stopped, takeExit, use } from "./files.ts";
+import { type ExecuteOptions, execute, PROGRAM, type Toplevel, writtenItems } from "./run.ts";
 
 const scope = globalThis as unknown as {
   importScripts(...urls: string[]): void;
@@ -51,6 +52,8 @@ export function start(language: string, structure = false): void {
     const files = (session !== undefined && written.get(session)) || new Files();
     if (session !== undefined) written.set(session, files);
     use(files);
+    // Nothing yet: the toplevel first drops what the last run left unread.
+    feed([PROGRAM]);
     takeExit();
     try {
       return execute(toplevel(), document, {
@@ -68,8 +71,20 @@ export function start(language: string, structure = false): void {
   serve({
     name: `${language}-toplevel`,
     produce: {
-      run: ({ document, emit, step, session }) => {
+      run: (context) => {
+        const { document, emit, step, session, stdin, argv = [] } = context;
         const { status, diagnostics } = run(document, {
+          given: () => {
+            const args = [PROGRAM, ...argv];
+            const say = withoutInput(context);
+            feed(args, stdin, () => {
+              // A question stands before what is said of the answer.
+              const written = writtenItems(toplevel().written());
+              if (written.length > 0) emit(written);
+              say();
+            });
+            return args;
+          },
           onItems: emit,
           onStep: step,
           ...(session === undefined ? {} : { session }),

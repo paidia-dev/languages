@@ -8,7 +8,7 @@
  *   node languages/ocaml/behaviour.check.ts <built package>
  */
 import assert from "node:assert/strict";
-import { checker, loadPackage, session } from "./harness.ts";
+import { checker, checkScanf, loadPackage, session } from "./harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "behaviour.check.ts");
 
@@ -100,6 +100,34 @@ for (let i = 0; i < count; i++) {
       }
     });
 
+    await check(`${label}: input and arguments reach the program, each run's its own`, async () => {
+      const text =
+        'let read () = try read_line () with End_of_file -> "end"\nlet () = print_string (read () ^ ",")\nlet () = print_int (read_int ())\nlet () = print_string (String.concat "|" (Array.to_list Sys.argv))\n';
+      const run = await s.produce("run", text, {
+        stdin: "Zoë\n7\nleft\n",
+        argv: ["two words", "é"],
+      });
+      assert.equal(s.text(run.items), "val read : unit -> string = <fun>Zoë,7main.ml|two words|é");
+      const next = await s.produce(
+        "run",
+        "let l = In_channel.input_all stdin\nlet n = Array.length Sys.argv\n",
+        {
+          stdin: "own",
+        },
+      );
+      assert.equal(s.text(next.items), 'val l : string = "own"val n : int = 1');
+    });
+
+    await check(`${label}: Scanf reads each run's own input, from its start`, () => checkScanf(s));
+
+    await check(`${label}: what a phrase printed stands before the word on its input`, async () => {
+      const run = await s.produce(
+        "run",
+        'let () = print_string "Name? "; print_string (try read_line () with End_of_file -> "none")\n',
+      );
+      assert.equal(s.text(run.items), "Name? The program runs without input.\nnone");
+    });
+
     await check(`${label}: files are in memory, and the input is at its end`, async () => {
       const run = await s.produce(
         "run",
@@ -111,7 +139,7 @@ for (let i = 0; i < count; i++) {
       assert.equal(run.status, "ok");
       assert.equal(
         s.text(run.items),
-        'val s : string = "one\\ntwo\\n"val l : string array = [|"a.txt"|]val e : string = "end"',
+        'val s : string = "one\\ntwo\\n"val l : string array = [|"a.txt"|]The program runs without input.\nval e : string = "end"',
       );
       const places = await s.produce(
         "run",

@@ -3,13 +3,14 @@
  * not phrase by phrase (the framework's docs/plan.md D25), in both toplevel variants under
  * Node. A program runs exactly when it compiles: a function's modes may follow
  * from a use further down; a directive ends a structure; an expression that
- * ends one prints its value; a type error stops its structure. Nix's
+ * ends one prints its value; a type error stops its structure. Each run's `Scanf` reads
+ * its own input, as in OCaml. Nix's
  * `oxcaml-structure` runs it:
  *
  *   node languages/oxcaml/structure.check.ts <built package>
  */
 import assert from "node:assert/strict";
-import { checker, loadPackage, session } from "../ocaml/harness.ts";
+import { checker, checkScanf, loadPackage, session } from "../ocaml/harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "structure.check.ts");
 
@@ -58,6 +59,8 @@ for (let i = 0; i < count; i++) {
   const messages = (items: Parameters<typeof s.diagnosticsItem>[0]) =>
     (s.diagnosticsItem(items) ?? []).map((d) => d.message);
   try {
+    await check(`${label}: Scanf reads each run's own input, from its start`, () => checkScanf(s));
+
     await check(`${label}: a parameter that is local once because of a later use`, async () => {
       const run = await s.produce("run", onceFromUse);
       assert.equal(run.status, "ok", s.text(run.items));

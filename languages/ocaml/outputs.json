@@ -4,6 +4,7 @@
     "title": "Output",
     "triggers": ["run"],
     "session": true,
+    "takes": ["stdin", "argv"],
     "kinds": [
       "application/vnd.playground.code+json",
       "text/x-ansi",

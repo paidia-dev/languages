@@ -64,6 +64,8 @@ export interface Toplevel {
       session?: string;
       structure: boolean;
       firstLine: number;
+      /** Begins the standard input, and gives `Sys.argv`. */
+      given: () => string[];
       onStart: (start: StartReport) => void;
       /** The status of the first `exit` since the last call. */
       exited: () => number | undefined;
@@ -73,7 +75,17 @@ export interface Toplevel {
   ): { verdicts: Verdict[] | null };
   /** Drops the environment of a session, or of every one. */
   forget(session?: string): void;
+  /** Takes what the phrase that runs has written so far, which its report then leaves out. */
+  written(): Written;
 }
+
+type Written = Pick<PhraseReport, "stdout" | "stderr">;
+
+/** What a program wrote, as items. */
+export const writtenItems = (written: Written): Item[] =>
+  (["stdout", "stderr"] as const)
+    .filter((stream) => written[stream])
+    .map((stream) => ({ kind: "text/x-ansi", data: { stream, text: written[stream] } }));
 
 /**
  * What a reader calls the step that begins (`playground/progress`, D57), the
@@ -91,6 +103,9 @@ export interface LspDiagnostic {
   source: string;
   message: string;
 }
+
+/** What `Sys.argv.(0)` says, as for `ocaml main.ml`. */
+export const PROGRAM = "main.ml";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -137,6 +152,8 @@ export interface ExecuteOptions {
   language?: string;
   /** Each part runs as the structures of a compiled file, not phrase by phrase. */
   structure?: boolean;
+  /** Begins the standard input, and gives the arguments, the program's name first. */
+  given?: () => string[];
   /** Gets each phrase's items as it ends. */
   onItems?: (items: Item[]) => void;
   /** Hears each phrase, and each check, as it begins. */
@@ -159,6 +176,7 @@ export function execute(
     session,
     language = "ocaml",
     structure = false,
+    given = () => [PROGRAM],
     onItems = () => {},
     onStep = () => {},
     exited = () => undefined,
@@ -205,11 +223,7 @@ export function execute(
           });
       }
       if (tests !== undefined) return;
-      const items: Item[] = [];
-      if (phrase.stdout)
-        items.push({ kind: "text/x-ansi", data: { stream: "stdout", text: phrase.stdout } });
-      if (phrase.stderr)
-        items.push({ kind: "text/x-ansi", data: { stream: "stderr", text: phrase.stderr } });
+      const items = writtenItems(phrase);
       const answer = phrase.printed.replace(/\n+$/, "");
       // Not what the page's hidden lines define, which nobody asked for.
       if (answer && phrase.endLine >= 1)
@@ -227,6 +241,7 @@ export function execute(
       ...(session === undefined ? {} : { session }),
       structure,
       firstLine,
+      given,
       onStart: (start) => onStep(stepName(start)),
       exited,
       stopped,

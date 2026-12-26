@@ -298,6 +298,13 @@ let
             expected = "examples/effect.expected";
           }
           {
+            name = "Input and arguments";
+            path = "examples/input.ml";
+            expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [ "Total" ];
+          }
+          {
             name = "Tests";
             path = "examples/tests.ml";
             tests = "examples/tests.tests.ml";
