@@ -379,7 +379,46 @@ addi t0, t0, 4\naddi t1, t1, -1\nbgtz t1, loop\n${EXIT}`),
     [many.tables[0]?.length, many.tables[0]?.at(-1), many.text],
     [256, "0x100103fc a+1020 0x0000002d 45", "and 44 more places"],
   );
+  // `word` stores "ABCD". A larger store stays; one that a later store covers in part is split.
+  const stores = async (...lines: string[]) => {
+    const { tables, text } = await program(
+      local(
+        `.data\n.align 3\nb: .space 2048\n.text\nla a0, b\nli t0, 0x44434241\n${lines.join("\n")}\n${EXIT}`,
+      ),
+    )("memory");
+    return tables[0] ?? text;
+  };
+  const changed = "0x10010004 b+4 0x44434141 1145258305";
+  same(
+    "the memory of a program whose stores overlap",
+    [
+      await stores("sw t0, 4(a0)", "sb t0, 5(a0)"),
+      await stores("sw t0, 4(a0)", "sb t0, 5(a0)", "sw t0, 8(a0)"),
+      await stores("sb t0, 5(a0)", "sw t0, 4(a0)", "li t0, 0", "sb t0, 4(a0)"),
+      await stores("sh t0, 4(a0)", "sb t0, 7(a0)", "sw t0, 4(a0)"),
+    ],
+    [
+      [changed],
+      [changed, "0x10010008 b+8 0x44434241 1145258561"],
+      ["0x10010004 b+4 0x44434200 1145258496"],
+      ["0x10010004 b+4 0x44434241 1145258561"],
+    ],
+  );
   if (riscv) {
+    // RARS takes an address of 8 bytes that is one of 4: also over the end of a page of marks.
+    same(
+      "and whose stores of 8 bytes do",
+      [
+        await stores("fsd ft0, 4(a0)", "sw t0, 8(a0)", "fsd ft0, 8(a0)"),
+        await stores("fsd ft0, 8(a0)", "fsd ft0, 4(a0)"),
+        await stores("sw t0, 1024(a0)", "fsd ft0, 1020(a0)"),
+      ],
+      [
+        ['0x10010004 b+4 00 00 00 00 "\\0\\0\\0\\0"', "0x10010008 b+8 0x0000000000000000 0"],
+        ["0x10010004 b+4 0x0000000000000000 0", '0x1001000c b+12 00 00 00 00 "\\0\\0\\0\\0"'],
+        ["0x100103fc b+1020 0x0000000000000000 0"],
+      ],
+    );
     const wide = await program(
       `.attribute arch, "rv64gc"\nli t0, 0x123456789abcdef0\nli t1, -2\n${EXIT}`,
     )("registers");

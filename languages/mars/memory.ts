@@ -32,7 +32,10 @@ function mark(statement: string): number {
 /** Hears of a store: its address, and its size with `FLOAT` for a floating-point number. */
 export type Stored = (address: number, mark: number) => void;
 
-/** The places a program writes, each with the size of its last store. */
+/**
+ * The places a program writes, each with the size of its store. No two overlap: a store that lies in a
+ * larger one changes what stands there, not its size.
+ */
 export class Written {
   private readonly pages = new Map<number, Uint8Array>();
 
@@ -43,20 +46,36 @@ export class Written {
       const found = mark(assemblyStatement);
       if (found) marks.set(address, found);
     }
-    let last = -1;
-    let page: Uint8Array = new Uint8Array();
-    const note = (address: number, size: number) => {
-      stored(address, size);
+    const markAt = (address: number) =>
+      this.pages.get(Math.floor(address / PAGE))?.[address % PAGE] ?? 0;
+    const put = (address: number, mark: number) => {
       const number = Math.floor(address / PAGE);
-      if (number !== last) {
-        last = number;
-        page = this.pages.get(number) ?? new Uint8Array(PAGE);
+      let page = this.pages.get(number);
+      if (!page) {
+        page = new Uint8Array(PAGE);
         this.pages.set(number, page);
       }
-      const at = address % PAGE;
-      page[at] = size;
-      // What was written there in smaller pieces is gone.
-      for (let i = at + (size & SIZE) - 1; i > at; i--) page[i] = 0;
+      page[address % PAGE] = mark;
+    };
+    const note = (address: number, size: number) => {
+      stored(address, size);
+      if (markAt(address) === size) return;
+      const end = address + (size & SIZE);
+      // The older store that begins here, or before and reaches in.
+      let from = address;
+      while (from > address - 8 && !markAt(from)) from--;
+      const old = markAt(from) & SIZE;
+      if (old > (size & SIZE) && from + old >= end) return;
+      // Of one that this store covers in part, the other bytes stay, each by itself.
+      if (from + old > address) for (let i = from; i < address; i++) put(i, 1);
+      let covered = end;
+      for (let i = address; i < end; i++) {
+        const mark = markAt(i);
+        covered = Math.max(covered, i + (mark & SIZE));
+        if (mark) put(i, 0);
+      }
+      for (let i = end; i < covered; i++) put(i, 1);
+      put(address, size);
     };
     // Of an instruction that stores 8 bytes, the half that came first.
     let half = -1;
