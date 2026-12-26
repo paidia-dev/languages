@@ -289,7 +289,7 @@ in
           definition = {
             text = "Twice ← ×2\nTwice 4\n";
             line = 1;
-            character = 2;
+            character = 5;
             target = {
               line = 0;
               character = 0;

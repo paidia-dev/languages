@@ -10,7 +10,7 @@
 use serde_json::{Value as Json, json};
 use uiua::{
     BindingKind, CONSTANTS, CodeSpan, Compiler, InputSrc, Inputs, PreEvalMode, PrimDoc,
-    PrimDocFragment, PrimDocLine, Primitive, SafeSys, SpanKind, Spans, Token,
+    PrimDocFragment, PrimDocLine, Primitive, SafeSys, Sp, SpanKind, Spans, Token,
     format::{FormatConfig, format_str},
     lsp::BindingDocsKind,
 };
@@ -38,6 +38,11 @@ fn runs_at_compile_time(text: &str) -> bool {
             Token::Placeholder(None) | Token::Glyph(Primitive::Comptime | Primitive::Quote)
         )
     })
+}
+
+/// Whether a function of Uiua's own is written as a word, such as `reverse` or `&p`.
+fn is_word(token: &str) -> bool {
+    token.starts_with(|c: char| c.is_ascii_alphabetic() || c == '&')
 }
 
 impl Analysis {
@@ -78,12 +83,22 @@ impl Analysis {
         self.text.get(span.byte_range()).unwrap_or_default()
     }
 
+    /// What stands at a place: the spans it is in, then the names that end there. A glyph is found
+    /// at its start alone, as the next one follows without a space.
+    fn at(&self, line: usize, column: usize) -> impl Iterator<Item = &Sp<SpanKind>> {
+        let spans = || self.spans.spans.iter().filter(|s| place::in_document(&s.span).is_some());
+        let within = spans().filter(move |s| s.span.contains_line_col(line, column));
+        let ending = spans().filter(move |s| {
+            s.span.contains_line_col_end(line, column)
+                && !s.span.contains_line_col(line, column)
+                && (matches!(s.value, SpanKind::Ident { .. }) || is_word(self.str(&s.span)))
+        });
+        within.chain(ending)
+    }
+
     pub fn hover(&self, line: u32, character: u32) -> Option<String> {
         let (line, column) = place::from_lsp(&self.text, line, character);
-        let here = |span: &CodeSpan| {
-            place::in_document(span).is_some() && span.contains_line_col(line, column)
-        };
-        for found in self.spans.spans.iter().filter(|s| here(&s.span)) {
+        for found in self.at(line, column) {
             match &found.value {
                 SpanKind::Primitive(primitive, _) | SpanKind::PrimArgs(primitive) => {
                     return Some(primitive_markdown(*primitive));
@@ -120,7 +135,11 @@ impl Analysis {
         // A function in parentheses: its signature.
         let meta = self.compiler.code_meta();
         (meta.function_sigs.iter())
-            .filter(|(span, decl)| decl.inline && here(span))
+            .filter(|(span, decl)| {
+                decl.inline
+                    && place::in_document(span).is_some()
+                    && span.contains_line_col(line, column)
+            })
             .min_by_key(|(span, _)| span.byte_range().len())
             .map(|(_, decl)| format!("```uiua\n{}\n```", decl.sig))
     }
@@ -176,7 +195,7 @@ impl Analysis {
         // The names of Uiua's functions: the glyph takes the name's place.
         let range = place::range(&self.text, &found.span);
         let token = self.str(&found.span);
-        if !token.starts_with(|c: char| c.is_ascii_alphabetic() || c == '&') {
+        if !is_word(token) {
             return json!(items);
         }
         for primitive in Primitive::non_deprecated().filter(|p| p.name().starts_with(token)) {
@@ -210,14 +229,10 @@ impl Analysis {
 
     pub fn definition(&self, line: u32, character: u32) -> Option<Json> {
         let (line, column) = place::from_lsp(&self.text, line, character);
-        let found = self.spans.spans.iter().find_map(|s| match &s.value {
+        let found = self.at(line, column).find_map(|s| match &s.value {
             SpanKind::Ident {
                 docs: Some(docs), ..
-            } if place::in_document(&s.span).is_some()
-                && s.span.contains_line_col(line, column) =>
-            {
-                Some(&docs.src_span)
-            }
+            } => Some(&docs.src_span),
             _ => None,
         })?;
         Some(place::range(&self.text, place::in_document(found)?))
@@ -356,6 +371,19 @@ mod tests {
         assert_eq!(error["range"]["start"]["character"], 5);
         let at = |text: &str, character| Analysis::new(text).hover(0, character);
         assert!(at("\"😀\" ⇌", 5).unwrap().contains("⇌ reverse"));
+    }
+
+    #[test]
+    fn a_name_is_found_at_both_of_its_ends() {
+        let document = Analysis::new("Foo ← ×2\nG ← (Foo⇌ Foo 3)\n&p Foo");
+        let foo = |character| document.definition(1, character).map(|d| d["start"]["line"].clone());
+        assert_eq!([5, 8, 10, 13].map(foo), [(); 4].map(|()| Some(json!(0))));
+        assert_eq!(foo(9), None);
+        assert!(document.hover(1, 13).unwrap().contains("Foo"));
+        assert_eq!(document.definition(2, 6).unwrap()["start"]["line"], 0);
+        assert!(document.hover(2, 2).unwrap().contains("&p"));
+        // Between a name and a glyph the glyph, which has documentation of its own.
+        assert!(document.hover(1, 8).unwrap().contains("reverse"));
     }
 
     #[test]
