@@ -498,6 +498,20 @@ const ask = async (method: string, text: string, params: Record<string, unknown>
       references.map((r) => `${r.uri === uri}:${r.range.start.line}`).join() === "true:0,true:5",
     () => JSON.stringify({ edits, references }),
   );
+  for (const newName of ["case", "a b"]) {
+    const refused = await lsp
+      .request(
+        "textDocument/rename",
+        { textDocument: { uri }, position, newName },
+        { timeoutMs: 60_000 },
+      )
+      .then(JSON.stringify, String);
+    expect(
+      `rename: \`${newName}\` is no name`,
+      refused.includes(`${newName} is not a valid name`),
+      () => refused,
+    );
+  }
 }
 
 await lsp.close();

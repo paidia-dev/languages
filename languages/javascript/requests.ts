@@ -8,6 +8,7 @@ import type { Requests, TextDocument } from "@paidia/worker";
 import type * as TS from "typescript";
 import { fileAt } from "../beside.ts";
 import { CONTENT, libraryPath, libraryUri } from "../library-text.ts";
+import { isName } from "./names.ts";
 
 /**
  * What the editor shows as inlay hints, with no setting of the reader's: the names of
@@ -62,20 +63,6 @@ export function requests({ ts, service, sync, library }: Service): Requests {
     return places.some((place) => place.fileName !== name)
       ? undefined
       : { span: info.triggerSpan, places };
-  };
-
-  /** Whether what is called `old` can be called `name`: an identifier, private as before or not. */
-  const isName = (name: string, old: string) => {
-    const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, undefined, name);
-    const kind = scanner.scan();
-    const isWord = old.startsWith("#")
-      ? kind === ts.SyntaxKind.PrivateIdentifier
-      : // The words reserved in some places only (`of`, `type`) come after these.
-        kind === ts.SyntaxKind.Identifier ||
-        (kind > ts.SyntaxKind.LastFutureReservedWord &&
-          kind <= ts.SyntaxKind.LastKeyword &&
-          kind !== ts.SyntaxKind.AwaitKeyword);
-    return isWord && scanner.getTokenText() === name;
   };
 
   return {

@@ -15,6 +15,7 @@
  *   worker pulls every open document's diagnostics, the changed one first, since a change to
  *   one document can change another's, and publishes each answer unless a document changed
  *   meanwhile. The server sends no `workspace/diagnostic/refresh` for this.
+ * - **Rename.** A new name that is none (`class`, `a b`) gets no edit: the server would put in any text.
  * - **Settings.** The editor shows TypeScript's inlay hints with the preferences VS Code's
  *   users set most (`PREFERENCES`), sent at `initialized` and answered to
  *   `workspace/configuration`.
@@ -23,10 +24,11 @@
  *   the host, which applies an edit of the reader's document only (the framework's
  *   docs/protocol.md §4.1.1).
  */
-import { applyChanges, renameUris } from "@paidia/protocol";
+import { applyChanges, type Position, renameUris } from "@paidia/protocol";
 import type { Diagnostic, Endpoint, TextDocument } from "@paidia/worker";
 import { inFile } from "../beside.ts";
 import { importing } from "../javascript/files.ts";
+import { isName } from "../javascript/names.ts";
 import { staysHere } from "../native-server.ts";
 import { withHint } from "./hint.ts";
 
@@ -95,6 +97,14 @@ interface Document {
 const encoded = (name: string) => name.split("/").map(encodeURIComponent).join("/");
 
 const toServer = (uri: string) => (uri.startsWith(HOST) ? SERVER + uri.slice(HOST.length) : uri);
+
+/** The name at a place, or an empty text. */
+const nameAt = (text: string, { line, character }: Position): string => {
+  const words = (text.split("\n")[line] ?? "").matchAll(/#?[$\p{ID_Continue}]+/gu);
+  for (const { 0: word, index } of words)
+    if (index <= character && character <= index + word.length) return word;
+  return "";
+};
 
 /** What the worker says beside the server. */
 export interface Added {
@@ -275,6 +285,18 @@ export function adapt(host: Endpoint, server: Endpoint, { available, unsaid }: A
       sendServer(renameUris(message, toServer));
       documents.delete(toServer(document.uri));
       return;
+    }
+    if (method === "textDocument/rename") {
+      const { textDocument, position, newName } = params as {
+        textDocument: { uri: string };
+        position: Position;
+        newName: string;
+      };
+      const text = documents.get(toServer(textDocument.uri))?.text ?? "";
+      if (!isName(newName, nameAt(text, position))) {
+        sendHost({ jsonrpc: "2.0", id: message["id"], result: null });
+        return;
+      }
     }
     sendServer(renameUris(message, toServer));
     if (method === "initialized")

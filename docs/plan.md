@@ -6007,6 +6007,8 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   A definition in a library opens there: ECMAScript's declaration files, Python's standard library, and
   the types of a site's own packages. A new name that would reach such a file is refused, and so is one that
   the language could not read as a name.
+  **Amended 2026-12-26.** The same holds in TypeScript, whose server puts in any text, and in Gleam, whose server refuses
+  `a b` but not `case`. JavaScript and TypeScript share the rule (`languages/javascript/names.ts`).
 - **Rust has the same but for formatting** (rust-analyzer's own requests): a definition in the standard
   library opens in its sources, which the engine holds already. rust-analyzer formats by calling rustfmt,
   a program of its own that is not in the package, so nothing is offered and the package says so.

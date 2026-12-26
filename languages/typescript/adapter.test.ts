@@ -219,3 +219,28 @@ test("the files beside the code are open for the server, and an error in one is 
     { textDocument: { uri: "file:///typescript/greet.ts" } },
   ]);
 });
+
+test("a new name that is none reaches no server", () => {
+  const c = connect(() => []);
+  const text = "class A { #own = 1; get() { return this.#own; } }\n";
+  c.host({
+    method: "textDocument/didOpen",
+    params: { textDocument: { uri: URI, languageId: "typescript", version: 1, text } },
+  });
+  const asked = (character: number, newName: string) => {
+    const before = c.toServer.length;
+    const params = { textDocument: { uri: URI }, position: { line: 0, character }, newName };
+    c.host({ id: newName, method: "textDocument/rename", params });
+    if (c.toServer.length > before) return "asked";
+    expect(c.toHost.at(-1)).toEqual({ jsonrpc: "2.0", id: newName, result: null });
+    return "refused";
+  };
+  // `A`, then `#own` with the cursor before, in and after it.
+  for (const newName of ["class", "let", "await", "1a", "a b", "v-w", "", "#a"])
+    expect(asked(6, newName), newName).toBe("refused");
+  for (const newName of ["B", "of", "é$1"]) expect(asked(6, newName), newName).toBe("asked");
+  for (const at of [10, 11, 14]) {
+    expect(asked(at, "b")).toBe("refused");
+    expect(asked(at, "#b")).toBe("asked");
+  }
+});

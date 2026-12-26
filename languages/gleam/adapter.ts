@@ -18,6 +18,8 @@
  *   host then knows the diagnostics of each version.
  * - **The handshake.** The worker answers `initialize` with the server's capabilities, and
  *   `shutdown` and `exit` itself; `initialized` is the server's already.
+ * - **Rename.** The server refuses a new name that is none, but for the language's own words
+ *   (`case`), which the worker refuses as it does.
  * - **What the server says to itself** (progress, its own requests, messages to show) stays in
  *   the worker. A diagnostic of a document that is not open is dropped.
  */
@@ -33,6 +35,14 @@ const MODULE = "/src/main.gleam";
 export const PAUSE_MS = 100;
 /** JSON-RPC's error for a method the server lacks. */
 const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+/** Gleam's words that no name can be, also those it keeps for later (`string_to_keyword` in its `lexer.rs`). */
+const KEYWORDS = new Set(
+  (
+    "as assert auto case const delegate derive echo else fn if implement import let macro opaque " +
+    "panic pub test todo type use"
+  ).split(" "),
+);
 
 type Json = Record<string, unknown>;
 
@@ -133,6 +143,14 @@ export function adapt(
       clearTimeout(timer);
       close();
       return;
+    }
+    if (method === "textDocument/rename") {
+      const { newName } = message["params"] as { newName: string };
+      if (KEYWORDS.has(newName)) {
+        const refusal = { code: INVALID_PARAMS, message: `${newName} is not a valid name` };
+        sendHost({ id, error: refusal });
+        return;
+      }
     }
     const document = (
       message["params"] as { textDocument?: { uri?: string; version?: number } } | undefined
