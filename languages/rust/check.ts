@@ -97,6 +97,41 @@ for (const [name, text] of Object.entries({
   );
 }
 
+// Equal ones at one place are one.
+{
+  const { diagnostics } = await open("fn main() {\n    for _ in 5 {}\n}\n");
+  expect(
+    "a loop over a number: E0277, once",
+    diagnostics.length === 1 && diagnostics[0]?.code === "E0277",
+    () => show(diagnostics).join("\n"),
+  );
+}
+
+// What the description and README say is not checked, among other things: rustc refuses the first ones
+// and warns of the last. One that gets a diagnostic with newer crates leaves this list, and those texts.
+for (const [name, text] of Object.entries({
+  "a use after a move":
+    'fn main() {\n    let s = String::from("a");\n    let t = s;\n    println!("{s}{t}");\n}\n',
+  "a change while borrowed":
+    'fn main() {\n    let mut v = vec![1];\n    let first = &v[0];\n    v.push(2);\n    println!("{first}");\n}\n',
+  "a second value for an immutable variable":
+    'fn main() {\n    let x = 1;\n    println!("{x}");\n    x = 2;\n    println!("{x}");\n}\n',
+  "a change of an immutable variable": "fn main() {\n    let v = Vec::new();\n    v.push(1);\n}\n",
+  "a lifetime left out":
+    'fn f(a: &str, b: &str) -> &str {\n    if a > b { a } else { b }\n}\nfn main() {\n    f("", "");\n}\n',
+  "a reference to a local":
+    "fn f<'a>() -> &'a String {\n    let s = String::new();\n    &s\n}\nfn main() {\n    f();\n}\n",
+  "a borrow that outlives its value":
+    'fn main() {\n    let r;\n    {\n        let x = 5;\n        r = &x;\n    }\n    println!("{r}");\n}\n',
+  "a variable without a value": 'fn main() {\n    let x: i32;\n    println!("{x}");\n}\n',
+  "a private function": "mod m {\n    fn f() {}\n}\nfn main() {\n    m::f();\n}\n",
+  "an operator on a type without it": "struct A;\nfn main() {\n    let _ = A + A;\n}\n",
+  "a variable that nothing uses": "fn main() {\n    let x = 1;\n}\n",
+})) {
+  const { diagnostics } = await open(text);
+  expect(`not checked: ${name}`, diagnostics.length === 0, () => show(diagnostics).join("\n"));
+}
+
 // Hover shows the standard library's documentation.
 {
   const { uri } = await open(shapes);

@@ -14,8 +14,8 @@ use triomphe::Arc as Shared;
 
 use ra_ap_base_db::{
     CrateDisplayName, CrateGraphBuilder, CrateName, CrateOrigin, CrateWorkspaceData,
-    DependencyBuilder, Env, FileSet, LangCrateOrigin, SourceRoot, VfsPath, Version, target::Arch,
-    target::TargetData,
+    DependencyBuilder, Env, FileSet, LangCrateOrigin, SourceRoot, TargetKind, VfsPath, Version,
+    target::Arch, target::TargetData,
 };
 use ra_ap_cfg::CfgOptions;
 use ra_ap_edition::Edition;
@@ -200,7 +200,7 @@ impl Session {
         let cwd = Shared::new(AbsPathBuf::assert(Utf8PathBuf::from("/")));
         let workspace = Shared::new(CrateWorkspaceData {
             target: Ok(TargetData { data_layout: DATA_LAYOUT.into(), arch: Arch::Other }),
-            toolchain: Version::parse("1.100.1").ok(),
+            toolchain: Version::parse(env!("RUST_TOOLCHAIN")).ok(),
         });
 
         let main = FileId::from_raw(0);
@@ -241,7 +241,7 @@ impl Session {
                 Env::default(),
                 CrateOrigin::Lang(LangCrateOrigin::from(*name)),
                 Vec::new(),
-                false,
+                TargetKind::Lib { is_proc_macro: false },
                 cwd.clone(),
                 workspace.clone(),
             );
@@ -273,7 +273,7 @@ impl Session {
             Env::default(),
             CrateOrigin::Local { repo: None, name: Some(Symbol::intern("main")) },
             Vec::new(),
-            false,
+            TargetKind::Bin,
             cwd,
             workspace,
         );
@@ -319,9 +319,12 @@ impl Session {
         let found = analysis
             .full_diagnostics(&config, AssistResolveStrategy::None, self.main)
             .map_err(|_| failure("cancelled"))?;
+        // rust-analyzer checks some expressions twice, such as the iterator of a `for`.
+        let mut seen = std::collections::HashSet::new();
         let out: Vec<Diagnostic> = found
             .into_iter()
             .filter(|d| d.range.file_id == self.main)
+            .filter(|d| seen.insert((d.range.range, d.code.as_str().to_owned(), d.message.clone())))
             .map(|d| Diagnostic {
                 range: self.range(d.range.range),
                 severity: match d.severity {
@@ -470,12 +473,36 @@ fn json<T: Serialize>(value: &T) -> Result<String, JsError> {
 }
 
 fn diagnostics_config() -> DiagnosticsConfig {
-    let mut config = DiagnosticsConfig::test_sample();
-    config.proc_macros_enabled = false;
-    config.proc_attr_macros_enabled = false;
-    config.style_lints = true;
-    config.snippet_cap = None;
-    config
+    DiagnosticsConfig {
+        enabled: true,
+        // The analysis has no server for proc macros: without these, each use of one is an error.
+        proc_macros_enabled: false,
+        proc_attr_macros_enabled: false,
+        // "Experimental" are, among others, names, fields and methods that do not exist, and
+        // traits that a type lacks: most of what a reader gets wrong.
+        disable_experimental: false,
+        disabled: Default::default(),
+        style_lints: true,
+        // What follows is for the fixes of a diagnostic, which nothing here asks for.
+        expr_fill_default: Default::default(),
+        snippet_cap: None,
+        insert_use: insert_use(),
+        prefer_no_std: false,
+        prefer_prelude: true,
+        prefer_absolute: false,
+        term_search_fuel: 0,
+        show_rename_conflicts: false,
+    }
+}
+
+fn insert_use() -> InsertUseConfig {
+    InsertUseConfig {
+        granularity: ImportGranularity::Crate,
+        enforce_granularity: true,
+        prefix_kind: ra_ap_hir::PrefixKind::Plain,
+        group: true,
+        skip_glob_imports: true,
+    }
 }
 
 fn completion_config() -> CompletionConfig<'static> {
@@ -485,6 +512,7 @@ fn completion_config() -> CompletionConfig<'static> {
         enable_self_on_the_fly: true,
         enable_auto_iter: true,
         enable_auto_await: true,
+        enable_auto_dyn: true,
         enable_private_editable: false,
         enable_term_search: false,
         enable_turbofish: true,
@@ -494,13 +522,7 @@ fn completion_config() -> CompletionConfig<'static> {
         add_colons_to_module: false,
         add_semicolon_to_unit: false,
         snippet_cap: SnippetCap::new(true),
-        insert_use: InsertUseConfig {
-            granularity: ImportGranularity::Crate,
-            enforce_granularity: true,
-            prefix_kind: ra_ap_hir::PrefixKind::Plain,
-            group: true,
-            skip_glob_imports: true,
-        },
+        insert_use: insert_use(),
         prefer_no_std: false,
         prefer_prelude: true,
         prefer_absolute: false,

@@ -37,15 +37,12 @@
 # proc-macro server); only declarative macros expand, within rust-analyzer's limits.
 #
 # What is pinned and why:
-#   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target and
-#     `rust-src'. Both the build and the standard library's sources come from
-#     it, so they cannot drift apart.
-#   - rust-analyzer is `ra_ap_*' 0.0.358, the crates.io releases of its library
-#     crates. Cargo.lock holds every crate by hash (crane fetches them by it).
-#     Two crates are pinned below what `cargo update' picks, because rust-analyzer
-#     is built against them: salsa 0.28.5 (0.28.7 changed the macro
-#     signatures) and unicode-properties 0.1.4 (its Unicode version must equal
-#     unicode-ident's).
+#   - The compiler is rust-overlay's newest stable one (`toolchainVersion') with the
+#     wasm32 target and `rust-src'. Both the build and the standard library's sources
+#     come from it, so they cannot drift apart.
+#   - rust-analyzer is `ra_ap_*', the crates.io releases of its library crates, at
+#     the version in Cargo.toml. Cargo.lock holds every crate by hash (crane fetches
+#     them by it).
 #   - wasm-bindgen is `=0.2.130', the version nixpkgs' wasm-bindgen-cli has;
 #     rust-wasm-bindgen fails the build if they ever differ.
 #   - hashbrown 0.17.1 is std's own dependency, which `rust-src' leaves out. Without
@@ -82,7 +79,7 @@ let
   root = ../../languages/rust;
   analyzer = root + "/analyzer";
 
-  toolchainVersion = "1.100.1";
+  toolchainVersion = "1.101.0";
   hashbrownVersion = "0.17.1";
   hashbrownHash = "sha256-7VkJtuiaLbRFblTNX2c3kdfspnMiArvyqcxQT+L5uEo=";
 
@@ -90,7 +87,7 @@ let
   source = {
     name = "Rust";
     version = toolchainVersion;
-    description = "Rust, checked by rust-analyzer in your browser: diagnostics, hover, completion and macro expansion, against the standard library's own sources. There is nothing to run.";
+    description = "Rust, checked by rust-analyzer in your browser: diagnostics, hover, completion and macro expansion, against the standard library's own sources. It shows many mistakes in names, types and traits, but not all. Among what is not checked are ownership, borrows and their lifetimes, variables without a value, private names, operators that a type does not have and most of rustc's warnings, so a program without a mark may still not compile. There is nothing to run.";
     aliases = [ "rs" ];
     extensions = [ ".rs" ];
     grammar = {
@@ -242,6 +239,8 @@ in
         strictDeps = true;
         doCheck = false;
         CARGO_BUILD_TARGET = "wasm32-unknown-unknown";
+        # The analysis tells the standard library's sources which compiler reads them.
+        RUST_TOOLCHAIN = toolchainVersion;
         # `.cargo/config.toml' sets the target's rustflags, which `CARGO_BUILD_RUSTFLAGS' would not
         # override: this variable replaces them, so it repeats them (D74 of the framework).
         CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS = "--cfg no_salsa_async_drops ${
