@@ -390,6 +390,9 @@ await check("the editor: completion, hover and arguments, of R's and of the text
     (await complete("stats::rno|")).has("rnorm") ||
       (await complete("stats::rno|")).has("stats::rnorm"),
   );
+  assert.ok((await complete("rows <- 1\nmtcars$cy|\n")).has("cyl"));
+  for (const text of ["df <- data.frame(id = 1)\ndf$|\n", "df$|\n", "x@|\n"])
+    for (const name of (await complete(text)).keys()) assert.doesNotMatch(name, /[$@]$/, text);
   assert.match((await hover("sd|(1:3)\n")) ?? "", /standard deviation/);
   assert.match(
     (await hover("half <- function(n) n / 2\nhal|f(2)\n")) ?? "",

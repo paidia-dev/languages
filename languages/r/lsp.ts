@@ -224,7 +224,9 @@ async function start(): Promise<Server> {
         logicalLine(text, offset),
       );
       for (const { full, kind } of known?.items ?? []) {
-        const name = full.replace(/(?:::|\s*=\s*|\()$/, "").replace(/^.*(?:::|[$@])(?=.)/, "");
+        const name = full.replace(/(?:::|\s*=\s*|\()$/, "").replace(/^.*(?:::|[$@])/, "");
+        // Where R knows no name after `$` or `@`, it gives back what was typed.
+        if (name === "") continue;
         if (name.startsWith(".") && !word.startsWith(".")) continue;
         const usage = help.usage(name);
         add(name, kind, {

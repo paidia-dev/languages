@@ -169,7 +169,7 @@ let
             else
               " and ${lib.concatMapStringsSep ", " (p: "${p.name} ${p.version}") shown}"
           )
-          + ". Plots are drawn as SVG. No network, no other programs, one thread, and no help pages but in the editor.";
+          + ". Plots are drawn as SVG, with boxes for Chinese, Japanese and Korean text. No network, no other programs, one thread, and no help pages but in the editor.";
         aliases = [ "rscript" ];
         extensions = [
           ".R"
