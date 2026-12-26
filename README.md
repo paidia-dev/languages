@@ -382,7 +382,7 @@ that is not. It needs a Cachix token with write access, in `CACHIX_AUTH_TOKEN` o
 authtoken`. `cache-push --list` needs none: it prints the paths and their sizes, and uploads nothing.
 
 Version control is Jujutsu. `docs/plan.md` records this repository's decisions; `AGENTS.md` is
-for coding agents.
+for coding agents. A security hole is reported in private: [SECURITY.md](SECURITY.md).
 
 ## Licence
 

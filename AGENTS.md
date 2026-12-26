@@ -104,6 +104,7 @@ a language missing from README or the guide.
 | `npm/` | the npm packages (L74, `modules/dev/npm.nix`): `package.ts` (what a package gets beside the framework's `lib.mkLanguageNpm`), `check.ts` (`checks.npm`), with `licences.ts` (whether a package names what its files hold, L78) and `unpack.ts` (what is inside them), `release.ts` (versions, and what is staged and drafted against what was built), `releases.json` (what was published, written by `npm-release`), `sizes.json` |
 | `.github/workflows/release.yml` | publishes the npm packages on a tag `npm-<date>` that the author pushes |
 | `LICENSES/`, `REUSE.toml` | the licence texts, and the licence of each path that is not this repository's own (`checks.reuse`) |
+| `SECURITY.md` | how a security hole is reported in private (the framework's D250) |
 | `docs/` | `plan.md`, `guide.md`, `npm.md` (the npm packages, for the maintainer), `logo/` (the marks, drawn by Paidia's `docs/logo/make.py --all`) |
 | `.paidia-core`, `.paidia-protocol`, `.paidia-worker` | git-ignored links to the framework's npm packages (`nix build paidia#npm-core --out-link .paidia-core`; `npm-protocol`, `npm-worker`; `site/` also `npm-astro`): the lock only |
 
