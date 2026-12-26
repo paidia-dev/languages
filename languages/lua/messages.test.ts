@@ -54,9 +54,9 @@ describe("error messages", () => {
 
   test("a traceback loses the host's frames", () => {
     const raw =
-      "main.lua:1: os.exit is not available here\nstack traceback:\n\t[C]: in upvalue 'error'\n\tprelude:42: in field 'exit'\n\tmain.lua:1: in main chunk\n\t[C]: in ?";
+      "mine.lua:1: unexpected symbol\nstack traceback:\n\t[C]: in upvalue 'error'\n\tprelude:25: in function <prelude:18>\n\t[C]: in global 'require'\n\tmain.lua:1: in main chunk\n\t[C]: in ?";
     expect(tidyTraceback(raw)).toBe(
-      "main.lua:1: os.exit is not available here\nstack traceback:\n\tmain.lua:1: in main chunk",
+      "mine.lua:1: unexpected symbol\nstack traceback:\n\t[C]: in global 'require'\n\tmain.lua:1: in main chunk",
     );
   });
 

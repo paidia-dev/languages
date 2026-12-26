@@ -9,13 +9,16 @@
  *   pg_list(code, len)    the bytecode listing of a chunk, as `luac -l -l`
  *
  * Each returns a Lua status (0 is LUA_OK); `pg_text` and `pg_text_len` give
- * the message or listing it left. The imports are two. `playground.write` takes
- * what the program writes: the prelude (prelude.lua) routes `print` and
- * `io.write` to it. `playground.library` gives a file of the site's libraries,
- * which the prelude's `require` asks for.
+ * the message or listing it left. A program reads and writes C's own streams,
+ * and `os.exit` is C's `exit`: all three are functions of WASI that engine.ts
+ * gives. `playground.library` is the one import beside them: a file of the
+ * site's libraries, which `require` asks for (prelude.lua).
  */
+#include <errno.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdio_ext.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,9 +27,6 @@
 #include "lauxlib.h"
 
 #define PG_EXPORT __attribute__((used, visibility("default")))
-
-__attribute__((import_module("playground"), import_name("write")))
-extern void pg_write(int stream, const char *text, size_t length);
 
 /* The text of the library file `path`, allocated with `malloc`, and its length; NULL without one. */
 __attribute__((import_module("playground"), import_name("library")))
@@ -84,12 +84,16 @@ static int pg_printf(const char *format, ...) {
 /* The chunk's name: the prefix of its messages, `main.lua:3: …`. */
 #define CHUNK "=main.lua"
 
-static int run_write(lua_State *L) {
-  int stream = (int)luaL_checkinteger(L, 1);
-  size_t n;
-  const char *s = luaL_checklstring(L, 2, &n);
-  pg_write(stream, s, n);
-  return 0;
+/* What `io.open` and the like reach: there are no files, and none can be made. */
+int __syscall_openat(int directory, const char *path, int flags, ...) {
+  return flags & O_CREAT ? -EROFS : -ENOENT;
+}
+
+/* The streams as a new process has them, but that each piece written goes out at once. */
+static void fresh_streams(void) {
+  __fpurge(stdin);
+  clearerr(stdin);
+  setvbuf(stdout, NULL, _IONBF, 0);
 }
 
 static int run_library(lua_State *L) {
@@ -135,9 +139,10 @@ PG_EXPORT int pg_run(const char *prelude, size_t prelude_len, const char *code, 
   lua_State *L = luaL_newstate();
   if (!L) return LUA_ERRMEM;
   text_reset();
+  fresh_streams();
   luaL_openlibs(L);
-  lua_pushcfunction(L, run_write);
-  lua_setglobal(L, "__pg_write");
+  /* As the standalone interpreter: a program turns warnings on with `warn("@on")`. */
+  lua_warning(L, "@off", 0);
   lua_pushcfunction(L, run_library);
   lua_setglobal(L, "__pg_library");
   int status = luaL_loadbufferx(L, prelude, prelude_len, "=prelude", "t");

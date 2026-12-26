@@ -9,8 +9,8 @@
 #   packages.lua-workers    lsp.js and run.js, the two workers bundled
 #   checks.lua-conformance  the conformance kit: a diagnostic, hover and
 #                           completion, every example, cancellation
-#   checks.lua-input        a stdin line and an argument reach the program
-#                           (languages/lua/input.check.ts)
+#   checks.lua-behaviour    input and arguments, the output streams, `os.exit` and
+#                           the absence of files (languages/lua/behaviour.check.ts)
 #   checks.lua-libraries    `inspect' from nixpkgs and a module of the site's own
 #                           in a run and in the editor; a library with a C part
 #                           stops the build (./_libraries-check.nix)
@@ -306,6 +306,7 @@ in
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "lua") && !lib.hasSuffix ".test.ts" f.name
             ) root)
+            ../../languages/ended.ts
             ../../languages/libraries.ts
           ];
           script = "node languages/lua/build.ts $TMPDIR/workers";
@@ -372,11 +373,11 @@ in
           ];
         };
 
-        lua-input = config.npmTask {
-          name = "lua-input";
+        lua-behaviour = config.npmTask {
+          name = "lua-behaviour";
           full = true;
-          files = [ (root + "/input.check.ts") ];
-          script = "node languages/lua/input.check.ts ${lua}";
+          files = [ (root + "/behaviour.check.ts") ];
+          script = "node languages/lua/behaviour.check.ts ${lua}";
         };
       };
     };

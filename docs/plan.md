@@ -343,7 +343,7 @@ none of the old ones is kept. What changed here:
   | ARM assembly | `stdin` | Linux's `read`, a line, and `mrs x0, console`, a key; the program asks while it runs (L51) |
   | RISC-V assembly, MIPS assembly | `stdin`, `argv` | system calls that read a line, a number, a character or bytes, which ask while the program runs; the number of arguments in `a0` (`$a0`) and the address of the list of them in `a1` (`$a1`) (L49) |
   | Python | `stdin`, `argv` | `sys.stdin` (`input()`), which asks while the program runs where the browser has JSPI (L73); `sys.argv` after `main.py` |
-  | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (the prelude, no C change; `...` of the chunk stays empty) |
+  | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (`...` of the chunk stays empty) |
   | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
   | PHP (L36) | `stdin`, `argv` | `STDIN` and `php://stdin` (`fgets`, `fscanf`, `readline`); `$argv[1]` on |
   | Erlang | `stdin`, `argv` | `io:get_line`, `io:fread` and `io:read`; the argument of `main/1`, as `escript` gives it (L45) |
@@ -2671,10 +2671,10 @@ CRAN's where a site names them. GPL-3.0 of the two versions R offers.
   front end. The cost is a build of Flang, an hour and a quarter on 4 cores for each version of LLVM, and
   then a quarter of an hour for R and the packages below.
 - **Patches to R.** `r-configure.patch` (webR's): R's configure script knows Emscripten. `r-page.patch`:
-  what a page has not is said in plain words, `readline()` takes a line of the page's input, and an error's
-  or a warning's place is told. `r-wasm.patch`, in the page's build only: calls that nest deep go on in
-  another of the browser's stacks, one buffer leaves the stack, and a connection to a URL says that there is
-  no network.
+  what a page has not is said in plain words, `readline()` takes a line of the page's input if there is any,
+  and an error's or a warning's place is told. `r-wasm.patch`, in the page's build only: calls that nest deep
+  go on in another of the browser's stacks, one buffer leaves the stack, and a connection to a URL says that
+  there is no network.
 - **Every run finds R as it was after its start,** so that variables, options, loaded packages, devices,
   the random seed and files never pass from one run to another, also after an error or a `quit()`
   (`languages/r/state.ts`). R's memory is copied once it has started and put back before the next run,

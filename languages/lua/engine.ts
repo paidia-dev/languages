@@ -1,10 +1,10 @@
 /**
  * Lua's WebAssembly module (`lua.wasm`, playground.c) behind three calls:
  * parse a chunk, run one, list its bytecode. The module is standalone (no
- * Emscripten glue): its imports are `playground.write`, the program's output,
- * `playground.library`, a file of the site's libraries, and the few WASI and
- * Emscripten functions Lua's C library reaches, which answer "not supported"
- * except the clocks, an empty environment and an empty stdin. Both workers of
+ * Emscripten glue): its imports are `playground.library`, a file of the site's
+ * libraries, and the few WASI and Emscripten functions Lua's C library
+ * reaches: the three streams, the clocks, an empty environment and the end of
+ * the process, `os.exit`. The others answer "not supported". Both workers of
  * the package bundle this file, and the build of the site's libraries runs it
  * (./libraries.ts).
  */
@@ -14,6 +14,18 @@ export interface Outcome {
   status: number;
   /** The error message (with a traceback for `run`), or the listing. */
   text: string;
+  /** The exit status of a program that ended itself with `os.exit`. */
+  exit?: number;
+}
+
+/** What a program is given, and what takes its output. */
+export interface World {
+  /** Receives stdout (1) and stderr (2) as they are written. */
+  write(stream: number, text: string): void;
+  /** What the standard input holds. */
+  stdin?: string | undefined;
+  /** The files that `require` finds, by their paths. */
+  library?: ReadonlyMap<string, string>;
 }
 
 export interface Engine {
@@ -21,16 +33,8 @@ export interface Engine {
   version: string;
   /** Parses `code` as a chunk. */
   check(code: string): Outcome;
-  /**
-   * Runs `code` in a fresh state; `write(1 | 2, text)` receives stdout and stderr as they are
-   * written, and `require` finds the files of `library` by their paths.
-   */
-  run(
-    prelude: string,
-    code: string,
-    write: (stream: number, text: string) => void,
-    library?: ReadonlyMap<string, string>,
-  ): Outcome;
+  /** Runs `code` in a fresh state, after `prelude`. */
+  run(prelude: string, code: string, world: World): Outcome;
   /** The listing `luac -l -l` prints for `code`. */
   list(code: string): Outcome;
 }
@@ -60,16 +64,11 @@ function luaString(text: string): string {
 }
 
 /**
- * The assignments that the prelude reads, before it: what the standard input holds, the arguments,
- * and the modules of the site's libraries, for the message about one that is not there.
+ * The assignments that the prelude reads, before it: the arguments, and the modules of the site's
+ * libraries, for the message about one that is not there.
  */
-export function preamble(given: {
-  stdin?: string | undefined;
-  argv?: string[] | undefined;
-  available?: string;
-}): string {
+export function preamble(given: { argv?: string[] | undefined; available?: string }): string {
   return [
-    `__pg_stdin = ${luaString(given.stdin ?? "")}`,
     `__pg_argv = { ${(given.argv ?? []).map(luaString).join(", ")} }`,
     `__pg_available = ${luaString(given.available ?? "")}`,
     "",
@@ -78,26 +77,52 @@ export function preamble(given: {
 
 const ENOSYS = 52;
 
+/** Thrown through the program by `os.exit`: no `pcall` and no coroutine of Lua's catches it. */
+class Exited {
+  readonly status: number;
+  constructor(status: number) {
+    this.status = status;
+  }
+}
+
 /** One instance of the module. */
 function instantiate(module: WebAssembly.Module): Engine {
   const encoder = new TextEncoder();
   const decoders = [new TextDecoder(), new TextDecoder()];
   let exports: Exports | undefined;
-  let sink: (stream: number, text: string) => void = () => {};
-  let files: ReadonlyMap<string, string> = new Map();
+  let world: World = { write: () => {} };
+  /** What is left of the standard input. */
+  let input = new Uint8Array();
   const memory = () => new Uint8Array((exports as Exports).memory.buffer);
   const view = () => new DataView((exports as Exports).memory.buffer);
 
+  /** The places in memory that WASI's list of `count` vectors names. */
+  const pieces = (vectors: number, count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const start = view().getUint32(vectors + i * 8, true);
+      return memory().subarray(start, start + view().getUint32(vectors + i * 8 + 4, true));
+    });
+
   const wasi: Record<string, (...args: never[]) => unknown> = {
-    // Lua's C streams are not used (the prelude routes output to `write`).
-    fd_write: (_fd: number, iovs: number, count: number, written: number) => {
+    fd_write: (fd: number, vectors: number, count: number, written: number) => {
       let total = 0;
-      for (let i = 0; i < count; i++) total += view().getUint32(iovs + i * 8 + 4, true);
+      for (const piece of pieces(vectors, count)) {
+        total += piece.length;
+        const text = decoders[fd - 1]?.decode(piece, { stream: true });
+        if (text) world.write(fd, text);
+      }
       view().setUint32(written, total, true);
       return 0;
     },
-    fd_read: (_fd: number, _iovs: number, _count: number, read: number) => {
-      view().setUint32(read, 0, true);
+    fd_read: (_fd: number, vectors: number, count: number, read: number) => {
+      let total = 0;
+      for (const piece of pieces(vectors, count)) {
+        const part = input.subarray(0, piece.length);
+        piece.set(part);
+        input = input.subarray(part.length);
+        total += part.length;
+      }
+      view().setUint32(read, total, true);
       return 0;
     },
     fd_close: () => 0,
@@ -108,8 +133,9 @@ function instantiate(module: WebAssembly.Module): Engine {
       return 0;
     },
     environ_get: () => 0,
-    proc_exit: () => {
-      throw new Error("the Lua module called exit");
+    proc_exit: (status: number) => {
+      // The last byte, which is what a system keeps.
+      throw new Exited(status & 0xff);
     },
     clock_time_get: (id: number, _precision: bigint, out: number) => {
       // 0 realtime; 1 monotonic; 2 and 3 process and thread CPU time.
@@ -120,18 +146,9 @@ function instantiate(module: WebAssembly.Module): Engine {
   };
   const imports: Record<string, Record<string, unknown>> = {
     playground: {
-      write: (stream: number, pointer: number, length: number) => {
-        const decoder = decoders[stream - 1] ?? decoders[0];
-        sink(
-          stream,
-          (decoder as TextDecoder).decode(memory().subarray(pointer, pointer + length), {
-            stream: true,
-          }),
-        );
-      },
       library: (pointer: number, length: number, size: number) => {
         const path = new TextDecoder().decode(memory().subarray(pointer, pointer + length));
-        const file = files.get(path);
+        const file = world.library?.get(path);
         if (file === undefined) return 0;
         const { pointer: copy, length: bytes } = put(file);
         view().setUint32(size, bytes, true);
@@ -181,21 +198,21 @@ function instantiate(module: WebAssembly.Module): Engine {
         e.free(c.pointer);
       }
     },
-    run(prelude, code, write, library = new Map()) {
+    run(prelude, code, given) {
       const p = put(prelude);
       const c = put(code);
-      sink = write;
-      files = library;
+      world = given;
+      input = encoder.encode(given.stdin ?? "");
       try {
         const status = e.pg_run(p.pointer, p.length, c.pointer, c.length);
+        return { status, text: text() };
+      } finally {
         // What a decoder still holds is an incomplete character at the end.
         for (const [i, decoder] of decoders.entries()) {
           const rest = decoder.decode();
-          if (rest) write(i + 1, rest);
+          if (rest) given.write(i + 1, rest);
         }
-        return { status, text: text() };
-      } finally {
-        sink = () => {};
+        world = { write: () => {} };
         e.free(p.pointer);
         e.free(c.pointer);
       }
@@ -213,8 +230,8 @@ function instantiate(module: WebAssembly.Module): Engine {
 }
 
 /**
- * Loads the module from its bytes. A call that throws (a trap, or the host's
- * own stack overflow in deep C recursion) leaves the instance's stack pointer
+ * Loads the module from its bytes. A call that throws (a trap, the host's own
+ * stack overflow in deep C recursion, or `os.exit`) leaves the instance's stack pointer
  * and heap in an unknown state, so the next call starts on a fresh instance.
  */
 export async function loadEngine(bytes: BufferSource): Promise<Engine> {
@@ -231,7 +248,14 @@ export async function loadEngine(bytes: BufferSource): Promise<Engine> {
   return {
     version: current.version,
     check: (code) => guarded((i) => i.check(code)),
-    run: (...given) => guarded((i) => i.run(...given)),
+    run: (...given) => {
+      try {
+        return guarded((i) => i.run(...given));
+      } catch (error) {
+        if (error instanceof Exited) return { status: 0, text: "", exit: error.status };
+        throw error;
+      }
+    },
     list: (code) => guarded((i) => i.list(code)),
   };
 }

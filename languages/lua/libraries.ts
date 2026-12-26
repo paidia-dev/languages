@@ -50,14 +50,13 @@ function told(
   files: ReadonlyMap<string, string> = new Map(),
 ): string[][] {
   let said = "";
-  const { status, text } = engine.run(
-    preamble({ argv: [argument] }) + PRELUDE,
-    program,
-    (stream, written) => {
+  const { status, text, exit } = engine.run(preamble({ argv: [argument] }) + PRELUDE, program, {
+    write: (stream, written) => {
       if (stream === 2) said += written;
     },
-    files,
-  );
+    library: files,
+  });
+  if (exit !== undefined) throw new Error("it ends the program with os.exit");
   if (status !== 0) throw new Error((text.split("\n")[0] ?? "").replace(/:$/, ""));
   return said
     .split("\x1e")

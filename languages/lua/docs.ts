@@ -2,7 +2,7 @@
  * What the editor knows of Lua's standard library, for hover and completion:
  * each function's signature, as the reference manual (§6) writes it, and a
  * line of what it does. Only what a program in the playground can use: there
- * are no files and no processes.
+ * are no files and no other processes.
  */
 
 export interface Doc {
@@ -237,13 +237,24 @@ const ENTRIES: [string, string, string][] = [
   ["os.difftime", "(t2, t1)", "Returns the seconds from t1 to t2."],
   ["os.getenv", "(varname)", "Returns an environment variable's value; always nil here."],
   [
+    "os.exit",
+    "([code [, close]])",
+    "Ends the program: well with no code, 0 or true, and as an error with another.",
+  ],
+  [
     "os.time",
     "([table])",
     "Returns the current time, or the time of a table with year, month, day …",
   ],
 
-  ["io.read", "(···)", "Reads from standard input; there is none here, so it returns nil."],
+  ["io.lines", "()", "Returns an iterator over the lines of the standard input."],
+  [
+    "io.read",
+    "(···)",
+    'Reads from the standard input, a line if no format is given; "n" reads a number and "a" the rest. Returns nil at its end.',
+  ],
   ["io.write", "(···)", "Writes its string and number arguments to standard output."],
+  ["io.stdin", "", "Standard input; stdin:read(…) and stdin:lines(…) read it."],
   ["io.stdout", "", "Standard output; stdout:write(…) writes to the output."],
   ["io.stderr", "", "Standard error; stderr:write(…) writes to the output as an error."],
 
