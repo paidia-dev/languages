@@ -193,6 +193,11 @@ empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` p
 Where a program cannot wait, the worker calls `withoutInput` of `languages/ended.ts` at a read that finds nothing,
 and the language joins the list of `checks.no-input`.
 
+**What the kit does not ask.** The kit asks one hover and one completion, and of an output only that it answers. Where a
+name may have other characters than letters, digits and `_`, the option `wordCompletion` asks for such a name, and so for
+the manifest's `wordChars`. An output's text, a hover from a second source, or what a completion puts in is asked in the
+language's own check, or by a row of `languages/answers.check.ts` (`checks.answers`).
+
 **A long print.** A language that runs programs joins the list of `checks.long-print`, with a program that prints
 17 Mi characters in `languages/long-print.check.ts`.
 

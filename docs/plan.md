@@ -290,7 +290,8 @@ none of the old ones is kept. What changed here:
   1.9 MB, OCaml 4.9 MB to 1.9 MB (wasm), OxCaml 6.7 MB to 2.6 MB, Python 11.0 MB to 5.5 MB.
   Single-worker packages are unchanged.
 - **Warm-up.** Rust's session check (the one-second wait, L11) can still miss under load
-  (four checks at once); it passes alone.
+  (four checks at once); it passes alone. **Amended 2026-12-26:** the kit now waits for the first
+  diagnostics as long as for any answer, and 30 runs beside a starving load passed.
 
 ### L14. The lock moves to framework 47c68b4 (2026-12-06)
 
@@ -6195,10 +6196,13 @@ browsers found no fault that the checks did not. Each test has one place now:
 - **The framework** holds what the page does with an answer: marks, tabs, buttons, steps, goals, a chat's items, input
   and Stop.
 - **The conformance kit** (`<id>-conformance`) holds a diagnostic, a hover, a completion and what else its options
-  name, each example with every output, sessions and cancellation.
+  name, each example with every output, sessions and cancellation. `wordCompletion` is the one question that looks at
+  the manifest's `wordChars`, without which the editor's list closes in the middle of a name such as `fst-lens`.
 - **A language's own check** (`<id>-behaviour`, `-input`, `-tests` and others) holds what the kit does not ask.
 - **One check for all** holds what the languages share and each could break: `no-input`, and now `long-print`
-  (`languages/long-print.check.ts`), which was a step of 47 specs.
+  (`languages/long-print.check.ts`), which was a step of 47 specs, and `answers` (`languages/answers.check.ts`):
+  an output's text, a hover or completion from a second source, and the import that a completion brings, where a
+  language has no other check for it.
 - **A spec** (`tests/<id>.spec.ts`) holds what a browser decides: the engine starts, runs a program and underlines an
   error, and, where the language has it, a recursion that ends at the browser's stack, memory, threads, exceptions,
   a wait for input, an endless program beside another, and a picture that the browser draws. Three browsers have
@@ -6208,4 +6212,7 @@ JavaScript's spec keeps its long print and its tests' verdicts: its programs run
 steps are asked by `languages/rocq/verify.ts`, and Abella's spec steps through a proof on a page. The logics' outputs,
 hints and Undo went from their spec to `logic-behaviour`.
 
-To prove it, each answer that a spec no longer asks for was broken in a built package, and a check failed each time.
+To prove it, the hovers, completions, outputs and failed runs were broken in the built packages: left out, or without
+their texts. Of completions also what a choice puts in (the places to go on at in Rust and Typst, Go's import) and the
+characters of a name (Koka, Common Lisp, egglog). A check failed each time, or got the question that a spec had asked
+alone.

@@ -20,6 +20,8 @@
 #               the framework cannot compile ships its source alone, and says so in the log only
 #   no-input    a run says once that it has no input, in the languages that cannot ask for a line
 #               (languages/no-input.check.ts, docs/plan.md L90)
+#   answers     an output's text, a hover and a completion that no other check asks for
+#               (languages/answers.check.ts, docs/plan.md L94)
 #   long-print  a print longer than one message arrives whole, in each language that runs programs
 #               (languages/long-print.check.ts, docs/plan.md L31)
 #   language-inputs   no language package depends on a file of the framework
@@ -177,6 +179,44 @@
                 "php"
                 "prolog"
                 "r"
+                "typescript"
+              ]
+            )
+          }";
+        };
+
+        answers = config.npmTask {
+          name = "answers";
+          full = true;
+          files = [ ../../languages/answers.check.ts ];
+          script = "node languages/answers.check.ts ${
+            toString (
+              map (id: config.packages.${id}) [
+                "abella"
+                "bqn"
+                "clingo"
+                "clojurescript"
+                "common-lisp"
+                "csharp"
+                "dart"
+                "egglog"
+                "elpi"
+                "erlang"
+                "fortran"
+                "fsharp"
+                "gleam"
+                "go"
+                "haskell"
+                "java"
+                "logo"
+                "lua"
+                "minizinc"
+                "nix"
+                "prolog"
+                "scheme"
+                "smtlib"
+                "sml"
+                "sql"
                 "typescript"
               ]
             )

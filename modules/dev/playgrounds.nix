@@ -230,6 +230,7 @@ in
               "npm"
               "npm-packages"
               "npm-tarballs"
+              "answers"
               "long-print"
               "no-input"
             ];
