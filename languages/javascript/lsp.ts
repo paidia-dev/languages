@@ -1,9 +1,9 @@
 /**
  * The language worker of the JavaScript package: TypeScript 6's language
  * service (typescript.js, loaded as a script) over an in-memory host, serving
- * diagnostics, hover, completion and inlay hints. JavaScript is not
- * type-checked (`checkJs: false`), so it shows only syntax errors, as an
- * editor does.
+ * diagnostics, hover, completion and what else an editor asks (./requests.ts).
+ * JavaScript is not type-checked (`checkJs: false`), so it shows only syntax
+ * errors, as an editor does.
  *
  * The host holds the open documents, the declaration files of ECMAScript and the run's environment
  * (libs.json: ./environment.ts), and those of what the site added (./declarations.ts), nothing
@@ -13,16 +13,17 @@
  * start in Chromium inside the frame's opaque origin).
  */
 import { offsetAt, positionAt } from "@paidia/protocol";
-import type * as TS from "typescript";
 import {
   type CompletionItem,
   type Position,
-  serve,
   type Server,
+  serve,
   type TextDocument,
 } from "@paidia/worker";
+import type * as TS from "typescript";
 import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
 import { thereIs } from "./library.ts";
+import { requests } from "./requests.ts";
 
 importScripts("typescript.js");
 const ts = (globalThis as unknown as { ts: typeof TS }).ts;
@@ -62,24 +63,6 @@ const SEVERITY = {
   [2 /* Suggestion */]: 4,
   [3 /* Message */]: 3,
 } as const;
-
-/**
- * What the editor shows as inlay hints, with no setting of the reader's: the names of
- * parameters at literal arguments (`greet(name: "x")`), the types a declaration leaves
- * inferred (variables, properties, parameters of a callback, return types) and enum
- * values. Hints that only repeat what is written beside them stay out: an argument that
- * is the parameter's name, a variable named as its type.
- */
-const HINTS: TS.UserPreferences = {
-  includeInlayParameterNameHints: "literals",
-  includeInlayParameterNameHintsWhenArgumentMatchesName: false,
-  includeInlayFunctionParameterTypeHints: true,
-  includeInlayVariableTypeHints: true,
-  includeInlayVariableTypeHintsWhenTypeMatchesName: false,
-  includeInlayPropertyDeclarationTypeHints: true,
-  includeInlayFunctionLikeReturnTypeHints: true,
-  includeInlayEnumMemberValueHints: true,
-};
 
 /**
  * What a completion may put in beside a name: `this.` before a member, brackets where a property needs
@@ -187,6 +170,8 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
     version: ts.version,
     capabilities: {
       completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
+      signatureHelpProvider: { triggerCharacters: ["(", ",", "<"], retriggerCharacters: [")"] },
+      workspace: { textDocumentContent: { schemes: ["playground"] } },
     },
     diagnose: (document) => {
       const name = sync(document);
@@ -279,33 +264,12 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         };
       });
     },
-    requests: {
-      // The document is the last one `diagnose` saw: the server runs it on every open and change.
-      "textDocument/inlayHint": (params) => {
-        const { textDocument, range } = params as {
-          textDocument: { uri: string };
-          range: { start: Position; end: Position };
-        };
-        const name = fileName(textDocument.uri);
-        const text = documents.get(name)?.text;
-        if (text === undefined) return [];
-        const from = offsetAt(text, range.start);
-        const to = offsetAt(text, range.end);
-        return service
-          .provideInlayHints(name, { start: from, length: Math.max(0, to - from) }, HINTS)
-          .map((hint) => ({
-            position: positionAt(text, hint.position),
-            label: hint.displayParts?.map((part) => part.text).join("") ?? hint.text,
-            ...(hint.kind === ts.InlayHintKind.Type
-              ? { kind: 1 }
-              : hint.kind === ts.InlayHintKind.Parameter
-                ? { kind: 2 }
-                : {}),
-            paddingLeft: hint.whitespaceBefore === true,
-            paddingRight: hint.whitespaceAfter === true,
-          }));
-      },
-    },
+    requests: requests({
+      ts,
+      service,
+      sync,
+      library: (name) => (documents.has(name) ? undefined : read(name)),
+    }),
   };
 }
 

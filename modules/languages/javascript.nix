@@ -128,7 +128,7 @@ let
           };
       source = {
         name = "JavaScript";
-        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion and inlay hints. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion, definitions, references, rename, signature help, inlay hints and formatting. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "js" ];
         extensions = [
           ".js"
@@ -301,6 +301,7 @@ in
             ../../languages/ended.ts
             ../../languages/gather.ts
             ../../languages/libraries.ts
+            ../../languages/library-text.ts
             ../../languages/pack.ts
           ];
           script = ''
@@ -333,6 +334,21 @@ in
           inlayHints = {
             text = "const xs = [1, 2];\n";
             contains = "number[]";
+          };
+          signatureHelp = {
+            text = "function greet(name, times) {}\ngreet(\"a\", 2);\n";
+            line = 1;
+            character = 11;
+            contains = "greet(name: any, times: any)";
+          };
+          definition = {
+            text = "function greet(name) {}\ngreet(\"a\");\n";
+            line = 1;
+            character = 2;
+            target = {
+              line = 0;
+              character = 9;
+            };
           };
           waits.text = ''
             console.log("one");

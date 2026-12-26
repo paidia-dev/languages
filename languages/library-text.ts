@@ -21,6 +21,17 @@ export function libraryUri(uri: string, root: string): string | undefined {
   return OUTSIDE + uri.slice(root.length);
 }
 
+/** The path in an address that `libraryUri` made; nothing for any other. */
+export function libraryPath(uri: string): string | undefined {
+  try {
+    const path = uri.startsWith(OUTSIDE) ? decodeURIComponent(uri.slice(OUTSIDE.length)) : "";
+    return path === "" || path.includes("..") ? undefined : path;
+  } catch {
+    // An address that does not decode is no file.
+    return undefined;
+  }
+}
+
 /**
  * The answer to the page's `workspace/textDocumentContent` (`message`): the text of the file that
  * `read` finds for the path in the address, or `null` where it finds none or the address is not a
@@ -28,13 +39,8 @@ export function libraryUri(uri: string, root: string): string | undefined {
  */
 export function libraryText(message: Json, read: (path: string) => string | undefined): Json {
   const uri = (message["params"] as { uri?: string } | undefined)?.uri ?? "";
-  let text: string | undefined;
-  try {
-    const path = uri.startsWith(OUTSIDE) ? decodeURIComponent(uri.slice(OUTSIDE.length)) : "";
-    text = path === "" || path.includes("..") ? undefined : read(path);
-  } catch {
-    // An address that does not decode is no file.
-  }
+  const path = libraryPath(uri);
+  const text = path === undefined ? undefined : read(path);
   return { jsonrpc: "2.0", id: message["id"], result: text === undefined ? null : { text } };
 }
 
