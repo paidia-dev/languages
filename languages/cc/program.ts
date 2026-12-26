@@ -46,6 +46,8 @@ export async function runProgram(
     files?: readonly { name: string; text: string }[];
     write: (stream: 1 | 2, bytes: Uint8Array) => void;
     beforeSleep: () => void;
+    /** Gets what the program exports, once it has ended by itself. */
+    left?: (exports: WebAssembly.Exports, status: number) => void;
     /** The program is one for wasm64 (../wasi.ts). */
     wide?: boolean;
     /** The program ends because its behaviour is undefined: how, and where; `file` may be "". */
@@ -100,7 +102,11 @@ export async function runProgram(
   // Also with an input text: in Chromium a program that can wait has a larger stack.
   const ended = canWait ? await wasi.runWaiting(instance, entry) : wasi.run(instance, entry);
   // A parent process sees 8 bits of it.
-  if ("status" in ended) return { status: ended.status & 0xff };
+  if ("status" in ended) {
+    const status = ended.status & 0xff;
+    options.left?.(instance.exports, status);
+    return { status };
+  }
   // The stack lies below everything else: one that is full leaves the memory.
   const full = stack.value < 64 * 1024;
   stack.value = top;

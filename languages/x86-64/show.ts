@@ -45,7 +45,7 @@ const real = (value: number): Cell =>
       : String(value);
 
 /** The names of each general register: all of it, and its parts. */
-const NAMES: string[][] = GENERAL.map((name, i) => {
+export const NAMES: string[][] = GENERAL.map((name, i) => {
   if (i >= 8) return [name, `${name}d`, `${name}w`, `${name}b`];
   const short = name.slice(1);
   const low = /x$/.test(short) ? [`${short[0]}l`, `${short[0]}h`] : [`${short}l`];

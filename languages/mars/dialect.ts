@@ -70,6 +70,8 @@ export interface Dialect {
    * for the second half of one, and its bits.
    */
   floatingValue(cells: Cell[], statement: string): [value: Cell, bits: Cell | null];
+  /** Their bits: 32, or 64 where a number of double precision is in it, or in it and the next one. */
+  floatingBits(program: Program): { bits: bigint; width: 32 | 64 }[];
   /** The encoded branches that hold a distance, the jumps that hold an address. */
   branches: RegExp;
   jumps: RegExp;
@@ -104,6 +106,10 @@ export function double(high: number, low: number): Cell {
   both.setInt32(4, low);
   return shown(both.getFloat64(0));
 }
+
+/** Two halves as 64 bits. */
+export const joined = (high: number, low: number): bigint =>
+  (BigInt(high >>> 0) << 32n) | BigInt(low >>> 0);
 
 /** The directives that both simulators have. */
 export const DIRECTIVES: Record<string, Help> = {

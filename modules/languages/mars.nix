@@ -11,6 +11,8 @@
 #       is in it (_mars/simulators.nix).
 #   packages.mars-workers
 #       lsp.js and run.js, the two workers of both packages, bundled.
+#   checks.<id>-tests
+#       The verdicts on a page's tests (languages/mars/tests.check.ts, L92).
 #   checks.<id>-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
 #   checks.<id>-behaviour
@@ -37,6 +39,7 @@
 }:
 let
   root = ../../languages/mars;
+  tests = import ./_tests.nix;
 
   # Twice the 20 s after which the run worker stops a program by itself (MAX_MS), and more.
   runLimit = 45000;
@@ -100,6 +103,7 @@ let
       ];
       timeoutMs = 10000;
     }
+    (tests.output runLimit)
   ];
 
   example = name: file: { inherit name file; };
@@ -252,18 +256,20 @@ let
           variants = [ (variant "run.js" [ ] // { features = [ "input" ]; }) ];
         }
       ];
-      examples = map (
-        { name, file, ... }@example:
-        {
-          inherit name;
-          path = "examples/${file}.s";
-          expected = "examples/${file}.expected";
-        }
-        // lib.intersectAttrs {
-          status = null;
-          stdin = null;
-        } example
-      ) language.examples;
+      examples =
+        map (
+          { name, file, ... }@example:
+          {
+            inherit name;
+            path = "examples/${file}.s";
+            expected = "examples/${file}.expected";
+          }
+          // lib.intersectAttrs {
+            status = null;
+            stdin = null;
+          } example
+        ) language.examples
+        ++ [ (tests.example "s") ];
       license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Unicode-3.0";
     };
 
@@ -355,12 +361,15 @@ in
                 "lsp.ts"
                 "run.ts"
                 "steps.ts"
+                "state.ts"
               ]
             )
             ++ [
               ../../languages/ended.ts
               ../../languages/last-run.ts
               ../../languages/steps.ts
+              tests.shared
+              ../../languages/expectations.ts
             ];
           script = "node languages/mars/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -383,6 +392,11 @@ in
             };
           }
         );
+        "${id}-tests" = tests.check config {
+          inherit id package;
+          directory = "mars";
+          arguments = id;
+        };
         "${id}-behaviour" = check id "behaviour" "check" [ ];
         "${id}-reference" = check id "reference" "reference" [
           "reference-items.ts"

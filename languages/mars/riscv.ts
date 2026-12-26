@@ -3,7 +3,16 @@
  * manipulation. A program is one for 64 bits if it says so as in GNU's assembler, with
  * `.attribute arch, "rv64…"`. RARS has no such directive: it never sees the line.
  */
-import { calls, type Dialect, DIRECTIVES, double, type Refusal, range, single } from "./dialect.ts";
+import {
+  calls,
+  type Dialect,
+  DIRECTIVES,
+  double,
+  joined,
+  type Refusal,
+  range,
+  single,
+} from "./dialect.ts";
 import { entry, mask } from "./scan.ts";
 import type { Program, Simulator } from "./simulator.ts";
 
@@ -197,6 +206,14 @@ export const riscv: Dialect = {
     });
   },
   floatingValue: ([bits = "", value = ""]) => [value, bits],
+  floatingBits(run) {
+    const halves = run.getFloatingPointRegistersValues();
+    return FLOATING.map((_, i) => {
+      const high = halves[2 * i] ?? 0;
+      // A single-precision number has ones above it.
+      return { bits: joined(high, halves[2 * i + 1] ?? 0), width: high === -1 ? 32 : 64 };
+    });
+  },
   branches: /^(b\w+|jal)$/,
   // None.
   jumps: /^$/,

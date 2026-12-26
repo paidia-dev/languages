@@ -5,6 +5,7 @@
  *
  * - `run` streams what the program prints and gives it the reader's input; where
  *   it stopped by a fault is a diagnostic, and what `.mverify` found a verdict.
+ * - `check` compares what the program left with the page's tests (../expectations.ts).
  * - `registers` and `memory` show the machine the document's last run left; asked again, or alone,
  *   they run the program themselves (../last-run.ts).
  * - `steps` runs the program again, an instruction at a time, and shows what each did (steps.ts).
@@ -15,6 +16,7 @@
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { lineName, warnings } from "../assembled.ts";
+import { check } from "../expectations.ts";
 import { endedWith, NO_INSTRUCTION } from "../ended.ts";
 import { LastRuns } from "../last-run.ts";
 import type { Problem, Program } from "./assembler.ts";
@@ -23,6 +25,7 @@ import { loadAssembler, loadMachine } from "./load.ts";
 import type { Machine } from "./machine.ts";
 import { listing, memory, registers } from "./show.ts";
 import { watch } from "./steps.ts";
+import { state } from "./state.ts";
 
 type Status = "ok" | "error";
 
@@ -236,7 +239,7 @@ async function start(): Promise<Server> {
 
   return {
     name: "asim",
-    sideBySide: ["run", "registers", "memory", "steps", "listing"],
+    sideBySide: ["run", "check", "registers", "memory", "steps", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, (_, read) =>
@@ -250,6 +253,23 @@ async function start(): Promise<Server> {
             context.emit,
           ),
         ),
+      check: (context) =>
+        check(context, async () => {
+          let output = "";
+          const { answer, left } = await run(context, {
+            read: async () => null,
+            write: (printed) => {
+              for (const { stream, text } of printed) if (stream === "stdout") output += text;
+            },
+          });
+          const { items } = answer;
+          const ran = left?.result;
+          if (!ran || Array.isArray(ran) || ran.outcome.by === "fault" || ran.outcome.by === "time")
+            return { items };
+          const { program, machine, outcome } = ran;
+          const exit = outcome.by === "exit" ? outcome.code : 0;
+          return { items, state: state(program, machine, output, exit) };
+        }),
       registers: (context) =>
         after("registers", context, ({ machine }) => registers(machine, context.document.text)),
       memory: (context) => after("memory", context, ({ machine }) => memory(machine)),

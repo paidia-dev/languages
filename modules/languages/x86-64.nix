@@ -16,6 +16,8 @@
 #       part of LLVM: about six minutes on 4 cores.
 #   packages.x86-64-workers
 #       lsp.js and run.js, the two workers bundled.
+#   checks.<id>-tests
+#       The verdicts on a page's tests (languages/x86-64/tests.check.ts, L92).
 #   checks.<id>-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
 #   checks.x86-64-behaviour
@@ -42,6 +44,7 @@
 }:
 let
   root = ../../languages/x86-64;
+  tests = import ./_tests.nix;
 
   # Twice the 20 s after which the run worker stops a program by itself (MAX_MS), and more.
   runLimit = 45000;
@@ -92,6 +95,7 @@ let
       ];
       timeoutMs = 10000;
     }
+    (tests.output runLimit)
   ];
 
   partsFor = pkgs: {
@@ -336,18 +340,20 @@ let
       }
     ];
     inherit outputs;
-    examples = map (
-      e:
-      {
-        inherit (e) name;
-        path = "examples/${e.file}.${language.exampleSuffix}";
-        expected = "examples/${e.file}.expected";
-      }
-      // lib.intersectAttrs {
-        status = null;
-        stdin = null;
-      } e
-    ) language.examples;
+    examples =
+      map (
+        e:
+        {
+          inherit (e) name;
+          path = "examples/${e.file}.${language.exampleSuffix}";
+          expected = "examples/${e.file}.expected";
+        }
+        // lib.intersectAttrs {
+          status = null;
+          stdin = null;
+        } e
+      ) language.examples
+      ++ [ (tests.example language.exampleSuffix) ];
   };
 
   mkPackage =
@@ -428,6 +434,8 @@ in
                 ]
               )
             ))
+            tests.shared
+            ../../languages/expectations.ts
           ];
           script = "node languages/x86-64/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -437,6 +445,11 @@ in
       checks =
         lib.concatMapAttrs (id: package: {
           "${id}-conformance" = cp.checkLanguage pkgs package languages.${id}.checks;
+          "${id}-tests" = tests.check config {
+            inherit id package;
+            directory = "x86-64";
+            arguments = languages.${id}.syntax;
+          };
         }) packages
         // {
           x86-64-behaviour = config.npmTask {

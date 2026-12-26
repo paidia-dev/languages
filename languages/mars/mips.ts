@@ -10,6 +10,7 @@ import {
   DIRECTIVES,
   double,
   hex,
+  joined,
   type Refusal,
   range,
   single,
@@ -174,6 +175,14 @@ export const mips: Dialect = {
     /^\S*(?:\.d\b|dc1\b)/.test(statement) && !/^cvt\.[sw]\.d/.test(statement)
       ? [double, null]
       : [single, bits],
+  floatingBits(run) {
+    const bits = run.getCoprocessor1Values();
+    // A double is in two of them, the low half in the first.
+    return Array.from({ length: 32 }, (_, i) => ({
+      bits: joined(i % 2 === 0 ? (bits[i + 1] ?? 0) : 0, bits[i] ?? 0),
+      width: 32,
+    }));
+  },
   branches: /^b(?!reak)\w+$/,
   jumps: /^j(al)?$/,
   target: (address, distance) => address + 4 + 4 * distance,

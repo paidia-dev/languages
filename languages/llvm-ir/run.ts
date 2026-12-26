@@ -2,7 +2,7 @@
  * The run worker of the LLVM IR package. `run` compiles the text for WebAssembly with clang, links
  * it with lld (./toolchain.ts) and runs the program with the reader's standard input and
  * arguments; without input it asks the reader for each line, if the browser can suspend the program
- * (JSPI). `interpreter`, which cannot wait, has LLVM's own interpreter take the program's steps one by one: it
+ * (JSPI). `check` compares what it left with the page's tests (../expectations.ts). `interpreter`, which cannot wait, has LLVM's own interpreter take the program's steps one by one: it
  * knows poison and undefined behaviour, which a compiled program shows only by chance. The other
  * outputs show what LLVM makes of the text: the IR after passes, the control flow, the WebAssembly.
  *
@@ -14,11 +14,13 @@ import type { Item, Range } from "@paidia/protocol";
 import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { wasmText } from "../cc/listing.ts";
 import { runProgram } from "../cc/program.ts";
+import { check, type State } from "../expectations.ts";
 import { endedWith } from "../ended.ts";
 import { linkerErrors } from "./linker.ts";
 import { type Finding, findings, untouched } from "./messages.ts";
 import { type Asked, asked, type Pass } from "./passes.ts";
 import { type Interpreted, loadReader, type NoStart, type Reader, type Step } from "./reader.ts";
+import { exported, state } from "./state.ts";
 import { definitions, mask, Source } from "./text.ts";
 import { loadToolchain, runsWide, type Toolchain } from "./toolchain.ts";
 
@@ -125,9 +127,15 @@ function table(
   };
 }
 
+/** What a run needs of its request. */
+type Running = Pick<
+  ProduceContext,
+  "document" | "emit" | "print" | "step" | "signal" | "options" | "stdin" | "argv" | "input"
+>;
+
 function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Config): Server {
   /** The text, and the reasons it goes no further. */
-  const read = ({ document }: ProduceContext) => {
+  const read = ({ document }: Pick<ProduceContext, "document">) => {
     const source = new Source(document.text, document.firstLine);
     const checked = reader.check(source.text);
     const found = findings(source, checked);
@@ -139,7 +147,11 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     return { source, checked, found, errors, refused };
   };
 
-  const run = async (context: ProduceContext): Promise<Produced> => {
+  const run = async (
+    context: Running,
+    /** Gets what a program that ended by itself left; then its variables are exported. */
+    ended?: (exports: WebAssembly.Exports, status: number) => void,
+  ): Promise<Produced> => {
     const { emit, print, step, stdin = "", argv = [], signal, options } = context;
     const { source, found, refused } = read(context);
     if (refused.length > 0) return { status: "error", items: said(refused) };
@@ -151,12 +163,17 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     const warnings = found.filter(({ severity, fix }) => severity === 2 && !fix);
     emit(said(warnings.slice(0, WARNINGS).map((f) => shown(source, f))));
     step("compiling");
+    const places = ended ? exported(source.text) : { definitions: "", names: [] };
     const program = await toolchain.exclusive(async () => {
-      const compiled = await toolchain.compile(text, wide, level(options["optimize"], "-O0"));
+      const compiled = await toolchain.compile(
+        `${text}${places.definitions}`,
+        wide,
+        level(options["optimize"], "-O0"),
+      );
       const words = tidy(compiled.stderr);
       if (words !== "") emit([ansi("stderr", words)]);
       if (!compiled.ok) return undefined;
-      const { program, stderr } = await toolchain.link(wide);
+      const { program, stderr } = await toolchain.link(wide, places.names);
       const errors = linkerErrors(stderr, source, wide);
       emit(
         said(errors.map(({ message: text, place, range }) => message(place, "error", text, range))),
@@ -168,7 +185,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     step("the program");
     const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
     let explained = false;
-    const ended = await runProgram(program, {
+    const { status, reason } = await runProgram(program, {
       args: ["main", ...argv],
       stdin,
       ask: () => context.input(),
@@ -179,6 +196,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       // Sends what was printed.
       beforeSleep: () => emit([]),
       wide,
+      ...(ended ? { left: ended } : {}),
       onUndefined: (text, _file, line, column) => {
         explained = true;
         const at = line > 0 ? source.at(line - 1, column - 1) : undefined;
@@ -188,10 +206,10 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       },
     });
     signal.throwIfAborted();
-    if (ended.status === 0) return "ok";
+    if (status === 0) return "ok";
     // The error says why already.
     if (explained) return "error";
-    const why = ended.reason ?? endedWith(ended.status);
+    const why = reason ?? endedWith(status);
     return { status: "error", items: ending([ansi("stderr", `${why}\n`)]) };
   };
 
@@ -364,7 +382,34 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     // While a program waits for a line, others compile and run: `exclusive` keeps the toolchain's files.
     sideBySide: ["run", "interpreter", "passes", "optimized", "graph", "wasm"],
     produce: {
-      run,
+      run: (context) => run(context),
+      check: (context) =>
+        check(context, async () => {
+          const items: Item[] = [];
+          let output = "";
+          let left: State | undefined;
+          const { document, step, signal, options } = context;
+          const ran = await run(
+            {
+              ...{ document, step, signal, options },
+              // Nobody is there to give a line.
+              input: () => Promise.resolve(null),
+              emit: (sent) => {
+                items.push(...sent);
+                return true;
+              },
+              print: (stream, text) => {
+                if (stream === "stdout") output += text;
+                return true;
+              },
+            },
+            (exports, status) => {
+              left = state(document.text, exports, output, status);
+            },
+          );
+          if (typeof ran !== "string") items.push(...(ran.items ?? []));
+          return { items, ...(left ? { state: left } : {}) };
+        }),
       interpreter,
       passes: optimized(
         ({ document, options }) =>

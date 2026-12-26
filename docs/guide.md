@@ -234,9 +234,15 @@ and names it in `sideBySide` beside `run` if two runs can go on at once. Its tes
   file's name, with the line and the compiler's words, also where it uses a name that the reader's code lacks.
   A program that runs in spite of what its compiler refuses (TypeScript's type errors, also those in the page's
   hidden lines) has a failed verdict under its own name, and its tests run.
+- **Assembly has one form for the group** (`languages/expectations.ts`, L92): a line for each thing that the program
+  leaves, such as `a0 = 9`, `table = 1, 2, 3`, `output = "9"` or `exit = 0`. A new machine gives its `State`: the
+  bits of a register, where a label is and how much memory it has.
+- **A prover says what a proof rests on** (L92): the tests state the theorems, and a gap, an axiom of the reader's own
+  or another statement fails. Ask the prover's own command; do not search the text.
 - **It proves this** with an example "Tests" (`examples/tests.<ext>`, its `tests`, and the verdicts in
   `expected.check`), from which the kit also makes a check without tests and one without the code;
-  `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts`, and `checks.<id>-tests`; and
+  `languages/<id>/tests.check.ts` on the helper `languages/tests.check.ts` (its `remote` for a package that runs on one),
+  and `checks.<id>-tests`; and
   `expectVerdicts` of `tests/check-tests.ts` in its spec. Copy `python`'s.
 
 **Titles in other languages** (the framework's D205; L70). A package's `source.json` or module gives the

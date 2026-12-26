@@ -195,8 +195,28 @@ run. What a program prints during a check is not shown, and is never taken for a
 | Uiua | a line that asserts, `⍤⤙≍ expected got # its name`, in a `test` block or not |
 | OCaml, OxCaml | `Check.equal`, `Check.holds`, and `Check.property` with QCheck |
 | Zig | a `test` block, in the code itself |
+| ARM assembly (A64), x86-64 assembly (NASM), x86-64 assembly (GNU syntax), RISC-V assembly, MIPS assembly | a line for each thing that the program leaves, in the form below |
+| LLVM IR | the same lines, with variables in place of registers and labels |
 | Rocq, Rocq with MathComp | `Theorem name : statement. Admitted.`: the reader's theorem of that name must be proved, without `Admitted` or an axiom that the page does not allow; its statement must compute to the page's |
 | Lean 4 | `theorem name : statement := sorry`: the reader's theorem of that name must be proved, without `sorry` or an axiom that the page does not allow; a definition that the tests repeat must be written as the reader's is, not only compute to the same |
+
+The assembly languages and LLVM IR share a form of their own. The program runs once, without input, and each line is
+a test:
+
+```text
+a0 = 9                      # the ninth: a comment behind a line is the test's name
+a1 = 0xff                   # also 0b1010, 'c' and -3
+fa0 = 0.33                  # a number with a point is compared to the places it has
+$f2:8 = 0.25                # a double in MIPS, which fills two registers: 8 bytes
+table = 3, 1, 4             # the numbers from a label on, which fill the room up to the next label
+bytes:1 = 1, 2, 3           # each of 1 byte (or 2, 4, 8), where they do not fill that room
+greeting = "Hello"          # the text at a label, up to its byte 0
+output = "9\n"              # all that the program printed; blank space at its end does not count
+exit = 0                    # its exit status
+```
+
+A register has any of its names; one of whole numbers takes no number with a point. In LLVM IR a line names
+a variable, `@total = 9`.
 
 ### Sessions
 

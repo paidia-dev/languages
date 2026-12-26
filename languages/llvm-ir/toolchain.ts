@@ -94,14 +94,21 @@ export class Toolchain extends Commands {
     ]);
   }
 
-  /** Links what `compile` made: the program, if lld finds no error. */
-  async link(wide: boolean): Promise<Ran & { program?: Uint8Array }> {
+  /**
+   * Links what `compile` made: the program, if lld finds no error. Of the variables `exported` it exports the
+   * addresses.
+   */
+  async link(
+    wide: boolean,
+    exported: readonly string[] = [],
+  ): Promise<Ran & { program?: Uint8Array }> {
     if (wide) await this.#loadWide();
     const { machine, start, libraries } = wide ? WIDE : NARROW;
     const ran = await this.run([
       ...["wasm-ld", "-m", machine, start, "main.o"],
       // As the C package links (../cc/toolchain.ts).
       ...["-z", "stack-size=8388608", "--stack-first", "--export=__stack_pointer"],
+      ...exported.map((name) => `--export-if-defined=${name}`),
       ...["--max-memory=536870912", "--strip-debug", "--no-demangle"],
       ...libraries,
       ...["-o", "main.wasm"],

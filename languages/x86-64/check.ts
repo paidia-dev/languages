@@ -45,10 +45,12 @@ interface Produced {
   /** Each table's rows, joined by spaces. */
   tables: string[][];
   text: string;
+  verdicts: { ok: boolean }[];
 }
 interface Given {
   stdin?: string;
   argv?: string[];
+  tests?: string;
   firstLine?: number;
   /** The document, if it is one that is there already. */
   uri?: string;
@@ -58,7 +60,7 @@ interface Given {
 let count = 0;
 /** Opens a text and gives what produces its outputs, in the order of a run. */
 function program(syntax: Syntax, text: string, given: Given = {}) {
-  const { stdin, argv, firstLine = 0, host = workers[syntax] } = given;
+  const { stdin, argv, tests, firstLine = 0, host = workers[syntax] } = given;
   const uri = host.open(text, { uri: given.uri ?? `playground:///check/p${++count}` });
   return async (output: string): Promise<Produced> => {
     const { status, items } = await host.produce(
@@ -68,6 +70,7 @@ function program(syntax: Syntax, text: string, given: Given = {}) {
         trigger: output === "listing" ? "change" : "run",
         ...(stdin === undefined || output !== "run" ? {} : { stdin }),
         ...(argv === undefined || output !== "run" ? {} : { argv }),
+        ...(tests === undefined || output !== "check" ? {} : { tests }),
       },
       { timeoutMs: 60_000 },
     );
@@ -87,6 +90,7 @@ function program(syntax: Syntax, text: string, given: Given = {}) {
       tables: of<{ rows: unknown[][] }>("application/vnd.playground.table+json").map((t) =>
         t.rows.map((row) => row.join(" ")),
       ),
+      verdicts: of<Produced["verdicts"]>("application/vnd.playground.verdicts+json").flat(),
       text: [
         ...of<string>("text/plain"),
         ...of<{ text: string }>("application/vnd.playground.code+json").map((c) => c.text),
@@ -301,6 +305,8 @@ const ECHO = nasm(
   "xor eax, eax\nxor edi, edi\nmov esi, line\nmov edx, 100\nsyscall\ntest rax, rax\njle done\nmov edx, eax\nmov eax, 1\nmov edi, 1\nsyscall\njmp _start\ndone:",
   "section .bss\nline: resb 100\n",
 );
+/** Reads one byte into `rbx`. */
+const READS = "xor eax, eax\nxor edi, edi\nmov esi, b\nmov edx, 1\nsyscall\nmovzx ebx, byte [b]";
 {
   const p = await program("nasm", ECHO, { stdin: "né\n\u{1F600}x" })("run");
   expect("the input's lines, then its end", p.stdout === "né\n\u{1F600}x\n", () => p);
@@ -326,15 +332,31 @@ const ECHO = nasm(
     stdin: "ab\nc",
   })("run");
   expect("a line in parts", bytes.stdout === "ab\nc\n", () => bytes);
+  // What a check leaves is not shown.
+  for (const [syntax, text] of [
+    ["nasm", nasm(READS, "section .bss\nb: resb 1\n")],
+    [
+      "gnu",
+      `.globl _start\n.intel_syntax noprefix\n_start: ${READS.replace("mov esi, b", "lea rsi, b[rip]").replace("[b]", "ptr b[rip]")}${EXIT}.bss\nb: .skip 1\n`,
+    ],
+  ] as const) {
+    const p = program(syntax, text, { stdin: "k", tests: "rbx = 0\n" });
+    await p("run");
+    const check = await p("check");
+    const shown = await p("registers");
+    expect(
+      `a check between a run and its registers changes nothing (${syntax})`,
+      check.verdicts.every(({ ok }) => ok) &&
+        check.verdicts.length === 1 &&
+        shown.tables[0]?.includes("rbx 0x6b 107") === true,
+      () => ({ check, shown }),
+    );
+  }
   // Its registers are of a run with the same input, however many other programs ran since.
-  const one = program(
-    "nasm",
-    nasm(
-      "xor eax, eax\nxor edi, edi\nmov esi, b\nmov edx, 1\nsyscall\nmovzx ebx, byte [b]\nmov r12, [rsp]",
-      "section .bss\nb: resb 1\n",
-    ),
-    { stdin: "k", argv: ["one", "two"] },
-  );
+  const one = program("nasm", nasm(`${READS}\nmov r12, [rsp]`, "section .bss\nb: resb 1\n"), {
+    stdin: "k",
+    argv: ["one", "two"],
+  });
   await one("run");
   await one("registers");
   for (let n = 0; n < 9; n++) await program("nasm", nasm("nop"))("run");

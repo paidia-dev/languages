@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -100,6 +101,12 @@ test("x86-64 assembly runs, shows its registers, memory and bytes, stops at a fa
   expect(meanwhile).toMatch(/^ok .*hello/);
   expect(endless).toMatch(/^error .*The program did not end: stopped after/);
   expect(await items("registers", ENDLESS, "endless")).toMatch(/^error .*\["r12","0x5",5\]/);
+
+  await expectVerdicts(page, "x86-64", "playground:///x86-64/check.asm", {
+    code: "        global _start\n_start: mov edi, 6\n        imul edi, edi\n        mov eax, 60\n        syscall\n",
+    tests: "edi = 36   # the square\neax = 6\nexit = 36\n",
+    verdicts: ["ok the square", "FAIL eax = 6: expected 6, got 60", "ok exit = 36"],
+  });
 
   await expectLongPrint(page, "x86-64", "playground:///x86-64/long.asm", LONG_PROGRAM);
 

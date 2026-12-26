@@ -5,6 +5,7 @@
  *
  * - `run` streams what the program prints and gives it the reader's input; where
  *   it stopped by a fault is a diagnostic, and so is a warning of the assembler.
+ * - `check` compares what the program left with the page's tests (../expectations.ts).
  * - `registers` and `memory` show the machine as the document's last run left it. The host asks
  *   for them after `run`, unless the reader stopped that, of which nothing is kept; asked again, or
  *   alone, they run the program themselves, with the input and the arguments of its last run.
@@ -15,6 +16,7 @@
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server, type TextDocument } from "@paidia/worker";
 import { lineName, warnings } from "../assembled.ts";
+import { check, type State } from "../expectations.ts";
 import { endedWith, NO_INSTRUCTION } from "../ended.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
@@ -22,6 +24,7 @@ import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
 import type { Machine } from "./machine.ts";
 import type { Problem, Program, Syntax } from "./program.ts";
 import { listing, memory, registers } from "./show.ts";
+import { state } from "./state.ts";
 
 type Status = "ok" | "error";
 interface Result {
@@ -151,10 +154,14 @@ async function start({ syntax }: Config): Promise<Server> {
     io: Console,
     /** Gets the warnings before the program runs. */
     warn: (items: Item[]) => void = () => {},
+    /** For a check, which is no run of the reader's: gets what a program that ended by itself left. */
+    ended?: (left: (output: string) => State) => void,
   ): Promise<Result> {
     const me = Symbol();
-    newest.set(uri, me);
-    last.delete(uri);
+    if (!ended) {
+      newest.set(uri, me);
+      last.delete(uri);
+    }
     const input: string[] = [];
     const keep = (results: Last["results"]) => {
       if (newest.get(uri) !== me) return;
@@ -187,6 +194,10 @@ async function start({ syntax }: Config): Promise<Server> {
         return line;
       },
     });
+    const { by } = outcome;
+    const isCut = by === "time" || by === "output" || by === "stopped";
+    if (ended && !isCut && !faultOf(outcome, program, machine, syntax))
+      ended((output) => state(program, machine, output, by === "exit" ? outcome.status : 0));
     const told = report(outcome, program, machine, syntax, firstLine);
     if (outcome.by !== "stopped") {
       const { status } = told;
@@ -222,7 +233,7 @@ async function start({ syntax }: Config): Promise<Server> {
 
   return {
     name: "blink",
-    sideBySide: ["run", "registers", "memory", "listing"],
+    sideBySide: ["run", "check", "registers", "memory", "listing"],
     produce: {
       run: (context) =>
         run(
@@ -231,6 +242,27 @@ async function start({ syntax }: Config): Promise<Server> {
           { read: () => context.input(), print: context.print, signal: context.signal },
           context.emit,
         ),
+      check: (context) =>
+        check(context, async () => {
+          let output = "";
+          let state: State | undefined;
+          const { items } = await run(
+            context.document,
+            [],
+            {
+              read: async () => null,
+              print: (stream, text) => {
+                if (stream === "stdout") output += text;
+              },
+              signal: context.signal,
+            },
+            undefined,
+            (left) => {
+              state = left(output);
+            },
+          );
+          return { items, ...(state ? { state } : {}) };
+        }),
       registers: (context) => after("registers", context),
       memory: (context) => after("memory", context),
       listing: async ({ document }) => {

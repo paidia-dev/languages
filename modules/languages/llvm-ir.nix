@@ -19,6 +19,7 @@
 #                             example, cancellation
 #   checks.llvm-ir-input      the standard input and an argument reach the program
 #                             (languages/llvm-ir/input.check.ts)
+#   checks.llvm-ir-tests      the verdicts on a page's tests (languages/llvm-ir/tests.check.ts, L92)
 #   checks.llvm-ir-behaviour  programs beside the examples, each output, what a program that fails
 #                             says, and the editor (languages/llvm-ir/behaviour.check.ts)
 #   checks.llvm-ir-native     a suite of programs and passes against LLVM's own clang and `opt' for
@@ -49,6 +50,7 @@
 }:
 let
   root = ../../languages/llvm-ir;
+  tests = import ./_tests.nix;
   toolchainFor = pkgs: import ./_cc/toolchain.nix { inherit pkgs lib; };
   irFor =
     pkgs:
@@ -235,6 +237,7 @@ let
       options = [ (optimize "o1") ];
       inherit timeoutMs;
     }
+    (tests.output timeoutMs)
   ];
 
   examples = [
@@ -339,21 +342,23 @@ let
             ]
           )
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.ll";
-            expected = {
-              run = "examples/${e.file}.expected";
-              interpreter = "examples/${e.file}.steps";
-            };
-          }
-          // lib.intersectAttrs {
-            status = null;
-            stdin = null;
-          } e
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.ll";
+              expected = {
+                run = "examples/${e.file}.expected";
+                interpreter = "examples/${e.file}.steps";
+              };
+            }
+            // lib.intersectAttrs {
+              status = null;
+              stdin = null;
+            } e
+          ) examples
+          ++ [ (tests.example "ll") ];
         license = "(MIT OR Apache-2.0) AND Apache-2.0 WITH LLVM-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND Spencer-94 AND SunPro AND Unicode-DFS-2015 AND Unicode-DFS-2016 AND LicenseRef-Public-Domain";
       };
       config = pkgs.writeText "config.json" (
@@ -476,6 +481,8 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             ../../languages/ended.ts
+            tests.shared
+            ../../languages/expectations.ts
             (lib.fileset.unions (
               map (name: ../../languages/cc + "/${name}.ts") [
                 "commands"
@@ -511,6 +518,10 @@ in
           };
         };
         llvm-ir-input = check "input" "${package}";
+        llvm-ir-tests = tests.check config {
+          id = "llvm-ir";
+          inherit package;
+        };
         llvm-ir-behaviour = check "behaviour" "${package}";
         llvm-ir-native = check "native" "${package} ${natively}";
       };

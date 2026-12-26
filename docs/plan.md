@@ -4899,6 +4899,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 | Language | How the author writes a test | What is not possible |
 |---|---|---|
 | ClojureScript (L92) | `cljs.test`: `deftest` with `is`, `are`, `testing`, `async` and `use-fixtures`, in the program's namespace or one that requires it | `test-ns-hook`; a place in the tests for a failure |
+| ARM, x86-64, RISC-V, MIPS, LLVM IR (L92) | a line for each thing that the program leaves: `a0 = 9`, `table = 1, 2, 3`, `output = "9"`, `exit = 0` | input; the flags; the upper half of a vector register |
 | Elixir | ExUnit: `test` and `describe` in a module with `use ExUnit.Case`, `setup`, `setup_all`, tags | doctests; tests side by side (`async` changes nothing) |
 | Erlang (L92) | EUnit: `…_test()` and `…_test_()` with its macros, titles, fixtures and generators | meck and other libraries; `?capturedOutput` on AtomVM; a test that EUnit cancels has failed, none is skipped |
 | Gleam | `pub fn …_test()` with `assert` or `let assert`, as `gleam test` runs it; the tests' file is `main_test.gleam` and imports `main` | gleeunit's own functions (`should`); a private function of the program |
@@ -4984,7 +4985,8 @@ that names a missing part of JUnit fails alone.
 
 **Amended 2026-12-26 (L92).** A test that its author switched off has a verdict in every language, with the
 reason: Ruby, Elixir, Prolog, Python, Java, JavaScript and Scheme left it out before. ClojureScript, Erlang,
-Uiua and Nix have a page's tests, and Lean and Rocq a verdict for each theorem that the page names.
+Uiua, Nix, the assembly languages and LLVM IR have a page's tests, and Lean and Rocq a verdict for each theorem that
+the page names.
 
 ### L68. HTML and CSS: the page beside the code (2026-12-23)
 
@@ -6111,5 +6113,18 @@ reader saw the files, and an `import` of one failed.
   - **Run takes no tests** any more in both: it put them after the reader's text, where they would now collide with it.
   - **The other provers** (L67 has none of them). Abella, Twelf, Rzk and Agda have no command that prints what a proof
     rests on, and a search in the text would miss an imported file and what a notation hides.
+- **Assembly and LLVM IR: what the program leaves.** One form serves the five, `name = value` on a line
+  (`languages/expectations.ts`), which a teacher writes without a manual: a register by any of its names, the memory
+  at a label, `output`, `exit`. The program runs once, to its end and without input, and each line has a verdict.
+  - A number may be decimal, `0x…`, `0b…`, a character, or have a point; it is compared in the register's width, and a
+    failure is written as the test writes it. A number with a point is compared to the places it has.
+    README's "A page's tests" describes the whole form.
+  - The numbers at a label fill the room up to the next one, and so have a size; `table:4 = 1, 2` says it where they do
+    not. A line that fails only because the size was guessed says which one holds. A text is compared up to its byte 0. Blank space at the end of `output` does not count.
+  - A program that does not assemble or that a fault ends has its diagnostic and no verdict. One that runs out of time
+    fails the first line. An exit status other than 0 is no fault: `exit` asks for it.
+  - LLVM IR has no register that lasts, so its lines name variables. The program is compiled with an alias for each
+    (`playground.place.N`), whose address the module exports; its own names stay internal, apart from the C library's.
+  - ASim's `.mverify`, a check in the ARM program itself, stays as it is, a verdict of Run.
 - **Not there still:** C#, F#, PHP, Lua, R, Standard ML and Shell. None brings a test tool with it: its people take a library
   (xUnit, PHPUnit, busted, testthat, bats), each one more thing to bundle and keep, as L67 says for its own list.

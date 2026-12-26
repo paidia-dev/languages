@@ -15,6 +15,8 @@
 #       of its simulator mended (_arm64/asim.patch: docs/plan.md L51 lists them), and its licence.
 #   packages.arm64-workers
 #       lsp.js and run.js, the two workers bundled.
+#   checks.arm64-tests
+#       The verdicts on a page's tests (languages/arm64/tests.check.ts, L92).
 #   checks.arm64-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
 #   checks.arm64-behaviour
@@ -47,6 +49,7 @@
 }:
 let
   root = ../../languages/arm64;
+  tests = import ./_tests.nix;
 
   revision = "9fd91a6c76c98207645c89e8c6dcb516227c6b12";
 
@@ -109,6 +112,7 @@ let
       ];
       timeoutMs = 10000;
     }
+    (tests.output runLimit)
   ];
 
   toolchainFor = pkgs: import ./_arm64/assembler.nix { inherit pkgs lib; };
@@ -239,7 +243,8 @@ let
             file = "outside";
             status = "error";
           }
-        ];
+        ]
+      ++ [ (tests.example "s") ];
     license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND CC0-1.0 AND LicenseRef-Public-Domain";
   };
 
@@ -337,8 +342,11 @@ in
               "scan.ts"
               "show.ts"
               "steps.ts"
+              "state.ts"
             ]
             ++ [
+              tests.shared
+              ../../languages/expectations.ts
               ../../languages/assembled.ts
               ../../languages/ended.ts
               ../../languages/last-run.ts
@@ -374,6 +382,11 @@ in
               character = 0;
             };
           };
+        };
+
+        arm64-tests = tests.check config {
+          id = "arm64";
+          package = arm64;
         };
 
         arm64-behaviour = config.npmTask {

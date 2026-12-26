@@ -7,6 +7,7 @@
  *
  * - `run` streams what the program prints and gives it the reader's input; where a fault stopped
  *   it is a diagnostic.
+ * - `check` compares what the program left with the page's tests (../expectations.ts).
  * - `registers` and `memory` show what the document's last run left; asked again, or alone, they run
  *   the program themselves (../last-run.ts), and also say what ended it.
  * - `steps` runs the program again, an instruction at a time, and shows what each did (steps.ts).
@@ -16,6 +17,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
+import { check, type State } from "../expectations.ts";
 import { LastRuns } from "../last-run.ts";
 import { assemble, data } from "./assemble.ts";
 import type { Dialect } from "./dialect.ts";
@@ -27,6 +29,7 @@ import { errors, report, run as runProgram, type Status } from "./program.ts";
 import { included, listing, registers } from "./show.ts";
 import { load, type Simulator } from "./simulator.ts";
 import { steps } from "./steps.ts";
+import { state } from "./state.ts";
 
 interface Config {
   dialect: Dialect["id"];
@@ -54,6 +57,8 @@ function start(config: Config): Server {
     { document: { text, firstLine }, signal }: ProduceContext,
     argv: string[],
     io: Omit<Console, "signal">,
+    /** Gets what a program that ended by itself left, before its simulator has another one. */
+    ended: (left: (output: string) => State) => void = () => {},
   ): Promise<{ answer: { status: Status; items: Item[] }; left?: Left }> {
     const simulator = idle ?? fresh();
     idle = undefined;
@@ -83,6 +88,9 @@ function start(config: Config): Server {
         memory: () => [...written(), ...setup],
       };
     };
+    const { by } = outcome;
+    if (by !== "fault" && by !== "time" && by !== "stopped")
+      ended((output) => state(program, dialect, text, output, by === "exit" ? outcome.code : 0));
     const left = signal.aborted ? {} : { left: leave() };
     // One that failed itself is given up.
     if (outcome.by !== "fault" || !failed(outcome.message)) idle = simulator;
@@ -105,10 +113,29 @@ function start(config: Config): Server {
 
   return {
     name: dialect.tool,
-    sideBySide: ["run", "registers", "memory", "steps", "listing"],
+    sideBySide: ["run", "check", "registers", "memory", "steps", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, ({ argv }, read) => run(context, argv, { read, write: context.print })),
+      check: (context) =>
+        check(context, async () => {
+          let output = "";
+          let state: State | undefined;
+          const { answer } = await run(
+            context,
+            [],
+            {
+              read: async () => null,
+              write: (stream, text) => {
+                if (stream === "stdout") output += text;
+              },
+            },
+            (left) => {
+              state = left(output);
+            },
+          );
+          return { items: answer.items, ...(state ? { state } : {}) };
+        }),
       registers: (context) => after("registers", context, (left) => left.registers),
       memory: (context) => after("memory", context, (left) => left.memory()),
       steps: (context) =>

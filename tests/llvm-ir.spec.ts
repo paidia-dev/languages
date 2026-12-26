@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -68,6 +69,12 @@ test("LLVM IR runs, shows its steps and what LLVM makes of it, and an error as i
   expect(poison.status).toBe("error");
   const undefinedAt = poison.items.find((i) => JSON.stringify(i.data).includes("poison"));
   expect(undefinedAt?.source?.start.line).toBe(3);
+
+  await expectVerdicts(page, "llvm-ir", "playground:///llvm-ir/check.ll", {
+    code: "@total = global i32 0\ndefine i32 @main() {\n  store i32 7, ptr @total\n  ret i32 0\n}\n",
+    tests: "@total = 7   # the sum\nexit = 1\n",
+    verdicts: ["ok the sum", "FAIL exit = 1: expected 1, got 0"],
+  });
 
   await expectLongPrint(
     page,

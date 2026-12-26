@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -50,6 +51,7 @@ bnez s0, again
 li a7, 10
 ecall
 `,
+    register: "s0",
     /** Where a hover is asked, and what it says. */
     hover: { line: 6, character: 9, says: "lower half" },
     typed: "fmad",
@@ -102,6 +104,7 @@ bnez $s0, again
 li $v0, 10
 syscall
 `,
+    register: "$s0",
     hover: { line: 6, character: 9, says: "lower 32 bits" },
     typed: "cvt",
     completed: "cvt.d.w",
@@ -172,6 +175,12 @@ for (const { id, name, program, registers, ...of } of LANGUAGES)
       expect(await Promise.race([ended, "runs on"])).toBe("runs on");
       expect(await ended).toMatch(/^error .*The program did not end: stopped after 20 seconds/);
       expect(await endless("registers")).toContain(of.kept);
+
+      await expectVerdicts(page, id, `playground:///${id}/check.s`, {
+        code: `        .data\ntable:  .word 3, 4\n        .text\n        li ${of.register}, 7\n`,
+        tests: `${of.register} = 7   # the sum\ntable = 3, 5\n`,
+        verdicts: ["ok the sum", "FAIL table = 3, 5: expected 3, 5, got 3, 4"],
+      });
 
       await expectLongPrint(page, id, `playground:///${id}/long.s`, of.long);
 

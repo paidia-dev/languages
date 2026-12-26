@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint, LONG } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -86,6 +87,17 @@ test("ARM assembly runs, shows its registers, calls Linux, stops at a fault and 
   const ENDLESS = "mov x5, #5\nloop: b next\nnext: b loop\n";
   expect(await items("run", ENDLESS)).toMatch(/^error .*The program did not end: stopped after/);
   expect(await items("registers", ENDLESS)).toMatch(/^error .*\["x5","0x5",5\]/);
+
+  await expectVerdicts(page, "arm64", "playground:///arm64/check.s", {
+    code: PROGRAM,
+    tests: 'x0 = 42   # the product\nanswer = 42\nw1 = 7\noutput = "!"\n',
+    verdicts: [
+      "ok the product",
+      "ok answer = 42",
+      "FAIL w1 = 7: expected 7, got 6",
+      'ok output = "!"',
+    ],
+  });
 
   await expectLongPrint(page, "arm64", "playground:///arm64/long.s", LONG_PROGRAM);
 
