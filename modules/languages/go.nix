@@ -235,7 +235,7 @@ let
         ;
       source = {
         name = "Go";
-        description = "Go ${lib.versions.majorMinor release.version} in your browser: compiled and linked by Go's own toolchain and run there, goroutines included, with the whole standard library and Go's language server, gopls. One file, with no network and no modules from it.";
+        description = "Go ${lib.versions.majorMinor release.version} in your browser: compiled and linked by Go's own toolchain and run there, goroutines included, with the whole standard library and Go's language server, gopls. There is no network, and no modules from it.";
         aliases = [ "golang" ];
         extensions = [ ".go" ];
         inherit outputs;

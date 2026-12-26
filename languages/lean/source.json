@@ -1,7 +1,7 @@
 {
   "name": "Lean 4",
   "version": "4.37.1",
-  "description": "Lean 4.37.1, the theorem prover and programming language, checked by Lean's own server on a machine the site runs: the goals of a proof, a subexpression's type and docstring, the output of #eval, #check and #print, a program's main, and errors. It has Lean's own libraries, not Mathlib, and a playground is one file.",
+  "description": "Lean 4.37.1, the theorem prover and programming language, checked by Lean's own server on a machine the site runs: the goals of a proof, a subexpression's type and docstring, the output of #eval, #check and #print, a program's main, and errors. It has Lean's own libraries, not Mathlib.",
   "aliases": ["lean4"],
   "extensions": [".lean"],
   "grammar": {

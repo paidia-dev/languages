@@ -187,7 +187,7 @@ let
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) minizinc-wasm minizinc-workers;
       source = {
         name = "MiniZinc";
-        description = "Constraint models in MiniZinc, solved in your browser by Gecode, Chuffed, HiGHS or CBC, the last two for floats too: the solution and the better and better ones before it as tables, the statistics and the flat model; type errors as you type. The input is the model's data, in MiniZinc's notation or as JSON, and the arguments are MiniZinc's own, such as --solver chuffed or -a. One thread, 2 GB of memory, and 60 seconds unless --time-limit says otherwise; no files but the library's.";
+        description = "Constraint models in MiniZinc, solved in your browser by Gecode, Chuffed, HiGHS or CBC, the last two for floats too: the solutions, better and better, as tables, the statistics and the flat model; type errors as you type. The input is the model's data, in MiniZinc's notation or as JSON, and the arguments are MiniZinc's own, such as --solver chuffed or -a. One thread, 2 GB of memory, and 60 seconds unless --time-limit says otherwise.";
         inherit version outputs;
         aliases = [ "mzn" ];
         extensions = [ ".mzn" ];

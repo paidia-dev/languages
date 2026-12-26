@@ -90,7 +90,8 @@ let
   source = {
     name = "Rust";
     version = toolchainVersion;
-    description = "Rust, checked by rust-analyzer in your browser: diagnostics, hover, completion, definitions, rename, signature help and macro expansion, against the standard library's own sources. It shows many mistakes in names, types and traits, but not all: ownership, borrows, lifetimes, variables without a value, private names, a type's missing operators and most of rustc's warnings are among what is not checked, so a program without a mark may still not compile. There is nothing to run, and no formatter.";
+    # At most 474 characters: a manifest's 500, less the sentence that ../flake-module.nix adds.
+    description = "Rust, checked by rust-analyzer in your browser: diagnostics, hover, completion, definitions, rename, signature help and macro expansion, against the standard library's sources. It shows many mistakes in names, types and traits, but not all: ownership, borrows, lifetimes, variables without a value, private names, a type's missing operators and most warnings are not checked, so a program without a mark may still not compile. There is nothing to run, and no formatter.";
     aliases = [ "rs" ];
     extensions = [ ".rs" ];
     grammar = {

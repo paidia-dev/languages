@@ -16,7 +16,7 @@
 #       <id>.nix, partitioned).
 #
 # Two module arguments every module of the partition may name: `cp', the
-# framework's `lib' (paidia.lib) with two changes, and `packageIds', the ids
+# framework's `lib' (paidia.lib) with three changes, and `packageIds', the ids
 # of every package this flake builds (`packages.<id>'), which
 # `packages.playgrounds', the site and the browser tests hold. The changes,
 # both to `cp.mkLanguage':
@@ -26,6 +26,7 @@
 #   `/worker' (package.json), not the framework's UI: a change to the UI
 #   leaves every package, and its binary-cache entry, as it was (docs/plan.md L9).
 # - It adds the titles of the package in other languages (./languages/_titles.nix, L70).
+# - The description of a package without `readsFiles' says that a playground is one file (L91).
 {
   inputs,
   lib,
@@ -55,7 +56,16 @@ in
     _module.args = {
       cp = inputs.paidia.lib // {
         mkLanguage =
-          pkgs: args:
+          pkgs: given:
+          let
+            args = given // {
+              source = given.source // {
+                description =
+                  given.source.description
+                  + lib.optionalString (!(given.source.readsFiles or false)) " A playground is one file.";
+              };
+            };
+          in
           inputs.paidia.lib.mkLanguage pkgs (
             {
               nodeModules = self.packages.${pkgs.stdenv.hostPlatform.system}.node-modules-workers;
