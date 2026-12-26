@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blank, cursorAt, declared, inside, wordAt } from "./scan.ts";
+import { blank, cursorAt, declared, inside, tables, wordAt } from "./scan.ts";
 
 describe("comments and strings", () => {
   test("blank keeps offsets and lines, and the quotes", () => {
@@ -36,8 +36,18 @@ describe("the cursor", () => {
       qualifier: "string",
       method: false,
     });
-    expect(cursorAt('("x"):up', 8)).toEqual({ prefix: "up", start: 6, method: true });
+    expect(cursorAt('("x"):up', 8)).toEqual({
+      prefix: "up",
+      start: 6,
+      qualifier: "",
+      method: true,
+    });
     expect(cursorAt("s:up", 4)).toEqual({ prefix: "up", start: 2, qualifier: "s", method: true });
+    const qualifier = (text: string) => cursorAt(text, text.length)?.qualifier;
+    expect(qualifier("a = M.util.go")).toBe("M.util");
+    expect(qualifier("_G.string.")).toBe("string");
+    expect(qualifier("a..s:up")).toBe("s");
+    for (const text of ["t[1].x.", "f().x.", "f().", "a:b."]) expect(qualifier(text)).toBe("");
   });
 
   test("none in a comment, a string, a number or a concatenation", () => {
@@ -102,5 +112,78 @@ describe("declared names", () => {
     expect(by("hidden")).toBeUndefined();
     expect(by("also")).toBeUndefined();
     expect(by("const")).toBeUndefined();
+  });
+});
+
+describe("the fields of the text's tables", () => {
+  const text = [
+    "local Dog = setmetatable({ name = 'Rex', legs = 2 + 2, [1] = 0; speak = function(self, n)",
+    "  local x = { inner = 1 }; y = 2",
+    "end, home = { street = 'x', number = 1 } }, {})",
+    "Dog.age = 3",
+    "Dog.run = function (far) return far == 1 end",
+    "function Dog.wag() end",
+    "function Dog:bark(times)",
+    "  self.barked = times",
+    "  self.",
+    "end",
+    "local a = Dog.name == 'x' -- Dog.no = 1",
+  ].join("\n");
+  const found = tables(text);
+  const names = (name: string, at = 0) => found.fields(name, at)?.map((f) => f.name);
+
+  test("a constructor, a function and an assignment each give one", () => {
+    const fields = ["name", "legs", "speak", "home", "age", "run", "barked", "wag", "bark"];
+    expect(names("Dog")).toEqual(fields);
+    expect(names("home")).toBeUndefined();
+    expect(names("Dog.home")).toEqual(["street", "number"]);
+    expect(names("x")).toEqual(["inner"]);
+    expect(names("a")).toBeUndefined();
+  });
+
+  test("a function has its signature and its line", () => {
+    const of = (name: string) => found.fields("Dog", 0)?.find((f) => f.name === name);
+    expect(of("bark")).toEqual({ name: "bark", signature: "function Dog:bark(times)", line: 6 });
+    expect(of("run")).toEqual({ name: "run", signature: "function Dog.run(far)", line: 4 });
+    expect(of("speak")?.signature).toBe("function Dog.speak(self, n)");
+    expect(of("legs")).toEqual({ name: "legs", line: 0 });
+    expect(found.methods.map((f) => f.name)).toEqual(["bark"]);
+  });
+
+  test("`self` is the table whose function it is in", () => {
+    expect(names("self", text.indexOf("self.\n"))).toContain("barked");
+    expect(names("self", 0)).toBeUndefined();
+  });
+
+  test("a metatable gives the fields of the table that it names", () => {
+    const text = [
+      "local Dog = {}",
+      "function Dog:new(o) o = o or {}; setmetatable(o, self); self.__index = self; return o end",
+      "function Dog:bark() end",
+      "local Puppy = setmetatable({}, { __index = Dog })",
+      "Puppy.__index = Puppy",
+      "function Puppy:play() end",
+      "local p = setmetatable({ age = 1 }, Puppy)",
+      "local Cat = {}; setmetatable(Cat, { __index = function(t, k) end })",
+      "local plain = setmetatable({}, { __tostring = function() return '' end })",
+      "local far = setmetatable({}, require('far').meta)",
+      "local ring = {}; ring.__index = ring; setmetatable(ring, ring)",
+      "local M = { util = {} }",
+      "function M.util.go() end",
+    ].join("\n");
+    const names = (name: string) =>
+      tables(text)
+        .fields(name, text.length)
+        ?.map((f) => f.name);
+    expect(names("Dog")).toEqual(["__index", "new", "bark"]);
+    expect(names("Puppy")).toEqual(["__index", "play", "new", "bark"]);
+    expect(names("p")).toEqual(["age", "__index", "play", "new", "bark"]);
+    expect(names("o")).toEqual(["__index", "new", "bark"]);
+    expect(names("Cat")).toEqual(["new", "bark", "play"]);
+    expect(names("far")).toEqual(["new", "bark", "play"]);
+    expect(names("plain")).toEqual([]);
+    expect(names("ring")).toEqual(["__index"]);
+    expect(names("M")).toEqual(["util"]);
+    expect(names("M.util")).toEqual(["go"]);
   });
 });

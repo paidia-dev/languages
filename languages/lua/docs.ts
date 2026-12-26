@@ -255,8 +255,16 @@ const ENTRIES: [string, string, string][] = [
   ],
   ["io.write", "(···)", "Writes its string and number arguments to standard output."],
   ["io.stdin", "", "Standard input; stdin:read(…) and stdin:lines(…) read it."],
+  [
+    "io.stdin:lines",
+    "(···)",
+    "Returns an iterator that reads by the formats, a line if none is given.",
+  ],
+  ["io.stdin:read", "(···)", "Reads by the formats, as io.read does."],
   ["io.stdout", "", "Standard output; stdout:write(…) writes to the output."],
+  ["io.stdout:write", "(···)", "Writes its string and number arguments, and returns the stream."],
   ["io.stderr", "", "Standard error; stderr:write(…) writes to the output as an error."],
+  ["io.stderr:write", "(···)", "Writes its string and number arguments, and returns the stream."],
 
   [
     "coroutine.close",
@@ -313,13 +321,15 @@ export function doc(name: string): Doc | undefined {
   return BY_NAME.get(name);
 }
 
-/** The entries of one library, by their short names: `members("string")` has `rep`. */
-export function members(library: string): { short: string; doc: Doc }[] {
-  const prefix = `${library}.`;
-  return DOCS.filter((d) => d.name.startsWith(prefix)).map((d) => ({
-    short: d.name.slice(prefix.length),
-    doc: d,
-  }));
+/**
+ * The entries of one library, by their short names: `members("string")` has `rep`. After a colon
+ * those of a stream: `members("io.stdin", ":")` has `read`.
+ */
+export function members(library: string, mark = "."): { short: string; doc: Doc }[] {
+  const prefix = `${library}${mark}`;
+  return DOCS.filter((d) => d.name.startsWith(prefix))
+    .map((d) => ({ short: d.name.slice(prefix.length), doc: d }))
+    .filter(({ short }) => !short.includes(":"));
 }
 
 /** The global functions and values, and the libraries. */

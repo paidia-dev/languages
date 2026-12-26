@@ -1,7 +1,9 @@
 /**
  * Checks what a Lua program has of the process it runs in: the reader's input
  * (`io.read`, `io.lines`, `io.stdin`) and arguments (`arg`), the two output
- * streams, `os.exit`, and the absence of files. Run by the `lua-behaviour` check, under Node.js in the world the sandbox frame gives a worker:
+ * streams, `os.exit`, and the absence of files; and what the editor offers of
+ * the program's own tables. Run by the `lua-behaviour` check, under Node.js in
+ * the world the sandbox frame gives a worker:
  *
  *   node languages/lua/behaviour.check.ts <package-dir>
  */
@@ -10,7 +12,7 @@ import { startPackage } from "@paidia/core/conformance";
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
 
-const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
+const pkg = await startPackage(dir, { variant: 0 });
 
 /** What `text` prints, each piece of stderr after a `!`, run with the reader's input. */
 async function outcome(text: string, input: { stdin?: string; argv?: string[] }) {
@@ -127,6 +129,66 @@ await expect(
     "!lua: main.lua:2: cannot open file 'data.txt' (No such file or directory)\nstack traceback:\n" +
     "\t[C]: in field 'lines'\n\tmain.lua:2: in main chunk\n",
   "error",
+);
+
+/** The labels offered at the end of `text`. */
+async function offered(text: string) {
+  const uri = pkg.open(text, { uri: "playground:///check/completion.lua" });
+  const lines = text.split("\n");
+  const position = { line: lines.length - 1, character: (lines.at(-1) ?? "").length };
+  const items = (await pkg.request("textDocument/completion", {
+    textDocument: { uri },
+    position,
+  })) as { label: string }[];
+  pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  return { status: "ok", printed: items.map((i) => i.label).join(" ") };
+}
+const DOG = 'local Dog = { name = "Rex" }\nfunction Dog.wag() end\nfunction Dog:bark() end\n';
+await expect(
+  "after `Dog.` come the fields of the declared table",
+  () => offered(`${DOG}Dog.`),
+  "name wag bark",
+);
+await expect(
+  "after `Dog:` come its functions, and none of a string's",
+  () => offered(`${DOG}Dog:`),
+  "wag bark",
+);
+for (const [name, text, want] of [
+  ["an object that `setmetatable` makes", "local d = setmetatable({}, Dog)\nd:", "wag bark"],
+  [
+    "one with a field",
+    'local d = setmetatable({ name = "x", age = 1 }, Dog)\nd.',
+    "name age wag bark",
+  ],
+  [
+    "a class that inherits",
+    "local Puppy = setmetatable({}, { __index = Dog })\nfunction Puppy:play() end\nPuppy:",
+    "play wag bark",
+  ],
+  ["a field with the name of a table", "obj.Dog.", ""],
+  ["a table in a table", "local M = { util = {} }\nfunction M.util.go() end\nM.util.", "go"],
+  ["the standard input", "io.stdin:", "lines read"],
+] as const)
+  await expect(
+    `after ${name} come its own, and none of a string's`,
+    () => offered(DOG + text),
+    want,
+  );
+await expect(
+  "hover knows a method that comes from the metatable",
+  async () => {
+    const text = `${DOG}local d = setmetatable({}, Dog)\nd:bark()`;
+    const uri = pkg.open(text, { uri: "playground:///check/hover.lua" });
+    const said = await pkg.request("textDocument/hover", {
+      textDocument: { uri },
+      position: { line: 4, character: 3 },
+    });
+    pkg.notify("textDocument/didClose", { textDocument: { uri } });
+    const { value } = (said as { contents: { value: string } } | null)?.contents ?? { value: "" };
+    return { status: "ok", printed: value };
+  },
+  "```lua\nfunction Dog:bark()\n```\nDeclared on line 3.",
 );
 
 await pkg.close();

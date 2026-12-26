@@ -9,8 +9,9 @@
 #   packages.lua-workers    lsp.js and run.js, the two workers bundled
 #   checks.lua-conformance  the conformance kit: a diagnostic, hover and
 #                           completion, every example, cancellation
-#   checks.lua-behaviour    input and arguments, the output streams, `os.exit` and
-#                           the absence of files (languages/lua/behaviour.check.ts)
+#   checks.lua-behaviour    input and arguments, the output streams, `os.exit`, the
+#                           absence of files, and completion of the program's
+#                           own tables (languages/lua/behaviour.check.ts)
 #   checks.lua-libraries    `inspect' from nixpkgs and a module of the site's own
 #                           in a run and in the editor; a library with a C part
 #                           stops the build (./_libraries-check.nix)

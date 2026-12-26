@@ -21,7 +21,7 @@ import { type Doc, doc, globals, KEYWORDS, LIBRARIES, members } from "./docs.ts"
 import { type Engine, loadEngine } from "./engine.ts";
 import type { LuaLibrary, Module, Value } from "./library.ts";
 import { CHUNK, locate, syntaxRange } from "./messages.ts";
-import { cursorAt, declared, required, requiredAt, wordAt } from "./scan.ts";
+import { cursorAt, declared, required, requiredAt, tables, wordAt } from "./scan.ts";
 
 /** LSP's completion item kinds. */
 const KIND = { method: 2, function: 3, variable: 6, module: 9, value: 12, keyword: 14 } as const;
@@ -63,20 +63,33 @@ function hover(modules: Modules, text: string, position: Position): string | nul
   if (member) return valueText(`${word.qualifier}.${word.word}`, member);
   const module = word.qualifier === undefined ? moduleNamed(modules, text, word.word) : undefined;
   if (module) return moduleText(module.name, module);
-  // `string.rep`, and `s:rep` with the receiver's type unknown: a string method.
-  const found =
-    word.qualifier === undefined
-      ? doc(word.word)
-      : (doc(`${word.qualifier}.${word.word}`) ?? doc(`string.${word.word}`));
-  if (found) return `${fence(found.signature)}\n${found.summary}`;
-  if (word.qualifier !== undefined) return null;
+  if (word.qualifier !== undefined) {
+    const fields = tables(text).fields(word.qualifier, offset);
+    const field = fields?.find((f) => f.name === word.word);
+    if (field)
+      return declaredText(field.signature ?? `${word.qualifier}.${field.name}`, field.line);
+    // `string.rep`, and `s:rep` with the receiver's type unknown: a string method.
+    const found =
+      doc(`${word.qualifier}.${word.word}`) ??
+      doc(`${word.qualifier}:${word.word}`) ??
+      (fields ? undefined : doc(`string.${word.word}`));
+    return found ? docText(found) : null;
+  }
+  const found = doc(word.word);
+  if (found) return docText(found);
   if (LIBRARIES.includes(word.word)) return `${fence(word.word)}\nThe ${word.word} library.`;
   const own = declared(text).find((d) => d.name === word.word);
   if (!own) return null;
-  const signature =
-    own.signature ?? `${own.kind === "parameter" ? "(parameter) " : "local "}${own.name}`;
-  return `${fence(signature)}\nDeclared on line ${own.line + 1}.`;
+  return declaredText(
+    own.signature ?? `${own.kind === "parameter" ? "(parameter) " : "local "}${own.name}`,
+    own.line,
+  );
 }
+
+const docText = (found: Doc) => `${fence(found.signature)}\n${found.summary}`;
+
+const declaredText = (signature: string, line: number) =>
+  `${fence(signature)}\nDeclared on line ${line + 1}.`;
 
 const moduleText = (name: string, module: Module & { library: string }) =>
   `${valueText(name, module)}\n\nThe module \`${name}\` of the library ${module.library}.`;
@@ -114,18 +127,32 @@ function completion(modules: Modules, text: string, position: Position): Complet
           ? {}
           : { documentation: { kind: "markdown" as const, value: value.summary } }),
       }));
-  if (cursor.method || cursor.qualifier !== undefined) {
-    // After `s:` the type is unknown: offer the string methods, the usual case.
-    const library = cursor.method ? "string" : (cursor.qualifier ?? "");
-    return members(library)
-      .filter((m) => !cursor.method || m.doc.kind === "function")
-      .map((m) =>
-        item(
-          m.short,
-          cursor.method ? KIND.method : m.doc.kind === "function" ? KIND.function : KIND.value,
-          m.doc,
+  if (cursor.qualifier !== undefined) {
+    const { fields, methods } = tables(text);
+    const known = fields(cursor.qualifier, offset);
+    const library = members(cursor.qualifier, cursor.method ? ":" : ".");
+    // After `s:` with the type unknown: the text's own methods, and those of a string.
+    const unknown = cursor.method && !known && library.length === 0;
+    return [
+      ...(known ?? (unknown ? methods : []))
+        // The name being typed may declare itself. After a colon only what can be called.
+        .filter((f) => f.name !== cursor.prefix && (!cursor.method || f.signature !== undefined))
+        .map((f) => ({
+          label: f.name,
+          kind:
+            f.signature === undefined ? KIND.value : cursor.method ? KIND.method : KIND.function,
+          ...(f.signature === undefined ? {} : { detail: f.signature }),
+        })),
+      ...(unknown ? members("string") : library)
+        .filter((m) => !cursor.method || m.doc.kind === "function")
+        .map((m) =>
+          item(
+            m.short,
+            cursor.method ? KIND.method : m.doc.kind === "function" ? KIND.function : KIND.value,
+            m.doc,
+          ),
         ),
-      );
+    ];
   }
   return [
     ...declared(text)
