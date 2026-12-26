@@ -48,6 +48,9 @@ const page = (title: string, body: string[], head: string[] = []) =>
     "",
   ].join("\n");
 
+// The files beside the code: `files.spec.ts` puts a playground of each language here.
+await writeFile(join(out, "files.html"), page("Files beside the code", []));
+
 // Scopes: playgrounds share an engine only within one (the framework's D63).
 await writeFile(
   join(out, "scope.html"),
