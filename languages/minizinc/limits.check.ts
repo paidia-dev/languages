@@ -2,16 +2,18 @@
  * Checks what a run does beyond the examples: the reader's data and arguments reach MiniZinc, and
  * each solver; a search or a compilation that does not end stops at its limit and shows the best it
  * found; a full memory is said and leaves the next run a fresh MiniZinc; runs of several documents
- * at once do not mix, and Stop ends one of them only; lines count from the reader's first. Run by
- * the `minizinc-limits` check, under Node.js in the world the sandbox frame gives a worker:
+ * at once do not mix, and Stop ends one of them only; lines count from the reader's first. Then the
+ * editor's mark behind letters of several bytes. Run by the `minizinc-limits` check, under Node.js
+ * in the world the sandbox frame gives a worker:
  *
  *   node languages/minizinc/limits.check.ts <package-dir>
  */
+import { startPackage } from "@paidia/core/conformance";
 import { startRuns } from "../runs.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: limits.check.ts <package-dir>");
-const { expect, together, close } = await startRuns(dir, ".mzn");
+const { expect, report, together, close } = await startRuns(dir, ".mzn");
 
 /** A bag of things: each solver finds the same best value. */
 const BAG = `int: room;
@@ -206,5 +208,16 @@ await together(
     right: (run) => run.status === "ok" && run.printed === "z = 7;\n----------\n",
   },
 );
+
+const editor = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+for (const before of ['"ab"', '"é"', '"éé"', '"😀"']) {
+  const began = performance.now();
+  const text = `string: s = ${before} ++ zzz;`;
+  const uri = editor.open(text, { uri: "playground:///check/place.mzn" });
+  const found = await editor.diagnostics(uri, { timeoutMs: 60_000 });
+  const marked = found.map(({ range }) => text.slice(range.start.character, range.end.character));
+  report(`the mark behind ${before}`, marked.join("|") === "zzz", began, found);
+}
+await editor.close();
 
 await close();

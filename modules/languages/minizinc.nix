@@ -23,7 +23,8 @@
 #                             (languages/minizinc/upstream.check.ts)
 #   checks.minizinc-limits    data and arguments; a run that ends at its limit or
 #                             with a full memory; runs of several documents at
-#                             once, and Stop (languages/minizinc/limits.check.ts)
+#                             once, and Stop; the editor's mark behind letters of
+#                             several bytes (languages/minizinc/limits.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
 #   lsp   MiniZinc reads the model without its data and solves nothing: its own

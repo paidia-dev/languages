@@ -290,11 +290,11 @@ export function rangeOf({ location, stack = [] }: Problem, source: string): Rang
   );
   if (!place) return undefined;
   const lines = source.split("\n");
-  // Columns count bytes, from 1, and the last one is inside.
-  const at = (line: number, bytes: number) => {
+  // Columns count code points, from 1, and the last one is inside.
+  const at = (line: number, points: number) => {
     const index = Math.min(line - 1, lines.length - 1);
-    const head = new TextEncoder().encode(lines[index] ?? "").subarray(0, Math.max(0, bytes));
-    return { line: index, character: new TextDecoder().decode(head).length };
+    const head = [...(lines[index] ?? "")].slice(0, Math.max(0, points));
+    return { line: index, character: head.join("").length };
   };
   return {
     start: at(place.firstLine, place.firstColumn - 1),

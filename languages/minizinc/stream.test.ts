@@ -99,11 +99,11 @@ describe("places", () => {
     lastColumn,
   });
 
-  test("a place in the document, whose columns count bytes", () => {
+  test("a place in the document, whose columns count code points", () => {
     const message = "";
-    expect(rangeOf({ message, location: location(2, 5, 6) }, "% a\né = xy;\n")).toEqual({
-      start: { line: 1, character: 3 },
-      end: { line: 1, character: 5 },
+    expect(rangeOf({ message, location: location(2, 6, 7) }, "% a\né😀 = xy;\n")).toEqual({
+      start: { line: 1, character: 6 },
+      end: { line: 1, character: 8 },
     });
     const library = { ...location(2, 1, 1), filename: "std/redefs.mzn" };
     expect(rangeOf({ message, location: library }, "a\nb")).toBeUndefined();
