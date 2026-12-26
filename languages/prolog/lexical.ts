@@ -1,6 +1,6 @@
 /**
- * Reading the text around the cursor, for hover: the word under it and, if
- * the word is called, the number of arguments of the call.
+ * Reading the text around the cursor, for hover: the word under it, whether it
+ * is code and, if the word is called, the number of arguments of the call.
  */
 
 const WORD = /[\p{L}\p{N}_]/u;
@@ -26,6 +26,31 @@ export function wordAt(
   return undefined;
 }
 
+/** Where the comment, the quoted text or the character code (`0'c`) ends that starts at `i`, if one does. */
+function skip(text: string, i: number): number | undefined {
+  const c = text[i] as string;
+  const after = (at: number, length: number) => (at < 0 ? text.length : at + length);
+  if (c === "%") return after(text.indexOf("\n", i), 0);
+  if (c === "/" && text[i + 1] === "*") return after(text.indexOf("*/", i + 2), 2);
+  if (!/['"`]/.test(c)) return undefined;
+  if (c === "'" && /[0-9]/.test(text[i - 1] ?? "") && !/[0-9]/.test(text[i - 2] ?? ""))
+    return i + (text[i + 1] === "\\" ? 3 : 2);
+  let end = i + 1;
+  while (end < text.length && text[end] !== c) end += text[end] === "\\" ? 2 : 1;
+  return end + 1;
+}
+
+/** Whether the word from `start` to `end` is code: not in a comment or a text, nor a part of a quoted atom. */
+export function isCode(text: string, start: number, end: number): boolean {
+  for (let i = 0; i <= start; i++) {
+    const after = skip(text, i);
+    if (after === undefined) continue;
+    if (start < after) return text[i] === "'" && i + 1 === start && end + 1 === after;
+    i = after - 1;
+  }
+  return true;
+}
+
 /**
  * The number of arguments of the call whose `(` is at `open` in `text`, by
  * counting the top-level commas to the matching `)`; undefined if unbalanced.
@@ -36,25 +61,10 @@ export function arity(text: string, open: number): number | undefined {
   let sawArgument = false;
   for (let i = open; i < text.length; i++) {
     const c = text[i] as string;
-    if (c === "%") {
-      while (i < text.length && text[i] !== "\n") i += 1;
-    } else if (c === "/" && text[i + 1] === "*") {
-      const close = text.indexOf("*/", i + 2);
-      if (close < 0) return undefined;
-      i = close + 1;
-    } else if (c === "'" || c === '"' || c === "`") {
-      // 0'c is a character code, not a quote.
-      if (c === "'" && /[0-9]/.test(text[i - 1] ?? "") && !/[0-9]/.test(text[i - 2] ?? "")) {
-        i += text[i + 1] === "\\" ? 2 : 1;
-        sawArgument = true;
-        continue;
-      }
-      i += 1;
-      while (i < text.length && text[i] !== c) {
-        if (text[i] === "\\") i += 1;
-        i += 1;
-      }
-      sawArgument = true;
+    const after = skip(text, i);
+    if (after !== undefined) {
+      if (/['"`]/.test(c)) sawArgument = true;
+      i = after - 1;
     } else if (c === "(" || c === "[" || c === "{") {
       depth += 1;
     } else if (c === ")" || c === "]" || c === "}") {

@@ -419,6 +419,7 @@ in
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix "check.ts" f.name
             ) root)
             ../../languages/ended.ts
+            ../../languages/own-names.ts
             (root + "/shellcheck.ts")
           ];
           script = ''
@@ -442,6 +443,15 @@ in
         shell-conformance = cp.checkLanguage pkgs shell {
           invalid.text = "if true; then\n  echo yes\n";
           diagnostic.text = "name=$1\necho $name\n";
+          definition = {
+            text = "double() { echo $(($1 * 2)); }\ndouble 2\n";
+            line = 1;
+            character = 2;
+            target = {
+              line = 0;
+              character = 0;
+            };
+          };
           hover = {
             text = "printf '%s\\n' a b | sort -r\n";
             line = 0;

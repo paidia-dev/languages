@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { complete, declarations, Kind, ownDeclarations, wordAt } from "./declarations.ts";
+import {
+  complete,
+  declarations,
+  definitionsOf,
+  Kind,
+  ownDeclarations,
+  wordAt,
+} from "./declarations.ts";
 import { compileErrors } from "./engine.ts";
 
 const MODULE = `/// Adds two numbers.
@@ -44,8 +51,35 @@ describe("declarations", () => {
 
   test("a document's own declarations include private ones, at any depth", () => {
     const own = ownDeclarations("private def helper() = 1\ndef main() = {\n  val x = 1\n}\n");
-    expect(own.map((d) => d.name)).toEqual(["helper", "main", "x"]);
+    expect(own.map((d) => [d.name, d.line])).toEqual([
+      ["helper", 0],
+      ["main", 1],
+      ["x", 2],
+    ]);
   });
+});
+
+test("a definition is a constructor's or an operation's too, and none of several values", () => {
+  const text = `type T { A(); B(x: Int) }
+type U[A] {
+  Circle(radius: Int);
+  Dot()
+}
+interface Log { def log(text: String): Unit }
+def f() = { val x = 1; x }
+def g() = {
+  val y = A()
+  val z = 1
+}
+def h(o: Int) = {
+  val y = B(1)
+}
+def h(o: Bool) = 1
+`;
+  const of = (name: string) => definitionsOf(text, name).map(({ line }) => line);
+  expect([of("A"), of("B"), of("Circle"), of("Dot"), of("log")]).toEqual([[0], [0], [2], [3], [5]]);
+  expect([of("z"), of("y"), of("h"), of("Int")]).toEqual([[9], [], [11, 14], []]);
+  expect(definitionsOf(text, "B")[0]?.signature).toBe("B(x: Int)");
 });
 
 describe("completion", () => {

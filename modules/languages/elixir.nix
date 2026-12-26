@@ -277,6 +277,7 @@ in
             ++ [
               tests.shared
               ../../languages/ended.ts
+              ../../languages/own-names.ts
             ];
           script = "node languages/erlang/build.ts $TMPDIR/workers languages/elixir/{lsp,run}.ts";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -296,6 +297,15 @@ in
         elixir-conformance = cp.checkLanguage pkgs package {
           invalid.text = "defmodule A do\n";
           diagnostic.text = "defmodule A do\n";
+          definition = {
+            text = "defmodule A do\n  def double(n), do: 2 * n\nend\n\nA.double(2)\n";
+            line = 4;
+            character = 4;
+            target = {
+              line = 1;
+              character = 6;
+            };
+          };
           hover = {
             text = "Enum.map([1, 2], fn x -> x end)\n";
             line = 0;

@@ -17,19 +17,23 @@
  * count?"), its source the phase that reported it (`effekt [namer]`). Hover
  * gives types also in a program with type errors; after a parse or name error
  * the compiler keeps none, and hover shows the declaration of the name as
- * written in the document or in a module it imports, and says so. Completion is lexical
+ * written in the document or in a module it imports, and says so. A definition is
+ * that of the document's declarations of the name. Completion is lexical
  * (./declarations.ts), because the compiler's JavaScript build exports none.
  */
 import type { Diagnostic } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { placeOf } from "../own-names.ts";
 import {
   complete,
+  definitionsOf,
   type Declaration,
   declarations,
   markdown,
   imports,
   KEYWORDS,
   ownDeclarations,
+  type Position,
   PRELUDE,
   wordAt,
 } from "./declarations.ts";
@@ -60,6 +64,15 @@ function start(engine: Engine): Server {
     }
     checked = { text, diagnostics, ok: !diagnostics.some((d) => d.severity === 1) };
     return checked;
+  };
+
+  /** What the compiler says of the symbol at a position of the text it checked last. */
+  const info = (position: Position): string | null => {
+    try {
+      return compiler.infoAt(MAIN, position);
+    } catch {
+      return null;
+    }
   };
 
   // The first typecheck is the slow one (the compiler's JIT and its library): do it before the
@@ -107,15 +120,21 @@ function start(engine: Engine): Server {
       if (newest.get(document.uri) !== document.version) return [];
       return check(document.text).diagnostics;
     },
+    requests: {
+      "textDocument/definition": ({ position }, _, document) => {
+        check(document.text);
+        const name = wordAt(document.text, position)?.word;
+        // A parameter may have the name of a declaration, whose place is not its own.
+        const isParameter = /\bparameter\b/i.test(info(position)?.split("\n", 1)[0] ?? "");
+        if (isParameter) return null;
+        const found = name === undefined ? [] : definitionsOf(document.text, name);
+        return found.map((d) => placeOf(document, d.line, d.name));
+      },
+    },
     hover: (document, position) => {
       const state = check(document.text);
       const word = wordAt(document.text, position);
-      let value: string | null = null;
-      try {
-        value = compiler.infoAt(MAIN, position);
-      } catch {
-        value = null;
-      }
+      let value = info(position);
       if (!value && !state.ok && word && !KEYWORDS.includes(word.word)) {
         const matches = visible(document.text).filter((d) => d.name === word.word);
         const first = matches[0];

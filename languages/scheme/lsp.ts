@@ -15,7 +15,7 @@
  * defines or uses one is left alone, and so is one that uses any macro of the
  * program, which might never stop expanding (`prepare`, program.ts).
  *
- * Hover and completion know the names the program defines, those of R7RS and,
+ * Hover, completion and definitions know the names the program defines, those of R7RS and,
  * where the program imports them, those of miniKanren (`standard.ts`) and of
  * the libraries a site added (`library.ts`).
  */
@@ -27,10 +27,11 @@ import {
   serve,
 } from "@paidia/worker";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
+import { commentAbove } from "../own-names.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
 import type { SchemeLibrary } from "./library.ts";
-import { definitions, headOf, missingImport, prepare } from "./program.ts";
+import { definitions, headOf, isBoundAround, missingImport, prepare } from "./program.ts";
 import { type Atom, atomAt, atoms, type Datum, Lines, marks, read } from "./reader.ts";
 import { importHint, learn, type Standard, STANDARD, standard } from "./standard.ts";
 
@@ -152,15 +153,30 @@ function defined(text: string, forms: readonly Datum[]): Defined[] {
   return found;
 }
 
+/** The name at a place, and what the program defines by it, unless a form around the place binds it. */
+function nameAt(text: string, offset: number) {
+  const { forms } = read(text);
+  const atom = forms.map((form) => atomAt(form, offset)).find((a) => a !== undefined);
+  if (!atom) return undefined;
+  const isInner = forms.some((form) => isBoundAround(form, atom.text, offset));
+  const own = isInner ? undefined : defined(text, forms).find((d) => d.name === atom.text);
+  return { atom, own };
+}
+
+/** Where the program defines the name at `position`, at its top level. */
+function definition({ uri, text }: TextDocument, position: Position) {
+  const lines = new Lines(text);
+  const own = nameAt(text, lines.offset(position))?.own;
+  return own ? { uri, range: lines.range(own.atom) } : null;
+}
+
 function hover(document: TextDocument, position: Position): string | null {
   const { text } = document;
   const lines = new Lines(text);
   const offset = lines.offset(position);
-  const { forms } = read(text);
-  const atom = forms.map((form) => atomAt(form, offset)).find((a) => a !== undefined);
-  if (!atom) return null;
-
-  const own = defined(text, forms).find((d) => d.name === atom.text);
+  const found = nameAt(text, offset);
+  if (!found) return null;
+  const { atom, own } = found;
   if (own) {
     const what =
       own.kind === "procedure"
@@ -170,7 +186,10 @@ function hover(document: TextDocument, position: Position): string | null {
           : own.kind === "record"
             ? "Part of a record type"
             : "A variable";
-    return `\`\`\`scheme\n${own.signature}\n\`\`\`\n\n${what}.`;
+    const comment = commentAbove(text, lines.range(own.atom).start.line, { line: /^;+/ });
+    return [`\`\`\`scheme\n${own.signature}\n\`\`\``, comment, `${what}.`]
+      .filter(Boolean)
+      .join("\n\n");
   }
   for (const [name, entries] of modules)
     for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1))
@@ -216,4 +235,7 @@ serve({
   diagnose,
   hover,
   completion,
+  requests: {
+    "textDocument/definition": ({ position }, _, document) => definition(document, position),
+  },
 });

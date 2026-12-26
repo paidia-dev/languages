@@ -313,6 +313,15 @@ in
       checks.sql-conformance = cp.checkLanguage pkgs package {
         diagnostic.text = "SELECT name FORM users;\n";
         invalid.text = "SELECT name FORM users;\n";
+        definition = {
+          text = "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nSELECT name FROM users;\n";
+          line = 1;
+          character = 8;
+          target = {
+            line = 0;
+            character = 44;
+          };
+        };
         hover = {
           text = "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nSELECT name FROM users;\n";
           line = 1;

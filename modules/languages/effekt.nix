@@ -199,6 +199,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name
             ) ../../languages/effekt)
+            ../../languages/own-names.ts
             ../../languages/timers.ts
           ];
           script = ''
@@ -213,6 +214,15 @@ in
       checks = {
         effekt-conformance = cp.checkLanguage pkgs effekt {
           diagnostic.text = "def main() = {\n  val n: Int = \"one\"\n  println(n)\n}\n";
+          definition = {
+            text = "def double(n: Int) = n * 2\ndef main() = println(double(2))\n";
+            line = 1;
+            character = 23;
+            target = {
+              line = 0;
+              character = 4;
+            };
+          };
           hover = {
             text = "def main() = println(\"hi\")\n";
             line = 0;

@@ -6,6 +6,8 @@
 import type { DeclaredClass, Member } from "./scan.ts";
 
 export interface LibraryMember extends Omit<Member, "line"> {
+  /** From 0, of a member that the text declares. */
+  line?: number;
   /** What the stub says beside the declaration: more exact types, a deprecation. */
   notes?: string[];
 }

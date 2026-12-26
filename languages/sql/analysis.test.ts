@@ -1,7 +1,7 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { beforeAll, describe, expect, test } from "vitest";
 import { analyze, schemaAt } from "./analysis.ts";
-import { complete, hover, references } from "./context.ts";
+import { complete, definition, hover, references } from "./context.ts";
 import { Connection, type Sqlite } from "./engine.ts";
 import { schemaOutput } from "./schema.ts";
 import { changesSchema, eachStatement, isDml, refusal, schemaOnly, significant } from "./script.ts";
@@ -301,6 +301,26 @@ describe("a site's own databases", () => {
     expect(names(`${SCHEMA}attach 'shop' as s;`)).toEqual(["main", "s"]);
     expect(names("")).toEqual(["main (no tables yet)"]);
   });
+});
+
+test("a definition is the name in the statement that creates it", () => {
+  const text = `create table log (day date, date text, log text);
+create view days as select day from log;
+alter table log add column late int;
+select l.date, late, log, day from log l; select * from days;`;
+  const found = analyze(sqlite, text);
+  /** The line that the name `skip` after the needle leads to, from its place on. */
+  const leads = (needle: string, skip: number) =>
+    definition(found, text.indexOf(needle) + skip).map(
+      ({ start }) => text.slice(start).split("\n")[0],
+    );
+  expect(leads("l.date", 2)).toEqual(["date text, log text);"]);
+  expect(leads("day from log l", 0)).toEqual(["day date, date text, log text);"]);
+  expect(leads(" days;", 1)).toEqual(["days as select day from log;"]);
+  const log = ["log (day date, date text, log text);"];
+  expect(leads("log l;", 0)).toEqual(log);
+  expect(leads(" late,", 1)).toEqual(log);
+  expect(leads("select l", 0)).toEqual([]);
 });
 
 describe("hover", () => {

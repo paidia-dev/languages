@@ -102,46 +102,75 @@ function tableHover(table: Entry): string {
   return [`**${table.kind}** \`${table.name}\``, ...columns].join("\n");
 }
 
-/** What the name under the cursor is, as Markdown, or null. */
-export function hover(analysis: Analysis, offset: number): string | null {
+/** What the name under the cursor stands for: tables and columns, or the tables of a database. */
+function namedAt(analysis: Analysis, offset: number) {
   const st = statementAt(analysis, offset);
-  if (!st) return null;
+  if (!st) return undefined;
   const tokens = significant(analysis.text, st.start, st.end);
   const at = tokens.findIndex(
     (t) => t.start <= offset && offset <= t.end && nameOf(t) !== undefined,
   );
   const token = tokens[at];
   const name = token ? nameOf(token) : undefined;
-  if (!token || name === undefined) return null;
+  if (!token || name === undefined) return undefined;
   // The schema once this statement has run: hovering inside CREATE TABLE finds the table.
   const entries = [...schemaAt(analysis, st.end).values()];
   const refs = references(tokens);
+  const one = (table: Entry, column?: Column) => ({ name, found: [{ table, column }], held: [] });
 
   const before = tokens[at - 1];
   const qualifier = before?.text === "." && at >= 2 ? nameOf(tokens[at - 2] as Token) : undefined;
   if (qualifier !== undefined) {
     const table = resolve(qualifier, refs, entries);
     const column = table?.columns.find((c) => c.name.toLowerCase() === name);
-    if (table && column) return columnHover(table, column);
+    if (table && column) return one(table, column);
     // `main.users`: a table behind a schema name.
     const behind = entries.find((e) => isNamed(e, { table: name, database: qualifier }));
-    return behind ? tableHover(behind) : null;
+    return behind && one(behind);
   }
 
   const table = resolve(name, refs, entries);
-  if (table) return tableHover(table);
+  if (table) return one(table);
 
   const scope = refs.length
     ? refs.flatMap((r) => entries.filter((e) => isNamed(e, r)))
     : entries.filter(isRelation);
-  const lines = scope.flatMap((t) =>
-    t.columns.filter((c) => c.name.toLowerCase() === name).map((c) => columnHover(t, c)),
+  const found = scope.flatMap((t) =>
+    t.columns.filter((c) => c.name.toLowerCase() === name).map((column) => ({ table: t, column })),
   );
-  if (lines.length) return lines.join("\n\n");
-  const held = inDatabase(name, entries);
+  return { name, found, held: found.length ? [] : inDatabase(name, entries) };
+}
+
+/** What the name under the cursor is, as Markdown, or null. */
+export function hover(analysis: Analysis, offset: number): string | null {
+  const named = namedAt(analysis, offset);
+  if (!named) return null;
+  const { name, found, held } = named;
+  if (found.length)
+    return found
+      .map(({ table, column }) => (column ? columnHover(table, column) : tableHover(table)))
+      .join("\n\n");
   return held.length
     ? [`**database** \`${name}\``, ...held.map((e) => `- ${e.kind} \`${e.name}\``)].join("\n")
     : null;
+}
+
+/**
+ * Where the script creates the table, view or column under the cursor. A column that was added
+ * later has its table's place; what an ATTACHed database holds has none.
+ */
+export function definition(analysis: Analysis, offset: number): Token[] {
+  return (namedAt(analysis, offset)?.found ?? []).flatMap(({ table, column }) => {
+    const tokens = significant(analysis.text, table.start, table.end);
+    const isCalled = (name: string) => (t: Token) => nameOf(t) === name.toLowerCase();
+    const at = tokens.findIndex(isCalled(table.name));
+    if (at < 0) return [];
+    const rest = tokens.slice(at + 1);
+    const named = column ? rest.filter(isCalled(column.name)) : [];
+    // `day` in `(day date, date text)`: a column begins the list, or comes after a comma.
+    const first = named.find((t) => ["(", ","].includes(rest[rest.indexOf(t) - 1]?.text ?? ""));
+    return [first ?? named[0] ?? (tokens[at] as Token)];
+  });
 }
 
 export interface Completion {

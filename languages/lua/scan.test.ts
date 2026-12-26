@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blank, cursorAt, declared, inside, tables, wordAt } from "./scan.ts";
+import { blank, cursorAt, declared, declaredAt, inside, tables, wordAt } from "./scan.ts";
 
 describe("comments and strings", () => {
   test("blank keeps offsets and lines, and the quotes", () => {
@@ -113,6 +113,28 @@ describe("declared names", () => {
     expect(by("also")).toBeUndefined();
     expect(by("const")).toBeUndefined();
   });
+});
+
+test("a use has the declaration of the nearest block around it, and none outside", () => {
+  /** The line, from 1, of what declares the name before the `^`. */
+  const line = (marked: string) => {
+    const offset = marked.indexOf("^");
+    const name = /\w+$/.exec(marked.slice(0, offset))?.[0] ?? "";
+    const found = declaredAt(marked.replace("^", ""), name, offset);
+    return found && found.line + 1;
+  };
+  const f = "local function f(count)\n  return 1\nend\n";
+  expect(line(`${f}print(count^)`)).toBeUndefined();
+  expect(line(`${f}print(f^)`)).toBe(1);
+  expect(line(`count = 0\n${f}print(count^)`)).toBe(1);
+  expect(line("local n = 1\nlocal function f(n)\n  if n then\n    return n^\n  end\nend")).toBe(2);
+  expect(line("local n = 1\nlocal function f(n) if n then return 1 end end\nprint(n^)")).toBe(1);
+  expect(line("for i = 1, 2 do\n  print(i^)\nend")).toBe(1);
+  expect(line("for i = 1, 2 do\n  print(i)\nend\nprint(i^)")).toBeUndefined();
+  expect(line("if a then\n  local x = 1\nelse\n  print(x^)\nend")).toBeUndefined();
+  expect(line("repeat\n  local x = f()\nuntil x^")).toBe(2);
+  expect(line("local x = 1\nlocal x = x^ + 1")).toBeUndefined();
+  expect(line("x = 1\nx = 2\nprint(x^)")).toBeUndefined();
 });
 
 describe("the fields of the text's tables", () => {

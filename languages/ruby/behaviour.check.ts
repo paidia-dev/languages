@@ -556,6 +556,23 @@ await check("hover gives signatures, documentation and types", async () => {
   assert.match((await hover("[1, 2].each do |^i|\n  puts i\nend", "^")) ?? "", /i: Integer/);
 });
 
+await check("a definition is where the program makes the name", async () => {
+  /** The place that the name at the mark leads to, as `line:character`. */
+  const leads = async (text: string, mark?: string) => {
+    const { uri, position } = marked(text, mark);
+    const found = await pkg.request("textDocument/definition", { textDocument: { uri }, position });
+    return (found as { range: { start: { line: number; character: number } } }[]).map(
+      ({ range: { start } }) => `${start.line}:${start.character}`,
+    );
+  };
+  const text = 'class Cup\n  def fill(n) = "🍵" * n\nend\ncup = Cup.new\n';
+  assert.deepEqual(await leads(`${text}cup.fi|ll(2)`), ["1:6"]);
+  assert.deepEqual(await leads(`${text}cu|p.fill(2)`), ["3:0"]);
+  assert.deepEqual(await leads(`${text}C|up.new`), ["0:6"]);
+  assert.deepEqual(await leads("n = 1\n[[2, 3]].each { |m, n| p ^n }", "^"), ["1:20"]);
+  assert.deepEqual(await leads('"a".up|case'), []);
+});
+
 await check("one that printed much and then computes shows each line as it prints it", async () => {
   const text = [
     "600.times { puts _1 }",

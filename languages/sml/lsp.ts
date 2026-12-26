@@ -1,6 +1,6 @@
 /**
- * The language worker of the Standard ML package: diagnostics, hover and
- * completion from SOSML (sosml.js, loaded as a script), which reads the
+ * The language worker of the Standard ML package: diagnostics, hover,
+ * completion and definitions from SOSML (sosml.js, loaded as a script), which reads the
  * program one declaration at a time and only checks it, never runs it
  * (analyse.ts). A worker of its own, so that a program that never ends costs
  * a restart of the run worker and not of the editor's diagnostics. A classic
@@ -11,16 +11,19 @@
  * would print it. SOSML keeps types only for what a declaration binds at the
  * top level, so a parameter or a `let`-bound name has no hover, and one that
  * shares its name with a top-level binding shows that binding's type.
+ * A definition is where the last declaration before the use binds the name; one
+ * that the declaration around the use binds inside it too has none (scope.ts).
  * Completion offers the names in scope after the last declaration that
  * checked: the Basis library's, the program's own, the structures, and after
  * `Name.` that structure's members.
  */
-import { offsetAt } from "@paidia/protocol";
+import { offsetAt, positionAt } from "@paidia/protocol";
 import { type CompletionItem, type TextDocument, type Position, serve } from "@paidia/worker";
-import { type Analysis, analyse } from "./analyse.ts";
+import { type Analysis, analyse, type Span } from "./analyse.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import { KEYWORDS, type Token } from "./lex.ts";
 import { describeType, describeValue, exceptionText, printType } from "./print.ts";
+import { bindsInside } from "./scope.ts";
 import type { Interpreter, State, StaticBasis } from "./sosml.ts";
 import { CONSTRUCTOR, EXCEPTION } from "./sosml.ts";
 
@@ -94,6 +97,52 @@ function hover(document: TextDocument, position: Position): string | null {
   return null;
 }
 
+/** What stands before a name that a declaration binds, a constructor aside. */
+const BINDERS = new Set("val rec fun and datatype type abstype exception structure op".split(" "));
+
+/** Where the program binds the name at `position` at its top level: the last time before its use. */
+function definition(document: TextDocument, position: Position) {
+  const { steps, tokens } = analysisOf(document);
+  const token = tokenAt(tokens, offsetAt(document.text, position));
+  if (token?.kind !== "id" || tokens[tokens.indexOf(token) - 1]?.text === "#") return null;
+  /** The places of the name in a declaration, those that bind it first. */
+  const named = ({ start, end }: Span) =>
+    tokens
+      .map((t, i) => ({ ...t, binds: BINDERS.has(tokens[i - 1]?.text ?? "") }))
+      .filter((t) => start <= t.start && t.end <= end && t.text === token.text)
+      .sort((a, b) => Number(b.binds) - Number(a.binds));
+  const step = steps.findLast((step) => {
+    if (step.start > token.start) return false;
+    const { valueEnvironment, typeEnvironment, structureEnvironment } = step.after.getStaticChanges(
+      step.before.id + 1,
+    );
+    const isBound = [valueEnvironment, typeEnvironment, structureEnvironment].some((names) =>
+      Object.hasOwn(names, token.text),
+    );
+    // In `val n = n + 1` the second is the `n` of before.
+    const isPlain = /^val\s+(?!rec\b)/.test(document.text.slice(step.start, step.end));
+    const isOlder = isPlain && token.start < step.end && named(step)[0]?.start !== token.start;
+    return isBound && !isOlder;
+  });
+  if (step === undefined) return null;
+  const status = step.after.getStaticChanges(step.before.id + 1).valueEnvironment[token.text]?.[1];
+  // After the first mistake nothing is read: all that is left is around the use.
+  const around = steps.find((s) => s.start <= token.start && token.start < s.end) ?? {
+    start: steps.at(-1)?.end ?? 0,
+    end: document.text.length,
+  };
+  // A pattern does not bind a constructor: it uses it.
+  if (status !== CONSTRUCTOR && status !== EXCEPTION) {
+    const inside = tokens.filter((t) => around.start <= t.start && t.end <= around.end);
+    if (bindsInside(inside, token.text, around === step)) return null;
+  }
+  const { start, end } = named(step)[0] ?? step;
+  return {
+    uri: document.uri,
+    range: { start: positionAt(document.text, start), end: positionAt(document.text, end) },
+  };
+}
+
 /** The completion items for the names `basis` itself binds. */
 function itemsOf(basis: StaticBasis): CompletionItem[] {
   return [
@@ -153,4 +202,7 @@ serve({
   diagnose: (document) => diagnosticsOf(analysisOf(document), document.text),
   hover,
   completion,
+  requests: {
+    "textDocument/definition": ({ position }, _, document) => definition(document, position),
+  },
 });

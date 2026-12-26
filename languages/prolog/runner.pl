@@ -817,7 +817,8 @@ program_predicate(Head) :-
 
 program_item(Head, Name, Arity, _{name: Name, arity: Arity, kind: "program",
                                    dynamic: Dynamic, clauses: Heads,
-                                   total: Total}) :-
+                                   total: Total, line: Line}) :-
+    (   clause(user:Head, _, Ref) -> clause_line(Ref, Line) ; Line = -1 ),
     (   predicate_property(user:Head, dynamic) -> Dynamic = true ; Dynamic = false ),
     findall(Text, clause_head(Head, Text), All),
     length(All, Total),

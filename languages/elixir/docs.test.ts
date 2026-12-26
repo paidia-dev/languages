@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completion, type Docs, hover, locals } from "./docs.ts";
+import { completion, definition, type Docs, hover, locals } from "./docs.ts";
 
 const docs: Docs = {
   modules: {
@@ -39,10 +39,14 @@ const labels = (text: string, line: number, character: number) =>
 
 describe("Elixir's names in a text", () => {
   it("finds each function once, with its module", () => {
+    const about = (arity: number, from: number) => ({
+      ...{ arity, least: arity, from },
+      ...{ spec: "", doc: "" },
+    });
     expect(locals(TEXT)).toEqual([
-      { module: "Shape.Point", name: "origin", head: "def origin", line: 2 },
-      { module: "Shape", name: "area", head: "def area(%{size: s})", line: 5 },
-      { module: "Shape", name: "half?", head: "defp half?(n)", line: 7 },
+      { module: "Shape.Point", name: "origin", head: "def origin", line: 2, ...about(0, 2) },
+      { module: "Shape", name: "area", head: "def area(%{size: s})", line: 5, ...about(1, 5) },
+      { module: "Shape", name: "half?", head: "defp half?(n)", line: 7, ...about(1, 7) },
     ]);
   });
 
@@ -55,6 +59,85 @@ describe("Elixir's names in a text", () => {
     expect(at(10, 2)).toBeNull();
     // A key of a map is no function.
     expect(at(5, 14)).toBeNull();
+  });
+
+  it("finds the definition of one of the text, and the comment above it", () => {
+    const text = `${TEXT.replace("  def area(%{", "  # Its area.\n  def area(%{")}`;
+    const document = { uri: "playground:///a", text };
+    const place = { line: 11, character: 30 };
+    expect(hover(docs, text, place)).toContain("\n\nIts area.\n\nDefined on line 7.");
+    expect(definition(document, place)).toEqual({
+      uri: document.uri,
+      range: { start: { line: 6, character: 6 }, end: { line: 6, character: 10 } },
+    });
+    expect(definition(document, { line: 11, character: 14 })).toBeNull();
+  });
+
+  it("shows the @doc and the @spec above a function, and the comment above these", () => {
+    const text = `defmodule A do
+  # Of a circle.
+  @doc """
+  Its *area*.
+
+      iex> area(1)
+  """
+  @spec area(number) ::
+          number
+  def area(r), do: r * r
+
+  @doc "Says \\"hi\\"."
+  def hi, do: area(2)
+end
+A.hi()
+`;
+    expect(hover(docs, text, { line: 12, character: 15 })).toBe(
+      [
+        "```elixir\ndef area(r)\n@spec area(number) ::\n        number\n```",
+        "Of a circle.",
+        "Its *area*.\n\n    iex> area(1)",
+        "Defined on line 10.",
+      ].join("\n\n"),
+    );
+    expect(hover(docs, text, { line: 14, character: 3 })).toContain('\n\nSays "hi".\n\n');
+  });
+
+  it("goes by the number of arguments and the module, and not from a variable or a text", () => {
+    const text = `defmodule A do
+  def f(x), do: x
+  def f(x, y), do: x + y
+  def g(x, y \\\\ 1, z), do: x + y + z
+  defp help, do: 1
+  def area(r), do: help() + f(r)
+end
+
+defmodule B do
+  def help(), do: 2
+  def h(area) do
+    help() + A.USE
+  end
+end
+`;
+    /** The line, from 1, that a use in \`B\` leads to from its first letter. */
+    const line = (use: string) => {
+      const document = { uri: "a", text: text.replace("A.USE", use) };
+      const character = 13 + (/^A\.|^1 \|> A\.|^&A\./.exec(use)?.[0].length ?? 0);
+      return (definition(document, { line: 11, character })?.range.start.line ?? -1) + 1;
+    };
+    expect(line("A.f(1)")).toBe(2);
+    expect(line("A.f(1, 2)")).toBe(3);
+    expect(line("A.f(fn a, b -> a end, {2, 3})")).toBe(3);
+    expect(line("1 |> A.f(2)")).toBe(3);
+    expect(line("&A.f/2")).toBe(3);
+    expect(line("A.g(1, 2)")).toBe(4);
+    expect(line("A.f(1, 2, 3)")).toBe(0);
+    expect(line("A.help()")).toBe(0);
+    expect(line("area")).toBe(0);
+    expect(line('" area(1)"')).toBe(0);
+    const at = (character: number, line: number) =>
+      definition({ uri: "a", text }, { line, character })?.range.start.line;
+    expect(at(5, 11)).toBe(9);
+    expect(at(21, 5)).toBe(4);
+    expect(at(7, 2)).toBe(2);
   });
 
   it("completes after a module, and at the start of a word", () => {

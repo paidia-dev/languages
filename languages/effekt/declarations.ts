@@ -90,6 +90,8 @@ export interface Declaration {
   doc: string;
   /** The module it comes from, or null for the document's own. */
   module: string | null;
+  /** From 0, in its module's source. */
+  line: number;
 }
 
 export interface Position {
@@ -165,7 +167,7 @@ export function declarations(text: string, module: string | null): Declaration[]
     const comment = documentation.join("\n").trim();
     documentation = [];
     const add = (name: string, kind: number) =>
-      found.push({ name, kind, signature: signature(lines, i), doc: comment, module });
+      found.push({ name, kind, signature: signature(lines, i), doc: comment, module, line: i });
     if (depth === 0) {
       const match = DECLARATION.exec(trimmed);
       if (match) {
@@ -187,6 +189,33 @@ export function declarations(text: string, module: string | null): Declaration[]
   return found;
 }
 
+/** The constructors of the type, or the operations of the interface, that line `i` declares. */
+function members(lines: string[], i: number, keyword: string): Declaration[] {
+  const found: Declaration[] = [];
+  let braces = 0;
+  let brackets = 0;
+  for (let line = i; line < lines.length; line++) {
+    for (const { 0: token } of code(lines[line] ?? "").matchAll(
+      /[{}()[\]]|\bdef\s+\w+[^;}]*|\w+(?:\s*\([^)]*\))?/g,
+    )) {
+      if (token === "{") braces++;
+      else if (token === "}") {
+        if (--braces === 0) return found;
+      } else if (/^[([]$/.test(token)) brackets++;
+      else if (/^[)\]]$/.test(token)) brackets--;
+      else if (braces === 1 && brackets === 0) {
+        const name = (keyword === "type" ? /^([A-Z]\w*)/ : /^def\s+(\w+)/).exec(token)?.[1];
+        const kind = keyword === "type" ? Kind.Constructor : Kind.Method;
+        const signature = token.replace(/\s+/g, " ").trim();
+        if (name) found.push({ name, kind, signature, doc: "", module: null, line });
+      }
+    }
+    // Without a body.
+    if (braces === 0) return found;
+  }
+  return found;
+}
+
 /** The declarations of the document itself, at any depth. */
 export function ownDeclarations(text: string): Declaration[] {
   const lines = text.split("\n");
@@ -194,16 +223,32 @@ export function ownDeclarations(text: string): Declaration[] {
   for (let i = 0; i < lines.length; i++) {
     const trimmed = (lines[i] ?? "").trim().replace(/^private\s+/, "");
     const match = DECLARATION.exec(trimmed);
-    if (match)
-      found.push({
-        name: match[3] ?? "",
-        kind: KINDS[match[2] ?? ""] ?? Kind.Function,
-        signature: signature(lines, i),
-        doc: "",
-        module: null,
-      });
+    if (!match) continue;
+    const [, , keyword = "", name = ""] = match;
+    found.push({
+      name,
+      kind: KINDS[keyword] ?? Kind.Function,
+      signature: signature(lines, i),
+      doc: "",
+      module: null,
+      line: i,
+    });
+    if (keyword === "type") found.push(...members(lines, i, keyword));
+    // An operation on a line of its own is found there.
+    if (keyword === "interface")
+      found.push(...members(lines, i, keyword).filter(({ line }) => line === i));
   }
   return found;
+}
+
+/**
+ * The declarations of the document that a use of `name` may mean; none if several have it and one of them
+ * is a `val` or a `var`: which one is in scope is not known here.
+ */
+export function definitionsOf(text: string, name: string): Declaration[] {
+  const found = ownDeclarations(text).filter((d) => d.name === name);
+  const isValue = ({ kind }: Declaration) => kind === Kind.Constant || kind === Kind.Variable;
+  return found.length > 1 && found.some(isValue) ? [] : found;
 }
 
 /** The modules a document imports. */

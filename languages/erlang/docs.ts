@@ -2,7 +2,8 @@
  * Hover and completion for Erlang: OTP's own documentation (docs.json, written by
  * beam/docs.erl) and the names of the text. No Erlang runs for them.
  */
-import type { CompletionItem, Position } from "@paidia/worker";
+import type { CompletionItem, Position, TextDocument } from "@paidia/worker";
+import { commentAbove, placeOf } from "../own-names.ts";
 import { lines } from "./places.ts";
 
 /** Its arguments, its `-spec` and its documentation (Markdown). */
@@ -38,7 +39,11 @@ export interface Local {
   /** Its `-spec`, or else its first clause's head. */
   head: string;
   line: number;
+  /** The first line of what is about it: its `-spec`, or its own. */
+  from: number;
 }
+
+const COMMENTS = { line: /^%+/ };
 
 /** How many arguments the call has that opens at `open`, if it also closes. */
 export function arity(text: string, open: number): number | undefined {
@@ -71,12 +76,13 @@ export function arity(text: string, open: number): number | undefined {
 
 /** The functions the text defines: a clause begins at the start of a line. */
 export function locals(text: string): Local[] {
-  const specs = new Map<string, string>();
+  const lineOf = (offset: number) => text.slice(0, offset).split("\n").length - 1;
+  const specs = new Map<string, { head: string; from: number }>();
   for (const m of text.matchAll(
     new RegExp(String.raw`^-spec\s+(${ATOM})\s*\([\s\S]*?\.\s*$`, "gmu"),
   )) {
     const open = text.indexOf("(", m.index);
-    specs.set(`${m[1]}/${arity(text, open)}`, m[0].trimEnd());
+    specs.set(`${m[1]}/${arity(text, open)}`, { head: m[0].trimEnd(), from: lineOf(m.index) });
   }
   const found = new Map<string, Local>();
   for (const m of text.matchAll(new RegExp(String.raw`^(${ATOM})\s*\(`, "gmu"))) {
@@ -85,8 +91,11 @@ export function locals(text: string): Local[] {
     const key = `${m[1]}/${n}`;
     if (found.has(key)) continue;
     const head = text.slice(m.index).split(/\s*(?:->|\bwhen\b|\n)/)[0] as string;
-    const line = text.slice(0, m.index).split("\n").length - 1;
-    found.set(key, { name: m[1] as string, arity: n, head: specs.get(key) ?? head, line });
+    const line = lineOf(m.index);
+    found.set(key, {
+      ...{ name: m[1] as string, arity: n, head, line, from: line },
+      ...specs.get(key),
+    });
   }
   return [...found.values()];
 }
@@ -116,15 +125,36 @@ function described(all: [string, FunctionDocs][], module: string): string {
     .join("\n\n---\n\n");
 }
 
-export function hover(docs: Docs, text: string, position: Position): string | null {
+/** The word at a place, and how many arguments follow it: `undefined` where neither a call nor `/N` does. */
+function namedAt(text: string, position: Position) {
   const at = wordAt(text, position);
-  if (at === undefined) return null;
-  const { word, module } = at;
+  if (at === undefined) return undefined;
   const line = lines(text)[position.line] ?? "";
   const rest = lines(text).slice(position.line).join("\n");
   const open = /^\s*\(/.exec(line.slice(at.end));
   const named = /^\/(\d+)/.exec(line.slice(at.end));
   const n = open ? arity(rest, at.end + open[0].length - 1) : named ? Number(named[1]) : undefined;
+  return { ...at, n, isFunction: open !== null || named !== null };
+}
+
+/** The function of the text that the name at a place stands for. */
+function ownAt(text: string, position: Position): Local | undefined {
+  const at = namedAt(text, position);
+  if (!at?.isFunction || at.module !== undefined || at.called) return undefined;
+  const own = locals(text).filter((l) => l.name === at.word);
+  return own.find((l) => l.arity === at.n) ?? own[0];
+}
+
+/** Where the function is defined whose name is at `position`. */
+export function definition(document: Pick<TextDocument, "uri" | "text">, position: Position) {
+  const own = ownAt(document.text, position);
+  return own ? placeOf(document, own.line, own.name) : null;
+}
+
+export function hover(docs: Docs, text: string, position: Position): string | null {
+  const at = namedAt(text, position);
+  if (at === undefined) return null;
+  const { word, module, n } = at;
   const of = (from: string) => {
     const all = Object.entries(docs.modules[from]?.functions ?? {}).filter(
       ([k]) => bare(k) === word,
@@ -137,10 +167,16 @@ export function hover(docs: Docs, text: string, position: Position): string | nu
     return all.length === 0 ? null : described(all, module);
   }
   if (at.called) return about(docs, word);
-  if (open || named) {
-    const own = locals(text).filter((l) => l.name === word);
-    const exact = own.find((l) => l.arity === n) ?? own[0];
-    if (exact) return `${fence(exact.head)}\nDefined on line ${exact.line + 1}.`;
+  if (at.isFunction) {
+    const own = ownAt(text, position);
+    if (own)
+      return [
+        fence(own.head),
+        commentAbove(text, own.from, COMMENTS),
+        `Defined on line ${own.line + 1}.`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
     const all = of("erlang").filter(([k]) => docs.imported.includes(k));
     if (all.length > 0) return described(all, "erlang");
   }

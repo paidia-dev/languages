@@ -270,6 +270,7 @@ in
           && !lib.hasSuffix ".check.ts" f.name
         ) root)
         ../../languages/ended.ts
+        ../../languages/own-names.ts
       ];
     in
     {
@@ -311,6 +312,15 @@ in
         php-conformance = cp.checkLanguage pkgs package {
           invalid.text = "<?php\n$x = = 1;\n";
           diagnostic.text = "<?php\n$x = = 1;\n";
+          definition = {
+            text = "<?php\necho double(2);\nfunction double(int $n): int { return 2 * $n; }\n";
+            line = 1;
+            character = 7;
+            target = {
+              line = 2;
+              character = 9;
+            };
+          };
           hover = {
             text = "<?php\necho str_repeat('a', 3);\n";
             line = 1;

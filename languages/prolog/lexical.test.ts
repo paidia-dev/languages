@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { arity, wordAt } from "./lexical.ts";
+import { describe, expect, it, test } from "vitest";
+import { arity, isCode, wordAt } from "./lexical.ts";
 
 describe("wordAt", () => {
   it("finds the atom under or just after the cursor", () => {
@@ -17,6 +17,31 @@ describe("wordAt", () => {
   it("finds nothing between tokens", () => {
     expect(wordAt("f(  )", 3)).toBeUndefined();
   });
+});
+
+test("a word in a text or a comment is no code, and a quoted atom is one name", () => {
+  const code = (text: string) => {
+    const start = text.indexOf("foo");
+    return isCode(text, start, start + 3);
+  };
+  for (const text of [
+    "foo(1)",
+    "'foo'(1)",
+    'a("x", foo)',
+    "a(0'', foo)",
+    "a. % b\nfoo.",
+    "/* a */ foo",
+  ])
+    expect(code(text), text).toBe(true);
+  for (const text of [
+    'a("a foo")',
+    "a('foo b')",
+    "a(`foo`)",
+    "% foo",
+    "/* a\n foo */",
+    '"a\\" foo"',
+  ])
+    expect(code(text), text).toBe(false);
 });
 
 describe("arity", () => {

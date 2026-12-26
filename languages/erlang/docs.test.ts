@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arity, completion, type Docs, hover, locals } from "./docs.ts";
+import { arity, completion, definition, type Docs, hover, locals } from "./docs.ts";
 
 const docs: Docs = {
   modules: {
@@ -49,8 +49,9 @@ test("the text's functions, with their specs", () => {
       arity: 1,
       head: "-spec area({number(), number()}) -> number().",
       line: 3,
+      from: 2,
     },
-    { name: "main", arity: 0, head: "main()", line: 4 },
+    { name: "main", arity: 0, head: "main()", line: 4, from: 4 },
   ]);
 });
 
@@ -61,6 +62,26 @@ test("hover on a library function, a module, a function of the text and a BIF", 
   expect(hoverAt(6, "area")).toContain("Defined on line 4.");
   expect(hoverAt(5, "length")).toContain("Its length.");
   expect(hoverAt(5, "Numbers")).toBeNull();
+});
+
+test("a function of the text is found by its call, with the comment above its spec", () => {
+  const document = {
+    uri: "playground:///a",
+    text: "%% Not hers.\n\n%% Its area.\n-spec area(term()) -> number().\narea(_) -> 1.\nmain() -> area(x), area.\n",
+  };
+  const at = (character: number) => ({ line: 5, character });
+  expect(hover(docs, document.text, at(12))).toBe(
+    "```erlang\n-spec area(term()) -> number().\n```\n\nIts area.\n\nDefined on line 5.",
+  );
+  expect(definition(document, at(12))).toEqual({
+    uri: document.uri,
+    range: { start: { line: 4, character: 0 }, end: { line: 4, character: 4 } },
+  });
+  // An atom, and a function of the library.
+  expect(definition(document, at(21))).toBeNull();
+  expect(
+    definition({ ...document, text: "main() -> lists:area(1)." }, { line: 0, character: 18 }),
+  ).toBeNull();
 });
 
 test("completion after a module, a `#`, a `-`, a capital and a letter", () => {

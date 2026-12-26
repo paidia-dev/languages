@@ -14,7 +14,7 @@
  * The fixed programs after that cover a warning, a runtime error, a program that
  * waits, one without `main` (and the phase that found it), newer syntax and printing,
  * and a missing import; then the language server: a
- * diagnostic's help and phase, and hover in a program with a type error.
+ * diagnostic's help and phase, hover in a program with a type error, and definitions.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -197,6 +197,25 @@ for (const name of names.sort()) {
       hover.includes("Doubles a number.") &&
       !hover.includes("As declared"),
     () => hover,
+  );
+  // A parameter is not the declaration that has its name.
+  const shadowed = lsp.open(
+    "def n(): Int = 1\ndef twice(n: Int) = n * 2\ndef main() = println(n())\n",
+    {
+      uri: "playground:///check/shadowed.effekt",
+    },
+  );
+  const lead = (line: number, character: number) =>
+    lsp.request(
+      "textDocument/definition",
+      { textDocument: { uri: shadowed }, position: { line, character } },
+      { timeoutMs: 120_000 },
+    );
+  const found = JSON.stringify([await lead(1, 20), await lead(2, 21)]);
+  expect(
+    "a definition is the declaration's, and none for a parameter of its name",
+    /^\[null,\[\{.*"start":\{"line":0,"character":4\}/.test(found),
+    () => found,
   );
   await lsp.close();
 }

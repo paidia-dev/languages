@@ -2,8 +2,7 @@
  * What the editor reads from a Lua text without running it: where the cursor
  * is (a comment, a string, after `string.` or `:`), the names the chunk
  * declares with the fields of its tables, and the word under the pointer. A
- * light lexical scan, not a parser: a name is in scope everywhere, whichever
- * block declared it.
+ * light lexical scan, not a parser: completion has the names of every block.
  */
 
 export interface Declared {
@@ -13,6 +12,14 @@ export interface Declared {
   signature?: string;
   /** 0-based. */
   line: number;
+}
+
+/** A place that declares a name, and what sees it there. */
+interface Place extends Declared {
+  /** The block of a local name, a parameter or a loop's variable; none for a global one. */
+  block?: { start: number; end: number };
+  /** Where the names of the statement end, and what they are given begins. */
+  after: number;
 }
 
 interface Region {
@@ -181,20 +188,41 @@ const names = (list: string): string[] =>
     .map((n) => n.replace(/<\s*\w+\s*>/g, "").trim())
     .filter((n) => new RegExp(`^${NAME}$`).test(n));
 
-/** The names the chunk declares: functions, locals, parameters, loop variables, globals. */
-export function declared(text: string): Declared[] {
+/** The keywords that open a block, and those that close one: `while` and `for` have a `do`. */
+const OPENS = new Set(["function", "if", "do", "repeat"]);
+const CLOSES = new Set(["end", "until"]);
+
+/** Where the block ends that `from` is in. */
+function blockEnd(clean: string, from: number): number {
+  const word = /\b[a-z]+\b/g;
+  word.lastIndex = from;
+  let depth = 0;
+  for (let m = word.exec(clean); m; m = word.exec(clean)) {
+    if (depth === 0 && /^(?:end|else|elseif)$/.test(m[0])) return m.index;
+    if (depth === 0 && m[0] === "until") {
+      // Its condition sees the names of the block.
+      const line = clean.indexOf("\n", m.index);
+      return line < 0 ? clean.length : line;
+    }
+    if (OPENS.has(m[0])) depth++;
+    else if (CLOSES.has(m[0])) depth--;
+  }
+  return clean.length;
+}
+
+/** Every place that declares a name: functions, locals, parameters, loop variables, globals. */
+function places(text: string): Place[] {
   const clean = blank(text);
-  const found: Declared[] = [];
+  const found: Place[] = [];
   const lineOf = (offset: number) => {
     let line = 0;
     for (let i = 0; i < offset; i++) if (clean[i] === "\n") line++;
     return line;
   };
-  const add = (d: Declared) => {
-    const known = found.find((f) => f.name === d.name);
-    if (!known) found.push(d);
-    else if (known.kind !== "function" && d.kind === "function") Object.assign(known, d);
-  };
+  /** The names that a match declares from `start` on, in the block that `inside` is in. */
+  const add = (m: RegExpExecArray, d: Omit<Place, "line" | "after">) =>
+    found.push({ ...d, line: lineOf(m.index), after: m.index + m[0].length });
+  const block = (start: number, inside = start) => ({ start, end: blockEnd(clean, inside) });
 
   // function name(a, b), function t.name(a), function t:name(a), local function name(a)
   for (const m of clean.matchAll(
@@ -204,51 +232,95 @@ export function declared(text: string): Declared[] {
     ),
   )) {
     const full = (m[2] ?? "").replace(/\s+/g, "");
-    const line = lineOf(m.index ?? 0);
     const params = (m[3] ?? "").replace(/\s+/g, " ").trim();
     if (!/[.:]/.test(full))
-      add({ name: full, kind: "function", signature: `function ${full}(${params})`, line });
-    for (const p of names(params)) add({ name: p, kind: "parameter", line });
-    if (/:/.test(full)) add({ name: "self", kind: "parameter", line });
+      add(m, {
+        name: full,
+        kind: "function",
+        signature: `function ${full}(${params})`,
+        ...(m[1] ? { block: block(m.index) } : {}),
+      });
+    const end = m.index + m[0].length;
+    const inside = block(end - (m[3] ?? "").length - 1, end);
+    for (const p of names(params)) add(m, { name: p, kind: "parameter", block: inside });
+    if (/:/.test(full)) add(m, { name: "self", kind: "parameter", block: inside });
   }
   // function (a, b): anonymous
   for (const m of clean.matchAll(/\bfunction\s*\(([^)]*)\)/g))
     for (const p of names(m[1] ?? ""))
-      add({ name: p, kind: "parameter", line: lineOf(m.index ?? 0) });
+      add(m, { name: p, kind: "parameter", block: block(m.index, m.index + m[0].length) });
   // name = function(a)
   for (const m of clean.matchAll(
-    new RegExp(`(?:^|[\\s;])(?:local\\s+)?(${NAME})\\s*=\\s*function\\s*\\(([^)]*)\\)`, "g"),
+    new RegExp(`(?<![^\\s;])(local\\s+)?(${NAME})\\s*=\\s*function\\s*\\(([^)]*)\\)`, "g"),
   ))
-    add({
-      name: m[1] ?? "",
+    add(m, {
+      name: m[2] ?? "",
       kind: "function",
-      signature: `function ${m[1]}(${(m[2] ?? "").replace(/\s+/g, " ").trim()})`,
-      line: lineOf(m.index ?? 0),
+      signature: `function ${m[2]}(${(m[3] ?? "").replace(/\s+/g, " ").trim()})`,
+      ...(m[1] ? { block: block(m.index) } : {}),
     });
   // local a, b <const> = …; global <const> a, b (5.5: the attribute may come first)
   for (const m of clean.matchAll(
     new RegExp(
-      `\\b(?:local|global)\\s+(?!function\\b)(?:<\\s*\\w+\\s*>\\s*)?(${NAME}(?:\\s*<\\s*\\w+\\s*>)?(?:\\s*,\\s*${NAME}(?:\\s*<\\s*\\w+\\s*>)?)*)`,
+      `\\b(local|global)\\s+(?!function\\b)(?:<\\s*\\w+\\s*>\\s*)?(${NAME}(?:\\s*<\\s*\\w+\\s*>)?(?:\\s*,\\s*${NAME}(?:\\s*<\\s*\\w+\\s*>)?)*)`,
       "g",
     ),
   ))
-    for (const n of names(m[1] ?? ""))
-      add({ name: n, kind: "variable", line: lineOf(m.index ?? 0) });
+    for (const n of names(m[2] ?? ""))
+      add(m, {
+        name: n,
+        kind: "variable",
+        ...(m[1] === "local" ? { block: block(m.index) } : {}),
+      });
   // for i = …, for k, v in …
   for (const m of clean.matchAll(
     new RegExp(`\\bfor\\s+(${NAME}(?:\\s*,\\s*${NAME})*)\\s*(?:=|\\bin\\b)`, "g"),
   ))
-    for (const n of names(m[1] ?? ""))
-      add({ name: n, kind: "variable", line: lineOf(m.index ?? 0) });
+    for (const n of names(m[1] ?? "")) {
+      const inside = /\bdo\b/.exec(clean.slice(m.index));
+      const start = inside ? m.index + inside.index + inside[0].length : clean.length;
+      add(m, { name: n, kind: "variable", block: block(m.index, start) });
+    }
   // A global: name = … at the start of a statement.
-  for (const m of clean.matchAll(new RegExp(`(?:^|[;\\n])[ \\t]*(${NAME})[ \\t]*=(?!=)`, "g")))
+  for (const m of clean.matchAll(new RegExp(`(?<=^|[;\\n])[ \\t]*(${NAME})[ \\t]*=(?!=)`, "g")))
     if (
       !/^(?:and|break|do|else|elseif|end|false|for|function|goto|if|in|local|nil|not|or|repeat|return|then|true|until|while)$/.test(
         m[1] ?? "",
       )
     )
-      add({ name: m[1] ?? "", kind: "variable", line: lineOf((m.index ?? 0) + 1) });
+      add(m, { name: m[1] ?? "", kind: "variable" });
   return found;
+}
+
+/** The names the chunk declares, each once: as a function if a place makes it one. */
+export function declared(text: string): Declared[] {
+  const found = new Map<string, Declared>();
+  for (const { name, kind, signature, line } of places(text)) {
+    const known = found.get(name);
+    if (known && (known.kind === "function" || kind !== "function")) continue;
+    found.set(name, { name, kind, ...(signature === undefined ? {} : { signature }), line });
+  }
+  return [...found.values()];
+}
+
+/**
+ * The place that declares the name used at `offset`: the nearest one in a block around it, else the
+ * global function or the one place that gives a global name its value.
+ */
+export function declaredAt(text: string, name: string, offset: number): Declared | undefined {
+  const all = places(text).filter((p) => p.name === name);
+  const local = all
+    .filter(({ block }) => block && block.start <= offset && offset <= block.end)
+    .sort((a, b) => (b.block?.start ?? 0) - (a.block?.start ?? 0))[0];
+  if (local) {
+    // In `local x = x` the second is another.
+    const between = text.slice(local.after, Math.max(local.after, offset));
+    const isGiven = local.kind === "variable" && /^\s*=[^\n;]*$/.test(between);
+    return isGiven ? undefined : local;
+  }
+  const global = all.filter(({ block }) => !block);
+  const made = global.find(({ kind }) => kind === "function");
+  return made ?? (new Set(global.map(({ line }) => line)).size === 1 ? global[0] : undefined);
 }
 
 /** A field that the text gives a table. */
@@ -270,10 +342,6 @@ export interface Tables {
   /** The functions that the text declares with a colon, whatever their table. */
   methods: Field[];
 }
-
-/** The keywords that open a block, and those that close one: `while` and `for` have a `do`. */
-const OPENS = new Set(["function", "if", "do", "repeat"]);
-const CLOSES = new Set(["end", "until"]);
 
 /** What the table constructor holds whose `{` is at `start` of `clean`: `{ name = 1, f = function … }`. */
 function constructed(clean: string, start: number) {

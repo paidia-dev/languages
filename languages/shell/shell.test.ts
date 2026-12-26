@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fileTree } from "./files.ts";
 import { findings } from "./findings.ts";
 import { located, scriptLines } from "./messages.ts";
-import { definitions, isCommand, wordAt } from "./scan.ts";
+import { definedAt, definitions, isCommand, wordAt } from "./scan.ts";
 
 describe("the shell's messages", () => {
   const errors = "main.sh: line 4: foo: command not found\nls: cannot access 'x'\n";
@@ -110,6 +110,15 @@ describe("the scan", () => {
     expect(sort).toMatchObject({ text: "sort", parameter: false });
     expect(isCommand(line, sort?.start ?? 0)).toBe(true);
     expect(isCommand("echo sort", 5)).toBe(false);
+  });
+  it("finds a function where it is called or defined, not as an argument", () => {
+    const line = (use: string) => {
+      const text = `f() { :; }\n${use.replace("^", "")}`;
+      return definedAt(text, 1, use.indexOf("^"))?.line;
+    };
+    for (const use of ["f^", "  f^ x", "ls; f^", "x=$(f^)"]) expect(line(use), use).toBe(0);
+    for (const use of ["echo f^", "echo 'the f^'", "# f^"]) expect(line(use), use).toBeUndefined();
+    expect(definedAt("function f { :; }", 0, 10)?.line).toBe(0);
   });
   it("finds a command after a case pattern and after assignments", () => {
     const starts = (line: string) => isCommand(`${line}sort`, line.length);

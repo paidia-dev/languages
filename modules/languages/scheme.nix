@@ -305,6 +305,7 @@ in
               f: (f.hasExt "ts" || f.hasExt "scm") && !lib.hasSuffix ".test.ts" f.name
             ) root)
             ../../languages/ended.ts
+            ../../languages/own-names.ts
             tests.shared
             ../../languages/libraries.ts
           ];
@@ -318,11 +319,20 @@ in
       checks = {
         scheme-conformance = cp.checkLanguage pkgs scheme {
           diagnostic.text = ''(display "hi"'' + "\n";
+          definition = {
+            text = "(define (double n) (* 2 n))\n(display (double 2))\n";
+            line = 1;
+            character = 11;
+            target = {
+              line = 0;
+              character = 9;
+            };
+          };
           hover = {
-            text = "(display (car '(1 2)))\n";
-            line = 0;
-            character = 3;
-            contains = "display";
+            text = ";; Two times n.\n(define (double n) (* 2 n))\n(display (double 2))\n";
+            line = 2;
+            character = 11;
+            contains = "Two times n.\n\nA procedure.";
           };
           completion = {
             text = "(disp\n";

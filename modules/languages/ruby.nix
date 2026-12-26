@@ -356,6 +356,15 @@ in
         ruby-conformance = cp.checkLanguage pkgs ruby {
           invalid.text = "x = = 1\n";
           diagnostic.text = "x = = 1\n";
+          definition = {
+            text = "def double(n) = 2 * n\nputs double(2)\n";
+            line = 1;
+            character = 7;
+            target = {
+              line = 0;
+              character = 4;
+            };
+          };
           hover = {
             text = "[3, 1].sort_by { |n| -n }\n";
             line = 0;

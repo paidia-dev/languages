@@ -2,7 +2,7 @@
  * The language worker of the SQL package: SQLite's own parser (its own
  * WebAssembly build, loaded from the package's files) answers for the
  * editor. Diagnostics are the errors SQLite gives when it prepares each
- * statement, at the token it names; hover and completion come from the schema
+ * statement, at the token it names; hover, completion and definitions come from the schema
  * the script's CREATE statements build and its ATTACHed databases have (analysis.ts, context.ts).
  * Nothing is run: only the schema statements reach the scratch database. A classic worker (a module worker made from a
  * blob: URL does not start in Chromium inside the frame's opaque origin).
@@ -17,7 +17,7 @@ import {
   type TextDocument,
 } from "@paidia/worker";
 import { type Analysis, analyze } from "./analysis.ts";
-import { complete, hover } from "./context.ts";
+import { complete, definition, hover } from "./context.ts";
 import { type Databases, loadDatabases } from "./databases.ts";
 import { load, type Sqlite } from "./engine.ts";
 import { rangeAt } from "./text.ts";
@@ -51,6 +51,13 @@ function start(sqlite: Sqlite, databases: Databases): Server {
     hover: (document, position) => hover(analysis(document), offset(document, position)),
     completion: (document, position): CompletionItem[] =>
       complete(analysis(document), offset(document, position), [...databases.keys()]),
+    requests: {
+      "textDocument/definition": ({ position }, _, document) =>
+        definition(analysis(document), offset(document, position)).map(({ start, end }) => ({
+          uri: document.uri,
+          range: rangeAt(document.text, start, end),
+        })),
+    },
   };
 }
 

@@ -77,3 +77,17 @@ export function isCommand(line: string, start: number): boolean {
   while (PREFIX.test(before)) before = before.replace(PREFIX, "");
   return BEFORE.test(before);
 }
+
+/**
+ * The function or variable of the script that the word at a place names. A function is one where a
+ * command stands, or where it is defined: not as an argument, or in a text.
+ */
+export function definedAt(text: string, line: number, character: number): Definition | undefined {
+  const row = text.split("\n")[line] ?? "";
+  const word = wordAt(row, character);
+  if (!word) return undefined;
+  const kind = word.parameter ? "variable" : "function";
+  const found = definitions(text).find((d) => d.kind === kind && d.name === word.text);
+  const isUse = kind === "variable" || found?.line === line || isCommand(row, word.start);
+  return isUse ? found : undefined;
+}

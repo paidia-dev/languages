@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# What the package asks Ruby about a program it does not run: diagnostics, hover, completion, the
+# What the package asks Ruby about a program it does not run: diagnostics, hover, definitions, completion, the
 # inferred types, the bytecode and the syntax tree. Runs in an instance that stays
 # (./playground.c, `--serve`): `$pg_call` answers a request, JSON in and out: `[method, argument, …]`
 # with `[answer]`, or `[null, message]` if it raised.
@@ -8,12 +8,12 @@
 # The sources, all from Ruby's own distribution and unmodified:
 #
 #   Prism                 Ruby's parser: errors, warnings and the tree
-#   TypeProf              the types of the program: hover, completion after a dot, signatures
+#   TypeProf              the types of the program: hover, definitions, completion after a dot, signatures
 #   RBS                   the signatures and documentation of Ruby's core and standard library
 #   repl_type_completor   irb's completion: names, and whatever TypeProf has no answer for
 #
 # TypeProf and the signatures take seconds to load, so `load` does it apart from the start; `hover`,
-# `complete` and `types` come after it.
+# `definitions`, `complete` and `types` come after it.
 module Playground
   # The names a program finds before it requires anything: constants, global variables, methods.
   NAMES = ObjectSpace.each_object(Module).flat_map do
@@ -92,7 +92,7 @@ module Playground
       return signature_of(node, word) if node.is_a?(Prism::DefNode)
       # Where a variable gets its value from a block or an assignment to several, TypeProf shows the
       # type of the whole: its first use has its own.
-      node = first_read(scope, node.name) or return unless node.class.name.match?(USE)
+      node = first_in(scope, node.name) { _1.is_a?(Prism::LocalVariableReadNode) } or return unless node.class.name.match?(USE)
       shown = @service.hover(FILE, position(text, name_of(node).start_character_offset)) if @parsed
       shown = nil if shown.nil? || shown.match?(/\A(\?\?\?|untyped\z)/)
       owner, method = shown&.match(/\A(.*?)#(\S+) : /m)&.captures
@@ -122,6 +122,20 @@ module Playground
       return code("#{word}: #{shown}") + prose(class_comments(word)) if shown
       comments = class_comments(word)
       code(word) + prose(comments) if comments
+    end
+
+    # The ranges at which the text itself defines the name at the position.
+    def definitions(text, line, character)
+      word, first = word_at(text, offset_of(text, line, character))
+      node, scope = named_at(text, first) if word
+      return [] if node.nil?
+      return [range(name_of(node))] if node.is_a?(Prism::DefNode)
+      if scope && !node.is_a?(Prism::CallNode)
+        return [range(name_of(first_in(scope, node.name) { !_1.is_a?(Prism::CallNode) }))]
+      end
+      return [] unless infer(text)
+      found = @service.definitions(FILE, position(text, name_of(node).start_character_offset))
+      found.filter_map { |path, at| at.to_lsp if path == FILE }.uniq
     end
 
     # Completion items at the position: `[label, kind, detail]`. Only names the program has: its own,
@@ -316,11 +330,12 @@ module Playground
       end
     end
 
-    # The first place that reads the local variable `name` of `scope`, not one of the same name inside.
-    def first_read(scope, name)
+    # The first node of `scope` that names its local variable `name`, not one of the same name inside,
+    # and that the block takes.
+    def first_in(scope, name)
       queue = scope ? scope.compact_child_nodes : []
       while (node = queue.shift)
-        return node if node.is_a?(Prism::LocalVariableReadNode) && node.name == name
+        return node if node.respond_to?(:name) && node.name == name && yield(node)
         next if node.respond_to?(:locals) && node.locals.include?(name)
         queue.unshift(*node.compact_child_nodes)
       end

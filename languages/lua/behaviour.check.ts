@@ -188,7 +188,7 @@ await expect(
     const { value } = (said as { contents: { value: string } } | null)?.contents ?? { value: "" };
     return { status: "ok", printed: value };
   },
-  "```lua\nfunction Dog:bark()\n```\nDeclared on line 3.",
+  "```lua\nfunction Dog:bark()\n```\n\nDeclared on line 3.",
 );
 
 await pkg.close();

@@ -1,13 +1,13 @@
 /**
  * The language worker of the Erlang package, on either virtual machine (lsp-beam.ts,
  * lsp-atomvm.ts): OTP's own compiler checks the text as it changes, so an error or a warning
- * is the one a run would give. Hover and completion come from OTP's documentation and the
- * text (docs.ts). It never loads the reader's module.
+ * is the one a run would give. Hover, completion and definitions come from OTP's documentation
+ * and the text (docs.ts). It never loads the reader's module.
  *
  * The same virtual machine as the outputs', so that a page downloads one.
  */
 import { serve, type Server } from "@paidia/worker";
-import { completion, type Docs, hover } from "./docs.ts";
+import { completion, definition, type Docs, hover } from "./docs.ts";
 import type { Machine } from "./machine.ts";
 import { checker, placed } from "./output.ts";
 import { FILE } from "./places.ts";
@@ -29,6 +29,9 @@ async function serveEditor(startMachine: () => Promise<Machine>): Promise<Server
     },
     hover: (document, position) => hover(docs, document.text, position),
     completion: (document, position) => completion(docs, document.text, position),
+    requests: {
+      "textDocument/definition": ({ position }, _, document) => definition(document, position),
+    },
   };
 }
 

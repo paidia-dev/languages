@@ -313,6 +313,7 @@ in
               f: (f.hasExt "ts" || f.hasExt "lua") && !lib.hasSuffix ".test.ts" f.name
             ) root)
             ../../languages/ended.ts
+            ../../languages/own-names.ts
             ../../languages/libraries.ts
           ];
           script = "node languages/lua/build.ts $TMPDIR/workers";
@@ -326,6 +327,15 @@ in
         lua-conformance = cp.checkLanguage pkgs lua {
           invalid.text = "x = = 1\n";
           diagnostic.text = "x = = 1\n";
+          definition = {
+            text = "local function double(n) return 2 * n end\nprint(double(2))\n";
+            line = 1;
+            character = 8;
+            target = {
+              line = 0;
+              character = 15;
+            };
+          };
           hover = {
             text = ''print(string.rep("a", 3))'' + "\n";
             line = 0;

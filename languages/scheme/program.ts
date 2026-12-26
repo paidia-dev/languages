@@ -125,6 +125,50 @@ export function missingImport(
   return name && importHint(name);
 }
 
+const LETS = new Set(
+  "let let* letrec letrec* let-values let*-values do let-syntax letrec-syntax".split(" "),
+);
+/** Forms of clauses, each with a pattern before what it is for. */
+const CLAUSES = new Set(["case-lambda", "syntax-rules", "match"]);
+
+/** The names that a form binds for what stands in it. */
+function boundIn(form: List): Atom[] {
+  const head = headOf(form) ?? "";
+  const [, second, third] = form.items;
+  const found: Atom[] = [];
+  if (/^(?:lambda|fresh|run\*|receive)$/.test(head)) formals(second, found);
+  else if (head === "run") formals(third, found);
+  else if (head === "define" || head === "defrel") {
+    // (define ((name a) b) ...): all but the name.
+    for (let of = second; of?.type === "list"; of = of.items[0])
+      for (const item of of.items.slice(1)) formals(item, found);
+  } else if (LETS.has(head)) {
+    const isNamed = second?.type === "atom";
+    if (isNamed) found.push(second);
+    const bindings = isNamed ? third : second;
+    if (bindings?.type === "list")
+      for (const one of bindings.items) if (one.type === "list") formals(one.items[0], found);
+  } else if (head === "guard" && second?.type === "list") formals(second.items[0], found);
+  else if (CLAUSES.has(head))
+    for (const clause of form.items.slice(1))
+      if (clause.type === "list") formals(clause.items[0], found);
+  // What a body defines; `begin` hands it on to what is around it.
+  if (head !== "begin")
+    for (const item of form.items) for (const { atom } of definitions(item)) found.push(atom);
+  return found;
+}
+
+/** Whether a form around `offset` binds `name` for what stands in it: a parameter, a `let`, a body. */
+export function isBoundAround(form: Datum | undefined, name: string, offset: number): boolean {
+  if (!form || offset < form.start || offset > form.end) return false;
+  if (form.type === "quoted") return isBoundAround(form.datum, name, offset);
+  if (form.type !== "list") return false;
+  return (
+    boundIn(form).some((atom) => atom.text === name) ||
+    form.items.some((item) => isBoundAround(item, name, offset))
+  );
+}
+
 /** What an interpreter was told about a program, form by form. */
 export interface Prepared {
   /** For each form that failed, the interpreter's message. */

@@ -1,7 +1,7 @@
 /**
  * The language worker of the Lua package: Lua's own parser (lua.wasm,
  * playground.c) checks the text, so a syntax error is exactly the one a run
- * would report. Hover and completion know the standard library (docs.ts), the
+ * would report. Hover, completion and definitions know the standard library (docs.ts), the
  * names the chunk declares (scan.ts), and the modules of the site's libraries
  * that it requires (library.ts); a module that is not there is a warning.
  *
@@ -15,13 +15,15 @@ import {
   type Position,
   serve,
   type Server,
+  type TextDocument,
 } from "@paidia/worker";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Doc, doc, globals, KEYWORDS, LIBRARIES, members } from "./docs.ts";
 import { type Engine, loadEngine } from "./engine.ts";
 import type { LuaLibrary, Module, Value } from "./library.ts";
 import { CHUNK, locate, syntaxRange } from "./messages.ts";
-import { cursorAt, declared, required, requiredAt, tables, wordAt } from "./scan.ts";
+import { commentAbove, placeOf } from "../own-names.ts";
+import { cursorAt, declared, declaredAt, required, requiredAt, tables, wordAt } from "./scan.ts";
 
 /** LSP's completion item kinds. */
 const KIND = { method: 2, function: 3, variable: 6, module: 9, value: 12, keyword: 14 } as const;
@@ -67,7 +69,7 @@ function hover(modules: Modules, text: string, position: Position): string | nul
     const fields = tables(text).fields(word.qualifier, offset);
     const field = fields?.find((f) => f.name === word.word);
     if (field)
-      return declaredText(field.signature ?? `${word.qualifier}.${field.name}`, field.line);
+      return declaredText(text, field.signature ?? `${word.qualifier}.${field.name}`, field.line);
     // `string.rep`, and `s:rep` with the receiver's type unknown: a string method.
     const found =
       doc(`${word.qualifier}.${word.word}`) ??
@@ -78,9 +80,12 @@ function hover(modules: Modules, text: string, position: Position): string | nul
   const found = doc(word.word);
   if (found) return docText(found);
   if (LIBRARIES.includes(word.word)) return `${fence(word.word)}\nThe ${word.word} library.`;
-  const own = declared(text).find((d) => d.name === word.word);
+  const own =
+    declaredAt(text, word.word, offset) ??
+    declared(text).find((d) => d.name === word.word && d.kind !== "parameter");
   if (!own) return null;
   return declaredText(
+    text,
     own.signature ?? `${own.kind === "parameter" ? "(parameter) " : "local "}${own.name}`,
     own.line,
   );
@@ -88,8 +93,25 @@ function hover(modules: Modules, text: string, position: Position): string | nul
 
 const docText = (found: Doc) => `${fence(found.signature)}\n${found.summary}`;
 
-const declaredText = (signature: string, line: number) =>
-  `${fence(signature)}\nDeclared on line ${line + 1}.`;
+const declaredText = (text: string, signature: string, line: number) =>
+  [fence(signature), commentAbove(text, line, { line: /^--+/ }), `Declared on line ${line + 1}.`]
+    .filter(Boolean)
+    .join("\n\n");
+
+/** Where the text declares the name or the field at `position`. */
+function definition(document: TextDocument, position: Position) {
+  const { text } = document;
+  const offset = offsetAt(text, position);
+  const word = wordAt(text, offset);
+  if (!word) return null;
+  const found =
+    word.qualifier === undefined
+      ? declaredAt(text, word.word, offset)
+      : tables(text)
+          .fields(word.qualifier, offset)
+          ?.find((f) => f.name === word.word);
+  return found ? placeOf(document, found.line, found.name) : null;
+}
 
 const moduleText = (name: string, module: Module & { library: string }) =>
   `${valueText(name, module)}\n\nThe module \`${name}\` of the library ${module.library}.`;
@@ -216,6 +238,9 @@ async function start(): Promise<Server> {
     diagnose: (document) => diagnose(engine, modules, there, document.text),
     hover: (document, position) => hover(modules, document.text, position),
     completion: (document, position) => completion(modules, document.text, position),
+    requests: {
+      "textDocument/definition": ({ position }, _, document) => definition(document, position),
+    },
   };
 }
 

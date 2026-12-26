@@ -1,6 +1,6 @@
 /**
- * The language worker of the Prolog package: diagnostics, hover and completion
- * from a SWI-Prolog that has loaded the document (swipl.ts), in a worker of
+ * The language worker of the Prolog package: diagnostics, hover, completion
+ * and definitions from a SWI-Prolog that has loaded the document (swipl.ts), in a worker of
  * its own so that a program that never ends restarts the runner and not the
  * editor.
  *
@@ -10,7 +10,7 @@
  * program's hooks (`term_expansion` and the like), and a `:- if(Goal)` calls
  * only a safe Goal, within a bounded number of inferences. Diagnostics are what SWI-Prolog reports while loading
  * (syntax errors, singleton variables, clauses that are not together) and the
- * calls to predicates that nothing defines. Hover and completion ask the same
+ * calls to predicates that nothing defines. Hover, completion and definitions ask the same
  * instance about the program's own predicates, the built-ins and the library.
  * The last document's instance is kept, and the next change replaces it.
  */
@@ -21,7 +21,8 @@ import {
   type Position,
   serve,
 } from "@paidia/worker";
-import { arity, wordAt } from "./lexical.ts";
+import { placeOf } from "../own-names.ts";
+import { arity, isCode, wordAt } from "./lexical.ts";
 import { fromNote, type Note } from "./notes.ts";
 import { fromOffset, splitLines } from "./positions.ts";
 import RUNNER from "./runner.pl?raw";
@@ -80,6 +81,8 @@ interface Described {
   dynamic?: boolean;
   clauses?: string[];
   total?: number;
+  /** Of its first clause, from 0; -1 for one that has none in the program. */
+  line?: number;
 }
 
 function describe(item: Described): string {
@@ -94,28 +97,37 @@ function describe(item: Described): string {
   return `${head}\n\n\`\`\`prolog\n${clauses.join("\n")}${more}\n\`\`\``;
 }
 
+/** What SWI-Prolog knows of the predicate at a place. */
+async function described(document: TextDocument, at: Position): Promise<Described[]> {
+  const lines = splitLines(document.text);
+  const line = lines[at.line] ?? "";
+  const word = wordAt(line, at.character);
+  if (!word) return [];
+  const name = line.slice(word.start, word.end);
+  // Variables and numbers are not predicates.
+  if (!/^[\p{Ll}]|^[#$&*+\-./:<=>?@^~\\]/u.test(name)) return [];
+  const text = document.text.replace(/\r\n?/g, "\n");
+  const offset = lines.slice(0, at.line).reduce((n, l) => n + l.length + 1, 0);
+  if (!isCode(text, offset + word.start, offset + word.end)) return [];
+  // A call's arity is its arguments'; a name alone matches every arity.
+  let arities = -1;
+  if (line[word.end] === "(") arities = arity(text, offset + word.end) ?? -1;
+  const { prolog } = await analyse(document);
+  const answer = prolog.call("hover", name, arities) as { items: Described[] } | undefined;
+  return answer?.items ?? [];
+}
+
 serve({
   name: "swipl",
   diagnose: async (document) => (await analyse(document)).diagnostics,
 
-  hover: async (document, at: Position) => {
-    const lines = splitLines(document.text);
-    const line = lines[at.line] ?? "";
-    const word = wordAt(line, at.character);
-    if (!word) return null;
-    const name = line.slice(word.start, word.end);
-    // Variables and numbers are not predicates.
-    if (!/^[\p{Ll}]|^[#$&*+\-./:<=>?@^~\\]/u.test(name)) return null;
-    // A call's arity is its arguments'; a name alone matches every arity.
-    let arities = -1;
-    if (line[word.end] === "(") {
-      const offset = lines.slice(0, at.line).reduce((n, l) => n + l.length + 1, 0) + word.end;
-      arities = arity(document.text.replace(/\r\n?/g, "\n"), offset) ?? -1;
-    }
-    const { prolog } = await analyse(document);
-    const answer = prolog.call("hover", name, arities) as { items: Described[] } | undefined;
-    if (!answer || answer.items.length === 0) return null;
-    return answer.items.map(describe).join("\n\n");
+  hover: async (document, at) => (await described(document, at)).map(describe).join("\n\n") || null,
+
+  requests: {
+    "textDocument/definition": async ({ position }, _, document) =>
+      (await described(document, position)).flatMap(({ name, line = -1 }) =>
+        line < 0 ? [] : [placeOf(document, line, name)],
+      ),
   },
 
   completion: async (document, at: Position) => {

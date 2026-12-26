@@ -2,7 +2,7 @@
  * The language worker of the PHP package. Diagnostics are PHP's own, as
  * `php -l` gives them: the interpreter compiles the text and runs nothing, if
  * need be with the page's hidden code as a file of its own (files.ts).
- * Hover and completion know PHP's functions, classes and constants from the
+ * Hover, completion and definitions know PHP's functions, classes and constants from the
  * declarations in its source (library.ts) and the names the text declares
  * (scan.ts).
  *
@@ -16,12 +16,24 @@ import {
   type Position,
   serve,
   type Server,
+  type TextDocument,
 } from "@paidia/worker";
+import { commentAbove, placeOf } from "../own-names.ts";
 import { loadPhp, MAIN, type Php } from "./engine.ts";
 import { check } from "./files.ts";
 import { Library, type LibraryData, type LibraryMember } from "./library.ts";
 import { diagnostics, placeless } from "./messages.ts";
-import { classOf, cursorAt, declarations, shortName, wordAt } from "./scan.ts";
+import {
+  blank,
+  classOf,
+  cursorAt,
+  type Declarations,
+  declarations,
+  type DeclaredClass,
+  shortName,
+  type Word,
+  wordAt,
+} from "./scan.ts";
 
 /** LSP's completion item kinds. */
 const KIND = {
@@ -54,41 +66,98 @@ const describe = (entry: Entry, rest?: string): string =>
     ...(rest === undefined ? [] : [rest]),
   ].join("\n\n");
 
-const declaredOn = (line: number) => `Declared on line ${line + 1}.`;
+const COMMENTS = { line: /^(?:\/\/|#(?!\[))+/, block: ["/*", "*/"] } as const;
+
+/** A declaration of the text as Markdown: the comment above it, and `more`, its line if that is not given. */
+const declared = (text: string, entry: Entry & { line: number }, more?: string): string =>
+  describe(
+    entry,
+    [commentAbove(text, entry.line, COMMENTS), more ?? `Declared on line ${entry.line + 1}.`]
+      .filter(Boolean)
+      .join("\n\n"),
+  );
+
+/** The function, class or constant that `word` names, if the text declares it. */
+function own({ names, classes }: Declarations, word: string) {
+  const key = word.toLowerCase();
+  return (
+    names.find((n) => n.kind === "function" && n.name.toLowerCase() === key) ??
+    classes.find((c) => c.name.toLowerCase() === key) ??
+    names.find((n) => n.kind === "constant" && n.name === word)
+  );
+}
+
+/** The member that `word` names after `->` or `::`, where the text says of which class. */
+function memberAt(
+  library: Library,
+  text: string,
+  offset: number,
+  word: Word,
+  classes: DeclaredClass[],
+) {
+  const { operator, receiver } = word.access ?? {};
+  if (receiver === undefined) return undefined;
+  const type = classOf(text, offset, receiver, classes);
+  if (type === undefined) return undefined;
+  const key = word.word.toLowerCase();
+  const members = library.members(type, classes).filter((m) => m.name.toLowerCase() === key);
+  const method = members.find((m) => m.kind === "method");
+  const isCalled = !word.variable && /^[\w\x80-\uffff]*\s*\(/.test(blank(text).slice(offset));
+  if (isCalled) return method;
+  const isProperty = operator === "->" || word.variable;
+  // Only a method's name may have another case. One whose `(` is not typed yet has its own.
+  const named = members.filter((m) => m.name === word.word);
+  return (
+    named.find((m) => m.kind !== "method" && (m.kind === "property") === isProperty) ??
+    (word.variable ? undefined : named.find((m) => m === method))
+  );
+}
+
+/**
+ * Where the text declares the function, class, constant or member at `position`. A variable has no
+ * answer: the scan does not know which function it is of.
+ */
+function definition(library: Library, document: TextDocument, position: Position) {
+  const offset = offsetAt(document.text, position);
+  const word = wordAt(document.text, offset);
+  if (!word) return null;
+  const found = declarations(document.text);
+  if (word.access) {
+    const member = memberAt(library, document.text, offset, word, found.classes);
+    // One of a class of PHP's own has no line.
+    if (member?.line === undefined) return null;
+    const name = member.kind === "property" ? `$${member.name}` : member.name;
+    return placeOf(document, member.line, name);
+  }
+  const entry = word.variable ? undefined : own(found, word.word);
+  return entry ? placeOf(document, entry.line, entry.name) : null;
+}
 
 function hover(library: Library, text: string, position: Position): string | null {
   const offset = offsetAt(text, position);
   const word = wordAt(text, offset);
   if (!word) return null;
-  const { names, classes } = declarations(text);
+  const found = declarations(text);
+  const { names, classes } = found;
 
   if (word.access) {
-    const { operator, receiver } = word.access;
-    if (receiver === undefined) return null;
-    const type = classOf(text, offset, receiver, classes);
-    if (type === undefined) return null;
-    const isProperty = operator === "->" || word.variable;
-    const member = library
-      .members(type, classes)
-      .filter((m) => m.name.toLowerCase() === word.word.toLowerCase())
-      .sort((a, b) => Number(b.kind === "method") - Number(a.kind === "method"))
-      .find((m) => m.kind === "method" || (m.kind === "property") === isProperty);
-    return member ? describe(member, `From \`${member.from}\`.`) : null;
+    const member = memberAt(library, text, offset, word, classes);
+    if (!member) return null;
+    const from = `From \`${member.from}\`.`;
+    return member.line === undefined
+      ? describe(member, from)
+      : declared(text, { ...member, line: member.line }, from);
   }
   if (word.variable) {
-    const own = names.find((n) => n.kind === "variable" && n.name === word.word);
-    if (!own) return null;
+    const variable = names.find((n) => n.kind === "variable" && n.name === word.word);
+    if (!variable) return null;
     const type = classOf(text, offset, `$${word.word}`, classes);
-    return describe({ signature: `${type === undefined ? "" : `${type} `}${own.signature}` });
+    return describe({ signature: `${type === undefined ? "" : `${type} `}${variable.signature}` });
   }
 
+  const entry = own(found, word.word);
+  if (entry) return declared(text, entry);
   const key = word.word.toLowerCase();
-  const called = names.find((n) => n.kind === "function" && n.name.toLowerCase() === key);
-  if (called) return describe(called, declaredOn(called.line));
-  const own = classes.find((c) => c.name.toLowerCase() === key);
-  if (own) return describe(own, declaredOn(own.line));
-  const constant = names.find((n) => n.kind === "constant" && n.name === word.word);
-  if (constant) return describe(constant, declaredOn(constant.line));
   const known =
     library.functions.get(key) ?? library.classes.get(key) ?? library.constants.get(word.word);
   return known ? describe(known) : null;
@@ -215,6 +284,10 @@ async function start(): Promise<Server> {
     diagnose: (document) => diagnose(document.text),
     hover: (document, position) => hover(library, document.text, position),
     completion: (document, position) => completion(library, document.text, position),
+    requests: {
+      "textDocument/definition": ({ position }, _, document) =>
+        definition(library, document, position),
+    },
   };
 }
 

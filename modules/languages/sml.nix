@@ -246,6 +246,15 @@ in
         sml-conformance = cp.checkLanguage pkgs package {
           invalid.text = "val x = ;\n";
           diagnostic.text = ''val x : int = "one";'' + "\n";
+          definition = {
+            text = "fun even 0 = true | even n = odd (n - 1)\nand odd 0 = false | odd n = even (n - 1)\nval y = odd 4\n";
+            line = 2;
+            character = 9;
+            target = {
+              line = 1;
+              character = 4;
+            };
+          };
           hover = {
             text = "fun double n = n * 2\nval y = double 4\n";
             line = 1;

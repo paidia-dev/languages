@@ -374,6 +374,7 @@ in
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
             ../../languages/ended.ts
+            ../../languages/own-names.ts
           ];
           script = "node languages/erlang/build.ts $TMPDIR/workers languages/erlang/{lsp,run}-{beam,atomvm}.ts";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -393,6 +394,15 @@ in
         erlang-conformance = cp.checkLanguage pkgs erlang {
           invalid.text = "main() -> X.\n";
           diagnostic.text = "main() -> X.\n";
+          definition = {
+            text = "main() ->\n    double(2).\n\ndouble(N) -> 2 * N.\n";
+            line = 1;
+            character = 6;
+            target = {
+              line = 3;
+              character = 0;
+            };
+          };
           hover = {
             text = "main() -> lists:reverse([1, 2]).\n";
             line = 0;

@@ -1,16 +1,24 @@
 /**
  * The language worker of the shell package: ShellCheck's findings as diagnostics, with its
  * fixes as code actions; hover from each command's own `--help` (help.ts) and docs.ts, and
- * completion of commands, keywords, and the script's functions and variables (scan.ts).
+ * completion of commands, keywords, and the script's functions and variables (scan.ts), whose
+ * definitions it finds.
  *
  * Nothing of the script runs here: the run worker is a separate one (run.ts).
  */
 import type { Range } from "@paidia/protocol";
-import { type CompletionItem, type Position, serve, type Server } from "@paidia/worker";
+import {
+  type CompletionItem,
+  type Position,
+  serve,
+  type Server,
+  type TextDocument,
+} from "@paidia/worker";
+import { commentAbove, placeOf } from "../own-names.ts";
 import { BUILTINS, KEYWORDS, PARAMETERS } from "./docs.ts";
 import type { Finding } from "./findings.ts";
 import type { Help } from "./help.ts";
-import { type Definition, definitions, isCommand, wordAt } from "./scan.ts";
+import { definedAt, definitions, isCommand, wordAt } from "./scan.ts";
 import { check } from "./shellcheck.ts";
 
 /** LSP's completion item kinds. */
@@ -29,21 +37,33 @@ function describe(help: Help, name: string): string | undefined {
   return own ? `\`\`\`text\n${own}\n\`\`\`` : undefined;
 }
 
+/** Where the script defines the function at `position`, or first sets the variable. */
+function definition(document: TextDocument, position: Position) {
+  const own = definedAt(document.text, position.line, position.character);
+  return own ? placeOf(document, own.line, own.name) : null;
+}
+
+const COMMENTS = { line: /^#+(?!!)/ };
+
 function hover(help: Help, text: string, position: Position): string | null {
   const line = lineOf(text, position.line);
   const word = wordAt(line, position.character);
   if (!word) return null;
-  const defined = (kind: Definition["kind"]) =>
-    definitions(text).find((d) => d.kind === kind && d.name === word.text);
+  const own = definedAt(text, position.line, position.character);
   if (word.parameter) {
     if (/^[1-9]\d*$/.test(word.text)) return `Argument ${word.text} of the script or function.`;
-    const own = defined("variable");
     const known = PARAMETERS.get(word.text);
     if (known) return `${fence(`$${word.text}`)}\n${known}`;
     return own ? `${fence(`$${word.text}`)}\nFirst set on line ${own.line + 1}.` : null;
   }
-  const own = defined("function");
-  if (own) return `${fence(`${own.name}()`)}\nA function, defined on line ${own.line + 1}.`;
+  if (own)
+    return [
+      fence(`${own.name}()`),
+      commentAbove(text, own.line, COMMENTS),
+      `A function, defined on line ${own.line + 1}.`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
   // An argument that is spelled as a command is not one.
   if (!isCommand(line, word.start) && !KEYWORDS.has(word.text)) return null;
   return describe(help, word.text) ?? null;
@@ -105,6 +125,7 @@ async function start(): Promise<Server> {
     hover: (document, position) => hover(help, document.text, position),
     completion: (document, position) => completion(help, document.text, position),
     requests: {
+      "textDocument/definition": ({ position }, _, document) => definition(document, position),
       "textDocument/codeAction": ({ textDocument, range }) => {
         return (checked.get(textDocument.uri) ?? [])
           .filter((f) => overlaps(f.range, range))

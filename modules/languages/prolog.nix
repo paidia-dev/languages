@@ -291,6 +291,7 @@ in
             tests.shared
             ../../languages/ended.ts
             ../../languages/libraries.ts
+            ../../languages/own-names.ts
             ../../languages/pack.ts
           ];
           script = "node languages/prolog/build.ts $TMPDIR/workers";
@@ -303,6 +304,15 @@ in
       checks = {
         prolog-conformance = cp.checkLanguage pkgs prolog {
           diagnostic.text = "parent(tom, bob\n";
+          definition = {
+            text = "parent(tom, bob).\nchild(X, Y) :- parent(Y, X).\n";
+            line = 1;
+            character = 17;
+            target = {
+              line = 0;
+              character = 0;
+            };
+          };
           hover = {
             text = "parent(tom, bob).\n?- parent(tom, X), atom_length(tom, N).\n";
             line = 1;
