@@ -5852,7 +5852,7 @@ after`, on the last word there is.
   points x, y, z; edges f, h, g"). The page takes it for the image's text alternative.
 
 Checked by a case for each: `lean-examples` (what ends by itself, what is stopped or edited, the processor at rest
-after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` (`languages/rocq/verify.ts`),
+after it, the quickest of 40 answers), `rocq-server-examples` and `rocq-examples` (`languages/rocq/verify.ts`),
 `rzk-examples`, `rzk-upstream` (398 cases of its suite, whose expectations now give each place), and
 `tests/rocq.spec.ts` (the bytes before the first `Require`, a quiet console).
 

@@ -292,6 +292,8 @@ try {
     "",
   ].join("\n");
   const ending = endless.replace("loop 40", "loop 2");
+  // The seconds of processor time in which a new server has checked all documents again: it takes about five.
+  const RESTARTED = 20;
   for (const how of loopback ? ["stopped", "edited"] : []) {
     const endlessUri = pkg.open(endless);
     const stopping = new AbortController();
@@ -300,17 +302,17 @@ try {
       () => "ended",
     );
     await new Promise((resolve) => setTimeout(resolve, 3000));
-    const during = (await loopback?.load()) ?? 0;
+    const computed = await loopback?.comesTo("compute");
+    const rest = loopback?.comesTo("rest");
     if (how === "stopped") stopping.abort();
     else pkg.open(ending, { uri: endlessUri });
     const said = await answer;
-    // A new server checks all documents again, for some seconds.
-    let later = 1;
-    for (let i = 0; i < 40 && later > 0.2; i++) later = (await loopback?.load()) ?? 1;
+    const rested = await rest;
     expect(
       `a sentence without an end, ${how}: nothing goes on`,
-      said === "ended" && during > 0.5 && later < 0.2,
-      () => `${said}, ${during} of a processor before, ${later} after`,
+      said === "ended" && (computed ?? 60) < 60 && (rested ?? RESTARTED) < RESTARTED,
+      () =>
+        `${said}, computed: ${computed}, then used ${rested} s of processor time, not under ${RESTARTED}`,
     );
     if (how === "stopped") {
       const list = (await pkg.diagnostics(endlessUri, PATIENCE)) as Diagnostic[];
@@ -346,13 +348,12 @@ try {
       status === "ok" && itemsToText(items).endsWith("     = 0\n     : nat\n7\n     : nat\n"),
       () => `${status} ${itemsToText(items)}`,
     );
-    let later = 1;
-    for (let i = 0; i < 10 && later > 0.2; i++) later = await loopback.load();
+    const rested = await loopback.comesTo("rest");
     const list = (await pkg.diagnostics(waitingUri, PATIENCE)) as Diagnostic[];
     expect(
       "a run is stopped while it waits for another: its own text is not computed afterwards",
-      later < 0.2 && list.some((d) => d.message.startsWith("Stopped here.")),
-      () => `${later} of a processor, ${JSON.stringify(list)}`,
+      rested < RESTARTED && list.some((d) => d.message.startsWith("Stopped here.")),
+      () => `used ${rested} s of processor time after the other's results, ${JSON.stringify(list)}`,
     );
     pkg.notify("textDocument/didClose", { textDocument: { uri: waitingUri } });
   }

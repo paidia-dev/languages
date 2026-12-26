@@ -22,8 +22,13 @@ export interface LoopbackRemote {
   remote: { url: string; ticket: () => Promise<string> };
   /** The processes and threads of its workers now, as a jail's limit `pids` counts them. */
   threads(): Promise<number>;
-  /** How much of one processor its workers use, measured over a second. */
-  load(): Promise<number>;
+  /**
+   * Waits until its workers compute, or no more: ten looks in a row, 0.1 s apart, find the same. They compute if
+   * one of their threads has the processor or waits for it. Says how many seconds of processor time they used from
+   * the call to the first of the ten, as the clock tells how busy the machine is. `Infinity` if they used a minute
+   * of it, or if five minutes went by.
+   */
+  comesTo(state: "compute" | "rest"): Promise<number>;
   /** Ends the program, and every worker with it. */
   close(): Promise<void>;
 }
@@ -77,13 +82,25 @@ export async function startRemote(origins: readonly string[] = []): Promise<Loop
     remote: { url, ticket: () => signRemoteTicket(secret, { ttlSeconds: 60, audience: url }) },
     threads: async () =>
       [...(await processesBelow(pid)).values()].reduce((sum, { threads }) => sum + threads, 0),
-    load: async () => {
+    comesTo: async (state) => {
+      const end = performance.now() + 300_000;
       const before = await processesBelow(pid);
-      await sleep(1000);
-      return [...(await processesBelow(pid))].reduce(
-        (sum, [id, { ticks }]) => sum + (ticks - (before.get(id)?.ticks ?? 0)) / 100,
-        0,
-      );
+      // By process, as one that has ended is in no later look.
+      const used = new Map<number, number>();
+      let first = 0;
+      for (let looks = 0; performance.now() < end; await sleep(100)) {
+        const now = await processesBelow(pid);
+        for (const [id, { seconds }] of now) used.set(id, seconds - (before.get(id)?.seconds ?? 0));
+        const sum = [...used.values()].reduce((a, b) => a + b, 0);
+        if (sum > 60) break;
+        if (looks === 0) first = sum;
+        const computes = (await Promise.all([...now.keys()].map(threadStates)))
+          .flat()
+          .includes("R");
+        looks = computes === (state === "compute") ? looks + 1 : 0;
+        if (looks === 10) return Math.round(first * 100) / 100;
+      }
+      return Number.POSITIVE_INFINITY;
     },
     close,
   };
@@ -91,8 +108,18 @@ export async function startRemote(origins: readonly string[] = []): Promise<Loop
 
 interface Process {
   threads: number;
-  /** The processor time it has used, in hundredths of a second. */
-  ticks: number;
+  /** The processor time that it has used. */
+  seconds: number;
+}
+
+/** What follows the program's name in a `stat` of `/proc`: the name may hold spaces and brackets. */
+const afterName = (stat: string) => stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+
+/** The state of each thread of a process, in the letters of `/proc`. One that has ended has none. */
+async function threadStates(pid: number): Promise<string[]> {
+  const tasks = await readdir(`/proc/${pid}/task`).catch(() => []);
+  const stats = tasks.map((id) => readFile(`/proc/${pid}/task/${id}/stat`, "utf8").catch(() => ""));
+  return (await Promise.all(stats)).map((stat) => afterName(stat)[0] ?? "");
 }
 
 /** All processes that `pid` started, and those they started. */
@@ -102,17 +129,11 @@ async function processesBelow(pid: number): Promise<Map<number, Process>> {
     if (!/^\d+$/.test(name)) continue;
     // One that has ended meanwhile counts for nothing.
     const stat = await readFile(`/proc/${name}/stat`, "utf8").catch(() => "");
-    // Its second field is the program's name, which may hold spaces and brackets.
-    const fields = stat
-      .slice(stat.lastIndexOf(")") + 2)
-      .split(" ")
-      .map(Number);
+    const fields = afterName(stat).map(Number);
     const field = (number: number) => fields[number - 3] ?? 0;
-    processes.set(Number(name), {
-      parent: field(4),
-      threads: field(20),
-      ticks: field(14) + field(15),
-    });
+    // The kernel tells the time in hundredths, spent in the program and in the kernel for it.
+    const seconds = (field(14) + field(15)) / 100;
+    processes.set(Number(name), { parent: field(4), threads: field(20), seconds });
   }
   const below = (parent: number): [number, Process][] =>
     [...processes]

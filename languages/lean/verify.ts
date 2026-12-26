@@ -329,15 +329,16 @@ async function checkBehaviour(): Promise<void> {
 
   // --- How long an answer takes, of a document that is there. -------------------
   const hello = pkg.open("");
-  const times: number[] = [];
+  // Lean's server waits 200 ms before each report, unless it is told not to (`reportDelayMs`): every answer
+  // would take that, also the quickest, which a busy machine delays least.
+  let quickest = Number.POSITIVE_INFINITY;
   for (let i = 0; i < 40; i++) {
     pkg.open(`#eval "hello ${i}"\n`, { uri: hello });
     const started = performance.now();
     await produceRun(hello);
-    times.push(performance.now() - started);
+    quickest = Math.min(quickest, performance.now() - started);
   }
-  const median = times.sort((a, b) => a - b)[20] ?? 0;
-  expect("an answer comes in 30 ms, most often", median < 30, () => `${median} ms`);
+  expect("an answer comes without a wait of Lean's", quickest < 100, () => `${quickest} ms`);
 }
 
 /** Where a `main` stands does not matter, as for `lean --run`; that of a namespace is none. */
@@ -414,6 +415,8 @@ async function checkEnds(): Promise<void> {
 /** Nothing of a run goes on once it is stopped or its command is edited, whatever Lean is at. */
 async function checkStop(): Promise<void> {
   const SPIN = "partial def spin (n : Nat) : IO Unit := spin (n + 1)\n";
+  const MAIN =
+    'def main : IO Unit := do\n  IO.println "before"\n  (← IO.getStdout).flush\n  spin 0\n';
   const PROOF = "theorem t (p : Prop) (h : p) : p := by\n  exact h\n";
   const EVAL = `#eval "before"\n${SPIN}open Nat in\n#eval spin 0\n#eval "after"\n${PROOF}`;
   const CHILD = [
@@ -423,29 +426,47 @@ async function checkStop(): Promise<void> {
     "",
   ].join("\n");
   for (const [name, code, how] of [
-    ["main", `${SPIN}def main : IO Unit := spin 0\n`, "stopped"],
-    ["a program that main starts", `${CHILD}def main : IO Unit := spin 0\n`, "stopped"],
+    ["main", SPIN + MAIN, "stopped"],
+    ["a program that main starts", CHILD + MAIN, "stopped"],
     ["an #eval", EVAL, "stopped"],
     ["an #eval", EVAL, "edited"],
   ] as const) {
     const mended = code.replace(/spin 0\n/, "pure ()\n");
     const uri = pkg.open(code);
     const stop = new AbortController();
-    const run = produceRun(uri, {}, stop.signal).then(
-      () => "answered",
-      (error: unknown) => (error as Error).name,
-    );
-    await new Promise((r) => setTimeout(r, 3000));
-    const during = await loopback.load();
+    // What `main` printed is the run's, what an `#eval` printed is a message of the document.
+    let begin = () => {};
+    const begun = new Promise<void>((resolve) => {
+      begin = resolve;
+    });
+    const hear = (said: unknown) => {
+      if (JSON.stringify(said).includes("before")) begin();
+    };
+    const deaf = pkg.onNotification("textDocument/publishDiagnostics", (params) => {
+      if ((params as { uri: string }).uri === uri) hear(params);
+    });
+    const run = pkg
+      .produce(
+        { output: "run", textDocument: { uri }, trigger: "run" },
+        { ...PATIENCE, signal: stop.signal, onItems: hear },
+      )
+      .then(
+        () => "answered",
+        (error: unknown) => (error as Error).name,
+      );
+    await Promise.race([begun, run]);
+    deaf();
+    const computed = await loopback.comesTo("compute");
+    const rest = loopback.comesTo("rest");
     if (how === "stopped") stop.abort();
     else pkg.open(mended, { uri });
     const why = await run;
-    await new Promise((r) => setTimeout(r, 1500));
-    const after = await loopback.load();
+    const rested = await rest;
     expect(
       `${name} without an end, ${how}: nothing goes on`,
-      why !== "answered" && during > 0.5 && after < 0.2,
-      () => `${why}, ${during} of a processor before, ${after} after`,
+      why !== "answered" && computed < 60 && rested < 15,
+      () =>
+        `${why}, computed: ${computed < 60}, then used ${rested} s of processor time, not under 15`,
     );
     if (code === EVAL && how === "stopped") {
       const goals = await produceGoals(uri, at(code, "exact h")).then(
@@ -463,7 +484,7 @@ async function checkStop(): Promise<void> {
     expect(
       `${name}, ${how} and mended: it runs`,
       next.status === "ok" &&
-        itemsToText(next.items) === (code === EVAL ? '"before"\n"after"\n' : ""),
+        itemsToText(next.items) === (code === EVAL ? '"before"\n"after"\n' : "before\n"),
       () => JSON.stringify(next),
     );
   }
@@ -522,16 +543,21 @@ async function checkNative(lean: string): Promise<void> {
 /** Whether a page's documents fit the jail (`limit`): Lean starts a process with threads for each. */
 async function checkRoom(limit: number): Promise<void> {
   let peak = 0;
-  const watching = setInterval(async () => {
-    peak = Math.max(peak, await loopback.threads());
-  }, 100);
-  const open = Array.from({ length: 10 }, (_, i) =>
+  let open = true;
+  const watched = (async () => {
+    while (open) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      peak = Math.max(peak, await loopback.threads());
+    }
+  })();
+  const uris = Array.from({ length: 10 }, (_, i) =>
     pkg.open(`def main : IO Unit := pure ()\n#eval ${i}\n`),
   );
-  for (const uri of open) await pkg.diagnostics(uri, PATIENCE);
-  await produceRun(open[0] as string);
-  clearInterval(watching);
-  for (const uri of open) pkg.notify("textDocument/didClose", { textDocument: { uri } });
+  for (const uri of uris) await pkg.diagnostics(uri, PATIENCE);
+  await produceRun(uris[0] as string);
+  open = false;
+  await watched;
+  for (const uri of uris) pkg.notify("textDocument/didClose", { textDocument: { uri } });
   console.log(`ten documents and a run took ${peak} processes and threads`);
   expect(
     "a jail has room for a page's documents",
