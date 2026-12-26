@@ -6100,9 +6100,13 @@ reader saw the files, and an `import` of one failed.
   author gave. It counts neither as passed nor in the total. Go's `t.Skip`, JavaScript's `skip` and `todo`,
   ExUnit's tag, Minitest's `skip`, `unittest`'s decorators, JUnit's `@Disabled`, plunit's `blocked` and
   `fixme`, and Chibi's `test-skip` give it. Chibi keeps no reason.
+  **Amended 2026-12-26.** So do JUnit's `@Disabled` on a class, for each test in it and in the classes inside, and Minitest's
+  `it "later"` without a block.
   - **Only the tests' author skips.** Where the reader's program can do it while a test runs, that test has failed:
     `skip` in Minitest or `SkipTest` in Python, raised in the program's file. A program could else take
     a test out of the count. Zig does not say who returned `error.SkipZigTest`, so there each one has failed.
+    **Amended 2026-12-26.** In Java a compact program that ended with `@Disabled` skipped the first test, as the tests join
+    its file. A document that ends in the middle of a declaration is now compiled alone, so Check says what Run says.
   - **A `describe.skip`** has one verdict, for the group: its tests are not read.
 - **More languages with a page's tests** (L67), all with the test tool that the package has already:
   - **ClojureScript: `cljs.test`.** The tests are compiled after the program as a second text. Without an `ns` they

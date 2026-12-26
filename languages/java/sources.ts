@@ -62,6 +62,14 @@ export function inSource(
 /** Comments, and what stands between quotes, also before the second is typed: no code. */
 export const NO_CODE =
   /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'/g;
+
+/**
+ * Whether a file ends as a declaration does, in `;` or `}`. What ends in another way (`@Deprecated`, `int x = 1`)
+ * is completed by what comes after it.
+ */
+export const isWhole = (text: string): boolean =>
+  !/[^;}\s]\s*$/.test(text.replace(NO_CODE, (none) => (none.startsWith("/") ? " " : ".")));
+
 const MODIFIERS =
   /^(?:@[\w.]+(?:\s*\([\s\S]*?\))?\s*|(?:public|private|protected|static|final|abstract|sealed|non-sealed|strictfp)\s+)*/;
 

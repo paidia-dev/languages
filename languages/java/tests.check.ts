@@ -72,7 +72,31 @@ class CartTest {
         }
     }
 
+    @Nested
+    @Disabled("not now")
+    @DisplayName("what comes later")
+    class Later {
+        @BeforeAll
+        static void never() { prepared = 0; }
+
+        @Test
+        void waits() { fail(); }
+
+        @Test
+        @Disabled("its own")
+        void has() { fail(); }
+
+        @Nested
+        class Deeper {
+            @Test
+            void too() { fail(); }
+        }
+    }
+
     static class Alone {
+        @Test
+        void counts() { assertEquals(43, prepared); }
+
         @Test
         void refuses() { assertThrows(IllegalArgumentException.class, () -> { throw new NumberFormatException(); }); }
     }
@@ -83,6 +107,10 @@ ok zAdds
 ok each test has a cart of its own
 SKIP skipped: not asked for
 ok later
+SKIP waits: not now
+SKIP has: its own
+SKIP too: not now
+ok counts
 ok refuses`,
   },
   {
@@ -263,6 +291,7 @@ This playground's JUnit has no such form of it.`,
 @ParameterizedTest void three(int n) { assertEquals(n, x); }
 @Test @Disabled("later") void none() { assertTimeout(null, () -> {}); }
 @Test void four() { assertEquals(2, x); }
+@Nested @Disabled("all of it") class Off { @Test void five() { assertTimeout(null, () -> {}); } }
 `,
     gives: `ok
 ok one
@@ -275,7 +304,8 @@ FAIL three: line 7: cannot find symbol
   location: class Main
 HERE
 SKIP none: later
-FAIL four: expected 2, got 1`.replaceAll(
+FAIL four: expected 2, got 1
+SKIP five: all of it`.replaceAll(
       "HERE",
       "Of JUnit 5, this playground has the usual assertions, and `@Test`, `@Nested`, `@DisplayName`, `@Disabled`, `@BeforeEach`, `@AfterEach`, `@BeforeAll` and `@AfterAll`; no parameterized, repeated or dynamic tests.",
     ),
@@ -286,6 +316,18 @@ FAIL four: expected 2, got 1`.replaceAll(
     tests: `${JUNIT}\nint y() { return z; }\n@Test void one() { assertEquals(x, y()); }\n`,
     gives:
       "error\nFAIL Tests.java: line 4: cannot find symbol\n  symbol:   variable z\n  location: class Main",
+  },
+  {
+    name: "a program cannot switch the first test off",
+    code: "int x = 1;\n@org.junit.jupiter.api.Disabled",
+    tests: `${JUNIT}@Test void one() { assertEquals(2, x); }\n`,
+    gives: "error\nat 2:1 reached end of file while parsing",
+  },
+  {
+    name: "the tests do not complete a field without its `;`, or another annotation",
+    code: "void main() { IO.println(x); }\nint x = 1",
+    tests: `${JUNIT}@Test void one() { assertEquals(1, x); }\n`,
+    gives: "error\nat 2:9 reached end of file while parsing",
   },
   {
     name: "a program without the method is told so, in javac's words",

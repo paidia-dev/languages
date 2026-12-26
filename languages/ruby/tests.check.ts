@@ -41,6 +41,69 @@ SKIP test_later
 ok total › adds floats`,
   },
   {
+    name: "a test without a block is one to come, in its place, but for the program's",
+    code: `require "minitest/autorun"
+
+def total(*numbers) = numbers.sum
+
+describe "mine" do
+  it "is none of the page's"
+end
+`,
+    tests: `require "minitest/autorun"
+
+describe "total" do
+  it "first"
+  it "adds" do
+    _(total(1, 2)).must_equal 3
+  end
+  it "later"
+  it "later still"
+  it "has none" do
+    _(total).must_equal 0
+  end
+end
+
+describe "nothing yet" do
+  it "comes"
+end
+
+describe "after" do
+  it "adds one" do
+    _(total(1)).must_equal 1
+  end
+end
+`,
+    gives: `ok
+SKIP total › first
+ok total › adds
+SKIP total › later
+SKIP total › later still
+ok total › has none
+ok after › adds one
+SKIP nothing yet › comes`,
+  },
+  {
+    name: "a test of the page has its verdict, also where the program declares one of the same name",
+    code: `def total(*numbers) = 0
+require "minitest/autorun"
+class TotalTest < Minitest::Test
+  def test_adds = assert(true)
+end
+`,
+    tests: `require "minitest/autorun"
+
+class TotalTest < Minitest::Test
+  def test_adds = assert_equal(3, total(1, 2))
+  def test_none = assert_equal(0, total)
+end
+`,
+    gives: `ok
+FAIL test_adds: Expected: 3
+  Actual: 0
+ok test_none`,
+  },
+  {
     name: "a failure says what was expected and what came, and the tests after it run",
     setup: "HIDDEN = 3\n",
     code: `def total(numbers)

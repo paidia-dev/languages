@@ -25,6 +25,9 @@ lambda do |first|
     raise
   end
 
+  declared = lambda do
+    Minitest::Runnable.runnables.flat_map { |suite| suite.methods_matching(/^test_/).map { [suite, _1] } }
+  end
   begin
     require "minitest"
     # The tests run below.
@@ -32,6 +35,7 @@ lambda do |first|
     Minitest.seed = 0
     # In a message with a trace: the lines of the program and of the tests.
     Minitest.backtrace_filter = Minitest::BacktraceFilter.new(%r{\A/(usr|playground)/|\A<internal:})
+    programs = declared.call
     eval(File.read("/playground/tests.rb"), TOPLEVEL_BINDING, "tests.rb", 1)
   rescue Exception => error
     line = error.backtrace_locations&.find { _1.path == "tests.rb" }&.lineno
@@ -41,11 +45,24 @@ lambda do |first|
     exit!(1)
   end
 
-  tests = Minitest::Runnable.runnables.flat_map do |suite|
-    suite.methods_matching(/^test_/).map { [suite, _1, suite.instance_method(_1).source_location] }
+  # Those of the file, in its order; a method made by the program has a place in another. An `it` without
+  # a block is a test to come. Minitest makes its body, so its place is in Minitest's own file, the program's
+  # too: those that were there before the tests are the program's. It stands
+  # after the test before it in its `describe`, or before the next one, or last.
+  pending = defined?(Minitest::Spec::DSL) && Minitest::Spec::DSL.instance_method(:it).source_location.first
+  tests = declared.call.group_by(&:first).flat_map do |suite, methods|
+    placed = methods.map(&:last).sort.filter_map do |method|
+      path, line = suite.instance_method(method).source_location
+      if path == "tests.rb"
+        [method, line]
+      elsif path && path == pending && !programs.include?([suite, method])
+        [method, nil]
+      end
+    end
+    at = [placed.filter_map(&:last).first || Float::INFINITY, -1]
+    placed.map { |method, line| [suite, method, line ? at = [line, 0] : at] }
   end
-  # Those of the file, in its order; a method made by the program has a place in another.
-  tests = tests.select { |*, (path)| path == "tests.rb" }.sort_by { |*, (_, line)| line }
+  tests = tests.each_with_index.sort_by { |(*, at), index| [*at, index] }.map(&:first)
 
   tests.drop(first).each do |suite, method|
     # `it "adds"` in `describe "total"` is the method `test_0001_adds` of the class `total`.
@@ -66,7 +83,8 @@ lambda do |first|
         say.call("failed", failure.message)
       elsif result.skipped?
         skip = result.failure
-        reason = skip.message.delete_prefix("Skipped, no message given")
+        # Minitest's own words for none.
+        reason = skip.message.sub(/\A(?:Skipped, no message given|\(no tests defined\)\z)/, "")
         # Whose `skip` it was: only the tests may switch a test off.
         if skip.backtrace&.find { _1.match?(/\A(main|tests)\.rb:/) }&.start_with?("main.rb:")
           say.call("failed", "the program skipped the test\n#{reason}".chomp)

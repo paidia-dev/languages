@@ -25,6 +25,7 @@ export interface Listing {
   file: string | undefined;
   /** The class's access flags. */
   flags: number;
+  annotations: ClassMethod["annotations"];
   methods: ClassMethod[];
   lines: { line: number; source: number }[];
 }
@@ -481,17 +482,20 @@ export function listClass(bytes: Uint8Array): Listing {
     return [type, value];
   };
 
+  /** The attribute `RuntimeVisibleAnnotations`. */
+  const visible = (): ClassMethod["annotations"] =>
+    new Map(Array.from({ length: read.u2() }, annotation));
+
   /** A field's or a method's attributes: the generic signature, what it throws, where its code is. */
   const member = (descriptor: string) => {
     let signature = descriptor;
     let throws: string[] = [];
     let codeAt: number | undefined;
-    const annotations: ClassMethod["annotations"] = new Map();
+    let annotations: ClassMethod["annotations"] = new Map();
     attributes((name) => {
       if (name === "Signature") signature = utf8(read.u2());
       else if (name === "Code") codeAt = read.at;
-      else if (name === "RuntimeVisibleAnnotations")
-        for (let left = read.u2(); left > 0; left--) annotations.set(...annotation());
+      else if (name === "RuntimeVisibleAnnotations") annotations = visible();
       else if (name === "Exceptions")
         for (let left = read.u2(); left > 0; left--) throws.push(dotted(named(read.u2())));
     });
@@ -553,11 +557,13 @@ export function listClass(bytes: Uint8Array): Listing {
   lines.push("}");
 
   let file: string | undefined;
+  let annotations: ClassMethod["annotations"] = new Map();
   let parameters = "";
   // As javap has them: without a space where the class has no generic form.
   let comma = ",";
   attributes((name) => {
     if (name === "SourceFile") file = utf8(read.u2());
+    else if (name === "RuntimeVisibleAnnotations") annotations = visible();
     else if (name === "Signature") {
       const said = readSignature(utf8(read.u2()));
       parameters = said.parameters;
@@ -579,6 +585,7 @@ export function listClass(bytes: Uint8Array): Listing {
     text: `${lines.join("\n")}\n`,
     file,
     flags: access,
+    annotations,
     methods,
     lines: mapped,
   };

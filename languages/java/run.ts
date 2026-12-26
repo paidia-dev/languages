@@ -36,6 +36,7 @@ import {
   documentDiagnostics,
   explained,
   inSource,
+  isWhole,
   positions,
   shown,
   type SourceFile,
@@ -237,15 +238,19 @@ function start(java: Java): Server {
         if (given === undefined) return "ok";
         const checks = new Checks(run);
         const program = composed(document.text, given, document.files);
-        let compiled = await java.compile(program.files, signal);
+        // Joined to a document that ends in the middle of a declaration, the tests would complete it: javac
+        // is asked about that one alone, and refuses it as in a run.
+        const whole = isWhole(document.text);
+        let compiled = whole ? await java.compile(program.files, signal) : undefined;
         const refused: Refused[] = [];
-        if (!compiled.ok) {
+        if (!compiled?.ok) {
           const alone = await java.compile(
             sources(withMain(document.text), document.files),
             signal,
           );
           if (!alone.ok) return { status: "error", items: report(alone, document) };
         }
+        compiled ??= await java.compile(program.files, signal);
         // A test that is refused is left out, which may show another mistake.
         while (!compiled.ok) {
           const rest = withoutRefused(compiled.diagnostics, compiled.files, program);

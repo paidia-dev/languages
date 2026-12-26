@@ -32,6 +32,7 @@ import {
   declarations,
   explained,
   isCompact,
+  isWhole,
   type JavacDiagnostic,
   NO_CODE,
   positions,
@@ -70,10 +71,12 @@ export interface Composed {
 
 /**
  * A file as javac takes it: a compact one needs a `main`, which neither a check nor its tests do. It comes
- * after the text, on the last line.
+ * after the text, on the last line, unless the text ends in the middle of a declaration, which it would complete.
  */
 export const withMain = (text: string): string =>
-  isCompact(text) && !declarations(text).some(({ said }) => /^[^{=]*\bmain\s*\(/.test(said))
+  isCompact(text) &&
+  isWhole(text) &&
+  !declarations(text).some(({ said }) => /^[^{=]*\bmain\s*\(/.test(said))
     ? `${text}\nvoid main() {}`
     : text;
 
@@ -148,16 +151,32 @@ export interface Refused {
   /** Its line (from 0) in the tests. */
   line: number;
   why: string;
-  /** The reason of its `@Disabled`: it is skipped. */
+  /** The reason of its `@Disabled`, or of its class's: it is skipped. */
   disabled?: string;
 }
 
+/** The text of a `@Disabled` in what stands before a brace, or an empty one. */
+const disabledIn = (head: string): string | undefined => {
+  const found = /@(?:\w+\.)*Disabled\b(?:\s*\(\s*"((?:\\.|[^"\\])*)")?/.exec(head);
+  return found ? (found[1] ?? "") : undefined;
+};
+
+/** A method that is a test, as the text has it. */
+interface Written {
+  /** What stands before its brace. */
+  head: string;
+  name: string;
+  start: number;
+  /** The reason of its `@Disabled`, or of that of a class around it, the nearest first. */
+  disabled: string | undefined;
+}
+
 /** The methods with a `@Test`, or another annotation of JUnit's that makes a test, in a class or not. */
-function testMethods(text: string): { head: string; name: string; start: number; end: number }[] {
+function testMethods(text: string): (Written & { end: number })[] {
   const code = text.replace(NO_CODE, (none) => none.replace(/[^\n]/g, " "));
-  const found: { head: string; name: string; start: number; end: number }[] = [];
-  /** What each open brace belongs to: a test, or something else. */
-  const open: ({ head: string; name: string; start: number } | undefined)[] = [];
+  const found: (Written & { end: number })[] = [];
+  /** What each open brace belongs to: a test, or something else, which may be disabled. */
+  const open: { test?: Written | undefined; disabled: string | undefined }[] = [];
   let round = 0;
   let from = 0;
   for (const { 0: token, index } of code.matchAll(/[{}();]/g)) {
@@ -169,12 +188,15 @@ function testMethods(text: string): { head: string; name: string; start: number;
       const start = index - said.trimStart().length;
       const name = /(\w+)\s*\([^()]*\)\s*(?:throws[^{]*)?$/.exec(said)?.[1];
       const isTest = /@(?:\w+\.)*(?:\w*Test|TestFactory|TestTemplate)\b/.test(said);
-      const inTest = open.some((outer) => outer !== undefined);
-      open.push(
-        name && isTest && !inTest ? { head: text.slice(start, index), name, start } : undefined,
-      );
+      const inTest = open.some((outer) => outer.test !== undefined);
+      const head = text.slice(start, index);
+      const disabled = disabledIn(head) ?? open.at(-1)?.disabled;
+      open.push({
+        disabled,
+        test: name && isTest && !inTest ? { head, name, start, disabled } : undefined,
+      });
     } else if (token === "}") {
-      const test = open.pop();
+      const test = open.pop()?.test;
       if (test) found.push({ ...test, end: index + 1 });
     }
     from = index + 1;
@@ -199,7 +221,7 @@ export function withoutRefused(
     ...testMethods(text).filter(({ start }) => start >= first),
     ...declarations(text)
       .filter(({ said }) => /^import\s/.test(said))
-      .map(({ start, end }) => ({ start, end, name: undefined, head: "" })),
+      .map(({ start, end }) => ({ start, end, name: undefined, head: "", disabled: undefined })),
   ].map((part) => ({
     ...part,
     errors: errors.filter(
@@ -210,13 +232,12 @@ export function withoutRefused(
     return undefined;
   let rest = text;
   const refused: Refused[] = [];
-  for (const { start, end, name, head, errors } of parts) {
+  for (const { start, end, name, head, disabled, errors } of parts) {
     if (errors.length === 0) continue;
     rest = rest.slice(0, start) + rest.slice(start, end).replace(/[^\n]/g, " ") + rest.slice(end);
     if (name === undefined) continue;
-    const disabled = /@(?:\w+\.)*Disabled\b(?:\s*\(\s*"((?:\\.|[^"\\])*)")?/.exec(head);
     refused.push({
-      ...(disabled && { disabled: disabled[1] ?? "" }),
+      ...(disabled !== undefined && { disabled }),
       name: /@DisplayName\s*\(\s*"((?:\\.|[^"\\])*)"/.exec(head)?.[1] ?? name,
       line: lineOf(start),
       why: mistakes(errors, files, composed),
@@ -336,14 +357,17 @@ export function testsIn(
       });
     }
     for (const test of tests) {
+      // Its own first, then that of the nearest class that is disabled.
+      const disabled = [test, ...listed.toReversed()].find(({ annotations }) =>
+        annotations.has(`${API}.Disabled`),
+      );
       const at = `line ${line(test) + 1}: `;
       if (test.descriptor !== "()V" || (test.flags & (PRIVATE | STATIC)) !== 0)
         return `${at}${test.name}: a test takes nothing and returns nothing, and is not private or static`;
       if (first < 0 || ways.includes(undefined, first))
         return `${at}${test.name}: the class of a test is not abstract, is not inside a method, and has a constructor that takes nothing`;
-      const disabled = test.annotations.has(`${API}.Disabled`);
       found.push({
-        ...(disabled && { disabled: test.annotations.get(`${API}.Disabled`) ?? "" }),
+        ...(disabled && { disabled: disabled.annotations.get(`${API}.Disabled`) ?? "" }),
         name: test.annotations.get(`${API}.DisplayName`) ?? test.name,
         method: test.name,
         pkg: owner.slice(0, Math.max(0, owner.lastIndexOf("."))),
