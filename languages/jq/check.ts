@@ -214,11 +214,17 @@ await prints(
 // The examples: the kit compares their text, and their status only beside `expected`,
 // which would hold the colours.
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as {
-  examples: { name: string; path: string; status?: string; stdin?: string; argv?: string[] }[];
+  examples: {
+    name: string;
+    path: string;
+    status?: string;
+    stdin?: { path: string };
+    argv?: string[];
+  }[];
 };
 for (const { name, path, status = "ok", stdin, argv } of manifest.examples) {
   const p = await produce(readFileSync(join(dir, path), "utf8"), {
-    ...(stdin && { stdin: readFileSync(join(dir, stdin), "utf8") }),
+    ...(stdin && { stdin: readFileSync(join(dir, stdin.path), "utf8") }),
     ...(argv && { argv }),
   });
   expect(`the example "${name}" ends with ${status}`, p.status === status, () => show(p));

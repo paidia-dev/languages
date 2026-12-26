@@ -45,7 +45,8 @@ interface Manifest {
     path: string;
     status?: string;
     files?: { path: string; source: string }[];
-    stdin?: string;
+    /** The built package adds the file's hash to its path. */
+    stdin?: string | { path: string };
     argv?: string[];
   }[];
   outputs: { takes?: string[] }[];
@@ -138,6 +139,7 @@ function built(): Built {
           .join(" "),
         examples: manifest.examples.map((e) => {
           const code = readFileSync(join(base, e.path), "utf8").replace(/\n$/, "");
+          const stdin = typeof e.stdin === "object" ? e.stdin.path : e.stdin;
           return {
             name: e.name,
             code,
@@ -147,8 +149,8 @@ function built(): Built {
               path,
               text: readFileSync(join(base, source), "utf8"),
             })),
-            input: e.stdin !== undefined || e.argv !== undefined,
-            ...(e.stdin === undefined ? {} : { stdin: readFileSync(join(base, e.stdin), "utf8") }),
+            input: stdin !== undefined || e.argv !== undefined,
+            ...(stdin === undefined ? {} : { stdin: readFileSync(join(base, stdin), "utf8") }),
             ...(e.argv === undefined ? {} : { argv: commandLine(e.argv) }),
           };
         }),

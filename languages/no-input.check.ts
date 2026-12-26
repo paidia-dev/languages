@@ -16,6 +16,7 @@ for (const dir of process.argv.slice(2)) {
   const { id, examples = [] } = JSON.parse(read("manifest.json")) as Manifest;
   const example = examples.find(({ stdin }) => stdin !== undefined);
   if (!example?.stdin) throw new Error(`${id}: no example has an input text`);
+  const input = typeof example.stdin === "string" ? example.stdin : example.stdin.path;
   const pkg = await startPackage(dir, { roles: ["outputs"] });
   /** What the run says of its input, a line for each time. */
   const said = async (input: { stdin?: string }) => {
@@ -29,11 +30,7 @@ for (const dir of process.argv.slice(2)) {
       .map((item) => (item.data as { text: string }).text)
       .join("");
   };
-  const found = [
-    await said({}),
-    await said({ stdin: "" }),
-    await said({ stdin: read(example.stdin) }),
-  ];
+  const found = [await said({}), await said({ stdin: "" }), await said({ stdin: read(input) })];
   const wanted = ["The program runs without input.\n", "The program runs without input.\n", ""];
   const right = JSON.stringify(found) === JSON.stringify(wanted);
   failed ||= !right;

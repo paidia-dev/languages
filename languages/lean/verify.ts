@@ -97,6 +97,7 @@ const produceGoals = (uri: string, position: Position) =>
   );
 const goalsOf = (items: readonly Item[]) => items.find((i) => i.kind === GOALS);
 
+const pathOf = (file: string | { path: string }) => (typeof file === "string" ? file : file.path);
 const examples = await Promise.all(
   pkg.manifest.examples.map(async (e) => ({
     ...e,
@@ -104,7 +105,9 @@ const examples = await Promise.all(
     expected:
       typeof e.expected === "string" ? await readFile(join(dir, e.expected), "utf8") : undefined,
     given: {
-      ...(e.stdin === undefined ? {} : { stdin: await readFile(join(dir, e.stdin), "utf8") }),
+      ...(e.stdin === undefined
+        ? {}
+        : { stdin: await readFile(join(dir, pathOf(e.stdin)), "utf8") }),
       ...(e.argv === undefined ? {} : { argv: e.argv }),
     },
   })),
