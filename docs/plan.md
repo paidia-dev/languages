@@ -2861,7 +2861,7 @@ compiled from its release source by Emscripten. nil is its language server and n
   parses every file of them and imports each when the package is built.
 - **The editor.** nil's analysis and its handlers of requests, called one message at a time from a
   small crate (`languages/nix/server`), as its own loop needs threads and processes. `nil.patch`, 13
-  lines, lets it build without them. nil sees one file: it does not know the names in `lib`, in a file
+  lines, lets it build without them. nil sees one file: it does not know the names in `lib` (they come from a list, L93), in a file
   beside the code or in a library. nixd was turned down, as it needs threads and processes. The
   formatter is nixfmt's library in a small command of ours, at 100 columns as `nixfmt` has it.
 - **Stop, and several playgrounds.** Each evaluation has a worker of its own, which ends with it (L55).
@@ -5935,3 +5935,9 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   Scheme or Standard ML that a form around the use binds too. Lua's locals go by their blocks, and
   Elixir's functions by the module and the number of arguments, as Erlang's. No parser was added
   for it; a package that does not know the place does not offer the request.
+- **Nix completes the names of nixpkgs' `lib`** and shows their documentation: after `lib.` and
+  `lib.strings.`, after the reader's own name for `import <nixpkgs/lib>`, and after `with lib;`. The
+  build lists them by evaluating `lib`, with the comment above each definition, or Nix's own text for a
+  builtin that `lib` passes on (`library-names.json`, 347 kB, 90 kB compressed). The file comes when an
+  expression first names `lib`. An expression that makes a `lib` of its own gets none of them,
+  and a name that the text binds, or that every expression has (`map`), keeps nil's answer.

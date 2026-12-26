@@ -20,6 +20,8 @@
 #   packages.nix-nixpkgs-lib     what `<nixpkgs>' is: nixpkgs' `lib' at this flake's nixpkgs, without its
 #                                tests; the packages and the list of maintainers say that they are
 #                                not there
+#   packages.nix-library-names   library-names.json: the names in that `lib' with their documentation,
+#                                from its comments, for the editor (languages/nix/names.ts)
 #   packages.nix-workers, packages.nix-grammar
 #                                lsp.js, run.js and evaluator.js; Shiki's grammar
 #   checks.nix-conformance       the conformance kit: diagnostics, hover, completion, definition,
@@ -34,7 +36,7 @@
 #                                one that must not build
 #
 # Two workers (the framework's docs/protocol.md §3):
-#   lsp   nil and nixfmt, on the document alone.
+#   lsp   nil and nixfmt, on the document alone, and the names of `lib' from a list.
 #   run   Nix's evaluator, on Run. Three outputs show one evaluation: the value, the value as JSON,
 #         the derivations in it. A fourth shows the expression as Nix parses it, while the reader types.
 # The run worker starts one more worker for each evaluation, evaluator.js: Nix holds its thread until
@@ -60,7 +62,9 @@
 let
   root = ../../languages/nix;
   sources = lib.fileset.unions [
-    (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+    (lib.fileset.fileFilter (
+      f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix "-gen.ts" f.name
+    ) root)
     ../../languages/answers.ts
     ../../languages/command.ts
     ../../languages/command-worker.ts
@@ -188,6 +192,7 @@ let
         nix-grammar
         nix-language-server
         nix-language-server-notices
+        nix-library-names
         nix-nixpkgs-lib
         nix-workers
         ;
@@ -288,6 +293,11 @@ let
                   "nil.wasm"
                   "nixfmt.wasm"
                   "config.json"
+                  # Comes when an expression first names `lib' (D189).
+                  {
+                    path = "library-names.json";
+                    lazy = true;
+                  }
                 ];
                 policy = "wasm";
               }
@@ -351,6 +361,7 @@ let
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "nix" ])} $out/nix.tmLanguage.LICENSE
         cp ${inputs.nixpkgs}/COPYING $out/nixpkgs-lib.LICENSE
         cp ${library} $out/library.json
+        cp ${nix-library-names} $out/library-names.json
         cp ${pkgs.writeText "config.json" (builtins.toJSON { inherit version; })} $out/config.json
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
@@ -510,6 +521,31 @@ in
           absent maintainers/computed-team-list.nix "a page has nixpkgs' library without the list of teams"
         '';
 
+        nix-library-names =
+          pkgs.runCommand "nix-library-names.json"
+            {
+              nativeBuildInputs = [
+                native
+                pkgs.nodejs_24
+              ];
+            }
+            ''
+              export HOME=$TMPDIR NIX_STATE_DIR=$TMPDIR/state NIX_PATH=nixpkgs=${config.packages.nix-nixpkgs-lib}
+              # The names that `lib' has only to warn of them do so here.
+              nix-instantiate --store dummy:// --eval --strict --json ${root + "/names.nix"} > names.json 2> warnings \
+                || { cat warnings >&2; exit 1; }
+              nix __dump-language > language.json
+              node ${
+                lib.fileset.toSource {
+                  inherit root;
+                  fileset = lib.fileset.unions [
+                    (root + "/names.ts")
+                    (root + "/names-gen.ts")
+                  ];
+                }
+              }/names-gen.ts names.json language.json $out
+            '';
+
         nix-workers = config.npmTask {
           name = "nix-workers";
           files = [ sources ];
@@ -539,10 +575,10 @@ in
             contains = "(https://nix.dev/manual/nix/latest/language/string-interpolation.html#";
           };
           completion = {
-            text = "let numbers = [ 1 2 ]; in builtins.length num\n";
+            text = "with import <nixpkgs/lib>; mapA\n";
             line = 0;
-            character = 45;
-            label = "numbers";
+            character = 31;
+            label = "mapAttrs";
           };
           definition = {
             text = "let\n  double = x: x * 2;\nin\ndouble 4\n";
