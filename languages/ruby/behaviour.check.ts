@@ -543,6 +543,24 @@ await check("hover gives signatures, documentation and types", async () => {
     assert.ok(shown.includes(signature), `${text}: ${shown}`);
     assert.match(shown.split("```").at(-1) ?? "", documentation, text);
   }
+  // A class or a module of Ruby, also where the text opens it again, does not parse, or makes one from it.
+  for (const [text, name, documentation] of [
+    ["Stru|ct.new(:a)", "Struct", /create simple classes/],
+    ["Pair = Stru|ct.new(:a)", "Struct", /create simple classes/],
+    ["Stru|ct.new(:a)\nif (", "Struct", /create simple classes/],
+    ["class Str|ing\n  def twice = self * 2\nend", "String", /sequence of bytes/],
+    ["Compa|rable", "Comparable", /may be ordered/],
+    ["File::St|at", "File::Stat", /file/],
+  ] as const) {
+    const shown = (await hover(text)) ?? "";
+    assert.ok(shown.includes(`: singleton(${name})`), `${text}: ${shown}`);
+    assert.match(shown.split("```").at(-1) ?? "", documentation, text);
+  }
+  // One of the text's own by the same name has nothing of Ruby's.
+  assert.equal(
+    await hover("module M\n  class Set\n  end\nend\nM::S|et.new"),
+    "```ruby\nSet: singleton(M::Set)\n```",
+  );
   assert.match((await hover("puts Math.sq|rt(4)")) ?? "", /Math\.sqrt: .*Float.*square/s);
   assert.match((await hover('count = "a b".split.size\nputs cou|nt')) ?? "", /count: Integer/);
   assert.match(

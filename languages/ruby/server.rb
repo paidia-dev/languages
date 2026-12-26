@@ -119,9 +119,14 @@ module Playground
         return if signatures.nil?
         return code(signatures.map { "#{name}: #{_1}" }.join("\n")) + prose(definition&.comments)
       end
-      return code("#{word}: #{shown}") + prose(class_comments(word)) if shown
-      comments = class_comments(word)
-      code(word) + prose(comments) if comments
+      # The class that TypeProf found: one of the text's own may have the name of one of Ruby's.
+      type = shown[/\Asingleton\(([\w:]+)/, 1] if shown && word.match?(/\A[A-Z]/)
+      # It finds none in a text that does not parse, and for the name in `Struct.new(:a)` the class that this makes.
+      if node.is_a?(Prism::ConstantReadNode) && type&.split("::")&.last != word && !names_in(text).key?(word) &&
+          (comments = class_comments(word))
+        return code("#{word}: singleton(#{word})") + prose(comments)
+      end
+      code("#{word}: #{shown}") + prose(class_comments(type)) if shown
     end
 
     # The ranges at which the text itself defines the name at the position.
@@ -479,9 +484,9 @@ module Playground
       # A site's library may name a class or a module that no signature here has.
     end
 
+    # What the signatures say of a class or a module, each of which may open it again.
     def class_comments(name)
-      return unless name.match?(/\A[A-Z]/)
-      $raw_rbs_env.class_decls[type_name(name)]&.decls&.filter_map { _1.decl.comment }
+      $raw_rbs_env.class_decls[type_name(name)]&.each_decl&.filter_map(&:comment) if name
     end
 
     # A type without the `::` before each name.
