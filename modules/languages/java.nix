@@ -27,7 +27,9 @@
 #
 # Two workers (the framework's docs/protocol.md §3), each with the module:
 #   lsp   javac's errors and warnings, with their ranges. teavm-javac has no API
-#         for javac's trees and types, so neither hover nor completion is served.
+#         for javac's trees and types, so hover is not served, and completion has the
+#         names of classes and what follows one (`Math.'), from a list of the class
+#         library made in the build (languages/class-names-gen.ts).
 #   run   `run': javac, TeaVM, and the program's own WebAssembly module, with
 #         stdin and arguments. `check': the same with the page's tests, in JUnit
 #         5's form (languages/java/check.ts). `bytecode': what javac made, as `javap -c -p'
@@ -172,6 +174,11 @@ let
                   "lsp.js"
                   "compiler.wasm"
                   "sdk.bin"
+                  # Comes with the first completion (D189).
+                  {
+                    path = "class-names.json";
+                    lazy = true;
+                  }
                 ];
                 inherit probes;
                 policy = "eval";
@@ -355,6 +362,8 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            ../../languages/class-names.ts
+            ../../languages/class-names-gen.ts
             ../../languages/ended.ts
             (root + "/junit")
             tests.shared
@@ -363,6 +372,11 @@ in
             ${pkgs.unzip}/bin/unzip -q -j ${compiler.deobfuscator} \
               org/teavm/backend/wasm/deobfuscator.wasm -d $TMPDIR/deobfuscator
             node languages/java/build.ts $TMPDIR/workers ${compiler} $TMPDIR/deobfuscator/deobfuscator.wasm
+            for module in ${jdk}/lib/openjdk/jmods/java.*.jmod; do
+              ${jdk}/bin/jmod list $module
+            done > $TMPDIR/jdk-files
+            node languages/class-names-gen.ts java $TMPDIR/workers/class-names.json $TMPDIR/workers/sdk.bin \
+              $TMPDIR/jdk-files
           '';
           installPhase = ''
             cp -r $TMPDIR/workers $out
@@ -391,9 +405,15 @@ in
       };
 
       checks = {
-        # The kit's probe: a type error. teavm-javac offers no hover and no completion.
+        # The kit's probe: a type error. teavm-javac offers no hover.
         "${id}-conformance" = cp.checkLanguage pkgs package {
           diagnostic.text = "void main() {\n    int n = \"one\";\n}\n";
+          completion = {
+            text = "void main() {\n    IO.println(Math.ma);\n}\n";
+            line = 1;
+            character = 22;
+            label = "max";
+          };
         };
         "${id}-input" = config.npmTask {
           name = "java-input";

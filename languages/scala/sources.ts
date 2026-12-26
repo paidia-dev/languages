@@ -3,6 +3,7 @@
  * `Main.scala`, the site's own code beside it, and the compiler's diagnostics as LSP's.
  */
 import type { Diagnostic } from "@paidia/worker";
+import type { Visible } from "../class-names.ts";
 import type { ForkDiagnostic, SourceFile } from "./compiler.ts";
 
 /** The document's file name, as diagnostics name it. */
@@ -13,6 +14,15 @@ export const sources = (text: string, own: readonly SourceFile[] = []): SourceFi
   ...own,
   { path: MAIN, content: text },
 ];
+
+/** What a program sees of the class library without an import. */
+export const VISIBLE: Visible = {
+  noCode:
+    /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|"""[\s\S]*?"""+|"(?:\\.|[^"\\\n])*"|'(?:\\.[^'\n]*|[^'\\\n])'/g,
+  packages: () => ["scala", "java.lang"],
+  nested: true,
+  importing: (name) => `import ${name}`,
+};
 
 /** A fork diagnostic as LSP's; positions from 0 in both. */
 export function toLsp(d: ForkDiagnostic): Diagnostic {

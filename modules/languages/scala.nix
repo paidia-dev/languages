@@ -43,7 +43,9 @@
 # worker (BrowserIDEWorker, inside the compiler's module) behind a small bridge
 # (languages/scala/compiler.ts):
 #   lsp   `compile': the compiler's errors and warnings, with their ranges. The
-#         fork offers no hover and no completion, so neither is served.
+#         fork offers no hover, so it is not served, and no completion: that has the names of
+#         classes and what follows one (`List.'), from a list made in the build
+#         (languages/class-names-gen.ts).
 #   run   `run': compile, find the entry point, link with Scala.js to an ES
 #         module, import it from a blob: URL; what it prints, or the
 #         diagnostics, or the exception with its line. The arguments are `main's; there is no
@@ -238,7 +240,16 @@ let
               {
                 runtime = "wasm";
                 entry = "lsp.js";
-                files = [ "lsp.js" ] ++ compilerFiles ++ libraryFiles [ ".jar" ];
+                files = [
+                  "lsp.js"
+                  # Comes with the first completion (D189).
+                  {
+                    path = "class-names.json";
+                    lazy = true;
+                  }
+                ]
+                ++ compilerFiles
+                ++ libraryFiles [ ".jar" ];
                 inherit probes;
                 policy = "wasm";
               }
@@ -467,6 +478,9 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            ../../languages/class-names.ts
+            ../../languages/class-names-gen.ts
+            ../../languages/java/bytecode.ts
             ../../languages/libraries.ts
           ];
           # The class path's jars repacked without compression (the transfer is
@@ -498,6 +512,11 @@ in
             pack scala-library.jar
             unpack scalajs-library.jar
             pack scalajs-library.jar
+            (
+              cd $TMPDIR/workers
+              node $OLDPWD/languages/class-names-gen.ts scala class-names.json \
+                scala-runtime-ir.zip rt.jar scala-library.jar
+            )
           '';
           installPhase = ''
             cp -r $TMPDIR/workers $out
@@ -521,9 +540,15 @@ in
       };
 
       checks = {
-        # The kit's probe: a type error. The fork offers no hover and no completion.
+        # The kit's probe: a type error. The fork offers no hover.
         "${id}-conformance" = cp.checkLanguage pkgs package {
           diagnostic.text = "@main def main(): Unit =\n  val n: Int = \"one\"\n  println(n)\n";
+          completion = {
+            text = "@main def main(): Unit =\n  println(Math.ma)\n";
+            line = 1;
+            character = 17;
+            label = "max";
+          };
         };
         "${id}-run" = config.npmTask {
           name = "scala-run";
@@ -543,7 +568,7 @@ in
               println(s"''${shown.length}: ''${shown.plainText}")
           '';
           prints = "16: Dear Ada, hello!\n";
-          # The fork offers neither.
+          # The fork offers no hover, and the list of names is of Scala's own library.
           hover = { };
           completion = { };
           missing = {

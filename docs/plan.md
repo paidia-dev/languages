@@ -1205,9 +1205,9 @@ Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
   The spec skips WebKit; the package's description says Safari cannot run it yet. No probe
   tells speed, and the package does not look at the browser's name. A WebKit bug with the
   fork's bundle as its reproducer is the author's to file.
-- **Not offered.** The fork gives no hover and no completion, so neither is served. No
-  standard input: the fork replays the program with each new line and echoes it, which is not
-  a terminal; a program that reads it ends with a line that says so. Numbers print as Scala.js
+- **Not offered.** The fork gives no hover and no completion: hover is not served, and completion is of
+  class names alone (L93). No standard input: the fork replays the program with each new line and
+  echoes it, which is not a terminal; a program that reads it ends with a line that says so. Numbers print as Scala.js
   prints them (`2.0` as `2`). A quoted macro of the reader's own cannot be used: Scala 3 calls
   a macro only from another file, and the package compiles the one document (a page's setup is
   put in it too). The standard library's macros work (the `f` interpolator of the example "An
@@ -2149,8 +2149,8 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
   gets the same sentence, with the place that calls it. For a method that a class of Java's lacks
   here, javac's words are kept, since a misspelt one looks the same, and a second sentence says
   that it may be missing here only.
-- **No hover and no completion:** teavm-javac gives javac's diagnostics and class files, and no
-  access to its trees and types (on its roadmap).
+- **No hover, and completion of class names alone** (L93): teavm-javac gives javac's diagnostics and
+  class files, and no access to its trees and types (on its roadmap).
 - **V8 13.6 and 14.6 miscompile the module** (Node.js 24 and 26): once V8 has optimized it, a
   link traps, and so does each after it, on a new compiler too. It takes two optimizations
   together, and is gone without either (`--no-turboshaft-wasm-load-elimination`,
@@ -5941,3 +5941,9 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   builtin that `lib` passes on (`library-names.json`, 347 kB, 90 kB compressed). The file comes when an
   expression first names `lib`. An expression that makes a `lib` of its own gets none of them,
   and a name that the text binds, or that every expression has (`map`), keeps nil's answer.
+- **Java and Scala complete class names,** with the import that one needs, and what follows a class name:
+  `Math.`, `Map.Entry.`, a package in an `import`. Their compilers offer no completion in the browser, so
+  the build lists the classes of the library that a program is compiled against, with the public members
+  of each (`class-names.json`, 19 kB compressed for Java, 59 kB for Scala; it comes with the first
+  request). A name that is not there here is not offered. Nothing is offered after a value (`"a".`):
+  that needs its type.

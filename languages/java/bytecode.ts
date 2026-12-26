@@ -98,7 +98,7 @@ const PAIRS: Record<number, string> = {
   18: "InvokeDynamic",
 };
 
-class Reader {
+export class Reader {
   at = 0;
   private readonly view: DataView;
   constructor(bytes: Uint8Array) {
@@ -158,7 +158,7 @@ function floating(value: number, single: boolean): string {
   return `${mantissa}E${Number(exponent)}`;
 }
 
-function constants(read: Reader): (Constant | undefined)[] {
+export function constants(read: Reader): (Constant | undefined)[] {
   const count = read.u2();
   const pool: (Constant | undefined)[] = [undefined];
   while (pool.length < count) {

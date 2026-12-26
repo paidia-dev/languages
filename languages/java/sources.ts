@@ -10,6 +10,7 @@
  * from the reader's first, and is `Hidden.java`'s when it is one of the page's.
  */
 import type { Diagnostic } from "@paidia/worker";
+import type { Visible } from "../class-names.ts";
 import { MISSING } from "./missing.ts";
 
 export const MAIN = "Main.java";
@@ -35,9 +36,9 @@ const SEVERITY: Record<string, 1 | 2> = { error: 1, warning: 2 };
 /** The files of a program that is the document alone. */
 export const sources = (text: string): SourceFile[] => [{ path: MAIN, text }];
 
-/** Comments, and what stands between quotes: no code. */
+/** Comments, and what stands between quotes, also before the second is typed: no code. */
 export const NO_CODE =
-  /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g;
+  /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'/g;
 const MODIFIERS =
   /^(?:@[\w.]+(?:\s*\([\s\S]*?\))?\s*|(?:public|private|protected|static|final|abstract|sealed|non-sealed|strictfp)\s+)*/;
 
@@ -58,6 +59,38 @@ export function declarations(text: string): { said: string; start: number; end: 
   }
   return found;
 }
+
+/** What a program sees of the class library: in a compact source file all of `java.base` (JEP 512). */
+export const VISIBLE: Visible = {
+  noCode: NO_CODE,
+  packages: (text) =>
+    isCompact(text) || /^\s*import\s+module\s+java\.base\s*;/m.test(text)
+      ? [
+          "java.lang",
+          "java.util",
+          "java.util.function",
+          "java.util.stream",
+          "java.io",
+          "java.math",
+          "java.net",
+          "java.nio",
+          "java.nio.charset",
+          "java.nio.file",
+          "java.text",
+          "java.time",
+          "java.time.chrono",
+          "java.time.format",
+          "java.time.temporal",
+          "java.util.concurrent",
+          "java.util.concurrent.atomic",
+          "java.util.random",
+          "java.util.regex",
+          "java.util.zip",
+        ]
+      : ["java.lang"],
+  nested: false,
+  importing: (name) => `import ${name};`,
+};
 
 /** Whether a file is a compact source file: a method or a field stands outside of any class. */
 export const isCompact = (text: string): boolean =>

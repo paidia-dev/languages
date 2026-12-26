@@ -2,7 +2,9 @@
  * The language worker of the Scala package: diagnostics from the Scala 3 compiler itself (the
  * fork's WebAssembly build, ./compiler.ts), which compiles the document after each change and
  * gives its errors and warnings with their ranges. The fork offers no hover and no completion
- * (Metals and the presentation compiler are not built for the browser), so neither is served.
+ * (Metals and the presentation compiler are not built for the browser): hover is not served, and
+ * completion is of the names of classes and what follows one, from a list (../class-names.ts), which
+ * comes with the first request.
  *
  * A compile takes about half a second once the compiler is warm, the first one several seconds
  * (the class path is read): a change waits 300 ms for the next, and a check always takes the
@@ -11,9 +13,10 @@
  * wait for its listener (the framework's docs/protocol.md §3.1).
  */
 import { serve, type Server } from "@paidia/worker";
+import { completer } from "../class-names.ts";
 import { load, type Scala } from "./compiler.ts";
 import { explain, loadSite, type Site } from "./site.ts";
-import { documentDiagnostics, sources } from "./sources.ts";
+import { documentDiagnostics, sources, VISIBLE } from "./sources.ts";
 
 const DEBOUNCE_MS = 300;
 
@@ -22,6 +25,8 @@ function start(scala: Scala, { libraries, own }: Site): Server {
   return {
     name: "scala",
     version: scala.version,
+    capabilities: { completionProvider: { triggerCharacters: ["."] } },
+    ...completer(VISIBLE),
     diagnose: async (document) => {
       newest.set(document.uri, document.version);
       await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
