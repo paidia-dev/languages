@@ -93,6 +93,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Gleam contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# A patch of Chibi-Scheme (BSD-3-Clause).
+[[annotations]]
+path = "languages/scheme/chibi.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "Alex Shinn"
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # A patch of gopls and golang.org/x/tools (BSD-3-Clause).
 [[annotations]]
 path = "modules/languages/_go/*.patch"

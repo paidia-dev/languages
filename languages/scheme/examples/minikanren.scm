@@ -1,6 +1,6 @@
 ; miniKanren, a small language for relational programming. A relation has no inputs or outputs:
 ; ask for whichever part is not known. This is faster-miniKanren.
-(import (faster-minikanren))
+(import (scheme base) (faster-minikanren))
 
 ; An interpreter of a small Scheme, as a relation between an expression and its value.
 (defrel (evalo expr val)

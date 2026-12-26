@@ -1,7 +1,7 @@
-(import (scheme base) (scheme write))
+(import (scheme base) (scheme write) (scheme process-context))
 
-;; Standard input and the arguments are the fields below the code (`inputs`);
-;; `command-line` is there without an import.
+;; Greets the name in the input, then shows the arguments. The first of
+;; `(command-line)` is the program's own name.
 (define line (read-line))
 (define name (if (or (eof-object? line) (string=? line "")) "world" line))
 (display "Hello, ")

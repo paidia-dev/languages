@@ -16,7 +16,7 @@ if (!dir || !source) throw new Error("usage: minikanren.check.ts <package-dir> <
 
 /** The project's `test` macro and its `printf`, with the failures counted. */
 const HARNESS = `
-(import (faster-minikanren) (faster-minikanren numbers) (scheme write))
+(import (scheme base) (scheme write) (faster-minikanren) (faster-minikanren numbers))
 (define passed 0)
 (define failed 0)
 (define (printf . arguments) #f)

@@ -5,11 +5,12 @@
  * `run` reads the whole program first. If the reader finds an error (an
  * unclosed parenthesis, an unterminated string) nothing runs: the errors are
  * the output. Otherwise each top-level form is evaluated in order in a fresh
- * environment, as a read-eval-print loop does: what the form writes is
- * printed, then its value as `=> value` unless it has none (a `define`, a
- * `display`) or the form is in the page's hidden lines. An error ends the run
- * with its message on stderr, status `error` and a diagnostic at the form that
- * failed. `(exit)` ends it, and its
+ * environment, as a read-eval-print loop does: what the form writes is shown
+ * as it writes it, then its values as `=> value`, one a line, unless it has none
+ * (a `define`, a `display`) or the form is in the page's hidden lines. A program
+ * that begins with an `import` has only what it imports. An error ends the run:
+ * its message with the procedure and the line, and the calls that led there, on
+ * stderr, status `error` and a diagnostic at that line. `(exit)` ends it, and its
  * code decides the status. The reader's input text is what `(read-line)` and
  * the like read from the current input port, and their arguments follow
  * `main.scm` in `(command-line)`. An `import` finds the libraries a site added
@@ -30,22 +31,18 @@ import { serve, type Server } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
 import { endedWith } from "../ended.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
-import { type Chibi, startChibi } from "./chibi.ts";
+import { type Answer, type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
 import type { SchemeLibrary } from "./library.ts";
-import { definitions, isDeclaration } from "./program.ts";
-import { atoms, type Datum, Lines, type Read, read } from "./reader.ts";
-import { importHint, learn } from "./standard.ts";
+import { definitions, firstImport, isDeclaration, missingImport } from "./program.ts";
+import { type Datum, Lines, type Read, read } from "./reader.ts";
+import { learn } from "./standard.ts";
 
 const CODE = "application/vnd.playground.code+json";
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
 const TESTS = "tests.scm";
 
-const stdout = (text: string): Item => ({
-  kind: "text/x-ansi",
-  data: { stream: "stdout", text },
-});
 const stderr = (text: string): Item => ({
   kind: "text/x-ansi",
   data: { stream: "stderr", text },
@@ -63,14 +60,60 @@ const marks = (found: { range: Range; message: string }[]): Item => ({
 const unread = ({ errors }: Read, lines: Lines) =>
   errors.map((e) => ({ range: lines.range(e), message: e.message }));
 
-/** The import that a form with an undefined variable lacks, if a library here has a name it uses. */
-function missingImport(form: Datum, program: readonly Datum[], text: string): string | undefined {
-  const own = new Set(program.flatMap((f) => definitions(f).map(({ atom }) => atom.text)));
-  for (const { atom, quoted } of atoms(form)) {
-    const hint = quoted || own.has(atom.text) ? undefined : importHint(atom.text, text);
-    if (hint) return hint;
+/** The form whose evaluation failed: what to say, and where. */
+interface Failure {
+  message: string;
+  /** What Chibi was at, in the text of the program. */
+  at: Datum;
+  /** The calls that led there, by line from 0, the innermost first; `[0]` is the place itself. */
+  calls: { name?: string; line: number }[];
+}
+
+/** The outermost datum that starts on a line. */
+function startingAt(line: number, data: readonly Datum[], lines: Lines): Datum | undefined {
+  for (const datum of data) {
+    if (lines.position(datum.start).line === line) return datum;
+    if (lines.position(datum.end).line < line) continue;
+    const inner = datum.type === "list" ? datum.items : datum.type === "quoted" && datum.datum;
+    const found = inner && startingAt(line, Array.isArray(inner) ? inner : [inner], lines);
+    if (found) return found;
   }
   return undefined;
+}
+
+/** What to say of `form` of the program `forms`, which ended with `error` in `scheme`. */
+function explain(
+  scheme: Chibi,
+  { error = "", calls = [] }: Answer,
+  form: Datum,
+  forms: readonly Datum[],
+  text: string,
+  lines: Lines,
+): Failure {
+  const own = calls.map(({ line, ...call }) => ({ ...call, line: line - 1 }));
+  const [first = { line: lines.position(form.start).line }] = own;
+  const at = startingAt(first.line, forms, lines) ?? form;
+  const around = forms.find((f) => f.start <= at.start && at.end <= f.end) ?? form;
+  // What a macro prints when the form is expanded once more is for nobody.
+  scheme.onPrint(() => {});
+  const hint = missingImport(scheme, error, around, text);
+  return {
+    message: hint ? `${error}. ${hint}` : error,
+    at,
+    calls: own.length > 0 ? own : [first],
+  };
+}
+
+/** The calls shown of a long way there: its two ends. */
+const [INNER, OUTER] = [8, 3];
+
+/** The error in words: `Error in f (line 2): …`, and a line for each call that led there. */
+function report({ message, calls }: Failure, place: (line: number) => string): string {
+  const [at, ...from] = calls;
+  const where = `Error${at?.name ? ` in ${at.name}` : ""} (${place(at?.line ?? 0)}): ${message}`;
+  const led = from.map((c) => `  called from ${c.name ? `${c.name}, ` : ""}${place(c.line)}`);
+  if (led.length > INNER + OUTER + 1) led.splice(INNER, led.length - INNER - OUTER, "  …");
+  return `${[where, ...led].join("\n")}\n`;
 }
 
 /** `strings` as the list Scheme's reader takes: a string literal for each. */
@@ -112,7 +155,7 @@ async function start(): Promise<Server> {
     name: "scheme",
     reset() {},
     produce: {
-      async run({ document: { text, firstLine }, emit, signal, stdin, argv }) {
+      async run({ document: { text, firstLine }, print, signal, stdin, argv }) {
         // The document may start with the page's hidden lines: the reader's are counted from 1.
         const place = (line: number) =>
           line < firstLine ? `line ${line + 1} of the setup` : `line ${line - firstLine + 1}`;
@@ -134,47 +177,36 @@ async function start(): Promise<Server> {
         const scheme = await take();
         scheme.call("i", stdin ?? "");
         scheme.call("v", schemeList(argv ?? []));
-        scheme.call("r");
+        scheme.call("r", firstImport(text, forms));
         // Whether what is printed so far ends inside a line: a value starts on a new one.
         let inLine = false;
+        const show = (stream: "stdout" | "stderr", printed: string) => {
+          print(stream, printed);
+          inLine = !printed.endsWith("\n");
+        };
+        scheme.onPrint(show);
         for (const form of forms) {
           if (signal.aborted) return "error";
-          const answer = scheme.call("e", text.slice(form.start, form.end));
           const { line } = lines.position(form.start);
-          let printed = answer.out ?? "";
-          if (answer.value !== undefined && line >= firstLine) {
-            if (printed === "" ? inLine : !printed.endsWith("\n")) printed += "\n";
-            printed += `=> ${answer.value}\n`;
-          }
-          if (printed !== "") {
-            emit([stdout(printed)]);
-            inLine = !printed.endsWith("\n");
-          }
-          if (answer.err) {
-            emit([stderr(answer.err)]);
-            inLine = false;
-          }
+          const answer = scheme.eval("main.scm", line + 1, text.slice(form.start, form.end));
           if (answer.error !== undefined) {
-            const hint = answer.error.startsWith("undefined variable")
-              ? missingImport(form, forms, text)
-              : undefined;
-            const message = hint ? `${answer.error}. ${hint}` : answer.error;
+            const failure = explain(scheme, answer, form, forms, text, lines);
             return {
               status: "error",
               items: [
-                ending(`Error (${place(line)}): ${message}\n`),
-                marks([{ range: lines.range(form), message }]),
+                ending(report(failure, place)),
+                marks([{ range: lines.range(failure.at), message: failure.message }]),
               ],
             };
           }
           if (answer.exit !== undefined) {
             return answer.exit === 0
               ? "ok"
-              : {
-                  status: "error",
-                  items: [ending(`${endedWith(answer.exit)}\n`)],
-                };
+              : { status: "error", items: [ending(`${endedWith(answer.exit)}\n`)] };
           }
+          if (line < firstLine) continue;
+          for (const value of answer.values ?? [])
+            show("stdout", `${inLine ? "\n" : ""}=> ${value}\n`);
         }
         return "ok";
       },
@@ -212,24 +244,25 @@ async function start(): Promise<Server> {
 
         const scheme = await take();
         scheme.onReport((text) => report.write(text));
-        scheme.call("r");
+        scheme.call("r", firstImport(text, program.forms));
         for (const form of program.forms) {
           if (signal.aborted) return "error";
-          const { error, exit } = scheme.call("e", text.slice(form.start, form.end));
-          if (exit !== undefined) return wrong(ended(exit));
-          if (error === undefined) continue;
-          const hint = error.startsWith("undefined variable")
-            ? missingImport(form, program.forms, text)
-            : undefined;
-          const message = hint ? `${error}. ${hint}` : error;
-          return { status: "error", items: [marks([{ range: lines.range(form), message }])] };
+          const { line } = lines.position(form.start);
+          const answer = scheme.eval("main.scm", line + 1, text.slice(form.start, form.end));
+          if (answer.exit !== undefined) return wrong(ended(answer.exit));
+          if (answer.error === undefined) continue;
+          const { at, message } = explain(scheme, answer, form, program.forms, text, lines);
+          return { status: "error", items: [marks([{ range: lines.range(at), message }])] };
         }
+        scheme.call("m");
         for (const form of tests.forms) {
           if (signal.aborted) return "error";
-          const { error, exit } = scheme.call("t", given.slice(form.start, form.end));
+          const { line: at } = testLines.position(form.start);
+          const { error, exit } = scheme.eval(TESTS, at + 1, given.slice(form.start, form.end));
           const why = exit === undefined ? error : ended(exit);
           // What the heap or the stack had no room for ends a test without a word of its own.
           if (why !== undefined && !report.stop(why)) return wrong(line(form.start) + why);
+          if (scheme.over) return "error";
         }
         return checks.close(TESTS);
       },
@@ -248,8 +281,12 @@ async function start(): Promise<Server> {
             items: [{ kind: "text/plain", data: "Put the cursor in a top-level form." }],
           };
 
-        const scheme = await next;
-        scheme.call("r");
+        let scheme = await next;
+        if (scheme.over) {
+          next = begin();
+          scheme = await next;
+        }
+        scheme.call("r", firstImport(text, forms));
         const names = new Set<string>();
         for (const form of forms) for (const { atom } of definitions(form)) names.add(atom.text);
         scheme.call("d", [...names].join("\n"));
@@ -260,7 +297,8 @@ async function start(): Promise<Server> {
           if (form.type === "list" && !form.closed) continue;
           const source = text.slice(form.start, form.end);
           const target = targets.includes(form);
-          if (isDeclaration(form)) scheme.call("s", source);
+          if (scheme.over) break;
+          if (isDeclaration(form)) scheme.eval("main.scm", 1, source);
           if (!target) continue;
           if (isDeclaration(form)) {
             items.push(codeItem(source, form, lines));

@@ -72,6 +72,25 @@ FAIL broken: an error outside of a test: car: not a pair: ()
 ok last`,
   },
   {
+    name: "a program that begins with an import leaves the tests what the standard has",
+    code: `(import (scheme base))
+(define (area r) (* r r))
+(define (square x) (list 'mine x))
+`,
+    tests: `(import (chibi test))
+(test "root" 3 (sqrt (area 3)))
+(test "chars" #\\A (char-upcase #\\a))
+(test "the reader's own" '(mine 2) (square 2))
+`,
+    gives: "ok\nok root\nok chars\nok the reader's own",
+  },
+  {
+    name: "also one that imports no definitions",
+    code: "(import (scheme write))\n(display 1)\n",
+    tests: `(import (chibi test))\n(define (one) 1)\n(test "list" '(1) (list (one)))\n`,
+    gives: "ok\nok list",
+  },
+  {
     name: "a test that never ends is stopped at the limit; those before it are told",
     code: "(define (total) (total))\n",
     tests: '(import (chibi test))\n(test-group "t" (test "first" 1 1) (test "loops" 1 (total)))\n',

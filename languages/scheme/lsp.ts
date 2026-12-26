@@ -12,9 +12,8 @@
  * error at the form, and a global name that is used and defined nowhere is a
  * warning at the name. A macro whose transformer is a procedure
  * (`er-macro-transformer`) would run the program's own code, so a form that
- * defines or uses one is left alone (`procedural`, program.ts). Each analysis
- * gives up after two seconds, so that a macro that never stops expanding
- * does not hang the worker.
+ * defines or uses one is left alone, and so is one that uses any macro of the
+ * program, which might never stop expanding (`prepare`, program.ts).
  *
  * Hover and completion know the names the program defines, those of R7RS and,
  * where the program imports them, those of miniKanren (`standard.ts`) and of
@@ -31,11 +30,12 @@ import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { type Chibi, startChibi } from "./chibi.ts";
 import DRIVER from "./driver.scm?raw";
 import type { SchemeLibrary } from "./library.ts";
-import { definitions, prepare } from "./program.ts";
-import { type Atom, atomAt, atoms, type Datum, Lines, read } from "./reader.ts";
+import { definitions, headOf, missingImport, prepare } from "./program.ts";
+import { type Atom, atomAt, atoms, type Datum, Lines, marks, read } from "./reader.ts";
 import { importHint, learn, type Standard, STANDARD, standard } from "./standard.ts";
 
-let chibi: Chibi | undefined;
+/** The interpreter, or a new one where a document has ended it. */
+let interpreter: () => Promise<Chibi>;
 /** What a site's libraries define, by the name a program imports: `(greeting polite)`. */
 const modules = new Map<string, Standard[]>();
 
@@ -49,7 +49,13 @@ async function start() {
       held.flatMap((l) => l.names).filter((entry) => entry.library === name),
     );
   const files = Object.assign({}, ...held.map((l) => l.files));
-  chibi = await startChibi(DRIVER, files, available(libraries));
+  const begin = () => startChibi(DRIVER, files, available(libraries));
+  let current = begin();
+  interpreter = async () => {
+    if ((await current).over) current = begin();
+    return current;
+  };
+  await current;
 }
 self.playground.starting(start());
 
@@ -57,7 +63,7 @@ const SOURCE = "scheme";
 const ERROR = 1;
 const WARNING = 2;
 
-function diagnose(document: TextDocument): Diagnostic[] {
+async function diagnose(document: TextDocument): Promise<Diagnostic[]> {
   const { text } = document;
   const lines = new Lines(text);
   const { forms, errors } = read(text);
@@ -67,20 +73,30 @@ function diagnose(document: TextDocument): Diagnostic[] {
     message: e.message,
     source: SOURCE,
   }));
-  if (!chibi) return found;
 
+  const chibi = await interpreter();
   const prepared = prepare(chibi, text, forms);
-  for (const [form, message] of prepared.errors)
+  // Where an import failed, the names it would have given say nothing new.
+  const imported = ![...prepared.errors.keys()].some((form) => headOf(form) === "import");
+  for (const [form, error] of prepared.errors) {
+    const hint = imported ? missingImport(chibi, error, form, text) : undefined;
+    const message = hint ? `${error}. ${hint}` : error;
     found.push({ range: lines.range(form), severity: ERROR, message, source: SOURCE });
+  }
   for (const [form, names] of prepared.unbound) {
-    const unbound = new Set(names);
-    for (const { atom, quoted } of atoms(form)) {
-      if (quoted || !unbound.has(atom.text)) continue;
-      const hint = importHint(atom.text, text);
+    const used = [
+      ...[...atoms(form)]
+        .filter((a) => !a.quoted)
+        .map(({ atom }) => ({ ...atom, name: atom.text })),
+      ...marks(form),
+    ];
+    for (const { name, ...at } of used) {
+      if (!names.includes(name)) continue;
+      const hint = imported ? importHint(name) : undefined;
       found.push({
-        range: lines.range(atom),
+        range: lines.range(at),
         severity: WARNING,
-        message: `${atom.text} is used but defined nowhere${hint ? `. ${hint}` : ""}`,
+        message: `${name} is used but defined nowhere${hint ? `. ${hint}` : ""}`,
         source: SOURCE,
       });
     }

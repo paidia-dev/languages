@@ -10,8 +10,8 @@
 #   checks.scheme-conformance    the conformance kit: a diagnostic, hover and
 #                                completion, every example, cancellation
 #   checks.scheme-input          a stdin line and an argument reach the program, no run shares
-#                                an interpreter, and an error's line is the reader's
-#                                (languages/scheme/input.check.ts)
+#                                an interpreter, errors with their calls, continuations, imports, a
+#                                full heap (languages/scheme/input.check.ts)
 #   checks.scheme-tests          a page's tests: their verdicts, an error, a loop
 #                                (languages/scheme/tests.check.ts)
 #   checks.scheme-minikanren     faster-miniKanren's own tests on the library
@@ -131,7 +131,7 @@ let
       };
       source = {
         name = "Scheme";
-        description = "Scheme (R7RS-small), run by Chibi-Scheme built to WebAssembly in your browser, with its standard libraries and miniKanren. Macro expansion, and syntax errors and unbound names as you type.";
+        description = "Scheme (R7RS-small), run by Chibi-Scheme built to WebAssembly in your browser, with its standard libraries and miniKanren. A program that begins with an import has only what it imports, as in a file; one without has all of R7RS. Macro expansion, and syntax errors and unbound names as you type.";
         aliases = [
           "r7rs"
           "chibi"
@@ -236,6 +236,8 @@ let
             name = "Input and arguments";
             path = "examples/input.scm";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
           }
           (tests.example "scm")
         ];
@@ -338,7 +340,10 @@ in
         scheme-input = config.npmTask {
           name = "scheme-input";
           full = true;
-          files = [ (root + "/input.check.ts") ];
+          files = [
+            (root + "/input.check.ts")
+            (root + "/../late-lines.check.ts")
+          ];
           script = "node languages/scheme/input.check.ts ${scheme}";
         };
 

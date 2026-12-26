@@ -2,12 +2,14 @@
  * Checks what a run gets and what it leaves: the reader's input (the `run`
  * output takes `stdin` and `argv`, and the program reads the first with
  * `read-line`, the second from `(command-line)`), an interpreter that no other
- * run has, and lines counted from the reader's first. Run by the `scheme-input`
- * check, under Node.js in the world the sandbox frame gives a worker:
+ * run has, lines counted from the reader's first, continuations, places of errors,
+ * what is imported, output that is seen before the program ends, and what the editor says of an
+ * import that is missing. Run by the `scheme-input` check, under Node.js in the world the sandbox frame gives a worker:
  *
  *   node languages/scheme/input.check.ts <package-dir>
  */
 import { startPackage } from "@paidia/core/conformance";
+import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: input.check.ts <package-dir>");
@@ -123,7 +125,135 @@ await expect(
   "error",
 );
 
+await expect(
+  "a continuation of an earlier form is resumed, as Chibi does it in a file",
+  () =>
+    stdout(
+      [
+        "(define again #f)",
+        "(define count 0)",
+        "(display (call/cc (lambda (k) (set! again k) 1)))",
+        "(set! count (+ count 1))",
+        "(if (< count 3) (again (+ count 1)))",
+        '(display "done")',
+      ].join("\n"),
+    ),
+  "12done",
+);
+await expect(
+  "an error names the procedure, its line, and the calls that led there",
+  () => stdout("(define (b x)\n  (car x))\n(define (a y)\n  (+ 1 (b y)))\n\n(+ 1\n   (a 5))\n"),
+  "Error in b (line 2): car: not a pair: 5\n  called from a, line 4\n  called from line 6\n",
+  "error",
+);
+await expect(
+  "the arguments' library is imported in silence",
+  () => stdout("(import (scheme base) (scheme process-context))\n(car (command-line))\n"),
+  '=> "main.scm"\n',
+);
+await expect(
+  "a program that begins with an import has what it imports",
+  () => stdout("(import (scheme base))\n(display 1)\n"),
+  "Error (line 2): undefined variable: display. (import (scheme write)) defines display\n",
+  "error",
+);
+/** Forms that need `(scheme base)`, after an import that is not it: Chibi's error, and the name. */
+const WITHOUT_BASE = [
+  ["(write '())", "empty application in source: ()", "quote"],
+  ["(write 'a)", "undefined variable: a", "quote"],
+  ["(write '(1 2))", "non procedure application: 1", "quote"],
+  ["(define f (lambda () 1))", "empty application in source: ()", "define"],
+] as const;
+for (const [form, error, name] of WITHOUT_BASE)
+  await expect(
+    `and ${form} says that \`${name}\` is not`,
+    () => stdout(`(import (scheme write))\n${form}\n`),
+    `Error (line 2): ${error}. (import (scheme base)) defines ${name}\n`,
+    "error",
+  );
+await expect(
+  "a name left out of an import of its library too",
+  () => stdout("(import (only (scheme base) +))\n(+ 1 (- 3 1))\n"),
+  "Error (line 2): undefined variable: -. (import (scheme base)) defines -\n",
+  "error",
+);
+await expect(
+  "each of several values is shown",
+  () => stdout("(values 1 'b)\n(values)\n"),
+  "=> 1\n=> b\n",
+);
+for (const [what, item] of [
+  ["large objects", "(make-vector 1000 0)"],
+  ["a list alone", "1"],
+  ["a list of strings", "(make-string 10 #\\a)"],
+] as const)
+  await expect(
+    `a heap full of ${what} says so within the time limit, and the next run works`,
+    async () => {
+      const began = performance.now();
+      const full = await stdout(`(define (f l) (f (cons ${item} l)))\n(f '())\n`);
+      const late = performance.now() - began > 20_000 ? "late: " : "";
+      const next = await stdout("1\n");
+      return { status: full.status, printed: late + full.printed + next.printed };
+    },
+    "Error (line 2): out of memory: the program needs more than there is\n=> 1\n",
+    "error",
+  );
+await expect(
+  "what a program without an end has printed is seen",
+  async () => ({
+    status: "ok",
+    printed: await lateLines(
+      pkg,
+      [
+        "(define (count n) (if (> n 0) (count (- n 1))))",
+        "(do ((i 0 (+ i 1))) ((= i 600)) (write i) (newline))",
+        "(count 3000000)",
+        '(define (forever) (display "step\\n") (display "loss\\n") (let loop () (loop)))',
+        "(forever)",
+      ].join("\n"),
+      601,
+    ),
+  }),
+  "step loss",
+);
+
 await pkg.close();
+
+const editor = await startPackage(dir, { roles: ["lsp"], variant: 0 });
+async function marked(name: string, text: string, want: string[]) {
+  await expect(
+    `the editor: ${name}`,
+    async () => {
+      const uri = editor.open(text, { uri: `playground:///check/editor-${++opened}.scm` });
+      const found = await editor.diagnostics(uri, { timeoutMs: 60_000 });
+      const at = found.map(
+        ({ range: { start }, message }) => `${start.line + 1}:${start.character + 1} ${message}`,
+      );
+      return { status: "ok", printed: at.join("\n") };
+    },
+    want.join("\n"),
+  );
+}
+const NOWHERE = "is used but defined nowhere. (import (scheme base)) defines";
+await marked(
+  "a quote without its library",
+  "(import (scheme write))\n(write 'a)\n(write '(1 2))\n",
+  [`2:8 quote ${NOWHERE} quote`, `3:8 quote ${NOWHERE} quote`],
+);
+await marked("a definition without it", "(import (scheme write))\n(define f (lambda () 1))\n", [
+  "2:1 empty application in source: (). (import (scheme base)) defines define",
+]);
+// What a record type extends is evaluated.
+await marked(
+  "a form that ends the interpreter",
+  "(define-record-type (a (exit 1)) (mk x) a? (x ax))\n(bar)\n",
+  [],
+);
+await marked("and the next document is checked", "(foo)\n", [
+  "1:2 foo is used but defined nowhere",
+]);
+await editor.close();
 if (failed > 0) {
   console.log(`${failed} failed`);
   process.exit(1);

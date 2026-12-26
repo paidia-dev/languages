@@ -4,7 +4,8 @@
  * imports without running anything else of it (`prepare`).
  */
 import type { Chibi } from "./chibi.ts";
-import { type Atom, atoms, type Datum, type List } from "./reader.ts";
+import { type Atom, atoms, type Datum, type List, marks } from "./reader.ts";
+import { importHint, isSyntax } from "./standard.ts";
 
 /** The head symbol of a form such as `(define ...)`, if it has one. */
 export function headOf(form: Datum): string | undefined {
@@ -84,6 +85,46 @@ export function definitions(form: Datum): Definition[] {
   return found;
 }
 
+/**
+ * What a program begins with if that is an `import`, else nothing: the request `r` of the driver
+ * takes it. Such a program has only what it imports, as Chibi runs a file; any other has R7RS.
+ */
+export function firstImport(text: string, forms: readonly Datum[]): string {
+  const [first] = forms;
+  return first && headOf(first) === "import" ? text.slice(first.start, first.end) : "";
+}
+
+/** The first atom of each list in a form. */
+function* heads(form: Datum): Generator<string> {
+  if (form.type !== "list") return;
+  const [head] = form.items;
+  if (head?.type === "atom") yield head.text;
+  for (const item of form.items) yield* heads(item);
+}
+
+/**
+ * The import that `form` lacks, where that is why it failed with `error` in `chibi`: of the
+ * variable that is undefined, or else of a keyword, as Chibi takes `(lambda () 1)` and `'(1 2)`
+ * for calls where nothing defines `lambda` and `quote`.
+ */
+export function missingImport(
+  chibi: Chibi,
+  error: string,
+  form: Datum,
+  text: string,
+): string | undefined {
+  const unbound = (source: string) => (chibi.over ? [] : chibi.call("a", source).unbound);
+  const variable = /^undefined variable: (\S+)$/.exec(error)?.[1];
+  // A form that cannot be analysed is asked for name by name.
+  const names =
+    unbound(text.slice(form.start, form.end)) ??
+    [...heads(form), ...[...marks(form)].map(({ name }) => name)].filter(
+      (name) => isSyntax(name) && unbound(name)?.includes(name),
+    );
+  const name = names.find((n) => n === variable && importHint(n)) ?? names.find(isSyntax);
+  return name && importHint(name);
+}
+
 /** What an interpreter was told about a program, form by form. */
 export interface Prepared {
   /** For each form that failed, the interpreter's message. */
@@ -105,12 +146,13 @@ export interface Prepared {
  * while the reader types. So a `define-syntax` is evaluated only if its
  * transformer is `syntax-rules` (that defines the macro and expands nothing),
  * and a form that binds a macro of its own (`let-syntax`) or mentions a
- * macro the program defines is not analysed.
+ * macro the program defines is not analysed. A form can end the interpreter
+ * (`(define-record-type (a (exit)) …)`): then nothing is known of those after it.
  */
 export function prepare(chibi: Chibi, text: string, forms: readonly Datum[]): Prepared {
   const errors = new Map<Datum, string>();
   const unbound = new Map<Datum, string[]>();
-  chibi.call("r");
+  chibi.call("r", firstImport(text, forms));
   const names = new Set<string>();
   const macros = new Set<string>();
   for (const form of forms) {
@@ -119,6 +161,7 @@ export function prepare(chibi: Chibi, text: string, forms: readonly Datum[]): Pr
   }
   chibi.call("d", [...names].join("\n"));
   for (const form of forms) {
+    if (chibi.over) break;
     if (form.type === "list" && !form.closed) continue;
     const source = text.slice(form.start, form.end);
     if (headOf(form) === "define-syntax") {
@@ -130,7 +173,7 @@ export function prepare(chibi: Chibi, text: string, forms: readonly Datum[]): Pr
       continue;
     }
     if (isDeclaration(form)) {
-      const answer = chibi.call("s", source);
+      const answer = chibi.eval("main.scm", 1, source);
       if (answer.error !== undefined) errors.set(form, answer.error);
     } else {
       const answer = chibi.call("a", source);

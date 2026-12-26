@@ -25,6 +25,13 @@
 #     writes them from lib.json), and nothing evaluates JavaScript
 #     (`DYNAMIC_EXECUTION=0`), so the frame's policy needs `wasm-unsafe-eval`
 #     only;
+#   - a patch of the interpreter (languages/scheme/chibi.patch). A heap that cannot grow and
+#     has under a sixteenth free after a collection ends the program (Chibi goes on with
+#     an error object in the place of what it could not allocate, and collects anew for each
+#     object until then), and so does a collection without memory for its own list. A heap
+#     notes the size that it has no room for, as each allocation searched
+#     every full heap again. What a program raises that is no exception of Chibi's has its line,
+#     as its errors have;
 #   - -O2 and a 2 MiB C stack (Emscripten's default is 64 KiB).
 # Single-threaded: the interpreter's threads are green threads.
 {
@@ -81,6 +88,9 @@ in
       make distclean
       cp $TMPDIR/chibi-native chibi-scheme-emscripten
 
+      # Only now: the native program has no playground.c.
+      patch -p1 < ${../../../languages/scheme/chibi.patch}
+
       # The release's `js` target, minus its link step: CHIBI_DEPENDENCIES
       # empty (no libraries to build with the native interpreter), `EXE=.o`
       # and `SO=.o` (objects, not programs: they are linked below), and
@@ -100,8 +110,8 @@ in
         -o chibi.js \
         -sMODULARIZE=1 -sEXPORT_NAME=createChibi -sENVIRONMENT=worker \
         -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=768MB -sSTACK_SIZE=2MB -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 \
-        -sDYNAMIC_EXECUTION=0 -sFILESYSTEM=1 \
-        -sEXPORTED_FUNCTIONS=_pg_init,_pg_call \
+        -sDYNAMIC_EXECUTION=0 -sFILESYSTEM=1 -Wl,--wrap=exit \
+        -sEXPORTED_FUNCTIONS=_pg_init,_pg_call,_pg_eval \
         -sEXPORTED_RUNTIME_METHODS=ccall,FS
       runHook postBuild
     '';

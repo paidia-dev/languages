@@ -1,119 +1,72 @@
 ;;; The driver of the Scheme package: the Scheme side of the two workers
 ;;; (languages/scheme/run.ts, lsp.ts). Chibi-Scheme loads it into an
-;;; environment with (scheme small), (meta), (chibi ast) and (chibi), then the
-;;; worker calls `pg-call` with one request string and gets one JSON string.
+;;; environment with (scheme small), (meta), (chibi ast) and (chibi).
 ;;;
-;;; A request is an operation character, then its text (one top-level form
-;;; as the reader wrote it, or names, one per line):
+;;; A form of a program is evaluated by playground.c (`pg_eval`), as Chibi's own
+;;; `load` does, and what it writes goes to the worker as it is written. The
+;;; answer is a JSON string, by `ended` or `failed` below:
 ;;;
-;;;   i <text>  the text the program's standard input reads (before `r`)
+;;;   {"values": [each value the form has, as `write` shows it]}
+;;;   {"error", "calls": [{"name", "line"}]}  the calls that led there, the
+;;;                                           innermost first
+;;;
+;;; For everything else the worker calls `pg-call` with one request string and
+;;; gets one JSON string. A request is an operation character, then its text
+;;; (one top-level form as the reader wrote it, or names, one per line):
+;;;
+;;;   i <text>  the text the program's standard input reads
 ;;;   v <list>  the arguments, as a list of strings written the Scheme way,
-;;;             for `(command-line)` after `main.scm` (before `r`)
-;;;   r         a fresh program environment
-;;;   e <form>  evaluate the form in it, capturing what it writes
-;;;             -> {"out", "err", "value"?, "error"?, "exit"?}
-;;;   t <form>  the same with a form of the page's tests: how each test of
-;;;             (chibi test) ends goes to the file /dev/pgtests, as `Report` of
-;;;             languages/checks.ts reads it
-;;;   s <form>  evaluate it silently (an import, a macro, a record type)
-;;;             -> {} or {"error"}
+;;;             for `(command-line)` after `main.scm`
+;;;   r <form>  a fresh program environment: for a program that begins with an
+;;;             import, `form`, with `import` and `cond-expand` alone, as
+;;;             Chibi has it for a file; for one without, with (scheme small)
+;;;   m         forms of the page's tests follow. They have (scheme small) also where the
+;;;             program imported less, beside all that the program has: how each test of (chibi
+;;;             test) ends goes to the file /dev/pgtests, as `Report` of
+;;;             languages/checks.ts reads it, and `(exit)` raises
 ;;;   a <form>  expand and analyse it without running it
 ;;;             -> {"unbound": [the global names it uses that nothing
 ;;;                defines]} or {"error"}
 ;;;   d <names> define each name as a placeholder, unless it is bound
 ;;;   x <form>  -> {"text"} the form with its macros expanded, or {"error"}
 ;;;
-;;; Errors are caught with `try` (below), not with `guard`: an exception
-;;; raised while the interpreter expands a macro, inside `eval` or `analyze`,
-;;; would otherwise escape through the interpreter's C frames and resume the
-;;; code after `eval` a second time.
+;;; The errors of these are caught with `try` (below), not with `guard`: an
+;;; exception raised while the interpreter expands a macro, inside `eval` or
+;;; `analyze`, would otherwise escape through the interpreter's C frames and
+;;; resume the code after `eval` a second time.
 ;;;
-;;; Each program environment is made by `mutable-environment`, so a program
-;;; that defines a name of the standard libraries shadows it for that
-;;; environment only. `import` and `exit` are the driver's own, and the
-;;; files a program opens are the module's in-memory ones.
+;;; A program that defines a name of the standard libraries shadows it for its
+;;; own environment only. The files a program opens are the module's in-memory
+;;; ones.
 
-(import (srfi 18))
+(import (only (srfi 1) filter remove) (srfi 18))
 
 (define unspecified (if #f #f))
-(define exit-tag (list 'exit))
 (define program-env #f)
 
-(define (program-exit . code)
-  (raise (list exit-tag (if (pair? code) (car code) #t))))
-
-;; What the program reads from its standard input, and `(command-line)`.
-(define program-input (open-input-string ""))
-(define program-arguments '("main.scm"))
-(define (program-command-line) program-arguments)
-
-;; The object that was raised, from the exception `thread-join!` raises again:
-;; the interpreter wraps an object that is not an exception, in one with no
-;; message.
+;; The object that was raised: the interpreter wraps one that is not an
+;; exception, and what `raise-continuable` is given, in an exception.
 (define (raised e)
-  (if (and (exception? e) (not (exception-message e)))
+  (if (and (exception? e)
+           (or (not (exception-message e)) (eq? (exception-kind e) 'continuable)))
       (exception-irritants e)
       e))
 
 ;; Runs `thunk` in a thread of its own and answers (#t . value), or (#f . the
 ;; object it raised). An exception ends the thread, and `thread-join!` raises
 ;; it again, here, where `guard` is safe. The interpreter notes the death of
-;; the thread on the current error port (`dying-words`).
+;; the thread on the current error port, which `thunk` gives as a string.
 (define (try thunk)
   (let ((thread (make-thread thunk)))
     (thread-start! thread)
     (guard (e (#t (cons #f (raised e))))
       (cons #t (thread-join! thread)))))
 
-(define dying-words "ERROR in child thread: ")
-
-;; Where `words` are in `text` for the last time, or #f.
-(define (last-index text words)
-  (let ((m (string-length words)))
-    (let loop ((i (- (string-length text) m)))
-      (cond ((< i 0) #f)
-            ((string=? (substring text i (+ i m)) words) i)
-            (else (loop (- i 1)))))))
-
-;; `text` without that note and what follows it.
-(define (without-dying-words text)
-  (let ((at (last-index text dying-words)))
-    (if at (substring text 0 at) text)))
-
-(define (exit-request? e)
-  (and (pair? e) (eq? (car e) exit-tag)))
-
-(define (new-program-env)
-  (let ((env (mutable-environment '(scheme small))))
-    (env-define! env 'exit program-exit)
-    (env-define! env 'emergency-exit program-exit)
-    (env-define! env 'command-line program-command-line)
-    env))
-
-;; `import` of a program: the interpreter's own `import` binds to the
-;; environment of the evaluation, which is not the program's.
-(define (import-form? x)
-  (and (pair? x) (eq? (car x) 'import) (list? x)))
-
-(define (import! env form)
-  (for-each
-   (lambda (set)
-     (let ((resolved (resolve-import set)))
-       (if (not (pair? resolved))
-           (error "couldn't find module" set))
-       (let ((module (load-module (car resolved))))
-         (if (not module)
-             (error "couldn't find module" set))
-         (%import env (module-env module) (cdr resolved) #f))))
-   (cdr form))
-  (env-define! env 'exit program-exit)
-  (env-define! env 'emergency-exit program-exit)
-  (env-define! env 'command-line program-command-line))
-
-(define (evaluate x env)
-  (if (import-form? x)
-      (begin (import! env x) unspecified)
-      (eval x env)))
+;; `form`: the import that the program begins with, or an empty text.
+(define (new-program-env form)
+  (if (string=? form "")
+      (mutable-environment '(scheme small) '(only (chibi) import))
+      (mutable-environment '(only (chibi) import cond-expand))))
 
 ;;; Text
 
@@ -163,6 +116,9 @@
          ",")
    "}"))
 
+(define (json-list json items)
+  (string-append "[" (join (map json items) ",") "]"))
+
 (define (error-answer message)
   (json-object (list (cons "error" (json-string message)))))
 
@@ -173,62 +129,85 @@
 
 ;;; Operations
 
-;; Runs `thunk`; its answer is {} or {"error"}.
-(define (quietly thunk)
-  (let ((r (try (lambda ()
-                  (parameterize ((current-output-port (open-output-string))
-                                 (current-error-port (open-output-string)))
-                    (thunk))))))
-    (if (or (car r) (exit-request? (cdr r)))
-        "{}"
-        (error-answer (describe (cdr r))))))
+;; The answer to a form of the program that has the value `x`.
+(define (ended x)
+  (call-with-values (lambda () x)
+    (lambda values
+      (json-object
+       (list (cons "values"
+                   (json-list json-string
+                              (map written
+                                   (remove (lambda (v) (eq? v unspecified)) values)))))))))
 
-;; `evaluate` is the procedure above, or the one for a form of the tests.
-(define (run-form text evaluate)
-  (let* ((out (open-output-string))
-         (err (open-output-string))
-         (r (try (lambda ()
-                   (parameterize ((current-output-port out)
-                                  (current-error-port err)
-                                  (current-input-port program-input))
-                     (evaluate (read-form text) program-env)))))
-         (ok (car r))
-         (e (cdr r))
-         (exit? (and (not ok) (exit-request? e)))
-         (value (and ok (not (eq? e unspecified)) (written e))))
+;; The answer to a form that raised `e`, in `procedure` if that is one, after
+;; the calls `trace`: each a procedure and the place that it was at.
+(define (failed e procedure trace)
+  (let ((why (raised e)))
+    (if (exit-request? why)
+        (json-object (list (cons "exit" (written (cadr why)))))
+        (json-object
+         (list (cons "error" (json-string (describe why)))
+               (cons "calls"
+                     (json-list json-call
+                                (filter in-program?
+                                        (cons (cons procedure (exception-source e))
+                                              (if (list? trace) trace '()))))))))))
+
+;; Whether a call has a line in the program, not in one of Chibi's libraries.
+(define (in-program? call)
+  (let ((place (cdr call)))
+    (and (pair? place) (equal? (car place) "main.scm") (integer? (cdr place)))))
+
+(define (json-call call)
+  (let ((name (and (procedure? (car call)) (procedure-name (car call)))))
     (json-object
      (append
-      (list (cons "out" (json-string (get-output-string out)))
-            (cons "err" (json-string (let ((text (get-output-string err)))
-                                       (if ok text (without-dying-words text))))))
-      (if value (list (cons "value" (json-string value))) '())
-      (if (or ok exit?)
-          '()
-          (list (cons "error" (json-string (describe e)))))
-      (if exit?
-          (list (cons "exit"
-                      (let ((code (cadr e)))
-                        (cond ((eq? code #t) "0")
-                              ((eq? code #f) "1")
-                              ((integer? code) (number->string code))
-                              (else "0")))))
-          '())))))
+      (if (symbol? name) (list (cons "name" (json-string (symbol->string name)))) '())
+      (list (cons "line" (number->string (cddr call))))))))
 
 ;;; A page's tests, by (chibi test)
 
 (define tests-env #f)
 (define tests-report #f)
+(define tests-errors #f)
 
-;; Loaded with the first form: the parameters of (chibi test) are the tests' own.
+(define exit-tag (list 'exit))
+
+(define (exit-request? e)
+  (and (pair? e) (eq? (car e) exit-tag)))
+
+;; In a page's tests `(exit)` ends one test, not all.
+(define (raise-exit . code)
+  (raise (list exit-tag
+               (let ((code (if (pair? code) (car code) #t)))
+                 (cond ((integer? code) code) (code 0) (else 1))))))
+
+;; Gives the program's environment each name of (scheme small) that it lacks. What the program
+;; defined or imported stays, and a name that its code used in vain stays undefined there.
+(define (complete-program-env!)
+  (let ((small '(scheme small)))
+    (%import program-env
+             (module-env (load-module small))
+             (remove (lambda (id) (bound? (if (pair? id) (car id) id)))
+                     (module-exports (find-module small)))
+             #t)))
+
+(define (bound? name)
+  (let ((cell (env-cell program-env name)))
+    (and cell (not (eq? (cdr cell) (cdr undefined-cell))))))
+
 (define (load-tests!)
+  (complete-program-env!)
   (set! tests-env (module-env (load-module '(chibi test))))
-  (set! tests-report (open-output-file "/dev/pgtests")))
-
-(define (evaluate-test x env)
-  (if (not tests-env) (load-tests!))
-  (parameterize (((eval 'current-test-reporter tests-env) test-ended)
-                 ((eval 'current-test-group-reporter tests-env) group-ended))
-    (evaluate x env)))
+  (set! tests-report (open-output-file "/dev/pgtests"))
+  (set! tests-errors (open-output-string))
+  (current-error-port tests-errors)
+  ((eval 'current-test-reporter tests-env) test-ended)
+  ((eval 'current-test-group-reporter tests-env) group-ended)
+  (let ((process (module-env (load-module '(chibi process)))))
+    (env-define! process 'exit raise-exit)
+    (env-define! process 'emergency-exit raise-exit))
+  "{}")
 
 (define (report! event text)
   (write-string event tests-report)
@@ -292,12 +271,20 @@
   (report! "got" (written got))
   "")
 
+;; Where `words` are in `text` for the last time, or #f.
+(define (last-index text words)
+  (let ((m (string-length words)))
+    (let loop ((i (- (string-length text) m)))
+      (cond ((< i 0) #f)
+            ((string=? (substring text i (+ i m)) words) i)
+            (else (loop (- i 1)))))))
+
 ;; Called at the start of a group with its parent, and at its end alone. An error between its
 ;; tests ends a group: (chibi test) notes it there, and prints it.
 (define group-error "error in group outside of tests\n")
 (define (group-ended group . parent)
   (if (and (null? parent) (field (cdr group) 'ERROR))
-      (let* ((text (get-output-string (current-error-port)))
+      (let* ((text (get-output-string tests-errors))
              (at (last-index text group-error)))
         (report! "begin" (car group))
         (report! "failed"
@@ -352,12 +339,8 @@
     (if (car r)
         (json-object
          (list (cons "unbound"
-                     (string-append
-                      "["
-                      (join (map (lambda (name) (json-string (symbol->string name)))
-                                 (cdr r))
-                            ",")
-                      "]"))))
+                     (json-list (lambda (name) (json-string (symbol->string name)))
+                                (cdr r)))))
         (error-answer (describe (cdr r))))))
 
 (define (split-lines text)
@@ -442,15 +425,19 @@
         (text (substring request 1 (string-length request))))
     (guard (e (#t (error-answer (describe e))))
       (case op
-        ((#\i) (set! program-input (open-input-string text)) "{}")
-        ((#\v) (set! program-arguments (cons "main.scm" (read-form text))) "{}")
-        ((#\r) (set! program-env (new-program-env)) "{}")
-        ((#\e) (run-form text evaluate))
-        ((#\t) (run-form text evaluate-test))
-        ((#\s) (quietly (lambda () (evaluate (read-form text) program-env))))
+        ((#\i) (current-input-port (open-input-string text)) "{}")
+        ((#\v) (command-line (cons "main.scm" (read-form text))) "{}")
+        ((#\r) (use-program-env! (new-program-env text)) "{}")
+        ((#\m) (load-tests!))
         ((#\a) (analyse-form text))
         ((#\d) (declare-names text))
         ((#\x) (expand-form text))
         (else (error-answer "unknown request"))))))
 
-(set! program-env (new-program-env))
+(define (use-program-env! env)
+  (set! program-env env)
+  (pg-program! env))
+
+(command-line '("main.scm"))
+(current-input-port (open-input-string ""))
+(use-program-env! (new-program-env ""))

@@ -174,19 +174,23 @@ const TELL = (name: string) => `
  * the site's own code, and the log says it of a published library.
  */
 function load(chibi: Chibi, { name, files }: Module, published: boolean): Standard[] {
-  chibi.call("r");
-  const { error, err } = chibi.call("e", `(import ${name})`);
+  const said = { stdout: "", stderr: "" };
+  chibi.onPrint((stream, text) => {
+    said[stream] += text;
+  });
+  const { error } = chibi.eval("main.scm", 1, `(import ${name})`);
   if (error !== undefined) throw new Error(error);
-  for (const [warning] of (err ?? "").matchAll(/reference to undefined variable: .*/g)) {
+  for (const [warning] of said.stderr.matchAll(/reference to undefined variable: .*/g)) {
     if (!published) throw new Error(warning);
     console.log(`scheme: ${name}: ${warning}`);
   }
   chibi.call("r");
-  chibi.call("e", "(import (meta) (chibi) (chibi ast))");
-  const told = chibi.call("e", TELL(name));
+  chibi.eval("main.scm", 1, "(import (meta) (chibi) (chibi ast))");
+  said.stdout = "";
+  const told = chibi.eval("main.scm", 1, TELL(name));
   if (told.error !== undefined) throw new Error(told.error);
   const known = described(files.values());
-  return (told.out ?? "")
+  return said.stdout
     .split("\n")
     .filter(Boolean)
     .flatMap((line): Standard[] => {

@@ -1,0 +1,93 @@
+--- a/gc.c
++++ b/gc.c
+@@ -6,6 +6,9 @@
+ 
+ #include "chibi/sexp.h"
+ 
++/* Ends the program (languages/scheme/playground.c). */
++extern void pg_out_of_memory(void);
++
+ #if SEXP_USE_TIME_GC
+ #include <sys/resource.h>
+ #endif
+@@ -236,6 +239,7 @@
+     (*ptr)++;
+   } else {
+     *ptr = malloc(sizeof(**ptr));
++    if (!*ptr) pg_out_of_memory();
+   }
+ 
+   (*ptr)->start = start;
+@@ -475,6 +479,7 @@
+   sexp_free_list q, r, s;
+   /* scan over the whole heap */
+   for ( ; h; h=h->next) {
++    h->no_room_for = 0;
+     p = sexp_heap_first_block(h);
+     q = h->free_list;
+     end = sexp_heap_end(h);
+@@ -592,6 +597,7 @@
+   h->size = size;
+   h->max_size = max_size;
+   h->chunk_size = chunk_size;
++  h->no_room_for = 0;
+   h->data = (char*) sexp_heap_align(sizeof(h->data)+(sexp_uint_t)&(h->data));
+   free = h->free_list = (sexp_free_list) h->data;
+   h->next = NULL;
+@@ -650,6 +656,8 @@
+       return NULL;
+     }
+ #endif
++    if (h->no_room_for && size >= h->no_room_for)
++      continue;
+     for (ls1=h->free_list, ls2=ls1->next; ls2; ls1=ls2, ls2=ls2->next) {
+       if (ls2->size >= size) {
+ #if SEXP_USE_DEBUG_GC > 1
+@@ -671,6 +679,7 @@
+         return ls2;
+       }
+     }
++    h->no_room_for = size;
+   }
+   return NULL;
+ }
+@@ -725,13 +734,12 @@
+     if (((max_freed < size)
+          || ((total_size > sum_freed)
+              && (total_size - sum_freed) > (total_size*SEXP_GROW_HEAP_RATIO)))
+-        && ((!h->max_size) || (total_size < h->max_size)))
+-      sexp_grow_heap(ctx, size, 0);
++        && !(((!h->max_size) || (total_size < h->max_size))
++             && sexp_grow_heap(ctx, size, 0))
++        && sum_freed < total_size / 16)
++      pg_out_of_memory();
+     res = sexp_try_alloc(ctx, size);
+-    if (! res) {
+-      res = sexp_global(ctx, SEXP_G_OOM_ERROR);
+-      sexp_debug_printf("ran out of memory allocating %lu bytes => %p", size, res);
+-    }
++    if (! res) pg_out_of_memory();
+   }
+ #if SEXP_USE_TRACK_ALLOC_TIMES
+   gettimeofday(&end, NULL);
+--- a/include/chibi/sexp.h
++++ b/include/chibi/sexp.h
+@@ -383,6 +383,7 @@
+ typedef struct sexp_heap_t *sexp_heap;
+ struct sexp_heap_t {
+   sexp_uint_t size, max_size, chunk_size;
++  sexp_uint_t no_room_for;    /* a size found not to fit since the last sweep, or 0 */
+   sexp_free_list free_list;
+   sexp_heap next;
+   /* note this must be aligned on a proper heap boundary, */
+--- a/vm.c
++++ b/vm.c
+@@ -1200,7 +1200,7 @@
+       sexp_context_errorp(ctx) = 1;
+ #endif
+       if (!sexp_exceptionp(_ARG1)) {
+-        _ARG1 = sexp_make_exception(ctx, SEXP_UNCAUGHT, SEXP_FALSE, _ARG1, self, SEXP_FALSE);
++        _ARG1 = sexp_make_exception(ctx, SEXP_UNCAUGHT, SEXP_FALSE, _ARG1, self, sexp_lookup_source_info(self, ip-sexp_bytecode_data(bc)));
+       }
+       sexp_context_top(ctx) = top;
+       sexp_exception_stack_trace(_ARG1) = sexp_get_stack_trace(ctx);

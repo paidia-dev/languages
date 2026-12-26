@@ -341,6 +341,22 @@ export function* atoms(datum: Datum, quoted = false): Generator<{ atom: Atom; qu
   }
 }
 
+/** The name that each mark stands for. */
+const MARKS = { "'": "quote", "`": "quasiquote", ",": "unquote", ",@": "unquote-splicing" };
+
+/** The marks that Scheme evaluates, not those inside data, with the name that each stands for. */
+export function* marks(datum: Datum): Generator<Span & { name: string }> {
+  if (datum.type === "list") {
+    const [head] = datum.items;
+    if (head?.type === "atom" && head.text === "quote") return;
+    for (const item of datum.items) yield* marks(item);
+  } else if (datum.type === "quoted") {
+    const { mark, start } = datum;
+    if (mark !== "#=") yield { name: MARKS[mark], start, end: start + mark.length };
+    else if (datum.datum) yield* marks(datum.datum);
+  }
+}
+
 /** The atom at `offset`, searching a datum, or undefined. */
 export function atomAt(datum: Datum, offset: number): Atom | undefined {
   if (offset < datum.start || offset > datum.end) return undefined;

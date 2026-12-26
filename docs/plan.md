@@ -1250,7 +1250,7 @@ places of exceptions, names of what is missing. A program takes arguments; it st
     from before the worker library cut items to fit messages: the cut is gone.
   - Scheme's driver escaped its output for JSON in Scheme, at about 3 s a megabyte in
     Chromium, past the run's 20 s: `json-string` is now C in `playground.c`, as `pg_error`'s
-    escaping already was.
+    escaping already was. **Amended** by L87: what a program prints no longer goes through JSON.
   SWI-Prolog refuses a repeat count of 17 Mi in `format/2`, so Prolog's step writes 1024
   pieces; Standard ML's builds its text by doubling, as SOSML interprets.
 - **The site's static code.** The framework now draws `.pg-static` inside `.pg` only and
@@ -1277,8 +1277,8 @@ places of exceptions, names of what is missing. A program takes arguments; it st
   list of diagnostics at once to a host that named `checking`, which hears what Lean still
   checks; it holds one until the end of that version's check only for a host that did not.
 - **Scheme's answers.** `playground.c` checks the two allocations that copy an answer
-  (`pg_error`, `pg_call`): without memory, a call answers `{"recovered"|"fatal": true,
-  "error": "out of memory"}`, a static text. A text too long for `pg_escape`'s count to fit a
+  (`pg_error`, `pg_call`): without memory, a call answers `{"error": "out of memory"}`, a
+  static text. A text too long for `pg_escape`'s count to fit a
   `size_t` is refused the same way, so that bound does not rest on the module's memory limit.
   Not tested: a failed `malloc` needs a heap near the module's 768 MB.
 
@@ -2646,7 +2646,7 @@ unmodified (L20).
   core after 0.4 s in all three. A loop is several times slower in Firefox: 20 000 rounds of
   `MAKE "I :I + 1` take 0.3 s in Chromium and 2 to 3 s there. The host's limit is 30 s.
 
-**miniKanren** is a library of the Scheme package, not a package: `(import (faster-minikanren))`.
+**miniKanren** is a library of the Scheme package, not a package: `(import (scheme base) (faster-minikanren))`.
 
 - It is faster-miniKanren, pinned by commit since it has no releases; MIT. Its `mk.scm` and
   `numbers.scm` are unmodified but for `[` and `]`, which Chibi-Scheme does not read as
@@ -5793,6 +5793,28 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   `FOREVER` as the way round. A procedure whose first command calls it filled JavaScript's stack before.
   Now every fiftieth list begins on a stack of its own. A last call takes room as any other:
   jslogo has no tail calls, and its evaluator is not changed here.
+- **Scheme evaluates a program as Chibi evaluates a file:** form by form from C (`pg_eval` of `playground.c`), not in
+  a thread for each form with its output kept until the form ends. What follows from it:
+  - What a program prints is seen as it prints it, and stays after Stop and at the time limit.
+  - A continuation from an earlier form can be resumed. As in a file, the rest of that form runs again,
+    and then what follows the form that resumed it.
+  - An error names the procedure and the line, and the calls that led there, from Chibi's own trace, and the
+    mark is at that line. A tail call leaves no trace, and neither does a stack that ran out.
+  - `import` and `exit` are Chibi's, not the driver's.
+  - An error in a thread of the program's (SRFI 18) also shows Chibi's own note on it, as natively.
+- **A Scheme program that begins with `import`** has only what it imports: `display` without `(scheme write)` is
+  undefined, as in every R7RS program. A program without an import still
+  has `(scheme small)`: a page's short piece of code needs none.
+  - Where a form fails for want of a name, the run and the editor say which library has it. A
+    keyword is such a name, and `'` stands for `quote`: Chibi takes `(lambda () 1)` and `'(1 2)` for calls without them.
+  - A page's tests have `(scheme small)` whatever the program imports, and what the program defines comes first.
+- **Each value** of a form with several is a line `=> value`.
+- **Scheme's memory.** The heap grows until it has 384 MB or more, about 510 MB for a list. Chibi's collector went
+  on ever more slowly near that limit until the time was up. It now ends the program once the heap cannot grow and less than a
+  sixteenth of it comes free, with a message that says so. That and `(exit)` end the interpreter; the next run has its own.
+  - **A long list** took four seconds for each million pairs, as each new pair searched every full part of the heap
+    again. A part now notes the size it has no room for, until the next collection. A list
+    without end fills the heap in about four seconds. Both are in `languages/scheme/chibi.patch`.
 - **Forth's library files.** `require` finds `string.fs`, `random.fs`, `struct.fs` and `mini-oof2.fs`, as Gforth has them
   (with `glocals.fs` and `struct-val.fs`, which two of them ask for), and `ttester.fs`. They are in `library.json`,
   which is fetched for the first program that names `include`, `require`, `needs` or the like. Any other file is only "No

@@ -515,9 +515,12 @@ export const standard = (name: string, text: string): Standard | undefined =>
 export const available = (entry: Standard, text: string): boolean =>
   entry.library.startsWith("(scheme ") || text.includes(entry.library);
 
-/** What to say of a name that nothing defines and that a library has which the text does not import. */
-export function importHint(name: string, text: string): string | undefined {
+/** What to say of a name that nothing in the program defines, if a library has it. */
+export function importHint(name: string): string | undefined {
   const [entry] = byName.get(name) ?? [];
-  if (!entry || standard(name, text)) return undefined;
-  return `(import ${entry.library}) defines ${name}`;
+  return entry && `(import ${entry.library}) defines ${name}`;
 }
+
+/** Whether a library has `name` as syntax. */
+export const isSyntax = (name: string): boolean =>
+  byName.get(name)?.some((entry) => entry.kind === "syntax") ?? false;
