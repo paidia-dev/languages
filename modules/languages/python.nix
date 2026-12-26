@@ -18,8 +18,12 @@
 #                             that the framework compiles (L73)
 #   packages.python-licenses  the licences of Pyodide, CPython, ty and what
 #                             they link, which travel with the package
-#   checks.python-conformance the conformance kit: a diagnostic, hover and
-#                             completion, every example, cancellation
+#   checks.python-conformance the conformance kit: a diagnostic, hover,
+#                             completion, a signature, a definition and an
+#                             inlay hint, every example, cancellation
+#   checks.python-editor      go to definition, into the standard library too,
+#                             references, rename and formatting
+#                             (languages/python/editor.check.ts)
 #   checks.python-input       a stdin line and an argument reach the program; one
 #                             without input asks for each line, and other
 #                             programs run meanwhile
@@ -591,6 +595,7 @@ in
           files = [
             tests.shared
             ../../languages/ended.ts
+            ../../languages/library-text.ts
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "py") && !lib.hasSuffix ".test.ts" f.name
             ) root)
@@ -619,12 +624,38 @@ in
             character = 7;
             label = "sqrt";
           };
+          signatureHelp = {
+            text = "def greet(name, times=1): ...\ngreet('a', 2)\n";
+            line = 1;
+            character = 11;
+            contains = "times=1";
+          };
+          definition = {
+            text = "def greet(name): ...\ngreet('a')\n";
+            line = 1;
+            character = 2;
+            target = {
+              line = 0;
+              character = 4;
+            };
+          };
+          inlayHints = {
+            text = "xs = [1, 2]\n";
+            contains = "list[int]";
+          };
           waits.text = ''
             import asyncio
             print("one")
             await asyncio.sleep(0.1)
             print("two")
           '';
+        };
+
+        python-editor = config.npmTask {
+          name = "python-editor";
+          full = true;
+          files = [ (root + "/editor.check.ts") ];
+          script = "node languages/python/editor.check.ts ${python}";
         };
 
         python-input = config.npmTask {

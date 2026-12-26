@@ -1,8 +1,8 @@
 /**
  * The language worker of the Python package: ty, Astral's type checker and
  * language server, built to WebAssembly (`ty_wasm`, modules/languages/_python/ty.nix),
- * behind the three requests the editor makes: diagnostics, hover and
- * completion. ty's `Workspace` keeps each open document as a file of an
+ * behind diagnostics, hover, completion, the colours of names and what else an
+ * editor asks (./requests.ts). ty's `Workspace` keeps each open document as a file of an
  * in-memory project; its vendored typeshed supplies the standard library. The
  * packages a site chose (Pyodide's wheels, run.ts) come as their Python files,
  * `site-packages.json`, written into the project at start.
@@ -15,64 +15,12 @@
 import {
   type Diagnostic,
   type Position,
-  serve,
   type Server,
+  serve,
   type TextDocument,
 } from "@paidia/worker";
-
-interface Range {
-  start: TyPosition;
-  end: TyPosition;
-}
-interface TyPosition {
-  line: number;
-  column: number;
-}
-interface TyDiagnostic {
-  message(): string;
-  id(): string;
-  severity(): number;
-  toRange(workspace: Workspace): Range | undefined;
-  free(): void;
-}
-interface Handle {
-  free(): void;
-}
-/** An edit that goes with a completion, such as the import it needs. */
-interface TyEdit {
-  range: Range;
-  new_text: string;
-}
-interface Completion {
-  name: string;
-  kind: number | undefined;
-  detail: string | undefined;
-  /** What goes in where it is not the name: `sep=`, or a name behind its module. */
-  insert_text: string | undefined;
-  additional_text_edits: TyEdit[] | undefined;
-}
-interface Workspace {
-  openFile(path: string, contents: string): Handle;
-  updateOptions(options: unknown): void;
-  updateFile(handle: Handle, contents: string): void;
-  closeFile(handle: Handle): void;
-  checkFile(handle: Handle): TyDiagnostic[];
-  hover(handle: Handle, position: TyPosition): { markdown: string } | undefined;
-  completions(handle: Handle, position: TyPosition): Completion[];
-  semanticTokens(handle: Handle): SemanticToken[];
-}
-interface SemanticToken {
-  readonly kind: number;
-  readonly range: Range;
-  free(): void;
-}
-interface TyModule {
-  (options: { module_or_path: Response }): Promise<unknown>;
-  Workspace: new (root: string, encoding: number, options: unknown) => Workspace;
-  Position: new (line: number, column: number) => TyPosition;
-  PositionEncoding: { Utf16: number };
-  version(): string;
-}
+import { rangeOf, requests } from "./requests.ts";
+import type { Handle, TyModule, TyPosition } from "./ty.ts";
 
 importScripts("ty_wasm.js");
 declare const wasm_bindgen: TyModule;
@@ -132,11 +80,12 @@ async function start(): Promise<Server> {
   const workspace = new wasm_bindgen.Workspace("/", wasm_bindgen.PositionEncoding.Utf16, {
     environment,
   });
-  const packages = Object.entries(await sitePackages());
-  if (packages.length > 0) {
+  const packages = await sitePackages();
+  if (Object.keys(packages).length > 0) {
     // Written once and never checked: ty reads them when a program imports them. The search
     // path must exist when it is set.
-    for (const [path, text] of packages) workspace.openFile(`${SITE_PACKAGES}/${path}`, text);
+    for (const [path, text] of Object.entries(packages))
+      workspace.openFile(`${SITE_PACKAGES}/${path}`, text);
     workspace.updateOptions({ environment: { ...environment, "extra-paths": [SITE_PACKAGES] } });
   }
   const files = new Map<string, { handle: Handle; text: string }>();
@@ -169,12 +118,25 @@ async function start(): Promise<Server> {
     version: wasm_bindgen.version(),
     capabilities: {
       completionProvider: { triggerCharacters: ["."] },
+      signatureHelpProvider: { triggerCharacters: ["(", ","], retriggerCharacters: [")"] },
+      workspace: { textDocumentContent: { schemes: ["playground"] } },
       semanticTokensProvider: {
         legend: { tokenTypes: TOKEN_TYPES, tokenModifiers: [] },
         full: true,
       },
     },
     requests: {
+      ...requests({
+        ty: wasm_bindgen,
+        workspace,
+        open: (document) => ({ handle: sync(document), path: pathOf(document) }),
+        sitePackage: (path) => {
+          const name = path.startsWith(`${SITE_PACKAGES}/`)
+            ? path.slice(SITE_PACKAGES.length + 1)
+            : "";
+          return Object.hasOwn(packages, name) ? packages[name] : undefined;
+        },
+      }),
       // LSP's relative encoding; a token over several lines is left out.
       "textDocument/semanticTokens/full": (params) => {
         const uri = (params as { textDocument?: { uri?: string } }).textDocument?.uri;
@@ -219,10 +181,7 @@ async function start(): Promise<Server> {
         const range = d.toRange(workspace);
         if (range !== undefined)
           found.push({
-            range: {
-              start: { line: range.start.line - 1, character: range.start.column - 1 },
-              end: { line: range.end.line - 1, character: range.end.column - 1 },
-            },
+            range: rangeOf(range),
             severity: SEVERITY[d.severity()] ?? 1,
             source: "ty",
             code: d.id(),
@@ -248,10 +207,7 @@ async function start(): Promise<Server> {
           ? {}
           : {
               additionalTextEdits: c.additional_text_edits.map((e) => ({
-                range: {
-                  start: { line: e.range.start.line - 1, character: e.range.start.column - 1 },
-                  end: { line: e.range.end.line - 1, character: e.range.end.column - 1 },
-                },
+                range: rangeOf(e.range),
                 newText: e.new_text,
               })),
             }),

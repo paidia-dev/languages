@@ -5918,3 +5918,12 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   examples name an input text (L15), and `checks.no-input` runs them without. C#, F#, Lean,
   Scheme, Shell, Uiua and LLVM IR's interpreter do not say it, since their engines tell no read; for jq, Clingo,
   MiniZinc and Nix the input is a file, and no program asks for a line.
+
+### L93. The editors answer what their servers know (2026-12-26)
+
+- **What a loaded server offers is wired.** JavaScript (TypeScript's language service) and Python (ty) answer go
+  to definition, references, rename, signature help, inlay hints and formatting, Python's by Ruff's formatter.
+  A definition in a library opens there: ECMAScript's declaration files, Python's standard library, and
+  the types of a site's own packages. A new name that would reach such a file is refused, and so is one that
+  the language could not read as a name.
+- **A type that ty does not know** (`Unknown`) is left out of its hints and of a function's result.
