@@ -217,10 +217,6 @@ let
             path = "examples/input.pl";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = [
-              "one"
-              "two"
-            ];
           }
           (tests.example "pl")
         ];

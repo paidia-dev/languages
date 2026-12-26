@@ -108,6 +108,7 @@ let
     {
       name = "Input and arguments";
       file = "input";
+      stdin = "examples/input.stdin";
     }
     {
       name = "Out of bounds";
@@ -230,7 +231,10 @@ let
             path = "examples/${e.file}.f90";
             expected.run = "examples/${e.file}.expected";
           }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.intersectAttrs {
+            status = null;
+            stdin = null;
+          } e
         ) examples;
         license = "(MIT OR Apache-2.0) AND Apache-2.0 WITH LLVM-exception AND MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND CC0-1.0 AND ISC AND Spencer-94 AND SunPro AND Unicode-DFS-2015 AND Unicode-DFS-2016 AND LicenseRef-Public-Domain";
       };

@@ -1,5 +1,5 @@
 ;; Two ways to say 20!. Hover an instruction to see its type.
-;; To call one yourself, give the run its name and argument: recursive 5
+;; The arguments of the run name an export and what it takes, as in recursive 5. With none, main runs.
 (module
   ;; Folded: an instruction's operands stand inside its parentheses.
   (func $recursive (export "recursive") (param $n i64) (result i64)

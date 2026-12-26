@@ -56,7 +56,8 @@
     {
       "name": "Input and arguments",
       "path": "examples/input.lean",
-      "expected": "examples/input.expected"
+      "expected": "examples/input.expected",
+      "stdin": "examples/input.stdin"
     },
     {
       "name": "A hash map from Std",

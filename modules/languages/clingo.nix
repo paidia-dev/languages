@@ -149,6 +149,12 @@ let
     {
       name = "Input and arguments";
       file = "input";
+      stdin = "examples/input.stdin";
+      argv = [
+        "-c"
+        "n=8"
+        "0"
+      ];
       shows = [ ];
     }
     {
@@ -234,7 +240,11 @@ let
           // lib.optionalAttrs (e.shows != [ ]) {
             expected = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
           }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.intersectAttrs {
+            argv = null;
+            status = null;
+            stdin = null;
+          } e
         ) examples;
         license = "(MIT OR Apache-2.0) AND MIT AND BSL-1.0 AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND SunPro";
       };

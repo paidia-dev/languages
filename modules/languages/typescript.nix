@@ -119,7 +119,6 @@ let
       name = "Input and arguments";
       file = "input";
       stdin = "examples/input.stdin";
-      argv = [ "Welcome" ];
     }
     {
       name = "An error";
@@ -233,10 +232,9 @@ let
               path = "examples/${e.file}.ts";
               expected = "examples/${e.file}.expected";
             }
-            // builtins.intersectAttrs {
+            // lib.intersectAttrs {
               status = null;
               stdin = null;
-              argv = null;
             } e
           ) examples
           ++ [ (tests.example "ts") ];

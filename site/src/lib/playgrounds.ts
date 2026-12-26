@@ -3,8 +3,8 @@
  * the pages: each package's manifest, its examples' code, and their static
  * HTML, highlighted by the package's own grammar at build time.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { escapeHtml, type Grammar, Highlighter } from "@paidia/core/highlight";
 
 const dir = process.env["PLAYGROUNDS_DIR"] ?? "";
@@ -14,11 +14,11 @@ export interface Example {
   code: string;
   html: string;
   error: boolean;
-  /** Whether the example reads the reader's input (`input.*` of a language whose run takes it). */
+  /** Whether the example's program reads an input or arguments: its manifest entry names them. */
   input: boolean;
   /** The files beside the code, as the package's own files hold them. */
   files: { path: string; text: string }[];
-  /** What its input fields start with, from the files beside it: `input.stdin`, `input.argv`. */
+  /** What its input fields start with: the text of its `stdin`, and its `argv` as a command line. */
   stdin?: string;
   argv?: string;
 }
@@ -45,6 +45,8 @@ interface Manifest {
     path: string;
     status?: string;
     files?: { path: string; source: string }[];
+    stdin?: string;
+    argv?: string[];
   }[];
   outputs: { takes?: string[] }[];
   workers: { variants: { features?: string[] }[] }[];
@@ -52,8 +54,11 @@ interface Manifest {
 
 const json = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
 
-/** A file's text, if there is one. */
-const optional = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
+/** Arguments as the command line that an `argv` attribute holds: a word that needs quotes gets them. */
+const commandLine = (argv: string[]) =>
+  argv
+    .map((word) => (/^[^\s'"\\]+$/.test(word) ? word : `"${word.replace(/["\\]/g, "\\$&")}"`))
+    .join(" ");
 
 /**
  * The toolbar names of the requests a language's server answers beyond hover and
@@ -133,9 +138,6 @@ function built(): Built {
           .join(" "),
         examples: manifest.examples.map((e) => {
           const code = readFileSync(join(base, e.path), "utf8").replace(/\n$/, "");
-          const beside = join(base, e.path).replace(/\.\w+$/, "");
-          const stdin = optional(`${beside}.stdin`);
-          const argv = optional(`${beside}.argv`)?.trim();
           return {
             name: e.name,
             code,
@@ -145,9 +147,9 @@ function built(): Built {
               path,
               text: readFileSync(join(base, source), "utf8"),
             })),
-            input: takes !== "" && /^input\./.test(basename(e.path)),
-            ...(stdin === undefined ? {} : { stdin }),
-            ...(argv === undefined ? {} : { argv }),
+            input: e.stdin !== undefined || e.argv !== undefined,
+            ...(e.stdin === undefined ? {} : { stdin: readFileSync(join(base, e.stdin), "utf8") }),
+            ...(e.argv === undefined ? {} : { argv: commandLine(e.argv) }),
           };
         }),
       };

@@ -237,7 +237,6 @@ let
             path = "examples/input.scm";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
           }
           (tests.example "scm")
         ];

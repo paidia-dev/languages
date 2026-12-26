@@ -1,12 +1,203 @@
-Nobody, that is 0 lines.
+Nobody, that is 3 lines.
 Step	Line	Function	Instruction	Result
 1	12	@main	%named = icmp sgt i32 %argc, 1	F
 2	13	@main	br i1 %named, label %name, label %read	to %read
 3	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
 4	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
 5	23	@main	%c = call i32 @getchar()	calls @getchar()
-11	23	@main	%c = call i32 @getchar()	i32 -1
-12	24	@main	%end = icmp eq i32 %c, -1	T
-13	25	@main	br i1 %end, label %done, label %count	to %done
-14	34	@main	call i32 (ptr, ...) @printf(ptr @format, ptr %who, i32 %lines)	i32 25
-15	35	@main	ret i32 0	
+16	23	@main	%c = call i32 @getchar()	i32 100
+17	24	@main	%end = icmp eq i32 %c, -1	F
+18	25	@main	br i1 %end, label %done, label %count	to %count
+19	28	@main	%newline = icmp eq i32 %c, 10	F
+20	29	@main	%one = zext i1 %newline to i32	i32 0
+21	30	@main	%sum = add i32 %lines, %one	i32 0
+22	31	@main	br label %read	to %read
+23	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+24	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+25	23	@main	%c = call i32 @getchar()	calls @getchar()
+36	23	@main	%c = call i32 @getchar()	i32 101
+37	24	@main	%end = icmp eq i32 %c, -1	F
+38	25	@main	br i1 %end, label %done, label %count	to %count
+39	28	@main	%newline = icmp eq i32 %c, 10	F
+40	29	@main	%one = zext i1 %newline to i32	i32 0
+41	30	@main	%sum = add i32 %lines, %one	i32 0
+42	31	@main	br label %read	to %read
+43	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+44	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+45	23	@main	%c = call i32 @getchar()	calls @getchar()
+56	23	@main	%c = call i32 @getchar()	i32 102
+57	24	@main	%end = icmp eq i32 %c, -1	F
+58	25	@main	br i1 %end, label %done, label %count	to %count
+59	28	@main	%newline = icmp eq i32 %c, 10	F
+60	29	@main	%one = zext i1 %newline to i32	i32 0
+61	30	@main	%sum = add i32 %lines, %one	i32 0
+62	31	@main	br label %read	to %read
+63	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+64	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+65	23	@main	%c = call i32 @getchar()	calls @getchar()
+76	23	@main	%c = call i32 @getchar()	i32 105
+77	24	@main	%end = icmp eq i32 %c, -1	F
+78	25	@main	br i1 %end, label %done, label %count	to %count
+79	28	@main	%newline = icmp eq i32 %c, 10	F
+80	29	@main	%one = zext i1 %newline to i32	i32 0
+81	30	@main	%sum = add i32 %lines, %one	i32 0
+82	31	@main	br label %read	to %read
+83	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+84	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+85	23	@main	%c = call i32 @getchar()	calls @getchar()
+96	23	@main	%c = call i32 @getchar()	i32 110
+97	24	@main	%end = icmp eq i32 %c, -1	F
+98	25	@main	br i1 %end, label %done, label %count	to %count
+99	28	@main	%newline = icmp eq i32 %c, 10	F
+100	29	@main	%one = zext i1 %newline to i32	i32 0
+101	30	@main	%sum = add i32 %lines, %one	i32 0
+102	31	@main	br label %read	to %read
+103	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+104	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+105	23	@main	%c = call i32 @getchar()	calls @getchar()
+116	23	@main	%c = call i32 @getchar()	i32 101
+117	24	@main	%end = icmp eq i32 %c, -1	F
+118	25	@main	br i1 %end, label %done, label %count	to %count
+119	28	@main	%newline = icmp eq i32 %c, 10	F
+120	29	@main	%one = zext i1 %newline to i32	i32 0
+121	30	@main	%sum = add i32 %lines, %one	i32 0
+122	31	@main	br label %read	to %read
+123	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+124	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+125	23	@main	%c = call i32 @getchar()	calls @getchar()
+136	23	@main	%c = call i32 @getchar()	i32 32
+137	24	@main	%end = icmp eq i32 %c, -1	F
+138	25	@main	br i1 %end, label %done, label %count	to %count
+139	28	@main	%newline = icmp eq i32 %c, 10	F
+140	29	@main	%one = zext i1 %newline to i32	i32 0
+141	30	@main	%sum = add i32 %lines, %one	i32 0
+142	31	@main	br label %read	to %read
+143	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+144	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+145	23	@main	%c = call i32 @getchar()	calls @getchar()
+156	23	@main	%c = call i32 @getchar()	i32 105
+157	24	@main	%end = icmp eq i32 %c, -1	F
+158	25	@main	br i1 %end, label %done, label %count	to %count
+159	28	@main	%newline = icmp eq i32 %c, 10	F
+160	29	@main	%one = zext i1 %newline to i32	i32 0
+161	30	@main	%sum = add i32 %lines, %one	i32 0
+162	31	@main	br label %read	to %read
+163	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+164	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+165	23	@main	%c = call i32 @getchar()	calls @getchar()
+176	23	@main	%c = call i32 @getchar()	i32 51
+177	24	@main	%end = icmp eq i32 %c, -1	F
+178	25	@main	br i1 %end, label %done, label %count	to %count
+179	28	@main	%newline = icmp eq i32 %c, 10	F
+180	29	@main	%one = zext i1 %newline to i32	i32 0
+181	30	@main	%sum = add i32 %lines, %one	i32 0
+182	31	@main	br label %read	to %read
+183	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+184	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+185	23	@main	%c = call i32 @getchar()	calls @getchar()
+196	23	@main	%c = call i32 @getchar()	i32 50
+197	24	@main	%end = icmp eq i32 %c, -1	F
+198	25	@main	br i1 %end, label %done, label %count	to %count
+199	28	@main	%newline = icmp eq i32 %c, 10	F
+200	29	@main	%one = zext i1 %newline to i32	i32 0
+201	30	@main	%sum = add i32 %lines, %one	i32 0
+202	31	@main	br label %read	to %read
+203	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+204	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+205	23	@main	%c = call i32 @getchar()	calls @getchar()
+216	23	@main	%c = call i32 @getchar()	i32 32
+217	24	@main	%end = icmp eq i32 %c, -1	F
+218	25	@main	br i1 %end, label %done, label %count	to %count
+219	28	@main	%newline = icmp eq i32 %c, 10	F
+220	29	@main	%one = zext i1 %newline to i32	i32 0
+221	30	@main	%sum = add i32 %lines, %one	i32 0
+222	31	@main	br label %read	to %read
+223	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+224	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+225	23	@main	%c = call i32 @getchar()	calls @getchar()
+236	23	@main	%c = call i32 @getchar()	i32 64
+237	24	@main	%end = icmp eq i32 %c, -1	F
+238	25	@main	br i1 %end, label %done, label %count	to %count
+239	28	@main	%newline = icmp eq i32 %c, 10	F
+240	29	@main	%one = zext i1 %newline to i32	i32 0
+241	30	@main	%sum = add i32 %lines, %one	i32 0
+242	31	@main	br label %read	to %read
+243	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+244	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+245	23	@main	%c = call i32 @getchar()	calls @getchar()
+256	23	@main	%c = call i32 @getchar()	i32 109
+257	24	@main	%end = icmp eq i32 %c, -1	F
+258	25	@main	br i1 %end, label %done, label %count	to %count
+259	28	@main	%newline = icmp eq i32 %c, 10	F
+260	29	@main	%one = zext i1 %newline to i32	i32 0
+261	30	@main	%sum = add i32 %lines, %one	i32 0
+262	31	@main	br label %read	to %read
+263	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+264	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+265	23	@main	%c = call i32 @getchar()	calls @getchar()
+276	23	@main	%c = call i32 @getchar()	i32 97
+277	24	@main	%end = icmp eq i32 %c, -1	F
+278	25	@main	br i1 %end, label %done, label %count	to %count
+279	28	@main	%newline = icmp eq i32 %c, 10	F
+280	29	@main	%one = zext i1 %newline to i32	i32 0
+281	30	@main	%sum = add i32 %lines, %one	i32 0
+282	31	@main	br label %read	to %read
+283	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+284	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 0
+285	23	@main	%c = call i32 @getchar()	calls @getchar()
+296	23	@main	%c = call i32 @getchar()	i32 105
+297	24	@main	%end = icmp eq i32 %c, -1	F
+298	25	@main	br i1 %end, label %done, label %count	to %count
+299	28	@main	%newline = icmp eq i32 %c, 10	F
+300	29	@main	%one = zext i1 %newline to i32	i32 0
+…				
+621	30	@main	%sum = add i32 %lines, %one	i32 1
+622	31	@main	br label %read	to %read
+623	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+624	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 1
+625	23	@main	%c = call i32 @getchar()	calls @getchar()
+636	23	@main	%c = call i32 @getchar()	i32 48
+637	24	@main	%end = icmp eq i32 %c, -1	F
+638	25	@main	br i1 %end, label %done, label %count	to %count
+639	28	@main	%newline = icmp eq i32 %c, 10	F
+640	29	@main	%one = zext i1 %newline to i32	i32 0
+641	30	@main	%sum = add i32 %lines, %one	i32 1
+642	31	@main	br label %read	to %read
+643	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+644	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 1
+645	23	@main	%c = call i32 @getchar()	calls @getchar()
+656	23	@main	%c = call i32 @getchar()	i32 10
+657	24	@main	%end = icmp eq i32 %c, -1	F
+658	25	@main	br i1 %end, label %done, label %count	to %count
+659	28	@main	%newline = icmp eq i32 %c, 10	T
+660	29	@main	%one = zext i1 %newline to i32	i32 1
+661	30	@main	%sum = add i32 %lines, %one	i32 2
+662	31	@main	br label %read	to %read
+663	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+664	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 2
+665	23	@main	%c = call i32 @getchar()	calls @getchar()
+676	23	@main	%c = call i32 @getchar()	i32 125
+677	24	@main	%end = icmp eq i32 %c, -1	F
+678	25	@main	br i1 %end, label %done, label %count	to %count
+679	28	@main	%newline = icmp eq i32 %c, 10	F
+680	29	@main	%one = zext i1 %newline to i32	i32 0
+681	30	@main	%sum = add i32 %lines, %one	i32 2
+682	31	@main	br label %read	to %read
+683	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+684	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 2
+685	23	@main	%c = call i32 @getchar()	calls @getchar()
+696	23	@main	%c = call i32 @getchar()	i32 10
+697	24	@main	%end = icmp eq i32 %c, -1	F
+698	25	@main	br i1 %end, label %done, label %count	to %count
+699	28	@main	%newline = icmp eq i32 %c, 10	T
+700	29	@main	%one = zext i1 %newline to i32	i32 1
+701	30	@main	%sum = add i32 %lines, %one	i32 3
+702	31	@main	br label %read	to %read
+703	21	@main	%who = phi ptr [ @nobody, %entry ], [ %argument, %name ], [ %who, %count ]	ptr 0x28 [@nobody]
+704	22	@main	%lines = phi i32 [ 0, %entry ], [ 0, %name ], [ %sum, %count ]	i32 3
+705	23	@main	%c = call i32 @getchar()	calls @getchar()
+711	23	@main	%c = call i32 @getchar()	i32 -1
+712	24	@main	%end = icmp eq i32 %c, -1	T
+713	25	@main	br i1 %end, label %done, label %count	to %done
+714	34	@main	call i32 (ptr, ...) @printf(ptr @format, ptr %who, i32 %lines)	i32 25
+715	35	@main	ret i32 0	

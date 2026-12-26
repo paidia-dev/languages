@@ -124,6 +124,7 @@ let
     {
       name = "Input and arguments";
       file = "input";
+      stdin = "examples/input.stdin";
     }
   ];
 
@@ -214,7 +215,10 @@ let
               path = "examples/${e.file}.java";
               expected = "examples/${e.file}.expected";
             }
-            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+            // lib.intersectAttrs {
+              status = null;
+              stdin = null;
+            } e
           ) examples
           ++ [ (tests.example "java") ];
         # The package's own code; javac and OpenJDK's classes (GPL-2.0 with the Classpath

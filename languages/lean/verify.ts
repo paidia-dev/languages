@@ -103,6 +103,10 @@ const examples = await Promise.all(
     text: await readFile(join(dir, e.path), "utf8"),
     expected:
       typeof e.expected === "string" ? await readFile(join(dir, e.expected), "utf8") : undefined,
+    given: {
+      ...(e.stdin === undefined ? {} : { stdin: await readFile(join(dir, e.stdin), "utf8") }),
+      ...(e.argv === undefined ? {} : { argv: e.argv }),
+    },
   })),
 );
 
@@ -112,7 +116,7 @@ async function checkBehaviour(): Promise<void> {
   for (const e of examples) {
     const uri = pkg.open(e.text);
     for (const round of [1, 2]) {
-      const result = await produceRun(uri);
+      const result = await produceRun(uri, e.given);
       expect(
         `${e.name} (run ${round})`,
         result.status === (e.status ?? "ok") &&

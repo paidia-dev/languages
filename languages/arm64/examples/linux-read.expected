@@ -1,12 +1,15 @@
 Type some lines, then end the input.
+ADA
+GRACE
 Register	Hexadecimal	Signed
 x0	0x0	0
 x1	0x9d	157
 x2	0x100	256
-x3	0x0	0
-x4	0x0	0
-x5	0x0	0
+x3	0x6	6
+x4	0xa	10
+x5	0xffffffa9	4294967209
 x8	0x5d	93
 N	Z	C	V	pc	Instructions
-0	1	1	0	0x74	15
-The program wrote nothing to the memory.
+0	1	1	0	0x74	123
+Address	Label	Hexadecimal	Value
+0x9d	line	47 52 41 43 45 0a	"GRACE\n"

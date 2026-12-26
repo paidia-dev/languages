@@ -142,10 +142,6 @@ let
             path = "examples/input.cljs";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = [
-              "one"
-              "two"
-            ];
           }
           {
             name = "An error with its calls";

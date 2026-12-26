@@ -129,7 +129,6 @@ let
             path = "examples/input.ua";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
           }
           {
             name = "Shapes that differ";

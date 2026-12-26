@@ -302,7 +302,6 @@ let
             path = "examples/input.ml";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = [ "Total" ];
           }
           {
             name = "Tests";

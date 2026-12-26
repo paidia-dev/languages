@@ -269,7 +269,12 @@ let
           (example "Lazy sequences and a fiber" "lazy")
           (example "An uncaught exception" "runtime-error" // { status = "error"; })
           (example "A syntax error" "syntax-error" // { status = "error"; })
-          (example "Input and arguments" "input")
+          (
+            example "Input and arguments" "input"
+            // {
+              stdin = "examples/input.stdin";
+            }
+          )
           (tests.example "rb")
         ];
         license = "(MIT OR Apache-2.0) AND BSD-2-Clause AND BSD-3-Clause AND dtoa AND Zlib AND BSL-1.0 AND Unicode-3.0 AND MIT AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later WITH Bison-exception-2.2 AND SunPro";

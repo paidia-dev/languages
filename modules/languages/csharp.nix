@@ -106,7 +106,12 @@ let
         (example "Shapes by pattern matching" "shapes")
         (example "Tasks that take turns" "tasks")
         (example "Generic numbers and spans" "numbers")
-        (example "Input and arguments" "input")
+        (
+          example "Input and arguments" "input"
+          // {
+            stdin = "examples/input.stdin";
+          }
+        )
         (example "An unhandled exception" "exception" // { status = "error"; })
       ];
       license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND Zlib AND Unicode-3.0 AND ICU AND CC0-1.0 AND HPND AND LicenseRef-RFC-3492 AND LicenseRef-Public-Domain AND SunPro";

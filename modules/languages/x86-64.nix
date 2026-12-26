@@ -145,8 +145,8 @@ let
         }
         {
           name = "Input and arguments";
-          # The site shows the input fields on `input.*' (docs/plan.md L15).
           file = "input";
+          stdin = "examples/input.stdin";
         }
         {
           name = "A division that fails";
@@ -226,6 +226,7 @@ let
         {
           name = "Input";
           file = "input";
+          stdin = "examples/input.stdin";
         }
         {
           name = "A read outside the memory";
@@ -342,7 +343,10 @@ let
         path = "examples/${e.file}.${language.exampleSuffix}";
         expected = "examples/${e.file}.expected";
       }
-      // lib.optionalAttrs (e ? status) { inherit (e) status; }
+      // lib.intersectAttrs {
+        status = null;
+        stdin = null;
+      } e
     ) language.examples;
   };
 

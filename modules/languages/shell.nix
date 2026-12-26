@@ -231,7 +231,9 @@ let
               check = "examples/quotes.check.expected";
             };
           })
-          (example "Input and arguments" "input" { })
+          (example "Input and arguments" "input" {
+            stdin = "examples/input.stdin";
+          })
         ];
         license = "(MIT OR Apache-2.0) AND MIT AND GPL-3.0-or-later AND LGPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND ISC AND Zlib AND Unicode-3.0 AND bzip2-1.0.6 AND Apache-2.0 AND SunPro AND Apache-2.0 WITH LLVM-exception";
       };

@@ -369,6 +369,15 @@ none of the old ones is kept. What changed here:
 
   Each declared language has an example `input.<ext>` with a default for an empty input, so the
   kit runs it as it is; the site shows `inputs` on that example only.
+
+  **Amended 2026-12-26.** The manifest entry of an example whose program reads an input or arguments
+  names them: `stdin`, a file of the package, and `argv`, a list. The kit runs the example with them, and
+  its expected files are what it prints then. The site fills both fields in, and shows `inputs` on the
+  examples that name one. The menu of examples fills in `stdin` alone, and leaves out an example that
+  names `argv` (the framework's D236). So a program that reads both names `stdin` alone where it says
+  something sensible without arguments, and stays in the menu; a check of the language gives it
+  arguments. Those of clingo, jq, MiniZinc, Nix and WebAssembly are about their arguments: they name them,
+  and are not in the menu.
 - **The site.** The pages end their static `<pre>` with a line feed, as the framework's now do.
   `format` and `rename` are drawn only when a package's server offers them, and none does
   (read from each server's `initialize` answer); Koka and Rocq offer `code-actions`, so their
@@ -1603,7 +1612,7 @@ that takes milliseconds, so `timeoutMs` is 10 s for the module's own work.
   prelude is named as one; only `$__loc__`, which the filter itself reads, counts those too. An
   error while the filter runs has no place: jq says where in the input it was. A variable that nothing defines is a warning in the editor, since `--arg` may.
 - **Input of an example.** The manifest gives it, `stdin` as a file's path and `argv` as words, from
-  `input.stdin` and `input.argv` beside the example, which the demo site reads too.
+  `input.stdin` beside the example. The demo site reads the manifest too.
 - **Hover and completion.** The functions are those the built jq names (`builtins`); a line on
   each is this package's (`builtins.ts`), and the build fails if one has none. `gamma` is left
   out: jq names it, but musl has no such function, so a call is an error. jq's manual is under

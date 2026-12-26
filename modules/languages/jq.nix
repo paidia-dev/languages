@@ -120,7 +120,7 @@ let
             path = "examples/${e.file}.jq";
             expected = "examples/${e.file}.expected";
           }
-          // builtins.intersectAttrs {
+          // lib.intersectAttrs {
             status = null;
             stdin = null;
             argv = null;
@@ -141,11 +141,14 @@ let
           }
           {
             name = "Input and arguments";
-            # The site shows the input fields on `input.*', with input.stdin and input.argv
-            # in them (docs/plan.md L15, L35).
             file = "input";
             stdin = "examples/input.stdin";
-            argv = lib.splitString " " (lib.trim (builtins.readFile (root + "/examples/input.argv")));
+            argv = [
+              "-r"
+              "--argjson"
+              "least"
+              "50"
+            ];
           }
           {
             name = "A type error, caught and not";

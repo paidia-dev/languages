@@ -126,6 +126,7 @@ let
     {
       name = "Input and arguments";
       file = "input";
+      stdin = "examples/input.stdin";
     }
     {
       name = "A deadlock";
@@ -327,7 +328,10 @@ let
               path = "examples/${e.file}.go";
               expected = "examples/${e.file}.expected";
             }
-            // lib.optionalAttrs (e ? status) { inherit (e) status; }
+            // lib.intersectAttrs {
+              status = null;
+              stdin = null;
+            } e
           ) examples
           ++ [ (tests.example "go") ];
         license = "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND SunPro";

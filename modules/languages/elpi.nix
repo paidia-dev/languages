@@ -176,10 +176,6 @@ let
             path = "examples/input.elpi";
             expected.run = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = [
-              "Ada"
-              "Grace"
-            ];
           }
           {
             name = "A type error";

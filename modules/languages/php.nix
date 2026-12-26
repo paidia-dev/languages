@@ -190,7 +190,6 @@ let
             path = "examples/input.php";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = [ "Welcome" ];
           }
         ];
         # The package's own code, then PHP and what its sources hold of others (docs/plan.md

@@ -117,7 +117,7 @@ let
             cp ${(import ./_musl.nix { inherit pkgs; }).emscripten} $out/LICENSE.musl
             cp ${root + "/idris2.tmLanguage.json"} $out/idris2.tmLanguage.json
             cp ${root + "/LICENSES.md"} $out/LICENSES.md
-            cp ${root + "/examples"}/*.{idr,expected,stdin,argv} $out/examples/
+            cp ${root + "/examples"}/*.{idr,expected,stdin} $out/examples/
             ${lib.concatMapStrings (e: "rm $out/${lib.removeSuffix ".idr" e.path}.*\n") examples.wrong}
           '';
     in

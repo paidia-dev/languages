@@ -36,6 +36,7 @@
 # words that come from its source; musl and Emscripten's runtime are MIT. The lines on the
 # standard's words are this package's, and so is the grammar.
 {
+  lib,
   self,
   cp,
   ...
@@ -143,7 +144,7 @@ let
             path = "examples/${e.file}.fth";
             expected = "examples/${e.file}.expected";
           }
-          // builtins.intersectAttrs {
+          // lib.intersectAttrs {
             status = null;
             stdin = null;
           } e
@@ -171,7 +172,6 @@ let
           }
           {
             name = "Input";
-            # The site shows the input field on `input.*' (docs/plan.md L15).
             file = "input";
             stdin = "examples/input.stdin";
           }

@@ -267,10 +267,6 @@ let
             path = "examples/input.R";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
-            argv = [
-              "one"
-              "two"
-            ];
           }
         ];
         license = lib.concatStringsSep " AND " (

@@ -152,7 +152,6 @@ let
       shows = [ "derivations" ];
     }
     {
-      # The site shows the input fields on `input.*', with input.argv in them.
       name = "Arguments";
       file = "input";
       argv = [

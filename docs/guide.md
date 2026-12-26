@@ -182,8 +182,10 @@ takes both on its run step; a checker or a proof assistant takes neither. The ki
 worker accepts them, and runs an example with the input it names (`stdin`, a file, and `argv`). The
 language adds `languages/<id>/input.check.ts` (copy `python`'s), a `checks.<id>-input` that runs a
 program reading both (`go`, `elpi` and `x86-64` do it in `<id>-behaviour`), and an
-example named `input.<ext>` that defaults to an empty input: the site shows `inputs` on that one.
-Files beside it, `input.stdin` and `input.argv`, are what the site's fields start with (`jq`). (`wat`
+example named `input.<ext>`, whose manifest entry names the input (`stdin`, the path of
+`examples/input.stdin`). Its expected files are what it prints with that. The menu of examples fills in
+`stdin` alone and leaves out an example that names arguments (`argv`, a list), so name them only where the
+program means nothing without (`jq`). The site fills in both. (`wat`
 takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, which their `check.ts`
 prove.) A program that reads while it runs gets each line from `ctx.input()`, on a variant with the
 feature `input`, as in `go` and `java`: the lines of the page's input field, or, where that is

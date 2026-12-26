@@ -164,7 +164,10 @@ let
               else
                 "examples/${e.file}.expected";
           }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.intersectAttrs {
+            argv = null;
+            status = null;
+          } e
         )
         [
           {
@@ -174,8 +177,11 @@ let
           }
           {
             name = "Factorial, folded and flat";
-            # The site shows the argument field on `input.*' (docs/plan.md L15).
             file = "input";
+            argv = [
+              "recursive"
+              "5"
+            ];
             outputs = [ "run" ];
           }
           {

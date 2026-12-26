@@ -1,12 +1,15 @@
-Nothing came in.
+ASSEMBLY IN THE BROWSER
+LINE BY LINE
 Register	Hexadecimal	Signed
 rax	0x3c	60
-rcx	0x401065	4198501
-rdx	0x11	17
-rsi	0x402000	4202496
+rcx	0x401015	4198421
+rdx	0x100	256
+rsi	0x403000	4206592
 rdi	0x0	0
 r11	0x246	582
-r12	0x0	0
+r12	0x25	37
 CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
-0	1	0	1	0	0	0	0x40106c	18
-No write to the memory was seen.
+0	1	0	1	0	0	0	0x40106c	330
+Address	Label	Hexadecimal	Value
+0x403000	line	4c 49 4e 45 20 42 59 20 4c 49 4e 45 0a 48 45 20	"LINE BY LINE\nHE "
+0x403010	line+16	42 52 4f 57 53 45 52 0a	"BROWSER\n"

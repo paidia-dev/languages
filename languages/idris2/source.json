@@ -135,8 +135,7 @@
       "name": "Input and arguments",
       "path": "examples/input.idr",
       "expected": "examples/input.expected",
-      "stdin": "examples/input.stdin",
-      "argv": ["three", "numbers"]
+      "stdin": "examples/input.stdin"
     },
     { "name": "A type error", "path": "examples/error.idr", "status": "error" }
   ],

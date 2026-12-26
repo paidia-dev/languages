@@ -109,6 +109,7 @@ let
     {
       name = "Input and arguments";
       file = "input";
+      stdin = "examples/input.stdin";
       shows = [ "run" ];
     }
     {
@@ -234,7 +235,10 @@ let
               output: "examples/${e.file}${lib.optionalString (output != "run") ".${output}"}.expected"
             );
           }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.intersectAttrs {
+            status = null;
+            stdin = null;
+          } e
           // lib.optionalAttrs (e ? files) {
             files = map (path: {
               inherit path;

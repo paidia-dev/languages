@@ -162,6 +162,12 @@ let
     {
       name = "Data and arguments: queens";
       file = "input";
+      stdin = "examples/input.stdin";
+      argv = [
+        "-a"
+        "--solver"
+        "chuffed"
+      ];
       shows = [
         "run"
         "solution"
@@ -246,7 +252,11 @@ let
           // lib.optionalAttrs (e.shows != [ ]) {
             expected = lib.genAttrs e.shows (o: "examples/${e.file}.${o}.expected");
           }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
+          // lib.intersectAttrs {
+            argv = null;
+            status = null;
+            stdin = null;
+          } e
         ) examples;
         license = "(MIT OR Apache-2.0) AND MPL-2.0 AND MIT AND EPL-2.0 AND BSL-1.0 AND Zlib AND ICU AND LicenseRef-Public-Domain AND Apache-2.0 WITH LLVM-exception AND SunPro";
       };

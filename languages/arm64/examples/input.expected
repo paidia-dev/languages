@@ -1,12 +1,13 @@
 What is your name?
-Hello, stranger!
+Hello, Ada!
 Register	Hexadecimal	Signed
 x0	0x0	0
 x1	0xa7	167
 x3	0xa7	167
-x4	0xa7	167
+x4	0xaa	170
 x5	0x1a6	422
 x30	0x60	96
 N	Z	C	V	pc	Instructions
-0	1	1	0	0x60	167
-The program wrote nothing to the memory.
+0	0	1	0	0x60	179
+Address	Label	Hexadecimal	Value
+0xa7	name	41 64 61	"Ada"

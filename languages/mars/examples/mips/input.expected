@@ -1,17 +1,18 @@
-0 lines, 0 characters
+2 lines, 10 characters
 Register	Hexadecimal	Signed
 $at ($1)	0x10010000	268500992
 $v0 ($2)	0x0000000a	10
 $a0 ($4)	0x10010049	268501065
 $a1 ($5)	0x10010000	268500992
 $a2 ($6)	0x00000040	64
-$t0 ($8)	0x00000000	0
-$t1 ($9)	0x00000000	0
-$t2 ($10)	0x00000000	0
+$t0 ($8)	0x10010006	268500998
+$t1 ($9)	0x10010006	268500998
+$t2 ($10)	0x00000001	1
 $s0 ($16)	0x00000000	0
 $s1 ($17)	0x00000000	0
-$s2 ($18)	0x00000000	0
-$s3 ($19)	0x00000000	0
+$s2 ($18)	0x00000002	2
+$s3 ($19)	0x0000000a	10
 hi	lo	pc	Instructions
-0x00000000	0x00000000	0x004000c8	28
-The program wrote nothing to the memory.
+0x00000000	0x00000000	0x004000c8	132
+Address	Place	Hexadecimal	Value
+0x10010000	buffer	47 72 61 63 65 0a	"Grace\n"

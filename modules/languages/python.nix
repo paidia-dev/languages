@@ -425,6 +425,7 @@ let
             name = "Input and arguments";
             path = "examples/input.py";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
           }
           (tests.example "py")
         ];

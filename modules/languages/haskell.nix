@@ -171,7 +171,7 @@ let
           }
         } $out/haskell.SOURCE.txt
         cp ${self.packages.${system}.haskell-shim}/LICENSE-{MIT,APACHE} $out/
-        cp ${../../languages/haskell/examples}/*.{hs,expected,stdin,argv} $out/examples/
+        cp ${../../languages/haskell/examples}/*.{hs,expected,stdin} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
         cp ${
           pkgs.writeText "ghc-options.json" (builtins.toJSON { inherit flags fileName; })

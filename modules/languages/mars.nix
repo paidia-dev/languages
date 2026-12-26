@@ -121,8 +121,12 @@ let
         (example "Recursion and the stack" "factorial")
         (example "Sorting in memory" "sort")
         (example "Floating point" "root")
-        # The site shows the input fields on `input.*' (docs/plan.md L15).
-        (example "Input and arguments" "input")
+        (
+          example "Input and arguments" "input"
+          // {
+            stdin = "examples/input.stdin";
+          }
+        )
         (example "64 bits" "wide")
         (fault "A load from nowhere" "outside")
       ];
@@ -158,7 +162,12 @@ let
         (example "Recursion and the stack" "factorial")
         (example "Sorting in memory" "sort")
         (example "Floating point" "root")
-        (example "Input and arguments" "input")
+        (
+          example "Input and arguments" "input"
+          // {
+            stdin = "examples/input.stdin";
+          }
+        )
         (example "Delay slots" "delay")
         (fault "A sum that does not fit" "overflow")
       ];
@@ -244,17 +253,16 @@ let
         }
       ];
       examples = map (
-        {
-          name,
-          file,
-          status ? null,
-        }:
+        { name, file, ... }@example:
         {
           inherit name;
           path = "examples/${file}.s";
           expected = "examples/${file}.expected";
         }
-        // lib.optionalAttrs (status != null) { inherit status; }
+        // lib.intersectAttrs {
+          status = null;
+          stdin = null;
+        } example
       ) language.examples;
       license = "(MIT OR Apache-2.0) AND MIT AND Apache-2.0 AND Unicode-3.0";
     };

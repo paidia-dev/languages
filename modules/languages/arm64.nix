@@ -202,7 +202,10 @@ let
             path = "examples/${e.file}.s";
             expected = "examples/${e.file}.expected";
           }
-          // (if e ? status then { inherit (e) status; } else { })
+          // lib.intersectAttrs {
+            status = null;
+            stdin = null;
+          } e
         )
         [
           {
@@ -223,12 +226,13 @@ let
           }
           {
             name = "Input";
-            # The site shows the input field on `input.*' (docs/plan.md L15).
             file = "input";
+            stdin = "examples/input.stdin";
           }
           {
             name = "Lines of input, by Linux's calls";
             file = "linux-read";
+            stdin = "examples/linux-read.stdin";
           }
           {
             name = "A load outside the memory";

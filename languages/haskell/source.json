@@ -73,8 +73,7 @@
       "name": "Input and arguments",
       "path": "examples/input.hs",
       "expected": "examples/input.expected",
-      "stdin": "examples/input.stdin",
-      "argv": ["Total"]
+      "stdin": "examples/input.stdin"
     },
     {
       "name": "Tests",

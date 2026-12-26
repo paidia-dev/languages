@@ -1,3 +1,3 @@
 val total : float -> float = <fun>
-val title : string = "Total"
-Total: 7.5
+val title : string = "Sum"
+Sum: 7.5
