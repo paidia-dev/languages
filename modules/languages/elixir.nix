@@ -190,7 +190,8 @@ let
           {
             id = "run";
             serves = [ "outputs" ];
-            variants = variants "run" [ ];
+            # A program that has no input text asks the reader for each line.
+            variants = map (v: v // { features = [ "input" ]; }) (variants "run" [ ]);
           }
         ];
         examples =

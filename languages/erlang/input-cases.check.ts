@@ -15,6 +15,8 @@ export interface Case {
   /** `run` by default; a listing's text counts as printed. */
   output?: string;
   stdin?: string;
+  /** What the reader answers, a line for each question; then the input ends. */
+  answers?: string[];
   argv?: string[];
   /** All it prints, or what that matches, or its parts, in any order. */
   prints: string | RegExp | string[];
@@ -35,7 +37,7 @@ export interface Case {
 export async function checkInput(dir: string, variants: number, cases: Case[]): Promise<void> {
   let failed = 0;
   for (let variant = 0; variant < variants; variant++) {
-    const pkg = await startPackage(dir, { roles: ["outputs"], variant });
+    const usual = await startPackage(dir, { roles: ["outputs"], variant });
     for (const one of cases) {
       const {
         name,
@@ -47,9 +49,13 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
         stream,
         withinMs = Infinity,
         status: wanted = "ok",
+        answers,
         ...input
       } = one;
       if (only !== undefined && only !== variant) continue;
+      const pkg = answers
+        ? await startPackage(dir, { roles: ["outputs"], variant, features: { input: answers } })
+        : usual;
       const uri = pkg.open(text, { uri: "playground:///check/input" });
       const began = performance.now();
       const { status, items } = await pkg.produce(
@@ -58,6 +64,7 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
       );
       const took = Math.round(performance.now() - began);
       pkg.notify("textDocument/didClose", { textDocument: { uri } });
+      if (pkg !== usual) await pkg.close();
       const printed = items
         .filter((i) => !i.kind.includes("diagnostics"))
         .map((i) => (i.data as { text: string }).text)
@@ -84,7 +91,7 @@ export async function checkInput(dir: string, variants: number, cases: Case[]): 
       const difference = `, ${took} ms, ${elsewhere.length} items on another stream: ${status} ${JSON.stringify(printed).slice(-4000)}, wanted ${wanted} ${said}; ${message}`;
       console.log(`${ok ? "ok  " : "FAIL"} ${variant} ${name}${ok ? "" : difference}`);
     }
-    await pkg.close();
+    await usual.close();
   }
   if (failed > 0) {
     console.log(`${failed} failed`);

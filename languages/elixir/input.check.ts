@@ -148,6 +148,12 @@ IO.puts(File.read!(Path.expand("~/notes.txt")))
     prints: "> {:eof, []}\n",
   },
   {
+    name: "without an input text the reader is asked for each line, to the end of the input",
+    text: 'name = IO.gets("Name? ") |> String.trim()\nIO.inspect({name, Enum.to_list(IO.stream())})\n',
+    answers: ["Zoë", "", "2"],
+    prints: 'Name? {"Zoë", ["\\n", "2\\n"]}\n',
+  },
+  {
     name: "a run with a module, a name and ExUnit's tests",
     text: `defmodule Left do
   use Agent

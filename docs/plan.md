@@ -346,8 +346,8 @@ none of the old ones is kept. What changed here:
   | Lua | `stdin`, `argv` | `io.read`, `io.lines`, `io.stdin`; `arg[1]` on (`...` of the chunk stays empty) |
   | Ruby (L33) | `stdin`, `argv` | `gets`, `ARGF` and `$stdin`; `ARGV` |
   | PHP (L36) | `stdin`, `argv` | `STDIN` and `php://stdin` (`fgets`, `fscanf`, `readline`); `$argv[1]` on |
-  | Erlang | `stdin`, `argv` | `io:get_line`, `io:fread` and `io:read`; the argument of `main/1`, as `escript` gives it (L45) |
-  | Elixir | `stdin`, `argv` | `IO.gets`, `IO.stream`; `System.argv/0`, as for `elixir main.exs` (L45) |
+  | Erlang | `stdin`, `argv` | `io:get_line`, `io:fread` and `io:read`, which ask while the program runs (L90); the argument of `main/1`, as `escript` gives it (L45) |
+  | Elixir | `stdin`, `argv` | `IO.gets`, `IO.stream`, which ask while the program runs (L90); `System.argv/0`, as for `elixir main.exs` (L45) |
   | Scheme | `stdin`, `argv` | the current input port, `(command-line)` after `main.scm`, set by the driver (`i` and `v` requests) |
   | Common Lisp (L59) | `stdin`, `argv` | the standard input (`read-line`, `read`), which asks while the program runs; `ext:*unprocessed-ecl-command-args*` after `main.lisp` |
   | Prolog | `stdin`, `argv` | `user_input` reads a file of the instance's file system; the flag `argv` is `swipl` and then the arguments |

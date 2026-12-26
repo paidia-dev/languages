@@ -5,13 +5,16 @@
 -module(playground_io).
 -export([open/1, open/2, close/1, mute/1, capture/1]).
 
-%% The text, the characters read, those left, and whether a read answers a binary.
--record(device, {text, position = 0, left, binary = false, write}).
+%% The text, the characters read, those left, whether the reader is asked for more, and whether
+%% a read answers a binary.
+-record(device, {text, position = 0, left, asks = false, binary = false, write}).
 
-%% A device that reads `Text' (characters) and hands what is written to `Write(Binary)'.
+%% A device that reads `Text' (characters), or, where that is `ask', a line of the reader's each time
+%% it needs one, and hands what is written to `Write(Binary)'.
 open(Text) -> open(Text, fun(_) -> ok end).
-open(Text, Write) ->
-    spawn_opt(fun() -> loop(#device{text = Text, left = Text, write = Write}) end, playground_host:spawn_options()).
+open(ask, Write) -> device(#device{text = "", left = "", asks = true, write = Write});
+open(Text, Write) -> device(#device{text = Text, left = Text, write = Write}).
+device(D) -> spawn_opt(fun() -> loop(D) end, playground_host:spawn_options()).
 
 %% Everything asked for before has been done.
 close(Io) -> tell(Io, close).
@@ -97,13 +100,35 @@ data(eof, _) -> eof;
 data(Chars, #device{binary = true}) -> unicode:characters_to_binary(Chars);
 data(Chars, _) -> Chars.
 
+%% The reader's next line, or their end of the input. Who asks for it waits in a process of its own,
+%% as other processes print meanwhile, and the program may end.
+more(#device{left = Left} = D) ->
+    Self = self(),
+    Ref = make_ref(),
+    spawn_opt(fun() -> Self ! {Ref, json:decode(playground_host:ask())} end, playground_host:spawn_options()),
+    case answered(Ref, D) of
+        null -> D#device{asks = false};
+        Line -> D#device{left = Left ++ unicode:characters_to_list(Line) ++ "\n"}
+    end.
+answered(Ref, D) ->
+    receive
+        {Ref, Line} -> Line;
+        {io_request, From, As, Request} when element(1, Request) =:= put_chars ->
+            {Reply, D} = request(Request, D),
+            From ! {io_reply, As, Reply},
+            answered(Ref, D);
+        {From, Asked, mute} -> From ! {Asked, done}, receive after infinity -> ok end
+    end.
+
 %% A read costs what it takes, not what is left after it.
+line(#device{left = [], asks = true} = D) -> line(more(D));
 line(#device{left = []} = D) -> {eof, D};
 line(#device{left = Left} = D) -> line(Left, [], D).
 line([$\n | Rest], Line, D) -> taken([$\n | Line], Rest, D);
 line([C | Rest], Line, D) -> line(Rest, [C | Line], D);
 line([], Line, D) -> taken(Line, [], D).
 
+take(N, #device{left = Left, asks = true} = D) when length(Left) < N -> take(N, more(D));
 take(_, #device{left = []} = D) -> {eof, D};
 take(N, #device{left = Left} = D) -> take(N, Left, [], D).
 take(N, [C | Rest], Chars, D) when N > 0 -> take(N - 1, Rest, [C | Chars], D);

@@ -3,10 +3,10 @@
 %% What `playground' needs of AtomVM: a request is a call from JavaScript
 %% (`Module.call' of its build for the web), the parts of a long one before it as
 %% casts. Output goes to the C library's streams; on the standard error, byte 6 says
-%% that the process is ready and 4 that it is gone, and 14 and 15 are around what the
+%% that the process is ready, 4 that it is gone and 5 that it asks for input, and 14 and 15 are around what the
 %% program writes, as the virtual machine writes its own messages there (atomvm.ts).
 -module(playground_host).
--export([start/0, next/0, reply/2, write/2, spawn_options/0, options/1, compiled/1, format_error/1, load/3, begin_run/1, end_run/0, halt/1]).
+-export([start/0, next/0, reply/2, ask/0, write/2, spawn_options/0, options/1, compiled/1, format_error/1, load/3, begin_run/1, end_run/0, halt/1]).
 -export([parse_transform/2, new/2, load_binary/3]).
 
 start() ->
@@ -28,6 +28,14 @@ next(Parts) ->
     end.
 
 reply(Promise, Json) -> emscripten:promise_resolve(Promise, iolist_to_binary(Json)).
+
+%% The reader's next line in JSON, `null' at the end of the input.
+ask() ->
+    register(playground_input, self()),
+    console:print_err(<<5>>),
+    {Promise, Line} = next(),
+    reply(Promise, "null"),
+    Line.
 
 write(stdout, Bytes) -> console:print(Bytes), ok;
 write(stderr, Bytes) -> console:print_err([14, Bytes, 15]), ok.

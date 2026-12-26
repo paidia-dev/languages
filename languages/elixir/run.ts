@@ -62,9 +62,11 @@ async function serveOutputs(): Promise<Server> {
             },
             signal,
             // What the program prints is not shown.
-            written((stream, text) => {
-              if (stream === "stderr") report.write(text);
-            }),
+            {
+              write: written((stream, text) => {
+                if (stream === "stderr") report.write(text);
+              }),
+            },
           );
         } catch (error) {
           if (!(error instanceof Halted)) throw error;

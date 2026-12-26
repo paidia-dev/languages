@@ -4,7 +4,14 @@
  * schedulers are worker threads on shared memory, so it needs an isolated frame. A request is a
  * message to a registered process, and what comes back are the messages it sends (`wasm:send`).
  */
-import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
+import {
+  type Answer,
+  Halted,
+  type Io,
+  type Machine,
+  type Request,
+  type Stream,
+} from "./machine.ts";
 import { importModule, provideWorkers } from "./node.ts";
 import { entries } from "./tar.ts";
 
@@ -28,11 +35,17 @@ interface Beam {
   ccall(name: string, returns: "number", takes: string[], values: unknown[]): number;
 }
 
-/** From `playground_host.erl`: it is ready, an answer, or what the program writes. */
-type Message = { ready: true } | { answer: string } | { stream: Stream; bytes: string };
+/** From `playground_host.erl`: it is ready, an answer, what the program writes, or that it asks for a line. */
+type Message =
+  | { ready: true }
+  | { answer: string }
+  | { stream: Stream; bytes: string }
+  | { ask: true };
 
 const HOME = "/home/web_user";
+/** The processes that take messages: the one that answers, and the one that waits for a line. */
 const PROCESS = "playground";
+const INPUT = "playground_input";
 
 /**
  * One scheduler of each kind: a program's processes take turns, as on one core. `~p` shows a
@@ -70,7 +83,8 @@ export async function startBeam(applications: string[], module: string): Promise
   ]);
   const [archive, { default: create }] = await files;
   const threads: Worker[] = [];
-  let write: (stream: Stream, bytes: Uint8Array) => void = () => {};
+  const nobody: Io = { write: () => {} };
+  let io = nobody;
   /** Who waits: for the start, then for each answer. */
   let pending: { resolve?(answer: Answer): void; reject(reason: Error): void } | undefined;
   let ended: Error | undefined;
@@ -118,14 +132,20 @@ export async function startBeam(applications: string[], module: string): Promise
       print: () => {},
       printErr: () => {},
       // The program's `user` and `standard_error`, which are the virtual machine's own.
-      onTtyChunk: (fd: number, bytes: Uint8Array) => write(fd === 1 ? "stdout" : "stderr", bytes),
+      onTtyChunk: (fd: number, bytes: Uint8Array) =>
+        io.write(fd === 1 ? "stdout" : "stderr", bytes),
       onBeamMessage: (envelope: string) => {
         const { type, data } = JSON.parse(envelope) as { type: string; data?: Message };
         if (type !== "vm_message" || data === undefined) return;
-        if ("bytes" in data) write(data.stream, bytesOf(data.bytes));
+        if ("bytes" in data) io.write(data.stream, bytesOf(data.bytes));
         else if ("ready" in data) resolve(made);
+        else if ("ask" in data)
+          io.input?.().then(
+            (line) => send(JSON.stringify(line), INPUT),
+            () => {},
+          );
         else if ("answer" in data) {
-          write = () => {};
+          io = nobody;
           pending?.resolve?.(JSON.parse(data.answer) as Answer);
           pending = undefined;
         }
@@ -155,7 +175,7 @@ export async function startBeam(applications: string[], module: string): Promise
     scope.Worker = Thread;
   });
 
-  const send = (message: string) => {
+  const send = (message: string, process = PROCESS) => {
     if (ended !== undefined) return;
     const term = external(new TextEncoder().encode(message));
     const at = beam._malloc(term.length);
@@ -167,23 +187,23 @@ export async function startBeam(applications: string[], module: string): Promise
       "sendVmMessage",
       "number",
       ["number", "string", "number", "number", "number"],
-      [byName, PROCESS, PROCESS.length, at, term.length],
+      [byName, process, process.length, at, term.length],
     );
     beam._free(at);
     if (status !== 0) end(new Halted(`The BEAM took no message (${status}).`));
   };
 
   return {
-    ask(request: Request, to = () => {}): Promise<Answer> {
+    ask(request: Request, given = nobody): Promise<Answer> {
       return new Promise<Answer>((resolve, reject) => {
-        write = to;
+        io = given;
         pending = { resolve, reject };
         if (ended !== undefined) end(ended);
         send(JSON.stringify(request));
       });
     },
     end() {
-      write = () => {};
+      io = nobody;
       end(new Error("The BEAM was ended."));
     },
     light: false,

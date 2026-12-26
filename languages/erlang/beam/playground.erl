@@ -57,7 +57,7 @@ answer(#{<<"do">> := <<"asm">>} = R) ->
 answer(#{<<"do">> := <<"run">>, <<"stdin">> := Stdin, <<"argv">> := Argv} = R) ->
     Arguments = [unicode:characters_to_list(A) || A <- Argv],
     load(R, fun(Module, File) ->
-        start(Module, File, unicode:characters_to_list(Stdin), Arguments)
+        start(Module, File, Stdin, Arguments)
     end).
 
 listing(R, Options, Print) ->
@@ -169,10 +169,12 @@ start(Module, File, Stdin, Argv) ->
             outcome(run(fun() -> apply(Module, Function, Args) end, Stdin), File)
     end.
 
-%% A program's run: `Fun' in a process of its own, whose input and output are the page's.
+%% A program's run: `Fun' in a process of its own, whose input and output are the page's. `Stdin' is
+%% a text, or `null' where the reader is asked for each line.
 %% The virtual machine ends with it (output.ts), so nothing is put right here.
 run(Fun, Stdin) ->
-    Io = playground_io:open(Stdin, fun(Bytes) -> playground_host:write(stdout, Bytes) end),
+    Input = case Stdin of null -> ask; _ -> unicode:characters_to_list(Stdin) end,
+    Io = playground_io:open(Input, fun(Bytes) -> playground_host:write(stdout, Bytes) end),
     playground_host:begin_run(Io),
     Self = self(),
     Run = make_ref(),

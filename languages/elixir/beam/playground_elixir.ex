@@ -60,7 +60,7 @@ defmodule :playground_elixir do
     File.write!(@hidden, request["hidden"] || "")
     System.argv(request["argv"])
     run = if request["tests"], do: &tests/1, else: &script/1
-    ended = :playground.run(fn -> run.(request) end, String.to_charlist(stdin))
+    ended = :playground.run(fn -> run.(request) end, stdin)
     library()
 
     case ended do

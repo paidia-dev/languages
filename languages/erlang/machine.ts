@@ -12,7 +12,8 @@ export type Request =
   | ({
       do: "run";
       file: string;
-      stdin: string;
+      /** The whole input; null: the reader is asked for each line (`Io.input`). */
+      stdin: string | null;
       argv: string[];
       /** Elixir: a page's tests, which run after the program; each line of their report begins with `mark`. */
       tests?: string;
@@ -50,12 +51,17 @@ export interface Answer {
   error?: string;
 }
 
+/** What a program reaches while it runs. */
+export interface Io {
+  /** Takes what it writes. */
+  write(stream: Stream, bytes: Uint8Array): void;
+  /** Gives the reader's next line, or null at the end; one that fails is of a run that has ended. */
+  input?(): Promise<string | null>;
+}
+
 export interface Machine {
-  /**
-   * Answers a request; what the program writes comes to `write` meanwhile. One at a time: the
-   * next waits for this one's answer.
-   */
-  ask(request: Request, write?: (stream: Stream, bytes: Uint8Array) => void): Promise<Answer>;
+  /** Answers a request. One at a time: the next waits for this one's answer. */
+  ask(request: Request, io?: Io): Promise<Answer>;
   /** Ends the virtual machine at once, whatever it does; an open `ask` may get no answer. Never throws. */
   end(): void;
   /** Another one starts sooner than this one answers a request nobody waits for any more. */

@@ -5,7 +5,7 @@
  * a message to a registered process that answers with a promise.
  */
 import { reports } from "./crash.ts";
-import { type Answer, Halted, type Machine, type Request, type Stream } from "./machine.ts";
+import { type Answer, Halted, type Io, type Machine, type Request } from "./machine.ts";
 
 /** What is used of Emscripten's module and AtomVM's additions to it. */
 interface AtomVM {
@@ -19,13 +19,18 @@ interface AtomVM {
 }
 
 /**
- * Marks on the standard error: ready, gone, and around what the program writes there
+ * Marks on the standard error: ready, gone, asking for a line, and around what the program writes there
  * (playground_host.erl).
  */
 const READY = 6;
 const GONE = 4;
+const ASKS = 5;
 const BEGIN = 14;
 const END = 15;
+
+/** The processes that take messages: the one that answers, and the one that waits for a line. */
+const PROCESS = "playground";
+const INPUT = "playground_input";
 
 /** AtomVM copies a message through its stack, so a long one goes in parts. */
 const PART = 4096;
@@ -71,21 +76,22 @@ export async function startAtomVM(): Promise<Machine> {
   const err = new Bytes();
   let own = "";
   let inProgram = false;
-  let write: (stream: Stream, bytes: Uint8Array) => void = () => {};
+  const nobody: Io = { write: () => {} };
+  let io = nobody;
   const decoder = new TextDecoder();
 
   const flushOut = () => {
-    if (out.length > 0) write("stdout", out.take());
+    if (out.length > 0) io.write("stdout", out.take());
   };
   const flushErr = () => {
     if (err.length === 0) return;
     if (inProgram) {
-      write("stderr", err.take());
+      io.write("stderr", err.take());
       return;
     }
     const found = reports(own + decoder.decode(err.take()), new Date());
     own = found.rest;
-    if (found.reports !== "") write("stderr", new TextEncoder().encode(found.reports));
+    if (found.reports !== "") io.write("stderr", new TextEncoder().encode(found.reports));
   };
 
   /** Who waits, for the start or an answer, hears that the virtual machine has ended. */
@@ -96,7 +102,7 @@ export async function startAtomVM(): Promise<Machine> {
     ended = reason;
     // Its own last words, "Return value: ok", are not the program's.
     flushOut();
-    write = () => {};
+    io = nobody;
     lose(reason);
   };
 
@@ -127,7 +133,12 @@ export async function startAtomVM(): Promise<Machine> {
         if (byte === null) return;
         if (byte === READY && !inProgram) resolve(given as unknown as AtomVM);
         else if (byte === GONE && !inProgram) end(new Halted(1));
-        else if (byte === BEGIN || byte === END) {
+        else if (byte === ASKS && !inProgram) {
+          flushOut();
+          io.input?.()
+            .then((line) => send(INPUT, JSON.stringify(line)))
+            .catch(() => {});
+        } else if (byte === BEGIN || byte === END) {
           flushOut();
           flushErr();
           inProgram = byte === BEGIN;
@@ -141,30 +152,34 @@ export async function startAtomVM(): Promise<Machine> {
     create(given).catch(failed);
   });
 
+  /** Sends a text to a process, and gives its answer. */
+  const send = (process: string, text: string): Promise<string> => {
+    const characters = Array.from(text);
+    while (characters.length > PART) module.cast(process, characters.splice(0, PART).join(""));
+    return module.call(process, characters.join(""));
+  };
+
   return {
-    async ask(request: Request, to = () => {}): Promise<Answer> {
-      write = to;
+    async ask(request: Request, given = nobody): Promise<Answer> {
+      io = given;
       // What it said as it started is no reason for what comes.
       own = "";
       const lost = new Promise<never>((_, reject) => {
         lose = reject;
       });
-      const characters = Array.from(JSON.stringify(request));
-      while (characters.length > PART)
-        module.cast("playground", characters.splice(0, PART).join(""));
-      const asked = module.call("playground", characters.join("")).catch(() => {
+      const asked = send(PROCESS, JSON.stringify(request)).catch(() => {
         // The program ended what answers.
         throw new Halted(1);
       });
       const answer = await Promise.race([lost, asked]);
       flushOut();
       flushErr();
-      write = () => {};
+      io = nobody;
       return JSON.parse(answer) as Answer;
     },
     // JavaScript runs only while it is suspended, on this one thread. Woken, it leaves its stack.
     end() {
-      write = () => {};
+      io = nobody;
       module.ended = true;
       module.wake?.();
     },

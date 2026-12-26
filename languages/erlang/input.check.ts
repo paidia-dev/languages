@@ -45,6 +45,16 @@ await checkInput(dir, 2, [
     prints: "> eof []",
   },
   {
+    name: "without an input text the reader is asked for each line that is needed",
+    text: `main(_) ->
+    {ok, [N, M]} = io:fread("n m? ", "~d ~d"),
+    io:format("~p ~ts|~p ~p", [N + M, io:get_chars("", 6), length(io:get_line("> ")), io:get_line("> ")]).
+`,
+    // 6 characters are more than the third line has, and the fourth is longer than a part of a message.
+    answers: ["1", "2", "Zoë", `é ${"x".repeat(5000)}`],
+    prints: "n m? > > 3 Zoë\né |5001 eof",
+  },
+  {
     name: "a run leaves a process, a persistent term and a level of the logger's",
     text: `main(_) ->
     register(left, spawn(fun() -> receive never -> ok end end)),

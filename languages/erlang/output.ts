@@ -10,6 +10,7 @@ import {
   type Answer,
   type Finding,
   Halted,
+  type Io,
   type Machine,
   type Request,
   type Stream,
@@ -143,18 +144,14 @@ export function machines(start: () => Promise<Machine>, first: Machine) {
     });
 
   /** One request, on a machine of its own. A signal that aborts ends it. */
-  return async (
-    request: Request,
-    signal: AbortSignal,
-    write?: (stream: Stream, bytes: Uint8Array) => void,
-  ): Promise<Answer> => {
+  return async (request: Request, signal: AbortSignal, io?: Io): Promise<Answer> => {
     signal.throwIfAborted();
     const machine = await take(signal);
     const brief = request.do !== "run" && !machine.light;
     if (brief) soon++;
     let keep = false;
     try {
-      const asked = machine.ask(request, write);
+      const asked = machine.ask(request, io);
       const answer = await (brief ? asked : Promise.race([asked, aborted(signal)]));
       keep = request.do !== "run" && answer.error === undefined;
       return answer;
@@ -205,12 +202,8 @@ export function checker(start: () => Promise<Machine>, first: Machine) {
 }
 
 export interface Runner {
-  /** One request; what a program writes comes to `write`. That `playground.erl` itself failed is an error. */
-  ask(
-    request: Request,
-    signal: AbortSignal,
-    write?: (stream: Stream, bytes: Uint8Array) => void,
-  ): Promise<Answer>;
+  /** One request; a program reaches `io`. That `playground.erl` itself failed is an error. */
+  ask(request: Request, signal: AbortSignal, io?: Io): Promise<Answer>;
   /** The program, compiled and run. */
   run(context: ProduceContext): Promise<Produced>;
 }
@@ -230,7 +223,7 @@ export async function runner(
   };
 
   const run = async (asked: ProduceContext) => {
-    const { document, stdin, argv, print, signal } = asked;
+    const { document, stdin, argv, print, signal, host } = asked;
     // Between a Stop and the program's end there is more to print, and `print` drops it.
     const write = written((stream, text) => {
       print(stream, text);
@@ -242,11 +235,11 @@ export async function runner(
           do: "run",
           ...program(document),
           file,
-          stdin: stdin ?? "",
+          stdin: stdin || (host.features.includes("input") ? null : ""),
           argv: argv ?? [],
         },
         signal,
-        write,
+        { write, input: () => asked.input() },
       );
     } catch (error) {
       if (!(error instanceof Halted)) throw error;

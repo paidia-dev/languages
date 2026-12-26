@@ -4,7 +4,7 @@
 %% (`{wasm, _}'), and answers and output are messages to it (`wasm:send'). What OTP
 %% and the emulator log goes where the program's errors go.
 -module(playground_host).
--export([start/1, next/0, reply/2, write/2, spawn_options/0, options/1, compiled/1, load/3, begin_run/1, end_run/0, log/2]).
+-export([start/1, next/0, reply/2, ask/0, write/2, spawn_options/0, options/1, compiled/1, load/3, begin_run/1, end_run/0, log/2]).
 
 %% The module that answers requests is the argument of `-run'.
 start([Module]) ->
@@ -36,6 +36,13 @@ registered(Server, Ref) ->
 
 next() -> receive {wasm, Json} when is_binary(Json) -> {json, Json} end.
 reply(json, Json) -> wasm:send(#{answer => iolist_to_binary(Json)}).
+
+%% The reader's next line in JSON, `null' at the end of the input.
+ask() ->
+    register(playground_input, self()),
+    wasm:send(#{ask => true}),
+    {json, Line} = next(),
+    Line.
 
 write(Stream, Bytes) -> wasm:send(#{stream => Stream, bytes => base64:encode(Bytes)}).
 

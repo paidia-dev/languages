@@ -11,6 +11,8 @@ import { hasPackage } from "./sites.ts";
 const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
   arm64: { lines: ["Ada"], prints: "Ada" },
   "common-lisp": { lines: ["ada"], ends: true, prints: "Hello, Ada!" },
+  elixir: { lines: ["Ada"], ends: true, prints: "1 Ada" },
+  erlang: { lines: ["Ada"], ends: true, prints: "1 Ada" },
   fortran: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
   go: { lines: ["Ada"], prints: "Hello, Ada!" },
   java: { lines: ["19", "23"], ends: true, prints: "sum: 42" },
@@ -33,8 +35,9 @@ async function answer(playground: Locator, lines: string[]) {
 for (const [id, { lines, ends, prints }] of Object.entries(LANGUAGES))
   test(`${id}: a program runs while another waits for a line`, {
     tag: "@cross-browser",
-  }, async ({ page }) => {
+  }, async ({ page, browserName }) => {
     test.skip(!hasPackage(id), "the package is not in the e2e directory");
+    test.skip(id === "elixir" && browserName !== "chromium", "Elixir needs a frame with threads");
     test.setTimeout(180_000);
     await openHarness(page);
     await page.evaluate(async (id) => {
