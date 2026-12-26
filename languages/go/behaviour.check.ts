@@ -388,10 +388,8 @@ const checks: [name: string, check: () => Promise<void>][] = [
       const set = '\tjs.Global().Set("left", 1)\n\tjs.Global().Set("name", "x")';
       assert.deepEqual(await run(main(["syscall/js"], set)), ok(""));
       const get = '\tfmt.Println(js.Global().Get("left"), js.Global().Get("name"))';
-      assert.deepEqual(
-        await run(main(["fmt", "syscall/js"], get)),
-        ok("<undefined> <undefined>\n"),
-      );
+      // A worker's own `name` is an empty text.
+      assert.deepEqual(await run(main(["fmt", "syscall/js"], get)), ok("<undefined> \n"));
     },
   ],
   [
