@@ -29,7 +29,7 @@ pkgs.runCommand "ruby-licenses" { } ''
     '*/.bundle/gems/bigdecimal-*/LICENSE'
   grep -q '"2.3.0"' src/prism/version.h || { echo "another Prism: move its licence" >&2; exit 1; }
   cp ${prism} $out/prism.LICENSE
-  cp ${pkgs.xxHash.src}/LICENSE $out/xxhash.LICENSE
+  cp ${pkgs.xxhash.src}/LICENSE $out/xxhash.LICENSE
   cp src/ccan/licenses/BSD-MIT $out/ccan.LICENSE
   cp src/.bundle/gems/bigdecimal-*/LICENSE $out/bigdecimal.LICENSE
   sed -n '/^ \* Copyright (c) .* Bjoern Hoehrmann/,/\*\//p' src/prism/encoding.c \
