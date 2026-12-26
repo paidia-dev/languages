@@ -5598,6 +5598,44 @@ In Node.js on 16 cores, at a load of 20 to 40, which moves a time by half.
 - **Erlang's documentation** has 1858 functions, for 1580: also those that OTP documents as another name of one, with
   that one's text. It is 368 KB compressed, for 342.
 
+### L84. Python, Ruby, PHP, Lua and R: what a reader meets (2026-12-26)
+
+- **Lua has C's own streams.** The framework's D45 has a prelude in Lua that put functions of its own in the
+  place of `io.read`, `io.write` and `os.exit`. Now `engine.ts` answers WASI's calls that read, write and
+  end a program, so `io.stdin:lines()`, `io.stderr`, `warn` and `os.exit` are Lua's own. The prelude sets
+  `arg` and `require`, no more, and an error for a missing file names the program's line, not the
+  prelude's. A status other than 0 is told on stderr. `os.exit` ends the program by an exception of the
+  host, so what the C library still has to print is flushed first. A site's module that calls `os.exit` as
+  it loads stops the build. `checks.lua-behaviour` takes the place of `lua-input`. Printing takes twice the
+  time, since each piece is a call of WASI's: 0.4 s for 100,000 times `print(i, "x")`, where it was 0.2 s.
+- **Lua's completion knows the text's tables:** the fields of a constructor, `function T.f`, `T.x = …` and
+  `self`, read from the text by place, not by a run. A table with a metatable has the fields of the table that
+  this names too, as `setmetatable({}, Dog)` and `setmetatable({}, { __index = Dog })` do. Where the text does
+  not say which table that is, every method of the text is offered.
+- **Python's `sys.stdout` is Python's own,** a text file on the descriptor 1, as `python -u` has it; it had no
+  `buffer`, `fileno()` or `reconfigure()`. Each program gets a new one, which is its `sys.__stdout__` too, so what it
+  changes is gone with it. 100,000 prints take 0.2 s, where they took 0.5 s.
+  - All programs share the descriptors 1 and 2 of the one interpreter. One that closes them, or puts a file
+    over them, has them so only while it computes: they are exchanged with the rest of what is its own, and
+    are the page's again when its run ends, also that of a cell.
+  - At a program's end its streams are flushed, as Python does: `io.TextIOWrapper(sys.stdout.buffer)` keeps
+    text until then. A traceback that `sys.stderr` cannot take, since the program closed it, is shown all
+    the same.
+- **Python's time zones** are Pyodide's wheel of `tzdata`, in every package (0.2 MB, lazy). The package's lock
+  file says that it gives `zoneinfo` too, so a program that imports that gets it. One that gets `zoneinfo` by
+  another way, such as `importlib.import_module`, has no zones.
+- **Python that nests too deeply.** The browser's stack ends before CPython's own guard does, for
+  code in C that calls itself (`repr` of a list 100,000 deep, `json.loads`). The interpreter cannot go on
+  after that: its worker starts anew, and the run says so in a sentence. CPython's guard counts bytes of
+  WebAssembly's memory. With 100 kB for them the same programs still ended the stack, while a
+  recursion through `sorted` stopped after a tenth of its depth, so its limit stays.
+- **R's `readline()` without input** gives "", as R that runs a file does. It took the program's next line.
+- **R's plots have no letters for Chinese, Japanese and Korean,** which are boxes. A font with all of
+  them is several megabytes; the description says it.
+- **Ruby's Minitest shows both values of a failed comparison,** however long. For values of more than a line it
+  asked the program `diff`, which a page lacks, and the reader got that error in place of the values.
+- **The descriptions** of PHP and R name what is not there.
+
 ### L85. The proof assistants: what stops, what goes on, and what each lacks (2026-12-25)
 
 **A run that is stopped computes nothing more,** on either server. A cancel ends the request, not the check.
