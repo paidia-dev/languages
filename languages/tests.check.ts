@@ -11,6 +11,8 @@ export interface Case {
   tests: string;
   /** Hidden code before the reader's, on lines of its own that end with a newline. */
   setup?: string;
+  /** The files beside the code. */
+  files?: { name: string; text: string }[];
   /**
    * The status or `timeout`, then a line for each verdict (`ok name`, `FAIL name: message`), then one
    * for each place in the code (`at 2:5 message`, counted from 1 at the reader's first line).
@@ -30,10 +32,13 @@ export async function checkTests(dir: string | undefined, extension: string, cas
   if (!dir) throw new Error("usage: tests.check.ts <package-dir>");
   const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
   let failed = 0;
-  for (const [index, { name, code, tests, setup = "", gives, timeoutMs }] of cases.entries()) {
+  for (const [
+    index,
+    { name, code, tests, setup = "", files = [], gives, timeoutMs },
+  ] of cases.entries()) {
     const text = `${setup}${code}`;
     const firstLine = setup.split("\n").length - 1;
-    const context = { firstLine, codeStart: setup.length, afterLength: 0, files: [] };
+    const context = { firstLine, codeStart: setup.length, afterLength: 0, files };
     const uri = pkg.open(text, { uri: `playground:///check/${index}${extension}`, context });
     const shown: { id?: string | undefined; kind: string; data?: unknown }[] = [];
     const began = performance.now();

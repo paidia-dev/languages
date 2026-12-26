@@ -32,6 +32,7 @@
 #   checks.nix-limits            what a page cannot do and how it says so, input, arguments and files, an
 #                                evaluation that does not end, deep recursion, a full memory, runs of
 #                                several documents, 200 runs in a row (languages/nix/limits.check.ts)
+#   checks.nix-tests             a page's tests, as `lib.runTests' takes them (languages/nix/tests.check.ts, L67)
 #   checks.nix-libraries         a published library and one of the site's own in one expression, and
 #                                one that must not build
 #
@@ -39,6 +40,7 @@
 #   lsp   nil and nixfmt, on the document alone, and the names of `lib' from a list.
 #   run   Nix's evaluator, on Run. Three outputs show one evaluation: the value, the value as JSON,
 #         the derivations in it. A fourth shows the expression as Nix parses it, while the reader types.
+#         A fifth output runs a page's tests.
 # The run worker starts one more worker for each evaluation, evaluator.js: Nix holds its thread until
 # it ends, only the end of a worker stops it at any point, and with it goes its memory, which this
 # build of Nix does not collect.
@@ -61,11 +63,16 @@
 }:
 let
   root = ../../languages/nix;
+
+  # A page's tests (L67).
+  tests = import ./_tests.nix;
   sources = lib.fileset.unions [
     (lib.fileset.fileFilter (
       f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix "-gen.ts" f.name
     ) root)
     ../../languages/answers.ts
+    tests.shared
+    ../../languages/tests.check.ts
     ../../languages/command.ts
     ../../languages/command-worker.ts
     ../../languages/nested.ts
@@ -256,7 +263,8 @@ let
       source = {
         name = "Nix";
         description = "The Nix language, evaluated in your browser by Nix's own evaluator: values, traces and errors as Nix prints them, and the store paths of derivations. nixpkgs' lib is there as <nixpkgs/lib>, without the packages. Nothing is built or fetched, and there is no Git. The arguments are those of nix-instantiate --eval. An evaluation has 60 seconds and 2 GB of memory.";
-        inherit version outputs;
+        inherit version;
+        outputs = outputs ++ [ (tests.output 20000) ];
         aliases = [ ];
         extensions = [ ".nix" ];
         readsFiles = true;
@@ -323,31 +331,33 @@ let
             ];
           }
         ];
-        examples = map (
-          e:
-          {
-            inherit (e) name;
-            path = "examples/${e.file}.nix";
-            expected =
-              if e ? shows then
-                {
-                  run = "examples/${e.file}.expected";
-                }
-                // lib.genAttrs ([ "json" ] ++ e.shows) (o: "examples/${e.file}.${o}.expected")
-              else
-                "examples/${e.file}.expected";
-          }
-          // lib.optionalAttrs (e ? files) {
-            files = map (path: {
-              inherit path;
-              source = "examples/${path}";
-            }) e.files;
-          }
-          // lib.intersectAttrs {
-            argv = null;
-            status = null;
-          } e
-        ) examples;
+        examples =
+          map (
+            e:
+            {
+              inherit (e) name;
+              path = "examples/${e.file}.nix";
+              expected =
+                if e ? shows then
+                  {
+                    run = "examples/${e.file}.expected";
+                  }
+                  // lib.genAttrs ([ "json" ] ++ e.shows) (o: "examples/${e.file}.${o}.expected")
+                else
+                  "examples/${e.file}.expected";
+            }
+            // lib.optionalAttrs (e ? files) {
+              files = map (path: {
+                inherit path;
+                source = "examples/${path}";
+              }) e.files;
+            }
+            // lib.intersectAttrs {
+              argv = null;
+              status = null;
+            } e
+          ) examples
+          ++ [ (tests.example "nix") ];
         license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND GPL-3.0-or-later WITH GCC-exception-3.1 AND BSL-1.0 AND MIT AND CC0-1.0 AND BSD-3-Clause AND BSD-2-Clause AND Unicode-3.0 AND MPL-2.0 AND LGPL-3.0-or-later";
       };
       src = pkgs.runCommand "playground-nix-files" { } ''
@@ -606,6 +616,10 @@ in
           full = true;
           files = [ sources ];
           script = "node languages/nix/limits.check.ts ${package}";
+        };
+        nix-tests = tests.check config {
+          id = "nix";
+          inherit package;
         };
         nix-libraries =
           let

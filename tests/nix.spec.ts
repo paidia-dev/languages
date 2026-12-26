@@ -1,3 +1,4 @@
+import { expectVerdicts } from "./check-tests.ts";
 import { expect, openHarness, test } from "./fixture.ts";
 import { expectLongPrint } from "./long-print.ts";
 import { hasPackage } from "./sites.ts";
@@ -93,6 +94,24 @@ test("Nix evaluates with nixpkgs' lib, shows derivations and the parsed expressi
   }, ENDLESS);
   expect(stopped.text).toContain('"done"');
   expect(stopped.ms).toBeLessThan(30_000);
+
+  // An error ends Nix: the test after it runs in a new evaluator.
+  await expectVerdicts(page, "nix", "playground:///nix/check.nix", {
+    code: "{ first = list: builtins.head list; }\n",
+    tests: `let inherit (import ./main.nix) first; in
+(import <nixpkgs/lib>).runTests {
+  testNone = { expr = first [ ]; expected = null; };
+  testTwo = { expr = first [ 1 2 ]; expected = 2; };
+  testOne = { expr = first [ 1 ]; expected = 1; };
+}
+`,
+    verdicts: [
+      "FAIL testNone: 'builtins.head' called on an empty list",
+      "FAIL testTwo: expected 2, got 1",
+      "ok testOne",
+    ],
+    places: ["1 'builtins.head' called on an empty list"],
+  });
 
   await expectLongPrint(page, "nix", "playground:///nix/long.nix", LONG_PROGRAM);
 

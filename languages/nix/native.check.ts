@@ -336,12 +336,16 @@ for (const example of examples) {
   same("examples", `${file}, parsed`, parsed.code, nix(["--parse"]).out);
   if (wanted.status !== 0) continue;
   const json = await produce(uri, "json", { argv: given });
-  same(
-    "examples",
-    `${file}, JSON`,
-    JSON.parse(json.code),
-    JSON.parse(nix([...eager, "--json"]).out),
-  );
+  const asked = nix([...eager, "--json"]);
+  // A value that has no JSON, such as a function: the evaluation went well, and Nix's words say why.
+  if (asked.status !== 0)
+    same(
+      "examples",
+      `${file}, no JSON`,
+      [json.code, ...lines(json.printed)],
+      ["", ...lines(asked.err)],
+    );
+  else same("examples", `${file}, JSON`, JSON.parse(json.code), JSON.parse(asked.out));
 }
 {
   // The derivations of an example, as `nix derivation show` has them from a store.

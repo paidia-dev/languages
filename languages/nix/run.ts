@@ -1,11 +1,12 @@
 /**
  * The run worker of the Nix package: Nix's own evaluator, nix.wasm, on the reader's expression.
  * Three outputs show one evaluation, on Run (evaluate.ts); a fourth shows the expression as Nix
- * parses it, and follows the text. The arguments are those of `nix-instantiate --eval`; the files
- * beside the code are beside it here too.
+ * parses it, and follows the text. A fifth, `check`, runs a page's tests (check.ts). The arguments are
+ * those of `nix-instantiate --eval`; the files beside the code are beside it here too.
  */
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Runs, type Start } from "../shared-run.ts";
+import { check } from "./check.ts";
 import { type Engine, evaluate, type Input, type Library, PARTS, parse } from "./evaluate.ts";
 
 interface Config {
@@ -43,8 +44,12 @@ async function start(): Promise<Server> {
   return {
     name: "nix",
     version: config.version,
-    sideBySide: [...PARTS, "parsed"],
-    produce: { ...outputs(PARTS, evaluate), ...outputs(["parsed"], parse) },
+    sideBySide: [...PARTS, "parsed", "check"],
+    produce: {
+      ...outputs(PARTS, evaluate),
+      ...outputs(["parsed"], parse),
+      check: (asked) => check(engine, asked),
+    },
   };
 }
 

@@ -4903,6 +4903,7 @@ OxCaml and Zig. `docs/guide.md` ("A page's tests") has the rules that hold in al
 | Haskell | a value `tests`: HUnit's `~:`, `~=?`, `~?=`, `~?`, `assertEqual`, `assertBool`, `TestCase`, `TestList`, `TestLabel` | HUnit's `Assertable`, `runTestTT` and other runners; Hspec and QuickCheck |
 | Java | methods with `@Test`, `@DisplayName`, `@Disabled` and `@BeforeEach`, in a class or a compact file; the `Assertions` most used (`assertEquals`, `assertThrows`, …); `assert` | the rest of JUnit 5: parameterized and nested tests, `@AfterEach`, `assertAll`, timeouts; a class for the program in a compact file that has no class |
 | JavaScript, TypeScript | `test`, `it` and `describe` of `node:test`, `skip`, `todo` and `only` of each; `node:assert` and `node:assert/strict`, also as `t.assert` | hooks (`beforeEach`), mocks, subtests (`t.test`), `t.plan`, each of which says so by name; the types in the tests are not checked, those of the program are (L79) |
+| Nix (L92) | `lib.runTests`: a set of `{ expr, expected }` whose names begin with `test`, or are in its list `tests` | nix-unit's `expectedError` |
 | Prolog | plunit: `test(Name, Options) :- Body` in a unit, with its options (`==`, `all`, `fail`, `throws`, `forall`, `setup`) and `assertion/1`; the import of plunit may be left out | the `timeout` option, tests side by side; a place in the code for an error |
 | Python | `def test_…():` with `assert`; the methods of a `unittest.TestCase`, with fixtures and `subTest` | pytest; `IsolatedAsyncioTestCase` (an `async def test_…` works) |
 | Ruby | Minitest: the methods `test_…` of a `Minitest::Test`, `describe` and `it`, `setup`, `skip` | RSpec; Minitest's plugins, benchmarks and parallel tests |
@@ -6049,3 +6050,9 @@ reader saw the files, and an `import` of one failed.
     `skip` in Minitest or `SkipTest` in Python, raised in the program's file. A program could else take
     a test out of the count. Zig does not say who returned `error.SkipZigTest`, so there each one has failed.
   - **A `describe.skip`** has one verdict, for the group: its tests are not read.
+- **More languages with a page's tests** (L67), all with the test tool that the package has already:
+  - **Nix: `lib.runTests`.** The tests' file gives it a set of `{ expr, expected }`, or gives the set itself, and
+    imports the reader's text as `./main.nix`. `runTests` names only the tests that fail, and one
+    error ends them all. So the worker compares them, by the same rule and in the file's order, and starts Nix again
+    after an error. `lib.runTests` hands its set on for the tests' file alone. A test that an
+    expression throws is `(builtins.tryEval …).success`; there is no `expectedError` of nix-unit.
