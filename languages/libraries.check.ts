@@ -45,9 +45,14 @@ function place(text: string, mark: string, end = false) {
   return { line: before.length - 1, character: (before.at(-1) ?? "").length };
 }
 
-/** A table as text, a line for each row. */
-const tableText = ({ columns, rows }: { columns: string[]; rows: unknown[][] }) =>
-  [columns, ...rows].map((row) => `${row.join("\t")}\n`).join("");
+interface Table {
+  columns: string[];
+  rows: unknown[][];
+  null?: string;
+}
+/** A table as text, a line for each row, with the table's own word for a cell that is null. */
+const tableText = ({ columns, rows, null: word = "" }: Table) =>
+  [columns, ...rows].map((row) => `${row.map((cell) => cell ?? word).join("\t")}\n`).join("");
 
 /** The errors and warnings: a tool may also tell what it did. */
 const messages = (diagnostics: readonly Diagnostic[]) =>
@@ -72,7 +77,7 @@ for (let variant = 0, count = 1; variant < count; variant++) {
         : i.kind === "text/x-ansi"
           ? [(i.data as { text: string }).text]
           : i.kind === "application/vnd.playground.table+json"
-            ? [tableText(i.data as { columns: string[]; rows: unknown[][] })]
+            ? [tableText(i.data as Table)]
             : i.kind === "text/plain"
               ? [String(i.data)]
               : [],

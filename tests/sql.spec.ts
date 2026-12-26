@@ -42,6 +42,7 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
       [3, "Edsger"],
       [2, "Grace"],
     ],
+    null: "NULL",
   });
   expect(table?.source).toBeTruthy();
 
@@ -62,7 +63,16 @@ test("SQL runs a script, shows an error, answers hover and completion, and lists
     const { streamed } = await window.harness.run("sql", uri);
     return streamed.find((i) => i.kind === "application/vnd.playground.table+json")?.data;
   });
-  expect(big).toEqual({ columns: ["big"], rows: [["9223372036854775807"]] });
+  expect(big).toEqual({ columns: ["big"], rows: [["9223372036854775807"]], null: "NULL" });
+
+  // SQL's NULL is told from an empty text, and from the text of the same letters.
+  const nulls = await page.evaluate(async () => {
+    const uri = "playground:///sql/null.sql";
+    window.harness.open("sql", uri, "SELECT NULL AS a, '' AS b, 'NULL' AS c;\n");
+    const { streamed } = await window.harness.run("sql", uri);
+    return streamed.find((i) => i.kind === "application/vnd.playground.table+json")?.data;
+  });
+  expect(nulls).toEqual({ columns: ["a", "b", "c"], rows: [[null, "", "NULL"]], null: "NULL" });
 
   // Hover: a table lists its columns, a column shows its declared type.
   const table_ = await page.evaluate((uri) => window.harness.hover("sql", uri, 2, 23), URI);

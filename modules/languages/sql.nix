@@ -351,8 +351,9 @@ in
           ATTACH DATABASE 'stock' AS stock;
           UPDATE stock.items SET pieces = pieces - 1 WHERE sku = 'tea';
           SELECT name, pieces FROM shop.products JOIN items USING (sku);
+          SELECT NULL AS a, ''' AS b;
         '';
-        prints = "1 row changed\nname\tpieces\nGreen tea\t11\nCoffee\t0\n2 rows\n";
+        prints = "1 row changed\nname\tpieces\nGreen tea\t11\nCoffee\t0\n2 rows\na\tb\nNULL\t\n1 row\n";
         hover = {
           "products JOIN" = "`name`: TEXT, not null";
           "pieces FROM" = "**column** `items.pieces`: INTEGER";

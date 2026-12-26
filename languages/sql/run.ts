@@ -111,7 +111,7 @@ function start(sqlite: Sqlite, databases: Databases): Server {
                     ? `the first ${plural(rows.length, "row")}; there are more`
                     : plural(rows.length, "row");
                 print([
-                  { kind: TABLE, data: { columns, rows }, source: range },
+                  { kind: TABLE, data: { columns, rows, null: "NULL" }, source: range },
                   text("stdout", caption, range),
                 ]);
               } else {
